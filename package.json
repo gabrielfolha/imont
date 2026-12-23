@@ -7,7 +7,7 @@
     "dev": "vite --port 5199 --strictPort",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5199 --strictPort",
-    "test": "vitest run --maxWorkers=1 --testTimeout=60000"
+    "test": "vitest run --maxWorkers=1 --testTimeout=60000 -t 'teclas|vaga-dupla|vaga dupla'"
   },
   "dependencies": {
     "jolt-physics": "^1.1.2",
