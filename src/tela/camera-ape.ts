@@ -7,14 +7,33 @@ export type Livre = (de: V3, direcao: V3, ate: number) => number;
 const PIVO = 1.5;
 const OMBRO = 0.36;
 const DISTANCIA = 2.75;
+/** Com menos que isto atrás dele, o corpo tapa a rua. */
+const FOLGADA = 2.3;
+/** Quanto ela olha para baixo quando ninguém mexe. */
+const ALTURA = -0.13;
 const suavizar = (dt: number, tempo: number) => 1 - Math.exp(-dt / tempo);
 const menorAngulo = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** De onde ela gira, para que lado se afasta e até onde dá para se afastar. */
+function atrasDe(cabeca: V3, rumo: number, altura: number, livre: Livre): { de: V3; tras: V3; cabe: number } {
+  const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
+  const [sa, ca] = [Math.sin(altura), Math.cos(altura)];
+  const direita: V3 = [-c, 0, s];
+  const ombro = Math.max(0, livre(cabeca, direita, OMBRO + 0.2) - 0.2);
+  const de: V3 = [cabeca[0] + direita[0] * ombro, cabeca[1], cabeca[2] + direita[2] * ombro];
+  const tras: V3 = [-s * ca, -sa, -c * ca];
+  let cabe = DISTANCIA;
+  for (const [l, a] of [[0, 0], [0.13, 0], [-0.13, 0], [0, 0.1], [0, -0.1]] as const) {
+    cabe = Math.min(cabe, livre([de[0] + direita[0] * l, de[1] + a, de[2] + direita[2] * l], tras, DISTANCIA + 0.18) - 0.18);
+  }
+  return { de, tras, cabe: Math.max(0.35, cabe) };
+}
 
 /** Câmera por cima do ombro direito de quem está a pé. O dedo ou o mouse giram; sozinha, ela volta devagar para trás de quem anda. */
 export class CameraAPe {
   /** Para onde se olha: 0 é +Z, positivo vira para +X. */
   rumo = 0;
-  private altura = -0.13;
+  private altura = ALTURA;
   private distancia = DISTANCIA;
   private parada = 9;
   private lente = 56;
@@ -25,15 +44,15 @@ export class CameraAPe {
 
   /** O rumo mais perto deste em que ela cabe atrás de quem está de pé em `pe`. De costas para um muro, ela ficaria na nuca. */
   static comEspaco(rumo: number, pe: V3, livre: Livre): number {
-    const cabe = (r: number) => livre([pe[0], pe[1] + PIVO, pe[2]], [-Math.sin(r), 0, -Math.cos(r)], DISTANCIA + 0.2);
+    const cabe = (r: number) => atrasDe([pe[0], pe[1] + PIVO, pe[2]], r, ALTURA, livre).cabe;
     const rumos = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5].map((k) => menorAngulo(rumo + k * 0.35));
-    return rumos.find((r) => cabe(r) > DISTANCIA) ?? rumos.reduce((a, b) => (cabe(b) > cabe(a) + 0.1 ? b : a));
+    return rumos.find((r) => cabe(r) > FOLGADA) ?? rumos.reduce((a, b) => (cabe(b) > cabe(a) + 0.1 ? b : a));
   }
 
   /** Começa atrás de quem olha para este rumo. */
   comecar(rumo: number): void {
     this.rumo = rumo;
-    this.altura = -0.13;
+    this.altura = ALTURA;
     this.distancia = DISTANCIA;
     this.parada = 9;
     this.y = null;
@@ -64,7 +83,7 @@ export class CameraAPe {
       const falta = menorAngulo(Math.atan2(anda.vx, anda.vz) - this.rumo);
       // vindo de frente para a câmera, ela não rodopia
       if (Math.abs(falta) < 2.3) this.rumo = menorAngulo(this.rumo + falta * suavizar(dt, 0.95));
-      this.altura += (-0.13 - this.altura) * suavizar(dt, 1.6);
+      this.altura += (ALTURA - this.altura) * suavizar(dt, 1.6);
     }
     // degrau e guia não sacodem a imagem
     this.y = this.y === null || Math.abs(this.y - pe[1]) > 1.2 ? pe[1] : this.y + (pe[1] - this.y) * suavizar(dt, 0.09);
@@ -72,18 +91,7 @@ export class CameraAPe {
     const u = !(longe < 3) || longe <= perto ? 1 : Math.max(perto / longe, suavizar(dt, 0.12));
     this.x = u === 1 ? pe[0] : this.x + (pe[0] - this.x) * u;
     this.z = u === 1 ? pe[2] : this.z + (pe[2] - this.z) * u;
-    const [s, c] = [Math.sin(this.rumo), Math.cos(this.rumo)];
-    const [sa, ca] = [Math.sin(this.altura), Math.cos(this.altura)];
-    const cabeca: V3 = [this.x, this.y + PIVO, this.z];
-    const direita: V3 = [-c, 0, s];
-    const ombro = Math.max(0, livre(cabeca, direita, OMBRO + 0.2) - 0.2);
-    const de: V3 = [cabeca[0] + direita[0] * ombro, cabeca[1], cabeca[2] + direita[2] * ombro];
-    const tras: V3 = [-s * ca, -sa, -c * ca];
-    let cabe = DISTANCIA;
-    for (const [l, a] of [[0, 0], [0.13, 0], [-0.13, 0], [0, 0.1], [0, -0.1]] as const) {
-      cabe = Math.min(cabe, livre([de[0] + direita[0] * l, de[1] + a, de[2] + direita[2] * l], tras, DISTANCIA + 0.18) - 0.18);
-    }
-    cabe = Math.max(0.35, cabe);
+    const { de, tras, cabe } = atrasDe([this.x, this.y + PIVO, this.z], this.rumo, this.altura, livre);
     this.distancia = cabe < this.distancia ? cabe : this.distancia + (cabe - this.distancia) * suavizar(dt, 0.35);
     camera.position.set(de[0] + tras[0] * this.distancia, de[1] + tras[1] * this.distancia, de[2] + tras[2] * this.distancia);
     camera.up.set(0, 1, 0);

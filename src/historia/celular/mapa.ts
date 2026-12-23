@@ -111,7 +111,7 @@ export class MapaDoCelular {
     }
     q.naTela();
     this.escreverRuas();
-    this.porMarcos();
+    this.porMarcos(m.marcas);
     for (const { tipo, x, z } of m.marcas) porMarca(g, tipo, ...this.naTela({ x, z }));
     for (const c of m.outros) this.carrinho(c, '#c9c4b8', 0.85);
     if (m.carro) this.carrinho(m.carro, COR.claro, 1);
@@ -153,12 +153,15 @@ export class MapaDoCelular {
     }
   }
 
-  private porMarcos(): void {
+  private porMarcos(marcas: readonly Marca[]): void {
     const { g } = this.q;
     g.font = '600 10px system-ui, sans-serif';
     g.textAlign = 'left';
     g.textBaseline = 'middle';
+    const escritos: { x: number; ate: number; y: number }[] = [];
     for (const m of this.cidade.marcos) {
+      // o trabalho já tem o desenho dele
+      if (marcas.some((o) => Math.hypot(o.x - m.x, o.z - m.z) < 25)) continue;
       const [x, y] = this.naTela(m);
       if (x < -10 || x > LARGURA + 10 || y < 0 || y > ALTURA) continue;
       g.fillStyle = '#8fd0c4';
@@ -169,7 +172,10 @@ export class MapaDoCelular {
       // perto da borda direita o nome vai para o outro lado do ponto
       const nome = ROTULOS[m.tipo];
       const longo = g.measureText(nome).width;
-      this.texto(nome, x + 8 + longo > LARGURA ? x - 6 - longo : x + 6, y, '#a9dcd2');
+      const em = x + 8 + longo > LARGURA ? x - 6 - longo : x + 6;
+      if (escritos.some((e) => Math.abs(e.y - y) < 12 && em < e.ate && em + longo > e.x)) continue;
+      escritos.push({ x: em, ate: em + longo + 4, y });
+      this.texto(nome, em, y, '#a9dcd2');
     }
   }
 
