@@ -42,7 +42,9 @@ describe('o que fica em pé na calçada da cidade', () => {
     const ruins = pes.filter((p) => {
       const { via, s, u } = naRua(p.x, p.z);
       const dentro = Math.abs(u) - via.g;
-      if (dentro < 0.3 || dentro > via.calcada[u > 0 ? 0 : 1] - 0.3) return true;
+      const calcada = via.calcada[u > 0 ? 0 : 1];
+      // no canteiro do meio da avenida vale só não invadir nenhuma das pistas
+      if (dentro < 0.3 || (calcada > 1.2 && dentro > calcada - 0.3)) return true;
       return via.rebaixos.some((r) => r.lado === Math.sign(u) && Math.abs(r.s - s) < r.largura / 2 + 0.6);
     });
     expect(ruins.map((p) => { const { via, s, u } = naRua(p.x, p.z); return `${p.nome} em ${p.x.toFixed(1)} ${p.z.toFixed(1)}, trecho ${via.trecho} s ${s.toFixed(1)}, ${(Math.abs(u) - via.g).toFixed(2)} da guia de ${via.calcada}`; })).toEqual([]);

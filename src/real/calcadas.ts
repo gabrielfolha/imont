@@ -27,6 +27,8 @@ interface ArvorePlantada extends Pe {
   porte: number;
   /** Quanto o chão sobe por metro andando para (-dz, dx), ao longo da rua. */
   rampa: number;
+  /** Largura da terra em volta do pé. */
+  terra: number;
 }
 
 export interface PlanoCalcadas {
@@ -91,7 +93,7 @@ export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao:
 /** O que há em cada seis metros e meio de calçada. */
 function naVaga(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, k: number, meio: number, r: Sorte, predios: readonly Predio[], postes: readonly { s: number }[]): void {
   const calcada = t.calcada(meio, lado);
-  if (calcada < 1.2) return;
+  if (calcada < 1.2) return k % 2 ? undefined : noCanteiro(plano, t, via, lado, meio, r);
   const s = meio + entre(r, -1.3, 1.3);
   if (!t.peca(s)) return;
   const [qual, outra] = [r(), r()];
@@ -133,8 +135,21 @@ function naVaga(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, k: 
   let especie: Especie = r() < 0.7 ? manda : escolher(r, ['ligustro', 'extremosa', 'ipe', 'ipe', 'sibipiruna', 'jeriva'] as const);
   if ((fiacao || calcada < 2.6 || comercio) && (especie === 'sibipiruna' || especie === 'jeriva')) especie = daRua(via) % 5 < 3 ? 'ligustro' : 'extremosa';
   const porte = entre(r, 0.82, 1.15) * (fiacao && especie !== 'extremosa' ? 0.8 : 1) * (especie === 'sibipiruna' ? 0.88 : 1);
-  const [a, b] = [t.pe(Math.max(s - 0.5, t.pecas[0]!.pista.s0), lado, 0.7), t.pe(Math.min(s + 0.5, t.pecas.at(-1)!.pista.s1), lado, 0.7)];
-  plano.arvores.push({ ...aqui, especie, porte, rampa: (b.y - a.y) * -lado });
+  plano.arvores.push({ ...aqui, especie, porte, rampa: rampaEm(t, s, lado), terra: 0.84 });
+}
+
+function rampaEm(t: Trecho, s: number, lado: 1 | -1): number {
+  const [a, b] = [Math.max(s - 0.5, t.pecas[0]!.pista.s0), Math.min(s + 0.5, t.pecas.at(-1)!.pista.s1)];
+  return ((t.pe(b, lado, 0.7).y - t.pe(a, lado, 0.7).y) / (b - a)) * -lado;
+}
+
+/** Fila de árvores no canteiro do meio da avenida, a mesma espécie de ponta a ponta. */
+function noCanteiro(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, s: number, r: Sorte): void {
+  if (!t.livre(s, lado, 0.5, 9)) return;
+  const largura = t.canteiroCentral(s, lado);
+  if (largura < 0.9 || chance(r, 0.12)) return;
+  const especie: Especie = daRua(via) % 2 ? 'jeriva' : 'extremosa';
+  plano.arvores.push({ ...t.pe(s, lado, largura / 2), especie, porte: entre(r, 0.88, 1.08), rampa: rampaEm(t, s, lado), terra: Math.min(0.84, largura - 0.35) });
 }
 
 /** Leva a linha de uma quadra para a outra: no cruzamento, quem é a mesma rua ou sai de frente. */
@@ -242,7 +257,7 @@ export function desenharCalcadas(m: Malha, plano: PlanoCalcadas): void {
     m.em(a, () => {
       // o chão em volta do pé, na base da árvore: x para as casas, z ao longo da rua
       const chao = (x: number, z: number) => a.rampa * z + 0.012 * x;
-      m.com({ classe: 'tinta' }, () => m.calado(() => mancha(m, chao, -0.04, 0, 0.84, 0.95, CANTEIRO, r, 9, 0.008)));
+      m.com({ classe: 'tinta' }, () => m.calado(() => mancha(m, chao, a.terra < 0.84 ? 0 : -0.04, 0, a.terra, 0.95, CANTEIRO, r, 9, 0.008)));
       for (let k = 0; k < 4; k++) {
         const [x, z] = [entre(r, -0.3, 0.3), entre(r, -0.4, 0.4)];
         capim(m, x, chao(x, z), z, entre(r, 0.13, 0.26), r);

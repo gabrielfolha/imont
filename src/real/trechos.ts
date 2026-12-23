@@ -36,13 +36,14 @@ class Asfalto {
     }
   }
 
-  /** Quanto falta deste ponto até a guia da rua mais perto, fora a `trecho`: na avenida de duas pistas a calçada de uma cai na outra. */
-  ate({ x, z }: Pe, trecho: number): number {
-    let perto = Infinity;
+  /** A rua mais perto deste ponto, fora a `trecho`, e quanto falta até a guia dela: na avenida de duas pistas a calçada de uma cai na outra. */
+  ate({ x, z }: Pe, trecho: number): { falta: number; trecho: number } {
+    let perto = { falta: Infinity, trecho: -1 };
     for (const p of this.pedacos) {
       if (p.trecho === trecho) continue;
       const f = Math.min(1, Math.max(0, ((x - p.x) * p.dx + (z - p.z) * p.dz) / p.l2));
-      perto = Math.min(perto, Math.hypot(x - p.x - p.dx * f, z - p.z - p.dz * f) - p.g);
+      const falta = Math.hypot(x - p.x - p.dx * f, z - p.z - p.dz * f) - p.g;
+      if (falta < perto.falta) perto = { falta, trecho: p.trecho };
     }
     return perto;
   }
@@ -81,7 +82,15 @@ export class Trecho {
 
   /** Se cabe alguém ali sem invadir a pista de outra rua. */
   solto(pe: Pe): boolean {
-    return this.asfalto.ate(pe, this.id) > 0.55;
+    return this.asfalto.ate(pe, this.id).falta > 0.55;
+  }
+
+  /** Largura do canteiro entre esta pista e a outra da mesma avenida, ou 0. Só a de número menor responde, para não contar duas vezes. */
+  canteiroCentral(s: number, lado: 1 | -1): number {
+    const calcada = this.calcada(s, lado);
+    if (calcada < 0.3 || calcada > 1.2) return 0;
+    const { falta, trecho } = this.asfalto.ate(this.pe(s, lado, calcada), this.id);
+    return falta > 0 && falta < 4 && this.id < trecho ? calcada + falta : 0;
   }
 
   /** O pé de alguma coisa a `dentro` metros da guia, com (dx, dz) para as casas. */

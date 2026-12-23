@@ -108,7 +108,9 @@ function vaos(t: Trecho, lado: 1 | -1, contornos: readonly Contorno[]): [number,
     }
     if (vazio) desde ??= s;
     else if (desde !== null) {
-      if (s - desde > 1.4) saida.push([Math.max(ini, desde - 0.4), Math.min(fim, s - PASSO + 0.4)]);
+      // toco de muro na esquina não fecha nada
+      const esquina = desde < ini + 1 || acabou;
+      if (s - desde > (esquina ? 3 : 1.4)) saida.push([Math.max(ini, desde - 0.4), Math.min(fim, s - PASSO + 0.4)]);
       desde = null;
     }
     if (acabou) return saida;
