@@ -825,7 +825,7 @@ const DO_MAPA = { school: 'escola', university: 'escola', church: 'igreja', chap
 const contornos = [];
 for (const e of await lerJson('predios_osm.json')) {
   if (!e.geometry || e.geometry.length < 4 || e.tags.building === 'no' || e.tags.building === 'roof') continue;
-  contornos.push({ pts: e.geometry.slice(0, -1).map((p) => projetar(p.lat, p.lon)), uso: DO_MAPA[e.tags.building] ?? null, andares: Number(e.tags['building:levels']) || 0 });
+  contornos.push({ pts: e.geometry.slice(0, -1).map((p) => projetar(p.lat, p.lon)), uso: DO_MAPA[e.tags.building] ?? null, andares: Number(e.tags['building:levels']) || Math.round(Number.parseFloat(e.tags.height) / 3) || 0 });
 }
 const doMapa = contornos.length;
 for (const linha of (await readFile(join(pasta, 'predios_ms.geojsonl'), 'utf8')).split('\n')) {
@@ -923,10 +923,12 @@ contornos.forEach((contorno, ordem) => {
   if (uso) andares = ['hotel', 'saude', 'escritorio'].includes(uso) ? 2 + Math.floor(s() * 5) : ['loja', 'banco', 'farmacia', 'restaurante', 'escola', 'publico', 'comercio'].includes(uso) ? 1 + Math.floor(s() * 2) : 1;
   else if (area < 45) uso = 'edicula';
   else if (area > 900) uso = centro < 1400 && s() < 0.5 ? 'predio' : 'galpao';
-  else if (centro < 1100 && area > 240 && s() < (centro < 600 ? 0.6 : 0.3)) uso = 'predio';
+  // prédio alto só no centro e ao longo das avenidas (os eixos): o bairro fica baixo, como na cidade de verdade
+  else if ((centro < 1100 || (PESO[rua.t.par.tipo] >= 3 && centro < 2400)) && area > 240 && s() < (centro < 600 ? 0.6 : 0.3)) uso = 'predio';
   else if ((importante && centro < 1600 && s() < 0.75) || (centro < 500 && s() < 0.45)) uso = 'comercio';
   else uso = s() < 0.28 ? 'sobrado' : 'casa';
-  if (uso === 'predio') andares = centro < 700 ? 4 + Math.floor(s() ** 2 * 15) : 3 + Math.floor(s() * 5);
+  // torres de até 18 andares no miolo; de até 11 na beira das avenidas e no anel do centro; no resto, 3 ou 4
+  if (uso === 'predio') andares = centro < 700 ? 4 + Math.floor(s() ** 2 * 15) : PESO[rua.t.par.tipo] >= 3 || centro < 1000 ? 4 + Math.floor(s() ** 2 * 8) : 3 + Math.floor(s() * 2);
   if (uso === 'sobrado') andares = 2;
   if (contorno.andares) andares = Math.min(contorno.andares, 30);
   const guia = rua.lado > 0 ? rua.t.par.cE : rua.t.par.cD;
@@ -1065,7 +1067,7 @@ for (const t of trechos) {
         if (minha && minha.t === t && !invasao(pts) && !ocupado(folga) && (centro < 1000 || vizinhos() >= 2)) {
           const r = s();
           const uso = centro < 700 ? (r < 0.45 ? 'predio' : r < 0.9 ? 'comercio' : 'sobrado') : centro < 1500 ? (r < 0.15 ? 'predio' : r < 0.45 ? 'comercio' : r < 0.7 ? 'sobrado' : 'casa') : r < 0.25 ? 'sobrado' : 'casa';
-          const andares = uso === 'predio' ? (centro < 700 ? 4 + Math.floor(s() ** 2 * 14) : 3 + Math.floor(s() * 4)) : uso === 'comercio' ? 1 + Math.floor(s() * 2.6) : uso === 'sobrado' ? 2 : 1;
+          const andares = uso === 'predio' ? (centro < 700 ? 4 + Math.floor(s() ** 2 * 14) : PESO[t.par.tipo] >= 3 ? 4 + Math.floor(s() ** 2 * 7) : 3 + Math.floor(s() * 2)) : uso === 'comercio' ? 1 + Math.floor(s() * 2.6) : uso === 'sobrado' ? 2 : 1;
           const y = alturaNoTrecho(t, pos + largura / 2) + 0.165;
           guardar({ pts, frente, y, uso, andares, semente: misturar(mx, mz) % 65536, mx, mz, regra: 1, rua: { t, lado, y, s: pos + largura / 2 } });
           contagem.porRegra++;
