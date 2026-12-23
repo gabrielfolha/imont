@@ -190,6 +190,22 @@ export class Boneco {
     for (const p of this.partes) f(p.corpo);
   }
 
+  /** Quase parada no chão, ninguém fica embolado de ponta-cabeça: o tronco deita e as pernas esticam. */
+  desembolar(dt: number): void {
+    const { peito, quadril } = this.por;
+    const reto = girar(peito.corpo.q, [0, 1, 0]);
+    const deitado = unitario([reto[0], 0, reto[2]]);
+    // de ponta-cabeça em pé, cai para a frente de quem tomba
+    const alvo = Math.hypot(reto[0], reto[2]) > 0.08 ? deitado : girar(quadril.corpo.q, [0, 0, 1]);
+    const vira = cruz(reto, alvo);
+    peito.corpo.torcer(vezes(vira, 55 * dt));
+    quadril.corpo.torcer(vezes(cruz(girar(quadril.corpo.q, [0, 1, 0]), alvo), 45 * dt));
+    for (const l of LADOS) {
+      const coxa = this.por[`coxa${l}`].corpo;
+      coxa.torcer(vezes(cruz(girar(coxa.q, [0, -1, 0]), vezes(alvo, -1)), 14 * dt));
+    }
+  }
+
   /** Escreve o corpo na pose, em relação a `base` e `rumo`. */
   posar(dt: number, pose: Pose, base: V3, rumo: number): void {
     this.idade += dt;

@@ -95,6 +95,14 @@ export class CorpoSolto {
     this.mover(somaVezes(this.v, dv, 1));
   }
 
+  /** Tranco de giro, em N·m·s. */
+  torcer(giro: V3): void {
+    const { J, corpos } = this.mundo;
+    const a = new J.Vec3(...giro);
+    corpos.AddAngularImpulse(this.id, a);
+    J.destroy(a);
+  }
+
   /** Debaixo do carro o corpo deixa de bater nele, para não ser espremido contra o chão. */
   porBaixo(sim: boolean): void {
     const quer = sim ? CAMADA.solto : CAMADA.pessoa;

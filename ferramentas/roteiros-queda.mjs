@@ -13,7 +13,8 @@ async function lancar(pagina, foto, nome, { v, rumo = 0, lado = 0, quem = 0, fre
     const { partida, gente } = jogo;
     const { carro, mundo } = partida;
     const [x, , z] = carro.foto().pos;
-    gente.multidao.pessoas.forEach((o, i) => i !== q && Math.abs(o.z - z - 9) < 14 && Math.abs(o.x - x) < 5 && (o.x = 6.5));
+    // só quem cai em cena: os outros vão para o fim da rua
+    gente.multidao.pessoas.forEach((o, i) => i !== q && Object.assign(o, { trajeto: null, destino: null, z: z - 25 - i }));
     const p = gente.multidao.pessoas[q];
     Object.assign(p, { reflexo: Infinity, trajeto: null, destino: null, parada: null, vx: 0, vz: 0, x: x + l, z: z + 3.2 + v0 * 0.55, rumo: r, distraida: false });
     gente.multidao.conversas.length = 0;

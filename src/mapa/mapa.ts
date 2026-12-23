@@ -1,17 +1,15 @@
-import type { V3 } from '../fisica/matematica';
+import { type V3, limitar } from '../fisica/matematica';
+import type { Territorio } from '../jogo/palco';
 import type { MalhaFaixa } from './malha';
 import type { Objeto } from './objetos';
-import { type Lugar3D, NO_LUGAR, type Pedaco, type Retangulo, contem, levar, levarArea, levarMalha, levarObjeto, trazer } from './pedaco';
+import { contornoDe } from '../jogo/arredores';
+import { Grade, caixaDe } from './grade';
+import { NO_LUGAR, type Peca, type Retangulo, contem, levar, levarArea, levarMalha, levarObjeto, trazer } from './pedaco';
 import type { Piso } from './pisos';
 import type { Area } from './planta';
 
-export interface Peca<P extends Pedaco = Pedaco> {
-  pedaco: P;
-  lugar: Lugar3D;
-}
-
 interface Encaixada extends Peca {
-  /** O que a peça ocupa, em coordenadas da cidade. */
+  /** A caixa que envolve a peça, em coordenadas da cidade. */
   area: Retangulo;
 }
 
@@ -19,7 +17,7 @@ interface Encaixada extends Peca {
  * Peças encaixadas em coordenadas da cidade: a cidade inteira ou só um pedaço dela.
  * É daqui que a física, o desenho, o minimapa, as câmeras e o planejador tiram o mundo.
  */
-export class Mapa {
+export class Mapa implements Territorio {
   readonly pecas: readonly Encaixada[];
   /** Tudo que nunca sai do lugar. */
   readonly fixos: readonly Objeto[];
@@ -27,6 +25,7 @@ export class Mapa {
   readonly lampadas: readonly V3[];
   readonly limites: Retangulo;
   private prontas: MalhaFaixa[] | null = null;
+  private grades: { fixos: Grade<Objeto>; planta: Grade<Area> } | null = null;
 
   /** `fechos` tapa as ruas que, neste recorte, não levam a lugar nenhum. */
   constructor(readonly id: string, readonly nome: string, pecas: readonly Peca[], readonly fechos: readonly Objeto[] = []) {
@@ -50,30 +49,51 @@ export class Mapa {
 
   /** A peça que está neste ponto ou, fora do mapa, a mais perto. */
   em(x: number, z: number): Encaixada {
-    const dentro = this.pecas.find((p) => contem(p.area, x, z, 1e-6));
+    // a caixa descarta depressa; a área de verdade está no rumo da peça
+    const dentro = this.pecas.find((p) => contem(p.area, x, z, 1e-6) && contem(p.pedaco.area, ...trazer(p.lugar, x, z), 1e-6));
     if (dentro) return dentro;
-    const longe = ({ area: a }: Encaixada) => Math.hypot(Math.max(a.x0 - x, 0, x - a.x1), Math.max(a.z0 - z, 0, z - a.z1));
+    const longe = ({ pedaco: { area: a }, lugar }: Encaixada) => {
+      const [lx, lz] = trazer(lugar, x, z);
+      return Math.hypot(Math.max(a.x0 - lx, 0, lx - a.x1), Math.max(a.z0 - lz, 0, lz - a.z1));
+    };
     return this.pecas.reduce((m, p) => (longe(p) < longe(m) ? p : m));
   }
 
   /** Altura do chão. Com `y`, vale o andar em que se está nessa altura. */
   altura = (x: number, z: number, y?: number): number => {
-    const { pedaco, lugar, area } = this.em(x, z);
-    const [lx, lz] = trazer(lugar, Math.min(area.x1, Math.max(area.x0, x)), Math.min(area.z1, Math.max(area.z0, z)));
-    return lugar.y + pedaco.altura(lx, lz, y === undefined ? undefined : y - lugar.y);
+    const { pedaco, lugar } = this.em(x, z);
+    const { area: a } = pedaco;
+    const [lx, lz] = trazer(lugar, x, z);
+    return lugar.y + pedaco.altura(limitar(lx, a.x0, a.x1), limitar(lz, a.z0, a.z1), y === undefined ? undefined : y - lugar.y);
   };
 
   rodavel = (x: number, z: number, y?: number): boolean => {
-    const { pedaco, lugar, area } = this.em(x, z);
-    if (!contem(area, x, z, 1e-6)) return false;
+    const { pedaco, lugar } = this.em(x, z);
     const [lx, lz] = trazer(lugar, x, z);
-    return pedaco.rodavel(lx, lz, y === undefined ? undefined : y - lugar.y);
+    return contem(pedaco.area, lx, lz, 1e-6) && pedaco.rodavel(lx, lz, y === undefined ? undefined : y - lugar.y);
   };
 
   piso = (x: number, z: number): Piso => {
     const { pedaco, lugar } = this.em(x, z);
     return pedaco.piso(...trazer(lugar, x, z));
   };
+
+  fixosPerto(x: number, z: number, raio: number): readonly Objeto[] {
+    return this.porPerto().fixos.perto(x, z, raio);
+  }
+
+  plantaPerto(x: number, z: number, raio: number): readonly Area[] {
+    return this.porPerto().planta.perto(x, z, raio);
+  }
+
+  private porPerto(): { fixos: Grade<Objeto>; planta: Grade<Area> } {
+    if (!this.grades) {
+      this.grades = { fixos: new Grade(), planta: new Grade() };
+      for (const o of this.fixos) this.grades.fixos.por(o, caixaDe(contornoDe(o)));
+      for (const a of this.planta) this.grades.planta.por(a, caixaDe(a.pontos));
+    }
+    return this.grades;
+  }
 
   /** Altura do teto logo acima de `y` neste ponto; infinito a céu aberto. */
   teto(x: number, z: number, y: number): number {

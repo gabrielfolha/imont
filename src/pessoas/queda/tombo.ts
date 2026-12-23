@@ -42,6 +42,8 @@ export class Tombo {
   baque = 0;
   private descia = 0;
   private presa = 0;
+  /** Lugar para onde sai de baixo do carro, revisto de vez em quando. */
+  private fuga: { x: number; z: number; vale: number } | null = null;
   /** Para onde escorrega enquanto levanta, para não ficar de pé dentro da parede. */
   private ajuste = { x: 0, z: 0 };
   private rumo: number;
@@ -130,13 +132,14 @@ export class Tombo {
     this.descia = v[1];
     const preso = this.carroEmCima(dt, b, m, y);
     this.quieto = b.rapidez < 0.45 && !preso && m[1] - y < 0.5 ? this.quieto + dt : 0;
+    if (this.t > 0.7 && m[1] - y < 0.6 && b.rapidez < 1.6) b.desembolar(dt);
     const base: V3 = [m[0], y, m[2]];
     a.pose.esticar('celular', 0);
     for (const l of ['sacolaE', 'sacolaD'] as const) a.pose.esticar(l, 0);
     b.posar(dt, a.pose, base, this.rumo);
     this.rosto(this.quieto > 0 ? 1 : 0);
     a.armacao.resolver(a.pose, base, deRumo(this.rumo));
-    const caiu = this.quieto > 0.35 || (this.t > PACIENCIA && (!preso || this.t > PACIENCIA * 2)) || m[1] < y - 0.6;
+    const caiu = this.quieto > 0.35 || (this.t > PACIENCIA && (!preso || this.presa > 3 || this.t > PACIENCIA * 2)) || m[1] < y - 0.6;
     if (caiu) this.comecarALevantar(b, m);
     p.rumo = p.antes.rumo = this.rumo;
     return false;
@@ -162,19 +165,43 @@ export class Tombo {
     for (const c of this.rua.carros) {
       if (Math.hypot(c.forma.x - m[0], c.forma.z - m[2]) > 7) continue;
       const meio = distancia(c.forma, m[0], m[2]);
-      preso ||= meio.d < 0.22;
+      const encosta = meio.d < 0.22;
+      preso ||= encosta;
+      if (encosta && velocidade(c) < 0.6) this.presa += dt;
       const noCapo = m[1] - y > 0.55;
-      if (meio.d < 0.1 && velocidade(c) < 0.6) this.presa += dt;
-      const sai = this.presa > 0.7 ? (noCapo ? 1.3 : 1.7) : 0;
+      const sai = this.presa > 0.7 && meio.d < 0.3 ? this.saida(m, meio, noCapo ? 1.3 : 1.7) : null;
       b.cadaParte((x) => {
         const p = x.p;
         const d = distancia(c.forma, p[0], p[2]).d;
         x.porBaixo(d < 0.04 && p[1] - this.rua.chao(p[0], p[2]) < 0.34);
-        // sai de baixo (ou de cima) do carro pelo lado mais perto
-        if (sai && meio.d < 0.3) x.mover([meio.nx * sai, noCapo ? Math.max(x.v[1], 0.1) : x.v[1], meio.nz * sai]);
+        if (sai) x.mover([sai[0], noCapo ? Math.max(x.v[1], 0.1) : x.v[1], sai[1]]);
       });
     }
     return preso;
+  }
+
+  /** Para onde sair de baixo (ou de cima) do carro: o lado mais perto, e contorna se ali tiver parede. */
+  private saida(m: V3, lado: { nx: number; nz: number }, rapidez: number): [number, number] {
+    if (!this.fuga || this.t > this.fuga.vale) this.fuga = { ...this.vaga(m[0], m[2]), vale: this.t + 0.3 };
+    const [x, z] = [this.fuga.x - m[0], this.fuga.z - m[2]];
+    const d = Math.hypot(x, z);
+    return d < 0.05 ? [lado.nx * rapidez, lado.nz * rapidez] : [(x / d) * rapidez, (z / d) * rapidez];
+  }
+
+  /** O lugar mais perto daqui em que cabe alguém de pé, longe de parede e de carro. */
+  private vaga(x: number, z: number): { x: number; z: number } {
+    for (let r = 0; r < 2.6; r += 0.12) {
+      const n = r === 0 ? 1 : 16;
+      for (let i = 0; i < n; i++) {
+        const [px, pz] = [x + Math.sin((i / n) * Math.PI * 2) * r, z + Math.cos((i / n) * Math.PI * 2) * r];
+        if (this.rua.carros.some((c) => distancia(c.forma, px, pz).d < 0.34)) continue;
+        if (this.rua.parados(px, pz, 1, this.perto).some((f) => distancia(f, px, pz).d < 0.42)) continue;
+        // do outro lado do muro não vale
+        if (r > 0 && this.rua.mundo.livre([x, this.rua.chao(x, z) + 1.1, z], [(px - x) / r, 0, (pz - z) / r], r, BAIXOS) < r) continue;
+        return { x: px, z: pz };
+      }
+    }
+    return { x, z };
   }
 
   private comecarALevantar(b: Boneco, m: V3): void {
@@ -193,14 +220,8 @@ export class Tombo {
 
   /** Quanto tem de sair do lugar para caber de pé onde caiu. */
   private desviarDaParede(x0: number, z0: number): void {
-    let [x, z] = [x0, z0];
-    for (let i = 0; i < 4; i++) {
-      for (const f of this.rua.parados(x, z, 1.5, this.perto)) {
-        const q = distancia(f, x, z);
-        if (q.d < 0.42) [x, z] = [x + q.nx * (0.42 - q.d), z + q.nz * (0.42 - q.d)];
-      }
-    }
-    this.ajuste = { x: x - x0, z: z - z0 };
+    const v = this.vaga(x0, z0);
+    this.ajuste = { x: v.x - x0, z: v.z - z0 };
   }
 
   private erguer(dt: number): boolean {

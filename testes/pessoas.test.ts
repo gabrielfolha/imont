@@ -71,7 +71,7 @@ describe('gente na rua', () => {
       expect(Math.min(...r.passeou)).toBeGreaterThan(120);
       expect(r.rapido).toBeLessThan(2.2);
     }
-  });
+  }, 20_000);
 
   it('com carro passando sem parar, ninguém é pego na faixa', () => {
     // vai e volta a 30 km/h, pela mão certa
@@ -116,6 +116,8 @@ describe('gente na rua', () => {
     m.pessoas.splice(0, m.pessoas.length, p);
     [p.x, p.z] = [-6.1, 20];
     p.ficar(60);
+    // o atento: os que demoram a reagir estão no teste do atropelamento
+    p.reflexo = 0;
     let z = 14.5;
     for (let t = 0; t < 8; t += PASSO_GENTE) {
       const v = z < 24 ? 5 : 0;

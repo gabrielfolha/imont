@@ -17,6 +17,7 @@ export type Ponto = readonly [x: number, z: number];
 
 /** Com quantos segundos a mais do que o caminho pede ela desiste de desviar e vai reto. */
 const ATRASO = 9;
+const UM_PASSO = 0.6;
 
 /**
  * Alguém com papel na história: nome, cara fixa e uma fila de coisas a fazer. Por baixo é uma pessoa como as da
@@ -138,31 +139,43 @@ export class Personagem {
     return Math.abs(falta) < 0.12;
   }
 
-  /** Anda até o fim destes pontos, contados na hora de sair, e para virada para `rumo`. Desvia de gente e de carro. */
-  irPor(caminho: () => readonly Ponto[], rumo: number | null = null, folga = 0.3): this {
+  /**
+   * Anda por estes pontos e para virada para `rumo`, desviando de gente e de carro. O caminho é contado ao sair e de
+   * novo se ela for derrubada no meio.
+   */
+  irPor(caminho: () => readonly Ponto[], rumo: number | null = null): this {
     let [t, prazo] = [0, 0];
-    let pontos: readonly Ponto[] | null = null;
+    let chegou = false;
+    let reto: Ponto[] | null = null;
+    let fim: Ponto = [0, 0];
     return this.depois((dt) => {
       const { p } = this;
-      pontos ??= caminho();
-      const fim = pontos.at(-1)!;
-      const falta = Math.hypot(fim[0] - p.x, fim[1] - p.z);
+      if (chegou) return rumo === null || this.virar(dt, rumo);
       if (prazo === 0) {
+        const pontos = caminho();
         let [metros, de]: [number, Ponto] = [0, [p.x, p.z]];
         for (const q of pontos) [metros, de] = [metros + Math.hypot(q[0] - de[0], q[1] - de[1]), q];
+        fim = de;
         prazo = metros / p.ritmo + ATRASO;
         p.lado = 0;
       }
       t += dt;
-      if (falta < folga && !p.trajeto) {
-        if (p.guia === 'cena') p.guia = 'mente';
-        return rumo === null || this.virar(dt, rumo);
-      }
+      // o trajeto acaba a um passo do fim: esse último é da cena, para parar no lugar certo
+      if (!p.trajeto && Math.hypot(fim[0] - p.x, fim[1] - p.z) < UM_PASSO) reto ??= [fim];
       // encalhou: larga de desviar e vai
-      if (t > prazo) return this.conduzir(dt, fim) && (p.guia = 'mente', true);
+      else if (t > prazo) reto ??= [...caminho()];
+      if (reto) {
+        if (this.conduzir(dt, reto[0]!, reto.length > 1) && reto.shift() && !reto.length) {
+          p.guia = 'mente';
+          chegou = true;
+        }
+        return false;
+      }
       if (!p.trajeto) {
+        const pontos = caminho();
+        fim = pontos.at(-1)!;
         p.parada = null;
-        p.seguir(trajetoLivre([[p.x, p.z], ...restantes(pontos, p)]));
+        p.seguir(trajetoLivre([[p.x, p.z], ...pontos]));
       }
       return false;
     });
@@ -283,18 +296,4 @@ export class Personagem {
   aparecer(x: number, z: number, rumo: number): this {
     return this.chamar(() => this.dePe(x, z, rumo));
   }
-}
-
-/** Os pontos que ainda estão pela frente de quem já fez parte do caminho. */
-function restantes(pontos: readonly Ponto[], p: Pessoa): readonly Ponto[] {
-  let [i, menor] = [0, Infinity];
-  pontos.forEach(([x, z], k) => {
-    const d = Math.hypot(x - p.x, z - p.z);
-    if (d < menor) [i, menor] = [k, d];
-  });
-  const a = pontos[i]!;
-  const b = pontos[i + 1];
-  // já passou deste: o próximo está mais perto dele do que de quem anda
-  const passou = b && (b[0] - a[0]) * (p.x - a[0]) + (b[1] - a[1]) * (p.z - a[1]) > 0;
-  return pontos.slice(passou ? i + 1 : i);
 }
