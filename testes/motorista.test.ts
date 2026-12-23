@@ -157,6 +157,31 @@ describe('quem dirige sozinho pela cidade', () => {
     p.destruir();
   }, 240_000);
 
+  it('atrás de quem anda, para sem encostar quando o da frente freia de uma vez', () => {
+    const p = cidadeSolida(J, hatch91, undefined, RECORTE);
+    const { peca, de, em, rumo } = ruaComum();
+    const fora = cidade.ruas.faixa(peca, 1);
+    let [s, v, menor, quando]: [number, number, number, number] = [26, 0, Infinity, -1];
+    let ultimo: Vivo[] = [];
+    const r = viajar(p, de, trabalho, 16, (m) => {
+      const agora = Math.floor(m.conta.segundos * 60);
+      if (agora === quando || m.conta.segundos > 40) return m.conta.segundos > 40 ? [] : ultimo;
+      quando = agora;
+      // arranca, vai a 30 km/h, crava no meio da rua e fica parado ali
+      v = s < 62 ? Math.min(8.3, v + 2 / 60) : Math.max(0, v - 6 / 60);
+      s += v / 60;
+      const c = em(s, fora);
+      menor = Math.min(menor, Math.hypot(m.aqui.x - c.x, m.aqui.z - c.z));
+      return (ultimo = deMentira(c.x, c.z, rumo(s), v));
+    });
+    // os dois têm menos de quatro metros e meio
+    expect(menor).toBeGreaterThan(4.6);
+    expect(menor).toBeLessThan(9);
+    expect(r.m.conta.res).toBe(0);
+    expect(r.m.fase, r.m.porque).toBe('encostado');
+    p.destruir();
+  }, 240_000);
+
   it('se toca em alguma coisa dá ré e espera, em vez de ir empurrando', () => {
     const p = cidadeSolida(J, hatch91, undefined, RECORTE);
     const { peca, tamanho, de, em, rumo } = ruaComum();
