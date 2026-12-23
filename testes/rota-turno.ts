@@ -67,21 +67,21 @@ function viagem(t: Turno, c: CarroDoTurno, ate: Pose): Viagem & { de: Pose } {
 const naPorta = (t: Turno): Pose => chegada(t.cliente.ficha, estranhos.map(({ pos: [x, y, z] }) => ({ x, y, z, rumo: 0 })), t.sitio.frente);
 
 /** A primeira vaga vazia em que dá para entrar, de ré ou de frente, e o caminho até ela. */
-function vagaPara(t: Turno, c: CarroDoTurno): { ate: Pose; trechos: Trecho[] } {
+function vagaPara(t: Turno, c: CarroDoTurno, folga?: number): { ate: Pose; trechos: Trecho[] } {
   const ocupadas = new Set(t.carros.filter((o) => o.pose).map((o) => t.onde(o)));
   for (const { id, vaga } of VAGAS) {
     if (ocupadas.has(id)) continue;
     const v = centrado(vaga, c.ficha);
     const deFrente = centrado({ ...vaga, rumo: vaga.rumo + Math.PI }, c.ficha);
     for (const ate of [v, deFrente]) {
-      const trechos = ir({ ...viagem(t, c, ate), limite: 40_000 });
+      const trechos = ir({ ...viagem(t, c, ate), limite: 40_000, ...(folga !== undefined && { folga }) });
       if (trechos) return { ate, trechos };
     }
   }
   throw new Error('não coube em vaga nenhuma');
 }
 
-export const guardar = (t: Turno, c: CarroDoTurno): Trecho[] => vagaPara(t, c).trechos;
+export const guardar = (t: Turno, c: CarroDoTurno, folga?: number): Trecho[] => vagaPara(t, c, folga).trechos;
 
 /** Quem está na frente do carro do cliente e precisa sair antes, na ordem. Nulo: não há saída. */
 export function naFrente(t: Turno): string[] | null {
@@ -90,10 +90,10 @@ export function naFrente(t: Turno): string[] | null {
   return quemMexer(viagem(t, cliente, naPorta(t)), suspeitos)?.mexer ?? null;
 }
 
-/** Caminho do carro do cliente até a porta. */
-export function trazer(t: Turno): Trecho[] {
+/** Caminho do carro do cliente até a porta, com `folga` metros entre a lata e o resto. */
+export function trazer(t: Turno, folga?: number): Trecho[] {
   const { cliente } = t;
-  const trechos = ir(viagem(t, cliente, naPorta(t)));
+  const trechos = ir({ ...viagem(t, cliente, naPorta(t)), ...(folga !== undefined && { folga }) });
   if (!trechos) throw new Error('não há caminho até a porta');
   return trechos;
 }
