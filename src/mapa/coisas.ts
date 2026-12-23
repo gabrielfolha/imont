@@ -1,0 +1,54 @@
+import type { Corpos } from './corpos';
+import type { NomeObjeto } from './objetos';
+
+export type NomeCoisa = Extract<NomeObjeto, 'cone' | 'cavalete' | 'saco' | 'orelhao' | 'banco' | 'propaganda' | 'banca' | 'ponto' | 'cacamba' | 'entulho'>;
+
+/** O que se larga ou se planta na calçada e na beira da pista. */
+export interface Coisa {
+  nome: NomeCoisa;
+  x: number;
+  z: number;
+  /** O comprido fica ao longo da rua, com a frente virada para a pista, e não atravessado nela. */
+  aoLongo?: boolean;
+}
+
+/** Um pedaço do corpo, a partir do pé: `x` corre no comprido da coisa e `z` vai para a frente dela. */
+export type ParteCoisa =
+  | { x0: number; x1: number; z0: number; z1: number; alto: number }
+  | { x: number; z: number; raio: number; alto: number };
+
+const caixa = (l: number, f: number, alto: number): ParteCoisa => ({ x0: -l / 2, x1: l / 2, z0: -f / 2, z1: f / 2, alto });
+
+/** Medidas de cada uma, em metros. O desenho e a física leem daqui. */
+export const COISAS = {
+  cone: [caixa(0.36, 0.36, 0.7)],
+  cavalete: [caixa(1.2, 0.5, 1)],
+  saco: [caixa(0.56, 0.56, 0.52)],
+  orelhao: [{ x: 0, z: 0, raio: 0.16, alto: 2 }],
+  banco: [caixa(1.5, 0.52, 0.84)],
+  propaganda: [caixa(0.6, 0.52, 0.98)],
+  banca: [caixa(2.2, 0.96, 2.3)],
+  /** Dois pés, o banco entre eles e o painel de propaganda na ponta. */
+  ponto: [
+    { x: -1.3, z: -0.36, raio: 0.06, alto: 2.3 }, { x: 1.3, z: -0.36, raio: 0.06, alto: 2.3 },
+    { x0: -1.05, x1: 0.95, z0: -0.4, z1: 0.0, alto: 0.48 }, { x0: 1.24, x1: 1.36, z0: -0.42, z1: 0.44, alto: 2.1 },
+  ],
+  cacamba: [caixa(2.7, 1.62, 1.2)],
+  entulho: [{ x: 0, z: 0, raio: 0.5, alto: 0.5 }],
+} as const satisfies Record<NomeCoisa, readonly ParteCoisa[]>;
+
+/** Para onde vai o comprido, no plano da rua: quem olha da pista vê a coisa da esquerda para a direita. */
+export const rumoDaCoisa = (c: Coisa): readonly [dx: number, dz: number] => (c.aoLongo ? [0, c.x > 0 ? 1 : -1] : [1, 0]);
+
+export function porCoisa(corpos: Corpos, c: Coisa): void {
+  const [dx, dz] = rumoDaCoisa(c);
+  const no = (x: number, z: number): [number, number] => [c.x + x * dx - z * dz, c.z + x * dz + z * dx];
+  for (const p of COISAS[c.nome] as readonly ParteCoisa[]) {
+    if ('raio' in p) {
+      corpos.cilindro(c.nome, ...no(p.x, p.z), p.raio, p.alto);
+      continue;
+    }
+    const [a, b] = [no(p.x0, p.z0), no(p.x1, p.z1)];
+    corpos.caixa(c.nome, Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1]), p.alto);
+  }
+}

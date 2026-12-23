@@ -1,6 +1,6 @@
 import type { BufferAttribute } from 'three';
 import { Material } from 'three';
-import type { Classe } from '../cenario/camadas';
+import { CLASSES, type Classe } from '../cenario/camadas';
 import { type Terreno, type Uso, construir } from '../cenario/construcao';
 import { Malha as MalhaCenario, type MateriaisMalha } from '../cenario/malha';
 import type { Predio, UsoPredio } from './formato';
@@ -63,7 +63,6 @@ export function terrenoDe(p: Predio, chao: Chao): Terreno {
   };
 }
 
-const CLASSES: readonly Classe[] = ['grosso', 'miudo', 'chao', 'tinta', 'longe', 'vidro', 'folha', 'folhaBaixa', 'decalque'];
 /** Materiais de mentira, só para saber de que classe é cada malha montada. */
 const ETIQUETAS = Object.fromEntries(CLASSES.map((c) => {
   const m = new Material();

@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import { criarAmbiente, criarCeu, criarSol, COR_NEBLINA } from '/src/cenario/ceu.ts';
 import { acabamento } from '/src/cenario/camadas.ts';
 import { Malha } from '/src/cenario/malha.ts';
-import { criarMestre, criarVidro } from '/src/cenario/superficie.ts';
+import { materiaisDaMalha } from '/src/cenario/index.ts';
+import { acompanhar } from '/src/cenario/superficie.ts';
 import { carregarTexturas } from '/src/cenario/texturas.ts';
 import { criarHatch91Estacionado, hatch91 } from '/src/carros/index.ts';
 import * as marcos from '/src/marcos/index.ts';
@@ -17,7 +18,6 @@ import { lerBloco } from '/src/real/formato.ts';
 import { chaoDe, gerarBloco } from '/src/real/gerar.ts';
 import { criarMateriaisReais, ladrilho } from '/src/real/materiais-reais.ts';
 import { Relevo } from '/src/real/relevo.ts';
-import { criarMateriais } from '/src/cenario/materiais.ts';
 
 const [L, A] = [innerWidth, innerHeight];
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -44,12 +44,8 @@ const sombra = (lado) => {
 };
 
 const texturas = await carregarTexturas(r, () => undefined, 30);
-const mestre = criarMestre(texturas);
-const tinta = mestre.clone();
-tinta.onBeforeCompile = mestre.onBeforeCompile;
-tinta.customProgramCacheKey = mestre.customProgramCacheKey;
-Object.assign(tinta, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const materiais = { grosso: mestre, miudo: mestre, chao: mestre, longe: mestre, tinta, vidro: criarVidro(), folha: mestre, folhaBaixa: mestre, decalque: mestre };
+const materiais = materiaisDaMalha(texturas);
+acompanhar(cena);
 const colados = marcos.criarMateriaisMarcos();
 
 // a rua do estúdio fica virada para o sol; x para a direita de quem olha da rua, z para a rua
@@ -203,7 +199,7 @@ window.blocos = async (o) => {
     const indice = await (await pegar('indice.json')).json();
     const relevo = new Relevo(indice.relevo, await (await pegar('relevo.bin')).arrayBuffer());
     const lista = await Promise.all(indice.blocos.map(async (k) => lerBloco(await (await pegar(`b_${k}.json`)).json(), indice.lado)));
-    dados = { indice, relevo, lista, materiais: await criarMateriaisReais(criarMateriais()) };
+    dados = { indice, relevo, lista, materiais: await criarMateriaisReais() };
   }
   const { indice: { lado }, relevo, lista } = dados;
   const t = chaoDe(lista, relevo.altura);

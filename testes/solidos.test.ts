@@ -21,7 +21,7 @@ const ALTO = 1.4;
 
 /** Material de mentira: aqui só importa a geometria. */
 const falso = new MeshStandardMaterial();
-const unicos: MateriaisMalha = { grosso: falso, miudo: falso, chao: falso, tinta: falso, longe: falso, vidro: falso, folha: falso, folhaBaixa: falso, decalque: falso };
+const unicos: MateriaisMalha = { grosso: falso, miudo: falso, chao: falso, tinta: falso, longe: falso, vidro: falso, escrito: falso, folha: falso, folhaBaixa: falso, mato: falso, caidas: falso, folhaLonge: falso };
 
 function telaFalsa(): void {
   const contexto: unknown = new Proxy({}, {

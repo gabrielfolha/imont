@@ -1,5 +1,5 @@
-import { BufferAttribute, BufferGeometry, Group, LOD, type Material, Mesh } from 'three';
-import type { MateriaisMalha } from '../cenario/malha';
+import { BufferAttribute, BufferGeometry, Group, type Material, Mesh } from 'three';
+import { type MateriaisMalha, montarClasse } from '../cenario/malha';
 import type { MateriaisColados } from '../marcos';
 import { pendurar } from '../marcos/bloco';
 import { CAMADA, type JoltModulo } from '../fisica/jolt';
@@ -36,32 +36,15 @@ const PISAR = 1;
 /** A que distância do bloco (m) os prédios ganham os detalhes, e a partir de qual os perdem. */
 const DETALHAR = 90;
 const SIMPLIFICAR = 150;
-/** Até onde aparecem grades, molduras e canos. */
-const ALCANCE_MIUDO = 48;
-const FAZ = new Set(['grosso', 'folha', 'folhaBaixa']);
 
-/** Monta na tela as malhas do cenário que vieram do obreiro. */
+/** Monta na tela as malhas do cenário que vieram do obreiro, cada uma com a sombra e o alcance da classe dela. */
 function montarCruas(malhas: readonly MalhaCrua[], unicos: MateriaisMalha): Group {
   const grupo = new Group();
   for (const m of malhas) {
     const g = new BufferGeometry();
     for (const a of m.atributos) g.setAttribute(a.nome, new BufferAttribute(a.vetor, a.tamanho, a.normalizado));
     g.setIndex(new BufferAttribute(m.indices, 1));
-    const malha = new Mesh(g, unicos[m.classe]);
-    malha.castShadow = FAZ.has(m.classe);
-    malha.receiveShadow = m.classe !== 'longe';
-    if (m.classe === 'decalque') malha.renderOrder = 1;
-    if (m.classe !== 'miudo') {
-      grupo.add(malha);
-      continue;
-    }
-    // o miúdo some ao longe, medido do meio do pedaço dele
-    g.computeBoundingSphere();
-    const lod = new LOD();
-    lod.position.copy(g.boundingSphere!.center);
-    malha.position.copy(lod.position).negate();
-    lod.addLevel(malha, 0).addLevel(new Group(), ALCANCE_MIUDO);
-    grupo.add(lod);
+    grupo.add(montarClasse(m.classe, g, unicos));
   }
   return grupo;
 }

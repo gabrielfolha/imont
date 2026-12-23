@@ -4,8 +4,7 @@ import type { FichaCarro, ModeloCarro } from '../carros';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from '../cenario/ceu';
 import { materiaisDaMalha } from '../cenario';
 import { criarMateriaisMarcos } from '../marcos';
-import { criarMateriais } from '../cenario/materiais';
-import { criarMestre } from '../cenario/superficie';
+import { acompanhar } from '../cenario/superficie';
 import { carregarTexturas } from '../cenario/texturas';
 import type { Jolt } from '../fisica/jolt';
 import { carregarCarro, carroDe } from '../garagem/catalogo';
@@ -93,10 +92,11 @@ export class JogoReal {
     cena.environment = criarAmbiente(video.r);
     cena.environmentIntensity = 0.75;
     await avisar(0.1, 'Pintando o asfalto e os muros');
-    const materiais = await criarMateriaisReais(criarMateriais());
+    const materiais = await criarMateriaisReais();
     // as construções usam o material de camadas do cenário, o mesmo das casas da rua de bairro
-    const unicos = materiaisDaMalha(criarMestre(await carregarTexturas(video.r, () => undefined)));
+    const unicos = materiaisDaMalha(await carregarTexturas(video.r, () => undefined));
     cena.add(criarCeu());
+    acompanhar(cena);
     const sol = criarSol(cena);
     await avisar(0.45, 'Montando o carro');
     const opcoes = lerOpcoes();

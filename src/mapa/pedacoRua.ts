@@ -1,4 +1,5 @@
 import type { Passeio } from '../cidade/tipos';
+import { porCoisa } from './coisas';
 import type { ConfigRua, Lote } from './configRua';
 import { Corpos } from './corpos';
 import type { Objeto } from './objetos';
@@ -42,6 +43,7 @@ export function criarPedacoRua(c: ConfigRua, extras: (corpos: Corpos) => void = 
   for (const l of c.lixeiras) {
     corpos.caixa('lixeira', l.x - LIXEIRA.fundo / 2, l.x + LIXEIRA.fundo / 2, l.z - LIXEIRA.largura / 2, l.z + LIXEIRA.largura / 2, LIXEIRA.altura, altura(l.x, l.z));
   }
+  for (const v of c.coisas ?? []) porCoisa(corpos, v);
   for (const p of c.placas) corpos.cilindro('placa', p.x, p.z, 0.03, 2.3);
   const fixos: readonly Objeto[] = corpos.lista;
   return {
