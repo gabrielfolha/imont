@@ -20,7 +20,7 @@ const pesos = pesosDoJogo(corpo);
 /** Triângulos por região (na metade do corpo) em cada nível. */
 const METAS = [
   { cabeca: 1350, tronco: 680, braco: 470, mao: 430, perna: 460, pe: 200 },
-  { cabeca: 400, tronco: 250, braco: 150, mao: 90, perna: 170, pe: 50 },
+  { cabeca: 320, tronco: 210, braco: 120, mao: 76, perna: 130, pe: 40 },
   { cabeca: 150, tronco: 130, braco: 70, mao: 24, perna: 85, pe: 20 },
 ];
 const regiaoDoOsso = (n) => (/^(cabeca|boca|sobrancelha|palpebra|pescoco)/.test(n) ? 'cabeca' : /^(braco|antebraco)/.test(n) ? 'braco' : /^(mao|dedos|falanges|polegar)/.test(n) ? 'mao' : /^(coxa|canela)/.test(n) ? 'perna' : /^(pe|ponta)[ED]/.test(n) ? 'pe' : 'tronco');
@@ -52,10 +52,11 @@ const normais = (p, t) => {
   let bico = -1;
   for (let i = 0; i < N; i++) { const [x, y, z] = [mulher[i * 3], mulher[i * 3 + 1], mulher[i * 3 + 2]]; if (x > 0.5 && x < 1.4 && y > 3.2 && y < 5 && (bico < 0 || z > mulher[bico * 3 + 2])) bico = i; }
   const longe = (i) => Math.hypot(Math.abs(mulher[i * 3]) - mulher[bico * 3], mulher[i * 3 + 1] - mulher[bico * 3 + 1], mulher[i * 3 + 2] - mulher[bico * 3 + 2]);
-  const quem = Array.from({ length: N }, (_, i) => i).filter((i) => longe(i) < 0.34);
-  for (const c of Object.values(campos)) for (let volta = 0; volta < 60; volta++) {
+  const quem = Array.from({ length: N }, (_, i) => i).filter((i) => longe(i) < 0.72);
+  const solta = quem.map((i) => { const t = Math.min(1, Math.max(0, (0.72 - longe(i)) / 0.5)); return t * t * (3 - 2 * t); });
+  for (const c of Object.values(campos)) for (let volta = 0; volta < 70; volta++) {
     const novo = quem.map((i) => [0, 1, 2].map((k) => [...viz[i]].reduce((t, j) => t + c[j * 3 + k], 0) / viz[i].size));
-    quem.forEach((i, q) => { for (let k = 0; k < 3; k++) c[i * 3 + k] = novo[q][k]; });
+    quem.forEach((i, q) => { for (let k = 0; k < 3; k++) c[i * 3 + k] += (novo[q][k] - c[i * 3 + k]) * solta[q]; });
   }
   // canto da boca um tiquinho para cima: parada, a pessoa parece tranquila e não zangada
   const canto = corpo.juntas[corpo.ossos.oris05.head].reduce((t, i, _, l) => t.map((x, k) => x + homem[i * 3 + k] / l.length), [0, 0, 0]);

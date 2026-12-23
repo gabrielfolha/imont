@@ -1,4 +1,4 @@
-import { type BufferGeometry, Matrix3, Matrix4, Vector3 } from 'three';
+import { BufferAttribute, type BufferGeometry, Matrix3, Matrix4, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
 import type { V3 } from '../fisica/matematica';
 import { Animador, type Encaixe } from '../pessoas/anim/animador';
@@ -33,6 +33,8 @@ function naPose(a: Aparencia, nivel: number, pose: (e: Esqueleto) => Encaixe): B
   quandoHouverCorpo(() => {
     const g = tecerPessoa(a, e, nivel)!;
     assar(g, ossos);
+    // sentado de mãos vazias
+    g.setIndex(new BufferAttribute((g.index!.array as Uint16Array).slice(0, g.userData.maosVazias as number), 1));
     vaga.copy(g);
   });
   return vaga;

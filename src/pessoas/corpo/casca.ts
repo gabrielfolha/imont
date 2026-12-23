@@ -1,7 +1,7 @@
 import type { V3 } from '../../fisica/matematica';
 import type { Esqueleto } from '../esqueleto';
 import type { DadosDoCorpo } from './dados';
-import { degrau, norma } from './contas';
+import { degrau, mistura, norma } from './contas';
 import { type Molde, P, normaisDe } from './molde';
 import { type Peca, relevo } from './pregas';
 
@@ -39,6 +39,8 @@ export interface Feitio {
   folga(i: number): number | null;
   /** O menos que o pano se afasta da pele. */
   min: number;
+  /** Quantas vezes mais o pano estica: malha solta atravessa os vales do corpo. */
+  estica?: number;
   /** Outra peça que fica por baixo desta. */
   sobre?: Casca;
 }
@@ -48,16 +50,25 @@ export interface Feitio {
  * Assim bolso, costura e cinto continuam na altura em que foram desenhados.
  */
 function lados(m: Molde, e: Esqueleto): Float32Array {
-  const { d, mapa, nor } = m;
-  const r = nor.slice();
+  const { d, mapa } = m;
+  const nor = m.nor.slice();
   const { braco, antebraco, mao, coxa, canela, pe } = e.juntas;
   const eixo = (a: V3, b: V3) => norma([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
   const [b1, b2, p1, p2] = [eixo(braco, antebraco), eixo(antebraco, mao), eixo(coxa, canela), eixo(canela, pe)];
   const { ini } = vizinhos(d, m.nivel);
+  const r = nor;
   for (let i = 0; i < d.pontos; i++) {
     if (ini[i] === ini[i + 1]) continue;
     const parte = mapa.parte[i]!;
     const s = mapa.s[i]!;
+    const a = i * 3;
+    if (parte === P.tronco) {
+      // no quadril o pano se afasta do meio do corpo, sem repetir as nádegas
+      const [px, py, pz] = [mapa.p[a]!, mapa.p[a + 1]!, mapa.p[a + 2]!];
+      const longe = Math.hypot(px, pz);
+      const redondo = 0.8 * degrau(0.25, 0.13, py) * degrau(0.05, 0.09, longe);
+      if (redondo > 0) nor.set(norma([mistura(nor[a]!, px / longe, redondo), mistura(nor[a + 1]!, 0, redondo), mistura(nor[a + 2]!, pz / longe, redondo)]), a);
+    }
     let [x, y, z, w] = [0, 1, 0, 0];
     if (parte === P.tronco) w = degrau(0.53, 0.45, mapa.p[i * 3 + 1]!);
     else if (ehBraco(parte)) {
@@ -69,7 +80,6 @@ function lados(m: Molde, e: Esqueleto): Float32Array {
     }
     if (w === 0) continue;
     x *= d.lado[i]!;
-    const a = i * 3;
     const n = nor[a]! * x + nor[a + 1]! * y + nor[a + 2]! * z;
     const v: V3 = [nor[a]! - x * n, nor[a + 1]! - y * n, nor[a + 2]! - z * n];
     // onde a pele olha para baixo (entre as pernas) não há lado de fora
@@ -88,21 +98,22 @@ export function assentar(m: Molde, e: Esqueleto, f: Feitio): Casca {
   if (!fora) ladosDe.set(m, (fora = lados(m, e)));
   const k = e.escala;
   const { ini, l } = vizinhos(d, nivel);
-  const pos = pele.slice();
+  const chao = f.sobre?.pos ?? pele;
+  const pos = chao.slice();
+  const min = f.min * k;
   const dentro: number[] = [];
   const cabe = new Uint8Array(d.pontos);
-  const chao = f.sobre?.pos ?? pele;
   for (let i = 0; i < d.pontos; i++) {
     if (ini[i + 1] === ini[i]) continue;
     const q = f.folga(i);
+    // o vizinho sem pano segura a beirada cortada por cima do que está embaixo
+    for (let c = i * 3; c < i * 3 + 3; c++) pos[c] = q === null ? pos[c]! + fora[c]! * min : pele[c]! + fora[c]! * q * k;
     if (q === null) continue;
     dentro.push(i);
     cabe[i] = 1;
-    for (let c = i * 3; c < i * 3 + 3; c++) pos[c]! += fora[c]! * q * k;
   }
-  const min = f.min * k;
   const anda = new Float32Array(d.pontos);
-  for (let volta = 0; volta < VOLTAS[nivel]!; volta++) {
+  for (let volta = 0; volta < VOLTAS[nivel]! * (f.estica ?? 1); volta++) {
     for (const i of dentro) {
       const a = i * 3;
       const [nx, ny, nz] = [fora[a]!, fora[a + 1]!, fora[a + 2]!];
@@ -194,7 +205,7 @@ const FATIAS = 32;
 /** Camisa solta cai reto do peito e da barriga, em vez de entrar na cintura: cada altura herda um pouco do volume de cima. */
 export function pender(m: Molde, c: Casca, quanto: number): void {
   const { mapa, d } = m;
-  const quem = Array.from({ length: d.pontos }, (_, i) => i).filter((i) => mapa.parte[i] === P.tronco && mapa.p[i * 3 + 1]! < 0.5 && mapa.p[i * 3 + 1]! > 0.02);
+  const quem = Array.from({ length: d.pontos }, (_, i) => i).filter((i) => (mapa.parte[i] === P.tronco || ehPerna(mapa.parte[i]!)) && mapa.p[i * 3 + 1]! < 0.5 && mapa.p[i * 3 + 1]! > 0.015);
   quem.sort((a, b) => c.pos[b * 3 + 1]! - c.pos[a * 3 + 1]!);
   const volume = new Float32Array(FATIAS);
   let y0 = Infinity;
@@ -207,7 +218,13 @@ export function pender(m: Molde, c: Casca, quanto: number): void {
     const u = ((Math.atan2(x, z) / Math.PI / 2 + 1) % 1) * FATIAS;
     const [f, w] = [Math.floor(u) % FATIAS, u - Math.floor(u)];
     const g = (f + 1) % FATIAS;
-    const cheio = volume[f]! * (1 - w) + volume[g]! * w;
+    let cheio = volume[f]! * (1 - w) + volume[g]! * w;
+    // e atravessa o vale de um lado ao outro, como pano esticado
+    for (let q = 2; q <= 4; q++) {
+      const [e, dd] = [volume[(f - q + 1 + FATIAS) % FATIAS]!, volume[(f + q) % FATIAS]!];
+      const [ae, ad] = [((w + q - 1) / FATIAS) * Math.PI * 2, ((q - w) / FATIAS) * Math.PI * 2];
+      if (e > 0 && dd > 0) cheio = Math.max(cheio, (e * dd * Math.sin(ae + ad)) / (e * Math.sin(ae) + dd * Math.sin(ad)));
+    }
     const novo = r + Math.max(0, cheio - r) * quanto;
     volume[f] = Math.max(volume[f]!, r * (1 - w) + volume[f]! * w);
     volume[g] = Math.max(volume[g]!, r * w + volume[g]! * (1 - w));
@@ -226,6 +243,17 @@ export function amassar(m: Molde, c: Casca, onde: (i: number) => readonly [peca:
     if (!q || q[3] <= 0) continue;
     const h = relevo(q[0], q[1], q[2]) * q[3];
     for (let k = i * 3; k < i * 3 + 3; k++) c.pos[k]! += c.nor[k]! * h;
+  }
+}
+
+/** Depois de amassar, nenhuma prega entra no que está por baixo. */
+export function segurar(m: Molde, c: Casca, onde: (i: number) => boolean, chao: Float32Array, min: number): void {
+  const fora = ladosDe.get(m)!;
+  for (let i = 0; i < m.d.pontos; i++) {
+    if (!onde(i)) continue;
+    const a = i * 3;
+    const folga = (c.pos[a]! - chao[a]!) * fora[a]! + (c.pos[a + 1]! - chao[a + 1]!) * fora[a + 1]! + (c.pos[a + 2]! - chao[a + 2]!) * fora[a + 2]!;
+    if (folga < min) for (let k = a; k < a + 3; k++) c.pos[k]! += fora[k]! * (min - folga);
   }
 }
 

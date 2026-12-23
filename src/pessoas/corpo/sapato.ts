@@ -26,10 +26,10 @@ export function tecerCalcado(t: Tecelao, a: Aparencia, e: Esqueleto, l: Lado, ni
     return [[tras, 1 - d], [frente, d]];
   };
   const pesar = pesarEm(`pe${l}`, `ponta${l}`);
-  const n = [1, 0.6, 0.45][nivel]! / t.detalhe;
+  const pula = (i: number, total: number) => nivel === 0 || i === total - 1 || i % (nivel + 1) === 0;
   const sola = (perfil: Perfil, folga: number, alto: number, salto: number, peso: (p: V3) => Pesos) => {
     const aneis = perfil.map(([z, w, , dx], i): Anel => ({ c: [x0 + s * dx * k, alto / 2, z * k + (i === 0 ? -folga : i === perfil.length - 1 ? folga : 0)], rx: w * k + folga, rf: alto / 2, rt: alto / 2 }));
-    t.tubo(nivel > 0 ? aneis.filter((_, i) => i % 2 === 0 || i === aneis.length - 1) : aneis, peso, { lados: 8 * (nivel > 1 ? 0.75 : 1) * n, meios: 0, eixo: 'z', quina: 7, fechaInicio: true, fechaFim: true, moldar: ([x, y, z]) => [x, y < alto / 2 && salto > 0 && z > -0.012 * k ? Math.max(y, salto * degrau(-0.012 * k, -0.004 * k, z) * degrau(0.115 * k, 0.06 * k, z)) : y + (z > 0.17 * k ? 0.006 * k * degrau(0.17 * k, 0.225 * k, z) : 0), z] });
+    t.tubo(aneis.filter((_, i) => pula(i, aneis.length)), peso, { lados: [8, 6, 4][nivel]! / t.detalhe, meios: 0, eixo: 'z', quina: 7, fechaInicio: true, fechaFim: true, moldar: ([x, y, z]) => [x, y < alto / 2 && salto > 0 && z > -0.012 * k ? Math.max(y, salto * degrau(-0.012 * k, -0.004 * k, z) * degrau(0.115 * k, 0.06 * k, z)) : y + (z > 0.17 * k ? 0.006 * k * degrau(0.17 * k, 0.225 * k, z) : 0), z] });
   };
   if (a.calcado === 'chinelo') {
     const doChinelo = pesarEm(`chinelo${l}`, `chineloPonta${l}`);
@@ -48,7 +48,7 @@ export function tecerCalcado(t: Tecelao, a: Aparencia, e: Esqueleto, l: Lado, ni
   t.vestir({ cor: a.corCalcado, aspereza: tenis ? 0.82 : bota ? 0.6 : 0.34 });
   const corpo = perfil.map(([z, w, h, dx]): Anel => ({ c: [x0 + s * dx * k, base + h * 0.4 * k, z * k], rx: w * k, rf: h * 0.6 * k, rt: h * 0.6 * k }));
   // o cano abre um pouco e o peito do pé é mais fino em cima que embaixo
-  t.tubo(nivel > 0 ? corpo.filter((_, i) => i % (nivel + 1) === 0 || i === corpo.length - 1) : corpo, pesar, { lados: 14 * n, meios: 0, eixo: 'z', quina: 2.5, fechaInicio: true, fechaFim: true, moldar: ([x, y, z]) => {
+  t.tubo(corpo.filter((_, i) => pula(i, corpo.length)), pesar, { lados: [12, 8, 6][nivel]! / t.detalhe, meios: 0, eixo: 'z', quina: 2.5, fechaInicio: true, fechaFim: true, moldar: ([x, y, z]) => {
     const alto = degrau(base + 0.03 * k, base + 0.085 * k, y);
     return [x0 + (x - x0) * (1 - 0.2 * alto), Math.max(base - 0.002, y), z];
   } });

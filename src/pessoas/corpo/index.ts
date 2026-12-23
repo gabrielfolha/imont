@@ -41,8 +41,13 @@ export function tecerPessoa(a: Aparencia, e: Esqueleto, nivel = 0): BufferGeomet
   tecerBolsas(o, colete ?? cima, baixo);
   tecerChapeu(o);
   tecerOculos(o);
-  tecerNaMao(t, a, e, nivel);
   t.noRepouso = e;
   for (const l of ['E', 'D'] as const) tecerCalcado(t, a, e, l, nivel);
-  return t.geometria();
+  // o que vai na mão fica por último: quem está de mãos vazias desenha só até aqui
+  const vazias = t.indices;
+  t.noRepouso = null;
+  tecerNaMao(t, a, e, nivel);
+  const g = t.geometria();
+  g.userData.maosVazias = vazias;
+  return g;
 }

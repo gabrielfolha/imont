@@ -84,6 +84,11 @@ export class Tecelao {
     return this;
   }
 
+  /** Quantos índices de face já foram tecidos. */
+  get indices(): number {
+    return this.faces.length;
+  }
+
   get pontos(): number {
     return this.pos.length / 3;
   }

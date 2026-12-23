@@ -1,6 +1,6 @@
 import type { V3 } from '../../fisica/matematica';
 import type { Aparencia } from '../aparencia';
-import { type Casca, amassar, arredondar, assentar, ehBraco, pender, refazerNormais } from './casca';
+import { type Casca, amassar, arredondar, assentar, ehBraco, ehPerna, pender, refazerNormais, segurar } from './casca';
 import { curva, degrau, mistura } from './contas';
 import { P, cava, naManga } from './molde';
 import { type Obra, type Pano, type Receita, cortar, costurar, virarBarra } from './obra';
@@ -13,6 +13,9 @@ const doTronco = (parte: number) => parte === P.tronco || ehBraco(parte) || ehMa
 export const curta = (a: Aparencia): boolean => a.cima === 'camiseta' || a.cima === 'polo';
 /** Camisa para dentro da calça: aí o cinto aparece. */
 export const porDentro = (a: Aparencia): boolean => a.cima === 'social' || a.baixo === 'saia' || a.baixo === 'vestido';
+
+/** Altura do cós da calça que aparece: um pouco mais alto nas mulheres. */
+export const alturaDoCos = (a: Aparencia): number => (a.silhueta === 'f' ? 0.235 : 0.212);
 
 export const temGola = (a: Aparencia): boolean => a.cima === 'social' || a.cima === 'polo';
 
@@ -32,13 +35,15 @@ export const LINHAS = {
 const alcas = (a: Aparencia) => (a.silhueta === 'm' ? { largo: 0.088, frente: 0.13, atras: 0.085, alca: 0.146 } : { largo: 0.095, frente: 0.135, atras: 0.1, alca: 0.13 });
 
 /** As linhas que tiram pano da peça de cima desta pessoa: gola, barra e mangas. */
-export function linhasDeCima(a: Aparencia): Linha[] {
-  const barra = LINHAS.barra(a.baixo === 'vestido' ? 0.24 : porDentro(a) ? 0.19 : 0.068);
+export function linhasDeCima(a: Aparencia, nivel = 0): Linha[] {
+  // de longe a saia tem poucos lados e a camisa por baixo dela escaparia
+  const saia = a.baixo === 'saia' || a.baixo === 'vestido';
+  const barra = LINHAS.barra(saia && nivel > 0 ? 0.234 : porDentro(a) ? 0.19 : 0.068);
   if (a.cima === 'regata') {
     const q = alcas(a);
     return [decote(q), barra, LINHAS.cavada(q.alca)];
   }
-  return [temGola(a) ? LINHAS.colarinho : decote(a.silhueta === 'm' ? { largo: 0.082, frente: 0.072, atras: 0.024 } : { largo: 0.09, frente: 0.085, atras: 0.026 }), barra, LINHAS.punho(fimDaManga(a))];
+  return [temGola(a) ? LINHAS.colarinho : decote(a.silhueta === 'm' ? { largo: 0.074, frente: 0.06, atras: 0.022 } : { largo: 0.083, frente: 0.075, atras: 0.024 }), barra, LINHAS.punho(fimDaManga(a))];
 }
 
 /** Decote em elipse: funda na frente, rasa atrás. */
@@ -65,10 +70,12 @@ export function cascaDeCima(o: Obra, embaixo: Casca | null): Casca {
   const { a, e, m } = o;
   const { mapa } = m;
   const dentro = porDentro(a);
-  const justa = a.silhueta === 'f' ? 0.72 : 1;
+  const justa = a.silhueta === 'f' ? (a.cima === 'social' ? 0.55 : 0.72) : 1;
   const tronco = a.baixo === 'vestido'
     ? curva([[0.2, 0.004], [0.32, 0.005], [0.5, 0.006], [0.62, 0.004]])
-    : dentro
+    : a.baixo === 'saia'
+      ? curva([[0.19, 0.003], [0.228, 0.003], [0.258, 0.02], [0.32, 0.016], [0.42, 0.013], [0.55, 0.01], [0.66, 0.006]])
+      : dentro
       ? curva([[0.19, 0.0035], [0.215, 0.006], [0.245, 0.026], [0.3, 0.019], [0.42, 0.014], [0.55, 0.011], [0.66, 0.006]])
       : curva([[0.05, 0.02], [0.2, 0.021], [0.3, 0.02], [0.45, 0.014], [0.6, 0.009], [0.66, 0.005]]);
   const fim = fimDaManga(a);
@@ -76,14 +83,15 @@ export function cascaDeCima(o: Obra, embaixo: Casca | null): Casca {
     folga(i) {
       const parte = mapa.parte[i]!;
       const y = mapa.p[i * 3 + 1]!;
-      if (parte === P.tronco) return y < 0.03 ? null : tronco(y) * justa + (embaixo ? 0.004 * degrau(0.25, 0.2, y) : 0);
+      // a barra passa do quadril e pega o alto da coxa
+      if (parte === P.tronco || ehPerna(parte)) return y < 0.015 ? null : tronco(y) * justa + (embaixo ? 0.004 * degrau(0.25, 0.2, y) : 0);
       if (parte === P.cabeca) return y < 0.7 ? 0.003 : null;
       // a mão entra só para o punho ter com quem se alinhar
       if (!ehBraco(parte) && !(ehMao(parte) && mapa.s[i]! < 2.2)) return null;
       const s = mapa.s[i]!;
       return s > fim + 0.25 ? null : (0.011 + 0.003 * degrau(0.2, 0.8, s)) * justa;
     },
-    min: 0.0035,
+    min: 0.0035, estica: dentro ? 1.5 : 2.5,
     ...(embaixo && !dentro ? { sobre: embaixo } : {}),
   });
   if (!dentro) pender(m, c, a.silhueta === 'f' ? 0.65 : 0.9);
@@ -110,6 +118,16 @@ export function cascaDeCima(o: Obra, embaixo: Casca | null): Casca {
     const s = mapa.s[i]!;
     return ['manga', mapa.volta[i]! / VOLTA, s / 2, (curta(a) ? 0.5 : 0.95) * degrau(0, 0.2, s)];
   });
+  const noTorso = (i: number) => (mapa.parte[i] === P.tronco || ehPerna(mapa.parte[i]!)) && mapa.p[i * 3 + 1]! > 0.015;
+  segurar(m, c, noTorso, m.pos, 0.003 * e.escala);
+  if (a.cima === 'social') {
+    // para dentro da calça a camisa fica rente, debaixo do cós
+    for (let i = 0; i < m.d.pontos; i++) {
+      const w = degrau(alturaDoCos(a) + 0.014, alturaDoCos(a) - 0.002, mapa.p[i * 3 + 1]!);
+      if (noTorso(i) && w > 0) for (let q = i * 3; q < i * 3 + 3; q++) c.pos[q] = mistura(c.pos[q]!, m.pos[q]! + m.nor[q]! * 0.003 * e.escala, w);
+    }
+  }
+  if (embaixo && !dentro) segurar(m, c, (i) => noTorso(i) && mapa.p[i * 3 + 1]! < 0.29, embaixo.pos, 0.005 * e.escala);
   refazerNormais(m, c);
   return c;
 }
@@ -117,15 +135,15 @@ export function cascaDeCima(o: Obra, embaixo: Casca | null): Casca {
 /** Tece a camisa. Debaixo do colete só fica o que aparece. */
 export function tecerCamisa(o: Obra, c: Casca): void {
   const { t, a } = o;
-  const linhas = linhasDeCima(a);
+  const linhas = linhasDeCima(a, o.nivel);
   const nome = `cima-${a.cima}-${a.silhueta}-${porDentro(a)}-${a.baixo === 'vestido'}-${Boolean(a.colete)}`;
   const longa = !curta(a);
   const receita = (): Receita => ({
     // a nuca já é da cabeça: quem corta ali é a linha da gola
-    cabe: (p) => p === P.cabeca || doTronco(p),
+    cabe: (p) => p === P.cabeca || doTronco(p) || ehPerna(p),
     cortes: a.colete ? [...linhas, foraDoColete] : linhas,
-    barras: a.cima === 'social' ? [1] : longa && a.cima !== 'regata' ? [0, 1] : [0, 1, 2],
-    partir: [({ p }) => cava(p)],
+    barras: a.cima === 'social' ? [1] : a.cima === 'polo' ? [1, 2] : longa && a.cima !== 'regata' ? [0, 1] : [0, 1, 2],
+    partir: [({ p }) => cava(p)], solto: true,
     pano: panoDeCima(TRONCO_DE[a.cima], longa && a.cima !== 'regata'),
   });
   const corte = cortar(o, nome, receita);
@@ -173,7 +191,7 @@ export function tecerColete(o: Obra, camisa: Casca, calca: Casca | null): Casca 
   const embaixo: Casca = { pos: camisa.pos.slice(), nor: camisa.nor };
   if (calca) for (let i = 0; i < m.d.pontos; i++) if (m.mapa.p[i * 3 + 1]! < 0.235) embaixo.pos.set(calca.pos.subarray(i * 3, i * 3 + 3), i * 3);
   const folga = curva([[0.03, 0.024], [0.13, 0.024], [0.22, 0.022], [0.32, 0.018], [0.45, 0.016], [0.6, 0.014], [0.66, 0.01]]);
-  const c = assentar(m, e, { 
+  const c = assentar(m, e, {
     folga(i) {
       const [parte, y] = [m.mapa.parte[i]!, m.mapa.p[i * 3 + 1]!];
       return (parte === P.tronco && y > 0.05) || (parte === P.cabeca && y < 0.7) ? folga(y) : null;
@@ -181,8 +199,9 @@ export function tecerColete(o: Obra, camisa: Casca, calca: Casca | null): Casca 
     min: 0.0055, sobre: embaixo,
   });
   amassar(m, c, (i) => (m.mapa.parte[i] === P.tronco ? ['colete', ...noTronco([m.mapa.p[i * 3]!, m.mapa.p[i * 3 + 1]!, m.mapa.p[i * 3 + 2]!]), 0.8] : null));
+  segurar(m, c, (i) => m.mapa.parte[i] === P.tronco && m.mapa.p[i * 3 + 1]! > 0.05, embaixo.pos, 0.0045 * e.escala);
   refazerNormais(m, c);
-  const corte = cortar(o, 'colete', () => ({ cabe: (p) => p === P.tronco || p === P.cabeca, cortes: COLETE, pano: (q) => ['colete', ...noTronco(q.p), 1] }));
+  const corte = cortar(o, 'colete', () => ({ cabe: (p) => p === P.tronco || p === P.cabeca, cortes: COLETE, solto: true, pano: (q) => ['colete', ...noTronco(q.p), 1] }));
   t.vestir({ cor: a.colete!, cor2: a.corDetalhe, aspereza: 0.86 }).medir('colete');
   const g = costurar(o, corte, c, { alisar: 8 });
   virarBarra(o, corte, g, 0, 0.006, 0, () => [0, 1, 0]);

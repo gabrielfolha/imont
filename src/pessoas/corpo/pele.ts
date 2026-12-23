@@ -22,16 +22,17 @@ export const naPele = ({ p, parte, s, volta }: PontoDoMapa): readonly ['pele', n
 };
 
 /** Metros de roupa por cima do ponto: a pele escondida não é desenhada. */
-function coberta(a: Aparencia): (q: PontoDoMapa) => number {
-  const [cima, baixo] = [linhasDeCima(a), linhasDeBaixo(a)];
+function coberta(a: Aparencia, nivel: number): (q: PontoDoMapa) => number {
+  const [cima, baixo] = [linhasDeCima(a, nivel), linhasDeBaixo(a)];
   const saia = temSaia(a);
   const calcado = a.calcado !== 'chinelo';
   return (q) => {
     const { parte, p, s } = q;
     let c = -1;
     if (parte === P.tronco || ehBraco(parte)) c = Math.min(...cima.map((f) => f(q)));
-    if (saia) c = Math.max(c, parte === P.tronco ? 0.2 - p[1] : ehPerna(parte) ? (0.3 - s) * 0.4 : -1);
-    else if (parte === P.tronco || ehPerna(parte)) c = Math.max(c, Math.min(...baixo.map((f) => f(q))));
+    if (saia) c = Math.max(c, parte === P.tronco ? 0.235 - p[1] : ehPerna(parte) ? (0.5 - s) * 0.4 : -1);
+    else if (parte === P.tronco || ehPerna(parte)) c = Math.max(c, calcado && a.baixo === 'calca' && s > 1 ? 0.1 : Math.min(...baixo.map((f) => f(q))));
+    if (calcado && a.baixo === 'calca' && (parte === P.peE || parte === P.peD)) return 0.1;
     // dentro do sapato só fica o tornozelo
     if (calcado && (parte === P.peE || parte === P.peD)) c = Math.max(c, p[2] > 0.065 || p[1] < -0.775 ? 0.1 : p[1] < -0.755 ? 0.0125 : -1);
     return c;
@@ -112,11 +113,11 @@ const misturada = (c: Color, para: Color, q: number) => c.lerp(para, Math.min(1,
 export function tecerPele(o: Obra): void {
   const { t, a, m } = o;
   const nome = `pele-${a.cima}-${a.baixo}-${a.silhueta}-${a.calcado === 'chinelo'}-${a.cabelo === 'careca' || a.cabelo === 'raspado'}`;
-  const escondida = coberta(a);
+  const escondida = coberta(a, o.nivel);
   const comVolume = a.cabelo !== 'careca' && a.cabelo !== 'raspado';
   const corte = cortar(o, nome, () => ({
     cabe: () => true,
-    cortes: [(q) => 0.012 - escondida(q), ...(comVolume ? [(q: PontoDoMapa) => (q.parte === P.cabeca ? 0.028 - raizDoCabelo(q.p) : 1)] : [])],
+    cortes: [(q) => 0.012 - escondida(q), ...(comVolume ? [(q: PontoDoMapa) => (q.parte === P.cabeca ? 0.045 - raizDoCabelo(q.p) : 1)] : [])],
     pano: (q) => naPele(q),
   }));
   const g = marcas(o, corte.r);

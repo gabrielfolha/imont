@@ -58,7 +58,7 @@ export function espessura(c: Corte, p: V3, dentro: number): number {
   const lados = g < 1.4 ? mistura(c.frente, c.lado, degrau(0.35, 1.1, g)) : mistura(c.lado, c.atras, degrau(1.7, 2.7, g));
   const cheio = mistura(mistura(c.nuca, lados, degrau(0.74, 0.79, y)), c.alto, degrau(0.835, 0.895, y));
   const [a, r] = noRedemoinho(p);
-  return (cheio + c.mecha * (c.cacho ? bolhas(p) : ondas(a, r))) * mistura(0.12, 1, degrau(0, c.cacho ? 0.018 : 0.026, dentro));
+  return (cheio + c.mecha * (c.cacho ? bolhas(p) : ondas(a, r))) * mistura(0.12, 1, c.cacho ? degrau(0, 1, Math.max(0, Math.min(1, dentro / 0.034)) ** 0.7) : degrau(0, 0.026, dentro));
 }
 
 export const tintaDoCabelo = (a: Aparencia) => ({ cor: a.corCabelo, cor2: `#${new Color(a.corCabelo).lerp(new Color('#b98f62'), 0.2).getHexString()}`, estampa: 'fios', aspereza: 0.5 }) as const;
@@ -82,7 +82,7 @@ export function tecerCabelo(o: Obra, roupa: Casca): void {
   costurar(o, corte, m, {
     extra: grossa,
     // na beirada só alguns fios aparecem
-    quanto: (i) => degrau(-0.002, 0.011, ate[i]!),
+    quanto: (i) => (c.cacho ? 0.35 + 0.65 * degrau(-0.001, 0.004, ate[i]!) : degrau(-0.002, 0.011, ate[i]!)),
     luz: (i, luz) => (0.55 + 0.45 * luz) * mistura(0.8, 1, degrau(0, 0.02, ate[i]!)),
     beira: 1,
   });

@@ -136,6 +136,9 @@ function alca(o: Obra, caminho: { p: V3; n: V3; pesos: Pesos }[], largura: numbe
   o.t.correia(caminho.map((x) => x.p), largura, grossura, (p) => perto(p).pesos, (p) => perto(p).n);
 }
 
+/** O lado do corpo nesta altura: `s` 1 é o esquerdo. */
+const noLado = (o: Obra, roupa: V3[], s: number, y: number, z: number, folga: number): { p: V3; n: V3; pesos: Pesos } => ({ p: [s * (fita(roupa, altura(o, y), 0.02 * o.e.escala)((s * Math.PI) / 2) + folga), altura(o, y), z * o.e.escala], n: [s, 0, 0], pesos: [['cintura', 0.6], ['peito', 0.4]] });
+
 /** Mochila nas costas ou bolsa a tiracolo, com as alças. `c` é a peça de cima, `baixo` a calça. */
 export function tecerBolsas(o: Obra, c: Casca, baixo: Casca | null): void {
   const { t, a, e, nivel } = o;
@@ -144,14 +147,14 @@ export function tecerBolsas(o: Obra, c: Casca, baixo: Casca | null): void {
   const roupa = pontosDe(o, c, (parte, y) => parte === P.tronco && y > 0.12);
   if (a.mochila) {
     const costas = -Math.min(...[0.3, 0.42, 0.52].map((y) => -fita(roupa, altura(o, y), 0.02 * k)(Math.PI)));
-    const z = -costas - 0.062 * k;
+    const z = -costas - 0.056 * k;
     t.vestir({ cor: a.mochila, aspereza: 0.88 });
     const no = (y: number, rx: number, rz: number, dz = 0) => anel(altura(o, y), rx * k, (rz + 0.01) * k, rz * k, 0, z + dz * k);
     t.tubo([no(0.165, 0.09, 0.04, 0.012), no(0.178, 0.122, 0.058, 0.004), no(0.28, 0.136, 0.07), no(0.42, 0.133, 0.068), no(0.54, 0.12, 0.056, 0.006), no(0.595, 0.092, 0.04, 0.014), no(0.612, 0.05, 0.022, 0.02)], PEITO, { lados: 20, meios: 1, quina: 3.2, fechaInicio: true, fechaFim: true });
     t.vestir({ cor: tom(a.mochila, 0.22), aspereza: 0.88 });
     t.tubo([no(0.185, 0.075, 0.018, -0.062), no(0.2, 0.09, 0.027, -0.06), no(0.33, 0.09, 0.027, -0.06), no(0.36, 0.068, 0.016, -0.06)], PEITO, { lados: 14, meios: 0, quina: 3.4, fechaInicio: true, fechaFim: true });
     for (const s of [1, -1]) {
-      const l = [...colado(o, c, [[s * 0.07, 0.5, false], [s * 0.082, 0.57, false]], 0.004), noOmbro(o, c, s * 0.092, 0.005), ...colado(o, c, [[s * 0.098, 0.565, true], [s * 0.104, 0.5, true], [s * 0.112, 0.43, true], [s * 0.128, 0.36, true], [s * 0.14, 0.31, true]], 0.005), ...colado(o, c, [[s * 0.13, 0.27, false], [s * 0.1, 0.24, false]], 0.005)];
+      const l = [...colado(o, c, [[s * 0.07, 0.5, false], [s * 0.082, 0.57, false]], 0.004), noOmbro(o, c, s * 0.092, 0.005), ...colado(o, c, [[s * 0.098, 0.565, true], [s * 0.104, 0.5, true], [s * 0.112, 0.43, true], [s * 0.128, 0.36, true], [s * 0.135, 0.32, true]], 0.005), noLado(o, roupa, s, 0.29, 0.02, 0.005), noLado(o, roupa, s, 0.265, -0.04, 0.002), ...colado(o, c, [[s * 0.09, 0.24, false]], 0.006)];
       if (nivel < 2 || s > 0) alca(o, l, 0.038 * k, 0.007 * k);
     }
   }

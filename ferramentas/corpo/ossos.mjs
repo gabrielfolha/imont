@@ -77,7 +77,9 @@ const vezes = (m, v) => [0, 1, 2].map((i) => m[i * 3] * v[0] + m[i * 3 + 1] * v[
 const juntar = (a, b) => [0, 1, 2].flatMap((i) => [0, 1, 2].map((k) => a[i * 3] * b[k] + a[i * 3 + 1] * b[3 + k] + a[i * 3 + 2] * b[6 + k]));
 
 /** Quanto cada dedo dobra em repouso, em graus: junta da palma, do meio e da ponta. O mindinho dobra mais. */
-const DOBRAS = { 2: [4, 9, 6], 3: [8, 13, 7], 4: [12, 16, 8], 5: [15, 17, 8], 1: [20, 10, 14] };
+const DOBRAS = { 2: [9, 15, 9], 3: [13, 19, 10], 4: [17, 21, 11], 5: [20, 22, 12], 1: [20, 10, 14] };
+/** Quanto do leque dos dedos se fecha: mão solta não fica espalmada. */
+const JUNTA = 0.78;
 
 /**
  * Dobra os dedos. O giro é o mesmo para todas as variações (sai da forma do homem) e as juntas são contas lineares,
@@ -96,9 +98,16 @@ export function soltarDedos(corpo, campos) {
       const nomes = [1, 2, 3].map((n) => `finger${d}-${n}.${lado}`);
       const giros = [];
       let acumulado = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      if (d !== '1') {
+        const naPalma = (v) => { const ao = v[0] * palma[0] + v[1] * palma[1] + v[2] * palma[2]; return unidade(v.map((x, k) => x - palma[k] * ao)); };
+        const [f, meio] = [naPalma(reto(`finger${d}-1.${lado}`)), naPalma(reto(`finger3-1.${lado}`))];
+        const c = cruz(f, meio);
+        acumulado = girar(palma, JUNTA * Math.atan2(c[0] * palma[0] + c[1] * palma[1] + c[2] * palma[2], f[0] * meio[0] + f[1] * meio[1] + f[2] * meio[2]));
+      }
+      const leque = acumulado;
       nomes.forEach((n, i) => {
         // a base do polegar encosta no indicador; o resto dobra para a palma
-        const eixo = unidade(cruz(reto(n), d === '1' && i === 0 ? reto(`finger2-1.${lado}`) : palma));
+        const eixo = unidade(cruz(vezes(d === '1' ? [1, 0, 0, 0, 1, 0, 0, 0, 1] : leque, reto(n)), d === '1' && i === 0 ? reto(`finger2-1.${lado}`) : palma));
         acumulado = juntar(girar(eixo, (graus[i] * Math.PI) / 180), acumulado);
         giros.push(acumulado);
       });

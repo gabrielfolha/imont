@@ -1,7 +1,8 @@
 import type { V3 } from '../../fisica/matematica';
 import type { Aparencia } from '../aparencia';
-import type { Esqueleto } from '../esqueleto';
+import { type Esqueleto, O } from '../esqueleto';
 import type { Casca } from './casca';
+import { degrau } from './contas';
 import type { Molde } from './molde';
 import { type Peca, naFaixa } from './pregas';
 import { type Linha, type PontoDoMapa, type Recorte, dividir, recortar } from './recorte';
@@ -45,6 +46,8 @@ export interface Receita {
   pano: Pano;
   /** De quanto em quanto `u` se repete dando a volta (padrão 1). */
   periodo?: number;
+  /** Pano que passa do quadril sem se dividir entre as coxas: no meio do corpo ele segue a bacia. */
+  solto?: boolean;
   /** Quantas vezes dividir cada face em quatro, de perto: cabelo pede mais ponto que a pele. */
   fino?: number;
 }
@@ -66,6 +69,7 @@ export function cortar(o: Obra, nome: string, receita: () => Receita): Corte {
   const partir = q.partir ?? [];
   let r = recortar(d, mapa, nivel, q.cabe, q.cortes, partir);
   for (let i = 0; i < (q.fino ?? 0) - nivel; i++) r = dividir(r);
+  if (q.solto) seguirBacia(r);
   const periodo = q.periodo ?? 1;
   c = { r, de: [], u: [], v: [], faces: [], beira: [], forca: [] };
   const ja = new Map<string, number>();
@@ -95,6 +99,29 @@ export function cortar(o: Obra, nome: string, receita: () => Receita): Corte {
   }
   feitos.set(chave, c);
   return c;
+}
+
+function seguirBacia(r: Recorte): void {
+  for (let i = 0; i < r.n; i++) {
+    const fica = degrau(0.015, 0.085, Math.abs(r.mapa[i]!.p[0]));
+    const [ossos, pesos] = [r.ossos.subarray(i * 4, i * 4 + 4), r.pesos.subarray(i * 4, i * 4 + 4)];
+    let sobra = 0;
+    ossos.forEach((b, k) => {
+      if (b !== O.coxaE && b !== O.coxaD) return;
+      const w = Math.round(pesos[k]! * fica);
+      sobra += pesos[k]! - w;
+      pesos[k] = w;
+    });
+    if (sobra === 0) continue;
+    let k = ossos.indexOf(O.quadril);
+    if (k < 0) k = pesos.indexOf(Math.min(...pesos));
+    if (ossos[k] !== O.quadril) {
+      sobra += pesos[k]!;
+      pesos[k] = 0;
+      ossos[k] = O.quadril;
+    }
+    pesos[k]! += sobra;
+  }
 }
 
 /** O recorte no corpo desta pessoa: posição e normal de cada ponto dele. */

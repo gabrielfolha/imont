@@ -125,7 +125,7 @@ function tecerBorboleta(o: Obra, e: V3, d: V3): void {
   const k = o.e.escala;
   const c: V3 = [0, (e[1] + d[1]) / 2 - 0.0145 * k, Math.max(e[2], d[2]) + 0.011 * k];
   const presa: Pesos = [['peito', 0.55], ['pescoco', 0.45]];
-  const n = [10, 6, 4][nivel]!;
+  const n = [10, 5, 3][nivel]!;
   // da presilha para a ponta: distância do meio, meia altura e meia grossura
   const perfil = ([[0.004, 0.0062, 0.0052], [0.012, 0.0105, 0.0066], [0.027, 0.0178, 0.0085], [0.041, 0.0208, 0.0072], [0.0515, 0.0215, 0.0036]] as const).filter((_, i) => nivel === 0 || i % 2 === 0);
   for (const s of [1, -1]) {

@@ -1,7 +1,7 @@
 import type { V3 } from '../../fisica/matematica';
 import type { Aparencia } from '../aparencia';
 import { type Casca, amassar, arredondar, assentar, ehPerna, refazerNormais } from './casca';
-import { porDentro } from './camisa';
+import { alturaDoCos, porDentro } from './camisa';
 import { curva, degrau, mistura, norma } from './contas';
 import { P, cruzar, naPerna, sub } from './molde';
 import { type Corte, type Obra, assentado, cortar, costurar, virarBarra } from './obra';
@@ -16,7 +16,7 @@ const FIM = { calca: 1.86, bermuda: 0.94, short: 0.4, saia: 0, vestido: 0 } as c
 export const fimDaCalca = (a: Aparencia): number => FIM[a.baixo];
 export const temSaia = (a: Aparencia): boolean => a.baixo === 'saia' || a.baixo === 'vestido';
 /** Onde acaba o cós. Debaixo do colete ou da camisa solta ele não aparece, e o pano para antes. */
-const cos = (a: Aparencia) => (a.colete ? 0.185 : !porDentro(a) ? 0.11 : a.silhueta === 'f' ? 0.235 : 0.212);
+const cos = (a: Aparencia) => (a.colete ? 0.185 : !porDentro(a) ? 0.11 : alturaDoCos(a));
 const ehPe = (parte: number) => parte === P.peE || parte === P.peD;
 const daPerna = (parte: number) => parte === P.tronco || ehPerna(parte) || ehPe(parte);
 const metros = (s: number) => (s < 1 ? s * 0.418 : 0.418 + (s - 1) * 0.436);
@@ -98,9 +98,11 @@ function barra(o: Obra, corte: Corte, g: { pos: V3[]; nor: V3[] }, peca: Peca): 
   const desce = norma([pe[0] - canela[0], pe[1] - canela[1], pe[2] - canela[2]]);
   const k = e.escala;
   const fina = k * (a.silhueta === 'f' ? 0.88 : 1) * (peca === 'jeans' ? 0.96 : 1);
-  const [largo, fundo] = [0.0585 * fina, 0.0755 * fina];
+  // o sapato tem calcanhar mais fundo que o pé
+  const [largo, fundo] = [0.0585 * fina, a.calcado === 'chinelo' ? 0.067 * fina : 0.0785 * k];
   const filas = nivel === 0 ? 3 : nivel === 1 ? 2 : 1;
   const v0 = naPeca(FIM.calca);
+  const forca = peca === 'jeans' ? 0.6 : 1;
   for (const b of r.beiras) {
     if (b.linha !== 1) continue;
     const l = Math.sign(r.mapa[b.pontos[0]!]!.p[0]);
@@ -149,9 +151,9 @@ function barra(o: Obra, corte: Corte, g: { pos: V3[]; nor: V3[] }, peca: Peca): 
       const folha = norma(cruzar(sub(a1, a0), sub(b1, b0)));
       const vira = folha[0] * fora[0] + folha[1] * fora[1] + folha[2] * fora[2] < 0 ? -1 : 1;
       const n0 = g.nor[i]!;
-      const nor = norma([0, 1, 2].map((c) => mistura(n0[c]!, folha[c]! * vira, Math.min(1, f * 2))) as unknown as V3);
+      const nor = norma([0, 1, 2].map((c) => mistura(n0[c]!, folha[c]! * vira, Math.min(1, f * 1.2))) as unknown as V3);
       const luz = dentro ? 0.3 : 0.5 + 0.5 * r.luz[i]! - 0.1 * f;
-      return t.pontoPronto(lugar(q, f, dentro), dentro ? [-nor[0], -nor[1], -nor[2]] : nor, [O[`canela${s}`], O[`pe${s}`]], [255 - pesoDoPe, pesoDoPe], u, naFaixa(peca, mistura(v0, 0.985, f)), luz, dentro ? 0 : 1, dentro ? 1 : (1 - f) * 0.1);
+      return t.pontoPronto(lugar(q, f, dentro), dentro ? [-nor[0], -nor[1], -nor[2]] : nor, [O[`canela${s}`], O[`pe${s}`]], [255 - pesoDoPe, pesoDoPe], u, naFaixa(peca, mistura(v0, 0.985, f)), luz, dentro ? 0 : forca, dentro ? 1 : (1 - f) * 0.1);
     });
     // a primeira fileira repete a beirada da calça, para a emenda não abrir
     const todas = Array.from({ length: filas + 1 }, (_, f) => fila(f / filas, false));

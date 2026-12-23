@@ -61,13 +61,13 @@ export function tecerMechas(o: Obra, c: Corte, m: Casca, grossa: (i: number) => 
       const anda = x.longa * tamanho * q * k;
       // a cabeça é uma bola: a mecha acompanha a curva e só a ponta se solta
       const alto = (-(anda * anda) / 0.2) / k + (x.sobe * q * q + 0.0012 * Math.sin(q * Math.PI) - 0.0008) * k;
-      const w = x.larga * k * (1 - q * q * 0.85);
+      const w = x.larga * k * (1 - 0.94 * q ** 1.8);
       return [-1, 1].map((lado) => {
         const h = alto;
         const onde = [0, 1, 2].map((e) => p[e]! + d[e]! * anda + n[e]! * h + l[e]! * w * lado) as unknown as V3;
         // a luz é a do cabelo embaixo, um pouco virada para o lado e para a ponta
         const luz = norma([0, 1, 2].map((e) => n[e]! + l[e]! * lado * 0.45 + d[e]! * anda * 9) as unknown as V3);
-        return t.pontoPronto(onde, luz, [O.cabeca], [255], j * 0.137 + lado * 0.012, naFaixa('fios', 0.1 + 0.4 * q), 0.9 + 0.1 * q, q === 1 ? 0.25 : q > 0.7 ? 0.7 : 1, 1);
+        return t.pontoPronto(onde, luz, [O.cabeca], [255], j * 0.137 + lado * 0.012, naFaixa('fios', 0.1 + 0.4 * q), 0.9 + 0.1 * q, q === 1 ? 0.12 : q > 0.7 ? 0.62 : 1, 1);
       });
     });
     for (let q = 0; q + 1 < tira.length; q++) t.coser(tira[q]!, tira[q + 1]!, false);
@@ -82,10 +82,12 @@ export function tecerSolto(o: Obra, roupa: Casca, fim: number, folga: number): v
   const longo = fim < 0.68;
   const z0 = e.juntas.cabeca[2] + 0.022 * k;
   const cabeca = pontosDe(o, m, (parte) => parte === P.cabeca);
-  const debaixo = [...pontosDe(o, m, (parte, y) => (parte === P.cabeca && y < 0.72) || (parte === P.tronco && y > 0.6)), ...pontosDe(o, roupa, (parte, y) => (parte === P.tronco || parte === P.bracoE || parte === P.bracoD) && y > 0.42)];
+  const debaixo = [...pontosDe(o, m, (parte, y) => (parte === P.cabeca && y < 0.72) || (parte === P.tronco && y > 0.6)), ...pontosDe(o, roupa, (parte, y) => parte === P.tronco && y > 0.42)];
   const topo = fita(cabeca, altura(o, 0.846), 0.014 * k, z0);
   const orelhas = fita(cabeca, altura(o, 0.785), 0.022 * k, z0);
   const g0 = longo ? 1.16 : 1.02;
+  // costas: o fundo do corpo (menor z) perto de cada lugar, com o vizinho de lado valendo cada vez menos
+  const costas = (x: number, y: number) => debaixo.reduce((z, q) => (Math.abs(q[1] - y) < 0.026 * k ? Math.min(z, q[2] + ((q[0] - x) / (0.05 * k)) ** 2 * 0.02 * k) : z), Infinity);
   const ondas = (c: number) => Math.sin(c * 2.1) * 0.5 + Math.sin(c * 5.3 + 1) * 0.5;
   const linhas = Array.from({ length: filas + 1 }, (_, f) => Array.from({ length: n + 1 }, (_, c): V3 => {
     const q = f / filas;
@@ -93,15 +95,20 @@ export function tecerSolto(o: Obra, roupa: Casca, fim: number, folga: number): v
     const frente = Math.abs(lado) ** 4;
     // as pontas não acabam todas na mesma altura
     const y = mistura(0.85, fim + ondas(c) * 0.006 + (longo ? 0.03 * frente : -0.012 * frente), q);
-    const desvio = longo ? degrau(0.72, 0.6, y) * 0.5 : 0;
-    const ang = Math.PI + (Math.PI - g0) * lado * (1 - desvio * Math.abs(lado) * 0.55);
+    // o comprido passa por trás dos ombros e cai nas costas
+    const ang = Math.PI + (Math.PI - g0) * lado * (longo ? mistura(1, 0.75, degrau(0.745, 0.665, y)) : 1);
     const r0 = topo(ang) + folga * k * degrau(0, 0.12, q + 0.03);
     const r1 = Math.max(r0, orelhas(ang) + 0.004 * k);
     let r = mistura(r0, r1, degrau(0.835, 0.79, y));
     r *= longo ? mistura(1, 0.93, degrau(0.76, 0.66, y)) : mistura(1, 0.9, degrau(0.745, fim, y));
     r += ondas(c + f * 0.35) * 0.0022 * k * degrau(0.1, 0.5, q);
     let p: V3 = [Math.sin(ang) * r, altura(o, y), z0 + Math.cos(ang) * r];
-    if (y < 0.72) p = afastar(p, debaixo, 0.011 * k);
+    if (longo && y < 0.75) {
+      const x = -lado * (0.092 + 0.012 * degrau(0.66, 0.5, y)) * k;
+      const w = degrau(0.75, 0.675, y);
+      const z = Math.min(costas(x, p[1]), z0) - (0.012 + 0.012 * (1 - lado * lado) + 0.003 * ondas(c * 1.7)) * k;
+      p = [mistura(p[0], x, w), p[1], mistura(p[2], z, w)];
+    } else if (y < 0.72) p = afastar(p, debaixo, 0.011 * k);
     return p;
   }));
   const pesar = (p: V3): Pesos => {
@@ -141,7 +148,7 @@ function afastar(p: V3, l: readonly V3[], min: number): V3 {
 export function tecerRabo(o: Obra): void {
   const { t, a, e, nivel } = o;
   const k = e.escala;
-  const base = naPessoa(o, [0, 0.862, -0.082]);
+  const base = naPessoa(o, [0, 0.862, -0.05]);
   const n = [12, 8, 5][nivel]!;
   const caminho = ([[0, 0.004, 0.012], [0.004, -0.01, 0.0115], [0.004, -0.03, 0.022], [-0.022, -0.05, 0.029], [-0.075, -0.056, 0.03], [-0.13, -0.05, 0.026], [-0.18, -0.043, 0.018], [-0.215, -0.04, 0.006]] as const).filter((_, i) => nivel < 2 || i % 2 === 1);
   const filas = caminho.map(([y, z, r], i) => {
@@ -169,7 +176,7 @@ export function tecerRabo(o: Obra): void {
 export function tecerCoque(o: Obra): void {
   const { t, e, nivel } = o;
   const k = e.escala;
-  const c = naPessoa(o, [0, 0.905, -0.062]);
+  const c = naPessoa(o, [0, 0.877, -0.043]);
   const [n, m] = [[16, 9], [10, 6], [6, 4]][nivel] as [number, number];
   const raio = curva([[0, 0], [0.2, 0.6], [0.5, 1], [0.8, 0.72], [1, 0]]);
   const eixo = norma([0, 0.62, -0.78]);

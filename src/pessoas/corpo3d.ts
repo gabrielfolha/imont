@@ -4,7 +4,7 @@ import type { Armacao } from './anim/pose';
 import type { Aparencia } from './aparencia';
 import { tecerPessoa } from './corpo';
 import { dadosDoCorpo } from './corpo/dados';
-import { type Esqueleto, TOTAL_OSSOS } from './esqueleto';
+import { type Esqueleto, O, TOTAL_OSSOS } from './esqueleto';
 import { criarMaterialPessoa } from './material';
 
 /** Esqueleto que recebe as matrizes prontas da animação, sem passar por objetos do Three.js. */
@@ -28,6 +28,8 @@ export const NIVEIS = [{ ate: 9 }, { ate: 24 }, { ate: Infinity }] as const;
 /** Um ponto só, para quem ainda não tem malha: não desenha nada. */
 export const semMalha = (): BufferGeometry => new BufferGeometry().setAttribute('position', new Float32BufferAttribute(9, 3));
 const VAZIA = semMalha();
+
+const NA_MAO = [O.sacolaE, O.sacolaD, O.celular, O.chave, O.nota];
 
 let livre = 0;
 /** Uma malha por quadro: quem chega junto não engasga o jogo. */
@@ -91,6 +93,8 @@ export class Corpo3D {
   /** Leva a pose para a placa de vídeo. `centro` é onde a pessoa está, para o corte do que não aparece. */
   mostrar(a: Armacao, centro: V3): void {
     this.vestir();
+    const { geometry: g } = this.malha;
+    g.setDrawRange(0, NA_MAO.some((i) => a.s[i * 3]! > 0.01) ? Infinity : (g.userData.maosVazias as number | undefined) ?? Infinity);
     a.escrever(this.esqueletoDireto.boneMatrices as Float32Array, centro);
     if (this.esqueletoDireto.boneTexture) this.esqueletoDireto.boneTexture.needsUpdate = true;
     this.centro.set(...centro);
