@@ -141,7 +141,7 @@ function farol(p: Pecas, l: 1 | -1, completo: boolean) {
 function barra(m: Malha, xs: number[], y: (x: number) => number, perfil: readonly P2[], limiar = 40, ao?: number[]) {
   m.grade(xs.map((x) => perfil.map(([d, h]) => atrasDe(x, y(x) + h, d))), { fora: [0, 0.2, 1], limiar, ao: ao && ((_i, j) => ao[j]!) });
 }
-const laminaLeve = (salto: number, h: number): P2[] => [[0.034, h * 0.8], [salto, h * 0.5], [salto, -h * 0.5], [0.034, -h * 0.8]];
+const laminaLeve = (salto: number, h: number): P2[] => [[0.016, h * 0.7], [salto, h * 0.5], [salto, -h * 0.5], [0.016, -h * 0.7]];
 const lamina = (salto: number, h: number): P2[] => [[0.034, h * 0.5], [salto + 0.002, h * 0.5], [salto, h * 0.1], [salto + 0.002, -h * 0.5], [0.034, -h * 0.5]];
 const SOMBRA_LAMINA = [0.15, 0.8, 1, 0.7, 0.15];
 
@@ -149,19 +149,20 @@ const SOMBRA_LAMINA = [0.15, 0.8, 1, 0.7, 0.15];
 const pontaEscudo = (x: number) => 0.517 + 0.04 * (x / 0.325) ** 1.35 + 0.05 * suave((x - 0.31) / 0.03);
 /** Duas grades: fenda em cima e escudo embaixo, com trama de lâminas e montantes e moldura cromada. */
 function grades(m: Malha, completo: boolean) {
-  for (const [cheio, fundoP] of [[GRADE_CIMA(), 0.045], [GRADE_BAIXO(), 0.045]] as const) {
+  const fundoP = completo ? 0.045 : 0.014;
+  for (const cheio of [GRADE_CIMA(), GRADE_BAIXO()]) {
     const c = enxuto(m, cheio);
     m.tinta(T.vazio, 0.15);
     if (completo) m.beirada(corpo, c, [[0.002, 0.004], [0.004, fundoP]], { paraDentro: true, parado: noCentro, escurecer: false });
     m.painel(corpo, deslocar(c, 0.002, noCentro), { us: linhasS(m), vs: [0.57, 0.62, 0.76].map(tf), prof: fundoP });
     m.tinta(T.cromado);
-    m.beirada(corpo, c, !completo ? [[-0.007, 0.001], [-0.001, -0.0055], [0.004, 0.012]] : [[-0.0045, 0.0015], [-0.0035, -0.0022], [-0.0005, -0.0032], [0.0025, -0.0018], [0.0035, 0.006]], { paraDentro: true, parado: noCentro, escurecer: false });
+    m.beirada(corpo, c, !completo ? [[-0.007, 0.001], [-0.001, -0.0055], [0.004, 0.012]] : [[-0.0045, 0.0015], [-0.003, -0.0026], [0.0018, -0.0026], [0.0035, 0.006]], { paraDentro: true, parado: noCentro, escurecer: false });
   }
   m.tinta(T.plastico, 0.95);
   const ate = (x1: number) => faixa(0, x1, 3);
   const yc = [0.743, 0.761, 0.779];
   if (!completo) {
-    for (const [y, x] of [[0.761, 0.398], [0.575, 0.33], [0.607, 0.345], [0.642, 0.36]] as const) barra(m, [0, x * 0.6, x], () => y, laminaLeve(0.009, 0.008), 60);
+    for (const [y, x] of [[0.761, 0.398], [0.575, 0.33], [0.607, 0.345], [0.642, 0.36]] as const) barra(m, [0, x * 0.6, x], () => y, laminaLeve(0.004, 0.008), 60);
     return;
   }
   for (const y of yc) barra(m, ate(0.398), () => y, lamina(0.009, 0.006), 40, SOMBRA_LAMINA);
@@ -348,7 +349,7 @@ function placas(p: Pecas) {
 /** Bocal do combustível, redondo, só no lado direito, logo antes da lanterna. */
 function tampaCombustivel(p: Pecas) {
   const [s, t] = lado(-1.355, 0.968);
-  const disco = (r: number): P2[] => faixa(0, 1, 28).slice(0, 28).map((k) => [s + r * Math.cos(k * 2 * Math.PI), t + r * Math.sin(k * 2 * Math.PI)]);
+  const disco = (r: number): P2[] => faixa(0, 1, 22).slice(0, 22).map((k) => [s + r * Math.cos(k * 2 * Math.PI), t + r * Math.sin(k * 2 * Math.PI)]);
   const espelho = new Matrix4().makeScale(-1, 1, 1);
   p.paleta.com(espelho, () => {
     p.paleta.tinta(T.vazio, 0.1);
@@ -370,7 +371,7 @@ function frisos(m: Malha, completo: boolean) {
     m.grade(
       linha.map((q, i) => {
         const k = completo ? [0.02, 0.9][Math.min(i, n - 1 - i)] ?? 1 : 1;
-        return perfil.map(([d, h]) => fundo(corpo, q.s, q.t(h * q.h * misturar(0.9, 1, k)), -alto * d * k * (completo ? 1 : 1.35)));
+        return perfil.map(([d, h]) => fundo(corpo, q.s, q.t(h * q.h * misturar(0.9, 1, k)), -alto * d * k * (completo ? 1 : 1.6)));
       }),
       { fora: normalCorpo(linha[n >> 1]!.s, linha[n >> 1]!.t(0)), limiar: 32 },
     );
@@ -380,7 +381,7 @@ function frisos(m: Malha, completo: boolean) {
     const d = Math.sign(b - a);
     return [a, a + 0.004 * d, ...faixa(a + 0.02 * d, b - 0.02 * d, k), b - 0.004 * d, b];
   };
-  const v = 4;
+  const v = completo ? 3 : 8;
   const porta = (z0: number, z1: number) => tira(passo(z0, z1, v).map((z) => ({ s: lado(z, 0.578)[0], t: (dy: number) => lado(z, 0.578 + dy)[1], h: 0.022 })), 0.0095);
   porta(0.8, -0.158);
   porta(-0.178, -0.77);
@@ -487,7 +488,7 @@ export function conchaInterna(m: Malha, pose: PoseEspelho) {
 
 function limpadores(m: Malha, completo: boolean) {
   const sobre = (mapa: Mapa, a: number, v: number): P3 => soma(mapa.p(a, v), normalDe(mapa, a, v), 0.003);
-  const k = completo ? 6 : 2;
+  const k = completo ? 4 : 2;
   /** De longe o limpador é um risco grosso sobre o vidro. */
   const poe = (eixo: P3, linha: P3[], n: P3) => {
     if (completo) return braco(m, eixo, linha, n);
@@ -512,7 +513,7 @@ function limpadores(m: Malha, completo: boolean) {
 function antena(m: Malha) {
   const b = teto.p(0, 0.075);
   m.tinta(T.plastico);
-  if (!m.leve) m.com(base(b, [0, 1, 0.18]), () => m.loft([[0.032, -0.004, 0.0], [0.028, 0.004, 0.0], [0.016, 0.018, -0.006], [0.007, 0.03, -0.014]].map(([r, z, d]) => circulo(r!, z!, 12).map(([x, y, q]): P3 => [x * 0.62, y + d!, q])), 60));
+  if (!m.leve) m.com(base(b, [0, 1, 0.18]), () => m.loft([[0.032, -0.004, 0.0], [0.028, 0.004, 0.0], [0.016, 0.018, -0.006], [0.007, 0.03, -0.014]].map(([r, z, d]) => circulo(r!, z!, 9).map(([x, y, q]): P3 => [x * 0.62, y + d!, q])), 60));
   m.tubo([soma(b, [0, 0.02, -0.012]), soma(b, [0, 0.12, -0.13]), soma(b, [0, 0.2, -0.235])], (i) => [0.0042, 0.0032, 0.0026][i]!, 6, { tampa: true });
 }
 
@@ -553,6 +554,6 @@ function fundoDoCarro(m: Malha, completo: boolean) {
   m.tinta(T.metalEscapamento, 0.5);
   m.tubo([[-0.1, 0.2, 1.0], [-0.12, 0.182, 0.6], [-0.12, 0.182, -0.65], [0.2, 0.205, -0.92], [0.28, 0.3, -1.15], [0.3, 0.28, -1.42]], 0.021, 6);
   m.com(new Matrix4().makeRotationFromEuler(new Euler(0, 0, Math.PI / 2)).setPosition(0.26, 0.285, -1.6), () => {
-    m.loft([[0.05, -0.2], [0.076, -0.19], [0.08, -0.17], [0.08, 0.17], [0.076, 0.19], [0.05, 0.2]].map(([r, y]) => faixa(0, 1, 14).slice(0, 14).map((k): P3 => [r! * 0.8 * Math.cos(k * 6.2832), y!, r! * Math.sin(k * 6.2832)])), 40);
+    m.loft([[0.06, -0.2], [0.08, -0.18], [0.08, 0.18], [0.06, 0.2]].map(([r, y]) => faixa(0, 1, 10).slice(0, 10).map((k): P3 => [r! * 0.8 * Math.cos(k * 6.2832), y!, r! * Math.sin(k * 6.2832)])), 40);
   });
 }

@@ -2,7 +2,7 @@
 import { deslocar, faixa, fundo, linhas, misturar, normalDe, soma, suave } from '../comum/malha';
 import type { Malha, Mapa, P2, P3 } from '../comum/malha';
 import { Curva, Linha2, raiz } from '../comum/curva';
-import { contornar, linhaArco, macio, risco, vidroCom } from '../comum/lataria';
+import { contornar, linhaArco, macio, risco } from '../comum/lataria';
 import type { Arco } from '../comum/lataria';
 import { T } from '../comum/materiais';
 import { ambos } from '../comum/pecas';
@@ -240,6 +240,13 @@ export function construirCarroceria(p: Pecas, completo: boolean) {
   vidroTraseiro(p);
 }
 
+/** Vidro com a borracha em volta: igual ao comum, com a borracha em duas faces. */
+function vidroCom(p: Pecas, mapa: Mapa, vao: readonly P2[], us: number[], vs: number[], o: { largura: number; prof: number }) {
+  p.paleta.tinta(T.borracha);
+  p.paleta.beirada(mapa, vao, [[-0.004, 0.0005], [0, -0.0018], [o.largura, o.prof + 0.002]], { paraDentro: true, escurecer: false });
+  p.vidro.painel(mapa, deslocar(vao, -(o.largura - 0.002)), { us, vs, prof: o.prof });
+}
+
 /** Para-lama de aba chanfrada: um vinco redondo em volta da roda e dali a chapa entra reta até a beirada. */
 function arcoVivo(m: Malha, a: Arco) {
   const fora = a.raio + a.anel;
@@ -380,7 +387,7 @@ function molduraLateral(p: Pecas) {
   const c = deslocar(enxugar({ c: fora, fixo: () => false }, corpo, m.leve ? 0.003 : 0.0005).c, -0.0012);
   m.tinta(T.pretoBrilho);
   const US = m.leve ? S_LEVE : S_LINHAS.filter((_, i) => i % 2 === 0);
-  const VS = m.leve ? [1.18] : faixa(1.02, 1.36, 4);
+  const VS = m.leve ? [1.18] : faixa(1.04, 1.34, 2);
   m.painel(corpo, c, { us: US, vs: VS, prof: 0.0012, furos: [v.frente, v.tras, v.vigia], borda: m.leve ? null : [[0, 0], [0.001, 0.001], [0.0012, 0.008]] });
   for (const vao of [v.frente, v.tras, v.vigia]) vidroCom(p, corpo, vao, US, VS, { largura: 0.007, prof: 0.0055 });
   // pestana, emendas das portas no preto e a barra do vidro fixo
@@ -434,12 +441,12 @@ function fundoDasFrestas(m: Malha) {
   m.tinta(T.vazio, 0.02);
   const c = contorno(m.leve);
   const us = m.leve ? S_LEVE : S_LINHAS.filter((_, i) => i % 3 === 0);
-  const vs = m.leve ? [0.55, 0.6, 0.85] : [0.3, 0.5, 0.7, 0.8, 0.9];
+  const vs = m.leve ? [0.55, 0.6, 0.85] : [0.303, 0.33, 0.5, 0.7, 0.8, 0.9];
   const zs = (de: number, ate: number, y: (z: number) => number, n: number) => faixa(de, ate, n).map((z) => lado(z, y(z)));
   const P = (d: number, mapa: Mapa, l: P2[], u = us, v = vs) => m.painel(mapa, enxugar({ c: l, fixo: () => false }, mapa, m.leve ? 0.006 : 0.0015).c, { us: u, vs: v, prof: d });
   P(0.021, corpo, [
     lado(1.66, 0.69), lado(1.55, 0.78), ...zs(1.4, 1.02, (z) => yEmendaCapo.em(z) - 0.02, 8), ...zs(0.86, -1.38, (z) => baseVidro.em(Math.min(z, 0.76)) - 0.004, 13), lado(-1.42, 0.84),
-    ...arco({ ...ARCO_T, anel: ARCO_T.anel + 0.012 }, 108, -12, 14), lado(-0.8, 0.22), lado(0.8, 0.22), ...arco({ ...ARCO_D, anel: ARCO_D.anel + 0.012 }, 192, 45, 14),
+    ...arco({ ...ARCO_T, anel: ARCO_T.anel + 0.012 }, 108, -3, 13), ...arco({ ...ARCO_D, anel: ARCO_D.anel + 0.012 }, 183, 45, 13),
   ]);
   // moldura de cima das portas e pé da coluna
   P(0.01, corpo, [...zs(0.86, 0.7, (z) => Math.min(calha.em(z) - 0.004, topo(Math.min(z, 0.755)) + 0.016), 4), ...zs(0.6, -1.05, (z) => topo(z) + 0.012, 16), ...zs(-1.09, 0.6, (z) => arcoVidro.em(z) + 0.004, 16), lado(0.7, 1.04), lado(0.8, 0.96), lado(0.87, 0.96)], us, [1.05, 1.15, 1.25, 1.35]);

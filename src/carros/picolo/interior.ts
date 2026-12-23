@@ -154,7 +154,7 @@ function portas(m: Malha, completo: boolean) {
   alto2(0.715, 1.012, 0.03, 0.03);
   preso(0.12, 0.69, () => {
     m.tinta(T.plastico, 0.85);
-    for (const k of [-0.022, 0.022]) for (const q of [0.016, 0.05]) m.caixa([k, -0.0395, q], [0.034, 0.007, 0.024], 0.002, [0, 0, 0.1]);
+    for (const k of [-0.022, 0.022]) for (const q of [0.016, 0.05]) m.caixa([k, -0.0395, q], [0.034, 0.007, 0.024], 0, [0, 0, 0.1]);
   });
 }
 
@@ -179,6 +179,8 @@ function tetoInterno(m: Malha, completo: boolean) {
     return [[-b[0], b[1], q[0]![2]], ...q, [b[0], b[1], q[0]![2]]];
   };
   const linhasTeto = ws.map((w) => beira(as.map((a) => soma(teto.p(a, w), normalDe(teto, a, w), -0.028))));
+  // na frente encosta no fim da moldura do para-brisa
+  linhasTeto.unshift(beira(as.map((a) => fundo(parabrisa, a, 0.985, 0.014))));
   // do fim do teto até a moldura do vidro de trás
   const fim = linhasTeto[linhasTeto.length - 1]!;
   const mold = as.map((a): P3 => {
@@ -245,9 +247,9 @@ function saidaRedonda(m: Malha, onde: Matrix4, r: number, aro: number) {
   m.com(onde, () => {
     const n = 22;
     m.tinta(T.calota, 0.95);
-    m.grade([circulo(r + aro, -0.012, n), circulo(r + aro * 0.94, 0.004, n), circulo(r + aro * 0.45, 0.0095, n), circulo(r, 0.006, n), circulo(r - 0.002, -0.004, n)], { fechaJ: true, fora: [0, 0, 1], limiar: 50 });
+    m.grade([circulo(r + aro, -0.012, n), circulo(r + aro * 0.92, 0.005, n), circulo(r + aro * 0.4, 0.0095, n), circulo(r - 0.001, 0.001, n)], { fechaJ: true, fora: [0, 0, 1], limiar: 50 });
     m.tinta(T.plastico, 0.6);
-    m.grade([circulo(r - 0.002, 0.001, n), circulo(r * 0.86, 0.002, n), circulo(r * 0.82, -0.012, n)], { fechaJ: true, fora: [0, 0, 1], limiar: 40 });
+    m.grade([circulo(r, 0.0012, n), circulo(r * 0.86, 0.002, n), circulo(r * 0.82, -0.012, n)], { fechaJ: true, fora: [0, 0, 1], limiar: 40 });
     m.tinta(T.vazio, 0.15);
     m.tampa(circulo(r * 0.84, -0.011, 16), [0, 0, 1]);
     m.tinta(T.plastico, 0.8);
@@ -431,7 +433,7 @@ function assoalho(m: Malha) {
   m.grade(
     perfil.map(([z, y]) =>
       xs.map((x): P3 => {
-        const meia = z > 0.86 ? 0.52 : z > 0.8 ? 0.6 : z < -1.1 ? 0.51 : 0.8;
+        const meia = z > 0.86 ? 0.52 : z > 0.8 ? 0.6 : z < -1.1 ? 0.51 : 0.735;
         return [limitar(x, -meia, meia), y, z];
       }),
     ),
@@ -472,7 +474,7 @@ function bancoDianteiro(m: Malha, completo: boolean) {
   // apoio de cabeça com hastes
   const c0 = soma(soma(pe, sobe, 0.715), f, 0.02);
   const ap = (h: number, l: number, g: number): SecaoAlmofada => ({ c: soma(c0, sobe, h), frente: f, l, e: g, aba: 0 });
-  banco(m, [ap(-0.075, 0.18, 0.03), ap(-0.06, 0.23, 0.08), ap(0.0, 0.255, 0.1), ap(0.055, 0.24, 0.085), ap(0.082, 0.16, 0.025)], 0.5, 1, 0.7, v);
+  banco(m, [ap(-0.075, 0.18, 0.03), ap(-0.06, 0.23, 0.08), ap(0.0, 0.255, 0.1), ap(0.055, 0.24, 0.085), ap(0.082, 0.16, 0.025)], 0.5, 1, 0.7, 14);
   if (!completo) return;
   m.tinta(T.aco, 0.6);
   for (const l of [-0.055, 0.055]) m.tubo([soma(soma(pe, sobe, 0.57), [l, 0, 0]), soma(soma(pe, sobe, 0.67), [l, 0, 0.006])], 0.0055, 5);
@@ -483,7 +485,7 @@ function bancoDianteiro(m: Malha, completo: boolean) {
 }
 
 function bancoTraseiro(m: Malha, completo: boolean) {
-  const v = 16;
+  const v = 12;
   const cima: P3 = normalizar([0, 1, -0.16]);
   const s = (z: number, y: number, l: number, e: number, aba = 0): SecaoAlmofada => ({ c: [0, y, z], frente: cima, l, e, aba });
   banco(m, [s(-1.02, 0.475, 0.96, 0.06), s(-0.92, 0.48, 1.0, 0.155), s(-0.84, 0.485, 1.18, 0.165), s(-0.73, 0.492, 1.24, 0.17, 0.008), s(-0.62, 0.5, 1.22, 0.15), s(-0.58, 0.488, 1.16, 0.08)], 0.88, 6, 0.5, v);
@@ -543,7 +545,7 @@ export function construirVolante(m: Malha) {
     { fechaJ: true, fora: 'eixo', limiar: 80 },
   );
   // almofada: topo largo e arredondado, base estreita
-  const alm = (k: number, z: number): P3[] => arredondar([[-0.083, 0.062, 0.04], [-0.096, 0.006, 0.03], [-0.052, -0.076, 0.03], [0.052, -0.076, 0.03], [0.096, 0.006, 0.03], [0.083, 0.062, 0.04]].map(([x, y, r]) => [x! * k, y! * k, r! * k]), 0, leve ? 1 : 4).map(([x, y]) => [x, y, z]);
+  const alm = (k: number, z: number): P3[] => arredondar([[-0.083, 0.062, 0.04], [-0.096, 0.006, 0.03], [-0.052, -0.076, 0.03], [0.052, -0.076, 0.03], [0.096, 0.006, 0.03], [0.083, 0.062, 0.04]].map(([x, y, r]) => [x! * k, y! * k, r! * k]), 0, leve ? 1 : 3).map(([x, y]) => [x, y, z]);
   m.tinta(T.painelMedio, 0.9);
   m.grade(leve ? [alm(1, 0.03), alm(0.9, -0.01), alm(0.02, -0.019)] : [alm(0.9, 0.045), alm(1, 0.03), alm(1, 0.004), alm(0.95, -0.007), alm(0.8, -0.0135), alm(0.4, -0.0185), alm(0.02, -0.019)], { fechaJ: true, fora: [0, 0, -1], limiar: 50 });
   if (leve) {
