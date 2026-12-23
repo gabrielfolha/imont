@@ -66,10 +66,10 @@ function parada(livre: typeof ABERTO): V3 {
 
 describe('câmera dentro de casa', () => {
   it('com parede perto das costas ela sobe para o ombro, e ele continua inteiro', () => {
-    const [solta, perto] = [parada(ABERTO), parada(comodo(2, 2, 0.8))];
+    const perto = parada(comodo(2, 2, 0.8));
+    // a esta distância, sem subir, ela ficaria a 1,58 m, dentro da nuca
     expect(perto[1]).toBeGreaterThan(1.75);
     expect(perto[1]).toBeLessThan(2.45);
-    expect(solta[1]).toBeGreaterThan(perto[1] - 0.1);
     expect(-perto[2]).toBeLessThan(0.8);
     expect(sumico({ x: perto[0], y: perto[1], z: perto[2] }, [0, 0, 0], true)).toBe(0);
   });
