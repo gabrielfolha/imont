@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { lumiar4 } from '../src/carros';
+import { conjuntos } from '../src/carros/conjuntos';
 import { AJUSTES_PADRAO, limparAjustes } from '../src/jogo/ajustes';
 import { Cambio } from '../src/jogo/cambio';
 import { Dedo } from '../src/jogo/dedo';
 import { ACOES } from '../src/jogo/entrada';
 import { VolanteTeclado, volantePorDedo } from '../src/jogo/volante';
-import { DT, Ensaio, jolt, planoInclinado } from './apoio';
+import { DT, Ensaio, NADA, jolt, novaPartida, planoInclinado } from './apoio';
 
 const nada = { frente: 0, tras: 0, volante: 0, freioMao: 0 };
+const caixa = lumiar4.transmissao;
 
 describe('câmbio manual', () => {
   it('Shift sobe, Ctrl desce; E fica livre para entrar e sair do carro', () => {
@@ -15,7 +18,7 @@ describe('câmbio manual', () => {
   });
 
   it('sobe e desce em sequência, passando pelo N, sem pular marcha', () => {
-    const c = new Cambio('manual');
+    const c = new Cambio('manual', caixa);
     expect(c.marcha).toBe('N');
     const vistas = [1, 1, 1, 1, 1, 1].map(() => (c.trocar(1, 3), c.marcha));
     expect(vistas).toEqual(['1', '2', '3', '4', '5', '5']);
@@ -23,8 +26,35 @@ describe('câmbio manual', () => {
     expect(c.marcha).toBe('N');
   });
 
+  it('a alavanca tem as marchas da ficha: nove numa, uma só no CVT', () => {
+    const nove = new Cambio('manual', conjuntos.major.transmissao);
+    for (let i = 0; i < 12; i++) nove.trocar(1, 3);
+    expect(nove.marcha).toBe('9');
+    const cvt = new Cambio('manual', { tipo: 'cvt', marchas: [2.4, 0.4] });
+    expect(cvt.posicoes).toEqual(['R', 'N', 'D']);
+    cvt.alternarRe(0);
+    cvt.alternarRe(0);
+    expect(cvt.marcha).toBe('D');
+  });
+
+  it('a reduzida multiplica a força e recomeçar a missão desengata', async () => {
+    const p = novaPartida(await jolt(), { ...lumiar4, ...conjuntos.tufao });
+    const rapido = (reduzida: boolean) => {
+      p.comecar(2);
+      p.carro.trem.reduzida = reduzida;
+      p.avancar(DT * 1.5, () => NADA);
+      for (let t = 0; t < 4; t += DT) p.avancar(DT, () => ({ ...NADA, frente: 0.5 }));
+      return p.carro.velocidade / p.carro.trem.rpm;
+    };
+    expect(rapido(true)).toBeLessThan(rapido(false));
+    p.carro.trem.reduzida = true;
+    p.comecar(0);
+    expect(p.carro.trem.reduzida).toBe(false);
+    p.destruir();
+  });
+
   it('ré só entra quase parado, pela sequência e pela tecla R', () => {
-    const c = new Cambio('manual');
+    const c = new Cambio('manual', caixa);
     expect(c.trocar(-1, 2)).toBe(false);
     expect(c.alternarRe(2)).toBe(false);
     expect(c.marcha).toBe('N');
@@ -35,7 +65,7 @@ describe('câmbio manual', () => {
   });
 
   it('R também engata a ré no automático', () => {
-    const c = new Cambio();
+    const c = new Cambio('automatico', caixa);
     c.passo(nada, 0, DT);
     c.alternarRe(0);
     expect(c.passo({ ...nada, tras: 1 }, 0, DT)).toMatchObject({ marcha: 'R', acelerador: 1 });
@@ -132,7 +162,7 @@ describe('pedais no trackpad', () => {
   });
 
   it('no automático os pedais não trocam de papel na ré, e a ré é pela tecla R', () => {
-    const c = new Cambio();
+    const c = new Cambio('automatico', caixa);
     const pes = { ...nada, pes: true };
     c.passo(pes, 0, DT);
     expect(c.passo({ ...pes, tras: 1 }, 0, DT)).toMatchObject({ acelerador: 0, freio: 1 });

@@ -242,6 +242,11 @@ export class Jogo {
       if (cambio.modo === 'automatico') return;
       if (!cambio.trocar(a === 'subir' ? 1 : -1, v) && cambio.marcha === 'N') this.hud.avisar('Pare o carro para engatar a ré');
     } else if (a === 'neutro') cambio.marcha = 'N';
+    else if (a === 'reduzida' && this.bordo.ficha.transmissao.reduzida) {
+      if (Math.abs(v) > 0.8) return this.hud.avisar('Pare o carro para mexer na reduzida');
+      carro.trem.reduzida = !carro.trem.reduzida;
+      this.hud.avisar(carro.trem.reduzida ? 'Reduzida engatada: mais força, menos velocidade' : 'Reduzida desengatada');
+    }
   }
 
   /** Tecla F. De fora, mostra ou esconde os três; dentro do carro, só o direito, os dois de fora ou nenhum. */

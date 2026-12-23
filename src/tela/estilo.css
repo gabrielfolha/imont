@@ -71,6 +71,7 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .zonaDedo i { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--pe); }
 .marchas { display: flex; gap: 3px; }
 .marchas span { width: 25px; height: 29px; display: grid; place-items: center; border-radius: 5px; font-weight: 650; color: #77756f; }
+.marchas.muitas span { width: 20px; font-size: 14px; }
 .marchas span.ligada { background: var(--texto); color: #15181a; }
 .velocidade { min-width: 66px; text-align: right; line-height: 1; }
 .velocidade b { font-size: 34px; font-weight: 650; letter-spacing: -0.02em; }
@@ -81,6 +82,9 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .freioMao.ligado svg { color: #ff4433; filter: drop-shadow(0 0 5px rgba(255, 68, 51, 0.6)); }
 .freioMao.resistindo svg { animation: piscar 0.42s steps(2, jump-none) infinite; }
 @keyframes piscar { from { opacity: 1; } to { opacity: 0.15; } }
+.reduzida { display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--apagado); }
+.reduzida b { display: grid; place-items: center; width: 25px; height: 29px; border: 1px solid var(--linha); border-radius: 5px; font-size: 14px; color: #77756f; }
+.reduzida.ligada b { border-color: var(--amarelo); background: var(--amarelo); color: #17140c; }
 .giro { width: 58px; }
 .giro i { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.13); overflow: hidden; }
 .giro i::after { content: ''; display: block; height: 100%; width: calc(var(--rpm, 0) * 100%); background: var(--cor, var(--texto)); }

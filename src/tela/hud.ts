@@ -1,13 +1,10 @@
 import type { Ajuda } from '../jogo/ajustes';
 import type { Partida } from '../jogo/partida';
-import { ROTACAO } from '../fisica/trem';
 import { el, svg } from './dom';
 import { QuadroInstrucao } from './instrucao';
 import { Marcador } from './marcador';
 import { PainelSensor } from './sensor';
 import { ZonaDedo } from './zona-dedo';
-
-const MARCHAS = { automatico: ['P', 'R', 'N', 'D'], manual: ['R', 'N', '1', '2', '3', '4', '5'] } as const;
 
 export const segundos = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -42,12 +39,13 @@ export class Hud {
     ['path', { d: 'M8.5 3.5 A15.5 15.5 0 0 0 8.5 24.5 M31.5 3.5 A15.5 15.5 0 0 1 31.5 24.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.6', 'stroke-linecap': 'round' }],
     ['path', { d: 'M20 8.5 V15 M20 18.6 V19.4', stroke: 'currentColor', 'stroke-width': '2.8', 'stroke-linecap': 'round' }],
   ), 'freio de mão');
+  private readonly reduzida = el('div', { class: 'reduzida', title: 'Tecla L' }, el('b', {}, 'L'), 'reduzida');
   private readonly rpm = el('i');
   private readonly rpmTexto = el('span');
   private readonly giro = el('div', { class: 'giro' }, this.rpm, this.rpmTexto);
   private readonly aviso = el('div', { class: 'aviso', role: 'status' });
   private ajuda: Ajuda = 'normal';
-  private modo = '';
+  private posicoes: readonly string[] = [];
   private avisoAte = 0;
   private resistindoDesde = 0;
   private medirEm = 0;
@@ -70,7 +68,7 @@ export class Hud {
         el('div', { class: 'pedais' },
           el('div', { class: 'pedal' }, this.freio, 'freio'),
           el('div', { class: 'pedal' }, this.acelerador, 'acel.')),
-        this.zona.raiz, this.mao, this.marchas, this.giro,
+        this.zona.raiz, this.mao, this.marchas, this.reduzida, this.giro,
         el('div', { class: 'velocidade' }, this.velocidade, el('span', {}, 'km/h'))),
     );
   }
@@ -144,17 +142,20 @@ export class Hud {
   }
 
   private atualizarMarchas(p: Partida): void {
-    const { modo, marcha } = p.cambio;
-    if (this.modo !== modo) {
-      this.modo = modo;
-      this.marchas.replaceChildren(...MARCHAS[modo].map((m) => el('span', {}, m)));
+    const { modo, marcha, posicoes } = p.cambio;
+    const { rpm, corte, reduzida } = p.carro.trem;
+    if (this.posicoes !== posicoes) {
+      this.posicoes = posicoes;
+      this.marchas.replaceChildren(...posicoes.map((m) => el('span', {}, m)));
+      this.marchas.classList.toggle('muitas', posicoes.length > 7);
       this.giro.hidden = modo !== 'manual';
+      this.reduzida.hidden = !p.ficha.transmissao.reduzida;
     }
+    this.reduzida.classList.toggle('ligada', reduzida);
     for (const s of this.marchas.children) s.classList.toggle('ligada', s.textContent === marcha);
     if (modo === 'manual') {
-      const rpm = p.carro.trem.rpm;
-      this.rpm.style.setProperty('--rpm', String(Math.min(1, rpm / (ROTACAO.corte + 400))));
-      this.rpm.style.setProperty('--cor', rpm > ROTACAO.corte - 400 ? 'var(--vermelho)' : 'var(--texto)');
+      this.rpm.style.setProperty('--rpm', String(Math.min(1, rpm / (corte * 1.06))));
+      this.rpm.style.setProperty('--cor', rpm > corte * 0.94 ? 'var(--vermelho)' : 'var(--texto)');
       this.texto(this.rpmTexto, `${Math.round(rpm / 50) * 50} rpm`);
     }
   }

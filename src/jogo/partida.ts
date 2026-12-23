@@ -89,7 +89,7 @@ export class Partida {
     this.sonda = new Sonda(this.obstaculos, ficha, alturaChao);
     this.mundo = new Mundo(J, gerarTerreno(), [...this.obstaculos]);
     this.carro = new Carro(this.mundo, ficha, [0, 1, 0], [0, 0, 0, 1], retrovisores);
-    this.cambio = new Cambio(modo);
+    this.cambio = new Cambio(modo, ficha.transmissao);
     this.antes = this.agora = this.carro.foto();
     this.comecar(0);
   }
@@ -102,6 +102,7 @@ export class Partida {
     const { pos, rot } = assentar(this.ficha, x, z, rumo);
     this.carro.colocar(pos, rot);
     this.cambio.zerar();
+    this.carro.trem.reduzida = false;
     this.pedais.zerar();
     this.setas.zerar();
     this.sinalizou = this.ladoDaSeta ? false : null;
@@ -117,7 +118,7 @@ export class Partida {
   }
 
   trocarCambio(modo: ModoCambio): void {
-    if (this.cambio.modo !== modo) this.cambio = new Cambio(modo);
+    if (this.cambio.modo !== modo) this.cambio = new Cambio(modo, this.ficha.transmissao);
   }
 
   /** Avança o tempo real `dt`, em passos fixos. */

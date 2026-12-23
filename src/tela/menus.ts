@@ -12,6 +12,7 @@ const TECLAS: [string[], string][] = [
   [['Q'], 'nos pedais do trackpad: tirar o pé (um clique também)'],
   [['R'], 'engatar a ré; de novo, volta para a frente'],
   [['Shift', 'Ctrl'], 'no manual: subir e descer marcha'],
+  [['L'], 'reduzida, parado, nas picapes que têm'],
   [[',', '.', 'P'], 'seta para a esquerda, para a direita e pisca-alerta'],
   [['Z', 'X', 'V'], 'olhar para a esquerda, direita e para trás'],
   [['C'], 'trocar de câmera (de fora, motorista, roda, de cima); arraste para olhar em volta'],

@@ -520,3 +520,22 @@ export async function alavanca({ pagina, foto }) {
   await pagina.waitForTimeout(100);
   await ler('soltou a tecla');
 }
+
+/** Painel com muitas marchas e com reduzida: empresta a caixa de uma picape ao carro da vez. */
+export async function caixas({ pagina, foto }) {
+  await pagina.evaluate(() => {
+    const { jogo } = window.__imont;
+    Object.assign(jogo.bordo.ficha.transmissao, { marchas: [4.7, 2.84, 1.91, 1.38, 1, 0.81, 0.7, 0.58, 0.48], reduzida: 2.5 });
+    jogo.partida.trocarCambio('automatico');
+    jogo.opcoes.cambio = 'manual';
+    jogo.jogar(0, false);
+  });
+  const t = pagina.keyboard;
+  await t.press('KeyL');
+  for (let i = 0; i < 4; i++) await t.press('ShiftLeft', { delay: 40 });
+  await t.down('KeyW');
+  await pagina.waitForTimeout(900);
+  await foto('caixas');
+  await t.up('KeyW');
+  console.log(await pagina.evaluate(() => { const { partida: p } = window.__imont.jogo; return `${p.cambio.posicoes.join(' ')} em ${p.cambio.marcha}, reduzida ${p.carro.trem.reduzida}, ${p.carro.trem.rpm.toFixed(0)} rpm`; }));
+}
