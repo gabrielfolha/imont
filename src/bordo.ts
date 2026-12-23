@@ -12,6 +12,7 @@ import type { Arredores } from './jogo/arredores';
 import { planejar } from './jogo/manobra';
 import { Partida } from './jogo/partida';
 import { SensorEstacionamento } from './jogo/sensor';
+import { sombrasDosParados } from './tela/contato';
 import type { Fundo } from './tela/fundo';
 import { Minimapa } from './tela/minimapa';
 import { VisaoPneus } from './tela/pneus';
@@ -65,7 +66,7 @@ export class Bordo {
         pare: new PareAqui(x, z + frente, z + traseira, ficha.largura),
       };
     });
-    this.pecas = [grupo, ...this.vagas.flatMap((v) => [v.vaga.grupo, v.pare.grupo, ...(v.parada ? [v.parada.grupo] : [])])];
+    this.pecas = [grupo, sombrasDosParados(this.partida.obstaculos), ...this.vagas.flatMap((v) => [v.vaga.grupo, v.pare.grupo, ...(v.parada ? [v.parada.grupo] : [])])];
     cenario.cena.add(...this.pecas);
     cenario.estacionar(this.partida.obstaculos);
   }

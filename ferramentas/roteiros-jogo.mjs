@@ -668,3 +668,82 @@ export async function frota({ pagina, foto }) {
     console.log(nome.padEnd(14), `trouxe em ${trouxe} ms, saiu em ${saiu} ms`, await pagina.evaluate(() => { const { velocidade, marcha } = window.__imont.estado; return `${(velocidade * 3.6).toFixed(1)} km/h ${marcha}`; }));
   }
 }
+
+/** Quanto cada passada desenha (chamadas e triângulos) e quem pesa em cada uma. */
+export async function passadas({ pagina }) {
+  await pagina.evaluate(() => { window.__imont.comandar({}); window.__imont.missao(0); });
+  await pagina.waitForTimeout(500);
+  const linhas = await pagina.evaluate(() => {
+    const { jogo } = window.__imont;
+    const { r } = jogo.video;
+    const { cena } = jogo.cenario;
+    const contar = (f) => { const { calls, triangles } = r.info.render; f(); return [r.info.render.calls - calls, Math.round((r.info.render.triangles - triangles) / 1000)]; };
+    const saida = [];
+    const passada = (nome, sombra, f) => {
+      const medir = () => { r.shadowMap.needsUpdate = sombra; return contar(f); };
+      medir();
+      const [c, t] = medir();
+      const partes = cena.children.flatMap((o) => {
+        if (!o.visible) return [];
+        o.visible = false;
+        const [c2, t2] = medir();
+        o.visible = true;
+        return c === c2 ? [] : [`${o.name || o.type}:${c - c2}/${t - t2}k`];
+      });
+      saida.push(`${nome}: ${c} chamadas, ${t} mil triângulos | ${partes.join(' ')}`);
+    };
+    const { espelhos, cameras } = jogo;
+    for (const [i, n] of ['esquerdo', 'interno', 'direito'].entries()) passada(`espelho ${n}`, false, () => { espelhos.vez = i; espelhos.desenhar(r, cena, jogo.modelo, 1); });
+    for (const n of ['atras', 'motorista', 'cima']) {
+      cameras.trocar(n);
+      jogo.quadro(0);
+      passada(`tela ${n}`, false, () => r.render(cena, cameras.camera));
+      if (n === 'atras') passada('com sombra', true, () => r.render(cena, cameras.camera));
+    }
+    return saida;
+  });
+  console.log(linhas.join('\n'));
+}
+
+/** Onde o espelho de dentro cai na tela do motorista, em cada carro (partes da largura e da altura). */
+export async function espelhoInterno({ pagina, foto }) {
+  await pagina.evaluate(() => { window.__imont.comandar({}); window.__imont.missao(0); });
+  const ids = (process.env.IDS ?? 'lumiar4 hatch91 carreto cerrado major norte picolo quadradinho sterna tufao vertice').split(' ');
+  for (const id of ids) {
+    const l = await pagina.evaluate(async (i) => {
+      const t = window.__imont;
+      await t.carro(i);
+      t.jogo.continuar();
+      t.camera('motorista');
+      t.jogo.quadro(0);
+      t.jogo.quadro(1);
+      const { camera } = t.jogo.cameras;
+      const v = t.jogo.modelo.retrovisores.interno;
+      const p = v.geometry.attributes.position;
+      const q = camera.position.clone();
+      const xs = [], ys = [];
+      for (let k = 0; k < p.count; k++) {
+        q.fromBufferAttribute(p, k);
+        v.localToWorld(q).project(camera);
+        xs.push(q.x / 2 + 0.5);
+        ys.push(0.5 - q.y / 2);
+      }
+      return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map((n) => n.toFixed(3)).join('  ');
+    }, id);
+    console.log(id.padEnd(12), l);
+    if (process.env.FOTO) await foto(`interno-${id}`);
+  }
+}
+
+/** Triângulos de cada peça dos carros parados. */
+export async function pesoParados({ pagina }) {
+  console.log(await pagina.evaluate(() => {
+    const vistos = new Map();
+    window.__imont.jogo.cenario.cena.traverse((o) => { if (/-parado|estacionado/.test(o.name)) vistos.set(o.name, o); });
+    return [...vistos].map(([n, g]) => {
+      const l = [];
+      g.traverse((o) => { if (o.isMesh) l.push(`${o.name || o.parent.name || '?'}:${o.geometry.index.count / 3}${o.castShadow ? 's' : ''}`); });
+      return `${n} ${l.join(' ')}`;
+    }).join('\n') || window.__imont.jogo.cenario.cena.children.map((o) => `${o.type}/${o.name}/${o.children[0]?.name}`).join(' ');
+  }));
+}

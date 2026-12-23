@@ -6,10 +6,13 @@ import { inclinacaoRua } from '../mapa/rua';
 import { alturaChao } from '../mapa/terreno';
 import type { Ajustes } from '../jogo/ajustes';
 import type { Via } from '../jogo/via';
+import { QUEDA, assentar } from './olho';
 
 export type NomeCamera = 'atras' | 'motorista' | 'roda' | 'cima' | 'vitrine' | 'apresentacao';
-/** A câmera de cima só mostra o que está até esta altura (m) acima do chão do carro. */
-const CORTE_CIMA = 2.55;
+/** Debaixo de um teto, a câmera de cima só mostra o que está até esta altura (m) acima do chão do carro. */
+export const CORTE_CIMA = 2.55;
+/** A céu aberto ela mostra tudo até aqui: casa cortada ao meio aparece oca na beira da tela. */
+const CORTE_ABERTO = 11;
 const ORDEM: NomeCamera[] = ['atras', 'motorista', 'roda', 'cima'];
 
 /** Lados para onde o motorista olha com as teclas. */
@@ -45,6 +48,10 @@ const VOANDO = 1.5;
 /** Carro em que as distâncias dos ajustes foram medidas. */
 const PADRAO = { comprimento: 3.81, altura: 1.35 };
 
+/** Largura por altura da tela em que a vista do motorista foi acertada. */
+const LARGA = 16 / 9;
+
+const CIMA = new Vector3(0, 1, 0);
 const suavizar = (dt: number, tempo: number) => 1 - Math.exp(-dt / tempo);
 const menorAngulo = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -65,6 +72,8 @@ export class Cameras {
   private relogio = 0;
   private readonly roda = { lado: -1, re: false, afastada: 0.6, trocou: 0 };
   private readonly centro = new Vector3();
+  /** Na câmera do motorista, parte da altura da tela que o espelho de dentro deixa livre em cima. */
+  acimaDoEspelho = 0.25;
   private pronta = false;
   private cena: { alvo: Vector3; de: Vector3; destino: NomeCamera; t: number } | null = null;
 
@@ -156,16 +165,20 @@ export class Cameras {
     const alvoY = o.tras ? -2.62 : Number(o.esquerda) * 1.15 - Number(o.direita) * 1.2;
     this.olharY += (alvoY - this.olharY) * suavizar(dt, 0.09);
     this.olharX += ((o.esquerda || o.direita ? -0.16 : o.tras ? -0.08 : 0) - this.olharX) * suavizar(dt, 0.09);
+    // tela mais quadrada abre a lente para cima e para baixo, em vez de cortar o espelho de dentro
+    const meia = Math.tan((66 * Math.PI) / 360) * Math.max(LARGA, this.camera.aspect);
+    const { recuo, livre } = assentar(modelo, meia, this.camera.aspect);
+    this.acimaDoEspelho = livre;
     const y = this.olharY + this.giro;
-    const x = -0.1 + this.olharX + this.altura;
+    const x = -QUEDA + this.olharX + this.altura;
     // a cabeça acompanha: chega para o vidro ao olhar de lado, para o meio do carro ao olhar para trás
     const olho = modelo.olhoMotorista.clone();
     olho.x += Math.sin(limitar(y, -1.6, 1.6)) * 0.07 - (Math.abs(y) > 1.7 ? (Math.abs(y) - 1.7) * 0.16 : 0);
-    olho.z += (1 - Math.cos(limitar(y, -1.6, 1.6))) * 0.05;
+    olho.z += (1 - Math.cos(limitar(y, -1.6, 1.6))) * 0.05 - recuo * Math.max(0, 1 - Math.abs(y));
     this.camera.position.copy(modelo.grupo.localToWorld(olho));
     const local = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI + y).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), x));
     this.camera.quaternion.copy(modelo.grupo.quaternion).multiply(local);
-    this.lente(66, 0.045);
+    this.lente((2 * Math.atan(meia / this.camera.aspect) * 180) / Math.PI, 0.045);
   }
 
   /** Do lado de fora, na altura do retrovisor: a roda de trás na ré, a da frente indo para a frente. */
@@ -201,8 +214,9 @@ export class Cameras {
     this.camera.up.set(fx, 0, fz);
     this.camera.lookAt(mira);
     this.camera.up.set(0, 1, 0);
-    // o plano de perto corta copa, fio e telhado que tapariam o carro
-    this.lente(42, 17 - CORTE_CIMA - inclinacaoRua(pos.z) * 7);
+    // o plano de perto corta a laje e as vigas que tapariam o carro
+    const coberto = this.livre(new Vector3(pos.x, pos.y + 1, pos.z), CIMA, CORTE_ABERTO) < CORTE_ABERTO;
+    this.lente(42, 17 - (coberto ? CORTE_CIMA + inclinacaoRua(pos.z) * 7 : CORTE_ABERTO));
   }
 
   private deFora(pos: Vector3, rot: Quaternion, o: Olhar, a: Ajustes, dt: number): void {

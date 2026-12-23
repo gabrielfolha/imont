@@ -1,4 +1,4 @@
-import { BoxGeometry, CircleGeometry, FogExp2, type Group, Mesh, MeshStandardMaterial, Scene, type WebGLRenderer } from 'three';
+import { BoxGeometry, CircleGeometry, FogExp2, type Group, Mesh, MeshStandardMaterial, Plane, Scene, Vector3, type WebGLRenderer } from 'three';
 import type { Avisar } from '../tela/carregando';
 import type { Objeto } from '../mapa/objetos';
 import { RUA, alturaRua } from '../mapa/rua';
@@ -20,8 +20,8 @@ export interface Cenario {
   telhados: Group;
   /** Põe os carros parados da rua no lugar dos que estavam. */
   estacionar(objetos: readonly Objeto[]): void;
-  /** Some da câmera de cima, mas continua fazendo sombra. */
-  mostrarFolhas(sim: boolean): void;
+  /** Copa, galho e fio somem da câmera de cima, mas continuam fazendo sombra. Do tronco fica o que está abaixo de `altura` (m). */
+  mostrarFolhas(sim: boolean, altura?: number): void;
 }
 
 /** Prédios ao longe, só silhueta e janelas, perdidos na neblina do fim de tarde. */
@@ -68,6 +68,9 @@ export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Ce
   longe.position.y = -0.6;
   cena.add(longe);
   let parados: Group | null = null;
+  const corte = new Plane(new Vector3(0, -1, 0), 1e4);
+  for (const f of [m.tronco, m.troncoIpe, m.fio]) f.clippingPlanes = [corte];
+  r.localClippingEnabled = true;
   return {
     cena,
     estacionar(objetos) {
@@ -76,7 +79,8 @@ export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Ce
     },
     sol: criarSol(cena),
     telhados: predio.alto,
-    mostrarFolhas(sim) {
+    mostrarFolhas(sim, altura = 0) {
+      corte.constant = sim ? 1e4 : altura;
       for (const f of [m.folhaVerde, m.folhaClara, m.folhaIpe, m.folhaPrimavera]) f.colorWrite = f.depthWrite = sim;
     },
   };

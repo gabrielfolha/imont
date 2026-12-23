@@ -21,7 +21,7 @@ import { Gente } from './pessoas/gente3d';
 import { formaDoCarro } from './pessoas/mente/plano';
 import { estorvosDe, povoarRua } from './pessoas/rua';
 import { aquecer } from './tela/aquecer';
-import { Cameras, type Manobrando, type NomeCamera } from './tela/cameras';
+import { CORTE_CIMA, Cameras, type Manobrando, type NomeCamera } from './tela/cameras';
 import { type Avisar, respirar } from './tela/carregando';
 import { fixarCeu } from './tela/ceu';
 import { acenderLuzes, moverPainel, posicionar } from './tela/carro';
@@ -486,11 +486,11 @@ export class Jogo {
     this.espelhos.tombar(p.cambio.marcha === 'R', dt);
     if (naTela || dentro) this.espelhos.desenhar(r, this.cenario.cena, this.modelo, vez.espelhos);
     this.cenario.telhados.visible = !cima;
-    this.cenario.mostrarFolhas(!cima);
+    this.cenario.mostrarFolhas(!cima, this.modelo.grupo.position.y + CORTE_CIMA);
     r.render(this.cenario.cena, camera);
     this.cenario.telhados.visible = true;
     this.cenario.mostrarFolhas(true);
-    if (naTela) this.espelhos.desenharNaTela(r, largura, altura, dentro ? (espelhosDentro === 'dois' ? 'dois' : 'direito') : 'tres', this.painel.hidden ? 0 : LARGURA_AJUSTES);
+    if (naTela) this.espelhos.desenharNaTela(r, largura, altura, dentro ? (espelhosDentro === 'dois' ? 'dois' : 'direito') : 'tres', this.painel.hidden ? 0 : LARGURA_AJUSTES, this.cameras.acimaDoEspelho);
   }
 
   iniciar(): void {
