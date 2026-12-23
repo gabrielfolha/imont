@@ -7,8 +7,10 @@ import { cidadeDaHistoria } from './apoio-historia';
 
 const cidade = cidadeDaHistoria();
 const { ruas, enderecos } = cidade;
+// aqui vale só a regra dos metros; os números do cadastro têm o teste deles
+enderecos.usar(null);
 const todas = [...enderecos.nomes].flatMap((n) => enderecos.comNome(n));
-const dentro = (r: RuaInteira, m: number) => r.quadras.some((q) => m >= Math.min(q.de, q.ate) && m <= Math.max(q.de, q.ate));
+const dentro = (r: RuaInteira, m: number) => r.quadras.some((q) => m >= Math.min(q.n0, q.n1) && m <= Math.max(q.n0, q.n1));
 
 const busca = new Busca(enderecos);
 const LUGARES = [
