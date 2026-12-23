@@ -22,6 +22,8 @@ const LIMITE: Record<TipoVia, number> = { rodovia: 13, avenida: 11.5, coletora: 
 /** Faixa da calçada que fica para os postes e as árvores. */
 const POSTES = 1.05;
 const CARRO_PARADO = 2.1;
+/** Com carro parado dos dois lados e menos pista livre que isto, dois não se cruzam: o trânsito vai numa mão só. */
+const DOIS_CRUZAM = 4.6;
 const chave = (e: { x: number; z: number }): string => `${e.x},${e.z}`;
 
 /** De que lado cabe carro parado sem fechar a rua, com a mesma conta de quem estaciona os carros. */
@@ -53,13 +55,22 @@ function trechos(vias: readonly PecaVia[]): PecaVia[][] {
   return saida;
 }
 
+/** Quem chega por esta ponta espera a vez: há pare, ou é a entrada de uma rotatória. */
+const espera = (p: PecaVia['pontas'][number]): boolean => p.linhaPare || p.cede;
+
 /** As ruas da cidade, com faixas de carro, faróis, calçadas, travessias, pontos e linhas de ônibus. */
 export function bairroReal(mapa: MapaDaCidade): BairroReal {
   const donoDaPonta = new Map<string, string>();
   const nos: No[] = mapa.cruzamentos.map((c, i) => {
-    for (const b of c.bracos) donoDaPonta.set(chave(b.estacao), `c${i}`);
-    // os faróis de uma rua abrem um depois do outro, no passo de quem vem andando
-    return { id: `c${i}`, x: c.x, z: c.z, ...(c.semaforo && { farol: { verde: 13, pes: 8, atraso: (c.x + c.z) / 9 } }) };
+    // o número do nó no grafo da cidade não muda quando a janela anda
+    const id = `c${c.no >= 0 ? c.no : `x${i}`}`;
+    for (const b of c.bracos) donoDaPonta.set(chave(b.estacao), id);
+    return {
+      id, x: c.x, z: c.z,
+      // os faróis de uma rua abrem um depois do outro, no passo de quem vem andando
+      ...(c.semaforo && { farol: { verde: 13, pes: 8, atraso: (c.x + c.z) / 9 } }),
+      ...(c.tipo === 2 && { roda: { ilha: c.ilha!, raio: c.raio! } }),
+    };
   });
   const meio = new Map(nos.map((n) => [n.id, n]));
   const pontos = new Map<string, number>();
@@ -83,10 +94,12 @@ export function bairroReal(mapa: MapaDaCidade): BairroReal {
       const q = pontoDaRua(p);
       if (q) pontos.set(`${id}:ida`, q.s - a.s);
     }
+    const vagas = vagasDe(v);
+    const maoUnica = v.maoUnica || v.g * 2 - vagas[0] - vagas[1] < DOIS_CRUZAM;
     return {
       id, de, ate, meio: linha.slice(pontas[0] > 0.01 ? 0 : 1, pontas[1] > 0.01 ? undefined : -1), bocas: pontas,
-      pista: v.g * 2, calcada: v.calcada, vagas: vagasDe(v), postes: POSTES, maoUnica: v.maoUnica, faixas: v.faixas, limite: LIMITE[v.tipo],
-      preferencial: v.tipo === 'avenida' || v.tipo === 'coletora', pare: [v.pontas[0].linhaPare, pecas.at(-1)!.pontas[1].linhaPare],
+      pista: v.g * 2, calcada: v.calcada, vagas, postes: POSTES, maoUnica, faixas: maoUnica && !v.maoUnica ? 1 : v.faixas, limite: LIMITE[v.tipo],
+      preferencial: !!v.rotatoria || v.tipo === 'avenida' || v.tipo === 'coletora', pare: [espera(v.pontas[0]), espera(pecas.at(-1)!.pontas[1])],
     };
   });
   const b = montarBairro([...meio.values()], ruas, (x, z) => mapa.altura(x, z));
@@ -145,6 +158,8 @@ function semBecos(vias: ReadonlyMap<string, Via>): Map<string, Via> {
 /** Uma volta mais curta que isto, em metros, é dar a volta no quarteirão. */
 const VOLTA_MINIMA = 450;
 const LINHAS = 5;
+/** Entre duas filas de carros parados, em metros. */
+const ONIBUS_PASSA = 2.9;
 
 /** Voltas que saem de cada ponto e tornam a ele, das que passam por mais pontos que as outras ainda não servem. */
 function linhasDeOnibus(vias: ReadonlyMap<string, Via>, pontos: ReadonlyMap<string, number>): string[][] {
@@ -173,6 +188,8 @@ function volta(vias: ReadonlyMap<string, Via>, pontos: ReadonlyMap<string, numbe
     for (const passagem of vias.get(p.id)!.depois) {
       const q = vias.get(passagem)!;
       const prox = q.depois[0]!;
+      const { livre } = vias.get(prox)!;
+      if (livre && livre.esquerda + livre.direita < ONIBUS_PASSA) continue;
       const metros = p.metros + q.linha.total + vias.get(prox)!.linha.total;
       if (prox === inicio) {
         if (metros < VOLTA_MINIMA) continue;

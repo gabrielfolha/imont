@@ -2,7 +2,7 @@ import type { PerspectiveCamera } from 'three';
 import { Ouvido } from '../som/ouvido';
 import { TOQUE, buzina, freioDeAr, porta } from '../som/rua';
 import type { Som } from '../som/som';
-import type { Saida } from '../som/vozes';
+import { type Saida, resmungo } from '../som/vozes';
 import type { Motorista } from './motorista';
 import type { Transito } from './transito';
 
@@ -36,13 +36,14 @@ function giroDe(m: Motorista): number {
 export class BarulhoDoTransito {
   private readonly ouvido = new Ouvido();
   private readonly motores: Motor[] = [];
+  private readonly faladas = new WeakSet<object>();
   /** O que cada ônibus fazia no quadro passado. */
   private readonly onibus = new Map<Motorista, { portas: number; v: number }>();
 
   constructor(private readonly transito: Transito, private readonly som: Som) {
     transito.ouvintes.add(({ tipo, quem }) => {
       const tom = quem.linha ? 262 : 330 + ((quem.id * 53) % 9) * 14;
-      const toques = tipo === 'susto' ? TOQUE.bravo : quem.preso > quem.jeito.paciencia * 2.5 ? TOQUE.insistente : TOQUE.leve;
+      const toques = tipo === 'susto' || tipo === 'batida' ? TOQUE.bravo : tipo === 'esbarrão' ? TOQUE.leve : quem.preso > quem.jeito.paciencia * 2.5 ? TOQUE.insistente : TOQUE.leve;
       this.tocar(quem, 0.55, (s) => buzina(s, { tom, toques }));
     });
   }
@@ -56,7 +57,13 @@ export class BarulhoDoTransito {
   /** Uma vez por quadro, com a câmera no lugar. */
   atualizar(camera: PerspectiveCamera): void {
     this.ouvido.atualizar(camera);
-    for (const m of this.transito.motoristas) if (m.linha) this.ar(m, m.linha.portas);
+    for (const m of this.transito.motoristas) {
+      if (m.linha) this.ar(m, m.linha.portas);
+      const { fala } = m;
+      if (!fala || this.faladas.has(fala)) continue;
+      this.faladas.add(fala);
+      this.tocar(m, 0.8, (s) => resmungo(s, m.voz, fala.texto, true));
+    }
     this.motorDePerto();
   }
 

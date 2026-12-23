@@ -11,6 +11,8 @@ export interface No {
   z: number;
   /** Segundos de verde de cada rua e de pedestre; sem isto o cruzamento não tem farol. */
   farol?: { verde: number; pes: number; atraso?: number };
+  /** Rotatória pequena: uma praça redonda de asfalto, com a ilha no meio. Roda-se em volta dela no sentido anti-horário. */
+  roda?: { ilha: number; raio: number };
 }
 
 /** Uma medida para os dois lados, ou uma para cada: esquerda e direita de quem vai do começo ao fim da rua. */
@@ -93,6 +95,7 @@ class Construtor {
   private readonly postes: PosteDeFarol[] = [];
   private readonly meios = new Map<string, Linha>();
   private readonly bracos = new Map<string, Braco[]>();
+  private readonly doNo = new Map<string, Rua[]>();
 
   constructor(private readonly nos: readonly No[], private readonly ruas: readonly Rua[], private readonly altura: (x: number, z: number) => number) {}
 
@@ -101,6 +104,7 @@ class Construtor {
     for (const r of this.ruas) {
       const [a, b] = [no.get(r.de)!, no.get(r.ate)!];
       this.meios.set(r.id, new Linha([[a.x, a.z], ...(r.meio ?? []), [b.x, b.z]]));
+      for (const id of new Set([r.de, r.ate])) (this.doNo.get(id) ?? this.doNo.set(id, []).get(id)!).push(r);
     }
     for (const n of this.nos) this.bracos.set(n.id, this.bracosDe(n));
     for (const r of this.ruas) this.asfaltar(r);
@@ -113,13 +117,21 @@ class Construtor {
 
   private bracosDe(n: No): Braco[] {
     const saida: Braco[] = [];
-    for (const rua of this.ruas) {
+    for (const rua of this.doNo.get(n.id) ?? []) {
       const l = this.meios.get(rua.id)!;
       if (rua.de === n.id) saida.push({ rua, comeca: true, rumo: l.em(0).rumo, corte: 0 });
       if (rua.ate === n.id) saida.push({ rua, comeca: false, rumo: l.em(l.total).rumo + Math.PI, corte: 0 });
     }
-    saida.sort((a, b) => giroAte(0, a.rumo) - giroAte(0, b.rumo));
     for (const b of saida) b.corte = b.rua.bocas?.[b.comeca ? 0 : 1] ?? 0;
+    // na rotatória a rua chega de lado: o que põe os braços em ordem é onde a boca está, visto da ilha
+    if (n.roda) {
+      for (const b of saida) {
+        const l = this.meios.get(b.rua.id)!;
+        const p = l.em(b.comeca ? b.corte : l.total - b.corte);
+        b.rumo = Math.atan2(p.x - n.x, p.z - n.z);
+      }
+    }
+    saida.sort((a, b) => giroAte(0, a.rumo) - giroAte(0, b.rumo));
     if (saida.length < 2) return saida;
     saida.forEach((a, i) => {
       if (a.rua.bocas) return;
@@ -163,7 +175,10 @@ class Construtor {
       const id = nomeDaVia(rua, volta, faixa);
       const [esquerda, aDireita] = rua.maoUnica ? [nomeDaVia(rua, false, faixa + 1), nomeDaVia(rua, false, faixa - 1)] : [nomeDaVia(rua, !volta), null];
       const guia = rua.pista / 2 - direita;
-      this.vias.set(id, { id, linha, largura, guia, calcada: doLado(rua.calcada, volta ? 1 : -1), limite: rua.limite ?? RUA_COMUM, depois: [], faixas, aoLado: { esquerda, direita: faixa > 0 ? aDireita : null, mesmoSentido: !!rua.maoUnica } });
+      const parado = (lado: 1 | -1) => (doLado(rua.vagas, lado) ? CARRO_NA_GUIA : 0);
+      const ultima = !!rua.maoUnica && faixa === quantasFaixas(rua) - 1;
+      const livre = { direita: faixa ? Infinity : guia - parado(volta ? 1 : -1), esquerda: ultima ? rua.pista / 2 + direita - parado(1) : Infinity };
+      this.vias.set(id, { id, linha, largura, guia, livre, calcada: doLado(rua.calcada, volta ? 1 : -1), limite: rua.limite ?? RUA_COMUM, depois: [], faixas, aoLado: { esquerda, direita: faixa > 0 ? aDireita : null, mesmoSentido: !!rua.maoUnica } });
     }
   }
 
@@ -179,7 +194,7 @@ class Construtor {
         const entrada = this.vias.get(nomeDaVia(de.rua, de.comeca, k))!;
         const opcoes = bracos.flatMap((para) => {
           if (para === de || (para.rua.maoUnica && !para.comeca)) return [];
-          const giro = anguloEntre(entrada.linha.em(entrada.linha.total).rumo, para.rumo);
+          const giro = n.roda ? giroAte(de.rumo, para.rumo) - Math.PI : anguloEntre(entrada.linha.em(entrada.linha.total).rumo, para.rumo);
           return [{ para, vira: (Math.abs(giro) < 0.5 ? 0 : giro > 0 ? 1 : -1) as Passagem['vira'] }];
         });
         const depois: string[] = [];
@@ -190,7 +205,8 @@ class Construtor {
           const nova = vira === 1 ? Math.max(0, nPara - nDe + k) : Math.min(k, nPara - 1);
           const saida = this.vias.get(nomeDaVia(para.rua, !para.comeca, nova))!;
           const id = `${n.id}:${entrada.id}>${saida.id}`;
-          const linha = new Linha(curva(entrada.linha.em(entrada.linha.total), saida.linha.em(0)));
+          const [chega, vai] = [entrada.linha.em(entrada.linha.total), saida.linha.em(0)];
+          const linha = new Linha(n.roda ? emVoltaDaIlha(n, chega, vai) : curva(chega, vai));
           novas.push({ via: { id, linha, largura: 3, guia: 9, calcada: 0, limite: Math.min(entrada.limite, saida.limite), depois: [saida.id], faixas: [] }, de, entra: entrada.id, vira, saida: saida.id });
           depois.push(id);
         }
@@ -203,9 +219,9 @@ class Construtor {
       for (const q of novas) {
         if (q === p) continue;
         if (q.entra === p.entra) junto.push({ via: q.via.id, ate: ateSeparar(p.via.linha, q.via.linha) });
-        else if (q.saida === p.saida || seCruzam(p.via.linha, q.via.linha)) cruza.push({ via: q.via.id, cede: cede(p, q, !!farol) });
+        else if (q.saida === p.saida || seCruzam(p.via.linha, q.via.linha)) cruza.push({ via: q.via.id, cede: n.roda ? cedeNaRoda(p.de, q.de) : cede(p, q, !!farol) });
       }
-      const passa: Passagem = { cruzamento: n.id, vira: p.vira, grupo: farol ? p.de.rua.id + (p.de.comeca ? ':0' : ':1') : null, cruza, junto };
+      const passa: Passagem = { cruzamento: n.id, vira: p.vira, grupo: farol ? p.de.rua.id + (p.de.comeca ? ':0' : ':1') : null, cruza, junto, ...(n.roda && { saiEm: p.vira < 0 ? -28 : p.via.linha.total * 0.6 }) };
       this.vias.set(p.via.id, { ...p.via, passa });
     }
   }
@@ -304,7 +320,9 @@ class Construtor {
         const e = esquina(giro, ka, kb)?.[0] ?? 0;
         const [lx, lz] = esquerda(a.rumo);
         const canto: P2 = [n.x + lx * ka + Math.sin(a.rumo) * e, n.z + lz * ka + Math.cos(a.rumo) * e];
-        const pontos = [this.naCalcada(a, n.id, 1), canto, this.naCalcada(b, n.id, -1)].map((p) => this.no3(...p));
+        const [sai, chega] = [this.naCalcada(a, n.id, 1), this.naCalcada(b, n.id, -1)];
+        const volta = n.roda ? arco(n, n.roda.raio + MURO + Math.min(pa.largura, pb.largura) / 2, sai, chega) : [canto];
+        const pontos = [sai, ...volta, chega].map((p) => this.no3(...p));
         const com = (b2: Braco) => (this.temFaixa(n.id, b2.rua) ? [`faixa:${b2.rua.id}:${n.id}`] : []);
         this.passeios.push({ id: `esquina:${n.id}:${i}`, pontos, largura: Math.min(pa.largura, pb.largura), ligaInicio: [ponta(a, 1), ...com(a)], ligaFim: [ponta(b, -1), ...com(b)] });
       }
@@ -326,6 +344,9 @@ class Construtor {
     });
   }
 }
+
+/** Até onde vai, a partir da guia, um carro parado um pouco torto, em metros. */
+const CARRO_NA_GUIA = 2.35;
 
 const nomeDaVia = (r: Rua, volta: boolean, faixa = 0): string => `${r.id}:${volta ? 'volta' : 'ida'}${faixa ? faixa + 1 : ''}`;
 
@@ -354,6 +375,40 @@ function ateSeparar(a: Linha, b: Linha): number {
   const i = amostras(a).findIndex((p) => b.achar(p.x, p.z).longe > PERTO);
   return i < 0 ? a.total : i;
 }
+
+/** Pontos a este raio do nó, de um lado ao outro, sempre para a esquerda de quem olha para fora. */
+function arco(n: No, raio: number, de: P2, ate: P2): P2[] {
+  const [a, b] = [Math.atan2(de[0] - n.x, de[1] - n.z), Math.atan2(ate[0] - n.x, ate[1] - n.z)];
+  const giro = giroAte(a, b);
+  const partes = Math.max(1, Math.round(giro / 0.3));
+  return Array.from({ length: partes - 1 }, (_, i): P2 => {
+    const r = a + (giro * (i + 1)) / partes;
+    return [n.x + Math.sin(r) * raio, n.z + Math.cos(r) * raio];
+  });
+}
+
+/** Quanto da volta se gasta para entrar no anel, e para sair dele, em radianos. */
+const ENTRA_NA_RODA = 0.62;
+
+/** Entra pela direita, roda em volta da ilha no sentido anti-horário e sai pela direita. */
+function emVoltaDaIlha(n: No, chega: NaLinha, vai: NaLinha): P2[] {
+  const { ilha, raio } = n.roda!;
+  const r = ilha + (raio - ilha) * 0.52;
+  const [a, b] = [Math.atan2(chega.x - n.x, chega.z - n.z), Math.atan2(vai.x - n.x, vai.z - n.z)];
+  const giro = giroAte(a, b);
+  const noAnel = (g: number): NaLinha => ({ x: n.x + Math.sin(a + g) * r, z: n.z + Math.cos(a + g) * r, rumo: a + g + Math.PI / 2 });
+  if (giro < ENTRA_NA_RODA * 2 + 0.2) return curva(chega, vai);
+  const [g0, g1] = [ENTRA_NA_RODA, giro - ENTRA_NA_RODA];
+  const partes = Math.max(1, Math.ceil((g1 - g0) / 0.2));
+  const anel = Array.from({ length: partes - 1 }, (_, i): P2 => {
+    const p = noAnel(g0 + ((g1 - g0) * (i + 1)) / partes);
+    return [p.x, p.z];
+  });
+  return [...curva(chega, noAnel(g0), 8), ...anel, ...curva(noAnel(g1), vai, 8)];
+}
+
+/** Na rotatória a vez é de quem já vem rodando: quem chegou pela entrada anterior passa na frente desta. */
+const cedeNaRoda = (p: Braco, q: Braco): boolean => giroAte(q.rumo, p.rumo) < giroAte(p.rumo, q.rumo);
 
 interface NoCruzamento {
   de: Braco;

@@ -82,11 +82,13 @@ export class Passageiros implements Ato {
 
   /** Altura do chão contando o piso do ônibus, para quem está subindo nele. */
   altura = (x: number, z: number): number => {
+    // de portas fechadas ninguém pisa nele, e fora da rua ele nem tem lugar
+    if (this.onibus.linha!.portas === 0) return this.chao(x, z);
     const { rumo, x: cx, z: cz } = this.centro();
     const [dx, dz] = [x - cx, z - cz];
     const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
     const [ao, lado] = [dx * s + dz * c, dx * c - dz * s];
-    return Math.abs(lado) < 1.24 && Math.abs(ao) < 6 && this.onibus.linha!.portas > 0 ? this.chao(cx, cz) + PISO : this.chao(x, z);
+    return Math.abs(lado) < 1.24 && Math.abs(ao) < 6 ? this.chao(cx, cz) + PISO : this.chao(x, z);
   };
 
   /** O meio entre os eixos, que é a origem do modelo. */
