@@ -35,7 +35,7 @@ function juntar(malhas: readonly MalhaFaixa[]): { posicoes: Float32Array; indice
  */
 export class Lote {
   readonly montado: MapaMontado;
-  private readonly lampadas = new Lampadas();
+  readonly lampadas = new Lampadas();
   /** O alarme do carro que o controle procura. Nasce com o lote para a placa já o conhecer. */
   readonly pisca = new Pisca();
   /** O que não sai do caminho de quem anda por aqui. */

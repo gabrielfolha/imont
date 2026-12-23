@@ -1,0 +1,73 @@
+import { type Acabamento, acabamento } from '../cenario/camadas';
+import { vidro } from '../cenario/construcao/aberturas';
+import { CONCRETO, type Sorte, chance, entre, escolher } from '../cenario/construcao/paleta';
+import { INTERIORES, type Interior } from './interiores';
+import { ACM, ALUMINIO, type Obra, PRETO, escrever, marquise } from './pecas';
+
+/*
+ * O lado do prédio que dá para a outra rua, na altura de quem anda: a loja vira a esquina com vitrine, porta de aço e o
+ * letreiro continuando. Tudo fica rente à parede, que é por ela que a física passa.
+ */
+
+export interface Vitrina {
+  interior: Interior;
+  marca: readonly [fundo: string, letra: string, detalhe: string];
+  /** Altura, a partir do piso, em que acaba o vidro e começa o letreiro, e quanto o letreiro tem. */
+  vidro: number;
+  letreiro: number;
+  texto: string;
+  marquise?: boolean;
+}
+
+/** Do vidro e da porta de aço até a parede. A física corta a parede reta. */
+const RENTE = 0.025;
+const TRILHO = acabamento('liso', '#6f7372', { aspereza: 0.6, sujeira: 0.4 });
+
+/** Na base do lado `i`, que tem `l` metros. `r` é o sorteio do lado. */
+export function terreoNaEsquina(o: Obra, i: number, l: number, piso: number, v: Vitrina, r: Sorte): void {
+  const { m } = o;
+  const [a, b] = [o.contorno[i]!, o.contorno[(i + 1) % o.contorno.length]!];
+  const chao = (x: number): number => o.chao(a[0] + ((b[0] - a[0]) * x) / l, a[1] + ((b[1] - a[1]) * x) / l);
+  const n = Math.max(1, Math.round(l / 3.8));
+  const teto = piso + v.vidro;
+  const enrolar: Acabamento = acabamento('enrolar', escolher(r, ['#a3a6a5', '#8d9390', '#b9b6ab', '#7f8f98']), { sujeira: 0.6 });
+  const esquadria = chance(r, 0.6) ? ALUMINIO : PRETO;
+  // a vitrine vira a esquina até certo ponto; daí para o fundo é porta de aço, parede e janelinha de depósito
+  const ate = Math.max(1, Math.round(n * entre(r, 0.35, 1)));
+  const daFrente = (k: number): number => (i === 1 ? k : n - 1 - k);
+  for (let k = 0; k < n; k++) {
+    const [x0, x1] = [(l * k) / n + 0.28, (l * (k + 1)) / n - 0.28];
+    const baixo = Math.max(chao(x0), chao(x1)) + 0.04;
+    const [sorte, aberta] = [r(), r()];
+    const oque = teto - baixo < 1.3 ? 'nada' : daFrente(k) < ate ? (sorte < 0.78 ? 'vidro' : 'aco') : sorte < 0.45 ? 'aco' : sorte < 0.75 ? 'alta' : 'nada';
+    if (oque === 'nada') continue;
+    if (oque === 'aco') {
+      // baixada até o chão da calçada, mesmo na ladeira
+      m.placa(x0, x1, baixo, teto, RENTE, enrolar, { topo: teto });
+      m.com({ classe: 'miudo' }, () => {
+        for (const x of [x0 - 0.05, x1]) m.caixa(x, x + 0.05, baixo, teto, 0, 0.045, TRILHO, 'fed');
+        m.caixa(x0 - 0.05, x1 + 0.05, teto, teto + 0.05, 0, 0.045, TRILHO, 'fcb');
+      });
+      continue;
+    }
+    const y0 = oque === 'alta' ? teto - 0.75 : Math.max(baixo, piso + (aberta < 0.5 ? 0.45 : 0.05));
+    if (teto - y0 < 0.5) continue;
+    if (m.simples || oque === 'alta') vidro(m, x0, x1, y0, teto, RENTE, () => 0.5, 0.4);
+    else o.x.vitrine(m, x0, x1, y0, teto, RENTE, INTERIORES.indexOf(v.interior), piso, [0.1, l - 0.1]);
+    m.com({ classe: 'miudo' }, () => {
+      const folhas = Math.max(1, Math.round((x1 - x0) / 1.5));
+      for (let q = 0; q <= folhas; q++) {
+        const x = x0 + ((x1 - x0) * q) / folhas;
+        m.caixa(x - 0.025, x + 0.025, y0, teto, 0, 0.045, esquadria, 'fed');
+      }
+      for (const y of [y0 - 0.03, teto - 0.02]) m.caixa(x0 - 0.025, x1 + 0.025, y, y + 0.05, 0, 0.045, esquadria, 'fcb');
+    });
+  }
+  // letreiro: a chapa da frente dobra a esquina, inteira ou só o primeiro pedaço
+  const larga = Math.min(l, chance(r, 0.5) ? l : (l * ate) / n + 0.3);
+  const [q0, q1] = i === 1 ? [0, larga] : [l - larga, l];
+  const [y0, y1] = [teto + 0.1, teto + 0.1 + v.letreiro];
+  m.caixa(q0, q1, y0, y1, 0, 0.12, ACM(v.marca[0]), 'fedcb', { topo: y1 });
+  if (larga > 3) escrever(o, v.texto, q0 + 0.35, Math.min(q1, q0 + 9) - 0.35, y0 + v.letreiro * 0.17, y1 - v.letreiro * 0.17, 0.125, v.marca[1], { brilho: 0.5 });
+  if (v.marquise) marquise(o, 0, l, y0 - 0.3, 1, 0.16, CONCRETO, false);
+}

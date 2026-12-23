@@ -20,31 +20,42 @@ export function pouparLampadas(): void {
   ShaderChunk.lights_fragment_begin = antes + depois.replace(APLICAR, (m) => `if ( directLight.visible ) ${m}`);
 }
 
+/** Uma lâmpada que acende e apaga, com a força e o alcance dela. */
+export interface Acesa {
+  p: V3;
+  forca: number;
+  alcance: number;
+}
+
 /** Lâmpadas de garagem: só as mais perto do carro viram luz de verdade, e passam de uma para outra sem piscar. */
 export class Lampadas {
   readonly grupo = new Group();
   private readonly luzes = Array.from({ length: ACESAS }, () => new PointLight('#ffe9c8', 0, ALCANCE, 1.6));
-  private pontos: readonly V3[] = [];
+  private pontos: readonly Acesa[] = [];
+  /** As que alguém acendeu agora (a casa do personagem), além das que ficam sempre acesas. */
+  acesas: readonly Acesa[] = [];
 
   constructor() {
     this.grupo.add(...this.luzes);
   }
 
   usar(pontos: readonly V3[]): void {
-    this.pontos = pontos;
+    this.pontos = pontos.map((p) => ({ p, forca: FORCA, alcance: ALCANCE }));
   }
 
   seguir(carro: Vector3): void {
-    const perto = this.pontos
+    const perto = [...this.pontos, ...this.acesas]
       // poste de rua e lâmpada de outro andar não contam
-      .filter(([, y]) => y > carro.y + 0.8 && y < carro.y + 3.3)
-      .map((p) => ({ p, peso: Math.max(0, 1 - Math.hypot(p[0] - carro.x, p[2] - carro.z) / (ALCANCE + 4)) }))
+      .filter(({ p: [, y] }) => y > carro.y + 0.8 && y < carro.y + 3.3)
+      .map((l) => ({ ...l, peso: Math.max(0, 1 - Math.hypot(l.p[0] - carro.x, l.p[2] - carro.z) / (ALCANCE + 4)) }))
       .sort((a, b) => b.peso - a.peso);
     const sobra = perto[ACESAS]?.peso ?? 0;
     this.luzes.forEach((l, i) => {
       const alvo = perto[i];
-      l.intensity = alvo ? FORCA * Math.min(1, Math.max(0, alvo.peso - sobra) * 4) : 0;
-      if (alvo) l.position.set(...alvo.p);
+      l.intensity = alvo ? alvo.forca * Math.min(1, Math.max(0, alvo.peso - sobra) * 4) : 0;
+      if (!alvo) return;
+      l.position.set(...alvo.p);
+      l.distance = alvo.alcance;
     });
   }
 }
