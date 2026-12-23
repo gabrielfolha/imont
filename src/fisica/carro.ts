@@ -8,7 +8,7 @@ import { type EfeitoPressao, efeitoPressao } from './calibragem';
 import { type ContatoPneu, type MedidaPneu, repartir } from './chao-pneu';
 import { eixo as girarEixo, forcaPorEixo, travar } from './diferencial';
 import { type Geometria, esterco, geometriaDirecao } from './direcao';
-import { retrovisoresPadrao } from './forma';
+import { retrovisoresDe } from './forma';
 import { CAMADA, type JoltModulo } from './jolt';
 import type { Movel, Mundo } from './mundo';
 import {
@@ -227,7 +227,7 @@ export class Carro implements Movel {
     this.centroMassa = [0, f.alturaCG, f.entreEixos * (f.pesoDianteiro - 0.5)];
     const J = mundo.J;
     this.forma = mundo.formaDe(f, retrovisores);
-    this.centros = retrovisores ?? retrovisoresPadrao(f);
+    this.centros = retrovisores ?? retrovisoresDe(f);
     // inércia de caixa com o tamanho do carro
     const caixa = (a: number, b: number) => (f.massa * (a * a + b * b) * OCO) / 12;
     const inercia: V3 = [caixa(f.altura, f.comprimento), caixa(f.largura, f.comprimento), caixa(f.largura, f.altura)];

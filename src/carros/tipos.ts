@@ -83,6 +83,8 @@ export interface FichaCarro {
   bitolaTraseira: number;
   raioRoda: number;
   larguraPneu: number;
+  /** Meio do vidro do retrovisor esquerdo, no espaço do carro. O direito fica do outro lado, na mesma altura. Sem isso, um lugar parecido. */
+  espelho?: readonly [x: number, y: number, z: number];
   vaoLivre: number;
   /** Rampa mais íngreme que o carro encara sem raspar a ponta, em graus, de frente e de ré. Sem isso, 15 e 19. */
   angulos?: readonly [entrada: number, saida: number];

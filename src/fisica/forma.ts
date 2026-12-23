@@ -95,7 +95,7 @@ function casco(J: Jolt, pontos: V3[]): JoltModulo.ConvexHullShapeSettings {
  * o mundo sabe por ela que o espelho encostou, e ele dobra em vez de segurar o carro.
  * `retrovisores` são os centros dos espelhos no espaço do modelo.
  */
-export function formaCarro(J: Jolt, f: FichaCarro, retrovisores: V3[] = retrovisoresPadrao(f)): JoltModulo.Shape {
+export function formaCarro(J: Jolt, f: FichaCarro, retrovisores: V3[] = retrovisoresDe(f)): JoltModulo.Shape {
   const s = new J.StaticCompoundShapeSettings();
   const zero = new J.Vec3(0, 0, 0);
   const id = new J.Quat(0, 0, 0, 1);
@@ -117,6 +117,14 @@ export function formaCarro(J: Jolt, f: FichaCarro, retrovisores: V3[] = retrovis
   return forma;
 }
 
+/** Onde ficam os vidros dos dois retrovisores de fora: esquerdo e direito. */
+export function retrovisoresDe(f: FichaCarro): V3[] {
+  if (!f.espelho) return retrovisoresPadrao(f);
+  const [x, y, z] = f.espelho;
+  return [[x, y, z], [-x, y, z]];
+}
+
+/** Um lugar um pouco mais para fora e para a frente que o de qualquer carro: é a folga de quem planeja uma manobra. */
 export function retrovisoresPadrao(f: FichaCarro): V3[] {
   const x = f.largura / 2 + 0.09;
   return [

@@ -94,8 +94,8 @@ export class Frota {
   versaoDosAmassados = 0;
   /** O tranco soltou o freio de mão de um carro parado. */
   aoSoltarFreio: (c: CarroDaRua) => void = () => undefined;
-  /** Um retrovisor deste carro dobrou: som, aviso e quem reclama. */
-  aoDobrar: (c: CarroDaRua, e: Dobrou) => void = () => undefined;
+  /** Um retrovisor deste carro dobrou ou, com nulo, alguém os abriu. */
+  aoDobrar: (c: CarroDaRua, e: Dobrou | null) => void = () => undefined;
   private readonly porObjeto = new Map<Objeto, NaRua>();
   /** Quem tem retrovisor no meio do caminho. */
   private readonly dobrando = new Set<NaRua>();
@@ -213,11 +213,11 @@ export class Frota {
   /** Abre os retrovisores deste carro. Devolve falso se já estavam abertos. */
   abrirEspelhos(c: CarroDaRua): boolean {
     const abriu = ([0, 1] as const).map((lado) => c.carro.dobrarEspelho(lado, 0)).some(Boolean);
-    if (abriu) {
-      this.dobrando.add(this.numero(c));
-      this.versao++;
-    }
-    return abriu;
+    if (!abriu) return false;
+    this.dobrando.add(this.numero(c));
+    this.versao++;
+    this.aoDobrar(c, null);
+    return true;
   }
 
   /**

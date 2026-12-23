@@ -21,6 +21,7 @@ const NOTAS = [
   'No trackpad, o dedo gira o volante; com os pedais nele, para a frente acelera, para trás freia e um clique tira o pé.',
   'Para descer, aperte F: ele para o carro e puxa o freio de mão. A pé, W, A, S e D andam, Shift corre e o ponteiro olha em volta.',
   'No carro, arraste a imagem para olhar em volta.',
+  'Retrovisor que encosta em alguma coisa dobra. G abre de novo; com os dois abertos, G troca os espelhos da tela.',
   'No restaurante, B abre o quadro de chaves; a pé, ao lado dele, F também.',
 ];
 

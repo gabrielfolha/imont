@@ -29,7 +29,7 @@ describe('o mesmo carro nas duas versões', () => {
     const m = await carregarCarro(id);
     const { modelo } = montarCarro(m);
     const c = { indice: 0, carro: { ficha, pedais: { volante: 0 }, geometria: { volanteMaximo: 1 } }, identidade: { placa: 'BCD 123F', cor: '#23466b' } } as unknown as CarroDaRua;
-    const foto = { pos: [0, 0, 0], rot: [0, 0, 0, 1], rodas: [0, 1, 2, 3].map(() => ({ centro: [0, 0, 0], giro: 0, esterco: 0 })) } as never;
+    const foto = { pos: [0, 0, 0], rot: [0, 0, 0, 1], rodas: [0, 1, 2, 3].map(() => ({ centro: [0, 0, 0], giro: 0, esterco: 0 })), espelhos: [0, 0] } as never;
     const rua = new CarrosNaRua(() => ({ cor: '#23466b' }));
     rua.atualizar([c], {} as CarroDaRua, () => foto);
     const leve = rua.avulso(c)!;

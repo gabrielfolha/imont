@@ -1,5 +1,6 @@
-import { type Object3D, Vector3 } from 'three';
+import type { Object3D } from 'three';
 import type { FichaCarro, ModeloCarro } from './carros';
+import { centrosDosEspelhos } from './carros/comum/espelhos';
 import type { Cenario } from './cenario';
 import { CarrosNaRua, descartarGeometrias } from './cenario/carros';
 import { PareAqui, VagaNoChao } from './cenario/vaga';
@@ -52,10 +53,7 @@ export class Bordo {
 
   constructor(J: Jolt, private readonly cenario: Cenario, private readonly fundo: Fundo, id: string, palco: Palco, ajustes: Ajustes, cambio: Opcoes['cambio'], private readonly visuais: Visuais) {
     const { ficha, modelo } = montarCarro(carroDe(id));
-    naOrigem(modelo);
-    const { esquerdo, direito } = modelo.retrovisores;
-    const pontos = [esquerdo, direito].map((e) => e.getWorldPosition(new Vector3()).toArray());
-    this.partida = new Partida(J, ficha, ajustes, cambio, pontos, palco);
+    this.partida = new Partida(J, ficha, ajustes, cambio, centrosDosEspelhos(modelo), palco);
     this.naRua = new CarrosNaRua((c) => (doJogador(c) ? this.visualDe(c) : null));
     this.partida.aoTirar = (c) => this.naRua.tirar(c);
     const { frente, traseira } = pontas(ficha);
@@ -108,7 +106,6 @@ export class Bordo {
     if (montado !== this.montado) {
       if (this.montado) this.recolher();
       this.montado = montado;
-      naOrigem(modelo);
       this.espelhos = new Retrovisores(modelo);
       this.sensor = new SensorEstacionamento(ficha);
       this.cenario.cena.add(modelo.grupo);
@@ -175,10 +172,3 @@ export class Bordo {
 
 /** O carro que ele escolheu na garagem: usa a pintura e as rodas dele, dirigido ou não. */
 const doJogador = (c: CarroDaRua): boolean => c.identidade.dono.id === DO_JOGADOR.id;
-
-/** Os espelhos são medidos com o carro na origem. */
-function naOrigem({ grupo }: ModeloCarro): void {
-  grupo.position.set(0, 0, 0);
-  grupo.quaternion.identity();
-  grupo.updateMatrixWorld(true);
-}

@@ -15,6 +15,7 @@ export const ficha: FichaCarro = {
   bitolaTraseira: 1.435,
   raioRoda: 0.302,
   larguraPneu: 0.185,
+  espelho: [0.872, 1.072, 0.5],
   vaoLivre: 0.16,
   massa: 1075,
   alturaCG: 0.55,

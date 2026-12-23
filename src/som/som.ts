@@ -140,6 +140,12 @@ export class Som {
     this.estalo(puxou ? 0.2 : 0.11, 210, 1.2, 1.1, 0.07);
   }
 
+  /** Retrovisor de fora: a mola do pé solta e a concha bate no fim do curso. Abrindo, vai com a mão, mais devagar. */
+  retrovisor(dobrou: boolean, volume: number): void {
+    this.estalo(0, dobrou ? 1500 : 1100, 2.2, 0.9 * volume, 0.03);
+    this.estalo(dobrou ? 0.05 : 0.34, 420, 1.4, 1.1 * volume, 0.06);
+  }
+
   /** Um pedacinho de ruído filtrado, daqui a `espera` segundos. */
   private estalo(espera: number, frequencia: number, q: number, ganho: number, duracao: number): void {
     const c = this.ctx;

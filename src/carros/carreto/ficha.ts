@@ -15,6 +15,7 @@ export const carreto: FichaCarro = {
   bitolaTraseira: 1.494,
   raioRoda: 0.314,
   larguraPneu: 0.205,
+  espelho: [0.9, 1.05, 0.7],
   vaoLivre: 0.196,
   massa: 1135,
   alturaCG: 0.58,
