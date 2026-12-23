@@ -1,9 +1,12 @@
 /**
  * Tira fotos de um carro para conferência.
  * Uso: node ferramentas/foto-carro.mjs <id> [--cor=#hex] [--acabamento=x] [--roda=id] [--so=nome,nome] [--sufixo=x] [--parado=criarX]
+ * Carro ainda fora da garagem: basta existir src/carros/<id>/index.ts com `ficha`, `criar` e `criarEstacionado`; --parado usa o último.
  * Sai em ferramentas/saida/<id>-<foto>.jpg. Abre servidor e navegador próprios e fecha os dois no fim.
+ * Várias fotos podem ser pedidas ao mesmo tempo: no máximo VAGAS rodam juntas, as outras esperam a vez.
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -14,6 +17,31 @@ const saida = join(raiz, 'ferramentas/saida');
 mkdirSync(saida, { recursive: true });
 const id = process.argv[2] ?? 'hatch91';
 const op = Object.fromEntries(process.argv.slice(3).map((a) => a.replace(/^--/, '').split('=')));
+
+const VAGAS = 3;
+/** Espera uma das vagas e devolve o número dela. Vaga de processo que já morreu é retomada. */
+async function pegarVaga() {
+  for (;;) {
+    for (let i = 0; i < VAGAS; i++) {
+      const arq = join(tmpdir(), `foto-carro-${i}.pid`);
+      try {
+        writeFileSync(arq, String(process.pid), { flag: 'wx' });
+        process.on('exit', () => rmSync(arq, { force: true }));
+        for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1));
+        return i;
+      } catch {
+        try {
+          process.kill(Number(readFileSync(arq, 'utf8')), 0);
+        } catch (e) {
+          if (e.code === 'ESRCH') rmSync(arq, { force: true });
+        }
+      }
+    }
+    await new Promise((r) => setTimeout(r, 700 + Math.random() * 600));
+  }
+}
+const vaga = await pegarVaga();
+const porta = Number(op.porta ?? 5191 + vaga);
 
 const FOTOS = {
   frente34: { de: [3.3, 1.45, 5.2], para: [0.05, 0.62, 0.35], fov: 32 },
@@ -47,7 +75,7 @@ const FOTOS = {
   luzesFrente: { de: [2.2, 1.0, 4.6], para: [0.2, 0.62, 1.5], fov: 26, acesas: ['farol', 'setaEsquerda', 'setaDireita'], ambiente: 'estudio', intensidade: 0.35 },
 };
 
-const vite = await createServer({ root: raiz, configFile: false, logLevel: 'error', cacheDir: join(saida, '.vite'), server: { port: Number(op.porta ?? 5198), strictPort: true, hmr: false, watch: null } });
+const vite = await createServer({ root: raiz, configFile: false, logLevel: 'error', cacheDir: join(saida, `.vite-${vaga}`), server: { port: porta, strictPort: true, hmr: false, watch: null } });
 let nav;
 try {
   await vite.listen();
@@ -55,7 +83,7 @@ try {
   const pag = await nav.newPage({ viewport: { width: Number(op.l ?? 1280), height: Number(op.a ?? 720) } });
   pag.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log('[pagina]', m.text().slice(0, 600)));
   pag.on('pageerror', (e) => console.log('[erro]', String(e.stack ?? e).slice(0, 1500)));
-  await pag.goto(`http://localhost:${op.porta ?? 5198}/ferramentas/foto-carro.html`);
+  await pag.goto(`http://localhost:${porta}/ferramentas/foto-carro.html`);
   await pag.waitForFunction('window.pronto', undefined, { timeout: 45000 });
   const info = await pag.evaluate(([i, o]) => window.trocar(i, o), [id, { cor: op.cor, acabamento: op.acabamento, roda: op.roda, parado: op.parado }]);
   console.log(JSON.stringify(info));

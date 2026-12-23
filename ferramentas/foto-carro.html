@@ -58,11 +58,11 @@ cena.add(sol);
 let carro = null;
 let ficha = null;
 window.info = null;
-window.trocar = (id, o = {}) => {
+window.trocar = async (id, o = {}) => {
   if (carro) cena.remove(carro.grupo);
-  const item = carros.carros?.find((c) => c.ficha.id === id) ?? { ficha: carros.hatch91, criar: carros.criarHatch91 };
+  const item = carros.carros.find((c) => c.ficha.id === id) ?? (await import(/* @vite-ignore */ `/src/carros/${id}/index.ts`));
   ficha = item.ficha;
-  const criar = o.parado ? carros[o.parado] : item.criar;
+  const criar = o.parado ? (item.criarEstacionado ?? carros[o.parado]) : item.criar;
   const t = performance.now();
   carro = criar(ficha);
   const ms = performance.now() - t;
