@@ -2,11 +2,11 @@ import { type Quat, rumoDe } from '../fisica/matematica';
 import { type Forma2, distancia } from '../pessoas/mente/plano';
 import { encostados } from '../pessoas/mente/transito-perto';
 import type { PecaVia } from '../real/formato';
-import { type Vaga, VAGA, naVaga, vagasDaRua } from '../real/parados';
+import { COLADOS, type Vaga, VAGA, naVaga, vagasDaRua } from '../real/parados';
 import { Pista } from '../real/vias';
 import { type NaLinha, type P2, anguloEntre } from '../transito/linha';
 import { type Bate, type Caixa, type Plano, caixaNoEixo, planejar } from '../transito/manobra';
-import type { Veiculo } from '../transito/motorista';
+import type { Motorista, Veiculo } from '../transito/motorista';
 import type { RedeViaria, Via } from '../transito/rede';
 
 /** Um carro parado numa vaga: o ponto do chão é o do meio do entre-eixos. */
@@ -37,6 +37,12 @@ export class Vagas {
   lista: readonly Vaga[] = [];
   /** Nulo: o carro que o mapa deixava aqui foi embora. */
   readonly mudou = new Map<number, CarroParado | null>();
+  /** Os carros que o mapa pôs mesmo na rua: um ou outro sai para dar lugar à entrada de um lote. */
+  noMapa: (id: number) => boolean = () => true;
+  /** O meio de cada vaga da lista. */
+  private readonly meio = new Map<number, P2>();
+  /** Os carros da rua que estão numa vaga agora, ou entrando nela. */
+  readonly ocupantes = new Map<number, Motorista>();
   /** Alguém já vem vindo para ela. */
   readonly reservadas = new Set<number>();
   /** Entradas de lote: ali ninguém para. */
@@ -54,16 +60,24 @@ export class Vagas {
     if (vias === this.olhou.vias && Math.hypot(x - this.olhou.x, z - this.olhou.z) < MUDOU) return;
     this.olhou = { x, z, vias };
     const perto = vias.filter((v) => v.estacoes.some((e, i) => (i % 4 === 0 || i === v.estacoes.length - 1) && Math.hypot(e.x - x, e.z - z) < RAIO));
-    this.lista = perto.flatMap((v) => {
-      let l = this.daPeca.get(v);
-      if (!l) this.daPeca.set(v, (l = vagasDaRua(v)));
-      return l;
-    });
+    this.meio.clear();
+    const lista: Vaga[] = [];
+    for (const via of perto) {
+      let l = this.daPeca.get(via);
+      if (!l) this.daPeca.set(via, (l = vagasDaRua(via)));
+      for (const v of l) {
+        const p = this.ponto(v, 0, -1);
+        if ([...this.meio.values()].some((o) => Math.hypot(o[0] - p[0], o[1] - p[1]) < COLADOS)) continue;
+        this.meio.set(v.id, p);
+        lista.push(v);
+      }
+    }
+    this.lista = lista;
   }
 
   em(v: Vaga): CarroParado | null {
     const m = this.mudou.get(v.id);
-    return m === undefined ? v.parado : m;
+    return m !== undefined ? m : this.noMapa(v.id) ? v.parado : null;
   }
 
   /** Um ponto da vaga: `ao` metros para a frente do carro parado nela e `fora` para o lado da calçada, a partir da guia. */
@@ -84,7 +98,7 @@ export class Vagas {
   }
 
   livre(v: Vaga): boolean {
-    if (this.em(v) || this.reservadas.has(v.id)) return false;
+    if (this.em(v) || this.ocupantes.has(v.id) || !this.sossegada(v)) return false;
     const [x, z] = this.ponto(v, 0, -1);
     return this.entradas.every((e) => Math.hypot(e.x - x, e.z - z) > 6) && !this.soltos().some((f) => distancia(f, x, z).d < 2.2);
   }
@@ -96,19 +110,39 @@ export class Vagas {
       const [px, pz] = [v.via.estacoes[0]!.x, v.via.estacoes[0]!.z];
       if (Math.hypot(px - x, pz - z) > raio) continue;
       vagas++;
-      if (this.em(v)) cheias++;
+      if (this.em(v) || this.ocupantes.has(v.id)) cheias++;
     }
     return { vagas, cheias };
   }
 
+  /** As vagas em volta desta: as da mesma fila e as do outro lado da rua. */
+  private aoLado(v: Vaga): Vaga[] {
+    const [x, z] = this.ponto(v, 0, -1);
+    return this.lista.filter((o) => {
+      const [ox, oz] = this.meio.get(o.id)!;
+      return o.id !== v.id && Math.hypot(ox - x, oz - z) < VAGA.comprimento * 2.5;
+    });
+  }
+
+  /** Ninguém está de saída nem de chegada ali do lado: dois manobrando na mesma fila se trancam. */
+  sossegada(v: Vaga): boolean {
+    return !this.reservadas.has(v.id) && !this.aoLado(v).some((o) => this.reservadas.has(o.id));
+  }
+
+  /** Os carros parados em volta desta vaga. */
+  vizinhos(v: Vaga): Caixa[] {
+    const formas: Caixa[] = [];
+    for (const o of this.aoLado(v)) {
+      const [c, m] = [this.em(o), this.ocupantes.get(o.id)];
+      if (c) formas.push(this.forma(c));
+      if (m) formas.push(caixaNoEixo(m.veiculo, m.eixos()[1]));
+    }
+    return formas;
+  }
+
   /** O que um carro que manobra nesta vaga não pode encostar: os vizinhos, a guia e o que estiver solto por ali. */
   estorva(v: Vaga): Bate {
-    const formas: Forma2[] = [];
-    for (const o of this.lista) {
-      if (o.id === v.id || o.via.trecho !== v.via.trecho || o.lado !== v.lado || Math.abs(o.s - v.s) > VAGA.comprimento * 3) continue;
-      const c = this.em(o);
-      if (c) formas.push(this.forma(c));
-    }
+    const formas: Forma2[] = this.vizinhos(v);
     const [x, z] = this.ponto(v, 0, 0);
     for (const f of this.soltos()) if (Math.hypot(f.x - x, f.z - z) < 20) formas.push(f);
     const p = new Pista(v.via);
@@ -150,11 +184,10 @@ export class Vagas {
     return plano && { via: via!, plano };
   }
 
-  /** Como o carro parado nesta vaga sai dela. */
-  partir(v: Vaga, c: CarroParado, rede: RedeViaria): { via: Via; plano: Plano } | null {
+  /** Como o carro parado nesta vaga, com o eixo de trás aqui, sai dela. */
+  partir(v: Vaga, medidas: Veiculo, tras: NaLinha, rede: RedeViaria): { via: Via; plano: Plano } | null {
     const via = this.faixa(v, rede);
-    const medidas = this.medidas(c.ficha);
-    const plano = via && planejar(medidas, eixoDeTras(c, medidas), via, this.estorva(v), true);
+    const plano = via && planejar(medidas, tras, via, this.estorva(v), true);
     return plano && { via: via!, plano };
   }
 }

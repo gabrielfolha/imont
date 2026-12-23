@@ -4,7 +4,7 @@ import { type CarroVisto, encostados } from '../pessoas/mente/transito-perto';
 import { Entradas } from './entradas';
 import { type P2, anguloEntre } from './linha';
 import { CARRO, type Chegada, type Frente, type Jeito, Motorista, OLHA, type Solto, type Trecho, type Veiculo } from './motorista';
-import { caixaNoEixo } from './manobra';
+import { type Manobra, caixaNoEixo } from './manobra';
 import { LinhaDeOnibus } from './onibus';
 import type { RedeViaria, Via } from './rede';
 import type { Cor } from './semaforo';
@@ -119,7 +119,20 @@ export class Transito {
 
   /** Está na rua, no comando de quem dirige: nem fora do bairro, nem solto por uma batida. */
   private dirige(m: Motorista): boolean {
-    return !m.solto && !this.fora.has(m);
+    return !m.solto && !m.naVaga && !this.fora.has(m);
+  }
+
+  /** Só passeia: pode receber um destino. */
+  livre(m: Motorista): boolean {
+    return this.dirige(m) && !m.chegada && !m.manobra && !m.contorna && m.espera <= 0;
+  }
+
+  /** Parado numa vaga, com a saída dela já escolhida: por onde volta para a rua. */
+  estacionar(m: Motorista, via: Via, s: number, saida: Manobra): void {
+    m.largar(via.id, s);
+    m.manobra = saida;
+    m.naVaga = saida.presa = true;
+    this.entradas.fora.delete(m);
   }
 
   avisar(e: EventoTransito): void {
@@ -250,11 +263,16 @@ export class Transito {
     m.maximo = Math.sqrt((c.plano.frontal ? 1.9 : 2.4) ** 2 + 2 * 1.3 * Math.max(0, falta - 1));
     if (!c.plano.frontal) frente.push({ metros: Math.max(0.05, falta + 0.3), v: 0, sobra: 0.3 });
     const chegou = c.plano.frontal ? falta < 0.15 : falta < 0.9 && m.v < 0.15;
-    if (chegou && !c.comecar(m)) this.desistir(m);
+    if (!chegou) return;
+    const como = c.comecar();
+    if (como === 'espera') return;
+    this.desistir(m);
+    if (como === 'foi') m.passes.clear();
   }
 
-  private desistir(m: Motorista): void {
-    m.chegada = null;
+  /** Segue pela rua sem destino. */
+  desistir(m: Motorista): void {
+    m.chegada = m.guia = null;
     m.maximo = Infinity;
   }
 
@@ -571,7 +589,7 @@ export class Transito {
     }
     if (m.linha?.seta) return m.linha.seta;
     const vaga = m.chegada && m.rota.find((t) => t.via.id === m.chegada!.via && t.ini + m.chegada!.plano.s > m.s - 1);
-    if (vaga && vaga.ini + m.chegada!.plano.s - m.s < 32 && !m.rota.some((t) => t.via.passa && t.ini > m.s && t.ini < vaga.ini)) return m.chegada!.lado;
+    if (vaga && vaga.ini + m.chegada!.plano.s - m.s < 32 && !m.rota.some((t) => t.via.passa && t.ini > m.s && t.ini < vaga.ini)) return m.chegada!.plano.lado;
     for (const { via, ini } of m.rota) {
       if (!via.passa || ini + via.linha.total * (via.passa.saiEm === undefined ? 0.7 : 0.95) < m.s) continue;
       if (via.passa.saiEm !== undefined) return m.s > ini + via.passa.saiEm ? -1 : 0;

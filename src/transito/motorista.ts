@@ -83,10 +83,8 @@ export interface Ocupa {
 export interface Chegada {
   via: string;
   plano: Plano;
-  /** Para que lado dá seta: 1 esquerda, -1 direita. */
-  lado: 1 | -1;
-  /** Devolve falso se daqui não dá mais para entrar. */
-  comecar: (m: Motorista) => boolean;
+  /** Começa a manobra, espera mais um pouco parado antes dela, ou desiste. */
+  comecar: () => 'foi' | 'espera' | 'não dá';
 }
 
 /**
@@ -135,6 +133,10 @@ export class Motorista {
   rodou = 0;
   /** O carro dele: modelo, cor e quem está ao volante. */
   carro: { ficha: string; cor: string; cara: number } | null = null;
+  /** Parado na vaga, fora do trânsito. */
+  naVaga = false;
+  /** Ninguém ao volante. */
+  vazio = false;
   /** A mais que isto não anda, m/s: está procurando lugar. */
   maximo = Infinity;
 
@@ -144,7 +146,7 @@ export class Motorista {
   largar(via: string, s: number, v = 0): void {
     this.rota.length = 0;
     this.rota.push({ via: this.rede.vias.get(via)!, ini: 0 });
-    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, fala: null, desvio: null, manobra: null, ocupa: [], chegada: null, guia: null, maximo: Infinity });
+    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, fala: null, desvio: null, manobra: null, ocupa: [], chegada: null, guia: null, maximo: Infinity, naVaga: false, vazio: false });
     this.passes.clear();
     this.rastro.length = 0;
     this.planejar();

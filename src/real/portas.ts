@@ -22,7 +22,7 @@ const frenteDe = (p: Predio) => {
 
 /** As portas das lojas, dos postos e das repartições. */
 export function portasDoComercio(feitos: readonly { predio: Predio; tipo: TipoComercio; fechado: boolean; porta: { x: number; z: number }; vagas: readonly VagaFrente[] }[]): Porta[] {
-  return feitos.map(({ predio, tipo, fechado, porta, vagas }) => {
+  return feitos.filter((f) => f.tipo !== 'outdoor').map(({ predio, tipo, fechado, porta, vagas }) => {
     const { nx, nz } = frenteDe(predio);
     return { x: porta.x, z: porta.z, rumo: Math.atan2(nx, nz), tipo, ...(!fechado && { aberto: true as const }), ...(vagas.length > 0 && { vagas }) };
   });

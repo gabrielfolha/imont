@@ -41,7 +41,7 @@ export class Convivio {
     const estorvos: Estorvo[] = [...jogador.map((c) => ({ ...c, jogador: true })), ...outros.map((c) => ({ ...c, jogador: false }))];
     for (const m of transito.motoristas) if (m.solto && transito.naRua(m)) estorvos.push({ ...carroVisto(m), jogador: false, quem: m });
     const alguem = (p: { x: number; z: number; vx: number; vz: number }): Estorvo => ({ forma: { tipo: 'circulo', x: p.x, z: p.z, r: 0.4 }, vx: p.vx, vz: p.vz, jogador: false });
-    for (const p of gente.pessoas) if (p.caida || p.manca > 0) estorvos.push(alguem(p));
+    for (const p of gente.pessoas) if (p.caida || p.manca > 0 || p.naPista) estorvos.push(alguem(p));
     if (aPe) estorvos.push(alguem(aPe));
     transito.estorvos = estorvos;
     transito.avancar(dt);
@@ -70,7 +70,7 @@ export class Convivio {
   private emQueFaixa(p: Pessoa): [string, NaFaixa] | null {
     const t = p.trajeto;
     if (!t || p.caida) {
-      for (const [id, area] of this.areas) if (distancia(area, p.x, p.z).d < 0) return [id, 'passa'];
+      for (const [id, area] of this.areas) if (Math.abs(area.x - p.x) + Math.abs(area.z - p.z) < 20 && distancia(area, p.x, p.z).d < 0) return [id, 'passa'];
       return null;
     }
     const aqui = t.trecho(p.s);

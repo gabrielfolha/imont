@@ -140,13 +140,15 @@ export interface Plano {
   recuo: number;
   /** A frente passa por cima da faixa do lado. */
   abre: boolean;
+  /** De que lado da faixa fica a vaga: 1 esquerda, -1 direita. */
+  lado: 1 | -1;
 }
 
 const BALIZA = [5.8, 6.6, 7.6, 8.8] as const;
 const DE_FRENTE = [7.2, 8.4, 9.8] as const;
 const RECUOS = [0, 0.7, 1.3] as const;
 
-const livreEm = (v: Veiculo, poses: readonly NaLinha[], bate: Bate): boolean => poses.every((p, i) => i % 2 === 1 || !bate(caixaNoEixo(v, p, 0.06)));
+const livreEm = (v: Veiculo, poses: readonly NaLinha[], bate: Bate): boolean => poses.every((p, i) => (i % 2 === 1 && i < poses.length - 1) || !bate(caixaNoEixo(v, p, 0.06)));
 
 /** Confere os cantos do carro contra a beira da faixa do lado de lá. */
 function passaDoMeio(v: Veiculo, via: Via, poses: readonly NaLinha[], paraDentro: 1 | -1): boolean {
@@ -166,7 +168,7 @@ export function planejar(v: Veiculo, tras: NaLinha, via: Via, bate: Bate, saindo
   const cauda = v.comprimento - v.balanco - v.entreEixos;
   const frente = v.entreEixos + v.balanco;
   const aqui = via.linha.achar(tras.x, tras.z);
-  // de que lado da faixa está a vaga: para dentro da rua é o contrário
+  const lado: 1 | -1 = aqui.lado > 0 ? 1 : -1;
   const paraDentro: 1 | -1 = aqui.lado > 0 ? -1 : 1;
   const serve = (s: number, de: number, ate: number): boolean =>
     de > 0.5 && ate < via.linha.total - 0.5 && s > frente && !via.faixas.some((f) => de < f.fim + 0.5 && ate > f.s - 0.3);
@@ -175,7 +177,7 @@ export function planejar(v: Veiculo, tras: NaLinha, via: Via, bate: Bate, saindo
       const [s, de, ate] = [aqui.s - x + frente, aqui.s - x - cauda, aqui.s + frente + 0.5];
       if (!serve(s, de, ate)) continue;
       const poses = esse(via.linha.em(aqui.s - x), tras);
-      if (poses && livreEm(v, poses, bate)) return { frontal: true, s, de, ate, recuo: 0, abre: passaDoMeio(v, via, poses, paraDentro) };
+      if (poses && livreEm(v, poses, bate)) return { frontal: true, s, de, ate, recuo: 0, abre: passaDoMeio(v, via, poses, paraDentro), lado };
     }
   }
   for (const recuo of RECUOS) {
@@ -186,7 +188,7 @@ export function planejar(v: Veiculo, tras: NaLinha, via: Via, bate: Bate, saindo
       const [s, de, ate] = [fim + frente, aqui.s - recuo - cauda - 0.6, fim + frente + 0.4];
       if (!serve(s, de, ate)) continue;
       const poses = esse(p0, via.linha.em(fim));
-      if (poses && livreEm(v, poses, bate)) return { frontal: false, s, de, ate, recuo, abre: passaDoMeio(v, via, poses, paraDentro) };
+      if (poses && livreEm(v, poses, bate)) return { frontal: false, s, de, ate, recuo, abre: passaDoMeio(v, via, poses, paraDentro), lado };
     }
   }
   return null;

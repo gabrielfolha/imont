@@ -24,6 +24,8 @@ export interface Parado {
   cor: string;
 }
 
+/** Dois carros parados com os meios mais perto que isto, em metros, são de ruas que se encontram numa esquina torta: um deles não cabe. */
+export const COLADOS = 4.4;
 /** Comprimento de cada vaga ao longo da guia e largura que o carro parado toma da pista. */
 export const VAGA = { comprimento: 5.8, largura: 2.1 } as const;
 /**
