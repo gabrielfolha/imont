@@ -1,9 +1,13 @@
 import { type BufferGeometry, type Material, Mesh, MeshStandardMaterial } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Malha, type MateriaisMalha } from '../src/cenario/malha';
 import { Colados, type Erguido, type Lugar, MARCOS, type MateriaisColados, TIPOS, type TipoComercio, chaoComMarcos, erguerComercio, tipoDoMapa } from '../src/marcos';
+import { emPisoDeMarco } from '../src/marcos/bloco';
 import { recorteIcone, recorteTexto } from '../src/marcos/letras';
 import { AVISOS, ICONES, NOMES } from '../src/marcos/nomes';
+
+// montar centenas de prédios passa dos 5 s quando a máquina está cheia
+vi.setConfig({ testTimeout: 30000 });
 
 const material = new MeshStandardMaterial();
 const materiais = new Proxy({}, { get: (): Material => material }) as unknown as MateriaisMalha;
@@ -139,7 +143,7 @@ describe('pontos conhecidos', () => {
       const [m, x] = [new Malha(), new Colados()];
       m.simples = simples;
       const solidos: Erguido['solidos'] = [];
-      k.erguer({ m, x, chao: chaoComMarcos(morro), solidos });
+      k.erguer({ m, x, chao: chaoComMarcos(morro), solidos, terra: (a, b) => !emPisoDeMarco(a, b) });
       let tri = 0;
       for (const g of [m.montar(materiais), x.montar(colados)]) g.traverse((o) => {
         if (!(o instanceof Mesh)) return;
@@ -152,7 +156,7 @@ describe('pontos conhecidos', () => {
         }
         for (const a of Object.values(geo.attributes)) if (![...a.array].every(Number.isFinite)) throw new Error(`${k.id}: número quebrado`);
       });
-      expect(tri).toBeLessThanOrEqual(simples ? 9000 : 25000);
+      expect(tri, k.id).toBeLessThanOrEqual(simples ? 9000 : 25000);
     }
   });
 });

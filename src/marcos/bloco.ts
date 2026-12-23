@@ -204,8 +204,9 @@ export function erguerMarcos(i: number, j: number, tamanho: number, chao: Chao, 
   m.simples = simples;
   const solidos: Solido[] = [];
   const paredes: Prisma[] = [];
+  const visto = chaoVisto(chao);
   for (const k of doBloco(i, j, tamanho)) {
-    k.erguer({ m, x, chao, solidos });
+    k.erguer({ m, x, chao: visto, solidos, terra: (a, b) => !k.pisos.some((p) => dentro(p, a, b)) });
     for (const contorno of k.paredes) {
       const alturas = contorno.map(([a, b]) => chao(a, b));
       paredes.push({ contorno, base: Math.min(...alturas) - 0.5, topo: Math.max(...alturas) + ALTURA_PAREDE });

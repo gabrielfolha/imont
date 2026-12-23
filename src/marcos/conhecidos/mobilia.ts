@@ -21,8 +21,8 @@ export function lampiao(o: Obrado, x: number, z: number, giro = 0, duplo = false
     for (const s of duplo ? [-1, 1] : [0]) {
       const cx = s * 0.55;
       if (s) m.com({ classe: 'miudo' }, () => {
-        m.tubo([0, y + h - 0.35, 0], [cx * 0.7, y + h - 0.05, 0], 0.025, FERRO, 5);
-        m.tubo([cx * 0.7, y + h - 0.05, 0], [cx, y + h, 0], 0.025, FERRO, 5);
+        m.tubo([0, y + h - 0.35, 0], [cx * 0.7, y + h - 0.05, 0], 0.025, FERRO, 3);
+        m.tubo([cx * 0.7, y + h - 0.05, 0], [cx, y + h, 0], 0.025, FERRO, 3);
       });
       // lanterna sextavada com chapéu
       m.tubo([cx, y + h, 0], [cx, y + h + 0.42, 0], 0.1, LEITE, n, 0.17);
@@ -51,10 +51,10 @@ export function banco(o: Obrado, x: number, z: number, giro: number): void {
     }
     m.com({ classe: 'miudo' }, () => {
       for (const s of [-0.8, 0.8]) {
-        m.tubo([s, y, 0.2], [s, y + 0.44, 0.17], 0.022, FERRO, 5);
-        m.tubo([s, y, -0.26], [s, y + 0.92, -0.31], 0.022, FERRO, 5);
-        m.tubo([s, y + 0.62, -0.28], [s, y + 0.62, 0.2], 0.018, FERRO, 4);
-        m.tubo([s, y + 0.62, 0.2], [s, y + 0.44, 0.17], 0.018, FERRO, 4);
+        m.tubo([s, y, 0.2], [s, y + 0.44, 0.17], 0.022, FERRO, 4);
+        m.tubo([s, y, -0.26], [s, y + 0.92, -0.31], 0.022, FERRO, 4);
+        m.tubo([s, y + 0.62, -0.28], [s, y + 0.62, 0.2], 0.018, FERRO, 3);
+        m.tubo([s, y + 0.62, 0.2], [s, y + 0.44, 0.17], 0.018, FERRO, 3);
       }
     });
     solido(o, -0.9, 0.9, y, y + 0.5, -0.25, 0.25);

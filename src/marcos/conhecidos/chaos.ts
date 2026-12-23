@@ -41,13 +41,33 @@ function deitar(m: Malha, pol: Pol, chao: Chao, a: Acabamento, alto: number): vo
 
 const caixaDe = (p: Pol) => [Math.min(...p.map((a) => a[0])), Math.max(...p.map((a) => a[0])), Math.min(...p.map((a) => a[1])), Math.max(...p.map((a) => a[1]))] as const;
 
-/** Piso num polígono qualquer, em pedaços de `lado` metros que acompanham o terreno. */
+/** Lado do quadradinho do terreno da cidade, cortado ao meio na mesma diagonal daqui. */
+const GRADE = 2;
+
+/**
+ * Piso num polígono qualquer, em pedaços de `lado` metros que acompanham o terreno. Na beira, onde o terreno da cidade
+ * ainda aparece, o pedaço se parte até casar com os triângulos dele: senão a terra passa por cima do piso.
+ */
 export function forrar(o: Obrado, pol: Pol, a: Acabamento, alto: number, lado = 8): void {
   const [x0, x1, z0, z1] = caixaDe(pol);
-  o.m.com({ classe: 'chao', solo: -99 }, () => {
-    for (let x = Math.floor(x0 / lado) * lado; x < x1; x += lado) {
-      for (let z = Math.floor(z0 / lado) * lado; z < z1; z += lado) deitar(o.m, aparar(pol, [[x, z], [x + lado, z], [x + lado, z + lado], [x, z + lado]]), o.chao, a, alto);
+  const naBeira = (x: number, z: number, l: number): boolean => {
+    for (let i = 0; i <= l; i += GRADE) for (let j = 0; j <= l; j += GRADE) if (o.terra!(x + i, z + j)) return true;
+    return false;
+  };
+  const cobrir = (x: number, z: number, l: number): void => {
+    const p = aparar(pol, [[x, z], [x + l, z], [x + l, z + l], [x, z + l]]);
+    if (p.length < 3) return;
+    if (o.m.simples || !o.terra || !naBeira(x, z, l)) return deitar(o.m, p, o.chao, a, alto);
+    if (l > GRADE) {
+      const q = l / 2;
+      for (const [i, j] of [[0, 0], [q, 0], [0, q], [q, q]] as const) cobrir(x + i, z + j, q);
+      return;
     }
+    deitar(o.m, aparar(pol, [[x, z], [x + l, z], [x, z + l]]), o.chao, a, alto);
+    deitar(o.m, aparar(pol, [[x + l, z], [x + l, z + l], [x, z + l]]), o.chao, a, alto);
+  };
+  o.m.com({ classe: 'chao', solo: -99 }, () => {
+    for (let x = Math.floor(x0 / lado) * lado; x < x1; x += lado) for (let z = Math.floor(z0 / lado) * lado; z < z1; z += lado) cobrir(x, z, lado);
   });
 }
 

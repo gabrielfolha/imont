@@ -70,7 +70,7 @@ export const praca: Marco = {
   centro: [152, 72],
   raio: 128,
   ocupa: [PRACA, JARDIM, QUADRA],
-  pisos: [PRACA, JARDIM],
+  pisos: [PRACA, JARDIM, FAIXA_SUL],
   paredes: [CAFE, MAUSOLEU],
   erguer(o) {
     const { m } = o;
@@ -118,8 +118,8 @@ function calcada(o: Obrado): void {
     }
   });
   // o resto da praça é de pedra portuguesa clara: caminhos do norte e volta do chafariz
-  forrar(o, [[76.8, -10], [78.2, 1.2], [79.9, 7.6], [85, 19.6], [109.5, 67.6], [118, 69], [126.9, 72.6], [136, 69], [139.3, 60.1], [136.2, 52.6], [141.2, 53.5], [152.2, 41.6], [155.2, 17.4], [157.6, -6.9], [152.1, -15.3], [148, -24], [136, -26.4], [118.9, -27.2], [104.8, -25.9], [94.6, -23.3], [84, -16.5]], PASSEIO, PISO, 12);
-  forrar(o, [[165.6, 63.1], [164.1, 82.3], [169.3, 87.7], [173.9, 93], [187.89, 94.24], [208.28, 96.18], [210.65, 73.86], [211.4, 65.9], [199.4, 64.5], [175.4, 61.2]], PASSEIO, PISO, 10);
+  forrar(o, [[76.8, -10], [78.2, 1.2], [79.9, 7.6], [85, 19.6], [109.5, 67.6], [118, 69], [126.9, 72.6], [136, 69], [139.3, 60.1], [136.2, 52.6], [141.2, 53.5], [152.2, 41.6], [155.2, 17.4], [157.6, -6.9], [152.1, -15.3], [148, -24], [136, -26.4], [118.9, -27.2], [104.8, -25.9], [94.6, -23.3], [84, -16.5]], PASSEIO, PISO);
+  forrar(o, [[165.6, 63.1], [164.1, 82.3], [169.3, 87.7], [173.9, 93], [187.89, 94.24], [208.28, 96.18], [210.65, 73.86], [211.4, 65.9], [199.4, 64.5], [175.4, 61.2]], PASSEIO, PISO);
 }
 
 /** Degraus em meia-lua da praça ao adro, com o piso do adro atrás. */
@@ -188,11 +188,11 @@ function balaustrada(o: Obrado, x0: number, x1: number, y: number, z: number): v
   m.caixa(x0, x1, y + 0.78, y + 0.9, z - 0.13, z + 0.13, BRANCO, 'ftedcb');
   m.caixa(x0, x1, y, y + 0.12, z - 0.13, z + 0.13, BRANCO, 'ftedc');
   if (m.simples) return;
-  const n = Math.round((x1 - x0) / 0.24);
+  const n = Math.round((x1 - x0) / 0.37);
   for (let i = 0; i <= n; i++) {
     const x = x0 + ((x1 - x0) * i) / n;
-    if (i % 9 === 0) m.caixa(x - 0.13, x + 0.13, y, y + 0.98, z - 0.15, z + 0.15, BRANCO, 'ftedc');
-    else m.com({ classe: 'miudo' }, () => { m.tubo([x, y + 0.12, z], [x, y + 0.38, z], 0.045, BRANCO, 4, 0.075); m.tubo([x, y + 0.38, z], [x, y + 0.78, z], 0.075, BRANCO, 4, 0.04); });
+    if (i % 7 === 0) m.caixa(x - 0.13, x + 0.13, y, y + 0.98, z - 0.15, z + 0.15, BRANCO, 'ftedc');
+    else m.com({ classe: 'miudo' }, () => { m.tubo([x, y + 0.12, z], [x, y + 0.38, z], 0.055, BRANCO, 4, 0.095); m.tubo([x, y + 0.38, z], [x, y + 0.78, z], 0.095, BRANCO, 4, 0.05); });
   }
   solido(o, x0, x1, y, y + 0.9, z - 0.13, z + 0.13);
 }
@@ -221,10 +221,10 @@ function fonte(o: Obrado): void {
   if (!m.simples) m.com({ classe: 'miudo' }, () => {
     const espuma = acabamento('liso', '#dfeaee', { aspereza: 0.35 });
     const jato = (px: number, pz: number, alt: number, cai: number, dir: number) => {
-      const p: P3[] = Array.from({ length: 6 }, (_, i) => { const t = i / 5; return [px + Math.cos(dir) * cai * t, y + 0.45 + 4 * alt * t * (1 - t), pz + Math.sin(dir) * cai * t]; });
+      const p: P3[] = Array.from({ length: 5 }, (_, i) => { const t = i / 4; return [px + Math.cos(dir) * cai * t, y + 0.45 + 4 * alt * t * (1 - t), pz + Math.sin(dir) * cai * t]; });
       p.slice(1).forEach((q, i) => m.tubo(p[i]!, q, 0.02 + i * 0.006, espuma, 4, 0.026 + i * 0.006));
     };
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.2832; jato(x + Math.cos(a) * 3.7, z + Math.sin(a) * 3.7, 1.7, 2.6, a + Math.PI); }
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.2832; jato(x + Math.cos(a) * 3.7, z + Math.sin(a) * 3.7, 1.7, 2.6, a + Math.PI); }
     m.tubo([x, y + 1.35, z], [x, y + 2.9, z], 0.06, espuma, 6, 0.02);
   });
   // os quatro pórticos brancos em volta
@@ -242,7 +242,7 @@ function portico(o: Obrado, px: number, pz: number, a: number): void {
   m.em({ x: px, z: pz, dx: -Math.sin(a), dz: Math.cos(a) }, () => {
     if (m.simples) m.caixa(-L, L, y, y + 3.1, -L, L, BRANCO, 'ftde');
     else for (const q of [{ x: 0, z: L, dx: 1, dz: 0 }, { x: L, z: 0, dx: 0, dz: -1 }, { x: 0, z: -L, dx: -1, dz: 0 }, { x: -L, z: 0, dx: 0, dz: 1 }]) {
-      m.em(q, () => arcada(m, -L, L, y - 0.2, y + 3.1, 0, 0.32, [{ x: 0, l: 1.7, reta: 1.75 }], BRANCO, 7));
+      m.em(q, () => arcada(m, -L, L, y - 0.2, y + 3.1, 0, 0.32, [{ x: 0, l: 1.7, reta: 1.75 }], BRANCO, 5));
     }
     quatroAguas(m, [[-L, L], [L, L], [L, -L], [-L, -L]], y + 3.1, { telha: TELHADINHO, beirada: BRANCO, forro: BRANCO, caimento: 0.72, beiral: 0.32 });
     for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) solido(o, i * (L - 0.25) - 0.25, i * (L - 0.25) + 0.25, y, y + 3.1, j * (L - 0.25) - 0.25, j * (L - 0.25) + 0.25);
@@ -302,7 +302,7 @@ function verde(o: Obrado): void {
 function jardimSul(o: Obrado): void {
   const { m } = o;
   m.marcar('jardim');
-  forrar(o, JARDIM, acabamento('bloquete', '#cfc3b6', { sujeira: 0.2 }), PISO, 10);
+  forrar(o, JARDIM, acabamento('bloquete', '#cfc3b6', { sujeira: 0.2 }), PISO);
   // seis por quatro gramados de cinco metros, como no mapa
   const g0: Ponto = [161.72, 128.05];
   const [ux, uz, vx, vz] = [6.69, 0.65, -0.65, 7.42];
@@ -318,7 +318,7 @@ function jardimSul(o: Obrado): void {
 function quadra(o: Obrado): void {
   const { m } = o;
   m.marcar('quadra');
-  forrar(o, QUADRA, acabamento('grama', '#6fae5a', { sujeira: 0 }), 0.12, 8);
+  forrar(o, QUADRA, acabamento('grama', '#6fae5a', { sujeira: 0 }), 0.12);
   const [a, b] = [QUADRA[0]!, QUADRA[1]!];
   const y = Math.max(...QUADRA.map(([x, z]) => o.chao(x, z))) + 0.12;
   const verde = acabamento('liso', '#2f6b45', { aspereza: 0.6, sujeira: 0.3 });

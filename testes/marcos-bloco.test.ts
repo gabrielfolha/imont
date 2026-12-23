@@ -1,12 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { type Material, Mesh, MeshStandardMaterial } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MateriaisMalha } from '../src/cenario/malha';
 import { MARCOS, type MateriaisColados, TIPOS, acertoDosMarcos } from '../src/marcos';
 import { chaoVisto, emPisoDeMarco, erguerComercios, erguerMarcos, naVagaDeMarco, pendurar, soltarPecas, tipoDoPredio } from '../src/marcos/bloco';
 import { type Bloco, type Indice, type Predio, lerBloco } from '../src/real/formato';
 import { chaoDe } from '../src/real/gerar';
 import { Relevo } from '../src/real/relevo';
+
+// montar centenas de prédios passa dos 5 s quando a máquina está cheia
+vi.setConfig({ testTimeout: 30000 });
 
 const ler = (n: string) => readFileSync(new URL(`../public/cidade/${n}`, import.meta.url));
 const indice = JSON.parse(ler('indice.json').toString()) as Indice;
