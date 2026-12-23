@@ -1,5 +1,6 @@
 import { type PerspectiveCamera, Vector3 } from 'three';
 import type { V3 } from '../fisica/matematica';
+import { clique } from '../som/rua';
 import type { Som } from '../som/som';
 import { type Saida, type Voz, ai, baque, grito, resmungo, ui } from '../som/vozes';
 import type { Gente } from './gente3d';
@@ -23,6 +24,8 @@ export class Barulho {
     gente.multidao.ouvintes.add(({ tipo, quem }) => {
       const voz = vozDe(quem);
       if (tipo === 'susto' && !quem.caida) this.tocar(quem, 0.7, (s) => ai(s, voz));
+      // a pessoa enquadra antes de apertar
+      if (tipo === 'fotografou') setTimeout(() => this.tocar(quem, 0.9, clique), 2300);
       if (tipo !== 'atropelado') return;
       const { forca } = quem.caida!;
       const voa = forca > 7;

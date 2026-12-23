@@ -28,7 +28,7 @@ export function porBraco(p: Pose, l: Lado, b: Braco): void {
 
 export type NomeGesto =
   | 'conversar' | 'ouvir' | 'celular' | 'acenar' | 'chamar' | 'reclamar' | 'xingar' | 'limpar' | 'susto' | 'relogio' | 'bracos' | 'cintura'
-  | 'entregar' | 'receber' | 'guardar' | 'agradecer' | 'porta' | 'volante' | 'cocar' | 'olharCarro';
+  | 'entregar' | 'receber' | 'guardar' | 'agradecer' | 'porta' | 'volante' | 'cocar' | 'olharCarro' | 'foto';
 
 /** O que o gesto pode mexer além dos braços. */
 export interface Extras {
@@ -101,6 +101,22 @@ const GESTOS: Record<NomeGesto, Gesto> = {
       x.vira = -0.1;
       x.testa = seno(t, 0.09) * 0.35;
       x.curva = 0.05;
+    },
+  },
+  foto: {
+    dura: 5, bracos: AMBOS, objeto: 'celular',
+    fazer(p, t, u, x) {
+      // ergue o celular com as duas mãos, enquadra de um lado e do outro, e confere como ficou
+      const s = monte(u, 0.12, 0.92);
+      const ve = degrau(0.68, 0.78, u) * degrau(0.98, 0.9, u);
+      const mira = seno(t, 0.27) * 0.05 * (1 - ve);
+      porBraco(p, 'D', { frente: mistura(0.1, 1.08 - 0.45 * ve + mira, s), abre: 0.14, torce: -0.36 * s, cotovelo: mistura(0.2, 1.42 + 0.1 * ve, s), supina: 1.05 * s, punho: 0.22 * s, fecha: 0.45 });
+      porBraco(p, 'E', { frente: mistura(0.1, 1.08 - 0.45 * ve + mira, s), abre: 0.14, torce: -0.4 * s, cotovelo: mistura(0.2, 1.42 + 0.1 * ve, s), supina: 0.75 * s, punho: 0.18 * s, fecha: 0.35 });
+      x.curva = (0.1 - 0.06 * ve + seno(t, 0.19) * 0.04) * s;
+      x.baixa = (0.02 + 0.3 * ve) * s;
+      x.deita = mira * 1.6;
+      x.testa = (0.2 + 0.5 * ve) * s;
+      x.boca = 0.5 * ve;
     },
   },
   acenar: {

@@ -26,7 +26,7 @@ export interface FarolDePe {
   resta: number;
 }
 
-export type TipoEvento = 'susto' | 'encostou' | 'reclamou' | 'agradeceu' | 'atropelado' | 'levantou';
+export type TipoEvento = 'susto' | 'encostou' | 'reclamou' | 'agradeceu' | 'atropelado' | 'levantou' | 'fotografou';
 
 /** A pancada de um carro em alguém. */
 export interface Golpe {
@@ -195,6 +195,12 @@ export class Pessoa implements Vizinho {
 
   dizer(texto: string, segundos = 1.6 + texto.length * 0.06): void {
     this.fala = { texto, resta: segundos };
+  }
+
+  /** Olha para este carro por um tempo, sem parar o que está fazendo. */
+  reparar({ forma }: CarroVisto, segundos: number): void {
+    this.olhar = [forma.x, 0.9, forma.z];
+    this.olhouAte = this.relogio + segundos;
   }
 
   /** Está caída. Enquanto se levanta, outra pancada derruba de novo. */

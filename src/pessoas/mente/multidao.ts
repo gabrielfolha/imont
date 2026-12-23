@@ -1,5 +1,6 @@
 import { sorteio } from '../../cenario/ruido';
 import type { Aparencia } from '../aparencia';
+import { Curiosos } from './curiosos';
 import { type EmVolta, type FarolDePe, Pessoa, type TipoEvento } from './pessoa';
 import type { Vizinho } from './desvio';
 import { type Estorvos, type Forma2 } from './plano';
@@ -41,12 +42,14 @@ export class Multidao implements EmVolta {
   private readonly passantes = new Set<Pessoa>();
   /** O farol de pedestre de cada faixa, onde tem. */
   farolDePe: (travessia: string) => FarolDePe | null = () => null;
+  private readonly curiosos: Curiosos;
   private sobra = 0;
   private tempo = 0;
 
   constructor(rede: RedeAPe, private estorvos: Estorvos, private readonly semente: number) {
     this.caminhos = new Caminhos(rede);
     this.sorte = sorteio(semente);
+    this.curiosos = new Curiosos(rede, (tipo, quem, carro) => this.avisar(tipo, quem, carro));
   }
 
   /** Os carros parados mudaram de lugar. */
@@ -94,6 +97,7 @@ export class Multidao implements EmVolta {
     this.tempo += dt;
     for (const p of this.passantes) this.rotina(p);
     this.conversar(dt);
+    this.curiosos.passo(dt, this.passantes, this.carros);
     for (const p of this.pessoas) p.passo(dt, this);
   }
 
