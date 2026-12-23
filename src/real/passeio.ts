@@ -3,7 +3,7 @@ import type { Carro, FotoCarro } from '../fisica/carro';
 import { Estacionados } from '../fisica/estacionados';
 import { type CarroDaRua, Frota, type NovoCarro, type ObjetoCarro } from '../fisica/frota';
 import type { Jolt } from '../fisica/jolt';
-import { type V3, emVolta } from '../fisica/matematica';
+import { type Quat, type V3, emVolta } from '../fisica/matematica';
 import { Mundo } from '../fisica/mundo';
 import type { PisoEm } from '../fisica/pisos';
 import type { Ajustes } from '../jogo/ajustes';
@@ -23,7 +23,7 @@ export class Passeio implements NaTela {
   readonly mundo: Mundo;
   /** Todos os carros da cidade que estão na física, com o do jogador junto. */
   readonly frota: Frota;
-  readonly dele: CarroDaRua;
+  dele: CarroDaRua;
   /** Os carros parados na guia: viram de verdade quando o jogador chega perto. */
   readonly estacionados: Estacionados;
   /** Um carro parado saiu da física: some da tela também. */
@@ -42,12 +42,10 @@ export class Passeio implements NaTela {
   toques = 0;
   private sobra = 0;
 
-  constructor(J: Jolt, readonly ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
+  constructor(J: Jolt, public ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
     this.mundo = new Mundo(J, [], []);
     this.frota = new Frota(this.mundo, [], 2, (x, z) => this.pisoEm(x, z));
-    this.dele = this.frota.por({ nome: 'carro', forma: { tipo: 'carro', ficha, cor: '#ffffff' }, pos: [0, 400, 0], rot: [0, 0, 0, 1] }, { retrovisores, dono: DO_JOGADOR });
-    this.carro.ocupado = true;
-    this.mundo.dirigido = this.carro;
+    this.dele = this.nascer(ficha, [0, 400, 0], [0, 0, 0, 1], retrovisores);
     this.estacionados = new Estacionados(this, (x, z) => this.firme(x, z));
     this.cambio = new Cambio(modo, ficha.transmissao);
   }
@@ -69,9 +67,9 @@ export class Passeio implements NaTela {
     return this.frota.andou(c);
   }
 
-  /** Põe o carro em pé em cima do chão que houver em (x, z), olhando para `rumo`. Devolve falso se ali ainda não há chão. */
-  colocar(x: number, z: number, rumo: number): boolean {
-    const y = this.mundo.alturaAbaixo(x, 600, z, 800);
+  /** Põe o carro em pé em cima do primeiro chão abaixo de `topo` em (x, z), olhando para `rumo`. Devolve falso se ali ainda não há chão. */
+  colocar(x: number, z: number, rumo: number, topo = 600): boolean {
+    const y = this.mundo.alturaAbaixo(x, topo, z, 800);
     if (y === null) return false;
     this.carro.colocar([x, y + 0.12, z], emVolta([0, 1, 0], rumo));
     this.cambio.zerar();
@@ -80,6 +78,26 @@ export class Passeio implements NaTela {
     this.sobra = 0;
     this.frota.saltar(this.dele);
     return true;
+  }
+
+  /** O carro escolhido na garagem entra no lugar do que estava na rua. */
+  trocarCarro(ficha: FichaCarro, retrovisores?: V3[]): void {
+    const velho = this.dele;
+    const { pos, rot } = velho.carro.foto();
+    this.tirar(velho);
+    // um palmo acima, para um carro mais baixo ou mais alto assentar sozinho
+    this.dele = this.nascer(ficha, [pos[0], pos[1] + 0.12, pos[2]], rot, retrovisores);
+    this.ficha = ficha;
+    this.cambio = new Cambio(this.cambio.modo, ficha.transmissao);
+    this.pedais.zerar();
+    this.setas.zerar();
+  }
+
+  private nascer(ficha: FichaCarro, pos: V3, rot: Quat, retrovisores?: V3[]): CarroDaRua {
+    const c = this.frota.por({ nome: 'carro', forma: { tipo: 'carro', ficha, cor: '#ffffff' }, pos, rot }, { retrovisores, dono: DO_JOGADOR });
+    c.carro.ocupado = true;
+    this.mundo.dirigido = c.carro;
+    return c;
   }
 
   trocarCambio(modo: ModoCambio): void {

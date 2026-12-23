@@ -5,6 +5,7 @@ import type { CarroDaRua } from '../fisica/frota';
 import { baixado, carregarCarro } from '../garagem/catalogo';
 import type { Visual } from '../garagem/visual';
 import { posicionar } from '../tela/carro';
+import { SombraDeContato } from '../tela/contato';
 import { type PlacaParada, criarPlacas, moverPlaca } from './placas';
 
 /** Versão leve de cada carro que já vem com o jogo, pelo id da ficha. As dos outros vêm com a pasta deles. */
@@ -28,6 +29,8 @@ interface Parte {
   pintada: boolean;
   /** São as placas do carro: cada um escreve a sua. */
   placa: boolean;
+  /** A mancha de contato no chão, que acompanha os pneus e não a lataria. */
+  sombra: SombraDeContato | null;
 }
 
 const COR_TESTE = '#12a4b6';
@@ -54,8 +57,10 @@ function moldeDe(ficha: FichaCarro, criar: FabricaCarro): Parte[] {
     let pai: Object3D | null = o;
     while (pai && !rodas.includes(pai)) pai = pai.parent;
     const lugar = pai ? pai.matrixWorld.clone().invert().multiply(o.matrixWorld) : o.matrixWorld.clone();
-    lista.push({ geometria: o.geometry as BufferGeometry, material, roda: pai ? rodas.indexOf(pai) : -1, lugar, pintada, placa: o.name === 'placa' });
+    lista.push({ geometria: o.geometry as BufferGeometry, material, roda: pai ? rodas.indexOf(pai) : -1, lugar, pintada, placa: o.name === 'placa', sombra: null });
   });
+  const sombra = new SombraDeContato(ficha);
+  lista.push({ geometria: sombra.geometry as BufferGeometry, material: sombra.material as Material, roda: -1, lugar: sombra.matrix, pintada: false, placa: false, sombra });
   // a cor de cada carro vem por cima do branco
   for (const m of pintadas) m.color.set('#ffffff');
   moldes.set(ficha.id, (partes = lista));
@@ -245,6 +250,7 @@ export class CarrosNaRua {
     if (roda) modelo.definirRoda(roda);
     modelo.definirPlaca?.(c.identidade.placa);
     modelo.grupo.name = `carro ${c.identidade.placa}`;
+    modelo.grupo.add(new SombraDeContato(c.carro.ficha));
     this.grupo.add(modelo.grupo);
     return { modelo, foto: null };
   }
@@ -277,7 +283,8 @@ export class CarrosNaRua {
     const pecas = molde.filter((p) => !p.placa).map((parte) => {
       const malha = new InstancedMesh(parte.geometria, parte.material, cabem);
       if (!Array.isArray(parte.material)) malha.name = parte.material.name;
-      malha.castShadow = malha.receiveShadow = true;
+      malha.castShadow = malha.receiveShadow = !parte.sombra;
+      if (parte.sombra) malha.renderOrder = parte.sombra.renderOrder;
       this.grupo.add(malha);
       return { parte, malha };
     });
@@ -301,7 +308,10 @@ export class CarrosNaRua {
     const carro = new Matrix4().compose(new Vector3(...foto.pos), new Quaternion(...foto.rot), tamanho);
     const rodas = foto.rodas.map((r) => carro.clone().multiply(new Matrix4().makeRotationFromEuler(new Euler(r.giro, r.esterco, 0, 'YXZ')).setPosition(...r.centro)));
     const m = new Matrix4();
+    const y = (i: number) => foto.rodas[i]!.centro[1];
     for (const { parte, malha } of turma.pecas) {
+      parte.sombra?.assentar([y(0), y(1), y(2), y(3)]);
+      parte.sombra?.updateMatrix();
       malha.setMatrixAt(vez, m.multiplyMatrices(rodas[parte.roda] ?? carro, parte.lugar));
       malha.instanceMatrix.needsUpdate = true;
       malha.computeBoundingSphere();
