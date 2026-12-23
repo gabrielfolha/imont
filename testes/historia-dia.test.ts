@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cadernoNovo, limparCaderno, relacao } from '../src/historia/caderno';
 import { emCasa } from '../src/historia/comeco';
 import { Correio } from '../src/historia/correio';
-import { DIARIA, type Dia, PRONTOS, RITMO, type ResultadoDoTurno, SEMANA, acabarTurno, andar, comecarTurno, diaNovo, dormir, hora, horarioDe, largarTurno, limparDia, livre, turnoDeHoje } from '../src/historia/dia';
+import { DIARIA, type Dia, PRONTOS, RITMO, type ResultadoDoTurno, SEMANA, acabarTurno, andar, comecarTurno, diaNovo, dormir, hora, horarioDe, largarTurno, limparDia, livre, segundosAte, turnoDeHoje } from '../src/historia/dia';
 import { FALAS } from '../src/historia/falas';
 import { farolDe, luzDe } from '../src/historia/luz';
 import { Motor } from '../src/historia/motor';
@@ -15,7 +15,7 @@ import { cidadeDaHistoria } from './apoio-historia';
 import { lerCidade } from './apoio-real';
 
 const BOM: ResultadoDoTurno = { gorjeta: 20, humor: 0.8, estrelas: 3, toques: 0, servicos: 2 };
-const ate = (d: Dia, minuto: number) => andar(d, (minuto - d.minuto) / RITMO);
+const ate = (d: Dia, minuto: number) => andar(d, segundosAte(d, minuto));
 const trabalhar = (d: Dia) => {
   const p = comecarTurno(d)!;
   acabarTurno(d, BOM);
@@ -23,17 +23,24 @@ const trabalhar = (d: Dia) => {
 };
 
 describe('o relógio', () => {
-  it('um dia dura de 20 a 25 minutos, e o turno de 8 a 10', () => {
-    for (const { acorda, turno } of SEMANA) {
-      if (!turno) continue;
-      const minutos = (m: number) => m / RITMO / 60;
-      expect(minutos(turno.sai - turno.entra)).toBeGreaterThanOrEqual(8);
-      expect(minutos(turno.sai - turno.entra)).toBeLessThanOrEqual(10);
-      // dorme às dez da noite ou, quando sai tarde, uma hora depois de sair
-      const dorme = Math.max(22 * 60, turno.sai + 60);
-      expect(minutos(dorme - acorda)).toBeGreaterThanOrEqual(18);
-      expect(minutos(dorme - acorda)).toBeLessThanOrEqual(25);
-    }
+  it('ir, trabalhar e voltar leva de 20 a 25 minutos, com o turno de 8 a 10 e tempo de atravessar a cidade', () => {
+    SEMANA.forEach(({ acorda, turno }, i) => {
+      if (!turno) return;
+      const d: Dia = { ...diaNovo(), n: i + 1, minuto: acorda };
+      const ida = segundosAte(d, turno.entra) / 60;
+      const servico = (turno.sai - turno.entra) / RITMO / 60;
+      expect(ida).toBeGreaterThanOrEqual(7.5);
+      expect(servico).toBeGreaterThanOrEqual(8);
+      expect(servico).toBeLessThanOrEqual(10);
+      // a volta leva o mesmo que a ida sem folga nenhuma
+      expect(ida + servico + 6).toBeGreaterThanOrEqual(20);
+      expect(ida + servico + 6).toBeLessThanOrEqual(25);
+      // aos pedaços ou de uma vez, chega na mesma hora
+      const aos = { ...d, avisos: [] as Dia['avisos'] };
+      for (let t = 0; t < 600; t++) andar(aos, 1);
+      andar(d, 600);
+      expect(aos.minuto).toBeCloseTo(d.minuto, 6);
+    });
   });
 
   it('avisa cada coisa uma vez, na hora dela, mesmo num salto', () => {

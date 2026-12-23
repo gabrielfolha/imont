@@ -2,8 +2,10 @@
 
 import type { Dia as DiaNaTela } from '../tela/relogio-dia';
 
-/** Minutos do jogo por segundo de quem joga: das dez da manhã às dez da noite são 24 minutos. */
+/** Minutos do jogo por segundo de quem joga: um turno de almoço são nove minutos. */
 export const RITMO = 0.5;
+/** De acordar à hora de entrar há pelo menos tantos segundos de quem joga: dá para atravessar a cidade sem correr. */
+const DA_CAMA_AO_TRABALHO = 450;
 /** Quantos turnos já vêm prontos, um por dia de trabalho da primeira semana. Depois são por regra. */
 export const PRONTOS = 5;
 /** O quinto turno é o de sexta à noite: só cabe numa sexta. */
@@ -82,11 +84,27 @@ export function hora(minuto: number): string {
   return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
 }
 
+/** O relógio espera um pouco por quem ainda vai trabalhar: quantos minutos do jogo passam por segundo até a hora de entrar. */
+function antesDeEntrar(d: Dia): { ate: number; ritmo: number } | null {
+  const { acorda, turno } = horarioDe(d.n);
+  const ritmo = turno ? (turno.entra - acorda) / DA_CAMA_AO_TRABALHO : RITMO;
+  return turno && d.turno === 'antes' && d.minuto < turno.entra && ritmo < RITMO ? { ate: turno.entra, ritmo } : null;
+}
+
+/** Segundos de quem joga até esta hora do dia. */
+export function segundosAte(d: Dia, minuto: number): number {
+  const a = antesDeEntrar(d);
+  const devagar = a ? Math.max(0, Math.min(minuto, a.ate) - d.minuto) : 0;
+  return (a ? devagar / a.ritmo : 0) + (minuto - d.minuto - devagar) / RITMO;
+}
+
 /** Passa o tempo e devolve o que aconteceu nele. No turno o relógio espera a hora de sair. */
 export function andar(d: Dia, segundos: number): Aviso[] {
   const { turno } = horarioDe(d.n);
   const teto = d.turno === 'dentro' && turno ? Math.max(turno.sai, d.minuto) : MADRUGADA;
-  d.minuto = Math.min(teto, d.minuto + segundos * RITMO);
+  const a = antesDeEntrar(d);
+  const devagar = a ? Math.min(segundos, (a.ate - d.minuto) / a.ritmo) : 0;
+  d.minuto = Math.min(teto, d.minuto + (a ? devagar * a.ritmo : 0) + (segundos - devagar) * RITMO);
   if (!turno || d.turno !== 'antes') return [];
   const horas: Record<Aviso, number> = { chama: turno.entra - LEMBRA, atrasou: turno.entra + TOLERA, perdeu: turno.sai - FECHANDO };
   const novos = (Object.keys(horas) as Aviso[]).filter((a) => d.minuto >= horas[a] && !d.avisos.includes(a));
