@@ -2,7 +2,8 @@ import { Group, Mesh, Quaternion, Vector3 } from 'three';
 import type { FabricaCarro, FichaCarro } from '../carros';
 import { sorteio } from '../cenario/ruido';
 import { ficha as fichaOnibus } from '../carros/onibus/ficha';
-import { type Aparencia, UNIFORMES, sortearAparencia } from '../pessoas/aparencia';
+import { type Aparencia, UNIFORMES } from '../pessoas/aparencia';
+import { NA_LISTA, doPovo } from '../pessoas/povo';
 import { materialPessoa } from '../pessoas/corpo3d';
 import { type Quat, type V3, girar, soma } from '../fisica/matematica';
 import { type LuzDosCarros, lampadas } from '../noite/carros';
@@ -31,7 +32,7 @@ const CORES = ['#e8e8e4', '#e8e8e4', '#dfe1e2', '#a9adb1', '#a9adb1', '#5c6064',
 export const CARAS = 10;
 const POR_MODELO = 3;
 /** Quem é cada cara. */
-export const quemDirige = (cara: number): Aparencia => sortearAparencia(cara * 13 + 5);
+export const quemDirige = (cara: number): Aparencia => doPovo(NA_LISTA.volante + cara);
 const PISCA = 0.72;
 
 interface Desenhado {

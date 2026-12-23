@@ -5,10 +5,11 @@ import type { Mapa } from '../mapa/mapa';
 import type { Objeto } from '../mapa/objetos';
 import { passeioDe } from '../mapa/pedacoRua';
 import { RUA } from '../mapa/rua';
-import { type Aparencia, UNIFORMES, sortearAparencia } from './aparencia';
+import { type Aparencia, UNIFORMES } from './aparencia';
 import { Multidao } from './mente/multidao';
 import { Estorvos, noAndar } from './mente/plano';
 import type { Passeio, RedeAPe } from './mente/rede';
+import { doPovo } from './povo';
 
 /** Meio da faixa de pedestre pintada na rua. */
 const FAIXA_Z = 29.9;
@@ -53,15 +54,15 @@ interface Morador {
 
 /** Quem mora por ali. Começam onde o jogador logo vê alguém. */
 const MORADORES: readonly Morador[] = [
-  { quem: sortearAparencia(6), ...andando(-6.3, 14) },
-  { quem: sortearAparencia(4), ...andando(-5.9, 13.1) },
-  { quem: { ...sortearAparencia(12), idade: 'idoso' }, ...andando(6.4, 9), sacolas: true },
+  { quem: doPovo(2), ...andando(-6.3, 14) },
+  { quem: doPovo(1), ...andando(-5.9, 13.1) },
+  { quem: doPovo(6), ...andando(6.4, 9), sacolas: true },
   { quem: UNIFORMES.carteiro, ...andando(6.2, -8) },
-  { quem: sortearAparencia(21), ...andando(-6, 27) },
-  { quem: sortearAparencia(33), ...andando(6.3, 26) },
-  { quem: sortearAparencia(15), ...andando(-6.4, -30) },
+  { quem: doPovo(5), ...andando(-6, 27) },
+  { quem: doPovo(4), ...andando(6.3, 26) },
+  { quem: doPovo(7), ...andando(-6.4, -30) },
   { quem: UNIFORMES.gari, ...andando(5.9, 40) },
-  { quem: sortearAparencia(27), ...andando(-6.1, 48), sacolas: true },
+  { quem: doPovo(8), ...andando(-6.1, 48), sacolas: true },
 ];
 
 /** O que está no caminho de quem anda; teto não está. */
@@ -69,12 +70,12 @@ export const estorvosDe = (objetos: readonly Objeto[]): Estorvos => new Estorvos
 
 /** Quem passa na frente do restaurante. */
 const VIZINHOS: readonly Morador[] = [
-  { quem: sortearAparencia(8), ...andando(-7, -0.8) },
-  { quem: sortearAparencia(19), ...andando(-6.1, -0.7) },
-  { quem: { ...sortearAparencia(23), idade: 'idoso' }, ...andando(20, -0.7), sacolas: true },
-  { quem: sortearAparencia(31), ...andando(12, -9.2) },
+  { quem: doPovo(3), ...andando(-7, -0.8) },
+  { quem: doPovo(10), ...andando(-6.1, -0.7) },
+  { quem: doPovo(16), ...andando(20, -0.7), sacolas: true },
+  { quem: doPovo(11), ...andando(12, -9.2) },
   { quem: UNIFORMES.carteiro, ...andando(-20, -9.2) },
-  { quem: sortearAparencia(37), ...andando(33, -9.2), sacolas: true },
+  { quem: doPovo(12), ...andando(33, -9.2), sacolas: true },
 ];
 
 function povoar(rede: RedeAPe, moradores: readonly Morador[], objetos: readonly Objeto[], semente: number): Multidao {
