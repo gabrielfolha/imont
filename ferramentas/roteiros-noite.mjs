@@ -55,13 +55,30 @@ async function lugares(pagina) {
     };
     return [visto('restaurante', jogo.lote.casa.lugar, [11, -14], [-3, 2], [-14, -9]), visto('casa', jogo.casa.casa.lugar, [4.6, -7.4], [-0.6, 4.5], [-6, -4.6])];
   });
-  return [
+  return { vias, todos: [
     carro('avenida', naRua(vias, 128, 200, 128, 600)),
     { nome: 'centro', x: -13.7, z: 121, rumo: -1.1, de: [-19.5, 1.7, 133.5], para: [6, 2.2, 122] },
     carro('rotatoria', naRua(vias, pts[k][0], pts[k][1], pequena.x, pequena.z)),
     carro('bairro', naRua(vias, -1276, -1540, -1276, -1700)),
     ...daqui,
-  ];
+    // no semáforo da avenida, a uma quadra: a lâmpada acesa tem de se ver daqui
+    carro('semaforo', naRua(vias, 128, 285, 128, 100)),
+  ] };
+}
+
+/** Uma rua de lâmpada de sódio perto daqui, vista de um poste para o seguinte. */
+async function noSodio(pagina, vias, l) {
+  const p = await na(pagina, ({ x, z }) => {
+    const s = [...window.__imont.jogo.cidade.emPe()].filter((q) => q.nome === 'poste' && q.luz === 'sodio');
+    const longe = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    const bons = s.filter((a) => s.filter((b) => a !== b && longe(a, b) < 90).length >= 3).sort((a, b) => longe(a, { x, z }) - longe(b, { x, z }));
+    const a = bons[0];
+    const b = a && s.filter((q) => q !== a && longe(a, q) > 15).sort((q, r) => longe(a, q) - longe(a, r))[0];
+    return a && { de: [a.x - a.dx * 4, a.z - a.dz * 4], para: [b.x - b.dx * 4, b.z - b.dz * 4] };
+  }, l);
+  if (!p) return l;
+  const [x, z, rumo] = naRua(vias, ...p.de, ...p.para);
+  return { ...l, x, z, rumo };
 }
 
 const esperar = async (pagina, ms = 2500) => {
@@ -75,8 +92,13 @@ export async function noite({ pagina, foto }) {
   const quais = process.env.LUGARES?.split(',');
   const horas = (process.env.HORAS ?? '1110,1170,1260,1470').split(',').map(Number);
   const camera = process.env.CAMERA ?? 'atras';
-  for (const l of await lugares(pagina)) {
+  const { vias, todos } = await lugares(pagina);
+  for (let l of todos) {
     if (quais && !quais.includes(l.nome)) continue;
+    if (l.nome === 'bairro') {
+      await na(pagina, (l) => window.__imont.ir(l.x, l.z, l.rumo), l);
+      l = await noSodio(pagina, vias, l);
+    }
     await na(pagina, async (l) => {
       const v = window.__noite;
       v.soltar();
@@ -89,7 +111,7 @@ export async function noite({ pagina, foto }) {
       await na(pagina, (m) => window.__noite.hora(m), m);
       await pagina.waitForTimeout(process.env.MEDIR ? 5000 : 1100);
       await foto(`noite-${l.nome}-${HORAS[m] ?? m}${camera === 'atras' || l.de ? '' : `-${camera}`}`);
-      const e = await na(pagina, () => { const { gpuMs, cpuMs, desenhos, triangulos, fps } = window.__imont.estado; return { gpuMs, cpuMs, desenhos, triangulos, fps, luzes: JSON.stringify(window.__imont.jogo.noite?.quantos) }; });
+      const e = await na(pagina, () => { const { gpuMs, cpuMs, desenhos, triangulos, fps } = window.__imont.estado; return { gpuMs, cpuMs, desenhos, triangulos, fps, luzes: JSON.stringify({ ...window.__imont.jogo.noite?.quantos, lampioes: [...window.__imont.jogo.cidade.lojas?.todas() ?? []].filter((q) => q.alto).length }) }; });
       console.log(l.nome.padEnd(12), HORAS[m] ?? m, `placa ${e.gpuMs?.toFixed(1)} ms, processador ${e.cpuMs.toFixed(1)} ms, ${e.fps.toFixed(0)} quadros/s, ${e.desenhos} desenhos, ${(e.triangulos / 1e6).toFixed(2)} M triângulos, ${e.luzes}`);
     }
   }
@@ -98,7 +120,7 @@ export async function noite({ pagina, foto }) {
 /** O relógio corre das 18h20 às 19h50 em um minuto, com o carro andando: nenhum quadro pode engasgar quando as luzes acendem. */
 export async function anoitecendo({ pagina }) {
   await chegar(pagina);
-  const [avenida] = await lugares(pagina);
+  const { todos: [avenida] } = await lugares(pagina);
   await na(pagina, (l) => window.__imont.ir(l.x, l.z, l.rumo), avenida);
   await na(pagina, () => window.__noite.hora(1095));
   await esperar(pagina, 6000);
