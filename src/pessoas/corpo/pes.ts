@@ -19,21 +19,23 @@ export function tecerPe(t: Tecelao, a: Aparencia, e: Esqueleto, l: Lado): void {
   const g = k * (m ? 1.02 : 0.93);
   const x0 = e.lugar[O[`pe${l}` as Osso]]![0];
   const zNo = e.lugar[O[`ponta${l}` as Osso]]![2];
-  const pesar = (p: V3): Pesos => {
+  const pesarEm = (tras: Osso, frente: Osso) => (p: V3): Pesos => {
     const d = degrau(zNo - 0.018 * k, zNo + 0.018 * k, p[2]);
-    return [[`pe${l}` as Osso, 1 - d], [`ponta${l}` as Osso, d]];
+    return [[tras, 1 - d], [frente, d]];
   };
+  const pesar = pesarEm(`pe${l}` as Osso, `ponta${l}` as Osso);
+  const doChinelo = pesarEm(`chinelo${l}` as Osso, `chineloPonta${l}` as Osso);
   const tubo = (perfil: Perfil, base: number, folga: number, lados: number) => {
     const aneis = perfil.map(([z, w, h, dx]): Anel => ({ c: [x0 + s * dx * g, base + h * 0.42 * k, z * g], rx: w * g + folga, rf: h * 0.58 * k + folga, rt: h * 0.6 * k }));
     t.tubo(aneis, pesar, { lados, meios: 0, eixo: 'z', quina: 2.35, fechaInicio: true, fechaFim: true, moldar: ([x, y, z]) => [x, Math.max(base - 0.002, y), z] });
   };
   /** Sola: contorno do pé em pé reto, com borda viva. */
-  const sola = (perfil: Perfil, folga: number, alto: number, salto = 0) => {
+  const sola = (perfil: Perfil, folga: number, alto: number, salto = 0, peso = pesar) => {
     const aneis = perfil.map(([z, w, , dx], i): Anel => {
       const ponta = i === 0 ? -folga : i === perfil.length - 1 ? folga : 0;
       return { c: [x0 + s * dx * g, alto / 2, z * g + ponta], rx: w * g + folga, rf: alto / 2, rt: alto / 2 };
     });
-    t.tubo(aneis, pesar, { lados: 8, meios: 0, eixo: 'z', quina: 9, fechaInicio: true, fechaFim: true, moldar: ([x, y, z]) => [x, salto > 0 && y < alto / 2 && z > -0.02 * k && z < 0.05 * k ? salto : y, z] });
+    t.tubo(aneis, peso, { lados: 8, meios: 0, eixo: 'z', quina: 9, fechaInicio: true, fechaFim: true, moldar: ([x, y, z]) => [x, salto > 0 && y < alto / 2 && z > -0.02 * k && z < 0.05 * k ? salto : y, z] });
   };
 
   if (a.calcado === 'chinelo') {
@@ -44,13 +46,13 @@ export function tecerPe(t: Tecelao, a: Aparencia, e: Esqueleto, l: Lado): void {
       for (const [dx, z, r] of dedos) t.bola([x0 + s * dx * g, solado + r * 0.85 * k, z * g], [r * 0.95 * g, r * 0.9 * k, r * 1.35 * g], [[`ponta${l}` as Osso, 1]], 8, 5);
     }
     t.vestir({ cor: a.corCalcado, aspereza: 0.8 });
-    sola(PE.map(([z, w, h, dx]) => [z * 1.05 + 0.002, w * 1.02, h, dx] as const), 0.005 * k, solado);
+    sola(PE.map(([z, w, h, dx]) => [z * 1.05 + 0.002, w * 1.02, h, dx] as const), 0.005 * k, solado, 0, doChinelo);
     // tira em V, do vão do dedão aos lados
     t.vestir({ cor: tom(a.corCalcado, 0.35, a.corCalcado > '#c' ? '#2b6fc2' : '#000000'), aspereza: 0.6 });
     const vao: V3 = [x0 - s * 0.0165 * g, solado + 0.018 * k, 0.142 * g];
     for (const [px, pz] of [[-0.036, 0.03], [0.038, 0.03]] as const) {
       const meio: V3 = [x0 + s * mistura(-0.0165, px, 0.55) * g, solado + 0.052 * k, 0.082 * g];
-      t.correia([vao, meio, [x0 + s * px * g, solado + 0.038 * k, pz * 1.35 * g], [x0 + s * px * 1.08 * g, solado, pz * g]], 0.011 * k, 0.004 * k, pesar, (p) => [(p[0] - x0) * 6, 1, 0]);
+      t.correia([vao, meio, [x0 + s * px * g, solado + 0.038 * k, pz * 1.35 * g], [x0 + s * px * 1.08 * g, solado, pz * g]], 0.011 * k, 0.004 * k, doChinelo, (p) => [(p[0] - x0) * 6, 1, 0]);
     }
     return;
   }
