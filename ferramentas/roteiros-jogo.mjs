@@ -330,3 +330,28 @@ export async function carro({ pagina, foto }) {
   await pagina.waitForTimeout(700);
   await foto('carro-trocado');
 }
+
+/** Setas nas lanternas, no painel e no resultado. As fotos esperam a lâmpada acender. */
+export async function setas({ pagina, foto }) {
+  await ligarPiloto(pagina, 0);
+  const acesa = () => pagina.waitForFunction(() => window.__imont.jogo.partida.setas.acesa);
+  await pagina.keyboard.press('Period');
+  await acesa();
+  await pagina.waitForTimeout(120);
+  await foto('seta-direita');
+  await pagina.evaluate(() => window.__imont.camera('vitrine'));
+  await acesa();
+  await pagina.waitForTimeout(120);
+  await foto('seta-frente');
+  await pagina.evaluate(() => window.__imont.camera('motorista'));
+  await pagina.keyboard.press('KeyP');
+  await acesa();
+  await pagina.waitForTimeout(120);
+  await foto('alerta');
+  await pagina.keyboard.press('KeyP');
+  await pagina.evaluate(() => window.__imont.camera('atras'));
+  await simular(pagina, 60);
+  await pagina.waitForTimeout(500);
+  await foto('nota');
+  console.log(JSON.stringify((await estado(pagina)).resultado));
+}

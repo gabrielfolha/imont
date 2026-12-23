@@ -101,6 +101,7 @@ export class Jogo {
       this.som.batida(e.velocidade);
       this.hud.avisar(`Encostou: ${e.nome}`, 'ruim');
     };
+    b.partida.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
     this.entrada.usarVolante(b.partida.carro.geometria.volanteMaximo);
     this.cameras.ficha = b.ficha;
     this.hud.porMapas(b.minimapa, b.pneus);
@@ -203,9 +204,12 @@ export class Jogo {
     if (this.tela === 'resultado' && a === 'recomecar') return this.jogar(this.partida.indice, false);
     if (a === 'seguir') return this.seguir();
     if (this.tela !== 'jogando') return;
-    const { cambio, carro } = this.partida;
+    const { cambio, carro, setas } = this.partida;
     const v = carro.velocidade;
-    if (a === 'camera') this.cameras.proxima();
+    if (a === 'setaEsquerda') setas.alternar('esquerda');
+    else if (a === 'setaDireita') setas.alternar('direita');
+    else if (a === 'alerta') setas.alternarAlerta();
+    else if (a === 'camera') this.cameras.proxima();
     else if (a === 'recomecar') this.jogar(this.partida.indice, false);
     else if (a === 'espelhos') {
       this.opcoes.espelhosNaTela = !this.opcoes.espelhosNaTela;
@@ -282,7 +286,7 @@ export class Jogo {
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
     const foto = p.foto();
     posicionar(this.modelo, foto, volante);
-    acenderLuzes(this.modelo, p.pedais.freio.valor > 0.03, p.cambio.marcha === 'R');
+    acenderLuzes(this.modelo, p, dt);
     if (desenhar) moverPainel(this.modelo, p);
     this.som.atualizar(p, this.tela === 'jogando', this.cameras.nome === 'motorista');
     if (!desenhar) return;

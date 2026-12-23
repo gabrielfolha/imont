@@ -1,5 +1,5 @@
 import { AJUSTES_PADRAO, type Ajustes, CONTROLES, type Opcoes, salvarAjustes, salvarOpcoes } from '../jogo/ajustes';
-import type { Resultado } from '../jogo/avaliacao';
+import { PONTOS_SETA, type Resultado } from '../jogo/avaliacao';
 import type { Missao } from '../mapa/missoes';
 import { botao, el, svg } from './dom';
 import { segundos } from './hud';
@@ -11,8 +11,9 @@ const TECLAS: [string[], string][] = [
   [['Espaço'], 'freio de mão; dentro da vaga, termina a missão'],
   [['R'], 'engatar a ré; de novo, volta para a frente'],
   [['Shift', 'Ctrl'], 'no manual: subir e descer marcha'],
+  [[',', '.', 'P'], 'seta para a esquerda, para a direita e pisca-alerta'],
   [['Z', 'X', 'V'], 'olhar para a esquerda, direita e para trás'],
-  [['C'], 'trocar de câmera; arraste o mouse para olhar em volta'],
+  [['C'], 'trocar de câmera (de fora, motorista, roda, de cima); arraste para olhar em volta'],
   [['F'], 'mostrar ou esconder os espelhos na tela'],
   [['Backspace'], 'recomeçar'],
   [['M', 'T', 'Esc'], 'som, ajustes, menu'],
@@ -103,13 +104,14 @@ export function cartaoResultado(r: Resultado, nome: string, deNovo: () => void, 
     ...(r.encaixe.guia !== null ? [['Distância da guia', `${virgula(r.encaixe.guia)} cm`] as [string, string]] : []),
     ['Ângulo', `${virgula(r.encaixe.angulo, 1)}°`],
     ['Manobras', String(r.manobras)],
+    ...(r.seta !== null ? [['Seta', r.seta ? 'usou' : `esqueceu, menos ${PONTOS_SETA} pontos`] as [string, string]] : []),
     ...(r.recuo !== null ? [['Recuo na ladeira', `${virgula(r.recuo)} cm`] as [string, string]] : []),
   ];
   const estrelas = el('div', { class: 'estrelas', role: 'img', 'aria-label': `${r.estrelas} de 3 estrelas` }, ...[1, 2, 3].map((n) => estrela(n <= r.estrelas)));
   const botoes = [botao('Tentar de novo', deNovo, 'botao leve'), proxima && botao('Próxima', proxima)];
   return el('div', { class: 'cobertura' }, el('section', { class: 'cartao' },
     el('h2', {}, `${nome}: estacionado`),
-    estrelas,
+    el('div', { class: 'placar' }, estrelas, el('div', { class: 'nota' }, el('b', {}, String(r.nota)), ' de 100')),
     el('dl', { class: 'medidas' }, ...linhas.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
     r.dica ? el('p', { class: 'dica' }, `Para melhorar: ${r.dica}.`) : el('p', { class: 'dica' }, 'Vaga perfeita.'),
     el('div', { class: 'fila' }, ...botoes),

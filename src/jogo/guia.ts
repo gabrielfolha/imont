@@ -32,6 +32,8 @@ export interface Situacao {
   encaixe: Encaixe;
   parada: number | null;
   certo: boolean;
+  /** A seta para o lado da vaga ainda não foi ligada. */
+  faltaSeta: boolean;
 }
 
 const GRAU = 180 / Math.PI;
@@ -63,8 +65,8 @@ export function capricho(m: Missao, e: Encaixe): string {
 /** Palavras do lado da vaga e do lado de fora: o mesmo texto serve à vaga da direita e à da esquerda. */
 const lados = (s: Situacao) =>
   s.manobra.via.lado === 1
-    ? { dela: 'direita', fora: 'esquerda', teclaDela: 'D', teclaFora: 'A', reDela: 'reDireita', reFora: 'reEsquerda' } as const
-    : { dela: 'esquerda', fora: 'direita', teclaDela: 'A', teclaFora: 'D', reDela: 'reEsquerda', reFora: 'reDireita' } as const;
+    ? { dela: 'direita', fora: 'esquerda', teclaDela: 'D', teclaFora: 'A', teclaSeta: 'ponto (.)', reDela: 'reDireita', reFora: 'reEsquerda' } as const
+    : { dela: 'esquerda', fora: 'direita', teclaDela: 'A', teclaFora: 'D', teclaSeta: 'vírgula (,)', reDela: 'reEsquerda', reFora: 'reDireita' } as const;
 
 export function instruir(s: Situacao): Instrucao {
   const espera = s.missao.parada ? aFaixa(s) : null;
@@ -113,7 +115,7 @@ function atePare(s: Situacao, onde: string): Passo | null {
   if (s.marcha === 'R' && falta > -1.6) return falta > 2.5 ? { etapa: 1, icone: 'frente', texto: 'Ainda não: vá mais para a frente', nota: `${onde}. Faltam ${metros(falta)}` } : null;
   if (falta > 0.7) {
     const deLado = s.x - pare.x;
-    const nota = deLado > 0.9 ? `Chegue mais para a ${lados(s).dela}, perto da vaga` : deLado < -0.5 ? 'Afaste-se um pouco da vaga' : `Faltam ${metros(falta)}`;
+    const nota = deLado > 0.9 ? `Chegue mais para a ${lados(s).dela}, perto da vaga` : deLado < -0.5 ? 'Afaste-se um pouco da vaga' : `Faltam ${metros(falta)}${s.faltaSeta && falta < 12 ? `. Dê seta: tecla ${lados(s).teclaSeta}` : ''}`;
     return { etapa: 1, icone: 'frente', texto: onde, nota };
   }
   if (falta < -1.6) return { etapa: 1, icone: 're', texto: `Passou do ponto: volte reto ${metros(-falta)}`, nota: 'Volante reto' };

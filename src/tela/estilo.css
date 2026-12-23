@@ -39,9 +39,11 @@ body:has(.ajustes:not([hidden])) .dentro .painelCarro { right: 344px; }
 .dentro .pneus { bottom: 126px; transform: scale(0.92); }
 body:has(.ajustes:not([hidden])) .pneus { right: 344px; }
 @media (max-width: 1000px) { .minimapa, .pneus { transform: scale(0.72); transform-origin: left bottom; } .pneus { transform-origin: right bottom; } }
-.volante { display: grid; justify-items: center; gap: 1px; width: 66px; }
-.volante svg { width: 54px; height: 54px; }
-.volante span { font-size: 12px; color: var(--apagado); }
+.volante { display: grid; grid-template-columns: 20px 54px 20px; place-items: center; gap: 1px 7px; }
+.volante svg { width: 20px; height: 20px; color: rgba(255, 255, 255, 0.16); }
+.volante svg.acesa { color: var(--verde); }
+.volante svg:nth-child(2) { width: 54px; height: 54px; color: var(--texto); }
+.volante span { grid-column: 1 / -1; font-size: 12px; color: var(--apagado); }
 .pedais { display: flex; gap: 7px; }
 .pedal { display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--apagado); }
 .pedal i { position: relative; display: block; width: 11px; height: 50px; border-radius: 3px; background: rgba(255, 255, 255, 0.13); overflow: hidden; }
@@ -114,6 +116,9 @@ body:has(.ajustes:not([hidden])) .pneus { right: 344px; }
 
 .cartao { place-self: center; width: min(430px, calc(100% - 32px)); padding: 26px 28px; border-radius: 14px; background: rgba(17, 20, 22, 0.95); }
 .cartao h2 { margin: 0; font-size: 24px; }
+.placar { display: flex; align-items: center; justify-content: space-between; }
+.placar .nota { color: var(--apagado); }
+.placar .nota b { color: var(--texto); font-size: 30px; font-weight: 720; letter-spacing: -0.02em; }
 .estrelas { display: flex; gap: 6px; margin: 12px 0 14px; }
 .estrelas svg { width: 42px; height: 42px; fill: rgba(255, 255, 255, 0.14); }
 .estrelas svg.cheia { fill: var(--amarelo); }

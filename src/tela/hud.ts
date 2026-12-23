@@ -26,6 +26,10 @@ export class Hud {
     ['path', { d: 'M50 3 V15', stroke: '#f4b223', 'stroke-width': '7' }],
   );
   private readonly graus = el('span');
+  private readonly setas = {
+    esquerda: svg('0 0 24 24', ['path', { d: 'M2 12 L12 3 V8 H22 V16 H12 V21 Z', fill: 'currentColor' }]),
+    direita: svg('0 0 24 24', ['path', { d: 'M22 12 L12 3 V8 H2 V16 H12 V21 Z', fill: 'currentColor' }]),
+  };
   private readonly acelerador = el('i');
   private readonly freio = el('i');
   private readonly mao = el('div', { class: 'freioMao' }, 'freio de mão');
@@ -50,7 +54,7 @@ export class Hud {
       el('div', { class: 'cantoDireito' }, el('kbd', {}, 'T'), ' ajustes  ', el('kbd', {}, 'C'), ' câmera  ', el('kbd', {}, 'Esc'), ' menu'),
       this.aviso,
       el('div', { class: 'painelCarro' },
-        el('div', { class: 'volante' }, this.aro, this.graus),
+        el('div', { class: 'volante' }, this.setas.esquerda, this.aro, this.setas.direita, this.graus),
         el('div', { class: 'pedais' },
           el('div', { class: 'pedal' }, this.freio, 'freio'),
           el('div', { class: 'pedal' }, this.acelerador, 'acel.')),
@@ -92,6 +96,7 @@ export class Hud {
     const graus = Math.round((-volanteRad * 180) / Math.PI);
     this.aro.style.transform = `rotate(${graus}deg)`;
     this.texto(this.graus, graus === 0 ? 'reto' : `${Math.abs(graus)}° ${graus > 0 ? 'dir.' : 'esq.'}`);
+    for (const lado of ['esquerda', 'direita'] as const) this.setas[lado].classList.toggle('acesa', p.setas.luz(lado));
     this.acelerador.style.setProperty('--curso', p.pedais.acelerador.valor.toFixed(3));
     this.freio.style.setProperty('--curso', p.pedais.freio.valor.toFixed(3));
     this.mao.classList.toggle('ligado', p.carro.pedais.freioMao > 0.5);

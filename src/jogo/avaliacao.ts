@@ -66,18 +66,33 @@ export const ANGULO_ACEITO = 6;
 
 export interface Resultado {
   estrelas: 1 | 2 | 3;
+  /** De 0 a 100: desempata duas vagas com as mesmas estrelas. */
+  nota: number;
   tempo: number;
   toques: number;
   manobras: number;
   encaixe: Encaixe;
   /** Quanto o carro voltou ao sair na ladeira, em cm. */
   recuo: number | null;
+  /** Deu seta para o lado da vaga antes de entrar; nulo se a missão não pede. */
+  seta: boolean | null;
   /** O que faltou para a próxima estrela. */
   dica: string;
 }
 
+/** Pontos que se perde por esquecer a seta. Só pontos: a estrela fica. */
+export const PONTOS_SETA = 5;
+
+/** Cada descuido desconta um pouco, com teto, para a nota não zerar por uma coisa só. */
+function darNota(m: Missao, e: Encaixe, tempo: number, toques: number, manobras: number, recuo: number | null, seta: boolean | null): number {
+  const ate = (teto: number, v: number) => Math.min(teto, Math.max(0, v));
+  const perdeu = ate(45, toques * 15) + ate(15, (e.angulo - 1) * 3) + ate(15, ((e.guia ?? 0) - 20) * 0.5) + (centralizar(m, e) ? 5 : 0)
+    + ate(12, (manobras - m.manobrasBoas) * 3) + ate(15, (tempo - m.tempoBom) / 3) + ate(15, ((recuo ?? 0) - 5) * 0.5) + (seta === false ? PONTOS_SETA : 0);
+  return Math.round(100 - ate(100, perdeu));
+}
+
 /** Terminar vale 1 estrela. A segunda pede limpeza; a terceira pede capricho de verdade. */
-export function pontuar(m: Missao, e: Encaixe, tempo: number, toques: number, manobras: number, recuo: number | null): Resultado {
+export function pontuar(m: Missao, e: Encaixe, tempo: number, toques: number, manobras: number, recuo: number | null, seta: boolean | null): Resultado {
   const faltas2: string[] = [];
   const faltas3: string[] = [];
   if (toques > 0) (toques > 2 ? faltas2 : faltas3).push('não encoste em nada');
@@ -92,6 +107,7 @@ export function pontuar(m: Missao, e: Encaixe, tempo: number, toques: number, ma
   else if (tempo > m.tempoBom) faltas3.push(`termine em até ${m.tempoBom} s`);
   if (manobras > m.manobrasBoas) faltas3.push(`até ${m.manobrasBoas} manobras`);
   const estrelas = faltas2.length > 0 ? 1 : faltas3.length > 0 ? 2 : 3;
-  const dica = [...faltas2, ...faltas3].slice(0, 2).join(' e ');
-  return { estrelas, tempo, toques, manobras, encaixe: e, recuo, dica };
+  // a seta tira ponto, não estrela: só entra na dica quando não falta coisa maior
+  const dica = [...faltas2, ...faltas3, ...(seta === false ? ['ligue a seta antes de entrar na vaga'] : [])].slice(0, 2).join(' e ');
+  return { estrelas, nota: darNota(m, e, tempo, toques, manobras, recuo, seta), seta, tempo, toques, manobras, encaixe: e, recuo, dica };
 }
