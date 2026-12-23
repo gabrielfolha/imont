@@ -68,6 +68,7 @@ export function terrenoDe(p: Predio, chao: Chao): Terreno {
     ...(p.uso !== 'terreno' && { contorno: c, fundacao: Math.min(...c.map(([x, z]) => chao.altura(x, z))) }),
     andares: p.andares,
     semFrente,
+    rente: c.some(([x, z]) => chao.ateLote(x, z) < 0.6),
     ...(fundo !== undefined && { fundo }),
   };
 }

@@ -119,6 +119,9 @@ export function barras(m: Malha, x0: number, x1: number, y0: number, y1: number,
   }
 }
 
+/** Altura do vidro da lanterna do muro. */
+export const LANTERNA = 0.18;
+
 /** O desenho da casa, em passos curtos: a casca sai de uma vez, e o que é de perto entra aos poucos. */
 export class Desenho {
   private readonly r = sorteio(4177);
@@ -452,6 +455,12 @@ export class Desenho {
         if (w.portinha) fora.caixa(w.portinha.de, w.portinha.ate, -1.4, 0.005, -h, h, a, 'ftc');
       });
     }
+    for (const [x, y, z] of planta.lanternas) fora.com({ classe: 'miudo' }, () => {
+      const [ferro, vidro] = [acabamento('liso', '#2b2d30', { aspereza: 0.6 }), acabamento('liso', '#e8e2d2', { aspereza: 0.4 })];
+      fora.caixa(x - 0.06, x + 0.06, y, y + 0.02, z - 0.06, z + 0.06, ferro, 'ftedc');
+      fora.caixa(x - 0.05, x + 0.05, y + 0.02, y + LANTERNA, z - 0.05, z + 0.05, vidro, 'fted');
+      fora.caixa(x - 0.07, x + 0.07, y + LANTERNA, y + LANTERNA + 0.02, z - 0.07, z + 0.07, ferro);
+    });
     this.motor();
   }
 

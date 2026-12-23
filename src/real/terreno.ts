@@ -127,6 +127,15 @@ export class Chao {
     return Math.hypot(this.morro(x + d, z) - this.morro(x - d, z), this.morro(x, z + d) - this.morro(x, z - d)) / (2 * d);
   }
 
+  /** Quanto falta deste ponto para o lote reservado mais perto, em metros: 0 dentro dele, infinito sem nenhum. */
+  ateLote(x: number, z: number): number {
+    return Math.min(...this.lotes.map(({ l, sen, cos }) => {
+      const [dx, dz] = [x - l.x, z - l.z];
+      const v = dx * sen + dz * cos;
+      return Math.hypot(Math.max(Math.abs(dx * cos - dz * sen) - l.frente / 2, 0), Math.max(-v, v - l.fundo, 0));
+    }));
+  }
+
   /**
    * Altura do terreno e a distância até a borda da rua mais perto (negativa dentro dela, infinita longe de qualquer rua).
    * `fundo`: o ponto está bem por baixo de uma rua ou de um cruzamento que cobre tudo ali, e não precisa de chão.

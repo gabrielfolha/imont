@@ -1,5 +1,5 @@
 import { type Acabamento, acabamento } from '../cenario/camadas';
-import type { Malha } from '../cenario/malha';
+import type { Malha, P3 } from '../cenario/malha';
 
 /** Com que se desenha um móvel: `v` guarda o que é de vidro, `tinta` acha um acabamento da planta. */
 export interface Lapis {
@@ -24,8 +24,46 @@ interface FichaMovel {
 const liso = (cor: string, aspereza = 0.7, metal = false): Acabamento => acabamento('liso', cor, { aspereza, metal });
 const madeira = (cor: string): Acabamento => acabamento('madeira', cor, { aspereza: 0.7 });
 const [BRANCO, PRETO, GRANITO, INOX, LOUCA] = [liso('#ecebe6', 0.6), liso('#17181a', 0.5), liso('#26272a', 0.25), liso('#b3b6b8', 0.35, true), liso('#f4f4f1', 0.25)];
-const [NOGUEIRA, CARVALHO, RECUO] = [madeira('#7a4a2b'), madeira('#b98a58'), liso('#2b2623', 1)];
-const TECIDO = liso('#6f7277', 1.4);
+const [NOGUEIRA, CARVALHO, RECUO] = [madeira('#724730'), madeira('#b98a58'), liso('#2b2623', 1)];
+/** Quem é de metal e tão liso assim reflete o cômodo (`claridade.ts`). */
+const ESPELHO = liso('#e3eaea', 0.06, true);
+const TECIDO = liso('#8b8d90', 1.4);
+const [LINHO, LINHO_SOMBRA] = [liso('#d3ccbf', 1.5), liso('#a79f92', 1.5)];
+
+/** Almofada, assento, colchão: caixa de quinas redondas, que `tomba` para trás tantos metros por metro de altura. */
+function macio(m: Malha, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, a: Acabamento, r = 0.045, tomba = 0): void {
+  const [meio, meia] = [[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2]] as const;
+  // cada quina são três pontos, um em cada face que se encontra ali
+  const ponto = (s: readonly number[], face: number): P3 => {
+    const p = [0, 1, 2].map((e) => meio[e]! + s[e]! * (meia[e]! - (e === face ? 0 : r))) as [number, number, number];
+    return [p[0], p[1], p[2] - (p[1] - y0) * tomba];
+  };
+  const normal = (s: readonly number[], face: number): P3 => [face === 0 ? s[0]! : 0, face === 1 ? s[1]! : 0, face === 2 ? s[2]! : 0];
+  /** Os cantos são os três sinais e a face de cada ponto, em volta; `fora` diz para onde a peça olha. */
+  const peca = (cantos: readonly (readonly [readonly number[], number])[], fora: readonly number[]) => {
+    const p = cantos.map(([s, f]) => ponto(s, f));
+    const [u, v] = [1, 2].map((k) => p[k]!.map((c, e) => c - p[0]![e]!)) as [number[], number[]];
+    const giro = (u[1]! * v[2]! - u[2]! * v[1]!) * fora[0]! + (u[2]! * v[0]! - u[0]! * v[2]!) * fora[1]! + (u[0]! * v[1]! - u[1]! * v[0]!) * fora[2]!;
+    const [q, c] = giro > 0 ? [p, [...cantos]] : [p.reverse(), [...cantos].reverse()];
+    m.face(q, a, { normais: c.map(([s, f]) => normal(s, f)) });
+  };
+  const com = (e: number, i: number, f: number, j: number, k: number) => {
+    const s = [k, k, k];
+    [s[e], s[f]] = [i, j];
+    return s;
+  };
+  const S = [-1, 1] as const;
+  for (let e = 0; e < 3; e++) {
+    const f = (e + 1) % 3;
+    for (const i of S) {
+      const so = com(e, i, f, 0, 0);
+      peca(([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([j, k]) => [com(e, i, f, j, k), e] as const), so);
+      // as arestas entre esta face e a seguinte
+      for (const j of S) peca([[com(e, i, f, j, -1), e], [com(e, i, f, j, 1), e], [com(e, i, f, j, 1), f], [com(e, i, f, j, -1), f]], com(e, i, f, j, 0));
+    }
+  }
+  for (const i of S) for (const j of S) for (const k of S) peca([[[i, j, k], 0], [[i, j, k], 1], [[i, j, k], 2]], [i, j, k]);
+}
 
 /** Portas de armário: um painel por folha, com um dedo de sombra entre elas. */
 function portas({ m }: Lapis, x0: number, x1: number, y0: number, y1: number, z: number, n: number, a: Acabamento, puxador = PRETO): void {
@@ -57,14 +95,14 @@ function cama(p: Lapis, l: number, f: number, a: number, tinta: Acabamento | nul
   const { m } = p;
   const colcha = tinta ?? liso('#5c7186', 1.4);
   m.caixa(-l / 2, l / 2, 0.06, 0.3, -f / 2 + 0.06, f / 2, NOGUEIRA);
-  m.caixa(-l / 2 + 0.02, l / 2 - 0.02, 0.3, a - 0.05, -f / 2 + 0.08, f / 2 - 0.02, LOUCA);
-  m.caixa(-l / 2 - 0.01, l / 2 + 0.01, 0.24, a, -f / 2 + 0.68, f / 2 + 0.01, colcha);
-  m.caixa(-l / 2 + 0.01, l / 2 - 0.01, a, a + 0.035, -f / 2 + 0.6, -f / 2 + 0.9, LOUCA);
+  macio(m, -l / 2 + 0.02, l / 2 - 0.02, 0.3, a - 0.03, -f / 2 + 0.07, f / 2 - 0.02, LOUCA, 0.05);
+  macio(m, -l / 2 - 0.015, l / 2 + 0.015, 0.2, a, -f / 2 + 0.68, f / 2 + 0.015, colcha, 0.05);
+  macio(m, -l / 2 - 0.02, l / 2 + 0.02, 0.27, a + 0.02, -f / 2 + 0.62, -f / 2 + 0.92, LOUCA, 0.04);
   m.caixa(-l / 2 - 0.03, l / 2 + 0.03, 0, 1.1, -f / 2, -f / 2 + 0.06, NOGUEIRA);
   const n = l > 1.2 ? 2 : 1;
   for (let i = 0; i < n; i++) {
     const x = ((i + 0.5) / n - 0.5) * (l - 0.1);
-    m.caixa(x - 0.32, x + 0.32, a - 0.05, a + 0.09, -f / 2 + 0.12, -f / 2 + 0.52, liso('#f3f1ea', 1.4));
+    macio(m, x - 0.33, x + 0.33, a - 0.04, a + 0.1, -f / 2 + 0.09, -f / 2 + 0.52, liso('#f3f1ea', 1.4), 0.06);
   }
 }
 
@@ -98,19 +136,23 @@ export const MOVEIS: Record<string, FichaMovel> = {
   sofa: {
     l: 2.1, f: 0.92, a: 0.82, corpo: 'baixo',
     desenhar({ m }, l, f, a, tinta) {
-      const t = tinta ?? TECIDO;
-      m.caixa(-l / 2, l / 2, 0.08, 0.3, -f / 2, f / 2 - 0.04, t);
-      m.caixa(-l / 2, l / 2, 0.3, a, -f / 2, -f / 2 + 0.2, t);
-      for (const s of [-1, 1]) m.caixa(s < 0 ? -l / 2 : l / 2 - 0.18, s < 0 ? -l / 2 + 0.18 : l / 2, 0.08, 0.6, -f / 2, f / 2, t);
-      const c = (l - 0.38) / 2;
+      const t = tinta ?? LINHO;
+      const [t0, frente, braco] = [-f / 2, f / 2, 0.17];
+      // a estrutura, mais escura, aparece só nas frestas
+      m.caixa(-l / 2 + 0.05, l / 2 - 0.05, 0.09, 0.28, t0 + 0.05, frente - 0.06, LINHO_SOMBRA);
+      m.caixa(-l / 2 + 0.05, l / 2 - 0.05, 0.28, 0.6, t0 + 0.05, t0 + 0.2, LINHO_SOMBRA, 'fc');
+      macio(m, -l / 2 + 0.02, l / 2 - 0.02, 0.1, a - 0.12, t0, t0 + 0.16, t, 0.05);
+      const c = (l - braco * 2) / 2;
       for (const s of [-1, 1]) {
-        const x = (s * (c + 0.01)) / 2;
-        m.caixa(x - c / 2, x + c / 2, 0.3, 0.45, -f / 2 + 0.2, f / 2, t);
-        m.caixa(x - c / 2 + 0.02, x + c / 2 - 0.02, 0.45, a + 0.03, -f / 2 + 0.18, -f / 2 + 0.36, t);
+        const x = (s * (l - braco)) / 2;
+        macio(m, x - braco / 2, x + braco / 2, 0.09, 0.6, t0 + 0.02, frente - 0.01, t, 0.055);
+        const y = (s * c) / 2;
+        macio(m, y - c / 2 + 0.007, y + c / 2 - 0.007, 0.27, 0.45, t0 + 0.18, frente, t, 0.05);
+        macio(m, y - c / 2 + 0.012, y + c / 2 - 0.012, 0.455, a + 0.05, t0 + 0.2, t0 + 0.38, t, 0.07, 0.22);
+        for (const z of [t0 + 0.1, frente - 0.12]) m.caixa(s * (l / 2 - 0.12) - 0.02, s * (l / 2 - 0.12) + 0.02, 0, 0.1, z - 0.02, z + 0.02, NOGUEIRA, 'fted');
       }
-      m.caixa(-l / 2 + 0.22, -l / 2 + 0.62, 0.45, 0.8, -f / 2 + 0.36, -f / 2 + 0.48, liso('#c98a3b', 1.4));
-      m.caixa(-l / 2 + 0.05, -l / 2 + 0.1, 0, 0.08, f / 2 - 0.15, f / 2 - 0.1, NOGUEIRA, 'fted');
-      m.caixa(l / 2 - 0.1, l / 2 - 0.05, 0, 0.08, f / 2 - 0.15, f / 2 - 0.1, NOGUEIRA, 'fted');
+      macio(m, -l / 2 + 0.2, -l / 2 + 0.6, 0.46, 0.84, t0 + 0.4, t0 + 0.53, liso('#c08a45', 1.5), 0.055, 0.3);
+      macio(m, l / 2 - 0.58, l / 2 - 0.2, 0.46, 0.82, t0 + 0.4, t0 + 0.52, liso('#5f7d80', 1.5), 0.055, 0.3);
     },
   },
   mesinha: {
@@ -373,8 +415,8 @@ export const MOVEIS: Record<string, FichaMovel> = {
     l: 1, f: 0.1, a: 0.85, y: 1.15, corpo: 'nada',
     desenhar({ m }, l, f, a) {
       m.caixa(-l / 2, l / 2, 0, a, -f / 2, f / 2, CARVALHO, 'fedcb');
-      m.placa(-l / 2 + 0.03, -0.003, 0.03, a - 0.03, f / 2 + 0.002, liso('#e8eeee', 0.06, true));
-      m.placa(0.003, l / 2 - 0.03, 0.03, a - 0.03, f / 2 + 0.002, liso('#e8eeee', 0.06, true));
+      m.placa(-l / 2 + 0.03, -0.003, 0.03, a - 0.03, f / 2 + 0.002, ESPELHO);
+      m.placa(0.003, l / 2 - 0.03, 0.03, a - 0.03, f / 2 + 0.002, ESPELHO);
     },
   },
   box: {
