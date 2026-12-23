@@ -16,6 +16,8 @@ const VAI = 60;
 /** Um carro parado mais perto que isto (m) da linha está nela. */
 const NA_LINHA = 2.1;
 const FILA = 5.4;
+/** Quem vai embora se afasta da guia até isto (m). */
+const NO_MEIO = 1.5;
 /** Mais torto que isto (rad), não sai de frente pela rua. */
 const TORTO = 0.6;
 
@@ -42,7 +44,7 @@ export function daRuaAte(s: Sitio, ate: Pose, outros: readonly Pose[]): Trajeto 
 export function ruaAfora(s: Sitio, de: Pose): Pose | null {
   const torto = Math.atan2(Math.sin(de.rumo - Math.PI / 2), Math.cos(de.rumo - Math.PI / 2));
   if (Math.abs(torto) > TORTO) return null;
-  const pista: Pose = { x: de.x, z: Math.min(de.z, -3.7), rumo: Math.PI / 2 };
+  const pista: Pose = { x: de.x, z: Math.min(de.z, -s.frente.guia - NO_MEIO), rumo: Math.PI / 2 };
   const d = lisa(s, pista, 1, VAI);
   return d < 8 ? null : seguinte(pista, d);
 }

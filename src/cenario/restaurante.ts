@@ -1,7 +1,6 @@
 import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, Euler, PlaneGeometry } from 'three';
-import { calcadaDoRestaurante as calcada } from '../lugares/morro';
-import { LOTE, PORTA, QUADRO, SALAO } from '../lugares/restaurante/medidas';
-import { criarFundos } from './casas';
+import type { Frente } from '../lugares/restaurante/frente';
+import { PORTA, QUADRO, SALAO } from '../lugares/restaurante/medidas';
 import { NO_CHAO } from './chao';
 import { criarEstacionamento, placa } from './estacionamento';
 import { lonaListrada } from './letreiros';
@@ -14,12 +13,11 @@ const ENFEITE = { solido: false } as const;
 const { x0, x1, z1, altura: H } = SALAO;
 
 /** O restaurante Panela Torta e o estacionamento dele. */
-export function criarRestaurante(b: Montador, m: Materiais): void {
+export function criarRestaurante(b: Montador, m: Materiais, frente: Frente): void {
   salao(b, m);
-  fachada(b, m);
-  posto(b, m);
+  fachada(b, m, frente);
+  posto(b, m, frente);
   criarEstacionamento(b, m);
-  criarFundos(b, LOTE);
 }
 
 function salao(b: Montador, m: Materiais): void {
@@ -51,9 +49,9 @@ function janelao(b: Montador, m: Materiais, a: number, c: number, za: number, zb
   b.caixa(m.madeira, a - 0.012, c + 0.012, 1.05, 2.45, (za + zb) / 2 - 0.04, (za + zb) / 2 + 0.04, 1, ENFEITE);
 }
 
-function fachada(b: Montador, m: Materiais): void {
+function fachada(b: Montador, m: Materiais, frente: Frente): void {
   const barrado = m.parede('#7a2f22');
-  const piso = (x: number) => calcada(x);
+  const { calcada: piso, guia } = frente;
   // barrado que acompanha a calçada em lances
   for (let x = x0; x < x1 - 0.1; x += 1.55) b.caixa(barrado, x, Math.min(x1, x + 1.55), piso(x) - 0.3, Math.max(piso(x), piso(x + 1.55)) + 0.75, -0.02, 0, 3, ENFEITE);
   // porta dupla de madeira com bandeira de vidro
@@ -90,7 +88,7 @@ function fachada(b: Montador, m: Materiais): void {
   }
   placa(b, 'cardapio', -4.15, piso(-4.15) + 1.45, -0.03, 0.72, Math.PI);
   // tapete da porta até a guia: é aqui que o carro para
-  for (const [cor, l, z, y] of [['#c9b88e', 1.95, 1.98, 0.012], ['#7a2320', 1.7, 1.8, 0.02]] as const) b.por(m.liso(cor, 0.95), tapete(PORTA.x, l, z), 0, y, 0, NO_CHAO);
+  for (const [cor, l, z, y] of [['#c9b88e', 1.95, guia - 0.22, 0.012], ['#7a2320', 1.7, guia - 0.4, 0.02]] as const) b.por(m.liso(cor, 0.95), tapete(frente, PORTA.x, l, z), 0, y, 0, NO_CHAO);
   // vasos dos lados da porta
   for (const s of [-1, 1]) {
     const x = PORTA.x + s * 1.65;
@@ -101,8 +99,8 @@ function fachada(b: Montador, m: Materiais): void {
 }
 
 /** Um pano retangular na frente de `x`, deitado na calçada em ladeira. */
-function tapete(x: number, largura: number, comprimento: number): PlaneGeometry {
-  const g = new PlaneGeometry(largura, comprimento, 6, 1).rotateX(-Math.PI / 2).translate(x, 0, -0.08 - 0.99);
+function tapete({ guia, calcada }: Frente, x: number, largura: number, comprimento: number): PlaneGeometry {
+  const g = new PlaneGeometry(largura, comprimento, 6, 1).rotateX(-Math.PI / 2).translate(x, 0, -0.08 - (guia - 0.22) / 2);
   const p = g.attributes.position!;
   for (let i = 0; i < p.count; i++) p.setY(i, calcada(p.getX(i)));
   return g;
@@ -126,7 +124,7 @@ function caixaListrada(l: number, altura: number, c: number): BoxGeometry {
 }
 
 /** Balcão do manobrista e quadro de chaves. */
-function posto(b: Montador, m: Materiais): void {
+function posto(b: Montador, m: Materiais, { calcada }: Frente): void {
   const { x } = QUADRO;
   const y = calcada(x);
   b.caixa(m.madeira, x - 0.35, x + 0.35, y - 0.1, y + 1.06, -1, -0.6, 1);

@@ -7,6 +7,7 @@ import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
 import { Partida } from '../src/jogo/partida';
 import { chegada } from '../src/jogo/turno/lugar';
 import { Plantao } from '../src/jogo/turno/plantao';
+import { noDesenho } from '../src/jogo/turno/sitio';
 import { Turno } from '../src/jogo/turno/turno';
 import { alturaChao, usarMapa } from '../src/mapa/terreno';
 import { assentar } from '../src/mapa/objetos';
@@ -28,7 +29,7 @@ const DT = 1 / 60;
 async function porta(id: string, f: FichaCarro) {
   const item = carros.find((c) => c.ficha.id === f.id)!;
   const turno = new Turno(escalaDe(id), [f]);
-  const { mapa } = turno.sitio;
+  const { mapa } = noDesenho();
   usarMapa(mapa);
   const calcada = {
     get elenco() { return elenco; },

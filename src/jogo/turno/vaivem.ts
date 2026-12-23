@@ -38,7 +38,7 @@ export class VaiVem {
     const { proximo, sitio } = this.turno;
     if (proximo?.tipo !== 'guardar') return false;
     const todos = this.lugares();
-    const { de } = daRuaAte(sitio, chegada(this.turno.carro(proximo.carro).ficha, todos), todos);
+    const { de } = daRuaAte(sitio, chegada(this.turno.carro(proximo.carro).ficha, todos, sitio.frente), todos);
     return aVista(sitio.noChao(de, 0.5));
   }
 
