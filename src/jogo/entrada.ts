@@ -1,7 +1,7 @@
 import type { Ajustes, Opcoes } from './ajustes';
 import { Dedo } from './dedo';
 import { FreioDeMao } from './freio-mao';
-import type { ComandoCompleto } from './partida';
+import type { ComandoCompleto, ComandosDeixados } from './partida';
 import { VolanteTeclado, volantePorDedo } from './volante';
 
 /** Coisas que acontecem uma vez a cada toque de tecla. */
@@ -135,9 +135,9 @@ export class Entrada {
     return { frente: t('KeyW', 'ArrowUp') - t('KeyS', 'ArrowDown'), lado: t('KeyA', 'ArrowLeft') - t('KeyD', 'ArrowRight'), correr: this.tecla('ShiftLeft', 'ShiftRight') };
   }
 
-  /** O carro sozinho, com o freio de mão puxado e o volante onde ficou. */
+  /** Já fora do banco: ninguém mexe em nada até a física saber que ele desceu. */
   largado(): ComandoCompleto {
-    return { frente: 0, tras: 0, volante: this.volante.angulo / this.maximo, freioMao: 1, analogico: true, meioPe: false };
+    return { frente: 0, tras: 0, volante: this.volante.angulo / this.maximo, freioMao: Number(this.freioDeMao.puxado), analogico: true, meioPe: false };
   }
 
   /** Deixa a alavanca do freio de mão puxada, como quem vai descer. */
@@ -168,6 +168,13 @@ export class Entrada {
       emJogo: this.opcoes.pedais === 'jogo' && !dedo,
       meioPe: this.tecla('AltLeft', 'AltRight'),
     };
+  }
+
+  /** As mãos chegam a comandos que alguém já deixou assim. */
+  receber({ volante, freioMao }: ComandosDeixados): void {
+    this.volante.angulo = volante * this.maximo;
+    this.dedo.soltar();
+    this.freioDeMao.receber(freioMao > 0.5, this.tecla('Space'));
   }
 
   zerar(): void {

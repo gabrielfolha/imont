@@ -1,0 +1,271 @@
+import { acabamento } from '../cenario/camadas';
+import { mancha } from '../cenario/chao';
+import { chance, entre, escolher } from '../cenario/construcao/paleta';
+import type { Malha, P3 } from '../cenario/malha';
+import { type Especie, type Sorte, araucaria, bola, plantar } from '../cenario/plantas/arvores';
+import { capim } from '../cenario/plantas/jardim';
+import { desenharCoisa } from '../cenario/rua/coisas';
+import { type Pe, desenharPoste, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/postes';
+import { COISAS, type NomeCoisa, type ParteCoisa } from '../mapa/coisas';
+import { ESPESSURA_MURO } from '../mapa/pedacoRua';
+import { sorteio } from '../mapa/sorteio';
+import type { Bloco, Estacao, PecaVia, Predio, UsoPredio } from './formato';
+import type { NomeMalha, Tecelao } from './malha';
+import type { Chao } from './terreno';
+import { type Trecho, VAO, daRua, semente, trechosDe } from './trechos';
+import { type ArvoreDeQuintal, type Fecho, desenharFecho, planejarVazios } from './vazios';
+
+/*
+ * O que fica em pé na calçada: árvore, poste com a fiação, lixeira, orelhão, banco, banca. E, na linha
+ * dela, os muros dos terrenos sem prédio (vazios.ts).
+ * Os dados abertos não têm nada disso, então é tudo por regra, sorteado pela semente do trecho de rua: o mesmo lugar
+ * sai igual toda vez e em qualquer bloco que o gere. Tudo cabe na faixa junto à guia, fora das entradas de carro.
+ */
+
+interface ArvorePlantada extends Pe {
+  especie: Especie;
+  porte: number;
+  /** Quanto o chão sobe por metro andando para (-dz, dx), ao longo da rua. */
+  rampa: number;
+}
+
+export interface PlanoCalcadas {
+  arvores: ArvorePlantada[];
+  postes: (Pe & { ordem: number })[];
+  /** Vãos de fiação, de poste a poste. */
+  fios: [Pe, Pe][];
+  /** De que poste para que fachada desce o ramal. */
+  ramais: [Pe, P3][];
+  /** (dx, dz) aqui é o comprido da coisa. */
+  coisas: { nome: NomeCoisa; lugar: Pe }[];
+  mato: P3[];
+  /** Muros e grades onde nenhum prédio chega na calçada, e as árvores dos quintais. */
+  fechos: Fecho[];
+  quintal: ArvoreDeQuintal[];
+}
+
+/** De quanto em quanto se sorteia o que há na calçada. */
+const VAGA = 6.5;
+const COMERCIO: ReadonlySet<UsoPredio> = new Set(['comercio', 'loja', 'farmacia', 'restaurante', 'banco', 'mercado', 'posto', 'hotel', 'escritorio', 'predio']);
+
+/** Distância de um ponto à frente de um prédio. */
+function ateFrente(p: Predio, x: number, z: number): number {
+  const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
+  const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+  const f = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(x - a[0] - dx * f, z - a[1] - dz * f);
+}
+
+/** Metade do comprido de cada coisa, mais a folga até a vizinha. */
+const MEIA: Partial<Record<NomeCoisa, number>> = { lixeira: 0.6, orelhao: 0.6, banco: 1, banca: 1.6, saco: 0.5 };
+
+/** O que vai nas calçadas de `bloco`. `vizinhos` são os blocos em volta que existem, com ele próprio, `chao` é o terreno deles e `lado` o tamanho do bloco, como em `gerarBloco`. */
+export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao: Pick<Chao, 'medir'>, lado: number): PlanoCalcadas {
+  const trechos = trechosDe(vizinhos);
+  const predios = vizinhos.flatMap((b) => b.predios);
+  const plano: PlanoCalcadas = { arvores: [], postes: [], fios: [], ramais: [], coisas: [], mato: [], ...planejarVazios(bloco, trechos, predios, chao, lado) };
+  for (const [id, t] of trechos) {
+    const postes = t.postes();
+    postes.forEach((p, i) => {
+      if (t.peca(p.s)!.bloco !== bloco) return;
+      plano.postes.push({ ...p.pe, ordem: p.ordem });
+      const outro = postes[i + 1];
+      if (outro && outro.s - p.s < VAO * 2) plano.fios.push([p.pe, outro.pe]);
+    });
+    for (const { pista, bloco: dono } of t.pecas) {
+      if (dono !== bloco) continue;
+      for (const mao of [1, -1] as const) {
+        for (let k = Math.floor(pista.s0 / VAGA); (k + 0.5) * VAGA < pista.s1; k++) {
+          const meio = (k + 0.5) * VAGA;
+          if (t.peca(meio)?.pista !== pista) continue;
+          naVaga(plano, t, pista.via, mao, k, meio, sorteio(semente(id, k, mao)), predios, postes);
+        }
+      }
+    }
+  }
+  ligarEsquinas(plano, bloco, trechos);
+  puxarRamais(plano, bloco, trechos);
+  return plano;
+}
+
+/** O que há em cada seis metros e meio de calçada. */
+function naVaga(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, k: number, meio: number, r: Sorte, predios: readonly Predio[], postes: readonly { s: number }[]): void {
+  const calcada = t.calcada(meio, lado);
+  if (calcada < 1.2) return;
+  const s = meio + entre(r, -1.3, 1.3);
+  if (!t.peca(s)) return;
+  const [qual, outra] = [r(), r()];
+  if (outra < 0.3 && t.livre(s + 0.6, lado, 0, 0)) {
+    const p = t.pe(s + 0.6, lado, r() < 0.6 ? 0.17 : calcada - 0.06);
+    plano.mato.push([p.x, p.y, p.z]);
+  }
+  const aqui = t.pe(s, lado, 0.7);
+  if (!t.solto(aqui)) return;
+  const fiacao = t.ladoDaFiacao(s) === lado;
+  const cabe = (nome: NomeCoisa, onde = s) => t.livre(onde, lado, MEIA[nome]!, nome === 'banca' ? 12 : 5) && (!fiacao || postes.every((p) => Math.abs(p.s - onde) > MEIA[nome]! + 0.35));
+  /** `vira`: de frente para as casas em vez da pista. */
+  const por = (nome: NomeCoisa, dentro: number, onde = s, vira = false) => {
+    const pe = t.pe(onde, lado, dentro);
+    if (!t.solto(pe)) return;
+    const { x, y, z, dx, dz } = pe;
+    plano.coisas.push({ nome, lugar: { x, y, z, dx: vira ? dz : -dz, dz: vira ? -dx : dx } });
+  };
+  const perto = predios.reduce<{ p: Predio | null; d: number }>((a, p) => { const d = ateFrente(p, aqui.x, aqui.z); return d < a.d ? { p, d } : a; }, { p: null, d: 9 }).p;
+  const comercio = perto !== null && COMERCIO.has(perto.uso);
+  const larga = via.tipo === 'avenida' || via.tipo === 'coletora';
+
+  // uma banca a cada 330 m, só onde sobra passagem atrás; o ponto de ônibus é do trânsito (transito/ponto-da-rua.ts)
+  const vez = semente(via.trecho, lado) % 40;
+  if (larga && comercio && (k + 13) % 50 === vez && calcada >= 2.8 && cabe('banca')) return por('banca', 0.7);
+  if (qual < 0.13) {
+    if (!cabe('lixeira')) return;
+    por('lixeira', 0.42);
+    if (r() < 0.45 && cabe('saco', s + 0.75)) por('saco', 0.45, s + 0.75);
+    return;
+  }
+  if (qual < 0.145) return cabe('orelhao') ? por('orelhao', 0.55) : undefined;
+  if (qual < 0.175 && larga && calcada >= 2) return cabe('banco') ? por('banco', 0.5, s, true) : undefined;
+  if (calcada < 1.5 || qual > (comercio ? 0.46 : via.tipo === 'avenida' ? 0.74 : 0.68)) return;
+  if (!t.livre(s, lado, 0.5, 6) || (fiacao && postes.some((p) => Math.abs(p.s - s) < 2.6))) return;
+  // a rua tem uma espécie que manda; debaixo do fio e onde a calçada é estreita só vai árvore baixa
+  const manda = (['ligustro', 'sibipiruna', 'extremosa'] as const)[daRua(via) % 3]!;
+  let especie: Especie = r() < 0.7 ? manda : escolher(r, ['ligustro', 'extremosa', 'ipe', 'ipe', 'sibipiruna', 'jeriva'] as const);
+  if ((fiacao || calcada < 2.6 || comercio) && (especie === 'sibipiruna' || especie === 'jeriva')) especie = daRua(via) % 5 < 3 ? 'ligustro' : 'extremosa';
+  const porte = entre(r, 0.82, 1.15) * (fiacao && especie !== 'extremosa' ? 0.8 : 1) * (especie === 'sibipiruna' ? 0.88 : 1);
+  const [a, b] = [t.pe(Math.max(s - 0.5, t.pecas[0]!.pista.s0), lado, 0.7), t.pe(Math.min(s + 0.5, t.pecas.at(-1)!.pista.s1), lado, 0.7)];
+  plano.arvores.push({ ...aqui, especie, porte, rampa: (b.y - a.y) * -lado });
+}
+
+/** Leva a linha de uma quadra para a outra: no cruzamento, quem é a mesma rua ou sai de frente. */
+function ligarEsquinas(plano: PlanoCalcadas, bloco: Bloco, trechos: ReadonlyMap<number, Trecho>): void {
+  const mesma = (a: Estacao, b: Estacao) => Math.abs(a.x - b.x) < 0.02 && Math.abs(a.z - b.z) < 0.02;
+  for (const c of bloco.cruzamentos) {
+    const pontas = c.bracos.flatMap((q) => {
+      for (const t of trechos.values()) {
+        const [a, b] = [t.pecas[0]!.pista.via.estacoes[0]!, t.pecas.at(-1)!.pista.via.estacoes.at(-1)!];
+        const poste = mesma(a, q.estacao) ? t.postes()[0] : mesma(b, q.estacao) ? t.postes().at(-1) : undefined;
+        if (!poste) continue;
+        const l = Math.hypot(q.estacao.x - c.x, q.estacao.z - c.z) || 1;
+        return [{ nome: q.nome, pe: poste.pe, ux: (q.estacao.x - c.x) / l, uz: (q.estacao.z - c.z) / l, livre: true }];
+      }
+      return [];
+    });
+    const pares = pontas.flatMap((a, i) => pontas.slice(i + 1).map((b) => ({ a, b, d: Math.hypot(a.pe.x - b.pe.x, a.pe.z - b.pe.z), reto: -(a.ux * b.ux + a.uz * b.uz) })))
+      .filter(({ d, reto }) => d > 3 && d < VAO * 1.9 && reto > 0.7)
+      .sort((p, q) => q.reto - p.reto);
+    for (const { a, b } of pares) {
+      if (!a.livre || !b.livre) continue;
+      a.livre = b.livre = false;
+      plano.fios.push([a.pe, b.pe]);
+    }
+  }
+}
+
+function puxarRamais(plano: PlanoCalcadas, bloco: Bloco, trechos: ReadonlyMap<number, Trecho>): void {
+  const postes = [...trechos.values()].flatMap((t) => t.postes());
+  for (const p of bloco.predios) {
+    if (p.uso === 'edicula') continue;
+    const r = sorteio(p.semente + 71);
+    const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const f = entre(r, 0.2, 0.8);
+    // um dedo para fora da parede, no alto do primeiro ou do segundo andar
+    const casa: P3 = [a[0] + (b[0] - a[0]) * f - ((b[1] - a[1]) / l) * 0.06, p.yFrente + (p.andares > 1 ? 4.7 : 2.75), a[1] + (b[1] - a[1]) * f + ((b[0] - a[0]) / l) * 0.06];
+    let perto: { pe: Pe; d: number } | null = null;
+    for (const { pe } of postes) {
+      const d = Math.hypot(pe.x - casa[0], pe.z - casa[2]);
+      if (d < (perto?.d ?? 24)) perto = { pe, d };
+    }
+    if (perto) plano.ramais.push([perto.pe, casa]);
+  }
+}
+
+/** Corpo de cada coisa para a física, na malha de obstáculo que se pedir. */
+export function tecerCalcadas(t: Tecelao, plano: PlanoCalcadas, malha: NomeMalha): void {
+  const prisma = (x: number, y: number, z: number, raio: number, alto: number) => {
+    const N = 8;
+    // por fora do círculo, para o desenho nunca passar do corpo
+    const cantos = Array.from({ length: N }, (_, i): [number, number] => [x + (Math.cos((i / N) * 2 * Math.PI) * raio) / Math.cos(Math.PI / N), z + (Math.sin((i / N) * 2 * Math.PI) * raio) / Math.cos(Math.PI / N)]);
+    parede(cantos, cantos.map(() => y), alto, [x, z]);
+  };
+  const parede = (cantos: readonly (readonly [number, number])[], ys: readonly number[], alto: number, meio: readonly [number, number]) => {
+    const [pe, topo] = [-0.3, alto].map((h) => cantos.map(([x, z], i) => t.ponto(malha, [x, ys[i]! + h, z]))) as [number[], number[]];
+    cantos.forEach(([x, z], i) => {
+      const j = (i + 1) % cantos.length;
+      const fora: P3 = [(x + cantos[j]![0]) / 2 - meio[0], 0, (z + cantos[j]![1]) / 2 - meio[1]];
+      t.tri(malha, pe[i]!, pe[j]!, topo[i]!, fora);
+      t.tri(malha, pe[j]!, topo[j]!, topo[i]!, fora);
+      if (i > 1) t.tri(malha, topo[0]!, topo[i - 1]!, topo[i]!);
+    });
+  };
+  for (const a of plano.arvores) prisma(a.x, a.y, a.z, 0.14 * a.porte, 2.6);
+  for (const p of plano.postes) prisma(p.x, p.y, p.z, 0.15, 7.6);
+  for (const q of plano.quintal) if (q.cheia) prisma(q.x, q.y, q.z, (q.especie === 'araucaria' ? 0.3 : 0.14) * q.porte, 2.6);
+  for (const { a, b } of plano.fechos) {
+    const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    // para trás da linha, longe da rua
+    const [nx, nz] = [((b[2] - a[2]) / l) * ESPESSURA_MURO, (-(b[0] - a[0]) / l) * ESPESSURA_MURO];
+    parede([[a[0], a[2]], [b[0], b[2]], [b[0] + nx, b[2] + nz], [a[0] + nx, a[2] + nz]], [a[1], b[1], b[1], a[1]], 2.2, [(a[0] + b[0] + nx) / 2, (a[2] + b[2] + nz) / 2]);
+  }
+  for (const { nome, lugar: q } of plano.coisas) {
+    const no = (x: number, z: number): [number, number] => [q.x + x * q.dx - z * q.dz, q.z + x * q.dz + z * q.dx];
+    for (const p of COISAS[nome] as readonly ParteCoisa[]) {
+      if ('raio' in p) prisma(no(p.x, p.z)[0], q.y, no(p.x, p.z)[1], p.raio, p.alto);
+      else parede([no(p.x0, p.z0), no(p.x1, p.z0), no(p.x1, p.z1), no(p.x0, p.z1)], [q.y, q.y, q.y, q.y], p.alto, no((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2));
+    }
+  }
+}
+
+const CANTEIRO = acabamento('terra', '#d6bfae', { baixo: 'grama', falha: 0.35 });
+const TRONCO = acabamento('casca', '#c9bfb2');
+/** Altura da copa e onde ela começa, no porte 1, para a versão de longe. */
+const DE_LONGE: Record<Exclude<Especie, 'araucaria'>, readonly [tronco: number, copa: number]> = {
+  ligustro: [1.9, 3.5], sibipiruna: [2.4, 5.2], extremosa: [1.5, 3], ipe: [2.1, 4.4], jeriva: [5.6, 2.6], bananeira: [0.8, 2.6],
+};
+
+function deLonge(m: Malha, { x, y, z }: { x: number; y: number; z: number }, especie: Especie, porte: number, r: Sorte): void {
+  if (especie === 'araucaria') return m.em({ x, y, z, dx: 1, dz: 0 }, () => araucaria(m, porte, r, true));
+  const [tronco, copa] = DE_LONGE[especie];
+  m.tubo([x, y - 0.2, z], [x, y + (tronco + 0.5) * porte, z], 0.12 * porte, TRONCO, 4, 0.09 * porte);
+  bola(m, x, y + tronco * porte, z, copa * porte, r);
+}
+
+/** Desenha o plano na malha do cenário. Com `m.simples`, só o que se vê de longe: a silhueta das árvores e os postes. */
+export function desenharCalcadas(m: Malha, plano: PlanoCalcadas): void {
+  for (const a of plano.arvores) {
+    const r = sorteio(semente(a.x * 10, a.z * 10));
+    if (m.simples) {
+      deLonge(m, a, a.especie, a.porte, r);
+      continue;
+    }
+    m.em(a, () => {
+      // o chão em volta do pé, na base da árvore: x para as casas, z ao longo da rua
+      const chao = (x: number, z: number) => a.rampa * z + 0.012 * x;
+      m.com({ classe: 'tinta' }, () => m.calado(() => mancha(m, chao, -0.04, 0, 0.84, 0.95, CANTEIRO, r, 9, 0.008)));
+      for (let k = 0; k < 4; k++) {
+        const [x, z] = [entre(r, -0.3, 0.3), entre(r, -0.4, 0.4)];
+        capim(m, x, chao(x, z), z, entre(r, 0.13, 0.26), r);
+      }
+      plantar(m, a.especie, 0, 0, 0, a.porte, r);
+    });
+  }
+  for (const p of plano.postes) {
+    if (m.simples) posteDeLonge(m, p);
+    else desenharPoste(m, p, p.ordem, sorteio(semente(p.x * 10, p.z * 10)));
+  }
+  for (const f of plano.fechos) desenharFecho(m, f);
+  for (const q of plano.quintal) {
+    const r = sorteio(semente(q.x * 10, q.z * 10));
+    if (q.cheia && !m.simples) plantar(m, q.especie, q.x, q.y, q.z, q.porte, r);
+    else m.com({ simples: true }, () => deLonge(m, q, q.especie, q.porte, r));
+  }
+  if (m.simples) return;
+  for (const [a, b] of plano.fios) ligarPostes(m, a, b);
+  for (const [pe, casa] of plano.ramais) puxarRamal(m, pe, casa, sorteio(semente(casa[0] * 10, casa[2] * 10)));
+  for (const c of plano.coisas) desenharCoisa(m, c.nome, c.lugar);
+  for (const [x, y, z] of plano.mato) {
+    const r = sorteio(semente(x * 10, z * 10));
+    capim(m, x, y, z, entre(r, 0.09, 0.2), r);
+    if (chance(r, 0.4)) capim(m, x + 0.12, y, z + 0.1, entre(r, 0.08, 0.14), r);
+  }
+}

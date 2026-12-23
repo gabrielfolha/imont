@@ -23,7 +23,7 @@ type Vogal = keyof typeof VOGAIS;
 const FORCAS = [1, 0.62, 0.28];
 
 /** Um lado do estéreo com o volume certo, que se desliga sozinho quando o som acaba. */
-function mesa({ c, destino, volume, lado }: Saida, dura: number): GainNode {
+export function mesa({ c, destino, volume, lado }: Saida, dura: number): GainNode {
   const g = c.createGain();
   const p = c.createStereoPanner();
   g.gain.value = volume;

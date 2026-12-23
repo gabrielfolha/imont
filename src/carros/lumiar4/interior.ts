@@ -54,7 +54,7 @@ export function construirInterior(p: Pecas, completo: boolean) {
 
 // ------------------------------------------------------------ forros
 
-const FORRO = 0.034;
+const FORRO = 0.025;
 function forros(m: Malha, completo: boolean) {
   const S = linhas(sZ([1.15, 1.0, 0.85, 0.7, 0.5, 0.3, 0.1, -0.1, -0.3, -0.5, -0.7, -0.9, -1.1, -1.3, -1.5, -1.65]), faixa(S_TAMPA - 0.12, S_TAMPA, 2));
   const VS = [1.05, 1.14, 1.23, 1.32];
@@ -63,11 +63,11 @@ function forros(m: Malha, completo: boolean) {
   const abaixo = (z: number) => baseVidro.em(Math.max(z, -1.4)) - 0.006;
   m.tinta(T.forro, 0.8);
   const alto: P2[] = [
-    ...faixa(1.1, -1.5, 14).map((z) => lado(z, abaixo(z))), lado(-1.68, 0.975), [S_TAMPA, 0.985], [S_TAMPA, 1.08], [S_TAMPA, 1.18], [S_TAMPA, 1.285], deTras(0.53, 1.31),
+    ...faixa(1.1, -1.5, 14).map((z) => lado(z, abaixo(z))), lado(-1.68, 0.975), [S_TAMPA, 0.985], [S_TAMPA, 1.08], [S_TAMPA, 1.18], deTras(0.5, 1.24), deTras(0.485, 1.29), deTras(0.5, 1.318),
     ...faixa(Z_FIM_CALHA, 1.12, 22).map((z) => lado(z, calha.em(z) - 0.006)),
   ];
   m.painel(corpo, alto, { us: S, vs: VS, prof: FORRO, avesso: true, furos: vaos });
-  for (const c of vaos) m.beirada(corpo, c, [[0.0115, 0.0105], [0.008, 0.013], [0.0015, 0.025], [0, FORRO]], { paraDentro: true, escurecer: false });
+  for (const c of vaos) m.beirada(corpo, c, [[0.0165, 0.0088], [0.0115, 0.0125], [0.005, 0.019], [0, FORRO]], { paraDentro: true, escurecer: false });
   // caixa de roda traseira forrada
   m.tinta(T.carpete, 0.5);
   const arco = (x: number, r = 0.4) =>
@@ -168,24 +168,24 @@ function tetoInterno(m: Malha, completo: boolean) {
   // a última coluna de cada lado desce até o forro das colunas
   const beira = (q: P3[]): P3[] => {
     const z = limitar(q[0]![2], Z_FIM_CALHA + 0.02, 1);
-    const b = fundo(corpo, ...lado(z, calha.em(z) - 0.03), FORRO - 0.003);
+    const b = fundo(corpo, ...lado(z, calha.em(z) - 0.034), FORRO - 0.008);
     return [[-b[0], b[1], q[0]![2]], ...q, [b[0], b[1], q[0]![2]]];
   };
   const linhasTeto = ws.map((w) => beira(as.map((a) => soma(teto.p(a, w), normalDe(teto, a, w), -0.028))));
   // do fim do teto até a moldura do vidro de trás
   const fim = linhasTeto[linhasTeto.length - 1]!;
   const mold = as.map((a): P3 => {
-    const s = a < 0 ? 2 * S_FIM - deTras(-a * 0.49, 1.285)[0] : deTras(a * 0.49, 1.285)[0];
-    return fundo(corpo, s, 1.285, 0.03);
+    const s = a < 0 ? 2 * S_FIM - deTras(-a * 0.5, 1.297)[0] : deTras(a * 0.5, 1.297)[0];
+    return fundo(corpo, s, 1.297, 0.024);
   });
   const quina = (x: number, y: number) => fundo(corpo, ...deTras(x, y), FORRO - 0.006);
   const comQuina = (l: P3[], q: P3): P3[] => [[-q[0], q[1], q[2]], ...l, q];
   const passo = fim.slice(1, -1).map((q, i) => misturar3(q, mold[i]!, 0.6));
   m.grade([...linhasTeto, comQuina(passo, quina(0.565, 1.275)), comQuina(mold, quina(0.55, 1.24))], { fora: [0, -1, 0], limiar: 60 });
   const inteiro = (metade: P2[]) => [...metade, ...[...metade].reverse().map(([a, v]): P2 => [-a, v])];
-  const pb = arredondar([[0.001, 0.0], [0.968, 0.02, 0.04], [0.968, 0.5], [0.968, 0.965, 0.05], [0.5, 0.968], [0.001, 0.968]], 0, 4);
-  m.beirada(parabrisa, inteiro(pb), [[0, 0.0065], [0.006, 0.014], [0.026, 0.026], [0.06, 0.036], [0.1, 0.03]], { avesso: true, escurecer: false });
-  m.beirada(corpo, deslocar(vaoTras(), 0.004), [[0, 0.0065], [0.005, 0.016], [0.02, 0.026], [0.05, 0.034], [0.09, 0.03]], { avesso: true, escurecer: false });
+  const pb = arredondar([[0.001, 0.0], [0.982, 0.02, 0.04], [0.982, 0.5], [0.982, 0.965, 0.05], [0.5, 0.968], [0.001, 0.968]], 0, 4);
+  m.beirada(parabrisa, inteiro(pb), [[-0.0095, 0.0078], [0, 0.0088], [0.007, 0.0135], [0.03, 0.022], [0.06, 0.025], [0.1, 0.022]], { avesso: true, escurecer: false });
+  m.beirada(corpo, deslocar(vaoTras(), 0.004), [[0, 0.0065], [0.006, 0.013], [0.02, 0.022], [0.05, 0.027], [0.105, 0.021]], { avesso: true, escurecer: false });
   // forro da tampa, abaixo do vidro
   m.tinta(T.painelMedio, 0.5);
   m.painel(corpo, [[S_TAMPA, 0.6], [2 * S_FIM - S_TAMPA, 0.6], [2 * S_FIM - S_TAMPA, 1.0], [S_TAMPA, 1.0]], { us: faixa(S_TAMPA, 2 * S_FIM - S_TAMPA, 6), vs: [0.7, 0.8, 0.9], prof: 0.034, avesso: true });

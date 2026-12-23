@@ -28,4 +28,7 @@ export const RUAS: readonly Rua[] = [
   rua('d', 'd-norte', { preferencial: true }), rua('d', 'd-leste', { pista: 8 }),
 ];
 
-export const bairroDeTeste = (): Bairro => montarBairro(NOS, RUAS);
+/** A linha de ônibus do ensaio: as ruas que faz e a que metro de cada uma fica o ponto. */
+export const LINHA: readonly string[] = ['b-oeste-b:ida', 'b-d:ida', 'd-d-leste:ida'];
+
+export const bairroDeTeste = (): Bairro => ({ ...montarBairro(NOS, RUAS), pontos: new Map([['b-oeste-b:ida', 34], ['b-d:ida', 46]]) });

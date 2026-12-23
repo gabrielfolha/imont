@@ -1,7 +1,6 @@
 import type { Scene } from 'three';
 import { type Aparencia, UNIFORMES, sortearAparencia, sortearCliente } from '../pessoas/aparencia';
 import { Ator, type CarroDoAtor } from '../pessoas/ator';
-import type { Forma2 } from '../pessoas/mente/plano';
 import type { Parados } from '../pessoas/pela-porta';
 import type { Presenca } from './caderno';
 import { ELENCO } from './elenco';
@@ -109,9 +108,7 @@ export class GenteDaHistoria {
   private readonly todos = new Map<string, Figurante>();
   private missao = '';
 
-  constructor(private readonly cena: Scene, private carro: CarroDoAtor, private readonly parados: () => readonly Forma2[], private readonly chaoDaRua: (x: number, z: number) => number | null) {}
-
-  private readonly perto: Parados = () => this.parados();
+  constructor(private readonly cena: Scene, private carro: CarroDoAtor, private readonly parados: Parados, private readonly chaoDaRua: (x: number, z: number) => number | null) {}
 
   /** O jogador trocou de carro: quem estava sentado fica no que ele largou, isto é, some; os outros seguem a pé. */
   assumir(carro: CarroDoAtor): void {
@@ -120,7 +117,7 @@ export class GenteDaHistoria {
       if (f.modo !== 'aPe') this.tirar(f);
       else {
         f.largar();
-        f.assumir(carro, this.perto);
+        f.assumir(carro, this.parados);
       }
     }
   }
@@ -142,7 +139,7 @@ export class GenteDaHistoria {
       const y = this.chaoDaRua(p.x, p.z);
       if (y === null) continue;
       const f = new Figurante(this.cena, id, this.missao);
-      f.assumir(this.carro, this.perto);
+      f.assumir(this.carro, this.parados);
       if (p.onde === 'abordo') f.sentar();
       else f.porEm(p.x, p.z, Math.atan2(carro.x - p.x, carro.z - p.z), y + 1.5);
       this.todos.set(id, f);

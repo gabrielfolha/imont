@@ -1,12 +1,13 @@
 import { type Acabamento, acabamento } from '../camadas';
-import type { Malha } from '../malha';
+import type { Malha, P3 } from '../malha';
 import { sorteio } from '../ruido';
 import { sortearTipoPortao } from './aberturas';
 import { deMadeira, obra, sobrado, terrea } from './casas';
 import { generica, loja, predio } from './comercio';
 import type { Canteiro } from './corpo';
 import { type TipoFrente, fechar } from './frentes';
-import { CONCRETO, type Sorte, TIJOLO, chance, entre, escolher, sortearPaleta } from './paleta';
+import { plantarTerreno } from './jardim';
+import { CONCRETO, type Sorte, NOVA, TIJOLO, chance, entre, escolher, sortearIdade, sortearPaleta } from './paleta';
 import type { Ponto } from './paredes';
 
 export type Uso = 'casa' | 'madeira' | 'sobrado' | 'obra' | 'loja' | 'predio' | 'muro';
@@ -42,6 +43,8 @@ export interface Implantacao {
   largura: number;
   fundo: number;
   uso: Uso;
+  /** Ponta do cano do padrão de luz, nas coordenadas da frente do terreno. */
+  padrao?: P3;
 }
 
 /** Constrói o terreno inteiro: muro, quintal e casa. A mesma semente dá sempre a mesma construção. */
@@ -52,7 +55,7 @@ export function construir(m: Malha, t: Terreno): Implantacao {
   const fundo = t.fundo ?? 16;
   const amostras = [0.02, 0.25, 0.5, 0.75, 0.98].map((k) => t.chao(largura * k));
   const [baixo, alto] = [Math.min(...amostras), Math.max(...amostras)];
-  const idade = t.uso === 'obra' ? 0.7 : r() ** 1.3;
+  const idade = t.uso === 'obra' ? 0.7 : sortearIdade(r);
   const paleta = sortearPaleta(r, idade, t.uso === 'madeira' ? 'madeira' : 'alvenaria');
   const comMuro = !t.semFrente && t.uso !== 'loja';
 
@@ -81,8 +84,14 @@ export function construir(m: Malha, t: Terreno): Implantacao {
         return [dx * ux + dz * uz, dz * ux - dx * uz];
       });
       if (comMuro) {
-        fechar(m, { tipo: tipoDeFrente(t.uso, r), largura, chao: c.chao, quintal, carro, gente, portao: sortearTipoPortao(r) }, paleta, r);
+        const tipo = tipoDeFrente(t.uso, r);
+        const { topo, padrao } = fechar(m, { tipo, largura, chao: c.chao, quintal, carro, gente, portao: sortearTipoPortao(r) }, paleta, r);
+        if (padrao) {
+          const k = padrao[0] / largura;
+          l.padrao = [p[0] + (q[0] - p[0]) * k, padrao[1], p[1] + (q[1] - p[1]) * k];
+        }
         terreno(m, c, fundo, t.uso, r);
+        if (!t.contorno) plantarTerreno(c, t.uso, tipo, topo, fundo, t.semente);
       }
       if (contorno && t.uso !== 'loja' && t.uso !== 'predio') generica(c, contorno, t.andares ?? 1, t.uso === 'casa' || t.uso === 'madeira');
       else if (t.uso === 'casa') terrea(c);
@@ -112,7 +121,7 @@ function terreno(m: Malha, c: Canteiro, fundo: number, uso: Uso, r: Sorte): void
   const { largura: L, quintal: y } = c;
   const gramado: Acabamento = uso === 'muro' || uso === 'obra'
     ? acabamento('terra', '#ffffff', { baixo: 'grama', falha: uso === 'muro' ? 0.75 : 0.3 })
-    : acabamento('grama', '#ffffff', { baixo: 'terra', falha: entre(r, 0.08, 0.4) });
+    : acabamento('grama', '#ffffff', { baixo: 'terra', falha: entre(r, 0.08, 0.4) * (c.idade < NOVA ? 0.3 : 1) });
   const duro = escolher(r, [acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.45 }), acabamento('bloquete', '#ffffff'), acabamento('lajota', '#ffffff'), acabamento('petitPave', '#ffffff')]);
   const z0 = -0.17;
   m.marcar('quintal');
@@ -130,7 +139,8 @@ function terreno(m: Malha, c: Canteiro, fundo: number, uso: Uso, r: Sorte): void
   });
   // divisas: muro de tijolo ou reboco cru, mais alto do fundo para trás
   const h = entre(r, 1.7, 2.1);
-  const divisa = chance(r, 0.35) ? TIJOLO : acabamento('reboco', '#b3ada0', { sujeira: 0.9, baixo: 'mofo', falha: 0.4 });
+  const crua = chance(r, 0.35) ? TIJOLO : acabamento('reboco', '#b3ada0', { sujeira: 0.8, baixo: 'mofo', falha: 0.35 });
+  const divisa = c.idade < NOVA ? { ...c.p.detalhe, sujeira: 0.25 } : crua;
   m.com({ solo: y }, () => {
     m.caixa(-0.07, 0.07, y - 1.4, y + h, -fundo, -0.02, divisa, 'fedc', { topo: y + h });
     m.caixa(-0.1, 0.1, y + h, y + h + 0.04, -fundo, -0.02, CONCRETO, 'fedcb');

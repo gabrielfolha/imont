@@ -92,7 +92,10 @@ export async function historiaCarros({ pagina, foto }) {
   await foto('carros-2-desceu');
   await pagina.evaluate((r) => (window.__imont.jogo.aPe.camera.rumo = r), onde);
   await pagina.keyboard.down('KeyW');
-  await esperar(pagina, () => window.__imont.jogo.historia.outroCarro, 15_000);
+  await esperar(pagina, () => {
+    const { aPe, passeio } = window.__imont.jogo;
+    return aPe.alvo && aPe.alvo !== passeio.dele;
+  }, 15_000);
   await pagina.keyboard.up('KeyW');
   await pagina.waitForTimeout(400);
   await foto('carros-3-perto');
@@ -132,7 +135,7 @@ const aPeEm = (pagina, onde) => pagina.evaluate(async (qual) => {
   const { x, z } = qual === 'casa' ? j.historia.rotina.casa.porta : j.historia.cidade.marco(qual).porta;
   j.indoPara = { x, z };
   await j.cidade.esperar(x, z);
-  j.aPe.porEm({ x, z, rumo: 0, y: j.passeio.mundo.alturaAbaixo(x, 600, z, 800) });
+  j.aPe.comecar({ x, z, rumo: 0 }, j.passeio.mundo.alturaAbaixo(x, 600, z, 800));
   j.indoPara = null;
 }, onde);
 const noDia = (pagina) => pagina.evaluate(() => {
@@ -148,7 +151,7 @@ const ateOCarro = async (pagina) => {
     aPe.camera.rumo = Math.atan2(pos[0] - aPe.quem.x, pos[2] - aPe.quem.z);
   });
   await pagina.keyboard.down('KeyW');
-  await esperar(pagina, () => window.__imont.jogo.aPe.quem.pertoDoCarro);
+  await esperar(pagina, () => window.__imont.jogo.aPe.alvo);
   await pagina.keyboard.up('KeyW');
   await pagina.waitForTimeout(300);
 };

@@ -7,6 +7,7 @@ de desenhos gerados por código do próprio projeto. O CC0 não obriga a dar cr�
 para saber de onde veio cada uma.
 
 Cada superfície virou duas imagens: c-NOME.webp (cor, já com a oclusão) e n-NOME.webp (relevo e aspereza).
+folhas.webp junta galhos, flores e capim montados por ferramentas/assar-folhas.mjs com folhas soltas da lista.
 
 Poly Haven (https://polyhaven.com), CC0
   reboco            Plastered Wall             https://polyhaven.com/a/plastered_wall
@@ -32,6 +33,14 @@ ambientCG (https://ambientcg.com), CC0
   asfaltoVelho      Asphalt 026 A              https://ambientcg.com/view?id=Asphalt026A
   manchas           Leaking 004                https://ambientcg.com/view?id=Leaking004
   manchas           Leaking 009                https://ambientcg.com/view?id=Leaking009
+  folhas            Foliage 001                https://ambientcg.com/view?id=Foliage001
+  folhas            Foliage 006                https://ambientcg.com/view?id=Foliage006
+  folhas            Leaf Set 001               https://ambientcg.com/view?id=LeafSet001
+  folhas            Leaf Set 019               https://ambientcg.com/view?id=LeafSet019
+  folhas            Leaf Set 022               https://ambientcg.com/view?id=LeafSet022
+  folhas            Leaf Set 023               https://ambientcg.com/view?id=LeafSet023
+  folhas            Leaf Set 024               https://ambientcg.com/view?id=LeafSet024
+  folhas            Leaf Set 029               https://ambientcg.com/view?id=LeafSet029
 
 Geradas por código, sem imagem de terceiros
   liso, tijolo, petitPave, pedraIrregular, pastilha e a nuvem de manchas

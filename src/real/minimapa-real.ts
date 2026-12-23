@@ -1,6 +1,7 @@
 import type { FichaCarro } from '../carros';
 import type { Piso } from '../fisica/pisos';
 import { contorno } from '../fisica/forma';
+import { emPisoDeMarco } from '../marcos/bloco';
 import { noMapa } from '../jogo/arredores';
 import { el } from '../tela/dom';
 import { COR, Quadrinho, tracar } from '../tela/fundo';
@@ -45,7 +46,7 @@ export function criarPisoEm(plantas: () => Iterable<PlantaBloco>): { pisoEm: (x:
       const k = Math.round(x * 2) * 100003 + Math.round(z * 2);
       let piso = guardado.get(k);
       if (!piso) {
-        piso = 'grama';
+        piso = emPisoDeMarco(x, z) ? 'calcada' : 'grama';
         let menor = Infinity;
         for (const p of plantas()) {
           for (const v of p.vias) {

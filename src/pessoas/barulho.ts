@@ -1,5 +1,6 @@
-import { type PerspectiveCamera, Vector3 } from 'three';
-import type { V3 } from '../fisica/matematica';
+import type { PerspectiveCamera } from 'three';
+import { Ouvido } from '../som/ouvido';
+import { clique } from '../som/rua';
 import type { Som } from '../som/som';
 import { type Saida, type Voz, ai, baque, grito, resmungo, ui } from '../som/vozes';
 import type { Gente } from './gente3d';
@@ -15,14 +16,14 @@ function vozDe({ aparencia: a, id }: Pessoa): Voz {
 /** Dá som à gente da rua: baque, grito e fala, mais baixo de longe e do lado certo. */
 export class Barulho {
   private readonly faladas = new WeakSet<object>();
-  private readonly direita = new Vector3();
-  private readonly v = new Vector3();
-  private camera: PerspectiveCamera | null = null;
+  private readonly ouvido = new Ouvido();
 
   constructor(private readonly gente: Gente, private readonly som: Som) {
     gente.multidao.ouvintes.add(({ tipo, quem }) => {
       const voz = vozDe(quem);
       if (tipo === 'susto' && !quem.caida) this.tocar(quem, 0.7, (s) => ai(s, voz));
+      // a pessoa enquadra antes de apertar
+      if (tipo === 'fotografou') setTimeout(() => this.tocar(quem, 0.9, clique), 2300);
       if (tipo !== 'atropelado') return;
       const { forca } = quem.caida!;
       const voa = forca > 7;
@@ -33,7 +34,7 @@ export class Barulho {
 
   /** Uma vez por quadro, com a câmera no lugar. */
   atualizar(camera: PerspectiveCamera): void {
-    this.camera = camera;
+    this.ouvido.atualizar(camera);
     for (const p of this.gente.multidao.pessoas) {
       const b = this.gente.quedas.tomboDe(p)?.baque ?? 0;
       if (b > 0) this.tocar(p, 0.9, (s) => baque(s, Math.min(1, b / 7), 0));
@@ -44,13 +45,9 @@ export class Barulho {
     }
   }
 
-  private tocar(p: Pessoa, volume: number, f: (s: Saida) => void): void {
-    const { camera } = this;
-    if (!camera) return;
-    const onde: V3 = [p.x, camera.position.y, p.z];
-    this.v.set(...onde).sub(camera.position);
-    const longe = this.v.length();
-    const lado = longe > 0.5 ? this.v.dot(this.direita.setFromMatrixColumn(camera.matrixWorld, 0)) / longe : 0;
-    this.som.em(volume / (1 + (longe / 7) ** 2), lado * 0.7, f);
+  /** Um som que sai deste ponto da rua, na altura da câmera. */
+  tocar(p: { x: number; z: number }, volume: number, f: (s: Saida) => void): void {
+    const o = this.ouvido.de(p.x, p.z);
+    if (o) this.som.em(volume * o.volume, o.lado, f);
   }
 }

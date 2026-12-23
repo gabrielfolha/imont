@@ -126,7 +126,7 @@ export function arredondar(p: readonly (readonly (number | undefined)[])[], padr
     const raio = b[2] ?? padrao;
     const bx = b[0]!;
     const by = b[1]!;
-    if (raio <= 0) {
+    if (raio <= 0 || seg < 1) {
       r.push([bx, by]);
       continue;
     }
@@ -661,6 +661,26 @@ export class Malha {
         this.vert([(x * l) / 2, (y * a) / 2, 0], [0, 0, 1], uv && [misturar(uv[0], uv[2], (x + 1) / 2), misturar(uv[1], uv[3], (y + 1) / 2)]);
       this.quad(q(-1, -1), q(1, -1), q(1, 1), q(-1, 1));
     });
+  }
+
+  /** O que não pode se misturar ao juntar vértices: a tinta da paleta. */
+  separa(i: number) {
+    return this.tipo === 'paleta' ? Math.floor(this.uv[i * 2]! * this.totalTintas) : 0;
+  }
+
+  /** Fica só com os vértices da lista, nessa ordem, e com os triângulos dados. */
+  refazer(vertices: readonly number[], idx: readonly number[]) {
+    const troca = (l: number[], n: number) => {
+      const novo = vertices.flatMap((v) => l.slice(v * n, v * n + n));
+      l.length = 0;
+      for (const x of novo) l.push(x);
+    };
+    troca(this.pos, 3);
+    troca(this.nor, 3);
+    troca(this.uv, 2);
+    if (this.comCor) troca(this.rgba, 4);
+    this.idx.length = 0;
+    for (const i of idx) this.idx.push(i);
   }
 
   get triangulos() {

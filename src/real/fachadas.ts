@@ -1,0 +1,105 @@
+import type { BufferAttribute } from 'three';
+import { Material } from 'three';
+import { CLASSES, type Classe } from '../cenario/camadas';
+import { type Terreno, type Uso, construir } from '../cenario/construcao';
+import { Malha as MalhaCenario, type MateriaisMalha } from '../cenario/malha';
+import type { Predio, UsoPredio } from './formato';
+import type { Chao } from './terreno';
+
+/*
+ * Os prédios da cidade são desenhados pelas construções do cenário (src/cenario/construcao): cada contorno vira um
+ * `Terreno` com a linha da frente, a altura do chão, o uso, os andares e a semente. De longe vai a versão simples
+ * (mesmas cores e volumes, sem miudezas); de perto, a completa.
+ */
+
+/** Uma malha do cenário em vetores soltos, para atravessar do obreiro para a tela. */
+export interface MalhaCrua {
+  classe: Classe;
+  atributos: { nome: string; vetor: Float32Array | Int8Array | Uint8Array; tamanho: number; normalizado: boolean }[];
+  indices: Uint16Array | Uint32Array;
+}
+
+const USO: Record<UsoPredio, Uso> = {
+  casa: 'casa', sobrado: 'casa', edicula: 'casa', comercio: 'loja', loja: 'loja', farmacia: 'loja', restaurante: 'loja', banco: 'loja', mercado: 'loja', posto: 'loja',
+  predio: 'predio', hotel: 'predio', escritorio: 'predio', saude: 'predio', galpao: 'sobrado', esporte: 'sobrado', escola: 'sobrado', igreja: 'sobrado', publico: 'sobrado',
+};
+
+/** Do contorno do mapa para o terreno que a construção entende. */
+export function terrenoDe(p: Predio, chao: Chao): Terreno {
+  const c = p.contorno;
+  const [a, b] = [c[p.frente]!, c[(p.frente + 1) % c.length]!];
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  // contorno anti-horário visto de cima: de `a` para `b` é da esquerda para a direita de quem olha da rua, e (-dz, dx) aponta para ela
+  const [ux, uz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  const [nx, nz] = [-uz, ux];
+  let uso = USO[p.uso];
+  // casa de madeira, comum no sul: uma em cada sete
+  if (p.uso === 'casa' && p.semente % 7 === 0) uso = 'madeira';
+  let frente: [[number, number], [number, number]] = [[a[0], a[1]], [b[0], b[1]]];
+  let semFrente = true;
+  let fundo: number | undefined;
+  // casa recuada: o muro vai na linha da calçada e o quintal fica entre ele e a casa
+  if (uso === 'casa' || uso === 'madeira') {
+    const [ra, rb] = [chao.medir(a[0], a[1]).borda, chao.medir(b[0], b[1]).borda];
+    if (ra > 1.2 && rb > 1.2 && ra < 10 && rb < 10) {
+      const lado = Math.min(1, l * 0.08);
+      frente = [[a[0] + nx * (ra - 0.2) - ux * lado, a[1] + nz * (ra - 0.2) - uz * lado], [b[0] + nx * (rb - 0.2) + ux * lado, b[1] + nz * (rb - 0.2) + uz * lado]];
+      semFrente = false;
+      fundo = Math.max(...c.map((q) => -((q[0] - frente[0][0]) * nx + (q[1] - frente[0][1]) * nz))) + 1.5;
+    }
+  }
+  const [f0, f1] = frente;
+  const comprimento = Math.hypot(f1[0] - f0[0], f1[1] - f0[1]) || 1;
+  return {
+    frente,
+    // um palmo para dentro do lote: ali o terreno está na altura da calçada
+    chao: (d) => chao.altura(f0[0] + ((f1[0] - f0[0]) * d) / comprimento - nx * 0.25, f0[1] + ((f1[1] - f0[1]) * d) / comprimento - nz * 0.25) + 0.04,
+    uso,
+    semente: p.semente,
+    contorno: c,
+    andares: p.andares,
+    semFrente,
+    ...(fundo !== undefined && { fundo }),
+  };
+}
+
+/** Materiais de mentira, só para saber de que classe é cada malha montada. */
+const ETIQUETAS = Object.fromEntries(CLASSES.map((c) => {
+  const m = new Material();
+  m.name = c;
+  return [c, m];
+})) as MateriaisMalha;
+
+/**
+ * Constrói todos os prédios de um bloco e devolve as malhas em vetores, com as posições relativas a (x0, z0).
+ * `simples` é a versão para ver de longe e `mais` desenha o resto do bloco nas mesmas malhas. Um contorno que a construção não aguenta fica sem prédio, e a conta diz quantos.
+ */
+export function construirPredios(predios: readonly Predio[], chao: Chao, x0: number, z0: number, simples: boolean, mais: (m: MalhaCenario) => void = () => undefined): { malhas: MalhaCrua[]; falhas: number } {
+  const m = new MalhaCenario();
+  let falhas = 0;
+  m.em({ x: -x0, z: -z0, dx: 1, dz: 0 }, () => {
+    m.com({ simples }, () => {
+      for (const p of predios) {
+        try {
+          const t = terrenoDe(p, chao);
+          // a construção trabalha em coordenadas da cidade; a base acima desconta o canto do bloco
+          construir(m, t);
+        } catch {
+          falhas++;
+        }
+      }
+      mais(m);
+    });
+  });
+  const malhas: MalhaCrua[] = [];
+  m.montar(ETIQUETAS).traverse((o) => {
+    const malha = o as unknown as { isMesh?: boolean; geometry: { attributes: Record<string, BufferAttribute>; index: BufferAttribute }; material: Material };
+    if (!malha.isMesh) return;
+    malhas.push({
+      classe: malha.material.name as Classe,
+      atributos: Object.entries(malha.geometry.attributes).map(([nome, a]) => ({ nome, vetor: a.array as Float32Array, tamanho: a.itemSize, normalizado: a.normalized })),
+      indices: malha.geometry.index.array as Uint16Array,
+    });
+  });
+  return { malhas, falhas };
+}

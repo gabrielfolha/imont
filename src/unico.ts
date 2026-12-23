@@ -1,4 +1,3 @@
-import { Carro } from './fisica/carro';
 import { rumoDe } from './fisica/matematica';
 import { carregarCarro, carroDe } from './garagem/catalogo';
 import { montarCarro } from './garagem/modelos';
@@ -176,18 +175,11 @@ export class MundoUnico implements PorCima {
     try {
       const { ficha } = await carregarCarro(id);
       const { jogo } = this;
-      const { passeio } = jogo;
       jogo.opcoes.carro = ficha.id;
       salvarOpcoes(jogo.opcoes);
       // ao volante do carro de outra pessoa, o dele é um dos que estão parados
       if (jogo.historia?.parados.trocarMeu(ficha)) return;
-      jogo.trocarDeCarro(ficha, this.visuais[ficha.id] ?? {}, (retrovisores) => {
-        const velho = passeio.carro;
-        const { pos, rot } = velho.foto();
-        // um palmo acima, para um carro mais baixo ou mais alto assentar sozinho
-        passeio.assumir(new Carro(passeio.mundo, ficha, [pos[0], pos[1] + 0.12, pos[2]], rot, retrovisores));
-        passeio.mundo.tirar(velho.corpo);
-      });
+      jogo.trocarDeCarro(ficha, this.visuais[ficha.id] ?? {}, (retrovisores) => jogo.passeio.trocarCarro(ficha, retrovisores));
       this.usarOpcoes();
     } finally {
       cobre.remove();

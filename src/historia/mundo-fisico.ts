@@ -5,18 +5,15 @@ import type { Pose } from '../mapa/vaga';
 import type { CarroDaMissao, Leitura, MundoDaHistoria, RodaNome } from './tipos';
 
 /** O carro em que se está e o mundo dele. Quem roda o jogo entrega isto: hoje é o `Passeio`. */
-export type AoVolante = Pick<Passeio, 'mundo' | 'carro' | 'ficha' | 'ajustes' | 'cambio' | 'aoPassar' | 'foto' | 'colocar' | 'assumir'>;
+export type AoVolante = Pick<Passeio, 'mundo' | 'carro' | 'ficha' | 'ajustes' | 'cambio' | 'aoPassar' | 'foto' | 'colocar' | 'dele' | 'frota' | 'chegar' | 'tirar'>;
 
-/**
- * Os carros que uma missão põe na rua. O substituto de hoje é `CarrosParados` (caixas que trocam de lugar com o carro do jogador);
- * a frota do ramo mundo entra por aqui: `por` vira `frota.por`, e `onde` lê o objeto dela.
- */
+/** Os carros que uma missão põe na rua, no meio dos outros. */
 export interface CarrosDaMissao {
   por(id: string, carro: CarroDaMissao, onde: Pose): void;
   tirar(id: string): void;
-  /** Onde está cada um agora, menos o que o jogador dirige. */
+  /** Onde está cada um agora. */
   readonly onde: Readonly<Record<string, Pose>>;
-  /** Id do carro com o jogador; `meu` é o dele. */
+  /** Id do carro com o jogador; `meu` é o dele, e `outro` é um da rua que a missão não conhece. */
   readonly aoVolante: string;
 }
 

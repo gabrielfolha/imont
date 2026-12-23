@@ -1,6 +1,8 @@
 import type { FichaCarro } from '../../carros';
 import { VAGAS, centrado, vagaDe } from '../../lugares/restaurante/vagas';
 import { PITANGUEIRA } from '../../lugares/pitangueira';
+import type { ObjetoCarro } from '../../fisica/frota';
+import { type Dono, placaDe } from '../../mapa/identidade';
 import { type Objeto, assentar } from '../../mapa/objetos';
 import type { Mapa } from '../../mapa/mapa';
 import type { Pose } from '../../mapa/vaga';
@@ -12,6 +14,7 @@ export interface CarroDoTurno {
   ficha: FichaCarro;
   cor: CorDeCarro;
   dono: string;
+  placa: string;
   /** Meio do entre-eixos. Nulo: ainda não chegou ou já foi embora. */
   pose: Pose | null;
 }
@@ -29,11 +32,14 @@ export function sorteio(semente: number): () => number {
 
 const dar = <T>(l: readonly T[], i: number): T => l[((i % l.length) + l.length) % l.length]!;
 
+/** A numeração é a mesma da rua de bairro, que usa os primeiros números: nenhuma placa se repete no jogo. */
+const placa = (n: number): string => placaDe(1000 + n, 1);
+
 /** Os carros do turno: os da história e os que enchem o estacionamento. */
 export function montarFrota(t: TurnoEscalado, garagem: readonly FichaCarro[]): CarroDoTurno[] {
-  const frota: CarroDoTurno[] = t.carros.map((c) => {
+  const frota: CarroDoTurno[] = t.carros.map((c, i) => {
     const ficha = dar(garagem, c.modelo);
-    return { id: c.id, ficha, cor: c.cor, dono: c.dono, pose: c.vaga ? centrado(vagaDe(c.vaga).vaga, ficha) : null };
+    return { id: c.id, ficha, cor: c.cor, dono: c.dono, placa: placa(t.semente * 100 + i), pose: c.vaga ? centrado(vagaDe(c.vaga).vaga, ficha) : null };
   });
   const tomadas = new Set([...t.vazias, ...t.carros.flatMap((c) => c.vaga ?? [])]);
   const r = sorteio(t.semente);
@@ -44,15 +50,15 @@ export function montarFrota(t: TurnoEscalado, garagem: readonly FichaCarro[]): C
     const p = centrado(v.vaga, ficha);
     // ninguém estaciona igualzinho: uns centímetros e um ou dois graus
     const pose = { ...p, x: p.x + (r() - 0.5) * 0.12, z: p.z + (r() - 0.5) * 0.12, rumo: p.rumo + (r() - 0.5) * 0.035 };
-    frota.push({ id: `vaga-${v.id}`, ficha, cor: dar(cores, Math.floor(r() * cores.length)), dono: dar(donos, i), pose });
+    frota.push({ id: `vaga-${v.id}`, ficha, cor: dar(cores, Math.floor(r() * cores.length)), dono: dar(donos, i), placa: placa(t.semente * 100 + 20 + i), pose });
   });
   return frota;
 }
 
-export const comoObjeto = (c: CarroDoTurno, altura: Mapa['altura']): Objeto => {
+export const comoObjeto = (c: CarroDoTurno, altura: Mapa['altura'], dono: Dono = { tipo: 'cliente', id: c.id }): ObjetoCarro => {
   const { x, z, rumo, y } = c.pose!;
   const { pos, rot } = assentar(c.ficha, x, z, rumo, (a, b) => altura(a, b, y));
-  return { nome: 'carro', forma: { tipo: 'carro', ficha: c.ficha, cor: c.cor.cor }, pos, rot };
+  return { nome: 'carro', forma: { tipo: 'carro', ficha: c.ficha, cor: c.cor.cor, placa: c.placa, dono }, pos, rot };
 };
 
 /** Onde param os carros da rua: do lado esquerdo, longe da boca dos portões. */
@@ -65,6 +71,6 @@ export function carrosDaRua(garagem: readonly FichaCarro[], altura: Mapa['altura
   return NA_RUA.map((x, i) => {
     const ficha = dar(garagem, Math.floor(r() * garagem.length));
     const z = PITANGUEIRA.z - (2.75 - 0.2 - (ficha.bitolaTraseira + ficha.larguraPneu) / 2);
-    return comoObjeto({ id: `rua-${i}`, ficha, cor: dar(cores, Math.floor(r() * cores.length)), dono: '', pose: { x, z, rumo: PITANGUEIRA.rumo } }, altura);
+    return comoObjeto({ id: `rua-${i}`, ficha, cor: dar(cores, Math.floor(r() * cores.length)), dono: 'Vizinho', placa: placa(i), pose: { x, z, rumo: PITANGUEIRA.rumo } }, altura, { tipo: 'casa', id: `pitangueira-${i}` });
   });
 }

@@ -59,4 +59,4 @@ export class Elenco {
 
 export { Cliente, type Acerto, type Atendente, type Estado, type Fachada } from './cliente';
 export { Personagem, type Ponto } from './personagem';
-export { Vizinhos, type Portao, type Reclamacao } from './vizinhos';
+export { Vizinhos, type Portao, type Reclamacao, type Rua } from './vizinhos';

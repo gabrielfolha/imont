@@ -1,9 +1,6 @@
-import { criarEstacionados } from '../cenario/carros';
 import { rumoDe } from '../fisica/matematica';
-import { carroDe } from '../garagem/catalogo';
-import { type Visual, lerVisuais } from '../garagem/visual';
-import type { Objeto } from '../mapa/objetos';
-import { Estorvos } from '../pessoas/mente/plano';
+import { carregarCarro, catalogo } from '../garagem/catalogo';
+import { montarCarro } from '../garagem/modelos';
 import { type ConsultaCidade, carregarCidade } from '../real/consulta';
 import type { JogoReal } from '../real/jogo-real';
 import type { Marca } from '../real/minimapa-real';
@@ -25,13 +22,13 @@ import { type JogoDoDia, Rotina } from './rotina';
 import { Ruas } from './ruas';
 import { TurnoEmOutroMapa } from './turno-fora';
 
-/** De quão perto se entra num carro parado, em metros da lataria. */
-const ALCANCE = 2.4;
+/** A menos disto da lataria (m), a tecla F é do carro, e não do portão. */
+const NO_CARRO = 0.9;
 /** De quanto em quanto tempo o progresso é guardado e o caminho no mapa se refaz, em segundos. */
 const [GUARDAR, REFAZER_ROTA] = [5, 1.5];
 
 /** O que a história usa de quem roda a cidade. */
-export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'multidao' | 'minimapa' | 'pinturaDe' | 'trocarDeCarro' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia'>;
+export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia'>;
 
 /** A história dentro da cidade: junta o motor, os convites, a gente, os carros e o celular, e conversa com o jogo por um lugar só. */
 export class Historia {
@@ -47,9 +44,6 @@ export class Historia {
   private readonly legenda = new Legenda();
   private readonly bilhete = new Bilhete();
   private readonly ponteiro = new Ponteiro();
-  private desenhados: ReturnType<typeof criarEstacionados> | null = null;
-  /** Pintura do carro em uso, se ele é de uma missão. */
-  private corDaVez: string | null = null;
   private pergunta: object | null = null;
   private rota: NoMapa['rota'] = [];
   private batidas = 0;
@@ -64,8 +58,10 @@ export class Historia {
     const { predios } = consulta;
     this.cidade = new CidadeDaHistoria(new Ruas(consulta.vias, consulta.cruzamentos), predios);
     this.correio = new Correio(this.cidade);
-    this.parados = new CarrosParados(passeio, (id) => carroDe(id ?? jogo.opcoes.carro).ficha);
-    this.parados.aoMudar = () => this.desenharParados();
+    this.parados = new CarrosParados(passeio, (id) => (catalogo.find((c) => c.id === (id ?? jogo.opcoes.carro)) ?? catalogo[0]!).ficha);
+    this.parados.jogador = () => this.aqui;
+    // entrar nele depois não pode engasgar
+    this.parados.aoPedir = ({ id }) => void carregarCarro(id).then(montarCarro).catch(() => undefined);
     this.mundo = new MundoFisico(passeio, {
       aoOlhar: (l) => this.motor.passo(l),
       carros: this.parados,
@@ -74,7 +70,7 @@ export class Historia {
     });
     this.motor = new Motor(lerCaderno(), this.cidade, this.mundo, this.correio.missaoDe);
     const chao = (x: number, z: number) => passeio.mundo.alturaAbaixo(x, 600, z, 800);
-    this.gente = new GenteDaHistoria(cena, jogo.bordo, () => this.parados.formas(), chao);
+    this.gente = new GenteDaHistoria(cena, jogo.bordo, (x, z, raio) => jogo.aPe.multidao.parados(x, z, raio, []), chao);
     this.placas = new Placas(cena, this.cidade, chao);
     const trabalho = new TurnoEmOutroMapa(this.cidade.marco('restaurante').porta);
     this.rotina = new Rotina(this.doDia, this.motor, this.cidade, trabalho);
@@ -110,7 +106,7 @@ export class Historia {
     },
     get ateUmCarro() {
       const { quem } = h.jogo.aPe;
-      return h.parados.perto(quem.x, quem.z, 0.9) ? 0 : quem.ateOCarro;
+      return h.jogo.passeio.frota.perto(quem.x, quem.z, NO_CARRO) ? 0 : quem.ateOCarro;
     },
     get meuCarro() {
       return h.parados.meu;
@@ -119,7 +115,7 @@ export class Historia {
     porDePe: (onde: Pose) => {
       const { x, z, rumo } = onde;
       const y = h.jogo.passeio.mundo.alturaAbaixo(x, topo(onde), z, 800);
-      if (y !== null) h.jogo.aPe.porEm({ x, z, rumo, y });
+      if (y !== null) h.jogo.aPe.comecar({ x, z, rumo }, y);
     },
     noEscuro: (texto: string, trocar: () => void) => h.jogo.noEscuro(texto, () => {
       trocar();
@@ -184,25 +180,20 @@ export class Historia {
     this.motor.medidas = { largura, comprimento };
   }
 
-  /** O carro parado ao alcance de quem está a pé, se está mais perto que o dele. */
-  get outroCarro(): { id: string; dica: string } | null {
-    const { quem } = this.jogo.aPe;
-    if (quem.modo !== 'aPe' || quem.ocupado) return null;
-    const id = this.parados.perto(quem.x, quem.z, Math.min(ALCANCE, quem.ateOCarro));
-    if (!id) return null;
-    const dono = this.motor.atual?.carros?.[id]?.dono;
-    return { id, dica: id === 'meu' ? 'entrar no seu carro' : dono ? `entrar no carro: ${dono}` : 'entrar no carro' };
+  /** Onde o jogador está, a pé ou no carro. */
+  private get aqui(): Pose {
+    const { aPe: { fora, quem }, passeio } = this.jogo;
+    if (fora) return { x: quem.x, z: quem.z, rumo: quem.andante.rumo };
+    const { pos, rot } = passeio.foto();
+    return { x: pos[0], z: pos[2], rumo: rumoDe(rot) };
   }
 
-  /** O jogador fica com outro carro; o que ele usava fica parado onde está. */
-  assumir(id: string): boolean {
-    const posto = this.parados.postos.get(id);
-    if (!posto?.assentado) return false;
-    const deAntes = this.corDaVez;
-    const visual: Visual = posto.cor ? { cor: posto.cor } : (lerVisuais()[posto.ficha.id] ?? {});
-    this.jogo.trocarDeCarro(posto.ficha, visual, (retrovisores) => void this.parados.assumir(id, deAntes, retrovisores));
-    this.corDaVez = posto.cor;
-    return true;
+  /** De quem é o carro ao alcance da mão, se a história sabe. */
+  get dicaDoCarro(): string | null {
+    const { alvo, podeEntrar } = this.jogo.aPe;
+    const dono = alvo && podeEntrar ? this.parados.donoDe(alvo) : null;
+    if (dono === null) return null;
+    return dono === 'você' ? 'entrar no seu carro' : `entrar no carro: ${dono}`;
   }
 
   /** O carro em uso é outro, por ter entrado nele ou por tê-lo trazido da garagem. */
@@ -213,28 +204,9 @@ export class Historia {
     this.medir();
   }
 
-  /** Os parados mudaram: o desenho deles se refaz, e quem anda a pé fica sabendo. */
-  private desenharParados(): void {
-    const { cena, multidao } = this.jogo;
-    multidao.trocarEstorvos(new Estorvos(this.parados.formas()));
-    if (this.desenhados) {
-      cena.remove(this.desenhados.grupo);
-      this.desenhados.descartar();
-    }
-    const objetos: Objeto[] = [];
-    for (const p of this.parados.postos.values()) {
-      if (!p.assentado) continue;
-      const { pos, rot } = p.assentado;
-      objetos.push({ nome: 'carro', pos, rot, forma: { tipo: 'carro', ficha: p.ficha, cor: p.cor ?? this.jogo.pinturaDe(p.ficha.id) } });
-    }
-    this.desenhados = criarEstacionados(objetos);
-    cena.add(this.desenhados.grupo);
-  }
-
   /** A vida anda com o jogo; parado no menu, nada disto é chamado. */
   passo(dt: number): void {
     const { motor, relogio: r, jogo } = this;
-    const { pos } = jogo.passeio.foto();
     this.rotina.passo(dt);
     if (livre(motor.caderno.dia)) this.correio.passo(dt, motor);
     this.gente.atualizar(dt, motor);
@@ -245,7 +217,8 @@ export class Historia {
     if ((r.segundo -= dt) <= 0) {
       r.segundo = 1;
       this.parados.conferir();
-      this.placas.atualizar(pos[0], pos[2]);
+      const { x, z } = this.aqui;
+      this.placas.atualizar(x, z);
       this.marcar();
       const { andando } = this.doDia;
       if (andando && livre(motor.caderno.dia)) this.correio.passou(andando, motor);
@@ -274,10 +247,7 @@ export class Historia {
     jogo.luz.mostrar(motor.caderno.dia.minuto);
     this.ponteiro.raiz.hidden = this.parados.aoVolante !== 'meu' || jogo.aPe.fora;
     if (!this.celular.aberto) return;
-    const { pos, rot } = jogo.passeio.foto();
-    const carro: Pose = { x: pos[0], z: pos[2], rumo: rumoDe(rot) };
-    const { fora, quem } = jogo.aPe;
-    const jogador: Pose = fora ? { x: quem.x, z: quem.z, rumo: quem.andante.rumo } : carro;
+    const { aqui: jogador, jogo: { aPe: { fora } } } = this;
     const { destinos } = motor;
     const longe = destinos.map((d) => Math.hypot(d.x - jogador.x, d.z - jogador.z));
     if ((this.relogio.rota -= dt) <= 0) {
@@ -286,8 +256,8 @@ export class Historia {
     }
     const gente = Object.entries(motor.ativa?.pessoas ?? {}).flatMap(([id, p]) => (p.onde === 'abordo' || p.onde === 'foi' ? [] : [{ x: p.x, z: p.z, cor: corDe(id), letra: motor.nome(id)[0]!.toUpperCase() }]));
     this.celular.quadro(dt, {
-      jogador, aPe: fora, carro: fora ? carro : this.parados.aoVolante === 'meu' ? null : this.parados.meu,
-      outros: Object.entries(this.parados.onde).flatMap(([id, p]) => (id === this.parados.aoVolante ? [] : [p])), gente, destinos, rota: this.rota, marcas: this.deSempre,
+      jogador, aPe: fora, carro: !fora && this.parados.aoVolante === 'meu' ? null : this.parados.meu,
+      outros: Object.entries(this.parados.onde).flatMap(([id, p]) => (!fora && id === this.parados.aoVolante ? [] : [p])), gente, destinos, rota: this.rota, marcas: this.deSempre,
     }, destinos.length ? Math.min(...longe) : null);
   }
 

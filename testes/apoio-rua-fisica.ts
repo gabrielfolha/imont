@@ -19,14 +19,14 @@ import { gerar, lerCidade } from './apoio-real';
 
 const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** A cidade gravada inteira na física de verdade: o mesmo chão, guia, poste e parede do jogo, sem tela. */
-export function cidadeSolida(J: Jolt, ficha: FichaCarro): Passeio {
+/** A cidade gravada na física de verdade, inteira ou só os blocos em volta de um ponto: o mesmo chão, guia, poste e parede do jogo, sem tela. */
+export function cidadeSolida(J: Jolt, ficha: FichaCarro, perto?: { x: number; z: number }): Passeio {
   const c = lerCidade();
   const p = new Passeio(J, ficha, { ...AJUSTES_PADRAO }, 'automatico');
   const pneus = new ChaoEmBlocos();
   p.mundo.chao = pneus;
-  const plantas = c.indice.blocos.map((k) => {
-    const [i, j] = k.split('_').map(Number) as [number, number];
+  const lado = c.indice.lado;
+  const plantas = c.indice.blocos.map((k) => ({ k, i: Number(k.split('_')[0]), j: Number(k.split('_')[1]) })).filter(({ i, j }) => !perto || (Math.abs(i - Math.floor(perto.x / lado)) <= 1 && Math.abs(j - Math.floor(perto.z / lado)) <= 1)).map(({ k, i, j }) => {
     const b = gerar(c, i, j);
     const [chao, solido] = [b.malhas.filter((m) => FISICA[m.nome] === 'chao'), b.malhas.filter((m) => FISICA[m.nome] === 'obstaculo')];
     pneus.por(k, chao, b.x0, b.z0);
@@ -35,7 +35,7 @@ export function cidadeSolida(J: Jolt, ficha: FichaCarro): Passeio {
     por(solido, CAMADA.obstaculo, 0.3);
     return plantaDe(c.blocos.get(k)!);
   });
-  p.carro.pisoEm = criarPisoEm(() => plantas).pisoEm;
+  p.pisoEm = criarPisoEm(() => plantas).pisoEm;
   return p;
 }
 

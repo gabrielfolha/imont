@@ -3,6 +3,8 @@ export * from './roteiros-gente.mjs';
 export * from './roteiros-queda.mjs';
 export * from './roteiros-cliente.mjs';
 export * from './roteiros-junta.mjs';
+export * from './roteiros-frota.mjs';
+export * from './roteiros-turno.mjs';
 
 const estado = (pagina) => pagina.evaluate(() => {
   const { x, z, rumo, velocidade, marcha, freio, acelerador, toques, tempo, tela, encaixe, resultado } = window.__imont.estado;
@@ -642,7 +644,7 @@ const PONTOS_RESTAURANTE = {
 export async function restaurante({ pagina, foto }) {
   const pontos = (process.env.IMONT_PONTOS ?? Object.keys(PONTOS_RESTAURANTE).join()).split(',');
   const cameras = (process.env.IMONT_CAMERAS ?? 'atras,motorista,cima').split(',');
-  await pagina.evaluate(() => { window.__imont.comandar({ freioMao: 0 }); window.__imont.missao(3); });
+  await pagina.evaluate(() => { window.__imont.comandar({ freioMao: 0 }); window.__imont.missao(3); window.__imont.sentar(); });
   for (const n of pontos) {
     await pagina.evaluate((p) => window.__imont.por(...p), PONTOS_RESTAURANTE[n]);
     await simular(pagina, 0.6);
@@ -667,7 +669,7 @@ export async function folga({ pagina }) {
   };
   await pagina.evaluate(() => window.__imont.missao(0));
   for (const c of ['atras', 'motorista']) await ler('bairro', c);
-  await pagina.evaluate(() => window.__imont.missao(3));
+  await pagina.evaluate(() => { window.__imont.missao(3); window.__imont.sentar(); });
   for (const n of ['embarque', 'corredor', 'alto']) {
     await pagina.evaluate((p) => window.__imont.por(...p), PONTOS_RESTAURANTE[n]);
     for (const c of ['atras', 'motorista']) await ler(n, c);
@@ -681,8 +683,9 @@ export async function folga({ pagina }) {
   }
 }
 
-/** Menu, quadro de chaves, troca de carro e fim do turno, com o teclado de verdade. */
+/** Menu, quadro de chaves e fim do turno, com o teclado de verdade. O turno inteiro, a pé e de carro, está em `novato`. */
 export async function turno({ pagina, foto }) {
+  const agora = () => pagina.evaluate(() => { const { jogo } = window.__imont; const { plantao } = jogo.expediente; return `${jogo.tela}, ${jogo.aPe.quem.modo}, chaves: ${[...plantao.naMao].map((c) => c.dono)}`; });
   await foto('turno-menu');
   await pagina.getByRole('button', { name: 'Vaga dupla' }).click();
   await pagina.waitForTimeout(150);
@@ -693,25 +696,25 @@ export async function turno({ pagina, foto }) {
   await pagina.keyboard.press('ArrowUp');
   await pagina.waitForTimeout(100);
   await pagina.keyboard.press('Enter');
-  await pagina.waitForTimeout(500);
-  await foto('turno-cortina');
-  await pagina.waitForTimeout(2200);
-  await foto('turno-carro');
-  console.log(await pagina.evaluate(() => window.__imont.jogo.expediente.turno.atual?.dono), (await estado(pagina)).tela);
-  await pagina.keyboard.press('KeyB');
-  await pagina.waitForTimeout(200);
-  console.log('B:', (await estado(pagina)).tela);
-  await pagina.keyboard.press('KeyB');
-  await pagina.waitForTimeout(200);
-  console.log('B de novo:', (await estado(pagina)).tela);
-  // entrega com o carro posto na porta e o freio de mão na tecla
-  await pagina.evaluate(() => { window.__imont.jogo.jogar(3); });
   await pagina.waitForTimeout(1500);
-  await pagina.evaluate((p) => window.__imont.por(...p), [14.45, 7.2, -LADO]);
+  await foto('turno-a-pe');
+  console.log('com a chave:', await agora());
+  for (const vez of ['abre', 'fecha']) {
+    await pagina.keyboard.press('KeyB');
+    await pagina.waitForTimeout(200);
+    console.log(`B ${vez}:`, await agora());
+  }
+  // entrega com o carro posto na vaga e a tecla de descer
+  await pagina.evaluate(() => { window.__imont.missao(3); });
+  await pagina.waitForTimeout(1500);
+  await pagina.evaluate((p) => { window.__imont.sentar(); window.__imont.por(...p); }, [14.45, 7.2, -LADO]);
   await pagina.waitForTimeout(600);
-  await pagina.keyboard.press('Space', { delay: 90 });
-  await pagina.waitForTimeout(1200);
+  await pagina.keyboard.press('KeyW', { delay: 60 });
+  await pagina.waitForTimeout(300);
+  await pagina.keyboard.press('KeyF', { delay: 90 });
+  await pagina.waitForTimeout(2200);
   await foto('turno-recado');
+  console.log('desceu:', await agora());
   await pagina.waitForTimeout(3600);
   await foto('turno-fim');
   console.log((await estado(pagina)).tela, await pagina.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('imont')).progresso)));
@@ -879,5 +882,66 @@ export async function espelhoInterno({ pagina, foto }) {
     }, id);
     console.log(id.padEnd(12), l);
     if (process.env.FOTO) await foto(`interno-${id}`);
+  }
+}
+
+/** Abertura com internet lenta (IMONT_REDE): quando o jogo abre, se dá para dirigir com as cores lisas e se engasga quando as imagens chegam. */
+export async function rede({ pagina, foto }) {
+  const s = (ms) => `${(ms / 1000).toFixed(1)} s`;
+  console.log('jogo aberto em', s(await pagina.evaluate(() => performance.now())));
+  await pagina.evaluate(() => { const t = window.__imont; t.jogo.video.automatica = false; t.missao(0); t.comandar({ frente: 0.3 }); });
+  await foto('rede-abriu');
+  const desde = await pagina.evaluate(() => performance.now());
+  const ler = () => pagina.evaluate((d) => {
+    const r = performance.getEntriesByType('resource').filter((e) => e.name.includes('/texturas/'));
+    const q = window.__quadros.filter(([t]) => t > d).map(([t], i, l) => (i ? t - l[i - 1][0] : 0));
+    return { chegaram: r.filter((e) => e.responseEnd > 0).length, ultima: Math.max(0, ...r.map((e) => e.responseEnd)), velocidade: window.__imont.estado.velocidade, pior: Math.max(...q), engasgos: q.filter((v) => v > 50).length, quadros: q.length };
+  }, desde);
+  let antes = -1;
+  for (let i = 0; i < 40; i++) {
+    await pagina.waitForTimeout(1000);
+    const l = await ler();
+    if (i === 1) await foto('rede-meio');
+    if (l.chegaram === antes) { console.log(`última imagem em ${s(l.ultima)}; ${l.chegaram} imagens; carro a ${(l.velocidade * 3.6).toFixed(0)} km/h; pior quadro ${l.pior.toFixed(0)} ms; ${l.engasgos} de ${l.quadros} quadros acima de 50 ms`); break; }
+    antes = l.chegaram;
+  }
+  await foto('rede-fim');
+}
+
+/** Quanto cada parte da cena custa à placa de vídeo: tira uma de cada vez, em rodadas alternadas, e dá a mediana. */
+export async function custo({ pagina }) {
+  await pagina.evaluate(() => {
+    const t = window.__imont;
+    t.jogo.video.automatica = false;
+    t.comandar({});
+    t.missao(0);
+    t.camera('atras');
+    const { cenario } = t.jogo;
+    const malhas = [];
+    cenario.cena.traverse((o) => o.isMesh && malhas.push(o));
+    const unico = (o) => o.geometry.attributes.camada !== undefined;
+    const esconder = (quais) => { const l = malhas.filter((o) => o.visible && quais(o)); for (const o of l) o.visible = false; return () => l.forEach((o) => { o.visible = true; }); };
+    const luz = cenario.sol.luz;
+    window.__partes = {
+      tudo: () => () => {},
+      'sem material único': () => esconder(unico),
+      'sem folha': () => esconder((o) => o.material.alphaTest > 0),
+      'sem parados': () => esconder((o) => o.isInstancedMesh),
+      'sem lâmpadas': () => { cenario.lampadas.grupo.visible = false; return () => { cenario.lampadas.grupo.visible = true; }; },
+      'sem sombra': () => { luz.castShadow = false; return () => { luz.castShadow = true; }; },
+    };
+  });
+  const nomes = (await pagina.evaluate(() => Object.keys(window.__partes))).filter((n) => !process.env.IMONT_PARTES || process.env.IMONT_PARTES.split(',').includes(n));
+  for (const n of [2, 0]) {
+    await pagina.evaluate((q) => { const t = window.__imont; t.jogo.rodizio.fixo = q; t.jogo.opcoes.espelhosNaTela = q !== 0; }, n);
+    const lidos = Object.fromEntries(nomes.map((v) => [v, []]));
+    for (let volta = 0; volta < Number(process.env.IMONT_VOLTAS ?? 3); volta++) {
+      for (const v of nomes) {
+        await pagina.evaluate((q) => { window.__volta = window.__partes[q](); }, v);
+        await pagina.waitForTimeout(1600);
+        lidos[v].push(await pagina.evaluate(() => { window.__volta(); return window.__imont.estado.gpuMs; }));
+      }
+    }
+    for (const v of nomes) console.log(`${n} espelhos  ${v.padEnd(20)} ${lidos[v].sort((a, b) => a - b)[lidos[v].length >> 1].toFixed(2)} ms   ${lidos[v].map((x) => x.toFixed(2)).join(' ')}`);
   }
 }
