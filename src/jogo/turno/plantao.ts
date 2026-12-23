@@ -310,6 +310,11 @@ export class Plantao implements OuvinteDoTurno {
     return this.vaivem?.pergunta ?? null;
   }
 
+  /** O que segura o próximo cliente, se já era hora de ele aparecer na rua. */
+  get segura(): VaiVem['segura'] {
+    return this.vaivem?.segura ?? null;
+  }
+
   /** O que o braço dele diria agora a quem chega: de pé em `aqui`, com o olhar em `rumo`, tudo em coordenadas do mundo. */
   aceno(aqui: Pose, rumo: number): Aceno | null {
     const { sitio } = this.turno;

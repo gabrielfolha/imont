@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { catalogo } from '../src/garagem/catalogo';
 import { TURNOS } from '../src/jogo/turno/escala';
 import { chegada } from '../src/jogo/turno/lugar';
-import { ateAFaixa, nascente, ruaAfora } from '../src/jogo/turno/rua';
+import { ateAFaixa, nascentes, ruaAfora } from '../src/jogo/turno/rua';
 import { Sitio } from '../src/jogo/turno/sitio';
 import { Turno } from '../src/jogo/turno/turno';
 import { PORTOES } from '../src/lugares/restaurante/medidas';
@@ -27,7 +27,7 @@ describe('o restaurante dentro da cidade', () => {
   it('o cliente tem de onde vir e para onde ir pela rua', () => {
     const ate = chegada(garagem[0]!, [], casa.frente);
     // ele aparece antes do portão de saída, e a curva da entrada já pega a pista reta
-    const de = nascente(sitio);
+    const de = nascentes(sitio)[0]!;
     expect(PORTOES.saida.x0 - de[0]).toBeGreaterThan(6);
     for (const [x, z] of ateAFaixa(sitio, de)) expect(sitio.rodavel(x, z), `${x.toFixed(1)}, ${z.toFixed(1)}`).toBe(true);
     expect(ruaAfora(sitio, ate)!.x - ate.x).toBeGreaterThan(15);
