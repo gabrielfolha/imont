@@ -127,7 +127,7 @@ export class CameraAPe {
     const { rumo, pivo } = this;
     const cabeca: V3 = [pivo[0], pivo[1] + PIVO, pivo[2]];
     const [direita, esquerda] = [aoLado(cabeca, rumo, 1, livre), aoLado(cabeca, rumo, -1, livre)];
-    if (this.lado > 0 ? direita < 0.14 && esquerda > 0.26 : direita > 0.3) this.lado = this.lado > 0 ? -1 : 1;
+    if (this.lado > 0 ? direita < 0.24 && esquerda > 0.3 : direita > 0.33) this.lado = this.lado > 0 ? -1 : 1;
     this.ombro += ((this.lado > 0 ? direita : -esquerda) - this.ombro) * suavizar(dt, 0.16);
     this.ombro = limitar(this.ombro, -esquerda, direita);
     const costas = livre(cabeca, [-Math.sin(rumo), 0, -Math.cos(rumo)], DISTANCIA);
