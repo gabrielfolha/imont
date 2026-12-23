@@ -162,23 +162,25 @@ export async function naCidade({ pagina, foto }) {
   await pagina.keyboard.press('Enter');
   await pagina.waitForFunction(() => window.__imont.jogo.tela === 'jogando');
   const n = Number(process.env.IMONT_DIA ?? 1);
-  // hoje, dez minutos antes de abrir, com os turnos anteriores feitos
-  const perto = await pagina.evaluate((dia) => {
+  // com os turnos anteriores feitos, de pé diante do quadro de chaves e com o carro dele parado mais atrás na rua
+  await pagina.evaluate(async (dia) => {
     const { jogo } = window.__imont;
     const { dia: d } = jogo.historia.rotina;
     Object.assign(d, { n: dia === 5 ? 5 : Math.min(dia, 4), turno: 'antes', feitos: [1, 2, 3, 4].filter((v) => v < dia) });
     const { x, y, z, rumo } = jogo.indice.lotes.restaurante;
     const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
     const em = (lx, lz) => ({ x: x + lx * c + lz * s, z: z - lx * s + lz * c, y: y + 0.3 });
-    return { carro: { ...em(-27, -4.9), rumo: rumo + Math.PI / 2 }, quadro: { ...em(1.9, -1.3), rumo: rumo - Math.PI / 2 } };
+    const [carro, quadro] = [em(-27, -4.9), em(1.9, -1.3)];
+    const { passeio, aPe, historia } = jogo;
+    jogo.indoPara = { x, z };
+    await jogo.cidade.esperar(x, z);
+    historia.parados.levarMeu({ x: carro.x, z: carro.z, rumo: rumo + Math.PI / 2 });
+    passeio.cambio.estacionar();
+    jogo.entrada.puxarFreio();
+    aPe.comecar({ x: quadro.x, z: quadro.z, rumo: rumo - Math.PI / 2 }, passeio.mundo.alturaAbaixo(quadro.x, y + 2, quadro.z, 6));
+    jogo.indoPara = null;
   }, n);
-  await pagina.evaluate((p) => window.__imont.ir(p.x, p.z, p.rumo), perto.carro);
   await pagina.waitForTimeout(2500);
-  await foto(`cidade-${n}-chegou`);
-  await tecla(pagina, 'KeyF');
-  await modo(pagina, 'aPe').catch(() => undefined);
-  await andarAte(pagina, perto.quadro);
-  await pagina.waitForTimeout(900);
   await foto(`cidade-${n}-no-quadro`);
   const antes = await pagina.evaluate(() => { const { jogo } = window.__imont; return { dica: document.querySelector('.dicaTecla.visivel span')?.textContent, dinheiro: jogo.historia.motor.caderno.dinheiro, meu: jogo.historia.parados.meu, carros: jogo.passeio.frota.carros.length }; });
   console.log('antes', JSON.stringify(antes));
