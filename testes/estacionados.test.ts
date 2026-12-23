@@ -154,6 +154,28 @@ describe('carros parados da cidade', () => {
     a.fim();
   });
 
+  it('não nasce em cima de quem já está na vaga, e só essa vaga fica sem ele', () => {
+    const a = new Avenida(3);
+    const [vaga, vizinha] = [a.carros(0)[16]!, a.carros(0)[18]!];
+    // o carro salvo voltou para onde estava, um pouco torto em relação à vaga sorteada
+    const meu = a.chegar({ nome: 'carro', forma: { tipo: 'carro', ficha: hatch91, cor: '#ffffff' }, pos: [vaga.pos[0], vaga.pos[1] + 0.15, vaga.pos[2] + 1.5], rot: vaga.rot });
+    a.dele = meu;
+    a.ficar(50, 3);
+    expect(a.lista.de(vaga.id) === null).toBe(true);
+    expect(a.deLonge.has(vaga.id)).toBe(false);
+    expect(a.lista.de(vizinha.id) === null).toBe(false);
+    expect(Math.abs(meu.objeto.pos[2] - vaga.pos[2] - 1.5)).toBeLessThan(0.3);
+    // nem depois de ir longe e voltar
+    a.passar(50, 250, 20);
+    a.lista.tirar('0');
+    a.por(0);
+    a.passar(250, 50, 20);
+    a.ficar(50, 2);
+    expect(a.lista.de(vaga.id) === null).toBe(true);
+    expect(a.deLonge.has(vaga.id)).toBe(false);
+    a.fim();
+  });
+
   it('o carro em que o jogador está nunca some, nem quando o bloco dele vai embora', () => {
     const a = new Avenida(5);
     a.ficar(50, 3);

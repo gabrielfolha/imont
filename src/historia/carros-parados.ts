@@ -1,4 +1,5 @@
 import type { FichaCarro } from '../carros';
+import { ocupa } from '../fisica/estacionados';
 import type { CarroDaRua, Volta } from '../fisica/frota';
 import { rumoDe } from '../fisica/matematica';
 import { DO_JOGADOR } from '../jogo/partida';
@@ -34,11 +35,6 @@ const [ENTRA, SAI] = [140, 170];
 /** De onde sai a placa do carro com este nome: sempre a mesma. */
 const documentoDe = (id: string): number => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 900_000, 7) + 100_000;
 const doJogador = (c: CarroDaRua): boolean => c.identidade.dono.id === DO_JOGADOR.id;
-/** Este carro está onde o outro ia ficar. */
-function ocupa({ objeto: { pos }, carro: { ficha } }: CarroDaRua, { x, z, rumo }: Pose, outra: FichaCarro): boolean {
-  const [dx, dz, s, c] = [pos[0] - x, pos[2] - z, Math.sin(rumo), Math.cos(rumo)];
-  return Math.abs(dx * s + dz * c) < (ficha.comprimento + outra.comprimento) / 2 + 0.2 && Math.abs(dx * c - dz * s) < (ficha.largura + outra.largura) / 2 + 0.2;
-}
 const ondeEsta = ({ objeto: { pos, rot } }: CarroDaRua): Required<Pose> => ({ x: pos[0], y: pos[1], z: pos[2], rumo: rumoDe(rot) });
 
 /**

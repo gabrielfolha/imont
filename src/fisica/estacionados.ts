@@ -1,7 +1,7 @@
 import type { FichaCarro } from '../carros';
 import type { Dono } from '../mapa/identidade';
 import type { CarroDaRua, NovoCarro, ObjetoCarro, Volta } from './frota';
-import type { Quat, V3 } from './matematica';
+import { type Quat, type V3, rumoDe } from './matematica';
 
 /** Um carro que o mapa deixa parado na rua. É só dado: vira carro de verdade quando o jogador chega perto. */
 export interface Estacionado {
@@ -19,10 +19,18 @@ export interface Estacionado {
 export interface Garagista {
   chegar(o: ObjetoCarro, novo?: NovoCarro): CarroDaRua;
   tirar(c: CarroDaRua): void;
+  /** Todos os que estão na física. */
+  readonly frota: { readonly carros: readonly CarroDaRua[] };
   /** O carro em que o jogador está, que nunca some. */
   readonly dele: CarroDaRua | null;
   /** Metros entre este carro e onde o mapa o pôs. */
   andou(c: CarroDaRua): number;
+}
+
+/** Este carro está onde o outro ia ficar, a menos de `folga` metros dele. */
+export function ocupa({ objeto: { pos }, carro: { ficha } }: CarroDaRua, { x, z, rumo }: { x: number; z: number; rumo: number }, outra: FichaCarro, folga = 0.2): boolean {
+  const [dx, dz, s, c] = [pos[0] - x, pos[2] - z, Math.sin(rumo), Math.cos(rumo)];
+  return Math.abs(dx * s + dz * c) < (ficha.comprimento + outra.comprimento) / 2 + folga && Math.abs(dx * c - dz * s) < (ficha.largura + outra.largura) / 2 + folga;
 }
 
 interface Presente {
@@ -50,7 +58,7 @@ export class Estacionados {
   private readonly presentes = new Map<number, Presente>();
   /** Os que saíram do lugar valem para sempre, com ou sem o bloco de origem por perto. */
   private readonly mexidos = new Map<number, Volta & { de: Estacionado }>();
-  /** O dono veio buscar: não estão mais aqui até alguém os devolver. */
+  /** O dono veio buscar, ou a vaga já era de outro: não estão mais aqui até alguém os devolver. */
   private readonly levados = new Set<number>();
 
   /** `firme` diz se já há chão na física neste ponto. */
@@ -129,9 +137,19 @@ export class Estacionados {
     for (const { de } of perto.slice(0, POR_VEZ)) this.trazer(de);
   }
 
+  /** Já há outro carro nesta vaga: o do jogador, que voltou para onde o deixou numa cidade de vagas sorteadas de novo. */
+  private tomada({ pos: [x, y, z], rot, ficha }: Estacionado): boolean {
+    const aqui = { x, z, rumo: rumoDe(rot) };
+    return this.rua.frota.carros.some((c) => Math.abs(c.objeto.pos[1] - y) < 2 && ocupa(c, aqui, ficha, 0));
+  }
+
   private trazer(de: Estacionado): void {
     const { id, ficha, cor, dono, pos, rot } = de;
     const volta = this.mexidos.get(id);
+    if (!volta && this.tomada(de)) {
+      this.levados.add(id);
+      return this.aoVirar(id, null);
+    }
     const objeto: ObjetoCarro = { nome: 'carro', forma: { tipo: 'carro', ficha, cor, ...(dono && { dono }) }, pos: volta?.estado.pos ?? pos, rot: volta?.estado.rot ?? rot };
     const carro = this.rua.chegar(objeto, { documento: id, ...(volta && { volta }) });
     this.presentes.set(id, { de, carro, pedais: jeito(carro) });
