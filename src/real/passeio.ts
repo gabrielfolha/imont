@@ -8,15 +8,18 @@ import { Mundo } from '../fisica/mundo';
 import type { PisoEm } from '../fisica/pisos';
 import type { Ajustes } from '../jogo/ajustes';
 import { Cambio, type ModoCambio } from '../jogo/cambio';
-import { type ComandoCompleto, DO_JOGADOR, PASSO } from '../jogo/partida';
+import { type ComandoCompleto, DO_JOGADOR, PASSO, type Partida } from '../jogo/partida';
 import { Pedais } from '../jogo/pedais';
 import { Setas } from '../jogo/setas';
+
+/** O que o painel, o som e as luzes leem de uma missão. O compilador cobra daqui o que eles passarem a ler. */
+type NaTela = Pick<Partida, 'carro' | 'ficha' | 'pedais' | 'setas' | 'cambio' | 'pneus' | 'dirigindo' | 'resistindo' | 'tempo' | 'toques'>;
 
 /**
  * Dirigir à vontade pela cidade: a mesma física, câmbio, pedais e setas das missões, sem vaga nem nota.
  * Tem os campos que o painel, o som e as luzes leem de uma missão, para servir no lugar dela.
  */
-export class Passeio {
+export class Passeio implements NaTela {
   readonly mundo: Mundo;
   /** Todos os carros da cidade que estão na física, com o do jogador junto. */
   readonly frota: Frota;
@@ -33,6 +36,8 @@ export class Passeio {
   readonly setas = new Setas();
   cambio: Cambio;
   readonly missao = { nome: 'Cidade', instrucao: 'Dirija à vontade.' };
+  /** Aqui o jogador está sempre ao volante. */
+  readonly dirigindo = true;
   tempo = 0;
   toques = 0;
   private sobra = 0;
@@ -105,6 +110,11 @@ export class Passeio {
   /** Estado para desenhar agora, entre os dois últimos passos. */
   foto(c: CarroDaRua = this.dele): FotoCarro {
     return this.frota.foto(c, this.sobra / PASSO);
+  }
+
+  /** Acelerando com o freio de mão puxado. */
+  get resistindo(): boolean {
+    return this.carro.pedais.freioMao > 0.5 && this.pedais.acelerador.valor > 0.12;
   }
 
   get pneus(): { uso: number; guia: boolean } {
