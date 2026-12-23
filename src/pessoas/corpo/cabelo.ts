@@ -5,6 +5,7 @@ import { curva, degrau, mistura } from './contas';
 import { P } from './molde';
 import { type Obra, cortar, costurar } from './obra';
 import { tecerCoque, tecerMechas, tecerRabo, tecerSolto } from './penteado';
+import { acimaDoChapeu } from './acessorios';
 import type { Casca } from './casca';
 import type { Linha } from './recorte';
 
@@ -81,11 +82,15 @@ export function tecerCabelo(o: Obra, roupa: Casca): void {
       return c.cacho ? ['cachos', (ang / Math.PI / 2) * 3, 0.05 + 0.9 * Math.abs((((r / 0.1) % 2) + 2) % 2 - 1)] : ['fios', (ang / Math.PI / 2) * 4, 0.04 + r * 2.7];
     },
   }));
-  const chapeu = a.chapeu === 'nenhum' ? 1 : 0.4;
   const k = o.e.escala;
   t.vestir(tintaDoCabelo(a)).medir('fios');
   const ate = corte.r.ate[0]!;
-  const grossa = (i: number) => espessura(c, corte.r.mapa[i]!.p, ate[i]!) * chapeu * k;
+  const grossa = (i: number) => {
+    const { p } = corte.r.mapa[i]!;
+    const solto = espessura(c, p, ate[i]!);
+    // debaixo do chapéu o cabelo fica amassado, e só volta a armar abaixo da beira
+    return (a.chapeu === 'nenhum' ? solto : Math.min(solto, 0.007 + 1.3 * Math.max(0, -acimaDoChapeu(p)))) * k;
+  };
   costurar(o, corte, m, {
     extra: grossa,
     // na beirada só alguns fios aparecem
@@ -98,5 +103,5 @@ export function tecerCabelo(o: Obra, roupa: Casca): void {
   else if (a.cabelo === 'longo') tecerSolto(o, roupa, a.idade === 'jovem' ? 0.49 : 0.56, 0.017);
   else if (a.cabelo === 'chanel') tecerSolto(o, roupa, 0.7, 0.02);
   else if (a.cabelo === 'rabo') tecerRabo(o);
-  else if (a.cabelo === 'coque') tecerCoque(o);
+  else if (a.cabelo === 'coque' && a.chapeu === 'nenhum') tecerCoque(o);
 }
