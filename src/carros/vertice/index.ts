@@ -1,12 +1,20 @@
 /** Sedã médio de 2015: cunha, teto de cupê, tampa curta com aba, e o quadro de ponteiros azuis. */
-import { misturar, limitar, suave } from '../comum/malha';
+import type { BufferGeometry, Mesh } from 'three';
+import { Malha, misturar, limitar, suave } from '../comum/malha';
 import type { P3 } from '../comum/malha';
 import { apontarEspelho, montar } from '../comum/montagem';
 import type { PoseEspelho, Projeto } from '../comum/montagem';
-import { criarPecas } from '../comum/pecas';
-import type { FabricaCarro, FichaCarro } from '../tipos';
+import { T, TOTAL_TINTAS } from '../comum/materiais';
+import { base, criarPecas } from '../comum/pecas';
+import { rodas } from '../rodas';
+import type { FabricaCarro, FichaCarro, ModeloCarro } from '../tipos';
 import { construirCarroceria } from './carroceria';
 import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
+import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE, painelVivo, volanteParado } from './interior';
+import { atlasVertice } from './mostradores';
+import { rodaDeFabrica, rodaParada, rodasNovas } from './rodas';
+
+export { rodasNovas };
 
 export const ficha: FichaCarro = {
   id: 'vertice',
@@ -29,7 +37,10 @@ export const ficha: FichaCarro = {
   voltasVolante: 2.6,
 };
 
-const OLHO: P3 = [0.375, 1.235, -0.16];
+const FABRICA = rodasNovas[0]!.id;
+const RODA = rodas.some((r) => r.id === FABRICA) ? FABRICA : 'diamante';
+
+const OLHO: P3 = [0.375, 1.285, -0.16];
 
 function projetar(completo: boolean): Projeto {
   const pecas = criarPecas(!completo);
@@ -46,11 +57,34 @@ function projetar(completo: boolean): Projeto {
   };
   construirCarroceria(pecas);
   construirDetalhes(pecas, completo);
+  construirInterior(pecas, completo);
   espelhoExterno(pecas, 1, espelhos.esquerdo);
   espelhoExterno(pecas, -1, espelhos.direito);
   conchaInterna(pecas.paleta, espelhos.interno);
-  return { pecas, volante: null, eixoVolante: [0.375, 0.9, 0.4], inclinacaoVolante: 0.42, espelhos, olho: OLHO, cor: '#b9bdc1', acabamento: 'metalico', roda: 'diamante', corSeta: '#cfc6b8' };
+  const volante = new Malha('paleta', TOTAL_TINTAS);
+  if (completo) construirVolante(volante);
+  else {
+    volanteParado(pecas.paleta);
+    pecas.paleta.tinta(T.cromado, 0.9);
+    for (const e of [espelhos.esquerdo, espelhos.direito]) pecas.paleta.com(base(e.centro, e.normal), () => pecas.paleta.retangulo([0, 0, 0], e.largura * 0.97, e.altura * 0.94, [0, 0, 0]));
+  }
+  return {
+    pecas, volante: completo ? volante : null, eixoVolante: EIXO_VOLANTE, inclinacaoVolante: INCLINACAO_VOLANTE, espelhos, olho: OLHO,
+    cor: '#b9bdc1', acabamento: 'metalico', roda: RODA, corSeta: '#cfc6b8', painel: painelVivo, atlas: atlasVertice,
+  };
 }
 
-export const criar: FabricaCarro = (f) => montar(f, 'vertice', () => projetar(true));
-export const criarEstacionado: FabricaCarro = (f) => montar(f, 'vertice-parado', () => projetar(false), true);
+/** Troca as rodas do catálogo pelas de fábrica, enquanto o desenho não entra nele. */
+const prontas = new Map<string, BufferGeometry>();
+function calcar(c: ModeloCarro, f: FichaCarro, chave: string, fazer: (raio: number, largura: number) => BufferGeometry) {
+  let g = prontas.get(chave);
+  if (!g) prontas.set(chave, (g = fazer(f.raioRoda, f.larguraPneu)));
+  for (const r of Object.values(c.rodas)) (r.children[0] as Mesh).geometry = g;
+  return c;
+}
+
+export const criar: FabricaCarro = (f) => {
+  const c = montar(f, 'vertice', () => projetar(true));
+  return RODA === FABRICA ? c : calcar(c, f, 'dirigida', rodaDeFabrica);
+};
+export const criarEstacionado: FabricaCarro = (f) => calcar(montar(f, 'vertice-parado', () => projetar(false), true), f, 'parada', rodaParada);

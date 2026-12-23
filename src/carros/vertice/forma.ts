@@ -82,12 +82,13 @@ const larguraEm = rapida([[2.4, 0.845], [2.0, 0.862], [1.7, 0.884], [1.324, 0.9]
 export const perfilLado = new Perfil([
   [0.13, -0.1, 0],
   [0.195, -0.05, 0.02],
-  [0.29, -0.03, 0.012],
-  [0.365, -0.0035, 0.018],
-  [0.5, -0.002, 0.08],
-  [0.72, -0.0125, 0.07],
-  [0.857, -0.0045, 0.013],
-  [0.93, -0.022, 0.03],
+  [0.29, -0.033, 0.012],
+  [0.365, -0.0005, 0.011],
+  [0.425, -0.0065, 0.025],
+  [0.54, -0.0035, 0.07],
+  [0.73, -0.0135, 0.05],
+  [0.857, -0.001, 0.009],
+  [0.93, -0.0235, 0.025],
   [CINTURA, -0.053, 0.018],
   [1.2, -0.158, 0.12],
   [1.38, -0.272, 0.05],
@@ -361,13 +362,14 @@ export const Z_PE_VIDRO = -1.725;
 export const Z_PONTA_FAROL = 1.573;
 export const yEmendaCapo = porZ([[1.165, 0.885], [1.213, 0.88], [1.3, 0.8715], [1.4, 0.8625], [1.5, 0.8535], [Z_PONTA_FAROL, 0.846]]);
 /** Beirada de trás do capô, sobre a churrasqueira. */
-export const zFundoCapo = new Curva([[0, 1.378], [0.3, 1.355], [0.5, 1.308], [0.66, 1.238], [0.79, 1.165]], { de: 0 });
+export const zFundoCapo = new Curva([[0, 1.386], [0.3, 1.362], [0.5, 1.312], [0.66, 1.24], [0.79, 1.165]], { de: 0 });
 /** z do capô numa altura dada, para cada x. */
 export const zCapo = (x: number, y: number) => raiz((z) => alturaCapo(x, z) - y, 1.45, Z_NARIZ - varreD(x) - 0.01);
 
 // ------------------------------------------------------------ para-brisa, teto e vidro de trás
 
-const meioVidro = new Linha2([[1.356, 0.96], [1.25, 1.012], [1.05, 1.111], [0.85, 1.204], [0.65, 1.288], [0.5, 1.343], [0.372, 1.383]]);
+// o pé do vidro passa por baixo da beirada do capô
+const meioVidro = new Linha2([[1.42, 0.92], [1.34, 0.9655], [1.25, 1.012], [1.05, 1.111], [0.85, 1.204], [0.65, 1.288], [0.5, 1.343], [0.372, 1.383]]);
 const zsColuna = [1.152, 0.95, 0.75, 0.55, Z_COLA_TOPO];
 const beiraVidro = new Linha2(zsColuna.map((z): P2 => [z, calha.em(z)]));
 const xBeira = new Curva(zsColuna.map((z): P2 => [-z, noLado(z, calha.em(z))[0]]));
@@ -417,7 +419,7 @@ export const beiraVigia = (v: number): P3 => {
   return [xVigia.em(z) - 0.012, y + 0.001, z];
 };
 /** Vidro de trás. */
-export const vigia = entre(meioVigia, beiraVigia, 2.4);
+export const vigia: Mapa = { ...entre(meioVigia, beiraVigia, 2.4), sinal: -1 };
 
 /** Quina da aba da tampa: do pé do vidro, pelo ombro, até o meio da traseira. Pontos (s, t) no corpo. */
 export const quinaTampa = (n: number): P2[] => {
