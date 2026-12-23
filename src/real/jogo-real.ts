@@ -182,7 +182,9 @@ export class JogoReal {
     const unicos = materiaisDaMalha(texturas);
     materiais.calcada = criarCalcada(texturas);
     materiais.grama = materiais.canteiro = criarTerreno(texturas);
-    const cidade = new Cidade(indice, gerador, materiais, unicos, criarMateriaisMarcos(), passeio.mundo);
+    const colados = criarMateriaisMarcos();
+    luz.aoEscurecer = colados.anoitecer;
+    const cidade = new Cidade(indice, gerador, materiais, unicos, colados, passeio.mundo);
     cena.add(cidade.grupo, modelo.grupo);
     const { restaurante } = mapas.lotes;
     // só depois da cidade: o chão do lote entra por cima do dela
