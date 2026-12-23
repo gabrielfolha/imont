@@ -115,7 +115,7 @@ try {
     }, (1000 + Math.random() * 9000).toFixed(4));
   }
   await pagina.goto(`http://127.0.0.1:${servidor.address().port}/imont/${process.env.IMONT_CONSULTA ?? ''}`);
-  await pagina.waitForFunction(() => window.__imont, null, { timeout: 60_000 });
+  await pagina.waitForFunction(() => window.__imont && window.__imont.jogo.vida !== null, null, { timeout: 60_000 });
   const piloto = await transformWithOxc(await readFile(join(raiz, 'testes/piloto.ts'), 'utf8'), 'piloto.ts');
   await pagina.evaluate(async (codigoPiloto) => {
     window.__piloto = await import(URL.createObjectURL(new Blob([codigoPiloto], { type: 'text/javascript' })));

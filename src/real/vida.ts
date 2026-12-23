@@ -86,7 +86,6 @@ export class Vida {
   readonly visao: Visao;
   /** O que nunca sai do caminho de quem anda: abrigos dos pontos e postes de farol. */
   readonly fixos: readonly Forma2[];
-  private readonly bairro: BairroReal;
   private readonly naTela: TransitoNaTela;
   private readonly convivio: Convivio;
   private readonly farois: SemaforosNaRua;
@@ -110,12 +109,21 @@ export class Vida {
   private pancadas: Pancadas | null = null;
   private comecou = false;
 
-  static async abrir(cidade: ConsultaCidade, som: Som, lotacao: Lotacao = LOTACAO): Promise<Vida> {
-    return new Vida(cidade, som, lotacao, await modelosDaRua());
+  /** Com `respiro`, monta aos pedaços e o chama entre um e outro, para o jogo poder desenhar. */
+  static async abrir(cidade: ConsultaCidade, som: Som, lotacao: Lotacao = LOTACAO, respiro: () => Promise<void> = async () => undefined): Promise<Vida> {
+    const modelos = await modelosDaRua();
+    for (const { ficha, leve } of modelos) {
+      await respiro();
+      leve(ficha);
+    }
+    await respiro();
+    const bairro = bairroReal(cidade);
+    await respiro();
+    return new Vida(cidade, som, lotacao, modelos, bairro);
   }
 
-  private constructor(private readonly cidade: ConsultaCidade, private readonly som: Som, private readonly lotacao: Lotacao, modelos: readonly ModeloDaRua[]) {
-    const b = (this.bairro = bairroReal(cidade));
+  private constructor(private readonly cidade: ConsultaCidade, private readonly som: Som, private readonly lotacao: Lotacao, modelos: readonly ModeloDaRua[], private readonly bairro: BairroReal) {
+    const b = bairro;
     const altura = (x: number, z: number) => cidade.altura(x, z);
     this.visao = new Visao((x, z, raio) => cidade.prediosPerto(x, z, raio));
 
