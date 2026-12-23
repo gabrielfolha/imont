@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cadernoNovo, lerCaderno, limparCaderno, relacao, salvarCaderno } from '../src/historia/caderno';
+import { acabarTurno, comecarTurno, dormir } from '../src/historia/dia';
 import { Ensaio, TOCADAS } from '../src/historia/ensaio';
 import { FALAS, falar } from '../src/historia/falas';
 import { MISSOES } from '../src/historia/missoes';
@@ -185,9 +186,9 @@ describe('motor de missões', () => {
 });
 
 describe('os dados das missões', () => {
-  it('são quinze, cada uma com começo, vários finais e nada que não exista', () => {
-    expect(MISSOES).toHaveLength(15);
-    expect(new Set(MISSOES.map((m) => m.id)).size).toBe(15);
+  it('são dezessete, cada uma com começo, vários finais e nada que não exista', () => {
+    expect(MISSOES).toHaveLength(17);
+    expect(new Set(MISSOES.map((m) => m.id)).size).toBe(17);
     for (const m of MISSOES) {
       expect(conferir(m), m.id).toEqual([]);
       expect(Object.keys(m.finais).length, m.id).toBeGreaterThanOrEqual(3);
@@ -200,11 +201,21 @@ describe('os dados das missões', () => {
   it('todas se abrem jogando: nenhuma fica trancada para sempre', () => {
     const m = new Motor(cadernoNovo(), cidade, MUNDO_VAZIO, missaoDe);
     const feitas: string[] = [];
-    for (let l = m.disponiveis(MISSOES); l.length; l = m.disponiveis(MISSOES)) for (const x of l) {
-      m.caderno.feitas[x.id] = { final: '', nota: 0, vezes: 1 };
-      feitas.push(x.id);
-    }
-    expect(feitas).toHaveLength(15);
+    const semana = (dias: number, trabalha: boolean): void => {
+      for (let n = 0; n < dias; n++) {
+        for (let l = m.disponiveis(MISSOES); l.length; l = m.disponiveis(MISSOES)) for (const x of l) {
+          m.caderno.feitas[x.id] = { final: '', nota: 0, vezes: 1 };
+          feitas.push(x.id);
+        }
+        if (trabalha && comecarTurno(m.caderno.dia)) acabarTurno(m.caderno.dia, { gorjeta: 0, humor: 0.5, estrelas: 1, toques: 0, servicos: 1 });
+        dormir(m.caderno.dia);
+      }
+    };
+    // quem falta todo dia só não recebe a marmita que sobrou do turno
+    semana(7, false);
+    expect(MISSOES.filter((x) => !feitas.includes(x.id)).map((x) => x.id)).toEqual(['marmita-que-sobrou']);
+    semana(2, true);
+    expect(feitas).toHaveLength(17);
   });
 
   it('cada condição de passageiro tem fala', () => {

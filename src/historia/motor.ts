@@ -1,5 +1,6 @@
 import { type Andamento, type Caderno, type Presenca, anotarRecado, mexerDinheiro, mexerRelacao, relacao } from './caderno';
 import { RECEITAS, bater, contar, gastar } from './coisas';
+import { turnosFeitos } from './dia';
 import { ELENCO } from './elenco';
 import { falar } from './falas';
 import type { CidadeDaHistoria } from './lugares';
@@ -600,7 +601,8 @@ export class Motor {
     const c = this.caderno;
     return catalogo.filter((m) => {
       if (c.feitas[m.id] || c.ativa?.missao === m.id || c.paradas.some((p) => p.missao === m.id)) return false;
-      const { feitas = [], marca, relacao: minimo = {} } = m.pede ?? {};
+      const { feitas = [], marca, relacao: minimo = {}, dias, turnos = 0 } = m.pede ?? {};
+      if ((dias && !dias.includes((c.dia.n - 1) % 7)) || turnosFeitos(c.dia) < turnos) return false;
       return feitas.every((f) => c.feitas[f]) && (!marca || c.marcas[marca]) && Object.entries(minimo).every(([q, v]) => relacao(c, q) >= v);
     });
   }

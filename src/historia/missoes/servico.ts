@@ -1,5 +1,5 @@
 import type { Missao } from '../tipos';
-import { porEstado } from './moldes';
+import { cansaDeEsperar, porEstado } from './moldes';
 
 /** Trabalho: o que o Seu Ivo e a Marli inventam fora do turno. */
 export const SERVICO: readonly Missao[] = [
@@ -262,6 +262,71 @@ export const SERVICO: readonly Missao[] = [
       vaso: { titulo: 'Estava no vaso', texto: 'Você "achou" a chave no vaso da entrada. O vaso é de plástico e o Seu Ivo não é bobo.', nota: 2, relacao: { ivo: -3, valmor: 4 }, lembra: 'mentiu-da-chave' },
       pego: { titulo: 'Pego na mentira', texto: 'O Seu Ivo cheira a lixo e viu a chave na sua mão.', nota: 0, relacao: { ivo: -12 }, lembra: 'mentiu-da-chave' },
       'foi-embora': { titulo: 'O doutor foi a pé', texto: 'Seis quadras de sapato social. Ele contou os passos para descontar da gorjeta.', nota: 0, dinheiro: -10, relacao: { ivo: -6, valmor: -8 } },
+    },
+  },
+  {
+    id: 'marmita-que-sobrou', nome: 'A marmita que sobrou', de: 'ivo', dificuldade: 2, pede: { feitas: ['no-cheiro'], turnos: 1 },
+    convite: 'Sobrou três marmitas do almoço, e jogar comida fora dá azar. Uma é do Juca, uma é do Tio Remendo. A terceira tem teu nome, em lápis.',
+    lugares: { restaurante: { marco: 'restaurante' }, lavagem: { marco: 'lavagem' }, borracharia: { marco: 'borracharia' }, bira: { de: 'restaurante', metros: [250, 900] }, casa: { casa: true } },
+    coisas: { marmitas: 'marmita' },
+    comeca: 'pegar',
+    cenas: {
+      pegar: {
+        assunto: 'O Seu Ivo na porta do {lugar:restaurante}, com três marmitas',
+        entra: [{ destino: 'restaurante' }, { espera: 'ivo', em: 'restaurante' }],
+        acontece: [
+          { quando: { e: [{ perto: 'restaurante', raio: 32 }, { parado: 2.5 }] }, faz: [{ diz: 'ivo', fala: 'Deitada ela vaza, em pé ela tomba. É que nem cliente.' }, { some: 'ivo' }, { poe: 'marmitas' }, { cena: 'rodar' }] },
+          ...cansaDeEsperar('ivo', 200, 480, { fim: 'geladeira' }),
+        ],
+      },
+      rodar: {
+        assunto: 'Uma no {lugar:lavagem}, uma na {lugar:borracharia}. A ordem é sua',
+        entra: [{ destino: ['lavagem', 'borracharia'] }],
+        acontece: [
+          { quando: { e: [{ perto: 'lavagem', raio: 30 }, { parado: 2.5 }] }, faz: [{ marca: 'juca' }, { diz: 'lavador', fala: 'Marmita do Ivo! Hoje eu lavo até o garfo.' }, { julga: [{ quando: { nao: { marca: 'remendo' } }, faz: [{ destino: 'borracharia' }] }] }] },
+          { quando: { e: [{ perto: 'borracharia', raio: 30 }, { parado: 2.5 }] }, faz: [{ marca: 'remendo' }, { diz: 'borracheiro', fala: 'Feijão, arroz e bife. Isso sim é calibragem.' }, { julga: [{ quando: { nao: { marca: 'juca' } }, faz: [{ destino: 'lavagem' }] }] }] },
+          {
+            quando: { passou: 9 },
+            faz: [{
+              pergunta: 'Fiquei sabendo que tem uma marmita com teu nome em lápis. Lápis apaga, né?', de: 'bira', prazo: 25, senao: 'minha',
+              opcoes: [
+                { id: 'bira', texto: 'Tá bom. Leva a minha', faz: [{ de: 'bira', recado: 'Já tô com a borracha na mão. Na {rua:bira}!' }] },
+                { id: 'nanda', texto: 'Essa é da Nanda, que tá estudando', faz: [{ de: 'nanda', recado: 'Li "marmita" e larguei o livro. Tô no portão.' }] },
+                { id: 'minha', texto: 'Nem vem. Essa é minha', faz: [{ de: 'bira', recado: 'Egoísmo dá azia. Só avisando.' }] },
+              ],
+            }],
+          },
+          {
+            quando: { e: [{ marca: 'juca' }, { marca: 'remendo' }] },
+            faz: [{ julga: [
+              { quando: { coisa: 'marmitas', max: 0.5 }, faz: [{ diz: 'ivo', fala: 'O Juca me ligou. Mexido não era o prato do dia.' }, { fim: 'mexido' }] },
+              { quando: { marca: 'escolheu:bira' }, faz: [{ cena: 'bira' }] },
+              { quando: { marca: 'escolheu:nanda' }, faz: [{ cena: 'nanda' }] },
+              { faz: [{ fim: 'capo' }] },
+            ] }],
+          },
+        ],
+      },
+      bira: {
+        assunto: 'A sua marmita agora é do Bira, na {rua:bira}',
+        entra: [{ destino: 'bira' }, { espera: 'bira', em: 'bira' }],
+        acontece: [{ quando: { e: [{ perto: 'bira', raio: 30 }, { parado: 2.5 }] }, faz: [{ diz: 'bira', fala: 'Você é um irmão. Um irmão magro, mas um irmão.' }, { fim: 'apagou' }] }],
+      },
+      nanda: {
+        assunto: 'A Nanda está no portão, com o garfo',
+        entra: [{ destino: 'casa' }, { espera: 'nanda', em: 'casa' }],
+        acontece: [{ quando: { e: [{ perto: 'casa', raio: 30 }, { parado: 2.5 }] }, faz: [{ diz: 'nanda', fala: 'Estudei três ossos hoje. Um deles era deste frango.' }, { fim: 'estudos' }] }],
+      },
+    },
+    sempre: [
+      { quando: { coisa: 'marmitas', max: 0.9 }, faz: [{ de: 'ivo', recado: 'Tá sentindo cheiro de molho? É a tampa. Era a tampa.' }] },
+    ],
+    finais: {
+      apagou: { titulo: 'Lápis apaga', texto: 'O Bira almoçou a tua janta. Diz que te deve uma. Já são onze.', nota: 3, dinheiro: 12, relacao: { ivo: 6, bira: 12, borracheiro: 4 } },
+      estudos: { titulo: 'Bolsa de estudos', texto: 'A Nanda comeu e decorou o esqueleto inteiro. Do frango.', nota: 3, dinheiro: 12, relacao: { ivo: 6, nanda: 12, borracheiro: 4 } },
+      capo: { titulo: 'Jantar no capô', texto: 'Comeu olhando o morro. O garfo era de plástico, a vista não.', nota: 2, dinheiro: 12, relacao: { ivo: 6, bira: -2, borracheiro: 4 } },
+      mexido: { titulo: 'Virou mexido', texto: 'Arroz, feijão e tapete. Comeram assim mesmo, em silêncio.', nota: 1, dinheiro: 4, relacao: { ivo: -4 } },
+      geladeira: { titulo: 'Foi para a geladeira', texto: 'O Seu Ivo esperou, esperou e jantou as três. Dormiu sentado.', nota: 0, relacao: { ivo: -5 } },
     },
   },
 ];

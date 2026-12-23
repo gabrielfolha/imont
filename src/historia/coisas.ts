@@ -31,6 +31,8 @@ export const RECEITAS: Record<TipoCoisa, Receita> = {
   televisao: { nome: 'Televisão de tubo', partes: 4, parte: 'canais', curva: 4, freada: 4, pulo: 7, pressa: 0.5, pancada: 0.5, quilos: 28 },
   documento: { nome: 'Envelope', partes: 1, parte: 'envelope', curva: 99, freada: 99, pulo: 99, pressa: 0, pancada: 0, quilos: 0 },
   compras: { nome: 'Compras do mês', partes: 12, parte: 'sacolas', curva: 4, freada: 4, pulo: 8, pressa: 0.35, pancada: 0.2, quilos: 22 },
+  maionese: { nome: 'Travessa de maionese', partes: 16, parte: 'porções', curva: 3.2, freada: 3.4, pulo: 6.5, pressa: 0.45, pancada: 0.35, quilos: 4 },
+  marmita: { nome: 'Marmitas do Ivo', partes: 3, parte: 'marmitas', curva: 3.4, freada: 3.6, pulo: 7, pressa: 0.45, pancada: 0.3, quilos: 3 },
 };
 
 /** Quanto sobra da coisa depois de `dt` segundos sentindo isto. */

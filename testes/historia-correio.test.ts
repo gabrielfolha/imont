@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cadernoNovo } from '../src/historia/caderno';
 import { Correio, TOTAL } from '../src/historia/correio';
+import { acabarTurno, comecarTurno, dormir } from '../src/historia/dia';
 import { MISSOES } from '../src/historia/missoes';
 import { Motor } from '../src/historia/motor';
 import type { MundoDaHistoria } from '../src/historia/tipos';
@@ -68,6 +69,11 @@ describe('convites', () => {
       if (!m) continue;
       ordem.push(m.id);
       motor.caderno.feitas[m.id] = { final: 'x', nota: 2, vezes: 1 };
+      if (ordem.length % 2) continue;
+      // há quem só chame no domingo ou depois do primeiro turno
+      const { dia } = motor.caderno;
+      if (comecarTurno(dia)) acabarTurno(dia, { gorjeta: 10, humor: 0.5, estrelas: 2, toques: 0, servicos: 2 });
+      dormir(dia);
     }
     expect(ordem.length).toBe(TOTAL);
     expect(new Set(ordem).size).toBe(TOTAL);

@@ -158,7 +158,7 @@ export interface Cena {
   acontece: readonly Acontecimento[];
 }
 
-export type TipoCoisa = 'ovos' | 'bolo' | 'panela' | 'louca' | 'farinha' | 'planta' | 'aquario' | 'gaita' | 'pinhao' | 'televisao' | 'documento' | 'compras';
+export type TipoCoisa = 'ovos' | 'bolo' | 'panela' | 'louca' | 'farinha' | 'planta' | 'aquario' | 'gaita' | 'pinhao' | 'televisao' | 'documento' | 'compras' | 'maionese' | 'marmita';
 
 export type Temperamento = 'apressado' | 'medroso' | 'falante' | 'sonolento' | 'desconfiado' | 'enjoado' | 'entendido' | 'calado' | 'gente-boa';
 
@@ -202,7 +202,15 @@ export interface Missao {
   /** 1 a 5. */
   dificuldade: 1 | 2 | 3 | 4 | 5;
   /** O que precisa ter acontecido antes. */
-  pede?: { feitas?: readonly string[]; marca?: string; relacao?: Readonly<Record<string, number>> };
+  pede?: {
+    feitas?: readonly string[];
+    marca?: string;
+    relacao?: Readonly<Record<string, number>>;
+    /** Só nestes dias da semana: 0 é segunda e 6 é domingo. */
+    dias?: readonly number[];
+    /** Quantos turnos ele já fez no Panela Torta. */
+    turnos?: number;
+  };
   lugares: Readonly<Record<string, RegraLugar>>;
   coisas?: Readonly<Record<string, TipoCoisa>>;
   /** Gente do elenco (o id é o dela) ou que só existe nesta missão. */

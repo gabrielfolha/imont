@@ -92,6 +92,8 @@ const CASOS: Record<string, Caso> = {
   'plantao-dobrado': { bem: { final: 'anjo' }, mal: { final: ['desistiu', 'uma'], plano: bruta }, outros: [{ final: 'cinco', plano: { responde: prefere('cafe') } }] },
   'chave-no-bolso': { bem: { final: 'honesto' }, mal: { final: 'foi-embora', plano: { responde: calado }, roteiro: enrolar }, outros: [{ final: 'vaso', plano: { responde: prefere('mentira') } }] },
   'duas-do-bingo': { bem: { final: 'pazes' }, mal: { final: 'susto', plano: bruta }, outros: [{ final: 'taxi', roteiro: enrolar }] },
+  'domingo-de-maionese': { bem: { final: 'repetiram', plano: { responde: prefere('segredo') } }, mal: { final: 'estofado', plano: bruta }, outros: [{ final: 'passas', plano: { responde: prefere('verdade') } }, { final: 'carona', roteiro: enrolar }] },
+  'marmita-que-sobrou': { bem: { final: 'apagou' }, mal: { final: 'mexido', plano: bruta }, outros: [{ final: 'estudos', plano: { responde: prefere('nanda') } }, { final: 'capo', plano: { responde: calado } }, { final: 'geladeira', roteiro: enrolar }] },
   'quebra-cabeca': { bem: { final: 'casou', roteiro: desmontar(16) }, mal: { final: ['bate-bate', 'encostou'], plano: bruta, roteiro: desmontar(16) }, outros: [{ final: 'espalhou', roteiro: desmontar(110) }] },
 };
 

@@ -172,4 +172,62 @@ export const FAMILIA: readonly Missao[] = [
       taxi: { titulo: 'Foram a pé', texto: 'Uma em cada calçada, no mesmo passo.', nota: 0, relacao: { vo: -6, neide: -4 } },
     },
   },
+  {
+    id: 'domingo-de-maionese', nome: 'Domingo de maionese', de: 'vo', dificuldade: 2, pede: { feitas: ['ovos-na-sacola'], dias: [6] },
+    convite: 'Domingo, meu filho! Tem churrasco na Neide e eu fiz a maionese. Me busca? Ela não pode pegar sol. A maionese. Eu já peguei.',
+    lugares: { vo: { de: 'casa', metros: [200, 700] }, neide: { de: 'vo', metros: [350, 1100] } },
+    coisas: { maionese: 'maionese' },
+    pessoas: { vo: { temperamento: 'medroso', humor: 0.85, puxaAssunto: false } },
+    comeca: 'buscar',
+    cenas: {
+      buscar: {
+        assunto: 'A vó e a maionese, na {rua:vo}',
+        entra: [{ destino: 'vo' }, { espera: 'vo', em: 'vo', com: ['maionese'] }],
+        acontece: [
+          { quando: { marca: 'entrou:vo' }, faz: [{ diz: 'vo', fala: 'Vai no meu colo. Se virar, eu viro junto.' }, { cena: 'levar' }] },
+          ...cansaDeEsperar('vo', 200, 420, { fim: 'carona' }),
+        ],
+      },
+      levar: {
+        assunto: 'Churrasco da Dona Neide, na {rua:neide}',
+        entra: [{ destino: 'neide' }, { desce: 'vo', em: 'neide' }],
+        acontece: [
+          {
+            quando: { marca: 'desceu:vo' },
+            faz: [{ julga: [
+              { quando: { coisa: 'maionese', max: 0.5 }, faz: [{ diz: 'neide', fala: 'Trouxe a travessa. E a maionese, vem depois?' }, { fim: 'estofado' }] },
+              { quando: { marca: 'sol' }, faz: [{ diz: 'neide', fala: 'Tá morna. Ninguém come. Dá pro Bira.' }, { fim: 'morna' }] },
+              { quando: { marca: 'escolheu:verdade' }, faz: [{ diz: 'neide', fala: 'Já avisei todo mundo das passas. Vieram de pinça.' }, { fim: 'passas' }] },
+              { quando: { coisa: 'maionese', min: 0.85 }, faz: [{ diz: 'neide', fala: 'Que beleza! Tem... passas. Zefa, a gente conversou.' }, { fim: 'repetiram' }] },
+              { faz: [{ diz: 'neide', fala: 'Faltou um canto. Foi o motorista ou foi a curva?' }, { fim: 'beirada' }] },
+            ] }],
+          },
+          {
+            quando: { passou: 11 },
+            faz: [{
+              pergunta: 'Fala baixo, que ela tá do teu lado: a maionese deste ano tem passas?', de: 'neide', prazo: 24, senao: 'segredo',
+              opcoes: [
+                { id: 'verdade', texto: 'Tem. Muitas', faz: [{ relacao: 'neide', soma: 4 }, { humor: 'vo', soma: -0.15 }, { diz: 'vo', fala: 'Com quem você tá falando de passas? Dedo-duro.' }] },
+                { id: 'segredo', texto: 'Que passas?', faz: [{ relacao: 'vo', soma: 4 }, { diz: 'vo', fala: 'Isso. Elas vão descobrir na boca, que nem todo ano.' }] },
+              ],
+            }],
+          },
+          { quando: { atrasou: 1.7 }, faz: [{ marca: 'sol' }, { diz: 'vo', fala: 'A maionese tá suando. Quando ela sua, já era.' }] },
+        ],
+      },
+    },
+    sempre: [
+      { quando: { coisa: 'maionese', max: 0.93 }, faz: [{ diz: 'vo', fala: 'Escorregou uma batata. Eu comi. Segue.' }] },
+      { quando: { coisa: 'maionese', max: 0.6 }, faz: [{ diz: 'vo', fala: 'Tem maionese no meu brinco, meu filho.' }] },
+      { quando: { e: [{ abordo: 'vo' }, { correndo: 60 }] }, faz: [{ diz: 'vo', fala: 'O churrasco é de tarde! De TARDE!' }], repete: 20 },
+    ],
+    finais: {
+      repetiram: { titulo: 'Repetiram', texto: 'Acabou antes da carne. As passas ficaram na beira de cada prato, em fila.', nota: 3, dinheiro: 15, relacao: { vo: 12, neide: 4 }, lembra: 'maionese-de-domingo' },
+      passas: { titulo: 'Vieram de pinça', texto: 'Todo mundo sabia das passas. A vó desconfia de alguém. Alguém dirigia.', nota: 2, dinheiro: 5, relacao: { vo: -4, neide: 6 } },
+      beirada: { titulo: 'Faltou um canto', texto: 'Chegaram {conta:maionese} porções de {total:maionese}. O tapete almoçou primeiro.', nota: 2, dinheiro: 5, relacao: { vo: 4 } },
+      morna: { titulo: 'Pegou sol', texto: 'Ninguém arriscou, só o Bira. O Bira faltou na segunda.', nota: 1, relacao: { vo: -4, bira: -2 } },
+      estofado: { titulo: 'Maionese de estofado', texto: 'A travessa chegou limpa. O banco, nem tanto.', nota: 0, relacao: { vo: -10, neide: -3 }, lembra: 'carro-de-maionese' },
+      carona: { titulo: 'Foi de carona', texto: 'O Bira buscou a vó. Comeu metade no caminho e levou a fama.', nota: 0, relacao: { vo: -8, bira: 3 } },
+    },
+  },
 ];

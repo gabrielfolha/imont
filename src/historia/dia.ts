@@ -70,6 +70,9 @@ const amanhecer = (n: number): Pick<Dia, 'n' | 'minuto' | 'turno' | 'atraso' | '
 
 export const diaNovo = (): Dia => ({ ...amanhecer(1), feitos: [], extras: 0, faltas: 0 });
 
+/** Quantos turnos ele já fez na vida. */
+export const turnosFeitos = (d: Dia): number => d.feitos.length + d.extras;
+
 /** O dia como a tela do jogo o escreve. */
 export const naTela = (d: Dia, dinheiro: number): DiaNaTela => ({ numero: d.n, semana: horarioDe(d.n).nome.toLowerCase(), minutos: d.minuto, dinheiro });
 
