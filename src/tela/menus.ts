@@ -67,7 +67,8 @@ export class Menu {
         { valor: 'trackpad', nome: 'Volante no trackpad', nota: 'Clique na rua para prender o ponteiro e deslize o dedo para girar. O volante fica onde o dedo parou. W e S nos pedais. Esc solta.' },
         { valor: 'pedais', nome: 'Volante e pedais no trackpad', nota: 'Deslize para os lados para girar, para a frente para acelerar e para trás para frear. Tudo fica onde o dedo parou. Um clique ou Q tira o pé na hora. R engata a ré.' },
       ], () => opcoes.direcao, (v) => { opcoes.direcao = v; salvar(); }).raiz,
-      el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.missao))),
+      el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.missao)), botao('Cidade (experimental)', () => location.assign('?cidade'), 'botao leve')),
+      el('p', { class: 'creditos' }, 'Mapa da cidade: © colaboradores do OpenStreetMap. ', el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Créditos')),
       teclado(),
     ));
     this.mostrar(false);

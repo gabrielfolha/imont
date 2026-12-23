@@ -10,9 +10,17 @@ const abertura = new Carregando(app);
 try {
   await abertura.avisar(0.05, 'Ligando a física');
   const jolt = await carregarJolt();
-  const jogo = await Jogo.abrir(jolt, app, abertura.avisar);
-  window.__imont = portaDeTeste(jogo);
-  jogo.iniciar();
+  if (new URLSearchParams(location.search).has('cidade')) {
+    // a cidade real é um modo à parte, carregado só quando pedido: as missões não mudam
+    const { JogoReal, portaDaCidade } = await import('./real/jogo-real');
+    const cidade = await JogoReal.abrir(jolt, app, abertura.avisar);
+    window.__imont = portaDaCidade(cidade) as unknown as Window['__imont'];
+    cidade.iniciar();
+  } else {
+    const jogo = await Jogo.abrir(jolt, app, abertura.avisar);
+    window.__imont = portaDeTeste(jogo);
+    jogo.iniciar();
+  }
   abertura.sumir();
 } catch (erro) {
   console.error(erro);
