@@ -160,7 +160,7 @@ const AMORT_PNEU_VERTICAL = 900;
 /** Depois do batente a borracha acaba e a suspensão encosta no metal, em metros. */
 const FOLGA_BATENTE = 0.03;
 /** Sem ninguém dentro e quase quieto, até `ate` m/s, o atrito seco dos amortecedores prende o balanço que sobra. */
-const PRENDE = { amortecimento: 1, ate: 0.05 } as const;
+const PRENDE = { amortecimento: 0.6, ate: 0.05 } as const;
 /** O aro encosta no chão quando o pneu amassa mais que esta fração da largura dele. */
 const FLANCO = 0.5;
 const RIGIDEZ_ARO = 700_000;
