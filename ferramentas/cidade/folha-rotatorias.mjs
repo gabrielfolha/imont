@@ -29,7 +29,8 @@ const { lerBloco } = await vite.ssrLoadModule('/src/real/formato.ts');
 const { Relevo } = await vite.ssrLoadModule('/src/real/relevo.ts');
 const { lerRuas } = await vite.ssrLoadModule('/src/real/ruas.ts');
 
-const pasta = join(raiz, 'public/cidade/');
+// IMONT_CIDADE aponta para outra pasta de blocos (uma gravação de conferência, fora do repositório)
+const pasta = process.env.IMONT_CIDADE ? `${process.env.IMONT_CIDADE.replace(/\/$/, '')}/` : join(raiz, 'public/cidade/');
 const indice = JSON.parse(readFileSync(`${pasta}indice.json`, 'utf8'));
 const bin = readFileSync(`${pasta}relevo.bin`);
 const relevo = new Relevo(indice.relevo, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength));
