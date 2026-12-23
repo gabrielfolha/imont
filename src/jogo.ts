@@ -129,8 +129,9 @@ export class Jogo {
     await avisar(0.38, 'Montando o carro');
     await carro;
     const jogo = new Jogo(J, app, video, cenario);
-    await jogo.bordo.preparar(respirar);
     await jogo.aquecer(trecho(0.45, 0.72));
+    // com o menu já na tela: a abertura não espera os carros dos outros
+    void jogo.bordo.preparar(respirar);
     return jogo;
   }
 
@@ -332,7 +333,7 @@ export class Jogo {
       // no turno, os carros são os dos clientes
       if (this.expediente) return;
       this.embarcarEm(id);
-      await this.bordo.preparar(respirar);
+      void this.bordo.preparar(respirar);
     } finally {
       cobre.remove();
     }
