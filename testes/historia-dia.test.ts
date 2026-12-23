@@ -336,6 +336,10 @@ describe('a rotina na cidade', () => {
     const voltar = (mudou: boolean) => new Motor({ ...guardado, mudou }, cidade, NENHUM, m.correio.missaoDe).caderno.casa!.porta;
     expect(voltar(true)).toMatchObject({ x: outra.porta.x, z: outra.porta.z });
     expect(voltar(false)).toMatchObject({ x: m.casa.porta.x, z: m.casa.porta.z });
+    // quem se arrepende e volta à primeira é como se nunca tivesse saído
+    expect(m.motor.caderno.mudou).toBe(true);
+    m.rotina.agir();
+    expect(m.motor.caderno.mudou).toBe(false);
   });
 
   it('com lotes reservados pelo preparo, a casa e o restaurante são neles', () => {

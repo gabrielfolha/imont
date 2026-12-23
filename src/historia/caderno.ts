@@ -82,7 +82,7 @@ export interface Caderno {
   marcas: Record<string, number>;
   /** Onde mora. Escolha do jogador: fica só aqui, no navegador dele. */
   casa: Lugar | null;
-  /** Escolheu um portão. Sem isto ele mora no lote que o mapa reservou, e muda junto se o mapa mudar. */
+  /** Escolheu outro portão. Sem isto ele mora no lote que o mapa reservou, e muda junto se o mapa mudar. */
   mudou: boolean;
   dia: Dia;
   /** Onde ele parou de jogar; nulo é acordando em casa. */
@@ -164,10 +164,13 @@ export function limparCaderno(bruto: unknown): Caderno {
 /** A calçada em frente ao lote fica a menos disto dele; e a esta distância da casa ele ainda está em casa, em metros. */
 const [NO_LOTE, EM_CASA] = [2, 90];
 
+/** Este portão é o do lote que o mapa reservou para ele. */
+export const eOLote = ({ porta }: Pick<Lugar, 'porta'>, lote: { x: number; z: number }): boolean => Math.hypot(porta.x - lote.x, porta.z - lote.z) < NO_LOTE;
+
 /** O mapa pode ter reservado outro lote desde a última vez. Quem nunca escolheu portão muda junto, e quem parou de jogar em frente à casa velha acorda na nova, com o carro. */
 export function naCasaDeHoje(c: Caderno, lote: { x: number; z: number }): Caderno {
   const { casa, onde } = c;
-  if (!casa || c.mudou || Math.hypot(casa.porta.x - lote.x, casa.porta.z - lote.z) < NO_LOTE) return c;
+  if (!casa || c.mudou || eOLote(casa, lote)) return c;
   return { ...c, casa: null, onde: onde && Math.hypot(onde.carro.x - casa.x, onde.carro.z - casa.z) < EM_CASA ? null : onde };
 }
 
