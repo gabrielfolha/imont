@@ -1,6 +1,7 @@
 import './estilo-real.css';
 import { FogExp2, Scene, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
+import { CarrosNaRua } from '../cenario/carros';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from '../cenario/ceu';
 import { criarMateriais } from '../cenario/materiais';
 import type { Jolt } from '../fisica/jolt';
@@ -45,6 +46,9 @@ export interface PorCima {
   readonly tapado: number;
 }
 
+/** Lado (m) do quadrado em que carros iguais saem num desenho só: aqui eles se espalham, e muito quadrado é muito desenho. */
+const VIZINHANCA = 60;
+
 /** Os espelhos são medidos com o carro na origem. */
 function espelhar(modelo: ModeloCarro): { espelhos: Retrovisores; pontos: V3[] } {
   const { grupo, retrovisores } = modelo;
@@ -76,6 +80,8 @@ export class JogoReal {
   private readonly pausa: HTMLElement;
   private nomeRua = '';
   private readonly rodizio = new Rodizio();
+  /** Os carros de verdade em que ele não está, na versão leve. Os de longe são desenho da cidade. */
+  private readonly naRua = new CarrosNaRua(() => null, VIZINHANCA);
   private ultimo = 0;
   private relogioRua = 0;
 
@@ -131,6 +137,8 @@ export class JogoReal {
     const pisos = criarPisoEm(() => cidade.plantas());
     passeio.pisoEm = pisos.pisoEm;
     cidade.aoMudar = pisos.limpar;
+    passeio.aoTirar = (c) => this.naRua.tirar(c);
+    cena.add(this.naRua.grupo);
     this.cameras.ficha = passeio.ficha;
     // a câmera pergunta à física onde está o chão; prédio ainda não segura a câmera
     this.cameras.chao = (cx, cz) => passeio.mundo.alturaAbaixo(cx, this.modelo.grupo.position.y + 40, cz, 120) ?? -1e3;
@@ -236,6 +244,8 @@ export class JogoReal {
     const foto = p.foto();
     const [x, , z] = foto.pos;
     this.cidade.atualizar(x, z);
+    p.estacionados.seguir(x, z);
+    this.naRua.atualizar(p.frota.carros, p.dele, (c) => p.foto(c));
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
     // o painel, o som e as luzes só leem o que o passeio tem em comum com uma missão
     const comoMissao = p as unknown as Partida;
