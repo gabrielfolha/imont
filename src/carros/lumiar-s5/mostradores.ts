@@ -3,206 +3,576 @@ import { BufferAttribute, BufferGeometry, CanvasTexture, Matrix4, Mesh, MeshBasi
 import type { LeituraPainel } from '../tipos';
 import { limitar } from '../comum/malha';
 import type { PainelVivo } from '../comum/montagem';
-import { criarAtlas, desenharPlaca } from '../comum/materiais';
+import { criarAtlas, criarAtlasCompleto, desenharPlaca } from '../comum/materiais';
 
-/** Recorte do atlas de 1024 x 512, de pixels para UV, com meio pixel de folga. */
-const px = (x: number, y: number, l: number, a: number) => [(x + 0.5) / 1024, 1 - (y + a - 0.5) / 512, (x + l - 0.5) / 1024, 1 - (y + 0.5) / 512] as const;
-export const JANELAS = {
-  tela: px(0, 128, 320, 176),
-  teclas: px(320, 128, 320, 80),
-  relogio: px(640, 128, 128, 128),
-  tempE: px(320, 208, 96, 96),
-  tempD: px(416, 208, 96, 96),
-  cambio: px(512, 208, 64, 96),
-  seletor: px(512, 304, 128, 128),
-  couro: px(2, 306, 252, 204),
-  escama: px(258, 306, 252, 204),
-  som: px(642, 306, 124, 124),
+/** Recorte do atlas de 1024 x 1024, de pixels para UV, com meio pixel de folga. */
+const px = (x: number, y: number, l: number, a: number) => [(x + 0.5) / 1024, 1 - (y + a - 0.5) / 1024, (x + l - 0.5) / 1024, 1 - (y + 0.5) / 1024] as const;
+export type Janela = ReturnType<typeof px>;
+const CELULA = {
+  tela: [512, 0, 384, 224],
+  relogio: [900, 0, 124, 224],
+  partida: [512, 228, 128, 104],
+  visor: [644, 228, 248, 44],
+  barraLuz: [644, 276, 160, 56],
+  tempE: [512, 336, 96, 96],
+  tempD: [610, 336, 96, 96],
+  volume: [708, 336, 128, 128],
+  ar: [838, 336, 128, 128],
+  seletor: [0, 258, 252, 252],
+  cambio: [256, 258, 72, 200],
+  lente: [332, 258, 96, 96],
+  som: [332, 358, 128, 128],
+  fendas: [432, 258, 72, 96],
+  brasa: [900, 228, 60, 40],
+  escama: [0, 514, 252, 252],
+  couro: [256, 514, 252, 340],
+  escovado: [0, 770, 252, 180],
+  costura: [0, 960, 1024, 14],
+  costuraClara: [0, 980, 1024, 14],
+  radio: [512, 664, 512, 184],
 } as const;
+type Celula = keyof typeof CELULA;
+export const JANELAS = Object.fromEntries(Object.entries(CELULA).map(([k, [x, y, l, a]]) => [k, px(x, y, l, a)])) as Record<Celula, Janela>;
+
+/** Símbolos das teclas, em quadradinhos de 62 pixels. */
+const SIMBOLOS = [
+  'cortinaE', 'cortinaD', 'cortinaT', 'projSobe', 'projLuz', 'luzTeto', 'sos', 'ajuda',
+  'baixo', 'lampada', 'vidroDE', 'vidroDD', 'vidroTE', 'vidroTD', 'crianca', 'trava',
+  'freioP', 'triangulo', 'auto', 'frio', 'vidroQuente', 'recircula', 'duplo', 'ventilador',
+] as const;
+export type Simbolo = (typeof SIMBOLOS)[number];
+const lugar = (i: number): [number, number] => [512 + (i % 8) * 64, 468 + Math.floor(i / 8) * 64];
+export const ICONES = Object.fromEntries(SIMBOLOS.map((s, i) => [s, px(...lugar(i), 62, 62)])) as Record<Simbolo, Janela>;
 
 const FONTE = '"Helvetica Neue", Arial, sans-serif';
+type G = CanvasRenderingContext2D;
+const BRASA = '#f0705a';
+const GELO = '#efe7de';
 
-export const atlasS5 = () =>
-  criarAtlas((g) => {
+/** Versão parada: do atlas ela só usa a placa. */
+export const atlasParado = () => criarAtlas((g) => desenharPlaca(g, 'IMT 2013'));
+export const atlasS5 = () => criarAtlasCompleto(1024, { cor: (g) => pintar(g, false), acabamento: pintarAcabamento, luz: (g) => pintar(g, true) });
+
+const traco = (g: G, pts: readonly (readonly number[])[], fecha = false) => {
+  g.beginPath();
+  pts.forEach(([x, y]) => g.lineTo(x!, y!));
+  if (fecha) g.closePath();
+};
+const bloco = (g: G, x: number, y: number, l: number, a: number, r: number, cor: string | CanvasGradient) => {
+  g.fillStyle = cor;
+  g.beginPath();
+  g.roundRect(x, y, l, a, r);
+  g.fill();
+};
+const degrade = (g: G, x0: number, y0: number, x1: number, y1: number, cores: readonly (readonly [number, string])[]) => {
+  const d = g.createLinearGradient(x0, y0, x1, y1);
+  for (const [k, c] of cores) d.addColorStop(k, c);
+  return d;
+};
+
+/** Tudo o que tem estampa. Com `luz`, só o que acende, sobre preto. */
+function pintar(g: G, luz: boolean) {
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  const em = (k: Celula, fazer: (l: number, a: number) => void) => {
+    const [x, y, l, a] = CELULA[k];
+    g.save();
+    g.beginPath();
+    g.rect(x, y, l, a);
+    g.clip();
+    g.translate(x, y);
+    fazer(l, a);
+    g.restore();
+  };
+  const fundo = (cor: string) => (l: number, a: number) => {
+    if (luz) return;
+    g.fillStyle = cor;
+    g.fillRect(0, 0, l, a);
+  };
+  if (!luz) {
+    g.save();
+    g.scale(1, 2);
     desenharPlaca(g, 'IMT 2013');
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    const em = (x: number, y: number, fazer: () => void) => {
-      g.save();
-      g.translate(x, y);
-      fazer();
-      g.restore();
-    };
-    const quadro = (x: number, y: number, l: number, a: number, r: number, cor: string | CanvasGradient) => {
-      g.fillStyle = cor;
+    g.restore();
+  }
+  em('tela', (l, a) => mapa(g, l, a));
+  em('relogio', (l, a) => relogio(g, l, a, luz));
+  em('partida', (l, a) => {
+    fundo('#383330')(l, a);
+    g.fillStyle = GELO;
+    g.font = `600 27px ${FONTE}`;
+    g.fillText('LIGA', l / 2, 44);
+    g.font = `500 17px ${FONTE}`;
+    g.fillText('DESLIGA', l / 2, 70);
+  });
+  em('brasa', (l, a) => {
+    g.fillStyle = luz ? '#b01238' : '#c4163f';
+    g.fillRect(0, 0, l, a);
+  });
+  em('visor', (l, a) => {
+    fundo('#0b0707')(l, a);
+    // cinco bonequinhos de cinto, dois acesos
+    for (let i = 0; i < 5; i++) {
+      const x = 34 + i * 45;
+      g.strokeStyle = i < 2 ? '#ff4a35' : luz ? '#000000' : '#33201d';
+      g.fillStyle = g.strokeStyle;
+      g.lineWidth = 3.4;
       g.beginPath();
-      g.roundRect(x, y, l, a, r);
+      g.arc(x, 11, 5, 0, 7);
       g.fill();
-    };
-    // tela do meio: um mapa inventado, com a rota em azul
-    em(0, 128, () => {
-      g.beginPath();
-      g.rect(0, 0, 320, 176);
-      g.clip();
-      g.fillStyle = '#1d2a2b';
-      g.fillRect(0, 0, 320, 176);
-      g.fillStyle = '#24423a';
-      g.fillRect(196, 40, 90, 62);
-      g.fillStyle = '#1f3a52';
-      g.beginPath();
-      [[0, 120], [70, 132], [130, 160], [150, 176], [0, 176]].forEach(([x, y]) => g.lineTo(x!, y!));
-      g.fill();
-      const rua = (l: number[][], cor: string, e: number) => {
-        g.strokeStyle = cor;
-        g.lineWidth = e;
-        g.lineJoin = 'round';
-        g.beginPath();
-        l.forEach(([x, y]) => g.lineTo(x!, y!));
-        g.stroke();
-      };
-      for (const x of [40, 96, 180, 296]) rua([[x, 0], [x + 14, 176]], '#5b6462', 4);
-      for (const y of [58, 108, 150]) rua([[0, y], [320, y - 16]], '#5b6462', 4);
-      rua([[0, 34], [120, 44], [240, 20], [320, 30]], '#b08a3e', 8);
-      rua([[150, 176], [146, 100], [232, 88], [246, 22]], '#49a7e8', 8);
-      g.fillStyle = '#f4f6f6';
-      g.beginPath();
-      [[147, 118], [158, 144], [147, 137], [136, 144]].forEach(([x, y]) => g.lineTo(x!, y!));
-      g.fill();
-      g.fillStyle = 'rgba(8,10,12,0.82)';
-      g.fillRect(0, 0, 320, 24);
-      g.fillRect(0, 152, 320, 24);
-      g.fillStyle = '#e6eaea';
-      g.font = `600 15px ${FONTE}`;
-      g.fillText('18:42', 286, 13);
-      g.fillText('27 °C', 30, 13);
-      g.fillText('Rua das Vagas', 160, 13);
-      g.fillText('60 m', 160, 165);
+      traco(g, [[x - 9, 38], [x - 8, 21], [x + 8, 21], [x + 9, 38]]);
+      g.stroke();
+      traco(g, [[x + 7, 22], [x - 7, 37]]);
+      g.stroke();
+    }
+  });
+  em('barraLuz', (l, a) => {
+    fundo('#4a3b31')(l, a);
+    for (const [i, x] of [l * 0.17, l * 0.5, l * 0.83].entries()) lampada(g, x, a / 2, i === 1 ? 13 : 9, GELO);
+  });
+  for (const [k, t] of [['tempE', '21,5'], ['tempD', '22,0']] as const)
+    em(k, (l, a) => {
+      fundo('#050506')(l, a);
+      const [int, dec] = t.split(',') as [string, string];
+      g.fillStyle = '#f4f8fa';
+      g.font = `500 40px ${FONTE}`;
+      g.fillText(int, l / 2 - 8, a / 2 + 1);
+      g.font = `500 24px ${FONTE}`;
+      g.fillText(dec, l / 2 + 24, a / 2 + 7);
     });
-    // fileiras de teclas estreitas
-    em(320, 128, () => {
-      g.fillStyle = '#17181a';
-      g.fillRect(0, 0, 320, 80);
-      g.font = `600 11px ${FONTE}`;
-      const tecla = (x: number, y: number, l: number, t: string) => {
-        const d = g.createLinearGradient(0, y, 0, y + 14);
-        d.addColorStop(0, '#6d7275');
-        d.addColorStop(1, '#34373a');
-        quadro(x, y, l, 14, 3, d);
-        g.fillStyle = '#b9bfc1';
-        g.fillText(t, x + l / 2, y + 23);
-      };
-      ['RÁDIO', 'MÍDIA', 'ROTA', 'TEL', 'MENU'].forEach((t, i) => tecla(12 + i * 60, 5, 52, t));
-      ['LISTA', 'BANDA', 'TOM', 'DISCO', 'SAIR'].forEach((t, i) => tecla(12 + i * 60, 42, 52, t));
-    });
-    // relógio de ponteiros em mostrador branco quadrado
-    em(640, 128, () => {
-      g.fillStyle = '#0c0d0e';
-      g.fillRect(0, 0, 128, 128);
-      quadro(8, 8, 112, 112, 14, '#e9e7e0');
-      g.translate(64, 64);
-      g.strokeStyle = '#17191b';
-      for (let i = 0; i < 12; i++) {
-        const a = (i * Math.PI) / 6;
-        const r = 47 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)), 0.86);
-        g.lineWidth = i % 3 ? 3 : 7;
-        g.beginPath();
-        g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        g.lineTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8);
-        g.stroke();
-      }
-      for (const [a, r, e] of [[Math.PI * 1.06, 28, 7], [Math.PI * 0.4, 42, 5]] as const) {
-        g.lineWidth = e;
-        g.beginPath();
-        g.moveTo(0, 0);
-        g.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
-        g.stroke();
-      }
-    });
-    // temperaturas nos botões do ar
-    ['21,5', '22,0'].forEach((t, i) =>
-      em(320 + i * 96, 208, () => {
-        g.fillStyle = '#060708';
-        g.fillRect(0, 0, 96, 96);
-        g.fillStyle = '#eef2f3';
-        g.font = `600 34px ${FONTE}`;
-        g.fillText(t, 48, 50);
-      }),
-    );
-    // régua das marchas
-    em(512, 208, () => {
-      g.fillStyle = '#17191b';
-      g.fillRect(0, 0, 64, 96);
-      g.fillStyle = '#dfe3e4';
-      g.font = `700 19px ${FONTE}`;
-      ['P', 'R', 'N', 'D'].forEach((t, i) => g.fillText(t, 20, 15 + i * 22));
-    });
-    // seletor giratório do console
-    em(512, 304, () => {
-      g.fillStyle = '#141618';
-      g.fillRect(0, 0, 128, 128);
-      quadro(5, 5, 118, 118, 26, '#0b0c0d');
-      g.strokeStyle = '#45494c';
-      g.lineWidth = 2;
-      for (const [x0, y0, x1, y1] of [[5, 64, 30, 64], [98, 64, 123, 64], [64, 5, 64, 30], [64, 98, 64, 123]] as const) {
-        g.beginPath();
-        g.moveTo(x0, y0);
-        g.lineTo(x1, y1);
-        g.stroke();
-      }
-      g.fillStyle = '#c3c9cb';
-      g.font = `600 13px ${FONTE}`;
-      for (const [t, x, y] of [['ROTA', 34, 22], ['SOM', 95, 22], ['TEL', 34, 107], ['MENU', 95, 107]] as const) g.fillText(t, x, y);
-    });
-    // couro em pulseira de relógio: elo largo no meio, elos curtos dos lados, fileiras desencontradas
-    em(0, 304, () => {
-      g.fillStyle = '#22150d';
-      g.fillRect(0, 0, 256, 208);
-      const gomo = (x: number, y: number, l: number, a: number) => {
-        const d = g.createLinearGradient(0, y, 0, y + a);
-        [[0, '#4b3222'], [0.16, '#7b553b'], [0.45, '#6d4a33'], [0.82, '#5a3c29'], [1, '#38241a']].forEach(([k, c]) => d.addColorStop(k as number, c as string));
-        quadro(x + 1.5, y + 1.5, l - 3, a - 3, 6, d);
-        const h = g.createLinearGradient(x, 0, x + l, 0);
-        [[0, 0.42], [0.14, 0], [0.86, 0], [1, 0.42]].forEach(([k, o]) => h.addColorStop(k!, `rgba(24,14,8,${o})`));
-        quadro(x + 1.5, y + 1.5, l - 3, a - 3, 6, h);
-      };
-      const F = 26;
-      for (let i = -1; i < 8; i++) {
-        gomo(82, i * F, 92, F);
-        for (const x of [2, 214]) gomo(x, i * F, 40, F);
-        for (const x of [42, 174]) gomo(x, i * F + F / 2, 40, F);
-      }
-    });
-    // chapa metálica estampada em escamas
-    em(256, 304, () => {
-      g.beginPath();
-      g.rect(0, 0, 256, 208);
-      g.clip();
-      g.fillStyle = '#3c4043';
-      g.fillRect(0, 0, 256, 208);
-      for (let j = -1; j < 14; j++)
-        for (let i = -1; i < 17; i++) {
-          const [x, y] = [i * 16 + (j % 2 ? 8 : 0) + 8, j * 16 + 8];
-          const d = g.createRadialGradient(x - 3, y - 4, 1, x, y, 11);
-          [[0, '#eef1f2'], [0.45, '#a4a9ac'], [1, '#474b4e']].forEach(([k, c]) => d.addColorStop(k as number, c as string));
-          g.fillStyle = d;
-          g.beginPath();
-          [[x - 7.5, y], [x, y - 9], [x + 7.5, y], [x, y + 9]].forEach(([a, b]) => g.lineTo(a!, b!));
-          g.fill();
+  // tampo dos dois botões maiores, partido em três teclas
+  for (const k of ['volume', 'ar'] as const)
+    em(k, (l, a) => {
+      fundo('#211f1f')(l, a);
+      const c = l / 2;
+      if (!luz) {
+        g.strokeStyle = '#080808';
+        g.lineWidth = 4;
+        for (const q of [-Math.PI / 2, Math.PI / 6, (Math.PI * 5) / 6]) {
+          traco(g, [[c, c], [c + Math.cos(q) * c, c + Math.sin(q) * c]]);
+          g.stroke();
         }
+      }
+      g.strokeStyle = g.fillStyle = GELO;
+      g.lineWidth = 3;
+      if (k === 'volume') {
+        g.beginPath();
+        g.arc(c + 26, c - 18, 9, -1.1, 4.2);
+        g.stroke();
+        traco(g, [[c + 26, c - 31], [c + 26, c - 19]]);
+        g.stroke();
+        traco(g, [[c - 34, c - 22], [c - 28, c - 22], [c - 20, c - 30], [c - 20, c - 6], [c - 28, c - 14], [c - 34, c - 14]], true);
+        g.fill();
+        g.font = `600 16px ${FONTE}`;
+        g.fillText('FONTE', c, c + 34);
+      } else {
+        ventilador(g, c - 27, c - 18, 13);
+        g.font = `600 17px ${FONTE}`;
+        g.fillText('A/C', c + 28, c - 17);
+        g.fillText('AUTO', c, c + 34);
+      }
     });
-    // tela furada do alto-falante
-    em(640, 304, () => {
-      g.fillStyle = '#202224';
-      g.fillRect(0, 0, 128, 128);
-      g.fillStyle = '#060607';
-      for (let j = 0; j < 16; j++)
-        for (let i = 0; i < 16; i++) {
-          g.beginPath();
-          g.arc(i * 8 + (j % 2 ? 6 : 2), j * 8 + 4, 2.1, 0, 7);
-          g.fill();
-        }
+  em('radio', (l, a) => radio(g, l, a, luz));
+  em('seletor', (l, a) => seletor(g, l, a, luz));
+  em('cambio', (l, a) => {
+    fundo('#292725')(l, a);
+    g.font = `600 27px ${FONTE}`;
+    ['P', 'R', 'N', 'D', 'M'].forEach((t, i) => {
+      g.fillStyle = t === 'D' ? '#ff5a45' : GELO;
+      g.fillText(t, l / 2, 22 + i * 39);
     });
   });
+  em('lente', (l, a) => {
+    if (luz) return;
+    g.fillStyle = degrade(g, 0, 0, l, a, [[0, '#e9e4dc'], [0.5, '#a9a39c'], [1, '#d8d2ca']]);
+    g.fillRect(0, 0, l, a);
+    g.strokeStyle = 'rgba(90,84,78,0.35)';
+    g.lineWidth = 2;
+    for (let i = 4; i < l; i += 8) {
+      traco(g, [[i, 0], [i, a]]);
+      g.stroke();
+    }
+  });
+  SIMBOLOS.forEach((s, i) => {
+    g.save();
+    g.translate(...lugar(i));
+    g.beginPath();
+    g.rect(0, 0, 62, 62);
+    g.clip();
+    if (!luz) {
+      g.fillStyle = s === 'sos' ? '#b8180f' : s === 'triangulo' ? '#b3160f' : '#292725';
+      g.fillRect(0, 0, 62, 62);
+    } else if (s === 'sos' || s === 'triangulo') {
+      g.fillStyle = '#4a0a06';
+      g.fillRect(0, 0, 62, 62);
+    }
+    g.translate(31, 31);
+    simbolo(g, s);
+    g.restore();
+  });
+  if (luz) return;
+  em('som', (l, a) => tela(g, l, a));
+  em('fendas', (l, a) => {
+    fundo('#625b54')(l, a);
+    for (let i = 0; i < 6; i++) bloco(g, 10, 8 + i * 14.5, l - 20, 6, 2, '#0a0a0a');
+  });
+  em('escama', (l, a) => escamas(g, l, a));
+  em('couro', (l, a) => couro(g, l, a));
+  em('escovado', (l, a) => {
+    g.fillStyle = '#c6c3be';
+    g.fillRect(0, 0, l, a);
+    // riscos finos e irregulares no sentido do comprimento
+    for (let y = 0; y < a; y++) {
+      const k = Math.sin(y * 12.9898) * 43758.5453;
+      const r = k - Math.floor(k);
+      g.fillStyle = r > 0.5 ? `rgba(255,250,244,${(r - 0.5) * 0.36})` : `rgba(40,34,28,${(0.5 - r) * 0.34})`;
+      g.fillRect(0, y, l, 1);
+    }
+  });
+  for (const [k, base, ponto, sombra] of [['costura', '#3b3939', '#8d8781', '#1f1e1e'], ['costuraClara', '#7a4d2d', '#d9b48c', '#3d2514']] as const)
+    em(k, (l, a) => {
+      g.fillStyle = base;
+      g.fillRect(0, 0, l, a);
+      g.fillStyle = sombra;
+      g.fillRect(0, a / 2 - 1.5, l, 3);
+      for (let x = 0; x < l; x += 16) for (const y of [2.6, a - 5.4]) bloco(g, x + 2, y, 11, 2.8, 1.4, ponto);
+    });
+}
+
+/** Tela do meio: um mapa inventado, com a rota em azul. */
+function mapa(g: G, l: number, a: number) {
+  g.fillStyle = '#9fb8a0';
+  g.fillRect(0, 0, l, a);
+  g.fillStyle = '#83a886';
+  g.fillRect(232, 46, 112, 84);
+  g.fillStyle = '#4b7cae';
+  traco(g, [[0, 140], [80, 154], [150, 196], [176, a], [0, a]], true);
+  g.fill();
+  const rua = (p: number[][], cor: string, e: number) => {
+    g.strokeStyle = cor;
+    g.lineWidth = e;
+    traco(g, p);
+    g.stroke();
+  };
+  for (const x of [48, 116, 216, 356]) rua([[x, 0], [x + 17, a]], '#e9e6da', 5);
+  for (const y of [74, 138, 192]) rua([[0, y], [l, y - 20]], '#e9e6da', 5);
+  rua([[0, 44], [144, 56], [288, 26], [l, 38]], '#e0a23c', 9);
+  rua([[180, a], [175, 128], [278, 112], [295, 28]], '#1f6fd0', 9);
+  g.fillStyle = '#c4161c';
+  traco(g, [[177, 150], [190, 182], [177, 173], [164, 182]], true);
+  g.fill();
+  g.fillStyle = 'rgba(10,12,16,0.86)';
+  g.fillRect(0, 0, l, 30);
+  g.fillRect(0, a - 32, l, 32);
+  g.fillStyle = '#eef2f2';
+  g.font = `600 19px ${FONTE}`;
+  g.fillText('10:10', l - 38, 16);
+  g.fillText('27 °C', 38, 16);
+  g.fillText('Rua das Vagas', l / 2, 16);
+  g.fillText('vire em 60 m', l / 2, a - 15);
+}
+
+/** Relógio de ponteiros em pé: tecido escuro dos lados, faixa funda no meio, 12 e 6 em janelas pretas e só quatro números grandes. */
+function relogio(g: G, l: number, a: number, luz: boolean) {
+  const [cx, cy] = [l / 2, a / 2];
+  if (!luz) {
+    g.fillStyle = '#33261d';
+    g.fillRect(0, 0, l, a);
+    g.fillStyle = '#1d1510';
+    for (let y = 0; y < a; y += 6) for (let x = (y / 6) % 2 ? 0 : 3; x < l; x += 6) g.fillRect(x, y, 3, 3);
+    g.fillStyle = degrade(g, cx - 24, 0, cx + 24, 0, [[0, '#080605'], [0.35, '#1c1512'], [0.65, '#1c1512'], [1, '#080605']]);
+    g.fillRect(cx - 24, 0, 48, a);
+    bloco(g, cx - 27, 6, 54, 46, 5, '#030303');
+    bloco(g, cx - 27, a - 52, 54, 46, 5, '#030303');
+    // tracinhos no lugar das outras horas
+    g.fillStyle = '#c9bfb4';
+    for (const y of [48, 80, 144, 176]) for (const x of [5, l - 21]) g.fillRect(x, y - 1.5, 16, 3);
+  }
+  g.globalAlpha = luz ? 0.6 : 1;
+  g.fillStyle = '#ffffff';
+  g.font = `700 42px ${FONTE}`;
+  g.fillText('12', cx, 31);
+  g.fillText('6', cx, a - 28);
+  g.font = `700 36px ${FONTE}`;
+  g.fillText('3', l - 16, cy + 2);
+  g.fillText('9', 16, cy + 2);
+  g.globalAlpha = luz ? 0.35 : 1;
+  g.fillStyle = '#f1eeea';
+  for (const [q, r, e] of [[-1.0, 36, 8.5], [0.72, 56, 7]] as const) {
+    const [s, c] = [Math.sin(q), -Math.cos(q)];
+    traco(g, [[cx - c * e, cy + s * e], [cx + s * r - c * 2.4, cy + c * r + s * 2.4], [cx + s * r + c * 2.4, cy + c * r - s * 2.4], [cx + c * e, cy - s * e]], true);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+  if (luz) return;
+  g.fillStyle = '#9d9790';
+  traco(g, [[cx - 12, cy + 2], [cx, cy - 7], [cx + 12, cy + 2], [cx, cy + 14]], true);
+  g.fill();
+}
+
+/** Frente do rádio: letreiros, o rasgo do disco e a linha que separa o ar. As teclas são malha por cima. */
+function radio(g: G, l: number, a: number, luz: boolean) {
+  if (!luz) {
+    g.fillStyle = '#4a4540';
+    g.fillRect(0, 0, l, a);
+    bloco(g, 118, 44, 300, 9, 3, '#060606');
+    g.strokeStyle = 'rgba(20,18,17,0.8)';
+    g.lineWidth = 2;
+    traco(g, [[0, 38], [l, 36]]);
+    g.stroke();
+  }
+  g.fillStyle = luz ? '#a8503f' : '#cfc7be';
+  g.font = `600 11px ${FONTE}`;
+  for (let i = 0; i < 6; i++) g.fillText(String(i + 1), 150 + i * 44, 8);
+  for (const [i, t] of ['TRÂNSITO', 'SAI', 'BANDA', 'LISTA', 'FONTE'].entries()) g.fillText(t, 455, 8 + i * 35);
+  for (const [t, x, y] of [['CIMA', 270, 78], ['VOLTA', 214, 112], ['MUDO', 270, 112], ['AVANÇA', 326, 112], ['BAIXO', 270, 146], ['SAIR', 134, 112]] as const) g.fillText(t, x, y);
+}
+
+/** Teclado em volta do seletor giratório: moldura cromada em oito lados e oito teclas. */
+function seletor(g: G, l: number, a: number, luz: boolean) {
+  const c = l / 2;
+  if (!luz) {
+    g.fillStyle = '#4b4743';
+    g.fillRect(0, 0, l, a);
+    bloco(g, 6, 6, l - 12, a - 12, 34, '#191817');
+    bloco(g, 10, 10, l - 20, a - 20, 30, '#383533');
+    g.strokeStyle = '#121110';
+    g.lineWidth = 5;
+    traco(g, [[c, a * 0.76], [c, a - 12]]);
+    g.stroke();
+    traco(g, [[12, c + 6], [66, c + 6]]);
+    g.stroke();
+    traco(g, [[l - 12, c + 6], [l - 66, c + 6]]);
+    g.stroke();
+    // o contorno claro que separa a coroa de teclas das de cima e das de baixo
+    for (const [cor, e] of [['#0f0e0d', 9], ['#dcd7d1', 4.5]] as const) {
+      g.strokeStyle = cor;
+      g.lineWidth = e;
+      traco(g, [[16, 66], [70, 58], [92, 18], [l - 92, 18], [l - 70, 58], [l - 16, 66], [l - 14, a * 0.7], [l - 76, a * 0.74], [c, a * 0.78], [76, a * 0.74], [14, a * 0.7]], true);
+      g.stroke();
+    }
+  }
+  g.font = `600 15px ${FONTE}`;
+  g.fillStyle = GELO;
+  for (const [t, x, y] of [['SAIR', c, 44], ['ROTA', 40, 98], ['RÁDIO', 42, 152], ['MÍDIA', l - 42, 98], ['AGENDA', l - 44, 152], ['AJUSTE', 70, a - 32], ['MENU', l - 70, a - 32]] as const) g.fillText(t, x, y);
+  // atender e desligar
+  g.lineWidth = 6;
+  g.lineCap = 'round';
+  for (const [x, cor, d] of [[46, '#38c06a', 1], [l - 46, '#e2483a', -1]] as const) {
+    g.strokeStyle = cor;
+    traco(g, [[x - 11 * d, 44], [x - 6 * d, 34], [x + 8 * d, 28]]);
+    g.stroke();
+  }
+  g.lineCap = 'butt';
+}
+
+function lampada(g: G, x: number, y: number, r: number, cor: string) {
+  g.strokeStyle = cor;
+  g.lineWidth = 2.6;
+  g.beginPath();
+  g.arc(x, y, r * 0.5, 0, 7);
+  g.stroke();
+  for (let i = 0; i < 8; i++) {
+    const q = (i * Math.PI) / 4;
+    traco(g, [[x + Math.cos(q) * r * 0.75, y + Math.sin(q) * r * 0.75], [x + Math.cos(q) * r * 1.1, y + Math.sin(q) * r * 1.1]]);
+    g.stroke();
+  }
+}
+function ventilador(g: G, x: number, y: number, r: number) {
+  for (let i = 0; i < 3; i++) {
+    const q = (i * 2 * Math.PI) / 3 - 0.5;
+    g.beginPath();
+    g.ellipse(x + Math.cos(q) * r * 0.55, y + Math.sin(q) * r * 0.55, r * 0.55, r * 0.3, q + 0.5, 0, 7);
+    g.fill();
+  }
+}
+
+/** Acabamento de cada estampa, no padrão do material: verde é a aspereza, azul é o metal. */
+function pintarAcabamento(g: G) {
+  const area = (k: Celula, aspereza: number, metal: number) => {
+    g.fillStyle = `rgb(255,${Math.round(aspereza * 255)},${Math.round(metal * 255)})`;
+    const [x, y, l, a] = CELULA[k];
+    g.fillRect(x, y, l, a);
+  };
+  area('tela', 0.16, 0);
+  area('relogio', 0.2, 0);
+  area('partida', 0.45, 0.1);
+  area('visor', 0.14, 0);
+  area('barraLuz', 0.25, 0);
+  area('tempE', 0.14, 0);
+  area('tempD', 0.14, 0);
+  area('cambio', 0.86, 0);
+  area('lente', 0.22, 0);
+  area('som', 0.8, 0);
+  area('fendas', 0.96, 0);
+  area('escama', 0.34, 0.85);
+  area('escovado', 0.32, 0.82);
+  area('couro', 0.54, 0);
+  area('costura', 0.75, 0);
+  area('costuraClara', 0.56, 0);
+  area('radio', 0.38, 0.55);
+  area('seletor', 0.5, 0.15);
+}
+
+/** Um símbolo de tecla em volta de (0, 0). */
+function simbolo(g: G, s: Simbolo) {
+  const noConsole = s.startsWith('vidro') || s === 'crianca' || s === 'trava' || s === 'freioP';
+  const cor = s === 'sos' || s === 'triangulo' ? '#ffffff' : noConsole ? BRASA : GELO;
+  g.strokeStyle = g.fillStyle = cor;
+  g.lineWidth = 3.6;
+  const seta = (y: number, d: number) => {
+    traco(g, [[-7, y], [7, y], [0, y + 8 * d]], true);
+    g.fill();
+  };
+  const linha = (pts: number[][], fecha = false) => {
+    traco(g, pts, fecha);
+    g.stroke();
+  };
+  switch (s) {
+    case 'cortinaE':
+    case 'cortinaD':
+    case 'cortinaT': {
+      // carro visto de cima com o vão do teto cheio
+      g.beginPath();
+      g.roundRect(-15, -23, 30, 46, 9);
+      g.stroke();
+      const v = { cortinaE: [-10, -13, 8, 14], cortinaD: [2, -13, 8, 14], cortinaT: [-10, 5, 20, 11] }[s];
+      g.fillRect(v[0]!, v[1]!, v[2]!, v[3]!);
+      break;
+    }
+    case 'projSobe':
+      linha([[-20, 18], [20, 18], [15, -4], [-15, -4]], true);
+      seta(-10, -1);
+      break;
+    case 'projLuz':
+      linha([[-22, 14], [6, 14], [2, -8], [-18, -8]], true);
+      lampada(g, 17, -10, 9, cor);
+      break;
+    case 'luzTeto':
+      lampada(g, 0, 0, 17, cor);
+      break;
+    case 'sos':
+      g.font = `700 25px ${FONTE}`;
+      g.fillText('SOS', 0, 1);
+      break;
+    case 'ajuda':
+      g.lineWidth = 7;
+      linha([[-14, 14], [4, -4]]);
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(9, -9, 9, -0.2, 4.9);
+      g.stroke();
+      break;
+    case 'baixo':
+      seta(-5, 1);
+      break;
+    case 'lampada':
+      lampada(g, 0, 0, 13, cor);
+      break;
+    case 'vidroDE':
+    case 'vidroDD':
+    case 'vidroTE':
+    case 'vidroTD': {
+      const d = s.endsWith('E') ? 1 : -1;
+      const tras = s[5] === 'T';
+      linha(tras ? [[-17, 15], [-17, -13], [8 * d + 4, -13], [17, 15]] : [[-17 * d, 15], [-17 * d, -13], [2 * d, -13], [17 * d, 2], [17 * d, 15]], true);
+      linha([[-17, 3], [17, 3]]);
+      break;
+    }
+    case 'crianca':
+      g.beginPath();
+      g.arc(-6, -12, 6, 0, 7);
+      g.fill();
+      linha([[-6, -4], [-6, 14], [8, 14], [12, 22]]);
+      linha([[-20, 20], [20, -20]]);
+      break;
+    case 'trava':
+      g.fillRect(-12, -2, 24, 18);
+      g.beginPath();
+      g.arc(0, -3, 8, Math.PI, 0);
+      g.stroke();
+      break;
+    case 'freioP':
+      g.beginPath();
+      g.arc(0, 0, 15, 0, 7);
+      g.stroke();
+      g.font = `700 22px ${FONTE}`;
+      g.fillText('P', 1, 1);
+      for (const q of [0, Math.PI]) {
+        g.beginPath();
+        g.arc(0, 0, 23, q - 0.7, q + 0.7);
+        g.stroke();
+      }
+      break;
+    case 'triangulo':
+      linha([[0, -17], [19, 15], [-19, 15]], true);
+      break;
+    case 'auto':
+    case 'frio':
+    case 'duplo':
+      g.font = `600 19px ${FONTE}`;
+      g.fillText({ auto: 'AUTO', frio: 'A/C', duplo: 'DUPLO' }[s], 0, 0);
+      break;
+    case 'vidroQuente':
+      linha([[-20, 14], [-15, -14], [15, -14], [20, 14]], true);
+      for (const x of [-7, 1, 9]) linha([[x - 2, 10], [x + 2, 3], [x - 2, -3], [x + 2, -9]]);
+      break;
+    case 'recircula':
+      linha([[-20, 12], [-16, -2], [-8, -12], [10, -12], [20, 0], [20, 12]], true);
+      linha([[-6, 6], [6, 6], [6, -3]]);
+      break;
+    case 'ventilador':
+      ventilador(g, 0, 0, 18);
+      break;
+  }
+}
+
+/** Tela furada do alto-falante. */
+function tela(g: G, l: number, a: number) {
+  g.fillStyle = '#2c2a2a';
+  g.fillRect(0, 0, l, a);
+  g.fillStyle = '#070707';
+  for (let y = 0; y < a; y += 7)
+    for (let x = (y / 7) % 2 ? 4 : 0; x < l; x += 8) {
+      g.beginPath();
+      g.arc(x + 2, y + 3, 2, 0, 7);
+      g.fill();
+    }
+}
+
+/** Chapa metálica estampada em losangos. */
+function escamas(g: G, l: number, a: number) {
+  g.fillStyle = '#4b4743';
+  g.fillRect(0, 0, l, a);
+  for (let j = -1; j < a / 14 + 1; j++)
+    for (let i = -1; i < l / 14 + 1; i++) {
+      const [x, y] = [i * 14 + (j % 2 ? 7 : 0) + 7, j * 14 + 7];
+      const d = g.createRadialGradient(x - 2.5, y - 3.5, 0.8, x, y, 9.5);
+      for (const [k, c] of [[0, '#fbf6f0'], [0.45, '#b5aea7'], [1, '#5a5550']] as const) d.addColorStop(k, c);
+      g.fillStyle = d;
+      traco(g, [[x - 6.4, y], [x, y - 8], [x + 6.4, y], [x, y + 8]], true);
+      g.fill();
+    }
+}
+
+/** Couro em pulseira de relógio: gomos largos dos lados, elos estreitos no meio, desencontrados. */
+function couro(g: G, l: number, a: number) {
+  g.fillStyle = '#190e07';
+  g.fillRect(0, 0, l, a);
+  const gomo = (x: number, y: number, c: number, h: number) => {
+    bloco(g, x + 1.5, y + 1.5, c - 3, h - 3, 9, degrade(g, 0, y, 0, y + h, [[0, '#4b3120'], [0.14, '#785136'], [0.5, '#704a30'], [0.85, '#603f29'], [1, '#372316']]));
+    bloco(g, x + 1.5, y + 1.5, c - 3, h - 3, 9, degrade(g, x, 0, x + c, 0, [[0, 'rgba(24,12,5,0.45)'], [0.12, 'rgba(24,12,5,0)'], [0.88, 'rgba(24,12,5,0)'], [1, 'rgba(24,12,5,0.45)']]));
+    g.fillStyle = '#c29b74';
+    for (let q = x + 8; q < x + c - 10; q += 7) g.fillRect(q, y + h - 7.5, 4.2, 1.8);
+  };
+  const F = a / 4;
+  for (let i = -1; i < 4; i++) {
+    gomo(0, i * F, 97, F);
+    gomo(l - 97, i * F, 97, F);
+    gomo(97, i * F + F / 2, l - 194, F);
+  }
+}
 
 // ------------------------------------------------------------ quadro vivo
 
@@ -227,21 +597,34 @@ const arco = (g: CanvasRenderingContext2D, x: number, y: number, r: number, de: 
 };
 const escala = (de: number, ate: number) => (k: number) => (Math.PI / 180) * (de + (ate - de) * k);
 
-function giros(g: CanvasRenderingContext2D, rpm: number) {
+function giros(g: CanvasRenderingContext2D, rpm: number, marcha: string) {
   const a = escala(150, 372);
-  const [x, y, r] = [130, 138, 88];
-  arco(g, x, y, r, a(0), a(1), '#2b2f33', 14);
-  arco(g, x, y, r, a(0.88), a(1), '#6d1510', 14);
-  if (rpm > 0) arco(g, x, y, r, a(0), a(rpm / 7000), rpm > 6100 ? '#ff3a24' : '#e8edef', 14);
-  g.fillStyle = '#e8edef';
-  g.font = `600 19px ${FONTE}`;
-  for (let i = 0; i <= 7; i++) {
-    const q = a(i / 7);
-    g.fillText(String(i), x + Math.cos(q) * (r - 25), y + Math.sin(q) * (r - 25));
+  const [x, y, r] = [130, 136, 82];
+  arco(g, x, y, r, a(0), a(0.86), '#e8edef', 3);
+  arco(g, x, y, r, a(0.86), a(1), '#e0262c', 6);
+  g.font = `600 18px ${FONTE}`;
+  for (let i = 0; i <= 14; i++) {
+    const q = a(i / 14);
+    const [c, s] = [Math.cos(q), Math.sin(q)];
+    const grande = i % 2 === 0;
+    g.strokeStyle = i > 12 ? '#e0262c' : '#e8edef';
+    g.lineWidth = grande ? 3 : 1.6;
+    g.beginPath();
+    g.moveTo(x + c * r, y + s * r);
+    g.lineTo(x + c * (r - (grande ? 10 : 6)), y + s * (r - (grande ? 10 : 6)));
+    g.stroke();
+    g.fillStyle = i > 12 ? '#ff6a5e' : '#e8edef';
+    if (grande) g.fillText(String(i / 2), x + c * (r + 15), y + s * (r + 14));
   }
+  // faixa que enche com o giro, por dentro da escala
+  arco(g, x, y, r - 21, a(0), a(1), '#26292c', 8);
+  if (rpm > 0) arco(g, x, y, r - 21, a(0), a(rpm / 7000), rpm > 6100 ? '#ff3a24' : '#d3202a', 8);
+  g.fillStyle = '#ffffff';
+  g.font = `700 54px ${FONTE}`;
+  g.fillText(marcha.slice(0, 2), x, y + 4);
   g.fillStyle = '#8d9497';
-  g.font = `500 15px ${FONTE}`;
-  g.fillText('rpm x1000', x, 212);
+  g.font = `500 14px ${FONTE}`;
+  g.fillText('x1000/min', x, 214);
 }
 
 function velocimetro(g: CanvasRenderingContext2D, kmh: number) {
@@ -260,7 +643,10 @@ function velocimetro(g: CanvasRenderingContext2D, kmh: number) {
     g.stroke();
     if (grande) g.fillText(String(i * 10), x + Math.cos(q) * (r - 31), y + Math.sin(q) * (r - 28));
   }
-  arco(g, x, y, r - 52, a(0), a(1), '#c4161c', 3);
+  // arco fino de dentro, com a temperatura numa ponta e o tanque na outra
+  arco(g, x, y, r - 52, a(0.1), a(0.9), '#c4161c', 3);
+  arco(g, x, y, r - 57, a(0), a(0.1), '#ff3a30', 12);
+  arco(g, x, y, r - 57, a(0.9), a(1), '#ff3a30', 12);
   const q = a(limitar(kmh / 240));
   g.strokeStyle = '#ffffff';
   g.lineWidth = 5;
@@ -280,24 +666,30 @@ function velocimetro(g: CanvasRenderingContext2D, kmh: number) {
   g.fillText('km/h', x + 78, 222);
 }
 
-function computador(g: CanvasRenderingContext2D, marcha: string) {
-  g.fillStyle = '#ffffff';
-  g.font = `700 74px ${FONTE}`;
-  g.fillText(marcha.slice(0, 2), 602, 88);
-  g.font = `600 17px ${FONTE}`;
-  g.fillStyle = '#b9c0c3';
-  g.fillText('AUTO', 602, 138);
+/** Computador de bordo: o carro visto de cima, consumo e o tanque em blocos. */
+function computador(g: CanvasRenderingContext2D) {
+  g.fillStyle = '#0d1722';
+  g.fillRect(556, 42, 176, 118);
+  g.fillStyle = '#c9d2d8';
+  g.beginPath();
+  g.roundRect(574, 54, 42, 92, 15);
+  g.fill();
+  g.fillStyle = '#0d1722';
+  g.fillRect(580, 74, 30, 15);
+  g.fillRect(580, 120, 30, 11);
+  g.font = `600 18px ${FONTE}`;
+  g.fillStyle = '#e8edef';
   g.textAlign = 'left';
-  g.fillText('27 °C', 664, 60);
-  g.fillText('9,1 km/l', 664, 92);
-  g.fillText('2013 km', 664, 124);
+  g.fillText('27 °C', 636, 64);
+  g.fillText('9,1 km/l', 636, 98);
+  g.fillText('2013 km', 636, 132);
   g.textAlign = 'center';
   for (let i = 0; i < 10; i++) {
     g.fillStyle = i < 7 ? '#e8edef' : '#2b2f33';
-    g.fillRect(560 + i * 17, 172, 13, 18);
+    g.fillRect(560 + i * 17, 176, 13, 14);
   }
   g.fillStyle = '#8d9497';
-  g.fillText('0', 562, 208);
+  g.fillText('0', 566, 208);
   g.fillText('1', 720, 208);
 }
 
@@ -357,9 +749,9 @@ export function criarQuadro(quadro: Tela, lamina: Tela): PainelVivo {
       antes = agora;
       c.fillStyle = '#08090b';
       c.fillRect(0, 0, L, Q);
-      giros(c, r);
+      giros(c, r, marcha);
       velocimetro(c, kmh);
-      computador(c, marcha);
+      computador(c);
       projecao(c, kmh, marcha);
       mapa.needsUpdate = true;
     },
