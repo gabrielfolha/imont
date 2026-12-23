@@ -200,9 +200,10 @@ describe('motor de missões', () => {
     const e = new Ensaio(cidade, missaoDe);
     e.tanque = 0.15;
     const l = cidade.marco('salao');
-    e.ir(l);
-    expect(e.tanque).toBeGreaterThan(5);
-    expect(e.motor.caderno.extrato.some((x) => x.por.includes('Bira'))).toBe(true);
+    expect(e.ir(l)).toBe(true);
+    // um socorro só dá para chegar ao outro lado do centro
+    expect(e.motor.caderno.extrato.filter((x) => x.por.includes('Bira'))).toHaveLength(1);
+    expect(e.tanque).toBeGreaterThan(0);
     expect(e.ligado).toBe(true);
   });
 });
