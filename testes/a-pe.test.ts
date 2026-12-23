@@ -138,12 +138,20 @@ describe('descer e voltar para o carro', () => {
     expect(avisos.join()).toMatch(/outro lado/);
   });
 
-  it('espremido dos dois lados, avisa e fica', () => {
-    const l = p.ficha.largura + 0.3;
-    por(0, 12, 0, [formaDoCarro(p.ficha, l, 12, 0), formaDoCarro(p.ficha, -l, 12, 0)]);
+  it('espremido por todos os lados, sai pela janela para onde dá para andar e volta do mesmo jeito', () => {
+    const [l, f] = [p.ficha.largura + 0.3, p.ficha.comprimento + 0.3];
+    // parede atrás, carro na frente e dos dois lados: o vão entre eles não leva a lugar nenhum
+    const vizinhos = [formaDoCarro(p.ficha, l, 12, 0), formaDoCarro(p.ficha, -l, 12, 0), formaDoCarro(p.ficha, 0, 12 + f, 0), formaDoCarro(p.ficha, 0, 12 - f, 0)];
+    por(0, 12, 0, vizinhos);
     m.sair();
+    expect(m.modo).toBe('aPe');
+    expect(avisos.join()).toMatch(/janela/);
+    for (const v of vizinhos) expect(distancia(v, m.andante.x, m.andante.z).d).toBeGreaterThan(0.25);
+    expect(m.andante.corpo.y).toBeLessThan(0.6);
+    const [x, z] = noMapa({ x: 0, z: 12, rumo: 0 }, p.ficha.largura / 2 + 0.15, 0);
+    m.porEm(x, z, 0);
+    m.entrar();
     expect(m.modo).toBe('dentro');
-    expect(avisos.join()).toMatch(/[Ss]em espaço/);
   });
 
   it('andando devagar, o F para o carro, puxa o freio de mão e aí desce', () => {

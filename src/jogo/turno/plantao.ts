@@ -21,7 +21,7 @@ const longe = (a: Pose, b: Pose): number => Math.hypot(a.x - b.x, a.z - b.z);
 /** Para onde o manobrista vai agora. */
 export interface Destino {
   onde: Pose;
-  que: 'chave' | 'carro' | 'vaga';
+  que: 'carro' | 'vaga';
 }
 
 /**
@@ -78,12 +78,9 @@ export class Plantao implements Juiz {
     return this.partida.frota.carros.find((c) => c.identidade.placa === placa) ?? null;
   }
 
-  /** O que não deixa ele entrar neste carro; nulo se a chave está na mão. */
+  /** O que não deixa ele entrar neste carro. Só o que já foi entregue: em todos os outros ele entra, com chave ou sem. */
   barra(c: CarroDaRua): string | null {
-    const t = this.de(c);
-    if (!t) return 'Esse é de quem mora na rua';
-    if (this.naMao.has(t)) return null;
-    return c === this.entregue ? 'Esse já está com o dono' : 'A chave deste está no quadro';
+    return c === this.entregue ? 'Esse já está com o dono' : null;
   }
 
   /** Pega uma chave no quadro. */
@@ -104,8 +101,8 @@ export class Plantao implements Juiz {
       const [x, z] = meioDaVaga(p.missao.vaga);
       return { que: 'vaga', onde: { x, z, rumo: 0 } };
     }
-    const c = this.ultima ?? (this.naMao.has(cliente) ? cliente : null);
-    return c?.pose ? { que: 'carro', onde: c.pose } : { que: 'chave', onde: NO_QUADRO };
+    const c = this.ultima ?? cliente;
+    return c.pose ? { que: 'carro', onde: c.pose } : null;
   }
 
   passo(p: Partida, dt: number): void {
@@ -115,6 +112,7 @@ export class Plantao implements Juiz {
     if (turno.atual && turno.atual !== antes) {
       this.sentou = poseDe(p.dele);
       this.ultima = null;
+      this.naMao.add(turno.atual);
       turno.valendo = true;
     }
     turno.passo(p, dt);
@@ -124,7 +122,7 @@ export class Plantao implements Juiz {
     // só puxou o freio de mão: ainda está no carro e pode mudar de ideia
     if (!desceu) return;
     this.olhar();
-    this.turno.ficou(p, true);
+    this.turno.ficou(p);
   }
 
   /** Um quadro com o jogo andando. `pes` é onde ele está, se está de pé na rua; `aVista`, se a câmera vê aquele ponto. */

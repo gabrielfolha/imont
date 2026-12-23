@@ -14,6 +14,8 @@ export const ALCANCE = 2.4;
 /** Até esta velocidade (uns 15 km/h), a tecla de descer vai parando o carro sozinha, em m/s. */
 const DEVAGAR = 4.2;
 const PARADO = 0.25;
+/** Segundos tentando chegar na porta; passou disso, há algo no caminho. */
+const DEMORA = 5;
 
 /** O personagem do jogador: dirige sentado ao volante, desce, anda, corre e volta para o carro. */
 export class Manobrista extends Ator implements Atendente {
@@ -72,7 +74,8 @@ export class Manobrista extends Ator implements Atendente {
     if (!this.podeDescer) return void (this.querDescer = !this.querDescer);
     this.querDescer = false;
     const lado = this.descer();
-    if (!lado) this.avisar('Sem espaço para abrir a porta: ajeite o carro', 'ruim');
+    if (!lado && this.escapar()) this.avisar('Porta presa: você saiu pela janela');
+    else if (!lado) this.avisar('Não há onde pisar em volta do carro', 'ruim');
     else if (lado === 'D') this.avisar('Porta do motorista sem espaço: saindo pelo outro lado');
   }
 
@@ -87,7 +90,13 @@ export class Manobrista extends Ator implements Atendente {
 
   entrar(): void {
     if (this.ateOCarro > ALCANCE) return this.avisar('Chegue perto do carro para entrar');
-    if (!this.subir()) this.avisar('Sem espaço para abrir a porta deste carro', 'ruim');
+    if (!this.subir()) this.pelaJanela();
+  }
+
+  /** Apertado demais para a porta: ninguém fica a pé por causa disso. */
+  private pelaJanela(): void {
+    this.sentarJa();
+    this.avisar('Porta presa: você entrou pela janela');
   }
 
   /** Move tudo. `comando` só vale a pé. */
@@ -103,10 +112,7 @@ export class Manobrista extends Ator implements Atendente {
     const { ha } = this.caminho!;
     // mexeu nas teclas: desistiu de entrar
     if (ha > 0.35 && Math.hypot(comando.frente, comando.lado) > 0.5) return this.desistir();
-    if (ha > 7) {
-      this.avisar('Não deu para chegar na porta', 'ruim');
-      return this.desistir();
-    }
+    if (ha > DEMORA) return this.pelaJanela();
     this.aproximar(dt, comando.correr, gente);
   }
 
