@@ -262,7 +262,9 @@ export async function travessia({ pagina, foto }) {
   // no mundo único o jogo abre no menu: o botão é Continuar (já jogou) ou Jogar
   if ((process.env.IMONT_CONSULTA ?? '').includes('mundo')) {
     await pagina.getByRole('button', { name: /^(Continuar|Jogar)$/ }).first().click({ timeout: 8000 });
-    await pagina.waitForTimeout(2500);
+    // a rua aparece e a vida (trânsito e gente) entra logo depois do menu
+    await pagina.waitForFunction(() => window.__imont.estado.tela === 'jogando' && window.__imont.jogo.vida, null, { timeout: 30_000 });
+    await pagina.waitForTimeout(1500);
   }
   await pagina.waitForTimeout(500);
   const rumoEm = (k) => Math.atan2(linha[k + 1][0] - linha[k][0], linha[k + 1][1] - linha[k][1]);
