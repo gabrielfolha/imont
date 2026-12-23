@@ -1,6 +1,6 @@
 import { sorteio } from '../../cenario/ruido';
 import type { Aparencia } from '../aparencia';
-import { type EmVolta, Pessoa, type TipoEvento } from './pessoa';
+import { type EmVolta, type FarolDePe, Pessoa, type TipoEvento } from './pessoa';
 import type { Vizinho } from './desvio';
 import { type Estorvos, type Forma2 } from './plano';
 import { Caminhos, type Lugar, type RedeAPe } from './rede';
@@ -39,6 +39,8 @@ export class Multidao implements EmVolta {
   private readonly conversas: Conversa[] = [];
   private readonly folga = new Map<Pessoa, number>();
   private readonly passantes = new Set<Pessoa>();
+  /** O farol de pedestre de cada faixa, onde tem. */
+  farolDePe: (travessia: string) => FarolDePe | null = () => null;
   private sobra = 0;
   private tempo = 0;
 
