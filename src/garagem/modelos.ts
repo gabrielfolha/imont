@@ -2,7 +2,7 @@ import { Mesh, type MeshPhysicalMaterial } from 'three';
 import { type FichaCarro, type ItemGaragem, type ModeloCarro, rodas } from '../carros';
 import { soltarEspelhos } from '../carros/comum/espelhos';
 import type { CarroDaRua } from '../fisica/frota';
-import { DO_JOGADOR } from '../jogo/partida';
+import { DO_JOGADOR, PLACA_DO_JOGADOR } from '../mapa/identidade';
 import { SombraDeContato } from '../tela/contato';
 import { carroDe } from './catalogo';
 import type { Visual, Visuais } from './visual';
@@ -34,6 +34,8 @@ export function montarCarro({ ficha, criar }: ItemGaragem): CarroMontado {
     const modelo = criar(ficha);
     modelo.grupo.traverse((o) => (o.castShadow = true));
     soltarEspelhos(modelo, ficha);
+    // a de fábrica muda de modelo para modelo
+    modelo.definirPlaca?.(PLACA_DO_JOGADOR);
     modelo.grupo.add(new SombraDeContato(ficha));
     prontos.set(ficha.id, (c = { ficha, modelo, fabrica: visualDeFabrica(modelo) }));
   }
