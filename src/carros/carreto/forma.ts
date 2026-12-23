@@ -271,6 +271,12 @@ const centroTeto = porZ([[-1.0, 1.483], [-0.85, 1.499], [-0.6, 1.5095], [-0.35, 
 const xCalha = new Curva([-0.95, -0.75, -0.5, -0.2, 0.05, 0.35].map((z): P2 => [z, noLado(z, calha.em(z))[0]]));
 /** Beirada lateral do teto, encostada na calha. */
 export const beiraTeto = (z: number): P3 => [xCalha.em(z) - 0.011, calha.em(z) + 0.004, z];
+/** Altura do teto (sem a emenda do para-brisa) em cada z, com `a` de -1 a 1 na largura. */
+export const sobreTeto = (a: number, z: number): P3 => {
+  const e = beiraTeto(limitar(z, Z_FIM_CALHA - 0.02, Z_COLA_TOPO));
+  const b = Math.abs(a);
+  return [a * e[0], misturar(centroTeto.em(z), e[1], 0.45 * b ** 2 + 0.55 * b ** 6), z];
+};
 /** Onde acaba a chapa pintada do teto; dali para trás é a capa preta. */
 export const Z_FIM_TETO = -0.8;
 /** Teto: a de -1 a 1 na largura, w de 0 (para-brisa) a 1 (capa preta). */
@@ -278,12 +284,8 @@ export const teto: Mapa = {
   sinal: 1,
   p(a, w) {
     const f0 = parabrisa.p(a, 1);
-    const b = Math.abs(a);
-    const z = misturar(f0[2] - 0.005, Z_FIM_TETO, w);
-    const e = beiraTeto(limitar(z, Z_FIM_CALHA, Z_COLA_TOPO));
-    const f = 0.45 * b ** 2 + 0.55 * b ** 6;
-    const y = misturar(centroTeto.em(z), e[1], f);
-    return [a * e[0], misturar(f0[1] + 0.003, y, suave(w / 0.09 + 0.35)), z];
+    const [x, y, z] = sobreTeto(a, misturar(f0[2] - 0.005, Z_FIM_TETO, w));
+    return [x, misturar(f0[1] + 0.003, y, suave(w / 0.09 + 0.35)), z];
   },
 };
 

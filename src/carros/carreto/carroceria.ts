@@ -2,15 +2,21 @@
 import { deslocar, faixa, fundo, linhas, misturar, normalDe, soma, suave } from '../comum/malha';
 import type { AoLongo, Malha, Mapa, P2, P3 } from '../comum/malha';
 import { Linha2, raiz } from '../comum/curva';
-import { chapa, contornar, linhaArco, macio, risco, vidroCom } from '../comum/lataria';
+import { contornar, linhaArco, macio, RECUO, risco, vidroCom } from '../comum/lataria';
 import { T } from '../comum/materiais';
 import { ambos } from '../comum/pecas';
 import type { Pecas } from '../comum/pecas';
 import {
-  ARCO, EIXO_D, EIXO_T, N0, S_FIM, S_TAMPA, X_CAPO, X_TAMPA, Z_COLA_BASE, Z_COLA_TOPO, Z_FIM_CALHA, Z_PONTA_FAROL,
-  alturaCapo, arcoVidro, baseVidro, beiraParabrisa, beiraTeto, calha, capo, corpo, corpoCom, deFrente, deTras, lado, noLado, parabrisa, perfilLado, tDeY, teto,
+  ARCO, CINTURA, EIXO_D, EIXO_T, N0, S_FIM, S_TAMPA, X_CAPO, X_TAMPA, Z_COLA_BASE, Z_COLA_TOPO, Z_FIM_CALHA, Z_PONTA_FAROL,
+  alturaCapo, arcoVidro, baseVidro, beiraParabrisa, beiraTeto, calha, capo, corpo, corpoCom, deFrente, deTras, lado, noLado, parabrisa, tDeY, teto, VINCO,
   xVinco, yEmendaCapo, zCapo, zFundoCapo,
 } from './forma';
+
+/** Chapa com fresta em volta e a beirada dobrada em dois passos. */
+const DOBRA: P2[] = [[0, 0], [0.0017, 0.0009], [0.0024, 0.013]];
+function chapa(m: Malha, mapa: Mapa, contorno: readonly P2[], us: number[], vs: number[], parado?: AoLongo, furos?: P2[][]) {
+  m.painel(mapa, deslocar(contorno, -RECUO, parado), { us, vs, parado, borda: DOBRA, furos: furos?.map((f) => deslocar(f, 0.0024)) });
+}
 
 /** Raio em que a chapa pintada para, já embaixo da moldura preta. */
 const SOB = 0.014;
@@ -73,7 +79,7 @@ function contornos() {
   const c0 = (y: number): P2 => [0, tf(y)];
   const c1 = (y: number): P2 => [S_FIM, tt(y)];
   const q1 = (y: number): P2 => [S_TAMPA, tt(y)];
-  const emendaCapo = faixa(1.187, Z_PONTA_FAROL, 6).map((z) => lado(z, yEmendaCapo.em(z)));
+  const emendaCapo = faixa(1.187, Z_PONTA_FAROL, 5).map((z) => lado(z, yEmendaCapo.em(z)));
   const pontaFarol = lado(Z_PONTA_FAROL, yEmendaCapo.em(Z_PONTA_FAROL));
   const farol: P2[] = [...F(FAROL.baixo), ...L(FAROL.lado), pontaFarol, ...F(FAROL.cima)];
   /** Emenda do para-lama com o para-choque: do farol até a moldura do arco. */
@@ -85,7 +91,7 @@ function contornos() {
   const vigia = vigiaFora();
 
   const paralama = contornar(
-    { fixo: arcoD(G.choqueD, G.soleiraD, 24) },
+    { fixo: arcoD(G.choqueD, G.soleiraD, 16) },
     [...L(CORTE_FRENTE), ...L([[1.05, 0.9395]]), ...emendaCapo, ...L([...FAROL.lado].reverse().slice(0, -3)), ...emendaChoque],
   );
   // a porta é um C: a coluna do meio e o vidro ficam de fora
@@ -96,7 +102,7 @@ function contornos() {
     [...[...quinaCima].reverse(), ...L([...CORTE_CIMA].reverse()), ...L([...CORTE_FRENTE].reverse())],
   );
   const lanterna = macio([r(q1(LANT.y0 - 0.002), 0.006), lado(-2.12, LANT.y0 + 0.002), r(lado(LANT.z - 0.018, LANT.y0 + 0.004), 0.03), r(lado(LANT.z, 0.86), 0.05), r(lado(LANT.z, 1.0), 0.03), r(lado(LANT.z - 0.006, LANT.y1 - 0.002), 0.018), lado(-2.12, LANT.y1 + 0.002), r(q1(LANT.y1 + 0.004), 0.006)], 4);
-  const topoChoqueT = [arcoT(G.choqueT, G.choqueT, 1)[0]!, ...L([[-1.8, 0.7], [-1.95, 0.7095], [-2.08, 0.718]]), q1(0.728)];
+  const topoChoqueT = [arcoT(G.choqueT, G.choqueT, 1)[0]!, ...L([[-1.8, 0.7], [-1.95, 0.7095], [-2.08, 0.718]]), q1(0.7275)];
   const descida = [lado(Z_FIM_CALHA, calha.em(Z_FIM_CALHA)), ...L(BORDA_VAO), ...macio([lado(-1.03, 1.19), r(lado(-1.068, 1.132), 0.045), lado(-1.17, yBorda(-1.17))]).slice(1)];
   const lateral = contornar(
     { fixo: arcoD(G.baixoD, G.soleiraD, 3) },
@@ -106,14 +112,14 @@ function contornos() {
     { fixo: [...descida, ...faixa(-1.3, -2.0, 5).map((z) => lado(z, yBorda(z))), ...faixa(S_TAMPA - 0.42, S_TAMPA, 4).map((s): P2 => [s, tt(1.158)])] },
     [q1(1.158), q1(LANT.y1 + 0.004), ...[...lanterna].reverse().slice(1, -1), q1(LANT.y0 - 0.002)],
     [q1(LANT.y0 - 0.002), ...[...topoChoqueT].reverse()],
-    { fixo: arcoT(G.choqueT, G.soleiraT, 24) },
+    { fixo: arcoT(G.choqueT, G.soleiraT, 16) },
     L([[-0.7, 0.319], [0, 0.297], [0.7, 0.276]]),
   );
 
   const boca = contornoBoca();
   const choqueD = contornar(
     [c0(0.302), ...F([[0.16, 0.302], [0.32, 0.301], [0.46, 0.297], [0.57, 0.288], [0.65, 0.274]]), lado(1.86, 0.256)],
-    { fixo: arcoD(G.frenteD, G.choqueD, 10) },
+    { fixo: arcoD(G.frenteD, G.choqueD, 7) },
     [...[...emendaChoque].reverse(), ...L([...FAROL.lado].slice(0, 3).reverse()), ...F([...FAROL.baixo].reverse().slice(0, -2))],
     baixoGrade(),
     { fixo: [c0(0.606), c0(0.527)] },
@@ -121,14 +127,14 @@ function contornos() {
     { fixo: [c0(0.336), c0(0.302)] },
   );
   const choqueT = contornar(
-    { fixo: arcoT(G.fundoT, G.choqueT, 8) },
-    [...topoChoqueT.slice(1), ...macio([q1(0.728), r(deTras(0.5, 0.71), 0.03), deTras(0.4, 0.709)]).slice(1), c1(0.709)],
-    { fixo: [c1(0.709), c1(0.43)] },
+    { fixo: arcoT(G.fundoT, G.choqueT, 6) },
+    [...topoChoqueT.slice(1), ...macio([q1(0.7275), r(deTras(0.5, 0.7165), 0.03), deTras(0.4, 0.716)]).slice(1), c1(0.716)],
+    { fixo: [c1(0.716), c1(0.43)] },
     [c1(0.43), ...R([[0.2, 0.43], [0.4, 0.43], [0.55, 0.425], [0.66, 0.415]]), lado(-2.08, 0.402), lado(-1.92, 0.382)],
   );
   const tampa = contornar(
-    { fixo: [c1(0.712), c1(1.158)] },
-    [c1(1.158), ...faixa(S_FIM - 0.15, S_TAMPA, 3).map((s): P2 => [s, tt(1.158)]), q1(1.0), q1(0.86), q1(0.731), ...macio([q1(0.731), r(deTras(0.5, 0.713), 0.03), deTras(0.4, 0.712)]).slice(1)],
+    { fixo: [c1(0.72), c1(1.158)] },
+    [c1(1.158), ...faixa(S_FIM - 0.15, S_TAMPA, 3).map((s): P2 => [s, tt(1.158)]), q1(1.0), q1(0.86), q1(0.732), ...macio([q1(0.732), r(deTras(0.5, 0.7205), 0.03), deTras(0.4, 0.72)]).slice(1)],
   );
   return { farol, paralama, porta, lateral, lanterna, choqueD, choqueT, tampa, vigia, topoChoqueT };
 }
@@ -176,15 +182,15 @@ export const contorno = () => (memo ??= { ...contornos(), vidros: vidrosLaterais
 
 const sZ = (z: number) => lado(z, 0.6)[0];
 export const S_LINHAS = linhas(
-  faixa(0, deFrente(0.42, 0.6)[0], 5),
+  faixa(0, deFrente(0.42, 0.6)[0], 4),
   faixa(deFrente(0.42, 0.6)[0], sZ(1.86), 8),
-  faixa(sZ(1.86), sZ(0.98), 9),
-  faixa(sZ(0.98), sZ(-0.9), 9),
-  faixa(sZ(-0.9), sZ(-1.72), 6),
-  faixa(sZ(-1.72), S_TAMPA, 12),
-  faixa(S_TAMPA, S_FIM, 5),
+  faixa(sZ(1.86), sZ(0.98), 6),
+  faixa(sZ(0.98), sZ(-0.9), 5),
+  faixa(sZ(-0.9), sZ(-1.72), 3),
+  faixa(sZ(-1.72), S_TAMPA, 10),
+  faixa(S_TAMPA, S_FIM, 3),
 );
-export const T_LINHAS = linhas(perfilLado.linhas(0.085, 0.26, 1.06), faixa(1.12, 1.46, 5));
+export const T_LINHAS = [0.27, 0.34, 0.47, 0.58, 0.71, 0.82, VINCO - 0.009, VINCO - 0.003, VINCO + 0.003, VINCO + 0.009, 0.97, CINTURA - 0.016, CINTURA, CINTURA + 0.016, 1.15, 1.25, 1.35];
 
 const degrau = (x: number, l: number) => suave(x / l + 0.5);
 
@@ -243,7 +249,7 @@ export const vaoParabrisa: P2[] = macio([[0, 0.01], [0.5, 0.01], [0.988, 0.01, 0
 
 // ------------------------------------------------------------ capô
 
-const Z_CAPO = [1.17, 1.24, 1.32, 1.42, 1.52, 1.62, 1.72, 1.81, 1.88, 1.94, 1.985, 2.015, 2.035, 2.05];
+const Z_CAPO = [1.22, 1.38, 1.54, 1.68, 1.8, 1.89, 1.96, 2.005, 2.035];
 
 function construirCapo(m: Malha) {
   // a nervura anda na diagonal: a coordenada lateral relativa a ela mantém a linha limpa
@@ -265,7 +271,7 @@ function construirCapo(m: Malha) {
   const beira = faixa(Z_PONTA_FAROL, 1.187, 6).map((z) => aDe(X_CAPO, z));
   const tras = [0.72, 0.66, 0.55, 0.4, 0.2, 0].map((x) => aDe(x, zFundoCapo.em(x)));
   const { c, fixo } = contornar([...frente, ...sobreFarol, ...beira, ...tras], { fixo: [tras[tras.length - 1]!, frente[0]!] });
-  chapa(m, relativo, c, [0, 0.13, 0.24, 0.274, 0.287, 0.3, 0.313, 0.326, 0.4, 0.5, 0.6, 0.69], Z_CAPO, fixo);
+  chapa(m, relativo, c, [0.13, 0.25, 0.279, 0.3, 0.321, 0.4, 0.52, 0.64], Z_CAPO, fixo);
 }
 
 /** Plástico preto entre o capô e o para-brisa. */
@@ -273,7 +279,7 @@ function churrasqueira(m: Malha) {
   m.tinta(T.plastico, 0.7);
   const X = X_CAPO + 0.004;
   m.grade(
-    faixa(0, X, 10).map((x): P3[] => {
+    faixa(0, X, 7).map((x): P3[] => {
       const a = x / X;
       const w = parabrisa.p(a, 0.012);
       const w0 = parabrisa.p(a, -0.02);
@@ -296,7 +302,7 @@ function churrasqueira(m: Malha) {
 // ------------------------------------------------------------ teto
 
 function construirTeto(m: Malha) {
-  const ws = [0, 0.02, 0.05, 0.09, ...faixa(0.18, 0.94, 7), 1];
+  const ws = [0, 0.03, 0.08, 0.2, 0.36, 0.54, 0.74, 1];
   const as = LADOS;
   m.grade(ws.map((w) => as.map((a) => teto.p(a, w))), { fora: [0, 1, 0], limiar: 180, normal: (i, j) => normalDe(teto, as[j]!, Math.min(0.999, ws[i]!)) });
   const frente = as.map((a) => teto.p(a, 0));
@@ -305,7 +311,7 @@ function construirTeto(m: Malha) {
 
 /** Borracha que corre do pé do para-brisa até o fim da cabine, entre a lateral e o vidro ou o teto. */
 function canaleta(m: Malha) {
-  const zs = [...faixa(Z_COLA_BASE + 0.004, Z_COLA_TOPO, m.leve ? 5 : 9), ...faixa(Z_COLA_TOPO - 0.05, Z_FIM_CALHA, m.leve ? 5 : 11)];
+  const zs = [...faixa(Z_COLA_BASE + 0.004, Z_COLA_TOPO, m.leve ? 4 : 8), ...faixa(Z_COLA_TOPO - 0.05, Z_FIM_CALHA, m.leve ? 3 : 7)];
   m.tinta(T.borracha);
   m.grade(
     zs.map((z): P3[] => {
@@ -313,7 +319,7 @@ function canaleta(m: Malha) {
       const n = normalDe(corpo, ...lado(z, calha.em(z)));
       const b = z > Z_COLA_TOPO + 1e-6 ? beiraParabrisa(raiz((v) => z - beiraParabrisa(v)[2], -0.05, 1)) : beiraTeto(z);
       const d = (k: number, h: number): P3 => soma([misturar(a[0], b[0], k), misturar(a[1], b[1], k), misturar(a[2], b[2], k)], n, h);
-      return m.leve ? [d(-0.05, -0.006), d(-0.05, 0.001), d(1.12, 0.0016), d(1.2, -0.006)] : [d(-0.05, -0.006), d(-0.05, 0.001), d(0.15, 0.0022), d(0.5, 0.0004), d(0.85, 0.0022), d(1.12, 0.0016), d(1.2, -0.006)];
+      return m.leve ? [d(-0.05, -0.006), d(-0.05, 0.001), d(1.12, 0.0016), d(1.2, -0.006)] : [d(-0.05, -0.006), d(-0.05, 0.0016), d(0.5, 0.0002), d(1.12, 0.0018), d(1.2, -0.006)];
     }),
     { fora: [1, 1, 0], limiar: 50 },
   );
@@ -326,11 +332,11 @@ function vidroPorta(p: Pecas) {
   const v = contorno().vidros.frente;
   // moldura preta: triângulo do espelho na frente, coluna do meio atrás
   const fora = [
-    lado(0.89, 0.9585), ...faixa(0.82, -0.12, 14).map((z) => lado(z, arcoVidro.em(z))), lado(-0.2385, 1.4), lado(-0.2425, 1.056),
-    ...faixa(-0.14, 0.82, 8).map((z) => lado(z, baseVidro.em(z))),
+    lado(0.89, 0.9585), ...faixa(0.82, -0.12, 11).map((z) => lado(z, arcoVidro.em(z))), lado(-0.2385, 1.4), lado(-0.2425, 1.056),
+    ...faixa(-0.14, 0.82, 4).map((z) => lado(z, baseVidro.em(z))),
   ];
   m.tinta(T.plastico);
-  m.painel(corpo, deslocar(fora, -0.0008), { us: S_LINHAS, vs: faixa(1.05, 1.35, 3), prof: 0.0012, furos: [v], borda: [[0, 0], [0.001, 0.001], [0.0012, 0.008]] });
+  m.painel(corpo, deslocar(fora, -0.0008), { us: S_LINHAS, vs: faixa(1.05, 1.35, 3), prof: 0.0012, furos: [v], borda: [[0, 0], [0.0012, 0.008]] });
   vidroCom(p, corpo, v, S_LINHAS, faixa(1.05, 1.35, 3), { largura: 0.007, prof: 0.0055 });
   if (m.leve) return;
   m.tinta(T.borracha);
@@ -344,21 +350,21 @@ function vidroVigia(p: Pecas) {
   const m = p.paleta;
   const c = contorno();
   m.tinta(T.pretoBrilho);
-  m.painel(corpo, deslocar(c.vigia, -0.0022), { us: S_LINHAS, vs: faixa(1.05, 1.35, 3), prof: 0.0006, furos: [c.vidros.tras], borda: [[0, 0], [0.0012, 0.0008], [0.0016, 0.008]] });
+  m.painel(corpo, deslocar(c.vigia, -0.0022), { us: S_LINHAS, vs: faixa(1.05, 1.35, 3), prof: 0.0006, furos: [c.vidros.tras], borda: [[0, 0], [0.0014, 0.008]] });
   p.vidro.painel(corpo, c.vidros.tras, { us: S_LINHAS, vs: faixa(1.05, 1.35, 3), prof: 0.0008 });
 }
 
 // ------------------------------------------------------------ molduras de plástico preto
 
 /** Beirada de peça de plástico encaixada por cima da chapa. */
-const SALTO: P2[] = [[-0.0035, 0], [-0.0008, 0.0012], [0, 0.004], [0.0002, 0.013]];
+const SALTO: P2[] = [[-0.0035, 0], [-0.0004, 0.002], [0.0002, 0.013]];
 
 /** Moldura do arco: aba larga que salta da chapa e vira para dentro da caixa de roda. */
 function molduraArco(m: Malha, a: Aro, medida: { y0: number; raio: number; fora: number }, de: number, ate: number) {
-  const n = m.leve ? 14 : 30;
+  const n = m.leve ? 12 : 24;
   const l = medida.fora - medida.raio;
   // [fração da largura a partir de dentro, salto]
-  const perfil: P2[] = m.leve ? [[1.01, -0.004], [1, 0.007], [0.72, 0.017], [0.04, 0.0205]] : [[1.02, -0.004], [1.005, 0.004], [0.97, 0.0075], [0.74, 0.0135], [0.68, 0.0185], [0.35, 0.0205], [0.07, 0.0205], [0.015, 0.017]];
+  const perfil: P2[] = m.leve ? [[1.01, -0.004], [1, 0.007], [0.72, 0.017], [0.04, 0.0205]] : [[1.01, -0.004], [1.0, 0.006], [0.74, 0.0135], [0.67, 0.0188], [0.06, 0.0205], [0.015, 0.017]];
   const linhasP = perfil.map(([k, h]) => linhaArco(a, medida.raio + l * k, de, ate, n).map(([s, t]) => fundo(a.mapa, s, t, -h)));
   const borda = linhasP[linhasP.length - 1]!;
   const vira = (dx: number, dr: number) =>
@@ -396,8 +402,8 @@ function molduras(m: Malha) {
   const chanfroT = macio([lado(-0.274, yBaixo(-0.274) + 0.012), lado(-0.2905, yCima(-0.2905) - 0.04), lado(-0.6, yCima(-0.6) - 0.042), lado(-0.965, 0.592), lado(-0.95, 0.34), r(lado(-0.785, 0.347), 0.03), r(lado(-0.615, 0.45), 0.08), lado(-0.45, 0.455)], 5);
   if (!m.leve) m.painel(corpo, chanfroT, { us: S_LINHAS, vs: [0.38, 0.45, 0.55], prof: -0.0125, borda: [[0, 0], [0.004, 0.0015], [0.006, 0.0055]] });
   // para-choque de trás inteiro de plástico
-  const vT = linhas([0.36, 0.42, 0.47].map((y) => tt(y)), [0.492, 0.51, 0.545, 0.575, 0.586, 0.597, 0.62, 0.649, 0.655, 0.661, 0.685, 0.7].map(tt));
-  chapa(m, choqueT, c.choqueT.c, linhas(S_LINHAS, faixa(S_TAMPA, S_FIM, 10), [S_TAMPA - 0.02, S_TAMPA + 0.012]), vT, c.choqueT.fixo);
+  const vT = linhas([0.42, 0.47, 0.51, 0.55, 0.575, 0.597, 0.649, 0.661, 0.69, 0.704].map(tt));
+  chapa(m, choqueT, c.choqueT.c, linhas(S_LINHAS, faixa(S_TAMPA, S_FIM, 6)), vT, c.choqueT.fixo);
   if (!m.leve) {
     // emenda entre o canto e o miolo
     m.tinta(T.vazio, 0.05);
@@ -418,8 +424,8 @@ function faixaTampa(m: Malha) {
 function fundoDasFrestas(m: Malha) {
   m.tinta(T.vazio, 0.02);
   const c = contorno();
-  const us = S_LINHAS.filter((_, i) => i % 2 === 0);
-  const vs = [0.35, 0.5, 0.65, 0.8, 0.893];
+  const us = S_LINHAS;
+  const vs = [0.35, 0.58, 0.8, VINCO, 0.97];
   const zs = (de: number, ate: number, y: (z: number) => number, n: number) => faixa(de, ate, n).map((z) => lado(z, y(z)));
   const tira = (l: P2[], w: number, prof = 0.0135) => {
     const o = l.map((q, i): P2 => {
@@ -439,7 +445,7 @@ function fundoDasFrestas(m: Malha) {
   tira(L([[1.80, 0.70], [1.72, 0.686], [1.62, 0.65]]), 0.016);
   m.painel(capo, [[0, 1.22], ...[0.2, 0.45, 0.66, 0.72].map((x): P2 => [x, zFundoCapo.em(x) - 0.02]), [0.73, 1.3], [0.73, 1.6], [0.7, 1.72], [0.55, 1.88], [0.4, 1.99], [0, 2.045]], { us: faixa(0, 0.7, 4), vs: faixa(1.25, 2, 5), prof: 0.013 });
   // tampa e lanterna
-  tira([1.158, 1.05, 0.95, 0.85, 0.75, 0.72].map((y): P2 => [S_TAMPA, tt(y)]), 0.03, 0.012);
+  tira([1.158, 1.05, 0.95, 0.85, 0.75, 0.72].map((y): P2 => [S_TAMPA, tt(y)]), 0.011, 0.012);
   m.painel(corpo, deslocar(c.lanterna, 0.004), { us, vs: [], prof: 0.013 });
   tira([...c.topoChoqueT, deTras(0.4, 0.712), [S_FIM, tt(0.712)]], 0.014, 0.012);
 }
