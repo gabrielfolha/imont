@@ -1,6 +1,5 @@
 import type { Material, Scene } from 'three';
 import type { MateriaisMalha } from '../cenario/malha';
-import type { MateriaisColados } from '../marcos';
 import type { NomeMalha } from './malha';
 
 /**
@@ -8,11 +7,11 @@ import type { NomeMalha } from './malha';
  * quantidade de peças, e aqui fica o que só a primeira vez precisa fazer.
  */
 export class VariasVistas {
-  /** O que ninguém nota numa imagem de um palmo. Nada disto faz sombra, que é a mesma para todas as vistas. */
+  /** O que ninguém nota numa imagem de um palmo. Nada disto faz sombra, que é a mesma para todas as vistas, nem acende à noite. */
   private readonly miudezas: readonly Material[];
 
-  constructor(private readonly cena: Scene, daRua: Record<NomeMalha, Material>, unicos: MateriaisMalha, colados: MateriaisColados) {
-    this.miudezas = [daRua.remendo, daRua.tampa, unicos.escrito, unicos.caidas, colados.letras];
+  constructor(private readonly cena: Scene, daRua: Record<NomeMalha, Material>, unicos: MateriaisMalha) {
+    this.miudezas = [daRua.remendo, unicos.escrito, unicos.caidas];
     // a cena nunca sai do lugar: sem isto ela manda todo mundo refazer a posição a cada vista
     cena.matrixAutoUpdate = false;
   }
