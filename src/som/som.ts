@@ -1,0 +1,105 @@
+import type { Partida } from '../jogo/partida';
+
+/** Sons sintetizados, discretos: motor, pneu e batida. Só liga depois de um clique ou tecla. */
+export class Som {
+  private ctx: AudioContext | null = null;
+  private geral!: GainNode;
+  private osc: { o: OscillatorNode; razao: number }[] = [];
+  private filtroMotor!: BiquadFilterNode;
+  private ganhoMotor!: GainNode;
+  private ganhoPneu!: GainNode;
+  private ganhoRolagem!: GainNode;
+  private ruido!: AudioBuffer;
+  ligado = true;
+
+  iniciar(): void {
+    if (this.ctx) return void this.ctx.resume();
+    const c = new AudioContext();
+    this.ctx = c;
+    this.geral = c.createGain();
+    this.geral.gain.value = 0;
+    this.geral.connect(c.destination);
+
+    this.ruido = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const d = this.ruido.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    this.filtroMotor = c.createBiquadFilter();
+    this.filtroMotor.type = 'lowpass';
+    this.filtroMotor.Q.value = 0.8;
+    this.ganhoMotor = c.createGain();
+    this.filtroMotor.connect(this.ganhoMotor).connect(this.geral);
+    // quatro cilindros: a explosão é a segunda ordem do giro; a primeira e a meia dão o "ronco" de 1.0
+    for (const [razao, forca, tipo] of [[1, 0.5, 'sawtooth'], [0.5, 0.34, 'triangle'], [0.25, 0.2, 'triangle'], [2.01, 0.13, 'sawtooth']] as const) {
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = tipo;
+      g.gain.value = forca;
+      o.connect(g).connect(this.filtroMotor);
+      o.start();
+      this.osc.push({ o, razao });
+    }
+    this.ganhoPneu = this.chiado(1500, 5);
+    this.ganhoRolagem = this.chiado(260, 0.7);
+  }
+
+  private chiado(frequencia: number, q: number): GainNode {
+    const c = this.ctx!;
+    const f = c.createBufferSource();
+    f.buffer = this.ruido;
+    f.loop = true;
+    const filtro = c.createBiquadFilter();
+    filtro.type = 'bandpass';
+    filtro.frequency.value = frequencia;
+    filtro.Q.value = q;
+    const g = c.createGain();
+    g.gain.value = 0;
+    f.connect(filtro).connect(g).connect(this.geral);
+    f.start();
+    return g;
+  }
+
+  atualizar(p: Partida, tocando: boolean, dentro: boolean): void {
+    const c = this.ctx;
+    if (!c) return;
+    const t = c.currentTime;
+    const { rpm } = p.carro.trem;
+    const carga = p.pedais.acelerador.valor;
+    for (const { o, razao } of this.osc) o.frequency.setTargetAtTime((rpm / 30) * razao, t, 0.03);
+    this.filtroMotor.frequency.setTargetAtTime((dentro ? 260 : 420) + rpm * 0.12 + carga * 700, t, 0.05);
+    this.ganhoMotor.gain.setTargetAtTime(0.05 + carga * 0.06 + (rpm / 6000) * 0.05, t, 0.06);
+    const { uso, guia } = p.pneus;
+    const v = Math.abs(p.carro.velocidade);
+    this.ganhoPneu.gain.setTargetAtTime(uso * 0.13, t, 0.05);
+    this.ganhoRolagem.gain.setTargetAtTime(Math.min(1, v / 9) * 0.1 + (guia && v > 0.05 ? 0.16 : 0), t, 0.08);
+    this.geral.gain.setTargetAtTime(this.ligado && tocando ? 0.8 : 0, t, 0.08);
+  }
+
+  batida(velocidade: number): void {
+    const c = this.ctx;
+    if (!c || !this.ligado) return;
+    const forca = Math.min(1, 0.25 + velocidade / 3);
+    const t = c.currentTime;
+    const f = c.createBufferSource();
+    f.buffer = this.ruido;
+    const filtro = c.createBiquadFilter();
+    filtro.type = 'lowpass';
+    filtro.frequency.setValueAtTime(900 + forca * 2200, t);
+    filtro.frequency.exponentialRampToValueAtTime(140, t + 0.16);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.55 * forca, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    f.connect(filtro).connect(g).connect(this.geral);
+    f.start(t, Math.random());
+    f.stop(t + 0.3);
+    const o = c.createOscillator();
+    const go = c.createGain();
+    o.frequency.setValueAtTime(110, t);
+    o.frequency.exponentialRampToValueAtTime(48, t + 0.14);
+    go.gain.setValueAtTime(0.5 * forca, t);
+    go.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    o.connect(go).connect(this.geral);
+    o.start(t);
+    o.stop(t + 0.22);
+  }
+}
