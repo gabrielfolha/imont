@@ -9,11 +9,11 @@ import { DT, Ensaio, jolt, planoInclinado } from './apoio';
 const plano = async (ficha = lumiar4) => new Ensaio(await jolt(), planoInclinado(0, 900), [], [0, 0, 0], undefined, ficha);
 
 describe('consumo', () => {
-  it('uns vinte minutos de cidade gastam perto de meio tanque, e parado ligado também gasta', () => {
+  it('uns vinte minutos de cidade gastam perto de um terço do tanque, e parado ligado também gasta', () => {
     const cidade = gasto(9000, 20 * 60, lumiar4) / capacidadeDe(lumiar4);
-    expect(cidade).toBeGreaterThan(0.3);
-    expect(cidade).toBeLessThan(0.65);
-    expect(gasto(0, 60, lumiar4)).toBeGreaterThan(0.05);
+    expect(cidade).toBeGreaterThan(0.17);
+    expect(cidade).toBeLessThan(0.38);
+    expect(gasto(0, 60, lumiar4)).toBeGreaterThan(0.03);
     expect(gasto(-5000, 60, lumiar4)).toBe(gasto(0, 60, lumiar4));
   });
 

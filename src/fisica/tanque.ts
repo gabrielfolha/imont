@@ -1,7 +1,7 @@
 import type { FichaCarro } from '../carros/tipos';
 
-/** Quanto dura um tanque cheio dirigindo pela cidade sem pressa, em segundos. É muito menos que na vida, para se notar numa partida. */
-export const CHEIO = 40 * 60;
+/** Quanto dura um tanque cheio dirigindo pela cidade sem pressa, em segundos: três dias de casa ao trabalho e de volta, com um passeio em cada. É muito menos que na vida, para se notar numa partida. */
+export const CHEIO = 70 * 60;
 /** Alternador, ventoinha e bomba, em watts: é o que o motor gasta mesmo parado. */
 const ACESSORIOS = 1200;
 /** O que o motor entrega em média por quilo de carro, em watts, numa viagem de ponta a ponta da cidade, com ladeira, esquina e sinal: medido. */

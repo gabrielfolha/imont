@@ -1,9 +1,12 @@
 // O turno do manobrista jogado do começo ao fim: as escolhas pelo teclado de verdade, o caminho pelo planejador.
 import { umaPeca } from './peca-unica.mjs';
 
+/** Multiplica o que cada espera aguenta, para máquina lenta. */
+const PACIENCIA = Number(process.env.IMONT_PACIENCIA ?? 1);
+
 /** Leva o planejador e o motorista de prova para dentro da página. */
 export async function levarGuia(pagina) {
-  await pagina.evaluate(async (texto) => { window.__rota = await import(URL.createObjectURL(new Blob([texto], { type: 'text/javascript' }))); }, await umaPeca('rota-turno.ts'));
+  await pagina.evaluate(async (texto) => { window.__rota = await import(URL.createObjectURL(new Blob([texto], { type: 'text/javascript' }))); }, await umaPeca('quem-trabalha.ts'));
 }
 
 const lendo = (pagina) => pagina.evaluate(() => {
@@ -11,132 +14,158 @@ const lendo = (pagina) => pagina.evaluate(() => {
   const { frota } = jogo.partida ?? jogo.passeio;
   const e = jogo.expediente;
   const { turno: t, plantao } = e ?? {};
+  const { quem } = jogo.aPe;
   return {
-    tela: estado.tela, modo: jogo.aPe.quem.modo, pedido: t?.pedido.tipo, cliente: t?.cliente.id, cena: e?.recepcao.vez?.estado, presos: plantao?.presos.map((c) => plantao.de(c)?.id), destino: plantao?.destino?.que,
-    ganho: t?.ganho, tempo: Math.round(t?.tempo ?? 0), carros: frota.carros.length, x: +estado.x.toFixed(1), z: +estado.z.toFixed(1), fps: Math.round(estado.fps), gpu: +(estado.gpuMs ?? 0).toFixed(1),
+    tela: estado.tela, modo: quem.modo, pedidos: t?.pedidos.map((p) => `${p.tipo} ${p.visita.id}`), clientes: t && Object.fromEntries(t.visitas.map((v) => [v.id, `${v.fase} ${e.recepcao.estado(v) ?? ''}`.trim()])),
+    presos: plantao?.presos.map((c) => plantao.de(c)?.id), fila: t?.temFila, ganho: t?.ganho, toques: t?.toques, tempo: Math.round(t?.tempo ?? 0), carros: frota.carros.length,
+    pe: [quem.x, quem.z].map((v) => +v.toFixed(1)), carro: [estado.x, estado.z].map((v) => +v.toFixed(1)), fps: Math.round(estado.fps), gpu: +(estado.gpuMs ?? 0).toFixed(1),
     aviso: document.querySelector('.aviso.visivel')?.textContent, dica: document.querySelector('.dicaTecla.visivel span')?.textContent,
   };
 });
 
 /** Espera uma condição do turno, escrita como função de (expediente, jogo). */
-const ate = (pagina, f, segundos = 25) => pagina.waitForFunction(`(() => { const { jogo } = window.__imont; const e = jogo.expediente; return (${f})(e, jogo); })()`, null, { timeout: segundos * 1000 });
-const cena = (pagina, ...quais) => ate(pagina, `(e) => ${JSON.stringify(quais)}.includes(e.recepcao.vez?.estado ?? 'ninguem')`, 40);
+const ate = (pagina, f, segundos = 25) => pagina.waitForFunction(`(() => { const { jogo } = window.__imont; const e = jogo.expediente; return (${f})(e, jogo); })()`, null, { timeout: segundos * 1000 * PACIENCIA });
 const modo = (pagina, x) => ate(pagina, `(e, j) => j.aPe.quem.modo === '${x}'`, 20);
 const tecla = (pagina, t) => pagina.keyboard.press(t, { delay: 90 });
 
-/** Dirige o carro em que está até onde o pedido quer (ou até uma vaga livre, se `tirar`), mais rápido que o relógio. */
-async function dirigir(pagina, tirar, meio) {
-  await pagina.evaluate((fora) => {
+/** Passa segundos do jogo mais depressa que o relógio, sem desenhar. Com a tela parada, não passa nada. Devolve quantos passaram. */
+const passar = async (pagina, segundos) => {
+  const foi = await pagina.evaluate((s) => {
     const { jogo } = window.__imont;
-    const { turno, plantao } = jogo.expediente;
-    // na cidade quem roda é o passeio
-    const p = jogo.partida ?? jogo.passeio;
-    const c = plantao.de(p.dele);
-    const R = window.__rota;
-    R.verEstranhos(turno, p.frota.carros);
-    const trechos = fora || turno.pedido.tipo === 'guardar' ? R.guardar(turno, c) : R.trazer(turno);
-    const m = (window.__motorista = R.motorista(turno, c, trechos, 1 / 240));
-    window.__imont.comandar(() => (m.pronto ? {} : m.comando(p)));
-  }, tirar);
-  let pronto = false;
-  for (let i = 0; i < 60 && !pronto; i++) {
-    pronto = await pagina.evaluate(() => { window.__imont.simular(4); return window.__motorista.pronto; });
-    if (i === 2 && meio) await meio();
+    let t = 0;
+    for (; t < s && jogo.tela === 'jogando'; t += 1 / 60) jogo.quadro(1 / 60, false);
+    return t;
+  }, segundos);
+  // o quadro desenhado busca a rua nova e mostra a história
+  await pagina.waitForTimeout(foi ? 16 : 150);
+  return foi;
+};
+
+/** Leva o carro em que está até onde o serviço pede. Com alguma coisa no caminho, para, olha de novo e refaz a conta de onde está. */
+async function dirigir(pagina, meio) {
+  for (let vez = 0; vez < 4; vez++) {
+    await pagina.evaluate(() => {
+      const { jogo } = window.__imont;
+      const { plantao } = jogo.expediente;
+      const R = window.__rota;
+      // na cidade quem roda é o passeio
+      const p = jogo.partida ?? jogo.passeio;
+      const s = window.__servico;
+      const m = (window.__motorista = R.motorista(plantao.turno, s.carro, R.caminhoDo(plantao, s), 1 / 240));
+      window.__imont.comandar(() => (m.pronto ? {} : m.comando(p)));
+    });
+    const onde = () => pagina.evaluate(() => { const { x, z } = window.__imont.estado; return { x, z, pronto: window.__motorista.pronto }; });
+    let [antes, preso] = [await onde(), 0];
+    for (let s = 0; s < 240 && preso < 12; s += 2) {
+      await passar(pagina, 2);
+      const agora = await onde();
+      if (agora.pronto) return void (await pagina.evaluate(() => window.__imont.comandar(null)));
+      preso = Math.hypot(agora.x - antes.x, agora.z - antes.z) < 0.05 ? preso + 2 : 0;
+      antes = agora;
+      if (s === 8 && !vez) await meio?.();
+    }
+    await pagina.evaluate(() => window.__imont.comandar({ frente: 0, tras: 0.5, freioMao: 1 }));
+    await passar(pagina, 1.5);
   }
   await pagina.evaluate(() => window.__imont.comandar(null));
-  if (!pronto) throw new Error('o carro não chegou ao fim do caminho');
+  throw new Error(`o carro não chegou ao fim do caminho: ${await pagina.evaluate(() => `${window.__servico.tipo} ${window.__servico.carro.id}`)}`);
 }
 
 /** Põe o manobrista de pé aqui, em coordenadas do mundo, para não ter que atravessar o mapa. */
-const andarAte = (pagina, onde) => pagina.evaluate((p) => { const { aPe } = window.__imont.jogo; aPe.quem.porEm(p.x, p.z, p.rumo, p.y + 1); aPe.camera.comecar(p.rumo); }, onde);
-/** Na calçada, onde se recebe quem chega, esteja o restaurante onde estiver. */
-const voltarParaAPorta = async (pagina) => andarAte(pagina, await pagina.evaluate(() => window.__imont.jogo.expediente.turno.sitio.levar({ x: 0.35, y: 0.3, z: -1.45, rumo: -Math.PI / 2 - 0.35 })));
-/** O mesmo, a uns passos da frente deste carro. */
-const chegarPerto = async (pagina, id) => {
-  const p = await pagina.evaluate((quem) => {
-    const { plantao, turno } = window.__imont.jogo.expediente;
-    const { objeto: { pos: [x, y, z], rot } } = plantao.carro(turno.carro(quem));
-    const rumo = 2 * Math.atan2(rot[1], rot[3]);
-    return { x: x + 3.6 * Math.sin(rumo), y, z: z + 3.6 * Math.cos(rumo), rumo: rumo + Math.PI };
-  }, id);
-  await andarAte(pagina, p);
-};
+const POR_DE_PE = '(j, p) => { const { quem, camera } = j.aPe; quem.porEm(p.x, p.z, p.rumo, (p.y ?? j.expediente.turno.sitio.lugar.y) + 1); camera.comecar(p.rumo); }';
+
+/** O próximo serviço, já com ele de pé ao lado do carro. `nada`: todos jantam. `fim`: não há mais turno. */
+const servico = (pagina) => pagina.evaluate(`(() => {
+  const { jogo } = window.__imont;
+  const e = jogo.expediente;
+  if (!e || jogo.tela === 'resultado' || e.turno.acabou) return { fim: true };
+  const s = (window.__servico = window.__rota.servico(e.plantao));
+  if (!s) return { nada: true };
+  e.plantao.procurar(s.carro.id);
+  (${POR_DE_PE})(jogo, window.__rota.aPeDo(e.plantao, s.carro));
+  return { tipo: s.tipo, quem: s.carro.id, de: s.de.id };
+})()`);
+/** Onde se recebe quem chega, enquanto ainda falta gente. */
+const receber = (pagina) => pagina.evaluate(`(() => {
+  const { jogo } = window.__imont;
+  const { turno } = jogo.expediente;
+  if (turno.visitas.some((v) => v.fase === 'porVir' || v.fase === 'chegando')) (${POR_DE_PE})(jogo, turno.sitio.levar(turno.posto));
+})()`);
+/** O que cada cliente está fazendo, para fotografar a primeira vez de cada cena. */
+const cenas = (pagina) => pagina.evaluate(() => { const e = window.__imont.jogo.expediente; return e ? e.turno.visitas.flatMap((v) => { const s = e.recepcao.estado(v); return s ? [[v.id, s]] : []; }) : []; });
 
 /** Joga o turno que já começou, a pé e de carro, até ele acabar, e fotografa cada momento em que se decide alguma coisa. Precisa do `levarGuia`. */
 export async function umTurno({ pagina, foto, nome, id = nome.toLowerCase().normalize('NFD').replace(/[^a-z]+/g, '') }) {
   let n = 0;
   const tirar = async (que) => { await foto(`novato-${id}-${String(n++).padStart(2, '0')}-${que}`); console.log(nome, que, JSON.stringify(await lendo(pagina))); };
-  /** Anda até o carro, entra, dirige e desce. */
-  const levar = async (quem, outro, meio) => {
-    await chegarPerto(pagina, quem);
-    await pagina.waitForTimeout(700);
-    await tirar(`ao-lado-${quem}`);
-    await tecla(pagina, 'KeyF');
-    await modo(pagina, 'dentro');
-    await pagina.waitForTimeout(1200);
-    await tirar(`ao-volante-${quem}`);
-    await dirigir(pagina, outro, meio && (async () => { await pagina.waitForTimeout(900); await tirar('meio'); }));
-    await pagina.waitForTimeout(900);
-    await tirar('parou');
-    await tecla(pagina, 'KeyF');
-    await modo(pagina, 'aPe');
+  const vistas = new Set();
+  const olhar = async () => {
+    for (const [quem, cena] of await cenas(pagina)) {
+      if (vistas.has(cena) || cena === 'jantando' || cena === 'foi') continue;
+      vistas.add(cena);
+      await pagina.waitForTimeout(400);
+      await tirar(`${cena}-${quem}`);
+    }
   };
-  const total = await pagina.evaluate(() => window.__imont.jogo.expediente.turno.escala.pedidos.length);
-  try {
-    for (let vez = 0; vez < total; vez++) {
-      await ate(pagina, `(e) => e.turno.vez === ${vez}`, 60);
-      const { pedido, cliente } = await lendo(pagina);
-      if (pedido === 'guardar') {
-        await cena(pagina, 'vindo');
-        await pagina.waitForTimeout(vez ? 2500 : 4200);
-        await tirar('vem-vindo');
-        await cena(pagina, 'chegando');
-        await pagina.waitForTimeout(2200);
-        await tirar('desce');
-        await cena(pagina, 'comAChave');
-        await tirar('com-a-chave');
-        await cena(pagina, 'entregando');
-        await pagina.waitForTimeout(500);
-        await tirar('deu-a-chave');
-        await levar(cliente, false, vez === 0);
-        await pagina.waitForTimeout(400);
-        await tirar('guardou');
-        await voltarParaAPorta(pagina);
-        continue;
-      }
-      await cena(pagina, 'esperando');
-      await pagina.waitForTimeout(700);
-      await tirar('pedido');
-      const [preso] = await pagina.evaluate(() => window.__rota.naFrente(window.__imont.jogo.expediente.turno));
+  const fez = [];
+  /** Entra, dirige e desce. */
+  const levar = async ({ tipo, quem }) => {
+    const primeira = !fez.some((f) => f.startsWith(tipo));
+    if (primeira && tipo !== 'guardar') {
       await tecla(pagina, 'KeyB');
       await ate(pagina, '(e) => e.quadro.aberto');
       await pagina.waitForTimeout(250);
       await tirar('quadro');
       await tecla(pagina, 'KeyB');
       await ate(pagina, "(e, j) => j.tela === 'jogando'");
-      if (preso) await levar(preso, true, false);
-      await levar(cliente, false, false);
-      await pagina.waitForTimeout(1500);
-      await tirar('acertando');
-      await cena(pagina, 'indo');
-      await pagina.waitForTimeout(250);
-      await tirar('pagou');
-      await cena(pagina, 'ninguem');
-      await pagina.waitForTimeout(1600);
-      await tirar('vai-embora');
-      await voltarParaAPorta(pagina);
+    }
+    // a mão dele tem de estar neste carro, e não no do lado
+    await ate(pagina, `(e, j) => j.aPe.alvo && e.plantao.de(j.aPe.alvo)?.id === '${quem}'`, 8).catch(() => { throw new Error(`ao lado do carro ${quem}, o F não é dele`); });
+    await pagina.waitForTimeout(400);
+    if (primeira) await tirar(`ao-lado-${quem}`);
+    await tecla(pagina, 'KeyF');
+    await modo(pagina, 'dentro');
+    await pagina.waitForTimeout(900);
+    if (primeira) await tirar(`ao-volante-${quem}`);
+    await dirigir(pagina, primeira ? async () => { await pagina.waitForTimeout(700); await tirar('meio'); } : null);
+    await pagina.waitForTimeout(700);
+    await tirar(`parou-${quem}`);
+    await tecla(pagina, 'KeyF');
+    await modo(pagina, 'aPe');
+    await pagina.waitForTimeout(500);
+    fez.push(`${tipo} ${quem}`);
+  };
+  const clientes = await pagina.evaluate(() => window.__imont.jogo.expediente.turno.visitas.length);
+  try {
+    await receber(pagina);
+    // no relógio do turno: um jantar leva uns cinco minutos, e a noite inteira perto de quinze
+    for (let espera = 0; ; ) {
+      const s = await servico(pagina);
+      if (s.fim) break;
+      if (s.nada) {
+        espera += await passar(pagina, 0.5);
+        await olhar();
+        if (espera > 900) throw new Error('quinze minutos do jogo sem nada para fazer: alguém não chega ou não pede');
+        continue;
+      }
+      if (fez.length >= clientes * 4) throw new Error(`anda em círculos: ${fez.join(', ')}`);
+      espera = 0;
+      await levar(s);
+      await receber(pagina);
+      await olhar();
     }
     // no mapa próprio, o cartão do fim; na cidade, o turno sai de cena
     await ate(pagina, "(e, j) => !e || j.tela === 'resultado'");
   } catch (e) {
     // de cima, para ver em que ele parou
-    await pagina.evaluate(() => window.__imont.camera('cima'));
+    await pagina.evaluate(() => { window.__imont.comandar(null); window.__imont.camera('cima'); });
     await pagina.waitForTimeout(600);
     await tirar('travou-de-cima');
     throw e;
   }
   await pagina.waitForTimeout(400);
   await tirar('fim');
+  console.log(nome, 'serviços:', fez.join(', '));
 }
 
 /** Joga os turnos pedidos em IMONT_TURNOS (nomes do menu, com |), cada um no mapa próprio. */

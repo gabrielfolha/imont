@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cadernoNovo, limparCaderno, relacao } from '../src/historia/caderno';
+import { cadernoNovo, limparCaderno, naCasaDeHoje, relacao } from '../src/historia/caderno';
 import { emCasa } from '../src/historia/comeco';
 import { Correio } from '../src/historia/correio';
 import { DIARIA, type Dia, PRONTOS, RITMO, type ResultadoDoTurno, SEMANA, acabarTurno, andar, comecarTurno, diaNovo, dormir, hora, horarioDe, largarTurno, limparDia, livre, segundosAte, turnoDeHoje } from '../src/historia/dia';
@@ -215,6 +215,18 @@ describe('o que fica salvo', () => {
     }
     expect(limparCaderno({ v: 1, onde: { carro: { x: 'a' } } }).onde).toBeNull();
   });
+
+  it('o mapa reservou outro lote: quem nunca escolheu portão muda junto, e com ele o carro que estava em casa', () => {
+    const casa = { x: 10, z: 4, porta: { x: 10, z: 0 } } as Lugar;
+    const [mesmo, outro] = [{ x: 10, z: 0.6 }, { x: 300, z: 80 }];
+    const [emFrente, longe] = [{ carro: { x: 14, z: 5, rumo: 0 }, pe: null }, { carro: { x: 900, z: 5, rumo: 0 }, pe: null }];
+    const c = { ...limparCaderno({ v: 1, dinheiro: 200 }), casa, onde: emFrente };
+    expect(naCasaDeHoje(c, mesmo)).toBe(c);
+    expect(naCasaDeHoje(c, outro)).toEqual({ ...c, casa: null, onde: null });
+    expect(naCasaDeHoje({ ...c, onde: longe }, outro)).toEqual({ ...c, casa: null, onde: longe });
+    const escolheu = { ...c, mudou: true };
+    expect(naCasaDeHoje(escolheu, outro)).toBe(escolheu);
+  });
 });
 
 describe('a rotina na cidade', () => {
@@ -319,6 +331,11 @@ describe('a rotina na cidade', () => {
     m.rotina.agir();
     expect(andarAte(m, outra.porta)).toBe('dormir');
     expect(andarAte(m, m.casa.porta)).toBe('morar aqui');
+    // ao voltar ao jogo ele ainda mora ali; sem ter escolhido, moraria no lote do mapa
+    const guardado = limparCaderno(JSON.parse(JSON.stringify(m.motor.caderno)));
+    const voltar = (mudou: boolean) => new Motor({ ...guardado, mudou }, cidade, NENHUM, m.correio.missaoDe).caderno.casa!.porta;
+    expect(voltar(true)).toMatchObject({ x: outra.porta.x, z: outra.porta.z });
+    expect(voltar(false)).toMatchObject({ x: m.casa.porta.x, z: m.casa.porta.z });
   });
 
   it('com lotes reservados pelo preparo, a casa e o restaurante são neles', () => {
