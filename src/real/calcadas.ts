@@ -177,7 +177,12 @@ function encherCanteiro(plano: PlanoCalcadas, t: Trecho, pista: Pista, lado: 1 |
 }
 
 function rampaEm(t: Trecho, s: number, lado: 1 | -1): number {
-  const [a, b] = [Math.max(s - 0.5, t.pecas[0]!.pista.s0), Math.min(s + 0.5, t.pecas.at(-1)!.pista.s1)];
+  // mede dentro da peça em que `s` cai: de um trecho comprido só se conhecem as peças dos blocos em volta, e entre a
+  // primeira e a última pode faltar uma (a rua sai da vizinhança e volta)
+  const p = t.peca(s);
+  if (!p) return 0;
+  const [a, b] = [Math.max(s - 0.5, p.pista.s0), Math.min(s + 0.5, p.pista.s1)];
+  if (b - a < 0.05) return 0;
   return ((t.pe(b, lado, 0.7).y - t.pe(a, lado, 0.7).y) / (b - a)) * -lado;
 }
 

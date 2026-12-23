@@ -249,7 +249,23 @@ function pintar(t: Tecelao, p: Pista, fileiras: readonly number[]): void {
     }
   };
   const n = via.faixas;
-  if (!via.maoUnica && n >= 2) tracejar('tintaAmarela', 0, 2.6, 2.6);
+  if (via.tipo === 'rodovia') {
+    // linha de bordo contínua entre a faixa e o acostamento: 2,5 m de cada lado na pista simples; 0,6 m à esquerda e
+    // 1,6 m à direita na alça de mão única (as medidas com que o preparo calcula a largura)
+    const [esquerda, direita] = via.maoUnica ? [0.6, 1.6] : [2.5, 2.5];
+    if (via.g * 2 > n * 3.2 + esquerda + direita) {
+      tira(t, p, 'tintaBranca', a, b, via.g - esquerda - 0.06, via.g - esquerda + 0.06, fileiras);
+      tira(t, p, 'tintaBranca', a, b, -via.g + direita - 0.06, -via.g + direita + 0.06, fileiras);
+    }
+  }
+  if (!via.maoUnica && n >= 4) {
+    // avenida de mão dupla com duas faixas ou mais por sentido: amarela dupla contínua no meio e branca tracejada entre
+    // as faixas de cada lado
+    tira(t, p, 'tintaAmarela', a, b, 0.07, 0.17, fileiras);
+    tira(t, p, 'tintaAmarela', a, b, -0.17, -0.07, fileiras);
+    const faixa = (e * 2) / n;
+    for (let k = 1; k < n / 2; k++) for (const lado of [1, -1]) tracejar('tintaBranca', lado * k * faixa, 2, 4);
+  } else if (!via.maoUnica && n >= 2) tracejar('tintaAmarela', 0, 2.6, 2.6);
   if (via.maoUnica && n >= 2) for (let k = 1; k < n; k++) tracejar('tintaBranca', (k - n / 2) * FAIXA, 2, 4);
 
   // seta no chão em cada faixa das ruas de mão única: é assim que se vê o sentido

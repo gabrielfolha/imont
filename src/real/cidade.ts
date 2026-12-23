@@ -150,6 +150,8 @@ export class Cidade {
   aoMudar: () => void = () => undefined;
   /** O chão dos pneus: os mesmos triângulos que vão para o Jolt e para a tela. */
   private readonly pneus = new ChaoEmBlocos();
+  /** O que falhou ao gerar algum bloco (os últimos): o bloco saiu sem aquela parte. Para os testes e para quem mede. */
+  readonly avisos: string[] = [];
   /** Medidas do carregamento, para o relatório de desempenho. */
   readonly medidas = { gerados: 0, msGerar: 0, msMaior: 0, msPor: 0, msPorMaior: 0, triangulos: 0, msDetalhar: 0, msDetalharMaior: 0, falhas: 0, msQuadroMaior: 0 };
 
@@ -326,6 +328,9 @@ export class Cidade {
       this.aoMudar();
       b.fisica = this.separar(r.malhas);
       this.medidas.gerados++;
+      this.medidas.falhas += r.avisos.length;
+      this.avisos.push(...r.avisos);
+      if (this.avisos.length > 40) this.avisos.splice(0, this.avisos.length - 40);
       this.medidas.msGerar += r.ms;
       this.medidas.msMaior = Math.max(this.medidas.msMaior, r.ms);
       this.tarefas.push(() => this.mostrar(b, r));
