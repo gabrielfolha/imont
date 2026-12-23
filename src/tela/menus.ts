@@ -3,6 +3,7 @@ import { PONTOS_SETA, type Resultado } from '../jogo/avaliacao';
 import type { Fase } from '../jogo/fases';
 import type { Progresso } from '../jogo/progresso';
 import { CREDITO_CORPO } from '../pessoas/creditos';
+import { botaoCopiar } from './copiar';
 import { botao, el } from './dom';
 import { estrelas } from './estrelas';
 import { segundos } from './hud';
@@ -128,20 +129,7 @@ export function painelAjustes(ajustes: Ajustes, opcoes: Opcoes, mudou: () => voi
     mostrar();
     return el('label', {}, c.nome, saida, barra);
   });
-  const copiar = botao('Copiar ajustes', async () => {
-    const texto = JSON.stringify(ajustes, null, 2);
-    try {
-      await navigator.clipboard.writeText(texto);
-      copiar.textContent = 'Copiado';
-    } catch {
-      // sem permissão: mostra o texto para copiar à mão
-      const caixa = el('textarea', { rows: '6', readonly: '', style: 'width:100%;margin-top:10px;color:#111' });
-      caixa.value = texto;
-      copiar.after(caixa);
-      caixa.select();
-    }
-    setTimeout(() => (copiar.textContent = 'Copiar ajustes'), 1600);
-  });
+  const copiar = botaoCopiar('Copiar ajustes', () => JSON.stringify(ajustes, null, 2));
   const { ajuda, pedais, cameraRe, espelhoBaixa } = gruposDeOpcoes(opcoes, mudou);
   const padrao = botao('Voltar ao padrão', () => {
     Object.assign(ajustes, AJUSTES_PADRAO);
