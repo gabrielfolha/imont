@@ -14,7 +14,7 @@ export interface Vontade {
   teclas: readonly string[];
   foto?: string;
 }
-type Roteiro = Generator<Vontade, void, void>;
+export type Roteiro = Generator<Vontade, void, void>;
 
 const solto: Vontade = { teclas: [] };
 const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -40,9 +40,9 @@ const SOBRA = [0.22, 0.12, 0.05];
  * navegador, de fora. Caminho de carro é o do planejador; a pé, ele acha o seu entre os carros.
  */
 export class Jogador {
-  constructor(private readonly jogo: Jogo) {}
+  constructor(protected readonly jogo: Jogo) {}
 
-  private get plantao() {
+  protected get plantao() {
     return this.jogo.expediente!.plantao;
   }
 
@@ -90,7 +90,7 @@ export class Jogador {
   }
 
   /** Anda até o carro ficar ao alcance da mão e entra. */
-  private *irAte(c: CarroDoTurno, nome: string): Roteiro {
+  protected *irAte(c: CarroDoTurno, nome: string): Roteiro {
     const { aPe } = this.jogo;
     const real = this.plantao.carro(c)!;
     const campo = this.campoAte(real);
@@ -285,7 +285,7 @@ export class Jogador {
     }
   }
 
-  private *descer(): Roteiro {
+  protected *descer(): Roteiro {
     const { quem } = this.jogo.aPe;
     yield* this.tocar('KeyF');
     for (const ate = performance.now() + 15_000; quem.modo !== 'aPe'; ) {
