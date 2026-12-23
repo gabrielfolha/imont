@@ -307,7 +307,10 @@ export function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cant
       const coladas = bi !== bj && (abre > Math.PI * 2 - 0.7 || abre < 0.12);
       // duas ruas coladas com menos de um passo entre as guias: ali não há ilha, é asfalto (uma lasca de guia no meio
       // da pista só serve para o carro tropeçar)
-      const fina = Math.hypot(B[2]![0] - A[2]![0], B[2]![2] - A[2]![2]) < ILHA_MINIMA;
+      // e ilha divisora só entre a entrada e a saída da MESMA rua: entre duas ruas diferentes que chegam juntas o que
+      // sobrava era uma lasca torta de guia no meio do asfalto da praça
+      const mesmaRua = bi.braco.nome !== '' && bi.braco.nome === bj.braco.nome;
+      const fina = !mesmaRua || Math.hypot(B[2]![0] - A[2]![0], B[2]![2] - A[2]![2]) < ILHA_MINIMA;
       if (coladas) return { curvas: nariz(c, bi, bj, c.raio!, fina), redondo: false, modo: `coladas ${abre.toFixed(2)}`, rente: fina };
       const suave = esquinaRedonda(c, c.raio!, bi, bj, abre);
       const arco = suave ?? esquinaNoCirculo(c, c.raio!, bi, bj, abre);
