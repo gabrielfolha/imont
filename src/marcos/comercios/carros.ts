@@ -78,7 +78,10 @@ export function oficina(o: Obra): void {
     boxes.push([x0, x1, y]);
   }
   m.marcar('oficina');
-  const topo = levantarCasco(o, { piso, pe, terreo: parede, parede, vaosTerreo: vaos, platibanda: 1.5, telhado: 'zinco' });
+  const topo = levantarCasco(o, {
+    piso, pe, terreo: parede, parede, vaosTerreo: vaos, platibanda: 1.5, telhado: 'zinco',
+    esquina: { interior: 'oficina', marca: [fundo, letra, detalhe], vidro: 2.9, letreiro: 0.9, texto: o.nome, fechada: true },
+  });
   // barrado pintado na cor da casa, onde encosta graxa
   m.com({ classe: 'miudo' }, () => {
     const cheios = [0, ...vaos.map((v) => [v.x0, v.x1]).sort((p, q) => p[0]! - q[0]!).flat(), L];
@@ -111,7 +114,10 @@ export function borracharia(o: Obra): void {
   const [c0, c1] = x0 < 1 ? [x0 + vao + 0.4, L - 0.3] : [0.3, x0 - 0.4];
   if (c1 - c0 > 3) vaos.push({ x0: c0 + 0.3, x1: Math.min(c1, c0 + 3.4), y0: Math.max(y, o.chao(c0), o.chao(c1)), y1: y + 2.8, recuo: 0.15, desenhar: portaDeAco(o) });
   m.marcar('borracharia');
-  const topo = levantarCasco(o, { piso: y, pe, terreo: parede, parede, vaosTerreo: vaos, platibanda: 0.95, telhado: 'fibrocimento' });
+  const topo = levantarCasco(o, {
+    piso: y, pe, terreo: parede, parede, vaosTerreo: vaos, platibanda: 0.95, telhado: 'fibrocimento',
+    esquina: { interior: 'borracharia', marca: [letra, fundo, fundo], vidro: 2.5, letreiro: 0.7, texto: o.nome, fechada: true },
+  });
   marcarPorta(o, x0 + vao / 2);
   // letreiro pintado direto na parede
   escrever(o, o.nome, 0.4, L - 0.4, topo - 0.25, topo + 0.75, 0.008, letra, { icone: 'pneu' });

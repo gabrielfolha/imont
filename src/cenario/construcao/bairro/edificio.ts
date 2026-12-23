@@ -5,7 +5,7 @@ import { sorteio } from '../../ruido';
 import { enrolar, portao, vidro } from '../aberturas';
 import { antena, arCondicionado, caixaDagua, descida } from '../miudezas';
 import { CIMENTO_VELHO, CONCRETO, GRANITO, type Sorte, ZINCO, chance, entre } from '../paleta';
-import { JUNTA, type Olhar, empena } from '../empena';
+import { JUNTA, type Olhar, type Vizinho, empena, faixaNova, olharDe } from '../empena';
 import { type Ponto, type Vao, crescer, parede, paredeDoAlto, retangulo, volume } from '../paredes';
 import { cobertura, platibanda } from '../telhados';
 import { modeloEm } from './modelo';
@@ -32,6 +32,7 @@ export interface LoteDePredio {
   chao(x: number, z: number): number;
   borda(x: number, z: number): number;
   assente(x: number, z: number): number;
+  vizinho?: Vizinho;
 }
 
 export interface Edificio {
@@ -63,6 +64,8 @@ interface Contexto {
   recuo: number;
   chao(x: number, z: number): number;
   assente(x: number, z: number): number;
+  /** Para onde dá cada lado de um contorno que começa pela frente. */
+  olhares(c: readonly Ponto[]): Olhar[];
 }
 
 /** Parede e segunda cor: areia, branco, cinza e terra, que é o que se vê nos prédios da região. */
@@ -253,6 +256,8 @@ export interface Corpo {
   olhares?: readonly Olhar[];
   /** Quanto dos lados encostados no vizinho é parede cega, de 0 a 1. */
   cegas: number;
+  /** Altura até onde o lado `i` ganhou tinta mais nova. */
+  repintada?(i: number): number | undefined;
   idade: number;
   andares: number;
   pe: number;
@@ -401,7 +406,7 @@ export function apartamentos(m: Malha, c: Corpo): number {
     const base = c.base ?? c.y0;
     const sorte = sorteio(c.semente + 31 + i * 7);
     if (sorte() < c.cegas && (c.olhares?.[i] ?? 'lado') === 'lado' && Math.abs(a[0] - c.contorno[(i + 1) % c.contorno.length]![0]) < l * 0.5 && l > 3) {
-      empena(m, { l, base, topo: alto, chao: c.y0 - 3, pisos: Array.from({ length: c.andares }, (_, k) => c.y0 + k * c.pe), parede: c.parede, detalhe: c.detalhe, esquadria: c.esquadria, idade: c.idade, semente: sorte() });
+      empena(m, { l, base, topo: alto, chao: c.y0 - 3, pisos: Array.from({ length: c.andares }, (_, k) => c.y0 + k * c.pe), parede: c.parede, detalhe: c.detalhe, esquadria: c.esquadria, idade: c.idade, semente: sorte(), repintada: c.repintada?.(i) });
       return;
     }
     // o revestimento da frente não dá a volta: do lado é reboco, com a junta da laje à mostra e a mancha que a chuva faz
@@ -409,6 +414,8 @@ export function apartamentos(m: Malha, c: Corpo): number {
     const junta = c.andares > 2 && sorte() < 0.5;
     const jeito = l > 9 && c.andares > 4 ? (['cheia', 'meio', 'poco', 'meio'] as const)[Math.floor(sorte() * 4)]! : 'cheia';
     m.placa(0, l, base, alto, 0, lateral, { topo: alto });
+    const nova = c.repintada?.(i);
+    if (nova !== undefined) faixaNova(m, l, base, nova, sorte());
     if (jeito === 'poco') m.placa(l / 2 - 1.5, l / 2 + 1.5, c.y0, alto, 0.006, { ...c.detalhe, camada: 'reboco' }, { topo: alto });
     else if (c.faixa && l > 7) for (const [p, q] of c.faixa === 'meio' ? [[l * 0.38, l * 0.62]] : [[0, 1.4], [l - 1.4, l]]) m.placa(p!, q!, c.y0, alto, 0.006, c.detalhe, { topo: alto });
     for (let k = 1; k < c.andares; k++) {
@@ -498,8 +505,9 @@ function pilotis(x: Contexto): Plano | null {
   const fechado = chance(r, x.recuo < 2.2 ? 0.55 : 0.2);
   const hall = hallNaEsquerda ? ([f.x0, f.x0 + HALL] as const) : ([f.x1 - HALL, f.x1] as const);
   const pisoHall = Math.max(chao(hall[0], f.z), chao(hall[1], f.z)) + 0.08;
+  const volta0 = girarPara(reg.contornos()[0]!, f);
   const corpo: Corpo = {
-    contorno: girarPara(reg.contornos()[0]!, f), y0: laje, andares: andares - 1, pe, parede: parede0, detalhe, esquadria: [ALUMINIO, BRANCA, BRANCA, BRONZE, PRETA][x.acabado % 5]!,
+    contorno: volta0, olhares: x.olhares(volta0), y0: laje, andares: andares - 1, pe, parede: parede0, detalhe, esquadria: [ALUMINIO, BRANCA, BRANCA, BRONZE, PRETA][x.acabado % 5]!,
     guarda: (['alvenaria', 'ferro', 'meia', 'vidro', 'alvenaria', 'ferro'] as const)[x.acabado % 6]!, sai: 1.1, fechadas: entre(r, 0, 0.45), portico: x.acabado % 3 === 1, faixa: (['', 'meio', 'quinas'] as const)[x.cor % 3]!, semente: x.semente + 77,
     feitio: (['sacadas', 'lisa', 'sacadas', 'faixas', 'sacadas', 'corrida', 'lisa'] as const)[(x.acabado + x.cor) % 7]!, cegas: 0.4, idade,
   };
@@ -508,6 +516,7 @@ function pilotis(x: Contexto): Plano | null {
   if (rampa) pisos.push(rampa);
   const carros = Array.from({ length: vagas }, (_, i) => ({ x: aberto.x0 + passo * (i + 0.5), z: f.z - 2.85, semente: Math.floor(r() * 1e9), tem: chance(r, 0.6) })).filter((c) => c.tem);
   const doHall = girarPara(paredes[0]!, { x0: hall[0], z: f.z });
+  const doHallOlha = x.olhares(doHall);
   const porta: Boca = { x0: 0.35, x1: HALL - 0.35, y0: pisoHall, y1: Math.min(pisoHall + 2.3, laje - 0.3), fundo: 0.25 };
   const solidos: Plano['solidos'] = [...comBocas(doHall, [porta], fundo, topo), { volta: volta(aberto), base: laje - 0.2, topo }, ...colunas.map(([px, pz]) => ({ volta: volta({ x0: px - 0.14, x1: px + 0.14, z0: pz - 0.28, z1: pz + 0.28 }), base: fundo, topo: laje }))];
   if (fechado) solidos.push({ volta: volta({ ...aberto, z0: f.z - 0.1, z1: f.z - 0.05 }), base: fundo, topo: laje });
@@ -518,7 +527,8 @@ function pilotis(x: Contexto): Plano | null {
       // o térreo que é fechado, com a porta de vidro do hall
       doHall.forEach((a, i, l) => aoPe(m, chao, a, l[(i + 1) % l.length]!, (c) => {
         const dentro = a[1] < f.z - 0.05 || l[(i + 1) % l.length]![1] < f.z - 0.05;
-        const v: Vao[] = i === 0 ? [{ ...porta, recuo: porta.fundo, desenhar: janelaDeAndar(PRETA, s, 2, false) }] : [];
+        // na esquina o térreo fechado tem as janelas altas da zeladoria e do depósito
+        const v: Vao[] = i === 0 ? [{ ...porta, recuo: porta.fundo, desenhar: janelaDeAndar(PRETA, s, 2, false) }] : doHallOlha[i] !== 'rua' || c < 3.4 ? [] : Array.from({ length: Math.floor(c / 3.2) }, (_, k, q = c / Math.floor(c / 3.2)): Vao => ({ x0: q * (k + 0.5) - 0.7, x1: q * (k + 0.5) + 0.7, y0: laje - 1.25, y1: laje - 0.6, recuo: 0.12, desenhar: janelaDeAndar(corpo.esquadria, s, 2, true) }));
         parede(m, 0, c, fundo, laje, v, dentro && i !== 0 && Math.abs(a[1] - l[(i + 1) % l.length]![1]) < 0.01 ? parede0 : i === 0 ? detalhe : parede0, laje);
       }));
       if (!m.simples) m.com({ luz: 0.55 }, () => m.piso(aberto.x0, aberto.x1, laje - 0.2, aberto.z0, aberto.z1, parede0, true));
@@ -607,6 +617,7 @@ function torres(x: Contexto): Plano | null {
   if (caminho) pisos.push(caminho);
   const topo = Math.max(...corpos.map((c) => y1 + c.andares * pe + 1));
   const c = girarPara(voltas[0]!, f);
+  const olha = x.olhares(c);
   // guarita no jardim da frente, entre a rampa e o caminho de quem chega a pé
   const [vao0, vao1] = naEsquerda ? [gx + g + 0.35, hx - 0.2] : [hx + hw + 0.2, gx - 0.35];
   const cabine = temHall && x.recuo > 3.4 && vao1 - vao0 > 2 ? { x0: f.x0 + (naEsquerda ? vao0 : vao1 - 1.9), x1: f.x0 + (naEsquerda ? vao0 + 1.9 : vao1), z0: f.z + Math.min(x.recuo - 2, 6) - 0.2, z1: f.z + Math.min(x.recuo - 2, 6) + 1.6 } : null;
@@ -625,14 +636,17 @@ function torres(x: Contexto): Plano | null {
       }
       // a garagem respira por vãos com brise em cada nível
       const n = Math.floor(l / 3.4);
-      for (let k = niveis > 1 ? 0 : 1; k < niveis; k++) for (let j = 0; j < n && k > 0; j++) {
+      const b = c[(i + 1) % c.length]!;
+      for (let k = i && olha[i] === 'rua' ? 0 : 1; k < niveis; k++) for (let j = 0; j < n; j++) {
         const y = y1 - PE_BASE * (niveis - k);
+        const [t0, t1] = [(j + 0.1) / n, (j + 0.9) / n].map((t) => chao(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) as [number, number];
+        if (y + 0.6 < Math.max(t0, t1)) continue;
         v.push({ x0: (l * j) / n + 0.3, x1: (l * (j + 1)) / n - 0.3, y0: y + 0.95, y1: y + 2.35, recuo: 0.25, desenhar: (mm, q) => {
           mm.com({ luz: 0.4 }, () => mm.placa(q.x0, q.x1, q.y0, q.y1, -q.recuo, ESCURO));
           for (let b = 0; b < 5; b++) mm.caixa(q.x0, q.x1, q.y0 + 0.1 + b * 0.27, q.y0 + 0.2 + b * 0.27, -0.2, -0.02, detalhe, 'fcb');
         } });
       }
-      parede(m, 0, l, fundo, y1 + 0.9, m.simples ? [] : v, i === 0 ? embasamento : parede0, y1 + 0.9);
+      parede(m, 0, l, fundo, y1 + 0.9, m.simples ? [] : v, olha[i] === 'rua' ? embasamento : parede0, y1 + 0.9);
       if (m.simples && i === 0) m.placa(gx, gx + g, pisoG, pisoG + 2.5, 0.02, ALUMINIO);
       if (m.simples) for (const q of v.slice(i !== 0 ? 0 : temHall ? 2 : 1)) m.placa(q.x0, q.x1, q.y0, q.y1, 0.02, ESCURO);
       if (i !== 0) return;
@@ -646,7 +660,7 @@ function torres(x: Contexto): Plano | null {
     if (!m.simples && recuo > 1.4) m.calado(() => m.em({ x: f.x0, z: f.z, dx: 1, dz: 0 }, () => { for (let k = 0.8; k + 2.2 < L; k += 2.6) cercaViva(m, k, k + 2.2, y1 + 0.55, -0.45, 0.75, 0.5, s); }));
     corpos.forEach((t, i) => {
       const cume = apartamentos(m, {
-        contorno: volta(t.ret), y0: y1, andares: t.andares, pe, parede: parede0, detalhe, esquadria: [ALUMINIO, BRANCA, PRETA, BRONZE][x.acabado % 4]!, guarda: jeitoGuarda, sai: recuo > 1.4 || x.recuo > 2 ? 1.4 : 1.0,
+        contorno: volta(t.ret), olhares: x.olhares(volta(t.ret)), y0: y1, andares: t.andares, pe, parede: parede0, detalhe, esquadria: [ALUMINIO, BRANCA, PRETA, BRONZE][x.acabado % 4]!, guarda: jeitoGuarda, sai: recuo > 1.4 || x.recuo > 2 ? 1.4 : 1.0,
         fechadas: (x.acabado % 5) * 0.2 + 0.1, portico: x.acabado % 2 === 0, faixa: (['meio', 'quinas', ''] as const)[x.cor % 3]!, semente: x.semente + 191 * (i + 1),
         feitio: (['sacadas', 'sacadas', 'corrida', 'sacadas', 'faixas', 'sacadas', 'corrida', 'lisa'] as const)[(x.acabado * 3 + x.cor + i) % 8]!, cegas: quantas > 1 || deLado > 1.5 ? 0.12 : 0.45, idade,
       });
@@ -850,6 +864,7 @@ export function planejarEdificio(l: LoteDePredio): Edificio | null {
   const ctx: Contexto = {
     reg, andares: l.andares, semente: l.semente, cor: mo.parede, acabado: mo.acabado, recuo: Math.max(0, Math.min(borda(0, 0), borda(c / 2, 0), borda(c, 0))),
     chao: (x, z) => l.chao(...mapa(x, z)), assente: (x, z) => l.assente(...mapa(x, z)),
+    olhares: (v) => v.map((p, i): Olhar => (i === 0 ? 'rua' : olharDe(p, v[(i + 1) % v.length]!, borda, l.vizinho && ((x, z) => l.vizinho!(...mapa(x, z)))))),
   };
   const [mx, mz] = mapa((cx.x0 + cx.x1) / 2, (cx.z0 + cx.z1) / 2);
   const candidatos: readonly [TipoEdificio, (x: Contexto) => Plano | null][] = l.uso === 'galpao'

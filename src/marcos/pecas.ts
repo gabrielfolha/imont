@@ -31,6 +31,8 @@ export interface Obra {
   feito: Erguido;
   /** Para onde dá cada lado do contorno; o primeiro é a frente. */
   olhares: readonly Olhar[];
+  /** Quantos andares tem quem encosta em cada lado; -1 é ninguém. */
+  vizinhos: readonly number[];
   /** O mesmo sorteio para o lado `i` na versão de longe e na de perto. */
   sorteLado(i: number): Sorte;
   terreo: readonly TipoComercio[];

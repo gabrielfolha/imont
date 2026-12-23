@@ -20,6 +20,8 @@ export interface Lugar {
   calcada?: number;
   /** Metros de um ponto até a calçada mais perto, medido como em `chao`: diz que lado do prédio dá para outra rua. */
   borda?(a: number, d?: number): number;
+  /** Quantos andares tem o lote vizinho que cobre um ponto, medido como em `chao`: 0 é terreno vazio e -1 é não haver nenhum. */
+  vizinho?(a: number, d?: number): number;
   /** Lojas do térreo, da esquerda para a direita, quando se sabe quais são. */
   terreo?: readonly TipoComercio[];
   /** No centro da cidade: loja embaixo e construção colada na calçada. */

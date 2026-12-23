@@ -85,11 +85,11 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   const donos = vizinhos.flatMap((b) => b.predios);
   tentar('terreno', () => tecerTerreno(t, chao, x0, z0, lado, PASSO_TERRENO, donos), undefined);
   const bloco = vizinhos.find((b) => chaveBloco(b.i, b.j) === chaveBloco(i, j));
-  const comercio = tentar('comércios', () => comercioDeLonge(t, i, j, lado, bloco, chao), { pecas: [], resto: bloco?.predios ?? [], portas: [], paradas: [], gente: [] });
+  const viz = new Vizinhanca(vizinhos);
+  const comercio = tentar('comércios', () => comercioDeLonge(t, i, j, lado, bloco, chao, viz), { pecas: [], resto: bloco?.predios ?? [], portas: [], paradas: [], gente: [] });
   const calcadas = tentar('calçadas', () => calcadasDe(i, j, bloco, vizinhos, chao, lado), semRua());
   tentar('calçadas (malha)', () => tecerCalcadas(t, calcadas, 'colisao', 'canteiro'), undefined);
   const placas: PlacaNaMalha[] = [];
-  const viz = new Vizinhanca(vizinhos);
   const guardados: Parado[] = [];
   if (bloco) {
     const esquinas = esquinasDe(vizinhos);
@@ -129,7 +129,8 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
 export function detalharBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number, lotes: readonly LoteReservado[] = []): { malhas: MalhaCrua[]; pecas: PecasCruas; comercio: PecaCrua[]; falhas: number } {
   const chao = chaoDe(vizinhos, morro, lotes);
   const bloco = vizinhos.find((b) => b.i === i && b.j === j);
-  const { pecas, resto } = comercioDePerto(i, j, lado, bloco, chao);
+  const viz = new Vizinhanca(vizinhos);
+  const { pecas, resto } = comercioDePerto(i, j, lado, bloco, chao, viz);
   const calcadas = calcadasDe(i, j, bloco, vizinhos, chao, lado);
-  return { ...construirPredios(resto, chao, i * lado, j * lado, lado, false, new Vizinhanca(vizinhos), (m) => desenharCalcadas(m, calcadas)), comercio: pecas };
+  return { ...construirPredios(resto, chao, i * lado, j * lado, lado, false, viz, (m) => desenharCalcadas(m, calcadas)), comercio: pecas };
 }
