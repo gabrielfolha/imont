@@ -79,9 +79,8 @@ function farol(p: Pecas, l: 1 | -1, completo: boolean) {
     refletor(p, 0.668, 0.7665, 0.046, 0.026);
     refletor(p, 0.556, 0.739, 0.043, 0.026);
     // lâmina clara que varre do canto de dentro até a ponta e separa os refletores da seta
-    m.tinta(T.liga, 0.95);
     const varre = [[0.4585, 0.722, 0.004], [0.49, 0.709, 0.007], [0.54, 0.703, 0.0095], [0.6, 0.7085, 0.0095], [0.66, 0.722, 0.007], [0.72, 0.741, 0.004], [0.757, 0.763, 0.001]] as const;
-    m.tinta(T.cromado, 0.9);
+    m.tinta(T.calota, 1);
     m.grade(varre.map(([x, y, h]) => [[y - h - 0.004, 0.034], [y - h, 0.0195], [y + 0.0005, 0.0165], [y + 0.0045, 0.02], [y + 0.007, 0.05]].map(([b, d]) => atrasDe(x, b!, d!))), { fora: [0, 0, 1], limiar: 35 });
   }
   // seta no canto de dentro, atrás da mesma lente
@@ -125,7 +124,7 @@ function gradeDeCima(m: Malha) {
   m.tinta(T.cromado);
   m.grade(
     [0.07, 0.12, 0.18, 0.24, 0.3, 0.335, 0.344, 0.3465].map((x, i) => {
-      const k = [1, 1, 1, 1, 0.97, 0.9, 0.7, 0.3][i]!;
+      const k = [1, 1, 1, 1, 0.97, 0.9, 0.7, 0.02][i]!;
       return ([[0.012, 0.0125], [0.0, 0.0115], [-0.005, 0.006], [-0.0055, -0.005], [-0.0005, -0.0115], [0.012, -0.0125]] as P2[]).map(([d, h]) => atrasDe(x, 0.7035 + h * k, d));
     }),
     { fora: [0, 0, 1], limiar: 28 },
@@ -162,8 +161,9 @@ function neblina(p: Pecas, completo: boolean) {
   const c = fundo(corpo, s, t, 0.017);
   const oval = rebaixoNeblina();
   if (!completo) {
-    m.tinta(T.plastico, 0.5);
-    m.painel(corpo, oval, { us: [], vs: [], prof: 0.004, borda: null });
+    p.pintura.tinta(0, 0.32);
+    p.pintura.painel(corpo, oval, { us: [], vs: [], prof: 0.004, borda: null });
+    p.pintura.tinta(0, 1);
     m.com(base(fundo(corpo, s, t, 0.001), n), () => {
       m.tinta(T.cromado);
       m.grade([circulo(NEBLINA.r, 0, 10), circulo(NEBLINA.r * 0.8, 0.004, 10)], { fechaJ: true, fora: [0, 0, 1], limiar: 60 });
@@ -447,8 +447,8 @@ function limpadores(m: Malha) {
 function esguichos(m: Malha) {
   m.tinta(T.plastico);
   for (const x of [-0.215, 0.215]) {
-    const y = alturaCapo(Math.abs(x), 1.27);
-    m.com(base([x, y, 1.27], normalDe(capo, x, 1.27)), () => m.loft([[0.013, 0], [0.012, 0.004], [0.006, 0.0075]].map(([r, z]) => circulo(r!, z!, 10).map(([a, b, q]): P3 => [a * 0.75, b * 1.35, q])), 50));
+    const y = alturaCapo(Math.abs(x), 1.425);
+    m.com(base([x, y, 1.425], normalDe(capo, x, 1.425)), () => m.loft([[0.013, 0], [0.012, 0.004], [0.006, 0.0075]].map(([r, z]) => circulo(r!, z!, 10).map(([a, b, q]): P3 => [a * 0.75, b * 1.35, q])), 50));
   }
 }
 
@@ -466,7 +466,7 @@ function fundoDoCarro(m: Malha, completo: boolean) {
   const cx = (c: P3, t: P3, r = 0, rot?: [number, number, number]) => m.caixa(c, t, r, rot);
   m.tinta(T.vazio, 0.25);
   cx([0, 0.215, -0.02], [1.5, 0.03, 1.8]);
-  cx([0, 0.262, -1.5], [1.04, 0.03, 0.9]);
+  cx([0, 0.285, -1.5], [1.0, 0.03, 0.88]);
   cx([0, 0.225, 1.5], [0.86, 0.03, 1.16]);
   // fecho escuro atrás dos para-choques
   m.tinta(T.vazio, 0.1);
@@ -490,10 +490,10 @@ function fundoDoCarro(m: Malha, completo: boolean) {
   // escapamento: cano, silencioso atravessado e ponteira curta virada para baixo, à direita
   m.tinta(T.metalEscapamento, 0.5);
   m.tubo([[-0.1, 0.2, 1.05], [-0.14, 0.176, 0.6], [-0.14, 0.176, -0.7], [-0.3, 0.21, -0.96], [-0.34, 0.31, -1.2], [-0.36, 0.28, -1.6]], 0.021, 8);
-  m.com(new Matrix4().makeRotationFromEuler(new Euler(0, 0, Math.PI / 2)).setPosition(-0.2, 0.29, -1.93), () => {
-    m.loft([[0.05, -0.22], [0.08, -0.21], [0.085, -0.19], [0.085, 0.19], [0.08, 0.21], [0.05, 0.22]].map(([r, y]) => faixa(0, 1, 14).slice(0, 14).map((k): P3 => [r! * 0.8 * Math.cos(k * 6.2832), y!, r! * Math.sin(k * 6.2832)])), 40);
+  m.com(new Matrix4().makeRotationFromEuler(new Euler(0, 0, Math.PI / 2)).setPosition(-0.2, 0.31, -1.9), () => {
+    m.loft([[0.05, -0.2], [0.07, -0.19], [0.072, 0.19], [0.05, 0.2]].map(([r, y]) => faixa(0, 1, 14).slice(0, 14).map((k): P3 => [r! * 0.8 * Math.cos(k * 6.2832), y!, r! * Math.sin(k * 6.2832)])), 40);
   });
-  m.tubo([[-0.44, 0.285, -1.95], [-0.5, 0.275, -2.08], [-0.508, 0.245, -2.16]], 0.022, 10);
+  m.tubo([[-0.39, 0.305, -1.9], [-0.5, 0.28, -2.08], [-0.508, 0.245, -2.16]], 0.022, 10);
 }
 
 /** Usado para fechar vãos com cantos macios em outras peças. */

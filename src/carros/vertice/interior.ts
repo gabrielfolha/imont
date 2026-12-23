@@ -125,17 +125,14 @@ function forros(m: Malha, completo: boolean) {
   m.painel(corpo, alto, { us: S, vs: completo ? [1.08, 1.17, 1.26, 1.34] : [1.17, 1.3], prof: FORRO, avesso: true, furos: vaos });
   for (const c of vaos) m.beirada(corpo, c, completo ? [[0.0115, 0.0105], [0.007, 0.013], [0, FORRO]] : [[0.008, 0.011], [0, FORRO]], { paraDentro: true, escurecer: false });
   if (!completo) return;
-  // triângulo preto por trás do espelho
-  m.tinta(T.plastico, 0.8);
-  m.painel(corpo, [lado(1.09, 0.885), lado(0.832, 0.92), lado(0.826, 1.035), lado(0.9, 0.995), lado(1.02, 0.925)], { us: [], vs: [], prof: FORRO + 0.004, avesso: true });
   // caixa de roda traseira forrada
   m.tinta(T.carpete, 0.5);
   const arco = (x: number, r = 0.4) =>
     faixa(-12, 162, 8).map((g): P3 => {
       const [y, z] = [Y_ARCO + r * Math.sin((g * Math.PI) / 180), EIXO_T + r * Math.cos((g * Math.PI) / 180)];
-      return [Math.min(x, noLado(z, y)[0] - 0.05), y, z];
+      return [Math.min(x, noLado(z, y)[0] - 0.012), y, z];
     });
-  m.grade([arco(0.77), arco(0.54), arco(0.52, 0.385), arco(0.518, 0.1)], { fora: [-0.3, 1, 0], limiar: 40 });
+  m.grade([arco(1), arco(0.54), arco(0.52, 0.385), arco(0.518, 0.1)], { fora: [-0.3, 1, 0], limiar: 40 });
   // alça no teto
   m.tinta(T.forro, 0.55);
   const q = (z: number, d: number) => fundo(corpo, ...lado(z, calha.em(z) - 0.045), FORRO + d);
@@ -163,7 +160,7 @@ function portas(m: Malha, completo: boolean) {
     const batente = (pts: P2[], d = 0.012) => m.painel(corpo, pts, { us: S, vs: VS, prof: P - d, avesso: true });
     m.tinta(T.plastico, 0.6);
     batente([lado(-0.17, 0.2), lado(-0.26, 0.2), lado(-0.26, 0.99), lado(-0.17, 0.98)]);
-    batente([lado(-0.72, 0.2), lado(-0.8, 0.3), lado(-0.95, 0.5), lado(-1.08, 0.72), lado(-1.1, 1.05), lado(-1.42, 1.09), lado(-1.42, 0.72), lado(-0.98, 0.3)]);
+    batente([lado(-0.7, 0.2), lado(-0.74, 0.3), lado(-0.87, 0.5), lado(-1.01, 0.72), lado(-1.07, 1.05), lado(-1.42, 1.09), lado(-1.42, 0.72), lado(-0.98, 0.3)]);
     batente([lado(0.9, 0.17), lado(-0.95, 0.17), lado(-0.75, 0.32), lado(0.9, 0.27)]);
     batente([lado(0.905, 0.24), lado(0.83, 0.24), lado(0.83, 0.9), lado(1.12, 0.87), lado(1.12, 0.77), lado(0.98, 0.66), lado(0.92, 0.52)], 0.004);
   }
@@ -229,7 +226,16 @@ function tetoInterno(m: Malha, completo: boolean) {
     const b = fundo(corpo, ...lado(z, calha.em(z) - 0.03), FORRO - 0.003);
     return [[-b[0], b[1], q[0]![2]], ...q, [b[0], b[1], q[0]![2]]];
   };
-  m.grade(ws.map((w) => beira(as.map((a) => soma(teto.p(a, w), normalDe(teto, a, w), -0.028)))), { fora: [0, -1, 0], limiar: 60 });
+  // a última fileira passa por trás da moldura do vidro de trás
+  const fim = as.map((a) => fundo(vigia, a * 0.985, 0.965, 0.03));
+  m.grade([...ws.map((w) => beira(as.map((a) => soma(teto.p(a, w), normalDe(teto, a, w), -0.028)))), beira(fim)], { fora: [0, -1, 0], limiar: 60 });
+  // da coluna de trás até a moldura do vidro
+  for (const l of [1, -1])
+    m.grade(faixa(0.965, 0.0, completo ? 7 : 3).map((v): P3[] => {
+      const q = fundo(vigia, 0.985, v, 0.03);
+      const b = fundo(corpo, ...lado(q[2], calha.em(Math.max(q[2], -1.72)) - 0.03), FORRO - 0.003);
+      return [[l * b[0], b[1], b[2]], [l * q[0], q[1], q[2]]];
+    }), { fora: [-l, -1, 0.3], limiar: 60 });
   // molduras do para-brisa e do vidro de trás
   const inteiro = (metade: P2[]) => [...metade, ...[...metade].reverse().map(([a, v]): P2 => [-a, v])];
   const pb = arredondar([[0.001, 0.0], [0.97, 0.02, 0.04], [0.97, 0.5], [0.97, 0.967, 0.05], [0.5, 0.97], [0.001, 0.97]], 0, completo ? 3 : 1);
@@ -255,7 +261,7 @@ function tetoInterno(m: Malha, completo: boolean) {
 
 const MEIO_PAINEL = 0.79;
 /** Até onde a malha vai: a ponta entra no forro da porta. */
-const PONTA_PAINEL = 0.836;
+const PONTA_PAINEL = 0.86;
 const MEIO_ESCUDO = 0.2;
 /** Perfil a uma distância do centro: tampo largo, testa que cai para o passageiro e vão embaixo. */
 function perfilPainel(x: number, completo: boolean): P3[] {
@@ -268,7 +274,7 @@ function perfilPainel(x: number, completo: boolean): P3[] {
   const nicho = (y: number) => {
     if (!completo || y < 0.785) return -1;
     if (Math.abs(x) <= MEIO_ESCUDO - 0.004) return C_CONSOLE[2] + (y - C_CONSOLE[1]) * Math.tan(GIRO_CONSOLE) + 0.045;
-    if (x >= MEIO_ESCUDO && Math.abs(x - X_MOTORISTA) <= 0.174) return C_QUADRO[2] + (y - C_QUADRO[1]) * Math.tan(GIRO_QUADRO) + 0.03;
+    if (x >= MEIO_ESCUDO && Math.abs(x - X_MOTORISTA) <= 0.176) return C_QUADRO[2] + (y - C_QUADRO[1]) * Math.tan(GIRO_QUADRO) + 0.03;
     return -1;
   };
   const estufa = x < -MEIO_ESCUDO ? 1 : 0;
@@ -280,7 +286,7 @@ function perfilPainel(x: number, completo: boolean): P3[] {
   ).map(([z0, y]): P3 => {
     const z = Math.max(z0, nicho(y));
     const q: P3 = [x, y - (z < 0.7 ? canto * 0.25 : 0), z + (z < 0.7 ? canto : 0)];
-    const parede = noLado(Math.min(q[2], 1.15), q[1])[0] - 0.024;
+    const parede = noLado(Math.min(q[2], 1.15), q[1])[0] - 0.012;
     return [limitar(x, -parede, parede), q[1], q[2]];
   });
 }
@@ -603,7 +609,7 @@ function coluna(m: Malha) {
 /** Volante que gira inteiro: almofada em trapézio com filete prata, raios de cima prateados e os de baixo em V. */
 export function construirVolante(m: Malha) {
   const R = 0.184;
-  const nA = m.leve ? 18 : 34;
+  const nA = m.leve ? 18 : 32;
   const nB = m.leve ? 4 : 7;
   m.tinta(T.plastico, 0.9);
   m.grade(

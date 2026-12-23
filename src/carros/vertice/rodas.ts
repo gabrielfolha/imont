@@ -43,18 +43,18 @@ const ypsilon: DesenhoRoda = {
 /** Prato do cubo com cinco porcas no fundo e tampinha escura com aro usinado. */
 function cubo(m: Malha, x: number, raio: number) {
   m.tinta(T.ligaPreta, 0.95);
-  m.torno([[0.026, x - 0.003], [raio * 0.88, x], [raio, x - 0.006], [raio * 1.04, x - 0.03]], 20, { limiar: 45, fora: [1, 0, 0] });
+  m.torno([[0.026, x - 0.003], [raio * 0.88, x], [raio, x - 0.006], [raio * 1.04, x - 0.03]], 16, { limiar: 45, fora: [1, 0, 0] });
   for (let i = 0; i < BRACOS; i++) {
     const a = ((i + 0.5) / BRACOS) * Math.PI * 2;
     const anel = (r: number, dx: number, n: number): P3[] => faixa(0, 1, n).slice(0, n).map((k) => [x + dx, raio * 0.64 * Math.sin(a) + r * Math.sin(k * 6.28318), raio * 0.64 * Math.cos(a) + r * Math.cos(k * 6.28318)]);
     m.tinta(T.vazio, 0.2);
-    m.tampa(anel(0.0112, 0.0006, 9), [1, 0, 0]);
+    m.tampa(anel(0.0112, 0.0006, 7), [1, 0, 0]);
     m.tinta(T.aco, 0.8);
     m.grade([anel(0.0082, 0.0004, 6), anel(0.0076, 0.004, 6)], { fechaJ: true, limiar: 30, fora: 'eixo' });
     m.tampa(anel(0.0076, 0.004, 6), [1, 0, 0]);
   }
   m.tinta(T.ligaDiamante);
-  m.torno([[0.0285, x - 0.002], [0.0275, x + 0.0035], [0.0245, x + 0.0035]], 20, { limiar: 30, fora: [1, 0, 0] });
+  m.torno([[0.0285, x - 0.002], [0.0275, x + 0.0035], [0.0245, x + 0.0035]], 15, { limiar: 30, fora: [1, 0, 0] });
   m.tinta(T.ligaPreta);
   m.torno([[0.0245, x + 0.0034], [0.012, x + 0.0052], [0.0001, x + 0.0056]], 12, { limiar: 60, fora: [1, 0, 0] });
 }

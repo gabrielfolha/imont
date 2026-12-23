@@ -183,6 +183,21 @@ function contornosFrente() {
     guelra: macio([F(0.378, 0.572, 0.008), F(0.352, 0.45), F(0.323, 0.327, 0.012), F(0.44, 0.3275), F(0.552, 0.3365, 0.018), F(0.5315, 0.39), F(0.4935, 0.46), F(0.443, 0.531), F(0.396, 0.576, 0.008)]),
   };
 }
+/** Coluna saltada entre a boca e a guelra, do canto da grade de cima até o lábio. */
+function pilarDaGrade(m: Malha) {
+  const ys = m.leve ? [0.655, 0.58, 0.45, 0.32, 0.268] : [0.66, 0.635, 0.6, 0.55, 0.49, 0.43, 0.37, 0.32, 0.29, 0.264];
+  m.grade(
+    ys.map((y): P3[] => {
+      const x = misturar(0.297, 0.3555, (y - 0.327) / 0.26);
+      const h = 0.0062 * suave((0.672 - y) / 0.07) * suave((y - 0.255) / 0.05);
+      return [[-0.0195, -0.0012], [-0.0145, 0.72 * h], [0, h], [0.0135, 0.8 * h], [0.0195, -0.0012]].map(([d, alto]) => {
+        const [s, t] = deFrente(x + d!, y);
+        return fundo(corpo, s, t, -alto!);
+      });
+    }),
+    { fora: [0, 0, 1], limiar: 50 },
+  );
+}
 export const NEBLINA = { x: 0.7, y: 0.392, r: 0.046 };
 /** Rebaixo oval em volta do farol de neblina. */
 export const rebaixoNeblina = (): P2[] => {
@@ -263,6 +278,7 @@ export function construirCarroceria(p: Pecas) {
     inteira(c.choqueT, corpo, vT);
     inteira(c.tampa, tampaDeTras, [0.735, 0.765, 0.8, 0.84, 0.89, 0.94, 0.9535, 0.957, 0.961, 0.9665, 0.99, 1.03, 1.06, 1.08, 1.095].map(tr));
     construirDeck(m);
+    pilarDaGrade(m);
     anel(m, ARCO_D);
     anel(m, ARCO_T);
     construirCapo(m);
@@ -286,8 +302,6 @@ export function construirCarroceria(p: Pecas) {
 // O vão vai de x > 0 para x < 0: a metade começa embaixo no centro e termina em cima no centro.
 const vaoVidro = (r: number, seg = 4) => macio([[0, 0.01], [0.5, 0.01], [0.988, 0.01, r], [0.988, 0.5], [0.988, 0.988, r], [0.5, 0.988], [0, 0.988]], seg).filter(([a]) => a > 1e-6);
 export const vaoParabrisa: P2[] = vaoVidro(0.03);
-/** v do para-brisa em que o vidro sai de baixo do capô, no meio. */
-export const V_BASE = 0.03;
 
 // ------------------------------------------------------------ capô
 
@@ -483,7 +497,7 @@ function fundoDasFrestas(m: Malha) {
   const yb = (z: number) => baseVidro.em(z);
   m.painel(corpo, [...zs(1.1, -1.38, (z) => yb(z) - 0.012, N(9)), ...zs(-1.38, 1.1, (z) => yb(z) + 0.011, N(9))], { us, vs: [], prof: 0.007 });
   // sob o capô e em volta do farol
-  m.painel(capo, [[0, 1.33], ...faixa(0.1, 0.72, 5).map((x): P2 => [x, zFundoCapo.em(x) - 0.05]), [0.79, 1.2], [0.8, 1.5], [0.74, 1.66], [0.55, 1.88], [0.4, 2.03], [0, 2.1]], { us: faixa(0, 0.7, 5), vs: faixa(1.3, 2, 6), prof: 0.013 });
+  m.painel(capo, [[0, 1.33], ...faixa(0.1, 0.72, 5).map((x): P2 => [x, zFundoCapo.em(x) - 0.05]), [0.79, 1.2], [0.8, 1.5], [0.74, 1.66], [0.55, 1.88], [0.4, 2.03], [0, 2.1]], { us: faixa(0, 0.7, 5), vs: faixa(1.3, 2, 6), prof: 0.02 });
   // em volta da tampa: ombro, lados e a linha de baixo
   const R = atras;
   m.painel(corpo, [...R([[0.61, 0.9], [0.6, 0.84], [0.575, 0.76], [0.54, 0.7], [0.48, 0.685], [0.2, 0.685]]), [S_FIM, tr(0.685)], [S_FIM, tr(0.735)], ...R([[0.2, 0.735], [0.46, 0.735], [0.5, 0.77], [0.53, 0.84], [0.545, 0.9]])], { us, vs, prof: 0.013 });

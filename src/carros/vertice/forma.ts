@@ -147,9 +147,15 @@ const ladeira = (x: number, z: number) => {
   return d <= -w ? 0 : d >= w ? d : (d + w) ** 2 / (4 * w);
 };
 const quedaCapo = rapida([[1.1, 0.19], [1.25, 0.15], [1.5, 0.075], [1.75, 0.06], [2.2, 0.06]], 200);
+/** O meio do capô sobe até o vinco e cai de uma vez do outro lado. */
+const lombada = (x: number, z: number) => {
+  const d = x - xVinco(z);
+  if (d < -0.13 || d > 0.055) return 0;
+  return 0.009 * suave((z - 1.17) / 0.12) * suave((2.12 - z) / 0.2) * (d < 0 ? suave(1 + d / 0.13) : (1 - d / 0.055) ** 2);
+};
 const altoFrente = (x: number, z: number) => {
   const solta = 1.23 - z;
-  return capoMeio(z + varreD(x) * 0.5 * suave((z - 1.35) / 0.55)) - 0.014 * (x / 0.55) ** 2 - quedaCapo(z) * ladeira(x, z) + (solta > 0 ? 5 * solta * solta : 0);
+  return lombada(x, z) + capoMeio(z + varreD(x) * 0.5 * suave((z - 1.35) / 0.55)) - 0.014 * (x / 0.55) ** 2 - quedaCapo(z) * ladeira(x, z) + (solta > 0 ? 5 * solta * solta : 0);
 };
 
 // ------------------------------------------------------------ traseira
