@@ -107,7 +107,7 @@ export class Rotina {
     const ate = (l: Lugar) => Math.hypot(l.porta.x - p.x, l.porta.z - p.z);
     const perto = (l: Lugar): boolean => ate(l) < Math.min(NO_PORTAO, this.jogo.ateUmCarro);
     if (perto(casa)) return dia.minuto - horarioDe(dia.n).acorda > DESPERTO ? { dica: 'dormir', longe: ate(casa), fazer: () => this.dormir() } : null;
-    const outra = this.cidade.moradias.filter(perto).sort((a, b) => ate(a) - ate(b))[0];
+    const outra = this.cidade.moradiasPerto(p.x, p.z, NO_PORTAO).filter(perto).sort((a, b) => ate(a) - ate(b))[0];
     return outra ? { dica: 'morar aqui', longe: ate(outra), fazer: () => this.mudar(outra) } : null;
   }
 

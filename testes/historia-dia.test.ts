@@ -10,7 +10,6 @@ import { CidadeDaHistoria } from '../src/historia/lugares';
 import { type JogoDoDia, Rotina, olhandoOCarro } from '../src/historia/rotina';
 import type { Lugar, MundoDaHistoria } from '../src/historia/tipos';
 import { type Trabalho, resultadoDe } from '../src/historia/trabalho';
-import { ConsultaCidade } from '../src/real/consulta';
 import { CameraAPe } from '../src/tela/camera-ape';
 import { cidadeDaHistoria } from './apoio-historia';
 import { lerCidade } from './apoio-real';
@@ -278,7 +277,7 @@ describe('a rotina na cidade', () => {
 
   it('dá para morar em outro portão, e é lá que se dorme', () => {
     const m = montar();
-    const outra = cidade.moradias.find((l) => Math.hypot(l.porta.x - m.casa.porta.x, l.porta.z - m.casa.porta.z) > 60)!;
+    const outra = cidade.moradiasPerto(m.casa.porta.x, m.casa.porta.z, 250).find((l) => Math.hypot(l.porta.x - m.casa.porta.x, l.porta.z - m.casa.porta.z) > 60)!;
     m.mundo.pe = { x: 1e4, z: 1e4 };
     for (let t = 0; t < 60 * 10; t++) m.rotina.passo(1);
     expect(andarAte(m, outra.porta)).toBe('morar aqui');
@@ -288,10 +287,10 @@ describe('a rotina na cidade', () => {
   });
 
   it('com lotes reservados pelo preparo, a casa e o restaurante são neles', () => {
-    const { indice, relevo, blocos } = lerCidade();
-    const [aqui, ali] = [cidade.moradias[3]!, cidade.moradias.at(-5)!];
+    const blocos = [...lerCidade().blocos.values()];
+    const [aqui, ali] = [cidade.moradiasPerto(0, 0, 300)[3]!, cidade.moradiasPerto(0, 0, 300).at(-5)!];
     const lote = (l: Lugar) => ({ ...l.porta, rumo: olhandoOCarro(l) + Math.PI });
-    const c = CidadeDaHistoria.da(Object.assign(new ConsultaCidade(indice, relevo, blocos.values()), { lotes: { casa: lote(aqui), restaurante: lote(ali) } }));
+    const c = new CidadeDaHistoria({ vias: blocos.flatMap((b) => b.vias), cruzamentos: blocos.flatMap((b) => b.cruzamentos), predios: blocos.flatMap((b) => b.predios), prediosPerto: () => [], lotes: { casa: lote(aqui), restaurante: lote(ali) } });
     for (const [l, de] of [[c.casa(), aqui], [c.marco('restaurante'), ali]] as const) {
       expect(Math.hypot(l.porta.x - de.porta.x, l.porta.z - de.porta.z)).toBeCloseTo(0.6, 3);
       expect(Math.hypot(l.x - l.porta.x, l.z - l.porta.z)).toBeLessThan(25);
@@ -304,7 +303,7 @@ describe('a rotina na cidade', () => {
     const d = Math.hypot(casa.x - casa.porta.x, casa.z - casa.porta.z);
     expect(d).toBeGreaterThan(1.5);
     expect(d).toBeLessThan(16);
-    expect(cidade.moradias.length).toBeGreaterThan(20);
+    expect(cidade.moradiasPerto(casa.porta.x, casa.porta.z, 200).length).toBeGreaterThan(10);
     const { pe, carro } = emCasa(casa);
     expect(Math.hypot(pe!.x - carro.x, pe!.z - carro.z)).toBeLessThan(18);
   });

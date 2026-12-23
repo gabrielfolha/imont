@@ -1,6 +1,5 @@
 import { sorteio } from '../mapa/sorteio';
-import type { Predio, UsoPredio } from '../real/formato';
-import type { ConsultaCidade } from '../real/consulta';
+import type { Cruzamento, PecaVia, Predio, UsoPredio } from '../real/formato';
 import { carrosParados } from '../real/parados';
 import { type NaRua, Ruas } from './ruas';
 import type { Lugar, RegraLugar, TipoMarco } from './tipos';
@@ -18,6 +17,32 @@ export interface Marco {
 
 /** Lotes inventados que o preparo da cidade reservou: o meio da frente, na divisa com a calçada, e o rumo de quem entra. */
 export type Lotes = Partial<Record<'restaurante' | 'casa', { x: number; z: number; rumo: number }>>;
+
+/** A frente de um prédio que não é moradia: só o tipo, que é o que o dado aberto dá. */
+export interface Comercio {
+  uso: UsoPredio;
+  /** Lote inventado, onde o mapa não tem prédio medido. */
+  porRegra: boolean;
+  /** Meio da frente. */
+  x: number;
+  z: number;
+}
+
+/** O que a história pergunta à cidade. As ruas são as da cidade toda; os prédios, só os que estão carregados em volta de um ponto. */
+export interface MapaDaHistoria {
+  readonly vias: readonly PecaVia[];
+  readonly cruzamentos: readonly Cruzamento[];
+  readonly lotes?: Lotes;
+  /** Da cidade toda. Sem isto, valem os dos prédios que o mapa tem à mão. */
+  readonly pontos?: readonly Comercio[];
+  readonly predios?: readonly Predio[];
+  prediosPerto(x: number, z: number, raio: number): readonly Predio[];
+}
+
+const meioDaFrente = ({ contorno, frente }: Predio) => {
+  const [a, b] = [contorno[frente]!, contorno[(frente + 1) % contorno.length]!];
+  return { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2 };
+};
 
 /** Um passo para fora do lote. */
 const naCalcada = ({ x, z, rumo }: { x: number; z: number; rumo: number }) => ({ x: x - Math.sin(rumo) * 0.6, z: z - Math.cos(rumo) * 0.6 });
@@ -49,46 +74,68 @@ const ATE_O_VIZINHO = 5.4;
 
 const ladoDe = (fora: number): 1 | -1 => (fora >= 0 ? 1 : -1);
 
+/** As missões acontecem até esta distância do restaurante, em metros. */
+const EM_VOLTA = 1700;
+
+interface Ladeira {
+  pe: Lugar;
+  alto: Lugar;
+  rampa: number;
+  metros: number;
+}
+
 /** A cidade como a história a vê: ruas, comércios e lugares para parar, escolhidos por regra e com semente. */
 export class CidadeDaHistoria {
+  readonly ruas: Ruas;
   readonly marcos: readonly Marco[];
+  /** Os prédios em volta de um ponto, entre os que estão carregados. */
+  readonly prediosPerto: MapaDaHistoria['prediosPerto'];
 
-  /** A cidade da consulta, com a casa e o restaurante nos lotes reservados, se ela já os tem. */
-  static da({ vias, cruzamentos, predios, lotes = {} }: Pick<ConsultaCidade, 'vias' | 'cruzamentos' | 'predios'> & { lotes?: Lotes }): CidadeDaHistoria {
-    const { restaurante, casa } = lotes;
-    const marcos: Marco[] = restaurante ? [{ tipo: 'restaurante', nome: COMERCIOS.restaurante.nome, ...naCalcada(restaurante), porta: true }] : [];
-    return new CidadeDaHistoria(new Ruas(vias, cruzamentos), predios, marcos, casa);
+  constructor(private readonly mapa: MapaDaHistoria, semente = 85) {
+    this.prediosPerto = (x, z, raio) => mapa.prediosPerto(x, z, raio);
+    const { vias, cruzamentos, lotes, pontos, predios = [] } = mapa;
+    this.ruas = new Ruas(vias, cruzamentos);
+    const comercios = pontos ?? predios.filter((p) => !MORADIAS.includes(p.uso)).map((p) => ({ uso: p.uso, porRegra: p.porRegra, ...meioDaFrente(p) }));
+    const prontos: Marco[] = lotes?.restaurante ? [{ tipo: 'restaurante', nome: COMERCIOS.restaurante.nome, ...naCalcada(lotes.restaurante), porta: true }] : [];
+    this.marcos = [...prontos, ...this.inventar(comercios, semente, prontos)];
   }
 
-  constructor(readonly ruas: Ruas, private readonly predios: readonly Predio[], prontos: readonly Marco[] = [], private readonly lote?: Lotes['casa'], semente = 85) {
-    this.marcos = [...prontos, ...this.inventar(semente, prontos)];
+  /** Em volta de onde a vida dele acontece: o restaurante, se já tem lugar, ou o centro. */
+  private get miolo(): { x: number; z: number } {
+    return this.mapa.lotes?.restaurante ?? this.ruas.meio;
   }
 
-  /** Comércios que ainda não existem no mapa: cada um num lote completado por regra, longe um do outro. */
-  private inventar(semente: number, prontos: readonly Marco[]): Marco[] {
+  /** Em que comércio da cidade cada missão acontece: de preferência num lote completado por regra, longe um do outro. */
+  private inventar(comercios: readonly Comercio[], semente: number, prontos: readonly Marco[]): Marco[] {
     const r = sorteio(semente);
+    const { miolo } = this;
+    const deLonge = (c: { x: number; z: number }) => Math.hypot(c.x - miolo.x, c.z - miolo.z);
+    const perto = comercios.filter((c) => deLonge(c) < EM_VOLTA);
     const saida: Marco[] = [];
-    const frentes = this.predios.map((p) => ({ p, f: this.frente(p) })).filter((v) => v.f !== null) as { p: Predio; f: Lugar }[];
     for (const [tipo, { nome, usos }] of Object.entries(COMERCIOS) as [TipoMarco, (typeof COMERCIOS)[TipoMarco]][]) {
       if (prontos.some((m) => m.tipo === tipo)) continue;
       const outros = [...prontos, ...saida];
-      const nota = ({ p, f }: (typeof frentes)[number]) => {
-        const perto = Math.min(400, ...outros.map((m) => Math.hypot(m.x - f.porta.x, m.z - f.porta.z)));
-        const uso = usos.indexOf(p.uso);
-        // só o TIPO vem do dado aberto; o lote inventado ganha para não parecer que é o comércio de alguém
+      const nota = (c: Comercio): number => {
+        const vizinho = Math.min(400, ...outros.map((m) => Math.hypot(m.x - c.x, m.z - c.z)));
+        const uso = usos.indexOf(c.uso);
+        // só o TIPO vem do dado aberto; o lote inventado ganha para não parecer que é o comércio de alguém.
         // onde há bombas de verdade para abastecer, é ali
-        return (tipo === 'posto' && p.uso === 'posto' ? 500 : 0) + (p.porRegra ? 60 : 0) + (uso < 0 ? -80 : 40 - uso * 10) + Math.min(perto, 160) * 0.6 + r() * 60;
+        return (tipo === 'posto' && c.uso === 'posto' ? 500 : 0) + (c.porRegra ? 60 : 0) + (uso < 0 ? -80 : 40 - uso * 10) + Math.min(vizinho, 160) * 0.6 - Math.max(0, deLonge(c) - 600) * 0.06 + r() * 60;
       };
-      const melhor = frentes.map((v) => ({ v, n: nota(v) })).sort((a, b) => b.n - a.n)[0];
-      if (melhor) saida.push({ tipo, nome, x: melhor.v.f.porta.x, z: melhor.v.f.porta.z });
+      for (const { c } of perto.map((c) => ({ c, n: nota(c) })).sort((a, b) => b.n - a.n)) {
+        const l = this.junto(c.x, c.z, 18);
+        if (!l) continue;
+        saida.push({ tipo, nome, x: l.porta.x, z: l.porta.z });
+        break;
+      }
     }
     return saida;
   }
 
   /** Onde o carro encosta na frente de um prédio; nulo se a frente dele não dá para uma rua boa de parar. */
   frente(p: Predio): Lugar | null {
-    const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
-    return this.junto((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 18);
+    const { x, z } = meioDaFrente(p);
+    return this.junto(x, z, 18);
   }
 
   /** O lugar de encostar mais perto de um ponto, até `alcance` metros do asfalto. */
@@ -101,15 +148,22 @@ export class CidadeDaHistoria {
 
   private serve(peca: number): boolean {
     const v = this.ruas.via(peca);
-    return this.ruas.ligadas.has(peca) && v.tipo !== 'rodovia' && v.tipo !== 'servico' && this.ruas.pecas[peca]!.tamanho > 16;
+    return this.ruas.ligadas.has(peca) && v.tipo !== 'rodovia' && v.tipo !== 'servico' && !v.rotatoria && this.ruas.pecas[peca]!.tamanho > 16;
   }
 
   private readonly guias = new Map<number, readonly NaRua[]>();
 
+  /** Chegou a forma medida de uma rua: daqui em diante é ela que vale. */
+  afinar(peca: number, medida: readonly PecaVia[]): void {
+    this.ruas.afinar(peca, medida);
+    this.guias.delete(peca);
+  }
+
   /** Os carros que a cidade deixa parados nesta peça. */
   private estacionados(peca: number): readonly NaRua[] {
     let g = this.guias.get(peca);
-    if (!g) this.guias.set(peca, (g = carrosParados(this.ruas.via(peca)).flatMap(({ x, z }) => this.ruas.perto(x, z, (i) => i === peca) ?? [])));
+    const { via, medida } = this.ruas.pecas[peca]!;
+    if (!g) this.guias.set(peca, (g = (medida ?? [via]).flatMap(carrosParados).flatMap(({ x, z }) => this.ruas.perto(x, z, (i) => i === peca) ?? [])));
     return g;
   }
 
@@ -163,8 +217,8 @@ export class CidadeDaHistoria {
 
   /** O portão: na calçada, em frente ao meio da fachada. */
   private portao(p: Predio): { x: number; z: number } | null {
-    const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
-    const r = this.ruas.perto((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (i) => this.serve(i));
+    const meio = meioDaFrente(p);
+    const r = this.ruas.perto(meio.x, meio.z, (i) => this.serve(i));
     if (!r || r.longe > 18) return null;
     const via = this.ruas.via(r.peca);
     const lado = ladoDe(r.fora);
@@ -178,62 +232,68 @@ export class CidadeDaHistoria {
     return l && porta && { ...l, porta, nome: 'Casa' };
   }
 
-  private todas: Lugar[] | null = null;
-  /** Todos os portões em que se pode morar. */
-  get moradias(): readonly Lugar[] {
-    return (this.todas ??= this.predios.filter((p) => MORADIAS.includes(p.uso)).map((p) => this.moradia(p)).filter((l): l is Lugar => l !== null));
+  private readonly lares = new WeakMap<Predio, Lugar | null>();
+
+  /** Os portões a menos de `raio` metros deste ponto em que se pode morar. Só dos prédios que estão carregados. */
+  moradiasPerto(x: number, z: number, raio: number): Lugar[] {
+    return this.prediosPerto(x, z, raio + 20).flatMap((p) => {
+      if (!MORADIAS.includes(p.uso)) return [];
+      let l = this.lares.get(p);
+      if (l === undefined) this.lares.set(p, (l = this.moradia(p)));
+      return l && Math.hypot(l.porta.x - x, l.porta.z - z) < raio ? [l] : [];
+    });
   }
 
   /**
-   * A casa em que o personagem começa. É inventada: sai por sorteio de semente fixa entre os lotes que o preparo da cidade
-   * completou por regra, onde não há prédio medido, ou é o lote que ele reservou. Não depende de nada de quem joga: é a mesma para todo mundo.
+   * A casa em que o personagem começa: um lote inventado, que o preparo da cidade reservou longe de qualquer prédio medido.
+   * Não depende de nada de quem joga: é a mesma para todo mundo.
    */
-  casa(semente = 1907): Lugar {
-    const porta = this.lote && naCalcada(this.lote);
-    const emFrente = porta && this.junto(porta.x, porta.z);
-    if (emFrente) return { ...emFrente, porta, nome: 'Casa' };
-    const r = sorteio(semente);
-    const longe = (l: Lugar) => this.marcos.every((m) => Math.hypot(m.x - l.porta.x, m.z - l.porta.z) > 25);
-    const entre = (serve: (p: Predio) => boolean) => this.predios.filter(serve).map((p) => this.moradia(p)).filter((l): l is Lugar => l !== null && longe(l));
-    const lista = [(p: Predio) => p.porRegra && (p.uso === 'casa' || p.uso === 'sobrado'), (p: Predio) => p.porRegra, () => true].map(entre).find((l) => l.length > 0);
-    if (!lista) throw new Error('Não há onde morar neste mapa');
-    return lista[Math.floor(r() * lista.length)]!;
+  casa(): Lugar {
+    const { casa } = this.mapa.lotes ?? {};
+    const porta = casa && naCalcada(casa);
+    const emFrente = porta ? this.junto(porta.x, porta.z) : null;
+    if (!porta || !emFrente) throw new Error('Este mapa não reservou o lote da casa');
+    return { ...emFrente, porta, nome: 'Casa' };
   }
 
   /** Um ponto junto à guia a tantos metros de rua de outro; se não houver, o que mais se aproxima. */
-  aMetros(de: Lugar, [m0, m1]: readonly [number, number], r: () => number, usos?: readonly UsoPredio[]): Lugar {
-    const candidatos: Lugar[] = [];
-    const reta = (l: Lugar) => Math.hypot(l.x - de.x, l.z - de.z);
-    const pode = (l: Lugar | null): l is Lugar => l !== null && reta(l) <= m1 && reta(l) >= m0 * 0.35 && reta(l) > 30;
-    const doUso = usos ? this.predios.filter((p) => usos.includes(p.uso)).map((p) => this.frente(p)).filter(pode) : [];
-    if (doUso.length) candidatos.push(...doUso);
-    else {
-      this.ruas.pecas.forEach((p, i) => {
-        if (!this.serve(i)) return;
-        const lado = r() < 0.5 ? 1 : -1;
-        const s = this.livre(i, r() * p.tamanho, lado);
-        const l = s === null ? null : this.encostar({ peca: i, s, fora: lado });
-        if (pode(l)) candidatos.push(l);
-      });
-    }
+  aMetros(de: Lugar, [m0, m1]: readonly [number, number], r: () => number): Lugar {
+    // a rua dá voltas: em linha reta fica mais perto do que pelo caminho, mas não muito
+    const [d0, d1] = [Math.max(30, m0 * 0.35), m1];
+    const ordem = this.ruas.pecas.flatMap((p, i) => {
+      const e = p.via.estacoes[0]!;
+      const d = Math.hypot(e.x - de.x, e.z - de.z);
+      return d > d0 - p.tamanho && d < d1 + p.tamanho && this.serve(i) ? [{ i, k: r() }] : [];
+    }).sort((a, b) => a.k - b.k);
     let melhor: { l: Lugar; erro: number } | null = null;
-    // sorteia a ordem e fica com o primeiro na faixa; cada um custa um caminho, então há um teto
-    const ordem = candidatos.map((l) => ({ l, k: r() })).sort((a, b) => a.k - b.k).slice(0, 48);
-    for (const { l } of ordem) {
+    // cada um custa um caminho, então há um teto
+    let faltam = 48;
+    for (const { i } of ordem) {
+      const lado = r() < 0.5 ? 1 : -1;
+      const s = this.livre(i, r() * this.ruas.pecas[i]!.tamanho, lado);
+      if (s === null) continue;
+      const l = this.encostar({ peca: i, s, fora: lado });
+      const reta = Math.hypot(l.x - de.x, l.z - de.z);
+      if (reta < d0 || reta > d1) continue;
       const m = this.metros(de, l);
       const erro = m < m0 ? m0 - m : m > m1 ? m - m1 : 0;
       if (!melhor || erro < melhor.erro) melhor = { l, erro };
-      if (erro === 0) break;
+      if (erro === 0 || --faltam === 0) break;
     }
     if (!melhor || melhor.erro === Infinity) throw new Error('Nenhum lugar a essa distância');
     return melhor.l;
   }
 
-  /** O pé e o alto da rua mais íngreme que se sobe de carro, respeitando a mão. */
-  ladeira(): { pe: Lugar; alto: Lugar; rampa: number; metros: number } {
-    let melhor: { pe: Lugar; alto: Lugar; rampa: number; metros: number } | null = null;
+  private maisIngreme: Ladeira | null = null;
+
+  /** O pé e o alto da rua mais íngreme que se sobe de carro perto do centro, respeitando a mão. */
+  ladeira(): Ladeira {
+    if (this.maisIngreme) return this.maisIngreme;
+    const { miolo } = this;
+    let melhor: Ladeira | null = null;
     this.ruas.pecas.forEach((p, i) => {
-      if (!this.serve(i) || p.tamanho < 30) return;
+      const e = p.via.estacoes[0]!;
+      if (p.tamanho < 30 || Math.hypot(e.x - miolo.x, e.z - miolo.z) > EM_VOLTA || !this.serve(i)) return;
       const sobe = this.ruas.rampa(i);
       const sentido = sobe > 0 ? 1 : -1;
       if (sentido < 0 && p.via.maoUnica) return;
@@ -247,7 +307,7 @@ export class CidadeDaHistoria {
       melhor = { pe: this.encostar({ peca: i, s: pe, fora: lado }), alto: this.encostar({ peca: i, s: alto, fora: lado }), rampa, metros: Math.abs(alto - pe) };
     });
     if (!melhor) throw new Error('Cidade plana demais');
-    return melhor;
+    return (this.maisIngreme = melhor);
   }
 
   /** Resolve os lugares de uma missão, na ordem em que um depende do outro. */
@@ -261,7 +321,7 @@ export class CidadeDaHistoria {
       else if ('casa' in regra) saida[id] = casa;
       else if ('ladeira' in regra) saida[id] = this.ladeira()[regra.ladeira];
       else if ('centro' in regra) saida[id] = this.junto(this.ruas.meio.x, this.ruas.meio.z) ?? this.aMetros(casa, [150, 900], r);
-      else if (saida[regra.de] ?? regra.de === 'casa') saida[id] = this.aMetros(saida[regra.de] ?? casa, regra.metros, r, regra.uso);
+      else if (saida[regra.de] ?? regra.de === 'casa') saida[id] = this.aMetros(saida[regra.de] ?? casa, regra.metros, r);
       else fila.push([id, regra]);
     }
     if (fila.length) throw new Error(`Lugar sem ponto de partida: ${fila.map((f) => f[0]).join(', ')}`);

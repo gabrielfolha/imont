@@ -44,7 +44,7 @@ import { Rodizio } from '../tela/rodizio';
 import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
 import { Cidade } from './cidade';
-import { carregarCidade } from './consulta';
+import { type ConsultaCidade, carregarCidade } from './consulta';
 import type { Indice } from './formato';
 import { Gerador } from './gerador';
 import { criarMateriaisReais } from './materiais-reais';
@@ -123,6 +123,8 @@ export class JogoReal {
   private readonly rodizio = new Rodizio();
   /** Trânsito, ônibus, faróis e gente a pé. */
   vida: Vida | null = null;
+  /** Carros cujo modelo inteiro já foi montado por alguém ter chegado perto. */
+  private readonly montados = new Set<string>();
   private ultimo = 0;
   private relogioRua = 0;
   private readonly alvo = new Vector3();
@@ -170,8 +172,8 @@ export class JogoReal {
     await cidade.esperar(x, z);
     passeio.colocar(x, z, rumo, comeco ? topo(comeco.carro) : undefined);
     await avisar(0.8, 'Aquecendo a placa de vídeo');
-    const jogo = new JogoReal(app, video, cena, sol, luz, cidade, passeio, modelo, espelhos, indice);
-    jogo.usarVida(await Vida.abrir(await carregarCidade(base), jogo.som));
+    const jogo = new JogoReal(app, video, cena, sol, luz, cidade, passeio, modelo, espelhos, indice, await carregarCidade(base, { x, z }));
+    jogo.usarVida(await Vida.abrir(jogo.consulta, jogo.som));
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await jogo.aquecer(avisar);
     if (comeco?.pe) await jogo.descerEm(comeco.pe);
@@ -183,6 +185,8 @@ export class JogoReal {
   private constructor(
     private readonly app: HTMLElement, readonly video: Video, readonly cena: Scene, private readonly sol: Sol, readonly luz: LuzDoDia, readonly cidade: Cidade,
     readonly passeio: Passeio, public modelo: ModeloCarro, private espelhos: Retrovisores, readonly indice: Indice,
+    /** O que se sabe da cidade em volta de quem joga: a janela anda com ele. */
+    readonly consulta: ConsultaCidade,
   ) {
     this.entrada = new Entrada(video.r.domElement, this.ajustes, this.opcoes);
     this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo);
@@ -512,6 +516,15 @@ export class JogoReal {
     this.atendimento.desenhar(dt);
     historia?.desenhar(jogando ? dt : 0);
     this.vida?.desenhar(jogando ? dt : 0, camera);
+    // chegando a pé perto de um carro da rua, o modelo inteiro dele é montado antes de a porta abrir
+    if (this.aPe.quem.modo === 'aPe') {
+      const perto = p.frota.perto(x, z, 6);
+      const id = perto && perto !== p.dele ? perto.carro.ficha.id : null;
+      if (id && !this.montados.has(id) && carroDe(id).ficha.id === id) {
+        this.montados.add(id);
+        setTimeout(() => montarCarro(carroDe(id)), 0);
+      }
+    }
     const dentro = dosOlhos && !fora;
     this.hud.atualizar(comoMissao, volante, this.entrada.pe, dentro);
     this.relogio.mostrar(this.dia);
@@ -522,6 +535,7 @@ export class JogoReal {
     this.relogioRua -= dt;
     if (this.relogioRua <= 0) {
       this.relogioRua = 0.4;
+      this.consulta.seguir(x, z);
       const nome = ruaEm(this.cidade.plantas(), x, z)?.nome ?? '';
       if (nome !== this.nomeRua) {
         this.nomeRua = nome;

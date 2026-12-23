@@ -1,9 +1,9 @@
 import { rumoDe } from '../fisica/matematica';
 import { carregarCarro, catalogo } from '../garagem/catalogo';
 import { montarCarro } from '../garagem/modelos';
-import { type ConsultaCidade, carregarCidade } from '../real/consulta';
 import type { JogoReal } from '../real/jogo-real';
 import type { Marca } from '../real/minimapa-real';
+import { carregarRuas } from '../real/ruas';
 import { type Caderno, lerCaderno, mexerDinheiro, salvarCaderno, temCaderno } from './caderno';
 import { CarrosParados } from './carros-parados';
 import { Bilhete, Legenda, corDe } from './celular/avisos';
@@ -13,7 +13,8 @@ import { Correio } from './correio';
 import { livre, naTela } from './dia';
 import { GenteDaHistoria } from './gente';
 import { Guia } from './guia';
-import { CidadeDaHistoria } from './lugares';
+import type { CidadeDaHistoria } from './lugares';
+import { cidadeInteira } from './malha';
 import { Motor } from './motor';
 import { type AoVolante, MundoFisico } from './mundo-fisico';
 import { Placas } from './placas';
@@ -29,7 +30,7 @@ const NO_CARRO = 0.9;
 const [GUARDAR, REFAZER_ROTA] = [5, 1.5];
 
 /** O que a história usa de quem roda a cidade. */
-export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia' | 'cuidado'>;
+export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia' | 'cuidado' | 'consulta'>;
 
 /** A história dentro da cidade: junta o motor, os convites, a gente, os carros e o celular, e conversa com o jogo por um lugar só. */
 export class Historia {
@@ -39,7 +40,8 @@ export class Historia {
   readonly parados: CarrosParados;
   readonly mundo: MundoFisico;
   readonly rotina: Rotina;
-  private readonly cidade: CidadeDaHistoria;
+  /** A cidade toda: ruas, comércios e onde se para. */
+  readonly cidade: CidadeDaHistoria;
   private readonly gente: GenteDaHistoria;
   private readonly placas: Placas;
   /** Para onde ele pediu o caminho no mapa. */
@@ -52,13 +54,12 @@ export class Historia {
   private relogio = { segundo: 0, guardar: GUARDAR, rota: 0 };
 
   static async abrir(jogo: JogoDaHistoria): Promise<Historia> {
-    return new Historia(jogo, await carregarCidade(new URL('cidade/', document.baseURI).href));
+    return new Historia(jogo, cidadeInteira(await carregarRuas(new URL('cidade/', document.baseURI).href), jogo.consulta));
   }
 
-  private constructor(private readonly jogo: JogoDaHistoria, consulta: ConsultaCidade) {
+  private constructor(private readonly jogo: JogoDaHistoria, cidade: CidadeDaHistoria) {
     const { passeio, cena } = jogo;
-    const { predios } = consulta;
-    this.cidade = CidadeDaHistoria.da(consulta);
+    this.cidade = cidade;
     this.correio = new Correio(this.cidade);
     this.parados = new CarrosParados(passeio, (id) => (catalogo.find((c) => c.id === (id ?? jogo.opcoes.carro)) ?? catalogo[0]!).ficha);
     this.parados.jogador = () => this.aqui;
@@ -92,7 +93,7 @@ export class Historia {
     this.rotina = new Rotina(this.doDia, this.motor, this.cidade, trabalho);
     this.guia = new Guia(this.cidade, () => this.rotina.casa, () => this.motor.destinos);
     this.guia.aoMudar = () => this.marcar();
-    this.celular = new Celular(this.motor, this.correio, this.cidade, predios, this.rotina);
+    this.celular = new Celular(this.motor, this.correio, this.cidade, this.rotina);
     this.celular.aoMexer = (aberto) => this.pegarCelular(aberto);
     this.medir();
     this.mundo.saltou();
