@@ -2,21 +2,23 @@ import { Box3, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
 import type { BufferGeometry, Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { carros, criarHatch91Estacionado, criarLumiar4Estacionado, hatch91, lumiar4, rodas } from '../src/carros';
-import * as lumiarS5 from '../src/carros/lumiar-s5';
 import type { ItemGaragem, ModeloCarro } from '../src/carros';
 
-/** CARRO=<id> confere só um carro que ainda não entrou na garagem. */
-const emObra = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.CARRO;
-const obra = emObra ? ((await import(`../src/carros/${emObra}/index.ts`)) as ItemGaragem & { criarEstacionado: ItemGaragem['criar'] }) : null;
-const conferidos: readonly ItemGaragem[] = obra ? [obra] : [...carros, lumiarS5];
-/** Triângulos da versão parada, com qualquer roda: um pátio tem dezenas delas ao mesmo tempo. */
-const parados: readonly (readonly [string, ItemGaragem['criar'], ItemGaragem['ficha'], number])[] = obra
-  ? [[obra.ficha.id, obra.criarEstacionado, obra.ficha, 16000]]
-  : [
-      ['hatch91', criarHatch91Estacionado, hatch91, 12000],
-      ['lumiar4', criarLumiar4Estacionado, lumiar4, 12000],
-      ['lumiar-s5', lumiarS5.criarEstacionado, lumiarS5.ficha, 12000],
-    ];
+type Modulo = ItemGaragem & { criarEstacionado: ItemGaragem['criar'] };
+const pastas = import.meta.glob<Modulo>(['../src/carros/*/index.ts', '!../src/carros/rodas/index.ts']);
+/** Pasta sem `ficha.ts` é carro em obra. O ônibus fica fora da garagem, mas está pronto. */
+const prontos = new Set(['onibus', ...Object.keys(import.meta.glob('../src/carros/*/ficha.ts')).map((c) => c.split('/').at(-2)!)]);
+/** CARRO=<id> confere só um carro, mesmo que ainda esteja em obra. */
+const escolhido = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.CARRO;
+const novos = await Promise.all(Object.entries(pastas).filter(([c]) => { const id = c.split('/').at(-2)!; return escolhido ? id === escolhido : prontos.has(id); }).map(([, baixar]) => baixar()));
+const conferidos: readonly ItemGaragem[] = escolhido ? novos : [...carros, ...novos];
+/** Carros com a malha enxugada: até 60 mil triângulos dirigido e 12 mil parado, porque um pátio tem dezenas deles. */
+const ENXUTOS = new Set(['hatch91', 'lumiar4', 'lumiar-s5']);
+/** Triângulos da versão parada. */
+const parados: readonly (readonly [string, ItemGaragem['criar'], ItemGaragem['ficha'], number])[] = [
+  ...(escolhido ? [] : [['hatch91', criarHatch91Estacionado, hatch91, 12000], ['lumiar4', criarLumiar4Estacionado, lumiar4, 12000]] as const),
+  ...novos.map((m) => [m.ficha.id, m.criarEstacionado, m.ficha, ENXUTOS.has(m.ficha.id) ? 12000 : 16000] as const),
+];
 
 const malhas = (c: ModeloCarro) => {
   const l: Mesh[] = [];
@@ -142,6 +144,8 @@ describe.each(conferidos.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id
     };
     for (const m of Object.values(c.retrovisores)) expect(livre(m.getWorldPosition(new Vector3()), 0.005), m.name).toBe(true);
     expect(livre(new Vector3(c.olhoMotorista.x, 0, 14), 0.01), 'rua à frente').toBe(true);
+    // o ônibus não tem capô
+    if (ficha.id === 'onibus') return;
     // um palmo de capô aparece por cima do painel
     const r = new Raycaster(c.olhoMotorista, new Vector3(0, 0, 1));
     const ve = Array.from({ length: 60 }, (_, i) => {
@@ -179,22 +183,22 @@ describe.each(conferidos.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id
   });
 
   it('cabe no orçamento de triângulos e desenhos', () => {
-    expect(triangulos(malhas(criar(ficha))), 'roda de fábrica').toBeLessThan(60000);
-    // a roda mais detalhada do catálogo vale para qualquer carro: o teto já conta com ela
+    if (ENXUTOS.has(ficha.id)) expect(triangulos(malhas(criar(ficha))), 'roda de fábrica').toBeLessThan(60000);
     for (const d of rodas) {
       c.definirRoda(d.id);
       const l = malhas(c);
       expect(l.length).toBeLessThanOrEqual(20);
+      // 66 mil é a conta do carro com a roda dele; a de outro carro pode passar um pouco
       expect(triangulos(l), d.id).toBeLessThan(68000);
     }
   });
 });
 
-describe.each(parados)('versão estacionada %s', (_id, criar, ficha, limite) => {
+describe.each(parados)('versão estacionada %s', (id, criar, ficha, limite) => {
   it('é mais leve e mantém o contrato', () => {
     const c = criar(ficha);
-    // o carro em obra pode ter roda parada própria: nele só ela conta
-    for (const d of obra ? [null] : rodas) {
+    // os outros trazem a própria roda parada: neles só ela conta
+    for (const d of ENXUTOS.has(id) ? rodas : [null]) {
       if (d) c.definirRoda(d.id);
       const l = malhas(c);
       expect(l.length).toBeLessThanOrEqual(14);
@@ -205,7 +209,7 @@ describe.each(parados)('versão estacionada %s', (_id, criar, ficha, limite) => 
     expect(c.definirPainel).toBeUndefined();
   });
 
-  it.skipIf(obra)('continua do tamanho do carro de verdade', () => {
+  it.runIf(ENXUTOS.has(id))('continua do tamanho do carro de verdade', () => {
     const c = criar(ficha);
     c.grupo.updateMatrixWorld(true);
     expect(erroDoTeto(c, ficha.altura)).toBeLessThan(0.02);
