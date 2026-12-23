@@ -143,18 +143,29 @@ function foraDosCruzamentos(plano: PlanoCalcadas, vizinhos: readonly Bloco[]): v
   type Par = [P3, P3];
   const entra = ([a, b]: Par): boolean => fundo((a[0] + b[0]) / 2, (a[2] + b[2]) / 2) > PALMO;
   const reta = (a: P3, b: P3, f: number): P3 => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
-  const noMeio = (p: Par, q: Par, f: number): Par => [reta(p[0], q[0], f), reta(p[1], q[1], f)];
-  /** De `fora` para `dentro`, até onde a terra vai. */
+  /** De `fora` para `dentro`, até onde a terra vai. Cada beirada para no seu ponto: a ponta do canteiro é torta. */
   const beira = (fora: Par, dentro: Par): Par => {
-    let [a, b] = [0, 1];
-    for (let n = 0; n < 6; n++) {
-      const f = (a + b) / 2;
-      if (entra(noMeio(fora, dentro, f))) b = f;
-      else a = f;
-    }
-    return noMeio(fora, dentro, a);
+    const ate = (p: P3, q: P3): P3 => {
+      let [a, b] = [0, 1];
+      if (fundo(q[0], q[2]) <= PALMO) return q;
+      for (let n = 0; n < 6; n++) {
+        const f = (a + b) / 2;
+        const [x, , z] = reta(p, q, f);
+        if (fundo(x, z) > PALMO) b = f;
+        else a = f;
+      }
+      return reta(p, q, a);
+    };
+    return [ate(fora[0], dentro[0]), ate(fora[1], dentro[1])];
   };
-  plano.canteiros = plano.canteiros.flatMap((fila) => {
+  /** A fila acaba na boca da rua, e a ponta do cruzamento pode começar adiante: dois metros a mais, se caem dentro dele. */
+  const adiante = (antes: Par, ultimo: Par): Par[] => {
+    const f = 1 + 2 / (Math.hypot(ultimo[0][0] - antes[0][0], ultimo[0][2] - antes[0][2]) || 1);
+    const mais: Par = [reta(antes[0], ultimo[0], f), reta(antes[1], ultimo[1], f)];
+    return !entra(ultimo) && entra(mais) ? [mais] : [];
+  };
+  plano.canteiros = plano.canteiros.flatMap((curta) => {
+    const fila = [...adiante(curta[1]!, curta[0]!), ...curta, ...adiante(curta.at(-2)!, curta.at(-1)!)];
     const pedacos: Par[][] = [];
     let atual: Par[] = [];
     fila.forEach((par, i) => {
