@@ -3,6 +3,8 @@ import { type Material, Mesh, MeshStandardMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { MateriaisMalha } from '../src/cenario/malha';
 import { MARCOS, type MateriaisColados, TIPOS, acertoDosMarcos } from '../src/marcos';
+import type { Ponto, Solido } from '../src/marcos/tipos';
+import { nivelAdro } from '../src/marcos/conhecidos/niveis';
 import { chaoVisto, emPisoDeMarco, erguerComercios, erguerMarcos, naVagaDeMarco, pendurar, soltarPecas, tipoDoPredio } from '../src/marcos/bloco';
 import { type Bloco, type Indice, type Predio, lerBloco } from '../src/real/formato';
 import { chaoDe } from '../src/real/gerar';
@@ -28,6 +30,55 @@ const colados: MateriaisColados = { letras: material, vitrine: material, folha: 
 const triangulos = (pecas: { indices: ArrayLike<number> }[]) => pecas.reduce((s, p) => s + p.indices.length / 3, 0);
 
 const predio = (o: Partial<Predio>): Predio => ({ contorno: [[0, 0], [12, 0], [12, -14], [0, -14]], frente: 0, yFrente: 0, uso: 'comercio', andares: 1, semente: 7, porRegra: false, ...o });
+
+/** Distância até o contorno; 0 do lado de dentro. */
+function ateContorno(c: readonly Ponto[], x: number, z: number): number {
+  let [dentro, perto] = [false, Infinity];
+  for (let i = 0, j = c.length - 1; i < c.length; j = i++) {
+    const [a, b] = [c[i]!, c[j]!];
+    if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) dentro = !dentro;
+    const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+    perto = Math.min(perto, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t));
+  }
+  return dentro ? 0 : perto;
+}
+
+/** O piso mais alto da física em cada ponto, nas coordenadas do bloco (0, 0); -Infinity onde não há nenhum. */
+function alturaDoPiso({ posicoes: p, indices }: { posicoes: Float32Array; indices: Uint32Array }): (x: number, z: number) => number {
+  const CASA = 2;
+  const casas = new Map<string, number[]>();
+  for (let k = 0; k < indices.length; k += 3) {
+    const v = [indices[k]! * 3, indices[k + 1]! * 3, indices[k + 2]! * 3];
+    const [xs, zs] = [v.map((q) => p[q]!), v.map((q) => p[q + 2]!)];
+    for (let a = Math.floor(Math.min(...xs) / CASA); a <= Math.floor(Math.max(...xs) / CASA); a++) for (let b = Math.floor(Math.min(...zs) / CASA); b <= Math.floor(Math.max(...zs) / CASA); b++) {
+      const chave = `${a},${b}`;
+      (casas.get(chave) ?? casas.set(chave, []).get(chave)!).push(k);
+    }
+  }
+  return (x, z) => {
+    let alto = -Infinity;
+    for (const k of casas.get(`${Math.floor(x / CASA)},${Math.floor(z / CASA)}`) ?? []) {
+      const [a, b, c] = [indices[k]! * 3, indices[k + 1]! * 3, indices[k + 2]! * 3];
+      const [ux, uz, vx, vz] = [p[b]! - p[a]!, p[b + 2]! - p[a + 2]!, p[c]! - p[a]!, p[c + 2]! - p[a + 2]!];
+      const area = ux * vz - uz * vx;
+      // face em pé não é piso
+      if (Math.abs(area) < 1e-4) continue;
+      const [s, t] = [((x - p[a]!) * vz - (z - p[a + 2]!) * vx) / area, (ux * (z - p[a + 2]!) - uz * (x - p[a]!)) / area];
+      if (s > -1e-4 && t > -1e-4 && s + t < 1.0001) alto = Math.max(alto, p[a + 1]! + (p[b + 1]! - p[a + 1]!) * s + (p[c + 1]! - p[a + 1]!) * t);
+    }
+    return alto;
+  };
+}
+
+/** Se a caixa fica no ponto, com 15 cm de folga, e tapa do piso de baixo até perto do de cima. */
+function barra(s: Solido, x: number, z: number, baixo: number, alto: number): boolean {
+  const [dx, dz] = [x - s.x, z - s.z];
+  const [u, v] = [dx * Math.cos(s.rumo) - dz * Math.sin(s.rumo), dx * Math.sin(s.rumo) + dz * Math.cos(s.rumo)];
+  return Math.abs(u) <= s.meia[0] + 0.15 && Math.abs(v) <= s.meia[2] + 0.15 && s.y + s.meia[1] > alto - 0.25 && s.y - s.meia[1] < baixo + 0.25;
+}
+
+const TERRACO: readonly (readonly Ponto[])[] = [praca.pisos[1]!, MARCOS.find((k) => k.id === 'mausoleu')!.pisos[0]!, MARCOS.find((k) => k.id === 'jardim')!.pisos[1]!];
 
 describe('marcos e comércios por bloco', () => {
   it('não sobra prédio em cima da praça nem entre as pistas em volta dela', () => {
@@ -102,10 +153,63 @@ describe('marcos e comércios por bloco', () => {
     expect(erguerMarcos(i + 1, j + 9, lado, chao, false).pecas.length).toBe(0);
     const { posicoes, indices } = perto.chao;
     expect(indices.length).toBeGreaterThan(3000);
-    // o piso do marco acompanha o terreno: nada de degrau que a roda não suba
+    // o piso acompanha o terreno, menos no terraço da matriz (adro, jardim do mausoléu e barranco): esse é alto de
+    // propósito, 2,3 m acima do largo como na foto, e aí o que vale é ficar todo no nível do adro
+    const adro = nivelAdro(chao);
     for (let k = 0; k < posicoes.length; k += 3) {
       const [x, y, z] = [posicoes[k]! + i * lado, posicoes[k + 1]!, posicoes[k + 2]! + j * lado];
-      if (borda(x, z) > 0.5) expect(Math.abs(y - chao(x, z)), `${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(1.3);
+      if (borda(x, z) <= 0.5) continue;
+      const onde = `${x.toFixed(1)}, ${z.toFixed(1)}`;
+      if (TERRACO.some((p) => ateContorno(p, x, z) < 1)) expect(y - Math.max(adro, chao(x, z)), onde).toBeLessThan(0.5);
+      else expect(y - chao(x, z), onde).toBeLessThan(1.3);
+      // o canto sudeste do jardim é cavado no morro, com muro de tijolo segurando
+      expect(chao(x, z) - y, onde).toBeLessThan(1.5);
+    }
+  });
+
+  it('do largo ao adro não há degrau solto nem buraco: onde o piso salta há parede, e pela escada e pela rampa se sobe', () => {
+    const { lado } = indice;
+    const { chao: fisico, solidos } = erguerMarcos(0, 0, lado, chao, false);
+    const [largo, plato] = praca.pisos as [readonly Ponto[], readonly Ponto[]];
+    const piso = alturaDoPiso(fisico);
+    const RODA = 0.1;
+    // a roda tem um palmo de largura: fresta mais fina que ela não conta
+    const naRoda = (x: number, z: number) => Math.max(piso(x, z), piso(x - RODA, z), piso(x + RODA, z), piso(x, z - RODA), piso(x, z + RODA));
+    const PASSO = 0.25;
+    const [x0, z0, nx, nz] = [90, 28, 500, 520];
+    const alturas = new Float64Array(nx * nz).fill(NaN);
+    const buracos: string[] = [];
+    for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
+      const [x, z] = [x0 + a * PASSO, z0 + b * PASSO];
+      const noLargo = ateContorno(largo, x, z) === 0;
+      if (!noLargo && ateContorno(plato, x, z) > 0) continue;
+      const y = naRoda(x, z);
+      if (noLargo && y === -Infinity) buracos.push(`${x}, ${z}`);
+      alturas[a * nz + b] = Math.max(y, chao(x, z));
+    }
+    expect(buracos.length, buracos.slice(0, 5).join(' | ')).toBeLessThan(40);
+    // subida de até 25 cm em 25 cm de chão a roda vence; mais que isso precisa de um volume sólido na frente
+    const soltos: string[] = [];
+    for (let a = 0; a < nx - 1; a++) for (let b = 0; b < nz - 1; b++) for (const [da, db] of [[1, 0], [0, 1]] as const) {
+      const [h, g] = [alturas[a * nz + b]!, alturas[(a + da) * nz + b + db]!];
+      if (!(Math.abs(h - g) > 0.25)) continue;
+      const [x, z] = [x0 + a * PASSO, z0 + b * PASSO];
+      if (![0, 0.5, 1].some((t) => solidos.some((s) => barra(s, x + da * PASSO * t, z + db * PASSO * t, Math.min(h, g), Math.max(h, g))))) soltos.push(`${x}, ${z}: ${Math.abs(h - g).toFixed(2)} m`);
+    }
+    expect(soltos.length, soltos.slice(0, 8).join(' | ')).toBe(0);
+    // do meio dos anéis para fora: três linhas pela escada e uma pela rampa, sem tranco e sem sólido no caminho
+    const adro = nivelAdro(chao);
+    for (const t of [-0.25, -0.06, 0.16, 0.5]) {
+      const em = (r: number): Ponto => [145.6 + Math.cos(t) * r, 104.5 + Math.sin(t) * r];
+      let antes = naRoda(...em(21));
+      for (let r = 21.1; r < 31; r += 0.1) {
+        const [x, z] = em(r);
+        const y = naRoda(x, z);
+        expect(Math.abs(y - antes), `ângulo ${t}, raio ${r.toFixed(1)}`).toBeLessThan(0.2);
+        expect(solidos.some((s) => barra(s, x, z, y + 0.3, y + 0.3)), `sólido no ângulo ${t}, raio ${r.toFixed(1)}`).toBe(false);
+        antes = y;
+      }
+      expect(Math.abs(antes - adro)).toBeLessThan(0.1);
     }
   });
 

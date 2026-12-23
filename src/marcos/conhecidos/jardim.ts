@@ -70,7 +70,8 @@ function barranco(chao: Chao): Chao {
   return (x, z) => {
     const [zb, zc] = [naLinha(DE_BAIXO, x), naLinha(DE_CIMA, x)];
     const k = MURETAS.filter((q) => q[0]![0] < x).length;
-    const baixo = nivel(k)(x, zb) + 0.42;
+    // a mureta caiada acaba em 209,5: dali para o leste o pé do barranco desce até o piso
+    const baixo = nivel(k)(x, zb) + 0.42 * Math.min(1, Math.max(0, 1 - (x - 209.5) / 4));
     // junto da rampa a beira de cima acompanha a subida dela
     const junto = Math.min(1, Math.max(0, (x - 161) / 8));
     const cima = Math.max(x < 169 ? baixo + (adro - 0.45 - baixo) * junto : x < 176 ? adro - 0.45 + ((x - 169) / 7) * (igreja - 0.35 - adro + 0.45) : igreja - 0.35, chao(x, zc) + PISO);
