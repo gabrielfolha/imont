@@ -172,7 +172,8 @@ const CATALOGO: Partial<Record<string, (o: Objeto) => Reacao>> = {
     { tipo: 'caixa', meia: [0.18, 0.02, 0.18], em: [0, 0.02, 0], peso: 0.6 },
     { tipo: 'cilindro', raio: 0.075, altura: 0.64, em: [0, 0.36, 0], peso: 0.4 },
   ]),
-  saco: (o) => leve(o, 'plastico', 7, 0),
+  // mole: assenta em vez de rolar
+  saco: (o) => leve(o, 'plastico', 7, 0, [{ tipo: 'caixa', meia: [0.21, 0.21, 0.21], em: [0, 0.21, 0], peso: 1 }]),
   propaganda: (o) => leve(o, 'madeira', 9, 0.2),
   banca: () => parada('metal', 'amassa', 45_000),
   ponto: () => parada('metal', 'marca', 60_000),

@@ -133,8 +133,8 @@ export const JABUTICABAS: ConfigRua = {
     { nome: 'orelhao', x: -5.25, z: 3.9, aoLongo: true },
     { nome: 'saco', x: 5.25, z: 12.2 },
     // a obra do cano, isolada na outra mão
-    { nome: 'grade', x: 3.35, z: 14.9 }, { nome: 'grade', x: 3.35, z: 19.1 },
-    { nome: 'cone', x: 2.7, z: 15.6 }, { nome: 'cone', x: 2.65, z: 17 }, { nome: 'cone', x: 2.7, z: 18.4 }, { nome: 'cavalete', x: 3.6, z: 17, aoLongo: true },
+    { nome: 'grade', x: 3.35, z: -24.6 }, { nome: 'grade', x: 3.35, z: -20.4 },
+    { nome: 'cone', x: 2.7, z: -23.9 }, { nome: 'cone', x: 2.65, z: -22.5 }, { nome: 'cone', x: 2.7, z: -21.1 }, { nome: 'cavalete', x: 3.6, z: -22.5, aoLongo: true },
     { nome: 'entulho', x: -5.25, z: 19.7, aoLongo: true },
     { nome: 'propaganda', x: -5.25, z: 33 },
     { nome: 'saco', x: 5.2, z: 35.7 },

@@ -40,7 +40,7 @@ export function criarPedacoRua(c: ConfigRua, extras: (corpos: Corpos) => void = 
     corpos.entre(l.tipo === 'loja' ? 'parede' : 'muro', a, b, y.baixo - 0.4, y.alto + (y.ladeira ? 2.2 : 2.4), l.z0, l.z1);
     if (l.portao !== undefined) {
       const s = l.lado === 'esquerdo' ? 1 : -1;
-      const [c, d] = [s * (muro - PORTAO.folga), s * (muro + 0.14)].sort((p, q) => p - q) as [number, number];
+      const [c, d] = [s * (muro - PORTAO.folga), s * (muro + 0.08)].sort((p, q) => p - q) as [number, number];
       corpos.caixa('portao', c, d, l.portao - PORTAO.meia, l.portao + PORTAO.meia, PORTAO.altura, Math.min(altura(s * muro, l.portao - PORTAO.meia), altura(s * muro, l.portao + PORTAO.meia)));
     }
   }

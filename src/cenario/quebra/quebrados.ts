@@ -432,6 +432,8 @@ export class Quebrados {
     const pe = peDe(objeto);
     const peca = this.achar(objeto.nome, pe[0], pe[2]);
     if (!peca) return null;
+    // coisa com mais de um corpo, como a caçamba, tem um desenho só
+    for (const v of this.vivos.values()) if (v.peca === peca) return v;
     const grupo = new Group();
     grupo.position.set(...pe);
     const malhas = peca.fatias.map((f) => {

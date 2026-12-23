@@ -112,9 +112,9 @@ const DESENHOS: Record<NomeCoisa, Desenho> = {
     const cor = acabamento('liso', '#d8641c', { aspereza: 0.5, sujeira: 0.45 });
     m.tubo([0, 0, 0], [0, 0.03, 0], 0.14, FERRO, 12, 0.14, true);
     m.tubo([0, 0, 0], [0, 1.72, 0], 0.045, FERRO, 10);
-    m.caixa(-0.1, 0.1, 1.36, 1.72, -0.14, -0.03, acabamento('liso', '#24508c', { aspereza: 0.55 }));
+    m.caixa(-0.1, 0.1, 1.41, 1.72, -0.14, -0.03, acabamento('liso', '#24508c', { aspereza: 0.55 }));
     m.calado(() => {
-      m.caixa(-0.08, -0.03, 1.4, 1.63, -0.19, -0.14, acabamento('liso', '#1b1c1e'));
+      m.caixa(-0.08, -0.03, 1.43, 1.65, -0.19, -0.14, acabamento('liso', '#1b1c1e'));
       m.caixa(0.0, 0.08, 1.44, 1.56, -0.145, -0.135, ZINCO, 'ft');
       // a concha de fibra, aberta para a calçada
       casca(m, [[0.3, 1.42], [0.36, 1.55], [0.39, 1.75], [0.375, 1.98], [0.31, 2.18], [0.19, 2.33], [0.08, 2.4], [0.001, 2.42]], -1.95, 1.95, cor, { ...cor, tinta: [0.86, 0.8, 0.7] });
