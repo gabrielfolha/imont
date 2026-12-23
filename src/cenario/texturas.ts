@@ -1,4 +1,4 @@
-import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RepeatWrapping, SRGBColorSpace, Texture, Vector3, type WebGLRenderer } from 'three';
+import { Color, DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RepeatWrapping, SRGBColorSpace, Texture, Vector3, type WebGLRenderer } from 'three';
 import { CAMADAS, type Camada } from './camadas';
 
 /** Tom de cada camada até a imagem chegar, na ordem delas. */
@@ -63,6 +63,26 @@ export const pintada = (lado: number, tom: string): ImageBitmap => {
   g.fillRect(0, 0, lado, lado);
   return c.transferToImageBitmap();
 };
+
+/** Pinta camadas inteiras de um tom só, dentro da própria placa: mandar as imagens lisas, uma a uma, custava cinco megabytes por camada. */
+function tingir(r: WebGLRenderer, t: DataArrayTexture, camadas: readonly number[], tom: (i: number) => readonly number[]): void {
+  if (!camadas.length) return;
+  const gl = r.getContext() as WebGL2RenderingContext;
+  const { __webglTexture: naPlaca } = r.properties.get(t) as { __webglTexture: WebGLTexture };
+  const tela = gl.createFramebuffer();
+  const { state } = r;
+  state.bindFramebuffer(gl.FRAMEBUFFER, tela);
+  state.setScissorTest(false);
+  state.buffers.color.setMask(true);
+  for (const i of camadas) {
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, naPlaca, 0, i);
+    gl.clearBufferfv(gl.COLOR, 0, [...tom(i), 1]);
+  }
+  state.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.deleteFramebuffer(tela);
+  state.bindTexture(gl.TEXTURE_2D_ARRAY, naPlaca);
+  gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+}
 
 const solta = (srgb: boolean): Texture => {
   const t = new Texture();
@@ -136,17 +156,11 @@ export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number)
   await enquanto?.({ cores, normais, manchas, folhas });
   await Promise.race([todas, limite]);
   if (faltam.size) {
-    CAMADAS.forEach((n, i) => {
-      if (faltam.has(`c-${n}`)) por(cores, i, pintada(LADO_COR, PROVISORIO[i]!));
-      if (faltam.has(`n-${n}`)) por(normais, i, pintada(LADO_NORMAL, 'rgb(128,128,225)'));
-    });
+    const semImagem = (p: 'c' | 'n') => CAMADAS.flatMap((n, i) => (faltam.has(`${p}-${n}`) ? [i] : []));
+    tingir(r, cores, semImagem('c'), (i) => new Color(PROVISORIO[i]).toArray());
+    tingir(r, normais, semImagem('n'), () => [128 / 255, 128 / 255, 225 / 255]);
     for (const [n, t, tom] of [['manchas', manchas, 'rgb(0,0,128)'], ['folhas', folhas, 'rgba(62,92,38,0)']] as const) if (faltam.has(n)) simples(t)(pintada(16, tom));
     abriu = true;
-    for (const t of [cores, normais]) {
-      t.mipmapsAutoUpdate = true;
-      const i = CAMADAS.findIndex((n) => faltam.has(`${t === cores ? 'c' : 'n'}-${n}`));
-      if (i >= 0) por(t, i, pintada(t.image.width, t === cores ? PROVISORIO[i]! : 'rgb(128,128,225)'));
-    }
   }
   return { cores, normais, manchas, folhas };
 }

@@ -101,7 +101,7 @@ function barra(o: Obra, corte: Corte, g: { pos: V3[]; nor: V3[] }, peca: Peca): 
   const fina = k * (a.silhueta === 'f' ? 0.88 : 1) * (peca === 'jeans' ? 0.96 : 1);
   // o sapato tem calcanhar mais fundo que o pé
   const descalco = a.calcado === 'chinelo';
-  const [largo, fundo] = [0.0585 * fina, descalco ? 0.074 * fina : 0.0785 * k];
+  const [largo, fundo] = [0.0585 * fina, descalco ? 0.074 * fina : (a.calcado === 'tenis' ? 0.0945 : 0.0795) * k];
   // o peito do pé descalço é mais alto que o do sapato
   const peito = descalco ? 0.072 : 0.045;
   const filas = nivel === 0 ? 3 : nivel === 1 ? 2 : 1;
@@ -172,7 +172,7 @@ function tecerCinto(o: Obra, c: Casca): void {
   const { t, a, nivel, e } = o;
   const meio = cos(a) - 0.012;
   const corte = cortar(o, `cinto-${cos(a)}`, () => ({ cabe: (p) => p === P.tronco, cortes: [({ p }) => p[1] - meio + 0.0165, ({ p }) => meio + 0.0165 - p[1]], pano: (q) => ['camiseta', Math.atan2(q.p[0], q.p[2]) / VOLTA, 0] }));
-  t.vestir({ cor: a.corCalcado === '#f4f1e8' ? '#3a261a' : a.corCalcado, aspereza: 0.45 });
+  t.vestir({ cor: a.calcado === 'tenis' || a.calcado === 'chinelo' ? '#2b211b' : a.corCalcado, aspereza: 0.45 });
   const g = costurar(o, corte, c, { extra: 0.0035 * e.escala, forca: 0 });
   for (const beira of [0, 1]) virarBarra(o, corte, g, beira, 0.004, 0, () => [0, 1, 0]);
   if (nivel > 1) return;

@@ -2,7 +2,7 @@ import { BoxGeometry, type BufferGeometry, CanvasTexture, Color, CylinderGeometr
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { emVolta } from '../fisica/matematica';
 import { type NomeObjeto, type Objeto, SEM_GIRO } from '../mapa/objetos';
-import { type Servico, ateOFim } from '../vida/servicos';
+import type { Servico } from '../vida/servicos';
 import type { RedeViaria, Via } from './rede';
 
 /** Abrigo: comprimento ao longo da rua, fundo, altura; e quanto fica atrás da frente do ônibus e longe da guia. */
@@ -173,9 +173,7 @@ export class PontosNaRua {
     vidros: new MeshStandardMaterial({ color: '#9fb7b4', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.28 }),
   };
 
-  constructor(rede: RedeViaria, private readonly altura: (x: number, z: number) => number) {
-    ateOFim(this.trocar(rede));
-  }
+  constructor(private readonly altura: (x: number, z: number) => number) {}
 
   /** Ergue os que faltam e tira os que não são desta rede, um de cada vez. */
   *trocar(rede: RedeViaria): Servico {

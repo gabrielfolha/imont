@@ -16,7 +16,7 @@ const dados = lerCidade({ i0: i - 3, i1: i + 3, j0: j - 3, j1: j + 3 });
 const cidade = new ConsultaCidade(dados.indice, dados.relevo, dados.blocos.values());
 const som = { saida: null, em: () => undefined } as unknown as Som;
 let t0 = performance.now();
-const vida = await Vida.abrir(cidade, som);
+const vida = await Vida.abrir(cidade, som, { x, z });
 console.log(`abrir ${(performance.now() - t0).toFixed(0)} ms`);
 const blocos = [-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => gerar(dados, i + a, j + b)));
 const doMapa = new Set(blocos.flatMap((b) => b.parados.map((p) => p.id)));

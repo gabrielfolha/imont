@@ -1,7 +1,7 @@
 import type { BufferGeometry } from 'three';
 import type { Aparencia } from '../aparencia';
 import type { Esqueleto } from '../esqueleto';
-import { tecerBolsas, tecerChapeu, tecerNaMao, tecerOculos } from './acessorios';
+import { tecerBolsas, tecerBrincos, tecerChapeu, tecerNaMao, tecerOculos } from './acessorios';
 import { tecerCabelo } from './cabelo';
 import { cascaDeBaixo, temSaia, tecerCalca } from './calca';
 import { cascaDeCima, porDentro, temGola, tecerCamisa, tecerColete } from './camisa';
@@ -41,6 +41,7 @@ export function tecerPessoa(a: Aparencia, e: Esqueleto, nivel = 0): BufferGeomet
   tecerBolsas(o, colete ?? cima, baixo);
   tecerChapeu(o);
   tecerOculos(o);
+  tecerBrincos(o);
   t.noRepouso = e;
   for (const l of ['E', 'D'] as const) tecerCalcado(t, a, e, l, nivel);
   // o que vai na mão fica por último: quem está de mãos vazias desenha só até aqui

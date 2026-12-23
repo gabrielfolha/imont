@@ -10,6 +10,13 @@ const pasta = fileURLToPath(new URL('../public/cidade/', import.meta.url));
 /** O recorte do centro em que os testes medem: a cidade inteira tem mais de mil blocos. */
 export const CENTRO = { i0: -2, j0: -1, i1: 0, j1: 1 };
 
+/** Os nove blocos em volta de um ponto. */
+export function emVolta({ x, z }: { x: number; z: number }): typeof CENTRO {
+  const { lado } = JSON.parse(readFileSync(`${pasta}indice.json`, 'utf8')) as Indice;
+  const [i, j] = [Math.floor(x / lado), Math.floor(z / lado)];
+  return { i0: i - 1, j0: j - 1, i1: i + 1, j1: j + 1 };
+}
+
 /** A cidade gravada, lida do disco como o jogo lê pela rede: só os blocos do recorte (o índice sai só com eles). */
 export function lerCidade(recorte = CENTRO): { indice: Indice; relevo: Relevo; blocos: Map<string, Bloco> } {
   const indice = JSON.parse(readFileSync(`${pasta}indice.json`, 'utf8')) as Indice;

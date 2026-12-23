@@ -1,5 +1,4 @@
 import { Group, type PerspectiveCamera } from 'three';
-import { criarComPortas } from '../carros/onibus';
 import { sorteio } from '../cenario/ruido';
 import type { FichaCarro } from '../carros';
 import type { Mundo } from '../fisica/mundo';
@@ -7,21 +6,22 @@ import type { PisoEm } from '../fisica/pisos';
 import type { Pose } from '../mapa/vaga';
 import { type Aparencia, UNIFORMES, sortearAparencia } from '../pessoas/aparencia';
 import { Barulho } from '../pessoas/barulho';
-import { Elenco } from '../pessoas/elenco';
+import { Elenco, type Personagem } from '../pessoas/elenco';
 import { Gente } from '../pessoas/gente3d';
 import { Multidao } from '../pessoas/mente/multidao';
+import type { Pessoa } from '../pessoas/mente/pessoa';
 import { Caminhos, passeiosPerto } from '../pessoas/mente/rede';
 import { Estorvos, type Forma2, vistoDeCima } from '../pessoas/mente/plano';
 import type { CarroVisto } from '../pessoas/mente/transito-perto';
 import type { Som } from '../som/som';
 import type { Falante } from '../tela/baloes';
 import { BarulhoDoTransito } from '../transito/barulho';
-import { type BairroReal, bairroReal, tecerBairroReal } from '../transito/cidade';
+import { type BairroReal, tecerBairroReal } from '../transito/cidade';
 import { Convivio } from '../transito/convivio';
 import { Corpos } from '../transito/corpos';
 import { CARAS, type ModeloDaRua, TransitoNaTela, quemDirige } from '../transito/desenho';
 import { Firmes } from '../transito/firmes';
-import { modelosDaRua } from '../transito/modelos';
+import { modelosDaRua, onibusDaRua } from '../transito/modelos';
 import type { Passageiros } from '../transito/passageiros';
 import { PontosNaRua } from '../transito/ponto3d';
 import { Queixas } from '../transito/queixas';
@@ -62,6 +62,8 @@ const GENTE = 55;
 const REDE = { raio: 450, andou: 130 };
 /** Milissegundos por quadro para as contas grandes; com quem joga perto da beira das ruas prontas, mais. */
 const SERVICO = { calma: 1.5, pressa: 5 };
+/** Milissegundos de cada pedaço da montagem. */
+const PEDACO = 8;
 /** Motoristas de sobra, fora da rua: um deles assume o carro parado que vai sair. */
 const DE_SOBRA = 12;
 /** Os modelos que se veem estacionar e sair, com as portas soltas. Os outros só passam. */
@@ -88,7 +90,6 @@ export class Vida {
   readonly visao: Visao;
   /** O que nunca sai do caminho de quem anda: abrigos dos pontos e postes de farol. */
   fixos: readonly Forma2[] = [];
-  private bairro: BairroReal;
   /** De onde e com que ruas da cidade se fez o bairro de agora. */
   private feito: { x: number; z: number; vias: ConsultaCidade['vias'] };
   private refazendo = false;
@@ -99,12 +100,12 @@ export class Vida {
   /** Os sons da calçada, cada um de onde vem. */
   readonly barulho: Barulho;
   private readonly barulhos: { atualizar(camera: PerspectiveCamera): void }[];
-  /** Vazio só enquanto a vida se monta. */
-  private readonly passageiros: Passageiros | undefined;
+  private passageiros?: Passageiros;
   private readonly queixas: Queixas;
+  private readonly som: Som;
   /** Quem chega de carro, estaciona, vai a uma porta e volta. */
-  readonly visitas: Visitas;
-  private readonly palco: Palco3D;
+  visitas!: Visitas;
+  private palco!: Palco3D;
   /** O que não cabe num quadro só. */
   private readonly servicos = new Servicos();
   private portas: () => readonly Porta[] = () => [];
@@ -114,52 +115,84 @@ export class Vida {
   private pancadas: Pancadas | null = null;
   private comecou = false;
 
-  static async abrir(cidade: ConsultaCidade, som: Som, lotacao: Lotacao = LOTACAO): Promise<Vida> {
-    return new Vida(cidade, som, lotacao, await modelosDaRua());
+  /** Em volta de `onde`. Com `respiro`, monta aos pedaços e o chama entre um e outro, para o jogo poder desenhar. */
+  static async abrir(cidade: ConsultaCidade, som: Som, onde: { x: number; z: number }, respiro: () => Promise<void> = async () => undefined): Promise<Vida> {
+    const montagem = Vida.montar(cidade, som, onde, await modelosDaRua());
+    for (let desde = performance.now(); ; ) {
+      const r = montagem.next();
+      if (r.done) return r.value;
+      if (performance.now() - desde < PEDACO) continue;
+      await respiro();
+      desde = performance.now();
+    }
   }
 
-  private constructor(private readonly cidade: ConsultaCidade, private readonly som: Som, private readonly lotacao: Lotacao, modelos: readonly ModeloDaRua[]) {
-    const { indice: { lado }, blocosProntos: blocos } = cidade;
-    const meio = (de: 'i' | 'j') => (blocos.reduce((s, b) => s + b[de] + 0.5, 0) / (blocos.length || 1)) * lado;
-    this.feito = { x: meio('i'), z: meio('j'), vias: cidade.vias };
-    const b = (this.bairro = bairroReal(cidade, { ...this.feito, raio: REDE.raio }));
+  private static *montar(cidade: ConsultaCidade, som: Som, { x, z }: { x: number; z: number }, modelos: readonly ModeloDaRua[]): Servico<Vida> {
+    for (const { ficha, leve } of modelos) {
+      leve(ficha);
+      yield;
+    }
+    const feito = { x, z, vias: cidade.vias };
+    const vida = new Vida(cidade, som, feito, yield* tecerBairroReal(cidade, { x, z, raio: REDE.raio }));
+    yield;
+    yield* vida.povoar(modelos);
+    return vida;
+  }
+
+  private constructor(private readonly cidade: ConsultaCidade, som: Som, feito: Vida['feito'], private bairro: BairroReal) {
+    this.som = som;
+    this.feito = feito;
     const altura = (x: number, z: number) => cidade.altura(x, z);
     this.visao = new Visao((x, z, raio) => cidade.prediosPerto(x, z, raio));
-
-    this.pontos = new PontosNaRua(b, altura);
-    this.farois = new SemaforosNaRua(b.postes, b.farois, altura);
-    this.fixos = this.solidos().map(vistoDeCima);
-    const multidao = new Multidao(b.aPe, new Estorvos(this.fixos), 23);
+    this.pontos = new PontosNaRua(altura);
+    this.farois = new SemaforosNaRua(altura);
+    const multidao = new Multidao(bairro.aPe, new Estorvos([]), 23);
     this.gente = new Gente(multidao, (x, z) => this.passageiros?.altura(x, z) ?? this.chao(x, z));
     multidao.acompanharFoco(this.visao.escondido, (p) => this.gente.plantar(p));
-
-    this.transito = new Transito(b, 31);
+    this.elenco = new Elenco(this.gente);
+    this.transito = new Transito(bairro, 31);
     this.transito.entradas.escondido = this.visao.escondido;
     this.naTela = new TransitoNaTela(this.transito, this.chao);
+    this.queixas = new Queixas(this.transito, sorteio(77));
+    this.convivio = new Convivio(this.transito, multidao, bairro.aPe.travessias);
+    this.barulho = new Barulho(this.gente, som);
+    this.barulhos = [this.barulho, new BarulhoDoTransito(this.transito, som)];
+    this.grupo.add(this.pontos.grupo, this.farois.grupo, this.naTela.grupo, this.gente.grupo);
+  }
+
+  /** Os carros, o ônibus, os faróis e quem tem papel na rua. */
+  private *povoar(modelos: readonly ModeloDaRua[]): Servico {
+    const { bairro: b, transito, naTela, elenco, gente, visao: { escondido } } = this;
+    yield* this.farois.trocar(b.postes, b.farois);
+    yield* this.pontos.trocar(b);
+    this.fixos = this.solidos().map(vistoDeCima);
+    gente.multidao.trocarEstorvos(new Estorvos(this.fixos));
     // a mesma mistura dos carros parados: dali saem os que vão embora
     const frota = new Map(modelos.map((q) => [q.ficha.id, q]));
-    for (let i = 0; i < lotacao.carros + DE_SOBRA; i++) this.naTela.por(frota.get(modeloPor((i * 0.618034) % 1).id) ?? modelos[i % modelos.length]!);
-    this.transito.entradas.limite = lotacao.carros;
-    const onibus = this.naTela.porOnibus(criarComPortas(), b.linhas);
-    this.queixas = new Queixas(this.transito, sorteio(77));
-    this.elenco = new Elenco(this.gente);
-    this.passageiros = this.naTela.passageiros(onibus, this.elenco, this.visao.escondido);
-    this.convivio = new Convivio(this.transito, multidao, b.aPe.travessias);
-    const donos = Array.from({ length: CARAS }, (_, k) => this.elenco.criar(`dono-${k}`, quemDirige(k)));
-    this.palco = new Palco3D(this.naTela, this.gente, new Map(donos.map((d) => [d.p, d])), this.visao.escondido);
+    for (let i = 0; i < LOTACAO.carros + DE_SOBRA; i++) {
+      naTela.por(frota.get(modeloPor((i * 0.618034) % 1).id) ?? modelos[i % modelos.length]!);
+      yield;
+    }
+    transito.entradas.limite = LOTACAO.carros;
+    const modelo = onibusDaRua();
+    yield;
+    const onibus = naTela.porOnibus(modelo, b.linhas);
+    yield;
+    this.passageiros = naTela.passageiros(onibus, elenco, escondido);
+    yield;
+    const donos: Personagem[] = [];
+    for (let k = 0; k < CARAS; k++) {
+      donos.push(elenco.criar(`dono-${k}`, quemDirige(k)));
+      yield;
+    }
+    this.palco = new Palco3D(naTela, gente, new Map(donos.map((d) => [d.p, d])), escondido);
     for (const id of DE_PORTAS) {
       const q = frota.get(id);
       if (q) this.servicos.pedir(this.palco.preparar(q.ficha, q.leve(q.ficha)));
     }
     const fichas = new Map<string, FichaCarro>(modelos.map((q) => [q.ficha.id, q.ficha]));
-    this.visitas = new Visitas(this.transito, multidao, new Vagas((id) => veiculoDe(fichas.get(id)!)), donos.map((d) => d.p), sorteio(91));
-    this.visitas.palco = this.palco;
-    this.visitas.modelos = this.palco.modelos;
-    this.visitas.escondido = this.visao.escondido;
-    this.visitas.aoSurgir = (p) => this.gente.plantar(p);
-    this.barulho = new Barulho(this.gente, som);
-    this.barulhos = [this.barulho, new BarulhoDoTransito(this.transito, som)];
-    this.grupo.add(this.pontos.grupo, this.farois.grupo, this.naTela.grupo, this.gente.grupo);
+    this.visitas = new Visitas(transito, gente.multidao, new Vagas((id) => veiculoDe(fichas.get(id)!)), donos.map((d) => d.p), sorteio(91));
+    Object.assign(this.visitas, { palco: this.palco, modelos: this.palco.modelos, escondido, aoSurgir: (p: Pessoa) => gente.plantar(p) });
   }
 
   /** O que da rua segura um carro. */
@@ -247,7 +280,7 @@ export class Vida {
     this.comecou = true;
     const { multidao } = this.gente;
     this.transito.espalhar();
-    for (let i = 0; i < this.lotacao.gente; i++) {
+    for (let i = 0; i < LOTACAO.gente; i++) {
       let lugar: ReturnType<NonNullable<Multidao['arredor']>['lugar']> = null;
       for (let n = 0; n < 20 && !lugar; n++) lugar = multidao.arredor!.lugar({ x, z, raio: GENTE }, true);
       const [px, pz, rumo] = lugar ?? [x + 1e4, z, 0];

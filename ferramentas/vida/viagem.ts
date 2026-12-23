@@ -43,7 +43,7 @@ console.log(`viagem de ${pontos.length} m`);
 const cidade = new ConsultaCidade(toda.indice, toda.relevo);
 cidade.base = 'cidade/';
 await cidade.janelaEm(...pontos[0]!, cidade.raio);
-const vida = await Vida.abrir(cidade, { saida: null, em: () => undefined } as unknown as Som);
+const vida = await Vida.abrir(cidade, { saida: null, em: () => undefined } as unknown as Som, { x: pontos[0]![0], z: pontos[0]![1] });
 const gerados = new Map<string, BlocoGerado>();
 const levados = new Set<number>();
 let [portas, doMapa, bloco] = [[] as BlocoGerado['portas'], new Set<number>(), ''];

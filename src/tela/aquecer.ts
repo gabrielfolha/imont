@@ -1,10 +1,12 @@
-import type { Camera, Scene, WebGLRenderTarget, WebGLRenderer } from 'three';
+import type { Camera, Object3D, Scene, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { type Avisar, respirar } from './carregando';
 
 export interface Aquecimento {
   r: WebGLRenderer;
   /** Cada cena com a câmera e o destino em que será desenhada: o mesmo material vira outro shader em cada destino. */
   passadas: { cena: Scene; camera: Camera; alvo: WebGLRenderTarget | null }[];
+  /** O que ainda vai entrar na cena. Sem isto, prepara tudo o que já está nela. */
+  so?: Object3D;
   /** Quadros de verdade, com cada câmera, para a placa montar o que só monta ao desenhar. */
   quadros: (() => void)[];
 }
@@ -24,10 +26,10 @@ async function esperarPlaca(gl: WebGL2RenderingContext, limite = 8000): Promise<
 }
 
 /** Compila todos os shaders em paralelo e desenha um quadro de cada câmera antes de mostrar a rua. */
-export async function aquecer({ r, passadas, quadros }: Aquecimento, avisar: Avisar): Promise<void> {
+export async function aquecer({ r, passadas, so, quadros }: Aquecimento, avisar: Avisar): Promise<void> {
   for (const { cena, camera, alvo } of passadas) {
     r.setRenderTarget(alvo);
-    r.compile(cena, camera);
+    r.compile(so ?? cena, camera, cena);
     r.setRenderTarget(null);
     await respirar();
   }

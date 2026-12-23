@@ -19,6 +19,7 @@ import { TransitoNaTela } from '../src/transito/desenho';
 import { modelosDaRua } from '../src/transito/modelos';
 import { PontosNaRua } from '../src/transito/ponto3d';
 import { SemaforosNaRua } from '../src/transito/semaforo3d';
+import { ateOFim } from '../src/vida/servicos';
 import { Transito } from '../src/transito/transito';
 import { alturaDoBairro, desenharBairro } from './bairro3d';
 
@@ -49,7 +50,8 @@ const bairro = bairroDeTeste();
 const altura = alturaDoBairro(bairro);
 cena.add(desenharBairro(bairro, NOS, RUAS, criarMateriais(), materiaisDaMalha(await carregarTexturas(r, () => undefined))));
 
-const pontos = new PontosNaRua(bairro, altura);
+const pontos = new PontosNaRua(altura);
+ateOFim(pontos.trocar(bairro));
 cena.add(pontos.grupo);
 const multidao = new Multidao(bairro.aPe, new Estorvos([...pontos.firmes.map(vistoDeCima), ...bairro.postes.flatMap((p) => [p.direita, p.esquerda]).map(([x, z]): Forma2 => ({ tipo: 'circulo', x, z, r: 0.13 }))]), 5);
 const { passeios } = bairro.aPe;
@@ -75,7 +77,8 @@ const elenco = new Elenco(gente);
 const passageiros = naTela.passageiros(onibus, elenco);
 piso = passageiros.altura;
 cena.add(naTela.grupo);
-const farois = new SemaforosNaRua(bairro.postes, bairro.farois, altura);
+const farois = new SemaforosNaRua(altura);
+ateOFim(farois.trocar(bairro.postes, bairro.farois));
 cena.add(farois.grupo);
 const convivio = new Convivio(transito, multidao, bairro.aPe.travessias);
 const baloes = new Baloes();

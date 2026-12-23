@@ -57,7 +57,7 @@ export const CARRO: readonly Missao[] = [
         acontece: [
           { quando: { passou: 18 }, faz: [{ de: 'nanda', recado: 'Ele tá puxando pro lado da calçada, né? É o pneu te pedindo pra parar.' }] },
           { quando: { correndo: 58 }, faz: [{ marca: 'aro' }, { de: 'borracheiro', recado: 'Ouvi um pneu gritando lá do centro. É o teu? Vem devagar, que aro custa caro.' }] },
-          { quando: { rodou: 2600 }, faz: [{ marca: 'aro' }, { de: 'borracheiro', recado: 'Já rodou bastante murcho, hein. O pneu tá virando chiclete.' }] },
+          { quando: { e: [{ rodou: 2600 }, { atrasou: 1.5 }] }, faz: [{ marca: 'aro' }, { de: 'borracheiro', recado: 'Já rodou bastante murcho, hein. O pneu tá virando chiclete.' }] },
           { quando: { marca: 'aro', min: 2 }, faz: [{ de: 'borracheiro', recado: 'Escutei o estalo daqui. Fica aí que eu vou com o estepe e com a conta.' }, { pneu: 'todos', em: 1 }, { dinheiro: -45, por: 'Estepe do Tio Remendo' }, { fim: 'deitou' }] },
           {
             quando: { marca: 'calibrou' },

@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Objeto, SEM_GIRO } from '../mapa/objetos';
-import { type Servico, ateOFim } from '../vida/servicos';
+import type { Servico } from '../vida/servicos';
 import type { PosteDeFarol } from './rede';
 import type { Semaforo } from './semaforo';
 
@@ -119,10 +119,7 @@ export class SemaforosNaRua {
   private readonly todos = new Map<string, { x: number; z: number; firmes: Objeto[]; f: FaroisDoCruzamento }>();
   private readonly materiais = { luz: materialDasLuzes(), ferro: new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 }) };
 
-  constructor(postes: readonly PosteDeFarol[], farois: ReadonlyMap<string, Semaforo>, private readonly altura: (x: number, z: number) => number) {
-    ateOFim(this.trocar(postes, farois));
-    this.atualizar(0);
-  }
+  constructor(private readonly altura: (x: number, z: number) => number) {}
 
   /** Ergue os que faltam e tira os que não são mais destes, um cruzamento de cada vez. */
   *trocar(postes: readonly PosteDeFarol[], farois: ReadonlyMap<string, Semaforo>): Servico {

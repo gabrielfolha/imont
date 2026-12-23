@@ -119,6 +119,21 @@ const RESTO: Partial<Record<Peca, (c: Caneta, f: Folha, volta: number, longo: nu
   camiseta(c, _f, w, l) {
     for (const s of [1, -1]) c.costura([[(s * w) / 4, 0.1], [(s * w) / 4, l]], 0.35);
   },
+  moletom(c, f, w, l) {
+    for (const s of [1, -1]) c.costura([[(s * w) / 4, 0.1], [(s * w) / 4, l]], 0.5);
+    // bolso canguru: um pano por cima, com a boca de cada lado na diagonal
+    const [y0, y1, y2] = [0.375, 0.435, 0.512];
+    const boca = (y: number) => (y < y1 ? 0.088 + (0.05 * (y - y0)) / (y1 - y0) : 0.138);
+    c.em(-0.15, y0 - 0.004, 0.15, y2 + 0.004, (i, x, y) => {
+      const q = degrau(-0.0015, 0.0015, Math.min(boca(y) - Math.abs(x), y - y0, y2 - y));
+      f.h[i]! += 0.0022 * q;
+      f.tom[i]! *= 1 - 0.2 * degrau(0.006, 0, Math.abs(Math.abs(x) - boca(y) - 0.004)) * (y > y0 && y < y1 ? 1 : 0);
+    });
+    c.costura([[-0.088, y0], [0.088, y0], [0.138, y1], [0.138, y2], [-0.138, y2], [-0.138, y1], [-0.088, y0]], 1.3);
+    // punho de malha canelada na barra
+    c.costura([[-w / 2, 0.525], [w / 2, 0.525]], 1.4);
+    c.em(-w / 2, 0.527, w / 2 - 0.001, l, (i, x) => { f.h[i]! += 0.0007 * Math.sin(x * 900); f.tom[i]! *= 1 + 0.08 * Math.sin(x * 900); });
+  },
   calca(c, f, w, l) {
     c.costura([[w * 0.25, 0], [w * 0.25, l]], 0.9);
     c.costura([[w * 0.75, l * 0.2], [w * 0.75, l]], 0.7);

@@ -38,7 +38,7 @@ describe('missões por regra', () => {
   it('dirigir mal muda o final em todas', () => {
     for (let n = 1; n <= QUANTAS; n++) {
       const { missao } = gerador.gerar(n);
-      const e = new Ensaio(cidade, () => missao, { tocada: TOCADAS.bruta, abastece: true });
+      const e = new Ensaio(cidade, () => missao, { tocada: TOCADAS.bruta, abastece: true, em: cidade.marco('restaurante') });
       expect(e.jogar(missao.id, 700)?.final.nota ?? 0, `${missao.id} ${missao.nome}`).toBeLessThanOrEqual(1);
     }
   });
