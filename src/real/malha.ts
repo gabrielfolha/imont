@@ -21,12 +21,15 @@ export interface Malha {
   normais: Float32Array;
   /** Em metros. */
   uvs: Float32Array;
-  /** Cor por vértice (RGB), só nos materiais que usam. Na calçada é o piso, a semente do lote e a distância até o muro; na grama, o viço, a terra e o cimento. */
+  /** Cor por vértice (RGB), só nos materiais que usam. Na calçada é o piso, a semente do lote e a distância até o muro; na grama, o viço, a terra e o cimento; na tinta, só o primeiro: quanto resta dela. */
   cores: Float32Array | null;
   indices: Uint32Array;
 }
 
 export type P3 = readonly [x: number, y: number, z: number];
+
+/** O que vale onde ninguém disse a cor, nos materiais que sempre a têm: asfalto no tom da foto e tinta nova. */
+const DE_FABRICA: Partial<Record<NomeMalha, P3>> = { asfalto: [1, 1, 1], tintaBranca: [1, 1, 1], tintaAmarela: [1, 1, 1] };
 
 class Lote {
   readonly pos: number[] = [];
@@ -48,7 +51,7 @@ export class Tecelao {
   }
 
   /** Um ponto; devolve o número dele. A textura vai em metros do mapa, a não ser que venha `uv`. */
-  ponto(nome: NomeMalha, p: P3, uv?: readonly [number, number], cor?: P3): number {
+  ponto(nome: NomeMalha, p: P3, uv?: readonly [number, number], cor: P3 | undefined = DE_FABRICA[nome]): number {
     const l = this.lote(nome);
     l.pos.push(p[0] - this.ox, p[1], p[2] - this.oz);
     if (uv) l.uv.push(uv[0], uv[1]);
