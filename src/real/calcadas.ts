@@ -243,7 +243,7 @@ function encherCanteiro(plano: PlanoCalcadas, t: Trecho, pista: Pista, lado: 1 |
     // as duas pistas têm a mesma beirada
     const vao = c ? c.largura - calcada * 2 : 0;
     if (!c || vao < 0.05) return null;
-    const [a, b] = [t.pe(s, lado, calcada - 0.05), t.pe(s, lado, calcada + vao + 0.05)];
+    const [a, b] = [t.pe(s, lado, calcada - 0.12), t.pe(s, lado, calcada + vao + 0.12)];
     return { par: [[a.x, a.y + POR_CIMA, a.z], [b.x, c.y + POR_CIMA, b.z]], vao };
   };
   /** Entre um ponto com vão e um sem, onde ele acaba de verdade: senão ficavam até dois metros sem chão. */
