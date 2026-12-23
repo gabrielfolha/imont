@@ -2,9 +2,10 @@ import type { BufferAttribute } from 'three';
 import { Material } from 'three';
 import { CLASSES, type Classe } from '../cenario/camadas';
 import { type Terreno, type Uso, construir } from '../cenario/construcao';
+import type { Ponto } from '../cenario/construcao/paredes';
 import { Malha as MalhaCenario, type MateriaisMalha } from '../cenario/malha';
 import type { Predio, UsoPredio } from './formato';
-import { type Vizinhanca, obraDe } from './moradas';
+import { type Vizinhanca, divisasDe, eMorada, obraDe } from './moradas';
 import { type Porta, portaDaCasa, portaDaObra } from './portas';
 import { type PecasCruas, recolher } from './soltas';
 import type { Chao } from './terreno';
@@ -28,7 +29,7 @@ const USO: Record<UsoPredio, Uso> = {
 };
 
 /** Do contorno do mapa para o terreno que a construção entende. */
-export function terrenoDe(p: Predio, chao: Chao): Terreno {
+export function terrenoDe(p: Predio, chao: Chao, colados: readonly number[] = []): Terreno {
   const c = p.contorno;
   const [a, b] = [c[p.frente]!, c[(p.frente + 1) % c.length]!];
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -41,13 +42,21 @@ export function terrenoDe(p: Predio, chao: Chao): Terreno {
   let frente: [[number, number], [number, number]] = [[a[0], a[1]], [b[0], b[1]]];
   let semFrente = true;
   let fundo: number | undefined;
+  let muroAte: number | undefined;
   // casa recuada: o muro vai na linha da calçada e o quintal fica entre ele e a casa
   if (uso === 'casa' || uso === 'madeira') {
     const [ra, rb] = [chao.medir(a[0], a[1]).borda, chao.medir(b[0], b[1]).borda];
     if (ra > 1.2 && rb > 1.2 && ra < 10 && rb < 10) {
-      const lado = Math.min(1, l * 0.08);
-      frente = [[a[0] + nx * (ra - 0.2) - ux * lado, a[1] + nz * (ra - 0.2) - uz * lado], [b[0] + nx * (rb - 0.2) + ux * lado, b[1] + nz * (rb - 0.2) + uz * lado]];
+      // o lote é um pouco mais largo que a casa, menos na divisa: ali o muro fica todo do lado de cá
+      const sobra = Math.min(1, l * 0.08);
+      // quanto a linha da divisa, que vem de `q` e passa pela quina `k`, anda ao longo da rua até chegar no muro
+      const anda = (k: Ponto, q: Ponto, ate: number): number => (((k[0] - q[0]) * ux + (k[1] - q[1]) * uz) / Math.max(0.1, (k[0] - q[0]) * nx + (k[1] - q[1]) * nz)) * ate;
+      const [antes, depois] = [(p.frente + c.length - 1) % c.length, (p.frente + 1) % c.length];
+      const la = colados.includes(antes) ? Math.min(sobra, -anda(a, c[antes]!, ra - 0.2) - 0.11) : sobra;
+      const lb = colados.includes(depois) ? Math.min(sobra, anda(b, c[(depois + 1) % c.length]!, rb - 0.2) - 0.11) : sobra;
+      frente = [[a[0] + nx * (ra - 0.2) - ux * la, a[1] + nz * (ra - 0.2) - uz * la], [b[0] + nx * (rb - 0.2) + ux * lb, b[1] + nz * (rb - 0.2) + uz * lb]];
       semFrente = false;
+      if (colados.includes(antes)) muroAte = ra;
       fundo = Math.max(...c.map((q) => -((q[0] - frente[0][0]) * nx + (q[1] - frente[0][1]) * nz))) + 1.5;
     }
   }
@@ -67,9 +76,11 @@ export function terrenoDe(p: Predio, chao: Chao): Terreno {
     // em rua inclinada o chão do prédio é um só: a fundação desce até o ponto mais baixo do terreno em volta
     ...(p.uso !== 'terreno' && { contorno: c, fundacao: Math.min(...c.map(([x, z]) => chao.altura(x, z))) }),
     andares: p.andares,
+    ...(colados.length && { colados }),
     semFrente,
     rente: c.some(([x, z]) => chao.ateLote(x, z) < 0.6),
     ...(fundo !== undefined && { fundo }),
+    ...(muroAte !== undefined && { muroAte }),
   };
 }
 
@@ -100,7 +111,7 @@ export function construirPredios(predios: readonly Predio[], chao: Chao, x0: num
             if (porta) portas.push(porta);
             continue;
           }
-          const t = terrenoDe(p, chao);
+          const t = terrenoDe(p, chao, eMorada(p) ? divisasDe(p, viz) : []);
           // a construção trabalha em coordenadas da cidade; a base acima desconta o canto do bloco
           const porta = portaDaCasa(p, construir(m, t), t.frente);
           if (porta) portas.push(porta);

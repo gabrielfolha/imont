@@ -29,6 +29,8 @@ export interface Lugar {
   borda?(a: number, d?: number): number;
   /** O que vai no letreiro. Sem isto, um nome inventado do tipo. */
   nome?: string;
+  /** Quantos andares tem o lote vizinho que cobre um ponto, medido como em `chao`: 0 é terreno vazio e -1 é não haver nenhum. */
+  vizinho?(a: number, d?: number): number;
   /** Lojas do térreo, da esquerda para a direita, quando se sabe quais são. */
   terreo?: readonly LojaDoTerreo[];
   /** No centro da cidade: loja embaixo e construção colada na calçada. */

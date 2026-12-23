@@ -1,6 +1,6 @@
 import { type Acabamento, acabamento } from '../cenario/camadas';
 import { antena, arCondicionado, caixaDagua } from '../cenario/construcao/miudezas';
-import { type Olhar, empena, olharDe } from '../cenario/construcao/empena';
+import { type Olhar, empena, faixaNova, olharDe, repintada } from '../cenario/construcao/empena';
 import { CONCRETO, FIBROCIMENTO, TIJOLO, ZINCO, chance, entre, escolher, sortearPaleta } from '../cenario/construcao/paleta';
 import { type Ponto, type Vao, areaDe, arrumar, parede } from '../cenario/construcao/paredes';
 import { cobertura, platibanda } from '../cenario/construcao/telhados';
@@ -44,10 +44,16 @@ export function abrirObra(m: Malha, x: Colados, t: Lugar, erguer: (o: Obra) => v
     const amostras = [0.02, 0.25, 0.5, 0.75, 0.98].map((k) => chao(L * k));
     const c = { m, r, p: sortearPaleta(r, idade), idade, largura: L, quintal: Math.max(...amostras), chao: (u: number) => chao(u) };
     const borda = t.borda && ((u: number, d: number) => t.borda!(a[0] + u * vx - d * vz, a[1] + u * vz + d * vx));
-    const olhares = contorno.map((s, i): Olhar => (i === 0 ? 'rua' : olharDe(s, contorno[(i + 1) % contorno.length]!, borda)));
+    const vizinho = t.vizinho && ((u: number, d: number) => t.vizinho!(a[0] + u * vx - d * vz, a[1] + u * vz + d * vx));
+    const olhares = contorno.map((s, i): Olhar => (i === 0 ? 'rua' : olharDe(s, contorno[(i + 1) % contorno.length]!, borda, vizinho)));
+    const vizinhos = contorno.map(([x0, z0], i) => {
+      const [x1, z1] = contorno[(i + 1) % contorno.length]!;
+      const c = Math.hypot(x1 - x0, z1 - z0);
+      return vizinho ? Math.max(...[0.25, 0.5, 0.75].map((k) => vizinho(x0 + (x1 - x0) * k - ((z1 - z0) / c) * 0.6, z0 + (z1 - z0) * k + ((x1 - x0) / c) * 0.6))) : -1;
+    });
     erguer({
       m, x, r, sorteRua: sorteio(t.semente * 7919 + 211), c, L, contorno, chao, andares: Math.max(1, Math.round(t.andares)), recuo: t.recuo ?? 0, livre: (t.recuo ?? 0) + (t.calcada ?? 0), nome, feito,
-      olhares, sorteLado: (i) => sorteio(t.semente * 7919 + 307 + i * 13), terreo: t.terreo ?? [], centro: t.centro ?? false,
+      olhares, vizinhos, sorteLado: (i) => sorteio(t.semente * 7919 + 307 + i * 13), terreo: t.terreo ?? [], centro: t.centro ?? false,
     });
   })));
   return feito;
@@ -79,8 +85,14 @@ export interface Casco {
   janelasDoLado?: boolean;
   /** Ainda em obra: nada em cima da laje nem anúncio nos lados. */
   cru?: boolean;
-  /** O que aparece no térreo do lado que dá para a outra rua, quando a loja é de esquina. */
+  /** O que aparece no térreo do lado que dá para a outra rua, quando a loja é de esquina. Sem isto são as janelas de `vaosCima`. */
   esquina?: Vitrina;
+}
+
+/** Até onde o lado `i` da obra ganhou tinta mais nova que a do prédio. */
+export function repintadaNoLado(o: Obra, i: number, topo: number): number | undefined {
+  const [a, b] = [o.contorno[i]!, o.contorno[(i + 1) % o.contorno.length]!];
+  return repintada(o.sorteLado(i + 80), o.vizinhos[i]!, Math.max(o.chao(a[0], a[1]), o.chao(b[0], b[1])), topo);
 }
 
 /** Construção solta no meio do lote, que não encosta em vizinho nenhum: os quatro lados são pintados. */
@@ -106,19 +118,24 @@ export function levantarCasco(o: Obra, k: Casco): number {
       }
       const sorte = o.sorteLado(i);
       const pisos = Array.from({ length: o.andares - 1 }, (_, n) => laje + n * peCima);
-      if (o.olhares[i] === 'rua' && l > 3.4 && k.esquina) {
+      if (o.olhares[i] === 'rua' && l > 3.4 && (k.esquina || k.vaosCima)) {
         // a loja vira a esquina: embaixo vitrine e porta de aço, em cima as mesmas janelas da frente
-        m.placa(0, l, base, laje, 0, k.terreo, { topo: laje });
+        const alto = (x: number): number => o.chao(a[0] + ((b[0] - a[0]) * x) / l, a[1] + ((b[1] - a[1]) * x) / l);
+        const doTerreo = k.esquina ? [] : k.vaosCima!(0, k.piso, l).filter((v) => v.y0 > Math.max(alto(v.x0), alto(v.x1)) + 0.3);
+        parede(m, 0, l, base, laje, doTerreo, k.terreo, laje);
         parede(m, 0, l, laje, topo + h, pisos.flatMap((y, n) => k.vaosCima?.(n + 1, y, l) ?? []), k.parede, topo + h);
-        terreoNaEsquina(o, i, l, k.piso, k.esquina, sorte);
+        if (!k.vaosCima && pisos.length) o.x.janelas(m, 0, l, laje, topo, 0.01, Math.max(1, Math.round(l / 3.4)), pisos.length, 1, o.c.p.esquadria.tinta, o.c.idade + i * 0.31);
+        if (k.esquina) terreoNaEsquina(o, i, l, k.piso, k.esquina, sorte);
         return;
       }
       const cega = sorte() < (o.andares === 1 ? 0.85 : 0.75) && !SOLTOS.has(o.feito.tipo);
       if (o.olhares[i] !== 'fundo' && l > 2 && cega && !k.cru) {
-        empena(m, { l, base, topo: topo + h, chao: Math.max(k.piso, o.chao(a[0], a[1]), o.chao(b[0], b[1])), pisos, parede: lateral, detalhe: reboco('#8d8578', 0.5), esquadria: o.c.p.esquadria, idade: o.c.idade, semente: sorte() });
+        empena(m, { l, base, topo: topo + h, chao: Math.max(k.piso, o.chao(a[0], a[1]), o.chao(b[0], b[1])), pisos, parede: lateral, detalhe: reboco('#8d8578', 0.5), esquadria: o.c.p.esquadria, idade: o.c.idade, semente: sorte(), repintada: repintadaNoLado(o, i, topo + h) });
         return;
       }
       m.placa(0, l, base, topo + h, 0, lateral, { topo: topo + h });
+      const nova = SOLTOS.has(o.feito.tipo) || o.olhares[i] === 'rua' ? undefined : repintadaNoLado(o, i, topo + h);
+      if (nova !== undefined) faixaNova(m, l, base, nova, sorte());
       if (k.janelasDoLado === false || l < 3.2) return;
       // lado encostado no vizinho quase não tem janela embaixo
       const n = Math.max(1, Math.floor(l / 3.4));
