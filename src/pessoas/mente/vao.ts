@@ -60,6 +60,48 @@ export function vaoDaPorta(c: MedidasDaCabine, lado: LadoCarro, carro: NoMapa, p
   return { lado, folga, abre, x, z, rumo: carro.rumo + l.rumo };
 }
 
+const CELULA = 0.25;
+const RAIO_DA_FUGA = 9;
+/** Menos chão livre que isto é um buraco entre carros, em metros quadrados: quem cai ali não sai. */
+const CHAO_BASTANTE = 7;
+
+/**
+ * Onde ficar de pé perto deste carro quando nenhuma porta abre: o ponto livre mais próximo do banco de onde dá para
+ * sair andando. `noNivel` diz se o chão dali é o mesmo andar. Nulo se não há nenhum.
+ */
+export function lugarParaEscapar(forma: Forma2, parados: readonly Forma2[], [x0, z0]: [number, number], noNivel: (x: number, z: number) => boolean): [number, number] | null {
+  const n = Math.ceil(RAIO_DA_FUGA / CELULA);
+  const lado = 2 * n + 1;
+  const ponto = (k: number): [number, number] => [x0 + ((k % lado) - n) * CELULA, z0 + (Math.floor(k / lado) - n) * CELULA];
+  const livre = Array.from({ length: lado * lado }, (_, k) => {
+    const p = ponto(k);
+    return distancia(forma, ...p).d > 0.3 && longeDe(parados, p) > 0.3 && noNivel(...p);
+  });
+  let [melhor, menor]: [[number, number] | null, number] = [null, Infinity];
+  const visto = new Uint8Array(lado * lado);
+  for (let inicio = 0; inicio < livre.length; inicio++) {
+    if (!livre[inicio] || visto[inicio]) continue;
+    visto[inicio] = 1;
+    const regiao = [inicio];
+    for (let i = 0; i < regiao.length; i++) {
+      const k = regiao[i]!;
+      const c = k % lado;
+      for (const v of [c > 0 ? k - 1 : -1, c < lado - 1 ? k + 1 : -1, k - lado, k + lado]) {
+        if (!livre[v] || visto[v]) continue;
+        visto[v] = 1;
+        regiao.push(v);
+      }
+    }
+    if (regiao.length * CELULA ** 2 < CHAO_BASTANTE) continue;
+    for (const k of regiao) {
+      const p = ponto(k);
+      const d = Math.hypot(p[0] - x0, p[1] - z0);
+      if (d < menor) [menor, melhor] = [d, p];
+    }
+  }
+  return melhor;
+}
+
 /** Caminho a pé até um ponto do lado do carro, dando a volta nele se ele estiver no meio. */
 export function darAVolta(forma: Forma2 & { tipo: 'caixa' }, de: [number, number], ate: [number, number]): [number, number][] {
   const cruza = (a: [number, number], b: [number, number]) => {

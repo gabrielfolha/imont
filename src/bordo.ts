@@ -83,7 +83,7 @@ export class Bordo {
     return this.montado.modelo;
   }
 
-  /** Baixa e monta o modelo inteiro de cada carro da rua, atrás de uma tela de espera: entrar num deles depois não engasga. */
+  /** Baixa e monta o modelo inteiro de cada carro da rua, um de cada vez, antes de alguém precisar: entrar num deles depois não engasga. */
   async preparar(respirar: () => Promise<void>): Promise<void> {
     for (const id of new Set(this.partida.frota.carros.map((c) => c.carro.ficha.id))) {
       try {

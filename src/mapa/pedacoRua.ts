@@ -1,3 +1,4 @@
+import { emVolta } from '../fisica/matematica';
 import type { Passeio } from '../cidade/tipos';
 import { especieDe, raioDoTronco } from './arvores';
 import { porCoisa } from './coisas';
@@ -44,7 +45,11 @@ export function criarPedacoRua(c: ConfigRua, extras: (corpos: Corpos) => void = 
     }
   }
   extras(corpos);
-  for (const p of c.postes) corpos.cilindro('poste', p.x, p.z, 0.15, 7.6);
+  for (const p of c.postes) {
+    corpos.cilindro('poste', p.x, p.z, 0.15, 7.6);
+    // o braço da luz fica para o lado da rua
+    if (p.x < 0) corpos.lista.at(-1)!.rot = emVolta([0, 1, 0], Math.PI);
+  }
   c.arvores.forEach((a, i) => {
     const arvore = { especie: especieDe(a, i), porte: a.porte };
     corpos.cilindro('arvore', a.x, a.z, raioDoTronco(arvore), 2.6);

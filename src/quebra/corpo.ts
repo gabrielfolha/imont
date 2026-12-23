@@ -50,7 +50,8 @@ export function criarSolto(mundo: Mundo, { partes, massa, pe, giro, fino }: Solt
   c.mFriction = 0.65;
   c.mRestitution = 0.15;
   c.mLinearDamping = 0.05;
-  c.mAngularDamping = 0.25;
+  // copa e planta são bolas só na conta: de verdade elas se amassam e arrastam no chão, sem rolar
+  c.mAngularDamping = partes.some((p) => p.tipo === 'bola') ? 1.6 : 0.25;
   c.mMaxAngularVelocity = 18;
   if (fino) c.mMotionQuality = J.EMotionQuality_LinearCast;
   const corpo = corpos.CreateBody(c);

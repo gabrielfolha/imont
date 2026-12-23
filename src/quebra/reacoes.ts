@@ -92,7 +92,7 @@ function arvore(o: Objeto): Reacao {
   // a copa se amassa no chão: a bola da física é menor que a folhagem que se vê
   const galhos: Parte[] = fina
     ? [{ tipo: 'bola', raio: raioCopa * 0.62, em: [0, copa, 0], peso: 0.55 }]
-    : [0, 1, 2].map((k) => ({ tipo: 'bola', raio: raioCopa * 0.5, em: [Math.cos(k * 2.1) * raioCopa * 0.42, copa + (k - 1) * 0.25, Math.sin(k * 2.1) * raioCopa * 0.42], peso: 0.18 }));
+    : [0, 1, 2].map((k) => ({ tipo: 'bola', raio: raioCopa * 0.38, em: [Math.cos(k * 2.1) * raioCopa * 0.32, copa + (k - 1) * 0.25, Math.sin(k * 2.1) * raioCopa * 0.32], peso: 0.18 }));
   return {
     materia: 'madeira', massa, base: 'raiz', forca: energiaDoTronco(peito, dureza) / curso, curso, jeito: 'parte',
     cede: fina ? 0.35 : 1, balanca: 0.03, inclina: fina ? 0.24 : 0, toco, quica: 0,
@@ -101,8 +101,8 @@ function arvore(o: Objeto): Reacao {
   };
 }
 
-/** O poste inteiro. A colisão dele parado só vai até onde um carro alcança. */
-const POSTE = { alto: 9.1, cruzeta: 8.6 } as const;
+/** O poste inteiro, com o braço da luz para o lado de -x. A colisão dele parado só vai até onde um carro alcança. */
+const POSTE = { alto: 9.1, cruzeta: 8.6, braco: 6.56 } as const;
 
 /** Poste fino é de ferro, de iluminação: dobra no pé e arranca. O grosso é de concreto, com a fiação. */
 function poste(o: Objeto): Reacao {
@@ -117,8 +117,9 @@ function poste(o: Objeto): Reacao {
   return {
     materia: 'concreto', massa: 820, base: 'engastada', forca: 110_000, curso: 2, jeito: 'parte', cede: 0.07, balanca: 0.02, inclina: 0.17, toco, quica: 0,
     corpo: [
-      haste(raio * 0.85, toco, POSTE.alto, 0.92),
+      haste(raio * 0.85, toco, POSTE.alto, 0.9),
       { tipo: 'caixa', meia: [1, 0.055, 0.055], em: [0, POSTE.cruzeta, 0], peso: 0.08 },
+      { tipo: 'caixa', meia: [1, 0.06, 0.05], em: [-1, POSTE.braco, 0], peso: 0.02 },
     ],
     fica: true,
   };

@@ -72,7 +72,7 @@ export class Minimapa {
       this.forma(noMapa(this.carro, x, z, rumo), COR.claro);
       this.forma(noMapa(this.vidro, x, z, rumo), COR.fundo);
     }
-    if (alvo && (destino || !p.encaixe.perto)) this.placa(alvo, x, z, rumo, destino?.que === 'chave' || destino?.que === 'carro' ? '' : 'P');
+    if (alvo && (destino || !p.encaixe.perto)) this.placa(alvo, x, z, rumo, destino?.que === 'carro' ? '' : 'P');
   }
 
   /** Quem está a pé: uma seta para onde ele olha. */
