@@ -107,10 +107,12 @@ export class Jogo {
   static async abrir(J: Jolt, app: HTMLElement, avisar: Avisar): Promise<Jogo> {
     const trecho = (de: number, ate: number): Avisar => (p, texto) => avisar(de + (ate - de) * p, texto);
     const video = new Video(app);
+    // o carro começa a baixar antes das texturas, que são muito mais pesadas
+    const carro = carregarCarro(lerOpcoes().carro);
     const cenario = await criarCenario(video.r, trecho(0.1, 0.35));
     fixarCeu(video.r, cenario.cena);
     await avisar(0.38, 'Montando o carro');
-    await carregarCarro(lerOpcoes().carro);
+    await carro;
     const jogo = new Jogo(J, app, video, cenario);
     await jogo.aquecer(trecho(0.45, 0.72));
     return jogo;
