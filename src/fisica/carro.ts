@@ -101,6 +101,8 @@ interface Roda {
   amassado: number;
   /** Quanto o chão segura esta roda rolando, em newtons. */
   arrasta: number;
+  /** Quanto a guia empurra a lateral desta roda, em newtons, positivo para a esquerda. */
+  empurra: number;
 }
 
 /** O que muda numa roda de um passo para o outro. */
@@ -162,11 +164,12 @@ const FLANCO = 0.5;
 const RIGIDEZ_ARO = 700_000;
 /**
  * Quina de guia ou de buraco, na banda: o pneu amassa em volta dela, então cede mais que no chão e a
- * borracha morde. É isto que faz a roda subir 13 cm quase parada.
+ * borracha morde. É isto que faz a roda subir 13 cm quase parada. Sem pé no acelerador e devagar, ela
+ * `para` ali: o amortecimento a mais, em N por m/s.
  */
-const QUINA = { cede: 0.4, morde: 0.7 } as const;
+const QUINA = { cede: 0.4, morde: 0.7, para: 4000 } as const;
 /** A lateral do pneu na guia: cede até o aro, que quase não cede, mata o embalo sem quicar e esfrega. */
-const LATERAL = { borracha: 0.025, aro: 700_000, amortece: 8_000, esfrega: 0.25 } as const;
+const LATERAL = { borracha: 0.025, aro: 700_000, teto: 4, amortece: 24_000, esfrega: 0.25 } as const;
 /** Correndo, a roda precisa chegar mais de frente para subir: seno do ângulo de 50 km/h em diante. */
 const RASPA_CORRENDO = 0.34;
 const RASPA_SUBINDO = 0.07;
@@ -178,6 +181,8 @@ const EMPURRA_LAMA = 1.35;
 /** Quanto a roda da frente mais presa puxa o volante, em rad por newton, e o máximo que ele cede, em rad. */
 const PUXA_VOLANTE = 2.2e-4;
 const PUXAO_MAXIMO = 0.035;
+/** A guia pega na frente do pneu e vira a roda para longe dela, em rad por newton. */
+const ENDIREITA = 8e-6;
 /**
  * Quanto os freios seguram, em vezes o peso do carro. Com ABS, o fim do curso do pedal ganha um reforço:
  * pé no fundo sempre passa do que o melhor pneu aguenta, e quem decide é o ABS.
@@ -205,7 +210,7 @@ const EMERGENCIA = 0.66;
  * O que o pneu perde arrastando depressa. Quem puxa a alavanca dosa no limite de travar: a roda de trás
  * para, solta a lateral e a traseira sai na curva, mas o freio não perde força com a velocidade.
  */
-const PERDE = { solto: 0.24, naAlavanca: 0 } as const;
+const PERDE = { solto: 0.3, naAlavanca: 0 } as const;
 /** Por roda, em Nm. Carro pesado tem freio de mão e trava maiores: o segundo número é fração do peso. */
 const TORQUE_FREIO_MAO = [1500, 0.35] as const;
 const TORQUE_P = [2200, 0.5] as const;
@@ -348,7 +353,7 @@ export class Carro implements Movel {
       mola: massa * w * w,
       amortecedor: 2 * suspensao.amortecimento * massa * w,
       subida: 0, velocidade: 0, omega: 0, giro: 0, estica: [0, 0, 0], esterco: 0, carga: cargaNominal, uso: 0, naGuia: false, subindo: false,
-      afundada: 0, cavado: 0, freioTracao: 0, alivioAbs: 0, freioEstavel: 0, forca: 0, curso: 0, amassado: 0, arrasta: 0,
+      afundada: 0, cavado: 0, freioTracao: 0, alivioAbs: 0, freioEstavel: 0, forca: 0, curso: 0, amassado: 0, arrasta: 0, empurra: 0,
     };
   }
 
@@ -422,7 +427,7 @@ export class Carro implements Movel {
   private puxarVolante(dt: number): void {
     const [e, d] = [this.rodas[0]!, this.rodas[1]!];
     const andando = limitar(this.velocidade / 1.5, -1, 1);
-    const alvo = limitar((e.arrasta - d.arrasta) * PUXA_VOLANTE, -PUXAO_MAXIMO, PUXAO_MAXIMO) * andando;
+    const alvo = limitar((e.arrasta - d.arrasta) * PUXA_VOLANTE + (e.empurra + d.empurra) * ENDIREITA, -PUXAO_MAXIMO, PUXAO_MAXIMO) * andando;
     this.puxao += (alvo - this.puxao) * (1 - Math.exp(-dt / 0.15));
   }
 
@@ -559,7 +564,8 @@ export class Carro implements Movel {
   private pesNoMotor(): { acelerador: number; freio: number } {
     const { freio, freioMao } = this.pedais;
     const acelerador = this.pedais.acelerador * (1 - this.corteEstavel);
-    if (freioMao < 0.1) return { acelerador, freio };
+    // quase parado a alavanca segura sozinha, e a embreagem já fica no ponto de quem vai sair na ladeira
+    if (freioMao < 0.1 || Math.abs(this.velocidade) < 0.25) return { acelerador, freio };
     const pe = this.ficha.freioEletrico && Math.abs(this.velocidade) > 1 ? 0 : acelerador;
     return { acelerador: pe, freio: pe < 0.1 ? 1 : freio };
   }
@@ -669,22 +675,25 @@ export class Carro implements Movel {
     repartir(contatos);
     const forcas: Apoio['forcas'] = [];
     const banda: Apoio['banda'] = [];
-    let [esfrega, morde] = [0, 0];
+    let [empurra, morde] = [0, 0];
+    // quem chega na quina só na marcha lenta para nela, como no bate-rodas; para subir, pisa
+    const para = QUINA.para * limitar(2 - Math.abs(this.velocidade) / 1.5, 0, 1) * limitar(1 - 10 * this.pedais.acelerador, 0, 1);
     r.naGuia = false;
     for (const c of contatos) {
       if (c.profundidade < 1e-7) continue;
       const vel = soma(velCentro, cruz(ang, sub(c.onde, centro)));
       if (c.parede !== undefined) {
+        // é pelo cubo que a pancada entra na carroceria: no pé do pneu ela derrubaria o carro de lado
         const aperta = this.cargaDeLado(r, c.profundidade, ponto(vel, c.normal));
         const ao = unitario(cruz(c.normal, [0, 1, 0]));
         const v = ponto(vel, ao);
-        esfrega += LATERAL.esfrega * aperta;
-        forcas.push({ forca: soma(vezes(c.normal, aperta), vezes(ao, (-LATERAL.esfrega * aperta * v) / Math.max(Math.abs(v), 0.3))), onde: c.onde });
+        empurra += aperta * ponto(c.normal, eixo);
+        forcas.push({ forca: soma(vezes(c.normal, aperta), vezes(ao, (-LATERAL.esfrega * aperta * v) / Math.max(Math.abs(v), 0.3))), onde: somaVezes(c.onde, [0, 1, 0], centro[1] - c.onde[1]) });
         r.naGuia = true;
         continue;
       }
       const quina = limitar((0.93 - c.normal[1]) / 0.2, 0, 1);
-      const carga = (1 - QUINA.cede * quina) * this.cargaNoPonto(r, c, pressao, ponto(vel, c.normal));
+      const carga = (1 - QUINA.cede * quina) * this.cargaNoPonto(r, c, pressao, ponto(vel, c.normal), para * quina);
       if (carga === 0) continue;
       morde += QUINA.morde * quina * carga;
       forcas.push({ forca: vezes(c.normal, carga), onde: c.onde });
@@ -711,7 +720,8 @@ export class Carro implements Movel {
     const rolagem = piso.rolagem * pressao.rolagem;
     const lama = r.afundada > 0.001 ? carga * EMPURRA_LAMA * (r.afundada / this.ficha.raioRoda) ** 1.3 : 0;
     r.amassado = contatos.reduce((m, c) => Math.max(m, c.profundidade), 0);
-    r.arrasta = rolagem * carga + lama + esfrega;
+    r.arrasta = rolagem * carga + lama;
+    r.empurra = empurra;
     if (lama > 0) {
       const resiste = lama / Math.max(Math.hypot(velFrente, velLado), 0.15);
       forcas.push({ forca: soma(vezes(frente, -resiste * velFrente), vezes(lado, -resiste * velLado)), onde: centro });
@@ -740,16 +750,17 @@ export class Carro implements Movel {
     };
   }
 
-  private cargaNoPonto(r: Roda, c: ContatoPneu, pressao: EfeitoPressao, velNormal: number): number {
+  private cargaNoPonto(r: Roda, c: ContatoPneu, pressao: EfeitoPressao, velNormal: number, para: number): number {
     const mola = RIGIDEZ_PNEU_VERTICAL * pressao.dureza * c.profundidade;
     const aro = RIGIDEZ_ARO * Math.max(0, c.profundidade - FLANCO * this.ficha.larguraPneu);
-    return Math.max(0, r.porte * (mola + aro - AMORT_PNEU_VERTICAL * velNormal));
+    return Math.max(0, r.porte * (mola + aro - (AMORT_PNEU_VERTICAL + para) * velNormal));
   }
 
   /** A lateral do pneu espremida contra a guia, em newtons. */
   private cargaDeLado(r: Roda, fundo: number, velNormal: number): number {
     const mola = RIGIDEZ_PNEU_VERTICAL * fundo + LATERAL.aro * Math.max(0, fundo - LATERAL.borracha);
-    return Math.max(0, r.porte * (mola - LATERAL.amortece * Math.min(1, fundo / 0.01) * velNormal));
+    // quem para a pancada é o amortecedor; com teto na mola, o carro posto em cima da guia sai dela sem coice
+    return Math.max(0, Math.min(LATERAL.teto * r.cargaNominal, r.porte * mola) - r.porte * (LATERAL.amortece * Math.min(1, fundo / 0.01) * velNormal));
   }
 
   private borracha(piso: Chao): number {
@@ -886,7 +897,7 @@ export class Carro implements Movel {
     this.temp.forca.Set(0, 0, 0);
     this.mundo.corpos.SetPositionAndRotation(this.corpo.GetID(), this.temp.pos, this.temp.rot, J.EActivation_Activate);
     this.mundo.corpos.SetLinearAndAngularVelocity(this.corpo.GetID(), this.temp.forca, this.temp.forca);
-    for (const r of this.rodas) Object.assign(r, { subida: 0, velocidade: 0, omega: 0, giro: 0, estica: [0, 0, 0], uso: 0, subindo: false, afundada: 0, cavado: 0, freioTracao: 0, alivioAbs: 0, freioEstavel: 0, forca: 0, curso: 0, amassado: 0, arrasta: 0 });
+    for (const r of this.rodas) Object.assign(r, { subida: 0, velocidade: 0, omega: 0, giro: 0, estica: [0, 0, 0], uso: 0, subindo: false, afundada: 0, cavado: 0, freioTracao: 0, alivioAbs: 0, freioEstavel: 0, forca: 0, curso: 0, amassado: 0, arrasta: 0, empurra: 0 });
     this.acoplado = 0;
     this.puxao = this.giroPedido = this.corteEstavel = this.luzEstavel = 0;
     this.coluna = this.pedais.volante;
