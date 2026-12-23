@@ -71,6 +71,8 @@ type Tela = 'jogando' | 'pausado' | 'parado';
 const [ESTORVA, REPARAR] = [60, 0.4];
 /** Um carro parado empurrado mais que isto já não está na vaga dele, em metros. */
 const FORA_DO_LUGAR = 0.3;
+/** Na abertura espera-se só a rua em volta dele, em metros: o resto da cidade chega com o menu já aberto. */
+const DE_CASA = 70;
 /** Dentro do lote, o carro volta às rodas no andar em que está: procura-se o chão a partir daqui, em metros acima dele. */
 const NO_ANDAR = 1.6;
 
@@ -184,7 +186,7 @@ export class JogoReal {
     cidade.estacionados = passeio.estacionados;
     passeio.firme = (px, pz) => cidade.firmeEm(px, pz);
     passeio.estacionados.aoVirar = (id, lugar) => cidade.virar(id, lugar);
-    await cidade.esperar(x, z);
+    await cidade.esperar(x, z, DE_CASA);
     passeio.colocar(x, z, rumo, comeco ? topo(comeco.carro) : undefined);
     await avisar(0.8, 'Aquecendo a placa de vídeo');
     const jogo = new JogoReal(app, video, cena, sol, luz, cidade, lote, soltas, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
@@ -260,7 +262,7 @@ export class JogoReal {
     const { mundo, cambio } = this.passeio;
     const { x, z, rumo } = onde;
     // ele pode ter largado o carro longe
-    await this.cidade.esperar(x, z);
+    await this.cidade.esperar(x, z, DE_CASA);
     const y = mundo.alturaAbaixo(x, topo(onde), z, 800);
     if (y === null) return;
     cambio.estacionar();
@@ -289,6 +291,12 @@ export class JogoReal {
     this.vida = vida;
     vida.terreo = this.lote?.terreo ?? vida.terreo;
     vida.usarMundo(this.passeio.mundo, (x, z) => this.passeio.pisoEm(x, z));
+    const { cidade, passeio } = this;
+    vida.usarRua(() => cidade.portas, {
+      ha: (id) => cidade.temParado(id) && !passeio.estacionados.mexeram(id),
+      levar: (id) => passeio.estacionados.levar(id),
+      devolver: (id) => passeio.estacionados.devolver(id),
+    });
     this.cena.add(vida.grupo);
     this.soltas.plantar('pontos', vida.placas);
     this.aPe.multidao = vida.gente.multidao;

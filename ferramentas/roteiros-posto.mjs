@@ -46,8 +46,13 @@ const deLado = (pagina, olho, alvo, fov = 38) => pagina.evaluate(([o, a, f]) => 
 
 /** O caminho inteiro numa ida só: bomba sentado e de pé, calibrador, pneu murcho, ponteiros, reserva e pane seca. */
 export async function posto({ pagina, foto }) {
-  await pagina.keyboard.press('Enter');
-  await espera(pagina, 500);
+  await pagina.waitForFunction(() => window.__imont.jogo.historia, null, { timeout: 30_000 });
+  // com o comando imposto o jogo não pede o ponteiro, que o navegador sem janela não segura
+  await pagina.evaluate(() => window.__imont.comandar({ freioMao: 1 }));
+  await pagina.keyboard.press('Enter', { delay: 90 });
+  await pagina.waitForFunction(() => window.__imont.jogo.tela === 'jogando', null, { timeout: 10_000 });
+  // o dia começa a pé, em casa: aqui ele já está ao volante
+  await pagina.evaluate(() => window.__imont.jogo.aPe.zerar());
   const tanque = (parte) => pagina.evaluate((k) => { const { carro } = window.__imont.jogo.passeio; carro.tanque = (carro.tanque / carro.nivel) * k; }, parte);
 
   await pararEm(pagina, 'abastecer');

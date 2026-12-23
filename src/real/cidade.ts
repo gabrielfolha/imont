@@ -17,6 +17,7 @@ import type { Gerador, Resposta } from './gerador';
 import { FISICA, type Malha, type NomeMalha } from './malha';
 import { FAZ_SOMBRA, ladrilho } from './materiais-reais';
 import type { PlantaBloco } from './planta';
+import type { Porta } from './portas';
 import type { RuaQueQuebra } from './rua-que-quebra';
 import { comPecas } from './soltas';
 
@@ -39,6 +40,8 @@ interface Carregado {
   /** Carros parados: a lista, o desenho de longe e se já foram entregues a quem cuida da física deles. */
   parados: Objeto[];
   ids: number[];
+  /** Os prédios e os carros parados dele já estão na tela. */
+  montado: boolean;
   estacionado: boolean;
   frota: FrotaParada | null;
 }
@@ -94,6 +97,8 @@ function soltarVetores<T extends Group>(grupo: T, menos: ReadonlySet<unknown> = 
 
 /** Quanto serviço de montagem cabe num quadro, em milissegundos. Cada serviço é pequeno; vários rodam até dar isto. */
 const FOLGA_DO_QUADRO = 5;
+/** O mesmo, enquanto se espera sem nada andando na tela. */
+const FOLGA_DA_ESPERA = 24;
 /** Malhas de prédio montadas por serviço. */
 const FATIA = 6;
 
@@ -138,6 +143,8 @@ export class Cidade {
   soltas: RuaQueQuebra | null = null;
   private readonly vagas = new Map<number, { b: Carregado; n: number }>();
   private vezFrota = 0;
+  /** Quantas vezes um bloco entrou ou saiu. */
+  private mudancas = 0;
   /** Chamado quando um bloco entra ou sai. */
   aoMudar: () => void = () => undefined;
   /** O chão dos pneus: os mesmos triângulos que vão para o Jolt e para a tela. */
@@ -183,7 +190,7 @@ export class Cidade {
   }
 
   /** Chamado a cada quadro com a posição do carro. */
-  atualizar(x: number, z: number): void {
+  atualizar(x: number, z: number, folga = FOLGA_DO_QUADRO): void {
     const [ci, cj] = this.bloco(x, z);
     // pede primeiro o que está mais perto
     const querer: [number, number, number][] = [];
@@ -198,6 +205,7 @@ export class Cidade {
       if (longe > VER + 1 && b.resposta) {
         this.tirar(b);
         this.blocos.delete(k);
+        this.mudancas++;
         this.aoMudar();
       } else if (b.fisica && longe <= PISAR) {
         const { chao, obstaculo } = b.fisica;
@@ -224,7 +232,7 @@ export class Cidade {
     // serviços pequenos, um atrás do outro, até a folga do quadro acabar: nenhum sozinho pode engasgar a tela
     const comeco = performance.now();
     let agora = comeco;
-    while (this.tarefas.length > 0 && agora - comeco < FOLGA_DO_QUADRO) {
+    while (this.tarefas.length > 0 && agora - comeco < folga) {
       this.tarefas.shift()!();
       const depois = performance.now();
       this.medidas.msPor += depois - agora;
@@ -278,20 +286,29 @@ export class Cidade {
     }
   }
 
-  /** Espera ficar pronto (vista e chão) tudo em volta de um ponto: para o começo, antes de pôr o carro na rua. */
-  async esperar(x: number, z: number): Promise<void> {
+  /**
+   * Espera ficar pronto (vista e chão) o que há em volta de um ponto: para o começo, antes de pôr o carro na rua.
+   * Com `raio`, só os blocos que chegam a menos disso dele: o resto entra depois, enquanto se joga.
+   */
+  async esperar(x: number, z: number, raio = Infinity): Promise<void> {
     const [ci, cj] = this.bloco(x, z);
+    const L = this.indice.lado;
+    const longe = (i: number, j: number) => Math.hypot(Math.max(i * L - x, 0, x - (i + 1) * L), Math.max(j * L - z, 0, z - (j + 1) * L));
+    const dali: string[] = [];
+    for (let j = cj - PISAR; j <= cj + PISAR; j++) for (let i = ci - PISAR; i <= ci + PISAR; i++) if (longe(i, j) < raio) dali.push(chaveBloco(i, j));
+    const pronto = (k: string) => {
+      const b = this.blocos.get(k);
+      return b !== undefined && b.firme && b.montado;
+    };
     for (;;) {
-      this.atualizar(x, z);
-      let falta = this.tarefas.length + (this.soltas?.falta ?? 0);
-      for (let j = cj - PISAR; j <= cj + PISAR; j++) for (let i = ci - PISAR; i <= ci + PISAR; i++) if (!this.blocos.get(chaveBloco(i, j))?.firme) falta++;
-      if (falta === 0) return;
+      this.atualizar(x, z, FOLGA_DA_ESPERA);
+      if (dali.every(pronto) && !this.soltas?.falta && (raio < Infinity || this.tarefas.length === 0)) return;
       await new Promise((r) => setTimeout(r, 4));
     }
   }
 
   private pedir(i: number, j: number): void {
-    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null, firme: false, longe: null, perto: null, detalhe: 'nao', parados: [], frota: null, ids: [], estacionado: false };
+    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null, firme: false, longe: null, perto: null, detalhe: 'nao', parados: [], frota: null, ids: [], montado: false, estacionado: false };
     this.blocos.set(chaveBloco(i, j), b);
     this.pedidos++;
     void this.gerador.gerar(i, j).then((r) => {
@@ -300,6 +317,7 @@ export class Cidade {
       if (this.blocos.get(chaveBloco(i, j)) !== b) return;
       b.resposta = r;
       b.planta = r.planta;
+      this.mudancas++;
       this.aoMudar();
       b.fisica = this.separar(r.malhas);
       this.medidas.gerados++;
@@ -365,6 +383,7 @@ export class Cidade {
     this.tarefas.push(() => {
       r.predios = [];
       r.comercio = [];
+      b.montado = true;
     });
     grupo.updateMatrixWorld(true);
     b.grupo = grupo;
@@ -430,6 +449,18 @@ export class Cidade {
   /** As plantas dos blocos carregados, para o minimapa e o nome da rua. */
   *plantas(): Iterable<PlantaBloco> {
     for (const b of this.blocos.values()) if (b.planta) yield b.planta;
+  }
+
+  /** O mapa deixou um carro parado nesta vaga, e o bloco dela está carregado. */
+  temParado(id: number): boolean {
+    return this.vagas.has(id);
+  }
+
+  private entradas: { de: number; portas: readonly Porta[] } = { de: -1, portas: [] };
+  /** As portas dos prédios dos blocos carregados. A lista é a mesma enquanto nenhum bloco entrar ou sair. */
+  get portas(): readonly Porta[] {
+    if (this.entradas.de !== this.mudancas) this.entradas = { de: this.mudancas, portas: [...this.blocos.values()].flatMap((b) => b.resposta?.portas ?? []) };
+    return this.entradas.portas;
   }
 
   /** As bombas e os calibradores dos blocos carregados. */
