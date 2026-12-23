@@ -259,8 +259,11 @@ export async function travessia({ pagina, foto }) {
   for (let k = 1; k < linha.length; k++) comprimento += Math.hypot(linha[k][0] - linha[k - 1][0], linha[k][1] - linha[k - 1][1]);
   console.log(`caminho: ${(comprimento / 1000).toFixed(1)} km, ${rotatorias} rotatórias pequenas; ${nomes.join(' > ')}`);
   await pagina.evaluate(() => window.__imont.comandar({}));
-  // no mundo único o jogo abre no menu: Enter é o Jogar
-  if ((process.env.IMONT_CONSULTA ?? '').includes('mundo')) await pagina.keyboard.press('Enter');
+  // no mundo único o jogo abre no menu: o botão é Continuar (já jogou) ou Jogar
+  if ((process.env.IMONT_CONSULTA ?? '').includes('mundo')) {
+    await pagina.getByRole('button', { name: /^(Continuar|Jogar)$/ }).first().click({ timeout: 8000 });
+    await pagina.waitForTimeout(2500);
+  }
   await pagina.waitForTimeout(500);
   const rumoEm = (k) => Math.atan2(linha[k + 1][0] - linha[k][0], linha[k + 1][1] - linha[k][1]);
   await pagina.evaluate(([x, z, r]) => window.__imont.ir(x, z, r), [...linha[0], rumoEm(0)]);
@@ -311,6 +314,8 @@ export async function travessia({ pagina, foto }) {
     andou += Math.hypot(m.x - antes.x, m.z - antes.z);
     antes = m;
     lentos += eu.lentos;
+    // ainda no menu (quase nada desenhado e o carro parado): não adianta gastar a trava
+    if (s === 15 && m.desenhos < 30 && m.velocidade < 0.5) throw new Error(`a rua não apareceu: ${m.desenhos} desenhos, tela ${await pagina.evaluate(() => window.__imont.estado.tela)}`);
     console.log(`${s} s`, JSON.stringify({ kmh: Math.round(m.velocidade * 3.6), andou: Math.round(andou), rua: m.rua, quadros: eu.quadros, piorQuadroMs: +eu.pior.toFixed(1), acimaDe34: eu.lentos, memoriaMB: Math.round(m.memoria / 1e6), blocos: m.blocos, geometrias: m.geometrias, texturas: m.texturas, cpuMs: +m.cpuMs.toFixed(1), gpuMs: m.gpuMs && +m.gpuMs.toFixed(1), msQuadroMaior: +m.carregamento.msQuadroMaior.toFixed(1) }));
     if (eu.fim) break;
     // encalhou (bateu num carro parado, saiu da pista): volta ao caminho 25 m adiante e segue
