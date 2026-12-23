@@ -47,13 +47,15 @@ const DE_SAIDA = 0.4;
 /** Vagas que a vida deixa abertas em volta de quem joga, para quem chega. */
 const VAZIAS = 10;
 
-/** Sem tela, a porta é só o tempo que se leva. */
-const NO_ESCURO: Palco = {
+/** Onde ninguém vê, a porta é só o tempo que se leva. */
+export const NO_ESCURO: Palco = {
   *descer({ dono, m }, r) {
     yield* esperar(r, 2.4);
     dono.largar(...juntoDaPorta(m), m.pose.rumo);
+    dono.guia = 'mente';
   },
-  *entrar(_, r) {
+  *entrar({ dono }, r) {
+    sumir(dono);
     yield* esperar(r, 2.4);
   },
 };
@@ -73,6 +75,10 @@ export class Visitas {
   readonly contas = { chegaram: 0, sairam: 0, concluidas: 0, desistiram: 0, largadas: 0 };
   portas: readonly Porta[] = [];
   palco: Palco = NO_ESCURO;
+  /** Os carros de que se pode ver alguém descer; nulo: todos. */
+  modelos: ReadonlySet<string> | null = null;
+  /** Alguém apareceu de uma vez noutro lugar: o desenho dele tem de ir junto. */
+  aoSurgir: (p: Pessoa) => void = () => undefined;
   /** Quantas ao mesmo tempo. */
   limite = 8;
   /** Este carro que o mapa deixou parado pode virar um carro da rua agora? */
@@ -109,11 +115,14 @@ export class Visitas {
   }
 
   private encerrar(v: Visita): void {
+    this.roteiros.get(v)?.return();
     this.todas.delete(v);
     this.roteiros.delete(v);
     this.vagas.reservadas.delete(v.vaga.id);
     if (this.vagas.ocupantes.get(v.vaga.id) === v.m) this.vagas.ocupantes.delete(v.vaga.id);
-    v.m.naVaga = v.m.vazio = false;
+    v.m.naVaga = false;
+    // o batido sem ninguém dentro fica assim até o levarem
+    if (!v.m.solto) v.m.vazio = false;
     if (v.dono.guia !== 'fora') sumir(v.dono);
   }
 
@@ -121,7 +130,8 @@ export class Visitas {
   private largar(v: Visita): void {
     this.contas.largadas++;
     const { dono, m } = v;
-    if (!m.solto || dono.guia === 'fora' || dono.guia === 'carro') return this.encerrar(v);
+    this.roteiros.get(v)?.return();
+    if (!m.solto || dono.guia === 'fora') return this.encerrar(v);
     v.naVaga = false;
     this.roteiros.set(v, this.lamentar(v));
   }
@@ -143,6 +153,7 @@ export class Visitas {
 
   private donoDe(m: Motorista): Pessoa | null {
     const p = m.carro && this.donos[m.carro.cara];
+    if (m.carro && this.modelos && !this.modelos.has(m.carro.ficha)) return null;
     return p && p.guia === 'fora' && ![...this.todas].some((v) => v.dono === p) ? p : null;
   }
 
@@ -203,10 +214,10 @@ export class Visitas {
     const tras = eixoDeTras(carro, vagas.medidas(carro.ficha));
     const parte = porta && vagas.partir(vaga, m.veiculo, tras, transito.rede);
     if (!parte) return;
+    if (!vagas.levar(vaga)) return;
     transito.estacionar(m, parte.via, parte.plano.s, sair(m.veiculo, parte.plano, tras, parte.via)!);
     m.carro!.cor = carro.cor;
     m.vazio = true;
-    vagas.mudou.set(vaga.id, null);
     vagas.ocupantes.set(vaga.id, m);
     const v: Visita = { m, dono: this.donoDe(m)!, vaga, porta, naVaga: true };
     this.comecar(v, this.voltar(v));
@@ -214,15 +225,15 @@ export class Visitas {
 
   /** Vagas de sobra: o carro do mapa volta para a dele quando ninguém está vendo, e a rua não vai ficando vazia. */
   private repor(x: number, z: number): void {
-    if (this.vagas.mudou.size <= VAZIAS) return;
-    for (const id of this.vagas.mudou.keys()) {
+    if (this.vagas.foram.size <= VAZIAS) return;
+    for (const id of this.vagas.foram) {
       const v = this.vagas.lista.find((q) => q.id === id);
       if (v && (this.vagas.reservadas.has(id) || this.vagas.ocupantes.has(id))) continue;
       if (v) {
         const [vx, vz] = this.vagas.ponto(v, 0, -1);
         if (Math.hypot(vx - x, vz - z) < 50 || !this.escondido(vx, vz) || !this.vagas.livre(v) || this.vagas.estorva(v)(this.vagas.forma(v.parado!))) continue;
       }
-      this.vagas.mudou.delete(id);
+      this.vagas.devolver(id);
       return;
     }
   }
@@ -297,9 +308,9 @@ export class Visitas {
     const { m, dono, vaga, porta } = v;
     const lado = this.ladoDaPorta(v);
     for (let t = 0; !this.daParaTomar(m, lado, 3.5, t); t += this.r.dt) yield;
-    dono.guia = 'carro';
     m.vazio = true;
     yield* this.palco.descer(v, this.r);
+    this.aoSurgir(dono);
     dono.naPista = !this.portaNaCalcada(vaga);
     yield* reto(this.r, dono, this.contorno(v, true));
     dono.naPista = false;
@@ -341,6 +352,7 @@ export class Visitas {
   private *voltar(v: Visita): Roteiro {
     const { m, dono, vaga, porta } = v;
     dono.largar(...this.dentro(porta), porta.rumo);
+    this.aoSurgir(dono);
     dono.guia = 'cena';
     if (this.sorte() < 0.35) dono.sacolas = { E: 1, D: 0 };
     yield* reto(this.r, dono, [[porta.x, porta.z]]);
@@ -349,7 +361,6 @@ export class Visitas {
     yield* reto(this.r, dono, [[cx, cz]]);
     dono.naPista = !this.portaNaCalcada(vaga);
     yield* reto(this.r, dono, this.contorno(v, false));
-    dono.guia = 'carro';
     yield* this.palco.entrar(v, this.r);
     sumir(dono);
     dono.sacolas = { E: 0, D: 0 };

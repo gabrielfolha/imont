@@ -75,6 +75,8 @@ class Pilha {
 }
 
 const UM = new Vector3(1, 1, 1);
+/** A pilha de quem vai sentado. */
+const GENTE = 'gente';
 
 /**
  * Os carros leves do trânsito, todos juntos: cada material vira uma chamada de desenho, com dez carros ou com cem.
@@ -134,7 +136,7 @@ export class LoteDeCarros {
   por(ficha: FichaCarro, criar: FabricaCarro, cor: string, gente: { geometria: BufferGeometry; material: Material } | null = null): Lataria {
     const molde = this.molde(ficha, criar);
     const pecas: Peca[] = [...molde.pecas];
-    if (gente) pecas.push({ chave: 'gente', ...gente, sombra: false, roda: -1, local: new Matrix4(), luz: null });
+    if (gente) pecas.push({ chave: GENTE, ...gente, sombra: false, roda: -1, local: new Matrix4(), luz: null });
     const copias = pecas.map((p) => {
       let pilha = this.pilhas.get(p.chave);
       if (!pilha) {
@@ -143,9 +145,9 @@ export class LoteDeCarros {
       }
       return { p, malha: pilha.malha, id: pilha.por(p.geometria) };
     });
-    const tinta = new Color(cor);
-    for (const c of copias) if (c.p.material.name === 'pintura') c.malha.setColorAt(c.id, tinta);
-    return new CarroLeve(ficha, molde.rodas, copias);
+    const carro = new CarroLeve(ficha, molde.rodas, copias);
+    carro.pintar(cor);
+    return carro;
   }
 }
 
@@ -169,6 +171,7 @@ class CarroLeve implements Lataria {
   private readonly e = new Euler(0, 0, 0, 'YXZ');
   private readonly aceso = new Map<number, number>();
   private aVista = true;
+  private ocupado = true;
 
   constructor(readonly ficha: FichaCarro, private readonly rodas: readonly Vector3[], private readonly copias: readonly Copia[]) {
     this.acender({ freio: 0.2, re: 0, farol: 0, setaEsquerda: 0, setaDireita: 0 });
@@ -177,7 +180,18 @@ class CarroLeve implements Lataria {
   mostrar(sim: boolean): void {
     if (sim === this.aVista) return;
     this.aVista = sim;
-    for (const c of this.copias) c.malha.setVisibleAt(c.id, sim);
+    for (const c of this.copias) c.malha.setVisibleAt(c.id, sim && (this.ocupado || c.p.chave !== GENTE));
+  }
+
+  ocupar(sim: boolean): void {
+    if (sim === this.ocupado) return;
+    this.ocupado = sim;
+    for (const c of this.copias) if (c.p.chave === GENTE) c.malha.setVisibleAt(c.id, sim && this.aVista);
+  }
+
+  pintar(cor: string): void {
+    const tinta = new Color(cor);
+    for (const c of this.copias) if (c.p.material.name === 'pintura') c.malha.setColorAt(c.id, tinta);
   }
 
   mover({ pos, rot, giro, esterco, mergulho, rodas: fotos }: Postura): void {
