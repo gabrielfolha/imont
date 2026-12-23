@@ -28,6 +28,8 @@ export interface Carta {
   luz?: number;
   /** Quanto o vento leva a ponta, em metros. */
   vento?: number;
+  /** Quanto a folha secou, de 0 a 1: vai do verde da imagem à palha. */
+  seca?: number;
   /** Parte da célula, de baixo para cima, para folha comprida feita em pedaços. */
   trecho?: readonly [number, number];
 }
@@ -40,13 +42,13 @@ export function carta(m: Malha, folha: Folha, c: Carta): void {
   const [u0, v1] = [(n % COLUNAS) / COLUNAS, 1 - Math.floor(n / COLUNAS) / LINHAS];
   const [a, b] = c.trecho ?? [0, 1];
   const [va, vb] = [v1 - (1 - a) / LINHAS, v1 - (1 - b) / LINHAS];
-  const { pe, eixo, lado, normal, normalPonta = normal, vento = 0.05 } = c;
+  const { pe, eixo, lado, normal, normalPonta = normal, vento = 0.05, seca = 0 } = c;
   const em = (l: number, t: number): P3 => [pe[0] + lado[0] * l + eixo[0] * t, pe[1] + lado[1] * l + eixo[1] * t, pe[2] + lado[2] * l + eixo[2] * t];
   const fase = (pe[0] * 1.7 + pe[2] * 2.3 + pe[1]) % 6.283;
   m.calado(() => m.face([em(-1, 0), em(1, 0), em(1, 1), em(-1, 1)], { ...verniz(c.tom ?? BRANCO, c.luz ?? 1), classe: /folha|mato|caidas/.test(m.classe) ? m.classe : m.simples ? 'folhaLonge' : 'folha' }, {
     normais: [normal, normal, normalPonta, normalPonta],
     uvs: [[u0, va], [u0 + 1 / COLUNAS, va], [u0 + 1 / COLUNAS, vb], [u0, vb]],
-    dados: [[vento * a, fase, 0, 0], [vento * a, fase, 0, 0], [vento * b, fase, 0, 0], [vento * b, fase, 0, 0]],
+    dados: [[vento * a, fase, seca, 0], [vento * a, fase, seca, 0], [vento * b, fase, seca, 0], [vento * b, fase, seca, 0]],
   }));
 }
 
@@ -61,9 +63,10 @@ export function criarFolhagem(folhas: Texture): MeshLambertMaterial {
   m.onBeforeCompile = (s) => {
     s.uniforms.tempo = olhar.tempo;
     s.vertexShader = trocar(s.vertexShader, {
-      '#include <common>': '#include <common>\nattribute vec4 cor;\nattribute vec4 gasto;\nuniform float tempo;\nvarying vec4 vCor;',
+      '#include <common>': '#include <common>\nattribute vec4 cor;\nattribute vec4 gasto;\nuniform float tempo;\nvarying vec4 vCor;\nvarying float vSeca;',
       '#include <begin_vertex>': /* glsl */ `#include <begin_vertex>
         vCor = vec4(pow(cor.rgb, vec3(2.2)), cor.a);
+        vSeca = gasto.z;
         // rajada lenta que corre pela rua, e o tremor de cada ramo por cima
         float rajada = 0.55 + 0.45 * sin(tempo * 0.43 + transformed.x * 0.09 + transformed.z * 0.06);
         float balanco = sin(tempo * 1.5 + gasto.y + transformed.z * 0.25) + 0.45 * sin(tempo * 3.7 + gasto.y * 2.7);
@@ -71,12 +74,13 @@ export function criarFolhagem(folhas: Texture): MeshLambertMaterial {
       '#include <worldpos_vertex>': `#include <worldpos_vertex>\nworldPosition.xyz += vec3(${f3(DIRECAO_SOL.toArray().map((v) => v * 0.8))});`,
     });
     s.fragmentShader = trocar(s.fragmentShader, {
-      '#include <common>': '#include <common>\nvarying vec4 vCor;',
+      '#include <common>': '#include <common>\nvarying vec4 vCor;\nvarying float vSeca;',
       '#include <map_fragment>': /* glsl */ `
         vec4 lida = texture2D(map, vMapUv);
         // nas versões reduzidas o recorte fica ralo e a árvore some ao longe: devolve a área perdida
         vec2 passo = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * vec2(2048.0, 1536.0);
         lida.a *= 1.0 + 0.3 * max(0.0, log2(max(passo.x, passo.y)));
+        lida.rgb = mix(lida.rgb, dot(lida.rgb, vec3(0.3, 0.59, 0.11)) * vec3(2.05, 1.72, 1.02), vSeca);
         diffuseColor.rgb = lida.rgb * vCor.rgb;
         diffuseColor.a = lida.a;`,
       '#include <normal_fragment_begin>': 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',

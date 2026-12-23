@@ -62,8 +62,8 @@ export async function texturas({ pagina, foto }) {
     await olhar(pagina, l);
     await pagina.waitForTimeout(3000);
     await foto(`texturas-${l.nome}`);
-    const { gpuMs, cpuMs, desenhos } = await pagina.evaluate(() => window.__imont.estado);
-    console.log(l.nome, JSON.stringify({ gpuMs, cpuMs, desenhos }));
+    const { gpuMs, cpuMs, desenhos, escala } = await pagina.evaluate(() => window.__imont.estado);
+    console.log(l.nome, JSON.stringify({ gpuMs: +gpuMs.toFixed(1), cpuMs: +cpuMs.toFixed(1), desenhos, escala }));
     await olhar(pagina, null);
   }
   const quadros = await pagina.evaluate(() => window.__quadros.slice(120).map(([t], k, l) => (k ? t - l[k - 1][0] : 0)));
