@@ -146,7 +146,7 @@ function criarJanelas(noite: { value: number }): MeshStandardMaterial {
       float peitoril = meia.x > 0.0 ? caixa(p - vec2(0.0, jan.z - 0.035), vec2(meia.x + 0.07, 0.035), fw) * (1.0 - longe) : 0.0;
       // risco de água que escorre do peitoril e a sombra dele
       float abaixo = jan.z - 0.07 - p.y;
-      float risco = step(0.0, abaixo) * step(abs(p.x), meia.x + 0.06) * (0.30 * smoothstep(0.12, 0.0, abaixo) + 0.16 * smoothstep(0.9, 0.0, abaixo) * sorte(vec2(floor(p.x * 14.0), sem + cel.x)));
+      float risco = step(0.0, abaixo) * step(abs(p.x), meia.x + 0.06) * (0.30 * (1.0 - smoothstep(0.0, 0.12, abaixo)) + 0.16 * (1.0 - smoothstep(0.0, 0.9, abaixo)) * sorte(vec2(floor(p.x * 14.0), sem + cel.x)));
       float laje = vDados.z > 3.5 ? 0.30 * clamp((0.02 - abs(p.y - 0.03)) / fw + 0.5, 0.0, 1.0) * (1.0 - longe) : 0.0;
       // o vidro fica um palmo para dentro
       vec3 dir = vOlhar / max(vOlhar.z, 0.1);
