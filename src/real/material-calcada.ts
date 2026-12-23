@@ -103,17 +103,17 @@ if (perto) {
   aspereza = 0.35 + 0.65 * r.b;
 }
 if (meio) {
-  float larga = textureGrad(manchas, chao * vec2(0.115, 0.23) + pulo.x * 0.0 + vLote.y * 5.0, gx * 0.2, gy * 0.2).b;
+  float larga = textureGrad(manchas, chao * vec2(0.115, 0.23) + vLote.y * 5.0, gx * 0.2, gy * 0.2).b;
   float fina = textureGrad(manchas, chao.yx * vec2(0.37, 0.71) + vLote.y * 3.0, gx * 0.6, gy * 0.6).b;
   float nuvem = larga * 0.62 + fina * 0.38;
   // claro e escuro bem leve em tudo, e o encardido só no alto da nuvem, no tom do próprio piso
   cor *= 0.95 + 0.10 * larga;
-  float encardido = smoothstep(CORTE_A, CORTE_B, nuvem + 0.05 * smoothstep(0.45, 0.0, vPasso.z) * (0.4 + pulo.y));
+  float encardido = smoothstep(CORTE_A, CORTE_B, nuvem + 0.05 * (1.0 - smoothstep(0.0, 0.45, vPasso.z)) * (0.4 + pulo.y));
   cor *= 1.0 - encardido * vec3(0.17, 0.18, 0.20);
   // pé do muro: um fio de sombra e poeira e, onde o dono não lava, musgo
-  float pe = smoothstep(0.16, 0.0, vPasso.z + (fina - 0.5) * 0.12);
+  float pe = 1.0 - smoothstep(0.0, 0.16, vPasso.z + (fina - 0.5) * 0.12);
   cor *= 1.0 - 0.16 * pe;
-  float musgo = step(0.62, fract(vLote.y * 53.0)) * smoothstep(0.30, 0.02, vPasso.z + (larga - 0.42) * 0.55 + (fina - 0.5) * 0.25);
+  float musgo = step(0.62, fract(vLote.y * 53.0)) * (1.0 - smoothstep(0.02, 0.30, vPasso.z + (larga - 0.42) * 0.55 + (fina - 0.5) * 0.25));
   cor = mix(cor, vec3(0.095, 0.115, 0.045) * (0.6 + claro(foto) * 1.6), musgo * 0.6);
 }
 diffuseColor.rgb = cor;
@@ -123,9 +123,9 @@ const NORMAL = /* glsl */ `
 if (perto) {
   vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
   vec3 a = cross(q1, normal), b = cross(normal, q0);
-  vec3 tan = a * gx.x + b * gy.x, bin = a * gx.y + b * gy.y;
-  float maior = max(dot(tan, tan), dot(bin, bin));
-  if (maior > 0.0) normal = normalize((tan * relevo.x + bin * relevo.y) * inversesqrt(maior) + normal * sqrt(max(0.05, 1.0 - dot(relevo, relevo))));
+  vec3 eixoU = a * gx.x + b * gy.x, eixoV = a * gx.y + b * gy.y;
+  float maior = max(dot(eixoU, eixoU), dot(eixoV, eixoV));
+  if (maior > 0.0) normal = normalize((eixoU * relevo.x + eixoV * relevo.y) * inversesqrt(maior) + normal * sqrt(max(0.05, 1.0 - dot(relevo, relevo))));
 }
 `;
 /** De onde a onde a nuvem vira encardido. Medido na imagem: deixa de 10 a 15% da calçada um tom mais escura. */

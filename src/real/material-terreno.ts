@@ -12,8 +12,8 @@ const linear = (h: string) => {
   const c = new Color(h);
   return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 };
-/** Tons médios de cada chão; a foto só traz o desenho. O viço e o seco são os do mapa de longe (cobertura.ts), um pouco mais fundos. */
-export const TONS_DO_SOLO = { sombra: '#2b3a20', vico: '#4d6431', seco: '#8a7f56', terra: '#75432f', cimento: '#8b887f' } as const;
+/** Tons médios de cada chão; a foto só traz o desenho. O viço e o seco são os do mapa de longe (cobertura.ts), um pouco mais fundos e menos vivos: a luz do jogo acende a cor. */
+export const TONS_DO_SOLO = { sombra: '#2d3826', vico: '#50613f', seco: '#887f60', terra: '#6d483c', cimento: '#8b887f' } as const;
 const camada = (n: 'grama' | 'terra' | 'cimentado') => `${CAMADA[n].toFixed(1)}), ${LADRILHOS[CAMADA[n]]!.toFixed(2)}`;
 
 const COR = /* glsl */ `

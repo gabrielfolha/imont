@@ -98,7 +98,8 @@ export class Tecelao {
       if (l.idx.length === 0) continue;
       const posicoes = new Float32Array(l.pos);
       const indices = new Uint32Array(l.idx);
-      saida.push({ nome, posicoes, normais: normais(posicoes, indices), uvs: new Float32Array(l.uv), cores: l.cor.length === l.pos.length ? new Float32Array(l.cor) : null, indices });
+      // a grama dos canteiros é a do terreno (material-terreno.ts), sem terra nem cimento, um pouco puxada para o seco
+      saida.push({ nome, posicoes, normais: normais(posicoes, indices), uvs: new Float32Array(l.uv), cores: nome === 'canteiro' ? Float32Array.from(l.pos, (_, k) => (k % 3 ? 0 : 0.18)) : l.cor.length === l.pos.length ? new Float32Array(l.cor) : null, indices });
     }
     return saida;
   }
