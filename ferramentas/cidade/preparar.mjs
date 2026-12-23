@@ -1006,14 +1006,16 @@ const lotes = {};
     }
     const { t, s, sentido, lado, pts } = melhor;
     const arred = (v, casas = 100) => Math.round(v * casas) / casas;
-    lotes[pedido.id] = { x: arred(melhor.x), y: arred(melhor.y), z: arred(melhor.z), rumo: arred(melhor.rumo, 1e4), frente: pedido.frente, fundo: pedido.fundo, rua: t.par.nome };
+    lotes[pedido.id] = { x: arred(melhor.x), y: arred(melhor.y), z: arred(melhor.z), rumo: arred(melhor.rumo, 1e4), frente: pedido.frente, fundo: pedido.fundo };
+    // a casa do personagem não leva nem o nome da rua para o arquivo: quem quiser mostrar a rua pergunta ao grafo
+    if (pedido.id !== 'casa') lotes[pedido.id].rua = t.par.nome;
     // nada de prédio por regra ali dentro
     const reserva = { pts, regra: 1, mx: (pts[0][0] + pts[2][0]) / 2, mz: (pts[0][1] + pts[2][1]) / 2 };
     for (const k of celulasDe(pts)) (gradePredios.get(k) ?? gradePredios.set(k, []).get(k)).push(reserva);
     // no portão a calçada chega à divisa na altura do piso do lote: o carro entra sem degrau
     for (const [u, largura] of pedido.portoes) t.reb.push({ s: s + u * sentido, largura, lado, nivel: lotes[pedido.id].y });
     (t.livres ??= []).push({ s0: s + Math.min(pedido.livre[0] * sentido, pedido.livre[1] * sentido), s1: s + Math.max(pedido.livre[0] * sentido, pedido.livre[1] * sentido), lado });
-    console.log(`lote ${pedido.id}: ${t.par.nome || 'rua sem nome'} (${t.par.tipo}, pista ${(t.par.g * 2).toFixed(1)} m, calçada ${(lado > 0 ? t.par.cE : t.par.cD).toFixed(1)} m), a ${Math.hypot(melhor.x, melhor.z).toFixed(0)} m do centro; a rua sobe ${(melhor.sobe * 100).toFixed(0)} cm entre os portões; calçada nos portões a ${melhor.alturas.map((h) => `${(h * 100).toFixed(0)} cm`).join(' e ')} do piso do lote`);
+    console.log(`lote ${pedido.id}: ${pedido.id === 'casa' ? 'rua residencial' : t.par.nome || 'rua sem nome'} (${t.par.tipo}, pista ${(t.par.g * 2).toFixed(1)} m, calçada ${(lado > 0 ? t.par.cE : t.par.cD).toFixed(1)} m), a ${Math.hypot(melhor.x, melhor.z).toFixed(0)} m do centro; a rua sobe ${(melhor.sobe * 100).toFixed(0)} cm entre os portões; calçada nos portões a ${melhor.alturas.map((h) => `${(h * 100).toFixed(0)} cm`).join(' e ')} do piso do lote`);
   }
 }
 

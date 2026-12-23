@@ -157,8 +157,8 @@ export interface LoteReservado {
   rumo: number;
   frente: number;
   fundo: number;
-  /** Nome da rua da frente. */
-  rua: string;
+  /** Nome da rua da frente. A casa do personagem não traz: a rua de qualquer lugar se pergunta ao grafo ou à consulta. */
+  rua?: string;
 }
 
 export interface Indice {
