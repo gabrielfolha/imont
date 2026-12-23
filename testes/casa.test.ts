@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { type Mesh, ShaderLib } from 'three';
+import { type Mesh, ShaderLib, Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hatch91 } from '../src/carros';
 import { assentar } from '../src/casa/assentar';
@@ -231,6 +231,22 @@ it('por dentro é montada aos poucos, cabe na placa de vídeo e some de longe', 
   expect(dentro.malhas).toBeLessThanOrEqual(60);
   expect(dentro.triangulos).toBeLessThan(80_000);
   expect(fora.triangulos).toBeLessThan(dentro.triangulos);
+  // os blocos do pátio vão de divisa a divisa e do portão à casa, e param antes da face de fora do muro
+  const [us, vs]: [number[], number[]] = [[], []];
+  cena.traverseVisible((o) => {
+    const { isMesh, geometry: g } = o as Mesh;
+    if (!isMesh) return;
+    for (let k = 0; k < g.attributes.position!.count; k++) {
+      const p = new Vector3().fromBufferAttribute(g.attributes.position!, k).applyMatrix4(o.matrixWorld);
+      const [u, v] = trazer(casa.lugar, p.x, p.z);
+      if (v < 5 && Math.abs(p.y - casa.lugar.y - 0.006) < 0.001) [us, vs].forEach((l, i) => l.push([u, v][i]!));
+    }
+  });
+  const meia = planta.lote.frente / 2;
+  expect([Math.min(...us), Math.max(...us)].map((u) => Math.round(u * 10) / 10)).toEqual([-meia, meia]);
+  expect(Math.max(...us)).toBeLessThan(meia);
+  expect(Math.min(...vs)).toBeGreaterThan(0.005);
+  expect(Math.min(...vs)).toBeLessThan(0.1);
   casa.desenhar(x + 100, z);
   expect([casa.montada, conta()]).toEqual([false, fora]);
 });
