@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, type Material, Mesh } from 'three';
 import type { Malha, P3 } from '../cenario/malha';
 import type { Cor } from '../cenario/camadas';
+import { SEMPRE } from '../noite/horarios';
 import type { Recorte } from './letras';
 
 export interface MateriaisColados {
@@ -25,7 +26,18 @@ class Monte {
 
 /** O que não cabe no material único: letreiros, vitrines e folhagem. Usa a base em que a `Malha` está desenhando. */
 export class Colados {
+  /** Minuto do dia em que apagam as vitrines e os letreiros que entram daqui em diante. */
+  apaga = SEMPRE;
   private readonly montes = { letras: new Map<string, Monte>(), vitrine: new Map<string, Monte>(), folha: new Map<string, Monte>(), janelas: new Map<string, Monte>() };
+
+  /** O que `f` desenhar apaga neste minuto: a loja de um prédio tem a hora dela, e não a do prédio. */
+  aberto<T>(ate: number, f: () => T): T {
+    const antes = this.apaga;
+    this.apaga = ate;
+    const feito = f();
+    this.apaga = antes;
+    return feito;
+  }
 
   private quadro(qual: keyof MateriaisColados, m: Malha, pontos: readonly [P3, P3, P3, P3], uvs: readonly (readonly [number, number])[], cor: Cor, dados: readonly number[], normal?: P3): void {
     const no = pontos.map((p): P3 => {
@@ -59,7 +71,7 @@ export class Colados {
 
   /** Recorte da folha de letreiros esticado entre quatro pontos: embaixo à esquerda, embaixo à direita, em cima à direita, em cima à esquerda. */
   letraEm(m: Malha, r: Recorte, pontos: readonly [P3, P3, P3, P3], cor: Cor, brilho = 0): void {
-    this.quadro('letras', m, pontos, [[r.u0, r.v0], [r.u1, r.v0], [r.u1, r.v1], [r.u0, r.v1]], cor, [brilho, 0, 0, 0]);
+    this.quadro('letras', m, pontos, [[r.u0, r.v0], [r.u1, r.v0], [r.u1, r.v1], [r.u0, r.v1]], cor, [brilho, this.apaga, 0, 0]);
   }
 
   letra(m: Malha, r: Recorte, x0: number, x1: number, y0: number, y1: number, z: number, cor: Cor, brilho = 0): void {
@@ -68,7 +80,7 @@ export class Colados {
 
   /** Vidro com a loja atrás. `sala` são as paredes laterais do interior e `piso` o chão dele. `aberto` tira o vidro: vão de oficina. */
   vitrine(m: Malha, x0: number, x1: number, y0: number, y1: number, z: number, interior: number, piso: number, sala: readonly [number, number], luz = 1, aberto = false): void {
-    this.quadro('vitrine', m, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [[x0, y0 - piso], [x1, y0 - piso], [x1, y1 - piso], [x0, y1 - piso]], [luz, aberto ? 0 : 1, 0], [interior, sala[0], sala[1], Math.abs(m.semente * 7) % 6]);
+    this.quadro('vitrine', m, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [[x0, y0 - piso], [x1, y0 - piso], [x1, y1 - piso], [x0, y1 - piso]], [luz, aberto ? 0 : 1, this.apaga], [interior, sala[0], sala[1], Math.abs(m.semente * 7) % 6]);
   }
 
   /**

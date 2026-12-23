@@ -8,6 +8,8 @@ import { CONCRETO, FIBROCIMENTO, GRANITO, chance, entre, escolher } from '../../
 import { type Vao, parede, paredeDoAlto, retangulo, volume } from '../../cenario/construcao/paredes';
 import { cobertura, platibanda } from '../../cenario/construcao/telhados';
 import { sorteio } from '../../cenario/ruido';
+import { apagaEm } from '../../noite/horarios';
+import { sorteDoLugar } from '../../noite/poste-aceso';
 import { type Vitrina, terreoNaEsquina } from '../esquina';
 import type { Interior } from '../interiores';
 import { type Aviso, type Icone, NOMES, type TipoComercio } from '../nomes';
@@ -227,6 +229,8 @@ const ramoDe = (k: TipoComercio): Ramo => ({
 });
 const RAMOS = (['roupa', 'papelaria', 'salao', 'lanchonete', 'farmacia', 'celulares', 'padaria', 'moveis', 'otica', 'loterica', 'petshop', 'bar', 'restaurante', 'clinica'] as const).map(ramoDe);
 
+/** Cada loja de térreo tem a hora dela de apagar, conforme o que vende. */
+const apagaDaLoja = (u: { ramo: Ramo; x0: number; piso: number }): number => apagaEm(u.ramo.interior as TipoComercio, sorteDoLugar(u.x0, u.piso, 9));
 const COM_MESA = new Set<Interior>(['bar', 'lanchonete', 'restaurante', 'padaria']);
 
 export interface PlanoPredio {
@@ -313,7 +317,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
       const lp = Math.min(1.6, x1 - x0 - 1.2);
       const px = d - e > 0.08 ? x1 - 0.45 - lp : e - d > 0.08 ? x0 + 0.45 : x0 + (x1 - x0 - lp) * escolher(r, [0.2, 0.5, 0.8]);
       u.porta = [px, px + lp];
-      vaos.push({ x0: x0 + 0.22, x1: x1 - 0.22, y0: u.piso, y1: u.y1, recuo: 0.2, desenhar: u.fechada ? portaDeAco(o) : fachadaDeVidro(o, { interior: ramo.interior, sala: [x0 + 0.1, x1 - 0.1], piso: u.piso, porta: [px, px + lp], mureta: chance(r, 0.4) ? 0.45 : 0, acabamentoMureta: pedra, esquadria: escolher(r, [ALUMINIO, PRETO, BRANCO]) }) });
+      vaos.push({ x0: x0 + 0.22, x1: x1 - 0.22, y0: u.piso, y1: u.y1, recuo: 0.2, desenhar: u.fechada ? portaDeAco(o) : fachadaDeVidro(o, { interior: ramo.interior, sala: [x0 + 0.1, x1 - 0.1], piso: u.piso, porta: [px, px + lp], mureta: chance(r, 0.4) ? 0.45 : 0, acabamentoMureta: pedra, esquadria: escolher(r, [ALUMINIO, PRETO, BRANCO]), apaga: apagaDaLoja(u) }) });
       subida(o, px, px + lp, u.piso);
       lojas.push(u);
     }
@@ -329,7 +333,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
     const u = i === 1 ? ponta : lojas[0];
     const semLoja: Vitrina = { interior: k.interiorHall ?? 'recepcao', marca: ['#2f3b44', '#f0ede2', '#f0ede2'], vidro: Math.min(2.7, y1 - 0.9 - pisoHall), letreiro: 0, texto: '', fechada: terreo === 'garagem' };
     const v: Vitrina = !u ? semLoja : { interior: u.ramo.interior, marca: u.marca, vidro: Math.min(2.7, y1 - 1.15 - u.piso), letreiro: 0.75, texto: u.vaga ? 'ALUGA-SE' : u.texto, marquise: true };
-    m.entre(a, c[(i + 1) % c.length]!, (l) => { if (l > 3.4) terreoNaEsquina(o, i, l, u?.piso ?? pisoHall, v, o.sorteLado(i + 40)); });
+    m.entre(a, c[(i + 1) % c.length]!, (l) => { if (l > 3.4) o.x.aberto(u ? apagaDaLoja(u) : o.x.apaga, () => terreoNaEsquina(o, i, l, u?.piso ?? pisoHall, v, o.sorteLado(i + 40))); });
   });
 
   // marquise corrida ou só na entrada
@@ -350,7 +354,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
     painel(o, u.x0 + 0.1, u.x1 - 0.1, f, f + 0.78, 0, 0.12, u.vaga ? ACM('#b9b6ac', 0.7) : ACM(u.marca[0]), 'fedcb', 2);
     const brilho = chance(r, 0.6) ? 0.8 : 0.1;
     if (u.vaga) escrever(o, 'ALUGA-SE', u.x0 + 0.5, u.x1 - 0.5, u.piso + 1.5, u.piso + 2, -0.13, '#b5342f');
-    else escrever(o, u.texto, u.x0 + 0.3, u.x1 - 0.3, f + 0.12, f + 0.66, 0.125, u.marca[1], { icone: u.ramo.icone, brilho });
+    else o.x.aberto(apagaDaLoja(u), () => escrever(o, u.texto, u.x0 + 0.3, u.x1 - 0.3, f + 0.12, f + 0.66, 0.125, u.marca[1], { icone: u.ramo.icone, brilho }));
     const naRua = !u.fechada && o.livre >= 1.7 && o.recuo < 4.7;
     if (naRua && COM_MESA.has(u.ramo.interior) && chance(o.sorteRua, 0.75)) {
       // mesas encostadas na parede, uma de cada lado da porta se couber

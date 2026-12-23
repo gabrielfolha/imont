@@ -4,6 +4,8 @@ import {
 } from 'three';
 import { deLonge } from '../cenario/construcao/bairro/modelo';
 import { COR_NEBLINA, DIRECAO_SOL } from '../cenario/ceu';
+import { JANELA_ACESA } from '../noite/janelas';
+import { relogio } from '../noite/relogio';
 import { cobertura, onda, sorte } from './cobertura';
 import type { Indice } from './formato';
 import { Relevo } from './relevo';
@@ -502,7 +504,7 @@ function materialDoChao(mapa: Texture | null, area: Vector4): ShaderMaterial {
 /** Casas e prédios (paredes com janela) ou árvores, conforme a parte de cada ponto. */
 function materialDasCopias(): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { ...LUZ },
+    uniforms: { ...LUZ, minuto: relogio.minuto },
     vertexShader: /* glsl */ `
       attribute float parte;
       attribute vec4 lugar, medida, cor, corAlta;
@@ -525,7 +527,8 @@ function materialDasCopias(): ShaderMaterial {
       }`,
     fragmentShader: /* glsl */ `
       ${AR}
-      uniform float noite;
+      ${JANELA_ACESA}
+      uniform float noite, minuto;
       varying vec3 vNormal, vVista, vCor, vLocal;
       varying float vParte, vLonge;
       void main() {
@@ -540,10 +543,13 @@ function materialDasCopias(): ShaderMaterial {
             float janela = (1.0 - smoothstep(0.24, 0.24 + w.x / 3.1, f.x)) * (1.0 - smoothstep(0.2, 0.2 + w.y / 2.95, f.y));
             float longe = smoothstep(0.5, 1.6, max(w.x, w.y));
             c = mix(c, vec3(0.05, 0.06, 0.075), 0.85 * mix(janela, 0.2, longe));
-            // de noite, uma janela em cada três tem gente em casa
-            vec2 casa = floor(q / vec2(3.1, 2.95) + vec2(0.5, 0.0));
-            float acesa = step(0.66, fract(sin(dot(casa, vec2(41.3, 289.1)) + dot(vCor, vec3(311.0, 57.0, 91.0))) * 43758.5453));
-            luzes = vec3(1.0, 0.72, 0.38) * noite * mix(janela * acesa * 1.3, 0.07, longe);
+            if (noite > 0.0) {
+              // a mesma conta das janelas de perto: muitas às oito, poucas depois da meia-noite
+              vec2 casa = floor(q / vec2(3.1, 2.95) + vec2(0.5, 0.0));
+              float numero = fract(sin(dot(casa, vec2(41.3, 289.1)) + dot(floor(vCor * 200.0 + 0.5), vec3(3.11, 5.7, 9.1)) + floor(n.x * 2.0 + 0.5) * 7.1) * 43758.5453);
+              float media = 0.52 * clamp((minuto - 1075.0) / 110.0, 0.0, 1.0) * (1.0 - 0.95 * clamp((minuto - 1285.0) / 215.0, 0.0, 1.0));
+              luzes = noite * mix(corDaLampada(numero) * janela * janelaAcesa(numero, minuto) * (0.45 + 0.6 * fract(numero * 71.0)), vec3(1.0, 0.72, 0.42) * 0.13 * media, longe);
+            }
           }
         } else {
           n = normalize(vNormal);

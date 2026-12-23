@@ -1,5 +1,7 @@
 import { Color, type DirectionalLight, type FogExp2, type HemisphereLight, type Mesh, type Object3D, type Scene, type ShaderMaterial, SpotLight, Vector3 } from 'three';
 import { DIRECAO_SOL } from '../cenario/ceu';
+import { AR_DA_NOITE, CEU_DA_NOITE, POENTE, doCeuDaNoite, fechouEm } from '../noite/ceu';
+import { farolDoJogador } from '../noite/farol';
 
 /** Quanto sobra de cada luz numa hora do dia. As cores multiplicam as do meio da tarde, que é como a cidade foi pintada. */
 interface Hora {
@@ -33,8 +35,8 @@ const HORAS: readonly Hora[] = [
   { m: POE, sol: 0, corSol: '#ff8f55', ceu: '#6b5f7b', ambiente: 0.52, rumo: -100, altura: 2, dourado: 1 },
   { m: POE + 0.01, sol: 0, corSol: '#8ea6e6', ceu: '#6b5f7b', ambiente: 0.52, rumo: 40, altura: 40, dourado: 1 },
   { m: 1200, sol: 0.1, corSol: '#8ea6e6', ceu: '#2f3a63', ambiente: 0.36, rumo: 38, altura: 42, dourado: 0.4 },
-  { m: 1290, sol: 0.1, corSol: '#8ea6e6', ceu: '#121a34', ambiente: 0.26, rumo: 30, altura: 46, dourado: 0 },
-  { m: 1700, sol: 0.1, corSol: '#8ea6e6', ceu: '#121a34', ambiente: 0.26, rumo: -20, altura: 50, dourado: 0 },
+  { m: 1290, sol: 0.1, corSol: '#8ea6e6', ceu: '#121a34', ambiente: 0.3, rumo: 30, altura: 46, dourado: 0 },
+  { m: 1700, sol: 0.1, corSol: '#8ea6e6', ceu: '#121a34', ambiente: 0.3, rumo: -20, altura: 50, dourado: 0 },
 ];
 
 export interface LuzDaHora {
@@ -70,8 +72,8 @@ const [ACOSTUMA, BAIXO] = [0.7, 0.2];
 const [ACENDE, CHEIO] = [0.95, 0.4];
 /** Quanto do farol aparece nesta hora, de 0 a 1. */
 export const farolDe = (l: LuzDaHora): number => Math.min(1, Math.max(0, (ACENDE - (l.sol + l.ambiente) / 2) / (ACENDE - CHEIO)));
-/** Força do farol no chão, a altura da lâmpada e a que distância do carro o facho bate no chão, em metros. */
-const [FAROL, LAMPADA, FACHO] = [40, 0.65, 15];
+/** Força do farol, a altura da lâmpada e até onde ele chega, em metros. O desenho do facho, com os dois faróis e o corte da luz baixa, está em src/noite/farol.ts. */
+const [FAROL, LAMPADA, ALCANCE] = [9, 0.66, 80];
 
 /** Escurece e tinge a cena conforme a hora, a partir de como ela foi montada. Só mexe em números: nenhum shader se refaz depois do primeiro quadro. */
 export class LuzDoDia {
@@ -83,7 +85,7 @@ export class LuzDoDia {
   /** Quem mais acende quando escurece: recebe de 0 (dia claro) a 1 (noite), como o farol. */
   aoEscurecer: (quanto: number) => void = () => undefined;
   /** Os dois faróis do carro em uso, num facho só. Existe desde o começo, apagado: uma luz a mais no meio do jogo refaria todos os shaders. */
-  private readonly farol = new SpotLight('#ffe6bd', 0, 48, 0.52, 0.8, 1.2);
+  private readonly farol = new SpotLight('#ffe9c9', 0, ALCANCE, 1.05, 0.25, 0.8);
 
   constructor(private readonly cena: Scene, private readonly sol: DirectionalLight, ceu: Mesh) {
     this.base = { sol: sol.intensity, corSol: sol.color.clone(), altura: DIRECAO_SOL.y, neblina: (cena.fog as FogExp2).color.clone(), ambiente: cena.environmentIntensity };
@@ -91,10 +93,11 @@ export class LuzDoDia {
     const m = ceu.material as ShaderMaterial;
     m.uniforms.tinta = this.tinta;
     m.uniforms.dourado = this.dourado;
+    Object.assign(m.uniforms, doCeuDaNoite);
     m.fragmentShader = m.fragmentShader
-      .replace('void main() {', 'uniform vec3 tinta;\nuniform float dourado;\nvoid main() {')
+      .replace('void main() {', `uniform vec3 tinta;\nuniform float dourado;\n${CEU_DA_NOITE}\nvoid main() {`)
       .replace(/vec3 baixo = (.+);/, 'vec3 baixo = mix($1, vec3(1.02, 0.7, 0.44), dourado);')
-      .replace('gl_FragColor = vec4(c, 1.0);', 'gl_FragColor = vec4(c * tinta, 1.0);');
+      .replace('gl_FragColor = vec4(c, 1.0);', `${POENTE}\ngl_FragColor = vec4(fechou < 1.0 ? mix(c * tinta, fechou > 0.0 ? ceuDaNoite(d, sol, m) : vec3(0.0), fechou) : ceuDaNoite(d, sol, m), 1.0);`);
     cena.add(this.farol, this.farol.target);
   }
 
@@ -103,8 +106,15 @@ export class LuzDoDia {
     const { farol } = this;
     if (!farol.intensity) return;
     carro.localToWorld(farol.position.set(0, LAMPADA, comprimento / 2 - 0.1));
-    carro.localToWorld(farol.target.position.set(0, 0, comprimento / 2 + FACHO));
+    carro.localToWorld(farol.target.position.set(0, LAMPADA, comprimento / 2 + 10));
     farol.target.updateMatrixWorld();
+  }
+
+  /** Luz alta e luz baixa. Devolve o que dizer na tela. */
+  trocarFacho(): string {
+    if (!this.farol.intensity) return 'O farol acende sozinho quando escurece';
+    farolDoJogador.alta = farolDoJogador.alta ? 0 : 1;
+    return farolDoJogador.alta ? 'Luz alta' : 'Luz baixa';
   }
 
   /** De tanto em tanto basta: a olho, a luz muda e a sombra anda sem degrau. */
@@ -119,7 +129,8 @@ export class LuzDoDia {
     sol.color.copy(base.corSol).multiply(l.corSol);
     this.tinta.value.copy(l.ceu);
     this.dourado.value = l.dourado;
-    (cena.fog as FogExp2).color.copy(base.neblina).lerp(DOURADA, l.dourado).multiply(l.ceu);
+    const fechou = (doCeuDaNoite.fechou.value = fechouEm(agora));
+    (cena.fog as FogExp2).color.copy(base.neblina).lerp(DOURADA, l.dourado).multiply(l.ceu).lerp(AR_DA_NOITE, fechou);
     cena.environmentIntensity = base.ambiente * l.ambiente;
     const escuro = farolDe(l);
     this.farol.intensity = FAROL * escuro;

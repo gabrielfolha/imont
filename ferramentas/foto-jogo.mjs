@@ -33,6 +33,7 @@ import * as doTranco from './roteiros-tranco.mjs';
 import * as doMundoUnico from './roteiros-unico.mjs';
 import * as daVida from './roteiros-vida.mjs';
 import * as doCentro from './roteiros-centro.mjs';
+import * as daNoite from './roteiros-noite.mjs';
 
 // um por linha, para dois ramos não brigarem pela mesma
 const roteiros = {
@@ -53,6 +54,7 @@ const roteiros = {
   ...daPintura,
   ...doTranco,
   ...dosPassos,
+  ...daNoite,
   ...dasTexturas,
   ...doComercio,
   ...doCentro,
