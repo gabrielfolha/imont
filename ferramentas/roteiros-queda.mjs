@@ -65,3 +65,56 @@ export const cairRapido = ({ pagina, foto }) => lancar(pagina, foto, 'queda-rapi
 export async function quedas(x) {
   for (const f of [cairDevagar, cairMedio, cairRapido]) await f(x);
 }
+
+/** Quanto a placa trabalha com três pessoas caindo de uma vez, em escala cheia: antes da batida e nos cinco segundos depois dela. */
+export async function placaQuedas({ pagina, foto }) {
+  await pagina.evaluate(() => {
+    const { video } = window.__imont.jogo;
+    video.automatica = false;
+    video.fixarEscala(devicePixelRatio);
+  });
+  for (const camera of ['atras', 'motorista']) {
+    for (let vez = 0; vez < 2; vez++) {
+      await pagina.evaluate((c) => {
+        const t = window.__imont;
+        t.missao(0);
+        t.camera(c);
+        t.comandar({ freioMao: 1 });
+        const { partida, gente } = t.jogo;
+        const [x, , z] = partida.carro.foto().pos;
+        gente.multidao.conversas.length = 0;
+        gente.multidao.pessoas.forEach((p, i) => {
+          if (i > 2) return;
+          Object.assign(p, { reflexo: Infinity, trajeto: null, destino: null, parada: null, vx: 0, vz: 0, x: x + (i - 1) * 0.55, z: z + 7 + i * 0.5, rumo: 1.4 * i, distraida: false });
+          gente.multidao.passantes.delete(p);
+          p.ficar(999);
+        });
+      }, camera);
+      const ler = async (s) => {
+        const l = [];
+        for (let t = 0; t < s; t += 0.1) {
+          await pagina.waitForTimeout(100);
+          l.push(await pagina.evaluate(() => [window.__imont.estado.gpuMs, window.__imont.jogo.gente.multidao.pessoas.filter((p) => p.caida).length]));
+        }
+        const g = l.map((v) => v[0]).sort((a, b) => a - b);
+        return `meio ${g[g.length >> 1].toFixed(1)} ms, pior ${g.at(-1).toFixed(1)} ms, até ${Math.max(...l.map((v) => v[1]))} no chão`;
+      };
+      await pagina.waitForTimeout(1200);
+      const antes = await ler(1.5);
+      await pagina.evaluate(() => {
+        const t = window.__imont;
+        const { carro, mundo } = t.jogo.partida;
+        t.comandar({ frente: 0.15, freioMao: 0 });
+        t.simular(0.02);
+        mundo.corpos.SetLinearVelocity(carro.corpo.GetID(), new mundo.J.Vec3(0, 0, 9));
+        for (const o of carro.rodas) o.omega = 9 / carro.ficha.raioRoda;
+        setTimeout(() => t.comandar({ tras: 1 }), 700);
+      });
+      await pagina.waitForTimeout(500);
+      const caindo = ler(5);
+      await pagina.waitForTimeout(900);
+      await foto(`queda-placa-${camera}-${vez}`);
+      console.log(camera.padEnd(10), '| de pé:', antes, '| caindo:', await caindo);
+    }
+  }
+}
