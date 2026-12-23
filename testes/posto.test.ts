@@ -122,12 +122,15 @@ it('o frentista fala curto e não se repete em seguida', () => {
 
 describe('posto na cidade', () => {
   const c = lerCidade();
+  // além do nosso, inventado num lote do índice, a cidade traz os que existem de verdade, no terreno que tiverem
+  const postos = [...c.blocos.values()].flatMap((b) => b.predios.filter((p) => p.uso === 'posto').map((p) => ({ b, p })));
+  const nosso = postos.find(({ p }) => p.porRegra)!;
 
-  it('há um só, num lote por regra e perto de onde se começa, com bombas e calibrador no plano', () => {
-    const postos = [...c.blocos.values()].flatMap((b) => b.predios.filter((p) => p.uso === 'posto').map((p) => ({ b, p })));
-    expect(postos).toHaveLength(1);
-    const { b, p } = postos[0]!;
-    expect(p.porRegra).toBe(true);
+  it('o nosso é um só, no lote do índice e perto de onde se começa, com bombas e calibrador no plano', () => {
+    expect(postos.filter(({ p }) => p.porRegra)).toHaveLength(1);
+    const { b, p } = nosso;
+    const lote = c.indice.lotes!.posto!;
+    expect(Math.min(...p.contorno.map(([x, z]) => Math.hypot(x - lote.x, z - lote.z)))).toBeLessThan(lote.frente);
     const { paradas } = gerar(c, b.i, b.j);
     expect(paradas.filter((q) => q.tipo === 'abastecer').length).toBeGreaterThanOrEqual(2);
     expect(paradas.some((q) => q.tipo === 'calibrar')).toBe(true);
@@ -137,8 +140,7 @@ describe('posto na cidade', () => {
     expect(maisPerto(paradas, { x, z })!.distancia).toBeLessThan(300);
   });
 
-  it('o carro pisa no piso que se vê, e não na terra que mergulha por baixo dele', () => {
-    const b = [...c.blocos.values()].find((q) => q.predios.some((p) => p.uso === 'posto'))!;
+  it.each(postos)('o carro pisa no piso que se vê, e não na terra que mergulha por baixo dele (quadra $b.i, $b.j)', ({ b }) => {
     const g = gerar(c, b.i, b.j);
     const chao = g.malhas.filter((m) => m.nome !== 'colisao');
     const altura = (x: number, z: number): number => {
@@ -157,16 +159,15 @@ describe('posto na cidade', () => {
       return alto;
     };
     for (const p of g.paradas) {
-      for (const [ao, lado] of [[1.3, 0.74], [1.3, -0.74], [-1.3, 0.74], [-1.3, -0.74]] as const) {
-        const [s, k] = [Math.sin(p.rumo), Math.cos(p.rumo)];
-        const h = altura(p.x + s * ao + k * lado - g.x0, p.z + k * ao - s * lado - g.z0);
-        expect(Math.abs(h - p.y), `${p.tipo} ${ao} ${lado}`).toBeLessThan(0.08);
-      }
+      const [s, k] = [Math.sin(p.rumo), Math.cos(p.rumo)];
+      // o pátio de verdade fica na ladeira: cada roda na sua altura, e o meio do carro onde a parada diz
+      const rodas = ([[1.3, 0.74], [1.3, -0.74], [-1.3, 0.74], [-1.3, -0.74]] as const).map(([ao, lado]) => altura(p.x + s * ao + k * lado - g.x0, p.z + k * ao - s * lado - g.z0) - p.y);
+      expect(Math.abs(rodas.reduce((a, h) => a + h, 0) / 4), p.tipo).toBeLessThan(0.08);
+      expect(Math.max(...rodas) - Math.min(...rodas), p.tipo).toBeLessThan(0.6);
     }
   });
 
-  it('o frentista espera atrás da ilha, fora da faixa dos carros, dos dois lados dela', () => {
-    const b = [...c.blocos.values()].find((q) => q.predios.some((p) => p.uso === 'posto'))!;
+  it.each(postos)('o frentista espera atrás da ilha, fora da faixa dos carros, dos dois lados dela (quadra $b.i, $b.j)', ({ b }) => {
     const bombas = gerar(c, b.i, b.j).paradas.filter((q) => q.tipo === 'abastecer');
     for (const p of bombas) {
       const { ilha, espera } = postoDele(p);
@@ -180,13 +181,12 @@ describe('posto na cidade', () => {
     }
   });
 
-  it('a guia está rebaixada na frente dele', () => {
-    const b = [...c.blocos.values()].find((q) => q.predios.some((p) => p.uso === 'posto'))!;
-    const p = b.predios.find((q) => q.uso === 'posto')!;
+  it('a guia está rebaixada na frente do nosso, numa entrada e numa saída', () => {
+    const { b, p } = nosso;
     const [u, v] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
     const [x, z] = [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2];
     const perto = b.vias.flatMap((q) => q.rebaixos.map((r) => ({ r, e: q.estacoes.reduce((m, e) => (Math.abs(e.s - r.s) < Math.abs(m.s - r.s) ? e : m)) })))
-      .filter(({ r, e }) => r.largura >= 8 && Math.hypot(e.x - x, e.z - z) < 20);
-    expect(perto.length).toBeGreaterThan(0);
+      .filter(({ r, e }) => r.largura >= 5.5 && Math.hypot(e.x - x, e.z - z) < 20);
+    expect(new Set(perto.map(({ r }) => r.s.toFixed(1))).size).toBeGreaterThan(1);
   });
 });
