@@ -93,6 +93,11 @@ export class Hud {
     if (nome !== null) this.objetivo.replaceChildren(el('h2', {}, nome), el('p', {}, instrucao), el('small', {}, 'Qualquer tecla pula'));
   }
 
+  /** Há um aviso na tela. */
+  get avisando(): boolean {
+    return performance.now() < this.avisoAte;
+  }
+
   avisar(t: string, tipo: 'ruim' | 'bom' | '' = '', duracao = 1.6): void {
     if (!t) return;
     this.texto(this.aviso, t);

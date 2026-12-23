@@ -24,6 +24,7 @@ import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
 import { botao, el } from '../tela/dom';
 import { espelhosNaTela, trocarEspelhos } from '../tela/espelhos-na-tela';
 import { Hud } from '../tela/hud';
+import { LicaoOlhar } from '../tela/licao-olhar';
 import { Medidor } from '../tela/medidor';
 import { type Dia, RelogioDoDia } from '../tela/relogio-dia';
 import { Retrovisores } from '../tela/retrovisores';
@@ -81,6 +82,7 @@ export class JogoReal {
   private nomeRua = '';
   private readonly rodizio = new Rodizio();
   readonly cameraRe = new CameraRe();
+  private readonly licaoOlhar = new LicaoOlhar((t, s) => this.hud.avisar(t, '', s));
   private ultimo = 0;
   private relogioRua = 0;
 
@@ -260,6 +262,7 @@ export class JogoReal {
     this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
     const dentro = this.cameras.nome === 'motorista';
     this.hud.atualizar(comoMissao, volante, this.entrada.pe, dentro);
+    if (this.tela === 'jogando') this.licaoOlhar.olhar(this.entrada, !this.hud.avisando, dt);
     this.relogio.mostrar(this.dia);
     const rumo = rumoDe(foto.rot);
     this.minimapa.atualizar(this.cidade.plantas(), x, z, rumo, p.carro.velocidade, dt);

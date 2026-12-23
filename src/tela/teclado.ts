@@ -20,7 +20,7 @@ const NOTAS = [
   'Shift, Ctrl e N são do câmbio manual. L é das picapes com reduzida.',
   'No trackpad, o dedo gira o volante; com os pedais nele, para a frente acelera, para trás freia e um clique tira o pé.',
   'Para descer, aperte F: ele para o carro e puxa o freio de mão. A pé, W, A, S e D andam, Shift corre e o ponteiro olha em volta.',
-  'No carro, arraste a imagem para olhar em volta.',
+  'No carro, clique na rua e o mouse olha em volta; Esc solta. Andando para a frente, a câmera volta sozinha.',
   'No restaurante, B abre o quadro de chaves; a pé, ao lado dele, F também.',
 ];
 
