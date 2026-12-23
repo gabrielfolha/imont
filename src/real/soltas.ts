@@ -9,7 +9,7 @@ import { COISAS, type Feitio, type NomeCoisa, type ParteCoisa } from '../mapa/co
 import type { FormaObjeto, Objeto } from '../mapa/objetos';
 import { sorteio } from '../mapa/sorteio';
 import { CERCA, MURO } from '../quebra/reacoes';
-import type { PlanoCalcadas } from './calcadas';
+import type { PlanoCalcadas, PosteDaRua } from './calcadas';
 import { semente } from './trechos';
 import { cercarVazio } from './vazios';
 
@@ -20,7 +20,7 @@ import { cercarVazio } from './vazios';
  */
 
 /** Uma coisa em pé na rua, em coordenadas da cidade. (dx, dz) é para onde vai o x de quem a desenha. */
-export type Solta = Pe & ({ nome: 'arvore'; especie: Especie; porte: number } | { nome: 'poste'; ordem: number } | { nome: 'placa' } | ({ nome: NomeCoisa } & Feitio));
+export type Solta = Pe & ({ nome: 'arvore'; especie: Especie; porte: number } | ({ nome: 'poste' } & PosteDaRua) | { nome: 'placa' } | ({ nome: NomeCoisa } & Feitio));
 
 /** Fios que saem juntos de um poste: vão até outro ou descem para uma casa. */
 export interface VaoNaRua {

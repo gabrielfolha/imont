@@ -1,3 +1,4 @@
+import { numeroDaJanela } from '../../noite/janelas';
 import { type Acabamento, acabamento } from '../camadas';
 import type { Malha, P3 } from '../malha';
 import { GRANITO, type Paleta, type Sorte, chance, entre, escolher } from './paleta';
@@ -5,11 +6,15 @@ import type { Vao } from './paredes';
 
 export type TipoJanela = 'correr' | 'veneziana' | 'madeira' | 'basculante' | 'fixa';
 
-/** Folha de vidro com o quarto falso atrás; cada uma fica um tico torta, como na vida real. */
-export function vidro(m: Malha, x0: number, x1: number, y0: number, y1: number, z: number, r: Sorte, cortina: number): void {
+/**
+ * Folha de vidro com o quarto falso atrás; cada uma fica um tico torta, como na vida real. `meio` é o meio da janela inteira, quando
+ * ela tem mais folhas: todas acendem juntas de noite. Nulo é janela que nunca acende.
+ */
+export function vidro(m: Malha, x0: number, x1: number, y0: number, y1: number, z: number, r: Sorte, cortina: number, meio: readonly [number, number] | null = [(x0 + x1) / 2, (y0 + y1) / 2]): void {
   const [a, b] = [(r() - 0.5) * 0.02, (r() - 0.5) * 0.02];
   const n: P3 = [a, b, 1];
-  const d = [x1 - x0, y1 - y0, r(), cortina] as const;
+  // a sorte da folha na parte quebrada, no meio do degrau que o material lê, e o número da janela na inteira
+  const d = [x1 - x0, y1 - y0, (meio ? numeroDaJanela((a, b) => m.noMapa(a, b), ...meio) : 0) + (Math.floor(r() * 997) + 0.5) / 997, cortina] as const;
   m.com({ classe: 'vidro' }, () => m.placa(x0, x1, y0, y1, z, acabamento('liso'), { normais: [n, n, n, n], uvs: [[0, 0], [1, 0], [1, 1], [0, 1]], dados: [d, d, d, d] }));
 }
 
@@ -44,6 +49,7 @@ export function janela(p: Paleta, r: Sorte, tipo: TipoJanela, o: { grade?: boole
     const { x0, x1, y0, y1, recuo } = v;
     const [l, z, e] = [x1 - x0, -recuo + 0.045, 0.04];
     const a = p.esquadria;
+    const meio = [(x0 + x1) / 2, (y0 + y1) / 2] as const;
     m.com({ classe: 'miudo' }, () => quadro(m, x0, x1, y0, y1, z, e, a));
     if (tipo === 'veneziana') {
       // três folhas: duas de palheta e uma de vidro, no trilho de fora e no de dentro
@@ -52,12 +58,12 @@ export function janela(p: Paleta, r: Sorte, tipo: TipoJanela, o: { grade?: boole
       for (let i = 0; i < 3; i++) {
         const [a0, a1] = [x0 + f * i + 0.01, x0 + f * (i + 1) - 0.01];
         const zi = z - (i === qual && !o.fechada ? 0.03 : 0.012);
-        if (i === qual && !o.fechada) vidro(m, a0, a1, y0 + e, y1 - e, zi - 0.02, r, cortina);
+        if (i === qual && !o.fechada) vidro(m, a0, a1, y0 + e, y1 - e, zi - 0.02, r, cortina, meio);
         else m.placa(a0, a1, y0 + e, y1 - e, zi - 0.014, { ...a, camada: 'enrolar' }, { aperto: 1.35 });
         m.com({ classe: 'miudo' }, () => quadro(m, a0, a1, y0 + 0.02, y1 - 0.02, zi, 0.05, a, 0.03));
       }
     } else if (tipo === 'madeira') {
-      vidro(m, x0 + e, x1 - e, y0 + e, y1 - e, z - 0.03, r, cortina);
+      vidro(m, x0 + e, x1 - e, y0 + e, y1 - e, z - 0.03, r, cortina, meio);
       m.com({ classe: 'miudo' }, () => {
         // cruzeta de pinázios
         const xm = (x0 + x1) / 2;
@@ -88,7 +94,7 @@ export function janela(p: Paleta, r: Sorte, tipo: TipoJanela, o: { grade?: boole
       for (let i = 0; i < folhas; i++) {
         const [a0, a1] = [x0 + (l * i) / folhas, x0 + (l * (i + 1)) / folhas];
         const frente = folhas > 1 && (i === 0 || i === folhas - 1) ? 0 : 0.02;
-        vidro(m, a0 + 0.02, a1 - 0.02, y0 + e * 0.6, y1 - e * 0.6, z - 0.03 - frente, r, tipo === 'basculante' ? 1 : cortina);
+        vidro(m, a0 + 0.02, a1 - 0.02, y0 + e * 0.6, y1 - e * 0.6, z - 0.03 - frente, r, tipo === 'basculante' ? 1 : cortina, meio);
         if (tipo !== 'fixa') m.com({ classe: 'miudo' }, () => quadro(m, a0 + 0.004, a1 - 0.004, y0 + 0.02, y1 - 0.02, z - 0.008 - frente, 0.045, a, 0.03));
         else if (i > 0) m.com({ classe: 'miudo' }, () => m.caixa(a0 - 0.02, a0 + 0.02, y0, y1, z - 0.04, z, a, 'fed'));
       }

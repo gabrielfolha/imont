@@ -1,10 +1,11 @@
 import { rumoDe } from '../src/fisica/matematica';
 import { levar } from '../src/mapa/pedaco';
 import type { Objeto } from '../src/mapa/objetos';
+import type { Pose } from '../src/mapa/vaga';
 import type { JogoReal } from '../src/real/jogo-real';
 import { Andador, type Calcada } from './andador';
 import { DiarioDeRua } from './diario-de-rua';
-import { Motorista, type Rua, type Vivo } from './motorista';
+import { Motorista, type Rua, type Vivo, vagasPerto } from './motorista';
 
 /*
  * Quem joga o dia inteiro no lugar de uma pessoa: dirige e anda pela cidade aberta no navegador, com os comandos do jogador.
@@ -56,6 +57,9 @@ export function dirigir(jogo: JogoReal, destino: { x: number; z: number }, aoMen
   };
   return Object.assign(m, { diario });
 }
+
+/** A vaga em que ele pararia para ir a este ponto. */
+export const vagaPara = (jogo: JogoReal, destino: { x: number; z: number }, aoMenos = 0): Pose | undefined => vagasPerto(jogo.historia!.cidade, destino, aoMenos)[0];
 
 /** Anda até este ponto. Quem manda nas teclas é ele até `largar`. */
 export function andar(jogo: JogoReal, alvo: { x: number; z: number }): Andador {

@@ -112,7 +112,7 @@ describe('motor de missões', () => {
     andar(m, 10);
     expect(m.caderno.feitas.teste).toMatchObject({ final: 'bom', nota: 3, vezes: 1 });
     expect(relacao(m.caderno, 'nanda')).toBe(62);
-    expect(m.caderno.dinheiro).toBe(90);
+    expect(m.caderno.dinheiro).toBe(cadernoNovo().dinheiro + 30);
     expect(m.caderno.marcas['foi-bom']).toBe(1);
     expect(m.emMissao).toBe(false);
   });

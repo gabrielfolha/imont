@@ -15,6 +15,7 @@ import {
   SRGBColorSpace,
 } from 'three';
 import type { Texture } from 'three';
+import { acenderDeNoite } from '../../noite/acesos';
 import type { Acabamento } from '../tipos';
 
 /**
@@ -198,7 +199,7 @@ export function materialPlaca(texto: string): MeshStandardMaterial {
   const [u0, v0, u1, v1] = JANELA.placa;
   t.repeat.set(1 / (u1 - u0), 1 / (v1 - v0));
   t.offset.set(-u0 / (u1 - u0), -v0 / (v1 - v0));
-  m = materialAtlas(t);
+  m = materialAtlas(t, false);
   m.name = `placa ${texto}`;
   daPlaca.set(texto, m);
   return m;
@@ -411,9 +412,12 @@ export function aplicarAcabamento(m: MeshPhysicalMaterial, a: Acabamento) {
   m.clearcoatRoughness = asperezaVerniz;
 }
 
-/** Papel, plástico impresso e telas apagadas: tudo num atlas só. */
-export function materialAtlas(a: Texture | AtlasCompleto) {
-  if (!('cor' in a)) return new MeshStandardMaterial({ name: 'placas', map: a, roughness: 0.55, metalness: 0 });
+/** Papel, plástico impresso e telas apagadas: tudo num atlas só. À noite os mostradores e os botões acendem: o que é claro neles brilha. */
+export function materialAtlas(a: Texture | AtlasCompleto, acende = true) {
+  if (!('cor' in a)) {
+    const m = new MeshStandardMaterial({ name: 'placas', map: a, roughness: 0.55, metalness: 0 });
+    return acende ? acenderDeNoite(Object.assign(m, { emissive: new Color('#ffd9a8'), emissiveMap: a }), 0.42) : m;
+  }
   const m = new MeshStandardMaterial({ name: 'placas', map: a.cor, roughness: 0.55, metalness: 0 });
   if (a.acabamento) Object.assign(m, { roughnessMap: a.acabamento, metalnessMap: a.acabamento, roughness: 1, metalness: 1 });
   if (a.luz) {

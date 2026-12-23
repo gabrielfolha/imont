@@ -4,6 +4,7 @@ import type { FichaCarro } from '../carros';
 import type { Mundo } from '../fisica/mundo';
 import type { PisoEm } from '../fisica/pisos';
 import type { Pose } from '../mapa/vaga';
+import type { LuzDosCarros } from '../noite/carros';
 import { type Aparencia, UNIFORMES, sortearAparencia } from '../pessoas/aparencia';
 import { Barulho } from '../pessoas/barulho';
 import { Elenco, type Personagem } from '../pessoas/elenco';
@@ -411,6 +412,11 @@ export class Vida {
     this.pancadas?.tocar(dt, camera.position);
     this.farois.atualizar(this.transito.tempo, camera.position);
     for (const b of this.barulhos) b.atualizar(camera);
+  }
+
+  /** Quem mostra à noite a luz dos carros do trânsito. */
+  acender(luz: LuzDosCarros): void {
+    this.naTela.noite = luz;
   }
 
   /** Onde estão os carros do trânsito. */
