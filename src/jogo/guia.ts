@@ -28,10 +28,15 @@ export interface Situacao {
   rumo: number;
   velocidade: number;
   marcha: Marcha;
+  /** A ré só entra pela tecla R (câmbio manual ou pedais no trackpad). */
   manual: boolean;
+  /** Volante e pedais no trackpad. */
+  dedo: boolean;
   encaixe: Encaixe;
   parada: number | null;
   certo: boolean;
+  /** A seta para o lado da vaga ainda não foi ligada. */
+  faltaSeta: boolean;
 }
 
 const GRAU = 180 / Math.PI;
@@ -63,8 +68,10 @@ export function capricho(m: Missao, e: Encaixe): string {
 /** Palavras do lado da vaga e do lado de fora: o mesmo texto serve à vaga da direita e à da esquerda. */
 const lados = (s: Situacao) =>
   s.manobra.via.lado === 1
-    ? { dela: 'direita', fora: 'esquerda', teclaDela: 'D', teclaFora: 'A', reDela: 'reDireita', reFora: 'reEsquerda' } as const
-    : { dela: 'esquerda', fora: 'direita', teclaDela: 'A', teclaFora: 'D', reDela: 'reEsquerda', reFora: 'reDireita' } as const;
+    ? { dela: 'direita', fora: 'esquerda', teclaDela: 'D', teclaFora: 'A', teclaSeta: 'ponto (.)', reDela: 'reDireita', reFora: 'reEsquerda' } as const
+    : { dela: 'esquerda', fora: 'direita', teclaDela: 'A', teclaFora: 'D', teclaSeta: 'vírgula (,)', reDela: 'reEsquerda', reFora: 'reDireita' } as const;
+
+const girar = (s: Situacao, lado: string, tecla: string) => (s.dedo ? `Deslize o dedo para a ${lado}` : `Segure ${tecla}`);
 
 export function instruir(s: Situacao): Instrucao {
   const espera = s.missao.parada ? aFaixa(s) : null;
@@ -95,7 +102,7 @@ function aFaixa(s: Situacao): Passo | null {
     return { etapa: 1, icone: falta < 1 ? 'pare' : 'frente', texto: 'Suba e pare dentro da faixa amarela', nota: falta < 1 ? 'Pare agora' : `Faltam ${metros(falta)}` };
   }
   if (s.z > z1 - 0.6) return null;
-  return { etapa: 2, icone: 'frente', texto: 'Saia sem deixar o carro voltar', nota: 'Segure Espaço, acelere com W e só então solte o Espaço' };
+  return { etapa: 2, icone: 'frente', texto: 'Saia sem deixar o carro voltar', nota: `Segure Espaço, acelere${s.dedo ? '' : ' com W'} e só então solte o Espaço` };
 }
 
 const naVaga = (s: Situacao): Passo => {
@@ -113,7 +120,7 @@ function atePare(s: Situacao, onde: string): Passo | null {
   if (s.marcha === 'R' && falta > -1.6) return falta > 2.5 ? { etapa: 1, icone: 'frente', texto: 'Ainda não: vá mais para a frente', nota: `${onde}. Faltam ${metros(falta)}` } : null;
   if (falta > 0.7) {
     const deLado = s.x - pare.x;
-    const nota = deLado > 0.9 ? `Chegue mais para a ${lados(s).dela}, perto da vaga` : deLado < -0.5 ? 'Afaste-se um pouco da vaga' : `Faltam ${metros(falta)}`;
+    const nota = deLado > 0.9 ? `Chegue mais para a ${lados(s).dela}, perto da vaga` : deLado < -0.5 ? 'Afaste-se um pouco da vaga' : `Faltam ${metros(falta)}${s.faltaSeta && falta < 12 ? `. Dê seta: tecla ${lados(s).teclaSeta}` : ''}`;
     return { etapa: 1, icone: 'frente', texto: onde, nota };
   }
   if (falta < -1.6) return { etapa: 1, icone: 're', texto: `Passou do ponto: volte reto ${metros(-falta)}`, nota: 'Volante reto' };
@@ -124,7 +131,7 @@ function atePare(s: Situacao, onde: string): Passo | null {
 function comecarRe(s: Situacao): Passo {
   if (s.marcha !== 'R') return { etapa: 2, icone: 're', texto: 'Pare e engate a ré', nota: s.manual ? RE.manual : RE.automatico };
   const l = lados(s);
-  return { etapa: 2, icone: l.reDela, texto: `Dê ré com o volante todo para a ${l.dela}`, nota: `Segure ${l.teclaDela} e vá devagar` };
+  return { etapa: 2, icone: l.reDela, texto: `Dê ré com o volante todo para a ${l.dela}`, nota: `${girar(s, l.dela, l.teclaDela)} e vá devagar` };
 }
 
 /** Sem receita de manobra (sair da vaga, entrar de frente): aponta o lugar e depois acerta o encaixe. */
@@ -153,7 +160,7 @@ function paralela(s: Situacao): Passo {
     if (a < m.angulo * GRAU - 5) return { etapa: 2, icone: l.reDela, texto: `Continue de ré, volante todo para a ${l.dela}`, nota: `Até o carro ficar a uns ${Math.round(m.angulo * GRAU)}° da rua. Agora: ${Math.round(a)}°` };
     return { etapa: 2, icone: 're', texto: 'Endireite o volante e siga de ré', nota: `Até a roda de trás chegar perto ${missao.guia ? 'do meio-fio' : 'da linha'}` };
   }
-  return { etapa: 3, icone: l.reFora, texto: `Agora o volante todo para a ${l.fora}, ainda de ré`, nota: `Segure ${l.teclaFora}. O bico entra na vaga` };
+  return { etapa: 3, icone: l.reFora, texto: `Agora o volante todo para a ${l.fora}, ainda de ré`, nota: `${girar(s, l.fora, l.teclaFora)}. O bico entra na vaga` };
 }
 
 function reta(s: Situacao): Passo {
