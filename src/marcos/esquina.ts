@@ -70,7 +70,7 @@ export function terreoNaEsquina(o: Obra, i: number, l: number, piso: number, v: 
   const [q0, q1] = i === 1 ? [0, larga] : [l - larga, l];
   const [y0, y1] = [teto + 0.1, teto + 0.1 + v.letreiro];
   const grosso = sobe > 0.9 ? 0.06 : 0.12;
-  m.caixa(q0, q1, y0, y1, 0, grosso, ACM(v.marca[0]), 'fedcb', { topo: y1 });
+  if (v.texto) m.caixa(q0, q1, y0, y1, 0, grosso, ACM(v.marca[0]), 'fedcb', { topo: y1 });
   if (larga > 3 && sobe < 1.8) escrever(o, v.texto, q0 + 0.35, Math.min(q1, q0 + 9) - 0.35, y0 + v.letreiro * 0.17, y1 - v.letreiro * 0.17, grosso + 0.005, v.marca[1], { brilho: 0.5 });
   if (v.marquise && sobe < 0.3) marquise(o, 0, l, y0 - 0.3, 1, 0.16, CONCRETO, false);
 }

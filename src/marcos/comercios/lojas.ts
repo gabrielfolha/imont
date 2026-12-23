@@ -45,7 +45,9 @@ export interface FrentePronta {
 export function lojaDeRua(o: Obra, e: EstiloLoja): void {
   const { m, r, L } = o;
   const marca = escolher(r, e.marcas);
-  const modo = escolher(r, e.modos);
+  const sorteado: Modo = escolher(r, e.modos);
+  // sem letreiro não há chapa vazia: é parede lisa com marquise, e mais porta de aço do que vitrine
+  const modo = o.nome ? sorteado : 'marquise';
   const portaL = Math.min(L - 0.6, L > 6 ? 1.9 : 1.6);
   const { piso, porta, baixo } = nivelar(o, 0, L, portaL, escolher(r, [0.5, 0.5, 0.12, 0.85]));
   const pe = entre(r, 3.5, 3.9);
@@ -68,7 +70,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
       if (b - a < 1.1) continue;
       for (let i = 0; i < n; i++) {
         const [x0, x1] = [a + ((b - a) * i) / n + (i ? 0.2 : 0), a + ((b - a) * (i + 1)) / n - (i < n - 1 ? 0.2 : 0)];
-        if (chance(r, 0.16)) vaos.push({ x0, x1, y0: piso, y1: piso + vidroAlto, recuo: 0.14, desenhar: portaDeAco(o) });
+        if (chance(r, o.nome ? 0.16 : 0.5)) vaos.push({ x0, x1, y0: piso, y1: piso + vidroAlto, recuo: 0.14, desenhar: portaDeAco(o) });
         else vitrine(x0, x1, false, Math.max(e.mureta ?? 0, 0.45));
       }
     }
