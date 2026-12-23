@@ -1,6 +1,6 @@
 import { ChaoDosPneus, type ContatoPneu, type MedidaPneu } from '../fisica/chao-pneu';
 import type { V3 } from '../fisica/matematica';
-import type { MalhaFaixa } from '../mapa/terreno';
+import type { MalhaFaixa } from '../mapa/malha';
 import type { Malha } from './malha';
 
 interface Pedaco {

@@ -15,7 +15,7 @@ const NA_GUIA = -RUA.meiaLargura + 0.25 + (ficha.bitolaTraseira + ficha.larguraP
 
 /** Põe o carro parado num ponto do mapa e devolve o que o jogo acha do lugar. */
 function em(x: number, z: number, rumo = 0) {
-  const { pos, rot } = assentar(ficha, x, z, rumo);
+  const { pos, rot } = assentar(ficha, x, z, rumo, p.palco.mapa.altura);
   p.carro.colocar(pos, rot);
   p.avancar(DT, () => NADA);
   return avaliarLugar(p.carro.foto(), ficha, p.missao, p.encaixe, p.obstaculos, p.sonda);
@@ -61,7 +61,7 @@ describe('estacionar onde e como quiser', () => {
     const recusas: string[] = [];
     p.aoRecusar = (l) => recusas.push(l.onde);
     const ficar = (x: number, z: number, segundos: number) => {
-      const { pos, rot } = assentar(ficha, x, z, 0);
+      const { pos, rot } = assentar(ficha, x, z, 0, p.palco.mapa.altura);
       p.carro.colocar(pos, rot);
       for (let t = 0; t < 0.2; t += DT) p.avancar(DT, () => ({ ...NADA, tras: 0.3 }));
       for (let t = 0; t < segundos; t += DT) p.avancar(DT, () => ({ ...NADA, freioMao: 1 }));

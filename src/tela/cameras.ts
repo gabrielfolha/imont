@@ -1,15 +1,14 @@
 import { Box3, PerspectiveCamera, Quaternion, Ray, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
-import { limitar } from '../fisica/matematica';
-import { FIXOS, PREDIO } from '../mapa/obstaculos';
-import { inclinacaoRua } from '../mapa/rua';
+import { limitar, rumoDe } from '../fisica/matematica';
+import type { Mapa } from '../mapa/mapa';
 import { alturaChao } from '../mapa/terreno';
 import type { Ajustes } from '../jogo/ajustes';
 import type { Via } from '../jogo/via';
 
 export type NomeCamera = 'atras' | 'motorista' | 'roda' | 'cima' | 'vitrine' | 'apresentacao';
 /** A câmera de cima só mostra o que está até esta altura (m) acima do chão do carro. */
-const CORTE_CIMA = 2.55;
+const CORTE_CIMA = 2.2;
 const ORDEM: NomeCamera[] = ['atras', 'motorista', 'roda', 'cima'];
 
 /** Lados para onde o motorista olha com as teclas. */
@@ -28,15 +27,19 @@ export interface Manobrando {
   vao: number;
 }
 
-/** Caixas que a câmera não atravessa. Todas alinhadas ao mapa. */
-const PAREDES: Box3[] = FIXOS.flatMap((o) => {
-  if (o.forma.tipo !== 'caixa' || !['muro', 'parede', 'pilar'].includes(o.nome)) return [];
-  const [x, y, z] = o.pos;
-  const [a, b, c] = o.forma.meia;
-  return [new Box3(new Vector3(x - a, y - b, z - c), new Vector3(x + a, y + b, z + c)).expandByScalar(o.nome === 'pilar' ? 0.45 : 0.18)];
-});
-const tetoGaragem = alturaChao(-10, (PREDIO.z0 + PREDIO.z1) / 2) + PREDIO.andar;
-PAREDES.push(new Box3(new Vector3(PREDIO.x0, tetoGaragem - 0.35, PREDIO.z0), new Vector3(PREDIO.x1 + 0.6, tetoGaragem + 9, PREDIO.z1)));
+/** Caixas que a câmera não atravessa, alinhadas aos eixos do mapa. */
+function paredesDe(mapa: Mapa): Box3[] {
+  return mapa.fixos.flatMap((o) => {
+    if (o.forma.tipo !== 'caixa' || !['muro', 'parede', 'pilar', 'laje', 'mureta'].includes(o.nome)) return [];
+    const [a, b, c] = o.forma.meia;
+    const [x, y, z] = o.pos;
+    const [s, k] = [Math.abs(Math.sin(rumoDe(o.rot))), Math.abs(Math.cos(rumoDe(o.rot)))];
+    const [mx, mz] = [a * k + c * s, a * s + c * k];
+    // por cima de um muro baixo a câmera passa; do teto ela guarda distância
+    const lados = o.nome === 'pilar' ? 0.45 : 0.18;
+    return [new Box3(new Vector3(x - mx, y - b, z - mz), new Vector3(x + mx, y + b, z + mz)).expandByVector(new Vector3(lados, o.nome === 'laje' ? 0.3 : 0, lados))];
+  });
+}
 
 /** Apresentação da missão: tempo olhando a vaga e tempo de voo até o carro, em segundos. */
 const OLHANDO = 1.7;
@@ -69,8 +72,13 @@ export class Cameras {
   private cena: { alvo: Vector3; de: Vector3; destino: NomeCamera; t: number } | null = null;
   /** O mapa em que a câmera anda: altura do chão, inclinação da rua e caixas que ela não atravessa. O padrão é a rua de bairro. */
   chao: (x: number, z: number) => number = alturaChao;
-  inclinacao: (z: number) => number = inclinacaoRua;
-  paredes: readonly Box3[] = PAREDES;
+  inclinacao = (x: number, z: number): number => Math.hypot(this.chao(x + 1, z) - this.chao(x - 1, z), this.chao(x, z + 1) - this.chao(x, z - 1)) / 2;
+  paredes: readonly Box3[] = [];
+
+  /** Passa a respeitar as paredes deste mapa. */
+  usarMapa(mapa: Mapa): void {
+    this.paredes = paredesDe(mapa);
+  }
 
   /** Mostra a vaga e voa até a câmera em que se vai jogar. Vaga coberta é vista de baixo, da rua pelo portão. */
   apresentar(alvo: Vector3, via: Via): void {
@@ -201,7 +209,7 @@ export class Cameras {
     this.camera.lookAt(mira);
     this.camera.up.set(0, 1, 0);
     // o plano de perto corta copa, fio e telhado que tapariam o carro
-    this.lente(42, 17 - CORTE_CIMA - this.inclinacao(pos.z) * 7);
+    this.lente(42, 17 - CORTE_CIMA - Math.min(0.22, this.inclinacao(pos.x, pos.z)) * 7);
   }
 
   private deFora(pos: Vector3, rot: Quaternion, o: Olhar, a: Ajustes, dt: number): void {

@@ -1,10 +1,12 @@
 import './estilo-real.css';
 import { FogExp2, Scene, Vector3 } from 'three';
-import { carroDe } from '../bordo';
 import type { ModeloCarro } from '../carros';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from '../cenario/ceu';
 import { criarMateriais } from '../cenario/materiais';
 import type { Jolt } from '../fisica/jolt';
+import { carregarCarro } from '../garagem/catalogo';
+import { montarCarro, vestir } from '../garagem/modelos';
+import { lerVisuais } from '../garagem/visual';
 import { rumoDe } from '../fisica/matematica';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from '../jogo/ajustes';
 import { type Acao, Entrada } from '../jogo/entrada';
@@ -57,15 +59,16 @@ export class JogoReal {
     cena.fog = new FogExp2(COR_NEBLINA, 0.0052);
     cena.environment = criarAmbiente(video.r);
     cena.environmentIntensity = 0.75;
-    const m = await criarMateriais((p) => avisar(0.1 + p * 0.3, 'Pintando o asfalto e os muros'));
-    const materiais = criarMateriaisReais(m);
+    await avisar(0.1, 'Pintando o asfalto e os muros');
+    const materiais = await criarMateriaisReais(criarMateriais());
     cena.add(criarCeu());
     const sol = criarSol(cena);
     await avisar(0.45, 'Montando o carro');
     const opcoes = lerOpcoes();
-    const item = carroDe(opcoes.carro);
-    const modelo = item.criar(item.ficha);
-    modelo.grupo.traverse((o) => (o.castShadow = true));
+    const item = await carregarCarro(opcoes.carro);
+    const montado = montarCarro(item);
+    vestir(montado, lerVisuais()[item.ficha.id]);
+    const { modelo } = montado;
     modelo.grupo.updateMatrixWorld(true);
     const espelhos = new Retrovisores(modelo);
     const pontos = [modelo.retrovisores.esquerdo, modelo.retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray());
@@ -150,7 +153,6 @@ export class JogoReal {
     if (a === 'setaEsquerda') setas.alternar('esquerda');
     else if (a === 'setaDireita') setas.alternar('direita');
     else if (a === 'alerta') setas.alternarAlerta();
-    else if (a === 'tirarPe') this.entrada.tirarPe();
     else if (a === 'camera') this.cameras.proxima();
     else if (a === 'espelhos') {
       this.opcoes.espelhosNaTela = !this.opcoes.espelhosNaTela;

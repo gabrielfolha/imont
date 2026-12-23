@@ -5,7 +5,7 @@ import { ChaoEmBlocos } from './chao-blocos';
 import { type Indice, chaveBloco } from './formato';
 import type { Gerador, Resposta } from './gerador';
 import { FISICA, type Malha, type NomeMalha } from './malha';
-import { FAZ_SOMBRA, LADRILHO } from './materiais-reais';
+import { FAZ_SOMBRA, ladrilho } from './materiais-reais';
 import type { PlantaBloco } from './planta';
 
 interface Carregado {
@@ -153,8 +153,8 @@ export class Cidade {
       const g = new BufferGeometry();
       g.setAttribute('position', new BufferAttribute(m.posicoes, 3));
       g.setAttribute('normal', new BufferAttribute(m.normais, 3));
-      const ladrilho = LADRILHO[m.nome];
-      const uv = ladrilho ? m.uvs.map((v) => v / ladrilho) : m.uvs;
+      const metros = ladrilho(m.nome);
+      const uv = metros ? m.uvs.map((v) => v / metros) : m.uvs;
       g.setAttribute('uv', new BufferAttribute(uv, 2));
       if (m.cores) g.setAttribute('color', new BufferAttribute(m.cores, 3));
       g.setIndex(new BufferAttribute(m.indices, 1));

@@ -1,8 +1,9 @@
-import type { MalhaFaixa } from '../mapa/terreno';
+import type { MalhaFaixa } from '../mapa/malha';
 import type { NomeObjeto, Objeto } from '../mapa/objetos';
 import { CAMADA, type Jolt, type JoltModulo, criarInterface } from './jolt';
 import { ChaoDosPneus } from './chao-pneu';
 import { formaCarro } from './forma';
+import { Mira } from './mira';
 import { type Quat, type V3, cruz, ponto, soma, sub, tamanho } from './matematica';
 
 /** O carro encostou em alguma coisa neste passo. */
@@ -22,6 +23,9 @@ export interface Raspao {
   onde: V3;
 }
 
+/** O que a câmera pode deixar passar na frente dela. */
+const FINOS: ReadonlySet<NomeObjeto> = new Set(['poste', 'placa', 'arvore']);
+
 /** Mundo parado: chão e obstáculos. */
 export class Mundo {
   readonly jolt: JoltModulo.JoltInterface;
@@ -33,11 +37,12 @@ export class Mundo {
   raspoes: Raspao[] = [];
   private objetos = new Map<number, { indice: number; nome: NomeObjeto }>();
   private readonly ouvinte: JoltModulo.ContactListenerJS;
+  private readonly mira: Mira;
   /** O chão que os pneus sentem; o Jolt cuida da carroceria. Um mapa que carrega aos pedaços põe aqui o chão dele. */
   chao: Pick<ChaoDosPneus, 'contatos'>;
   private raio: { fase: JoltModulo.BroadPhaseLayer; r: JoltModulo.RRayCast; cfg: JoltModulo.RayCastSettings; coletor: JoltModulo.CastRayClosestHitCollisionCollector; de: JoltModulo.RVec3; para: JoltModulo.Vec3; filtroFase: JoltModulo.BroadPhaseLayerFilter; filtroCamada: JoltModulo.ObjectLayerFilter; filtroCorpo: JoltModulo.BodyFilter; filtroForma: JoltModulo.ShapeFilter } | null = null;
 
-  constructor(readonly J: Jolt, terreno: MalhaFaixa[], objetos: Objeto[]) {
+  constructor(readonly J: Jolt, terreno: readonly MalhaFaixa[], objetos: Objeto[]) {
     this.jolt = criarInterface(J);
     this.sistema = this.jolt.GetPhysicsSystem();
     this.corpos = this.sistema.GetBodyInterface();
@@ -46,6 +51,7 @@ export class Mundo {
     this.sistema.OptimizeBroadPhase();
     this.ouvinte = this.ouvirContatos();
     this.sistema.SetContactListener(this.ouvinte);
+    this.mira = new Mira(this);
     this.chao = new ChaoDosPneus(terreno);
   }
 
@@ -53,6 +59,14 @@ export class Mundo {
     this.encostos = [];
     this.raspoes = [];
     this.jolt.Step(dt, 1);
+  }
+
+  /** Quantos metros dá para ir de um ponto na direção (unitária) sem atravessar nada. Coisa fina, como poste e placa, não conta. */
+  livre(de: V3, direcao: V3, ate: number): number {
+    return this.mira.livre(de, direcao, ate, (id) => {
+      const o = this.objetos.get(id);
+      return !!o && FINOS.has(o.nome);
+    });
   }
 
   corpoEstatico(forma: JoltModulo.Shape, pos: V3, rot: Quat, camada: number, atrito: number): number {
@@ -136,7 +150,7 @@ export class Mundo {
     return coletor.HadHit() ? topo - coletor.mHit.mFraction * alcance : null;
   }
 
-  private criarChao(terreno: MalhaFaixa[]): void {
+  private criarChao(terreno: readonly MalhaFaixa[]): void {
     const J = this.J;
     const lista = new J.TriangleList();
     const v = [new J.Vec3(), new J.Vec3(), new J.Vec3()] as const;
@@ -215,6 +229,7 @@ export class Mundo {
   destruir(): void {
     this.J.destroy(this.jolt);
     this.J.destroy(this.ouvinte);
+    this.mira.destruir();
     if (this.raio) for (const o of Object.values(this.raio)) this.J.destroy(o);
   }
 }
