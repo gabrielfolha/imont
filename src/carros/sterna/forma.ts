@@ -6,7 +6,7 @@
  * planta. O recuo do lado sai das linhas do desenho (soleira, vinco, cintura, coluna); o das quinas e
  * das pontas sai de um perfil de cada quina. `t` é a altura nominal: o vinco fica sempre em T_VINCO.
  */
-import { limitar, misturar, normalDe, Perfil, soma, suave } from '../comum/malha';
+import { faixa, limitar, misturar, normalDe, Perfil, soma, suave } from '../comum/malha';
 import type { Mapa, P2, P3 } from '../comum/malha';
 import { Curva, Linha2, raiz, tabelar } from '../comum/curva';
 
@@ -279,7 +279,15 @@ const acertoFrente = (() => {
     const p = naFrente(x, y);
     return [p[0], p[2], y - brutoCapo(p[0], p[2])];
   });
-  return { z: new Curva(pts.map(([x, z]): P2 => [x, z])), e: new Curva(pts.map(([x, , e]): P2 => [x, e])) };
+  const e = new Curva(pts.map(([x, , q]): P2 => [x, q]));
+  // longe da beirada vale a média larga: a quina do farol não vira onda no meio do capô
+  const largo = new Curva(
+    faixa(0, 0.772, 16).map((x): P2 => {
+      const l = faixa(-0.1, 0.1, 10).map((d) => e.em(Math.min(0.772, Math.abs(x + d))));
+      return [x, l.reduce((a, b) => a + b, 0) / l.length];
+    }),
+  );
+  return { z: new Curva(pts.map(([x, z]): P2 => [x, z])), e, largo };
 })();
 const acertoLado = porZ(emendaCapo.map(([x, y, z]): P2 => [z, y - brutoCapo(x, z)]));
 export const alturaCapo = (x: number, z: number) => {
@@ -287,8 +295,10 @@ export const alturaCapo = (x: number, z: number) => {
   const zc = limitar(z, 0.8, 1.735);
   const kl = (a / xEmenda.em(zc)) ** 5 * suave((1.9 - z) / 0.25);
   const af = Math.min(a, 0.772);
-  const kf = 1 - suave((acertoFrente.z.em(af) - z) / 0.3);
-  return brutoCapo(x, z) + acertoLado.em(zc) * kl + acertoFrente.e.em(af) * kf * (1 - kl);
+  const d = acertoFrente.z.em(af) - z;
+  const kf = 1 - suave(d / 0.34);
+  const e = misturar(acertoFrente.e.em(af), acertoFrente.largo.em(af), suave(d / 0.12));
+  return brutoCapo(x, z) + acertoLado.em(zc) * kl + e * kf * (1 - kl);
 };
 export const capo: Mapa = { sinal: -1, p: (x, z) => [x, alturaCapo(x, z), z] };
 export const zFundoCapo = new Curva([[0, 0.895], [0.3, 0.878], [0.55, 0.846], [0.728, 0.8]], { de: 0 });
