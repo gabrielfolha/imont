@@ -18,6 +18,12 @@ export interface Lugar {
   recuo?: number;
   /** Largura da calçada pública logo depois do recuo: ali cabem mesa, cavalete e mercadoria encostados na parede. */
   calcada?: number;
+  /** Metros de um ponto até a calçada mais perto, medido como em `chao`: diz que lado do prédio dá para outra rua. */
+  borda?(a: number, d?: number): number;
+  /** Lojas do térreo, da esquerda para a direita, quando se sabe quais são. */
+  terreo?: readonly TipoComercio[];
+  /** No centro da cidade: loja embaixo e construção colada na calçada. */
+  centro?: boolean;
 }
 
 /** Lugar em que o carro para e alguma coisa acontece. */

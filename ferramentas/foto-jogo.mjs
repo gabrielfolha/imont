@@ -15,6 +15,7 @@ import { chromium } from 'playwright-core';
 import { transformWithOxc } from 'vite';
 import * as daCalcada from './roteiros-calcada.mjs';
 import * as doCenario from './roteiros-cenario.mjs';
+import * as doCentro from './roteiros-centro.mjs';
 import * as daCidade from './roteiros-cidade.mjs';
 import * as doDia from './roteiros-dia.mjs';
 import * as daHistoria from './roteiros-historia.mjs';
@@ -28,7 +29,7 @@ import * as doTranco from './roteiros-tranco.mjs';
 import * as doMundoUnico from './roteiros-unico.mjs';
 import * as daVida from './roteiros-vida.mjs';
 
-const roteiros = { ...dasMissoes, ...doCenario, ...daCidade, ...doDia, ...daHistoria, ...doMundoUnico, ...doPosto, ...doJogador, ...daRe, ...daVida, ...doMapa, ...daCalcada, ...daPintura, ...doTranco };
+const roteiros = { ...dasMissoes, ...doCenario, ...daCidade, ...doDia, ...daHistoria, ...doMundoUnico, ...doPosto, ...doJogador, ...daRe, ...daVida, ...doMapa, ...daCalcada, ...daPintura, ...doTranco, ...doCentro };
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const [nome = 'geral', largura = '1440', altura = '900', proporcao = '1'] = process.argv.slice(2);

@@ -80,6 +80,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
   const alto = escolher(r, ['janelas', 'janelas', 'fita', 'laminas'] as const);
   const topo = levantarCasco(o, {
     piso, pe, terreo: frente, parede, vaosTerreo: vaos, platibanda,
+    esquina: { interior: e.interior, marca, vidro: vidroAlto, letreiro: letreiroH, texto: o.nome, marquise: modo === 'marquise' },
     vaosCima(_, y, l) {
       if (alto !== 'janelas') return [{ x0: 0.6, x1: l - 0.6, y0: y + 0.95, y1: y + 2.35, recuo: 0.16, desenhar: janelaAlta(o, esquadria, Math.max(2, Math.round(l / 1.2)), GRANITO) }];
       const n = Math.max(1, Math.round(l / 3));
