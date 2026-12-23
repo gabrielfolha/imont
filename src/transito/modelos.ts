@@ -1,7 +1,8 @@
 import { type FabricaCarro, carros, criarHatch91Estacionado, criarLumiar4Estacionado } from '../carros';
 import { carregarCarro, catalogo } from '../garagem/catalogo';
-import { criarComPortas } from '../carros/onibus';
+import { criarComPortas, criarComPortasAosPoucos } from '../carros/onibus';
 import { respirar } from '../tela/carregando';
+import type { Servico } from '../vida/servicos';
 import type { ModeloDaRua } from './desenho';
 
 const PRONTOS: Record<string, FabricaCarro> = { hatch91: criarHatch91Estacionado, lumiar4: criarLumiar4Estacionado };
@@ -21,7 +22,9 @@ export async function modelosDaRua(todos = true): Promise<ModeloDaRua[]> {
 let onibus: ReturnType<typeof criarComPortas> | null = null;
 
 /** O ônibus da cidade, que é um só. */
-export const onibusDaRua = (): ReturnType<typeof criarComPortas> => (onibus ??= criarComPortas());
+export function* onibusDaRua(): Servico<NonNullable<typeof onibus>> {
+  return (onibus ??= yield* criarComPortasAosPoucos());
+}
 
 /** Monta o ônibus e as versões leves uma por vez enquanto `sobra` tempo, primeiro as que vieram com o jogo. Montada uma vez, a versão fica pronta para quem a pedir. */
 export async function montarLeves(sobra: () => boolean = () => true): Promise<void> {
@@ -32,6 +35,8 @@ export async function montarLeves(sobra: () => boolean = () => true): Promise<vo
       leve(ficha);
     }
   }
-  await respirar();
-  if (sobra()) onibusDaRua();
+  for (const _ of onibusDaRua()) {
+    await respirar();
+    if (!sobra()) return;
+  }
 }

@@ -4,17 +4,19 @@ import type { PontoDeGente } from '../marcos/conhecidos/marco';
 import type { Parada } from '../marcos/tipos';
 import { type PlanoCalcadas, desenharCalcadas, planejarCalcadas, semRua, tecerCalcadas } from './calcadas';
 import { plantarCampo } from './campo';
+import { semearCapim } from './capim';
 import { LOTES_DOS_MARCOS, comercioDeLonge, comercioDePerto } from './comercio';
 import { type Bloco, type LoteReservado, chaveBloco } from './formato';
 import { type Malha, Tecelao } from './malha';
 import { tecerCruzamento } from './cruzamentos';
 import { tecerPlacas } from './mobiliario';
-import { esquinasDe, pintar, tomDoAsfalto } from './pintura';
+import { esquinasDe, pintar } from './pintura';
 import { tecerSinais } from './sinalizacao';
 import { type PecasCruas, type PlacaNaMalha, type Soltas, recolher, soltasDe } from './soltas';
 import { type MalhaCrua, construirPredios } from './fachadas';
 import { Vizinhanca, carrosGuardados, obraDe, tecerObra } from './moradas';
 import { HoraDaGuia } from './hora-da-guia';
+import { marcaDaRua } from './idade-asfalto';
 import { COLADOS, type Parado, ruaDe } from './parados';
 import type { Porta } from './portas';
 import { tecerColisao } from './predios';
@@ -96,7 +98,7 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   if (bloco) {
     const esquinas = esquinasDe(vizinhos);
     for (const v of bloco.vias) {
-      const fileiras = tentar(`rua ${v.nome || v.trecho}`, () => tecerVia(t, v, donos, tomDoAsfalto(v)), null);
+      const fileiras = tentar(`rua ${v.nome || v.trecho}`, () => tecerVia(t, v, donos, marcaDaRua(v)), null);
       if (fileiras) tentar(`pintura de ${v.nome || v.trecho}`, () => pintar(t, v, fileiras, esquinas), undefined);
     }
     for (const c of bloco.cruzamentos) {
@@ -133,5 +135,9 @@ export function detalharBloco(i: number, j: number, lado: number, vizinhos: read
   const bloco = vizinhos.find((b) => b.i === i && b.j === j);
   const { pecas, resto } = comercioDePerto(i, j, lado, bloco, chao);
   const calcadas = calcadasDe(i, j, bloco, vizinhos, chao, lado);
-  return { ...construirPredios(resto, chao, i * lado, j * lado, lado, false, new Vizinhanca(vizinhos), (m) => desenharCalcadas(m, calcadas)), comercio: pecas };
+  const verde = (m: Parameters<typeof semearCapim>[0]) => {
+    desenharCalcadas(m, calcadas);
+    semearCapim(m, i, j, lado, vizinhos.flatMap((b) => b.predios), chao, lotes);
+  };
+  return { ...construirPredios(resto, chao, i * lado, j * lado, lado, false, new Vizinhanca(vizinhos), verde), comercio: pecas };
 }

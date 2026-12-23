@@ -21,7 +21,7 @@ function regiaoDe(f: FichaCarro, [x, z]: P2): Regiao {
 }
 
 /** A direção do lado deste contorno mais perto do ponto. */
-function saida(c: readonly P2[], [x, z]: P2): number {
+export function saida(c: readonly P2[], [x, z]: P2): number {
   let [m, rumo] = [-Infinity, 0];
   c.forEach(([ax, az], i) => {
     const [dx, dz] = [c[(i + 1) % c.length]![0] - ax, c[(i + 1) % c.length]![1] - az];

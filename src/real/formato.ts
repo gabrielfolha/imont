@@ -11,6 +11,7 @@
  */
 
 import { emPisoDeMarco, naVagaDeMarco } from '../marcos/bloco';
+import { comMiolo } from './miolo';
 
 export type TipoVia = 'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico';
 export type PisoVia = 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra';
@@ -142,6 +143,8 @@ export interface Predio {
   semente: number;
   /** Lote completado por regra onde as fontes não têm contorno: não é um prédio medido. */
   porRegra: boolean;
+  /** Lados do contorno (o lado k vai de contorno[k] a contorno[k + 1]) que são parede de divisa, colada no vizinho: sem beiral nem janela. */
+  divisas?: number[];
 }
 
 export interface Bloco {
@@ -180,7 +183,7 @@ interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number;
 interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
   cruzamentos: { x: number; z: number; y: number; s: number; no?: number; rt?: [number, number]; lg?: number; b: BracoCru[] }[];
-  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number }[];
+  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number; dv?: number[] }[];
   arvores: number[];
 }
 
@@ -194,7 +197,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
   const estacao = (e: number[], k: number, s: number): Estacao => ({ x: (e[k]! + ox) / 100, z: (e[k + 1]! + oz) / 100, y: e[k + 2]! / 100, rumo: e[k + 3]! / 1e4, s });
   const medidas = (v: ViaCrua | BracoCru): MedidasVia => ({ tipo: v.k, g: v.g / 100, calcada: [v.c[0] / 100, v.c[1] / 100], maoUnica: v.m === 1, faixas: v.f, piso: v.p, nome: b.nomes[v.n] ?? '', ...(v.ro === 1 && { rotatoria: true as const }) });
   const ponta = (bits: number): Ponta => ({ cruzamento: (bits & 1) !== 0, faixaPedestre: (bits & 2) !== 0, linhaPare: (bits & 4) !== 0, cede: (bits & 8) !== 0 });
-  return {
+  return comMiolo({
     i: b.i,
     j: b.j,
     vias: b.vias.map((v) => {
@@ -219,10 +222,10 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
     predios: b.predios.map((p) => {
       const contorno: [number, number][] = [];
       for (let k = 0; k < p.p.length; k += 2) contorno.push([(p.p[k]! + ox) / 100, (p.p[k + 1]! + oz) / 100]);
-      return { contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1 };
+      return { contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1, ...(p.dv && { divisas: p.dv }) };
     }).filter((p) => !naVagaDeMarco(p)),
     arvores: Array.from({ length: b.arvores.length / 2 }, (_, k): [number, number] => [(b.arvores[k * 2]! + ox) / 100, (b.arvores[k * 2 + 1]! + oz) / 100]).filter(([x, z]) => !emPisoDeMarco(x, z)),
-  };
+  });
 }
 
 export const chaveBloco = (i: number, j: number): string => `${i}_${j}`;

@@ -16,7 +16,7 @@ import { type V3, rumoDe } from '../fisica/matematica';
 import { carregarCarro, carroDe } from '../garagem/catalogo';
 import { doJogador, montarCarro, vestir, visualNaRua } from '../garagem/modelos';
 import { lerVisuais } from '../garagem/visual';
-import type { Expediente } from '../expediente';
+import type { Expediente, Tecla } from '../expediente';
 import type { Historia } from '../historia/ligacao';
 import { LuzDoDia } from '../historia/luz';
 import { RestauranteNaCidade } from '../lugares/restaurante/na-cidade';
@@ -28,6 +28,7 @@ import { lerAjustes, lerOpcoes, salvarOpcoes } from '../jogo/ajustes';
 import { type Acao, Entrada } from '../jogo/entrada';
 import { type ComandoCompleto, PASSO, type Partida } from '../jogo/partida';
 import { APe } from '../pessoas/a-pe';
+import { acertarRelogio } from '../pessoas/falas';
 import type { CarroDoAtor } from '../pessoas/ator';
 import { Multidao } from '../pessoas/mente/multidao';
 import { Estorvos, noAndar } from '../pessoas/mente/plano';
@@ -40,7 +41,7 @@ import { Cortina } from '../tela/cortina';
 import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
 import { botao, el } from '../tela/dom';
 import { espelhosNaTela, trocarEspelhos } from '../tela/espelhos-na-tela';
-import { estrear } from '../tela/estreia';
+import { OlhadaEmVolta, estrear } from '../tela/estreia';
 import { EstaloDoEspelho } from '../tela/estalo-do-espelho';
 import { Hud } from '../tela/hud';
 import { CLIQUE_PARA_OLHAR, LicaoOlhar } from '../tela/licao-olhar';
@@ -52,6 +53,7 @@ import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
 import { montarLeves } from '../transito/modelos';
 import { vestirJuntos } from './chao-junto';
+import { vestirChao } from './chao-vestido';
 import { Contramao } from './contramao';
 import { Cidade } from './cidade';
 import { carroNoLugar, lugarDaPessoa, lugarDoCarro, lugarNovoDoCarro } from './lugar-livre';
@@ -61,8 +63,6 @@ import type { Indice } from './formato';
 import { Lote } from './lote';
 import { LoteNoMapa } from './lote-no-mapa';
 import type { MapaNaCidade } from './mapa-na-cidade';
-import { criarCalcada } from './material-calcada';
-import { criarTerreno } from './material-terreno';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { CasaNoJogo } from '../casa/ligacao';
@@ -137,6 +137,7 @@ export class JogoReal {
   /** Dia, hora e dinheiro na tela. Quem cuida do dia escreve aqui. */
   dia: Dia | null = null;
   private readonly relogio = new RelogioDoDia();
+  private readonly emVolta = new OlhadaEmVolta();
   minimapa: MinimapaReal;
   private readonly rua = el('div', { class: 'ruaAtual' });
   private readonly pausa: HTMLElement;
@@ -180,6 +181,7 @@ export class JogoReal {
     const { ficha, modelo } = montado;
     vestir(montado, lerVisuais()[ficha.id]);
     const passeio = new Passeio(J, ficha, lerAjustes(), lerOpcoes().caixa, centrosDosEspelhos(modelo));
+    modelo.definirPlaca?.(passeio.dele.identidade.placa);
     await avisar(0.55, 'Levantando a cidade');
     // as fotos do chão e das construções entram conforme chegam: quem volta já as tem, e quem chega agora vê cores lisas por um instante
     const materiais = criarMateriaisReais();
@@ -188,8 +190,7 @@ export class JogoReal {
     const texturas = await new Promise<Texturas>((ok, nao) => (fotos = carregarTexturas(video.r, () => undefined, 0.6, async (t) => ok(t)).catch(nao)));
     const unicos = materiaisDaMalha(texturas);
     vestirJuntos(materiais);
-    materiais.calcada = criarCalcada(texturas);
-    materiais.grama = materiais.canteiro = criarTerreno(texturas);
+    vestirChao(materiais, texturas);
     const colados = criarMateriaisMarcos();
     luz.aoEscurecer = colados.anoitecer;
     const vistas = new VariasVistas(cena, materiais, unicos);
@@ -507,16 +508,17 @@ export class JogoReal {
     this.prender();
   }
 
-  /** No meio do turno, ao lado do quadro: ali o F mostra as chaves, a não ser com um carro ao alcance da mão. */
-  private get noQuadro(): boolean {
-    return !!this.expediente?.noQuadro && !this.aPe.podeEntrar;
+  /** No meio do turno, a pé, o F também chama quem vem chegando, aponta uma vaga ou mostra o quadro de chaves. */
+  private get doTurno(): Tecla | null {
+    return this.expediente?.tecla(this.aPe.podeEntrar ? this.aPe.alvo : null) ?? null;
   }
 
   /** O que a tecla F faz agora e, no turno, de quem é o carro. */
   private darDica(jogando: boolean): void {
     const { aPe: { quem, alvo, dica }, hud } = this;
     if (!jogando) return hud.dica.mostrar(null);
-    if (this.noQuadro) return hud.dica.mostrar('ver as chaves');
+    const { doTurno } = this;
+    if (doTurno) return hud.dica.mostrar(doTurno.dica);
     const outra = this.cuidado.dica ?? this.casa?.dica ?? this.historia?.rotina.dica;
     if (outra) return hud.dica.mostrar(outra);
     const rotulo = quem.modo === 'aPe' && alvo && dica ? this.expediente?.rotulo(alvo) : null;
@@ -525,8 +527,8 @@ export class JogoReal {
 
   /** Tecla F: desce ou entra no carro mais perto, de quem quer que ele seja. */
   private porta(): void {
-    const { aPe } = this;
-    if (this.noQuadro) return this.expediente!.alternarChaves();
+    const { aPe, doTurno } = this;
+    if (doTurno) return doTurno.fazer();
     if (this.casa?.agir() || this.historia?.rotina.agir()) return;
     const desceu = !aPe.fora && aPe.quem.podeDescer;
     aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
@@ -659,7 +661,10 @@ export class JogoReal {
     const { fora } = aPe;
     const [x, z] = fora ? [aPe.quem.x, aPe.quem.z] : [foto.pos[0], foto.pos[2]];
     const perto = this.indoPara ?? { x, z };
-    if (this.dia) this.cidade.passarHora(this.dia.minutos);
+    if (this.dia) {
+      this.cidade.passarHora(this.dia.minutos);
+      acertarRelogio(this.dia.minutos);
+    }
     this.cidade.atualizar(perto.x, perto.z);
     this.soltas.atualizar(jogando ? dt : 0, p.entrePassos);
     this.paisagem?.seguir(perto.x, perto.z, this.cidade.temVista);
@@ -741,6 +746,7 @@ export class JogoReal {
       if (naTela || dentro) this.espelhos.desenhar(r, this.cena, this.modelo, vez.espelhos);
     }, () => {
       if (this.cameras.nome === 'cima' && !fora) this.lote?.destelhar();
+      if (this.cameras.nome === 'vitrine') this.emVolta.desenhar(r, this.cena, camera);
       r.render(this.cena, camera);
     });
     if (naTela) this.espelhos.desenharNaTela(r, largura, altura, naTela, this.porCima?.tapado ?? 0, this.cameras.acimaDoEspelho, this.hud.livreEsquerda);

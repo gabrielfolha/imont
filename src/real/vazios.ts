@@ -1,4 +1,5 @@
 import { sortearTipoPortao } from '../cenario/construcao/aberturas';
+import { vestirMuro } from '../cenario/construcao/bairro/lote-murado';
 import { type TipoFrente, fechar } from '../cenario/construcao/frentes';
 import { CONCRETO, TIJOLO, chance, entre, escolher, sortearIdade, sortearPaleta } from '../cenario/construcao/paleta';
 import type { Malha } from '../cenario/malha';
@@ -187,10 +188,13 @@ const DO_TERRENO = ['muroAlto', 'muroAlto', 'gradeBaixa', 'gradeBaixa', 'gradeBa
 const DO_CENTRO = ['muroAlto', 'muroAlto', 'muroAlto', 'tijolo'] as const;
 const DO_JARDIM = ['gradeBaixa', 'gradeBaixa', 'gradeBaixa', 'gradeBaixa', 'mureta', 'pedra', 'muroAlto'] as const;
 
+const emPlanta = ({ x, z }: { x: number; z: number }): [number, number] => [x, z];
+
 function murar(fechos: Fecho[], bloco: Bloco, t: Trecho, lado: 1 | -1, s0: number, s1: number, dono: Predio | null, chao: Medidor): void {
   const entradas = t.pecas.flatMap(({ pista }) => pista.via.rebaixos.filter((r) => r.lado === lado).map((r) => r.s));
   // terreno vazio troca de muro a cada lote; a frente de um prédio é uma só
-  const n = Math.max(1, Math.round((s1 - s0) / (dono ? 24 : 12)));
+  const comercial = !dono && noCentro(...emPlanta(t.pe((s0 + s1) / 2, lado, 0)));
+  const n = Math.max(1, Math.round((s1 - s0) / (dono ? 24 : comercial ? 6.5 : 12)));
   const cortes = Array.from({ length: n + 1 }, (_, i) => {
     const s = s0 + ((s1 - s0) * i) / n;
     if (i === 0 || i === n) return s;
@@ -212,7 +216,8 @@ function murar(fechos: Fecho[], bloco: Bloco, t: Trecho, lado: 1 | -1, s0: numbe
     const [a, b] = lado > 0 ? [p, q] : [q, p];
     const comprimento = Math.hypot(b[0] - a[0], b[2] - a[2]);
     const entrada = entradas.find((e) => e > c0 + 1.8 && e < c1 - 1.8);
-    const portao = entrada === undefined ? undefined : (lado > 0 ? (entrada - c0) / l : (c1 - entrada) / l) * comprimento;
+    // no centro alguém sempre abriu um portão no muro
+    const portao = entrada !== undefined ? (lado > 0 ? (entrada - c0) / l : (c1 - entrada) / l) * comprimento : comercial && comprimento > 5 && marca % 3 === 0 ? comprimento / 2 : undefined;
     const tipo = l < 3 && !dono ? 'muroAlto' : escolher(r, dono ? DO_JARDIM : noCentro(p[0], p[2]) ? DO_CENTRO : DO_TERRENO);
     // quem mora no prédio entra a pé pelo meio da frente
     const porta = dono && i === n >> 1 && l > 5 ? [0.5, 0.35, 0.65, 0.2, 0.8].map((f) => f * comprimento).find((x) => portao === undefined || Math.abs(x - portao) > LARGURA_PORTAO / 2 + 1.1) : undefined;
@@ -283,8 +288,10 @@ export function desenharFecho(m: Malha, f: Fecho): void {
       return;
     }
     const gente = f.porta === undefined ? undefined : ([f.porta - 0.5, f.porta + 0.5] as const);
-    const { topo } = fechar(m, { tipo: f.tipo, largura: l, chao, quintal: -Infinity, ...(carro && { carro }), ...(gente && { gente }), portao: sortearTipoPortao(r) }, p, r);
+    const alturaDoMuro = f.tipo === 'tijolo' ? entre(r, 1.8, 2.2) : entre(r, 1.85, 2.35);
+    const { topo } = fechar(m, { tipo: f.tipo, largura: l, chao, quintal: -Infinity, ...((f.tipo === 'muroAlto' || f.tipo === 'tijolo') && { altura: alturaDoMuro }), ...(carro && { carro }), ...(gente && { gente }), portao: sortearTipoPortao(r) }, p, r);
     m.calado(() => {
+      if ((f.tipo === 'muroAlto' || f.tipo === 'tijolo') && noCentro(f.a[0], f.a[2])) vestirMuro(m, l, chao, alturaDoMuro, f.tipo === 'tijolo', [carro, gente].filter((v) => v !== undefined), p.detalhe, sorteio(f.semente + 17));
       if (topo !== null && !carro && !gente && l > 3 && chance(r, 0.4)) {
         const c = Math.min(l - 0.6, entre(r, 2, 4));
         const x = entre(r, 0.3, l - 0.3 - c);

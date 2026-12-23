@@ -62,6 +62,14 @@ function galho(m: Malha, de: P3, dir: P3, comprimento: number, r0: number, r1: n
   return { ponta: p, dir: d };
 }
 
+/** O verde de cada árvore: umas pegaram sol e amarelaram, outras são fundas ou empoeiradas da rua. As flores só mudam de força. */
+const VERDES: readonly Cor[] = [[0.80, 0.90, 0.78], [1.06, 1.0, 0.76], [0.88, 0.96, 0.94], [0.99, 0.95, 0.86], [0.94, 1.02, 0.84], [0.72, 0.82, 0.72]];
+function tingida(j: Jeito, semente: number): Jeito {
+  const [k, f] = [Math.floor(semente * VERDES.length) % VERDES.length, (semente * 97) % 1];
+  const q: Cor = j.folhas[0]![0] === 'ipe' ? [0.88 + 0.14 * f, 0.86 + 0.14 * f, 0.9] : misturarCor(VERDES[k]!, VERDES[(k + 1) % VERDES.length]!, f);
+  return { ...j, tons: j.tons.map((t): Cor => [Math.min(1, t[0] * q[0]), Math.min(1, t[1] * q[1]), Math.min(1, t[2] * q[2])]) };
+}
+
 /** Duas cartas atravessadas na ponta de um ramo. */
 function tufo(m: Malha, copa: Copa, p: P3, dir: P3, tamanho: number, j: Pick<Jeito, 'folhas' | 'tons'>, r: Sorte, vezesQue = 2): void {
   const sorte = r();
@@ -236,6 +244,6 @@ export function plantar(m: Malha, especie: Especie, x: number, y: number, z: num
     if (especie === 'jeriva') jeriva(m, porte, r);
     else if (especie === 'araucaria') araucaria(m, porte, r);
     else if (especie === 'bananeira') bananeira(m, porte, r);
-    else copada(m, JEITOS[especie], porte, r);
+    else copada(m, tingida(JEITOS[especie], m.semente), porte, r);
   })));
 }

@@ -388,7 +388,7 @@ describe('a rotina na cidade', () => {
     // em esquina de raio grande a guia livre mais próxima pode ficar longe do portão
     const boas = cidade.moradiasPerto(0, 0, 300).filter((l) => Math.hypot(l.x - l.porta.x, l.z - l.porta.z) < 15);
     const [aqui, ali] = [boas[3]!, boas.at(-5)!];
-    const lote = (l: Lugar) => ({ ...l.porta, rumo: olhandoOCarro(l) + Math.PI });
+    const lote = (l: Lugar) => ({ ...l.porta, rumo: olhandoOCarro(l) + Math.PI, frente: 12 });
     const c = new CidadeDaHistoria({ vias: blocos.flatMap((b) => b.vias), cruzamentos: blocos.flatMap((b) => b.cruzamentos), predios: blocos.flatMap((b) => b.predios), prediosPerto: () => [], lotes: { casa: lote(aqui), restaurante: lote(ali) } });
     for (const [l, de] of [[c.casa(), aqui], [c.marco('restaurante'), ali]] as const) {
       expect(Math.hypot(l.porta.x - de.porta.x, l.porta.z - de.porta.z)).toBeCloseTo(0.6, 3);

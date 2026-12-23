@@ -21,15 +21,15 @@ export interface Malha {
   normais: Float32Array;
   /** Em metros. */
   uvs: Float32Array;
-  /** Cor por vértice (RGB), só nos materiais que usam. Na calçada é o piso, a semente do lote e a distância até o muro; na grama, o viço, a terra e o cimento; na tinta, só o primeiro: quanto resta dela. */
+  /** Cor por vértice (RGB), só nos materiais que usam. Na calçada é o piso, a semente do lote e a distância até o muro; na grama e na terra, o viço, a terra e o cimento; no asfalto, a marca do quarteirão, a distância até o eixo e o metro da rua; na tinta, só o primeiro: quanto resta dela. */
   cores: Float32Array | null;
   indices: Uint32Array;
 }
 
 export type P3 = readonly [x: number, y: number, z: number];
 
-/** O que vale onde ninguém disse a cor, nos materiais que sempre a têm: asfalto no tom da foto e tinta nova. */
-const DE_FABRICA: Partial<Record<NomeMalha, P3>> = { asfalto: [1, 1, 1], tintaBranca: [1, 1, 1], tintaAmarela: [1, 1, 1] };
+/** O que vale onde ninguém disse a cor, nos materiais que sempre a têm: asfalto nem novo nem velho e sem rua a seguir (marca-asfalto.ts), terra nua e tinta nova. */
+const DE_FABRICA: Partial<Record<NomeMalha, P3>> = { asfalto: [1, 0, 0], terra: [0.35, 1, 0], tintaBranca: [1, 1, 1], tintaAmarela: [1, 1, 1] };
 
 class Lote {
   readonly pos: number[] = [];
@@ -95,10 +95,11 @@ export class Tecelao {
     }
   }
 
-  /** Faixa entre duas fileiras de pontos 3D do mesmo tamanho. */
-  fita(nome: NomeMalha, a: readonly P3[], b: readonly P3[], fora?: P3, cor?: P3): void {
+  /** Faixa entre duas fileiras de pontos 3D do mesmo tamanho. A cor pode ser uma para cada fileira; `uv` diz a textura do ponto `k` da primeira (0) ou da segunda (1). */
+  fita(nome: NomeMalha, a: readonly P3[], b: readonly P3[], fora?: P3, cor?: P3 | readonly [P3, P3], uv?: (lado: 0 | 1, k: number) => readonly [number, number]): void {
     const t = a.map((_, i) => i);
-    this.costurar(nome, a.map((p) => this.ponto(nome, p, undefined, cor)), t, b.map((p) => this.ponto(nome, p, undefined, cor)), t, fora);
+    const [ca, cb] = cor && typeof cor[0] !== 'number' ? (cor as readonly [P3, P3]) : [cor as P3 | undefined, cor as P3 | undefined];
+    this.costurar(nome, a.map((p, k) => this.ponto(nome, p, uv?.(0, k), ca)), t, b.map((p, k) => this.ponto(nome, p, uv?.(1, k), cb)), t, fora);
   }
 
   /** Fecha os lotes em vetores prontos, com as normais calculadas. */
