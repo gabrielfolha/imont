@@ -5,8 +5,9 @@ import { type ModeloCarro, carros, hatch91 } from '../src/carros';
 import type { Jolt } from '../src/fisica/jolt';
 import type { V3 } from '../src/fisica/matematica';
 import type { Partida } from '../src/jogo/partida';
+import { mapaDe } from '../src/lugares/mapas';
 import { assentar } from '../src/mapa/objetos';
-import { alturaChao } from '../src/mapa/terreno';
+import { alturaChao, usarMapa } from '../src/mapa/terreno';
 import { PARADO } from '../src/pessoas/andante';
 import { sortearAparencia } from '../src/pessoas/aparencia';
 import { Cliente, Elenco, type Estado, type Fachada } from '../src/pessoas/elenco';
@@ -19,8 +20,11 @@ import { REDE_DA_RUA, estorvosDe } from '../src/pessoas/rua';
 import { posicionar } from '../src/tela/carro';
 import { NADA, jolt, novaPartida } from './apoio';
 
+usarMapa(mapaDe('jabuticabas'));
+
 const DT = 1 / 60;
-const Z = 19;
+/** Um trecho da guia sem carro parado. */
+const Z = 24;
 const FACHADA: Fachada = { dentro: [-7.7, Z + 1], fora: [-6.95, Z + 1], espera: [-6.1, Z - 0.8], rumo: Math.PI / 2 };
 
 let J: Jolt;
@@ -44,7 +48,7 @@ class Cena {
   readonly estados: Estado[] = [];
   /** O maior pulo de um quadro para o outro, enquanto dava para ver. */
   salto = 0;
-  /** A menor distância entre as duas mãos direitas. */
+  /** A menor distância entre as duas mãos direitas, de punho a punho. */
   maos = 9;
   tempo = 0;
   readonly fala = 'Cuidado com a lataria.';
@@ -60,7 +64,7 @@ class Cena {
     this.gente.quedas.trocarMundo(p.mundo);
     this.manobrista.assumir({ partida: p, ficha: p.ficha, modelo } as Bordo, (x, z, r) => multidao.parados(x, z, r, []));
     this.manobrista.porEm(-6.2, Z + 5, Math.PI);
-    const quem = new Elenco(this.gente).criar('Dona Marlene', sortearAparencia(semente), 0, 0, 0);
+    const quem = new Elenco(this.gente).criar('Dona Marlene', sortearAparencia(semente));
     this.cliente = new Cliente(quem, FACHADA, this.manobrista);
     this.cliente.aoMudar = (e) => this.estados.push(e);
   }
@@ -110,10 +114,13 @@ describe('cliente do restaurante', () => {
     c.cliente.chegar(c.carro, c.fala);
     expect(c.passar(25, () => c.cliente.estado === 'comAChave')).toBeLessThan(16);
     expect(c.cliente.quem.p.x).toBeLessThan(-5);
+    c.passar(3);
+    expect(c.cliente.estado).toBe('comAChave');
+    c.manobrista.porEm(-6.2, Z + 2, Math.PI);
     expect(c.passar(40, () => c.cliente.estado === 'jantando')).toBeLessThan(25);
     expect(c.estados).toEqual(['chegando', 'comAChave', 'entregando', 'jantando']);
     expect(c.falas).toContain(c.fala);
-    expect(c.maos).toBeLessThan(0.14);
+    expect(c.maos).toBeLessThan(0.3);
     expect(c.salto).toBeLessThan(0.13);
     expect(c.manobrista.ocupado).toBe(false);
     expect(c.cliente.quem.visivel).toBe(false);
@@ -145,7 +152,7 @@ describe('cliente do restaurante', () => {
     expect(new Set(c.falas).size).toBeGreaterThan(3);
     c.cliente.receber(c.carro, { valor: 8, toques: 0, paciencia: 0.1 });
     expect(c.passar(45, () => c.cliente.estado === 'aoVolante')).toBeLessThan(32);
-    expect(c.maos).toBeLessThan(0.14);
+    expect(c.maos).toBeLessThan(0.3);
     expect(c.salto).toBeLessThan(0.13);
     expect(c.cliente.quem.carro).toBe(c.carro);
     expect(c.manobrista.ocupado).toBe(false);

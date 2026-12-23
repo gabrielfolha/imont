@@ -17,6 +17,8 @@ export interface Falante {
 const ESTRELA = 'M12 1.8 L14.9 8.6 L22.2 9.2 L16.6 14 L18.3 21.2 L12 17.3 L5.7 21.2 L7.4 14 L1.8 9.2 L9.1 8.6 Z';
 /** Daqui para lá não dá para ler. */
 const LONGE = 34;
+/** Gente perto da câmera tem a cabeça no alto da tela: o balão desce até aqui, em pixels, para caber abaixo dos avisos. */
+const TOPO = 132;
 
 class Balao {
   private readonly texto = el('span');
@@ -65,7 +67,7 @@ export class Baloes {
         this.raiz.append(b.raiz);
       }
       n++;
-      b.mostrar(f, ((this.p.x + 1) / 2) * largura, ((1 - this.p.y) / 2) * altura, Math.max(0.62, Math.min(1.1, 9 / longe)));
+      b.mostrar(f, ((this.p.x + 1) / 2) * largura, Math.max(TOPO, ((1 - this.p.y) / 2) * altura), Math.max(0.62, Math.min(1.1, 9 / longe)));
     }
     for (; n < this.todos.length; n++) this.todos[n]!.raiz.hidden = true;
   }

@@ -18,6 +18,15 @@ const FALAS = {
   demorou: ['Achei que você tinha vendido o carro.', 'Obrigado. Já ia criar raiz.', 'Chegou! Eu já tava dando nome pros pombos.'],
   raspou: ['Esse risco é novo ou é decoração?', 'Meu carro voltou com mais enfeite, é isso?', 'Ele foi sozinho? Porque parece que foi sozinho.', 'Isso aí não sai com cuspe, não.'],
   semGorjeta: ['A gorjeta? Ficou no polimento.', 'Vou te pagar em conselho: olhe o retrovisor.', 'Hoje é por conta da casa. Da minha.'],
+  // o carro parado atrapalhando a vizinhança
+  olhando: ['Vai ficar aí mesmo?', 'Esse aí parou na fé.', 'Eu não parava aí, não…', 'Nota quatro. E fui bonzinho.', 'Parou olhando pro outro lado?'],
+  portao: ['Ô de casa! Quer dizer, ô do carro!', 'Alguém conhece esse carro?', 'De quem é essa beleza aí?', 'Ô, moço! Ô, do carro!'],
+  garagem: ['Isso aqui é uma garagem. Eu juro.', 'Tô com o bolo no forno e o carro preso!', 'Meu portão abre pra fora, viu? Abria.', 'Eu só queria ir comprar pão.'],
+  prende: ['Meu carro virou recheio de sanduíche!', 'Entrei de carro. Queria sair com ele.', 'Eu saio por onde, pelo teto?'],
+  rua: ['A rua é de todo mundo. Até minha.', 'Vou dar a volta no quarteirão por sua causa?', 'Fechou a rua pra festa e nem convidou?'],
+  calcada: ['Calçada é pra pé, amigão!', 'Meu carrinho de feira não voa, não!', 'Quer entrar com ele na sala também?'],
+  bravo: ['Vou começar a cobrar aluguel!', 'Vou pintar uma vaga em cima do seu capô!', 'Se eu perder o casamento, você vai no meu lugar!', 'Vou chamar minha mãe. Aí você vai ver!', 'Já dei três bom-dias pra esse carro!'],
+  sossegou: ['Agora sim! Boa noite.', 'Viu? Cabe todo mundo.', 'Obrigado! Nem doeu.', 'Vou voltar pra novela.', 'Tá perdoado. Dessa vez.'],
 } as const;
 
 export type Ocasiao = keyof typeof FALAS;
