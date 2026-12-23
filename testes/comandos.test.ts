@@ -39,14 +39,16 @@ describe('câmbio manual', () => {
 
   it('a reduzida multiplica a força e recomeçar a missão desengata', async () => {
     const p = novaPartida(await jolt(), { ...lumiar4, ...conjuntos.tufao });
-    const rapido = (reduzida: boolean) => {
+    // em primeira, com o motor colado nas rodas, a velocidade por giro cai na relação da caixa
+    const porGiro = (reduzida: boolean) => {
+      p.trocarCambio('manual');
       p.comecar(2);
       p.carro.trem.reduzida = reduzida;
-      p.avancar(DT * 1.5, () => NADA);
-      for (let t = 0; t < 4; t += DT) p.avancar(DT, () => ({ ...NADA, frente: 0.5 }));
+      p.cambio.trocar(1, 0);
+      for (let t = 0; t < 3; t += DT) p.avancar(DT, () => ({ ...NADA, frente: 0.5 }));
       return p.carro.velocidade / p.carro.trem.rpm;
     };
-    expect(rapido(true)).toBeLessThan(rapido(false));
+    expect(porGiro(false) / porGiro(true)).toBeCloseTo(conjuntos.tufao.transmissao.reduzida, 0);
     p.carro.trem.reduzida = true;
     p.comecar(0);
     expect(p.carro.trem.reduzida).toBe(false);
