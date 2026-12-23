@@ -119,7 +119,7 @@ export function vagasPerto(cidade: CidadeDaHistoria, alvo: { x: number; z: numbe
 }
 
 /** Em que ponto do trilho ele volta pela mesma rua num raio que carro nenhum faz; -1 se não volta. */
-const ondeVolta = (pontos: readonly PontoRota[]): number =>
+const ondeVolta = (pontos: readonly NoTrilho[]): number =>
   pontos.findIndex((p, k) => {
     const la = pontos[k + 5] ?? p;
     return k > 0 && p.m > 2 && Math.cos(la.rumo - pontos[k - 1]!.rumo) < -0.8 && Math.hypot(la.x - p.x, la.z - p.z) < 5;
@@ -132,6 +132,8 @@ export class Motorista {
   /** O chão da frente ainda não chegou: quem apressa o relógio precisa esperar a rede. */
   semChao = false;
   readonly conta = { metros: 0, segundos: 0, esperou: 0, manobras: 0, res: 0, cedeu: 0, vagas: 0 };
+  /** O que ele decidiu por último: a velocidade que quer, a que o da frente deixa e quantos metros há até ele. */
+  readonly olha = { alvo: 0, livre: Infinity, metros: Infinity };
   vaga: Lugar;
   /** Há carro parado no caminho da guia: vai pela faixa até o lado da vaga e entra de lá. */
   private aoLado = false;
@@ -234,7 +236,7 @@ export class Motorista {
   /** A próxima vaga da lista: de preferência do lado da mão em que ele chega, e sem meia-volta no caminho. */
   private escolher(): Lugar | undefined {
     const { rua: { cidade }, tocada, vagas } = this;
-    const notas = vagas.slice(0, 8).map((l) => {
+    const notas = vagas.slice(0, 14).map((l) => {
       const pontos = trilho(cidade, this.aqui, l, tocada)?.pontos ?? [];
       const naMao = Math.cos((pontos.at(-1)?.rumo ?? NaN) - l.rumo) > 0;
       return naMao ? 1 + Number(ondeVolta(pontos) < 0) : 0;
@@ -305,7 +307,7 @@ export class Motorista {
     return this.rua.vivos().filter((v) => !v.daGuia && Math.hypot(v.vx, v.vz) < 0.05 && Math.hypot(v.x - x, v.z - z) < 45);
   }
 
-  private comoObjeto = ({ x, z, raio }: Vivo): Objeto => ({ nome: 'cone', forma: { tipo: 'cilindro', raio, altura: 1.5 }, pos: [x, this.rua.consulta.altura(x, z) + 0.75, z], rot: SEM_GIRO });
+  private comoObjeto = ({ x, z, raio }: Vivo): Objeto => ({ nome: 'cone', forma: { tipo: 'cilindro', raio: raio + 0.15, altura: 1.5 }, pos: [x, this.rua.consulta.altura(x, z) + 0.75, z], rot: SEM_GIRO });
 
   private get parados() {
     const { passeio } = this.rua;
@@ -427,12 +429,16 @@ export class Motorista {
       this.conferida = true;
       if (!this.desimpedido(m0, Infinity)) this.irAoLado();
     }
-    const resta = this.fim - m0;
+    // com o fim do caminho já ao lado ele chegou: daria voltas atrás do último metro
+    const ultimo = pontos.at(-1)!;
+    const passou = !this.retorno && this.fim - m0 < 4 && (ultimo.x - x) * Math.sin(rumo) + (ultimo.z - z) * Math.cos(rumo) < 0.5;
+    const resta = passou ? 0 : this.fim - m0;
     if ((resta < 0.5 || k === pontos.length - 1) && Math.abs(v) < 0.2) return this.chegar();
     const longe = pontos.find((p) => p.m > m0 + 32) ?? pontos.at(-1)!;
     this.semChao = !passeio.firme(longe.x, longe.z);
     const freio = this.adiante(v);
     const alvo = this.semChao ? 0 : Math.min(limite[Math.min(limite.length - 1, k + 1)]!, Math.sqrt(2 * freia * Math.max(0, resta - 0.3)), freio.livre);
+    Object.assign(this.olha, { alvo, livre: freio.livre, metros: freio.quem ? freio.m - m0 - ficha.comprimento / 2 : Infinity });
     this.vigiar(dt, v, alvo, freio);
     if (this.fase !== 'rodando') return FREIA;
     if (alvo < 0.15) return { frente: 0, tras: v > 0.3 ? limitar(v * 0.2, 0.15, 0.8) : 0.3, freioMao: 0, volante: this.ordem.volante ?? 0 };
@@ -635,7 +641,7 @@ export class Motorista {
     if (this.quieto < 0.3) return SEGURA;
     if (this.retorno) {
       if (!this.manobrar(this.retorno, 'rodando')) this.desistir('não coube a meia-volta');
-    } else if (!this.aoLado) this.fase = 'encostado';
+    } else if (!this.aoLado && Math.hypot(this.vaga.x - this.aqui.x, this.vaga.z - this.aqui.z) < 1.2) this.fase = 'encostado';
     else this.ajeitar();
     return FREIA;
   }
