@@ -1,6 +1,7 @@
+import { raioDaCopa } from '../cenario/plantas/arvores';
 import type { PecaCrua } from '../marcos/bloco';
 import type { PontoDeGente } from '../marcos/conhecidos/marco';
-import type { Parada } from '../marcos/tipos';
+import type { CoisaLeve, Parada } from '../marcos/tipos';
 import { type PlanoCalcadas, desenharCalcadas, planejarCalcadas, semRua, tecerCalcadas } from './calcadas';
 import { plantarCampo } from './campo';
 import { semearCapim } from './capim';
@@ -57,11 +58,14 @@ export function chaoDe(vizinhos: readonly Bloco[], morro: (x: number, z: number)
 }
 
 /** O que fica em pé nas calçadas e fecha os vazios, com as árvores que o mapa tem e as do campo em volta. */
-function calcadasDe(i: number, j: number, bloco: Bloco | undefined, vizinhos: readonly Bloco[], chao: Chao, lado: number): PlanoCalcadas {
+function calcadasDe(i: number, j: number, bloco: Bloco | undefined, vizinhos: readonly Bloco[], chao: Chao, lado: number, leves: readonly CoisaLeve[]): PlanoCalcadas {
   const plano = bloco ? planejarCalcadas(bloco, [...vizinhos, LOTES_DOS_MARCOS], chao, lado) : semRua();
   plano.quintal.push(...plantarCampo(i, j, lado, vizinhos.flatMap((b) => b.predios), chao));
   bloco?.arvores.forEach(([x, z], k) => plano.quintal.push({ x, y: chao.altura(x, z), z, especie: ESPECIES[k % ESPECIES.length]!, porte: 0.9 + (k % 5) * 0.08, cheia: true }));
-  return plano;
+  // o que a loja põe na calçada cai como o resto do que há nela
+  for (const { nome, ...lugar } of leves) plano.coisas.push({ nome, lugar });
+  // num lote reservado pode haver casa em que se entra: copa nenhuma chega perto dele
+  return { ...plano, quintal: plano.quintal.filter((a) => chao.ateLote(a.x, a.z) > raioDaCopa(a.especie) * a.porte + 1) };
 }
 const ESPECIES = ['sibipiruna', 'ligustro', 'ipe', 'extremosa'] as const;
 
@@ -87,11 +91,11 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   const donos = vizinhos.flatMap((b) => b.predios);
   tentar('terreno', () => tecerTerreno(t, chao, x0, z0, lado, PASSO_TERRENO, donos), undefined);
   const bloco = vizinhos.find((b) => chaveBloco(b.i, b.j) === chaveBloco(i, j));
-  const comercio = tentar('comércios', () => comercioDeLonge(t, i, j, lado, bloco, chao), { pecas: [], resto: bloco?.predios ?? [], portas: [], paradas: [], gente: [] });
-  const calcadas = tentar('calçadas', () => calcadasDe(i, j, bloco, vizinhos, chao, lado), semRua());
+  const viz = new Vizinhanca(vizinhos);
+  const comercio = tentar('comércios', () => comercioDeLonge(t, i, j, lado, bloco, chao, viz), { pecas: [], resto: bloco?.predios ?? [], leves: [], portas: [], paradas: [], gente: [] });
+  const calcadas = tentar('calçadas', () => calcadasDe(i, j, bloco, vizinhos, chao, lado, comercio.leves), semRua());
   tentar('calçadas (malha)', () => tecerCalcadas(t, calcadas, 'colisao', 'canteiro'), undefined);
   const placas: PlacaNaMalha[] = [];
-  const viz = new Vizinhanca(vizinhos);
   const guardados: Parado[] = [];
   if (bloco) {
     const esquinas = esquinasDe(vizinhos);
@@ -131,11 +135,12 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
 export function detalharBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number, lotes: readonly LoteReservado[] = []): { malhas: MalhaCrua[]; pecas: PecasCruas; comercio: PecaCrua[]; falhas: number } {
   const chao = chaoDe(vizinhos, morro, lotes);
   const bloco = vizinhos.find((b) => b.i === i && b.j === j);
-  const { pecas, resto } = comercioDePerto(i, j, lado, bloco, chao);
-  const calcadas = calcadasDe(i, j, bloco, vizinhos, chao, lado);
+  const viz = new Vizinhanca(vizinhos);
+  const { pecas, resto, leves } = comercioDePerto(i, j, lado, bloco, chao, viz);
+  const calcadas = calcadasDe(i, j, bloco, vizinhos, chao, lado, leves);
   const verde = (m: Parameters<typeof semearCapim>[0]) => {
     desenharCalcadas(m, calcadas);
     semearCapim(m, i, j, lado, vizinhos.flatMap((b) => b.predios), chao, lotes);
   };
-  return { ...construirPredios(resto, chao, i * lado, j * lado, lado, false, new Vizinhanca(vizinhos), verde), comercio: pecas };
+  return { ...construirPredios(resto, chao, i * lado, j * lado, lado, false, viz, verde), comercio: pecas };
 }

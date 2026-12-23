@@ -27,6 +27,7 @@ import * as dosPassos from './roteiros-passos.mjs';
 import * as doPosto from './roteiros-posto.mjs';
 import * as daRe from './roteiros-re.mjs';
 import * as dasTexturas from './roteiros-texturas.mjs';
+import * as doComercio from './roteiros-comercio.mjs';
 import * as doTranco from './roteiros-tranco.mjs';
 import * as doMundoUnico from './roteiros-unico.mjs';
 import * as daVida from './roteiros-vida.mjs';
@@ -51,6 +52,7 @@ const roteiros = {
   ...doTranco,
   ...dosPassos,
   ...dasTexturas,
+  ...doComercio,
   ...doCentro,
 };
 

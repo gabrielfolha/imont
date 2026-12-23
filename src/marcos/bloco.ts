@@ -247,13 +247,28 @@ const TERREAS = [['roupa', 5], ['lanchonete', 3], ['moveis', 3], ['padaria', 2],
   ['salao', 2.5], ['celulares', 2], ['papelaria', 1.2], ['otica', 1.2], ['bar', 1.5], ['materiais', 1.5], ['petshop', 1.2], ['agropecuaria', 1.2], ['loterica', 0.8], ['academia', 0.8]] as const;
 const LARGAS = [['oficina', 2.5], ['borracharia', 1.2], ['concessionaria', 1]] as const;
 
+/** Frente e área (m, m²) a partir das quais o que ocupa muito chão fica com a cara dele, e o que se põe no lugar quando não cabe. */
+const PEDE: Partial<Record<TipoComercio, readonly [frente: number, area: number, senao: TipoComercio]>> = {
+  posto: [14, 200, 'oficina'], mercado: [12, 260, 'mercearia'], escola: [14, 220, 'escritorio'], hospital: [16, 450, 'clinica'], ginasio: [12, 300, 'academia'],
+  concessionaria: [9, 120, 'loja'], oficina: [5, 60, 'loja'], estacionamento: [8, 70, 'loja'], igreja: [5, 50, 'loja'],
+};
+
+/** O ramo que o cadastro dá, se couber no contorno. Com três andares ou mais o que não é prédio vira a loja do térreo dele. */
+function tipoConhecido(c: NonNullable<Predio['comercio']>, andares: number, largura: number, area: number): TipoComercio | null {
+  if (c === 'galpao') return null;
+  if (['apartamentos', 'escritorios', 'galeria', 'hotel'].includes(c)) return andares >= 3 ? c : 'galeria';
+  const [frente, minima, senao] = PEDE[c] ?? [0, 0, c];
+  return largura >= frente && area >= minima ? c : senao;
+}
+
 /** Que comércio erguer para um prédio do mapa; nulo deixa com as casas do cenário. */
-export function tipoDoPredio(p: Pick<Predio, 'uso' | 'andares' | 'semente' | 'contorno' | 'frente'>): TipoComercio | null {
+export function tipoDoPredio(p: Pick<Predio, 'uso' | 'andares' | 'semente' | 'contorno' | 'frente' | 'comercio'>): TipoComercio | null {
   const area = areaDe(p.contorno);
   const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
   const largura = Math.hypot(b[0] - a[0], b[1] - a[1]);
   // estreito ou raso demais para uma frente de loja
   if (largura < 4 || area < 25) return null;
+  if (p.comercio) return tipoConhecido(p.comercio, p.andares, largura, area);
   // lote vazio murado, que a cidade marca com um uso próprio: uma parte vira estacionamento, outra ganha propaganda
   if ((p.uso as string) === 'terreno') {
     const sorte = (Math.imul(p.semente ^ (p.semente >>> 9), 2246822519) >>> 0) / 4294967296;
@@ -275,11 +290,15 @@ export function tipoDoPredio(p: Pick<Predio, 'uso' | 'andares' | 'semente' | 'co
     case 'saude': return area > 650 ? 'hospital' : alto ? 'escritorios' : 'clinica';
     case 'escola': return area > 220 && largura >= 14 ? 'escola' : 'clinica';
     case 'igreja': return 'igreja';
+    case 'obra': return 'obra';
     case 'esporte': return area > 350 ? 'ginasio' : null;
     case 'galpao': return largura >= 8 && area < 900 ? 'oficina' : null;
     default: return null;
   }
 }
+
+/** Quantos andares tem o lote que cobre um ponto, que não seja `menos`: 0 é terreno vazio e -1 é não haver nenhum. */
+export type AndaresDoVizinho = (x: number, z: number, menos: Predio) => number;
 
 /** O que toda calçada do centro tem de largura. Só o primeiro metro, junto da parede, é das lojas. */
 const CALCADA = 2;
@@ -288,7 +307,7 @@ const CALCADA = 2;
  * O lugar de um prédio do mapa. `borda` dá a distância até a beira de fora da calçada (`Chao.medir(x, z).borda`):
  * é dela que sai o espaço livre na frente, onde cabem pátio e vagas.
  */
-export function lugarDoPredio(p: Predio, tipo: TipoComercio, chao: Chao, borda?: Chao): Lugar {
+export function lugarDoPredio(p: Predio, tipo: TipoComercio, chao: Chao, borda?: Chao, vizinho?: AndaresDoVizinho): Lugar {
   const c = p.contorno;
   const [a, b] = [c[p.frente]!, c[(p.frente + 1) % c.length]!];
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -298,8 +317,11 @@ export function lugarDoPredio(p: Predio, tipo: TipoComercio, chao: Chao, borda?:
   // daqui para a rua o terreno mergulha por baixo da calçada: a altura vale até um palmo antes dela
   const limite = recuo - 0.25;
   return {
-    tipo, contorno: c, frente: [a, b], andares: p.andares, semente: p.semente, recuo, calcada: CALCADA, centro: noCentro(a[0], a[1]),
+    tipo, contorno: c, frente: [a, b], andares: p.andares, semente: p.semente, recuo, calcada: CALCADA,
+    // do prédio conhecido se sabe se há loja embaixo; dos outros, no centro, supõe-se que sim
+    centro: !p.comercio && noCentro(a[0], a[1]), ...(p.nome !== undefined && { nome: p.nome }), ...(p.terreo && { terreo: p.terreo }),
     ...(borda && { borda: (s: number, d = 0) => borda(a[0] + ux * s - uz * d, a[1] + uz * s + ux * d) }),
+    ...(vizinho && { vizinho: (s: number, d = 0) => vizinho(a[0] + ux * s - uz * d, a[1] + uz * s + ux * d, p) }),
     chao: (s, d = 0) => {
       const f = Math.min(d, limite);
       return chao(a[0] + ux * s - uz * f, a[1] + uz * s + ux * f) + 0.04;
@@ -340,7 +362,7 @@ export interface ComerciosDoBloco {
 }
 
 /** Os comércios de um bloco. Já deixa de fora o que está no lugar de um marco. */
-export function erguerComercios(predios: readonly Predio[], x0: number, z0: number, chao: Chao, borda: Chao | undefined, simples: boolean): ComerciosDoBloco {
+export function erguerComercios(predios: readonly Predio[], x0: number, z0: number, chao: Chao, borda: Chao | undefined, simples: boolean, vizinho?: AndaresDoVizinho): ComerciosDoBloco {
   const [m, x] = [new Malha(), new Colados()];
   m.simples = simples;
   const visto = chaoVisto(chao);
@@ -349,7 +371,7 @@ export function erguerComercios(predios: readonly Predio[], x0: number, z0: numb
   for (const p of predios) {
     if (naVagaDeMarco(p)) continue;
     const tipo = tipoDoPredio(p);
-    if (tipo) feitos.push({ ...erguerComercio(m, x, lugarDoPredio(p, tipo, visto, borda)), predio: p });
+    if (tipo) feitos.push({ ...erguerComercio(m, x, lugarDoPredio(p, tipo, visto, borda, vizinho)), predio: p });
     else resto.push(p);
   }
   return { pecas: colher(m, x, x0, z0, simples), feitos, resto };

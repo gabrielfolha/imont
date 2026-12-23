@@ -5,7 +5,7 @@ import type { Malha, P3 } from '../cenario/malha';
 import { type Especie, type Sorte, araucaria, bola, copaSolta, raioDaCopa } from '../cenario/plantas/arvores';
 import { caidas, capim } from '../cenario/plantas/jardim';
 import { type Pe, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/postes';
-import type { NomeCoisa } from '../mapa/coisas';
+import type { Feitio, NomeCoisa } from '../mapa/coisas';
 import { ESPESSURA_MURO } from '../mapa/pedacoRua';
 import { sorteio } from '../mapa/sorteio';
 import { contornoDeFora } from './cruzamentos';
@@ -42,7 +42,7 @@ export interface PlanoCalcadas {
   /** De que poste para que fachada desce o ramal. */
   ramais: [Pe, P3][];
   /** (dx, dz) aqui é o comprido da coisa. */
-  coisas: { nome: NomeCoisa; lugar: Pe }[];
+  coisas: { nome: NomeCoisa; lugar: Pe & Feitio }[];
   mato: P3[];
   /** A terra entre as duas pistas da avenida, de guia a guia: fileiras de pares de pontos. */
   canteiros: [P3, P3][][];
@@ -70,7 +70,7 @@ function ateFrente(p: Predio, x: number, z: number): number {
 const MEIA: Partial<Record<NomeCoisa, number>> = { lixeira: 0.6, orelhao: 0.6, banco: 1, banca: 1.6, saco: 0.5 };
 
 /** O que vai nas calçadas de `bloco`. `vizinhos` são os blocos em volta que existem, com ele próprio, `chao` é o terreno deles e `lado` o tamanho do bloco, como em `gerarBloco`. */
-export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao: Pick<Chao, 'medir'>, lado: number): PlanoCalcadas {
+export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao: Pick<Chao, 'medir' | 'ateLote'>, lado: number): PlanoCalcadas {
   const trechos = trechosDe(vizinhos);
   const predios = vizinhos.flatMap((b) => b.predios);
   const plano: PlanoCalcadas = { ...semRua(), ...planejarVazios(bloco, trechos, predios, chao, lado) };

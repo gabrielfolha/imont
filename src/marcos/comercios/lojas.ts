@@ -6,7 +6,7 @@ import type { Interior } from '../interiores';
 import type { Aviso, Icone } from '../nomes';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BRANCO, type Obra, PRETO, anotarSolido, bandeira, bandeiraDeVento, embasamento, escrever, fachadaDeVidro, janelaAlta, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, toldo, vagasNaFrente,
+  ACM, ALUMINIO, BRANCO, type Obra, PRETO, anotarSolido, bandeira, embasamento, escrever, fachadaDeVidro, janelaAlta, largar, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, toldo, vagasNaFrente,
 } from '../pecas';
 
 /** Jeitos de frente que se vê na cidade: caixa de chapa, parede pintada com toldo, marquise de concreto e moldura saltada. */
@@ -14,7 +14,8 @@ type Modo = 'chapa' | 'toldo' | 'marquise' | 'moldura';
 
 export interface EstiloLoja {
   interior: Interior;
-  icone: Icone;
+  /** Sem desenho quando só se sabe o nome da loja. */
+  icone?: Icone;
   /** Fundo do letreiro, letra e segunda cor da casa. */
   marcas: readonly (readonly [fundo: string, letra: string, detalhe: string])[];
   modos: readonly Modo[];
@@ -140,7 +141,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
     if (chance(r, 0.5)) toldo(m, quina - 0.1, L - quina + 0.1, y0 + 0.1, entre(r, 1.0, 1.4), cores);
     else for (const v of vaos) toldo(m, v.x0 - 0.1, v.x1 + 0.1, y0 + 0.1, 1.05, cores);
   }
-  if (e.bandeira && chance(r, e.bandeira)) bandeira(o, porta[0] > L / 2 ? 0.35 : L - 0.35, y1 + 0.15, modo === 'moldura' ? 0.4 : modo === 'chapa' ? 0.32 : 0, chapa, e.icone, letra);
+  if (e.icone && e.bandeira && chance(r, e.bandeira)) bandeira(o, porta[0] > L / 2 ? 0.35 : L - 0.35, y1 + 0.15, modo === 'moldura' ? 0.4 : modo === 'chapa' ? 0.32 : 0, chapa, e.icone, letra);
   const patio = escolher(r, [acabamento('bloquete', '#ffffff', { sujeira: 0.3 }), acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.22 }), acabamento('asfaltoVelho', '#ffffff')]);
   const comVagas = vagasNaFrente(o, 0, L, porta, patio);
 
@@ -164,7 +165,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
   // bandeira de vento ou vaso ao lado da porta
   const bx = porta[1] + 0.75 < L - 0.3 ? porta[1] + 0.75 : porta[0] - 0.75;
   if (comVagas || o.livre < 1.4 || bx < 0.3) return;
-  if (e.vento && chance(o.sorteRua, e.vento)) bandeiraDeVento(o, bx, 0.55, fundo, e.icone, letra);
+  if (e.icone && e.vento && chance(o.sorteRua, e.vento)) largar(o, 'bandeirola', bx, 0.55, { tom: fundo });
   else if (chance(o.sorteRua, 0.25)) {
     const [y, k] = [o.chao(bx, 0.3), entre(o.sorteRua, 0.9, 1.3)];
     anotarSolido(o, bx - 0.17 * k, bx + 0.17 * k, y, y + 0.39 * k, 0.32 - 0.17 * k, 0.32 + 0.17 * k);
@@ -177,7 +178,7 @@ function mesas(o: Obra, f: FrentePronta, tom: string): void {
   if (f.comVagas || o.livre < 1.7) return;
   // na calçada a mesa encosta na parede e deixa passar
   const z = o.recuo < 1.7 ? 0.45 : 0.95;
-  for (let x = 0.95; x < o.L - 0.9; x += 2.1) if (x < f.porta[0] - 1.1 || x > f.porta[1] + 1.1) mesaDeBar(o, x, o.chao(x, z) + 0.015, z, tom);
+  for (let x = 0.95; x < o.L - 0.9; x += 2.1) if (x < f.porta[0] - 1.1 || x > f.porta[1] + 1.1) mesaDeBar(o, x, z, tom);
 }
 
 const CLAROS = [['reboco', '#eae6da'], ['reboco', '#dcddd8']] as const;
@@ -196,7 +197,7 @@ export const ESTILOS = {
       if (!m.simples && chance(r, 0.8)) chamine(m, entre(r, 1.2, L - 1.2), f.topo - 0.1, f.topo + 2.1, -3.2, r);
       mesas(o, f, '#e9e4d8');
       // cavalete com a promessa do dia
-      if (!f.comVagas && o.livre > 1.4) cavalete(o, f.porta[0] > L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9, 'PÃO QUENTE TODA HORA');
+      if (!f.comVagas && o.livre > 1.4) cavalete(o, f.porta[0] > L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9);
     },
   },
   farmacia: {
@@ -227,7 +228,7 @@ export const ESTILOS = {
     extras(o, f) {
       if (!o.m.simples && chance(o.r, 0.9)) chamine(o.m, entre(o.r, 1, o.L - 1), f.topo - 0.1, f.topo + 1.8, -4, o.r);
       mesas(o, f, '#7a4a2a');
-      if (!f.comVagas && o.livre > 1.4) cavalete(o, f.porta[0] > o.L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9, 'BUFFET POR QUILO');
+      if (!f.comVagas && o.livre > 1.4) cavalete(o, f.porta[0] > o.L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9);
     },
   },
   lanchonete: {
@@ -237,7 +238,7 @@ export const ESTILOS = {
     frente: [['reboco', '#e8c36a'], ['reboco', '#e3dccb'], ['pastilha', '#d9584a'], ['reboco', '#d97a4a']],
     avisos: ['PASTEL E CALDO DE CANA', 'SORVETES', 'MARMITEX'],
     extras(o, f) {
-      mesas(o, f, escolher(o.r, ['#d9b52c', '#c23a2c', '#e6e2d8']));
+      mesas(o, f, escolher(o.sorteRua, ['#d9b52c', '#c23a2c', '#e6e2d8']));
     },
   },
   banco: {
@@ -332,8 +333,8 @@ export const ESTILOS = {
     frente: [['reboco', '#d98a4a'], ['reboco', '#5f8f7a'], ['tijolinho', '#ffffff'], ['pastilha', '#5f7f9a'], ['reboco', '#d9b34a']],
     avisos: ['CERVEJA GELADA', 'SINUCA', 'PASTEL E CALDO DE CANA'],
     extras(o, f) {
-      mesas(o, f, escolher(o.r, ['#d9b52c', '#c23a2c', '#e6e2d8']));
-      if (!f.comVagas && o.livre > 1.4) cavalete(o, f.porta[0] > o.L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9, 'CERVEJA GELADA');
+      mesas(o, f, escolher(o.sorteRua, ['#d9b52c', '#c23a2c', '#e6e2d8']));
+      if (!f.comVagas && o.livre > 1.4) cavalete(o, f.porta[0] > o.L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9);
     },
   },
   petshop: {
@@ -433,17 +434,6 @@ function sacaria(o: Obra, f: FrentePronta, cores: readonly string[]): void {
 }
 
 /** Placa de pé na calçada, em V. */
-function cavalete(o: Obra, x: number, texto: Aviso): void {
-  if (x < 0.5 || x > o.L - 0.5) return;
-  const { m } = o;
-  const [y, z] = [o.chao(x, 0.6) + 0.01, 0.6];
-  anotarSolido(o, x - 0.34, x + 0.34, y, y + 1, z - 0.2, z + 0.2);
-  if (m.simples) return;
-  const lousa = acabamento('liso', '#2a2c2a', { aspereza: 0.95 });
-  m.com({ classe: 'miudo' }, () => {
-    m.face([[x - 0.32, y, z + 0.28], [x + 0.32, y, z + 0.28], [x + 0.32, y + 1, z + 0.03], [x - 0.32, y + 1, z + 0.03]], lousa);
-    m.face([[x + 0.32, y, z - 0.28], [x - 0.32, y, z - 0.28], [x - 0.32, y + 1, z - 0.03], [x + 0.32, y + 1, z - 0.03]], lousa);
-    for (const s of [-1, 1]) m.tubo([x + s * 0.33, y, z + 0.28], [x + s * 0.33, y + 1.02, z], 0.02, acabamento('madeira', '#a5784a'), 4);
-  });
-  escrever(o, texto, x - 0.28, x + 0.28, y + 0.55, y + 0.85, z + 0.15, '#f0ead8', { deita: 0.25 });
+function cavalete(o: Obra, x: number): void {
+  if (x > 0.5 && x < o.L - 0.5) largar(o, 'propaganda', x, 0.6);
 }
