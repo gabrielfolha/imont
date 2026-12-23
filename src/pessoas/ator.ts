@@ -56,6 +56,7 @@ export class Ator {
   /** Senta de uma vez, sem animação. */
   sentarJa(): void {
     this.porta.largar();
+    this.animador.cortar();
     this.modo = 'dentro';
     this.caminho = null;
   }
@@ -171,10 +172,11 @@ export class Ator {
     return this.porta.lugar;
   }
 
-  /** Faz a pose do quadro. `semCabeca` é para a câmera que está nos olhos dele. */
-  posar(dt: number, semCabeca = false): void {
+  /** Faz a pose do quadro. `semCabeca` é para a câmera que está nos olhos dele; `esperando`, para o jogo parado num menu: ele fica de pé, respirando. */
+  posar(dt: number, semCabeca = false, esperando = false): void {
+    this.animador.soRespira = esperando;
     if (this.modo !== 'aPe' && this.modo !== 'indo') return this.porta.posar(dt, semCabeca);
-    const c = this.andante.corpo;
+    const c = esperando ? { ...this.andante.corpo, vx: 0, vz: 0 } : this.andante.corpo;
     this.animador.atualizar(dt, c);
     this.corpo.mostrar(this.animador.armacao, [c.x, c.y + 0.9, c.z]);
   }

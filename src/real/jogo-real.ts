@@ -684,7 +684,10 @@ export class JogoReal {
     // na vitrine do menu a câmera é a do carro, mesmo com ele de pé na calçada
     if (this.cameras.nome === 'vitrine' || !aPe.enquadrar(camera, dt, dosOlhos)) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
     aPe.suavizar(camera, dt);
-    aPe.desenhar(jogando ? dt : 0, dosOlhos);
+    // no menu do começo e com um painel aberto a rua se vê: quem está de pé nela respira. Só a pausa no meio do jogo congela tudo
+    const esperando = this.tela === 'parado' || (this.tela === 'pausado' && this.cameras.nome === 'vitrine');
+    aPe.desenhar(jogando || esperando ? dt : 0, dosOlhos, esperando);
+    this.vida?.gente.esperar(esperando ? dt : 0);
     if (this.tela !== 'pausado') this.atendimento.atualizar(dt, this.cidade.paradas(), fora ? aPe.quem.andante : null, this.tela === 'parado');
     this.atendimento.desenhar(dt);
     historia?.desenhar(jogando ? dt : 0);
