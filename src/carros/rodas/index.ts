@@ -1,8 +1,9 @@
 /** Catálogo de rodas. Todas servem em qualquer carro: o pneu acompanha a ficha. */
 import type { BufferGeometry } from 'three';
-import { Malha, Perfil, faixa, misturar, suave } from '../comum/malha';
+import { arredondar, Malha, Perfil, faixa, misturar, suave } from '../comum/malha';
 import type { Mapa, P2, P3 } from '../comum/malha';
 import { T, TOTAL_TINTAS } from '../comum/materiais';
+import { simplificar } from '../comum/simplificar';
 import { construirAro, construirMiolo, construirPneu, construirRaio, raioAro } from './pneu';
 import type { MedidaRoda, Raio } from './pneu';
 
@@ -83,7 +84,67 @@ const ligaNove: DesenhoRoda = {
   },
 };
 
-/** Aro grande escuro: cinco pares de raios em V torcidos, borda usinada e lâmina de carbono dentro de cada V. */
+const GRAU = Math.PI / 180;
+
+/** Face da roda aberta num plano: u anda no ângulo, r é o raio, e `x` dá a altura da face. */
+const face = (A: number, x: (f: number) => number): Mapa => ({
+  sinal: 1,
+  p(u, r): P3 {
+    const a = u / (0.6 * A);
+    return [x(r / A), r * Math.sin(a), r * Math.cos(a)];
+  },
+});
+/** Ponto [graus, fração do raio, raio do canto] para o plano da face, no setor que começa em `g0`. */
+const naFace = (A: number, g0: number) => ([g, f, r]: readonly number[]) => [(g0 + g!) * GRAU * 0.6 * A, f! * A, r] as const;
+
+/**
+ * Cata-vento: cinco pás dobradas em bumerangue, largas na borda e finas junto do cubo,
+ * usinadas por cima de um prato preto com duas janelas por pá.
+ */
+const cataVento: DesenhoRoda = {
+  id: 'cata-vento',
+  nome: 'Cata-vento 18',
+  aro: (r) => (r < 0.3 ? 16 : r < 0.33 ? 17 : 18),
+  construir(m, med) {
+    const w = med.largura / 2;
+    construirAro(m, med, T.ligaDiamante, T.ligaPreta, med.aro * 0.74);
+    const A = med.aro - 0.006;
+    const alta = (f: number) => w * misturar(0.55, 0.74, suave((f - 0.2) / 0.95));
+    const pas = face(A, alta);
+    const prato = face(A, (f) => alta(f) - misturar(0.003, 0.017, suave((f - 0.28) / 0.4)));
+    const setor = 72;
+    for (let i = 0; i < 5; i++) {
+      const P = naFace(A, i * setor);
+      const us = [24, 48].map((g) => P([g, 1])[0]);
+      const canto = m.leve ? 0 : 2;
+      const janelas = [
+        [[16, 0.53, 0.02], [10.5, 0.9, 0.012], [25.5, 0.925, 0.012], [33, 0.66, 0.03], [34.5, 0.42, 0.02]],
+        [[53.5, 0.52, 0.012], [50, 0.93, 0.01], [61.5, 0.93, 0.01], [64.5, 0.58, 0.02]],
+      ].map((j) => arredondar(j.map(P), 0, canto));
+      m.tinta(T.ligaPreta, 0.9);
+      m.painel(prato, [[0, 0.2], [0, 1.02], [72, 1.02], [72, 0.2]].map(P).map(([u, r]): P2 => [u, r]), { us, vs: m.leve ? [] : [0.5 * A], furos: janelas });
+      if (!m.leve) for (const j of janelas) m.beirada(prato, j, [[0, 0], [0.004, 0.022]], { paraDentro: true });
+      // da ponta larga da primeira pá, pela dobra junto do cubo, até a ponta da segunda
+      const pa = arredondar(
+        [[6.4, 1], [2.4, 0.7, 0.06], [9.5, 0.45, 0.04], [25, 0.345], [47, 0.315, 0.005], [42.5, 0.5, 0.04], [37.6, 0.765, 0.06], [33, 1], [46.4, 1], [49, 0.71, 0.05], [54.5, 0.46, 0.04], [68, 0.245, 0.004], [30, 0.262], [6, 0.385, 0.04], [-5.4, 0.7, 0.06], [-7.6, 1]].map(P),
+        0, canto,
+      );
+      m.tinta(T.ligaDiamante);
+      m.painel(pas, pa, { us: [], vs: m.leve ? [] : [0.45 * A, 0.7 * A] });
+      m.tinta(T.ligaPreta, 0.9);
+      if (!m.leve) m.beirada(pas, pa, [[0, 0], [0.0022, 0.019]], { escurecer: false, parado: (a, b) => a[1] > A * 0.999 && b[1] > A * 0.999 });
+    }
+    construirMiolo(m, w * 0.555, 0.235 * med.aro, 5, T.ligaPreta, T.ligaPreta);
+    if (m.leve) return;
+    m.tinta(T.ligaDiamante);
+    m.torno([[0.0275, w * 0.555 + 0.001], [0.0305, w * 0.555 + 0.003], [0.0335, w * 0.555 + 0.001]], 18, { fora: [1, 0, 0], limiar: 20 });
+  },
+};
+
+/**
+ * Aro grande escuro: cinco raios usinados com um gancho junto do cubo, que desenham os cinco V.
+ * Entre um e outro, janela, lâmina de carbono nervurada e uma segunda janela em folha.
+ */
 const diamante: DesenhoRoda = {
   id: 'diamante',
   nome: 'Diamante 19',
@@ -91,41 +152,54 @@ const diamante: DesenhoRoda = {
   construir(m, med) {
     const w = med.largura / 2;
     construirAro(m, med, T.ligaDiamante, T.ligaPreta, med.aro * 0.74);
-    const A = med.aro - 0.007;
-    const n = 5;
-    // meia abertura do V e torção, por fração do raio
-    const abre = (f: number) => 0.13 + 0.235 * Math.max(0, f - 0.22) ** 0.85;
-    const torce = (f: number) => 0.2 * Math.max(0, f - 0.25) ** 1.4;
-    const altura = (f: number) => misturar(0.5, 0.74, suave((f - 0.15) / 0.95));
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      for (const l of [-1, 1]) {
-        const s = (f: number, frente: number, e: number): Raio => ({ r: A * f, frente: frente * med.aro, fundo: frente * med.aro * 1.6 + 0.003, x: w * altura(f), e, giro: l * abre(f) + torce(f) });
-        construirRaio(m, a, [s(0.19, 0.04, 0.034), s(0.34, 0.03, 0.036), s(0.55, 0.027, 0.034), s(0.76, 0.029, 0.03), s(0.92, 0.036, 0.022), s(1.0, 0.045, 0.014)], T.ligaDiamante, T.ligaPreta, 0.0028);
-      }
-      // lâmina: trama de quadrados alternados, um pouco abaixo da face dos raios
-      const fs = faixa(0.34, 0.965, m.leve ? 2 : 7);
-      const ks = faixa(-1, 1, m.leve ? 1 : 3);
+    const A = med.aro - 0.006;
+    const alta = (f: number) => w * misturar(0.52, 0.75, suave((f - 0.15) / 0.95));
+    const raios = face(A, alta);
+    const prato = face(A, (f) => alta(f) - misturar(0.002, 0.007, suave((f - 0.25) / 0.3)));
+    for (let i = 0; i < 5; i++) {
+      const P = naFace(A, i * 72);
+      const us = [24, 48].map((g) => P([g, 1])[0]);
+      const canto = m.leve ? 0 : 2;
+      const janelas = [
+        [[13, 0.47, 0.012], [5.6, 0.92, 0.008], [24, 0.955, 0.012], [21, 0.53, 0.015]],
+        [[41, 0.47, 0.02], [44, 0.74], [46.5, 0.93, 0.01], [53.5, 0.89, 0.012], [60, 0.6, 0.03], [53, 0.39, 0.02]],
+      ].map((j) => arredondar(j.map(P), 0, canto));
+      m.tinta(T.ligaPreta, 0.9);
+      m.painel(prato, [[0, 0.2], [0, 1.02], [72, 1.02], [72, 0.2]].map(P).map(([u, r]): P2 => [u, r]), { us, vs: m.leve ? [] : [0.5 * A], furos: janelas });
+      if (!m.leve) for (const j of janelas) m.beirada(prato, j, [[0, 0], [0.004, 0.022]], { paraDentro: true });
+      // raio usinado com o gancho do V
+      const raio = arredondar([[-3.4, 1], [3.6, 1], [2.6, 0.62], [11, 0.335, 0.004], [27, 0.43, 0.003], [31, 0.405, 0.003], [12, 0.265, 0.008], [-8, 0.29, 0.004], [-3.6, 0.62]].map(P), 0, canto);
+      m.tinta(T.ligaDiamante);
+      m.painel(raios, raio, { us: [], vs: m.leve ? [] : [0.62 * A] });
+      m.tinta(T.ligaPreta, 0.9);
+      if (!m.leve) m.beirada(raios, raio, [[0, 0], [0.0024, 0.011]], { escurecer: false, parado: (a, b) => a[1] > A * 0.999 && b[1] > A * 0.999 });
+      // lâmina de carbono: nervuras atravessadas, em dois tons
+      const n = m.leve ? 1 : 11;
       const em = (f: number, k: number): P3 => {
-        const g = a + torce(f) + k * (abre(f) - (0.025 * med.aro) / (A * f));
-        return [w * altura(f) - 0.0085 - 0.003 * (1 - k * k), A * f * Math.sin(g), A * f * Math.cos(g)];
+        const g = misturar(misturar(22.5, 25.5, (f - 0.5) / 0.47), misturar(31, 45.5, (f - 0.5) / 0.47), k);
+        const [u, r] = P([g, f]);
+        const q = raios.p(u, r);
+        return [q[0] - 0.0015 - 0.004 * (1 - 4 * (k - 0.5) ** 2 * 0.5), q[1], q[2]];
       };
-      for (let u = 0; u < fs.length - 1; u++)
-        for (let v = 0; v < ks.length - 1; v++) {
-          m.tinta((u + v) % 2 ? T.carbono : T.carbonoClaro, 0.95);
-          m.grade([[em(fs[u]!, ks[v]!), em(fs[u]!, ks[v + 1]!)], [em(fs[u + 1]!, ks[v]!), em(fs[u + 1]!, ks[v + 1]!)]], { fora: [1, 0, 0], limiar: 60 });
-        }
+      for (let j = 0; j < n; j++) {
+        const [f0, f1] = [misturar(0.5, 0.97, j / n), misturar(0.5, 0.97, (j + 1) / n)];
+        m.tinta(j % 2 ? T.carbono : T.carbonoClaro, 0.95);
+        m.grade([f0, f1].map((f) => [0, 0.5, 1].map((k): P3 => { const q = em(f, k); return [q[0] + (j % 2 ? -0.0012 : 0.0012), q[1], q[2]]; })), { fora: [1, 0, 0], limiar: 60 });
+      }
     }
-    construirMiolo(m, w * 0.51, 0.27 * med.aro, 5, T.ligaPreta, T.ligaPreta);
+    construirMiolo(m, w * 0.53, 0.235 * med.aro, 5, T.ligaPreta, T.ligaPreta);
+    if (m.leve) return;
     // moldura serrilhada em volta da tampinha
     m.tinta(T.ligaDiamante);
-    const x = w * 0.51;
-    const dentes = m.leve ? 10 : 20;
-    m.torno([[0.0275, x + 0.001], [0.0305, x + 0.0035], [0.0335, x + 0.001]], dentes * 2, { fora: [1, 0, 0], limiar: 20, raio: (i, j) => (j && i % 2 ? -0.0016 : 0) });
+    const x = w * 0.53;
+    m.torno([[0.0275, x + 0.001], [0.0305, x + 0.0035], [0.0335, x + 0.001]], 20, { fora: [1, 0, 0], limiar: 20, raio: (i, j) => (j && i % 2 ? -0.0016 : 0) });
   },
 };
 
-export const rodas: readonly DesenhoRoda[] = [acoCalota, ligaNove, diamante];
+export const rodas: readonly DesenhoRoda[] = [acoCalota, ligaNove, diamante, cataVento];
+
+/** Triângulos de uma roda de carro parado. */
+const ALVO_PARADA = 670;
 
 const prontas = new Map<string, BufferGeometry>();
 
@@ -140,6 +214,7 @@ export function geometriaRoda(id: string, raio: number, largura: number, leve = 
     const med: MedidaRoda = { raio, largura, aro: raioAro(d.aro(raio), raio) };
     construirPneu(m, med);
     d.construir(m, med);
+    if (leve) simplificar([{ malha: m, peso: () => 1, brilho: 0.006 }], ALVO_PARADA, { miudeza: 0 });
     g = m.geometria();
     prontas.set(chave, g);
   }

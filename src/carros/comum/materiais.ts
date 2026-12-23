@@ -58,6 +58,10 @@ const TINTAS = {
   pecaVermelha: ['#c3160f', 0.35, 0],
   carbono: ['#121417', 0.3, 0.1],
   carbonoClaro: ['#23262b', 0.44, 0.25],
+  vidroTeto: ['#0a0b0d', 0.07, 0.1],
+  couro: ['#6b4a33', 0.62, 0],
+  couroLado: ['#1f2023', 0.6, 0],
+  escama: ['#8d9194', 0.38, 0.75],
 } as const satisfies Record<string, readonly [string, number, number]>;
 
 export type Tinta = keyof typeof TINTAS;
