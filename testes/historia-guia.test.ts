@@ -9,8 +9,8 @@ const novo = () => new Guia(cidade, () => casa, () => []);
 describe('o destino marcado no mapa', () => {
   it('marca o trabalho, encurta o caminho enquanto ele anda e desmarca quando ele chega na porta', () => {
     const g = novo();
-    const mudou: boolean[] = [];
-    g.aoMudar = (chegou) => void mudou.push(chegou);
+    const mudou: (string | null)[] = [];
+    g.aoMudar = (chegou) => void mudou.push(chegou?.id ?? null);
     const trabalho = g.pontos.find((p) => p.id === 'restaurante')!;
     expect(g.pontos.slice(0, 4).map((p) => p.id)).toEqual(['casa', 'restaurante', 'posto', 'mercado']);
     g.marcar(trabalho);
@@ -29,7 +29,7 @@ describe('o destino marcado no mapa', () => {
     g.passo(1, { ...trabalho, rumo: 0 }, true, 0);
     expect(g.marcado).toBeNull();
     expect(g.rota).toEqual([]);
-    expect(mudou).toEqual([false, false, true]);
+    expect(mudou).toEqual([null, 'restaurante']);
   });
 
   it('quem sai do caminho ganha outro, e um ponto qualquer leva o nome da rua', () => {

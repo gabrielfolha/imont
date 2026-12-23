@@ -50,19 +50,32 @@ export class RuasNoMapa {
       if (!q) saida.set(k, (q = { ruas: new Map(), nomes: new Map() }));
       return q;
     };
+    const traco = (q: Quadrado, tipo: TipoVia, g: number): Path2D => {
+      const meia = Math.round(g * 2) / 2;
+      const chave = `${tipo} ${meia}`;
+      let t = q.ruas.get(chave);
+      if (!t) q.ruas.set(chave, (t = { tipo, meia, caminho: new Path2D() }));
+      return t.caminho;
+    };
+    // as ruas param na boca do cruzamento: o miolo dele são os braços até o meio
+    for (const { x, z, bracos } of ruas.cruzamentos) {
+      const q = em(x, z);
+      for (const { tipo, g, estacao } of bracos) {
+        const c = traco(q, tipo, g);
+        c.moveTo(x, z);
+        c.lineTo(estacao.x, estacao.z);
+      }
+    }
     ruas.pecas.forEach(({ via }) => {
       const e = via.estacoes;
-      const meia = Math.round(via.g * 2) / 2;
       // cada pedaço fica no quadrado em que começa: a rua comprida passa por vários
       let antes: Quadrado | null = null;
       for (let k = 1; k < e.length; k++) {
         const [a, b] = [e[k - 1]!, e[k]!];
         const q = em(a.x, a.z);
-        const chave = `${via.tipo} ${meia}`;
-        let t = q.ruas.get(chave);
-        if (!t) q.ruas.set(chave, (t = { tipo: via.tipo, meia, caminho: new Path2D() }));
-        if (q !== antes) t.caminho.moveTo(a.x, a.z);
-        t.caminho.lineTo(b.x, b.z);
+        const c = traco(q, via.tipo, via.g);
+        if (q !== antes) c.moveTo(a.x, a.z);
+        c.lineTo(b.x, b.z);
         antes = q;
       }
       const [a, b] = [e[0]!, e.at(-1)!];

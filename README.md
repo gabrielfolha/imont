@@ -17,6 +17,12 @@ Os carros do jogo são criações próprias e não têm relação com nenhuma mo
 - Mouse: um clique na rua prende o ponteiro, a pé e ao volante, e Esc solta (`src/jogo/entrada.ts`).
 - Para conferir: `node ferramentas/foto-jogo.mjs cameraRe`, `espelhosDistancia`, `medirRe` e `mouse`, ou `conferirRe` para tudo numa ida só.
 
+## Mapa e destino
+
+- M, um clique no mapa pequeno ou no do celular abre a cidade inteira (`src/tela/mapa-cheio/`), e o jogo espera. Clicar num lugar ou numa rua marca o destino.
+- `src/historia/guia.ts` guarda o destino e o caminho, que se refaz quando ele sai dele: de carro na mão certa, a pé sem mão. `src/real/mapa-na-cidade.ts` liga tudo ao jogo.
+- Para conferir: `IMONT_CONSULTA='?cidade' node ferramentas/foto-jogo.mjs mapaDestino`.
+
 ## Cidade (experimental)
 
 O botão "Cidade (experimental)" do menu abre um pedaço do centro de Pato Branco (PR) feito só de dados abertos:

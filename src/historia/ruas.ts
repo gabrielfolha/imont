@@ -43,19 +43,29 @@ interface Peca {
   /** A rua medida, em pedaços, se já chegou; `via` é ela inteira. */
   medida?: readonly PecaVia[];
   /** Estado seguinte de cada sentido: peças em que se pode entrar no fim dela. */
-  sai: Record<Sentido, { estado: number; custo: number }[]>;
+  sai: Record<Sentido, Saida[]>;
+  /** As que só servem a quem anda: saem de uma mão única, ou entram nela, na contramão. */
+  contra: Record<Sentido, Saida[]>;
+}
+
+interface Saida {
+  estado: number;
+  custo: number;
 }
 
 /** Do meio do carro a quem está parado do lado dele, em metros. */
 const DO_LADO = 1.3;
 /** Velocidade de cruzeiro por tipo de via, em m/s. */
 const RITMO = { rodovia: 15, avenida: 11, coletora: 10, rua: 9, servico: 5 } as const;
+/** A pé, em m/s, e o máximo que uma esquina custa, em segundos: não há mão nem sinal que segure. */
+const [ANDANDO, ESQUINA_A_PE] = [1.7, 3];
 const chave = (x: number, z: number) => `${Math.round(x * 100)},${Math.round(z * 100)}`;
 /** Lado do quadrado da grade, em metros, e o número do quadrado de um ponto. */
 const CELULA = 40;
 const celula = (x: number, z: number) => Math.floor(x / CELULA) * 4096 + Math.floor(z / CELULA) + 2048 * 4097;
 const estadoDe = (peca: number, sentido: Sentido) => peca * 2 + (sentido > 0 ? 0 : 1);
 const pecaDe = (estado: number): [number, Sentido] => [estado >> 1, estado & 1 ? -1 : 1];
+const semSaida = () => ({ [1]: [], [-1]: [] }) as unknown as Peca['sai'];
 const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Ruas {
@@ -66,7 +76,7 @@ export class Ruas {
   private readonly grade = new Map<number, number[]>();
 
   constructor(vias: readonly PecaVia[], readonly cruzamentos: readonly Cruzamento[]) {
-    this.pecas = vias.map((via) => ({ via, s0: via.estacoes[0]!.s, tamanho: via.estacoes.at(-1)!.s - via.estacoes[0]!.s, sai: { [1]: [], [-1]: [] } as unknown as Peca['sai'] }));
+    this.pecas = vias.map((via) => ({ via, s0: via.estacoes[0]!.s, tamanho: via.estacoes.at(-1)!.s - via.estacoes[0]!.s, sai: semSaida(), contra: semSaida() }));
     this.ligar();
     this.ligadas = this.maiorPedaco();
     this.pecas.forEach((p, i) => {
@@ -118,23 +128,18 @@ export class Ruas {
       }
     });
     // quem chega pela ponta sai dela: começo da peça chega andando ao contrário, fim chega andando a favor
-    const entra = (p: { peca: number; comeco: boolean }): number | null => {
-      if (!p.comeco && this.pecas[p.peca]!.via.maoUnica) return null;
-      return estadoDe(p.peca, p.comeco ? 1 : -1);
+    const porSaida = (de: { peca: number; comeco: boolean }, para: { peca: number; comeco: boolean }, custo: number) => {
+      const contramao = (de.comeco && this.via(de.peca).maoUnica) || (!para.comeco && this.via(para.peca).maoUnica);
+      this.pecas[de.peca]![contramao ? 'contra' : 'sai'][de.comeco ? -1 : 1].push({ estado: estadoDe(para.peca, para.comeco ? 1 : -1), custo });
     };
-    const porSaida = (de: { peca: number; comeco: boolean }, para: number | null, custo: number) => {
-      const { sai, via } = this.pecas[de.peca]!;
-      if (para === null || (de.comeco && via.maoUnica)) return;
-      sai[de.comeco ? -1 : 1].push({ estado: para, custo });
-    };
-    for (const l of pontas.values()) for (const a of l) for (const b of l) if (a !== b) porSaida(a, entra(b), 0);
+    for (const l of pontas.values()) for (const a of l) for (const b of l) if (a !== b) porSaida(a, b, 0);
     for (const c of this.cruzamentos) {
       const bracos = c.bracos.flatMap((q) => (pontas.get(chave(q.estacao.x, q.estacao.z)) ?? []).map((p) => ({ p, fora: Math.atan2(q.estacao.x - c.x, q.estacao.z - c.z), d: Math.hypot(q.estacao.x - c.x, q.estacao.z - c.z) })));
       for (const a of bracos) {
         for (const b of bracos) {
           if (a === b) continue;
           const giro = Math.abs(volta(b.fora - (a.fora + Math.PI)));
-          porSaida(a.p, entra(b.p), (a.d + b.d) / 7 + giro * 1.6 + (c.semaforo ? 6 : 2));
+          porSaida(a.p, b.p, (a.d + b.d) / 7 + giro * 1.6 + (c.semaforo ? 6 : 2));
         }
       }
     }
@@ -245,13 +250,14 @@ export class Ruas {
     return tamanho > 0 ? (via.estacoes.at(-1)!.y - via.estacoes[0]!.y) / tamanho : 0;
   }
 
-  /** O caminho mais rápido respeitando a mão. `sentido` é para onde o carro está virado na rua de partida, se importa. */
-  rota(de: NaRua, ate: NaRua, sentido?: Sentido): Rota | null {
-    const ritmo = (p: number) => RITMO[this.via(p).tipo];
+  /** O caminho mais rápido respeitando a mão. `sentido` é para onde o carro está virado na rua de partida, se importa. A pé não há mão, e o mais rápido é o mais curto. */
+  rota(de: NaRua, ate: NaRua, sentido?: Sentido, aPe = false): Rota | null {
+    const ritmo = (p: number) => (aPe ? ANDANDO : RITMO[this.via(p).tipo]);
+    const saidasDe = ({ sai, contra }: Peca, s: Sentido): Saida[] => (aPe ? [...sai[s], ...contra[s]].map(({ estado, custo }) => ({ estado, custo: Math.min(custo, ESQUINA_A_PE) })) : sai[s]);
     const custo = new Map<number, number>();
     const veio = new Map<number, number>();
     const fila = new Monte();
-    const saidas: Sentido[] = this.via(de.peca).maoUnica ? [1] : sentido ? [sentido] : [1, -1];
+    const saidas: Sentido[] = aPe ? [1, -1] : this.via(de.peca).maoUnica ? [1] : sentido ? [sentido] : [1, -1];
     const falta = (p: number, s: Sentido, onde: number) => (s > 0 ? this.pecas[p]!.tamanho - onde : onde);
     // na mesma quadra e à frente: é só seguir
     let direto: Rota | null = null;
@@ -263,7 +269,7 @@ export class Ruas {
     // o primeiro passo é sair da peça de partida; os outros estados são "no começo da peça, neste sentido"
     for (const s of saidas) {
       const base = falta(de.peca, s, de.s) / ritmo(de.peca);
-      for (const q of this.pecas[de.peca]!.sai[s]) {
+      for (const q of saidasDe(this.pecas[de.peca]!, s)) {
         const c = base + q.custo;
         if (c >= (custo.get(q.estado) ?? Infinity)) continue;
         custo.set(q.estado, c);
@@ -284,7 +290,7 @@ export class Ruas {
         if (!melhor || fim < melhor.c) melhor = { estado: e, c: fim };
       }
       const passa = c + this.pecas[p]!.tamanho / ritmo(p);
-      for (const q of this.pecas[p]!.sai[s]) {
+      for (const q of saidasDe(this.pecas[p]!, s)) {
         const novo = passa + q.custo;
         if (novo >= (custo.get(q.estado) ?? Infinity)) continue;
         custo.set(q.estado, novo);
@@ -305,7 +311,7 @@ export class Ruas {
       e = veio.get(e)!;
     }
     pecas.reverse();
-    return { pecas, segundos: melhor.c, metros: this.pontos({ pecas, segundos: 0, metros: 0 }).at(-1)!.m };
+    return { pecas, segundos: melhor.c, metros: this.pontos({ pecas, segundos: 0, metros: 0 }, 1, aPe).at(-1)!.m };
   }
 
   /** Metros do eixo em que se dirige nesta peça e sentido: na faixa da direita, passando ao largo de quem está parado na guia. */
@@ -320,11 +326,11 @@ export class Ruas {
     return -sentido * paraDireita;
   }
 
-  /** O caminho como linha para seguir, com as esquinas arredondadas, um ponto a cada `passo` metros. */
-  pontos(r: Rota, passo = 1): PontoRota[] {
+  /** O caminho como linha para seguir, com as esquinas arredondadas, um ponto a cada `passo` metros. De quem anda, vai pelo eixo da rua. */
+  pontos(r: Rota, passo = 1, aPe = false): PontoRota[] {
     const crus: { x: number; y: number; z: number; peca: number }[] = [];
     r.pecas.forEach(({ peca, sentido, de, ate }, i) => {
-      const fora = this.faixa(peca, sentido);
+      const fora = aPe ? 0 : this.faixa(peca, sentido);
       const m = Math.abs(ate - de);
       const n = Math.max(1, Math.round(m / passo));
       const antes = crus.at(-1);

@@ -41,8 +41,8 @@ export function gruposDeOpcoes(o: Opcoes, mudou: () => void): Record<'cambio' | 
       { valor: 'completa', nome: 'Completa', nota: 'Passo a passo da manobra, com medidas, planta dos pneus e trajeto.' },
     ], () => o.ajuda, trocar('ajuda')),
     som: escolha<'sim' | 'nao'>('Som', [
-      { valor: 'sim', nome: 'Ligado', nota: 'A tecla M liga e desliga no meio do jogo.' },
-      { valor: 'nao', nome: 'Desligado', nota: 'A tecla M liga e desliga no meio do jogo.' },
+      { valor: 'sim', nome: 'Ligado', nota: 'A tecla O liga e desliga no meio do jogo.' },
+      { valor: 'nao', nome: 'Desligado', nota: 'A tecla O liga e desliga no meio do jogo.' },
     ], () => (o.som ? 'sim' : 'nao'), (v) => trocar('som')(v === 'sim')),
   };
   naPagina.push(...Object.values(grupos));

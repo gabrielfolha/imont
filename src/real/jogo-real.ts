@@ -49,6 +49,7 @@ import { Cidade } from './cidade';
 import { type ConsultaCidade, carregarCidade } from './consulta';
 import type { Indice } from './formato';
 import { Gerador } from './gerador';
+import type { MapaNaCidade } from './mapa-na-cidade';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { aquecerFrota } from './frota-parada';
@@ -107,6 +108,8 @@ export class JogoReal {
   private vista = { versao: -1, ha: 0 };
   /** As missões e o celular. Chegam pouco depois de o carro já poder andar. */
   historia: Historia | null = null;
+  /** O mapa grande, com o destino marcado. Chega junto com as missões. */
+  private mapa: MapaNaCidade | null = null;
   private readonly teclas = new TelaTeclas(() => this.verTeclas(false));
   private pausouEm = 0;
   private soltouEm = -1e3;
@@ -346,6 +349,11 @@ export class JogoReal {
     this.cortina.passar(texto, trocar, () => this.parar(false));
   }
 
+  /** O mapa grande cobre a rua, e o jogo espera. */
+  verMapa(sim: boolean): void {
+    this.parar(sim);
+  }
+
   private verTeclas(sim: boolean): void {
     this.parar(sim);
     this.teclas.mostrar(sim);
@@ -430,7 +438,7 @@ export class JogoReal {
   }
 
   private agir(a: Acao): void {
-    if (this.porCima?.agir(a) || this.cuidado.agir(a, this.tela === 'jogando')) return;
+    if (this.mapa?.agir(a) || this.porCima?.agir(a) || this.cuidado.agir(a, this.tela === 'jogando')) return;
     const agora = performance.now();
     // Esc com o ponteiro preso chega duas vezes: soltou o ponteiro e apertou a tecla
     if (this.teclas.aberta) return void ((a === 'teclas' || (a === 'pausar' && agora - this.pausouEm > 250)) && this.verTeclas(false));
@@ -447,6 +455,7 @@ export class JogoReal {
     }
     if (this.tela !== 'jogando') return;
     if (a === 'teclas') return this.verTeclas(true);
+    if (a === 'mapa') return this.hud.avisar('O mapa ainda está abrindo');
     if (a === 'porta') return this.porta();
     // a pé, as teclas do carro não fazem nada
     if (this.aPe.fora) return;
@@ -484,6 +493,8 @@ export class JogoReal {
   quadro(dt: number, desenhar = true): void {
     if (desenhar && this.porCima?.quadro(dt)) return;
     const p = this.passeio;
+    // com o mapa grande aberto a rua não é desenhada, e o motor se cala
+    if (desenhar && this.mapa?.quadro(dt)) return this.som.atualizar(p as unknown as Partida, false, false);
     const { aPe, historia } = this;
     const jogando = this.tela === 'jogando';
     if (jogando) {
@@ -536,7 +547,7 @@ export class JogoReal {
     if (jogando && !fora) this.licaoOlhar.olhar(this.entrada, !this.hud.avisando, dt);
     this.relogio.mostrar(this.dia);
     this.hud.dica.mostrar(jogando ? (this.cuidado.dica ?? historia?.rotina.dica ?? aPe.dica) : null);
-    if (jogando && fora && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto) this.hud.avisar(CLIQUE_PARA_OLHAR, '', 0.2);
+    if (jogando && fora && !this.hud.avisando && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto) this.hud.avisar(CLIQUE_PARA_OLHAR, '', 0.2);
     const carro = { x: foto.pos[0], z: foto.pos[2], rumo: rumoDe(foto.rot) };
     this.minimapa.atualizar(this.cidade.plantas(), x, z, fora ? aPe.camera.rumo : carro.rumo, fora ? 0 : p.carro.velocidade, dt, fora ? carro : undefined, this.cidade.paradas(), p.carro.nivel < RESERVA);
     this.relogioRua -= dt;
@@ -571,8 +582,9 @@ export class JogoReal {
 
   /** Busca as missões depois da abertura: o carro não espera por elas. */
   async contarHistoria(): Promise<void> {
-    const { Historia } = await import('../historia/ligacao');
+    const [{ Historia }, { MapaNaCidade }] = await Promise.all([import('../historia/ligacao'), import('./mapa-na-cidade')]);
     this.historia = await Historia.abrir(this);
+    this.mapa = new MapaNaCidade(this, this.historia);
   }
 
   iniciar(): void {

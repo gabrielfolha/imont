@@ -43,7 +43,7 @@ export class MundoUnico implements PorCima {
       doZero: () => this.doZero(),
     });
     this.painel = painelAjustes(jogo.ajustes, jogo.opcoes, () => this.usarOpcoes());
-    jogo.hud.lembrarTeclas([['H', 'teclas'], ['Tab', 'celular'], ['Esc', 'menu']]);
+    jogo.hud.lembrarTeclas([['H', 'teclas'], ['M', 'mapa'], ['Tab', 'celular'], ['Esc', 'menu']]);
     app.append(this.menu.raiz, this.painel, this.teclas.raiz);
     jogo.passeio.ajustes = jogo.ajustes;
     this.usarOpcoes();

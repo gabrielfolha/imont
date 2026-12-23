@@ -14,7 +14,7 @@ const [COM_PREDIOS, COM_NOMES] = [0.4, 0.2];
 /** Destino, carro e nomes não encostam na borda. */
 const MARGEM = 34;
 
-const ROTULOS: Record<TipoMarco, string> = {
+export const ROTULOS: Record<TipoMarco, string> = {
   mercado: 'Mercado', posto: 'Posto', padaria: 'Padaria', farmacia: 'Farmácia', lavagem: 'Lava-carro', borracharia: 'Borracharia', confeitaria: 'Confeitaria',
   restaurante: 'Restaurante', banco: 'Banco', escola: 'Escola', hospital: 'Pronto-socorro', salao: 'Salão',
 };
@@ -26,7 +26,8 @@ export interface NoMapa {
   carro: Pose | null;
   outros: readonly Pose[];
   gente: readonly { x: number; z: number; cor: string; letra: string }[];
-  destinos: readonly { x: number; z: number }[];
+  /** Quem chamou e, em amarelo, o destino que ele marcou. */
+  destinos: readonly { x: number; z: number; marcado?: true }[];
   rota: readonly { x: number; z: number }[];
   /** Casa e trabalho. */
   marcas: readonly Marca[];
@@ -176,7 +177,7 @@ export class MapaDoCelular {
     g.fillText(letra, x, y + 0.5);
   }
 
-  private alfinete(p: { x: number; z: number }): void {
+  private alfinete(p: { x: number; z: number; marcado?: true }): void {
     const { g } = this.q;
     const [x, y] = this.naTela(p);
     g.beginPath();
@@ -184,7 +185,7 @@ export class MapaDoCelular {
     g.bezierCurveTo(x - 4, y - 7, x - 7.5, y - 9.5, x - 7.5, y - 14);
     g.arc(x, y - 14, 7.5, Math.PI, 0);
     g.bezierCurveTo(x + 7.5, y - 9.5, x + 4, y - 7, x, y);
-    g.fillStyle = COR.amarelo;
+    g.fillStyle = p.marcado ? COR.amarelo : COR.verde;
     g.fill();
     g.lineWidth = 1.5;
     g.strokeStyle = COR.contorno;

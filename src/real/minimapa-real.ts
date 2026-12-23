@@ -73,17 +73,18 @@ export function criarPisoEm(plantas: () => Iterable<PlantaBloco>): { pisoEm: (x:
 
 /** Um lugar que o mapa pequeno mostra; de longe, fica na beirada, do lado para onde ele está. */
 export interface Marca {
-  tipo: 'casa' | 'trabalho' | 'destino';
+  tipo: 'casa' | 'trabalho' | 'destino' | 'marcado';
   x: number;
   z: number;
 }
 
 const BEIRADA = 15;
-/** Uma casinha, uma panela com o cabo torto e um alfinete, em volta de (0, 0). */
+/** Uma casinha, uma panela com o cabo torto, um ponto de exclamação e uma bandeirinha, em volta de (0, 0). */
 const DESENHOS: Record<Marca['tipo'], { cor: string; tracos: string }> = {
   casa: { cor: '#9fc6e8', tracos: 'M-4.6 0.2 L0 -4.4 L4.6 0.2 M-3.1 -0.8 V4 H3.1 V-0.8' },
   trabalho: { cor: '#f0a07a', tracos: 'M-4.6 -0.6 H2.2 M-3.9 -0.6 V2.4 Q-3.9 3.8 -2.5 3.8 H0.2 Q1.6 3.8 1.6 2.4 V-0.6 M1.8 0.4 L5 -2.6' },
-  destino: { cor: COR.amarelo, tracos: 'M0 -3.6 V1 M0 3.6 V3.7' },
+  destino: { cor: COR.verde, tracos: 'M0 -3.6 V1 M0 3.6 V3.7' },
+  marcado: { cor: COR.amarelo, tracos: 'M-3 5 V-4.6 H4 L2.2 -2 L4 0.6 H-3' },
 };
 
 /** Desenha a marca num ponto da tela. */
@@ -110,8 +111,11 @@ export class MinimapaReal {
   private readonly vidro: [number, number][];
   private escala = PERTO;
   private vez = 0;
-  /** Casa, trabalho e quem chamou. */
+  /** Casa, trabalho, quem chamou e o destino marcado. */
   marcas: readonly Marca[] = [];
+  /** O caminho até o destino e quanto falta dele, por escrito. */
+  rota: readonly { x: number; z: number }[] = [];
+  falta = '';
 
   constructor(ficha: FichaCarro) {
     this.carro = contorno(ficha);
@@ -154,6 +158,7 @@ export class MinimapaReal {
         }
       }
     }
+    this.riscarRota(alcance, x, z);
     this.marcarPostos(paradas, reserva);
     this.q.noCarro(CX, CY, this.escala, x, z, rumo);
     const c = parado ?? { x, z, rumo };
@@ -173,6 +178,40 @@ export class MinimapaReal {
       g.fill();
     }
     for (const m of this.marcas) this.marcar(m, x, z, rumo);
+    if (this.falta) this.escreverFalta();
+  }
+
+  /** Só o pedaço do caminho que cabe no quadro. O mapa ainda está em metros da cidade. */
+  private riscarRota(alcance: number, x: number, z: number): void {
+    const { q: { g }, rota } = this;
+    if (rota.length < 2) return;
+    g.beginPath();
+    let dentro = false;
+    rota.forEach((p, i) => {
+      const cabe = Math.abs(p.x - x) < alcance && Math.abs(p.z - z) < alcance;
+      if (cabe && i) {
+        if (!dentro) g.moveTo(rota[i - 1]!.x, rota[i - 1]!.z);
+        g.lineTo(p.x, p.z);
+      }
+      dentro = cabe && i > 0;
+    });
+    g.strokeStyle = COR.amarelo;
+    g.lineWidth = 5 / this.escala;
+    g.stroke();
+  }
+
+  private escreverFalta(): void {
+    const { g } = this.q;
+    g.font = '640 13px system-ui, sans-serif';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    const largo = g.measureText(this.falta).width + 16;
+    g.fillStyle = 'rgba(17, 20, 22, 0.88)';
+    g.beginPath();
+    g.roundRect(8, 8, largo, 24, 7);
+    g.fill();
+    g.fillStyle = COR.claro;
+    g.fillText(this.falta, 16, 20.5);
   }
 
   private marcar({ tipo, x, z }: Marca, daqui: number, dali: number, rumo: number): void {
