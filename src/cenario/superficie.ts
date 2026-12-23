@@ -12,6 +12,16 @@ export function trocar(fonte: string, trocas: Record<string, string>): string {
   return s;
 }
 
+// Os trechos que outro material troca quando veste este por cima (a casa por dentro, a noite) têm nome e saem daqui: quem procura usa o nome, nunca uma cópia do texto.
+/** Placas grandes de claro e escuro: nenhum pedaço de rua repete o outro. Deixa em `resta` quanto do tom da parede sobrou. */
+export const NUVEM = /* glsl */ `float resta = 0.80 + 0.40 * mix(nuvemLonge.b, nuvemPerto.b, 0.45);
+peca *= resta;`;
+/** A normal da face na cidade, no vértice. */
+export const NORMAL_NO_MAPA = 'vNormalMapa = mat3(modelMatrix) * normal;';
+/** Quinas de baixo: quanto do céu chega a cada ponto. */
+export const OCLUSAO = /* glsl */ `reflectedLight.indirectDiffuse *= oclusao;
+reflectedLight.indirectSpecular *= oclusao * oclusao;`;
+
 const VERTICE_PARS = /* glsl */ `
 attribute vec4 camada;
 attribute vec4 cor;
@@ -28,7 +38,7 @@ vCamada = camada;
 vCor = vec4(pow(cor.rgb, vec3(2.2)), cor.a);
 vGasto = gasto;
 vPeca = uv;
-vNormalMapa = mat3(modelMatrix) * normal;
+${NORMAL_NO_MAPA}
 `;
 const FRAGMENTO_PARS = /* glsl */ `
 precision highp sampler2DArray;
@@ -195,9 +205,7 @@ if (falha > 0.0 && detalhe > 0.5) {
     if (!mofo && !mato) peca *= 1.0 - 1.2 * t * (1.0 - t);
   }
 }
-// placas grandes de claro e escuro: nenhum pedaço de rua repete o outro
-float resta = 0.80 + 0.40 * mix(nuvemLonge.b, nuvemPerto.b, 0.45);
-peca *= resta;
+${NUVEM}
 float suja = vGasto.z, piso = 0.0;
 if (emPe) {
   // mofo, nuvem e chuva somados tiram no máximo um quarto do tom do pano da parede; só debaixo da beirada e no pé a mancha fecha
@@ -246,10 +254,6 @@ const NORMAL = /* glsl */ `
 const luzDoSol = (): string => trocar(ShaderChunk.lights_fragment_begin, {
   'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow(': 'directLight.color *= ( receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 ) ? getShadow(',
 });
-const OCLUSAO = /* glsl */ `
-reflectedLight.indirectDiffuse *= oclusao;
-reflectedLight.indirectSpecular *= oclusao * oclusao;
-`;
 
 /** O que muda de uma passada para outra. `detalhe` é 0 nos espelhos, que são pequenos e não pedem relevo nem mancha; `tempo`, em segundos, move o vento. */
 export const olhar = { detalhe: { value: 1 }, tempo: { value: 0 } };
@@ -275,7 +279,7 @@ export function criarMestre(t: Texturas): MeshStandardMaterial {
       '#include <metalnessmap_fragment>': 'float metalnessFactor = metal;',
       '#include <normal_fragment_maps>': NORMAL,
       '#include <lights_fragment_begin>': luzDoSol(),
-      '#include <aomap_fragment>': OCLUSAO,
+      '#include <aomap_fragment>': `\n${OCLUSAO}\n`,
     });
   };
   m.customProgramCacheKey = () => 'mestre';
