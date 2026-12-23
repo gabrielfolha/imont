@@ -19,7 +19,10 @@ export const Y_RODA = 0.347;
 const zMole = (z: number) => (Math.abs(z) < 1.45 ? z : Math.sign(z) * (1.45 + 0.3 * Math.tanh((Math.abs(z) - 1.45) / 0.3)));
 const peso = (t: number) => suave((t - 0.5) / 0.45) * (1 - suave((t - 1.17) / 0.33));
 const SOBE = 0.052;
-export const yDeT = (t: number, z: number) => t - SOBE * z * peso(t);
+/** O vinco de baixo das portas desce nas pontas, junto com o plástico. */
+const DESCE = 0.075;
+const pesoBaixo = (t: number) => suave((t - 0.2) / 0.27) * (1 - suave((t - 0.5) / 0.2));
+export const yDeT = (t: number, z: number) => t - SOBE * z * peso(t) - DESCE * Math.min(1, Math.abs(z) / 0.79) ** 4 * pesoBaixo(t);
 export const tDeY = (y: number, z: number) => raiz((t) => yDeT(t, z) - y, y - 0.11, y + 0.11);
 
 // ------------------------------------------------------------ lateral
@@ -33,14 +36,11 @@ export const perfilPorta = new Perfil([
 /** O mesmo no para-lama da frente, que dobra para dentro no ombro até encontrar o capô. */
 const perfilFrente = new Perfil([...BAIXO, [0.772, 0, 0.018], [0.9, -0.005, 0.08], [1.0, -0.012, 0.05], [1.07, -0.034, 0.02], [1.104, -0.112, 0.02], [1.17, -0.27, 0]]);
 const xLado = new Curva([[-1.4, 0.889], [-1.2, 0.889], [-0.8, 0.8885], [-0.3, 0.8875], [0.2, 0.8865], [0.7, 0.886], [1.0, 0.8865], [1.2, 0.8868], [1.35, 0.884]]);
-/** O vinco de baixo das portas desce nas pontas. */
-const desceVinco = (t: number, z: number) => t + 0.08 * Math.min(1, Math.abs(z) / 0.79) ** 4 * (1 - suave((t - 0.52) / 0.15)) * suave((t - 0.3) / 0.1);
 const recuo = (t: number, z: number) => {
   const k = suave((z - 0.85) / 0.65);
-  const u = desceVinco(t, z);
-  let r = perfilPorta.em(u);
+  let r = perfilPorta.em(t);
   if (k > 0) {
-    r = misturar(r, perfilFrente.em(u), k);
+    r = misturar(r, perfilFrente.em(t), k);
     // o pé da coluna acompanha a curva do para-brisa e a ponta do para-choque recolhe embaixo
     if (t > 1.12) r -= 0.05 * suave((z - 0.96) / 0.1) * suave((t - 1.12) / 0.06) * (1 - suave((z - 1.08) / 0.08));
     if (t < 0.48) r -= 0.03 * suave((0.48 - t) / 0.1) * suave((z - 1.5) / 0.25);
@@ -96,42 +96,47 @@ function pontoFrente(s: number, t: number, y: number): P2 {
 const Z_CURVA = -1.2;
 const S_CURVA = S_LADO + (Z_FRENTE - Z_CURVA);
 const EXPOENTE = 3.5;
-/** Quarto de superelipse em passos iguais: fração da meia largura e da profundidade. */
-const [fracaoX, fracaoZ, S_CANTO] = (() => {
-  const n = 2000;
+/** Ângulo da superelipse para cada comprimento andado. A forma sai da conta exata, só o passo vem da tabela. */
+const [anguloDoCanto, S_CANTO] = (() => {
+  const n = 1500;
   const em = (f: number): P2 => [Math.max(0, Math.cos(f)) ** (2 / EXPOENTE), Math.sin(f) ** (2 / EXPOENTE)];
-  const c: P2[] = [];
-  let s = 0;
-  const xs: P2[] = [[0, 1]];
-  const zs: P2[] = [[0, 0]];
-  let ultimo = 0;
+  const passos = [0];
   for (let i = 1; i <= n; i++) {
     const [p, q] = [em(((i - 1) / n) * MEIO), em((i / n) * MEIO)];
-    s += Math.hypot((p[0] - q[0]) * 0.88, (p[1] - q[1]) * 0.94);
-    c.push([s, 0]);
-    if (s - ultimo > 0.045 || i === n) {
-      xs.push([s, q[0]]);
-      // um pouco de barriga no meio, que a superelipse deixa reto demais
-      zs.push([s, q[1] - 0.009 * q[0] ** 2 * suave((q[1] - 0.6) / 0.35)]);
-      ultimo = s;
-    }
+    passos.push(passos[i - 1]! + Math.hypot((p[0] - q[0]) * 0.88, (p[1] - q[1]) * 0.94));
   }
-  return [new Curva(xs), new Curva(zs, { de: 1 / 0.94, ate: 0 }), s] as const;
+  const total = passos[n]!;
+  const achar = (s: number) => {
+    let [a, b] = [0, n];
+    while (b - a > 1) {
+      const k = (a + b) >> 1;
+      if (passos[k]! <= s) a = k;
+      else b = k;
+    }
+    return ((a + limitar((s - passos[a]!) / (passos[b]! - passos[a]!))) / n) * MEIO;
+  };
+  return [achar, total] as const;
 })();
+const fracaoX = (s: number) => Math.max(0, Math.cos(anguloDoCanto(s))) ** (2 / EXPOENTE);
+/** Com um pouco de barriga no meio, que a superelipse deixa reto demais. */
+const fracaoZ = (s: number) => {
+  const f = Math.sin(anguloDoCanto(s)) ** (2 / EXPOENTE);
+  return f - 0.009 * fracaoX(s) ** 2 * suave((f - 0.6) / 0.35);
+};
 export const S_FIM = S_CURVA + S_CANTO;
 
 /** Perfil do meio da traseira. Em cima: tampa, quebra e vidro. Embaixo: para-choque. */
-const caudaAlta = new Perfil([[0.5, -2.124, 0], [0.86, -2.119, 0.1], [1.106, -2.113, 0.018], [1.193, -2.041, 0.02], [1.31, -1.913, 0.1], [1.56, -1.65, 0]]);
+const caudaAlta = new Perfil([[0.5, -2.126, 0], [0.848, -2.13, 0.012], [0.892, -2.112, 0.02], [1.106, -2.113, 0.018], [1.193, -2.041, 0.02], [1.31, -1.913, 0.1], [1.56, -1.65, 0]]);
 const caudaBaixa = new Curva([[0.28, -1.86], [0.31, -1.945], [0.345, -2.03], [0.385, -2.1], [0.425, -2.14], [0.465, -2.158], [0.52, -2.163], [0.6, -2.158], [0.7, -2.149], [0.85, -2.14]]);
 /** Altura do degrau do para-choque: reto embaixo da tampa, mais alto no canto. */
-export const yDegrau = (x: number) => 0.7 + 0.138 * suave((Math.abs(x) - 0.55) / 0.11);
+export const yDegrau = (x: number) => 0.7 + 0.138 * suave((Math.abs(x) - 0.545) / 0.11);
 const xCanto = tabelar((y) => xLado.em(Z_CURVA) + recuo(tDeY(y, Z_CURVA), Z_CURVA), 0.15, 1.6, 900);
 
 function pontoTras(s: number, y: number): P2 {
   const u = s - S_CURVA;
-  const x = xCanto(y) * fracaoX.em(u);
+  const x = xCanto(y) * fracaoX(u);
   const zc = misturar(caudaBaixa.em(Math.min(y, 0.87)), caudaAlta.em(y), suave((y - yDegrau(x) + 0.006) / 0.012));
-  return [x, Z_CURVA + (zc - Z_CURVA) * fracaoZ.em(u)];
+  return [x, Z_CURVA + (zc - Z_CURVA) * fracaoZ(u)];
 }
 
 // ------------------------------------------------------------ corpo
