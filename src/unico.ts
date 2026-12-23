@@ -82,7 +82,10 @@ export class MundoUnico implements PorCima {
       this.comecou = true;
       this.menu.esconder();
       jogo.som.iniciar();
-      if (jogo.cameras.nome === 'vitrine') jogo.cameras.trocar('atras');
+      if (jogo.cameras.nome === 'vitrine') {
+        jogo.cameras.trocar('atras');
+        jogo.hud.painel.ligar();
+      }
       (document.activeElement as HTMLElement | null)?.blur();
       if (jogo.entrada.peloTrackpad && !jogo.entrada.imposto) void jogo.entrada.prender();
     }

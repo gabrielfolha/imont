@@ -302,6 +302,7 @@ export class Jogo {
 
   /** Outra partida ou outro carro: comandos no zero e a câmera de volta ao carro. */
   private aoVolante(): void {
+    this.hud.painel.ligar();
     this.aPe.zerar();
     this.entrada.zerar();
     this.hud.reiniciar();
@@ -414,6 +415,7 @@ export class Jogo {
   private trocarDeLugar(fora: boolean): void {
     this.entrada.aPe = fora;
     this.hud.raiz.classList.toggle('aPe', fora);
+    if (!fora) this.hud.painel.ligar();
     if (this.entrada.imposto || this.tela !== 'jogando') return;
     if (fora || this.entrada.peloTrackpad) void this.entrada.prender();
     else this.entrada.soltar();

@@ -102,6 +102,11 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 /* a luz do painel: vermelha com a alavanca puxada, piscando quando o motor briga com ela */
 .freioMao.ligado svg { color: #ff4433; filter: drop-shadow(0 0 5px rgba(255, 68, 51, 0.6)); }
 .freioMao.resistindo svg { animation: piscar 0.42s steps(2, jump-none) infinite; }
+/* a luz do ABS: âmbar ao ligar o carro e piscando enquanto ele segura as rodas */
+.abs { align-self: flex-start; }
+.abs svg { display: block; width: 34px; height: 24px; color: rgba(255, 255, 255, 0.2); }
+.abs.acesa svg { color: #ffb020; filter: drop-shadow(0 0 5px rgba(255, 176, 32, 0.6)); }
+.abs.agindo svg { animation: piscar 0.24s steps(2, jump-none) infinite; }
 @keyframes piscar { from { opacity: 1; } to { opacity: 0.15; } }
 .reduzida { display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--apagado); }
 .reduzida b { display: grid; place-items: center; width: 23px; height: 25px; border: 1px solid var(--linha); border-radius: 5px; font-size: 14px; color: #77756f; }

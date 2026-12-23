@@ -143,3 +143,32 @@ export async function lugares({ pagina, foto }) {
     }
   }
 }
+
+/** A luz do ABS: acesa por um segundo ao ligar, piscando na freada forte, e ausente no carro que não tem ABS. */
+export async function luzAbs({ pagina, foto }) {
+  const luz = () => pagina.evaluate(() => { const e = document.querySelector('.abs'); return e.hidden ? 'não tem' : `${e.classList.contains('acesa') ? 'acesa' : 'apagada'}${e.classList.contains('agindo') ? ' e piscando' : ''}`; });
+  for (const id of ['lumiar4', 'hatch91']) {
+    await pagina.evaluate(async (c) => {
+      const { jogo } = window.__imont;
+      window.__imont.comandar({});
+      if (jogo.tela === 'jogando') jogo.pausar(true);
+      if (jogo.passeio.ficha.id !== c) await jogo.porCima.trocarCarro(c);
+      jogo.pausar(false);
+      jogo.hud.painel.ligar();
+    }, id);
+    await pagina.waitForTimeout(300);
+    const ligou = await luz();
+    await foto(`abs-${id}-ligou`);
+    await pagina.waitForTimeout(1000);
+    const depois = await luz();
+    await pagina.evaluate(() => { window.__imont.comandar({ frente: 1 }); window.__imont.simular(6); window.__imont.comandar({ tras: 1 }); });
+    const freando = [];
+    for (let i = 0; i < 6; i++) {
+      await pagina.waitForTimeout(150);
+      freando.push(await luz());
+      if (i === 2) await foto(`abs-${id}-freando`);
+    }
+    await pagina.waitForTimeout(3000);
+    console.log(id, '| ligou:', ligou, '| 1,3 s depois:', depois, '| freando:', [...new Set(freando)].join(', '), '| parado:', await luz());
+  }
+}

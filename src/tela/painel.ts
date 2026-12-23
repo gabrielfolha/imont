@@ -9,6 +9,8 @@ import { ZonaDedo } from './zona-dedo';
 const ALTURA = 112;
 /** O tanque ainda não gasta: fica sempre nesta fração. */
 const TANQUE = 0.62;
+/** Milissegundos com a luz do ABS acesa quando se liga o carro: é ele dizendo que se conferiu. */
+const CONFERE = 1000;
 /** Segundos acelerando contra o freio de mão até o aviso por escrito. */
 const TEIMOSIA = 0.7;
 
@@ -36,6 +38,12 @@ export class PainelCarro {
     ['path', { d: 'M8.5 3.5 A15.5 15.5 0 0 0 8.5 24.5 M31.5 3.5 A15.5 15.5 0 0 1 31.5 24.5', ...traco }],
     ['path', { d: 'M20 8.5 V15 M20 18.6 V19.4', ...traco }],
   ), el('kbd', {}, 'Espaço'));
+  private readonly abs = el('div', { class: 'abs', title: 'ABS' }, svg('0 0 40 28',
+    ['circle', { cx: '20', cy: '14', r: '10.5', ...traco, 'stroke-width': '2.2' }],
+    ['path', { d: 'M8 3.5 A16 16 0 0 0 8 24.5 M32 3.5 A16 16 0 0 1 32 24.5', ...traco }],
+    // as três letras em traço: assim não dependem da letra de cada painel
+    ['path', { d: 'M12.6 17 L14.5 11 L16.4 17 M13.3 15.2 H15.7 M18.5 11 V17 H20.3 A1.5 1.5 0 0 0 20.3 14 H18.5 M18.5 14 H20 A1.5 1.5 0 0 0 20 11 H18.5 M27 11.8 A1.7 1.5 0 0 0 23.9 12.4 C23.9 14.3 27.2 13.7 27.2 15.6 A1.7 1.5 0 0 1 23.8 16.2', ...traco, 'stroke-width': '1.3' }],
+  ));
   private readonly tanque = el('div', { class: 'tanque' }, svg('0 0 24 24',
     ['path', { d: 'M4 21 V5 a2 2 0 0 1 2-2 h6 a2 2 0 0 1 2 2 V21 M2.5 21 H15.5 M6.5 6.5 h5 v4 h-5 Z M14 12 h2 a1.6 1.6 0 0 1 1.6 1.6 V17 a1.6 1.6 0 0 0 3.2 0 V9 L17.5 5.6', ...traco, 'stroke-width': '1.9' }],
   ), el('i'));
@@ -49,6 +57,7 @@ export class PainelCarro {
   private readonly quadros = new WeakMap<ModeloCarro, QuadroDoCarro>();
   private posicoes: readonly string[] = [];
   private resistindoDesde = 0;
+  private ligouEm = 0;
   private readonly escrito = new Map<HTMLElement, string>();
 
   constructor(private readonly avisar: (texto: string) => void) {
@@ -64,11 +73,16 @@ export class PainelCarro {
       el('div', { class: 'quadro' },
         this.mostradores,
         el('div', { class: 'espias' },
-          seta('esquerda', 'Q'), this.mao,
+          seta('esquerda', 'Q'), this.abs, this.mao,
           el('div', { class: 'alavanca' }, this.marchas, this.teclaRe),
           this.reduzida, this.giro, this.tanque,
           el('div', { class: 'velocidade' }, this.velocidade, el('span', {}, 'km/h')),
           seta('direita', 'E'))));
+  }
+
+  /** O jogador sentou e ligou o carro. */
+  ligar(): void {
+    this.ligouEm = performance.now();
   }
 
   /** O carro da vez: a arte sai do modelo dele, com a moldura, a luz e a letra dele. */
@@ -85,6 +99,7 @@ export class PainelCarro {
     this.tanque.hidden = !!this.quadro;
     this.raiz.classList.toggle('comNumero', !!this.quadro && e.numero);
     this.posicoes = [];
+    this.ligar();
   }
 
   private texto(e: HTMLElement, t: string): void {
@@ -105,6 +120,10 @@ export class PainelCarro {
     this.acelerador.style.setProperty('--curso', p.pedais.acelerador.valor.toFixed(3));
     this.freio.style.setProperty('--curso', p.pedais.freio.valor.toFixed(3));
     this.zona.mostrar(pe, -p.carro.pedais.volante);
+    const { absAgindo, ficha } = p.carro;
+    this.abs.hidden = !!ficha.semAbs;
+    this.abs.classList.toggle('acesa', absAgindo || agora - this.ligouEm < CONFERE);
+    this.abs.classList.toggle('agindo', absAgindo);
     this.mao.classList.toggle('ligado', p.carro.pedais.freioMao > 0.5);
     this.mao.classList.toggle('resistindo', !!p.resistindo);
     if (!p.resistindo) this.resistindoDesde = agora;
