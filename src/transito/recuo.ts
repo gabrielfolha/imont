@@ -2,7 +2,7 @@ import type { Forma2 } from '../pessoas/mente/plano';
 import { encostados } from '../pessoas/mente/transito-perto';
 import { type NaLinha, anguloEntre } from './linha';
 import { type Caixa, caixaNoEixo } from './manobra';
-import type { Motorista } from './motorista';
+import type { Motorista, Trecho } from './motorista';
 
 /*
  * A ré de quem dá passagem: volta pela rua por onde veio, chegando para o canto, até onde nada atrapalha.
@@ -20,10 +20,15 @@ export interface Re {
   metros: number;
 }
 
-/** Quanto dá para voltar sem entrar no cruzamento que ficou para trás. */
-export function fundo(m: Motorista): number {
+/** Metros para dentro da esquina de trás, no máximo. */
+const NA_ESQUINA = 7;
+
+/** Quanto dá para voltar sem entrar no cruzamento que ficou para trás, ou só um pouco, na `esquina` livre; com `atravessa`, até a rua de onde veio. */
+export function fundo(m: Motorista, esquina: Trecho | null = null, atravessa = false): number {
   const tras = m.s - m.veiculo.comprimento;
   const t = m.trecho(tras);
+  if (esquina && atravessa) return Math.max(0, tras - m.rota[0]!.ini - 0.3);
+  if (esquina) return Math.max(0, Math.min(tras - esquina.ini, tras - esquina.ini - esquina.via.linha.total + NA_ESQUINA));
   // o meio do cruzamento que ele ainda atravessa é dele
   return t.via.passa && !m.passes.has(t) ? 0 : Math.max(0, tras - t.ini - 0.3);
 }
@@ -62,12 +67,12 @@ function caminho(m: Motorista, metros: number, reto: boolean): NaLinha[] {
 /** Já encosta nela, e ela está à frente ou do lado: a ré só o tira dali. */
 const larga = (c: Caixa, f: Forma2): boolean => encostados(c, f, 0) && (f.x - c.x) * Math.sin(c.rumo) + (f.z - c.z) * Math.cos(c.rumo) > -c.hz * 0.3;
 
-/** A ré mais comprida que cabe, até `metros`; nula se não há como sair dali. */
-export function planejarRe(m: Motorista, metros: number, estorva: readonly Forma2[]): Re | null {
-  const quer = Math.min(metros, fundo(m));
+/** A ré mais comprida que cabe, até `metros`; nula se não há como sair dali. Com `soReto`, não vai para o canto. */
+export function planejarRe(m: Motorista, metros: number, estorva: readonly Forma2[], esquina: Trecho | null = null, soReto = false): Re | null {
+  const quer = Math.min(metros, fundo(m, esquina, soReto));
   if (quer < RE_MINIMA) return null;
   let melhor: Re | null = null;
-  for (const reto of [false, true]) {
+  for (const reto of soReto ? [true] : [false, true]) {
     const poses = caminho(m, quer, reto);
     const aqui = caixaNoEixo(m.veiculo, poses[0]!, FOLGA);
     const perto = estorva.filter((f) => !larga(aqui, f));
