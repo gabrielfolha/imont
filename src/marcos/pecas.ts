@@ -22,6 +22,8 @@ export interface Obra {
   chao(a: number, d?: number): number;
   andares: number;
   recuo: number;
+  /** Metros sem carro na frente: o recuo mais a calçada. */
+  livre: number;
   nome: string;
   feito: Erguido;
 }
@@ -323,6 +325,24 @@ export function vagasNaFrente(o: Obra, x0: number, x1: number, porta: readonly [
 }
 
 /** Mesa de plástico com quatro cadeiras. */
+/** Bandeira de vento: mastro curvo com a lona em pé, na cor da casa. */
+export function bandeiraDeVento(o: Obra, x: number, z: number, fundo: string, icone: Icone, letra: string): void {
+  const { m } = o;
+  const y = o.chao(x, z) + 0.01;
+  const lona = ACM(fundo, 0.2);
+  m.com({ classe: 'miudo' }, () => {
+    m.caixa(x - 0.2, x + 0.2, y, y + 0.05, z - 0.2, z + 0.2, PRETO, 'ftedc');
+    m.tubo([x - 0.24, y + 0.05, z], [x - 0.24, y + 2.1, z], 0.014, ALUMINIO, 5);
+    // a ponta de cima dobra como uma vela
+    const vela: [number, number][] = [[-0.24, 0.45], [0.26, 0.6], [0.3, 1.7], [0.22, 2.1], [0.02, 2.36], [-0.24, 2.42]];
+    m.face(vela.map(([a, h]) => [x + a, y + h, z + 0.012]), lona);
+    m.face(vela.map(([a, h]): [number, number, number] => [x + a, y + h, z - 0.012]).reverse(), lona);
+  });
+  const icon = recorteIcone(icone);
+  const claro = cor(letra);
+  o.x.letra(m, icon, x - 0.18, x + 0.22, y + 1.2, y + 1.6, z + 0.02, claro, 0.1);
+}
+
 export function mesaDeBar(o: Obra, x: number, y: number, z: number, tom: string): void {
   const { m } = o;
   const a = acabamento('liso', tom, { aspereza: 0.55, sujeira: 0.2 });

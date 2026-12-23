@@ -91,7 +91,7 @@ export function oficina(o: Obra): void {
   if (m.simples) return;
   const [sx0, sx1] = salaNaEsquerda ? [0.4, salaL - 0.1] : [L - salaL + 0.1, L - 0.4];
   if (comSala) SERVICOS.forEach((s, i) => escrever(o, s, sx0, sx1, piso + 3.9 - i * 0.27, piso + 4.1 - i * 0.27, 0.008, detalhe, { lado: 'esquerda' }));
-  if (o.recuo > 0.7) {
+  if (o.livre > 1.4) {
     const x = salaNaEsquerda ? L - 0.45 : 0.45;
     pneus(o, x, 0.4, 3 + Math.floor(r() * 3));
   }
@@ -116,7 +116,7 @@ export function borracharia(o: Obra): void {
   // letreiro pintado direto na parede
   escrever(o, o.nome, 0.4, L - 0.4, topo - 0.25, topo + 0.75, 0.008, letra, { icone: 'pneu' });
   vagasNaFrente(o, 0, L, [x0 - 0.2, x0 + vao + 0.2], OLEO);
-  if (o.recuo > 0.7) {
+  if (o.livre > 1.4) {
     const lado = x0 < 1 ? L - 0.45 : 0.45;
     pneus(o, lado, 0.42, 5);
     pneus(o, lado + (x0 < 1 ? -0.72 : 0.72), 0.42, 3, chance(r, 0.6) ? '#d8d4c8' : undefined);

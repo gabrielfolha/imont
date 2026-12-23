@@ -40,7 +40,7 @@ export function abrirObra(m: Malha, x: Colados, t: Lugar, erguer: (o: Obra) => v
   m.com({ semente: m0 }, () => m.entre(p, q, () => m.entre(a, b, () => {
     const amostras = [0.02, 0.25, 0.5, 0.75, 0.98].map((k) => chao(L * k));
     const c = { m, r, p: sortearPaleta(r, idade), idade, largura: L, quintal: Math.max(...amostras), chao: (u: number) => chao(u) };
-    erguer({ m, x, r, c, L, contorno, chao, andares: Math.max(1, Math.round(t.andares)), recuo: t.recuo ?? 0, nome, feito });
+    erguer({ m, x, r, c, L, contorno, chao, andares: Math.max(1, Math.round(t.andares)), recuo: t.recuo ?? 0, livre: (t.recuo ?? 0) + (t.calcada ?? 0), nome, feito });
   })));
   return feito;
 }

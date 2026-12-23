@@ -252,6 +252,9 @@ export function tipoDoPredio(p: Pick<Predio, 'uso' | 'andares' | 'semente' | 'co
   }
 }
 
+/** O que toda calçada do centro tem de largura. Só o primeiro metro, junto da parede, é das lojas. */
+const CALCADA = 2;
+
 /**
  * O lugar de um prédio do mapa. `borda` dá a distância até a beira de fora da calçada (`Chao.medir(x, z).borda`):
  * é dela que sai o espaço livre na frente, onde cabem pátio e vagas.
@@ -266,7 +269,7 @@ export function lugarDoPredio(p: Predio, tipo: TipoComercio, chao: Chao, borda?:
   // daqui para a rua o terreno mergulha por baixo da calçada: a altura vale até um palmo antes dela
   const limite = recuo - 0.25;
   return {
-    tipo, contorno: c, frente: [a, b], andares: p.andares, semente: p.semente, recuo,
+    tipo, contorno: c, frente: [a, b], andares: p.andares, semente: p.semente, recuo, calcada: CALCADA,
     chao: (s, d = 0) => {
       const f = Math.min(d, limite);
       return chao(a[0] + ux * s - uz * f, a[1] + uz * s + ux * f) + 0.04;

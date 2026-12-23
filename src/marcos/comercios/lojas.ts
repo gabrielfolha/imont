@@ -1,12 +1,12 @@
 import { type Acabamento, type Camada, acabamento } from '../../cenario/camadas';
-import { arCondicionado, chamine } from '../../cenario/construcao/miudezas';
+import { arCondicionado, chamine, vaso } from '../../cenario/construcao/miudezas';
 import { CONCRETO, GRANITO, chance, entre, escolher } from '../../cenario/construcao/paleta';
 import type { Vao } from '../../cenario/construcao/paredes';
 import type { Interior } from '../interiores';
 import type { Aviso, Icone } from '../nomes';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BRANCO, type Obra, PRETO, bandeira, escrever, fachadaDeVidro, janelaAlta, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, toldo, vagasNaFrente,
+  ACM, ALUMINIO, BRANCO, type Obra, PRETO, bandeira, bandeiraDeVento, escrever, fachadaDeVidro, janelaAlta, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, toldo, vagasNaFrente,
 } from '../pecas';
 
 /** Jeitos de frente que se vê na cidade: caixa de chapa, parede pintada com toldo, marquise de concreto e moldura saltada. */
@@ -24,6 +24,8 @@ export interface EstiloLoja {
   avisos: readonly Aviso[];
   /** Placa saindo da parede. */
   bandeira?: number;
+  /** Chance de bandeira de vento na calçada. */
+  vento?: number;
   extras?(o: Obra, f: FrentePronta): void;
 }
 
@@ -143,12 +145,19 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
   });
   if (o.andares > 1 && chance(r, 0.7)) arCondicionado(m, chance(r, 0.5) ? 0.15 : L - 1, piso + pe + 0.35 + (o.andares > 2 ? 2.95 : 0), 0);
   e.extras?.(o, { piso, pe, porta, marca, modo, topo, comVagas });
+  // bandeira de vento ou vaso ao lado da porta
+  const bx = porta[1] + 0.75 < L - 0.3 ? porta[1] + 0.75 : porta[0] - 0.75;
+  if (comVagas || o.livre < 1.4 || bx < 0.3) return;
+  if (e.vento && chance(r, e.vento)) bandeiraDeVento(o, bx, 0.55, fundo, e.icone, letra);
+  else if (chance(r, 0.25)) vaso(m, bx, o.chao(bx, 0.3), 0.32, entre(r, 0.9, 1.3));
 }
 
 /** Mesas na faixa livre, se houver, sem entupir a porta. */
 function mesas(o: Obra, f: FrentePronta, tom: string): void {
-  if (f.comVagas || o.recuo < 1.7) return;
-  for (let x = 0.9; x < o.L - 0.8; x += 1.9) if (x < f.porta[0] - 0.9 || x > f.porta[1] + 0.9) mesaDeBar(o, x, o.chao(x, 0.95) + 0.015, 0.95, tom);
+  if (f.comVagas || o.livre < 1.7) return;
+  // na calçada a mesa encosta na parede e deixa passar
+  const z = o.recuo < 1.7 ? 0.45 : 0.95;
+  for (let x = 0.95; x < o.L - 0.9; x += 2.1) if (x < f.porta[0] - 1.1 || x > f.porta[1] + 1.1) mesaDeBar(o, x, o.chao(x, z) + 0.015, z, tom);
 }
 
 const CLAROS = [['reboco', '#eae6da'], ['reboco', '#dcddd8']] as const;
@@ -167,11 +176,11 @@ export const ESTILOS = {
       if (chance(r, 0.8)) chamine(m, entre(r, 1.2, L - 1.2), f.topo - 0.1, f.topo + 2.1, -3.2, r);
       mesas(o, f, '#e9e4d8');
       // cavalete com a promessa do dia
-      if (!f.comVagas && o.recuo > 0.6) cavalete(o, f.porta[0] > L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9, 'PÃO QUENTE TODA HORA');
+      if (!f.comVagas && o.livre > 1.4) cavalete(o, f.porta[0] > L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9, 'PÃO QUENTE TODA HORA');
     },
   },
   farmacia: {
-    interior: 'farmacia', icone: 'cruz', bandeira: 1,
+    interior: 'farmacia', icone: 'cruz', bandeira: 1, vento: 0.35,
     marcas: [['#1d7a4f', '#ffffff', '#e8ece9'], ['#c42d2a', '#ffffff', '#f2f0ea'], ['#eef0ee', '#1c7a50', '#1c7a50'], ['#1f5fa0', '#ffffff', '#e4482f'], ['#f0efe9', '#c22c2a', '#24497a']],
     modos: ['chapa', 'chapa', 'moldura', 'marquise'],
     frente: CLAROS,
@@ -197,7 +206,7 @@ export const ESTILOS = {
     extras(o, f) {
       if (chance(o.r, 0.9)) chamine(o.m, entre(o.r, 1, o.L - 1), f.topo - 0.1, f.topo + 1.8, -4, o.r);
       mesas(o, f, '#7a4a2a');
-      if (!f.comVagas && o.recuo > 0.6) cavalete(o, f.porta[0] > o.L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9, 'BUFFET POR QUILO');
+      if (!f.comVagas && o.livre > 1.4) cavalete(o, f.porta[0] > o.L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9, 'BUFFET POR QUILO');
     },
   },
   lanchonete: {
@@ -228,14 +237,14 @@ export const ESTILOS = {
     },
   },
   roupa: {
-    interior: 'roupa', icone: 'cabide', bandeira: 0.25,
+    interior: 'roupa', icone: 'cabide', bandeira: 0.25, vento: 0.2,
     marcas: [['#262426', '#f1e6d6', '#c9a46a'], ['#efe9df', '#3a2a2c', '#b98a8a'], ['#8a2f4a', '#fbeef0', '#e8d9c4'], ['#1f3f4a', '#f2ede0', '#d9a441'], ['#d9d2c4', '#7a2f2a', '#7a2f2a']],
     modos: ['moldura', 'chapa', 'marquise', 'toldo'],
     frente: [['reboco', '#e2dcd0'], ['madeira', '#b08a62'], ['pastilha', '#d8d4cb'], ['reboco', '#c9b6a6']],
     avisos: ['PROMOÇÃO', 'LIQUIDA TUDO', 'EM 10X SEM JUROS'],
   },
   moveis: {
-    interior: 'moveis', icone: 'sofa', bandeira: 0.2,
+    interior: 'moveis', icone: 'sofa', bandeira: 0.2, vento: 0.5,
     marcas: [['#e08a1f', '#ffffff', '#5a2f14'], ['#b3261f', '#ffffff', '#f0c23a'], ['#24477a', '#ffe27a', '#d8402a'], ['#5a3a24', '#f3e4c8', '#c98a3a']],
     modos: ['chapa', 'marquise', 'chapa', 'moldura'],
     frente: CORES,
@@ -273,14 +282,14 @@ export const ESTILOS = {
     avisos: ['XEROX E IMPRESSÃO', 'PAPELARIA', 'PROMOÇÃO'],
   },
   celulares: {
-    interior: 'celulares', icone: 'celular', bandeira: 0.5,
+    interior: 'celulares', icone: 'celular', bandeira: 0.5, vento: 0.7,
     marcas: [['#1f2f3f', '#8fd0e8', '#e8702a'], ['#e8702a', '#ffffff', '#1f2226'], ['#5a2f8a', '#ffffff', '#f0c23a'], ['#e9ebec', '#1f5fa0', '#1f5fa0']],
     modos: ['chapa', 'chapa', 'moldura', 'marquise'],
     frente: CORES,
     avisos: ['CONSERTO NA HORA', 'CELULARES', 'EM 10X SEM JUROS'],
   },
   otica: {
-    interior: 'otica', icone: 'oculos', bandeira: 0.6,
+    interior: 'otica', icone: 'oculos', bandeira: 0.6, vento: 0.4,
     marcas: [['#f1efe8', '#8a2f2a', '#8a2f2a'], ['#1f4a5a', '#f2ede0', '#c9a46a'], ['#c42d2a', '#ffffff', '#f2f0ea'], ['#26282b', '#e0b04a', '#e0b04a']],
     modos: ['moldura', 'chapa', 'marquise'],
     frente: [['pastilha', '#d8d4cb'], ['reboco', '#e6e1d3'], ['madeira', '#b08a62']],
@@ -301,7 +310,7 @@ export const ESTILOS = {
     avisos: ['CERVEJA GELADA', 'SINUCA', 'PASTEL E CALDO DE CANA'],
     extras(o, f) {
       mesas(o, f, escolher(o.r, ['#d9b52c', '#c23a2c', '#e6e2d8']));
-      if (!f.comVagas && o.recuo > 0.6) cavalete(o, f.porta[0] > o.L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9, 'CERVEJA GELADA');
+      if (!f.comVagas && o.livre > 1.4) cavalete(o, f.porta[0] > o.L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9, 'CERVEJA GELADA');
     },
   },
   petshop: {
@@ -356,7 +365,7 @@ export const ESTILOS = {
     },
   },
   academia: {
-    interior: 'academia', icone: 'halter', bandeira: 0.2,
+    interior: 'academia', icone: 'halter', bandeira: 0.2, vento: 0.6,
     marcas: [['#1d1f22', '#e8b02c', '#e8b02c'], ['#1d1f22', '#ffffff', '#c23a2c'], ['#c23a2c', '#ffffff', '#1d1f22'], ['#2a5a8f', '#ffffff', '#b9d234']],
     modos: ['chapa', 'moldura', 'chapa'],
     frente: [['reboco', '#5a6064'], ['concreto', '#c9c6bd'], ['reboco', '#d3d5d3']],
@@ -366,7 +375,7 @@ export const ESTILOS = {
 
 /** Pedaço de parede livre com `largo` metros, longe da porta; nulo se não houver ou se ali param carros. */
 function livreNaParede(o: Obra, f: FrentePronta, largo: number): number | null {
-  if (f.comVagas || o.recuo < 0.9) return null;
+  if (f.comVagas || o.livre < 0.9) return null;
   const [antes, depois] = [f.porta[0] - 0.6, o.L - f.porta[1] - 0.6];
   if (Math.max(antes, depois) < largo + 0.2) return null;
   return antes > depois ? 0.15 : o.L - 0.15 - largo;

@@ -454,8 +454,13 @@ const DESENHOS: Record<Interior, readonly [fundo: Desenho, frente: Desenho]> = {
       for (let i = 0; i < 4; i++) {
         p.ret(0.2 + i * 1.5, 1.05, 0.05, 1.3, '#f1f1ee');
         p.corpo(0.5 + i * 1.5, 1.08, 0.5, 0.4, '#1f2429');
-        p.bola(1.15 + i * 1.5, 1.45, 0.14, 0.17, '#a97b5c');
-        p.corpo(0.95 + i * 1.5, 1.05, 0.42, 0.28, '#24477a');
+        // quem atende, cada um de um jeito; um guichê sempre fechado
+        if (i === 2) p.ret(0.98 + i * 1.5, 1.2, 0.42, 0.2, '#f1f1ee');
+        else {
+          p.bola(1.16 + i * 1.5, 1.5, 0.15, 0.17, ['#2b1d16', '#6d4a2c', '', '#8d8d8d'][i]!);
+          p.bola(1.16 + i * 1.5, 1.45, 0.12, 0.15, ['#a97b5c', '#e0b392', '', '#c99872'][i]!);
+          p.corpo(0.95 + i * 1.5, 1.05, 0.42, 0.26, '#24477a');
+        }
         p.ret(0.45 + i * 1.5, 2.4, 0.75, 0.32, '#245a8f');
       }
     },
@@ -522,8 +527,9 @@ const DESENHOS: Record<Interior, readonly [fundo: Desenho, frente: Desenho]> = {
       p.estante(3.1, 0.1, 2.8, 2.1, 4, ['#3c8a4a', '#e0a52c', '#c0392b', '#e8e4da', '#2f6db0'], { fundo: '#6b5a40', tabua: '#a9855a', miudo: 0.14 });
       for (let i = 0; i < 5; i++) {
         // chapéu e corda no prego
-        p.bola(0.45 + i * 0.52, 2.15, 0.23, 0.05, p.um(['#c9a870', '#6d4a2c', '#e2d3a8']));
-        p.bola(0.45 + i * 0.52, 2.2, 0.12, 0.1, p.um(['#c9a870', '#6d4a2c', '#e2d3a8']));
+        const palha = p.um(['#c9a870', '#6d4a2c', '#e2d3a8', '#2f2a26']);
+        p.bola(0.45 + i * 0.52, 2.15, 0.23, 0.05, palha);
+        p.bola(0.45 + i * 0.52, 2.2, 0.12, 0.1, palha);
       }
       for (let i = 0; i < 6; i++) p.risco([[0.4 + i * 0.44, 1.15], [0.4 + i * 0.44, 1.85]], 0.05, '#7a5a3a');
       p.corpo(0.1, 0, 2.8, 0.95, '#8a6238');

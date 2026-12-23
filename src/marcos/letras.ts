@@ -202,7 +202,10 @@ function desenharIcone(g: CanvasRenderingContext2D, i: Icone): void {
     traco('M38 60L48 44L54 52L62 34', 6);
   } else if (i === 'halter') cheio('M3 40H11V26H27V43H73V26H89V40H97V60H89V74H73V57H27V74H11V60H3Z');
   else if (i === 'copo') {
-    cheio(`M16 30H68V94H16Z${roda(26, 27, 13)}${roda(44, 21, 15)}${roda(60, 28, 12)}`);
+    cheio('M16 30H68V94H16Z');
+    cheio(roda(26, 27, 13) + roda(60, 28, 12));
+    cheio(roda(44, 21, 15));
+    risco('M14 42H70', 4);
     traco('M70 46C94 42 94 80 70 78', 9);
     for (const x of [30, 42, 54]) risco(`M${x} 50V82`, 5);
   } else if (i === 'trevo') {

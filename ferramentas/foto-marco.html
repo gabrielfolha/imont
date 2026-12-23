@@ -82,7 +82,7 @@ window.erguer = (o) => {
     const local = l.contorno ? l.contorno.map(([a, b]) => [a + x0, b + z]) : [[x0, z], [x0 + w, z], [x0 + w, z - f], [x0, z - f]];
     const t0 = performance.now();
     const feito = marcos.erguerComercio(m, c, {
-      tipo: l.tipo, semente: l.semente ?? 1, andares: l.andares ?? 1, recuo: l.recuo ?? 0,
+      tipo: l.tipo, semente: l.semente ?? 1, andares: l.andares ?? 1, recuo: l.recuo ?? 0, calcada: 2,
       contorno: local.map(([a, b]) => noMapa(a, b)), frente: [noMapa(x0, z), noMapa(x0 + w, z)],
       chao: (a) => altura(x0 + a),
     });
