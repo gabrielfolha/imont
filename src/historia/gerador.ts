@@ -115,10 +115,10 @@ export class Gerador {
     throw new Error(`A missão ${n} (${r.tipo}, ${r.problema}) não tem saída neste mapa`);
   }
 
-  /** Dirigindo com calma tem de sair um final bom, e a vaga tem de caber o carro com manobra de verdade. */
+  /** Saindo do trabalho e dirigindo com calma tem de sair um final bom, e a vaga tem de caber o carro com manobra de verdade. */
   provar(m: Missao): Prova | null {
     const caderno = cadernoNovo();
-    const e = new Ensaio(this.cidade, (id) => (id === m.id ? m : null), { caderno, tocada: TOCADAS.calma, abastece: true });
+    const e = new Ensaio(this.cidade, (id) => (id === m.id ? m : null), { caderno, tocada: TOCADAS.calma, abastece: true, em: this.cidade.marco('restaurante') });
     const f = e.jogar(m.id, 700);
     if (!f || f.final.nota < 2) return null;
     const onde = m.carros?.cliente && this.cidade.resolver(m.lugares, m.semente!, caderno.casa!);
