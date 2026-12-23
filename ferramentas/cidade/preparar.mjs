@@ -671,6 +671,8 @@ for (const t of trechos) {
   for (const n of nos.values()) n.amostra = nova(n.x, n.z);
   /** Os passos ao longo de cada rua: de que ponto a que ponto e quantos metros. */
   const elos = [];
+  /** As amarras entre ruas vizinhas que passam coladas: de que ponto a que ponto e a quantos metros um do outro. */
+  const colas = [];
   const ligar = (a, b) => {
     amostras[a].viz.push(b);
     amostras[b].viz.push(a);
@@ -687,7 +689,10 @@ for (const t of trechos) {
     t.alt.ids.push(nos.get(t.b).amostra);
     for (let i = 1; i < t.alt.ids.length; i++) {
       ligar(t.alt.ids[i - 1], t.alt.ids[i]);
-      elos.push([t.alt.ids[i - 1], t.alt.ids[i], t.alt.passo]);
+      // a que distância este passo fica de um cruzamento de verdade (três ruas ou mais) numa das pontas do trecho
+      const meio = (i - 0.5) * t.alt.passo;
+      const ate = Math.min(nos.get(t.a).bracos.length >= 3 ? meio : Infinity, nos.get(t.b).bracos.length >= 3 ? t.fino.comprimento - meio : Infinity);
+      elos.push([t.alt.ids[i - 1], t.alt.ids[i], t.alt.passo, ate]);
     }
   }
   // ── ruas vizinhas dividem a mesma altura ──
@@ -736,6 +741,7 @@ for (const t of trechos) {
         if (feitos.has(chave)) continue;
         feitos.add(chave);
         ligar(i, o);
+        colas.push([i, o, Math.hypot(a.x - amostras[o].x, a.z - amostras[o].z)]);
         amarras++;
       }
     });
@@ -759,12 +765,27 @@ for (const t of trechos) {
   // cedem metade cada um, e a correção se espalha pelos vizinhos até a rua inteira caber no limite.
   {
     const MAXIMA = 0.2;
+    const NA_BOCA = 0.06;
     let cortes = 0;
-    for (let volta = 0; volta < 400; volta++) {
+    for (let volta = 0; volta < 900; volta++) {
       let mexeu = 0;
-      for (const [a, b, metros] of elos) {
+      for (const [a, b, metros, ate] of elos) {
         const sobe = amostras[b].h - amostras[a].h;
-        const sobra = Math.abs(sobe) - MAXIMA * metros;
+        // chegando a um cruzamento a rua deita: 6% na boca, voltando aos 20% em 22 m. Cada boca fica na altura do eixo
+        // da rua dela, e com as ruas chegando a 20% a quina entre duas bocas vizinhas resolvia 2 a 3 m de altura em 4
+        // a 8 m (40 a 50% de rampa: o carro baixo raspava o bico). Deitadas, a quina fica perto dos 20%.
+        const maxima = ate < 22 ? NA_BOCA + ((MAXIMA - NA_BOCA) * ate) / 22 : MAXIMA;
+        const sobra = Math.abs(sobe) - maxima * metros;
+        if (sobra <= 0.002) continue;
+        const cede = (Math.sign(sobe) * sobra) / 2;
+        amostras[a].h += cede;
+        amostras[b].h -= cede;
+        mexeu++;
+      }
+      // e as ruas coladas continuam na mesma altura enquanto as ladeiras se acertam: 10 cm, mais 4 cm por metro entre elas
+      for (const [a, b, metros] of colas) {
+        const sobe = amostras[b].h - amostras[a].h;
+        const sobra = Math.abs(sobe) - 0.1 - 0.04 * metros;
         if (sobra <= 0.002) continue;
         const cede = (Math.sign(sobe) * sobra) / 2;
         amostras[a].h += cede;
