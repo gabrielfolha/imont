@@ -331,7 +331,8 @@ describe('o que se derruba nas ruas da cidade', () => {
       const [fx, fz] = [-dz, dx];
       const [perto, longe] = [1, 4.6].map((d) => alturaEm(x + fx * d, z + fz * d)) as [number, number];
       if (!(Math.abs(longe - perto) < 0.35)) return null;
-      const livre = [-1, 0, 1].every((u) => p.mundo.livre([x + fx * 0.5 + dx * u, perto + 0.6, z + fz * 0.5 + dz * u], [fx, 0, fz], 6, new Set()) > 5.9);
+      // de palmo em palmo: um poste passa entre dois raios afastados
+      const livre = Array.from({ length: 11 }, (_, k) => k / 5 - 1).every((u) => p.mundo.livre([x + fx * 0.5 + dx * u, perto + 0.6, z + fz * 0.5 + dz * u], [fx, 0, fz], 6, new Set()) > 5.9);
       return livre ? { de: [x + fx * 4, (perto + longe) / 2 + 0.1, z + fz * 4], rumo: unitario([-fx, (perto - longe) / 3.6, -fz]) } : null;
     };
     let achado: { c: Coisa; s: NonNullable<ReturnType<typeof saida>> } | null = null;

@@ -2,7 +2,7 @@ import { type Acabamento, acabamento } from '../camadas';
 import type { Malha } from '../malha';
 import { type TipoPortao, portao } from './aberturas';
 import { interfone, medidor } from './miudezas';
-import { type Velhice, desenharVelhice } from './muro-velho';
+import { type Pendurada, type Velhice, desenharPendurada, desenharVelhice } from './muro-velho';
 import { CONCRETO, FIO, type Paleta, type Sorte, TIJOLO, ZINCO, chance, entre } from './paleta';
 import { sorteio } from '../ruido';
 
@@ -60,7 +60,7 @@ export interface TrechoDeFecho {
   /** Altura do chão ali, de onde a umidade sobe. */
   solo: number;
   feito:
-    | { parte: 'corrida'; pe: number; topo: number; grade: number; eletrica: boolean; interfone?: number; semente: number; chao: readonly [number, number]; velhice?: Velhice }
+    | { parte: 'corrida'; pe: number; topo: number; grade: number; eletrica: boolean; interfone?: number; semente: number; chao: readonly [number, number]; velhice?: Velhice; verde?: Pendurada }
     | { parte: 'portao'; tipo: TipoPortao; de: number; topo: number }
     | { parte: 'pilar'; topo: number }
     | { parte: 'padrao'; x: number; topo: number };
@@ -181,7 +181,11 @@ export function desenharTrecho(m: Malha, f: Fechado, t: TrechoDeFecho): void {
   m.com({ solo }, () => {
     if (feito.parte === 'corrida') {
       corrida(m, f, t, feito);
-      return feito.velhice && m.calado(() => desenharVelhice(m, t, feito, feito.velhice!, tipo === 'tijolo'));
+      const { velhice, verde } = feito;
+      return m.calado(() => {
+        if (velhice) desenharVelhice(m, t, feito, velhice, tipo === 'tijolo');
+        if (verde) desenharPendurada(m, verde, feito.topo);
+      });
     }
     if (feito.parte === 'portao') {
       m.marcar('portao');

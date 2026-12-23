@@ -6,6 +6,7 @@ import { sorteio } from '../ruido';
 import type { Canteiro } from './corpo';
 import type { TipoFrente } from './frentes';
 import { vaso } from './miudezas';
+import { GALHO } from './muro-velho';
 import { NOVA, chance, entre, escolher } from './paleta';
 
 /** Onde a casa começa, no mais perto da rua: o jardim fica antes disso. */
@@ -67,7 +68,7 @@ export function plantarTerreno(c: Canteiro, uso: string, frente: TipoFrente, top
 
   // por cima do muro, para a rua: sempre acima da cabeça de quem passa
   if (topoMuro !== null && topoMuro - c.chao(L / 2) > 1.7 && chance(r, uso === 'muro' ? 0.8 : 0.45)) {
-    const t = trechos.find(([a, b]) => b - a > 1.6);
+    const t = trechos.map(([a, b]) => [Math.max(a, GALHO), Math.min(b, L - GALHO)] as const).find(([a, b]) => b - a > 1.6);
     if (t) {
       const l = Math.min(t[1] - t[0], entre(r, 2, 4));
       const a = t[0] + (t[1] - t[0] - l) * r();

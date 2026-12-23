@@ -1,18 +1,26 @@
 import { type Acabamento, acabamento } from '../camadas';
 import type { Malha } from '../malha';
+import { cacho } from '../plantas/jardim';
 import { sorteio } from '../ruido';
 import type { Fechado, TrechoDeFecho } from './frentes';
 import { CONCRETO, type Sorte, chance, entre, escolher } from './paleta';
 
 /*
- * O que um muro cego de cidade ganha com os anos: pingadeira de concreto, barra de outra cor embaixo, cartaz rasgado e
- * pichação. Faz parte do pedaço de muro em que está, e cai com ele.
+ * O que um muro cego de cidade ganha com os anos: pingadeira de concreto, barra de outra cor embaixo, cartaz rasgado,
+ * pichação e a trepadeira que passa por cima. Faz parte do pedaço de muro em que está, e cai com ele.
  */
 
 export interface Velhice {
   barra: Acabamento | null;
   picho: boolean;
   cartaz: boolean;
+  semente: number;
+}
+
+/** A trepadeira pendurada no muro, de um ponto a outro da frente. */
+export interface Pendurada {
+  de: number;
+  ate: number;
   semente: number;
 }
 
@@ -29,6 +37,23 @@ export function envelhecer(f: Fechado, barra: Acabamento, r: Sorte): void {
     fim = t.x1;
     t.feito.velhice = { barra: comBarra ? { ...barra, sujeira: 0.8, baixo: 'mofo', falha: 0.25 } : null, picho: picho && primeira, cartaz: cartaz && primeira, semente: Math.floor(r() * 1e9) };
   }
+}
+
+/** Quanto um galho passa da ponta de onde ela está presa: no terreno do vizinho não entra. */
+export const GALHO = 0.9;
+
+/** Uma trepadeira ou primavera por cima do trecho mais comprido, para o lado da rua. */
+export function pendurar(f: Fechado, r: Sorte): void {
+  const [t] = f.trechos.filter((q) => q.feito.parte === 'corrida').sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0));
+  if (t?.feito.parte !== 'corrida' || t.x1 - t.x0 < 2 + 2 * GALHO) return;
+  const c = Math.min(t.x1 - t.x0 - 2 * GALHO, entre(r, 2, 4));
+  const de = entre(r, t.x0 + GALHO, t.x1 - GALHO - c);
+  t.feito.verde = { de, ate: de + c, semente: Math.floor(r() * 1e9) };
+}
+
+export function desenharPendurada(m: Malha, { de, ate, semente }: Pendurada, topo: number): void {
+  const r = sorteio(semente);
+  cacho(m, de, ate, topo + 0.05, chance(r, 0.6) ? 'primavera' : 'trepadeira', 0.6, r);
 }
 
 /** No quadro da frente, com a face do muro em z = 0. */

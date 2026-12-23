@@ -1,10 +1,10 @@
 import { sortearTipoPortao } from '../cenario/construcao/aberturas';
 import { type Cercado, type TipoFrente, desenharFrente, planejarFrente } from '../cenario/construcao/frentes';
-import { envelhecer } from '../cenario/construcao/muro-velho';
+import { envelhecer, pendurar } from '../cenario/construcao/muro-velho';
 import { CONCRETO, TIJOLO, chance, entre, escolher, sortearIdade, sortearPaleta } from '../cenario/construcao/paleta';
 import type { Malha } from '../cenario/malha';
 import type { Especie } from '../cenario/plantas/arvores';
-import { cacho, capim, moita } from '../cenario/plantas/jardim';
+import { capim, moita } from '../cenario/plantas/jardim';
 import { sorteio } from '../mapa/sorteio';
 import { noCentro } from './centro';
 import type { Bloco, Predio, UsoPredio } from './formato';
@@ -271,7 +271,7 @@ function plantarQuintais(quintal: ArvoreDeQuintal[], bloco: Bloco, contornos: re
 }
 
 /** O fecho inteiro, já decidido: o mesmo para o desenho e para a física. */
-export function cercarVazio(f: Fecho): Cercado & { topo: number | null; carro?: readonly [number, number]; gente?: readonly [number, number] } {
+export function cercarVazio(f: Fecho): Cercado & { carro?: readonly [number, number]; gente?: readonly [number, number] } {
   const r = sorteio(f.semente);
   const [dx, dz] = [f.b[0] - f.a[0], f.b[2] - f.a[2]];
   const l = Math.hypot(dx, dz);
@@ -284,14 +284,16 @@ export function cercarVazio(f: Fecho): Cercado & { topo: number | null; carro?: 
   }, p, r);
   if ((f.tipo === 'muroAlto' || f.tipo === 'tijolo') && noCentro(f.a[0], f.a[2])) envelhecer(plano, p.detalhe, sorteio(f.semente + 17));
   const { tipo, cores, trechos, topo } = plano;
-  return { tipo, cores, trechos, topo, x: f.a[0], z: f.a[2], dx: dx / l, dz: dz / l, semente, ...(carro && { carro }), ...(gente && { gente }) };
+  const verde = sorteio(f.semente + 19);
+  if (topo !== null && !carro && !gente && l > 3 && chance(verde, 0.4)) pendurar(plano, verde);
+  return { tipo, cores, trechos, x: f.a[0], z: f.a[2], dx: dx / l, dz: dz / l, semente, ...(carro && { carro }), ...(gente && { gente }) };
 }
 
 /** Muro, grade ou cerca, com o portão, e o mato que nasce atrás dele. */
 export function desenharFecho(m: Malha, f: Fecho): void {
   const r = sorteio(f.semente + 13);
   const cercado = cercarVazio(f);
-  const { carro, gente, topo } = cercado;
+  const { carro, gente } = cercado;
   m.entre([f.a[0], f.a[2]], [f.b[0], f.b[2]], (l) => m.com({ semente: cercado.semente }, () => {
     const chao = (x: number) => f.a[1] + ((f.b[1] - f.a[1]) * x) / l;
     if (m.simples) {
@@ -306,11 +308,6 @@ export function desenharFecho(m: Malha, f: Fecho): void {
     }
     desenharFrente(m, cercado);
     m.calado(() => {
-      if (topo !== null && !carro && !gente && l > 3 && chance(r, 0.4)) {
-        const c = Math.min(l - 0.6, entre(r, 2, 4));
-        const x = entre(r, 0.3, l - 0.3 - c);
-        cacho(m, x, x + c, topo + 0.05, chance(r, 0.6) ? 'primavera' : 'trepadeira', 0.6, r);
-      }
       const baixa = f.tipo !== 'muroAlto' && f.tipo !== 'tijolo';
       for (let i = 0; i < (baixa ? l * 0.9 : 0); i++) {
         const x = entre(r, 0.3, l - 0.3);
