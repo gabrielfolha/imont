@@ -1,7 +1,7 @@
 import type { Multidao } from '../pessoas/mente/multidao';
 import type { Pessoa } from '../pessoas/mente/pessoa';
 import { distancia } from '../pessoas/mente/plano';
-import type { Vaga } from '../real/parados';
+import { type Vaga, saiDirigindo } from '../real/parados';
 import type { Porta } from '../real/portas';
 import type { P2 } from '../transito/linha';
 import { type Caixa, type Plano, caixaNoEixo, entrar, sair } from '../transito/manobra';
@@ -9,7 +9,7 @@ import type { Motorista, Ocupa } from '../transito/motorista';
 import type { Via } from '../transito/rede';
 import { distancias, rumoA } from '../transito/rumo';
 import type { Transito } from '../transito/transito';
-import { type Relogio, type Roteiro, esperar, reto, seguir, sumir } from './andar';
+import { PERTO_DA_CALCADA, type Relogio, type Roteiro, esperar, paraDentro, reto, seguir, sumir } from './andar';
 import { type Vagas, eixoDeTras } from './vagas';
 
 /** Alguém que veio de carro fazer uma coisa ali perto, ou que volta para o carro que deixou na rua. */
@@ -32,8 +32,6 @@ export interface Palco {
 const PERTO = { de: 14, ate: 95 };
 /** Quanto se anda da vaga até a porta, no máximo. */
 const A_PE = 60;
-/** Metros, no máximo, do carro ou da porta até o meio da calçada. */
-const PERTO_DA_CALCADA = 3.5;
 /** De que distância um motorista ainda vem para uma vaga, em metros de rua. */
 const VEM_DE = 340;
 /** Segundos procurando antes de desistir. */
@@ -121,6 +119,7 @@ export class Visitas {
     this.vagas.reservadas.delete(v.vaga.id);
     if (this.vagas.ocupantes.get(v.vaga.id) === v.m) this.vagas.ocupantes.delete(v.vaga.id);
     v.m.naVaga = false;
+    if (v.m.chegada) this.transito.desistir(v.m);
     // o batido sem ninguém dentro fica assim até o levarem
     if (!v.m.solto) v.m.vazio = false;
     if (v.dono.guia !== 'fora') sumir(v.dono);
@@ -160,7 +159,8 @@ export class Visitas {
   /** Uma porta para onde ir a pé desta vaga: antes a loja, depois o prédio e a casa. */
   private portaPerto(vaga: Vaga): Porta | null {
     const [x, z] = this.vagas.ponto(vaga, 0, 1);
-    const perto = this.portas.filter((p) => Math.hypot(p.x - x, p.z - z) < A_PE * 0.7);
+    // no posto se entra de carro: a pé, sumiria no meio do pátio
+    const perto = this.portas.filter((p) => !p.aberto && Math.hypot(p.x - x, p.z - z) < A_PE * 0.7);
     const porta = this.um(perto.filter((p) => p.tipo !== 'casa')) ?? this.um(perto);
     if (!porta) return null;
     const [a, b] = [this.lugar(x, z), this.lugar(porta.x, porta.z)];
@@ -206,7 +206,7 @@ export class Visitas {
   /** Um carro que o mapa deixou parado: o dono sai de uma porta e vem buscá-lo. */
   private chamarDono(x: number, z: number): void {
     const { vagas, transito } = this;
-    const vaga = this.um(vagas.lista.filter((v) => v.parado && vagas.em(v) === v.parado && this.aoAlcance(v, x, z, PERTO.de) && vagas.sossegada(v) && this.podePegar(v)));
+    const vaga = this.um(vagas.lista.filter((v) => v.parado && saiDirigindo(v.parado) && vagas.em(v) === v.parado && this.aoAlcance(v, x, z, PERTO.de) && vagas.sossegada(v) && this.podePegar(v)));
     if (!vaga) return;
     const carro = vaga.parado!;
     const m = transito.motoristas.find((q) => q.carro?.ficha === carro.ficha && !transito.naRua(q) && this.donoDe(q));
@@ -272,7 +272,8 @@ export class Visitas {
         return 'foi';
       },
     };
-    for (let t = 0; !m.manobra; t += this.r.dt) {
+    // pode dar a volta no fim de uma rua antes de chegar: aquela manobra não é a da vaga
+    for (let t = 0; !m.manobra || m.retorna; t += this.r.dt) {
       if (t > DESISTE || !m.chegada || m.solto || !this.transito.naRua(m)) {
         this.contas.desistiram++;
         this.transito.desistir(m);
@@ -341,17 +342,14 @@ export class Visitas {
 
   private *entrarNaPorta(dono: Pessoa, porta: Porta): Roteiro {
     yield* seguir(dono, () => this.gente.caminhos.ir(this.lugar(dono.x, dono.z), this.lugar(porta.x, porta.z)));
-    yield* reto(this.r, dono, [[porta.x, porta.z], this.dentro(porta)]);
+    yield* reto(this.r, dono, [[porta.x, porta.z], paraDentro(porta)]);
     sumir(dono);
   }
-
-  /** Um passo para dentro da porta. */
-  private dentro = (p: Porta): P2 => [p.x - Math.sin(p.rumo) * 0.9, p.z - Math.cos(p.rumo) * 0.9];
 
   /** Sai da porta, volta ao carro, entra nele e espera a vez de sair da vaga. */
   private *voltar(v: Visita): Roteiro {
     const { m, dono, vaga, porta } = v;
-    dono.largar(...this.dentro(porta), porta.rumo);
+    dono.largar(...paraDentro(porta), porta.rumo);
     this.aoSurgir(dono);
     dono.guia = 'cena';
     if (this.sorte() < 0.35) dono.sacolas = { E: 1, D: 0 };
@@ -380,7 +378,12 @@ export class Visitas {
     v.naVaga = true;
     yield* esperar(this.r, 1.2);
     const faixas = this.toma(via, plano);
-    for (let t = 0; !this.daParaTomar(m, faixas, 6, t); t += this.r.dt) yield;
+    const { rede } = this.transito;
+    for (let t = 0; !this.daParaTomar(m, faixas, 6, t); t += this.r.dt) {
+      yield;
+      // as ruas foram refeitas em volta de quem joga: os metros medidos nas antigas não servem mais
+      if (rede !== this.transito.rede) return yield* this.partir(v);
+    }
     v.naVaga = m.naVaga = false;
     m.manobra!.presa = false;
     m.ocupa = faixas;

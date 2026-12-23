@@ -1,7 +1,7 @@
 import type { Forma2 } from '../pessoas/mente/plano';
 import { type NaLinha, anguloEntre } from './linha';
 import type { Veiculo } from './motorista';
-import type { Via } from './rede';
+import { type Via, ateOnde } from './rede';
 
 export type Caixa = Forma2 & { tipo: 'caixa' };
 
@@ -66,9 +66,10 @@ export class Manobra {
   /** Pronto para sair, esperando a brecha. */
   presa = false;
 
-  /** `entrando`: a faixa volta a ser dos outros assim que ele sai de cima dela. `naChegada` é a velocidade com que acaba. */
-  constructor(private readonly pernas: readonly Perna[], private readonly entreEixos: number, readonly entrando: boolean, private readonly naChegada = 0, v = 0) {
+  /** `entrando`: a faixa volta a ser dos outros assim que ele sai de cima dela. `naChegada` é a velocidade com que acaba; `inicio`, a que metro do caminho começa. */
+  constructor(private readonly pernas: readonly Perna[], private readonly entreEixos: number, readonly entrando: boolean, private readonly naChegada = 0, v = 0, inicio = 0) {
     this.v = v;
+    this.s = inicio;
     if (v > 0) this.pausa = 0;
   }
 
@@ -171,7 +172,7 @@ export function planejar(v: Veiculo, tras: NaLinha, via: Via, bate: Bate, saindo
   const lado: 1 | -1 = aqui.lado > 0 ? 1 : -1;
   const paraDentro: 1 | -1 = aqui.lado > 0 ? -1 : 1;
   const serve = (s: number, de: number, ate: number): boolean =>
-    de > 0.5 && ate < via.linha.total - 0.5 && s > frente && !via.faixas.some((f) => de < f.fim + 0.5 && ate > f.s - 0.3);
+    de > 0.5 && ate < ateOnde(via) - 0.5 && s > frente && !via.faixas.some((f) => de < f.fim + 0.5 && ate > f.s - 0.3);
   if (!saindo) {
     for (const x of DE_FRENTE) {
       const [s, de, ate] = [aqui.s - x + frente, aqui.s - x - cauda, aqui.s + frente + 0.5];
@@ -216,4 +217,108 @@ export function sair(v: Veiculo, plano: Plano, tras: NaLinha, via: Via): Manobra
   const pernas = [perna(poses, false)];
   if (plano.recuo) pernas.unshift(perna([tras, recuar(tras, plano.recuo / 2), p0], true));
   return new Manobra(pernas, v.entreEixos, false, 2.6);
+}
+
+/** Uma volta no meio da rua. O caminho é um só: foi conferido com o maior dos carros, e os outros cabem dentro dele. */
+export interface Retorno {
+  /** Metro da faixa em que o eixo de trás entra no caminho, ainda reto por `RETO` metros. */
+  s: number;
+  pernas: readonly Perna[];
+  /** O que ela toma da faixa em que se vem e daquela em que se vai, em metros de cada uma. */
+  toma: readonly [vem: readonly [number, number], vai: readonly [number, number]];
+}
+
+/** As medidas que contêm todos os carros da rua. */
+const MAIOR: Veiculo = { comprimento: 5.44, largura: 1.95, balanco: 1, entreEixos: 3.13, arranca: 1, freia: 1 };
+/** Giro do eixo de trás de um carro comprido com o volante no batente. */
+const GIRO = 4.5;
+/** O começo reto do caminho: o carro o pega onde estiver. */
+export const RETO = 2;
+/** Quanto da lataria pode passar por cima da guia. */
+const POR_CIMA = 0.15;
+/** Vezes, no máximo, que se troca de marcha, e metros que valem uma ida ou uma ré. */
+const [IDAS_E_VINDAS, VALE] = [7, 0.7];
+/** Só se procura lugar para a volta nestes últimos metros da rua. */
+const NO_FIM = 45;
+
+/** O volante todo virado: de frente a frente vai para a esquerda, de ré a traseira vai para a direita. Até não caber mais. */
+function arco(p: NaLinha, re: boolean, cabe: (p: NaLinha) => boolean): NaLinha[] {
+  const poses = [p];
+  const passo = re ? -PASSO : PASSO;
+  const giro = PASSO / GIRO;
+  for (let q = p; poses.length < 40; poses.push(q)) {
+    const meio = q.rumo + giro / 2;
+    q = { x: q.x + Math.sin(meio) * passo, z: q.z + Math.cos(meio) * passo, rumo: q.rumo + giro };
+    if (!cabe(q)) break;
+  }
+  return poses;
+}
+
+/** Como se dá a volta no fim da faixa `vem` para sair pela faixa `vai`, a outra mão da mesma rua. Nulo se não há espaço. */
+export function retornar(vem: Via, vai: Via, bate: Bate): Retorno | null {
+  const { linha } = vem;
+  const fim = linha.em(linha.total);
+  const outra = vai.linha.em(0);
+  // de guia a guia, medido da faixa em que se vem
+  const [direita, esquerda] = [-vem.guia - POR_CIMA, linha.achar(outra.x, outra.z).lado + vai.guia + POR_CIMA];
+  const cabe = (p: NaLinha): boolean => {
+    const c = caixaNoEixo(MAIOR, p);
+    const [s, k] = [Math.sin(c.rumo), Math.cos(c.rumo)];
+    for (const f of [1, -1]) {
+      for (const l of [1, -1]) {
+        const [x, z] = [c.x + s * c.hz * f + k * c.hx * l, c.z + k * c.hz * f - s * c.hx * l];
+        if ((x - fim.x) * Math.sin(fim.rumo) + (z - fim.z) * Math.cos(fim.rumo) > 0) return false;
+        const { lado } = linha.achar(x, z, Math.max(0, linha.total - NO_FIM - 20));
+        if (lado < direita || lado > esquerda) return false;
+      }
+    }
+    return !bate(c);
+  };
+  /** Daqui já dá para ir de uma vez até a outra faixa? */
+  const sair = (p: NaLinha): NaLinha[] | null => {
+    const { s } = vai.linha.achar(p.x, p.z);
+    if (Math.abs(anguloEntre(p.rumo, vai.linha.em(s).rumo)) > 1.3) return null;
+    for (const x of [4.5, 6, 7.5, 9.5]) {
+      const poses = s + x < vai.linha.total - 1 ? esse(p, vai.linha.em(s + x)) : null;
+      if (poses?.every(cabe)) return poses;
+    }
+    return null;
+  };
+  const tentar = (s: number): Perna[] | null => {
+    const pernas: Perna[] = [];
+    let p = linha.em(s);
+    let antes = Array.from({ length: RETO / PASSO }, (_, i) => linha.em(s - RETO + i * PASSO));
+    if (!cabe(p) || !antes.every(cabe)) return null;
+    for (let n = 0; n < IDAS_E_VINDAS; n++) {
+      const re = n % 2 === 1;
+      const poses = arco(p, re, cabe);
+      if (!re) {
+        for (let k = 0; k < poses.length; k += 2) {
+          const resto = sair(poses[k]!);
+          if (resto) return [...pernas, perna([...antes, ...poses.slice(0, k), ...resto], false)];
+        }
+      }
+      if ((poses.length - 1) * PASSO < VALE) return null;
+      pernas.push(perna([...antes, ...poses], re));
+      antes = [];
+      p = poses.at(-1)!;
+    }
+    return null;
+  };
+  for (let s = linha.total - MAIOR.balanco - MAIOR.entreEixos - 0.4; s > Math.max(RETO + 3, linha.total - NO_FIM); s -= 1) {
+    const pernas = tentar(s);
+    if (!pernas) continue;
+    // de que metro a que metro da rua ela vai, com a lataria
+    let [de, ate] = [Infinity, 0];
+    for (const p of pernas.flatMap((q) => q.poses)) {
+      const c = caixaNoEixo(MAIOR, p);
+      const { s: m } = linha.achar(c.x, c.z);
+      const giro = p.rumo - linha.em(m).rumo;
+      const meio = Math.abs(Math.cos(giro)) * c.hz + Math.abs(Math.sin(giro)) * c.hx;
+      [de, ate] = [Math.min(de, m - meio), Math.max(ate, m + meio)];
+    }
+    const [a, b] = [linha.em(ate), linha.em(de)].map((p) => vai.linha.achar(p.x, p.z).s) as [number, number];
+    return { s: s - RETO, pernas, toma: [[de, ate], [a, b]] };
+  }
+  return null;
 }

@@ -3,7 +3,7 @@ import { pontoDaRua } from '../transito/ponto-da-rua';
 import type { Bloco, Estacao, MedidasVia, PecaVia } from './formato';
 import { PARE } from './letras-pare';
 import type { P3, Tecelao } from './malha';
-import { VAGA, ladosComVaga, ocupacao, vagasDaRua } from './parados';
+import { VAGA, ladosCheios, paraNaRua, vagasDaRua } from './parados';
 import { RAMPA_REBAIXO, SARJETA, noQuadro } from './perfil';
 import { daRua, semente } from './trechos';
 import { Pista } from './vias';
@@ -37,8 +37,6 @@ const PEDESTRE = { de: 0.7, ate: 3.7 };
 const RETEM = { grossa: 0.4, comFaixa: 4.3, semFaixa: 0.7 };
 /** A palavra no chão: vão até a retenção, comprimento e largura. */
 const ESCRITA = { antes: 1.2, alta: 2.4, larga: 2.2 };
-/** Com menos pista livre que isto, em metros, dois carros não se cruzam, e se estaciona de um lado só. */
-const DOIS_CRUZAM = 4.6;
 /** Raio do centro, em metros: até onde as ruas comuns têm linha no meio e as vagas são pintadas. */
 const CENTRO = 550;
 
@@ -77,8 +75,7 @@ const restaDa = (via: PecaVia): number => {
 
 /** Do meio da rua até onde acaba a pista livre de carro parado, de cada lado. É a mesma conta das faixas do trânsito. */
 function livreDe(via: PecaVia): [esquerda: number, direita: number] {
-  const lados = ocupacao(via) > 0 ? ladosComVaga(via) : [];
-  while (!via.maoUnica && lados.length && via.g * 2 - VAGA.largura * lados.length < DOIS_CRUZAM - 1e-6) lados.pop();
+  const lados = paraNaRua(via) ? ladosCheios(via) : [];
   return [via.g - (lados.includes(1) ? VAGA.largura : 0), via.g - (lados.includes(-1) ? VAGA.largura : 0)];
 }
 

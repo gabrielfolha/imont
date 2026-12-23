@@ -14,6 +14,8 @@ export interface No {
   farol?: { verde: number; pes: number; atraso?: number };
   /** Rotatória pequena: uma praça redonda de asfalto, com a ilha no meio. Roda-se em volta dela no sentido anti-horário. */
   roda?: { ilha: number; raio: number };
+  /** Cruzamento largo: as ruas não apontam para o meio, cada uma acaba na sua boca a alguns metros dele. */
+  largo?: boolean;
 }
 
 /** Uma medida para os dois lados, ou uma para cada: esquerda e direita de quem vai do começo ao fim da rua. */
@@ -50,8 +52,10 @@ interface Braco {
   rua: Rua;
   /** Este nó é o começo da rua. */
   comeca: boolean;
-  /** Para fora do cruzamento. */
+  /** Para fora do cruzamento, na direção da rua. */
   rumo: number;
+  /** Para que lado do nó ela fica: é o que põe os braços em ordem. */
+  volta: number;
   /** Metros do nó até onde a pista passa a ser só desta rua. */
   corte: number;
 }
@@ -68,6 +72,8 @@ const MURO = 0.25;
 const ESTREITA = 0.45;
 /** Um carro não usa mais que isto da pista. */
 const FAIXA_LARGA = 3.2;
+/** Virar mais do que isto, em radianos, é voltar por onde se veio. */
+export const MEIA_VOLTA = 2.6;
 /** Dois carros mais perto que isto, de meio a meio, se encostam. */
 const PERTO = 2.35;
 const RUA_COMUM = 9.7;
@@ -81,6 +87,23 @@ const esquerda = (r: number): P2 => [Math.cos(r), -Math.sin(r)];
 function esquina(giro: number, a: number, b: number): [number, number] | null {
   if (giro < 0.17 || giro > 2.9) return null;
   return [(a * Math.cos(giro) + b) / Math.sin(giro), (b * Math.cos(giro) + a) / Math.sin(giro)];
+}
+
+/** Segue de `de` a `ate` e mais tantos metros, reto. */
+function esticar([ax, az]: P2, [bx, bz]: P2, metros: number): P2 {
+  const l = Math.hypot(bx - ax, bz - az) || 1;
+  return [bx + ((bx - ax) / l) * metros, bz + ((bz - az) / l) * metros];
+}
+
+/** Onde se encontram duas calçadas que entram no cruzamento, cada uma contra o rumo da sua rua. Se não se encontram, vai-se reto de uma à outra. */
+function encontro([ax, az]: P2, ra: number, [bx, bz]: P2, rb: number): P2[] {
+  const vira = Math.sin(ra - rb);
+  if (Math.abs(vira) < 0.17) return [];
+  const [dx, dz] = [bx - ax, bz - az];
+  const s = (dz * Math.sin(rb) - dx * Math.cos(rb)) / vira;
+  const t = (dz * Math.sin(ra) - dx * Math.cos(ra)) / vira;
+  const longe = Math.hypot(dx, dz) * 2;
+  return s > 0 && t > 0 && s < longe && t < longe ? [[ax - Math.sin(ra) * s, az - Math.cos(ra) * s]] : [];
 }
 
 /** Gira de um rumo ao outro sempre para a esquerda, de 0 a 2π. */
@@ -108,7 +131,11 @@ class Construtor {
     const no = new Map(this.nos.map((n) => [n.id, n]));
     for (const r of this.ruas) {
       const [a, b] = [no.get(r.de)!, no.get(r.ate)!];
-      this.meios.set(r.id, new Linha([[a.x, a.z], ...(r.meio ?? []), [b.x, b.z]]));
+      const todos: P2[] = [[a.x, a.z], ...(r.meio ?? []), [b.x, b.z]];
+      // de lado, o caminho até o meio do nó entortaria a boca: ali a rua se estica reta para dentro do cruzamento
+      if (r.bocas && r.bocas[0] > 0.01 && (a.roda || a.largo)) todos[0] = esticar(todos[2]!, todos[1]!, r.bocas[0]);
+      if (r.bocas && r.bocas[1] > 0.01 && (b.roda || b.largo)) todos[todos.length - 1] = esticar(todos.at(-3)!, todos.at(-2)!, r.bocas[1]);
+      this.meios.set(r.id, new Linha(todos));
       for (const id of new Set([r.de, r.ate])) (this.doNo.get(id) ?? this.doNo.set(id, []).get(id)!).push(r);
       yield;
     }
@@ -125,19 +152,20 @@ class Construtor {
     const saida: Braco[] = [];
     for (const rua of this.doNo.get(n.id) ?? []) {
       const l = this.meios.get(rua.id)!;
-      if (rua.de === n.id) saida.push({ rua, comeca: true, rumo: l.em(0).rumo, corte: 0 });
-      if (rua.ate === n.id) saida.push({ rua, comeca: false, rumo: l.em(l.total).rumo + Math.PI, corte: 0 });
+      if (rua.de === n.id) saida.push({ rua, comeca: true, rumo: l.em(0).rumo, volta: 0, corte: 0 });
+      if (rua.ate === n.id) saida.push({ rua, comeca: false, rumo: l.em(l.total).rumo + Math.PI, volta: 0, corte: 0 });
     }
     for (const b of saida) b.corte = b.rua.bocas?.[b.comeca ? 0 : 1] ?? 0;
-    // na rotatória a rua chega de lado: o que põe os braços em ordem é onde a boca está, visto da ilha
-    if (n.roda) {
-      for (const b of saida) {
-        const l = this.meios.get(b.rua.id)!;
-        const p = l.em(b.comeca ? b.corte : l.total - b.corte);
-        b.rumo = Math.atan2(p.x - n.x, p.z - n.z);
-      }
+    for (const b of saida) {
+      b.volta = b.rumo;
+      if (!n.roda && !n.largo) continue;
+      // a rua chega de lado: vale onde a boca está, visto do meio (e, com duas pistas lado a lado, um pouco adiante dela)
+      const l = this.meios.get(b.rua.id)!;
+      const s = b.corte + (n.largo ? 10 : 0);
+      const p = l.em(b.comeca ? s : l.total - s);
+      b.volta = Math.atan2(p.x - n.x, p.z - n.z);
     }
-    saida.sort((a, b) => giroAte(0, a.rumo) - giroAte(0, b.rumo));
+    saida.sort((a, b) => giroAte(0, a.volta) - giroAte(0, b.volta));
     if (saida.length < 2) return saida;
     saida.forEach((a, i) => {
       if (a.rua.bocas) return;
@@ -200,8 +228,9 @@ class Construtor {
         const entrada = this.vias.get(nomeDaVia(de.rua, de.comeca, k))!;
         const opcoes = bracos.flatMap((para) => {
           if (para === de || (para.rua.maoUnica && !para.comeca)) return [];
-          const giro = n.roda ? giroAte(de.rumo, para.rumo) - Math.PI : anguloEntre(entrada.linha.em(entrada.linha.total).rumo, para.rumo);
-          return [{ para, vira: (Math.abs(giro) < 0.5 ? 0 : giro > 0 ? 1 : -1) as Passagem['vira'] }];
+          const giro = n.roda ? giroAte(de.volta, para.volta) - Math.PI : anguloEntre(entrada.linha.em(entrada.linha.total).rumo, para.rumo);
+          // voltar pela outra pista da avenida é virar à esquerda, por pouco que as duas não sejam paralelas
+          return [{ para, vira: (Math.abs(giro) < 0.5 ? 0 : giro > 0 || (n.largo && giro < -MEIA_VOLTA) ? 1 : -1) as Passagem['vira'] }];
         });
         const depois: string[] = [];
         // cada faixa vira para o lado dela; se dali não há saída, vale qualquer uma
@@ -327,7 +356,7 @@ class Construtor {
         const [lx, lz] = esquerda(a.rumo);
         const canto: P2 = [n.x + lx * ka + Math.sin(a.rumo) * e, n.z + lz * ka + Math.cos(a.rumo) * e];
         const [sai, chega] = [this.naCalcada(a, n.id, 1), this.naCalcada(b, n.id, -1)];
-        const volta = n.roda ? arco(n, n.roda.raio + MURO + Math.min(pa.largura, pb.largura) / 2, sai, chega) : [canto];
+        const volta = n.roda ? arco(n, n.roda.raio + MURO + Math.min(pa.largura, pb.largura) / 2, sai, chega) : n.largo ? encontro(sai, a.rumo, chega, b.rumo) : [canto];
         const pontos = [sai, ...volta, chega].map((p) => no3(...p));
         const com = (b2: Braco) => (this.temFaixa(n.id, b2.rua) ? [`faixa:${b2.rua.id}:${n.id}`] : []);
         this.passeios.push({ id: `esquina:${n.id}:${i}`, pontos, largura: Math.min(pa.largura, pb.largura), ligaInicio: [ponta(a, 1), ...com(a)], ligaFim: [ponta(b, -1), ...com(b)] });
@@ -366,7 +395,11 @@ const quantasFaixas = (r: Rua): number => (r.maoUnica ? Math.max(1, Math.min(r.f
 /** As faixas de carro da rua, da direita para a esquerda: a que distância do meio fica cada uma, e a largura dela. */
 function faixasDe(r: Rua): { volta: boolean; faixa: number; direita: number; largura: number }[] {
   const [e, d] = [r.pista / 2 - doLado(r.vagas, 1), r.pista / 2 - doLado(r.vagas, -1)];
-  if (!r.maoUnica) return [{ volta: false, faixa: 0, direita: d / 2, largura: d }, { volta: true, faixa: 0, direita: e / 2, largura: e }];
+  if (!r.maoUnica) {
+    // com carro parado de um lado só, os dois sentidos dividem o que sobra
+    const meia = (e + d) / 2;
+    return [{ volta: false, faixa: 0, direita: d - meia / 2, largura: meia }, { volta: true, faixa: 0, direita: e - meia / 2, largura: meia }];
+  }
   const n = quantasFaixas(r);
   const largura = n > 1 ? (e + d) / n : Math.min(FAIXA_LARGA, e + d);
   return Array.from({ length: n }, (_, faixa) => ({ volta: false, faixa, direita: d - largura * (faixa + 0.5), largura }));
@@ -414,7 +447,7 @@ function emVoltaDaIlha(n: No, chega: NaLinha, vai: NaLinha): P2[] {
 }
 
 /** Na rotatória a vez é de quem já vem rodando: quem chegou pela entrada anterior passa na frente desta. */
-const cedeNaRoda = (p: Braco, q: Braco): boolean => giroAte(q.rumo, p.rumo) < giroAte(p.rumo, q.rumo);
+const cedeNaRoda = (p: Braco, q: Braco): boolean => giroAte(q.volta, p.volta) < giroAte(p.volta, q.volta);
 
 interface NoCruzamento {
   de: Braco;

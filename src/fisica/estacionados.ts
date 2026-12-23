@@ -13,6 +13,8 @@ export interface Estacionado {
   ficha: FichaCarro;
   cor: string;
   dono?: Dono;
+  /** Como ficaram as rodas da frente, de -1 (direita) a 1 (esquerda). */
+  volante?: number;
 }
 
 /** Quem põe e tira carros do mundo. */
@@ -144,14 +146,14 @@ export class Estacionados {
   }
 
   private trazer(de: Estacionado): void {
-    const { id, ficha, cor, dono, pos, rot } = de;
+    const { id, ficha, cor, dono, pos, rot, volante } = de;
     const volta = this.mexidos.get(id);
     if (!volta && this.tomada(de)) {
       this.levados.add(id);
       return this.aoVirar(id, null);
     }
     const objeto: ObjetoCarro = { nome: 'carro', forma: { tipo: 'carro', ficha, cor, ...(dono && { dono }) }, pos: volta?.estado.pos ?? pos, rot: volta?.estado.rot ?? rot };
-    const carro = this.rua.chegar(objeto, { documento: id, ...(volta && { volta }) });
+    const carro = this.rua.chegar(objeto, { documento: id, ...(volante && { volante }), ...(volta && { volta }) });
     this.presentes.set(id, { de, carro, pedais: jeito(carro) });
     this.aoVirar(id, null);
   }

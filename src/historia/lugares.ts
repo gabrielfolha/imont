@@ -1,6 +1,6 @@
 import { sorteio } from '../mapa/sorteio';
 import type { Cruzamento, PecaVia, Predio, UsoPredio } from '../real/formato';
-import { carrosParados } from '../real/parados';
+import { type Parado, carrosParados } from '../real/parados';
 import { Enderecos } from './enderecos';
 import { type NaRua, Ruas } from './ruas';
 import type { Lugar, RegraLugar, TipoMarco } from './tipos';
@@ -38,6 +38,8 @@ export interface MapaDaHistoria {
   readonly pontos?: readonly Comercio[];
   readonly predios?: readonly Predio[];
   prediosPerto(x: number, z: number, raio: number): readonly Predio[];
+  /** Quem para numa rua já medida, a qualquer hora do dia. Sem isto, só os que a rua sozinha diz. */
+  parados?(via: PecaVia): readonly Parado[];
 }
 
 const meioDaFrente = ({ contorno, frente }: Predio) => {
@@ -175,7 +177,7 @@ export class CidadeDaHistoria {
   private estacionados(peca: number): readonly NaRua[] {
     let g = this.guias.get(peca);
     const { via, medida } = this.ruas.pecas[peca]!;
-    if (!g) this.guias.set(peca, (g = (medida ?? [via]).flatMap(carrosParados).flatMap(({ x, z }) => this.ruas.perto(x, z, (i) => i === peca) ?? [])));
+    if (!g) this.guias.set(peca, (g = (medida ? medida.flatMap((v) => this.mapa.parados?.(v) ?? carrosParados(v)) : carrosParados(via)).flatMap(({ x, z }) => this.ruas.perto(x, z, (i) => i === peca) ?? [])));
     return g;
   }
 

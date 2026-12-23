@@ -6,7 +6,7 @@ import { PASSO_RUA } from '../../src/transito/transito';
 
 const [minutos = 20, semente = 1, x = 5.5, z = 11] = process.argv.slice(2).map(Number);
 const c = cidadeViva({ x, z, semente });
-const { transito, multidao, visitas, vagas } = c;
+const { transito, multidao, missoes, visitas, vagas } = c;
 const parado = new Map<number, number>();
 const travados = new Map<number, string>();
 const pares = new Map<string, number>();
@@ -46,6 +46,8 @@ for (let k = 0; k < passos; k++) {
 custos.sort((a, b) => a - b);
 console.log(`${minutos} min em ${x},${z} semente ${semente}: ${visitas.portas.length} portas, ${vagas.lista.length} vagas, ${vagas.lista.filter((v) => v.parado).length} com carro`);
 console.log('viagens', visitas.contas);
+const conta = (f: (p: (typeof multidao.pessoas)[number]) => unknown) => multidao.pessoas.filter((p) => !c.donos.includes(p) && f(p)).length;
+console.log('a pé', missoes.contas, 'agora', { cabem: missoes.limite, naRua: conta((p) => p.guia !== 'fora'), sentados: conta((p) => p.assento), dentro: conta((p) => p.guia === 'fora') }, 'carros cabem', transito.entradas.limite);
 console.log('travados mais de 60 s:', travados.size, [...travados.values()]);
 console.log('sobreposições:', pares.size, [...pares].slice(0, 12));
 console.log('gente fora da calçada (s):', [...fora].filter(([, t]) => t > 1));
