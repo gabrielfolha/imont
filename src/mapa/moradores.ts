@@ -8,8 +8,8 @@ import { RUA } from './rua';
 type NaGuia = readonly [lado: 'direito' | 'esquerdo', z: number, folga: number, modelo: string, cor: string];
 
 /**
- * Os carros de quem mora ou está de visita na rua, longe de garagem, da faixa de pedestres, do prédio e do lado em que
- * as missões passam rente. Só enchem a rua: nenhuma vaga de missão depende deles.
+ * Os carros de quem mora ou está de visita na rua, longe de garagem, da faixa de pedestres, da caçamba, do prédio e do
+ * lado em que as missões passam rente. Só enchem a rua: nenhuma vaga de missão depende deles.
  */
 const CARROS: readonly NaGuia[] = [
   ['direito', -40.5, 4, 'picolo', '#e9e8e4'],
@@ -26,7 +26,7 @@ const CARROS: readonly NaGuia[] = [
   ['esquerdo', 53.6, 0, 'carreto', '#23466b'],
   ['esquerdo', 65.5, 6, 'vertice', '#1b1c1e'],
   ['esquerdo', 71.4, 2, 'hatch91', '#b9bcc0'],
-  ['esquerdo', 78.3, 7, 'lumiar4', '#e9e8e4'],
+  ['esquerdo', 81.4, 7, 'lumiar4', '#e9e8e4'],
   ['esquerdo', 90, 0, 'picolo', '#b9bcc0'],
   ['esquerdo', 95.7, 4, 'vertice', '#2e5d57'],
 ];

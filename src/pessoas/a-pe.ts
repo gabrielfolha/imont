@@ -12,6 +12,10 @@ import { ALCANCE, type Avisar, Manobrista } from './manobrista';
 const VOO = 0.7;
 /** Ninguém entra num carro mais rápido que isto, em m/s. */
 const ANDANDO = 0.25;
+/** Entre carros lado a lado vale o que ele olha: metros a mais para um carro de lado, e o dobro para um às costas. */
+const DE_LADO = 1.1;
+/** E ganha o que a missão espera que ele pegue, se estiver tão perto quanto os outros, em metros. */
+const ESPERADO = 0.8;
 
 /** O jogador fora do carro: o personagem, a câmera dele e a passagem de uma câmera para a outra. */
 export class APe {
@@ -25,6 +29,10 @@ export class APe {
   aoEscolher: (c: CarroDaRua) => void = () => undefined;
   /** O que não deixa entrar neste carro, quando a missão tem regra para isso. */
   barrar: (c: CarroDaRua) => string | null = () => null;
+  /** De quem é este carro, para dizer em qual ele vai entrar, quando a missão sabe. */
+  dono: (c: CarroDaRua) => string | null = () => null;
+  /** O carro que a missão espera que ele pegue agora. */
+  esperado: () => CarroDaRua | null = () => null;
   /** O carro ao alcance da mão: qualquer um da rua. */
   alvo: CarroDaRua | null = null;
   private foraAntes = false;
@@ -44,7 +52,10 @@ export class APe {
 
   /** O que a tecla F faz agora, se faz alguma coisa. */
   get dica(): string | null {
-    if (this.quem.modo === 'aPe') return this.podeEntrar ? 'entrar no carro' : null;
+    if (this.quem.modo === 'aPe') {
+      const dono = this.podeEntrar ? this.dono(this.alvo!) : null;
+      return dono ? `entrar no carro: ${dono}` : this.podeEntrar ? 'entrar no carro' : null;
+    }
     return this.quem.modo === 'dentro' && Math.abs(this.bordo.partida.carro.velocidade) <= 0.25 ? 'descer do carro' : null;
   }
 
@@ -103,12 +114,24 @@ export class APe {
   }
 
   passo(dt: number, c: ComandoAPe): void {
-    const { modo, andante } = this.quem;
-    const perto = modo === 'aPe' ? this.bordo.partida.frota.perto(andante.x, andante.z, ALCANCE - 0.1, andante.corpo.y) : null;
+    const { modo } = this.quem;
+    const perto = modo === 'aPe' ? this.escolher() : null;
     this.alvo = perto && this.bordo.pronto(perto) ? perto : null;
     if (!this.fora) return void (this.multidao.outros = []);
     this.quem.passo(dt, c, this.camera.rumo, this.multidao.pessoas);
     this.multidao.outros = this.quem.modo === 'aPe' || this.quem.modo === 'indo' ? [this.quem.andante] : [];
+  }
+
+  /** Dos carros ao alcance, o que ele parece querer: perto, na frente dos olhos ou o que a missão espera. */
+  private escolher(): CarroDaRua | null {
+    const { x, z, corpo } = this.quem.andante;
+    const [s, c] = [Math.sin(this.camera.rumo), Math.cos(this.camera.rumo)];
+    const esperado = this.esperado();
+    return this.bordo.partida.frota.perto(x, z, ALCANCE - 0.1, corpo.y, (carro) => {
+      const [px, , pz] = carro.objeto.pos;
+      const longe = Math.hypot(px - x, pz - z) || 1;
+      return DE_LADO * (1 - ((px - x) * s + (pz - z) * c) / longe) - (carro === esperado ? ESPERADO : 0);
+    });
   }
 
   /** Câmera deste quadro, se ele está fora do carro. Devolve se cuidou dela. */
