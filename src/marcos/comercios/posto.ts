@@ -3,10 +3,11 @@ import { CONCRETO, chance, escolher } from '../../cenario/construcao/paleta';
 import { type Vao, parede, retangulo } from '../../cenario/construcao/paredes';
 import type { P3 } from '../../cenario/malha';
 import { recorteIcone } from '../letras';
+import { type Marca, semDesenho } from '../marca';
 import type { Aviso } from '../nomes';
 import { marcarPorta, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, AMARELO, BORRACHA, BRANCO, INOX, type Obra, PRETO, TINTA_BRANCA, anotarCorpo, anotarSolido, escrever, fachadaDeVidro, faixa, freezer, gaiolaDeGas, luminaria, painel, piso, portaDeAco, retanguloDentro, rumoDe, subida,
+  ACM, ALUMINIO, AMARELO, BORRACHA, BRANCO, INOX, type Obra, PRETO, TINTA_BRANCA, anotarCorpo, anotarSolido, coresDoLetreiro, escrever, fachadaDeVidro, faixa, freezer, gaiolaDeGas, luminaria, painel, piso, portaDeAco, retanguloDentro, rumoDe, subida,
 } from '../pecas';
 
 const MARCAS = [
@@ -15,13 +16,17 @@ const MARCAS = [
 const PRECOS: readonly (readonly [Aviso, readonly Aviso[]])[] = [['GASOLINA', ['6,19', '6,05']], ['ADITIVADA', ['6,39']], ['ETANOL', ['4,29', '4,35']], ['DIESEL', ['5,98', '6,05']]];
 const ILHA = 4.4;
 
+/** O carro para nivelado aqui? Posto em terreno que desce fica só de cenário: sem isto a roda sairia do piso. `dx`, `dz`: o rumo do carro. */
+const nivelado = (o: Obra, x: number, z: number, dx: number, dz: number): boolean =>
+  [[1.3, 0.74], [1.3, -0.74], [-1.3, 0.74], [-1.3, -0.74]].every(([ao, lado]) => Math.abs(o.chao(x + dx * ao! - dz * lado!, z + dz * ao! + dx * lado!) - o.chao(x, z)) < 0.07);
+
 /** Posto inteiro no contorno: loja no fundo, cobertura na frente com as ilhas, calibrador e totem na beira da rua. */
 export function posto(o: Obra): void {
-  const { m, r } = o;
+  const { m } = o;
   o.feito.fechado = false;
   const [x0, x1, z0, z1] = retanguloDentro(o.contorno);
   const [W, D] = [x1 - x0, z1 - z0];
-  const marca = escolher(r, MARCAS);
+  const marca = coresDoLetreiro(o, MARCAS);
   const fundoLoja = D > 13.5 ? Math.min(7, D * 0.36) : D > 10.5 && W > 14 ? 4 : 0;
   const pista: Acabamento = acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.22, sujeira: 0.2 });
   // o piso vai da loja até a calçada
@@ -49,7 +54,7 @@ export function posto(o: Obra): void {
     m.caixa(c1, c1 + f, alto + a, alto + b, k0 - f, k1 + f, cor, 'd');
   }
   const miolo = Math.min(c1 - c0 - 1, 9);
-  escrever(o, o.nome, (c0 + c1 - miolo) / 2, (c0 + c1 + miolo) / 2, alto + 0.1, alto + 0.72, k1 + 0.03, marca[1], { icone: 'bomba', brilho: 0.9, relevo: 0.06 });
+  escrever(o, o.nome, (c0 + c1 - miolo) / 2, (c0 + c1 + miolo) / 2, alto + 0.1, alto + 0.72, k1 + 0.03, marca[1], { icone: semDesenho('posto', o.sabido) ? undefined : 'bomba', brilho: 0.9, relevo: 0.06 });
   for (const [xl, s] of [[c0, -1], [c1, 1]] as const) {
     m.em({ x: xl + s * f, z: s > 0 ? k1 : k0, dx: 0, dz: -s }, () => escrever(o, o.nome, 0.5, k1 - k0 - 0.5, alto + 0.14, alto + 0.66, 0.01, marca[1], { brilho: 0.6 }));
   }
@@ -75,7 +80,7 @@ export function posto(o: Obra): void {
   totem(o, x0 + 1.1, z1 + Math.max(-0.6, o.recuo - 0.6), marca);
 }
 
-function ilha(o: Obra, x: number, z: number, alto: number, marca: (typeof MARCAS)[number], cor: Acabamento): void {
+function ilha(o: Obra, x: number, z: number, alto: number, marca: Marca, cor: Acabamento): void {
   const { m } = o;
   const y = o.chao(x, z);
   const base = Math.min(o.chao(x - ILHA / 2, z), o.chao(x + ILHA / 2, z)) - 0.2;
@@ -108,13 +113,13 @@ function ilha(o: Obra, x: number, z: number, alto: number, marca: (typeof MARCAS
   });
   for (const s of [1, -1]) {
     const [mx, mz] = m.noMapa(x, z + s * (meia + 1.15));
-    o.feito.paradas.push({ tipo: 'abastecer', x: mx, y: o.chao(x, z + s * (meia + 1.15)), z: mz, rumo: rumoDe(m, s, 0) });
+    if (nivelado(o, x, z + s * (meia + 1.15), 1, 0)) o.feito.paradas.push({ tipo: 'abastecer', x: mx, y: o.chao(x, z + s * (meia + 1.15)), z: mz, rumo: rumoDe(m, s, 0) });
     faixa(o, x - ILHA / 2, z + s * (meia + 2.25), x + ILHA / 2, z + s * (meia + 2.25), 0.1, TINTA_BRANCA);
   }
 }
 
 /** Bomba dupla: visor dos dois lados, bicos no berço e mangueira fazendo barriga. */
-function bomba(o: Obra, x: number, y: number, z: number, marca: (typeof MARCAS)[number]): void {
+function bomba(o: Obra, x: number, y: number, z: number, marca: Marca): void {
   const { m } = o;
   const corpo = ACM('#e6e6e2', 0.35);
   m.caixa(x - 0.52, x + 0.52, y, y + 0.1, z - 0.3, z + 0.3, PRETO, 'ftedc');
@@ -144,7 +149,7 @@ function bomba(o: Obra, x: number, y: number, z: number, marca: (typeof MARCAS)[
   }
 }
 
-function loja(o: Obra, x0: number, x1: number, z0: number, z1: number, marca: (typeof MARCAS)[number]): void {
+function loja(o: Obra, x0: number, x1: number, z0: number, z1: number, marca: Marca): void {
   const { m, r } = o;
   const W = x1 - x0;
   const comBox = W > 15;
@@ -214,12 +219,12 @@ export function calibrador(o: Obra, x: number, z: number, cor: Acabamento): void
   });
   const px = x - 1.75;
   const [mx, mz] = m.noMapa(px, z);
-  o.feito.paradas.push({ tipo: 'calibrar', x: mx, y: o.chao(px, z), z: mz, rumo: rumoDe(m, 0, 1) });
+  if (nivelado(o, px, z, 0, 1)) o.feito.paradas.push({ tipo: 'calibrar', x: mx, y: o.chao(px, z), z: mz, rumo: rumoDe(m, 0, 1) });
   for (const s of [-1, 1]) faixa(o, px + s * 1.25, z - 2.5, px + s * 1.25, z + 2.5, 0.1, AMARELO);
 }
 
 /** Placa alta com a marca e os preços, dos dois lados. */
-function totem(o: Obra, x: number, z: number, marca: (typeof MARCAS)[number]): void {
+function totem(o: Obra, x: number, z: number, marca: Marca): void {
   const { m, r } = o;
   const y = o.chao(x, z);
   const [l, e] = [0.85, 0.16];

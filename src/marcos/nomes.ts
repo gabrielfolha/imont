@@ -51,13 +51,16 @@ export const NOMES: Record<TipoComercio, readonly string[]> = {
   outdoor: ['Móveis Falta um Parafuso', 'Farmácia Vai Passar', 'Supermercado Carrinho Torto', 'Celulares Tela Trincada', 'Materiais Obra Sem Fim', 'Academia Começo na Segunda', 'Ótica Letra Miúda', 'Banho e Tosa Fugiu Molhado'],
 };
 
-/** O letreiro do lugar de verdade de que só se sabe o ramo. Nome inventado não vai em lugar de verdade. */
+/**
+ * O letreiro do lugar de verdade de que só se sabe o ramo. Nome inventado não vai em lugar de verdade. Vazio, a fachada fica sem
+ * letreiro nenhum: "Loja", "Escritório" e "Residencial" sozinhos não se veem escritos em rua nenhuma.
+ */
 export const RAMOS: Record<TipoComercio, string> = {
   posto: 'Auto Posto', mercado: 'Supermercado', padaria: 'Padaria', farmacia: 'Farmácia', restaurante: 'Restaurante', lanchonete: 'Lanchonete', banco: 'Banco', oficina: 'Oficina Mecânica',
   borracharia: 'Borracharia', roupa: 'Roupas e Calçados', moveis: 'Móveis', concessionaria: 'Veículos', escola: 'Escola', ginasio: 'Ginásio', igreja: 'Igreja', clinica: 'Clínica', hospital: 'Hospital',
-  hotel: 'Hotel', escritorios: 'Edifício', apartamentos: 'Residencial', galeria: 'Edifício', salao: 'Cabeleireiro', papelaria: 'Papelaria', celulares: 'Celulares', otica: 'Ótica', loterica: 'Lotérica',
+  hotel: 'Hotel', escritorios: '', apartamentos: '', galeria: '', salao: 'Cabeleireiro', papelaria: 'Papelaria', celulares: 'Celulares', otica: 'Ótica', loterica: 'Lotérica',
   bar: 'Bar', petshop: 'Pet Shop', agropecuaria: 'Agropecuária', materiais: 'Materiais de Construção', academia: 'Academia', estacionamento: 'Estacionamento', outdoor: '', mercearia: 'Mercearia',
-  escritorio: 'Escritório', lavacar: 'Lavacar', loja: 'Loja', vago: 'ALUGA-SE', obra: '',
+  escritorio: '', lavacar: 'Lavacar', loja: '', vago: 'ALUGA-SE', obra: '',
 };
 
 /** Letreiros miúdos, que se repetem. */

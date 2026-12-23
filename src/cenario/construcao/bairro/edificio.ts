@@ -7,6 +7,7 @@ import { antena, arCondicionado, caixaDagua, descida } from '../miudezas';
 import { CIMENTO_VELHO, CONCRETO, GRANITO, type Sorte, ZINCO, chance, entre } from '../paleta';
 import { JUNTA, type Olhar, PASSA_CARRO, type Vizinho, empena, faixaNova, olharDe } from '../empena';
 import { type Ponto, type Vao, crescer, parede, paredeDoAlto, retangulo, volume } from '../paredes';
+import { subsolo } from '../subsolo';
 import { cobertura, platibanda } from '../telhados';
 import { modeloEm } from './modelo';
 import { type Caixote, type Guardado, frontal } from './morada';
@@ -540,6 +541,7 @@ function pilotis(x: Contexto): Plano | null {
         // na esquina o térreo fechado tem as janelas altas da zeladoria e do depósito
         const v: Vao[] = i === 0 ? [{ ...porta, recuo: porta.fundo, desenhar: janelaDeAndar(PRETA, s, 2, false) }] : doHallOlha[i] !== 'rua' || c < 3.4 ? [] : Array.from({ length: Math.floor(c / 3.2) }, (_, k, q = c / Math.floor(c / 3.2)): Vao => ({ x0: q * (k + 0.5) - 0.7, x1: q * (k + 0.5) + 0.7, y0: laje - 1.25, y1: laje - 0.6, recuo: 0.12, desenhar: janelaDeAndar(corpo.esquadria, s, 2, true) }));
         parede(m, 0, c, fundo, laje, v, dentro && i !== 0 && Math.abs(a[1] - l[(i + 1) % l.length]![1]) < 0.01 ? parede0 : i === 0 ? detalhe : parede0, laje);
+        if (i && doHallOlha[i] === 'rua' && c > 3.4) subsolo(m, c, laje - 2.75, aoLongo(chao, a, l[(i + 1) % l.length]!, c), sorteio(x.semente * 31 + 80 + i));
       }));
       if (!m.simples) m.com({ luz: 0.55 }, () => m.piso(aberto.x0, aberto.x1, laje - 0.2, aberto.z0, aberto.z1, parede0, true));
       m.caixa(f.x0, f.x1, laje - 0.42, laje + 0.02, f.z - 0.12, f.z + 0.03, detalhe, 'fedb', { topo: laje });
@@ -657,6 +659,7 @@ function torres(x: Contexto): Plano | null {
         } });
       }
       parede(m, 0, l, fundo, y1 + 0.9, m.simples ? [] : v, olha[i] === 'rua' ? embasamento : parede0, y1 + 0.9);
+      if (i && olha[i] === 'rua' && l > 3.4) subsolo(m, l, y1 - PE_BASE * niveis, aoLongo(chao, a, b, l), sorteio(x.semente * 37 + 80 + i));
       if (m.simples && i === 0) m.placa(gx, gx + g, pisoG, pisoG + 2.5, 0.02, ALUMINIO);
       if (m.simples) for (const q of v.slice(i !== 0 ? 0 : temHall ? 2 : 1)) m.placa(q.x0, q.x1, q.y0, q.y1, 0.02, ESCURO);
       if (i !== 0) return;
@@ -710,6 +713,9 @@ const portasDe = (g: Pick<Barracao, 'portas' | 'piso' | 'alto'>, l: number): Boc
 });
 
 interface Barracao { reg: Regiao; alto: number; chapa: Acabamento; faixa: Acabamento; fundo: number; piso: number; portas: number; chao: Contexto['chao'] }
+
+/** A altura do chão ao longo do lado `a`-`b`, que tem `l` metros. */
+const aoLongo = (chao: Contexto['chao'], a: Ponto, b: Ponto, l: number) => (x: number): number => chao(a[0] + ((b[0] - a[0]) * x) / l, a[1] + ((b[1] - a[1]) * x) / l);
 
 /** Desenha uma parede com o barro do pé na altura do terreno dali, e não na da frente do prédio. */
 function aoPe(m: Malha, chao: Contexto['chao'], a: Ponto, b: Ponto, desenhar: (l: number) => void): void {

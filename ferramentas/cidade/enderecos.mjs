@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { corrigir, letreiro, marcante, semAcento } from './letreiros.mjs';
 import { projetar } from './lugar.mjs';
+import { area, cortar, dentro, finura, limpar } from './recorte.mjs';
 
 // ───────────────────────────── ler ─────────────────────────────
 
@@ -96,7 +97,7 @@ const NOME_EMBAIXO_DE_APARTAMENTO = false;
  * O que é e o que tem escrito um estabelecimento: `tipo` ('comum' é prédio sem letreiro, 'vago' sala fechada, 'nada' nem fachada),
  * `nome` (o texto da fachada, ou '' para a palavra de sempre do tipo) e `real` quando esse texto é o nome do lugar.
  */
-function comercioDe(especie, cru, doMapa = null) {
+export function comercioDe(especie, cru, doMapa = null) {
   const nome = corrigir(cru);
   const tipo = doMapa ?? tipoDoNome(especie, nome);
   if (tipo === 'nada' || tipo === 'comum') return { tipo, nome: '', real: 0 };
@@ -112,7 +113,8 @@ const COLADO = 22;
 
 /**
  * Os lugares com nome do OpenStreetMap entram na mesma lista. O mapa é mais novo que o Censo: onde os dois falam do mesmo lugar, vale
- * o nome e o ramo do mapa; o que só o mapa tem abriu depois de 2022. `pontos`: { x, z, tipo, nome, rua, numero }.
+ * o nome e o ramo do mapa; o que só o mapa tem abriu depois de 2022. `pontos`: { x, z, tipo, nome, rua, numero, contorno? }, com o
+ * índice do contorno quando é o próprio prédio que tem nome no mapa.
  */
 function comMapa(registros, pontos) {
   const comercios = new Grade(130);
@@ -133,16 +135,17 @@ function comMapa(registros, pontos) {
       if (r.palavras?.some((w) => c.palavras?.includes(w)) && d < (MESMO[p.tipo] ?? 60)) return d;
       return r.tipo === c.tipo && d < COLADO ? 60 + d : Infinity;
     };
+    const onde = { mapa: [p.x, p.z], ...(p.contorno !== undefined && { noContorno: p.contorno }) };
     const noNumero = doNumero.get(`${rua}|${p.numero}`);
     const perto = [...new Set(comercios.em(p.x, p.z))].sort((a, b) => nota(a) - nota(b))[0];
     const mesmo = perto && nota(perto) < Infinity ? perto : noNumero?.length === 1 ? noNumero[0] : null;
     if (mesmo) {
       conta.trocados++;
       const vago = ['loja', 'escritorio'].includes(c.tipo) && mesmo.tipo !== 'loja' && mesmo.tipo !== 'vago';
-      return void Object.assign(mesmo, c, vago && { tipo: mesmo.tipo });
+      return void Object.assign(mesmo, c, vago && { tipo: mesmo.tipo }, onde);
     }
     conta.novos++;
-    registros.push({ x: p.x, z: p.z, especie: 6, medido: true, rua, numero: p.numero, face: `mapa ${i}`, apto: false, porta: NaN, andar: NaN, bloco: '', sala: false, doMapa: 1, ...c });
+    registros.push({ x: p.x, z: p.z, especie: 6, medido: true, rua, numero: p.numero, face: `mapa ${i}`, apto: false, porta: NaN, andar: NaN, bloco: '', sala: false, ...c, ...onde });
   });
   return conta;
 }
@@ -226,15 +229,6 @@ export function andaresDe(aptos, comLoja = false) {
 
 // ───────────────────────────── casar com o mapa ─────────────────────────────
 
-const area = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
-function dentro(x, z, p) {
-  let sim = false;
-  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-    const [a, b] = [p[i], p[j]];
-    if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) sim = !sim;
-  }
-  return sim;
-}
 function ate(x, z, p) {
   if (dentro(x, z, p)) return 0;
   let m = Infinity;
@@ -258,8 +252,9 @@ const LONGE = 7;
  * prédio: por isso conta a rua do endereço, o lado dela (o da maioria da face da quadra, que é um lado só) e a posição ao longo
  * da rua, acertada pela ordem dos números; dali se entra no lote até achar parede.
  *
- * `ruas`: { nome, g, cE, cD, p: [[x, z]], s: [m] } por trecho. `predios`: { pts, frente, rua? } com a rua da frente.
- * Cada registro ganha `via` (trecho), `lado`, `s` (metros no trecho) e `predio` (o índice, ou -1).
+ * `ruas`: { nome, g, cE, cD, p: [[x, z]], s: [m] } por trecho. `predios`: { pts, via, lado, s, ref?, dono? } com a rua da frente, o
+ * índice do contorno no mapa e o que ele diz ser. Cada registro ganha `via` (trecho), `lado`, `s` (metros no trecho) e `predio` (o
+ * índice, ou -1); `eDono` é o nome que o mapa dá àquele prédio.
  */
 export function casar(registros, ruas, predios) {
   const segmentos = new Grade(60);
@@ -334,11 +329,19 @@ export function casar(registros, ruas, predios) {
     contornos.por(i, Math.min(...xs) - 12, Math.min(...zs) - 12, Math.max(...xs) + 12, Math.max(...zs) + 12);
     p.area = area(p.pts);
   });
+  const porRef = new Map(predios.flatMap((p, i) => (p.ref === undefined ? [] : [[p.ref, i]])));
   for (const r of registros) {
+    if (r.mapa) {
+      const i = noMapa(r, predios, contornos, porRef);
+      if (i >= 0) {
+        r.predio = i;
+        r.eDono = r.noContorno !== undefined || predios[i].dono?.tipo === r.tipo;
+        // longe de rua com nome, a rua é a da frente do prédio
+        if (r.via === null) Object.assign(r, { via: predios[i].via, lado: predios[i].lado, s: predios[i].s });
+        continue;
+      }
+    }
     if (r.via === null) continue;
-    // o ponto do mapa fica dentro do prédio dele
-    if (r.doMapa) r.predio = contornos.em(r.x, r.z).find((i) => dentro(r.x, r.z, predios[i].pts)) ?? -1;
-    if (r.predio >= 0) continue;
     const q = noTrecho(ruas[r.via], r.s);
     const rua = ruas[r.via];
     const fora = rua.g + (r.lado > 0 ? rua.cE : rua.cD);
@@ -353,6 +356,29 @@ export function casar(registros, ruas, predios) {
       }
     }
   }
+}
+
+/** Destes o mapa marca o meio do terreno, e não o prédio: até onde (m) se procura o prédio dele. */
+const NO_TERRENO = { escola: 90, hospital: 45, mercado: 40, igreja: 30, ginasio: 40 };
+/** O prédio de um lugar que tem ponto no mapa: o contorno que o próprio mapa nomeia, o que fica embaixo do ponto ou, no terreno grande, o maior ali perto. */
+function noMapa(r, predios, contornos, porRef) {
+  if (r.noContorno !== undefined) return porRef.get(r.noContorno) ?? -1;
+  const [x, z] = r.mapa;
+  const serve = (i) => !predios[i].dono || predios[i].dono.tipo === r.tipo || !predios[i].dono.inteiro;
+  const embaixo = contornos.em(x, z).find((i) => dentro(x, z, predios[i].pts));
+  if (embaixo !== undefined) return serve(embaixo) ? embaixo : -1;
+  const longe = NO_TERRENO[r.tipo];
+  if (!longe) return -1;
+  let melhor = null;
+  for (let i = 0; i < predios.length; i++) {
+    const p = predios[i];
+    if (p.area < 110 || Math.hypot(p.pts[0][0] - x, p.pts[0][1] - z) > longe + 90 || !serve(i)) continue;
+    const d = ate(x, z, p.pts);
+    const nota = d - Math.min(60, Math.sqrt(p.area)) * 0.5 - (p.dono?.tipo === r.tipo ? 60 : 0);
+    if (d < longe && (!melhor || nota < melhor.nota)) melhor = { i, nota };
+  }
+  // sem prédio marcado como escola, o que está perto pode ser a casa do vizinho
+  return melhor && (r.tipo !== 'escola' || predios[melhor.i].dono?.tipo === 'escola') ? melhor.i : -1;
 }
 
 /** Ao longo de um lado de quadra os números só crescem: a posição de cada um se acerta com a dos vizinhos (regressão isotônica). */
@@ -396,12 +422,12 @@ const MEDIDAS = {
 const [LOJA, MINIMO, MINIMO_ALTO] = [[6.5, 13], 4.4, 9];
 const USO = {
   posto: 'posto', mercado: 'mercado', farmacia: 'farmacia', restaurante: 'restaurante', lanchonete: 'restaurante', bar: 'restaurante', banco: 'banco', escola: 'escola', igreja: 'igreja', clinica: 'saude', hospital: 'saude', hotel: 'hotel',
-  ginasio: 'esporte', escritorio: 'escritorio', galpao: 'galpao', obra: 'obra', comum: 'publico', loja: 'comercio', vago: 'comercio',
+  ginasio: 'esporte', escritorio: 'escritorio', galpao: 'galpao', obra: 'obra', comum: 'publico', loja: 'comercio', vago: 'comercio', escritorios: 'predio',
 };
 export const usoDoTipo = (tipo) => USO[tipo] ?? 'loja';
 /** Quem fica com a fachada quando há mais comércio do que frente: primeiro o que ocupa mais e o que se reconhece da rua. */
 const PESO = { posto: 9, hospital: 9, mercado: 8, escola: 7, igreja: 7, hotel: 6, ginasio: 6, concessionaria: 6, farmacia: 5, banco: 5, mercearia: 4, padaria: 4, restaurante: 4, loja: 1, escritorio: 1, comum: 0.5, vago: 0 };
-const peso = (j) => (PESO[j.tipo] ?? 3) + (j.real ? 1.5 : 0) + (j.alto ? 20 : 0);
+const peso = (j) => (PESO[j.tipo] ?? 3) + (j.real ? 1.5 : 0) + (j.alto ? 20 : 0) + (j.eDono ? 10 : 0);
 /** Térreo de prédio que se lê da calçada. */
 const NO_TERREO = 4;
 
@@ -441,25 +467,13 @@ function janelasDe(l) {
     const lojas = terreo.length ? terreo : emCima.sort((a, b) => peso(b) - peso(a)).slice(0, 1);
     return lojas.map((r) => {
       const [w, d] = MEDIDAS[r.tipo] ?? LOJA;
-      return { s: r.s, w, d, uso: usoDoTipo(r.tipo), andares: alturas, tipo: r.tipo, nome: r.nome, real: r.real };
+      return { s: r.s, w: r.eDono ? w * 2 : w, d, uso: usoDoTipo(r.tipo), andares: alturas, tipo: r.tipo, nome: r.nome, real: r.real, eDono: r.eDono, mapa: r.mapa };
     });
   }
   if (aptos.length >= 3) { const [w, d] = laje(aptos.length, 2); return [{ s, w, d, uso: 'sobrado', andares: 2, tipo: '' }]; }
   const obras = l.filter((r) => r.especie === 7);
   if (obras.length && obras.length === l.length) return [{ s, w: MEDIDAS.obra[0], d: MEDIDAS.obra[1], uso: 'obra', andares: obras.length >= 6 ? Math.min(8, Math.ceil(obras.length / 4) + 1) : 1, tipo: 'obra' }];
   return [];
-}
-
-/** Corta um contorno pelo lado de dentro de uma reta: ficam os pontos com (p - o)·n >= 0. */
-function cortar(p, ox, oz, nx, nz) {
-  const saida = [];
-  p.forEach((a, i) => {
-    const b = p[(i + 1) % p.length];
-    const [da, db] = [(a[0] - ox) * nx + (a[1] - oz) * nz, (b[0] - ox) * nx + (b[1] - oz) * nz];
-    if (da >= 0) saida.push(a);
-    if (da >= 0 !== db >= 0) { const f = da / (da - db); saida.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
-  });
-  return saida.filter((a, i) => { const b = saida[(i + 1) % saida.length]; return Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.08; });
 }
 
 const minimoDe = (j) => (j.alto ? MINIMO_ALTO : MINIMO);
@@ -491,6 +505,17 @@ function arrumar(l, u0, u1) {
   return sairam;
 }
 
+/** Ramo que ocupa o prédio inteiro, sem dividir a frente com loja nenhuma. */
+const ocupaTudo = (j) => !j.alto && (PESO[j.tipo] ?? 3) >= 6 && !['concessionaria', 'hotel'].includes(j.tipo);
+/** Até que área (m²) a mancha com vários endereços é toda dele: maior que isto, o mapa juntou a quadra. O que tem ponto no mapa aguenta mais. */
+const cabeNele = (j) => (MEDIDAS[j.tipo]?.[0] ?? 7) * (MEDIDAS[j.tipo]?.[1] ?? 13) * (j.mapa && j.tipo !== 'hospital' ? 12 : 4);
+const ANDARES = { hotel: 3, hospital: 2, escritorios: 4 };
+/** O que o mapa diz que o prédio é, como mais um endereço dele. */
+const doDono = ({ dono, via, lado, s }) => {
+  const [w, d] = MEDIDAS[dono.tipo] ?? LOJA;
+  return { s, w: w * 2, d, uso: usoDoTipo(dono.tipo), andares: ANDARES[dono.tipo] ?? 0, tipo: dono.tipo, nome: dono.nome ?? (dono.mudo ? null : ''), real: dono.nome ? 1 : 0, eDono: true, via, lado, terreo: [] };
+};
+
 /** Menor que isto (m²) o contorno não é o do prédio que o endereço diz: o mapa pegou outra coisa, e o prédio se ergue na testada. */
 const menorQue = (j) => (j.alto && j.andares >= 4 ? 110 : j.alto ? 80 : j.tipo === 'posto' ? 230 : j.tipo === 'mercado' ? 160 : 0);
 
@@ -515,32 +540,49 @@ export function repartir(registros, ruas, predios) {
     const p = predios[i];
     const grupos = [...enderecos.values()];
     const moradias = grupos.filter((l) => l.some((r) => r.especie === 1)).length;
-    const obra = grupos.every((l) => l.every((r) => r.especie === 7));
-    let janelas = obra ? [] : grupos.flatMap((l) => janelasDe(l).map((j) => ({ ...j, via: l[0].via, lado: l[0].lado })));
+    const obra = !p.dono && grupos.every((l) => l.every((r) => r.especie === 7));
+    let janelas = obra ? [] : grupos.flatMap((l) => janelasDe(l).map((j) => ({ ...j, via: l[0].via, lado: l[0].lado, de: l })));
+    if (p.dono && !janelas.some((j) => j.eDono || j.tipo === p.dono.tipo || j.terreo?.some(([t]) => t === p.dono.tipo))) janelas.push(doDono(p));
     const base = { moradias, obra, unidades: obra ? grupos.reduce((s, l) => s + l.length, 0) : 0, enderecos: grupos.length, partes: null, janela: null };
     noContorno.set(i, base);
-    const grandes = janelas.filter((j) => p.area < menorQue(j));
+    if (p.dono?.inteiro) {
+      // o prédio é um só, e o mapa diz de quem: as lojas do hotel ficam no térreo dele, e quem tem outro número procura lugar na rua
+      const dele = janelas.filter((j) => j.eDono || j.tipo === p.dono.tipo).sort((a, b) => peso(b) - peso(a))[0] ?? doDono(p);
+      const outras = janelas.filter((j) => j !== dele && (j.de ?? 0) !== dele.de);
+      const torre = p.dono.tipo in { hotel: 1, escritorios: 1 };
+      base.janela = { ...dele, tipo: p.dono.tipo, uso: usoDoTipo(p.dono.tipo), andares: dele.andares || (ANDARES[p.dono.tipo] ?? 0), ...(p.dono.nome ? { nome: p.dono.nome, real: 1 } : p.dono.mudo && !dele.nome && { nome: null }), terreo: torre ? lojasDe(outras.filter((j) => !j.alto && !ocupaTudo(j))) : [], alto: torre ? 1 : 0 };
+      if (!p.dono.engole) semContorno.push(...outras.filter((j) => !torre || j.alto || ocupaTudo(j)));
+      continue;
+    }
+    const grandes = janelas.filter((j) => !j.eDono && p.area < menorQue(j));
     semContorno.push(...grandes.map((j) => ({ ...j, no: i, sozinho: grupos.length === 1 })));
     janelas = janelas.filter((j) => !grandes.includes(j));
     if (!janelas.length) continue;
+    // a mancha de um mercado, de uma escola ou de uma igreja é dela inteira, a não ser que o mapa tenha juntado a quadra toda
+    const tudo = janelas.filter(ocupaTudo).sort((a, b) => peso(b) - peso(a))[0];
+    if (tudo && !janelas.some((j) => j.alto) && (janelas.length < 2 || p.area <= cabeNele(tudo))) {
+      base.janela = tudo;
+      semContorno.push(...janelas.filter((j) => j !== tudo && j.de !== tudo.de));
+      continue;
+    }
     const maior = janelas.reduce((m, j) => (j.andares * 10 + peso(j) > m.andares * 10 + peso(m) ? j : m));
     base.janela = maior;
     // loja pequena numa mancha enorme: o mapa juntou vários prédios, e o endereço é um pedaço da frente
-    const folgado = p.area > (maior.alto ? maior.w * maior.d * 1.9 + 120 : (PESO[maior.tipo] ?? 3) < 6 ? Math.max(450, maior.w * maior.d * 3.5) : Infinity);
+    const folgado = !maior.eDono && p.area > (maior.alto ? maior.w * maior.d * 1.9 + 120 : Math.max(450, maior.w * maior.d * 3.5));
     // prédio que ocupa o contorno quase todo: o comércio dali é o térreo dele
     if (maior.alto && !folgado && p.area < 260 && janelas.length > 1) {
       maior.terreo = lojasDe([...janelas.filter((j) => j !== maior && !j.alto), ...(maior.terreo ?? []).map(([tipo, nome, real]) => ({ tipo, nome, real, s: maior.s }))]);
       continue;
     }
-    // a mancha de uma indústria, de um mercado ou de uma escola é dela inteira
-    if ((janelas.length < 2 && !folgado) || p.area < 60 || ((PESO[maior.tipo] ?? 3) >= 6 && !maior.alto && !['concessionaria', 'hotel'].includes(maior.tipo))) continue;
+    if ((janelas.length < 2 && !folgado) || p.area < 60) continue;
     const partes = [];
     const frentes = new Map();
     for (const j of janelas) (frentes.get(`${j.via}|${j.lado}`) ?? frentes.set(`${j.via}|${j.lado}`, []).get(`${j.via}|${j.lado}`)).push(j);
     let sobra = p.pts;
     const sairam = [];
-    // a frente com mais coisa corta primeiro; a outra rua fica com o que sobrar
-    for (const l of [...frentes.values()].sort((a, b) => b.length - a.length)) {
+    // a frente com o mercado ou o hospital que o mapa mostra corta primeiro, e depois a que tem mais coisa; a outra rua fica com o que sobrar
+    const grande = (j) => j.mapa && ['mercado', 'hospital'].includes(j.tipo);
+    for (const l of [...frentes.values()].sort((a, b) => b.some(grande) - a.some(grande) || b.length - a.length)) {
       if (sobra.length < 3 || area(sobra) < 40) { sairam.push(...l); continue; }
       const rua = ruas[l[0].via];
       const s = l.reduce((q, j) => q + j.s, 0) / l.length;
@@ -550,7 +592,11 @@ export function repartir(registros, ruas, predios) {
       const vs = sobra.map((q) => (q[0] - x) * nx + (q[1] - z) * nz);
       const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
       if (u1 - u0 < MINIMO) { sairam.push(...l); continue; }
-      for (const j of l) j.u = Math.min(u1 - 1, Math.max(u0 + 1, j.s - s));
+      for (const j of l) {
+        // são os maiores da mancha: ficam onde está o ponto, com até metade da frente dela
+        if (grande(j)) j.w = Math.max(j.w, Math.min(60, (u1 - u0) / 2));
+        j.u = Math.min(u1 - 1, Math.max(u0 + 1, grande(j) ? (j.mapa[0] - x) * dx + (j.mapa[1] - z) * dz : j.s - s));
+      }
       sairam.push(...arrumar(l, u0, u1));
       const fundo = Math.min(v1 - v0, Math.max(frentes.size > 1 ? (v1 - v0) / 2 : 0, v1 - v0 < 26 ? v1 - v0 : 20));
       const pedaco = (a, b, d) => {
@@ -573,8 +619,11 @@ export function repartir(registros, ruas, predios) {
       if (u1 - antes >= MINIMO) resto(antes, u1);
       sobra = v1 - v0 - fundo > 6 ? cortar(sobra, x + nx * (v0 + fundo), z + nz * (v0 + fundo), nx, nz) : [];
     }
+    // a mancha grande tem telhado também atrás das lojas: fica como galpão, sem porta nem letreiro
+    if (p.area > 600 && sobra.length > 2 && area(sobra) > 80 && finura(sobra) > 5) partes.push({ pts: sobra, resto: 1, miolo: 1, via: p.via, lado: p.lado });
     base.partes = [];
     for (const q of partes) {
+      q.pts = limpar(q.pts);
       const a = q.pts.length > 2 ? area(q.pts) : 0;
       if (a >= 24 && a >= menorQue(q)) base.partes.push(q);
       else if (!q.resto) sairam.push(q);
@@ -586,6 +635,9 @@ export function repartir(registros, ruas, predios) {
       semContorno.push(...janelas.filter((j) => j !== maior));
     }
   }
+
+  // prédio que o mapa diz o que é e em que endereço nenhum caiu
+  predios.forEach((p, i) => { if (p.dono && !noContorno.has(i)) noContorno.set(i, { moradias: 0, obra: false, unidades: 0, enderecos: 0, partes: null, janela: doDono(p) }); });
 
   // o alto primeiro, depois o que ocupa mais e o que se reconhece; a obra e a loja sem ramo ficam com o que sobrar
   semContorno.sort((a, b) => b.andares * (b.alto ?? 0) - a.andares * (a.alto ?? 0) || peso(b) - peso(a) || a.via - b.via || a.s - b.s);
