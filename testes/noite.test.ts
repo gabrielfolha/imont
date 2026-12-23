@@ -10,6 +10,7 @@ import { CABEM, Noite } from '../src/noite/noite';
 import { acendeEm, luzDaVia, quantoAceso } from '../src/noite/poste-aceso';
 import { relogio } from '../src/noite/relogio';
 import { detalharBloco } from '../src/real/gerar';
+import { erguerMarcos } from '../src/marcos/bloco';
 import { gerar, lerCidade } from './apoio-real';
 
 const lugares = Array.from({ length: 4000 }, (_, k) => [((k * 37.7) % 900) - 450, ((k * 91.3) % 700) - 350] as const);
@@ -98,6 +99,16 @@ describe('os comércios', () => {
     expect(fracas).toBeGreaterThan(0.2);
     expect(fracas).toBeLessThan(0.5);
   });
+
+  it('os lampiões da praça clareiam o chão dela, com a lâmpada na altura da lanterna', () => {
+    const { lado } = lerCidade().indice;
+    const [i, j] = [Math.floor(131 / lado), Math.floor(81 / lado)];
+    const praca = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => luzesDasPecas(erguerMarcos(i + a, j + b, lado, () => 0, false).pecas, (i + a) * lado, (j + b) * lado)));
+    const deles = praca.filter((l) => l.alto && Math.abs(l.y) < 0.5 && Math.hypot(l.x - 131.6, l.z - 81.1) < 90);
+    expect(deles.length).toBeGreaterThan(18);
+    expect(deles.some((l) => Math.hypot(l.x - 131.6, l.z - 81.1) < 0.5)).toBe(true);
+    for (const l of deles) expect(l.alto! + l.y).toBeCloseTo(3.7, 0);
+  }, 60_000);
 
   it('vitrine e lâmpada de um bloco do centro viram luz na calçada, sempre finita e dentro da conta', () => {
     const cidade = lerCidade();

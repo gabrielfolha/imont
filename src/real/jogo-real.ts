@@ -717,6 +717,7 @@ export class JogoReal {
     historia?.desenhar(jogando ? dt : 0);
     this.vida?.desenhar(jogando ? dt : 0, camera, p.entrePassos);
     acenderRua(this.modelo, p.ficha, this.noite.carros);
+    this.noite.sentar(dosOlhos && !fora ? this.modelo : null, p.ficha);
     this.noite.quadro(this.video.r, camera, this.dia?.minutos ?? 0);
     // chegando a pé perto de um carro da rua, o modelo inteiro dele é montado antes de a porta abrir
     if (this.aPe.quem.modo === 'aPe') {

@@ -62,6 +62,16 @@ export function brilhoDosPostes(g: InstancedBufferGeometry): Mesh {
   return m;
 }
 
+/** Os lampiões de praça, entre as luzes rentes ao chão: em `brilho.a`, com sinal trocado, a altura da lanterna. */
+export function brilhoDosLampioes(g: InstancedBufferGeometry): Mesh {
+  const m = new Mesh(g, brilho('attribute vec4 meio;\nattribute vec4 brilho;', /* glsl */ `
+    if ( brilho.a >= 0.0 || brilho.r <= 0.05 ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); vCor = vec3( 0.0 ); vP = vec2( 2.0 ); vMiolo = 1.0; return; }
+    virar( meio.xyz + vec3( 0.0, -brilho.a, 0.0 ), 0.2, 1.25, 0.3, normalize( brilho.rgb ) * 0.95 );`, {}));
+  m.frustumCulled = false;
+  m.renderOrder = 20;
+  return m;
+}
+
 /** Faróis e lanternas dos carros: brilham para o lado em que apontam, e de frente o farol ofusca. */
 export function brilhoComLado(g: InstancedBufferGeometry): Mesh {
   const m = new Mesh(g, brilho('attribute vec4 onde;\nattribute vec3 lado;\nattribute vec3 cor;', /* glsl */ `
