@@ -1,7 +1,11 @@
 import { BufferAttribute, BufferGeometry, Color, Uint8BufferAttribute } from 'three';
 import type { V3 } from '../../fisica/matematica';
 import { ESTAMPAS, type Estampa } from '../aparencia';
-import { O, type Osso } from '../esqueleto';
+import { type Esqueleto, O, type Osso, voltarM } from '../esqueleto';
+import { norma } from './contas';
+import { PECAS, type Peca, TAMANHO, naFaixa } from './pregas';
+
+export { degrau, mistura, norma } from './contas';
 
 /** Quanto cada osso puxa um ponto da pele. Não precisa somar 1. */
 export type Pesos = readonly (readonly [Osso, number])[];
@@ -38,6 +42,9 @@ export interface Pano {
   aspereza?: number;
 }
 
+/** Sem prega nenhuma e longe de qualquer beirada. */
+const LISO = [0, naFaixa('camiseta', 0), 0, 1] as const;
+
 const suave = (a: number, b: number, c: number, d: number, t: number) =>
   0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 
@@ -50,14 +57,21 @@ export class Tecelao {
   private readonly ossos: number[] = [];
   private readonly pesos: number[] = [];
   private readonly faces: number[] = [];
+  private readonly dobra: number[] = [];
+  /** Pontos que já trazem a normal; nos outros ela sai das faces. */
+  private readonly normais = new Map<number, V3>();
   /** Pontos repetidos na emenda do pano: ficam com a mesma normal, para a emenda não aparecer. */
   private readonly emendas: [number, number][] = [];
   private tinta = new Color('#ffffff');
   private tinta2 = new Color('#ffffff');
   private estampa = 0;
   private aspereza = 0.85;
+  private volta = 1;
+  private longo = 0.55;
   /** Escurece onde o céu não chega: axila, entre as pernas, debaixo do queixo. */
   sombra: (p: V3) => number = () => 1;
+  /** Ligado, os pontos são dados com braços e pernas caídos, no repouso, e vão para o lugar deles na pele aberta. */
+  noRepouso: Esqueleto | null = null;
 
   /** `detalhe` 1 é de perto; menor tira lados e cortes. */
   constructor(readonly detalhe: number) {}
@@ -74,14 +88,64 @@ export class Tecelao {
     return this.pos.length / 3;
   }
 
-  ponto(p: V3, pesar: Pesar, u = 0, v = 0): number {
-    this.pos.push(...p);
+  /**
+   * Ponto da pele ou da roupa, com tudo já resolvido. `u` e `v` são o lugar na textura de pregas (ver pregas.ts), `luz` quanto de céu
+   * ele vê, `forca` a da prega e `beira` os metros até a barra costurada.
+   */
+  pontoPronto(p: V3, n: V3, ossos: ArrayLike<number>, pesos: ArrayLike<number>, u: number, v: number, luz = 1, forca = 1, beira = 1): number {
+    this.pos.push(p[0], p[1], p[2]);
+    this.cor.push(this.tinta.r * luz, this.tinta.g * luz, this.tinta.b * luz);
+    this.cor2.push(this.tinta2.r * luz, this.tinta2.g * luz, this.tinta2.b * luz);
+    // a estampa anda em metros sobre o pano
+    this.pano.push(this.estampa, u * this.volta, (v * PECAS.length - Math.floor(v * PECAS.length)) * this.longo, this.aspereza);
+    this.dobra.push(u, v, forca, beira);
+    this.ossos.push(ossos[0] ?? 0, ossos[1] ?? 0, ossos[2] ?? 0, ossos[3] ?? 0);
+    this.pesos.push(pesos[0] ?? 0, pesos[1] ?? 0, pesos[2] ?? 0, pesos[3] ?? 0);
+    this.normais.set(this.pontos - 1, n);
+    return this.pontos - 1;
+  }
+
+  /** Metros de pano numa volta e no comprimento da peça que vem a seguir, para a estampa. */
+  medir(p: Peca): this {
+    [this.volta, this.longo] = TAMANHO[p];
+    return this;
+  }
+
+  /** Faces de uma peça pronta, contadas a partir de `base`. */
+  facear(f: readonly number[], base: number): void {
+    for (const i of f) this.faces.push(i + base);
+  }
+
+  /** Muda só a cor do próximo ponto. */
+  tingir(c: Color, c2: Color = c): this {
+    this.tinta.copy(c);
+    this.tinta2.copy(c2);
+    return this;
+  }
+
+  private abrir(p: V3, lista: readonly (readonly [Osso, number])[], total: number, e: Esqueleto): V3 {
+    const r: [number, number, number] = [0, 0, 0];
+    for (const [o, w] of lista) {
+      const i = O[o];
+      const g = e.aberto.giro[i];
+      const [l, j] = [e.lugar[i]!, e.aberto.junta[i]!];
+      const d: V3 = [p[0] - l[0], p[1] - l[1], p[2] - l[2]];
+      const q = g ? voltarM(g, d) : d;
+      for (let k = 0; k < 3; k++) r[k]! += (q[k]! + j[k]!) * (w / total);
+    }
+    return r;
+  }
+
+  /** `dobra`: lugar na textura de pregas, força e metros até a costura. */
+  ponto(p: V3, pesar: Pesar, u = 0, v = 0, dobra: readonly [number, number, number, number] = LISO): number {
     const s = this.sombra(p);
     this.cor.push(this.tinta.r * s, this.tinta.g * s, this.tinta.b * s);
     this.cor2.push(this.tinta2.r * s, this.tinta2.g * s, this.tinta2.b * s);
     this.pano.push(this.estampa, u, v, this.aspereza);
     const lista = [...(typeof pesar === 'function' ? pesar(p) : pesar)].filter((x) => x[1] > 0.004).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const total = lista.reduce((t, x) => t + x[1], 0) || 1;
+    this.pos.push(...(this.noRepouso ? this.abrir(p, lista, total, this.noRepouso) : p));
+    this.dobra.push(...dobra);
     let resto = 255;
     for (let i = 0; i < 4; i++) {
       const x = lista[i];
@@ -226,6 +290,7 @@ export class Tecelao {
     g.setAttribute('color', new BufferAttribute(new Float32Array(this.cor), 3));
     g.setAttribute('cor2', new BufferAttribute(new Float32Array(this.cor2), 3));
     g.setAttribute('pano', new BufferAttribute(new Float32Array(this.pano), 4));
+    g.setAttribute('dobra', new BufferAttribute(new Float32Array(this.dobra), 4));
     g.setAttribute('skinIndex', new Uint8BufferAttribute(new Uint8Array(this.ossos), 4));
     g.setAttribute('skinWeight', new Uint8BufferAttribute(new Uint8Array(this.pesos), 4, true));
     g.setIndex(this.pontos > 65535 ? this.faces : new BufferAttribute(new Uint16Array(this.faces), 1));
@@ -236,16 +301,7 @@ export class Tecelao {
       n.set(m, a * 3);
       n.set(m, b * 3);
     }
+    for (const [i, v] of this.normais) n.set(v, i * 3);
     return g;
   }
 }
-
-export const norma = (v: V3): V3 => {
-  const t = Math.hypot(...v) || 1;
-  return [v[0] / t, v[1] / t, v[2] / t];
-};
-export const degrau = (a: number, b: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-export const mistura = (a: number, b: number, t: number): number => a + (b - a) * t;

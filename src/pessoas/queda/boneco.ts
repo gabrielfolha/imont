@@ -66,7 +66,7 @@ export class Boneco {
     const topo = (em('pescoco')[1] - em('peito')[1]) / 2;
     cria('quadril', { forma: { tipo: 'caixa', meia: [m.ombro * 0.74, 0.1 * k, 0.098 * k + gordo] }, massa: 15, inercia: 1.6 }, [0, 0.03 * k, 0]);
     cria('peito', { forma: { tipo: 'caixa', meia: [m.ombro * 0.82, topo + 0.03 * k, 0.1 * k + gordo] }, massa: 20, inercia: 1.4 }, [0, topo - 0.02 * k, 0.012 * k]);
-    cria('cabeca', { forma: { tipo: 'bola', raio: 0.112 * m.cabeca }, massa: 5, inercia: 2, amortece: 1.5 }, [0, 0.075 * m.cabeca, 0.01 * k]);
+    cria('cabeca', { forma: { tipo: 'bola', raio: 0.13 * m.cabeca }, massa: 5, inercia: 2, amortece: 1.5 }, [0, 0.085 * m.cabeca, 0.02 * k]);
     for (const l of LADOS) {
       this.membro(a, cria, `braco${l}`, null, m.braco, 0.047 * k, 2.6, 6);
       this.membro(a, cria, `antebraco${l}`, `braco${l}`, m.antebraco + 0.11 * k, 0.036 * k, 2, 7);

@@ -62,6 +62,8 @@ interface Gesticulando {
 
 const zeros = (): Extras => ({ baixa: 0, vira: 0, deita: 0, curva: 0, boca: 0, testa: 0 });
 const LADOS = ['E', 'D'] as const;
+/** Giro da pálpebra que fecha o olho. */
+export const PISCA = 0.62;
 const DO_TRONCO = [O.cintura, O.peito, ...DO_BRACO.E, ...DO_BRACO.D];
 
 export class Animador {
@@ -311,9 +313,9 @@ export class Animador {
     if (this.piscar < -0.16) this.piscar = 1.8 + Math.abs(Math.sin(this.relogio * 7.3 + this.feitio.atraso)) * 3.6;
     const fecha = this.piscar < 0 ? Math.sin((-this.piscar / 0.16) * Math.PI) : 0;
     const testa = x.testa + this.humor * 0.5;
-    p.por('palpebra', giro(Math.max(fecha * 1.15, 0.12 * Math.max(0, -testa) + Math.max(0, baixa) * 0.55) - Math.max(0, testa) * 0.16));
+    p.por('palpebra', giro(Math.max(fecha * PISCA, 0.07 * Math.max(0, -testa) + Math.max(0, baixa) * 0.3) - Math.max(0, testa) * 0.07));
     p.mover('sobrancelha', 0, testa * 0.0062 * cabeca, 0);
-    p.esticar('boca', 1 + this.humor * 0.08 - x.boca * 0.18, 0.13 + Math.min(1, x.boca) * 0.85, 1);
+    p.por('boca', giro(Math.min(1, x.boca) * 0.2));
   }
 
   /** Quadril na altura em que as pernas alcançam os pés, e as pernas dobradas até eles. */

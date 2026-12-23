@@ -2,247 +2,203 @@ import { Color } from 'three';
 import type { V3 } from '../../fisica/matematica';
 import type { Aparencia } from '../aparencia';
 import { type Esqueleto, O, type Osso } from '../esqueleto';
-import { type Rosto, rosto } from './cabeca';
-import { type Lado, sinal } from './membros';
-import { type Pesar, type Pesos, type Tecelao, anel, degrau, mistura } from './tecelao';
-import { type Tronco, relevo } from './tronco';
+import { achar, altura, fita, naPessoa, pontosDe } from './achar';
+import type { Casca } from './casca';
+import { degrau, mistura } from './contas';
+import { P } from './molde';
+import { type Obra, assentado, cortar, costurar } from './obra';
+import type { Linha } from './recorte';
+import { type Pesar, type Pesos, type Tecelao, anel } from './tecelao';
 
+type Lado = 'E' | 'D';
 const CABECA: Pesar = [['cabeca', 1]];
-const PEITO: Pesar = [['peito', 1]];
-const tom = (c: string, f: number, para = '#000000') => `#${new Color(c).lerp(new Color(para), f).getHexString()}`;
+export const tom = (c: string, f: number, para = '#000000') => `#${new Color(c).lerp(new Color(para), f).getHexString()}`;
 
-export function tecerChapeu(t: Tecelao, a: Aparencia, r: Rosto): void {
+/** Onde o chapéu assenta: um dedo acima da orelha, subindo para a testa. */
+const linhaDoChapeu: Linha = ({ p, parte }) => (parte === P.cabeca ? p[1] - 0.842 - 0.2 * (p[2] - 0.035) : -1);
+
+export function tecerChapeu(o: Obra): void {
+  const { t, a, m, e, nivel } = o;
   if (a.chapeu === 'nenhum') return;
   const palha = a.chapeu === 'palha';
-  t.vestir({ cor: a.corChapeu, cor2: tom(a.corChapeu, 0.25), estampa: palha ? 'xadrez' : 'lisa', aspereza: 0.9 });
-  const n = t.lados(24, 8);
-  const y0 = 0.112;
-  const m = Math.max(3, Math.round(7 * t.detalhe));
-  const volta = (y: number, f: number, dz = 0) => Array.from({ length: n }, (_, i) => {
-    const g = (i / n) * Math.PI * 2;
-    const [x, py, z] = rosto(g, y, f);
-    // inclina um pouco para a testa
-    return t.ponto(r.no([x, py - z * 0.1 - 0.004 * Math.cos(g), z + dz]), CABECA, g * 0.1, y);
-  });
-  const filas = [volta(y0, 0.002), volta(y0, 0.014)];
-  for (let j = 1; j <= m; j++) {
-    const u = j / m;
-    filas.push(volta(mistura(y0, 0.205, 1 - (1 - u) ** 1.6), palha ? mistura(0.014, 0.05, degrau(0, 0.7, u)) : mistura(0.014, 0.024, degrau(0, 0.7, u))));
-  }
-  for (let j = 0; j + 1 < filas.length; j++) t.coser(filas[j]!, filas[j + 1]!, true);
-  const abas = (de: number, ate: number, tamanho: (g: number) => number, cai: number) => {
-    const c = palha ? n : Math.max(6, Math.round(n * 0.55));
-    const linha = (u: number, dy: number) => Array.from({ length: c + 1 }, (_, i) => {
-      const g = mistura(de, ate, i / c);
-      const [x, , z] = rosto(g, y0, 0.012);
-      const q = tamanho(g) * u;
-      const [sx, sz] = [Math.sin(g), Math.cos(g)];
-      return t.ponto(r.no([x + sx * q * (palha ? 1 : 0.35), y0 - z * 0.1 + dy - cai * u * u - (palha ? 0 : sx * sx * 0.03 * u), z + sz * q]), CABECA, g * 0.1, u * 0.08);
-    });
-    const [c0, c1, c2] = [linha(0, 0.004), linha(0.5, 0.004), linha(1, 0.002)];
-    const [b0, b1, b2] = [linha(0, -0.001), linha(0.5, -0.001), linha(1, -0.001)];
-    t.coser(c1, c0, false);
-    t.coser(c2, c1, false);
-    t.coser(b0, b1, false);
-    t.coser(b1, b2, false);
-    t.coser(b2, c2, false);
+  const k = e.escala;
+  const corte = cortar(o, 'chapeu', () => ({ cabe: (p) => p === P.cabeca, cortes: [linhaDoChapeu], pano: ({ p }) => ['camiseta', Math.atan2(p[0], p[2] - 0.035) / Math.PI / 2, 0] }));
+  t.vestir({ cor: a.corChapeu, cor2: tom(a.corChapeu, 0.25), estampa: palha ? 'xadrez' : 'lisa', aspereza: 0.92 }).medir('camiseta');
+  const { mapa, ate } = corte.r;
+  // a copa do boné é redonda; a do chapéu é mais alta e chata
+  const grossa = (i: number) => {
+    const y = mapa[i]!.p[1];
+    const sobe = degrau(0, 0.045, ate[0]![i]!);
+    return (palha ? 0.012 + 0.032 * sobe - 0.012 * degrau(0.9, 0.93, y) : 0.013 + 0.012 * sobe) * k;
   };
+  const g = costurar(o, corte, m, { extra: grossa, luz: (_i, luz) => 0.6 + 0.4 * luz });
+  const beira = corte.r.beiras.flatMap((b) => b.pontos);
+  const volta = beira.map((i) => ({ p: g.pos[i]!, g: Math.atan2(mapa[i]!.p[0], mapa[i]!.p[2] - 0.035) })).sort((x, y) => x.g - y.g);
+  const em = (ang: number): V3 => {
+    const j = volta.findIndex((x) => x.g > ang);
+    const [x, y] = [volta[(j < 0 ? 0 : j) - 1] ?? volta.at(-1)!, volta[j < 0 ? 0 : j]!];
+    const vao = (y.g - x.g + Math.PI * 2) % (Math.PI * 2) || 1;
+    const u = ((ang - x.g + Math.PI * 2) % (Math.PI * 2)) / vao;
+    return [0, 1, 2].map((q) => mistura(x.p[q]!, y.p[q]!, u)) as unknown as V3;
+  };
+  const n = palha ? [28, 16, 9][nivel]! : [14, 8, 5][nivel]!;
+  const ate1 = palha ? Math.PI : 1.12;
+  const linha = (u: number, dy: number) => Array.from({ length: n + 1 }, (_, i) => {
+    const ang = mistura(-ate1, ate1, i / n);
+    const p = em(ang);
+    const [s, c] = [Math.sin(ang), Math.cos(ang)];
+    const q = palha ? 0.082 : 0.07 * Math.max(0, Math.cos(ang * 1.35)) ** 0.7 + 0.002;
+    // a aba do boné cai dos lados; a do chapéu ondula de leve
+    const cai = palha ? 0.014 * u * u + 0.004 * Math.sin(ang * 3) * u : 0.012 * u * u + 0.045 * s * s * u;
+    return t.ponto([p[0] + s * q * u * (palha ? 1 : 0.3) * k, p[1] + (dy - cai + (palha ? 0.004 : 0.008) + 0.06 * c * u * 0.2) * k, p[2] + c * q * u * k], CABECA, ang * 0.1, u * 0.08);
+  });
+  const us = nivel === 0 ? [0, 0.35, 0.7, 1] : [0, 1];
+  const cima = us.map((u) => linha(u, 0.002));
+  const baixo = us.map((u) => linha(u, -0.0015));
+  for (let i = 0; i + 1 < us.length; i++) {
+    t.coser(cima[i + 1]!, cima[i]!, false);
+    t.coser(baixo[i]!, baixo[i + 1]!, false);
+  }
+  t.coser(baixo.at(-1)!, cima.at(-1)!, false);
+  if (nivel > 0) return;
   if (palha) {
-    abas(-Math.PI, Math.PI, () => 0.085, 0.012);
     t.vestir({ cor: '#5a3a26', aspereza: 0.8 });
-    const f1 = volta(y0 + 0.003, 0.0165);
-    const f2 = volta(y0 + 0.028, 0.026);
-    t.coser(f1, f2, true);
-  } else abas(-1.05, 1.05, (g) => 0.074 * Math.cos(g * 0.95) ** 0.6 + 0.004, 0.014);
+    const fitas = [0.004, 0.03].map((dy, i) => Array.from({ length: n + 1 }, (_, c) => {
+      const ang = mistura(-Math.PI, Math.PI, c / n);
+      const p = em(ang);
+      const r = 0.003 + i * 0.011;
+      return t.ponto([p[0] + Math.sin(ang) * r * k, p[1] + dy * k, p[2] + Math.cos(ang) * r * k], CABECA);
+    }));
+    t.coser(fitas[0]!, fitas[1]!, false);
+  } else {
+    const alto = assentado(corte.r, m, grossa).pos.reduce((x, y) => (y[1] > x[1] ? y : x));
+    t.bola([alto[0], alto[1], alto[2]], [0.008 * k, 0.005 * k, 0.008 * k], CABECA, 8, 4);
+  }
 }
 
-export function tecerOculos(t: Tecelao, a: Aparencia, r: Rosto): void {
-  if (a.oculos === 'nenhum' || t.detalhe < 0.45) return;
+export function tecerOculos(o: Obra): void {
+  const { t, a, e, nivel } = o;
+  if (a.oculos === 'nenhum' || nivel > 1) return;
+  const k = e.escala;
   const sol = a.oculos === 'sol';
   const armacao = sol ? '#15161a' : a.silhueta === 'f' ? '#7a2f3a' : '#2b2320';
-  const y = 0.054;
-  const n = t.lados(16, 10);
+  const [gx, gy, gz] = e.juntas.globo;
+  const n = nivel === 0 ? 18 : 10;
   for (const s of [1, -1]) {
-    const c: V3 = [s * 0.034, y, 0.0985];
+    const c: V3 = [s * gx * 1.09, gy - 0.002 * k, gz + 0.0205 * k];
     const aro = (rx: number, ry: number, dz: number) => Array.from({ length: n }, (_, i) => {
       const g = (i / n) * Math.PI * 2;
       const [cx, sy] = [Math.cos(g), Math.sin(g)];
-      const q = 0.82;
-      const x = Math.sign(cx) * Math.abs(cx) ** q * rx;
-      return t.ponto(r.no([c[0] + x, c[1] + Math.sign(sy) * Math.abs(sy) ** q * ry, c[2] + dz - Math.max(0, s * x) * 0.35]), CABECA);
+      const x = Math.sign(cx) * Math.abs(cx) ** 0.82 * rx;
+      // a lente acompanha a curva do rosto
+      return t.ponto([c[0] + x * k, c[1] + Math.sign(sy) * Math.abs(sy) ** 0.82 * ry * k, c[2] + (dz - Math.max(0, s * x + 0.008) * 0.3) * k], CABECA);
     });
-    t.vestir({ cor: armacao, aspereza: 0.35 });
-    const [f0, f1, f2] = [aro(0.0225, 0.018, 0.001), aro(0.0245, 0.0198, 0.0035), aro(0.0262, 0.0215, 0.0005)];
+    t.vestir({ cor: armacao, aspereza: 0.3 });
+    const [f0, f1, f2] = [aro(0.0215, 0.0165, 0.0005), aro(0.023, 0.0178, 0.0028), aro(0.0243, 0.0192, 0.0002)];
     t.coser(f1, f0, true);
     t.coser(f2, f1, true);
     if (sol) {
-      t.vestir({ cor: '#1c2024', aspereza: 0.08 });
-      const l = aro(0.0232, 0.0186, 0.0015);
-      const meio = t.ponto(r.no([c[0], c[1], c[2] + 0.004]), CABECA);
+      t.vestir({ cor: '#14171a', aspereza: 0.08 });
+      const l = aro(0.0222, 0.0171, 0.0012);
+      const meio = t.ponto([c[0], c[1], c[2] + 0.0035 * k], CABECA);
       for (let i = 0; i < n; i++) t.tri(meio, l[i]!, l[(i + 1) % n]!);
     }
-    // haste
-    t.vestir({ cor: armacao, aspereza: 0.35 });
-    const h = [[0.058, 0.0885], [0.0845, 0.05], [0.0865, 0.0]].map(([x, z]) => r.no([s * x!, y + 0.006, z!]));
-    t.correia(h, 0.006 * r.k, 0.003 * r.k, CABECA, () => [s, 0, 0.3]);
+    t.vestir({ cor: armacao, aspereza: 0.3 });
+    const orelha = naPessoa(o, [s * 0.0775, 0.809, 0.028]);
+    const canto: V3 = [c[0] + s * 0.0235 * k, c[1] + 0.006 * k, c[2] - 0.0085 * k];
+    const fora = Math.max(Math.abs(canto[0]), Math.abs(orelha[0]) + 0.002 * k);
+    t.correia([canto, [canto[0] + s * 0.009 * k, canto[1] + 0.001 * k, canto[2] - 0.007 * k], [s * mistura(Math.abs(canto[0]) + 0.012 * k, fora, 0.5), canto[1] + 0.002 * k, canto[2] - 0.028 * k], [s * fora, (canto[1] + orelha[1]) / 2 + 0.002 * k, (canto[2] + orelha[2]) / 2], [s * fora, orelha[1] + 0.003 * k, orelha[2]], [s * (fora - 0.002 * k), orelha[1] - 0.012 * k, orelha[2] - 0.014 * k]], 0.0045 * k, 0.0022 * k, CABECA, () => [s, 0, 0.1]);
   }
-  t.correia([r.no([-0.012, y + 0.004, 0.0995]), r.no([0, y + 0.007, 0.103]), r.no([0.012, y + 0.004, 0.0995])], 0.004 * r.k, 0.003 * r.k, CABECA, () => [0, 0, 1]);
+  const x = gx * 1.09 - 0.0225 * k;
+  t.correia([[-x, gy + 0.003 * k, gz + 0.0215 * k], [0, gy + 0.0055 * k, gz + 0.026 * k], [x, gy + 0.003 * k, gz + 0.0215 * k]], 0.0034 * k, 0.0022 * k, CABECA, () => [0, 0, 1]);
 }
 
-/** Gola da camisa, colete e gravata borboleta. */
-export function tecerGola(t: Tecelao, a: Aparencia, e: Esqueleto, b: Tronco): void {
-  const { k } = e.medidas;
-  const c = b.corte(0.87, 0.006);
-  if (a.cima === 'social' || a.cima === 'polo') {
-    t.vestir({ cor: a.cima === 'polo' ? a.corDetalhe : tom(a.corCima, 0.04), aspereza: 0.85 });
-    for (const s of [1, -1]) {
-      const n = Math.max(4, Math.round(8 * t.detalhe));
-      const linha = (dy: number, f: number, avanca: number) => Array.from({ length: n + 1 }, (_, i) => {
-        const g = s * mistura(0.12 + avanca, Math.PI, i / n);
-        const bico = Math.max(0, 1 - i / 2.2) * 0.02 * (dy < 0 ? 1 : 0);
-        return t.ponto([Math.sin(g) * (c.rx + f * k), b.y(0.872) + (dy - bico) * k, c.c[2] + Math.cos(g) * ((Math.cos(g) > 0 ? c.rf : c.rt) + f * k)], [['pescoco', 0.6], ['peito', 0.4]]);
-      });
-      const [q0, q1, q2] = [linha(-0.008, 0.017, 0.16), linha(0.017, 0.008, 0), linha(0.016, 0.002, 0)];
-      if (s > 0) {
-        t.coser(q0, q1, false);
-        t.coser(q1, q2, false);
-      } else {
-        t.coser(q1, q0, false);
-        t.coser(q2, q1, false);
-      }
-    }
-  }
-  if (a.colete) tecerColete(t, a, e, b);
-  if (a.gravata) {
-    t.vestir({ cor: a.gravata, aspereza: 0.5 });
-    const y = b.y(0.862);
-    const z = c.c[2] + c.rf + 0.016 * k;
-    for (const s of [1, -1]) t.bola([s * 0.021 * k, y, z], [0.022 * k, 0.016 * k, 0.009 * k], PEITO, 8, 5, (p) => [p[0], y + (p[1] - y) * mistura(0.45, 1.15, degrau(0.004 * k, 0.038 * k, Math.abs(p[0]))), p[2] - Math.abs(p[0]) * 0.18]);
-    t.bola([0, y, z + 0.004 * k], [0.008 * k, 0.0095 * k, 0.008 * k], PEITO, 6, 4);
-  }
-}
-
-/** Colete aberto em V, abotoado embaixo. */
-function tecerColete(t: Tecelao, a: Aparencia, e: Esqueleto, b: Tronco): void {
-  const { k } = e.medidas;
-  const n = t.lados(30, 10);
-  const fs = [-0.045, -0.04, 0.04, 0.12, 0.22, 0.32, 0.42, 0.52, 0.6, 0.68, 0.74, 0.785, 0.82, 0.845];
-  const v = (f: number) => (f < 0.02 ? mistura(0.3, 0.012, degrau(-0.05, 0.02, f)) : mistura(0.012, 0.86, degrau(0.36, 0.84, f) ** 1.15));
-  const volume = relevo(e, b);
-  const linha = (f: number, folga: number) => {
-    const c = b.corte(Math.min(f, 0.85), folga);
-    return Array.from({ length: n + 1 }, (_, i) => {
-      const g = mistura(v(f), Math.PI * 2 - v(f), i / n);
-      const [s, q] = [Math.sin(g), Math.cos(g)];
-      const p: V3 = [Math.sign(s) * Math.abs(s) ** 0.87 * c.rx, c.c[1], c.c[2] + Math.sign(q) * Math.abs(q) ** 0.87 * (q > 0 ? c.rf : c.rt)];
-      return t.ponto(volume(p, g > Math.PI ? g - Math.PI * 2 : g), b.pesar);
-    });
-  };
-  t.vestir({ cor: a.colete!, aspereza: 0.72 });
-  const fora = fs.map((f, i) => linha(f, i === 0 ? 0.012 : 0.0225));
-  for (let j = 0; j + 1 < fora.length; j++) t.coser(fora[j]!, fora[j + 1]!, false);
-  // borda da abertura, com espessura
-  const dentro = fs.map((f) => linha(f, 0.009));
-  t.coser(fora.map((x) => x[0]!), dentro.map((x) => x[0]!), false);
-  t.coser(dentro.map((x) => x[n]!), fora.map((x) => x[n]!), false);
-  t.vestir({ cor: a.corDetalhe, aspereza: 0.3 });
-  for (const f of [0.05, 0.14, 0.23, 0.32]) {
-    const c = b.corte(f, 0.024);
-    t.bola([0, c.c[1], c.c[2] + c.rf], [0.0065 * k, 0.0065 * k, 0.004 * k], b.pesar, 6, 4);
-  }
-  // crachá no peito
-  t.vestir({ cor: '#f3efe4', aspereza: 0.4 });
-  const c = b.corte(0.58, 0.026);
-  t.caixa([0.075 * k, c.c[1], c.c[2] + c.rf * 0.9], [0.024 * k, 0.008 * k, 0.004 * k], PEITO, ([x, y, z]) => [x, y, z - x * 0.35 + 0.01 * k]);
-}
-
-export function tecerAvental(t: Tecelao, a: Aparencia, e: Esqueleto, b: Tronco): void {
-  if (!a.avental) return;
-  const { k, coxa } = e.medidas;
-  t.vestir({ cor: a.avental, aspereza: 0.85 });
-  const saia = (p: V3): Pesos => {
-    const s = degrau(b.y(0.12), b.yCoxa - 0.1 * k, p[1]) * 0.85;
-    const l = degrau(-0.09 * k, 0.09 * k, p[0]);
-    return p[1] > b.y(0.12) ? (b.pesar as (q: V3) => Pesos)(p) : [['quadril', 1 - s], ['coxaE', s * l], ['coxaD', s * (1 - l)]];
-  };
-  const n = t.lados(14, 6);
-  const linha = (f: number, largo: number, folga: number) => {
-    const c = b.corte(Math.max(f, 0.02), folga);
-    const y = f >= 0 ? b.y(f) : b.yCoxa + f * coxa;
-    return Array.from({ length: n + 1 }, (_, i) => {
-      const g = mistura(-largo, largo, i / n);
-      return t.ponto([Math.sin(g) * c.rx, y, c.c[2] + Math.max(0, Math.cos(g)) ** 0.85 * c.rf], saia);
-    });
-  };
-  const filas = [linha(-0.72, 1.12, 0.036), linha(-0.4, 1.18, 0.032), linha(-0.12, 1.25, 0.036), linha(0.05, 1.3, 0.036), linha(0.2, 1.3, 0.03), linha(0.24, 0.85, 0.03), linha(0.45, 0.72, 0.03), linha(0.57, 0.66, 0.032), linha(0.66, 0.6, 0.028)];
-  for (let j = 0; j + 1 < filas.length; j++) t.coser(filas[j]!, filas[j + 1]!, false);
-}
-
-/** Mochila nas costas ou bolsa a tiracolo, com as alças. */
-export function tecerBolsas(t: Tecelao, a: Aparencia, e: Esqueleto, b: Tronco): void {
-  const { k } = e.medidas;
-  const fora = (f: number, g: number, folga: number): V3 => {
-    const c = b.corte(f, folga);
-    const [s, q] = [Math.sin(g), Math.cos(g)];
-    return [Math.sign(s) * Math.abs(s) ** 0.87 * c.rx, c.c[1], c.c[2] + Math.sign(q) * Math.abs(q) ** 0.87 * (q > 0 ? c.rf : c.rt)];
-  };
-  const paraFora = (p: V3): V3 => [p[0], 0, p[2] + 0.012];
-  /** Caminho encostado no corpo: altura, ângulo e folga, com pontos no meio para não cortar a curva. */
-  const colado = (l: readonly (readonly [number, number, number])[]): V3[] => l.flatMap((q, i) => {
+/** Caminho encostado na roupa, por pontos do peito e das costas; `cima` passa por cima do ombro. */
+function colado(o: Obra, c: Casca, l: readonly (readonly [x: number, y: number, frente: boolean])[], folga: number): { p: V3; n: V3; pesos: Pesos }[] {
+  // mais pontos no meio, para a tira não cortar caminho por dentro do peito
+  const fino = l.flatMap(([x, y, frente], i) => {
     const p = l[i - 1];
-    return p ? [1 / 3, 2 / 3, 1].map((u) => fora(mistura(p[0], q[0], u), mistura(p[1], q[1], u), mistura(p[2], q[2], u))) : [fora(...q)];
+    return p && p[2] === frente ? [1 / 3, 2 / 3, 1].map((u) => [mistura(p[0], x, u), mistura(p[1], y, u), frente] as const) : [[x, y, frente] as const];
   });
+  return fino.flatMap(([x, y, frente]) => {
+    const q = achar(o, c, x, y, frente);
+    return q ? [{ ...q, p: [0, 1, 2].map((i) => q.p[i]! + q.n[i]! * folga) as unknown as V3 }] : [];
+  });
+}
+/** O ponto mais alto da roupa nesta distância do meio. */
+function noOmbro(o: Obra, c: Casca, x: number, folga: number): { p: V3; n: V3; pesos: Pesos } {
+  let alto: V3 = [0, -1, 0];
+  for (const p of pontosDe(o, c, (parte, y) => parte === P.tronco && y > 0.55)) if (Math.abs(p[0] - x * o.e.escala) < 0.022 && p[1] > alto[1]) alto = p;
+  return { p: [x * o.e.escala, alto[1] + folga, alto[2]], n: [0, 1, 0], pesos: [['peito', 0.7], [x > 0 ? 'ombroE' : 'ombroD', 0.3]] };
+}
+function alca(o: Obra, caminho: { p: V3; n: V3; pesos: Pesos }[], largura: number, grossura: number): void {
+  const perto = (p: V3) => caminho.reduce((x, y) => (Math.hypot(y.p[0] - p[0], y.p[1] - p[1], y.p[2] - p[2]) < Math.hypot(x.p[0] - p[0], x.p[1] - p[1], x.p[2] - p[2]) ? y : x));
+  o.t.correia(caminho.map((x) => x.p), largura, grossura, (p) => perto(p).pesos, (p) => perto(p).n);
+}
+
+/** Mochila nas costas ou bolsa a tiracolo, com as alças. `c` é a peça de cima, `baixo` a calça. */
+export function tecerBolsas(o: Obra, c: Casca, baixo: Casca | null): void {
+  const { t, a, e, nivel } = o;
+  const k = e.escala;
+  const PEITO: Pesar = [['peito', 0.85], ['cintura', 0.15]];
+  const roupa = pontosDe(o, c, (parte, y) => parte === P.tronco && y > 0.12);
   if (a.mochila) {
-    t.vestir({ cor: a.mochila, aspereza: 0.8 });
-    const z = -(b.corte(0.5).rt + 0.075 * k) - 0.012 * k;
-    const no = (f: number, rx: number, rz: number, dz = 0) => anel(b.y(f), rx * k, (rz + 0.012) * k, rz * k, 0, z + dz * k);
-    t.tubo([no(0.16, 0.09, 0.045, 0.012), no(0.18, 0.125, 0.065, 0.004), no(0.32, 0.138, 0.075), no(0.5, 0.135, 0.072), no(0.66, 0.122, 0.06, 0.006), no(0.75, 0.095, 0.045, 0.014), no(0.775, 0.05, 0.025, 0.02)], PEITO, { lados: 18, meios: 1, quina: 3.2, fechaInicio: true, fechaFim: true });
-    t.vestir({ cor: tom(a.mochila, 0.22), aspereza: 0.8 });
-    t.tubo([no(0.19, 0.075, 0.02, -0.068), no(0.21, 0.092, 0.03, -0.066), no(0.38, 0.092, 0.03, -0.066), no(0.41, 0.07, 0.018, -0.066)], PEITO, { lados: 12, meios: 0, quina: 3.4, fechaInicio: true, fechaFim: true });
+    const costas = -Math.min(...[0.3, 0.42, 0.52].map((y) => -fita(roupa, altura(o, y), 0.02 * k)(Math.PI)));
+    const z = -costas - 0.062 * k;
+    t.vestir({ cor: a.mochila, aspereza: 0.88 });
+    const no = (y: number, rx: number, rz: number, dz = 0) => anel(altura(o, y), rx * k, (rz + 0.01) * k, rz * k, 0, z + dz * k);
+    t.tubo([no(0.165, 0.09, 0.04, 0.012), no(0.178, 0.122, 0.058, 0.004), no(0.28, 0.136, 0.07), no(0.42, 0.133, 0.068), no(0.54, 0.12, 0.056, 0.006), no(0.595, 0.092, 0.04, 0.014), no(0.612, 0.05, 0.022, 0.02)], PEITO, { lados: 20, meios: 1, quina: 3.2, fechaInicio: true, fechaFim: true });
+    t.vestir({ cor: tom(a.mochila, 0.22), aspereza: 0.88 });
+    t.tubo([no(0.185, 0.075, 0.018, -0.062), no(0.2, 0.09, 0.027, -0.06), no(0.33, 0.09, 0.027, -0.06), no(0.36, 0.068, 0.016, -0.06)], PEITO, { lados: 14, meios: 0, quina: 3.4, fechaInicio: true, fechaFim: true });
     for (const s of [1, -1]) {
-      const caminho = colado([[0.74, s * 2.5, 0.014], [0.805, s * 1.95, 0.016], [0.8, s * 1.0, 0.018], [0.7, s * 0.78, 0.02], [0.56, s * 0.86, 0.026], [0.42, s * 1.2, 0.02], [0.33, s * 1.9, 0.018], [0.3, s * 2.5, 0.018]]);
-      t.correia(caminho, 0.036 * k, 0.007 * k, b.pesar, (p) => (p[1] > b.y(0.775) ? [p[0], 0.25 * k, p[2] + 0.012] : paraFora(p)));
+      const l = [...colado(o, c, [[s * 0.07, 0.5, false], [s * 0.082, 0.57, false]], 0.004), noOmbro(o, c, s * 0.092, 0.005), ...colado(o, c, [[s * 0.098, 0.565, true], [s * 0.104, 0.5, true], [s * 0.112, 0.43, true], [s * 0.128, 0.36, true], [s * 0.14, 0.31, true]], 0.005), ...colado(o, c, [[s * 0.13, 0.27, false], [s * 0.1, 0.24, false]], 0.005)];
+      if (nivel < 2 || s > 0) alca(o, l, 0.038 * k, 0.007 * k);
     }
   }
   if (a.bolsa) {
-    t.vestir({ cor: a.bolsa, aspereza: 0.55 });
-    const c = b.corte(0.04, 0.02);
-    const x = -(c.rx + 0.045 * k);
-    const y = b.y(-0.02);
+    t.vestir({ cor: a.bolsa, aspereza: 0.5 });
+    const quadril = pontosDe(o, baixo ?? o.m, (parte, y) => parte === P.tronco && y < 0.2);
+    const y = altura(o, 0.075);
+    const x = -(fita([...quadril, ...roupa], y, 0.06 * k)(-Math.PI / 2) + 0.036 * k);
     const no = (dy: number, rx: number, rz: number) => anel(y + dy * k, rx * k, rz * k, rz * k, x, 0.02 * k);
-    const presa: Pesar = [['quadril', 0.75], ['cintura', 0.25]];
-    t.tubo([no(-0.095, 0.026, 0.085), no(-0.085, 0.036, 0.098), no(-0.02, 0.038, 0.1), no(0.05, 0.03, 0.09), no(0.075, 0.016, 0.08)], presa, { lados: 14, meios: 1, quina: 3.4, fechaInicio: true, fechaFim: true });
-    const caminho = [[x, y + 0.07 * k, 0.05 * k] as V3, ...colado([[0.22, -1, 0.02], [0.4, -0.5, 0.024], [0.56, 0, 0.034], [0.7, 0.6, 0.022], [0.79, 1.15, 0.02], [0.812, 1.8, 0.02], [0.75, 2.5, 0.018], [0.56, 3.05, 0.02], [0.36, 3.68, 0.02], [0.2, 4.18, 0.022]]), [x, y + 0.07 * k, -0.03 * k] as V3];
-    t.vestir({ cor: tom(a.bolsa, 0.2), aspereza: 0.6 });
-    t.correia(caminho, 0.018 * k, 0.005 * k, (p) => (p[1] < b.y(0.12) ? presa : (b.pesar as (q: V3) => Pesos)(p)), (p) => (p[1] > b.y(0.775) ? [p[0], 0.25 * k, p[2] + 0.012] : paraFora(p)));
+    const presa: Pesar = [['quadril', 0.8], ['cintura', 0.2]];
+    t.tubo([no(-0.095, 0.02, 0.082), no(-0.086, 0.03, 0.096), no(-0.02, 0.032, 0.1), no(0.045, 0.026, 0.092), no(0.068, 0.012, 0.082)], presa, { lados: 16, meios: 1, quina: 3.4, fechaInicio: true, fechaFim: true });
+    if (nivel < 2) {
+      t.vestir({ cor: tom(a.bolsa, 0.16), aspereza: 0.5 });
+      t.tubo([no(-0.03, 0.033, 0.094), no(-0.026, 0.0345, 0.1), no(0.05, 0.029, 0.095)], presa, { lados: 16, meios: 0, quina: 3.4 });
+    }
+    const ponta = (z: number) => ({ p: [x, y + 0.06 * k, z * k] as V3, n: [-1, 0.2, 0] as V3, pesos: presa as Pesos });
+    const l = [ponta(0.055), ...colado(o, c, [[-0.13, 0.27, true], [-0.098, 0.34, true], [-0.06, 0.405, true], [-0.015, 0.47, true], [0.03, 0.53, true], [0.062, 0.575, true]], 0.006), noOmbro(o, c, 0.082, 0.005), ...colado(o, c, [[0.07, 0.58, false], [0.03, 0.51, false], [-0.015, 0.44, false], [-0.06, 0.365, false], [-0.1, 0.295, false], [-0.125, 0.25, false]], 0.005), ponta(-0.02)];
+    t.vestir({ cor: tom(a.bolsa, 0.25), aspereza: 0.55 });
+    alca(o, l, 0.016 * k, 0.0045 * k);
   }
 }
 
 /** O que vai na mão: aparece quando o osso ganha tamanho. */
-export function tecerNaMao(t: Tecelao, a: Aparencia, e: Esqueleto): void {
+export function tecerNaMao(t: Tecelao, a: Aparencia, e: Esqueleto, nivel: number): void {
   const { k } = e.medidas;
   for (const l of ['E', 'D'] as Lado[]) {
     const nome = `sacola${l}` as Osso;
     const [x, y, z] = e.lugar[O[nome]]!;
     const p: Pesar = [[nome, 1]];
-    const s = sinal(l);
+    const s = l === 'E' ? 1 : -1;
     // sacola de feira, com alça e coisas aparecendo
     t.vestir({ cor: a.sacola, aspereza: 0.55 });
     const no = (dy: number, rx: number, rz: number) => anel(y + dy * k, rx * k, rz * k, rz * k, x, z);
-    t.tubo([no(-0.36, 0.03, 0.06), no(-0.352, 0.052, 0.088), no(-0.27, 0.064, 0.104), no(-0.17, 0.058, 0.1), no(-0.105, 0.05, 0.092)], p, { lados: 14, meios: 1, quina: 3, fechaInicio: true, moldar: ([qx, qy, qz], g) => [qx + Math.sin(g * 5) * 0.003, qy, qz + Math.cos(g * 7) * 0.003] });
+    t.tubo([no(-0.36, 0.03, 0.06), no(-0.352, 0.052, 0.088), no(-0.27, 0.064, 0.104), no(-0.17, 0.058, 0.1), no(-0.105, 0.05, 0.092)], p, { lados: nivel === 0 ? 12 : 8 / t.detalhe, meios: 0, quina: 3, fechaInicio: true, moldar: ([qx, qy, qz], g) => [qx + Math.sin(g * 5) * 0.003, qy, qz + Math.cos(g * 7) * 0.003] });
+    if (nivel > 0) continue;
     for (const d of [1, -1]) t.correia([[x + d * 0.045 * k, y - 0.11 * k, z + 0.05 * k], [x + d * 0.012 * k, y - 0.01 * k, z + 0.02 * k], [x + d * 0.004 * k, y + 0.012 * k, z], [x + d * 0.012 * k, y - 0.01 * k, z - 0.02 * k], [x + d * 0.045 * k, y - 0.11 * k, z - 0.05 * k]], 0.016 * k, 0.003 * k, p, () => [d, 0, 0]);
-    if (t.detalhe > 0.45) {
-      t.vestir({ cor: '#c98a45', aspereza: 0.9 });
-      for (const dz of l === 'E' ? [0.03, -0.005] : [0.0]) t.tubo([anel(y - 0.2 * k, 0.018 * k, 0.018 * k, 0.018 * k, x, z + dz * k), anel(y - 0.06 * k, 0.023 * k, 0.023 * k, 0.023 * k, x + s * 0.01 * k, z + (dz * 1.6 + 0.01) * k), anel(y - 0.035 * k, 0.01 * k, 0.01 * k, 0.01 * k, x + s * 0.012 * k, z + (dz * 1.7 + 0.01) * k)], p, { lados: 8, meios: 1, fechaFim: true });
-      t.vestir({ cor: '#4f8f3a', aspereza: 0.9 });
-      t.bola([x - s * 0.01 * k, y - 0.09 * k, z - 0.05 * k], [0.035 * k, 0.04 * k, 0.038 * k], p, 9, 6, (q) => [q[0] + Math.sin(q[1] * 300) * 0.004, q[1], q[2] + Math.sin(q[0] * 280) * 0.004]);
-    }
+    t.vestir({ cor: '#c98a45', aspereza: 0.9 });
+    for (const dz of l === 'E' ? [0.03, -0.005] : [0.0]) t.tubo([anel(y - 0.2 * k, 0.018 * k, 0.018 * k, 0.018 * k, x, z + dz * k), anel(y - 0.06 * k, 0.023 * k, 0.023 * k, 0.023 * k, x + s * 0.01 * k, z + (dz * 1.6 + 0.01) * k), anel(y - 0.035 * k, 0.01 * k, 0.01 * k, 0.01 * k, x + s * 0.012 * k, z + (dz * 1.7 + 0.01) * k)], p, { lados: 7, meios: 0, fechaFim: true });
+    t.vestir({ cor: '#4f8f3a', aspereza: 0.9 });
+    t.bola([x - s * 0.01 * k, y - 0.09 * k, z - 0.05 * k], [0.035 * k, 0.04 * k, 0.038 * k], p, 7, 4, (q) => [q[0] + Math.sin(q[1] * 300) * 0.004, q[1], q[2] + Math.sin(q[0] * 280) * 0.004]);
   }
   // celular, chave e nota ficam na palma da mão direita, com a tela virada para o corpo
   const [x, y, z] = e.lugar[O.celular]!;
   const cel: Pesar = [['celular', 1]];
   t.vestir({ cor: '#17181b', aspereza: 0.25 });
   t.caixa([x, y, z + 0.004 * k], [0.0045 * k, 0.072 * k, 0.036 * k], cel);
+  if (nivel > 1) return;
   t.vestir({ cor: '#9fd0ef', aspereza: 0.15 });
   t.caixa([x + 0.0048 * k, y, z + 0.004 * k], [0.0006 * k, 0.064 * k, 0.032 * k], cel);
   const cha: Pesar = [['chave', 1]];
@@ -251,8 +207,9 @@ export function tecerNaMao(t: Tecelao, a: Aparencia, e: Esqueleto): void {
   t.vestir({ cor: '#1b1c1f', aspereza: 0.5 });
   t.caixa([x, y - 0.012 * k, z], [0.006 * k, 0.018 * k, 0.012 * k], cha);
   t.vestir({ cor: a.corDetalhe, aspereza: 0.5 });
-  t.bola([x + 0.002 * k, y - 0.03 * k, z - 0.03 * k], [0.005 * k, 0.017 * k, 0.017 * k], cha, 10, 6);
+  t.bola([x + 0.002 * k, y - 0.03 * k, z - 0.03 * k], [0.005 * k, 0.017 * k, 0.017 * k], cha, 8, 3);
   const nota: Pesar = [['nota', 1]];
   t.vestir({ cor: '#d9b25a', cor2: '#a87f35', estampa: 'faixa', aspereza: 0.9 });
   t.caixa([x, y - 0.045 * k, z], [0.0016 * k, 0.065 * k, 0.031 * k], nota);
 }
+

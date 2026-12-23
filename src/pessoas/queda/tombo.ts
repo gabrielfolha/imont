@@ -1,9 +1,9 @@
 import type { Mundo } from '../../fisica/mundo';
 import { type V3, limitar, soma, vezes } from '../../fisica/matematica';
 import type { NomeObjeto } from '../../mapa/objetos';
-import type { Animador } from '../anim/animador';
+import { type Animador, PISCA } from '../anim/animador';
 import { type Chao, menorAngulo } from '../anim/passos';
-import { deRumo } from '../anim/pose';
+import { deRumo, giro } from '../anim/pose';
 import { degrau, mistura } from '../corpo/tecelao';
 import { O } from '../esqueleto';
 import type { Golpe, Pessoa } from '../mente/pessoa';
@@ -250,9 +250,9 @@ export class Tombo {
     const { pose } = this.a;
     const { cabeca } = this.a.esqueleto.medidas;
     if (this.fase !== 'solto' && zonza <= 0) return;
-    pose.por('palpebra', [Math.sin((zonza * 1.15 - (1 - zonza) * 0.2) / 2), 0, 0, Math.cos((zonza * 1.15 - (1 - zonza) * 0.2) / 2)]);
+    pose.por('palpebra', giro(zonza * PISCA - (1 - zonza) * 0.12));
     pose.mover('sobrancelha', 0, mistura(0.009, 0.004, zonza) * cabeca, 0);
-    pose.esticar('boca', mistura(0.82, 0.9, zonza), mistura(1.05, 0.4, zonza), 1);
+    pose.por('boca', giro(mistura(0.3, 0.1, zonza)));
     pose.mover('olhos', 0, 0, 0);
   }
 

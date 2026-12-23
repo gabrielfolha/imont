@@ -1,6 +1,7 @@
 import './tela/estilo.css';
 import { portaDeTeste } from './imont';
 import { carregarJolt } from './jolt-navegador';
+import { carregarCorpo } from './pessoas/corpo/dados';
 import { Jogo } from './jogo';
 import { lerOnde } from './jogo/onde';
 import { MUNDO_UNICO } from './mundo-unico';
@@ -8,6 +9,8 @@ import { Carregando } from './tela/carregando';
 
 const app = document.getElementById('app')!;
 const abertura = new Carregando(app);
+// a pele das pessoas vem por fora da abertura: quem estiver na rua aparece quando ela chegar
+carregarCorpo(import.meta.env.BASE_URL).catch((erro) => console.error('sem o corpo das pessoas', erro));
 
 try {
   await abertura.avisar(0.05, 'Ligando a física');

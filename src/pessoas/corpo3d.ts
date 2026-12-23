@@ -1,8 +1,9 @@
-import { Bone, type BufferGeometry, Matrix4, type MeshStandardMaterial, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
+import { Bone, BufferGeometry, Float32BufferAttribute, Matrix4, type MeshStandardMaterial, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import type { V3 } from '../fisica/matematica';
 import type { Armacao } from './anim/pose';
 import type { Aparencia } from './aparencia';
 import { tecerPessoa } from './corpo';
+import { dadosDoCorpo } from './corpo/dados';
 import { type Esqueleto, TOTAL_OSSOS } from './esqueleto';
 import { criarMaterialPessoa } from './material';
 
@@ -17,52 +18,79 @@ class EsqueletoDireto extends Skeleton {
   }
 }
 
-let material: MeshStandardMaterial | null = null;
-export const materialPessoa = (): MeshStandardMaterial => (material ??= criarMaterialPessoa());
+const materiais: Partial<Record<'perto' | 'longe', MeshStandardMaterial>> = {};
+/** O de longe serve também para quem viaja sentado nos carros da rua. */
+export const materialPessoa = (perto = false): MeshStandardMaterial => (materiais[perto ? 'perto' : 'longe'] ??= criarMaterialPessoa(perto));
 
-/** De perto, no meio e longe: detalhe da malha e distância (m) até onde vale. */
-export const NIVEIS = [{ detalhe: 1, ate: 9 }, { detalhe: 0.55, ate: 24 }, { detalhe: 0.26, ate: Infinity }] as const;
+/** De perto, no meio e longe: até quantos metros vale cada malha. */
+export const NIVEIS = [{ ate: 9 }, { ate: 24 }, { ate: Infinity }] as const;
+
+/** Um ponto só, para quem ainda não tem malha: não desenha nada. */
+export const semMalha = (): BufferGeometry => new BufferGeometry().setAttribute('position', new Float32BufferAttribute(9, 3));
+const VAZIA = semMalha();
+
+let livre = 0;
+/** Uma malha por quadro: quem chega junto não engasga o jogo. */
+const podeTecer = (): boolean => performance.now() > livre;
 
 /** Uma pessoa desenhada. A malha de cada nível só é tecida quando alguém chega perto o bastante para vê-la. */
 export class Corpo3D {
   readonly malha: SkinnedMesh;
   private readonly esqueletoDireto = new EsqueletoDireto();
   private readonly geometrias: (BufferGeometry | undefined)[] = [];
+  /** O nível que está na tela (-1: nenhum ainda) e o que a distância pede. */
   private nivel = -1;
   private readonly centro = new Vector3();
 
-  constructor(readonly aparencia: Aparencia, readonly esqueleto: Esqueleto, nivel = 2) {
-    this.malha = new SkinnedMesh(this.geometria(nivel), materialPessoa());
-    this.nivel = nivel;
+  constructor(readonly aparencia: Aparencia, readonly esqueleto: Esqueleto, private quer = 2) {
+    this.malha = new SkinnedMesh(VAZIA, materialPessoa());
     this.malha.castShadow = this.malha.receiveShadow = true;
     this.malha.bindMode = 'detached';
     this.malha.bind(this.esqueletoDireto, new Matrix4());
     this.malha.boundingSphere = new Sphere(new Vector3(0, 0, 0), 1.25);
     // a posição vai direto na matriz do mundo
     this.malha.matrixAutoUpdate = this.malha.matrixWorldAutoUpdate = false;
-  }
-
-  private geometria(n: number): BufferGeometry {
-    return (this.geometrias[n] ??= tecerPessoa(this.aparencia, this.esqueleto, NIVEIS[n]!.detalhe));
+    this.vestir();
   }
 
   /** Tece a malha deste nível antes de alguém precisar dela (custa alguns milissegundos). */
   preparar(n: number): void {
-    this.geometria(n);
+    if (dadosDoCorpo()) this.geometrias[n] ??= tecerPessoa(this.aparencia, this.esqueleto, n)!;
+  }
+
+  /** Tece agora a malha que vai ser pedida daqui a pouco, se a vez estiver livre. */
+  adiantar(n: number): void {
+    if (this.geometrias[n] || !podeTecer()) return;
+    this.preparar(n);
+    livre = performance.now() + 50;
+  }
+
+  /** Troca para a malha pedida, assim que o corpo tiver chegado e for a vez dela. Até lá vale a que houver. */
+  private vestir(): void {
+    if (this.nivel === this.quer) return;
+    if (!this.geometrias[this.quer]) {
+      if (!podeTecer()) return;
+      this.preparar(this.quer);
+      if (!this.geometrias[this.quer]) return;
+      livre = performance.now() + 12;
+    }
+    this.nivel = this.quer;
+    this.malha.geometry = this.geometrias[this.nivel]!;
+    this.malha.material = materialPessoa(this.nivel < 2);
   }
 
   definirNivel(n: number): void {
-    if (n === this.nivel) return;
-    this.nivel = n;
-    this.malha.geometry = this.geometria(n);
+    this.quer = n;
+    this.vestir();
   }
 
   get nivelAtual(): number {
-    return this.nivel;
+    return this.quer;
   }
 
   /** Leva a pose para a placa de vídeo. `centro` é onde a pessoa está, para o corte do que não aparece. */
   mostrar(a: Armacao, centro: V3): void {
+    this.vestir();
     a.escrever(this.esqueletoDireto.boneMatrices as Float32Array, centro);
     if (this.esqueletoDireto.boneTexture) this.esqueletoDireto.boneTexture.needsUpdate = true;
     this.centro.set(...centro);
