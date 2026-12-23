@@ -178,6 +178,8 @@ export async function conferirRe({ pagina, foto }) {
     }
   };
   const abrir = async (consulta = '') => {
+    // com um jogador de verdade no meio da manobra, a página pergunta antes de sair
+    await pagina.evaluate(() => window.__imont.comandar({}));
     await pagina.goto(new URL(`/imont/${consulta}`, pagina.url()).href);
     await pagina.waitForFunction(() => window.__imont, null, { timeout: 60_000 });
     await pagina.waitForTimeout(800);
