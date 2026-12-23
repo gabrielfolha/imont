@@ -204,3 +204,86 @@ export async function vidaCusto({ pagina }) {
     console.log(com ? 'com a vida' : 'sem a vida', JSON.stringify({ gpu: media('gpu'), cpu: media('cpu'), fps: media('fps'), escala: media('escala'), desenhos: media('desenhos'), triangulos: media('triangulos'), carros: medidas[0].carros, gentePerto: medidas[0].gentePerto }));
   }
 }
+
+/** A cidade com missões, num roteiro só: loja, praça, vaga, retorno na rua sem saída e cruzamento largo, com o custo de cada lugar. Até uns 5 minutos. */
+export async function vidaMissoes({ pagina, foto }) {
+  const ir = async (x, z) => {
+    await pagina.evaluate(async ([a, b]) => { await window.__imont.ir(a, b, 0); window.__imont.comandar({ freioMao: 1 }); }, [x, z]);
+    await pagina.waitForTimeout(5000);
+  };
+  const esperar = (f, s) => pagina.waitForFunction(f, null, { timeout: s * 1000, polling: 200 }).then(() => true, () => false);
+  const medir = async (onde) => {
+    const contas = await pagina.evaluate(() => {
+      const { vida } = window.__imont.jogo;
+      return { visitas: vida.visitas.contas, aPe: vida.missoes.contas, cabem: { carros: vida.transito.entradas.limite, gente: vida.missoes.limite }, sentados: vida.gente.multidao.pessoas.filter((p) => p.assento).length };
+    });
+    console.log(onde, JSON.stringify({ ...(await contar(pagina)), ...contas }));
+  };
+  /** A câmera ao lado de `window.__alvo`, à altura dos olhos, a tantos metros. */
+  const olhar = async (de, para = [0, 1, 0], fov = 50) => {
+    const p = await pagina.evaluate(() => { const { x, z, rumo } = window.__alvo; return { x, z, rumo }; });
+    const [s, c] = [Math.sin(p.rumo), Math.cos(p.rumo)];
+    const em = ([x, y, z]) => [p.x + c * x + s * z, y, p.z - s * x + c * z];
+    await soltarCamera(pagina, em(de), em(para), fov);
+    await pagina.waitForTimeout(400);
+  };
+
+  await ir(5.5, 11);
+  // os cruzamentos são só os da janela em volta: escolhe o largo enquanto está no centro
+  const largo = await pagina.evaluate(() => {
+    const c = window.__imont.jogo.consulta.cruzamentos.filter((q) => q.largo).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+    return c ? [c.x, c.z] : null;
+  });
+  await foto('missoes-1-centro');
+  await medir('centro');
+  // alguém a três passos de uma porta: `cena` com destino é quem entra ou sai dela
+  const naPorta = await esperar(() => {
+    const { vida } = window.__imont.jogo;
+    const p = vida.gente.multidao.pessoas.find((q) => q.guia === 'cena' && !q.assento && Math.hypot(q.vx, q.vz) > 0.3 && vida.missoes.portas.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 1.5));
+    const porta = p && vida.missoes.portas.reduce((a, b) => (Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a));
+    if (porta) window.__alvo = porta;
+    return !!porta;
+  }, 45);
+  if (naPorta) await olhar([2.5, 1.7, 5]);
+  await foto('missoes-2-porta');
+  await soltarCamera(pagina, null, null);
+  const naVaga = await esperar(() => {
+    const m = [...window.__imont.jogo.vida.visitas.todas].map((v) => v.m).find((q) => q.manobra && !q.manobra.acabou && !q.manobra.presa);
+    if (m) window.__alvo = m.pose;
+    return !!m;
+  }, 60);
+  if (naVaga) await olhar([-6, 2, 7], [0, 0.8, 0]);
+  await foto('missoes-3-vaga');
+  await soltarCamera(pagina, null, null);
+
+  await ir(150, 100);
+  const sentou = await esperar(() => {
+    const p = window.__imont.jogo.vida.gente.multidao.pessoas.find((q) => q.assento && q.assento.u === 1);
+    if (p) window.__alvo = p;
+    return !!p;
+  }, 30);
+  if (sentou) await olhar([2.2, 1.5, 4.2], [0, 0.7, 0]);
+  await foto('missoes-4-praca');
+  await medir('praça');
+  await soltarCamera(pagina, null, null);
+
+  await ir(-1276, -1543);
+  await medir('casas');
+  const volta = await esperar(() => {
+    const m = window.__imont.jogo.vida.transito.motoristas.find((q) => q.retorna);
+    if (m) window.__alvo = m.pose;
+    return !!m;
+  }, 60);
+  if (volta) await olhar([-7, 2.4, 8], [0, 0.8, 0]);
+  await foto('missoes-5-retorno');
+  await soltarCamera(pagina, null, null);
+
+  if (largo) {
+    await ir(...largo);
+    await soltarCamera(pagina, [largo[0] - 16, 5, largo[1] + 15], [largo[0], 0.6, largo[1]], 60);
+    await pagina.waitForTimeout(5000);
+  }
+  await foto('missoes-6-largo');
+  await medir('cruzamento largo');
+  console.log(JSON.stringify({ naPorta, naVaga, sentou, volta, largo }));
+}
