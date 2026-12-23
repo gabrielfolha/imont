@@ -27,7 +27,7 @@ const LUZES = { freio: true, re: true, farol: true, setaEsquerda: true, setaDire
 const RODAS = ['de', 'dd', 'te', 'td'] as const;
 
 /** Lente cujo brilho vem do quarto número da cor de cada carro. */
-function lente(modelo: Material, nome: string): Material {
+export function lente(modelo: Material, nome: string): Material {
   const m = modelo.clone() as MeshPhysicalMaterial;
   m.name = nome;
   m.color.set('#ffffff');
