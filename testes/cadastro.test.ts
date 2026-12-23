@@ -58,7 +58,7 @@ describe('o que vai escrito na fachada', () => {
   });
   it('sobrenome solto, iniciais e palavra de cadastro não viram letreiro: fica o ramo', () => {
     for (const cru of ['FIM ADVOGADOS', 'CRUZ ADVOGADOS']) expect(de(6, cru).texto, cru).toBe('Advocacia');
-    expect(de(6, 'TATTOO E NOAL').texto).toBe('Tattoo');
+    expect(de(6, 'TATTOO E BELTRANESKI').texto).toBe('Tattoo');
     expect(['comum', 'nada']).toContain(de(6, 'DEPOSITO').situacao);
     for (const cru of ['LOJA', 'COMERCIO', 'SERVICOS', 'SALA COMERCIAL', 'ESCRITORIO']) expect(de(6, cru).texto, cru).toBe('');
   });
