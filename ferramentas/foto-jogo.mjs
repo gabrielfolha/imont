@@ -34,6 +34,7 @@ import * as daCasa from './roteiros-casa.mjs';
 // um por linha, para dois ramos não brigarem pela mesma
 const roteiros = {
   ...dasMissoes,
+  ...daCasa,
   ...doCenario,
   ...daCidade,
   ...doDia,

@@ -20,7 +20,7 @@ const NA_GARAGEM = (GARAGEM[0] + GARAGEM[2]) / 2;
 const major = catalogo.find((c) => c.id === 'major')!.ficha;
 
 /** Da garagem para a sala, a cozinha, a escada em U, o corredor, o quarto da frente e a sacada. */
-const DA_GARAGEM_PARA_CIMA = [[-0.55, 6.5], [-0.55, 8.02], [1.2, 8.02], [1, 12.9], [-0.3, 13.8], [-2.9, 13.8], [-2.9, 12.65], [-0.2, 12.65], [0.9, 12.9], [0.9, 10.8], [2.3, 8.2], [2.3, 6.25]] as const;
+const DA_GARAGEM_PARA_CIMA = [[-0.55, 6.5], [-0.55, 8.02], [1.33, 8.02], [1.33, 11.3], [0.65, 11.9], [0.5, 13], [-0.3, 13.8], [-2.9, 13.8], [-2.9, 12.65], [-0.2, 12.65], [0.9, 12.9], [0.9, 7.6], [2.3, 7.6], [2.3, 6.25]] as const;
 
 let e: EnsaioDeCasa;
 afterEach(() => e?.fim());
