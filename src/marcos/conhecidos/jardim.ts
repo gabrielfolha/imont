@@ -18,7 +18,7 @@ import { OLIVEIRA, arvore } from './verde';
  */
 const JARDIM: readonly Ponto[] = [[158.06, 156.6], [160.81, 127.2], [209.27, 131.73], [241.97, 134.79], [240.79, 149.74], [239.81, 164.1], [191.61, 159.74]];
 /** Faixa entre o jardim e a igreja, na altura do adro. */
-const FAIXA: readonly Ponto[] = [[161, 126.5], [164, 124.6], [167.8, 121], [169, 119.4], [175.35, 120.7], [198.92, 122.95], [215.9, 124.2], [215.7, 128.2], [242.6, 130.8], [242.1, 134.8], [209.5, 131.1]];
+const FAIXA: readonly Ponto[] = [[161, 126.5], [164, 124.6], [167.8, 121], [169, 119.4], [175.35, 120.7], [198.92, 122.95], [215.9, 124.2], [215.7, 128.2], [242.6, 130.8], [241.97, 134.79], [213.7, 132.14], [209.5, 131.1]];
 const TRILHA: readonly Ponto[] = [[242.4, 132], [242.6, 130.6], [215.9, 128], [216.3, 123.9], [199.1, 122.3], [199, 123.5], [214.7, 125.1], [214.3, 129.2]];
 const MURETAS: readonly (readonly Ponto[])[] = [
   [[174.5, 127.7], [173.9, 134.9], [173.2, 142.2], [171.9, 157]],
@@ -27,7 +27,7 @@ const MURETAS: readonly (readonly Ponto[])[] = [
 ];
 /** Passagens com degrau em cada mureta: a altura do mapa em que cortam. */
 const PASSAGENS = [[134.9, 149.8], [136.1, 151.1], [137.4, 152.4]] as const;
-const ARRIMO: readonly Ponto[] = [[169, 119.4], [167.8, 121], [164, 124.6], [161, 126.5], [167.7, 127.1], [174.5, 127.7], [181, 128.3], [187.6, 129], [194.4, 129.6], [201.3, 130.2], [209.5, 131]];
+const ARRIMO: readonly Ponto[] = [[169, 119.4], [167.8, 121], [164, 124.6], [161, 126.5], [167.7, 127.1], [174.5, 127.7], [181, 128.3], [187.6, 129], [194.4, 129.6], [201.3, 130.2], [209.5, 131], [211.6, 131.57], [213.7, 132.14]];
 const TIJOLO: readonly Ponto[] = [[158.2, 155.7], [165, 156.4], [171.9, 157], [178.5, 157.6], [185.1, 158.2], [191.8, 158.9], [198.8, 159.5], [240.1, 163.2]];
 const CASA: readonly Ponto[] = [[211.4, 137.7], [220.4, 138.6], [218.8, 154.1], [209.8, 153.2]];
 const GRAMADOS_L: readonly (readonly Ponto[])[] = [
@@ -35,6 +35,11 @@ const GRAMADOS_L: readonly (readonly Ponto[])[] = [
   [[237.03, 162.13], [238.04, 150.45], [222.78, 148.92], [221.85, 157.92], [205.9, 156.42], [206.67, 147.32], [201.7, 146.85], [200.7, 158.9]],
 ];
 const DESNIVEL = 0.7;
+/** Piso do primeiro patamar, em metros do relevo do mapa: um palmo acima da calçada do lado da praça. */
+const PRIMEIRO = 74.99;
+/** Onde o último patamar deixa de ser plano e começa a subir para a Tocantins. */
+const SOBE = 221;
+const entre01 = (t: number) => Math.min(1, Math.max(0, t));
 
 /** A linha da mureta `k` na altura `z` do mapa. */
 const naMureta = (k: number, z: number): number => {
@@ -43,15 +48,18 @@ const naMureta = (k: number, z: number): number => {
   return a[0] + ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]);
 };
 
+/** Fim da subida, um metro para dentro da calçada da Tocantins: dali em diante o piso segue o terreno. */
+const calcadaLeste = (z: number): number => 240.9 - (z - 134.8) * 0.074;
+
 /** O chão dos patamares: junto da praça e da Tocantins acompanha a rua, no meio são planos. */
 export function patamares(chao: Chao): (k: number) => Chao {
-  const primeiro = chao(163, 142) + 0.18;
   return (k) => (x, z) => {
-    const alvo = primeiro + DESNIVEL * k;
-    if (k === 0) { const t = Math.min(1, Math.max(0, (x - 159.6) / 5)); return chao(x, z) + PISO + (alvo - chao(x, z) - PISO) * t; }
-    if (k < 3) return alvo;
-    const t = Math.min(1, Math.max(0, (x - 221) / 19));
-    return alvo + (chao(x, z) + PISO - alvo) * t;
+    const alvo = PRIMEIRO + DESNIVEL * k;
+    if (k === 0) return chao(x, z) + PISO + (alvo - chao(x, z) - PISO) * entre01((x - 159.6) / 5);
+    if (k < 3 || x <= SOBE) return alvo;
+    // a altura de chegada sai da calçada e não daqui: no caminho o terreno já foi rebaixado
+    const leste = calcadaLeste(z);
+    return alvo + (chao(Math.max(x, leste), z) + PISO - alvo) * entre01((x - SOBE) / (leste - SOBE));
   };
 }
 
@@ -64,6 +72,34 @@ const naLinha = (p: readonly Ponto[], x: number): number => {
 const DE_BAIXO: readonly Ponto[] = [[161, 126.5], [174.5, 127.7], [187.6, 129], [209.5, 131], [242.4, 134.8]];
 const DE_CIMA: readonly Ponto[] = [[161, 126.4], [164, 124.6], [167.8, 121], [169, 119.4], [175.35, 120.7], [198.9, 122.95], [215.7, 124.2], [216.2, 128.2], [242.6, 130.8]];
 
+/** Beira de fora do muro de tijolo. */
+const beiraSul = (x: number): number => 156.6 + ((x - 158.06) * 7.5) / 81.75;
+/** Folga do terreno para o piso desenhado, e quanto ele se adianta às muretas: a malha dele é de 2 m e corta o degrau na diagonal. */
+const [FOLGA, MALHA] = [0.1, 2.2];
+const suave = (t: number) => entre01(t) ** 2 * (3 - 2 * entre01(t));
+
+/**
+ * O morro do mapa passa por cima do piso do jardim em até 1,3 m. Aqui ele desce até ficar por baixo do que se vê, e atrás do
+ * muro de tijolo volta à altura dele em poucos metros.
+ */
+function rebaixar(x: number, z: number, h: number): number {
+  const leste = calcadaLeste(z);
+  const [sul, pe] = [beiraSul(x), naLinha(DE_BAIXO, x)];
+  if (x < 157 || x > leste || z > sul + MALHA + 5) return h;
+  const k = MURETAS.filter((_, i) => naMureta(i, z) < x - MALHA).length;
+  const subida = entre01((x - SOBE) / (leste - SOBE));
+  const alvo = PRIMEIRO + DESNIVEL * k;
+  // alturas da calçada da Tocantins ao longo do jardim, e da beira de cima do barranco para o leste
+  const plano = alvo + (79.2 + 0.024 * (z - 135) - alvo) * subida - FOLGA * (1 - subida);
+  if (z < pe - (x < 209.5 ? MALHA : 0)) {
+    const alto = naLinha(DE_CIMA, x);
+    if (x < 209.5 || z < alto) return h;
+    const morro = Math.min(79.15, Math.max(77.33, 77.33 + (x - 217) * 0.052, 77.95 + (x - 229) * 0.135));
+    return Math.min(h, plano + (morro - plano) * entre01((pe - z) / (pe - alto)));
+  }
+  return h > plano ? plano + (h - plano) * suave((z - sul - MALHA) / 5) : h;
+}
+
 /** O gramado entre a igreja e o jardim: um barranco, da mureta branca até a parede. */
 function barranco(chao: Chao): Chao {
   const [nivel, adro, igreja] = [patamares(chao), nivelAdro(chao), nivelIgreja(chao)];
@@ -71,7 +107,9 @@ function barranco(chao: Chao): Chao {
     const [zb, zc] = [naLinha(DE_BAIXO, x), naLinha(DE_CIMA, x)];
     const k = MURETAS.filter((q) => q[0]![0] < x).length;
     // a mureta caiada acaba em 209,5: dali para o leste o pé do barranco desce até o piso
-    const baixo = nivel(k)(x, zb) + 0.42 * Math.min(1, Math.max(0, 1 - (x - 209.5) / 4));
+    // e antes de cada patamar ele já vem subindo, como a mureta caiada, para a grama não passar por cima dela
+    const proxima = MURETAS[k]?.[0]![0] ?? Infinity;
+    const baixo = nivel(k)(x, zb) + DESNIVEL * entre01((x - proxima) / 6.8 + 1) + 0.42 * Math.min(1, Math.max(0, 1 - (x - 209.5) / 4));
     // junto da rampa a beira de cima acompanha a subida dela
     const junto = Math.min(1, Math.max(0, (x - 161) / 8));
     const cima = Math.max(x < 169 ? baixo + (adro - 0.45 - baixo) * junto : x < 176 ? adro - 0.45 + ((x - 169) / 7) * (igreja - 0.35 - adro + 0.45) : igreja - 0.35, chao(x, zc) + PISO);
@@ -88,6 +126,7 @@ export const jardim: Marco = {
   ocupa: [JARDIM],
   pisos: [JARDIM, FAIXA],
   paredes: [CASA],
+  relevo: rebaixar,
   erguer(o) {
     o.m.com({ semente: 0.47, solo: -99 }, () => {
       chaoEVerde(o);
@@ -107,14 +146,15 @@ function chaoEVerde(o: Obrado): void {
   m.marcar('patamares');
   const nivel = patamares(o.chao);
   const no = (k: number): Obrado => ({ ...o, chao: nivel(k) });
-  const oeste = (z0: number, z1: number, k: number): Ponto[] => (k < 0 ? [[160.81, 127.2], [158.06, 156.6]] : [[naMureta(k, z0), z0], [naMureta(k, z1), z1]]);
-  const beiraN = (x: number) => 127.2 + ((x - 160.81) * 4.53) / 48.46;
+  const oeste = (z0: number, z1: number, k: number): Ponto[] => (k < 0 ? [[160.9, 126.5], [158.06, 156.6]] : [[naMureta(k, z0), z0], [naMureta(k, z1), z1]]);
+  // até o pé da mureta caiada, e não até a linha do contorno, que passa a dois palmos dela
+  const beiraN = (x: number) => 126.5 + ((x - 161) * 4.5) / 48.5;
   const beiraS = (x: number) => 156.6 + ((x - 158.06) * 3.14) / 33.55;
   for (let k = 0; k < 4; k++) {
     const [x0, x1] = [k ? naMureta(k - 1, 128) : 160.8, k < 3 ? naMureta(k, 129) : 0];
     const a = oeste(beiraN(x0), beiraS(k ? naMureta(k - 1, 157) : 158), k - 1);
     const b: Ponto[] = k < 3 ? oeste(beiraN(x1), beiraS(naMureta(k, 158)), k) : [[241.97, 134.79], [240.79, 149.74], [239.81, 164.1]];
-    const pol: Ponto[] = k < 3 ? [a[0]!, b[0]!, b[1]!, a[1]!] : [a[0]!, [209.27, 131.73], ...b, [198.7, 160.4], a[1]!];
+    const pol: Ponto[] = k < 3 ? [a[0]!, b[0]!, b[1]!, a[1]!] : [a[0]!, [209.5, 131], [213.7, 132.1], ...b, [198.7, 160.4], a[1]!];
     forrar(no(k), pol, PISO_CLARO, 0);
   }
   const alto = { ...o, chao: barranco(o.chao) };
@@ -192,6 +232,15 @@ function muros(o: Obrado): void {
       solido(o, 0, l, pe, Math.max(ya, yb), -0.16, 0.16);
     });
   });
+  // dali para o leste o pé do barranco é só uma guia baixa, que fecha o encontro da grama com o calçamento
+  const guia = (x: number): P3 => { const z = 131.75 + (x - 209.45) * 0.0936; return [x, Math.max(alto(x, z - 0.1), nivel(3)(x, z + 0.1)) + 0.09, z]; };
+  for (let i = 0; i < 9; i++) {
+    const [p, q] = [guia(213.6 + i * 3.1), guia(213.6 + (i + 1) * 3.1)];
+    m.com({ classe: 'chao' }, () => m.entre([p[0], p[2]], [q[0], q[2]], (l) => {
+      for (const [z0, dir] of [[0.09, 1], [-0.09, -1]] as const) { const f: P3[] = [[0, p[1] - 0.5, z0], [l, q[1] - 0.5, z0], [l, q[1], z0], [0, p[1], z0]]; m.face(dir > 0 ? f : f.reverse(), CAPA); }
+      m.face([[0, p[1], 0.09], [l, q[1], 0.09], [l, q[1], -0.09], [0, p[1], -0.09]], CAPA);
+    }));
+  }
   // mastro e plaquinha em cima do muro
   const [mx, mz] = [170.4, 125.6];
   const ym = alto(mx, mz);
