@@ -4,7 +4,7 @@ import { ALTURA_CALCADA } from './perfil';
 import type { PlacaNaMalha } from './soltas';
 
 /** Prisma de seis lados em pé: o poste da placa. Entra na física como obstáculo. */
-function prisma(t: Tecelao, nome: NomeMalha, x: number, y: number, z: number, raio: number, altura: number, cor: P3): void {
+export function prisma(t: Tecelao, nome: NomeMalha, x: number, y: number, z: number, raio: number, altura: number, cor: P3): void {
   const N = 6;
   const baixo: number[] = [];
   const cima: number[] = [];

@@ -1,7 +1,7 @@
 import type { Ruas } from './ruas';
 import type { Parada } from './tipos';
 
-/** Faixa de pedestre pintada na ponta da rua: até onde ela vai, em metros (como em src/real/vias.ts). */
+/** Faixa de pedestre pintada na ponta da rua: até onde ela vai, em metros (como em src/real/pintura.ts). */
 const FAIXA_ATE = 3.7;
 const ESQUINA = 5;
 

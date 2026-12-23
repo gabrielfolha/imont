@@ -7,6 +7,8 @@ import { type Bloco, type LoteReservado, chaveBloco } from './formato';
 import { type Malha, Tecelao } from './malha';
 import { tecerCruzamento } from './cruzamentos';
 import { tecerPlacas } from './mobiliario';
+import { esquinasDe, pintar, tomDoAsfalto } from './pintura';
+import { tecerSinais } from './sinalizacao';
 import { type PecasCruas, type PlacaNaMalha, type Soltas, recolher, soltasDe } from './soltas';
 import { type MalhaCrua, construirPredios } from './fachadas';
 import { Vizinhanca, carrosGuardados, obraDe, tecerObra } from './moradas';
@@ -86,10 +88,15 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   const viz = new Vizinhanca(vizinhos);
   const guardados: Parado[] = [];
   if (bloco) {
-    for (const v of bloco.vias) tentar(`rua ${v.nome || v.trecho}`, () => tecerVia(t, v, donos), undefined);
+    const esquinas = esquinasDe(vizinhos);
+    for (const v of bloco.vias) {
+      const fileiras = tentar(`rua ${v.nome || v.trecho}`, () => tecerVia(t, v, donos, tomDoAsfalto(v)), null);
+      if (fileiras) tentar(`pintura de ${v.nome || v.trecho}`, () => pintar(t, v, fileiras, esquinas), undefined);
+    }
     for (const c of bloco.cruzamentos) {
       tentar(`cruzamento ${c.no}`, () => tecerCruzamento(t, c), undefined);
       placas.push(...tentar(`placas ${c.no}`, () => tecerPlacas(t, c), []));
+      placas.push(...tentar(`sinais ${c.no}`, () => tecerSinais(t, c, esquinas), []));
     }
     for (const p of comercio.resto) {
       tentar('parede de prédio', () => {
