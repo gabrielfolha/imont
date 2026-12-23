@@ -1,6 +1,7 @@
 // Roteiros de foto e medição do jogo. Cada um recebe a página já aberta no menu.
 export * from './roteiros-gente.mjs';
 export * from './roteiros-queda.mjs';
+export * from './roteiros-cliente.mjs';
 export * from './roteiros-junta.mjs';
 
 const estado = (pagina) => pagina.evaluate(() => {

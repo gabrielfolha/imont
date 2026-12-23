@@ -19,6 +19,7 @@ import { alturaChao } from './mapa/terreno';
 import { Som } from './som/som';
 import { APe } from './pessoas/a-pe';
 import { Barulho } from './pessoas/barulho';
+import { Elenco } from './pessoas/elenco';
 import { Gente } from './pessoas/gente3d';
 import { formaDoCarro } from './pessoas/mente/plano';
 import { estorvosDe, povoarRua } from './pessoas/rua';
@@ -67,6 +68,8 @@ export class Jogo {
   private garagem: Garagem | null = null;
   /** Quem anda pela calçada. */
   readonly gente: Gente;
+  /** Quem tem papel na história: clientes, vizinhos. */
+  readonly elenco: Elenco;
   /** O personagem do jogador, dentro ou fora do carro. */
   readonly aPe: APe;
   tela: Tela = 'menu';
@@ -74,6 +77,8 @@ export class Jogo {
   private readonly fundo: Fundo;
   private readonly alvo = new Vector3();
   private relogio = 0;
+  /** Tempo de jogo desde o último quadro desenhado: os corpos animam por ele, para o pé não ficar para trás. */
+  private semDesenhar = 0;
   /** A parada obrigatória já foi cumprida no quadro anterior. */
   private podeSair = false;
   private readonly painel: HTMLElement;
@@ -102,6 +107,7 @@ export class Jogo {
     this.gente = new Gente(povoarRua(this.partida.obstaculos), alturaChao);
     this.gente.tecer();
     this.gente.quedas.trocarMundo(this.partida.mundo);
+    this.elenco = new Elenco(this.gente);
     this.barulho = new Barulho(this.gente, this.som);
     cenario.cena.add(this.gente.grupo);
     this.aPe = new APe(cenario.cena, this.gente.multidao, (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
@@ -223,6 +229,7 @@ export class Jogo {
   private embarcarEm(id: string): void {
     const { indice } = this.partida;
     this.aPe.quem.largar();
+    this.elenco.zerar();
     this.gente.quedas.trocarMundo(null);
     this.bordo.sair();
     this.bordo = this.embarcar(id);
@@ -253,6 +260,7 @@ export class Jogo {
   jogar(indice: number, apresentar = true): void {
     this.partida.trocarCambio(this.opcoes.cambio);
     this.partida.comecar(indice);
+    this.elenco.zerar();
     this.gente.quedas.acabar();
     this.aPe.zerar();
     this.entrada.zerar();
@@ -484,6 +492,7 @@ export class Jogo {
       p.avancar(dt, () => (this.aPe.fora ? this.entrada.largado() : this.aPe.quem.pedais(this.entrada.comando(p.carro.velocidade, PASSO))));
       if (this.aPe.parouParaDescer) this.descerDoCarro();
       this.aPe.passo(dt, this.entrada.andar());
+      this.elenco.passo(dt);
       if (this.tela === 'jogando' && !this.aPe.fora && this.opcoes.pedais === 'carro') this.licaoRe.olhar(p, dt);
       if (this.tela === 'jogando' && p.resultado) this.terminou();
     }
@@ -494,15 +503,18 @@ export class Jogo {
     if (this.tela !== 'pausado') this.viver(dt, foto);
     if (desenhar) moverPainel(this.modelo, p);
     this.som.atualizar(p, this.tela === 'jogando', this.cameras.nome === 'motorista' && !this.aPe.fora);
+    this.semDesenhar += dt;
     if (!desenhar) return;
+    const passou = this.tela === 'pausado' ? 0 : this.semDesenhar;
+    this.semDesenhar = 0;
     const dosOlhos = this.cameras.nome === 'motorista';
     const tecla = (...c: string[]) => this.tela === 'jogando' && !this.aPe.fora && this.entrada.tecla(...c);
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     if (this.tela === 'apresentando' && this.cameras.apresentou) this.comecar();
     if (!this.aPe.enquadrar(camera, dt, dosOlhos)) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, this.manobrando(), dt);
     this.aPe.suavizar(camera, dt);
-    this.aPe.desenhar(this.tela === 'pausado' ? 0 : dt, dosOlhos);
-    this.gente.atualizar(this.tela === 'pausado' ? 0 : dt, camera.position);
+    this.aPe.desenhar(passou, dosOlhos);
+    this.gente.atualizar(passou, camera.position);
     this.acenderVaga(dt);
     this.hud.atualizar(p, volante, this.entrada.pe);
     this.hud.dica.mostrar(this.tela === 'jogando' ? this.aPe.dica : null);
