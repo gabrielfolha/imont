@@ -282,6 +282,12 @@ export class JogoReal {
     this.vida = vida;
     vida.terreo = this.lote?.terreo ?? vida.terreo;
     vida.usarMundo(this.passeio.mundo, (x, z) => this.passeio.pisoEm(x, z));
+    const { cidade, passeio } = this;
+    vida.usarRua(() => cidade.portas, {
+      ha: (id) => cidade.temParado(id) && !passeio.estacionados.mexeram(id),
+      levar: (id) => passeio.estacionados.levar(id),
+      devolver: (id) => passeio.estacionados.devolver(id),
+    });
     this.cena.add(vida.grupo);
     this.aPe.multidao = vida.gente.multidao;
   }

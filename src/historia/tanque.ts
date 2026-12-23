@@ -1,7 +1,8 @@
-import { gasto } from '../fisica/tanque';
+import type { FichaCarro } from '../carros/tipos';
+import { CHEIO, capacidadeDe } from '../fisica/tanque';
 
-/** De uma quadra à outra sem pressa, com as esquinas na conta: watts que o motor queima e metros por segundo. */
-const [QUEIMA, RITMO] = [7000, 7.5];
+/** Metros por segundo de uma quadra à outra sem pressa, com as esquinas e os sinais na conta. */
+const RITMO = 6.5;
 
-/** Litros de uma viagem numa tocada calma. */
-export const litrosPara = (metros: number): number => (metros * gasto(QUEIMA, 1)) / RITMO;
+/** Litros que este carro gasta numa viagem calma. */
+export const litrosPara = (metros: number, f: Pick<FichaCarro, 'tanque'>): number => (capacidadeDe(f) * metros) / (RITMO * CHEIO);

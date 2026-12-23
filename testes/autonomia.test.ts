@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { type FichaCarro, carros } from '../src/carros';
+import type { FichaCarro } from '../src/carros';
 import { RESERVA, capacidadeDe } from '../src/fisica/tanque';
+import { catalogo } from '../src/garagem/catalogo';
 import { DT, Ensaio, jolt } from './apoio';
 
 /** Um minuto e pouco de cidade: arranca, anda numa quadra, vira a esquina, anda noutra e espera no sinal. */
@@ -29,7 +30,7 @@ async function sede(ficha: FichaCarro): Promise<number> {
 
 describe('quanto dura o tanque', () => {
   // com IMONT_MEDIR mede todos e escreve a tabela
-  const medidos = process.env.IMONT_MEDIR ? carros : carros.filter((c) => ['hatch91', 'tufao'].includes(c.ficha.id));
+  const medidos = process.env.IMONT_MEDIR ? catalogo : catalogo.filter((c) => ['quadradinho', 'lumiar4', 'tufao'].includes(c.id));
   for (const { ficha } of medidos) {
     it(`${ficha.id}: de 35 a 45 minutos dirigindo normal, com uns 5 de reserva`, async () => {
       const minutos = capacidadeDe(ficha) / (await sede(ficha));
