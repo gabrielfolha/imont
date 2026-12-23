@@ -1,4 +1,6 @@
 import type { FichaCarro } from '../carros';
+import { ATRITO, type PisoEm, pisoDaRua } from '../mapa/pisos';
+import { type Diferencial, aberto, forcaPorEixo } from './diferencial';
 import { type Geometria, esterco, geometriaDirecao } from './direcao';
 import { formaCarro } from './forma';
 import { CAMADA, type JoltModulo } from './jolt';
@@ -77,7 +79,9 @@ const AMORT_PNEU_VERTICAL = 900;
 const CURSO_SOBE = 0.085;
 const CURSO_DESCE = 0.09;
 const BATENTE = 160_000;
-const FREIO_MAXIMO_G = 0.88;
+const FREIO_MAXIMO_G = 1;
+/** Quase tudo na frente: freando forte o peso vai para lá, e a traseira não pode travar primeiro. */
+const FREIO_NA_FRENTE = 0.82;
 const TORQUE_FREIO_MAO = 1500;
 const TORQUE_P = 2200;
 
@@ -90,6 +94,10 @@ export class Carro {
   velocidade = 0;
   pedais: Pedais = { marcha: 'P', acelerador: 0, freio: 0, freioMao: 0, volante: 0 };
   ajustes: AjustesFisica = { ...AJUSTES_FISICA };
+  /** Peças trocáveis: diferencial de cada eixo e o piso debaixo das rodas. */
+  diferencial: Diferencial = aberto;
+  pisoEm: PisoEm = pisoDaRua;
+  private readonly tracao: { dianteiro: number; traseiro: number };
   private readonly forma: JoltModulo.Shape;
   private readonly centroMassa: V3;
   private readonly temp;
@@ -97,6 +105,7 @@ export class Carro {
   constructor(private readonly mundo: Mundo, readonly ficha: FichaCarro, pos: V3, rot: Quat, retrovisores?: V3[]) {
     const f = ficha;
     this.geometria = geometriaDirecao(f);
+    this.tracao = forcaPorEixo(f.tracao);
     this.centroMassa = [0, f.alturaCG, f.entreEixos * (f.pesoDianteiro - 0.5)];
     const J = mundo.J;
     this.forma = formaCarro(J, f, retrovisores);
@@ -164,9 +173,7 @@ export class Carro {
     this.velocidade = ponto(b.vel, frente);
 
     const { de, dd } = esterco(f, this.geometria, this.pedais.volante);
-    const motrizes = this.rodas.filter((r) => r.dianteira === (f.tracao === 'dianteira'));
-    const velMotriz = (motrizes[0]!.omega + motrizes[1]!.omega) * 0.5 * f.raioRoda;
-    const forca = this.trem.passo(this.pedais.marcha, this.pedais.acelerador, velMotriz, f.massa, this.ajustes, dt);
+    const torques = this.torquesMotor(dt);
 
     let total: V3 = vezes(b.vel, -0.35 * Math.hypot(...b.vel));
     let torque: V3 = [0, 0, 0];
@@ -188,7 +195,8 @@ export class Carro {
 
       const doChao = this.forcasDoChao(r, contatos, centro, velCentro, b.ang, eixo, {
         dt,
-        torqueMotor: motrizes.includes(r) ? (forca * f.raioRoda) / 2 : 0,
+        torqueMotor: torques[i]!,
+        atrito: ATRITO[this.pisoEm(centro[0], centro[2])],
         torqueFreio: this.torqueFreio(r),
       });
       // a parte da força no eixo da suspensão empurra a roda; o resto vai direto para o carro
@@ -212,6 +220,16 @@ export class Carro {
     this.corpo.AddTorque(this.temp.torque);
   }
 
+  /** Motor -> eixo motriz -> diferencial -> roda. Roda sem tração recebe zero. */
+  private torquesMotor(dt: number): number[] {
+    const [de, dd, te, td] = this.rodas.map((r) => r.omega) as [number, number, number, number];
+    const { dianteiro, traseiro } = this.tracao;
+    const giro = ((de + dd) * dianteiro + (te + td) * traseiro) / 2;
+    const raio = this.ficha.raioRoda;
+    const torque = raio * this.trem.passo(this.pedais.marcha, this.pedais.acelerador, giro * raio, this.ficha.massa, this.ajustes, dt);
+    return [...this.diferencial(torque * dianteiro, de, dd), ...this.diferencial(torque * traseiro, te, td)];
+  }
+
   private torqueFreio(r: Roda): number {
     const f = this.ficha;
     const p = this.pedais;
@@ -220,9 +238,9 @@ export class Carro {
     const alivio = v < 0.03 ? 1 : 0.42 + 0.58 * limitar(v / 0.9, 0, 1);
     const pe = p.freio ** 1.25 * alivio * this.ajustes.freio;
     const totalFreio = pe * FREIO_MAXIMO_G * f.massa * G * f.raioRoda;
-    let t = (totalFreio * (r.dianteira ? 0.7 : 0.3)) / 2;
+    let t = (totalFreio * (r.dianteira ? FREIO_NA_FRENTE : 1 - FREIO_NA_FRENTE)) / 2;
     if (!r.dianteira) t = Math.max(t, p.freioMao * TORQUE_FREIO_MAO);
-    if (p.marcha === 'P' && r.dianteira === (f.tracao === 'dianteira')) t = Math.max(t, TORQUE_P);
+    if (p.marcha === 'P' && (r.dianteira ? this.tracao.dianteiro : this.tracao.traseiro) > 0) t = Math.max(t, TORQUE_P);
     return t + RESISTENCIA_ROLAGEM * r.carga * f.raioRoda;
   }
 
@@ -238,7 +256,7 @@ export class Carro {
   /** Força normal e atrito em cada ponto de contato da roda. */
   private forcasDoChao(
     r: Roda, contatos: ContatoPneu[], centro: V3, velCentro: V3, ang: V3, eixo: V3,
-    e: { dt: number; torqueMotor: number; torqueFreio: number },
+    e: { dt: number; torqueMotor: number; torqueFreio: number; atrito: number },
   ): { forca: V3; onde: V3 }[] {
     const saida: { forca: V3; onde: V3 }[] = [];
     const banda: { carga: number; normal: V3; onde: V3; vel: V3 }[] = [];

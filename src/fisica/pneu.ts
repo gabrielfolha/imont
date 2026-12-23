@@ -12,7 +12,6 @@ export const PNEU = {
   amortecimento: 2_600,
   relaxLongo: 0.16,
   relaxLado: 0.26,
-  atrito: 0.95,
 };
 
 export interface EntradaPneu {
@@ -31,6 +30,8 @@ export interface EntradaPneu {
   torqueFreio: number;
   carga: number;
   cargaNominal: number;
+  /** Atrito do piso debaixo desta roda. */
+  atrito: number;
   dt: number;
 }
 
@@ -74,7 +75,7 @@ export function calcularPneu(e: EntradaPneu): SaidaPneu {
 
   const pedido = Math.hypot(forcaFrente, forcaLado);
   const deslize = Math.hypot(deslizeX, e.velLado);
-  const maximo = PNEU.atrito * (1 - 0.15 * Math.min(1, deslize / 4)) * e.carga;
+  const maximo = e.atrito * (1 - 0.15 * Math.min(1, deslize / 4)) * e.carga;
   if (pedido > maximo) {
     const corte = maximo / pedido;
     forcaFrente *= corte;

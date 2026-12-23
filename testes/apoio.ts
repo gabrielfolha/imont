@@ -1,5 +1,5 @@
 import iniciarJolt from 'jolt-physics';
-import { hatch91 } from '../src/carros';
+import { type FichaCarro, hatch91 } from '../src/carros';
 import { Carro, type Pedais } from '../src/fisica/carro';
 import type { Jolt } from '../src/fisica/jolt';
 import { type V3, cruz, deEixos, rumoDe, unitario } from '../src/fisica/matematica';
@@ -32,14 +32,14 @@ export class Ensaio {
   tempo = 0;
   toques = 0;
 
-  constructor(J: Jolt, terreno: MalhaFaixa[], objetos: Objeto[] = [], pos: V3 = [0, 0, 0], rot = deEixos([1, 0, 0], [0, 1, 0], [0, 0, 1])) {
+  constructor(J: Jolt, terreno: MalhaFaixa[], objetos: Objeto[] = [], pos: V3 = [0, 0, 0], rot = deEixos([1, 0, 0], [0, 1, 0], [0, 0, 1]), ficha: FichaCarro = hatch91) {
     this.mundo = new Mundo(J, terreno, objetos);
-    this.carro = new Carro(this.mundo, hatch91, pos, rot);
+    this.carro = new Carro(this.mundo, ficha, pos, rot);
   }
 
-  static naLadeira(J: Jolt, inclinacao: number): Ensaio {
+  static naLadeira(J: Jolt, inclinacao: number, ficha?: FichaCarro): Ensaio {
     const frente = unitario([0, inclinacao, 1]);
-    return new Ensaio(J, planoInclinado(inclinacao), [], [0, 0, 0], deEixos([1, 0, 0], unitario(cruz(frente, [1, 0, 0])), frente));
+    return new Ensaio(J, planoInclinado(inclinacao), [], [0, 0, 0], deEixos([1, 0, 0], unitario(cruz(frente, [1, 0, 0])), frente), ficha);
   }
 
   passo(): void {
