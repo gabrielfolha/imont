@@ -1,10 +1,10 @@
 import type { CarroDaRua } from '../../fisica/frota';
 import type { V3 } from '../../fisica/matematica';
 import type { Pose } from '../../mapa/vaga';
-import type { Partida } from '../partida';
 import { Chofer } from './chofer';
 import { comoObjeto } from './frota';
 import { chegada } from './lugar';
+import type { MundoDoTurno } from './mundo';
 import type { Porta } from './porta';
 import { daRuaAte, ruaAfora } from './rua';
 import type { Turno } from './turno';
@@ -17,7 +17,7 @@ export class VaiVem {
   private vindo: { chofer: Chofer; carro: CarroDaRua } | null = null;
   private saindo: { chofer: Chofer | null; carro: CarroDaRua } | null = null;
 
-  constructor(private readonly turno: Turno, private readonly porta: Porta, private readonly partida: Partida) {}
+  constructor(private readonly turno: Turno, private readonly porta: Porta, private readonly partida: MundoDoTurno) {}
 
   /** O carro que já vai embora com o dono. */
   get indo(): CarroDaRua | null {
@@ -30,7 +30,8 @@ export class VaiVem {
   }
 
   private lugares(menos: CarroDaRua | null = null): Pose[] {
-    return this.partida.frota.carros.filter((c) => c !== menos).map((c) => this.turno.sitio.poseDe(c));
+    const { partida: { frota, naRua = [] }, turno: { sitio } } = this;
+    return [...frota.carros.filter((c) => c !== menos).map((c) => sitio.poseDe(c)), ...naRua.map((p) => sitio.trazer(p))];
   }
 
   /** O próximo chega de carro, e começaria bem na frente de quem está olhando? */

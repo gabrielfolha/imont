@@ -3,12 +3,12 @@ import { Mapa } from '../../mapa/mapa';
 import type { Missao } from '../../mapa/missoes';
 import type { Pose } from '../../mapa/vaga';
 import type { Palco } from '../palco';
-import type { Partida } from '../partida';
 import { corredorLivre } from './corredor';
 import type { Buscar, PedidoDoTurno, TurnoEscalado } from './escala';
 import { type CarroDoTurno, carrosDaRua, comoObjeto, montarFrota } from './frota';
 import { type Conta, estrelasDoTurno, gorjeta, paciencia } from './gorjeta';
 import { NO_QUADRO, PATIO, RECEBENDO, chegada, daGuia, embarque, inteiroNoPatio, naRampa, noEmbarque, ondeEsta, vagaEm } from './lugar';
+import type { MundoDoTurno } from './mundo';
 import { type Sitio, noDesenho } from './sitio';
 
 /** Da lataria à calçada, em metros: daqui para lá o cliente reclama do pulo. */
@@ -54,7 +54,7 @@ export class Turno {
   resolvido = false;
   /** Raspões no turno inteiro, só com carro de cliente. */
   toques = 0;
-  /** Os que a partida já tinha contado. */
+  /** Os que já tinham sido contados. */
   private vistos: number | null = null;
   /** Raspões na conta de cada dono, e os que são no carro dele mesmo. */
   private readonly cobrados = new Map<string, number>();
@@ -146,7 +146,7 @@ export class Turno {
   }
 
   /** Um passo da física. */
-  passo(p: Partida, dt: number): void {
+  passo(p: MundoDoTurno, dt: number): void {
     if (this.valendo) {
       this.tempo += dt;
       if (!this.resolvido) this.relogio += dt;
@@ -166,7 +166,7 @@ export class Turno {
   }
 
   /** O manobrista desceu do carro em que estava, e ele fica aqui. */
-  ficou(p: Partida): void {
+  ficou(p: MundoDoTurno): void {
     if (this.resolvido || !this.atual) return;
     const { atual, cliente, pedido, sitio: { frente } } = this;
     const recusar = (texto: string) => this.aoAcontecer({ tipo: 'recusou', texto });
