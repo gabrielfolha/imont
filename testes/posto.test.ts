@@ -137,6 +137,34 @@ describe('posto na cidade', () => {
     expect(maisPerto(paradas, { x, z })!.distancia).toBeLessThan(300);
   });
 
+  it('o carro pisa no piso que se vê, e não na terra que mergulha por baixo dele', () => {
+    const b = [...c.blocos.values()].find((q) => q.predios.some((p) => p.uso === 'posto'))!;
+    const g = gerar(c, b.i, b.j);
+    const chao = g.malhas.filter((m) => m.nome !== 'colisao');
+    const altura = (x: number, z: number): number => {
+      let alto = -Infinity;
+      for (const { posicoes: p, indices } of chao) {
+        for (let k = 0; k < indices.length; k += 3) {
+          const [i, j, l] = [indices[k]! * 3, indices[k + 1]! * 3, indices[k + 2]! * 3];
+          const [ax, az, bx, bz] = [p[i]! - p[l]!, p[i + 2]! - p[l + 2]!, p[j]! - p[l]!, p[j + 2]! - p[l + 2]!];
+          const area = ax * bz - az * bx;
+          if (Math.abs(area) < 1e-9) continue;
+          const [dx, dz] = [x - p[l]!, z - p[l + 2]!];
+          const [u, v] = [(dx * bz - dz * bx) / area, (ax * dz - az * dx) / area];
+          if (u >= 0 && v >= 0 && u + v <= 1) alto = Math.max(alto, u * p[i + 1]! + v * p[j + 1]! + (1 - u - v) * p[l + 1]!);
+        }
+      }
+      return alto;
+    };
+    for (const p of g.paradas) {
+      for (const [ao, lado] of [[1.3, 0.74], [1.3, -0.74], [-1.3, 0.74], [-1.3, -0.74]] as const) {
+        const [s, k] = [Math.sin(p.rumo), Math.cos(p.rumo)];
+        const h = altura(p.x + s * ao + k * lado - g.x0, p.z + k * ao - s * lado - g.z0);
+        expect(Math.abs(h - p.y), `${p.tipo} ${ao} ${lado}`).toBeLessThan(0.08);
+      }
+    }
+  });
+
   it('o frentista espera atrás da ilha, fora da faixa dos carros, dos dois lados dela', () => {
     const b = [...c.blocos.values()].find((q) => q.predios.some((p) => p.uso === 'posto'))!;
     const bombas = gerar(c, b.i, b.j).paradas.filter((q) => q.tipo === 'abastecer');

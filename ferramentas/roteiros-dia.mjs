@@ -16,6 +16,13 @@ async function levarQuemJoga(pagina) {
   await pagina.evaluate(async (texto) => { window.__quem = await import(URL.createObjectURL(new Blob([texto], { type: 'text/javascript' }))); }, code);
 }
 
+/** O navegador sem janela prende o ponteiro e solta em seguida, e isso é a pausa. Aqui ele recusa, como faz quem não deixa. */
+async function semPonteiro(pagina) {
+  const recusar = () => { Element.prototype.requestPointerLock = () => Promise.reject(new Error('sem ponteiro')); };
+  await pagina.addInitScript(recusar);
+  await pagina.evaluate(recusar);
+}
+
 /** O que interessa saber em qualquer hora do dia. Onde ele mora não entra. */
 const lendo = (pagina) => pagina.evaluate(() => {
   const { jogo, estado } = window.__imont;
@@ -147,6 +154,7 @@ const pularDeCarro = (pagina, alvo) => pagina.evaluate(`(async () => {
 
 /** O dia inteiro. Diz como foi cada etapa e, no fim, em qual ele parou. */
 export async function diaInteiro({ pagina, foto }) {
+  await semPonteiro(pagina);
   await levarQuemJoga(pagina);
   await levarGuia(pagina);
   await ate(pagina, '(j) => j.historia', 60);
