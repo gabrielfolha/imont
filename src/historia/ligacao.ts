@@ -29,7 +29,7 @@ const ALCANCE = 2.4;
 const [GUARDAR, REFAZER_ROTA] = [5, 1.5];
 
 /** O que a história usa de quem roda a cidade. */
-export type JogoDaHistoria = Pick<JogoReal, 'passeio' | 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'multidao' | 'minimapa' | 'pinturaDe' | 'trocarDeCarro' | 'soltarPonteiro' | 'noEscuro'>;
+export type JogoDaHistoria = Pick<JogoReal, 'passeio' | 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'multidao' | 'minimapa' | 'pinturaDe' | 'trocarDeCarro' | 'soltarPonteiro' | 'noEscuro' | 'luz'>;
 
 /** A história dentro da cidade: junta o motor, os convites, a gente, os carros e o celular, e conversa com o jogo por um lugar só. */
 export class Historia {
@@ -241,6 +241,8 @@ export class Historia {
       this.parados.conferir();
       this.placas.atualizar(pos[0], pos[2]);
       this.marcar();
+      const { andando } = this.doDia;
+      if (andando && livre(motor.caderno.dia)) this.correio.passou(andando, motor);
     }
     if ((r.guardar -= dt) <= 0) {
       r.guardar = GUARDAR;
@@ -261,6 +263,7 @@ export class Historia {
     this.gente.desenhar(dt);
     this.ponteiro.mostrar(motor.caderno.tanque);
     this.relogioNaTela.mostrar(this.rotina.relogio);
+    jogo.luz.mostrar(motor.caderno.dia.minuto);
     this.ponteiro.raiz.hidden = this.parados.aoVolante !== 'meu' || jogo.aPe.fora;
     if (!this.celular.aberto) return;
     const { pos, rot } = jogo.passeio.foto();

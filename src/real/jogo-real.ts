@@ -9,6 +9,7 @@ import { carregarCarro, carroDe } from '../garagem/catalogo';
 import { montarCarro, vestir } from '../garagem/modelos';
 import { type Visual, lerVisuais } from '../garagem/visual';
 import type { Historia } from '../historia/ligacao';
+import { LuzDoDia } from '../historia/luz';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from '../jogo/ajustes';
 import { type Acao, Entrada } from '../jogo/entrada';
 import { type ComandoCompleto, PASSO, type Partida } from '../jogo/partida';
@@ -90,8 +91,10 @@ export class JogoReal {
     cena.environmentIntensity = 0.75;
     await avisar(0.1, 'Pintando o asfalto e os muros');
     const materiais = await criarMateriaisReais(criarMateriais());
-    cena.add(criarCeu());
+    const ceu = criarCeu();
+    cena.add(ceu);
     const sol = criarSol(cena);
+    const luz = new LuzDoDia(cena, sol.luz, ceu);
     await avisar(0.45, 'Montando o carro');
     const opcoes = lerOpcoes();
     const montado = montarCarro(await carregarCarro(opcoes.carro));
@@ -111,7 +114,7 @@ export class JogoReal {
     await cidade.esperar(x, z);
     passeio.colocar(x, z, rumo);
     await avisar(0.8, 'Aquecendo a placa de vídeo');
-    const jogo = new JogoReal(app, video, cena, sol, cidade, passeio, modelo, espelhos, indice);
+    const jogo = new JogoReal(app, video, cena, sol, luz, cidade, passeio, modelo, espelhos, indice);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await jogo.aquecer(avisar);
     if (onde?.pe) await jogo.descerEm(onde.pe);
@@ -120,7 +123,7 @@ export class JogoReal {
   }
 
   private constructor(
-    private readonly app: HTMLElement, readonly video: Video, readonly cena: Scene, private readonly sol: Sol, readonly cidade: Cidade,
+    private readonly app: HTMLElement, readonly video: Video, readonly cena: Scene, private readonly sol: Sol, readonly luz: LuzDoDia, readonly cidade: Cidade,
     readonly passeio: Passeio, public modelo: ModeloCarro, private espelhos: Retrovisores, readonly indice: Indice,
   ) {
     this.entrada = new Entrada(video.r.domElement, this.ajustes, this.opcoes);

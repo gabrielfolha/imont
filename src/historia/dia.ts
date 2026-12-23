@@ -189,12 +189,3 @@ export function limparDia(bruto: unknown): Dia {
     avisos: (Array.isArray(b.avisos) ? b.avisos : []).filter((a) => a === 'chama' || a === 'atrasou' || a === 'perdeu'),
   };
 }
-
-/** Altura do sol no céu e de que lado ele está, para quem cuida da luz. Rumo como no resto do jogo: 0 é o sul, cresce para leste. */
-export function solDe(minuto: number): { altura: number; rumo: number; noite: number } {
-  const [nasce, some] = [6 * 60, 19.5 * 60];
-  const u = (minuto - nasce) / (some - nasce);
-  const altura = Math.sin(Math.min(1.15, Math.max(-0.15, u)) * Math.PI) * 1.05;
-  // no hemisfério sul o sol passa pelo norte
-  return { altura, rumo: Math.PI / 2 + Math.min(1.1, Math.max(-0.1, u)) * Math.PI, noite: Math.min(1, Math.max(0, -altura / 0.3 + 0.15)) };
-}

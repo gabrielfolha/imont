@@ -4,6 +4,7 @@ import { emCasa } from '../src/historia/comeco';
 import { Correio } from '../src/historia/correio';
 import { DIARIA, type Dia, PRONTOS, RITMO, type ResultadoDoTurno, SEMANA, acabarTurno, andar, comecarTurno, diaNovo, dormir, hora, horarioDe, largarTurno, limparDia, livre, turnoDeHoje } from '../src/historia/dia';
 import { FALAS } from '../src/historia/falas';
+import { luzDe } from '../src/historia/luz';
 import { Motor } from '../src/historia/motor';
 import { type JogoDoDia, Rotina } from '../src/historia/rotina';
 import type { MundoDaHistoria } from '../src/historia/tipos';
@@ -49,6 +50,15 @@ describe('o relógio', () => {
     andar(d, 1e6);
     expect(hora(d.minuto)).toBe('3h00');
     expect(d.n).toBe(1);
+  });
+});
+
+describe('a luz', () => {
+  it('escurece da tarde para a noite, sem degrau', () => {
+    const forca = (m: number) => luzDe(m).sol + luzDe(m).ambiente;
+    for (let m = 960; m < 1290; m += 30) expect(forca(m + 30), hora(m)).toBeLessThan(forca(m));
+    for (let m = 600; m < 1620; m++) expect(Math.abs(forca(m + 1) - forca(m)), hora(m)).toBeLessThan(0.02);
+    expect(luzDe(1290).ceu.b).toBeGreaterThan(luzDe(1290).ceu.r);
   });
 });
 

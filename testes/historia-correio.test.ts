@@ -18,6 +18,23 @@ const deixar = (c: Correio, m: Motor, segundos: number) => {
   return vieram;
 };
 
+describe('no balcão', () => {
+  it('quem passa a pé na porta ouve o pedido na hora, e uma vez só', () => {
+    const { correio, motor } = novo();
+    const ditas: string[] = [];
+    motor.ouvintes = { ...motor.ouvintes, falou: (quem) => ditas.push(quem) };
+    const { porta } = cidade.marco('confeitaria');
+    // ela ainda não o conhece
+    expect(correio.passou(porta, motor)).toBeNull();
+    for (const id of ['ovos-na-sacola', 'primeira-corrida']) motor.caderno.feitas[id] = { final: 'x', nota: 3, vezes: 1 };
+    expect(correio.passou({ x: porta.x + 30, z: porta.z }, motor)).toBeNull();
+    expect(correio.passou(porta, motor)?.id).toBe('bolo-da-marli');
+    expect(correio.passou(porta, motor)).toBeNull();
+    expect(ditas).toEqual(['marli']);
+    expect(correio.abertos(motor).map((m) => m.id)).toEqual(['bolo-da-marli']);
+  });
+});
+
 describe('convites', () => {
   it('o primeiro chega logo e nunca passam de três abertos', () => {
     const { correio, motor } = novo();

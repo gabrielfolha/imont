@@ -2,6 +2,11 @@
 
 const esperar = (pagina, conta, prazo = 25_000, dado) => pagina.waitForFunction(conta, dado, { timeout: prazo, polling: 100 });
 const historia = (pagina) => esperar(pagina, () => window.__imont.jogo.historia);
+/** Com o turno de hoje feito, o celular toca. */
+const livre = async (pagina) => {
+  await historia(pagina);
+  await pagina.evaluate(() => (window.__imont.jogo.historia.rotina.dia.turno = 'feito'));
+};
 
 /** Leva o carro ao destino da missão, parado e com o freio de mão puxado. */
 const irAoDestino = (pagina, qual = 0) => pagina.evaluate(async (i) => {
@@ -20,7 +25,7 @@ const resumo = (pagina) => pagina.evaluate(() => {
 
 /** A primeira missão inteira, do convite ao cartão de fim, com o celular aberto e fechado. */
 export async function historiaPrimeira({ pagina, foto }) {
-  await historia(pagina);
+  await livre(pagina);
   await pagina.evaluate(() => window.__imont.comandar({ freioMao: 1 }));
   await esperar(pagina, () => window.__imont.jogo.historia.motor.caderno.recados.length > 0);
   await pagina.waitForTimeout(700);
@@ -67,7 +72,7 @@ export async function historiaPrimeira({ pagina, foto }) {
 
 /** Quatro carros trancando a rua: descer, andar até outro, entrar nele e sair dirigindo. */
 export async function historiaCarros({ pagina, foto }) {
-  await historia(pagina);
+  await livre(pagina);
   await pagina.evaluate(() => {
     window.__imont.comandar({ freioMao: 1 });
     window.__imont.jogo.historia.motor.comecar('quebra-cabeca');
@@ -107,7 +112,7 @@ export async function historiaCarros({ pagina, foto }) {
 
 /** Quanto a história pesa: anda pela rua com e sem ela, no mesmo trecho. */
 export async function historiaPeso({ pagina }) {
-  await historia(pagina);
+  await livre(pagina);
   const medir = async (nome) => {
     await pagina.evaluate(() => window.__imont.comandar({ frente: 0.45 }));
     await pagina.waitForTimeout(6000);
