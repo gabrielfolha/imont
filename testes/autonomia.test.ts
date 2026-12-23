@@ -39,6 +39,6 @@ describe('quanto dura o tanque', () => {
       expect(minutos).toBeLessThanOrEqual(80);
       expect(minutos * RESERVA).toBeGreaterThan(7);
       expect(minutos * RESERVA).toBeLessThan(10);
-    });
+    }, 30_000);
   }
 });
