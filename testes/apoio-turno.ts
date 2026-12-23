@@ -70,14 +70,13 @@ export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[
       }
       return s;
     },
-    /** O cliente chega dirigindo e dá a chave, ou ele pega a do quadro. */
+    /** O cliente chega dirigindo e dá a chave. */
     chave(id: string): void {
-      const c = t.carro(id);
-      if (t.pedido.tipo === 'guardar' && c === t.cliente) this.esperar(30, NO_QUADRO, () => plantao.naMao.has(c));
-      else if (!plantao.naMao.has(c)) plantao.pegar(id);
-      if (!plantao.naMao.has(c)) throw new Error(`a chave de ${id} não veio`);
+      const antes = piscaram.length;
+      this.esperar(30, NO_QUADRO, () => piscaram.length > antes);
+      if (piscaram.at(-1) !== id) throw new Error(`a chave de ${id} não veio`);
     },
-    /** Entra no carro, se a chave deixa. */
+    /** Entra no carro, se nada barra. */
     entrar(id: string): CarroDaRua {
       const c = plantao.carro(t.carro(id))!;
       const nao = plantao.barra(c);

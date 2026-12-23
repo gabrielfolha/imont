@@ -1,11 +1,13 @@
+import './chaves.css';
+import type { CarroDaRua } from '../fisica/frota';
 import { pontas } from '../fisica/forma';
 import type { CarroDoTurno } from '../jogo/turno/frota';
 import { noAlto } from '../jogo/turno/lugar';
 import type { Plantao } from '../jogo/turno/plantao';
+import { type Rotulo, lugarEmPalavras, porExtenso } from '../jogo/turno/rotulo';
 import { ANDAR, LOTE, PORTA, PORTOES, RAMPA, SALAO } from '../lugares/restaurante/medidas';
 import { VAGAS } from '../lugares/restaurante/vagas';
-import { botao, el } from './dom';
-import { chaveiro } from './painel-turno';
+import { botao, el, tinta } from './dom';
 
 const SETAS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 /** O que cada planta mostra em Z: o térreo com um pedaço da rua, e o andar de cima. */
@@ -16,14 +18,14 @@ const entre = (x0: number, x1: number, z0: number, z1: number): Caixa => ({ x: (
 
 /**
  * O quadro de chaves é a planta do estacionamento vista de quem está na calçada, de frente para o prédio: cada chave
- * fica pendurada onde o carro está. Quem está na frente de quem se vê, sem ninguém explicar.
+ * fica pendurada onde o carro está, e a do carro pedido e as de quem o prende saltam aos olhos. É só para olhar:
+ * escolher uma chave faz o marcador apontar para o carro dela.
  */
 export class QuadroDeChaves {
   readonly raiz = el('div', { class: 'cobertura', hidden: '' });
   private readonly detalhe = el('footer');
-  private aoAlcance = false;
 
-  constructor(private readonly plantao: Plantao, private readonly aoPegar: (id: string) => void, private readonly aoFechar: () => void) {
+  constructor(private readonly plantao: Plantao, private readonly aoProcurar: (id: string) => void, private readonly aoFechar: () => void) {
     this.raiz.addEventListener('keydown', (e) => this.mover(e));
     // clicar fora do quadro volta para a rua
     this.raiz.addEventListener('click', (e) => e.target === this.raiz && this.aoFechar());
@@ -33,13 +35,10 @@ export class QuadroDeChaves {
     return !this.raiz.hidden;
   }
 
-  /** `aoAlcance`: ele está ao lado do quadro e pode pegar uma chave. De longe, só lê onde está cada carro. */
-  abrir(aoAlcance: boolean): void {
-    this.aoAlcance = aoAlcance;
-    const { cliente, pedido, resolvido } = this.plantao.turno;
-    const texto = resolvido ? 'Ninguém esperando agora' : pedido.tipo === 'buscar' ? `${cliente.dono} quer este: ` : `${cliente.dono} deixou este: `;
+  abrir(): void {
+    const { cliente } = this.plantao.turno;
     this.raiz.replaceChildren(el('section', { class: 'chaves', role: 'dialog', 'aria-label': 'Quadro de chaves' },
-      el('header', {}, el('h2', {}, 'Chaves'), el('p', {}, texto, !resolvido && chaveiro(cliente)), botao('Voltar', this.aoFechar, 'botao leve')),
+      el('header', {}, el('h2', {}, 'Chaves'), el('div', { class: 'deQuem' }, ...this.importantes()), botao('Voltar', this.aoFechar, 'botao leve')),
       ...ANDARES.map((a) => this.planta(a)),
       this.detalhe,
     ));
@@ -50,6 +49,20 @@ export class QuadroDeChaves {
 
   fechar(): void {
     this.raiz.hidden = true;
+  }
+
+  /** O carro pedido e, junto dele, quem está na frente. */
+  private importantes(): HTMLElement[] {
+    const { turno, presos } = this.plantao;
+    const { cliente, pedido, resolvido } = turno;
+    const c = resolvido ? null : this.plantao.carro(cliente);
+    if (!c) return [el('p', {}, 'Ninguém esperando agora')];
+    const linha = (papel: 'pedido' | 'prende', antes: string, r: Rotulo) => el('p', { class: papel }, tinta(r.cor), el('span', {}, antes, el('b', {}, porExtenso(r))));
+    const oPedido = this.plantao.rotulo(c);
+    return [
+      linha('pedido', pedido.tipo === 'buscar' ? `${cliente.dono} quer: ` : `${cliente.dono} deixou: `, oPedido),
+      ...presos.map((p) => linha('prende', `Na frente do ${oPedido.carro} ${oPedido.doDono}: `, this.plantao.rotulo(p))),
+    ];
   }
 
   private planta({ nome, alto, z0, z1 }: (typeof ANDARES)[number]): HTMLElement {
@@ -77,29 +90,23 @@ export class QuadroDeChaves {
   }
 
   private chave(c: CarroDoTurno): HTMLElement {
-    const { turno } = this.plantao;
-    const onde = turno.onde(c);
+    const onde = this.plantao.turno.onde(c);
     const deitada = Math.abs(Math.sin(c.pose!.rumo)) > 0.7;
-    const b = el('button', { type: 'button', class: deitada ? 'chave deitada' : 'chave', 'data-carro': c.id, style: `--cor: ${c.cor.cor}`, 'aria-label': `${onde}: ${c.ficha.nome} ${c.cor.nome}, ${c.dono}` },
-      el('b', {}, /^\d+$/.test(onde) ? onde : ''), chaveiro(c));
-    const { chaveCom } = this.plantao;
-    b.classList.toggle('pedida', c === turno.cliente && !turno.resolvido);
-    b.classList.toggle('fora', chaveCom(c) !== 'quadro');
-    b.addEventListener('focus', () => this.contar(c));
+    const b = el('button', { type: 'button', class: deitada ? 'chave deitada' : 'chave', 'data-carro': c.id, style: `--cor: ${c.cor.cor}`, 'aria-label': `${lugarEmPalavras(onde)}: ${c.ficha.nome} ${c.cor.nome}, ${c.dono}` },
+      el('b', {}, /^\d+$/.test(onde) ? onde : ''), el('span', {}, c.ficha.nome), el('span', {}, c.dono));
+    const real = this.plantao.carro(c);
+    const papel = real && this.plantao.rotulo(real).papel;
+    if (papel) b.classList.add(papel);
+    b.addEventListener('focus', () => real && this.contar(real));
     b.addEventListener('pointerenter', () => b.focus());
-    b.addEventListener('click', () => this.aoAlcance && chaveCom(c) === 'quadro' && this.aoPegar(c.id));
+    b.addEventListener('click', () => this.aoProcurar(c.id));
     return b;
   }
 
   /** Embaixo do quadro: de quem é a chave em foco. */
-  private contar(c: CarroDoTurno): void {
-    const { turno, chaveCom } = this.plantao;
-    const onde = turno.onde(c);
-    const com = chaveCom(c);
-    const chave = com === 'voce' ? ['A chave está com você'] : com === 'dono' ? [`A chave está com ${c.dono}`]
-      : this.aoAlcance ? [el('kbd', {}, 'Enter'), ' pegar esta chave'] : ['As chaves ficam na parede, ao lado da porta'];
-    const lugar = /^\d+$/.test(onde) ? `vaga ${onde}` : onde === 'rua' ? 'na rua' : onde;
-    this.detalhe.replaceChildren(chaveiro(c), el('b', {}, c.dono), `${c.ficha.nome} ${c.cor.nome}, ${lugar}`, el('span', { class: 'teclas' }, ...chave));
+  private contar(c: CarroDaRua): void {
+    const r = this.plantao.rotulo(c);
+    this.detalhe.replaceChildren(tinta(r.cor), el('b', {}, porExtenso(r)), el('span', { class: 'teclas' }, el('kbd', {}, 'Enter'), ' mostrar onde está'));
   }
 
   /** As setas andam pelo quadro como os olhos: para a chave mais perto daquele lado. */

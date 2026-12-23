@@ -15,7 +15,7 @@ const lendo = (pagina) => pagina.evaluate(() => {
   const e = jogo.expediente;
   const { turno: t, plantao } = e ?? {};
   return {
-    tela: estado.tela, modo: jogo.aPe.quem.modo, pedido: t?.pedido.tipo, cliente: t?.cliente.id, cena: e?.recepcao.vez?.estado, chaves: [...(plantao?.naMao ?? [])].map((c) => c.id), destino: plantao?.destino?.que,
+    tela: estado.tela, modo: jogo.aPe.quem.modo, pedido: t?.pedido.tipo, cliente: t?.cliente.id, cena: e?.recepcao.vez?.estado, presos: plantao?.presos.map((c) => plantao.de(c)?.id), destino: plantao?.destino?.que,
     ganho: t?.ganho, tempo: Math.round(t?.tempo ?? 0), carros: jogo.partida.frota.carros.length, x: +estado.x.toFixed(1), z: +estado.z.toFixed(1), fps: Math.round(estado.fps), gpu: +(estado.gpuMs ?? 0).toFixed(1),
     aviso: document.querySelector('.aviso.visivel')?.textContent, dica: document.querySelector('.dicaTecla.visivel span')?.textContent,
   };
@@ -111,19 +111,12 @@ export async function novato({ pagina, foto }) {
       await pagina.waitForTimeout(700);
       await tirar('pedido');
       const [preso] = await pagina.evaluate(() => window.__rota.naFrente(window.__imont.jogo.expediente.turno));
-      const quem = preso ?? cliente;
-      if (!(await lendo(pagina)).chaves.includes(quem)) {
-        await andarAte(pagina, 1.9, -1.3, 0);
-        await pagina.waitForTimeout(500);
-        await tirar('no-quadro');
-        await tecla(pagina, 'KeyF');
-        await ate(pagina, "(e, j) => j.tela === 'chaves'");
-        await pagina.locator(`[data-carro='${quem}']`).focus();
-        await pagina.waitForTimeout(250);
-        await tirar(`chaves-${quem}`);
-        await tecla(pagina, 'Enter');
-        await pagina.waitForTimeout(500);
-      }
+      await tecla(pagina, 'KeyB');
+      await ate(pagina, "(e, j) => j.tela === 'chaves'");
+      await pagina.waitForTimeout(250);
+      await tirar('quadro');
+      await tecla(pagina, 'KeyB');
+      await ate(pagina, "(e, j) => j.tela === 'jogando'");
       if (preso) await levar(preso, true, false);
       await levar(cliente, false, false);
       await pagina.waitForTimeout(1500);

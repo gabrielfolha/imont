@@ -1,11 +1,15 @@
 import type { CarroDaRua } from '../../fisica/frota';
 import type { V3 } from '../../fisica/matematica';
+import type { Objeto } from '../../mapa/objetos';
 import { type Pose, cantos } from '../../mapa/vaga';
 import type { Palco } from '../palco';
 import { DO_JOGADOR, type Juiz, type Partida } from '../partida';
+import { CORES } from './escala';
 import { type CarroDoTurno, comoObjeto } from './frota';
-import { EMBARQUE, ENTRADA, NO_QUADRO, PATIO, PORTA_DA_CASA, dentroDo, noAlto, vagasLivres } from './lugar';
+import { EMBARQUE, ENTRADA, NO_QUADRO, PATIO, PORTA_DA_CASA, dentroDo, noAlto, ondeEsta, vagasLivres } from './lugar';
 import { NaHora, type Porta } from './porta';
+import { naFrenteDe } from './presos';
+import { type Rotulo, doDono, lugarEmPalavras } from './rotulo';
 import type { Fato, Fechamento, Turno } from './turno';
 import { VaiVem } from './vaivem';
 
@@ -20,7 +24,7 @@ const SEM_OLHAR = 6;
 const PRAZO = 60;
 /** Andou mais que isto (m), a pé ou de carro: saiu do lugar. */
 const SAIU = 0.7;
-/** De quão longe (m) a chave na mão faz o carro piscar. */
+/** De quão longe (m) o controle faz o carro pedido piscar. */
 const CONTROLE = 13;
 
 const longe = (a: Pose, b: Pose): number => Math.hypot(a.x - b.x, a.z - b.z);
@@ -29,8 +33,17 @@ const mesmoAndar = (a: Pose, b: Pose): boolean => Math.abs((a.y ?? 0) - (b.y ?? 
 /** Para onde o manobrista vai agora, em coordenadas do mundo. */
 export interface Destino {
   onde: Pose;
-  que: 'chave' | 'carro' | 'vaga';
+  que: 'carro' | 'vaga';
 }
+
+/** Um carro que importa para o pedido em curso. */
+export interface Marca {
+  objeto: Objeto;
+  papel: NonNullable<Rotulo['papel']>;
+}
+
+/** Os nomes das tintas, para os carros que não são do turno. */
+const TINTAS = new Map<string, string>(Object.values(CORES).map(({ nome, cor }) => [cor, nome]));
 
 /** O turno visto de cima, em coordenadas do mundo. */
 export interface NoMapa {
@@ -38,6 +51,8 @@ export interface NoMapa {
   /** Onde o carro do cliente tem que ficar: o pátio ou a frente da porta. */
   area: readonly Ponto[];
   livres: readonly { cantos: readonly Ponto[]; y: number; alto: boolean }[];
+  /** Os carros a destacar: quem não deixa o pedido sair e, por último, o pedido. */
+  marcas: readonly Marca[];
 }
 type Ponto = [x: number, z: number];
 
@@ -48,7 +63,7 @@ export interface Plateia {
   aoAcontecer(f: Fato): void;
   /** Dinheiro no bolso, ou zero. */
   aoGanhar(valor: number): void;
-  /** A chave que ele tem na mão é a deste carro: o alarme responde. */
+  /** O controle deste carro foi apertado: o alarme responde. */
   aoDestravar(c: CarroDaRua): void;
   aoAcabar(f: Fechamento): void;
 }
@@ -56,21 +71,21 @@ export interface Plateia {
 const NINGUEM: Plateia = { aoPedir: () => undefined, aoAcontecer: () => undefined, aoGanhar: () => undefined, aoDestravar: () => undefined, aoAcabar: () => undefined };
 
 /**
- * O turno jogado num mundo só, a pé e de carro. O cliente chega dirigindo, desce e dá a chave; as outras estão no quadro.
- * O manobrista anda até o carro, dirige e desce, e o serviço termina quando ele desce. Nada recomeça entre um carro e outro:
+ * O turno jogado num mundo só, a pé e de carro. O cliente chega dirigindo, desce e dá a chave. O manobrista anda até o
+ * carro, qualquer um, dirige e desce, e o serviço termina quando ele desce. Nada recomeça entre um carro e outro:
  * quem chega entra no mapa e quem recebe o carro vai embora com ele. O `Turno` diz o que o cliente quer e quanto paga; aqui
  * se liga isso aos carros da `Partida` e às pessoas da `Porta`. Não sabe de tela.
  */
 export class Plantao implements Juiz {
-  /** As chaves que estão com ele. */
-  readonly naMao = new Set<CarroDoTurno>();
   partida!: Partida;
   plateia: Plateia = NINGUEM;
   private readonly porPlaca: Map<string, CarroDoTurno>;
-  /** A última chave que ele pegou e ainda não usou. */
-  private ultima: CarroDoTurno | null = null;
-  /** Já responderam ao controle. */
-  private readonly destravados = new Set<CarroDoTurno>();
+  /** O carro que ele procurou no quadro e em que ainda não entrou. */
+  private procurado: CarroDoTurno | null = null;
+  /** Quem está na frente do carro pedido e não o deixa sair, agora. */
+  presos: readonly CarroDaRua[] = [];
+  /** O carro do pedido em curso já respondeu ao controle. */
+  private piscou = false;
   private vaivem!: VaiVem;
   /** Já é do dono, que está acertando as contas ou entrando nele. */
   private entregue: CarroDaRua | null = null;
@@ -90,7 +105,7 @@ export class Plantao implements Juiz {
   constructor(readonly turno: Turno, private readonly porta: Porta = new NaHora()) {
     this.porPlaca = new Map(turno.carros.map((c) => [c.placa, c]));
     turno.aoAcontecer = (f) => this.aconteceu(f);
-    porta.aoDarChave = () => this.naMao.add(this.turno.cliente);
+    porta.aoDarChave = () => this.destravar(this.turno.cliente);
     porta.aoPagar = () => this.pagou();
     porta.aoPartir = () => this.partiu();
   }
@@ -107,6 +122,8 @@ export class Plantao implements Juiz {
     this.vaivem = new VaiVem(this.turno, this.porta, p);
     p.juiz = this;
     this.atender();
+    this.olhar();
+    this.presos = this.quemPrende();
   }
 
   /** Começa num mundo que já está andando, com ele a pé: os carros do turno chegam todos de uma vez, sem ninguém ver. */
@@ -136,48 +153,53 @@ export class Plantao implements Juiz {
   }
 
   /** Quem é este carro no turno; nulo para os da rua. */
-  de(c: CarroDaRua): CarroDoTurno | null {
-    return this.porPlaca.get(c.identidade.placa) ?? null;
-  }
+  de = (c: CarroDaRua): CarroDoTurno | null => this.porPlaca.get(c.identidade.placa) ?? null;
 
   /** Onde este carro está de verdade; nulo se ainda não chegou ou já foi. */
   carro({ placa }: CarroDoTurno): CarroDaRua | null {
     return this.partida.frota.carros.find((c) => c.identidade.placa === placa) ?? null;
   }
 
-  /** O que não deixa ele entrar neste carro; nulo se a chave está na mão. */
+  /** O que não deixa ele entrar neste carro: só ter gente nele, ou passando pela porta dele. Chave não barra ninguém. */
   barra(c: CarroDaRua): string | null {
-    const t = this.de(c);
-    const { cliente, pedido } = this.turno;
-    if (c.identidade.dono.id === DO_JOGADOR.id) return this.porta.passando && c !== this.partida.dele ? `Espere ${cliente.dono} passar pela porta` : null;
-    if (!t) return 'Esse é de quem mora na rua';
-    if (c === this.entregue || c === this.vaivem.indo) return `Esse já está com ${t.dono}`;
+    const { cliente } = this.turno;
+    if (c === this.entregue || this.vaivem.comODono(c)) return `Esse está com ${this.de(c)!.dono}`;
     // a porta aberta é a do carro da vez, e só ele tem portas de verdade
-    if (this.porta.passando && c !== this.partida.dele) return `Espere ${cliente.dono} passar pela porta`;
-    if (this.naMao.has(t)) return null;
-    return t === cliente && pedido.tipo === 'guardar' && !this.turno.resolvido ? `${t.dono} ainda está com a chave` : 'A chave deste está no quadro';
+    return this.porta.passando ? `Espere ${cliente.dono} passar pela porta` : null;
   }
 
-  /** Com quem está a chave deste carro. */
-  chaveCom = (t: CarroDoTurno): 'quadro' | 'voce' | 'dono' => {
-    if (this.naMao.has(t)) return 'voce';
-    const { cliente, pedido, resolvido } = this.turno;
-    if (t !== cliente) return 'quadro';
-    return (pedido.tipo === 'guardar') === resolvido ? 'quadro' : 'dono';
+  /** A chave deste carro está pendurada na parede? A de quem ainda não a entregou, não; nem a do carro em que ele está. */
+  pendurada = (t: CarroDoTurno): boolean => {
+    const { cliente, pedido, resolvido, atual } = this.turno;
+    return t !== atual && (t !== cliente || (pedido.tipo === 'guardar') === resolvido);
   };
 
-  /** Pega uma chave no quadro. Quem vai tirar outro da frente já leva junto a que o cliente pediu. */
-  pegar(id: string): void {
-    const { turno } = this;
-    const { cliente, pedido } = turno;
-    const c = turno.carro(id);
-    for (const t of pedido.tipo === 'buscar' && !turno.resolvido ? [cliente, c] : [c]) {
-      this.naMao.add(t);
-      this.destravados.delete(t);
-    }
-    this.ultima = c;
-    turno.valendo = true;
-    this.destravar(c);
+  /** De quem é este carro, qual é, onde está e o que ele é para o pedido em curso. */
+  rotulo = (c: CarroDaRua): Rotulo => {
+    const { turno, presos } = this;
+    const { ficha } = c.carro;
+    const { cor, dono } = c.identidade;
+    const t = this.de(c);
+    const tinta = t?.cor.nome ?? TINTAS.get(cor);
+    return {
+      carro: tinta ? `${ficha.nome} ${tinta}` : ficha.nome,
+      doDono: t ? doDono(t.dono) : dono.id === DO_JOGADOR.id ? 'que é seu' : 'de quem mora na rua',
+      lugar: lugarEmPalavras(ondeEsta(ficha, turno.sitio.poseDe(c))),
+      cor,
+      papel: presos.includes(c) ? 'prende' : t === turno.cliente && !turno.resolvido ? 'pedido' : null,
+    };
+  };
+
+  private get marcas(): Marca[] {
+    const { presos, turno } = this;
+    const pedido = turno.resolvido ? null : this.carro(turno.cliente);
+    return [...presos.map(({ objeto }): Marca => ({ objeto, papel: 'prende' })), ...(pedido ? [{ objeto: pedido.objeto, papel: 'pedido' } as const] : [])];
+  }
+
+  /** O marcador passa a apontar para este carro, até ele sentar ao volante de algum, e o alarme dele responde. */
+  procurar(id: string): void {
+    this.procurado = this.turno.carro(id);
+    this.destravar(this.procurado);
   }
 
   private destravar(t: CarroDoTurno): void {
@@ -197,18 +219,15 @@ export class Plantao implements Juiz {
       // do portão para dentro, quem escolhe a vaga é ele
       return dentroDo(PATIO, x, z) ? null : { que: 'vaga', onde: sitio.levar(ENTRADA) };
     }
-    const c = this.ultima ?? (this.naMao.has(cliente) ? cliente : null);
-    if (c?.pose) return { que: 'carro', onde: sitio.levar(c.pose) };
-    if (pedido.tipo === 'buscar') return { que: 'chave', onde: sitio.levar(NO_QUADRO) };
-    const quem = this.porta.onde;
-    return quem && { que: 'chave', onde: quem };
+    const pose = this.procurado?.pose ?? cliente.pose;
+    return pose && { que: 'carro', onde: sitio.levar(pose) };
   }
 
   get noMapa(): NoMapa {
     const { sitio, pedido } = this.turno;
     const { x0, x1, z0, z1 } = pedido.tipo === 'guardar' ? PATIO : EMBARQUE;
     const area = ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as const).map((p) => sitio.ponto(p));
-    return { destino: this.destino, area, livres: this.livres };
+    return { destino: this.destino, area, livres: this.livres, marcas: this.marcas };
   }
 
   passo(p: Partida, dt: number): void {
@@ -217,7 +236,7 @@ export class Plantao implements Juiz {
     turno.atual = p.dirigindo ? this.de(p.dele) : null;
     if (turno.atual && turno.atual !== antes) {
       this.sentou = turno.sitio.poseDe(p.dele);
-      this.ultima = null;
+      this.procurado = null;
       turno.valendo = true;
     }
     turno.passo(p, dt);
@@ -240,6 +259,7 @@ export class Plantao implements Juiz {
   avancar(dt: number, pes: Pose | null, aVista: (onde: V3) => boolean): void {
     const { turno, partida } = this;
     if (partida.frota.versao !== this.vista) this.olhar();
+    this.presos = this.quemPrende();
     const aqui = pes && turno.sitio.trazer(pes);
     if (aqui) this.aPe(aqui);
     this.vaivem.passo(dt, pes, aVista);
@@ -261,11 +281,10 @@ export class Plantao implements Juiz {
     const { turno } = this;
     this.daqui ??= aqui;
     if (longe(aqui, this.daqui) > SAIU) turno.valendo = true;
-    for (const c of this.naMao) {
-      if (this.destravados.has(c) || !c.pose || !mesmoAndar(aqui, c.pose) || longe(aqui, c.pose) > CONTROLE) continue;
-      this.destravados.add(c);
-      this.destravar(c);
-    }
+    const { pedido, cliente, resolvido } = turno;
+    if (this.piscou || resolvido || pedido.tipo !== 'buscar' || !cliente.pose || !mesmoAndar(aqui, cliente.pose) || longe(aqui, cliente.pose) > CONTROLE) return;
+    this.piscou = true;
+    this.destravar(cliente);
   }
 
   /** Lugares tomados por quem já não é do turno, e por quem é de outra história. */
@@ -279,10 +298,12 @@ export class Plantao implements Juiz {
     const { turno, partida } = this;
     turno.chamar(this.outros);
     this.espera = Infinity;
+    this.piscou = false;
     const { cliente } = turno;
     if (!this.carro(cliente)) partida.chegar(comoObjeto(cliente, turno.sitio));
     partida.trocarMissao(turno.missao(cliente));
     this.atender();
+    this.presos = this.quemPrende();
     this.plateia.aoPedir();
   }
 
@@ -290,6 +311,14 @@ export class Plantao implements Juiz {
     const { turno } = this;
     if (turno.pedido.tipo === 'buscar') this.porta.atender(null);
     else this.vaivem.trazer(this.carro(turno.cliente)!);
+  }
+
+  private quemPrende(): readonly CarroDaRua[] {
+    const { turno, partida } = this;
+    const pedido = turno.pedido.tipo === 'buscar' && !turno.resolvido ? this.carro(turno.cliente) : null;
+    if (!pedido) return [];
+    const parado = (c: CarroDaRua) => ({ c, ficha: c.carro.ficha, pose: turno.sitio.poseDe(c) });
+    return naFrenteDe(parado(pedido), partida.frota.carros.filter((c) => c !== pedido).map(parado)).map(({ c }) => c);
   }
 
   /** Os carros do turno estão onde a física os deixou, e não onde alguém os pôs: pancada também muda de lugar. */
@@ -306,13 +335,9 @@ export class Plantao implements Juiz {
 
   private aconteceu(f: Fato): void {
     const { turno, partida: p } = this;
-    const { cliente } = turno;
     // desceu sem ter tirado o carro do lugar: não há o que dizer
     if (f.tipo === 'recusou' && (!this.sentou || longe(this.sentou, turno.sitio.poseDe(p.dele)) < SAIU)) return;
-    if (f.tipo === 'guardou') {
-      this.naMao.delete(cliente);
-      this.espera = RECADO;
-    }
+    if (f.tipo === 'guardou') this.espera = RECADO;
     if (f.tipo === 'entregou') {
       this.entregue = p.dele;
       this.espera = PRAZO;
@@ -322,7 +347,6 @@ export class Plantao implements Juiz {
   }
 
   private pagou(): void {
-    this.naMao.delete(this.turno.cliente);
     this.plateia.aoGanhar(this.turno.pagar());
   }
 

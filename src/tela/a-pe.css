@@ -4,3 +4,10 @@
 /* a pé, o que é do carro sai da tela */
 .hud.aPe :is(.painelCarro, .pneus, .sensor, .instrucao, .objetivo) { display: none; }
 @media (prefers-reduced-motion: reduce) { .dicaTecla { transition: none; } }
+.dicaTecla > div { display: grid; gap: 2px; }
+.dicaTecla small { display: none; flex-wrap: wrap; align-items: center; gap: 1px 7px; font-size: 13.5px; font-weight: 500; }
+.dicaTecla.comDono small { display: flex; }
+.dicaTecla em { flex-basis: 100%; font-style: normal; font-weight: 650; }
+.dicaTecla em.pedido { color: var(--amarelo); }
+.dicaTecla em.prende { color: #ff9478; }
+.hud.aPe:has(.dicaTecla.comDono.visivel) { --dica: 92px; }

@@ -7,6 +7,7 @@ import type { Partida } from './jogo/partida';
 import type { TurnoEscalado } from './jogo/turno/escala';
 import { pertoDoQuadro } from './jogo/turno/lugar';
 import { type Destino, type NoMapa, Plantao, type Plateia, RECADO } from './jogo/turno/plantao';
+import type { Rotulo } from './jogo/turno/rotulo';
 import type { Sitio } from './jogo/turno/sitio';
 import { type Fato, type Fechamento, Turno } from './jogo/turno/turno';
 import type { Pose } from './mapa/vaga';
@@ -57,7 +58,7 @@ export class Expediente implements Plateia {
     this.recepcao = new Recepcao(turno, casa);
     this.plantao = new Plantao(turno, this.recepcao);
     this.plantao.plateia = this;
-    this.quadro = new QuadroDeChaves(this.plantao, (id) => this.pegar(id), () => this.fecharChaves());
+    this.quadro = new QuadroDeChaves(this.plantao, (id) => this.procurar(id), () => this.fecharChaves());
   }
 
   get turno(): Turno {
@@ -84,7 +85,7 @@ export class Expediente implements Plateia {
   /** Um quadro com o jogo andando. Quem move os clientes é o elenco. */
   avancar(dt: number): void {
     this.plantao.avancar(dt, this.casa.andando, this.casa.aVista);
-    this.painel.atualizar(this.turno);
+    this.painel.atualizar(this.plantao);
     this.parede.atualizar(dt, this.plantao);
   }
 
@@ -93,7 +94,12 @@ export class Expediente implements Plateia {
     return this.plantao.barra(c);
   }
 
-  /** De pé ao lado do quadro: dali se alcançam as chaves. */
+  /** De quem é este carro, qual é e onde está. */
+  rotulo(c: CarroDaRua): Rotulo {
+    return this.plantao.rotulo(c);
+  }
+
+  /** De pé ao lado do quadro. */
   get noQuadro(): boolean {
     const { andando } = this.casa;
     if (!andando) return false;
@@ -101,11 +107,10 @@ export class Expediente implements Plateia {
     return pertoDoQuadro(x, z);
   }
 
-  /** Tecla B, de qualquer lugar, ou F ao lado do quadro. De longe só dá para ler. */
+  /** Tecla B, de qualquer lugar, ou F ao lado do quadro. É uma ajuda: diz de quem é cada carro e onde ele está. */
   alternarChaves(): void {
     if (this.quadro.aberto) return this.fecharChaves();
-    this.painel.atualizar(this.turno);
-    this.quadro.abrir(this.noQuadro);
+    this.quadro.abrir();
     this.casa.chaves(true);
   }
 
@@ -115,13 +120,9 @@ export class Expediente implements Plateia {
     this.casa.chaves(false);
   }
 
-  private pegar(id: string): void {
-    const { turno, naMao } = this.plantao;
-    const { cliente } = turno;
-    const tinha = naMao.has(cliente);
-    this.plantao.pegar(id);
+  private procurar(id: string): void {
+    this.plantao.procurar(id);
     this.fecharChaves();
-    if (id !== cliente.id && !tinha && naMao.has(cliente)) this.casa.avisar(`A chave de ${cliente.dono} veio junto`, '', 3);
   }
 
   aoPedir(): void {

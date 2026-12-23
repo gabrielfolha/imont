@@ -24,6 +24,11 @@ export class VaiVem {
     return this.saindo?.carro ?? null;
   }
 
+  /** O dono está ao volante deste. */
+  comODono(c: CarroDaRua): boolean {
+    return c === this.vindo?.carro || c === this.indo;
+  }
+
   private lugares(menos: CarroDaRua | null = null): Pose[] {
     return this.partida.frota.carros.filter((c) => c !== menos).map((c) => this.turno.sitio.poseDe(c));
   }

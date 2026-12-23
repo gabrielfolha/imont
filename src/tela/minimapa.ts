@@ -24,6 +24,9 @@ export function vidro(f: FichaCarro): Ponto[] {
   return [[m * 0.82, frente - 1.05], [-m * 0.82, frente - 1.05], [-m * 0.68, frente - 1.75], [m * 0.68, frente - 1.75]];
 }
 
+/** O carro que o cliente pediu e quem está na frente dele. */
+const DESTAQUE = { pedido: COR.amarelo, prende: COR.vermelho } as const;
+
 /** Mapa que gira com o carro: o alto do quadro é sempre a frente dele. */
 export class Minimapa {
   private readonly q = new Quadrinho(LARGURA, ALTURA);
@@ -53,7 +56,7 @@ export class Minimapa {
     const querida = PERTO + (LONGE - PERTO) * longe;
     this.escala = dt > 0 ? this.escala + (querida - this.escala) * (1 - Math.exp(-dt / 0.5)) : querida;
     const etapa = this.trajeto ? p.instrucao.total - p.instrucao.etapa : 0;
-    const agora = [p.frota.versao, this.trajeto, p.indice, etapa, p.certo, naFaixa, pes !== null, turno?.livres.length, alvo?.map((v) => v.toFixed(1)), devicePixelRatio, x.toFixed(2), y.toFixed(1), z.toFixed(2), rumo.toFixed(3), this.escala.toFixed(2)].join();
+    const agora = [p.frota.versao, this.trajeto, p.indice, etapa, p.certo, naFaixa, pes !== null, turno?.livres.length, turno?.marcas.map(({ objeto: { pos }, papel }) => `${papel}${pos[0].toFixed(1)}${pos[2].toFixed(1)}`), alvo?.map((v) => v.toFixed(1)), devicePixelRatio, x.toFixed(2), y.toFixed(1), z.toFixed(2), rumo.toFixed(3), this.escala.toFixed(2)].join();
     if (agora === this.antes) return;
     this.antes = agora;
     this.q.limpar();
@@ -76,7 +79,10 @@ export class Minimapa {
       this.forma(noMapa(this.carro, x, z, rumo), COR.claro);
       this.forma(noMapa(this.vidro, x, z, rumo), COR.fundo);
     }
-    if (alvo && (destino || !p.encaixe.perto)) this.placa(alvo, x, z, rumo, destino?.que === 'chave' || destino?.que === 'carro' ? '' : 'P');
+    const parados = (turno?.marcas ?? []).filter(({ objeto }) => pes || objeto !== p.dele.objeto);
+    for (const { objeto, papel } of parados) if (this.fundo.noAndar(objeto, y)) this.destacar(contornoDe(objeto), DESTAQUE[papel]);
+    for (const { objeto: { pos }, papel } of parados) if (papel === 'prende') this.placa([pos[0], pos[2]], x, z, rumo, '!', DESTAQUE.prende);
+    if (alvo && (destino || !p.encaixe.perto)) this.placa(alvo, x, z, rumo, destino?.que === 'carro' ? '' : 'P');
   }
 
   /** Quem está a pé: uma seta para onde ele olha. */
@@ -102,6 +108,15 @@ export class Minimapa {
     g.fillStyle = cor;
     tracar(g, pontos);
     g.fill();
+    g.stroke();
+  }
+
+  private destacar(pontos: Ponto[], cor: string): void {
+    const { g } = this.q;
+    tracar(g, pontos);
+    g.lineJoin = 'round';
+    g.lineWidth = 3 / this.escala;
+    g.strokeStyle = cor;
     g.stroke();
   }
 
@@ -140,7 +155,7 @@ export class Minimapa {
   }
 
   /** O "P" em cima da vaga, ou um ponto em cima do que se vai buscar; se ela não cabe no quadro, encosta na borda do lado certo. */
-  private placa([ax, az]: Ponto, x: number, z: number, rumo: number, letra: string): void {
+  private placa([ax, az]: Ponto, x: number, z: number, rumo: number, letra: string, cor: string = COR.amarelo): void {
     const { g } = this.q;
     const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
     const [dx, dz] = [ax - x, az - z];
@@ -149,7 +164,7 @@ export class Minimapa {
     const py = -(dx * s + dz * c) * this.escala;
     const k = Math.min(1, (LARGURA / 2 - margem) / Math.max(1e-6, Math.abs(px)), (py < 0 ? CY - margem : ALTURA - CY - margem) / Math.max(1e-6, Math.abs(py)));
     this.q.naTela(px * k + CX, py * k + CY);
-    g.fillStyle = COR.amarelo;
+    g.fillStyle = cor;
     g.strokeStyle = 'rgba(17, 20, 22, 0.8)';
     g.lineWidth = 2;
     g.beginPath();

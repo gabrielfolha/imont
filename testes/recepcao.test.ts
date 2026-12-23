@@ -53,6 +53,8 @@ async function porta(id: string, f: FichaCarro) {
   };
   const { x, z, rumo } = turno.posto;
   quem.porEm(x, z, rumo, 1.2);
+  const piscaram: string[] = [];
+  plantao.plateia = { aoPedir: () => undefined, aoAcontecer: () => undefined, aoGanhar: () => undefined, aoAcabar: () => undefined, aoDestravar: (c) => piscaram.push(plantao.de(c)!.id) };
   plantao.comecar(p);
   const estado = (): Estado | 'ninguem' => (recepcao as unknown as { vez: { estado: Estado } | null }).vez?.estado ?? 'ninguem';
   let versao = -1;
@@ -76,18 +78,20 @@ async function porta(id: string, f: FichaCarro) {
     }
     return t;
   };
-  return { p, turno, plantao, quem, recepcao, estado, passar, fim: () => (quem.destruir(), gente.destruir(), p.destruir()) };
+  return { p, turno, plantao, quem, recepcao, piscaram, estado, passar, fim: () => (quem.destruir(), gente.destruir(), p.destruir()) };
 }
 
 describe.each(carros.map((c) => [c.ficha.id, c.ficha] as const))('na porta do restaurante, com %s', (_id, f) => {
   it('quem chega vem dirigindo e entrega a chave na mão do manobrista, que nem saiu do posto', async () => {
-    const { plantao, turno, quem, estado, passar, fim } = await porta('primeiro-cliente', f);
+    const { plantao, turno, quem, piscaram, estado, passar, fim } = await porta('primeiro-cliente', f);
     expect(estado()).toBe('vindo');
     const ate = (e: Estado, s: number) => passar(s, () => estado() === e);
     const parou = ate('chegando', 20);
-    expect(plantao.naMao.size).toBe(0);
+    expect(piscaram).toEqual([]);
+    expect(plantao.barra(plantao.carro(turno.cliente)!)).toMatch(/passar pela porta/);
     const [desceu, entregou] = [ate('comAChave', 30), ate('entregando', 30)];
-    expect(plantao.naMao.has(turno.cliente)).toBe(true);
+    expect(piscaram).toEqual(['marlene']);
+    expect(plantao.barra(plantao.carro(turno.cliente)!)).toBeNull();
     const entrou = ate('jantando', 30);
     console.log(`${f.id}: parou em ${parou.toFixed(1)} s, desceu em ${desceu.toFixed(1)} s, entregou em ${entregou.toFixed(1)} s, entrou em ${entrou.toFixed(1)} s`);
     expect(parou).toBeLessThan(12);
@@ -102,7 +106,6 @@ describe.each(carros.map((c) => [c.ficha.id, c.ficha] as const))('na porta do re
     const saiu = passar(20, () => estado() === 'esperando');
     console.log(`${f.id}: na calçada em ${saiu.toFixed(1)} s`);
     expect(saiu).toBeLessThan(8);
-    plantao.pegar('celia');
     const carro = plantao.carro(turno.cliente)!;
     p.assumir(carro);
     quem.sentarJa();

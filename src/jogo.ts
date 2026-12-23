@@ -133,8 +133,9 @@ export class Jogo {
     await avisar(0.38, 'Montando o carro');
     await carro;
     const jogo = new Jogo(J, app, video, cenario);
-    await jogo.bordo.preparar(respirar);
     await jogo.aquecer(trecho(0.45, 0.72));
+    // com o menu já na tela: a abertura não espera os carros dos outros
+    void jogo.bordo.preparar(respirar);
     return jogo;
   }
 
@@ -337,7 +338,7 @@ export class Jogo {
       // no turno, os carros são os dos clientes
       if (this.expediente) return;
       this.embarcarEm(id);
-      await this.bordo.preparar(respirar);
+      void this.bordo.preparar(respirar);
     } finally {
       cobre.remove();
     }
@@ -524,9 +525,17 @@ export class Jogo {
     if ((this.entrada.peloTrackpad || this.aPe.fora) && !this.entrada.imposto) void this.entrada.prender();
   }
 
-  /** A pé, ao lado do quadro de chaves do restaurante, ali o F pega uma chave; com um carro dele ao alcance, entra. */
+  /** A pé, ao lado do quadro de chaves do restaurante, ali o F mostra o quadro; com um carro ao alcance, entra. */
   private get noQuadro(): boolean {
     return !!this.expediente?.noQuadro && !this.aPe.podeEntrar;
+  }
+
+  /** O que o F faz agora. No turno, com um carro ao alcance, diz também de quem ele é. */
+  private darDica(): void {
+    const { alvo, dica, quem } = this.aPe;
+    if (this.tela !== 'jogando') return this.hud.dica.mostrar(null);
+    if (this.noQuadro) return this.hud.dica.mostrar('ver as chaves');
+    this.hud.dica.mostrar(dica, (quem.modo === 'aPe' && alvo && this.expediente?.rotulo(alvo)) || null);
   }
 
   /** A câmera está virada para lá. Parede no meio do caminho não conta. */
@@ -765,7 +774,7 @@ export class Jogo {
     this.acenderVaga(dt);
     const dentro = dosOlhos && !this.aPe.fora;
     this.hud.atualizar(p, volante, this.entrada.pe, dentro);
-    this.hud.dica.mostrar(this.tela !== 'jogando' ? null : this.noQuadro ? 'pegar uma chave' : this.aPe.dica);
+    this.darDica();
     if (this.tela !== 'menu') {
       const { bordo, opcoes } = this;
       const arredores = bordo.medir(foto);

@@ -19,9 +19,9 @@ function gancho({ id, vaga }: VagaMarcada): [x: number, y: number] {
   return [MARGEM + (LOTE.x1 - vaga.x) * METRO + pula, alto ? PE.alto - (vaga.z - ANDAR.z0) * METRO * 0.86 : PE.baixo - vaga.z * METRO * 0.52];
 }
 
-function chave(c: Tela, x: number, y: number, cor: string, pedida: boolean): void {
-  if (pedida) {
-    c.fillStyle = '#ffd23f';
+function chave(c: Tela, x: number, y: number, cor: string, destaque: string | null): void {
+  if (destaque) {
+    c.fillStyle = destaque;
     c.fillRect(x - 13, y - 12, 26, 31);
   }
   c.fillStyle = '#d9d3c4';
@@ -41,12 +41,13 @@ export class Parede {
   private falta = 0;
 
   /** Um quadro com o jogo andando. */
-  atualizar(dt: number, { turno, chaveCom, livres }: Plantao): void {
+  atualizar(dt: number, { turno, pendurada, livres, presos, de }: Pick<Plantao, 'turno' | 'pendurada' | 'livres' | 'presos' | 'de'>): void {
     if ((this.falta -= dt) > 0) return;
     this.falta = 0.25;
     const pedida = turno.pedido.tipo === 'buscar' && !turno.resolvido ? turno.cliente : null;
-    const naVaga = new Map(turno.carros.filter((c) => c.pose && chaveCom(c) !== 'voce').map((c) => [turno.onde(c), c]));
-    const agora = [pedida?.id, livres.length, ...[...naVaga].map(([v, c]) => v + c.id)].join();
+    const prendem = presos.map((c) => de(c));
+    const naVaga = new Map(turno.carros.filter((c) => c.pose && pendurada(c)).map((c) => [turno.onde(c), c]));
+    const agora = [pedida?.id, ...prendem.map((c) => c?.id), livres.length, ...[...naVaga].map(([v, c]) => v + c.id)].join();
     if (agora === this.antes) return;
     this.antes = agora;
     repintar('chaves', (c) => {
@@ -61,7 +62,7 @@ export class Parede {
         c.beginPath();
         c.arc(x, y - 9, 3, 0, 6.283);
         c.fill();
-        if (dono) chave(c, x, y, dono.cor.cor, dono === pedida);
+        if (dono) chave(c, x, y, dono.cor.cor, dono === pedida ? '#ffd23f' : prendem.includes(dono) ? '#ef6a4c' : null);
       }
     });
     const emCima = livres.filter((v) => v.alto).length;
