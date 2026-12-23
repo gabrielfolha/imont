@@ -20,10 +20,10 @@ const terreo: Andar = {
     { linha: [0.1, 1.4, 7.1, 1.4], grossura: 0.2, vaos: [{ tipo: 'janela', de: 0.95, ate: 2.15, base: 1, topo: 2.1 }, { tipo: 'vazio', de: 3.8, ate: 7, topo: 2.35 }] },
     { linha: [0.1, 1.4, 0.1, 11.5], grossura: 0.2 },
     { linha: [7.1, 1.4, 7.1, 11.5], grossura: 0.2 },
+    { linha: [0.1, 11.5, 3.125, 11.5], grossura: 0.2, menos: 'grafiteFosco', vaos: [{ tipo: 'janela', de: 0.75, ate: 1.95, base: 1.15, topo: 2.1 }] },
     {
-      linha: [0.1, 11.5, 7.1, 11.5], grossura: 0.2,
+      linha: [3.125, 11.5, 7.1, 11.5], grossura: 0.2,
       vaos: [
-        { tipo: 'janela', de: 0.75, ate: 1.95, base: 1.15, topo: 2.1 },
         { tipo: 'janela', de: 3.35, ate: 4.25, base: 1.2, topo: 2.1 },
         { tipo: 'porta', de: 4.42, ate: 5.2, topo: 2.1 },
         { tipo: 'basculante', de: 5.9, ate: 6.5, base: 1.6, topo: 2.1 },
@@ -36,7 +36,40 @@ const terreo: Andar = {
     { linha: [3.125, 8.825, 3.125, 11.5], grossura: 0.15, menos: 'ripado' },
     { linha: [5.375, 8.825, 5.375, 11.5], grossura: 0.15, vaos: [{ tipo: 'porta', de: 9.4, ate: 10.15, topo: 2.1 }] },
   ],
-  moveis: [],
+  moveis: [
+    // sala
+    { tipo: 'painelTv', x: 0.41, z: 3.5, giro: 1 },
+    { tipo: 'sofa', x: 3.13, z: 4.5, giro: 3, l: 2 },
+    { tipo: 'mesinha', x: 1.65, z: 4.4, giro: 1 },
+    { tipo: 'tapete', x: 1.85, z: 4.4, giro: 1, l: 2.4, f: 1.7 },
+    { tipo: 'cortina', x: 1.55, z: 1.58, giro: 2, l: 1.7, a: 2.25 },
+    { tipo: 'quadro', x: 3.583, z: 4.5, giro: 3, l: 0.95, a: 0.6 },
+    { tipo: 'arCondicionado', x: 2.85, z: 1.61, giro: 2 },
+    { tipo: 'planta', x: 0.55, z: 5.85 },
+    // cozinha em L, com a geladeira na ponta
+    { tipo: 'geladeira', x: 0.56, z: 7.55, giro: 1 },
+    { tipo: 'balcao', x: 0.5, z: 9.7, giro: 1, l: 3.4 },
+    { tipo: 'balcao', x: 1.25, z: 11.1, l: 0.9 },
+    { tipo: 'gaveteiro', x: 1.925, z: 11.1 },
+    { tipo: 'cuba', x: 1.25, z: 11.1 },
+    { tipo: 'cooktop', x: 0.5, z: 9.7, giro: 1 },
+    { tipo: 'coifa', x: 0.43, z: 9.7, giro: 1, y: 1.64 },
+    { tipo: 'azulejoDecorado', x: 0.207, z: 9.95, giro: 1, l: 2.9, y: 0.98, a: 0.6 },
+    { tipo: 'aereo', x: 0.37, z: 8.25, giro: 1, l: 0.5, a: 0.86, y: 1.45 },
+    { tipo: 'aereoComNicho', x: 0.37, z: 8.9, giro: 1, l: 0.8 },
+    { tipo: 'aereo', x: 0.37, z: 9.7, giro: 1, l: 0.8, a: 0.54, y: 1.77 },
+    { tipo: 'aereo', x: 0.37, z: 10.75, giro: 1, l: 1.3, a: 0.76 },
+    { tipo: 'churrasqueira', x: 2.62, z: 11.37 },
+    { tipo: 'mesaJantar', x: 1.87, z: 7.6, giro: 1 },
+    // lavanderia, lavabo e o varal lá fora
+    { tipo: 'tanque', x: 3.5, z: 11.15 },
+    { tipo: 'lavadora', x: 4.08, z: 11.1 },
+    { tipo: 'aereo', x: 5.13, z: 10.6, giro: 3, l: 1.2 },
+    { tipo: 'vasoSanitario', x: 6.2, z: 11.07 },
+    { tipo: 'bancada', x: 6.79, z: 9.6, giro: 3, l: 0.8, f: 0.42 },
+    { tipo: 'espelho', x: 6.95, z: 9.6, giro: 3, l: 0.7 },
+    { tipo: 'varal', x: 2.4, z: 12.25, l: 3 },
+  ],
 };
 
 const cima: Andar = {
@@ -59,7 +92,8 @@ const cima: Andar = {
     { linha: [0.1, 1.4, 7.1, 1.4], grossura: 0.2, vaos: [{ tipo: 'correr', de: 0.9, ate: 2.5, topo: 2.15 }, { tipo: 'correr', de: 4.4, ate: 6, topo: 2.15 }] },
     { linha: [0.1, 1.4, 0.1, 11.5], grossura: 0.2 },
     { linha: [7.1, 1.4, 7.1, 11.5], grossura: 0.2 },
-    { linha: [0.1, 11.5, 7.1, 11.5], grossura: 0.2, vaos: [{ tipo: 'basculante', de: 0.85, ate: 1.45, base: 1.6, topo: 2.1 }, { tipo: 'janela', de: 3.9, ate: 5.3, base: 1, topo: 2.1 }] },
+    { linha: [0.1, 11.5, 2.125, 11.5], grossura: 0.2, menos: 'grafiteFosco', vaos: [{ tipo: 'basculante', de: 0.85, ate: 1.45, base: 1.6, topo: 2.1 }] },
+    { linha: [2.125, 11.5, 7.1, 11.5], grossura: 0.2, vaos: [{ tipo: 'janela', de: 3.9, ate: 5.3, base: 1, topo: 2.1 }] },
     { linha: [3.275, 1.4, 3.275, 6.4], grossura: 0.15 },
     { linha: [0.1, 6.025, 3.275, 6.025], grossura: 0.15, vaos: [{ tipo: 'porta', de: 0.75, ate: 1.5, topo: 2.1 }, { tipo: 'porta', de: 2.3, ate: 3.1, topo: 2.1 }] },
     { linha: [3.275, 6.4, 7.1, 6.4], grossura: 0.2, vaos: [{ tipo: 'porta', de: 3.42, ate: 4.22, topo: 2.1 }] },
@@ -67,7 +101,44 @@ const cima: Andar = {
     { linha: [0.1, 7.625, 2.125, 7.625], grossura: 0.15 },
     { linha: [2.125, 8.825, 7.1, 8.825], grossura: 0.15, vaos: [{ tipo: 'porta', de: 3, ate: 3.8, topo: 2.1 }] },
   ],
-  moveis: [],
+  moveis: [
+    // o quarto dele: é nesta cama que se dorme
+    { tipo: 'camaCasal', x: 1.225, z: 3.4, giro: 1 },
+    { tipo: 'criado', x: 0.4, z: 2.35, giro: 1 },
+    { tipo: 'criado', x: 0.4, z: 4.45, giro: 1 },
+    { tipo: 'guardaRoupa', x: 0.475, z: 5.32, giro: 1, l: 1.15, f: 0.55 },
+    { tipo: 'cortina', x: 1.7, z: 1.58, giro: 2, l: 2.1, a: 2.35 },
+    { tipo: 'quadro', x: 0.217, z: 3.4, giro: 1, l: 1.1, a: 0.5, y: 1.4 },
+    { tipo: 'quadro', x: 3.183, z: 3.4, giro: 3 },
+    { tipo: 'arCondicionado', x: 3.09, z: 4.7, giro: 3 },
+    { tipo: 'box', x: 0.55, z: 6.825, giro: 1, l: 1.45, f: 0.7 },
+    { tipo: 'vasoSanitario', x: 1.25, z: 7.22 },
+    { tipo: 'bancada', x: 1.84, z: 7.22, giro: 3, l: 0.62, f: 0.42 },
+    { tipo: 'espelho', x: 2, z: 7.22, giro: 3, l: 0.55 },
+    // quarto do lado: escritório e visita
+    { tipo: 'camaSolteiro', x: 6.01, z: 5.75, giro: 3 },
+    { tipo: 'guardaRoupa', x: 6.7, z: 3.55, giro: 3, l: 1.7 },
+    { tipo: 'escrivaninha', x: 3.63, z: 3.2, giro: 1 },
+    { tipo: 'estante', x: 3.5, z: 4.6, giro: 1 },
+    { tipo: 'cortina', x: 5.2, z: 1.58, giro: 2, l: 2.1, a: 2.35 },
+    { tipo: 'tapete', x: 5.1, z: 3.7, giro: 1 },
+    // banheiro comprido: bancada, vaso e o chuveiro no fundo
+    { tipo: 'bancada', x: 0.44, z: 8.5, giro: 1, l: 1.2 },
+    { tipo: 'espelho', x: 0.25, z: 8.5, giro: 1, l: 1.15 },
+    { tipo: 'vasoSanitario', x: 0.53, z: 9.6, giro: 1 },
+    { tipo: 'box', x: 1.125, z: 10.95 },
+    { tipo: 'nicho', x: 1.3, z: 11.385, y: 1.05 },
+    { tipo: 'toalheiro', x: 2.02, z: 9.7, giro: 3 },
+    // quarto dos fundos
+    { tipo: 'camaSolteiro', x: 6.01, z: 10.9, giro: 3 },
+    { tipo: 'guardaRoupa', x: 5.6, z: 9.2, giro: 2, l: 1.8 },
+    { tipo: 'comoda', x: 2.44, z: 10.4, giro: 1 },
+    { tipo: 'cortina', x: 4.6, z: 11.32, l: 1.9, a: 2.25 },
+    // corredor e sacada
+    { tipo: 'quadro', x: 2.217, z: 7.1, giro: 1, l: 0.5, a: 0.7 },
+    { tipo: 'espreguicadeira', x: 6.3, z: 0.75 },
+    { tipo: 'planta', x: 0.5, z: 0.95, a: 0.9 },
+  ],
 };
 
 /**
