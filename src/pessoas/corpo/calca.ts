@@ -146,7 +146,9 @@ function barra(o: Obra, corte: Corte, g: { pos: V3[]; nor: V3[] }, peca: Peca): 
       const { i, fora } = pontos[q]!;
       const antes = r.pesos.subarray(i * 4, i * 4 + 4);
       const noPe = r.ossos.subarray(i * 4, i * 4 + 4).reduce((t, b, c) => t + (doPe.includes(b) ? antes[c]! : 0), 0) / 255;
-      const pesoDoPe = Math.round(255 * mistura(noPe, 0.14 + 0.2 * Math.max(0, fora[2]), f));
+      // atrás o pano vai com o calcanhar, que sobe quando a pessoa empurra o chão com a ponta do pé
+      const atras = Math.max(0, -fora[2]);
+      const pesoDoPe = Math.round(255 * mistura(noPe, 0.14 + 0.2 * Math.max(0, fora[2]) + 0.8 * atras, f ** (1 - 0.6 * atras)));
       const s = l > 0 ? 'E' : 'D';
       let u = us[q]!;
       if (passo === n && Math.abs(u - us[ordem[n - 1]!]!) > 0.5) u += Math.sign(us[ordem[n - 1]!]! - u);
