@@ -35,6 +35,8 @@ export interface Passagem {
   cruza: readonly { via: string; cede: boolean }[];
   /** Vias que saem da mesma faixa, e por quantos metros vão uma em cima da outra. */
   junto: readonly { via: string; ate: number }[];
+  /** Só na rotatória: em que metro começa a dar seta para a direita, para sair. */
+  saiEm?: number;
 }
 
 export interface RedeViaria {

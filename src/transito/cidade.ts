@@ -55,13 +55,22 @@ function trechos(vias: readonly PecaVia[]): PecaVia[][] {
   return saida;
 }
 
+/** Quem chega por esta ponta espera a vez: há pare, ou é a entrada de uma rotatória. */
+const espera = (p: PecaVia['pontas'][number]): boolean => p.linhaPare || p.cede;
+
 /** As ruas da cidade, com faixas de carro, faróis, calçadas, travessias, pontos e linhas de ônibus. */
 export function bairroReal(mapa: MapaDaCidade): BairroReal {
   const donoDaPonta = new Map<string, string>();
   const nos: No[] = mapa.cruzamentos.map((c, i) => {
-    for (const b of c.bracos) donoDaPonta.set(chave(b.estacao), `c${i}`);
-    // os faróis de uma rua abrem um depois do outro, no passo de quem vem andando
-    return { id: `c${i}`, x: c.x, z: c.z, ...(c.semaforo && { farol: { verde: 13, pes: 8, atraso: (c.x + c.z) / 9 } }) };
+    // o número do nó no grafo da cidade não muda quando a janela anda
+    const id = `c${c.no >= 0 ? c.no : `x${i}`}`;
+    for (const b of c.bracos) donoDaPonta.set(chave(b.estacao), id);
+    return {
+      id, x: c.x, z: c.z,
+      // os faróis de uma rua abrem um depois do outro, no passo de quem vem andando
+      ...(c.semaforo && { farol: { verde: 13, pes: 8, atraso: (c.x + c.z) / 9 } }),
+      ...(c.tipo === 2 && { roda: { ilha: c.ilha!, raio: c.raio! } }),
+    };
   });
   const meio = new Map(nos.map((n) => [n.id, n]));
   const pontos = new Map<string, number>();
@@ -90,7 +99,7 @@ export function bairroReal(mapa: MapaDaCidade): BairroReal {
     return {
       id, de, ate, meio: linha.slice(pontas[0] > 0.01 ? 0 : 1, pontas[1] > 0.01 ? undefined : -1), bocas: pontas,
       pista: v.g * 2, calcada: v.calcada, vagas, postes: POSTES, maoUnica, faixas: maoUnica && !v.maoUnica ? 1 : v.faixas, limite: LIMITE[v.tipo],
-      preferencial: v.tipo === 'avenida' || v.tipo === 'coletora', pare: [v.pontas[0].linhaPare, pecas.at(-1)!.pontas[1].linhaPare],
+      preferencial: !!v.rotatoria || v.tipo === 'avenida' || v.tipo === 'coletora', pare: [espera(v.pontas[0]), espera(pecas.at(-1)!.pontas[1])],
     };
   });
   const b = montarBairro([...meio.values()], ruas, (x, z) => mapa.altura(x, z));

@@ -11,7 +11,7 @@ type NaFaixa = 'ninguém' | 'espera' | 'passa';
 /** Um carro do trânsito, como quem está a pé o vê. */
 export function carroVisto(m: Motorista): CarroVisto {
   const { x, z, rumo } = m.pose;
-  const { vx, vz } = m.solto ?? { vx: Math.sin(rumo) * m.v, vz: Math.cos(rumo) * m.v };
+  const { vx, vz } = m.solto ?? { vx: Math.sin(rumo) * m.anda, vz: Math.cos(rumo) * m.anda };
   return { forma: { tipo: 'caixa', x, z, rumo, hx: m.veiculo.largura / 2, hz: m.veiculo.comprimento / 2 }, vx, vz };
 }
 

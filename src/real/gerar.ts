@@ -7,6 +7,7 @@ import { tecerCruzamento } from './cruzamentos';
 import { tecerPlacas } from './mobiliario';
 import { type MalhaCrua, construirPredios } from './fachadas';
 import { type Parado, carrosParados } from './parados';
+import type { Porta } from './portas';
 import { tecerColisao } from './predios';
 import { Chao, eixosDe, tecerTerreno } from './terreno';
 import { tecerVia } from './vias';
@@ -27,6 +28,8 @@ export interface BlocoGerado {
   comercio: PecaCrua[];
   /** Carros estacionados nas ruas do bloco, em coordenadas da cidade. */
   parados: Parado[];
+  /** Por onde se entra em cada prédio. */
+  portas: Porta[];
 }
 
 /** O terreno desta vizinhança: é uma função só das ruas em volta e do morro, então emenda de bloco a bloco. */
@@ -65,8 +68,9 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
     for (const p of comercio.fechados) tecerColisao(t, p, chao.altura);
   }
   // a entrada dos lotes abertos tem 4,4 m: carro parado a menos de 6 m do meio dela, do lado da rua em que ela fica, sai
-  const parados = (bloco ? bloco.vias.flatMap(carrosParados) : []).filter((c) => comercio.portoes.every((q) => Math.hypot(q.x - c.x, q.z - c.z) > 6));
-  return { i, j, x0, z0, malhas: t.malhas(), predios: construirPredios(comercio.resto, chao, x0, z0, true, (m) => calcadas && desenharCalcadas(m, calcadas)).malhas, comercio: comercio.pecas, parados };
+  const parados = (bloco ? bloco.vias.flatMap(carrosParados) : []).filter((c) => comercio.portas.every((q) => !q.aberto || Math.hypot(q.x - c.x, q.z - c.z) > 6));
+  const casas = construirPredios(comercio.resto, chao, x0, z0, true, (m) => calcadas && desenharCalcadas(m, calcadas));
+  return { i, j, x0, z0, malhas: t.malhas(), predios: casas.malhas, comercio: comercio.pecas, parados, portas: [...comercio.portas, ...casas.portas] };
 }
 
 /** Os prédios do bloco com tudo: janelas, grades, muros e quintais. É pesado, então só se pede para o que está perto. */

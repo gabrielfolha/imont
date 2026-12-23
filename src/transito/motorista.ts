@@ -1,5 +1,6 @@
 import type { Voz } from '../som/vozes';
 import type { NaLinha, P2 } from './linha';
+import type { Manobra, Plano } from './manobra';
 import type { LinhaDeOnibus } from './onibus';
 import type { RedeViaria, Via } from './rede';
 
@@ -71,6 +72,23 @@ interface Desvio {
   metros: number;
 }
 
+/** Pedaço de uma via que este carro toma para si, em metros dela. */
+export interface Ocupa {
+  via: string;
+  de: number;
+  ate: number;
+}
+
+/** A vaga em que vai estacionar: por que faixa chega, o caminho da manobra e quem a começa quando o carro chega lá. */
+export interface Chegada {
+  via: string;
+  plano: Plano;
+  /** Para que lado dá seta: 1 esquerda, -1 direita. */
+  lado: 1 | -1;
+  /** Devolve falso se daqui não dá mais para entrar. */
+  comecar: (m: Motorista) => boolean;
+}
+
 /**
  * Um motorista da rua: sabe a rota e a velocidade, e acelera conforme o que tem pela frente. `s` são os metros
  * da viagem até o para-choque da frente. Não sabe se o carro dele é desenho ou física.
@@ -106,6 +124,19 @@ export class Motorista {
   fala: { texto: string; ate: number } | null = null;
   voz: Voz = { tom: 120, boca: 1 };
   private desvio: Desvio | null = null;
+  /** Estacionando ou saindo da vaga: enquanto dura, o carro segue este caminho e não a rota. */
+  manobra: Manobra | null = null;
+  /** O que a manobra tira dos outros. */
+  ocupa: readonly Ocupa[] = [];
+  chegada: Chegada | null = null;
+  /** Para onde quer ir: escolhe a saída de cada cruzamento. Sem isto, qualquer uma serve. */
+  guia: ((depois: readonly string[]) => string | undefined) | null = null;
+  /** Metros andados fora da rota, com os de ré para menos: é por eles que a roda gira na manobra. */
+  rodou = 0;
+  /** O carro dele: modelo, cor e quem está ao volante. */
+  carro: { ficha: string; cor: string; cara: number } | null = null;
+  /** A mais que isto não anda, m/s: está procurando lugar. */
+  maximo = Infinity;
 
   constructor(readonly id: number, readonly veiculo: Veiculo, readonly jeito: Jeito, private readonly rede: RedeViaria, private readonly escolher: (depois: readonly string[]) => string) {}
 
@@ -113,7 +144,7 @@ export class Motorista {
   largar(via: string, s: number, v = 0): void {
     this.rota.length = 0;
     this.rota.push({ via: this.rede.vias.get(via)!, ini: 0 });
-    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, fala: null, desvio: null });
+    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, fala: null, desvio: null, manobra: null, ocupa: [], chegada: null, guia: null, maximo: Infinity });
     this.passes.clear();
     this.rastro.length = 0;
     this.planejar();
@@ -170,7 +201,7 @@ export class Motorista {
    */
   retomar(s: number, frente: P2, tras: P2): void {
     const { balanco, entreEixos } = this.veiculo;
-    Object.assign(this, { s, v: 0, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, desvio: null });
+    Object.assign(this, { s, v: 0, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, desvio: null, manobra: null, ocupa: [] });
     this.rastro.length = 0;
     const [f, t] = [this.em(s - balanco), this.em(s - balanco - entreEixos)];
     const sobra = (p: P2, q: NaLinha): P2 => [p[0] - q.x, p[1] - q.z];
@@ -181,6 +212,7 @@ export class Motorista {
 
   /** Onde estão os dois eixos com o para-choque da frente no metro `s`: na linha, ou voltando para ela. */
   eixos(s = this.s): [frente: NaLinha, tras: NaLinha] {
+    if (this.manobra) return this.manobra.eixos(s - this.s);
     const { balanco, entreEixos } = this.veiculo;
     const [f, t] = [this.em(s - balanco), this.em(s - balanco - entreEixos)];
     const d = this.desvio;
@@ -208,6 +240,11 @@ export class Motorista {
     return { x: f.x - Math.sin(rumo) * atras, z: f.z - Math.cos(rumo) * atras, rumo };
   }
 
+  /** Velocidade para onde o carro aponta: de ré é negativa. */
+  get anda(): number {
+    return this.manobra?.re ? -this.v : this.v;
+  }
+
   /** Metros para parar sem susto, contando a reação. */
   get paraEm(): number {
     return (this.v * this.v) / (2 * this.veiculo.freia) + this.v * 0.3;
@@ -216,7 +253,7 @@ export class Motorista {
   /** A mais rápida que a via e as curvas adiante deixam. */
   private teto(): number {
     const { freia } = this.veiculo;
-    let teto = this.contorna > this.s - this.veiculo.comprimento ? PASSANDO : Infinity;
+    let teto = this.contorna > this.s - this.veiculo.comprimento ? PASSANDO : this.maximo;
     for (const { via, ini } of this.rota) {
       const fim = ini + via.linha.total;
       if (fim < this.s - this.veiculo.comprimento || ini > this.s + OLHA) continue;
