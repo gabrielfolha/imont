@@ -51,6 +51,13 @@ export interface Movel {
   cede(onde: V3, direcao: V3): number;
 }
 
+/** Quem mexe em corpos a cada passo da física, venha o passo de onde vier. */
+export interface NoPasso {
+  antes(dt: number): void;
+  /** As batidas deste passo já estão em `impactos` e `juntos`. */
+  depois(dt: number): void;
+}
+
 /** Chão, obstáculos e os contatos de tudo que anda. */
 export class Mundo {
   readonly jolt: JoltModulo.JoltInterface;
@@ -74,6 +81,7 @@ export class Mundo {
   readonly arrancados = new Set<number>();
   /** Olha um contato antes das contas do mundo: é por aqui que o cenário quebra. Verdadeiro quando não há mais o que anotar. */
   aoEncostar: ((a: JoltModulo.Body, b: JoltModulo.Body, m: JoltModulo.ContactManifold, ajustes: number) => boolean) | null = null;
+  readonly noPasso = new Set<NoPasso>();
   private readonly objetos = new Map<number, Objeto>();
   /** O corpo parado de cada objeto do mapa. */
   private readonly parados = new Map<Objeto, JoltModulo.Body>();
@@ -104,7 +112,9 @@ export class Mundo {
     this.impactos = [];
     this.espelhos = [];
     this.juntos = [];
+    for (const q of this.noPasso) q.antes(dt);
     this.jolt.Step(dt, 1);
+    for (const q of this.noPasso) q.depois(dt);
   }
 
   /** Passa a avisar dos contatos deste corpo. */

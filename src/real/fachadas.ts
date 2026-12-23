@@ -4,6 +4,7 @@ import { CLASSES, type Classe } from '../cenario/camadas';
 import { type Terreno, type Uso, construir } from '../cenario/construcao';
 import { Malha as MalhaCenario, type MateriaisMalha } from '../cenario/malha';
 import type { Predio, UsoPredio } from './formato';
+import { type Porta, portaDaCasa } from './portas';
 import type { Chao } from './terreno';
 
 /*
@@ -80,16 +81,18 @@ const ETIQUETAS = Object.fromEntries(CLASSES.map((c) => {
  * Constrói todos os prédios de um bloco e devolve as malhas em vetores, com as posições relativas a (x0, z0).
  * `simples` é a versão para ver de longe e `mais` desenha o resto do bloco nas mesmas malhas. Um contorno que a construção não aguenta fica sem prédio, e a conta diz quantos.
  */
-export function construirPredios(predios: readonly Predio[], chao: Chao, x0: number, z0: number, simples: boolean, mais: (m: MalhaCenario) => void = () => undefined): { malhas: MalhaCrua[]; falhas: number } {
+export function construirPredios(predios: readonly Predio[], chao: Chao, x0: number, z0: number, simples: boolean, mais: (m: MalhaCenario) => void = () => undefined): { malhas: MalhaCrua[]; falhas: number; portas: Porta[] } {
   const m = new MalhaCenario();
   let falhas = 0;
+  const portas: Porta[] = [];
   m.em({ x: -x0, z: -z0, dx: 1, dz: 0 }, () => {
     m.com({ simples }, () => {
       for (const p of predios) {
         try {
           const t = terrenoDe(p, chao);
           // a construção trabalha em coordenadas da cidade; a base acima desconta o canto do bloco
-          construir(m, t);
+          const porta = portaDaCasa(p, construir(m, t), t.frente);
+          if (porta) portas.push(porta);
         } catch {
           falhas++;
         }
@@ -107,5 +110,5 @@ export function construirPredios(predios: readonly Predio[], chao: Chao, x0: num
       indices: malha.geometry.index.array as Uint16Array,
     });
   });
-  return { malhas, falhas };
+  return { malhas, falhas, portas };
 }

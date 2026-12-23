@@ -1,4 +1,5 @@
-// Quanto demora a primeira abertura com internet lenta: visita sem nada guardado, com a compressão do GitHub Pages.
+// Quanto demora a primeira abertura com internet lenta: navegador vazio, com a compressão e a validade de cache do GitHub Pages.
+// TUDO=1 mostra a hora de cada passo e de cada arquivo.
 // Uso: node ferramentas/medir-abertura.mjs [megabytes por segundo] [consulta]
 import { createServer } from 'node:http';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -24,7 +25,7 @@ const servidor = createServer(async (req, res) => {
     const cru = await readFile(join(raiz, 'dist', nome));
     const corpo = COMPRIME.has(extname(nome)) ? gzipSync(cru) : cru;
     bytes += corpo.length;
-    res.writeHead(200, { 'content-type': TIPOS[extname(nome)] ?? 'text/html', ...(corpo !== cru && { 'content-encoding': 'gzip' }) }).end(corpo);
+    res.writeHead(200, { 'cache-control': 'max-age=600', 'content-type': TIPOS[extname(nome)] ?? 'text/html', ...(corpo !== cru && { 'content-encoding': 'gzip' }) }).end(corpo);
   } catch {
     res.writeHead(404).end();
   }
@@ -40,24 +41,33 @@ try {
   pagina.on('pageerror', (e) => erros.push(e.message));
   const cdp = await pagina.context().newCDPSession(pagina);
   await cdp.send('Network.enable');
-  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
   await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: LATENCIA, downloadThroughput: Number(rede) * 1e6, uploadThroughput: 1e6 });
   const inicio = performance.now();
   const s = () => ((performance.now() - inicio) / 1000).toFixed(1).padStart(5);
   pagina.on('requestfinished', (r) => chegadas.push([s(), new URL(r.url()).pathname]));
   await mkdir(join(raiz, 'ferramentas/saida'), { recursive: true });
   const foto = (n) => pagina.screenshot({ path: join(raiz, `ferramentas/saida/abertura-${n}.png`) });
+  await pagina.addInitScript(() => {
+    window.__passos = [];
+    let antes = '';
+    new MutationObserver(() => {
+      const t = document.querySelector('.carregando p')?.textContent ?? '';
+      if (t && t !== antes) window.__passos.push([(performance.now() / 1000).toFixed(1), (antes = t)]);
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
   await pagina.goto(`http://127.0.0.1:${servidor.address().port}/imont/${consulta}`, { waitUntil: 'commit' });
   await pagina.waitForSelector('.carregando');
   console.log(s(), 's  tela de abertura');
   await pagina.waitForFunction(() => window.__imont && document.querySelector('.carregando')?.classList.contains('sumindo') !== false, null, { timeout: 120_000, polling: 50 });
   console.log(s(), 's  menu pronto,', (bytes / 1e6).toFixed(1), 'MB pedidos');
   await foto('menu');
-  if (!consulta) {
+  if (process.env.TUDO) console.log(JSON.stringify(await pagina.evaluate(() => [window.__passos, window.__imont.estado.carregamento])));
+  if (!consulta || consulta.includes('mundo')) {
     await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
-    await pagina.keyboard.press('Enter');
+    // a apresentação da missão se pula; no mundo único ele já está na rua
+    if (!consulta) await pagina.keyboard.press('Enter');
     await pagina.waitForFunction(() => window.__imont.estado.tela === 'jogando', null, { timeout: 60_000, polling: 50 });
-    console.log(s(), 's  dirigindo');
+    console.log(s(), consulta ? 's  na rua' : 's  dirigindo');
     await foto('dirigindo');
   }
   // maior espera entre dois quadros enquanto as texturas ainda chegam

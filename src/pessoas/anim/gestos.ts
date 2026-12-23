@@ -23,7 +23,11 @@ export function porBraco(p: Pose, l: Lado, b: Braco): void {
   p.por(`braco${l}` as Osso, giro(-(b.frente ?? 0), s * (b.torce ?? 0), s * (b.abre ?? 0.1)));
   p.por(`antebraco${l}` as Osso, giro(-(b.cotovelo ?? 0.2), s * (b.supina ?? 0)));
   p.por(`mao${l}` as Osso, giro(0, 0, -s * (b.punho ?? 0)));
-  p.por(`dedos${l}` as Osso, giro(0, 0, -s * (b.fecha ?? 0.15) * 1.5));
+  // a mão em repouso já é meio dobrada
+  const fecha = (b.fecha ?? 0.15) - 0.15;
+  p.por(`dedos${l}` as Osso, giro(0, 0, -s * fecha * 1.15));
+  p.por(`falanges${l}` as Osso, giro(0, 0, -s * fecha * 1.5));
+  p.por(`polegar${l}` as Osso, giro(0, -s * Math.max(0, fecha) * 0.75));
 }
 
 export type NomeGesto =
@@ -307,5 +311,5 @@ const GESTOS: Record<NomeGesto, Gesto> = {
 
 export const gesto = (n: NomeGesto): Gesto => GESTOS[n];
 
-const OSSOS_DO_BRACO = (l: Lado) => (['ombro', 'braco', 'antebraco', 'mao', 'dedos'] as const).map((n) => O[`${n}${l}` as Osso]);
+const OSSOS_DO_BRACO = (l: Lado) => (['ombro', 'braco', 'antebraco', 'mao', 'dedos', 'falanges', 'polegar'] as const).map((n) => O[`${n}${l}` as Osso]);
 export const DO_BRACO = { E: OSSOS_DO_BRACO('E'), D: OSSOS_DO_BRACO('D') } as const;

@@ -22,3 +22,15 @@ Relevo:
 O que é gerado por regra, e não medido: a altura, o uso e a fachada de cada prédio; os lotes que completam as quadras
 onde as fontes não têm contorno; buracos, remendos, valetas e tampas da pista; árvores e postes de calçada; e o campo
 em volta da área mapeada. Os blocos derivados (public/cidade/) são distribuídos sob a mesma ODbL.
+
+
+iMont: créditos das pessoas
+===========================
+
+Corpo base: MakeHuman, CC0 1.0 (domínio público).
+  http://www.makehumancommunity.org/
+  Do MakeHuman vêm só os dados CC0 da malha do corpo, das variações de sexo, idade, peso e músculo e dos pesos dos
+  ossos, reduzidos em public/pessoas/. Nenhum código do MakeHuman é usado.
+
+As roupas, os cabelos, os sapatos, as animações e o programa que monta cada pessoa são do próprio jogo. Ninguém ali é
+uma pessoa real.

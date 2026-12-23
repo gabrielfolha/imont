@@ -1,5 +1,6 @@
 import type { Quaternion, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
+import type { FotoCarro } from '../fisica/carro';
 
 /** Onde o carro está e como estão as rodas dele. */
 export interface Postura {
@@ -11,6 +12,8 @@ export interface Postura {
   esterco: number;
   /** Carroceria que abaixa o bico ao frear, em radianos. */
   mergulho: number;
+  /** Cada roda por si, para quem está na física: de, dd, te, td. Sem isto valem `giro` e `esterco`. */
+  rodas?: FotoCarro['rodas'] | null;
 }
 
 /** Brilho de cada lanterna, de 0 a 1. */

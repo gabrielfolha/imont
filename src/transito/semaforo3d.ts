@@ -3,6 +3,7 @@ import {
   MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { type Objeto, SEM_GIRO } from '../mapa/objetos';
 import type { PosteDeFarol } from './rede';
 import type { Semaforo } from './semaforo';
 
@@ -73,6 +74,14 @@ function desenharFiguras(): CanvasTexture {
   t.generateMipmaps = false;
   return t;
 }
+
+/** O poste de quem chega de carro também leva o boneco; do outro lado da rua, um mais baixo só para ele. */
+const alturasDos = (p: PosteDeFarol) => [[p.direita, p.grupo ? POSTE.alto : PE.altura + 0.55], [p.esquerda, PE.altura + 0.55]] as const;
+
+/** Os postes, para a física e para quem anda na calçada. */
+export const postesFirmes = (postes: readonly PosteDeFarol[], altura: (x: number, z: number) => number): Objeto[] => postes.flatMap((p) => alturasDos(p).map(([[x, z], alto]): Objeto => ({
+  nome: 'poste', forma: { tipo: 'cilindro', raio: 0.11, altura: alto }, pos: [x, altura(x, z) + alto / 2, z], rot: SEM_GIRO,
+})));
 
 /** Um quadradinho aceso por cópia: `quadro` escolhe o desenho. */
 function materialDasLuzes(): MeshBasicMaterial {
@@ -166,9 +175,7 @@ class FaroisDoCruzamento {
   private erguer(p: PosteDeFarol): void {
     const { farol } = this;
     const atravessa = Math.atan2(p.esquerda[0] - p.direita[0], p.esquerda[1] - p.direita[1]);
-    // o poste de quem chega de carro também leva o boneco; do outro lado da rua, um poste só para ele
-    this.poste(p.direita, p.grupo ? POSTE.alto : PE.altura + 0.55);
-    this.poste(p.esquerda, PE.altura + 0.55);
+    for (const [onde, alto] of alturasDos(p)) this.poste(onde, alto);
     this.boneco(p.direita, atravessa, farol, p.faixa);
     this.boneco(p.esquerda, atravessa + Math.PI, farol, p.faixa);
     if (!p.grupo) return;

@@ -3,6 +3,7 @@ import type { V3 } from '../fisica/matematica';
 import type { Falante } from '../tela/baloes';
 import { Animador, type Corpo } from './anim/animador';
 import { type Chao, menorAngulo } from './anim/passos';
+import { quandoHouverCorpo } from './corpo/dados';
 import { Corpo3D, NIVEIS } from './corpo3d';
 import { criarEsqueleto } from './esqueleto';
 import { type Multidao, PASSO_GENTE } from './mente/multidao';
@@ -52,9 +53,9 @@ export class Gente {
     }
   }
 
-  /** Tece já todas as malhas, para ninguém engasgar o jogo ao chegar perto. */
+  /** Tece já a malha de longe de todo mundo. As outras vêm uma por vez, conforme alguém se aproxima. */
   tecer(): void {
-    for (const d of this.todas) NIVEIS.forEach((_, n) => d.corpo.preparar(n));
+    quandoHouverCorpo(() => this.todas.forEach((d) => d.corpo.preparar(2)));
   }
 
   /** `olho` é a câmera principal: os espelhos usam o mesmo detalhe. */
@@ -130,6 +131,7 @@ export class Gente {
     let quer = NIVEIS.findIndex((x) => longe < x.ate);
     if (quer === n + 1 && longe < NIVEIS[n]!.ate + 1) quer = n;
     corpo.definirNivel(quer);
+    if (quer > 0 && longe < NIVEIS[quer - 1]!.ate + 8) corpo.adiantar(quer - 1);
     corpo.malha.castShadow = longe < SOMBRA_ATE;
   }
 

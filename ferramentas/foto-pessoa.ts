@@ -6,6 +6,7 @@ import { type ModeloCarro, carros } from '../src/carros';
 import { COR_NEBLINA, criarAmbiente, criarSol } from '../src/cenario/ceu';
 import * as aparencias from '../src/pessoas/aparencia';
 import { type Aparencia, UNIFORMES, sortearAparencia, sortearCliente } from '../src/pessoas/aparencia';
+import { carregarCorpo } from '../src/pessoas/corpo/dados';
 import { Corpo3D } from '../src/pessoas/corpo3d';
 import { criarEsqueleto } from '../src/pessoas/esqueleto';
 import { Animador } from '../src/pessoas/anim/animador';
@@ -67,12 +68,12 @@ const estudio = {
       const a = aparenciaDe(q);
       const e = criarEsqueleto(a);
       const c = new Corpo3D(a, e, nivel);
+      c.preparar(nivel);
       const p = new Pose();
       p.por('bracoE', giro(0, 0, 0.13));
       p.por('bracoD', giro(0, 0, -0.13));
       p.por('antebracoE', giro(-0.16));
       p.por('antebracoD', giro(-0.16));
-      p.esticar('boca', 1, 0.14);
       for (const o of ['sacolaE', 'sacolaD', 'celular', 'chave', 'nota'] as const) p.esticar(o, 0);
       const ar = new Armacao(e);
       const onde = [((lista.length - 1) / 2 - i) * passo, 0, 0] as const;
@@ -89,6 +90,7 @@ const estudio = {
     const a = aparenciaDe(o.quem);
     const e = criarEsqueleto(a);
     const corpo = new Corpo3D(a, e, 0);
+    corpo.preparar(0);
     corpos = [corpo];
     cena.add(corpo.malha);
     const an = new Animador(e, a, 5, () => 0);
@@ -147,6 +149,7 @@ const estudio = {
     const a = aparenciaDe(o.quem);
     const e = criarEsqueleto(a);
     const corpo = new Corpo3D(a, e, 0);
+    corpo.preparar(0);
     corpos = [corpo];
     cena.add(corpo.malha);
     const an = new Animador(e, a, 5, () => 0);
@@ -212,4 +215,5 @@ declare global {
     estudio: typeof estudio;
   }
 }
+await carregarCorpo('/');
 window.estudio = estudio;
