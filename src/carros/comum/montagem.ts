@@ -3,6 +3,7 @@ import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, ShapeUtils, Vect
 import type { Material, Texture } from 'three';
 import { geometriaRoda } from '../rodas';
 import type { Acabamento, FichaCarro, LeituraPainel, ModeloCarro } from '../tipos';
+import type { AtlasCompleto } from './materiais';
 import { aplicarAcabamento, materiaisComuns, materiaisLuz, materialAtlas, materialEspelho, materialPintura } from './materiais';
 import { retArredondado } from './malha';
 import type { Malha, P2, P3 } from './malha';
@@ -39,11 +40,15 @@ export interface Projeto {
   ajuste?: (p: P3) => P3;
   painel?: () => PainelVivo;
   /** Desenho da placa, do rádio e dos mostradores parados. Sem ele, vale o atlas comum. */
-  atlas?: () => Texture;
+  atlas?: () => Texture | AtlasCompleto;
   /** Lente das setas, quando não é âmbar. */
   corSeta?: string;
   /** Teto de triângulos do carro dirigido, sem rodas nem volante. Só sai o que não muda a forma. */
   alvo?: number;
+  /** Quanto cada ponto do carro dirigido pesa na hora de enxugar: 1 é o normal, menos onde ninguém vê. */
+  pesoDirigido?: (p: P3) => number;
+  /** Onde as beiradas de chapa do carro dirigido não podem andar. */
+  firme?: (p: P3) => boolean;
   /** O mesmo para a versão estacionada, sem as rodas: um pátio tem dezenas delas ao mesmo tempo. */
   alvoParado?: number;
 }
@@ -69,11 +74,11 @@ function aliviar({ pecas, alvoParado }: Projeto, ficha: FichaCarro) {
 }
 
 /** Tira do carro dirigido os triângulos que quase não mudam nada; vidro e estampas ficam como estão. */
-function aparar({ pecas, alvo }: Projeto) {
+function aparar({ pecas, alvo, pesoDirigido = () => 1, firme }: Projeto) {
   if (!alvo) return;
   const fora = pecas.vidro.triangulos + pecas.placas.triangulos;
   const partes = (Object.entries(pecas) as [keyof Pecas, Malha][]).filter(([k, m]) => m.triangulos && k !== 'vidro' && k !== 'placas');
-  simplificar(partes.map(([k, malha]) => ({ malha, peso: () => 1, brilho: k === 'pintura' ? 0.12 : 0.03 })), alvo - fora, { miudeza: 0, perto: true });
+  simplificar(partes.map(([k, malha]) => ({ malha, peso: pesoDirigido, firme, brilho: k === 'pintura' ? 0.12 : 0.03 })), alvo - fora, { miudeza: 0, perto: true });
 }
 
 function preparar(chave: string, criar: () => Projeto, ficha: FichaCarro, parado: boolean): Pronto {
