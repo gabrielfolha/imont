@@ -25,7 +25,7 @@ export class Ator {
   readonly porta: PelaPorta;
   andante!: Andante;
   protected bordo!: CarroDoAtor;
-  protected caminho: { pontos: [number, number][]; vao: Vao; ha: number } | null = null;
+  protected caminho: { pontos: [number, number][]; vao: Vao; ha: number; parado: number } | null = null;
   private parados: Parados = () => [];
 
   constructor(cena: Scene, aparencia: Aparencia, semente: number, nivel = 0) {
@@ -126,7 +126,7 @@ export class Ator {
     const { x, z } = this.andante;
     const melhor = melhorPorta(this.porta, this.vaos(), x, z);
     if (!melhor) return false;
-    this.caminho = { ...melhor, ha: 0 };
+    this.caminho = { ...melhor, ha: 0, parado: 0 };
     this.modo = 'indo';
     return true;
   }
@@ -135,6 +135,7 @@ export class Ator {
   protected aproximar(dt: number, correr: boolean, gente: readonly Vizinho[]): void {
     const c = this.caminho!;
     c.ha += dt;
+    c.parado = Math.hypot(this.andante.vx, this.andante.vz) < 0.2 ? c.parado + dt : 0;
     const [x, z] = c.pontos[0]!;
     const ultimo = c.pontos.length === 1;
     if (!this.andante.irAte(dt, x, z, !ultimo, gente, correr)) return;
