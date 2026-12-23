@@ -106,9 +106,11 @@ export class Corpos implements NoPasso {
   seguir(x: number, z: number, dt: number): void {
     const { transito } = this;
     for (const m of transito.motoristas) {
+      let c = this.todos.get(m);
+      // quem ainda não entrou na rua não tem lugar nenhum
+      if (!c && !transito.naRua(m)) continue;
       const p = m.pose;
       const longe = Math.hypot(p.x - x, p.z - z);
-      let c = this.todos.get(m);
       if (c?.solto) this.depoisDaBatida(c, longe, dt);
       else if (!transito.naRua(m) || longe > PERTO.sai) this.largar(m);
       else {
