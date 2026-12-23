@@ -137,7 +137,8 @@ export function ladosComVaga(via: PecaVia): (1 | -1)[] {
   const passagem = !via.maoUnica && via.faixas >= 4 ? via.faixas * 2.9 : (via.maoUnica ? via.faixas : Math.max(1, via.faixas - 1)) * 2.7;
   const lados: (1 | -1)[] = [];
   if (via.calcada[1] > 0 && largura - VAGA.largura >= passagem) lados.push(-1);
-  if (via.calcada[0] > 0 && largura - VAGA.largura * 2 >= passagem) lados.push(1);
+  // com carro parado dos dois lados têm de sobrar pelo menos 3 m no meio
+  if (via.calcada[0] > 0 && largura - VAGA.largura * 2 >= Math.max(passagem, 3)) lados.push(1);
   return lados;
 }
 

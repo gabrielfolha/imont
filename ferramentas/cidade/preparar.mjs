@@ -1349,7 +1349,10 @@ const lotes = {};
             if (n > nota) [frente, nota] = [i, n];
           });
           const ptsNovos = resto.map(noMundo);
-          guardar({ ...q, saiu: 0, pts: ptsNovos, frente, semente: (q.semente + (sinal > 0 ? 7 : 13)) % 65536, mx: ptsNovos.reduce((m, r) => m + r[0], 0) / ptsNovos.length, mz: ptsNovos.reduce((m, r) => m + r[1], 0) / ptsNovos.length });
+          // os lados que ficaram em cima da divisa do lote são parede de divisa: sem beiral nem janela para o vizinho
+          const limite = sinal * (meia + 0.02);
+          const divisas = resto.flatMap((r, i) => (Math.abs(r[0] - limite) < 0.01 && Math.abs(resto[(i + 1) % resto.length][0] - limite) < 0.01 ? [i] : []));
+          guardar({ ...q, saiu: 0, pts: ptsNovos, frente, divisas, semente: (q.semente + (sinal > 0 ? 7 : 13)) % 65536, mx: ptsNovos.reduce((m, r) => m + r[0], 0) / ptsNovos.length, mz: ptsNovos.reduce((m, r) => m + r[1], 0) / ptsNovos.length });
         }
       }
     }
@@ -1620,7 +1623,7 @@ for (const p of predios) {
   const b = blocoDe(p.mx, p.mz);
   if (!b || p.saiu) continue;
   const [ox, oz] = [b.i * LADO * 100, b.j * LADO * 100];
-  b.predios.push({ p: p.pts.flatMap(([x, z]) => [Math.round(x * 100) - ox, Math.round(z * 100) - oz]), f: p.frente, y: Math.round(p.y * 100), u: p.uso, a: p.andares, s: p.semente, ...(p.regra && { r: 1 }) });
+  b.predios.push({ p: p.pts.flatMap(([x, z]) => [Math.round(x * 100) - ox, Math.round(z * 100) - oz]), f: p.frente, y: Math.round(p.y * 100), u: p.uso, a: p.andares, s: p.semente, ...(p.regra && { r: 1 }), ...(p.divisas?.length && { dv: p.divisas }) });
 }
 // ── o miolo das rotatórias: árvore por regra ──
 // Na praça pequena, uma no meio da ilha (quando cabe). No anel grande, fileiras para dentro da guia de dentro, a cada
@@ -1745,7 +1748,7 @@ function gravarGrafo() {
     const largura = p.g * 2;
     const passagem = !p.mao && p.faixas >= 4 ? p.faixas * 2.9 : (p.mao ? p.faixas : Math.max(1, p.faixas - 1)) * 2.7;
     // a mesma regra de quem estaciona os carros (ladosComVaga): primeiro a direita, depois a esquerda
-    const v = p.tipo === 'servico' || p.tipo === 'rodovia' || p.rot || p.semVaga ? 0 : (p.cD > 0 && largura - 2.1 >= passagem ? 2 : 0) | (p.cE > 0 && largura - 4.2 >= passagem ? 1 : 0);
+    const v = p.tipo === 'servico' || p.tipo === 'rodovia' || p.rot || p.semVaga ? 0 : (p.cD > 0 && largura - 2.1 >= passagem ? 2 : 0) | (p.cE > 0 && largura - 4.2 >= Math.max(passagem, 3) ? 1 : 0);
     const cede = (b) => (b.pare || b.cede ? 1 : 0);
     const via = { a: nos.get(t.a).id, b: nos.get(t.b).id, n, k: TIPOS_GRAFO[p.tipo], f: p.faixas, g: dm(p.g), cal: [dm(p.cE), dm(p.cD)], ba: dm(t.ba.corte), bb: dm(t.bb.corte) };
     if (p.piso === 'terra') via.t = 1;
