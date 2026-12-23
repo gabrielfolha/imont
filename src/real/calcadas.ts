@@ -2,7 +2,7 @@ import { acabamento } from '../cenario/camadas';
 import { mancha } from '../cenario/chao';
 import { chance, entre, escolher } from '../cenario/construcao/paleta';
 import type { Malha, P3 } from '../cenario/malha';
-import { type Especie, type Sorte, araucaria, bola, plantar } from '../cenario/plantas/arvores';
+import { type Especie, type Sorte, araucaria, bola, plantar, raioDaCopa } from '../cenario/plantas/arvores';
 import { capim } from '../cenario/plantas/jardim';
 import { desenharCoisa } from '../cenario/rua/coisas';
 import { type Pe, desenharPoste, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/postes';
@@ -13,6 +13,7 @@ import type { Bloco, Estacao, PecaVia, Predio, UsoPredio } from './formato';
 import type { NomeMalha, Tecelao } from './malha';
 import type { Chao } from './terreno';
 import { type Trecho, VAO, daRua, semente, trechosDe } from './trechos';
+import type { Pista } from './vias';
 import { type ArvoreDeQuintal, type Fecho, desenharFecho, planejarVazios } from './vazios';
 
 /*
@@ -27,6 +28,8 @@ interface ArvorePlantada extends Pe {
   porte: number;
   /** Quanto o chão sobe por metro andando para (-dz, dx), ao longo da rua. */
   rampa: number;
+  /** Largura da terra em volta do pé; abaixo de meio metro não há cova aberta. */
+  terra: number;
 }
 
 export interface PlanoCalcadas {
@@ -39,6 +42,8 @@ export interface PlanoCalcadas {
   /** (dx, dz) aqui é o comprido da coisa. */
   coisas: { nome: NomeCoisa; lugar: Pe }[];
   mato: P3[];
+  /** A terra entre as duas pistas da avenida, de guia a guia: fileiras de pares de pontos. */
+  canteiros: [P3, P3][][];
   /** Muros e grades onde nenhum prédio chega na calçada, e as árvores dos quintais. */
   fechos: Fecho[];
   quintal: ArvoreDeQuintal[];
@@ -63,7 +68,7 @@ const MEIA: Partial<Record<NomeCoisa, number>> = { lixeira: 0.6, orelhao: 0.6, b
 export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao: Pick<Chao, 'medir'>, lado: number): PlanoCalcadas {
   const trechos = trechosDe(vizinhos);
   const predios = vizinhos.flatMap((b) => b.predios);
-  const plano: PlanoCalcadas = { arvores: [], postes: [], fios: [], ramais: [], coisas: [], mato: [], ...planejarVazios(bloco, trechos, predios, chao, lado) };
+  const plano: PlanoCalcadas = { arvores: [], postes: [], fios: [], ramais: [], coisas: [], mato: [], canteiros: [], ...planejarVazios(bloco, trechos, predios, chao, lado) };
   for (const [id, t] of trechos) {
     const postes = t.postes();
     postes.forEach((p, i) => {
@@ -75,6 +80,7 @@ export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao:
     for (const { pista, bloco: dono } of t.pecas) {
       if (dono !== bloco) continue;
       for (const mao of [1, -1] as const) {
+        encherCanteiro(plano, t, pista, mao);
         for (let k = Math.floor(pista.s0 / VAGA); (k + 0.5) * VAGA < pista.s1; k++) {
           const meio = (k + 0.5) * VAGA;
           if (t.peca(meio)?.pista !== pista) continue;
@@ -91,7 +97,7 @@ export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao:
 /** O que há em cada seis metros e meio de calçada. */
 function naVaga(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, k: number, meio: number, r: Sorte, predios: readonly Predio[], postes: readonly { s: number }[]): void {
   const calcada = t.calcada(meio, lado);
-  if (calcada < 1.2) return;
+  if (calcada < 1.2) return k % 2 ? undefined : noCanteiro(plano, t, via, lado, meio, r);
   const s = meio + entre(r, -1.3, 1.3);
   if (!t.peca(s)) return;
   const [qual, outra] = [r(), r()];
@@ -110,8 +116,8 @@ function naVaga(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, k: 
     const { x, y, z, dx, dz } = pe;
     plano.coisas.push({ nome, lugar: { x, y, z, dx: vira ? dz : -dz, dz: vira ? -dx : dx } });
   };
-  const perto = predios.reduce<{ p: Predio | null; d: number }>((a, p) => { const d = ateFrente(p, aqui.x, aqui.z); return d < a.d ? { p, d } : a; }, { p: null, d: 9 }).p;
-  const comercio = perto !== null && COMERCIO.has(perto.uso);
+  const perto = predios.reduce<{ p: Predio | null; d: number }>((a, p) => { const d = ateFrente(p, aqui.x, aqui.z); return d < a.d ? { p, d } : a; }, { p: null, d: 9 });
+  const comercio = perto.p !== null && COMERCIO.has(perto.p.uso);
   const larga = via.tipo === 'avenida' || via.tipo === 'coletora';
 
   // um ponto de ônibus a cada 260 m e uma banca a cada 330 m, só onde sobra passagem atrás
@@ -132,9 +138,54 @@ function naVaga(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, k: 
   const manda = (['ligustro', 'sibipiruna', 'extremosa'] as const)[daRua(via) % 3]!;
   let especie: Especie = r() < 0.7 ? manda : escolher(r, ['ligustro', 'extremosa', 'ipe', 'ipe', 'sibipiruna', 'jeriva'] as const);
   if ((fiacao || calcada < 2.6 || comercio) && (especie === 'sibipiruna' || especie === 'jeriva')) especie = daRua(via) % 5 < 3 ? 'ligustro' : 'extremosa';
-  const porte = entre(r, 0.82, 1.15) * (fiacao && especie !== 'extremosa' ? 0.8 : 1) * (especie === 'sibipiruna' ? 0.88 : 1);
-  const [a, b] = [t.pe(Math.max(s - 0.5, t.pecas[0]!.pista.s0), lado, 0.7), t.pe(Math.min(s + 0.5, t.pecas.at(-1)!.pista.s1), lado, 0.7)];
-  plano.arvores.push({ ...aqui, especie, porte, rampa: (b.y - a.y) * -lado });
+  // podada para não entrar pela janela de quem mora em frente
+  if (perto.d < raioDaCopa(especie) * 0.7) especie = 'extremosa';
+  const porte = Math.min((perto.d + 0.2) / raioDaCopa(especie), entre(r, 0.82, 1.15) * (fiacao && especie !== 'extremosa' ? 0.8 : 1) * (especie === 'sibipiruna' ? 0.88 : 1));
+  plano.arvores.push({ ...aqui, especie, porte, rampa: rampaEm(t, s, lado), terra: 0.84 });
+}
+
+/** Cobre o vão entre as duas pistas de uma avenida, que o terreno, em grade larga, deixaria afundado. */
+function encherCanteiro(plano: PlanoCalcadas, t: Trecho, pista: Pista, lado: 1 | -1): void {
+  if (t.calcada((pista.s0 + pista.s1) / 2, lado) > 1.2) return;
+  const n = Math.ceil((pista.s1 - pista.s0) / 2);
+  let fila: [P3, P3][] = [];
+  const fechar = () => {
+    if (fila.length > 1) plano.canteiros.push(fila);
+    fila = [];
+  };
+  for (let i = 0; i <= n; i++) {
+    const s = pista.s0 + ((pista.s1 - pista.s0) * i) / n;
+    const calcada = pista.via.calcada[lado > 0 ? 0 : 1];
+    const c = t.canteiroCentral(s, lado);
+    // as duas pistas têm a mesma beirada
+    const vao = c ? c.largura - calcada * 2 : 0;
+    if (!c || vao < 0.05) {
+      fechar();
+      continue;
+    }
+    const [a, b] = [t.pe(s, lado, calcada - 0.05), t.pe(s, lado, calcada + vao + 0.05)];
+    fila.push([[a.x, a.y - 0.012, a.z], [b.x, c.y - 0.012, b.z]]);
+    const r = sorteio(semente(t.id, i, pista.s0));
+    if (vao > 0.4 && chance(r, 0.55)) {
+      const f = r();
+      plano.mato.push([a.x + (b.x - a.x) * f, a.y + (c.y - a.y) * f - 0.02, a.z + (b.z - a.z) * f]);
+    }
+  }
+  fechar();
+}
+
+function rampaEm(t: Trecho, s: number, lado: 1 | -1): number {
+  const [a, b] = [Math.max(s - 0.5, t.pecas[0]!.pista.s0), Math.min(s + 0.5, t.pecas.at(-1)!.pista.s1)];
+  return ((t.pe(b, lado, 0.7).y - t.pe(a, lado, 0.7).y) / (b - a)) * -lado;
+}
+
+/** Fila de árvores no canteiro do meio da avenida, a mesma espécie de ponta a ponta. */
+function noCanteiro(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, s: number, r: Sorte): void {
+  if (!t.livre(s, lado, 0.5, 9)) return;
+  const largura = t.canteiroCentral(s, lado)?.largura ?? 0;
+  if (largura < 0.9 || chance(r, 0.12)) return;
+  const especie: Especie = daRua(via) % 2 ? 'jeriva' : 'extremosa';
+  plano.arvores.push({ ...t.pe(s, lado, largura / 2), especie, porte: entre(r, 0.88, 1.08), rampa: rampaEm(t, s, lado), terra: Math.min(0.84, largura - t.calcada(s, lado) * 2) });
 }
 
 /** Leva a linha de uma quadra para a outra: no cruzamento, quem é a mesma rua ou sai de frente. */
@@ -181,8 +232,8 @@ function puxarRamais(plano: PlanoCalcadas, bloco: Bloco, trechos: ReadonlyMap<nu
   }
 }
 
-/** Corpo de cada coisa para a física, na malha de obstáculo que se pedir. */
-export function tecerCalcadas(t: Tecelao, plano: PlanoCalcadas, malha: NomeMalha): void {
+/** Corpo de cada coisa para a física, em `malha`, que é obstáculo, e a terra dos canteiros em `terra`, que é chão. */
+export function tecerCalcadas(t: Tecelao, plano: PlanoCalcadas, malha: NomeMalha, terra: NomeMalha): void {
   const prisma = (x: number, y: number, z: number, raio: number, alto: number) => {
     const N = 8;
     // por fora do círculo, para o desenho nunca passar do corpo
@@ -199,6 +250,7 @@ export function tecerCalcadas(t: Tecelao, plano: PlanoCalcadas, malha: NomeMalha
       if (i > 1) t.tri(malha, topo[0]!, topo[i - 1]!, topo[i]!);
     });
   };
+  for (const f of plano.canteiros) t.fita(terra, f.map(([a]) => a), f.map(([, b]) => b));
   for (const a of plano.arvores) prisma(a.x, a.y, a.z, 0.14 * a.porte, 2.6);
   for (const p of plano.postes) prisma(p.x, p.y, p.z, 0.15, 7.6);
   for (const q of plano.quintal) if (q.cheia) prisma(q.x, q.y, q.z, (q.especie === 'araucaria' ? 0.3 : 0.14) * q.porte, 2.6);
@@ -242,7 +294,7 @@ export function desenharCalcadas(m: Malha, plano: PlanoCalcadas): void {
     m.em(a, () => {
       // o chão em volta do pé, na base da árvore: x para as casas, z ao longo da rua
       const chao = (x: number, z: number) => a.rampa * z + 0.012 * x;
-      m.com({ classe: 'tinta' }, () => m.calado(() => mancha(m, chao, -0.04, 0, 0.84, 0.95, CANTEIRO, r, 9, 0.008)));
+      if (a.terra > 0.5) m.com({ classe: 'tinta' }, () => m.calado(() => mancha(m, chao, a.terra < 0.84 ? 0 : -0.04, 0, a.terra, 0.95, CANTEIRO, r, 9, 0.008)));
       for (let k = 0; k < 4; k++) {
         const [x, z] = [entre(r, -0.3, 0.3), entre(r, -0.4, 0.4)];
         capim(m, x, chao(x, z), z, entre(r, 0.13, 0.26), r);

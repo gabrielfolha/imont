@@ -1,6 +1,6 @@
 import { MARCOS, acertoDosMarcos } from '../marcos';
 import { emPisoDeMarco } from '../marcos/bloco';
-import type { Bloco } from './formato';
+import type { Bloco, LoteReservado } from './formato';
 import type { Tecelao } from './malha';
 import { alturaBorda, raioVia } from './perfil';
 
@@ -56,7 +56,8 @@ const suave = (t: number) => {
 export class Chao {
   private readonly grade = new Map<number, Eixo[]>();
 
-  constructor(private readonly morro: (x: number, z: number) => number, eixos: readonly Eixo[]) {
+  /** `lotes` são os terrenos reservados: ali o chão fica assentado logo abaixo do piso do lote, que traz o piso dele. */
+  constructor(private readonly morro: (x: number, z: number) => number, eixos: readonly Eixo[], private readonly lotes: readonly LoteReservado[] = []) {
     for (const e of eixos) {
       const alcance = Math.max(e.raioE, e.raioD) + BERMA + TALUDE;
       const [i0, i1] = [Math.floor((Math.min(e.ax, e.bx) - alcance) / CELULA), Math.floor((Math.max(e.ax, e.bx) + alcance) / CELULA)];
@@ -99,6 +100,17 @@ export class Chao {
       const rua = soma / pesos;
       y = rua + (y - rua) * suave((perto - BERMA) / TALUDE);
     }
+    for (const l of this.lotes) {
+      // no lote: u corre ao longo da frente e v entra nele
+      const [sen, cos] = [Math.sin(l.rumo), Math.cos(l.rumo)];
+      const u = (x - l.x) * cos - (z - l.z) * sen;
+      const v = (x - l.x) * sen + (z - l.z) * cos;
+      const fora = Math.hypot(Math.max(Math.abs(u) - l.frente / 2, 0), Math.max(-v, v - l.fundo, 0));
+      if (fora > 7) continue;
+      // em volta, o terreno chega na altura do lote em poucos metros: o muro dele segura o resto
+      const alvo = l.y - 0.15;
+      y = alvo + (y - alvo) * suave((fora - 0.6) / 6);
+    }
     // campo do estádio e margem de lago acertam o terreno; a rua continua mandando na beira dela
     return { y: Math.min(acertoDosMarcos(x, z, y), teto), borda: perto };
   }
@@ -130,13 +142,13 @@ export function tecerTerreno(t: Tecelao, chao: Chao, x0: number, z0: number, lad
     for (let i = 0; i <= n; i++) {
       const [x, z] = [x0 + i * passo, z0 + j * passo];
       const { y, borda } = chao.medir(x, z);
-      // perto da rua, chão batido; longe, mato. Um ruído largo e um fino quebram a cor chapada
-      const mato = suave((borda - 1) / 9);
+      // no centro, o que sobra entre a calçada e a fachada é pátio cimentado; no bairro é quintal, e longe da rua é mato
+      const mato = Math.hypot(x, z) < 800 ? suave((borda - 6) / 8) : 1;
       const r = ruido(x * 0.07, z * 0.07) * 0.6 + ruido(x * 0.6, z * 0.6) * 0.4;
       const cor: [number, number, number] = [
-        0.5 + (0.3 - 0.5) * mato + (r - 0.5) * 0.1,
-        0.47 + (0.4 - 0.47) * mato + (r - 0.5) * 0.12,
-        0.42 + (0.2 - 0.42) * mato + (r - 0.5) * 0.06,
+        0.66 + (0.3 - 0.66) * mato + (r - 0.5) * 0.1,
+        0.64 + (0.4 - 0.64) * mato + (r - 0.5) * 0.12,
+        0.6 + (0.2 - 0.6) * mato + (r - 0.5) * 0.06,
       ];
       ids[j * (n + 1) + i] = t.ponto('grama', [x, y, z], undefined, cor);
       fundo[j * (n + 1) + i] = borda < -0.6 ? 1 : 0;

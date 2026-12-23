@@ -7,7 +7,7 @@ import type { Malha } from '../cenario/malha';
 import { sorteio } from '../cenario/ruido';
 import type { Colados } from './colados';
 import { NOMES } from './nomes';
-import { type Obra, vidroRaso } from './pecas';
+import type { Obra } from './pecas';
 import type { Erguido, Lugar } from './tipos';
 
 /** Vira a base para o lado do contorno que dá para a rua e chama `erguer` com a obra pronta para começar. */
@@ -40,7 +40,7 @@ export function abrirObra(m: Malha, x: Colados, t: Lugar, erguer: (o: Obra) => v
   m.com({ semente: m0 }, () => m.entre(p, q, () => m.entre(a, b, () => {
     const amostras = [0.02, 0.25, 0.5, 0.75, 0.98].map((k) => chao(L * k));
     const c = { m, r, p: sortearPaleta(r, idade), idade, largura: L, quintal: Math.max(...amostras), chao: (u: number) => chao(u) };
-    erguer({ m, x, r, c, L, contorno, chao, andares: Math.max(1, Math.round(t.andares)), recuo: t.recuo ?? 0, nome, feito });
+    erguer({ m, x, r, c, L, contorno, chao, andares: Math.max(1, Math.round(t.andares)), recuo: t.recuo ?? 0, livre: (t.recuo ?? 0) + (t.calcada ?? 0), nome, feito });
   })));
   return feito;
 }
@@ -90,14 +90,12 @@ export function levantarCasco(o: Obra, k: Casco): number {
         return;
       }
       m.placa(0, l, base, topo + h, 0, lateral, { topo: topo + h });
-      if (k.janelasDoLado === false || l < 3.2 || m.simples) return;
+      if (k.janelasDoLado === false || l < 3.2) return;
       // lado encostado no vizinho quase não tem janela embaixo
-      const n = Math.min(7, Math.floor(l / 3.4));
-      const [w, alto] = o.andares > 3 ? [1.3, 1.1] : [1.0, 0.7];
-      for (let andar = o.andares > 1 ? 1 : 0; andar < o.andares; andar++) {
-        const y = andar ? laje + (andar - 1) * peCima : k.piso;
-        for (let q = 0; q < n; q++) if ((q + andar) % 5 !== 3) vidroRaso(m, (l * (q + 0.5)) / n - w / 2, (l * (q + 0.5)) / n + w / 2, y + 1.9 - alto + 0.2, y + 2.1, o.c.p.esquadria);
-      }
+      const n = Math.max(1, Math.floor(l / 3.4));
+      const cor = o.c.p.esquadria.tinta;
+      if (o.andares === 1) o.x.janelas(m, 0, l, k.piso, k.piso + Math.min(k.pe, 3), 0.01, n, 1, 2, cor, o.c.idade + i * 0.31);
+      else o.x.janelas(m, 0, l, laje, topo, 0.01, n, o.andares - 1, 1, cor, o.c.idade + i * 0.31, o.c.idade > 0.4);
     });
   });
   if (h > 0.05) platibanda(m, contorno, topo, h, k.parede, CONCRETO);
