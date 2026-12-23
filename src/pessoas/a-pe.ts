@@ -22,7 +22,7 @@ const ESPERADO = 0.8;
 export class APe {
   readonly quem: Manobrista;
   readonly camera = new CameraAPe();
-  private voo: { de: Vector3; giro: Quaternion; fov: number; t: number } | null = null;
+  private voo: { de: Vector3; giro: Quaternion; fov: number; perto: number; t: number } | null = null;
   private bordo!: CarroDoAtor;
   /** Chamada quando ele senta ao volante ou pisa na rua. */
   aoTrocar: (fora: boolean) => void = () => undefined;
@@ -92,7 +92,7 @@ export class APe {
   }
 
   private voar(camera: PerspectiveCamera): void {
-    this.voo = { de: camera.position.clone(), giro: camera.quaternion.clone(), fov: camera.fov, t: 0 };
+    this.voo = { de: camera.position.clone(), giro: camera.quaternion.clone(), fov: camera.fov, perto: camera.near, t: 0 };
   }
 
   /** Volta ao volante de uma vez: a missão recomeçou. */
@@ -165,6 +165,8 @@ export class APe {
     camera.position.lerpVectors(v.de, camera.position.clone(), u);
     camera.quaternion.slerpQuaternions(v.giro, camera.quaternion.clone(), u);
     camera.fov = v.fov + (camera.fov - v.fov) * u;
+    // a vista de cima corta o que está perto da lente: ainda rente ao carro, ela o abriria ao meio
+    camera.near = v.perto + (camera.near - v.perto) * u * u;
   }
 
   /** Pose do quadro. Espremido entre a câmera e um muro, ele some aos poucos para não tapar a rua. */

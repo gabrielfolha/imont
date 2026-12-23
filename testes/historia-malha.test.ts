@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { cidadeInteira } from '../src/historia/malha';
 import { tipoDoPredio } from '../src/marcos/bloco';
 import { ConsultaCidade } from '../src/real/consulta';
-import { INVENTADOS } from '../src/real/lotes-inventados';
 import { carrosParados } from '../src/real/parados';
 import { lerRuas } from '../src/real/ruas';
 import { emVolta, lerCidade } from './apoio-real';
@@ -26,13 +25,18 @@ describe('a cidade inteira, das ruas do grafo', () => {
     for (const m of [ida, volta]) expect(m).toBeLessThan(6000);
   });
 
-  it.each(INVENTADOS)('o $uso da história fica na frente do que se ergueu num lote vago', ({ uso, x, z }) => {
-    const { porta } = cidade.marco(uso);
-    const la = [...lerCidade(emVolta({ x, z })).blocos.values()].flatMap((b) => b.predios).filter((p) => p.uso === uso && p.porRegra);
+  it.each(['posto', 'mercado'] as const)('o %s da história fica no lote reservado para ele, e o carro para na frente', (uso) => {
+    const lote = indice.lotes![uso]!;
+    const { x, z, porta } = cidade.marco(uso);
+    expect(Math.hypot(lote.x - porta.x, lote.z - porta.z)).toBeLessThan(1);
+    // fora das entradas de carro, que ficam livres
+    expect(Math.hypot(lote.x - x, lote.z - z)).toBeLessThan(20);
+    const la = [...lerCidade(emVolta(lote)).blocos.values()].flatMap((b) => b.predios).filter((p) => p.uso === uso && p.porRegra);
     expect(la.map(tipoDoPredio)).toEqual([uso]);
     const [{ contorno: c, frente: f }] = la as [(typeof la)[number]];
     const [a, b] = [c[f]!, c[(f + 1) % c.length]!];
-    expect(Math.hypot((a[0] + b[0]) / 2 - porta.x, (a[1] + b[1]) / 2 - porta.z)).toBeLessThan(12);
+    // o posto ocupa o lote todo; o mercado guarda a frente para as vagas
+    expect(Math.hypot((a[0] + b[0]) / 2 - lote.x, (a[1] + b[1]) / 2 - lote.z)).toBeLessThan(6.1);
   });
 
   it('o caminho nunca pula de uma rua para outra', () => {
