@@ -50,7 +50,9 @@ import { Rodizio } from '../tela/rodizio';
 import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
 import { montarLeves } from '../transito/modelos';
+import { vestirJuntos } from './chao-junto';
 import { Cidade } from './cidade';
+import { carroNoLugar, lugarDaPessoa, lugarDoCarro } from './lugar-livre';
 import type { Adiantado } from './adiantar';
 import type { ConsultaCidade } from './consulta';
 import type { Indice } from './formato';
@@ -64,6 +66,7 @@ import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Atendimento } from './frentista';
 import { ALCANCE_DA_CAMERA, type LuzDeBase, Paisagem } from './paisagem';
 import { Passeio } from './passeio';
+import { VariasVistas } from './poupar';
 import { RuaQueQuebra } from './rua-que-quebra';
 import { TurnoNaCidade } from './turno-na-cidade';
 import { Vida } from './vida';
@@ -180,12 +183,15 @@ export class JogoReal {
     // as construções usam o material de camadas do cenário, o mesmo das casas da rua de bairro
     const texturas = await new Promise<Texturas>((ok, nao) => (fotos = carregarTexturas(video.r, () => undefined, 0.6, async (t) => ok(t)).catch(nao)));
     const unicos = materiaisDaMalha(texturas);
+    vestirJuntos(materiais);
     materiais.calcada = criarCalcada(texturas);
     materiais.grama = materiais.canteiro = criarTerreno(texturas);
     const colados = criarMateriaisMarcos();
     luz.aoEscurecer = colados.anoitecer;
+    const vistas = new VariasVistas(cena, materiais, unicos);
     const cidade = new Cidade(indice, gerador, materiais, unicos, colados, passeio.mundo);
-    cena.add(cidade.grupo, modelo.grupo);
+    cidade.entrarNa(cena);
+    cena.add(modelo.grupo);
     const { restaurante } = mapas.lotes;
     // só depois da cidade: o chão do lote entra por cima do dela
     const lote = restaurante ? new Lote(new RestauranteNaCidade(mapas, restaurante), cena, passeio.mundo, unicos) : null;
@@ -199,9 +205,12 @@ export class JogoReal {
     passeio.firme = (px, pz) => cidade.firmeEm(px, pz);
     passeio.estacionados.aoVirar = (id, lugar) => cidade.virar(id, lugar);
     await cidade.esperar(x, z, DE_CASA);
-    passeio.colocar(x, z, rumo, comeco ? topo(comeco.carro) : undefined);
+    // o lugar salvo pode ter mudado (esquina nova, carro parado sorteado ali): nasce no lugar livre mais perto, nunca preso
+    const lugar = lugarDoCarro(mapas, cidade.paradosPerto(x, z, 90).map(carroNoLugar), { x, z, rumo });
+    if (lugar.mudou) await cidade.esperar(lugar.x, lugar.z, DE_CASA);
+    passeio.colocar(lugar.x, lugar.z, lugar.rumo, comeco && !lugar.mudou ? topo(comeco.carro) : undefined);
     await avisar(0.8, 'Aquecendo a placa de vídeo');
-    const jogo = new JogoReal(app, video, cena, sol, luz, cidade, lote, soltas, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
+    const jogo = new JogoReal(app, video, cena, vistas, sol, luz, cidade, lote, soltas, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await fotos;
     await jogo.aquecer(avisar);
@@ -212,7 +221,7 @@ export class JogoReal {
   }
 
   private constructor(
-    private readonly app: HTMLElement, readonly video: Video, readonly cena: Scene, private readonly sol: Sol, readonly luz: LuzDoDia, readonly cidade: Cidade,
+    private readonly app: HTMLElement, readonly video: Video, readonly cena: Scene, private readonly vistas: VariasVistas, private readonly sol: Sol, readonly luz: LuzDoDia, readonly cidade: Cidade,
     /** O restaurante e o estacionamento dele. */
     private readonly lote: Lote | null, readonly soltas: RuaQueQuebra, readonly passeio: Passeio, public modelo: ModeloCarro, private espelhos: Retrovisores, readonly indice: Indice,
     /** O que se sabe da cidade em volta de quem joga: a janela anda com ele. */
@@ -272,10 +281,12 @@ export class JogoReal {
   /** Começa a pé, com o carro parado onde estiver. */
   private async descerEm(onde: Pose): Promise<void> {
     const { mundo, cambio } = this.passeio;
-    const { x, z, rumo } = onde;
     // ele pode ter largado o carro longe
-    await this.cidade.esperar(x, z, DE_CASA);
-    const y = mundo.alturaAbaixo(x, topo(onde), z, 800);
+    await this.cidade.esperar(onde.x, onde.z, DE_CASA);
+    // e o lugar em que ficou de pé pode estar agora dentro de uma parede ou de um carro parado
+    const livre = lugarDaPessoa(this.consulta, this.cidade.paradosPerto(onde.x, onde.z, 30).map(carroNoLugar), onde);
+    const { x, z, rumo } = livre;
+    const y = mundo.alturaAbaixo(x, livre.mudou ? 600 : topo(onde), z, 800);
     if (y === null) return;
     cambio.estacionar();
     this.entrada.puxarFreio();
@@ -679,13 +690,16 @@ export class JogoReal {
     const re = this.cameraRe.ligar(jogando && !fora && p.cambio.marcha === 'R' && queremCameraRe(this.opcoes));
     const vez = this.rodizio.vez(fora ? aPe.quem.andante.rapidez : p.carro.velocidade, re);
     r.shadowMap.needsUpdate = vez.sombra;
-    this.cameraRe.filmar(r, this.cena, this.modelo, vez.re);
     const naTela = jogando && !fora ? espelhosNaTela(this.opcoes, dentro) : null;
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
     this.espelhos.engatar(p.cambio.marcha === 'R', this.opcoes.espelhoBaixa, dt);
-    if (naTela || dentro) this.espelhos.desenhar(r, this.cena, this.modelo, vez.espelhos);
-    if (this.cameras.nome === 'cima' && !fora) this.lote?.destelhar();
-    r.render(this.cena, camera);
+    this.vistas.desenhar(() => {
+      this.cameraRe.filmar(r, this.cena, this.modelo, vez.re);
+      if (naTela || dentro) this.espelhos.desenhar(r, this.cena, this.modelo, vez.espelhos);
+    }, () => {
+      if (this.cameras.nome === 'cima' && !fora) this.lote?.destelhar();
+      r.render(this.cena, camera);
+    });
     if (naTela) this.espelhos.desenharNaTela(r, largura, altura, naTela, this.porCima?.tapado ?? 0, this.cameras.acimaDoEspelho, this.hud.livreEsquerda);
     this.cameraRe.mostrar(r, largura, altura, foto);
   }

@@ -1,12 +1,16 @@
 // O dia inteiro jogado sozinho, do menu até dormir: a pé, de carro na rua de verdade, no turno e de volta para casa.
 // Abrir com IMONT_CONSULTA='?mundo' e IMONT_LIMITE=900.
 //   IMONT_PRESSA=0.5   segundos do jogo que passam a cada espiada; menos que isto, mais perto do ritmo de quem joga
+//   IMONT_CEGO=1       só desenha na hora da foto: num servidor sem placa de vídeo o jogo anda na velocidade certa
+//   IMONT_PACIENCIA=4  multiplica o que cada espera aguenta, para máquina lenta
 //   IMONT_PARAR=1      para na primeira etapa que falhar; sem isto ele pula para a seguinte e diz onde parou
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { levarGuia, umTurno } from './roteiros-turno.mjs';
 
 const PRESSA = Number(process.env.IMONT_PRESSA ?? 0.5);
+const PACIENCIA = Number(process.env.IMONT_PACIENCIA ?? 1);
+const CEGO = process.env.IMONT_CEGO === '1';
 
 /** Leva para dentro da página quem joga no lugar de uma pessoa. */
 async function levarQuemJoga(pagina) {
@@ -35,7 +39,25 @@ const lendo = (pagina) => pagina.evaluate(() => {
 
 const tecla = (pagina, t) => pagina.keyboard.press(t, { delay: 90 });
 /** Espera, no ritmo do relógio de verdade, uma condição escrita como função do jogo. */
-const ate = (pagina, f, segundos = 25) => pagina.waitForFunction(`(${f})(window.__imont.jogo)`, null, { timeout: segundos * 1000, polling: 60 });
+const ate = (pagina, f, segundos = 25) => pagina.waitForFunction(`(${f})(window.__imont.jogo)`, null, { timeout: segundos * 1000 * PACIENCIA, polling: 60 });
+
+/** Liga ou desliga o desenho dos quadros. Tudo o mais do jogo segue igual. */
+const desenhar = (pagina, sim) => pagina.evaluate(async (v) => {
+  const { r } = window.__imont.jogo.video;
+  window.__desenho ??= r.render;
+  // quem pergunta o que a câmera vê conta com as matrizes que o desenho atualiza
+  r.render = v ? window.__desenho : (cena, camera) => {
+    cena.updateMatrixWorld();
+    if (!camera.parent) camera.updateMatrixWorld();
+  };
+  if (v) for (let i = 0; i < 2; i++) await new Promise((ok) => requestAnimationFrame(ok));
+}, sim);
+/** Fotos de quem joga sem desenhar: só na hora delas a tela é pintada. */
+const fotoAsCegas = (pagina, foto) => async (nome) => {
+  await desenhar(pagina, true);
+  await foto(nome);
+  await desenhar(pagina, false);
+};
 
 /** Passa o tempo do jogo mais depressa que o relógio até `fim` valer. `agora` conta como vai, para quem lê a saída. */
 async function apressar(pagina, { fim, segundos, desiste = '() => null', agora, aoOlhar }) {
@@ -153,7 +175,9 @@ const pularDeCarro = (pagina, alvo) => pagina.evaluate(`(async () => {
 })()`);
 
 /** O dia inteiro. Diz como foi cada etapa e, no fim, em qual ele parou. */
-export async function diaInteiro({ pagina, foto }) {
+export async function diaInteiro({ pagina, foto: retrato }) {
+  const foto = CEGO ? fotoAsCegas(pagina, retrato) : retrato;
+  if (CEGO) await desenhar(pagina, false);
   await semPonteiro(pagina);
   await levarQuemJoga(pagina);
   await levarGuia(pagina);
@@ -222,7 +246,7 @@ export async function diaInteiro({ pagina, foto }) {
   }, async () => undefined);
   await etapa('fecha e continua no dia 2', async () => {
     await pagina.reload();
-    await pagina.waitForFunction(() => window.__imont?.jogo.historia, null, { timeout: 60_000 });
+    await pagina.waitForFunction(() => window.__imont?.jogo.historia, null, { timeout: 60_000 * PACIENCIA });
     await pagina.waitForTimeout(700);
     await foto('dia-15-menu-continuar');
     await tecla(pagina, 'Enter');

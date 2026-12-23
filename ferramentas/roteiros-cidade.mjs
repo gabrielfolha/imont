@@ -141,7 +141,7 @@ export async function volta({ pagina, foto }) {
 }
 
 /** O grafo de ruas lido do disco (decímetros para metros), só com o que a travessia usa. */
-function lerGrafo() {
+export function lerGrafo() {
   const g = JSON.parse(readFileSync(new URL('../public/cidade/ruas.json', import.meta.url), 'utf8'));
   const nos = [];
   for (let k = 0; k < g.nos.length; k += 2) nos.push({ x: g.nos[k] / 10, z: g.nos[k + 1] / 10, tipo: g.sinais[k / 2], vias: [] });
@@ -171,7 +171,7 @@ function lerRelevo() {
 }
 
 /** O caminho mais rápido de um ponto a outro pelas mãos certas, preferindo avenida, já na faixa da direita e dando a volta nas ilhas. */
-function caminho(grafo, de, ate) {
+export function caminho(grafo, de, ate) {
   const { nos, vias } = grafo;
   const perto = ([x, z]) => nos.reduce((m, n, i) => (n.vias.length && Math.hypot(n.x - x, n.z - z) < Math.hypot(nos[m].x - x, nos[m].z - z) ? i : m), 0);
   const [inicio, fim] = [perto(de), perto(ate)];
@@ -259,8 +259,13 @@ export async function travessia({ pagina, foto }) {
   for (let k = 1; k < linha.length; k++) comprimento += Math.hypot(linha[k][0] - linha[k - 1][0], linha[k][1] - linha[k - 1][1]);
   console.log(`caminho: ${(comprimento / 1000).toFixed(1)} km, ${rotatorias} rotatórias pequenas; ${nomes.join(' > ')}`);
   await pagina.evaluate(() => window.__imont.comandar({}));
-  // no mundo único o jogo abre no menu: Enter é o Jogar
-  if ((process.env.IMONT_CONSULTA ?? '').includes('mundo')) await pagina.keyboard.press('Enter');
+  // no mundo único o jogo abre no menu: o botão é Continuar (já jogou) ou Jogar
+  if ((process.env.IMONT_CONSULTA ?? '').includes('mundo')) {
+    await pagina.getByRole('button', { name: /^(Continuar|Jogar)$/ }).first().click({ timeout: 8000 });
+    // a rua aparece e a vida (trânsito e gente) entra logo depois do menu
+    await pagina.waitForFunction(() => window.__imont.estado.tela === 'jogando' && window.__imont.jogo.vida, null, { timeout: 30_000 });
+    await pagina.waitForTimeout(1500);
+  }
   await pagina.waitForTimeout(500);
   const rumoEm = (k) => Math.atan2(linha[k + 1][0] - linha[k][0], linha[k + 1][1] - linha[k][1]);
   await pagina.evaluate(([x, z, r]) => window.__imont.ir(x, z, r), [...linha[0], rumoEm(0)]);
@@ -311,6 +316,8 @@ export async function travessia({ pagina, foto }) {
     andou += Math.hypot(m.x - antes.x, m.z - antes.z);
     antes = m;
     lentos += eu.lentos;
+    // ainda no menu (quase nada desenhado e o carro parado): não adianta gastar a trava
+    if (s === 15 && m.desenhos < 30 && m.velocidade < 0.5) throw new Error(`a rua não apareceu: ${m.desenhos} desenhos, tela ${await pagina.evaluate(() => window.__imont.estado.tela)}`);
     console.log(`${s} s`, JSON.stringify({ kmh: Math.round(m.velocidade * 3.6), andou: Math.round(andou), rua: m.rua, quadros: eu.quadros, piorQuadroMs: +eu.pior.toFixed(1), acimaDe34: eu.lentos, memoriaMB: Math.round(m.memoria / 1e6), blocos: m.blocos, geometrias: m.geometrias, texturas: m.texturas, cpuMs: +m.cpuMs.toFixed(1), gpuMs: m.gpuMs && +m.gpuMs.toFixed(1), msQuadroMaior: +m.carregamento.msQuadroMaior.toFixed(1) }));
     if (eu.fim) break;
     // encalhou (bateu num carro parado, saiu da pista): volta ao caminho 25 m adiante e segue

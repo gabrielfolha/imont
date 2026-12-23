@@ -1,11 +1,12 @@
-import { Color, Group, InstancedMesh, Matrix4, Quaternion, Sphere, Vector3 } from 'three';
-import { carregarMeio, geometriaDeLonge, geometriaDoMeio, idsDeLonge, materialDeLonge } from '../carros/longe';
+import { Color, Group, Matrix4, Quaternion, Vector3 } from 'three';
+import { carregarMeio, geometriaDeLonge, geometriaDoMeio, idsDeLonge } from '../carros/longe';
 import type { Objeto } from '../mapa/objetos';
+import { CarrosJuntos } from './carros-juntos';
 
 /*
  * Os carros parados na tela, enquanto são só desenho:
- *   longe (mais de 60 m)   a malha de uns 340 triângulos de cada modelo, uma cópia por carro num desenho só;
- *   meio (menos de 60 m)   a de uns 2.100 triângulos, do mesmo jeito.
+ *   longe (mais de 60 m)   a malha de uns 340 triângulos de cada modelo, todos os do bloco num desenho só;
+ *   meio (menos de 60 m)   a de uns 2.100 triângulos, todos os da cidade num desenho só.
  * Perto do jogador o carro vira físico de verdade (src/fisica/estacionados.ts) e quem o desenha é o `CarrosNaRua`,
  * com o modelo leve e a placa dele; aqui a cópia some no mesmo quadro (`virar`), e volta quando ele deixa de ser físico.
  */
@@ -16,61 +17,56 @@ export async function aquecerFrota(): Promise<void> {
   await carregarMeio();
 }
 
-const SUMIDO = new Matrix4().makeScale(0, 0, 0);
+/** Os da distância do meio, de todos os blocos: são poucos, sempre em volta de quem joga. */
+export function criarMeio(): CarrosJuntos {
+  const meio = new CarrosJuntos(geometriaDoMeio, 64);
+  // cada carro é cortado sozinho: o grupo dá a volta em quem joga e está sempre na vista
+  meio.malha.frustumCulled = false;
+  meio.malha.castShadow = true;
+  return meio;
+}
+
 type Nivel = 'longe' | 'meio' | 'fisico';
+interface Copia {
+  id: string;
+  cor: Color;
+  lugar: Matrix4;
+  nivel: Nivel;
+  /** O número dele entre os do meio, enquanto está lá. */
+  noMeio: number | null;
+}
 
 /** Os carros parados de um bloco na tela. */
 export class FrotaParada {
   readonly grupo = new Group();
-  /** Onde cada carro está desenhado: a cópia dele na malha de longe e na do meio do modelo, e como aparece agora. */
-  private readonly copias: { longe: InstancedMesh; meio: InstancedMesh; k: number; lugar: Matrix4; nivel: Nivel }[] = [];
-  private readonly noMeio = new Map<InstancedMesh, number>();
+  /** O número de cada carro aqui é o mesmo dele na malha de longe. */
+  private readonly copias: Copia[];
+  private readonly longe: CarrosJuntos | null = null;
 
-  constructor(private readonly carros: readonly Objeto[]) {
-    const porModelo = new Map<string, number[]>();
-    carros.forEach((o, n) => {
-      const id = o.forma.tipo === 'carro' && idsDeLonge.includes(o.forma.ficha.id) ? o.forma.ficha.id : 'hatch91';
-      (porModelo.get(id) ?? porModelo.set(id, []).get(id)!).push(n);
-    });
-    for (const [id, lista] of porModelo) {
-      const longe: InstancedMesh = new InstancedMesh(geometriaDeLonge(id), materialDeLonge(), lista.length);
-      const meio: InstancedMesh = new InstancedMesh(geometriaDoMeio(id), materialDeLonge(), lista.length);
-      lista.forEach((n, k) => {
-        const o = carros[n]!;
-        const lugar = new Matrix4().compose(new Vector3(...o.pos), new Quaternion(...o.rot), new Vector3(1, 1, 1));
-        const cor = new Color(o.forma.tipo === 'carro' ? o.forma.cor : '#888888');
-        longe.setMatrixAt(k, lugar);
-        meio.setMatrixAt(k, SUMIDO);
-        longe.setColorAt(k, cor);
-        meio.setColorAt(k, cor);
-        this.copias[n] = { longe, meio, k, lugar, nivel: 'longe' };
-      });
-      // a esfera é a dos lugares de verdade: as cópias escondidas (de tamanho zero) não podem enganar o corte de vista
-      const centro = new Vector3();
-      for (const n of lista) centro.add(new Vector3(...carros[n]!.pos));
-      centro.divideScalar(lista.length);
-      const raio = Math.max(...lista.map((n) => centro.distanceTo(new Vector3(...carros[n]!.pos)))) + 30;
-      for (const malha of [longe, meio]) {
-        malha.castShadow = malha.receiveShadow = true;
-        malha.boundingSphere = new Sphere(centro, raio);
-        this.grupo.add(malha);
-      }
-      // a malha do meio só é desenhada enquanto tiver algum carro nela
-      meio.visible = false;
-      this.noMeio.set(meio, 0);
-    }
+  constructor(carros: readonly Objeto[], private readonly meio: CarrosJuntos) {
+    this.copias = carros.map(({ forma, pos, rot }) => ({
+      id: forma.tipo === 'carro' && idsDeLonge.includes(forma.ficha.id) ? forma.ficha.id : 'hatch91',
+      cor: new Color(forma.tipo === 'carro' ? forma.cor : '#888888'),
+      lugar: new Matrix4().compose(new Vector3(...pos), new Quaternion(...rot), new Vector3(1, 1, 1)),
+      nivel: 'longe',
+      noMeio: null,
+    }));
+    if (carros.length === 0) return;
+    this.longe = new CarrosJuntos(geometriaDeLonge, carros.length, new Set(this.copias.map((c) => c.id)));
+    for (const { id, lugar, cor } of this.copias) this.longe.entrar(id, lugar, cor);
+    // a sombra só alcança quem está perto, e o bloco inteiro sai ou entra na vista de uma vez
+    this.longe.malha.perObjectFrustumCulled = false;
+    this.longe.malha.computeBoundingSphere();
+    this.grupo.add(this.longe.malha);
   }
 
   private por(n: number, nivel: Nivel): void {
     const c = this.copias[n]!;
     if (c.nivel === nivel) return;
-    const conta = (this.noMeio.get(c.meio) ?? 0) + (nivel === 'meio' ? 1 : 0) - (c.nivel === 'meio' ? 1 : 0);
-    this.noMeio.set(c.meio, conta);
-    c.meio.visible = conta > 0;
     c.nivel = nivel;
-    c.longe.setMatrixAt(c.k, nivel === 'longe' ? c.lugar : SUMIDO);
-    c.meio.setMatrixAt(c.k, nivel === 'meio' ? c.lugar : SUMIDO);
-    c.longe.instanceMatrix.needsUpdate = c.meio.instanceMatrix.needsUpdate = true;
+    this.longe!.malha.setVisibleAt(n, nivel === 'longe');
+    if (c.noMeio !== null) this.meio.sair(c.noMeio);
+    c.noMeio = nivel === 'meio' ? this.meio.entrar(c.id, c.lugar, c.cor) : null;
   }
 
   /**
@@ -80,16 +76,17 @@ export class FrotaParada {
   virar(n: number, onde: { pos: readonly [number, number, number]; rot: readonly [number, number, number, number] } | null): void {
     const c = this.copias[n];
     if (!c) return;
-    if (!onde) return this.por(n, 'fisico');
+    this.por(n, 'fisico');
+    if (!onde) return;
     c.lugar.compose(new Vector3(...onde.pos), new Quaternion(...onde.rot), new Vector3(1, 1, 1));
-    c.nivel = 'fisico';
+    this.longe!.malha.setMatrixAt(n, c.lugar);
+    this.longe!.malha.computeBoundingSphere();
     this.por(n, 'meio');
   }
 
   /** Acerta, vista do ponto (x, z), se cada carro aparece com a malha de longe ou com a do meio. */
   seguir(x: number, z: number): void {
-    this.carros.forEach((_, n) => {
-      const c = this.copias[n]!;
+    this.copias.forEach((c, n) => {
       if (c.nivel === 'fisico') return;
       const d = Math.hypot(c.lugar.elements[12]! - x, c.lugar.elements[14]! - z);
       if (c.nivel === 'longe' && d < MEIO.entra) this.por(n, 'meio');
@@ -97,8 +94,9 @@ export class FrotaParada {
     });
   }
 
-  /** Devolve a memória das cópias. As geometrias e o material são de todos e ficam. */
+  /** Sai da tela e devolve a memória. */
   descartar(): void {
-    for (const malha of new Set(this.copias.flatMap((c) => [c.longe, c.meio]))) malha.dispose();
+    for (const c of this.copias) if (c.noMeio !== null) this.meio.sair(c.noMeio);
+    this.longe?.malha.dispose();
   }
 }

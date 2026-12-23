@@ -73,15 +73,29 @@ describe('o desenho do que quebra', () => {
   });
   afterAll(() => p.destruir());
 
-  /** Joga o carro num objeto, vindo da rua ou ao longo dela. */
+  /** Cabe um carro ali, sem nada do cenário embaixo nem dentro dele? Posto em cima de um banco, ele se arrasta e não chega. */
+  const vago = (x: number, z: number, aoLongo: boolean) => {
+    const [mx, mz] = aoLongo ? [0.85, 2.1] : [2.1, 0.85];
+    const chao = alturaChao(x, z);
+    return !p.obstaculos.some(({ forma: f, pos }) => {
+      const [ox, oy, oz] = f.tipo === 'caixa' ? f.meia : f.tipo === 'carro' ? [0.85, 0.75, 2.1] : [f.raio, f.altura / 2, f.raio];
+      return Math.abs(pos[0] - x) < mx + ox && Math.abs(pos[2] - z) < mz + oz && pos[1] + oy > chao + 0.12 && pos[1] - oy < chao + 1.4;
+    });
+  };
+  /** Joga o carro num objeto, vindo da rua ou ao longo dela. `qual` conta primeiro os que têm de onde o carro sair. */
   const bater = (nome: NomeObjeto, kmh: number, qual = 0, especie?: EspecieArvore) => {
     p.comecar(0);
-    const o = p.obstaculos.filter((x) => x.nome === nome && (!especie || x.arvore?.especie === especie))[qual]!;
-    const daRua = Math.abs(o.pos[0]) > 4.6 && !['arvore', 'poste', 'placa', 'lixeira'].includes(nome);
-    const lado = daRua ? Math.sign(o.pos[0]) : 0;
-    const recuo = 2.6 + (o.forma.tipo === 'caixa' ? o.forma.meia[daRua ? 0 : 2] : 0.2);
-    p.carro.colocar([o.pos[0] - lado * recuo, alturaChao(o.pos[0], o.pos[2]) + 0.05, o.pos[2] - (daRua ? 0 : recuo)], emVolta([0, 1, 0], (lado * Math.PI) / 2));
-    const v = new J.Vec3((lado * kmh) / 3.6, 0, daRua ? 0 : kmh / 3.6);
+    const saidas = p.obstaculos.filter((x) => x.nome === nome && (!especie || x.arvore?.especie === especie)).map((o) => {
+      const daRua = Math.abs(o.pos[0]) > 4.6 && !['arvore', 'poste', 'placa', 'lixeira'].includes(nome);
+      const lado = daRua ? Math.sign(o.pos[0]) : 0;
+      const recuo = 2.6 + (o.forma.tipo === 'caixa' ? o.forma.meia[daRua ? 0 : 2] : 0.2);
+      const daqui = (daRua ? [0] : [1, -1]).map((sentido) => ({ o, lado, sentido, x: o.pos[0] - lado * recuo, z: o.pos[2] - sentido * recuo }));
+      const livre = daqui.find(({ x, z }) => vago(x, z, !daRua));
+      return { ...(livre ?? daqui[0]!), livre: !!livre };
+    });
+    const { o, lado, sentido, x, z } = [...saidas.filter((s) => s.livre), ...saidas.filter((s) => !s.livre)][qual]!;
+    p.carro.colocar([x, alturaChao(x, z) + 0.05, z], emVolta([0, 1, 0], Math.atan2(lado, sentido)));
+    const v = new J.Vec3((lado * kmh) / 3.6, 0, (sentido * kmh) / 3.6);
     p.carro.corpo.SetLinearVelocity(v);
     J.destroy(v);
     return o;
@@ -108,9 +122,10 @@ describe('o desenho do que quebra', () => {
       max.max(caixa.max);
     }
     andar(1, () => !!p.quebra.mexidos.get(o)?.solto);
-    // só a árvore: o carro pode ter levado um banco junto, e há folha e lasca voando
-    const arvore = (q as unknown as { vivos: Map<Objeto, { malhas: Mesh[] }> }).vivos.get(o)!.malhas;
-    const agora = limites(arvore);
+    expect(!!p.quebra.mexidos.get(o)?.solto).toBe(true);
+    // só a árvore, com o toco: o carro pode ter levado um banco junto, e há folha e lasca voando
+    const { malhas, toco } = (q as unknown as { vivos: Map<Objeto, { malhas: Mesh[]; toco: Group | null }> }).vivos.get(o)!;
+    const agora = limites([...malhas, ...(toco ? malhasDe(toco) : [])]);
     console.log('salto ao sair do grupo (m)', agora.min.distanceTo(min).toFixed(3), agora.max.distanceTo(max).toFixed(3));
     expect(agora.min.distanceTo(min)).toBeLessThan(0.12);
     expect(agora.max.distanceTo(max)).toBeLessThan(0.12);

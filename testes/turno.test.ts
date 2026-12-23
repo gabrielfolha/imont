@@ -29,7 +29,8 @@ function jogarNela(escala: TurnoEscalado, cena: Awaited<ReturnType<typeof abrir>
   p.aoBater = (e) => batidas.push(`${e.nome} em ${t.sitio.trazer({ x: p.foto().pos[0], z: p.foto().pos[2], rumo: 0 }).x.toFixed(1)}`);
   const mover = (id: string, porta: boolean) => {
     const c = t.carro(id);
-    cena.chave(id);
+    // só quem chega dá a chave na mão; a dos outros está no quadro, e ele entra em qualquer carro sem esperar nada
+    if (!porta && c === t.cliente) cena.chave(id);
     cena.entrar(id);
     const trechos = porta ? trazer(t) : guardar(t, c);
     const antes = p.tempo;

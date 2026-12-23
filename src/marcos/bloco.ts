@@ -80,7 +80,7 @@ const etiqueta = (nome: ClassePeca) => Object.assign(new Material(), { name: nom
 const ETIQUETAS = new Proxy({} as MateriaisMalha, { get: (feitas, c: Classe) => (feitas[c] ??= etiqueta(c)) });
 const ETIQUETAS_COLADOS: MateriaisColados = { letras: etiqueta('letras'), vitrine: etiqueta('vitrine'), folha: etiqueta('folhagem'), janelas: etiqueta('janelas') };
 
-function colher(m: Malha, x: Colados, x0: number, z0: number): PecaCrua[] {
+function colher(m: Malha, x: Colados, x0: number, z0: number, simples: boolean): PecaCrua[] {
   const pecas: PecaCrua[] = [];
   const olhar = (o: Object3D): void => {
     if (!(o instanceof Mesh)) return;
@@ -101,7 +101,8 @@ function colher(m: Malha, x: Colados, x0: number, z0: number): PecaCrua[] {
   };
   m.montar(ETIQUETAS).traverse(olhar);
   x.montar(ETIQUETAS_COLADOS).traverse(olhar);
-  return juntar(pecas);
+  // a versão de longe cabe inteira na vista ou some inteira: não ganha nada em ser cortada em trechos
+  return juntar(pecas, simples ? Infinity : QUADRA);
 }
 
 /** Trecho em que as peças da mesma classe viram uma só: cada peça é uma chamada à placa de vídeo, e triângulo sobra. */
@@ -109,8 +110,8 @@ const QUADRA = 100;
 /** O miúdo some de longe pedaço a pedaço: o trecho dele é menor. */
 const QUADRINHA = 50;
 
-/** Junta as peças de mesma classe por quadra. */
-function juntar(pecas: readonly PecaCrua[]): PecaCrua[] {
+/** Junta as peças de mesma classe por trecho de `quadra` metros. */
+function juntar(pecas: readonly PecaCrua[], quadra: number): PecaCrua[] {
   const grupos = new Map<string, PecaCrua[]>();
   for (const p of pecas) {
     const v = p.atributos.find((a) => a.nome === 'position')!.vetor;
@@ -119,7 +120,7 @@ function juntar(pecas: readonly PecaCrua[]): PecaCrua[] {
       [x0, x1] = [Math.min(x0, v[k]!), Math.max(x1, v[k]!)];
       [z0, z1] = [Math.min(z0, v[k + 2]!), Math.max(z1, v[k + 2]!)];
     }
-    const l = p.alcance ? QUADRINHA : QUADRA;
+    const l = p.alcance ? QUADRINHA : quadra;
     const chave = [p.classe, p.sombra, p.ordem, Math.floor((x0 + x1) / 2 / l), Math.floor((z0 + z1) / 2 / l), p.atributos.map((a) => a.nome)].join();
     (grupos.get(chave) ?? grupos.set(chave, []).get(chave)!).push(p);
   }
@@ -230,7 +231,7 @@ export function erguerMarcos(i: number, j: number, tamanho: number, chao: Chao, 
       paredes.push({ contorno, base: Math.min(...alturas) - 0.5, topo: Math.max(...alturas) + ALTURA_PAREDE });
     }
   }
-  const pecas = colher(m, x, i * tamanho, j * tamanho);
+  const pecas = colher(m, x, i * tamanho, j * tamanho, simples);
   return { pecas, solidos, paredes, gente, chao: simples ? { posicoes: new Float32Array(), indices: new Uint32Array() } : chaoDasPecas(pecas) };
 }
 
@@ -347,5 +348,5 @@ export function erguerComercios(predios: readonly Predio[], x0: number, z0: numb
     if (tipo) feitos.push({ ...erguerComercio(m, x, lugarDoPredio(p, tipo, visto, borda)), predio: p });
     else resto.push(p);
   }
-  return { pecas: colher(m, x, x0, z0), feitos, resto };
+  return { pecas: colher(m, x, x0, z0, simples), feitos, resto };
 }

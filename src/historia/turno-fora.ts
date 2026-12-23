@@ -38,6 +38,10 @@ export class TurnoEmOutroMapa implements Trabalho {
     location.assign('?turno');
   }
 
+  largar(): void {
+    sessionStorage.removeItem(CHAVE);
+  }
+
   /** De volta à cidade: entrega o que aconteceu lá, uma vez só. */
   voltou(): void {
     const { resultado } = ler();

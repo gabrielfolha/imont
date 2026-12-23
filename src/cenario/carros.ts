@@ -1,4 +1,4 @@
-import { BufferAttribute, type BufferGeometry, Color, Euler, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, type BufferGeometry, Color, Euler, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type FabricaCarro, type FichaCarro, type ModeloCarro, criarHatch91Estacionado, criarLumiar4Estacionado } from '../carros';
 import { Dobradica, cortar, soltarEspelhos } from '../carros/comum/espelhos';
@@ -8,7 +8,9 @@ import { baixado, carregarCarro, catalogo } from '../garagem/catalogo';
 import type { Visual } from '../garagem/visual';
 import { posicionar } from '../tela/carro';
 import { SombraDeContato } from '../tela/contato';
+import { SO_SOMBRA } from './ceu';
 import { type PlacaParada, criarPlacas, moverPlaca } from './placas';
+import { silhueta } from './silhueta';
 
 /** Versão leve de cada carro que já vem com o jogo, pelo id da ficha. As dos outros vêm com a pasta deles. */
 const PRONTOS: Record<string, FabricaCarro> = { hatch91: criarHatch91Estacionado, lumiar4: criarLumiar4Estacionado };
@@ -33,6 +35,8 @@ interface Parte {
   placa: boolean;
   /** A mancha de contato no chão, que acompanha os pneus e não a lataria. */
   sombra: SombraDeContato | null;
+  /** Não aparece: é o carro inteiro numa malha só, para o sol fazer a sombra dele. */
+  silhueta: boolean;
 }
 
 interface Lugar {
@@ -91,6 +95,11 @@ function juntarLanternas(lista: Parte[]): void {
   }
 }
 
+const CONTORNO = new MeshBasicMaterial({ name: 'silhueta' });
+
+/** O que na malha de um carro faz sombra. Farol e lanterna ficam dentro do contorno da lataria: a sombra é a mesma sem eles. */
+const fazSombra = ({ material, placa, sombra }: Parte) => !sombra && !placa && (Array.isArray(material) || !SEM_SOMBRA.includes(material.name));
+
 function moldeDe(ficha: FichaCarro, criar: FabricaCarro): Molde {
   let molde = moldes.get(ficha.id);
   if (molde) return molde;
@@ -118,11 +127,14 @@ function moldeDe(ficha: FichaCarro, criar: FabricaCarro): Molde {
     // as quatro rodas são a mesma malha: saem num desenho só
     const igual = roda < 0 ? undefined : lista.find((p) => p.geometria === geometria && p.material === material);
     if (igual) igual.lugares.push({ roda, lugar });
-    else lista.push({ geometria, material, lugares: [{ roda, lugar }], espelho: vidros.indexOf(o), pintada, placa: o.name === 'placa', sombra: null });
+    else lista.push({ geometria, material, lugares: [{ roda, lugar }], espelho: vidros.indexOf(o), pintada, placa: o.name === 'placa', sombra: null, silhueta: false });
   });
   juntarLanternas(lista);
+  // as rodas entram como estão no modelo: o pouco que elas viram não muda a mancha no chão
+  const contorno = silhueta(lista.filter(fazSombra).map(({ geometria, material, lugares }) => ({ geometria, material, lugares: lugares.map(({ roda, lugar }) => (roda < 0 ? lugar : rodas[roda]!.matrixWorld.clone().multiply(lugar))) })));
+  lista.push({ geometria: contorno, material: CONTORNO, lugares: [{ roda: -1, lugar: new Matrix4() }], espelho: -1, pintada: false, placa: false, sombra: null, silhueta: true });
   const sombra = new SombraDeContato(ficha);
-  lista.push({ geometria: sombra.geometry as BufferGeometry, material: sombra.material as Material, lugares: [{ roda: -1, lugar: sombra.matrix }], espelho: -1, pintada: false, placa: false, sombra });
+  lista.push({ geometria: sombra.geometry as BufferGeometry, material: sombra.material as Material, lugares: [{ roda: -1, lugar: sombra.matrix }], espelho: -1, pintada: false, placa: false, sombra, silhueta: false });
   // a cor de cada carro vem por cima do branco
   for (const m of pintadas) m.color.set('#ffffff');
   moldes.set(ficha.id, (molde = { partes: lista, soltas: null, vidros, pes: [new Dobradica(1, esquerdo), new Dobradica(-1, direito)] }));
@@ -137,12 +149,12 @@ function soltasDe(ficha: FichaCarro): Parte[] {
   const centros = [vidros[0].position, vidros[1].position] as const;
   return (moldes.get(ficha.id)!.soltas = partes.flatMap((p) => {
     const { roda, lugar } = p.lugares[0]!;
-    const inteira = roda >= 0 || p.espelho >= 0 || p.placa || p.sombra || !p.geometria.index || !lugar.equals(PARADA);
+    const inteira = roda >= 0 || p.espelho >= 0 || p.placa || p.sombra || p.silhueta || !p.geometria.index || !lugar.equals(PARADA);
     const c = inteira ? null : cortar(p.geometria, centros, ficha.largura);
     if (!c) return [p];
     return [{ ...p, geometria: c.resto }, ...c.conchas.flatMap((k, i): Parte[] => {
       if (!k) return [];
-      pes[i]!.medir(k.z);
+      pes[i]!.medir(k);
       return [{ ...p, geometria: k.geometria, espelho: i }];
     })];
   }));
@@ -222,7 +234,7 @@ export class CarrosNaRua {
     const copia = this.copias.get(c);
     if (!copia) return null;
     return [
-      ...copia.turma.pecas.flatMap(({ parte: { lugares, pintada }, malha }) => lugares.map(({ roda }, k) => {
+      ...copia.turma.pecas.filter((p) => !p.parte.silhueta).flatMap(({ parte: { lugares, pintada }, malha }) => lugares.map(({ roda }, k) => {
         const [lugar, cor, i] = [new Matrix4(), pintada ? new Color() : null, copia.vez * lugares.length + k];
         malha.getMatrixAt(i, lugar);
         if (cor) malha.getColorAt(i, cor);
@@ -386,9 +398,9 @@ export class CarrosNaRua {
     const pecas = molde.filter((p) => !p.placa).map((parte) => {
       const malha = new InstancedMesh(parte.geometria, parte.material, cabem * parte.lugares.length);
       if (!Array.isArray(parte.material)) malha.name = parte.material.name;
+      malha.castShadow = parte.silhueta;
       malha.receiveShadow = !parte.sombra;
-      // farol e lanterna ficam dentro do contorno da lataria: a sombra é a mesma sem eles
-      malha.castShadow = !parte.sombra && !SEM_SOMBRA.includes(malha.name);
+      if (parte.silhueta) malha.layers.set(SO_SOMBRA);
       if (parte.sombra) malha.renderOrder = parte.sombra.renderOrder;
       this.grupo.add(malha);
       return { parte, malha };

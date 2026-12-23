@@ -5,7 +5,7 @@ import { sorteio } from '../../ruido';
 import { enrolar, portao, vidro } from '../aberturas';
 import { antena, arCondicionado, caixaDagua, descida } from '../miudezas';
 import { CIMENTO_VELHO, CONCRETO, GRANITO, type Sorte, ZINCO, chance, entre } from '../paleta';
-import { type Ponto, type Vao, parede, retangulo, volume } from '../paredes';
+import { type Ponto, type Vao, crescer, parede, retangulo, volume } from '../paredes';
 import { cobertura, platibanda } from '../telhados';
 import { modeloEm } from './modelo';
 import { type Caixote, type Guardado, frontal } from './morada';
@@ -77,8 +77,28 @@ const PISO = acabamento('cimentado', '#c9c4b8', { baixo: 'cimentadoVelho', falha
 const PATIO = acabamento('cimentadoVelho', '#d6d0c2', { baixo: 'terra', falha: 0.3 });
 const ESCURO = acabamento('liso', '#232526', { aspereza: 0.9 });
 
-const oito = (x: number, z: number, raio: number, n = 8): Ponto[] => Array.from({ length: n }, (_, i): Ponto => [x + Math.cos(((i + 0.5) / n) * Math.PI * 2) * raio, z - Math.sin(((i + 0.5) / n) * Math.PI * 2) * raio]);
+/** As mesmas quinas de um `tubo` em pé com tantos lados. */
+const roda = (x: number, z: number, raio: number, lados: number): Ponto[] => Array.from({ length: lados }, (_, i): Ponto => [x + Math.sin((i / lados) * Math.PI * 2) * raio, z + Math.cos((i / lados) * Math.PI * 2) * raio]);
 const volta = (r: Ret): Ponto[] => retangulo(r.x0, r.x1, r.z0, r.z1);
+
+/** A folha da porta de enrolar fica este tanto à frente do fundo do vão. */
+const FOLHA = 0.03;
+/** Porta que fica para dentro da parede da frente: `fundo` é até onde o carro entra antes de bater nela. */
+type Boca = Pick<Vao, 'x0' | 'x1' | 'y0' | 'y1'> & { fundo: number };
+
+/**
+ * As paredes de um contorno, com o lado 0 na rua, e as portas recuadas nele: quem encosta numa porta encosta onde a vê,
+ * e em cima e embaixo do vão a parede continua. `folga` engorda tudo para caber a mureta e as colunas que saem da parede.
+ */
+function comBocas(c: readonly Ponto[], bocas: readonly Boca[], base: number, topo: number, folga = 0): Plano['solidos'] {
+  const fora = folga ? crescer(c, folga) : c;
+  const z = fora[0]![1];
+  const vaos = [...bocas].sort((a, b) => a.x0 - b.x0).map((q) => ({ ...q, x0: c[0]![0] + q.x0, x1: c[0]![0] + q.x1, z0: c[0]![1] - q.fundo }));
+  return [
+    { volta: [fora[0]!, ...vaos.flatMap((q): Ponto[] => [[q.x0, z], [q.x0, q.z0], [q.x1, q.z0], [q.x1, z]]), ...fora.slice(1)], base, topo },
+    ...vaos.flatMap((q) => ([[base, q.y0], [q.y1, topo]] as const).map(([de, ate]) => ({ volta: retangulo(q.x0, q.x1, q.z0, z), base: de, topo: ate }))),
+  ];
+}
 
 type Vista = 'sacada' | 'quarto' | 'banho' | 'escada';
 interface Coluna { x0: number; x1: number; vista: Vista }
@@ -305,16 +325,18 @@ function pilotis(x: Contexto): Plano | null {
   const rampa = entrada(x, aberto.x0, aberto.x1, f.z);
   if (rampa) pisos.push(rampa);
   const carros = Array.from({ length: vagas }, (_, i) => ({ x: aberto.x0 + passo * (i + 0.5), z: f.z - 2.85, semente: Math.floor(r() * 1e9), tem: chance(r, 0.6) })).filter((c) => c.tem);
-  const solidos: Plano['solidos'] = [{ volta: paredes[0]!, base: fundo, topo }, { volta: volta(aberto), base: laje - 0.2, topo }, ...colunas.map(([px, pz]) => ({ volta: volta({ x0: px - 0.14, x1: px + 0.14, z0: pz - 0.28, z1: pz + 0.28 }), base: fundo, topo: laje }))];
-  if (fechado) solidos.push({ volta: volta({ ...aberto, z0: f.z - 0.1 }), base: fundo, topo: laje });
+  const doHall = girarPara(paredes[0]!, { x0: hall[0], z: f.z });
+  const porta: Boca = { x0: 0.35, x1: HALL - 0.35, y0: pisoHall, y1: Math.min(pisoHall + 2.3, laje - 0.3), fundo: 0.25 };
+  const solidos: Plano['solidos'] = [...comBocas(doHall, [porta], fundo, topo), { volta: volta(aberto), base: laje - 0.2, topo }, ...colunas.map(([px, pz]) => ({ volta: volta({ x0: px - 0.14, x1: px + 0.14, z0: pz - 0.28, z1: pz + 0.28 }), base: fundo, topo: laje }))];
+  if (fechado) solidos.push({ volta: volta({ ...aberto, z0: f.z - 0.1, z1: f.z - 0.05 }), base: fundo, topo: laje });
 
   return { solidos, pisos, carros, desenhar: (m) => {
     const s = sorteio(x.semente * 31 + 3);
     m.com({ solo: Math.min(...alturas) }, () => {
       // o térreo que é fechado, com a porta de vidro do hall
-      girarPara(paredes[0]!, { x0: hall[0], z: f.z }).forEach((a, i, l) => aoPe(m, chao, a, l[(i + 1) % l.length]!, (c) => {
+      doHall.forEach((a, i, l) => aoPe(m, chao, a, l[(i + 1) % l.length]!, (c) => {
         const dentro = a[1] < f.z - 0.05 || l[(i + 1) % l.length]![1] < f.z - 0.05;
-        const v: Vao[] = i === 0 ? [{ x0: 0.35, x1: c - 0.35, y0: pisoHall, y1: Math.min(pisoHall + 2.3, laje - 0.3), recuo: 0.25, desenhar: janelaDeAndar(PRETA, s, 2, false) }] : [];
+        const v: Vao[] = i === 0 ? [{ ...porta, recuo: porta.fundo, desenhar: janelaDeAndar(PRETA, s, 2, false) }] : [];
         parede(m, 0, c, fundo, laje, v, dentro && i !== 0 && Math.abs(a[1] - l[(i + 1) % l.length]![1]) < 0.01 ? parede0 : i === 0 ? detalhe : parede0, laje);
       }));
       if (!m.simples) m.com({ luz: 0.55 }, () => m.piso(aberto.x0, aberto.x1, laje - 0.2, aberto.z0, aberto.z1, parede0, true));
@@ -325,7 +347,8 @@ function pilotis(x: Contexto): Plano | null {
         const ferro = [PRETA, BRANCA, ALUMINIO][x.cor % 3]!;
         for (let i = 0; i + 1 < colunas.length; i++) {
           const [p, q] = [colunas[i]![0] + 0.16, colunas[i + 1]![0] - 0.16];
-          const y = Math.max(chao(p, f.z), chao(q, f.z)) + 0.08;
+          // na ladeira o portão desce até a ponta mais baixa: ninguém vê fresta onde bate
+          const y = Math.min(chao(p, f.z), chao(q, f.z)) + 0.04;
           portao(m, p, q, y, laje - 0.45, f.z - 0.04, x.acabado % 2 ? 'tubos' : 'ripado', ferro);
         }
       }
@@ -390,23 +413,27 @@ function torres(x: Contexto): Plano | null {
   const hw = L > 6.6 ? 3.4 : Math.max(0.95, L - g - 1.3);
   const pisoHall = Math.max(chao(f.x0 + hx, f.z), chao(f.x0 + hx + hw, f.z)) + 0.06;
   const pisoG = Math.max(chao(f.x0 + gx, f.z), chao(f.x0 + gx + g, f.z)) + 0.03;
+  // em frente estreita não cabem os dois: fica só a garagem
+  const temHall = hx > gx + g + 0.1 || hx + hw < gx - 0.1;
+  const garagem: Boca = { x0: gx, x1: gx + g, y0: pisoG, y1: pisoG + 2.5, fundo: 0.3 - FOLHA };
+  const hall: Boca = { x0: hx, x1: hx + hw, y0: pisoHall, y1: pisoHall + 2.6, fundo: 0.35 };
   const jeitoGuarda = (['vidro', 'meia', 'alvenaria', 'vidro', 'alvenaria', 'vidro'] as const)[x.acabado % 6]!;
   const pisos: Plano['pisos'] = [];
   const rampa = entrada(x, f.x0 + gx - 0.2, f.x0 + gx + g + 0.2, f.z);
-  const caminho = entrada(x, f.x0 + hx, f.x0 + hx + hw, f.z);
+  const caminho = temHall ? entrada(x, f.x0 + hx, f.x0 + hx + hw, f.z) : null;
   if (rampa) pisos.push(rampa);
   if (caminho) pisos.push(caminho);
   const topo = Math.max(...corpos.map((c) => y1 + c.andares * pe + 1));
-  const solidos: Plano['solidos'] = [{ volta: voltas[0]!, base: fundo, topo: y1 + 0.9 }, ...corpos.map((c) => ({ volta: volta(c.ret), base: y1, topo }))];
+  const c = girarPara(voltas[0]!, f);
+  const solidos: Plano['solidos'] = [...comBocas(c, temHall ? [garagem, hall] : [garagem], fundo, y1 + 0.9), ...corpos.map((c) => ({ volta: volta(c.ret), base: y1, topo }))];
 
   return { solidos, pisos, carros: [], desenhar: (m) => {
     const s = sorteio(x.semente * 37 + 9);
-    const c = girarPara(voltas[0]!, f);
     c.forEach((a, i) => aoPe(m, chao, a, c[(i + 1) % c.length]!, (l) => {
       const v: Vao[] = [];
       if (i === 0) {
-        v.push({ x0: gx, x1: gx + g, y0: pisoG, y1: pisoG + 2.5, recuo: 0.3, desenhar: enrolar(acabamento('enrolar', ['#d9d7cf', '#4a4f52', '#8d9294', '#6b4a34'][x.cor % 4]!, { sujeira: 0.35 })) });
-        v.push({ x0: hx, x1: hx + hw, y0: pisoHall, y1: pisoHall + 2.6, recuo: 0.35, desenhar: janelaDeAndar(PRETA, s, hw > 2 ? 4 : 2, false) });
+        v.push({ ...garagem, recuo: garagem.fundo + FOLHA, desenhar: enrolar(acabamento('enrolar', ['#d9d7cf', '#4a4f52', '#8d9294', '#6b4a34'][x.cor % 4]!, { sujeira: 0.35 })) });
+        if (temHall) v.push({ ...hall, recuo: hall.fundo, desenhar: janelaDeAndar(PRETA, s, hw > 2 ? 4 : 2, false) });
       }
       // a garagem respira por vãos com brise em cada nível
       const n = Math.floor(l / 3.4);
@@ -419,9 +446,9 @@ function torres(x: Contexto): Plano | null {
       }
       parede(m, 0, l, fundo, y1 + 0.9, m.simples ? [] : v, i === 0 ? embasamento : parede0, y1 + 0.9);
       if (m.simples && i === 0) m.placa(gx, gx + g, pisoG, pisoG + 2.5, 0.02, ALUMINIO);
-      if (m.simples) for (const q of v.slice(i === 0 ? 2 : 0)) m.placa(q.x0, q.x1, q.y0, q.y1, 0.02, ESCURO);
+      if (m.simples) for (const q of v.slice(i !== 0 ? 0 : temHall ? 2 : 1)) m.placa(q.x0, q.x1, q.y0, q.y1, 0.02, ESCURO);
       if (i !== 0) return;
-      m.caixa(hx - 0.4, hx + hw + 0.4, pisoHall + 2.75, pisoHall + 2.98, 0, 1.5, detalhe, 'fedcb');
+      if (temHall) m.caixa(hx - 0.4, hx + hw + 0.4, pisoHall + 2.75, pisoHall + 2.98, 0, 1.5, detalhe, 'fedcb');
       m.caixa(0, l, y1 - 0.12, y1 + 0.04, 0, 0.08, detalhe, 'fcb');
       // tartaruga da garagem e o canteiro na beira da base
       if (!m.simples) m.com({ classe: 'miudo' }, () => m.caixa(gx + g + 0.08, gx + g + 0.24, pisoG + 2.2, pisoG + 2.45, 0, 0.12, acabamento('liso', '#d8a91f', { aspereza: 0.6 }), 'fedcb'));
@@ -442,6 +469,16 @@ function torres(x: Contexto): Plano | null {
 const CHAPAS = ['#d6d9d8', '#7f9aa8', '#c9c2ae', '#5f7f6b', '#e4e2da', '#8a5a4a', '#a9b1b4', '#3f5f7f', '#cfd4cf'] as const;
 const FAIXAS = ['#2f5f8a', '#a5382c', '#2f6b48', '#d08a2a', '#3a3f43', '#1f4a6b', '#8f3f34'] as const;
 
+/** Quanto a colisão do barracão passa da chapa: a mureta e as colunas dele saem da parede. */
+const FOLGA_BARRACAO = 0.045;
+
+/** As portas de caminhão na frente de um barracão de `l` metros. */
+const portasDe = (g: Pick<Barracao, 'portas' | 'piso' | 'alto'>, l: number): Boca[] => Array.from({ length: g.portas }, (_, j) => {
+  const cx = (l * (j + 0.5)) / g.portas;
+  const w = Math.min(2.4, l / g.portas / 2 - 0.5);
+  return { x0: cx - w, x1: cx + w, y0: g.piso, y1: g.piso + Math.min(4.6, g.alto - 1.4), fundo: 0.15 };
+});
+
 interface Barracao { reg: Regiao; alto: number; chapa: Acabamento; faixa: Acabamento; fundo: number; piso: number; portas: number; chao: Contexto['chao'] }
 
 /** Desenha uma parede com o barro do pé na altura do terreno dali, e não na da frente do prédio. */
@@ -456,12 +493,7 @@ function barracao(m: Malha, g: Barracao, r: Sorte): void {
   const f = frontal(g.reg.contornos())!;
   for (const c of g.reg.contornos()) girarPara(c, f).forEach((a, i, v) => aoPe(m, g.chao, a, v[(i + 1) % v.length]!, (l) => {
     const naRua = i === 0;
-    const vaos: Vao[] = [];
-    if (naRua) for (let j = 0; j < g.portas; j++) {
-      const cx = (l * (j + 0.5)) / g.portas;
-      const w = Math.min(2.4, l / g.portas / 2 - 0.5);
-      vaos.push({ x0: cx - w, x1: cx + w, y0: g.piso, y1: g.piso + Math.min(4.6, g.alto - 1.4), recuo: 0.18, desenhar: enrolar(acabamento('enrolar', '#b4b8b6', { sujeira: 0.45 }), chance(r, 0.25) ? 0.5 : 0) });
-    }
+    const vaos = naRua ? portasDe(g, l).map((q): Vao => ({ ...q, recuo: q.fundo + FOLHA, desenhar: enrolar(acabamento('enrolar', '#b4b8b6', { sujeira: 0.45 }), chance(r, 0.25) ? 0.5 : 0, ESCURO) })) : [];
     parede(m, 0, l, g.fundo, y1, vaos, g.chapa, y1);
     const livre = (x0: number, x1: number) => !vaos.some((q) => q.x1 > x0 && q.x0 < x1);
     // mureta, coluna de aço a cada vão e a faixa da cor da firma
@@ -474,7 +506,7 @@ function barracao(m: Malha, g: Barracao, r: Sorte): void {
     const n = Math.max(1, Math.round(l / 5.5));
     if (!m.simples) for (let j = 0; j <= n; j++) {
       const px = Math.min(l - 0.12, Math.max(0.12, (l * j) / n));
-      if (livre(px - 0.12, px + 0.12)) m.caixa(px - 0.12, px + 0.12, g.piso, y1, 0, 0.1, g.chapa, 'fed', { topo: y1 });
+      if (livre(px - 0.12, px + 0.12)) m.caixa(px - 0.12, px + 0.12, g.piso, y1, 0, 0.09, g.chapa, 'fed', { topo: y1 });
     }
     if (!naRua && l > 8) for (let j = 0; j < n; j++) vidro(m, (l * j) / n + 0.6, (l * (j + 1)) / n - 0.6, y1 - 2.1, y1 - 1.25, 0.03, m.simples ? () => 0.5 : r, 0.9);
     if (naRua) for (const q of vaos) m.caixa(q.x0 - 0.5, q.x1 + 0.5, q.y1 + 0.3, q.y1 + 0.42, 0, 1.6, ZINCO, 'fedcb');
@@ -523,7 +555,7 @@ function galpao(x: Contexto): Plano | null {
     chapa: acabamento('enrolar', CHAPAS[x.cor % CHAPAS.length]!, { sujeira: entre(r, 0.15, 0.6) }), faixa: acabamento('liso', FAIXAS[x.acabado % FAIXAS.length]!, { aspereza: 0.7, sujeira: 0.3 }),
   };
   const patio = x.recuo > 0.8 ? [{ a: PATIO, quadros: tapete({ x0: f.x0, x1: f.x1, z0: f.z, z1: f.z + Math.min(24, x.recuo) - 0.25 }, x.assente, 2.4) }] : [];
-  return { solidos: [{ volta: voltas[0]!, base: g.fundo, topo: piso + g.alto }], pisos: patio, carros: [], desenhar: (m) => m.com({ solo: naFrente }, () => barracao(m, g, sorteio(x.semente * 3 + 1))) };
+  return { solidos: comBocas(girarPara(voltas[0]!, f), portasDe(g, f.x1 - f.x0), g.fundo, piso + g.alto, FOLGA_BARRACAO), pisos: patio, carros: [], desenhar: (m) => m.com({ solo: naFrente }, () => barracao(m, g, sorteio(x.semente * 3 + 1))) };
 }
 
 /** Cooperativa: o armazém de um lado, a fila de silos do outro, a torre do elevador de grãos e a passarela em cima. */
@@ -559,7 +591,7 @@ function cooperativa(x: Contexto): Plano | null {
   const T = 1.3;
   return {
     pisos: [patio], carros: [],
-    solidos: [{ volta: volta(armazem), base: g.fundo, topo: piso + g.alto }, ...silos.map(([px, pz]) => ({ volta: oito(px, pz, raio + 0.2, 16), base: baixo - 0.4, topo: base + alto })), { volta: volta({ x0: torre[0] - T, x1: torre[0] + T, z0: torre[1] - T, z1: torre[1] + T }), base: baixo - 0.4, topo: cumeSilo + 6 }],
+    solidos: [...comBocas(volta(armazem), portasDe(g, armazem.x1 - armazem.x0), g.fundo, piso + g.alto, FOLGA_BARRACAO), ...silos.map(([px, pz]) => ({ volta: roda(px, pz, raio + 0.2, 24), base: baixo - 0.4, topo: base + alto })), { volta: volta({ x0: torre[0] - T, x1: torre[0] + T, z0: torre[1] - T, z1: torre[1] + T }), base: baixo - 0.4, topo: cumeSilo + 6 }],
     desenhar: (m) => {
       const s = sorteio(x.semente * 5 + 1);
       m.com({ solo: piso }, () => barracao(m, g, s));

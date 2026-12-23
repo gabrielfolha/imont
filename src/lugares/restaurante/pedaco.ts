@@ -52,7 +52,8 @@ function corpos({ calcada }: Frente): Corpos {
   for (const [x, z] of PILARES) c.caixa('pilar', x - PILAR / 2, x + PILAR / 2, z - PILAR / 2, z + PILAR / 2, ANDAR.y - ANDAR.laje, -0.1);
   // parede da rampa, que em cima vira a mureta do fundo das vagas
   c.caixa('parede', RAMPA.x1, RAMPA.boca, RAMPA.z0 - 0.2, RAMPA.z0, topo, -0.1);
-  c.caixa('mureta', RAMPA.boca, RAMPA.boca + 0.15, RAMPA.z0, LOTE.z1 - e, topo, ANDAR.y - ANDAR.laje);
+  c.caixa('parede', DEPOSITO.x1, RAMPA.x1, RAMPA.z0 - 0.2, RAMPA.z0, ANDAR.y - ANDAR.laje, -0.1);
+  c.caixa('mureta', RAMPA.boca, RAMPA.boca + 0.15, RAMPA.z0 - 0.2, LOTE.z1 - e, topo, ANDAR.y - ANDAR.laje);
   c.caixa('parede', LOTE.x0 + e, DEPOSITO.x1, DEPOSITO.z, DEPOSITO.z + 0.15, ANDAR.y - ANDAR.laje, -0.1);
   c.caixa('parede', DEPOSITO.x1 - 0.15, DEPOSITO.x1, DEPOSITO.z + 0.15, RAMPA.z0 - 0.2, ANDAR.y - ANDAR.laje, -0.1);
   for (const [x0, x1, z0, z1] of LAJES) c.caixa('laje', x0 + e, x1 - (x1 === LOTE.x1 ? e : 0), z0, z1 - (z1 === LOTE.z1 ? e : 0), ANDAR.y - 0.03, ANDAR.y - ANDAR.laje);

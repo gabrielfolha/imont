@@ -68,6 +68,7 @@ describe('no toque não sobra ar entre dois carros', () => {
       vaos.push(vao);
       expect(vao, `${nome} a ${graus} graus, em ${r!.ponto.map((v) => v.toFixed(2))}`).toBeLessThan(roda ? 0.04 : 0.02);
     }
+    t.fim();
     console.log(`${id}: vão no toque ${vaos.map(mm).join(' ')} mm`);
   });
 });

@@ -8,6 +8,8 @@ export interface Trabalho {
   pertoDoQuadro(x: number, z: number): boolean;
   comecar(p: PedidoDeTurno): void;
   aoAcabar: (r: ResultadoDoTurno) => void;
+  /** Foi embora no meio: os clientes vão para casa sem ninguém ver, e `aoAcabar` não vem. */
+  largar(): void;
   /** O turno que corre dentro da cidade; nulo fora do horário e enquanto ele acontece noutro mapa. */
   readonly emCurso?: TurnoEmCurso | null;
 }

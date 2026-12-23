@@ -78,6 +78,26 @@ class Avenida {
   }
 }
 
+/** Quanto custa neste computador um quadro da mesma ladeira com um carro só, andando: a régua dos outros tempos. */
+function quadroDeUmCarro(): number {
+  const a = new Avenida(0);
+  const [de] = a.carros(1);
+  const { carro } = a.frota.por({ nome: 'carro', forma: { tipo: 'carro', ficha: de!.ficha, cor: de!.cor }, pos: de!.pos, rot: de!.rot });
+  carro.ocupado = true;
+  Object.assign(carro.pedais, { freioMao: 0, marcha: 'D' });
+  a.ficar(0, 2);
+  expect(a.frota.acordados).toHaveLength(1);
+  // o melhor de vários trechos: o resto é o computador fazendo outra coisa
+  let melhor = Infinity;
+  for (let k = 0; k < 12; k++) {
+    const antes = performance.now();
+    for (let q = 0; q < 15; q++) a.andar();
+    melhor = Math.min(melhor, (performance.now() - antes) / 15);
+  }
+  a.fim();
+  return melhor;
+}
+
 describe('carros parados da cidade', () => {
   it('só os de perto estão na física, o desenho de longe mostra os outros, e passar a 50 km/h não pesa', () => {
     const a = new Avenida(8);
@@ -99,6 +119,8 @@ describe('carros parados da cidade', () => {
     }
     const media = (l: number[]) => l.reduce((s, x) => s + x, 0) / l.length;
     const p99 = (l: number[]) => [...l].sort((x, y) => x - y)[Math.floor(l.length * 0.99)]!;
+    const um = quadroDeUmCarro();
+    console.log(`um carro só: ${um.toFixed(3)} ms por quadro, a rua cheia ${(media(quadros) / um).toFixed(1)} vezes isso`);
     console.log(`até ${mais} na física; por quadro: média ${media(quadros).toFixed(3)} ms, 99% até ${p99(quadros).toFixed(2)}; pôr e tirar: média ${media(trocas).toFixed(3)}, 99% até ${p99(trocas).toFixed(2)}, pior ${Math.max(...trocas).toFixed(2)} ms`);
     a.ficar(300, 2);
     const longe = a.frota.carros.map((c) => Math.abs(c.objeto.pos[2] - 300));
@@ -107,7 +129,8 @@ describe('carros parados da cidade', () => {
     expect(perto.length).toBeGreaterThan(20);
     expect(perto.every((e) => a.lista.de(e.id) !== null)).toBe(true);
     expect(mais).toBeLessThan(50);
-    expect(media(quadros)).toBeLessThan(1);
+    // medido entre 5,7 e 7,1 vezes em três computadores, com o quadro indo de 0,67 a 1,14 ms
+    expect(media(quadros)).toBeLessThan(um * 10);
     a.fim();
   });
 
@@ -151,6 +174,28 @@ describe('carros parados da cidade', () => {
     expect([quieto, batido].map((e) => a.lista.de(e.id)!.identidade.placa)).toEqual(placas);
     expect(distancia(volta.objeto.pos, parou)).toBeLessThan(0.001);
     expect([volta.carro.pedais.marcha, volta.carro.pedais.freioMao, volta.batidas.length]).toEqual(['N', 1, 1]);
+    a.fim();
+  });
+
+  it('não nasce em cima de quem já está na vaga, e só essa vaga fica sem ele', () => {
+    const a = new Avenida(3);
+    const [vaga, vizinha] = [a.carros(0)[16]!, a.carros(0)[18]!];
+    // o carro salvo voltou para onde estava, um pouco torto em relação à vaga sorteada
+    const meu = a.chegar({ nome: 'carro', forma: { tipo: 'carro', ficha: hatch91, cor: '#ffffff' }, pos: [vaga.pos[0], vaga.pos[1] + 0.15, vaga.pos[2] + 1.5], rot: vaga.rot });
+    a.dele = meu;
+    a.ficar(50, 3);
+    expect(a.lista.de(vaga.id) === null).toBe(true);
+    expect(a.deLonge.has(vaga.id)).toBe(false);
+    expect(a.lista.de(vizinha.id) === null).toBe(false);
+    expect(Math.abs(meu.objeto.pos[2] - vaga.pos[2] - 1.5)).toBeLessThan(0.3);
+    // nem depois de ir longe e voltar
+    a.passar(50, 250, 20);
+    a.lista.tirar('0');
+    a.por(0);
+    a.passar(250, 50, 20);
+    a.ficar(50, 2);
+    expect(a.lista.de(vaga.id) === null).toBe(true);
+    expect(a.deLonge.has(vaga.id)).toBe(false);
     a.fim();
   });
 

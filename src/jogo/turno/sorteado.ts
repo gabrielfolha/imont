@@ -1,7 +1,9 @@
+import { catalogo } from '../../garagem/catalogo';
 import { VAGAS, vagaDe } from '../../lugares/restaurante/vagas';
 import { type CarroEscalado, type PedidoDoTurno, TURNOS, type TurnoEscalado } from './escala';
 import { sorteio } from './frota';
 import { ENQUANTO_ISSO, FREGUESES, type Fregues } from './fregueses';
+import { cabeNaVaga } from './patio';
 
 /** Até este dia de trabalho o movimento cresce; depois, varia. */
 const CHEIO = 16;
@@ -25,6 +27,8 @@ const emCima = (id: string): boolean => Number(id) > 100;
 /** As da fileira de trás: quem para nelas depende de quem para na frente. */
 const DE_TRAS = VAGAS.filter(({ id }) => Number(id) >= 17 && Number(id) <= 22).map((v) => v.id);
 const DA_FRENTE = VAGAS.filter(({ id }) => Number(id) >= 11 && Number(id) <= 16).map((v) => v.id);
+/** Entre os pilares da fileira de trás só passa carro estreito. */
+const cabeAtras = ({ modelo }: Fregues): boolean => catalogo.some(({ id, ficha }) => id === modelo && cabeNaVaga(ficha, vagaDe(DE_TRAS[0]!)));
 const SOLTAS = VAGAS.filter(({ id }) => !DE_TRAS.includes(id) && !vagaDe(id).prende.length).map((v) => v.id);
 
 /** Em que ordem os clientes aparecem: quem deixa o carro só volta depois de outro ter sido atendido, se há outro. */
@@ -55,10 +59,12 @@ export function turnoSorteado(n: number, semente: number): TurnoEscalado {
   const forca = Math.min(1, Math.max(0, (n - 6) / (CHEIO - 6)));
   const quantos = 3 + (forca > 0.3 ? 1 : 0) + (r() < forca * 0.6 ? 1 : 0);
   const quem = embaralhar(r, FREGUESES).slice(0, quantos);
-  const dentro = quem.slice(0, inteiro(r, 1, 2));
-  const fora = quem.slice(dentro.length);
-
+  const jaDentro = inteiro(r, 1, 2);
   const preso = n % 2 === 0 ? um(r, DE_TRAS) : null;
+  // o primeiro é o que vai estar preso
+  if (preso && !cabeAtras(quem[0]!)) quem.push(...quem.splice(0, quem.findIndex(cabeAtras)));
+  const [dentro, fora] = [quem.slice(0, jaDentro), quem.slice(jaDentro)];
+
   const vagas = embaralhar(r, SOLTAS);
   const onde = new Map(dentro.map((f, i) => [f, i === 0 && preso ? preso : vagas.pop()!]));
   // cada um que chega precisa de onde ficar, e sobra lugar para quem for tirar um carro da frente do outro

@@ -53,7 +53,14 @@ eu.onmessage = async (e) => {
     eu.postMessage({ ...d, ms: performance.now() - antes, senha: m.senha }, [...soltarCruas(d.malhas), ...soltarPecas(d.comercio)] as ArrayBuffer[]);
     return;
   }
-  const gerado = gerarBloco(m.i, m.j, indice.lado, vizinhos, (await relevo).altura, lotes);
+  let gerado: ReturnType<typeof gerarBloco>;
+  try {
+    gerado = gerarBloco(m.i, m.j, indice.lado, vizinhos, (await relevo).altura, lotes);
+  } catch (e) {
+    // nem assim o bloco some: sai só com as ruas dele, sem olhar os vizinhos
+    gerado = gerarBloco(m.i, m.j, indice.lado, vizinhos.filter((b) => b.i === m.i && b.j === m.j), (await relevo).altura, []);
+    gerado.avisos.push(`bloco ${m.i}_${m.j} inteiro: ${e instanceof Error ? e.message : String(e)}`);
+  }
   const meu = vizinhos.find((b) => b.i === m.i && b.j === m.j);
   const resposta: Resposta = { ...gerado, planta: meu ? plantaDe(meu) : null, ms: performance.now() - antes };
   const soltar = gerado.malhas.flatMap((x) => [x.posicoes.buffer, x.normais.buffer, x.uvs.buffer, x.indices.buffer, ...(x.cores ? [x.cores.buffer] : [])]).concat(soltarCruas(gerado.predios), soltarPecas(gerado.comercio));

@@ -35,6 +35,8 @@ export class TurnoNaCidade implements Trabalho {
   /** Onde cada carro largado na rua estava com chão embaixo. */
   private readonly firmes = new Map<CarroDaRua, FotoCarro>();
   private conferir = 0;
+  /** O pedido que vale: os modelos demoram a chegar, e nesse meio-tempo ele pode ter desistido. */
+  private pedido: PedidoDeTurno | null = null;
 
   constructor(private readonly jogo: JogoDoTurno, private readonly lote: Lote) {
     this.sitio = new Sitio(lote.casa, lote.casa.lugar);
@@ -55,9 +57,10 @@ export class TurnoNaCidade implements Trabalho {
     return pertoDoQuadro(p.x, p.z);
   }
 
-  comecar({ n, semente }: PedidoDeTurno): void {
+  comecar(p: PedidoDeTurno): void {
+    this.pedido = p;
     // sem rede para um dos modelos, o turno abre assim mesmo: o carro aparece quando chegar
-    void Promise.allSettled(catalogo.map(({ id }) => carregarCarro(id))).then(() => this.abrir(turnoDoDia(n, semente)));
+    void Promise.allSettled(catalogo.map(({ id }) => carregarCarro(id))).then(() => this.pedido === p && this.abrir(turnoDoDia(p.n, p.semente)));
   }
 
   private abrir(turno: TurnoEscalado): void {
@@ -149,8 +152,9 @@ export class TurnoNaCidade implements Trabalho {
     this.jogo.aPe.comecar(this.sitio.levar(PORTA_DA_CASA), this.sitio.noChao(PORTA_DA_CASA)[1]);
   }
 
-  private largar(): void {
+  largar(): void {
     const { agora, jogo } = this;
+    this.pedido = this.fim = null;
     if (!agora) return;
     agora.expediente.zerar();
     agora.rua.destruir();

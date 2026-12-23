@@ -180,6 +180,7 @@ export function formaCarro(J: Jolt, f: FichaCarro, retrovisores: V3[] = retrovis
   }
   const forma = s.Create().Get();
   forma.AddRef();
+  J.destroy(s);
   J.destroy(zero);
   J.destroy(id);
   return forma;

@@ -225,23 +225,60 @@ function nariz(c: Cruzamento, bi: Chegada, bj: Chegada, raio: number): P3[][] {
   const meio2: Par = [(A[2]![0] + B[2]![0]) / 2, (A[2]![2] + B[2]![2]) / 2];
   const longe = Math.hypot(meio2[0] - c.x, meio2[1] - c.z) || 1;
   const [ux, uz] = [(c.x - meio2[0]) / longe, (c.z - meio2[1]) / longe];
-  // a ponta avança no máximo a largura do que sobra, e nunca entra no círculo da praça
+  // num cruzamento comum a ponta NÃO avança: fecha reta de uma boca à outra, porque logo adiante passa a faixa da rua
+  // que cruza. Na rotatória avança um pouco, arredondada, e nunca chega perto do círculo da praça.
   const sobra = Math.hypot(B[2]![0] - A[2]![0], B[2]![2] - A[2]![2]);
-  const avanca = Math.max(0.2, Math.min(sobra * 0.9, 3, longe - raio - 0.5));
+  const avanca = raio > 0 ? Math.max(0, Math.min(sobra * 0.5, 1.2, longe - raio - 0.8)) : 0;
+  // a calçada de cada lado só vai até onde cabe entre as duas guias: sem isto, com as ruas coladas, a de uma cairia
+  // em cima da faixa da outra
+  const larguras = Math.hypot(A[7]![0] - A[2]![0], A[7]![2] - A[2]![2]) + Math.hypot(B[7]![0] - B[2]![0], B[7]![2] - B[2]![2]);
+  const cabe = Math.min(1, (sobra * 0.96) / (larguras || 1));
   const curvas: P3[][] = [];
   for (let k = 1; k <= 8; k++) {
     const [a, b] = [A[k]!, B[k]!];
+    // por dentro da curva, as linhas da calçada (3 em diante) encolhem para junto da guia do próprio lado
+    const junto = (p: P3, guia: P3): Par => (k < 3 ? [p[0], p[2]] : [guia[0] + (p[0] - guia[0]) * cabe, guia[2] + (p[2] - guia[2]) * cabe]);
+    const [ja, jb] = [junto(a, A[2]!), junto(b, B[2]!)];
     const quanto = avanca * (k <= 2 ? 1 + (2 - k) * 0.25 : Math.max(0.1, 1 - (k - 2) * 0.18));
-    const q: Par = [(a[0] + b[0]) / 2 + ux * quanto * 2, (a[2] + b[2]) / 2 + uz * quanto * 2];
+    const q: Par = [(ja[0] + jb[0]) / 2 + ux * quanto * 2, (ja[1] + jb[1]) / 2 + uz * quanto * 2];
     const curva: P3[] = [];
     for (let n = 0; n <= PASSOS_DA_ESQUINA; n++) {
       const f = n / PASSOS_DA_ESQUINA;
       const [wa, wq, wb] = [(1 - f) * (1 - f), 2 * f * (1 - f), f * f];
-      curva.push(n === 0 ? a : n === PASSOS_DA_ESQUINA ? b : [wa * a[0] + wq * q[0] + wb * b[0], a[1] + (b[1] - a[1]) * f, wa * a[2] + wq * q[1] + wb * b[2]]);
+      curva.push(n === 0 ? a : n === PASSOS_DA_ESQUINA ? b : [wa * ja[0] + wq * q[0] + wb * jb[0], a[1] + (b[1] - a[1]) * f, wa * ja[1] + wq * q[1] + wb * jb[1]]);
     }
     curvas.push(curva);
   }
   return curvas;
+}
+
+/**
+ * Quanto guia, calçada ou canteiro das esquinas deste cruzamento entra na faixa de alguma rua que chega nele, em
+ * metros (0 quando nada entra), e onde. A faixa de cada rua é o asfalto dela prolongado da boca para dentro do
+ * cruzamento por até 8 m. Serve para varrer a cidade atrás de canteiro no caminho do carro.
+ */
+export function invasao(c: Cruzamento): { metros: number; x: number; z: number } {
+  const { bs, cantos } = esquinas(c);
+  let pior = { metros: 0, x: c.x, z: c.z };
+  for (const b of bs) {
+    const e = b.braco.estacao;
+    // o miolo da pista: o último metro junto à guia não conta (ali encosta o bico de qualquer canteiro)
+    const meia = b.braco.g - 1.2;
+    const ate = Math.min(8, Math.hypot(e.x - c.x, e.z - c.z) - (c.ilha ?? 0) - 1);
+    for (const canto of cantos) {
+      // do pé da guia (a segunda linha) para fora
+      for (const linha of canto.curvas.slice(1, 7)) {
+        for (const p of linha) {
+          const [px, pz] = [p[0] - e.x, p[2] - e.z];
+          const dentro = -(px * b.dx + pz * b.dz);
+          const lado = Math.abs(px * b.dz - pz * b.dx);
+          if (dentro < 0.3 || dentro > ate || lado >= meia) continue;
+          if (meia - lado > pior.metros) pior = { metros: meia - lado, x: p[0], z: p[2] };
+        }
+      }
+    }
+  }
+  return pior;
 }
 
 /** Os braços em ordem e, para cada um, as oito linhas da esquina até o braço seguinte (da linha 1, a beira do asfalto, à 8). */
@@ -249,7 +286,9 @@ export function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cant
   // na rotatória as ruas chegam de lado: a ordem em volta é a da posição da boca, não a da direção
   const redonda = c.tipo === 2 && c.raio !== undefined;
   const volta = (b: Chegada) => angulo(b.braco.estacao.x, b.braco.estacao.z, c);
-  const bs = c.bracos.map(chegada).sort((p, q) => (redonda ? volta(p) - volta(q) : p.rumo - q.rumo));
+  // (no cruzamento largo, um ponto da rua 10 m adiante da boca: duas pistas lado a lado ficam na ordem certa)
+  const adiante = (b: Chegada) => angulo(b.braco.estacao.x + b.dx * 10, b.braco.estacao.z + b.dz * 10, c);
+  const bs = c.bracos.map(chegada).sort((p, q) => (redonda ? volta(p) - volta(q) : c.largo ? adiante(p) - adiante(q) : p.rumo - q.rumo));
   const cantos = bs.map((bi, i) => {
     const bj = bs[(i + 1) % bs.length]!;
     // a esquina entre a esquerda deste braço e a direita do seguinte; um braço só dá a volta em si mesmo (rua sem saída)

@@ -1,5 +1,5 @@
 import type { FichaCarro } from '../carros';
-import { DOBRADO, type Dobras } from '../carros/comum/espelhos';
+import { type Dobras, anguloDobrado } from '../carros/comum/espelhos';
 import type { Objeto } from '../mapa/objetos';
 import { suspensoes } from '../carros/suspensoes';
 import type { EixoSuspensao, Trava } from '../carros/tipos';
@@ -649,11 +649,11 @@ export class Carro implements Movel {
   /** Leva os retrovisores para onde eles vão: num estalo ao dobrar, com calma ao abrir. Falso quando já chegaram. */
   moverEspelhos(dt: number): boolean {
     this.angulos = this.angulos.map((a, i) => {
-      const alvo = this.dobras[i]! * DOBRADO;
+      const alvo = anguloDobrado(this.dobras[i]!);
       const passo = (alvo === 0 ? ABRE : FECHA) * dt;
       return a + limitar(alvo - a, -passo, passo);
     }) as [number, number];
-    return this.angulos.some((a, i) => a !== this.dobras[i]! * DOBRADO);
+    return this.angulos.some((a, i) => a !== anguloDobrado(this.dobras[i]!));
   }
 
   cede(onde: V3, direcao: V3): number {
@@ -704,7 +704,7 @@ export class Carro implements Movel {
     this.tanque = e.tanque;
     this.travas = { ...e.travas };
     this.dobras = [...e.espelhos];
-    this.angulos = [e.espelhos[0] * DOBRADO, e.espelhos[1] * DOBRADO];
+    this.angulos = [anguloDobrado(e.espelhos[0]), anguloDobrado(e.espelhos[1])];
     this.rodas.forEach((r, i) => Object.assign(r, e.rodas[i]));
     if (e.dormindo) this.dormir();
   }
