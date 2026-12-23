@@ -8,6 +8,9 @@ export const BOTOES = [0.5, 0.75, 0.75, 0.875] as const;
 export const ADESIVO = [0.75, 0.8, 1, 1] as const;
 /** Mostradores no quadro de 768 x 256: [x, y, raio]. */
 export const VELOCIMETRO = [384, 116, 104] as const;
+export const TANQUE = [168, 122, 74] as const;
+/** Metade da volta do ponteiro do tanque: cheio em cima, vazio embaixo. */
+export const VOLTA_DO_TANQUE = Math.PI * 0.42;
 
 const FONTE = '"Helvetica Neue", Arial, sans-serif';
 
@@ -72,21 +75,14 @@ function instrumentos(g: CanvasRenderingContext2D) {
   g.arc(vx, vy, vr * 0.12, 0, 7);
   g.fill();
 
-  // combustível, sempre na reserva
-  const [cx, cy, cr] = [168, 122, 74];
+  // combustível; o ponteiro é malha, como o do velocímetro
+  const [cx, cy, cr] = TANQUE;
   disco(cx, cy, cr);
-  marcas(cx, cy, cr, -Math.PI * 0.42, Math.PI * 0.42, 8, 4);
+  marcas(cx, cy, cr, -VOLTA_DO_TANQUE, VOLTA_DO_TANQUE, 8, 4);
   g.fillStyle = '#1d2022';
   g.font = `700 17px ${FONTE}`;
   g.fillText('F', cx + 24, cy - 40);
   g.fillText('E', cx + 24, cy + 42);
-  const a = Math.PI * 0.33;
-  g.strokeStyle = '#d9402a';
-  g.lineWidth = 4;
-  g.beginPath();
-  g.moveTo(cx - Math.cos(a) * 12, cy - Math.sin(a) * 12);
-  g.lineTo(cx + Math.cos(a) * cr * 0.8, cy + Math.sin(a) * cr * 0.8);
-  g.stroke();
   g.fillStyle = '#34383b';
   g.beginPath();
   g.arc(cx, cy, 11, 0, 7);

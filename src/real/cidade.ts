@@ -5,6 +5,7 @@ import { catalogo } from '../garagem/catalogo';
 import type { Objeto } from '../mapa/objetos';
 import type { MateriaisColados } from '../marcos';
 import { pendurar } from '../marcos/bloco';
+import type { Parada } from '../marcos/tipos';
 import { CAMADA, type JoltModulo } from '../fisica/jolt';
 import type { Estacionados } from '../fisica/estacionados';
 import type { Mundo } from '../fisica/mundo';
@@ -403,6 +404,11 @@ export class Cidade {
   /** As plantas dos blocos carregados, para o minimapa e o nome da rua. */
   *plantas(): Iterable<PlantaBloco> {
     for (const b of this.blocos.values()) if (b.planta) yield b.planta;
+  }
+
+  /** As bombas e os calibradores dos blocos carregados. */
+  *paradas(): Iterable<Parada> {
+    for (const b of this.blocos.values()) if (b.resposta) yield* b.resposta.paradas;
   }
 
   get carregados(): number {

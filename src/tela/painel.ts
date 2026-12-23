@@ -1,5 +1,7 @@
 import type { ModeloCarro } from '../carros';
+import { RESERVA } from '../fisica/tanque';
 import type { Partida } from '../jogo/partida';
+import { MURCHO } from '../jogo/posto';
 import { el, svg } from './dom';
 import { estiloDe } from './painel-estilos';
 import { QuadroDoCarro } from './quadro-carro';
@@ -7,14 +9,13 @@ import { ZonaDedo } from './zona-dedo';
 
 /** Altura dos mostradores, em pontos. */
 const ALTURA = 112;
-/** O tanque ainda não gasta: fica sempre nesta fração. */
-const TANQUE = 0.62;
-/** Milissegundos com a luz do ABS acesa quando se liga o carro: é ele dizendo que se conferiu. */
+/** Milissegundos com as luzes de aviso acesas quando se liga o carro: é ele dizendo que se conferiu. */
 const CONFERE = 1000;
 /** Segundos acelerando contra o freio de mão até o aviso por escrito. */
 const TEIMOSIA = 0.7;
 
 const flecha = (d: string) => svg('0 0 24 24', ['path', { d, fill: 'currentColor' }]);
+const BOMBA = 'M4 21 V5 a2 2 0 0 1 2-2 h6 a2 2 0 0 1 2 2 V21 M2.5 21 H15.5 M6.5 6.5 h5 v4 h-5 Z M14 12 h2 a1.6 1.6 0 0 1 1.6 1.6 V17 a1.6 1.6 0 0 0 3.2 0 V9 L17.5 5.6';
 const traco = { fill: 'none', stroke: 'currentColor', 'stroke-width': '2.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
 
 /** O quadro do carro na tela: os mostradores do próprio modelo, as luzes-espia e, ao lado, o volante e os pedais. */
@@ -44,9 +45,12 @@ export class PainelCarro {
     // as três letras em traço: assim não dependem da letra de cada painel
     ['path', { d: 'M12.6 17 L14.5 11 L16.4 17 M13.3 15.2 H15.7 M18.5 11 V17 H20.3 A1.5 1.5 0 0 0 20.3 14 H18.5 M18.5 14 H20 A1.5 1.5 0 0 0 20 11 H18.5 M27 11.8 A1.7 1.5 0 0 0 23.9 12.4 C23.9 14.3 27.2 13.7 27.2 15.6 A1.7 1.5 0 0 1 23.8 16.2', ...traco, 'stroke-width': '1.3' }],
   ));
-  private readonly tanque = el('div', { class: 'tanque' }, svg('0 0 24 24',
-    ['path', { d: 'M4 21 V5 a2 2 0 0 1 2-2 h6 a2 2 0 0 1 2 2 V21 M2.5 21 H15.5 M6.5 6.5 h5 v4 h-5 Z M14 12 h2 a1.6 1.6 0 0 1 1.6 1.6 V17 a1.6 1.6 0 0 0 3.2 0 V9 L17.5 5.6', ...traco, 'stroke-width': '1.9' }],
-  ), el('i'));
+  private readonly tanque = el('div', { class: 'tanque' }, svg('0 0 24 24', ['path', { d: BOMBA, ...traco, 'stroke-width': '1.9' }]), el('i'));
+  private readonly reserva = el('div', { class: 'espia', title: 'Reserva' }, svg('0 0 24 24', ['path', { d: BOMBA, ...traco, 'stroke-width': '2.1' }]));
+  private readonly pneu = el('div', { class: 'espia', title: 'Pneu murcho' }, svg('0 0 24 24',
+    // o pneu cortado, com a exclamação dentro
+    ['path', { d: 'M7 4 C2.5 9 3 15 6.5 18.5 H17.5 C21 15 21.5 9 17 4 M6 21.5 H18 M12 6.5 V12.5 M12 15.4 V15.7', ...traco, 'stroke-width': '2.1' }],
+  ));
   private readonly reduzida = el('div', { class: 'reduzida' }, el('b', {}, 'L'), 'reduzida');
   private readonly rpm = el('i');
   private readonly rpmTexto = el('span');
@@ -63,7 +67,6 @@ export class PainelCarro {
   constructor(private readonly avisar: (texto: string) => void) {
     this.acelerador.style.setProperty('--cor', 'var(--verde)');
     this.freio.style.setProperty('--cor', 'var(--vermelho)');
-    this.tanque.style.setProperty('--nivel', String(TANQUE));
     const seta = (lado: 'esquerda' | 'direita', letra: string) => el('div', { class: 'seta' }, this.setas[lado], el('kbd', {}, letra));
     this.raiz = el('div', { class: 'painelCarro' },
       el('div', { class: 'maos' },
@@ -73,7 +76,7 @@ export class PainelCarro {
       el('div', { class: 'quadro' },
         this.mostradores,
         el('div', { class: 'espias' },
-          seta('esquerda', 'Q'), this.abs, this.mao,
+          seta('esquerda', 'Q'), el('div', { class: 'luzes' }, this.abs, el('div', {}, this.reserva, this.pneu)), this.mao,
           el('div', { class: 'alavanca' }, this.marchas, this.teclaRe),
           this.reduzida, this.giro, this.tanque,
           el('div', { class: 'velocidade' }, this.velocidade, el('span', {}, 'km/h')),
@@ -122,8 +125,13 @@ export class PainelCarro {
     this.zona.mostrar(pe, -p.carro.pedais.volante);
     const { absAgindo, ficha } = p.carro;
     this.abs.hidden = !!ficha.semAbs;
-    this.abs.classList.toggle('acesa', absAgindo || agora - this.ligouEm < CONFERE);
+    const confere = agora - this.ligouEm < CONFERE;
+    this.abs.classList.toggle('acesa', absAgindo || confere);
     this.abs.classList.toggle('agindo', absAgindo);
+    const { nivel, pressao, calibragem } = p.carro;
+    this.reserva.classList.toggle('acesa', nivel < RESERVA || confere);
+    this.pneu.classList.toggle('acesa', pressao.some((q, i) => q < MURCHO * calibragem[i < 2 ? 0 : 1]) || confere);
+    if (!this.tanque.hidden) this.tanque.style.setProperty('--nivel', nivel.toFixed(2));
     this.mao.classList.toggle('ligado', p.carro.pedais.freioMao > 0.5);
     this.mao.classList.toggle('resistindo', !!p.resistindo);
     if (!p.resistindo) this.resistindoDesde = agora;

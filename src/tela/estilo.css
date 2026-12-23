@@ -107,6 +107,11 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .abs svg { display: block; width: 34px; height: 24px; color: rgba(255, 255, 255, 0.2); }
 .abs.acesa svg { color: #ffb020; filter: drop-shadow(0 0 5px rgba(255, 176, 32, 0.6)); }
 .abs.agindo svg { animation: piscar 0.24s steps(2, jump-none) infinite; }
+/* reserva e pneu murcho, embaixo do ABS */
+.luzes { align-self: flex-start; display: grid; justify-items: center; gap: 4px; }
+.luzes > div:last-child { display: flex; gap: 4px; }
+.espia svg { display: block; width: 18px; height: 18px; color: rgba(255, 255, 255, 0.2); }
+.espia.acesa svg { color: #ffb020; filter: drop-shadow(0 0 5px rgba(255, 176, 32, 0.6)); }
 @keyframes piscar { from { opacity: 1; } to { opacity: 0.15; } }
 .reduzida { display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--apagado); }
 .reduzida b { display: grid; place-items: center; width: 23px; height: 25px; border: 1px solid var(--linha); border-radius: 5px; font-size: 14px; color: #77756f; }
@@ -161,7 +166,7 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .aviso.bom { color: var(--verde); }
 
 .cobertura { position: fixed; inset: 0; display: grid; overflow: auto; }
-.menu { width: min(540px, 100%); min-height: 100%; padding: 22px 36px; background: rgba(17, 20, 22, 0.93); align-content: center; display: grid; gap: 14px; }
+.menu { width: min(540px, 100%); min-height: 100%; padding: 22px 36px; background: rgba(17, 20, 22, 0.93); align-content: safe center; display: grid; gap: 14px; }
 .menu h1 { margin: 0; font-size: 50px; line-height: 1; font-weight: 750; letter-spacing: -0.045em; }
 .menu .sub { margin: 6px 0 0; color: var(--apagado); }
 .botao { padding: 12px 20px; border: 0; border-radius: 8px; background: var(--amarelo); color: #17140c; font-weight: 700; }
@@ -169,6 +174,8 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .botao.leve { background: rgba(255, 255, 255, 0.11); color: var(--texto); }
 .botao.leve:hover { background: rgba(255, 255, 255, 0.19); }
 .fila { display: flex; gap: 10px; flex-wrap: wrap; }
+/* em janela baixa o painel rola, e os botões de sair dele ficam à vista */
+.rodape { position: sticky; bottom: 0; margin-bottom: -12px; padding: 12px 0; background: linear-gradient(transparent, #14181a 10px); }
 .escolha { border: 0; margin: 0; padding: 0; }
 .escolha legend { padding: 0; margin-bottom: 6px; font-size: 13px; color: var(--apagado); }
 .escolha .fila { gap: 6px; }
@@ -219,32 +226,19 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .turno .numeros { margin-top: 7px; justify-content: space-between; }
 .turno .depois { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--linha); color: #cfccc4; font-size: 13px; }
 .turno .depois:empty { display: none; }
-.turno .paciencia { height: 6px; margin: 9px 0 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
-.paciencia i { display: block; height: 100%; width: calc(var(--resta, 1) * 100%); border-radius: 3px; background: var(--verde); }
-.paciencia i[data-humor='medio'] { background: var(--amarelo); }
-.paciencia i[data-humor='ruim'] { background: var(--vermelho); }
+.turno h2 { text-wrap: balance; }
+.chaveiro { display: inline-flex; align-items: center; gap: 7px; padding: 3px 9px 3px 5px; border-radius: 5px; background: #f1ede1; color: #1c1b18; font-size: 13px; font-weight: 720; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.chaveiro i { width: 13px; height: 13px; border-radius: 50%; background: var(--cor); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.turno > div > .chaveiro { margin-top: 6px; }
+.animo { height: 6px; margin: 9px 0 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.animo i { display: block; height: 100%; width: calc(var(--resta, 1) * 100%); border-radius: 3px; background: var(--verde); }
+.animo i[data-humor='medio'] { background: var(--amarelo); }
+.animo i[data-humor='ruim'] { background: var(--vermelho); }
+.bolso { position: relative; }
+.entrou { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 4px; background: #7fc48a; color: #10240f; font-style: normal; font-weight: 800; white-space: nowrap; animation: entrou 1.5s cubic-bezier(0.5, 0, 0.7, 1) both; }
+@keyframes entrou { 0% { transform: translate(min(34vw, 460px), 26vh) scale(0.6); opacity: 0; } 14%, 40% { transform: translate(min(34vw, 460px), 22vh) scale(1.7) rotate(-4deg); opacity: 1; } 92% { transform: translate(48px, 0) scale(0.8); opacity: 1; } 100% { transform: translate(48px, 0) scale(0.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .entrou { animation: none; display: none; } }
 .emTurno .aviso { max-width: min(620px, calc(100% - 40px)); text-align: center; font-size: 16px; }
-
-.chaves { place-self: center; width: min(980px, calc(100% - 32px)); padding: 20px 24px 16px; border-radius: 14px; background: rgba(17, 20, 22, 0.96); }
-.cobertura:has(> .chaves) { background: rgba(10, 12, 13, 0.55); }
-.chaves header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.chaves h2 { margin: 0; font-size: 22px; }
-.chaves header p { margin: 2px 0 0; font-size: 15px; }
-.chaves header .botao { flex: none; }
-.chaves h3 { margin: 14px 0 6px; font-size: 13px; font-weight: 600; color: var(--apagado); }
-.chaves footer { margin-top: 14px; font-size: 13px; color: var(--apagado); }
-.ganchos { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
-.chave { position: relative; display: grid; align-content: start; min-height: 62px; padding: 6px 6px 6px 17px; border: 1px solid transparent; border-radius: 7px; background: rgba(255, 255, 255, 0.085); text-align: left; line-height: 1.25; overflow: hidden; }
-.chave b { font-size: 16px; font-weight: 720; }
-.chave i { position: absolute; left: 0; top: 0; bottom: 0; width: 9px; background: var(--cor); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.3); }
-.chave span, .chave small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chave small { color: var(--apagado); }
-.chave:hover:not(:disabled) { background: rgba(255, 255, 255, 0.17); }
-.chave.vazia { border: 1px dashed var(--linha); background: none; color: var(--apagado); }
-.chave.pedida { border-color: var(--amarelo); background: rgba(244, 178, 35, 0.17); }
-.chave.minha { opacity: 0.55; cursor: default; }
-.chave.minha small { font-size: 0; }
-.chave.minha small::after { content: 'com você'; font-size: 12px; }
 
 .cortina { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; background: #0d0f11; opacity: 0; pointer-events: none; transition: opacity 0.17s; }
 .cortina.fechada { opacity: 1; pointer-events: auto; }

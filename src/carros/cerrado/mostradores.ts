@@ -201,7 +201,7 @@ function arcoVivo(g: CanvasRenderingContext2D, x: number, y: number, r: number, 
   g.fillText(rotulo, x, y + r * 0.62);
 }
 
-function desenhar(g: CanvasRenderingContext2D, kmh: number, giros: number, marcha: string) {
+function desenhar(g: CanvasRenderingContext2D, kmh: number, giros: number, marcha: string, tanque: number) {
   g.fillStyle = '#04070b';
   g.fillRect(0, 0, L, A);
   arcoVivo(g, 122, 132, 100, giros, ['0', '1', '2', '3', '4', '5', '6', '7'], 'rpm x1000', 0.89);
@@ -217,7 +217,7 @@ function desenhar(g: CanvasRenderingContext2D, kmh: number, giros: number, march
   g.fillStyle = AZUL;
   g.font = `700 30px ${FONTE}`;
   g.fillText(marcha.slice(0, 2), 320, 188);
-  for (const [x, n, t] of [[250, 6, 'COMB'], [340, 4, 'TEMP']] as const) {
+  for (const [x, n, t] of [[250, tanque, 'COMB'], [340, 4, 'TEMP']] as const) {
     g.fillStyle = '#8fa6ba';
     g.font = `600 11px ${FONTE}`;
     g.fillText(t, x + 25, 217);
@@ -249,13 +249,14 @@ export function criarQuadroDigital(onde: Matrix4, l: number, a: number): PainelV
   let antes = '';
   return {
     malha,
-    definir({ velocidade, rpm, marcha }: LeituraPainel) {
+    definir({ velocidade, rpm, marcha, combustivel = 0.75 }: LeituraPainel) {
       const kmh = Math.round(limitar(Math.abs(velocidade), 0, 299));
       const giros = Math.round(limitar(rpm / 7000) * 70) / 70;
-      const agora = `${kmh}|${giros}|${marcha}`;
+      const tanque = Math.ceil(limitar(combustivel) * 8);
+      const agora = `${kmh}|${giros}|${marcha}|${tanque}`;
       if (agora === antes) return;
       antes = agora;
-      desenhar(c, kmh, giros, marcha);
+      desenhar(c, kmh, giros, marcha, tanque);
       mapa.needsUpdate = true;
     },
   };

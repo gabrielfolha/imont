@@ -11,6 +11,8 @@ export interface Mostrador {
   raio: number;
   /** De 0 a 1 na escala do mostrador. */
   ler(l: LeituraPainel): number;
+  /** Ângulo do ponteiro na leitura, em radianos a partir da direita e para cima, nos mostradores com escala própria. */
+  angulo?(k: number): number;
 }
 
 /** Mesma escala desenhada no atlas: começa embaixo à esquerda e varre 1,44 pi no sentido do relógio. */
@@ -34,8 +36,8 @@ export function criarPonteiros(quadro: Matrix4, mostradores: readonly Mostrador[
   return {
     malha,
     definir(l) {
-      mostradores.forEach(({ centro, raio, ler }, i) => {
-        const a = angulo(ler(l));
+      mostradores.forEach(({ centro, raio, ler, angulo: proprio = angulo }, i) => {
+        const a = proprio(ler(l));
         const [c, s] = [Math.cos(a), Math.sin(a)];
         const w = raio * 0.026;
         // cauda, lado, ponta e o outro lado

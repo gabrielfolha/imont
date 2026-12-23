@@ -7,6 +7,7 @@ import { pontas } from './forma';
 import { type Quat, type V3, girar, rumoDe, sub, vezes } from './matematica';
 import type { Mundo } from './mundo';
 import type { PisoEm } from './pisos';
+import { capacidadeDe, nivelDe } from './tanque';
 
 export type ObjetoCarro = Objeto & { forma: Extract<Objeto['forma'], { tipo: 'carro' }> };
 
@@ -125,6 +126,7 @@ export class Frota {
     const identidade = { ...identificar(documento, o, this.semente), ...(placa && { placa }), ...(dono && { dono }) };
     carro.ocupado = false;
     carro.pedais = { marcha: parou.marcha, acelerador: 0, freio: 0, freioMao: parou.freioMao, volante: 0 };
+    carro.tanque = capacidadeDe(ficha) * nivelDe(documento, this.semente);
     const { volta } = novo;
     if (volta) carro.repor(volta.estado);
     const foto = carro.foto();

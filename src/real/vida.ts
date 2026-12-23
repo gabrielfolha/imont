@@ -4,12 +4,13 @@ import { sorteio } from '../cenario/ruido';
 import type { Mundo } from '../fisica/mundo';
 import type { PisoEm } from '../fisica/pisos';
 import type { Objeto } from '../mapa/objetos';
+import type { Pose } from '../mapa/vaga';
 import { type Aparencia, UNIFORMES, sortearAparencia } from '../pessoas/aparencia';
 import { Barulho } from '../pessoas/barulho';
 import { Elenco } from '../pessoas/elenco';
 import { Gente } from '../pessoas/gente3d';
 import { Multidao } from '../pessoas/mente/multidao';
-import { Estorvos, vistoDeCima } from '../pessoas/mente/plano';
+import { Estorvos, type Forma2, vistoDeCima } from '../pessoas/mente/plano';
 import type { CarroVisto } from '../pessoas/mente/transito-perto';
 import type { Som } from '../som/som';
 import type { Falante } from '../tela/baloes';
@@ -67,10 +68,14 @@ export class Vida {
   readonly gente: Gente;
   readonly elenco: Elenco;
   readonly visao: Visao;
+  /** O que nunca sai do caminho de quem anda: abrigos dos pontos e postes de farol. */
+  readonly fixos: readonly Forma2[];
   private readonly bairro: BairroReal;
   private readonly naTela: TransitoNaTela;
   private readonly convivio: Convivio;
   private readonly farois: SemaforosNaRua;
+  /** Os sons da calçada, cada um de onde vem. */
+  readonly barulho: Barulho;
   private readonly barulhos: { atualizar(camera: PerspectiveCamera): void }[];
   private readonly passageiros: Passageiros;
   private readonly queixas: Queixas;
@@ -95,7 +100,8 @@ export class Vida {
     const postes = postesFirmes(b.postes, altura);
     this.solidos = [...postes, ...pontos.firmes];
     this.farois = new SemaforosNaRua(b.postes, b.farois, altura);
-    const multidao = new Multidao(b.aPe, new Estorvos([...pontos.estorvos, ...postes.map(vistoDeCima)]), 23);
+    this.fixos = [...pontos.estorvos, ...postes.map(vistoDeCima)];
+    const multidao = new Multidao(b.aPe, new Estorvos(this.fixos), 23);
     this.gente = new Gente(multidao, (x, z) => this.passageiros?.altura(x, z) ?? this.chao(x, z));
     multidao.acompanharFoco(this.visao.escondido, (p) => this.gente.plantar(p));
 
@@ -108,12 +114,16 @@ export class Vida {
     this.elenco = new Elenco(this.gente);
     this.passageiros = this.naTela.passageiros(onibus, this.elenco, this.visao.escondido);
     this.convivio = new Convivio(this.transito, multidao, b.aPe.travessias);
-    this.barulhos = [new Barulho(this.gente, som), new BarulhoDoTransito(this.transito, som)];
+    this.barulho = new Barulho(this.gente, som);
+    this.barulhos = [this.barulho, new BarulhoDoTransito(this.transito, som)];
     this.grupo.add(pontos.grupo, this.farois.grupo, this.naTela.grupo, this.gente.grupo);
   }
 
+  /** O térreo de quem tem mais de um piso, onde o primeiro chão visto de cima não serve. */
+  terreo: (x: number, z: number) => number | null = () => null;
+
   /** O chão da física, onde ele já carregou; mais longe, o da conta. */
-  private readonly chao = (x: number, z: number): number => this.mundo?.alturaAbaixo(x, ALTO, z, FUNDO) ?? this.cidade.altura(x, z);
+  private readonly chao = (x: number, z: number): number => this.terreo(x, z) ?? this.mundo?.alturaAbaixo(x, ALTO, z, FUNDO) ?? this.cidade.altura(x, z);
 
   /** Em que física as pessoas caem, os carros batem e em que chão todos pisam. `piso` é o que há debaixo de cada pneu. */
   usarMundo(mundo: Mundo, piso?: PisoEm): void {
@@ -164,6 +174,11 @@ export class Vida {
     this.pancadas?.tocar(dt, camera.position);
     this.farois.atualizar(this.transito.tempo, camera.position);
     for (const b of this.barulhos) b.atualizar(camera);
+  }
+
+  /** Onde estão os carros do trânsito. */
+  get rodando(): Pose[] {
+    return this.transito.motoristas.filter((m) => this.transito.naRua(m)).map((m) => m.pose);
   }
 
   falantes(): Falante[] {

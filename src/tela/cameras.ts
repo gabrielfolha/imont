@@ -1,8 +1,10 @@
 import { Box3, PerspectiveCamera, Quaternion, Ray, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
+import { SO_DIRETO } from '../cenario/malha';
 import { limitar, rumoDe } from '../fisica/matematica';
 import type { Mapa } from '../mapa/mapa';
 import { alturaChao } from '../mapa/terreno';
+import { type Lugar3D, NO_LUGAR, trazer } from '../mapa/pedaco';
 import type { Ajustes } from '../jogo/ajustes';
 import type { Via } from '../jogo/via';
 import { QUEDA, assentar } from './olho';
@@ -30,13 +32,15 @@ export interface Manobrando {
   vao: number;
 }
 
-/** Caixas que a câmera não atravessa, alinhadas aos eixos do mapa. */
-function paredesDe(mapa: Mapa): Box3[] {
+/** Caixas que a câmera não atravessa, alinhadas aos eixos do lugar em que foram desenhadas. */
+function paredesDe(mapa: Mapa, lugar: Lugar3D): Box3[] {
   return mapa.fixos.flatMap((o) => {
     if (o.forma.tipo !== 'caixa' || !['muro', 'parede', 'pilar', 'laje', 'mureta'].includes(o.nome)) return [];
     const [a, b, c] = o.forma.meia;
-    const [x, y, z] = o.pos;
-    const [s, k] = [Math.abs(Math.sin(rumoDe(o.rot))), Math.abs(Math.cos(rumoDe(o.rot)))];
+    const [x, z] = trazer(lugar, o.pos[0], o.pos[2]);
+    const y = o.pos[1];
+    const giro = rumoDe(o.rot) - lugar.rumo;
+    const [s, k] = [Math.abs(Math.sin(giro)), Math.abs(Math.cos(giro))];
     const [mx, mz] = [a * k + c * s, a * s + c * k];
     // por cima de um muro baixo a câmera passa; do teto ela guarda distância
     const lados = o.nome === 'pilar' ? 0.45 : 0.18;
@@ -50,6 +54,9 @@ const VOANDO = 1.5;
 
 /** Carro em que as distâncias dos ajustes foram medidas. */
 const PADRAO = { comprimento: 3.81, altura: 1.35 };
+
+/** Depois de tanto tempo sem mexer o ponteiro (s), andando para a frente, a câmera volta para a frente do carro, com esta calma (s). */
+const [ESPERA, VOLTA] = [2, 0.55];
 
 /** Largura por altura da tela em que a vista do motorista foi acertada. */
 const LARGA = 16 / 9;
@@ -66,6 +73,8 @@ export class Cameras {
   /** Giro livre somado pelo arrasto. */
   private giro = 0;
   private altura = 0;
+  /** Há quanto tempo o ponteiro não mexe na câmera. */
+  private quieta = 0;
   private olharY = 0;
   private olharX = 0;
   private rumo = 0;
@@ -78,15 +87,22 @@ export class Cameras {
   /** Na câmera do motorista, parte da altura da tela que o espelho de dentro deixa livre em cima. */
   acimaDoEspelho = 0.25;
   private pronta = false;
+
+  constructor() {
+    this.camera.layers.enable(SO_DIRETO);
+  }
   private cena: { alvo: Vector3; de: Vector3; destino: NomeCamera; t: number } | null = null;
   /** O mapa em que a câmera anda: altura do chão, inclinação da rua e caixas que ela não atravessa. O padrão é a rua de bairro. */
   chao: (x: number, z: number) => number = alturaChao;
   inclinacao = (x: number, z: number): number => Math.hypot(this.chao(x + 1, z) - this.chao(x - 1, z), this.chao(x, z + 1) - this.chao(x, z - 1)) / 2;
   paredes: readonly Box3[] = [];
+  /** Onde as paredes estão assentadas: o raio da câmera é lido nas coordenadas de lá. */
+  private lugar: Lugar3D = NO_LUGAR;
 
-  /** Passa a respeitar as paredes deste mapa. */
-  usarMapa(mapa: Mapa): void {
-    this.paredes = paredesDe(mapa);
+  /** Passa a respeitar as paredes deste mapa. `lugar` é onde ele está, se foi assentado com outro rumo. */
+  usarMapa(mapa: Mapa, lugar: Lugar3D = NO_LUGAR): void {
+    this.paredes = paredesDe(mapa, lugar);
+    this.lugar = lugar;
   }
 
   /** Mostra a vaga e voa até a câmera em que se vai jogar. Vaga coberta é vista de baixo, da rua pelo portão. */
@@ -144,17 +160,22 @@ export class Cameras {
   }
 
   arrastar(dx: number, dy: number): void {
-    this.giro -= dx * 0.005;
-    this.altura = limitar(this.altura - dy * 0.004, -0.7, 0.9);
-    if (this.nome === 'motorista') this.giro = limitar(this.giro, -2.7, 2.7);
+    // o tremor da mão pousada não conta como mexer
+    if (Math.abs(dx) + Math.abs(dy) > 1) this.quieta = 0;
+    this.giro -= dx * 0.004;
+    this.altura = limitar(this.altura - dy * 0.003, -0.7, 0.9);
+    // de fora dá para rodar à vontade, e a volta é sempre pelo lado mais curto
+    this.giro = this.nome === 'motorista' ? limitar(this.giro, -2.7, 2.7) : menorAngulo(this.giro);
   }
 
   atualizar(modelo: ModeloCarro, velocidade: number, olhar: Olhar, a: Ajustes, m: Manobrando, dt: number): void {
     this.relogio += dt;
-    // andando para a frente o olhar livre volta devagar para o centro
-    if (this.nome !== 'vitrine' && velocidade > 1.5) {
-      this.giro *= 1 - suavizar(dt, 1.6);
-      this.altura *= 1 - suavizar(dt, 1.6);
+    this.quieta += dt;
+    // de ré ou parado ela fica onde o jogador deixou
+    if (this.nome !== 'vitrine' && velocidade > 1.5 && this.quieta > ESPERA) {
+      const volta = suavizar(dt * Math.min(1, (this.quieta - ESPERA) * 2), VOLTA);
+      this.giro *= 1 - volta;
+      this.altura *= 1 - volta;
     }
     if (this.cena) this.voar(this.cena, modelo, olhar, a, m, dt);
     else this.enquadrar(this.nome, modelo, olhar, a, m, dt);
@@ -226,6 +247,9 @@ export class Cameras {
     this.camera.up.set(0, 1, 0).applyQuaternion(grupo.quaternion);
     this.camera.lookAt(grupo.localToWorld(new Vector3(alvo.x + s * 0.2, 0.1, alvo.z + frente * 0.22)));
     this.camera.up.set(0, 1, 0);
+    // ela fica no lugar e vira a cabeça: girar em volta da roda atravessaria o carro
+    this.camera.rotateOnWorldAxis(CIMA, this.giro);
+    this.camera.rotateX(this.altura);
     this.lente(62, 0.05);
   }
 
@@ -286,12 +310,15 @@ export class Cameras {
   }
 
   private livre(de: Vector3, direcao: Vector3, ate: number): number {
-    const raio = new Ray(de, direcao);
+    const { lugar } = this;
+    const [x, z] = trazer(lugar, de.x, de.z);
+    const daqui = new Vector3(x, de.y, z);
+    const raio = new Ray(daqui, direcao.clone().applyAxisAngle(CIMA, -lugar.rumo));
     const ponto = new Vector3();
     let menor = ate;
     for (const b of this.paredes) {
-      if (b.containsPoint(de)) continue;
-      if (raio.intersectBox(b, ponto)) menor = Math.min(menor, ponto.distanceTo(de));
+      if (b.containsPoint(daqui)) continue;
+      if (raio.intersectBox(b, ponto)) menor = Math.min(menor, ponto.distanceTo(daqui));
     }
     return Math.max(0.6, menor);
   }

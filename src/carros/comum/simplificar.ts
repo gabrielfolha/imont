@@ -14,6 +14,8 @@ export interface Parte {
   peso: (p: P3) => number;
   /** Custo de trocar a normal, em metros de erro para uma virada completa. */
   brilho: number;
+  /** Onde a beirada de chapa não pode andar: recortes com peças encaixadas. */
+  firme?: (p: P3) => boolean;
 }
 
 /** Quanto a beirada de uma chapa resiste a sair do lugar. */
@@ -41,11 +43,12 @@ export function simplificar(partes: readonly Parte[], alvo: number, { miudeza = 
   const tri = new Int32Array(nt * 3);
   const X: number[] = [];
   const pesoNo: number[] = [];
+  const presoNo: boolean[] = [];
   const donos: number[][] = [];
   const inicio: number[] = [];
   let bv = 0;
   let bt = 0;
-  partes.forEach(({ malha: m, peso }, k) => {
+  partes.forEach(({ malha: m, peso, firme }, k) => {
     inicio.push(bv);
     const n = m.pos.length / 3;
     const cache = new Map<string, number>();
@@ -64,6 +67,7 @@ export function simplificar(partes: readonly Parte[], alvo: number, { miudeza = 
         cache.set(chave, j);
         X.push(p[0], p[1], p[2]);
         pesoNo.push(peso(p));
+        presoNo.push(firme?.(p) ?? false);
         donos.push([]);
       }
       no[v] = j;
@@ -192,7 +196,7 @@ export function simplificar(partes: readonly Parte[], alvo: number, { miudeza = 
   };
   const custo = (de: number, para: number): number => {
     const [x, y, z] = [X[para * 3]!, X[para * 3 + 1]!, X[para * 3 + 2]!];
-    if (beira[de] && !beira[para]) return Infinity;
+    if (beira[de] && (presoNo[de] || !beira[para])) return Infinity;
     let c = erroEm(de, x, y, z);
     for (const t of deNo[de]!) {
       if (!vivo[t]) continue;

@@ -76,7 +76,7 @@ export class Mundo {
     this.sistema = this.jolt.GetPhysicsSystem();
     this.corpos = this.sistema.GetBodyInterface();
     if (terreno.length > 0) this.criarChao(terreno);
-    for (const o of objetos) this.criarObjeto(o);
+    for (const o of objetos) this.porObjeto(o);
     this.sistema.OptimizeBroadPhase();
     this.ouvinte = this.ouvirContatos();
     this.sistema.SetContactListener(this.ouvinte);

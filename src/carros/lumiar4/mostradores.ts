@@ -124,7 +124,7 @@ function algarismo(g: CanvasRenderingContext2D, d: number, x: number, y: number,
   if (s.includes('c')) barra(x1, ym, x1, y1);
 }
 
-function telaCentral(g: CanvasRenderingContext2D, velocidade: number, marcha: string) {
+function telaCentral(g: CanvasRenderingContext2D, velocidade: number, marcha: string, tanque: number) {
   g.fillStyle = '#b4c2b4';
   g.fillRect(0, 0, L, CORTE);
   const tinta = '#0d1a17';
@@ -151,7 +151,7 @@ function telaCentral(g: CanvasRenderingContext2D, velocidade: number, marcha: st
   g.fillText('COMB', 404, 24);
   g.fillText('TEMP', 404, 72);
   for (let i = 0; i < 8; i++) {
-    g.globalAlpha = i < 6 ? 1 : 0.16;
+    g.globalAlpha = i < tanque ? 1 : 0.16;
     g.fillRect(404 + i * 12, 34, 9, 14);
     g.globalAlpha = i < 4 ? 1 : 0.16;
     g.fillRect(404 + i * 12, 82, 9, 14);
@@ -212,13 +212,14 @@ export function criarPainelDigital(central: Tela, giros: Tela): PainelVivo {
   let antes = '';
   return {
     malha,
-    definir({ velocidade, rpm, marcha }: LeituraPainel) {
+    definir({ velocidade, rpm, marcha, combustivel = 0.75 }: LeituraPainel) {
       const kmh = Math.round(limitar(Math.abs(velocidade), 0, 299));
       const cheias = Math.round(limitar(rpm / 7000) * BARRAS);
-      const agora = `${kmh}|${cheias}|${marcha}`;
+      const tanque = Math.ceil(limitar(combustivel) * 8);
+      const agora = `${kmh}|${cheias}|${marcha}|${tanque}`;
       if (agora === antes) return;
       antes = agora;
-      telaCentral(c, kmh, marcha);
+      telaCentral(c, kmh, marcha, tanque);
       telaGiros(c, cheias);
       mapa.needsUpdate = true;
     },
