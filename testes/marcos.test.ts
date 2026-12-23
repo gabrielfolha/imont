@@ -1,10 +1,11 @@
 import { type BufferGeometry, type Material, Mesh, MeshStandardMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { Malha, type MateriaisMalha } from '../src/cenario/malha';
-import { Colados, type Erguido, type Lugar, MARCOS, type MateriaisColados, TIPOS, type TipoComercio, chaoComMarcos, erguerComercio, tipoDoMapa } from '../src/marcos';
+import { Colados, type Erguido, type Lugar, MARCOS, type MateriaisColados, TIPOS, chaoComMarcos, erguerComercio, tipoDoMapa } from '../src/marcos';
 import { emPisoDeMarco } from '../src/marcos/bloco';
 import { recorteIcone, recorteTexto } from '../src/marcos/letras';
 import { AVISOS, ICONES, NOMES } from '../src/marcos/nomes';
+import { lugar } from './apoio-comercio';
 
 // montar centenas de prédios passa dos 5 s quando a máquina está cheia
 vi.setConfig({ testTimeout: 30000 });
@@ -12,32 +13,6 @@ vi.setConfig({ testTimeout: 30000 });
 const material = new MeshStandardMaterial();
 const materiais = new Proxy({}, { get: (): Material => material }) as unknown as MateriaisMalha;
 const colados: MateriaisColados = { letras: material, vitrine: material, folha: material, janelas: material };
-
-interface Tamanho { largura: number; fundo: number; andares: number; recuo: number }
-const COMUM: Tamanho = { largura: 11, fundo: 14, andares: 1, recuo: 2 };
-const TAMANHOS: Partial<Record<TipoComercio, Tamanho>> = {
-  posto: { largura: 28, fundo: 22, andares: 1, recuo: 3 },
-  mercado: { largura: 32, fundo: 30, andares: 1, recuo: 11 },
-  concessionaria: { largura: 26, fundo: 24, andares: 1, recuo: 8 },
-  escola: { largura: 42, fundo: 22, andares: 2, recuo: 6 },
-  ginasio: { largura: 34, fundo: 44, andares: 1, recuo: 6 },
-  igreja: { largura: 13, fundo: 26, andares: 1, recuo: 4 },
-  hospital: { largura: 46, fundo: 26, andares: 4, recuo: 9 },
-  hotel: { largura: 18, fundo: 18, andares: 6, recuo: 0 },
-  escritorios: { largura: 18, fundo: 20, andares: 8, recuo: 0 },
-  apartamentos: { largura: 17, fundo: 22, andares: 10, recuo: 0 },
-  galeria: { largura: 20, fundo: 18, andares: 4, recuo: 0 },
-  estacionamento: { largura: 18, fundo: 10, andares: 1, recuo: 0 },
-  outdoor: { largura: 14, fundo: 10, andares: 1, recuo: 0 },
-};
-
-function lugar(tipo: TipoComercio, semente: number, rampa = 0, muda: Partial<Tamanho> = {}): Lugar {
-  const t = { ...COMUM, ...TAMANHOS[tipo], ...muda };
-  return {
-    tipo, semente, andares: t.andares, recuo: t.recuo, chao: (a) => a * rampa,
-    frente: [[0, 0], [t.largura, 0]], contorno: [[0, 0], [t.largura, 0], [t.largura, -t.fundo], [0, -t.fundo]],
-  };
-}
 
 function erguer(l: Lugar, simples = false): { gs: BufferGeometry[]; feito: Erguido; tri: number; malhas: number } {
   const [m, x] = [new Malha(), new Colados()];

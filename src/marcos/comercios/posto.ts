@@ -1,12 +1,12 @@
 import { type Acabamento, acabamento, cor as corDe } from '../../cenario/camadas';
 import { CONCRETO, chance, escolher } from '../../cenario/construcao/paleta';
-import { type Vao, parede } from '../../cenario/construcao/paredes';
+import { type Vao, parede, retangulo } from '../../cenario/construcao/paredes';
 import type { P3 } from '../../cenario/malha';
 import { recorteIcone } from '../letras';
 import type { Aviso } from '../nomes';
 import { marcarPorta, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, AMARELO, BORRACHA, BRANCO, INOX, type Obra, PRETO, TINTA_BRANCA, anotarSolido, escrever, fachadaDeVidro, faixa, freezer, gaiolaDeGas, luminaria, painel, piso, portaDeAco, retanguloDentro, rumoDe, subida,
+  ACM, ALUMINIO, AMARELO, BORRACHA, BRANCO, INOX, type Obra, PRETO, TINTA_BRANCA, anotarCorpo, anotarSolido, escrever, fachadaDeVidro, faixa, freezer, gaiolaDeGas, luminaria, painel, piso, portaDeAco, retanguloDentro, rumoDe, subida,
 } from '../pecas';
 
 const MARCAS = [
@@ -87,6 +87,8 @@ function ilha(o: Obra, x: number, z: number, alto: number, marca: (typeof MARCAS
   for (const s of [-1, 1]) m.tubo([x + (s * ILHA) / 2, base, z], [x + (s * ILHA) / 2, g, z], meia, AMARELO, 12, meia, true);
   m.com({ classe: 'miudo' }, () => { for (let i = 0; i < 9; i += 2) for (const s of [-1, 1]) m.caixa(x - ILHA / 2 + (ILHA * i) / 9, x - ILHA / 2 + (ILHA * (i + 1)) / 9, g - 0.13, g + 0.002, z + s * meia - 0.004, z + s * meia + 0.004, AMARELO, s > 0 ? 'f' : 't'); });
   anotarSolido(o, x - ILHA / 2 - 0.3, x + ILHA / 2 + 0.3, base, g, z - meia, z + meia);
+  // o bico das pontas redondas
+  for (const [a, b] of [[-0.5, -0.3], [0.3, 0.5]] as const) anotarSolido(o, x + Math.sign(a) * (ILHA / 2) + a, x + Math.sign(b) * (ILHA / 2) + b, base, g, z - 0.3, z + 0.3);
   // colunas da cobertura nas pontas da ilha
   for (const s of [-1, 1]) {
     const px = x + s * (ILHA / 2 - 0.25);
@@ -97,6 +99,8 @@ function ilha(o: Obra, x: number, z: number, alto: number, marca: (typeof MARCAS
   const quantas = ILHA > 4 ? 2 : 1;
   for (let i = 0; i < quantas; i++) bomba(o, x + (i - (quantas - 1) / 2) * 1.75, g, z, marca);
   // lixeira, balde e rodinho entre as bombas
+  anotarSolido(o, x - 0.17, x + 0.17, g, g + 0.72, z - 0.16, z + 0.16);
+  anotarSolido(o, x + 0.17, x + 0.4, g, g + 0.28, z + 0.03, z + 0.32);
   m.com({ classe: 'miudo' }, () => {
     m.caixa(x - 0.17, x + 0.17, g, g + 0.72, z - 0.16, z + 0.16, ACM('#3f6b46', 0.4), 'ftedc');
     m.tubo([x + 0.28, g, z + 0.2], [x + 0.28, g + 0.28, z + 0.2], 0.11, ACM(marca[2] === '#f0efe9' ? '#c62f27' : marca[2]), 8, 0.14);
@@ -132,7 +136,7 @@ function bomba(o: Obra, x: number, y: number, z: number, marca: (typeof MARCAS)[
           m.caixa(bx - 0.08, bx + 0.08, y + 0.52, y + 0.94, 0.25, 0.27, PRETO, 'fedc');
           m.caixa(bx - 0.035, bx + 0.035, y + 0.62, y + 0.86, 0.27, 0.36, ACM(t), 'fedcb');
           m.tubo([bx, y + 0.84, 0.32], [bx, y + 0.95, 0.27], 0.014, INOX, 5);
-          const curva: P3[] = [[bx, y + 0.62, 0.32], [bx + 0.03, y + 0.36, 0.42], [bx + 0.09, y + 0.24, 0.42], [bx + 0.13, y + 0.42, 0.34], [bx + 0.13, y + 1.46, 0.29]];
+          const curva: P3[] = [[bx, y + 0.62, 0.32], [bx + 0.03, y + 0.36, 0.35], [bx + 0.09, y + 0.24, 0.35], [bx + 0.13, y + 0.42, 0.34], [bx + 0.13, y + 1.46, 0.29]];
           curva.slice(1).forEach((q, k) => m.tubo(curva[k]!, q, 0.017, BORRACHA, 5));
         });
       });
@@ -152,10 +156,11 @@ function loja(o: Obra, x0: number, x1: number, z0: number, z1: number, marca: (t
   const casa = reboco('#dcdad2', 0.45);
   m.marcar('loja');
   const porta = [l0 + (l1 - l0) * 0.5 - 0.95, l0 + (l1 - l0) * 0.5 + 0.95] as const;
+  const vaos: Vao[] = [{ x0: l0 + 1.9, x1: l1 - 0.35, y0: y, y1: y + 2.6, recuo: 0.16, desenhar: fachadaDeVidro(o, { interior: 'conveniencia', sala: [l0 + 0.1, l1 - 0.1], piso: y, porta, folha: 1.4 }) }];
+  if (l1 - l0 < 6.5) vaos[0]!.x0 = l0 + 0.35;
+  if (comBox) vaos.push({ x0: l1 + 0.35, x1: x1 - 0.35, y0: o.chao((l1 + x1) / 2, z1) + 0.03, y1: y + 3, recuo: 0.25, desenhar: chance(r, 0.6) ? aberto(o, l1, x1, y) : portaDeAco(o) });
+  anotarCorpo(o, retangulo(x0, x1, z0, z1), baixo, y + h, vaos);
   m.em({ x: 0, z: z1, dx: 1, dz: 0 }, () => {
-    const vaos: Vao[] = [{ x0: l0 + 1.9, x1: l1 - 0.35, y0: y, y1: y + 2.6, recuo: 0.16, desenhar: fachadaDeVidro(o, { interior: 'conveniencia', sala: [l0 + 0.1, l1 - 0.1], piso: y, porta, folha: 1.4 }) }];
-    if (l1 - l0 < 6.5) vaos[0]!.x0 = l0 + 0.35;
-    if (comBox) vaos.push({ x0: l1 + 0.35, x1: x1 - 0.35, y0: o.chao((l1 + x1) / 2, z1) + 0.03, y1: y + 3, recuo: 0.25, desenhar: chance(r, 0.6) ? aberto(o, l1, x1, y) : portaDeAco(o) });
     parede(m, x0, x1, baixo, y + h, vaos, casa, y + h);
     m.caixa(l0 + 0.05, l1 - 0.05, y + 2.72, y + 3.6, 0, 0.16, ACM(marca[0]), 'fedcb', { topo: y + 3.6 });
     escrever(o, 'CONVENIÊNCIA', l0 + 0.6, l1 - 0.6, y + 2.88, y + 3.44, 0.165, marca[1], { icone: 'xicara', brilho: 0.9, relevo: 0.04 });
@@ -166,20 +171,20 @@ function loja(o: Obra, x0: number, x1: number, z0: number, z1: number, marca: (t
     }
     // calçadinha da loja
     m.caixa(l0, l1, baixo, y - 0.02, 0, 1.0, CONCRETO, 'fedc');
+    anotarSolido(o, l0, l1, baixo, y - 0.02, 0, 1.0);
     marcarPorta(o, (porta[0] + porta[1]) / 2, 1.2);
   });
   m.em({ x: 0, z: z1 + 1.0, dx: 1, dz: 0 }, () => subida({ ...o, chao: (a, d = 0) => o.chao(a, z1 + 1 + d) }, porta[0], porta[1], y - 0.02));
   m.caixa(x0, x1, baixo, y + h, z0, z1, casa, 'ted', { topo: y + h });
   m.piso(x0, x1, y + h - 0.35, z0, z1, CONCRETO);
   for (const [a, b, c, d] of [[x0, x1, z1 - 0.15, z1 + 0.02], [x0, x1, z0, z0 + 0.15], [x0, x0 + 0.15, z0, z1], [x1 - 0.15, x1, z0, z1]] as const) m.caixa(a, b, y + h - 0.35, y + h + 0.03, c, d, CONCRETO, 'ftedc');
-  anotarSolido(o, x0, x1, baixo, y + h, z0, z1);
 }
 
 /** Box de troca de óleo aberto: fundo escuro com estante e o elevador. */
 function aberto(o: Obra, a: number, b: number, y: number): NonNullable<Vao['desenhar']> {
   return (m, v) => {
     o.x.vitrine(m, v.x0, v.x1, v.y0, v.y1, -0.24, 6, y - 0.1, [a + 0.1, b - 0.1], 0.6, true);
-    m.com({ classe: 'miudo' }, () => { for (const x of [v.x0 + 0.02, v.x1 - 0.1]) m.caixa(x, x + 0.08, v.y0, v.y1, -0.24, -0.1, ALUMINIO, 'fed'); });
+    m.com({ classe: 'miudo' }, () => { for (const x of [v.x0 + 0.02, v.x1 - 0.1]) m.caixa(x, x + 0.08, v.y0, v.y1, -0.24, -0.14, ALUMINIO, 'fed'); });
   };
 }
 
@@ -191,7 +196,9 @@ export function calibrador(o: Obra, x: number, z: number, cor: Acabamento): void
   m.caixa(x - 0.35, x + 0.35, y - 0.2, y + 0.14, z - 0.3, z + 0.3, CONCRETO, 'ftedc');
   m.caixa(x - 0.18, x + 0.18, y + 0.14, y + 1.35, z - 0.12, z + 0.12, ACM('#dfe0dc', 0.4), 'fted');
   m.caixa(x - 0.24, x + 0.24, y + 1.35, y + 1.95, z - 0.14, z + 0.14, cor, 'ftedcb');
-  anotarSolido(o, x - 0.35, x + 0.35, y, y + 1.95, z - 0.3, z + 0.3);
+  anotarSolido(o, x - 0.35, x + 0.35, y - 0.2, y + 0.14, z - 0.3, z + 0.3);
+  anotarSolido(o, x - 0.18, x + 0.18, y + 0.14, y + 1.35, z - 0.12, z + 0.12);
+  anotarSolido(o, x - 0.24, x + 0.24, y + 1.35, y + 1.95, z - 0.14, z + 0.14);
   // lê-se de quem para do lado de dentro
   m.em({ x, z, dx: 0, dz: 1 }, () => {
     escrever(o, 'AR E ÁGUA', -0.13, 0.13, y + 1.72, y + 1.9, 0.245, '#ffffff');
@@ -218,10 +225,14 @@ function totem(o: Obra, x: number, z: number, marca: (typeof MARCAS)[number]): v
   const [l, e] = [0.85, 0.16];
   m.marcar('totem');
   m.caixa(x - 0.55, x + 0.55, y - 0.3, y + 0.25, z - 0.35, z + 0.35, CONCRETO, 'ftedc');
-  for (const s of [-1, 1]) m.caixa(x + s * 0.6 - 0.08, x + s * 0.6 + 0.08, y + 0.25, y + 1.9, z - 0.08, z + 0.08, ALUMINIO, 'fted');
+  anotarSolido(o, x - 0.55, x + 0.55, y - 0.3, y + 0.25, z - 0.35, z + 0.35);
+  for (const s of [-1, 1]) {
+    m.caixa(x + s * 0.6 - 0.08, x + s * 0.6 + 0.08, y + 0.25, y + 1.9, z - 0.08, z + 0.08, ALUMINIO, 'fted');
+    anotarSolido(o, x + s * 0.6 - 0.08, x + s * 0.6 + 0.08, y, y + 1.9, z - 0.08, z + 0.08);
+  }
   m.caixa(x - l, x + l, y + 1.9, y + 4.6, z - e, z + e, PRETO, 'ftedb');
   m.caixa(x - l - 0.05, x + l + 0.05, y + 4.6, y + 6.2, z - e - 0.04, z + e + 0.04, ACM(marca[0]), 'ftedcb', { topo: y + 6.2 });
-  anotarSolido(o, x - 0.7, x + 0.7, y, y + 6.2, z - 0.35, z + 0.35);
+  anotarSolido(o, x - l - 0.05, x + l + 0.05, y + 1.9, y + 6.2, z - e - 0.04, z + e + 0.04);
   const linhas = PRECOS.map(([t, p]) => [t, escolher(r, p)] as const);
   // a placa olha para quem vem pela rua, dos dois lados
   for (const s of [1, -1]) {
