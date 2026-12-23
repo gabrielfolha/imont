@@ -39,6 +39,8 @@ const LATARIA = 0.19;
 const [ABAIXO, ABAIXO_DENTRO] = [0.058, 0.045];
 /** Pontos por unidade de tangente da vista principal: o espelho troca as construções pela versão simples na proporção. */
 const VISTA = 860;
+/** Até onde os espelhos enxergam (m): dali em diante a rua já some na neblina. */
+const ALCANCE = 170;
 
 /**
  * Na câmera do motorista: largura do quadro (parte da tela, com teto em pontos), onde ele começa e entre que alturas da tela acaba, para não cobrir o espelho de dentro nem o para-brisa.
@@ -90,7 +92,7 @@ export class Retrovisores {
       alvo.texture.wrapS = RepeatWrapping;
       alvo.texture.repeat.x = -1;
       const alturaGraus = (2 * Math.atan(Math.tan((larguraGraus * Math.PI) / 360) * (a / l)) * 180) / Math.PI;
-      const camera = new PerspectiveCamera(alturaGraus, l / a, 0.04, 220);
+      const camera = new PerspectiveCamera(alturaGraus, l / a, 0.04, ALCANCE);
       // depois de pronta a projeção, isto só vale para a distância em que as construções mudam de versão
       camera.zoom = Math.min(1, larguraNaTela / 2 / Math.tan((larguraGraus * Math.PI) / 360) / VISTA);
       vidro.updateMatrix();
