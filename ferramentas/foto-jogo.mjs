@@ -29,6 +29,7 @@ import * as doTranco from './roteiros-tranco.mjs';
 import * as doMundoUnico from './roteiros-unico.mjs';
 import * as daVida from './roteiros-vida.mjs';
 import * as doCentro from './roteiros-centro.mjs';
+import * as doComercio from './roteiros-comercio.mjs';
 import * as daCasa from './roteiros-casa.mjs';
 
 // um por linha, para dois ramos não brigarem pela mesma
@@ -50,6 +51,7 @@ const roteiros = {
   ...doTranco,
   ...dosPassos,
   ...doCentro,
+  ...doComercio,
 };
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
