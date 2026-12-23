@@ -7,31 +7,38 @@ export interface AjustesVolante {
   retorno: number;
 }
 
-/** Volante no teclado: começa devagar para acertos finos e acelera se a tecla continua apertada. */
+/**
+ * Volante no teclado. Responde na hora e não guarda embalo: um toque dá um acerto fino,
+ * segurar vai até o batente em menos de um segundo, e a tecla contrária desvira em dobro até o centro.
+ */
 export class VolanteTeclado {
   /** Radianos, positivo para a esquerda. */
   angulo = 0;
-  private velocidade = 0;
+  private segurando = 0;
+  private ultima = 0;
 
   constructor(private readonly maximo: number) {}
 
   passo(direcao: number, velocidadeCarro: number, a: AjustesVolante, dt: number): number {
     const v = Math.abs(velocidadeCarro);
     if (direcao !== 0) {
-      // sem assistência hidráulica: parado o volante é mais pesado; correndo, mais contido
-      const peso = v < 0.15 ? 0.8 : limitar(1.05 - v * 0.055, 0.45, 1);
-      const alvo = direcao * ((a.rapidez * Math.PI) / 180) * peso;
-      const arranque = alvo * 0.3;
-      if (Math.sign(this.velocidade) !== Math.sign(alvo) || Math.abs(this.velocidade) < Math.abs(arranque)) this.velocidade = arranque;
-      this.velocidade += (alvo - this.velocidade) * (1 - Math.exp(-dt / 0.22));
-      this.angulo = limitar(this.angulo + this.velocidade * dt, -this.maximo, this.maximo);
+      if (direcao !== this.ultima) this.segurando = 0;
+      this.segurando += dt;
+      const desvirando = this.angulo * direcao < 0;
+      const toque = desvirando ? 1 : limitar(0.35 + this.segurando / 0.18, 0.35, 1);
+      const giro = ((a.rapidez * Math.PI) / 180) * (desvirando ? 2 : toque) * limitar(1.1 - v * 0.05, 0.55, 1);
+      // correndo, o batente do teclado encurta: ninguém dá volta e meia de volante a 40 km/h
+      const batente = this.maximo * limitar(1.12 - v * 0.065, 0.4, 1);
+      if (desvirando) this.angulo = rumoA(this.angulo, 0, giro * dt);
+      else if (Math.abs(this.angulo) < batente) this.angulo = limitar(this.angulo + direcao * giro * dt, -batente, batente);
     } else {
-      this.velocidade = 0;
+      this.segurando = 0;
       // o caster do pneu só desvira com o carro rolando
-      const volta = ((a.retorno * Math.PI) / 180) * limitar((v - 0.12) / 2.65, 0, 1.6);
-      const suave = Math.min(volta, Math.abs(this.angulo) * 3.5 + 0.02);
+      const volta = ((a.retorno * Math.PI) / 180) * limitar((v - 0.12) / 1.6, 0, 1.5);
+      const suave = Math.min(volta, Math.abs(this.angulo) * 6 + 0.05);
       if (v > 0.12) this.angulo = rumoA(this.angulo, 0, suave * dt);
     }
+    this.ultima = direcao;
     return this.angulo;
   }
 }

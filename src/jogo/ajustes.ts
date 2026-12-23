@@ -1,7 +1,7 @@
 /** Tudo que o jogador pode regular no painel (tecla T). */
 export interface Ajustes {
-  rapidezVolante: number;
-  retornoVolante: number;
+  giroVolante: number;
+  voltaVolante: number;
   sensibilidadeTrackpad: number;
   forcaAcelerador: number;
   forcaFreio: number;
@@ -31,8 +31,8 @@ export interface Controle {
 }
 
 export const AJUSTES_PADRAO: Ajustes = {
-  rapidezVolante: 430,
-  retornoVolante: 260,
+  giroVolante: 900,
+  voltaVolante: 480,
   sensibilidadeTrackpad: 0.9,
   forcaAcelerador: 1,
   forcaFreio: 1,
@@ -47,8 +47,8 @@ export const AJUSTES_PADRAO: Ajustes = {
 export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true };
 
 export const CONTROLES: Controle[] = [
-  { chave: 'rapidezVolante', nome: 'Rapidez do volante', min: 150, max: 900, passo: 10, unidade: '°/s' },
-  { chave: 'retornoVolante', nome: 'Retorno do volante', min: 0, max: 700, passo: 10, unidade: '°/s' },
+  { chave: 'giroVolante', nome: 'Rapidez do volante', min: 300, max: 2000, passo: 20, unidade: '°/s' },
+  { chave: 'voltaVolante', nome: 'Retorno do volante', min: 0, max: 1200, passo: 20, unidade: '°/s' },
   { chave: 'sensibilidadeTrackpad', nome: 'Sensibilidade do trackpad', min: 0.2, max: 2.5, passo: 0.05, unidade: '°/ponto' },
   { chave: 'forcaAcelerador', nome: 'Força do acelerador', min: 0.4, max: 1.6, passo: 0.05, unidade: 'x' },
   { chave: 'forcaFreio', nome: 'Força do freio', min: 0.4, max: 1.6, passo: 0.05, unidade: 'x' },

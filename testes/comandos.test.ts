@@ -62,7 +62,7 @@ describe('câmbio manual', () => {
 });
 
 describe('volante', () => {
-  const a = { rapidez: 430, retorno: 260 };
+  const a = { rapidez: AJUSTES_PADRAO.giroVolante, retorno: AJUSTES_PADRAO.voltaVolante };
   it('fica onde está com o carro parado e desvira andando', () => {
     const v = new VolanteTeclado(11);
     for (let i = 0; i < 240; i++) v.passo(1, 0, a, DT);
@@ -72,6 +72,24 @@ describe('volante', () => {
     expect(v.angulo).toBe(virado);
     for (let i = 0; i < 960; i++) v.passo(0, 2.8, a, DT);
     expect(Math.abs(v.angulo)).toBeLessThan(0.2);
+  });
+
+  it('responde rápido e não guarda embalo', () => {
+    const v = new VolanteTeclado(11.9);
+    for (let i = 0; i < 0.9 / DT; i++) v.passo(1, 0, a, DT);
+    expect(v.angulo).toBeCloseTo(11.9, 3);
+    const antes = v.angulo;
+    v.passo(-1, 0, a, DT);
+    expect(v.angulo).toBeLessThan(antes - 0.1);
+    for (let i = 0; i < 0.42 / DT; i++) v.passo(-1, 0, a, DT);
+    expect(v.angulo).toBeLessThan(0.05);
+  });
+
+  it('um toque curto é um acerto fino', () => {
+    const v = new VolanteTeclado(11.9);
+    for (let i = 0; i < 0.06 / DT; i++) v.passo(1, 0, a, DT);
+    expect(v.angulo).toBeGreaterThan(0.2);
+    expect(v.angulo).toBeLessThan(0.7);
   });
 
   it('no trackpad gira com o dedo, para no batente e não volta sozinho', () => {

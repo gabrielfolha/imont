@@ -95,7 +95,7 @@ export class Entrada {
     const lado = Number(this.tecla('KeyA', 'ArrowLeft')) - Number(this.tecla('KeyD', 'ArrowRight'));
     const pelaTecla = this.opcoes.direcao === 'teclado' || lado !== 0;
     if (pelaTecla) {
-      this.volante.passo(lado, velocidade, { rapidez: this.ajustes.rapidezVolante, retorno: this.ajustes.retornoVolante }, dt);
+      this.volante.passo(lado, velocidade, { rapidez: this.ajustes.giroVolante, retorno: this.ajustes.voltaVolante }, dt);
     }
     return {
       frente: Number(this.tecla('KeyW', 'ArrowUp')),
