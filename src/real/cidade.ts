@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Group, LOD, type Material, Mesh } from 'three';
+import { BufferAttribute, BufferGeometry, Group, LOD, type Material, type Mesh, type Object3D, type Scene } from 'three';
 import { hatch91 } from '../carros';
 import { type MateriaisMalha, montarClasse } from '../cenario/malha';
 import { catalogo } from '../garagem/catalogo';
@@ -9,13 +9,14 @@ import type { Parada } from '../marcos/tipos';
 import { CAMADA, type JoltModulo } from '../fisica/jolt';
 import type { Estacionados } from '../fisica/estacionados';
 import type { Mundo } from '../fisica/mundo';
+import { CaixaDoBloco, cortarBlocos } from './caixa-do-bloco';
 import { ChaoEmBlocos } from './chao-blocos';
+import { montarChao } from './chao-junto';
 import { type Indice, chaveBloco } from './formato';
 import type { MalhaCrua } from './fachadas';
 import { FrotaParada, criarMeio } from './frota-parada';
 import type { Gerador, Resposta } from './gerador';
 import { FISICA, type Malha, type NomeMalha } from './malha';
-import { FAZ_SOMBRA, ladrilho } from './materiais-reais';
 import type { PlantaBloco } from './planta';
 import type { Porta } from './portas';
 import type { RuaQueQuebra } from './rua-que-quebra';
@@ -44,6 +45,8 @@ interface Carregado {
   montado: boolean;
   estacionado: boolean;
   frota: FrotaParada | null;
+  /** O tamanho de tudo o que ele desenha. */
+  caixa: CaixaDoBloco;
 }
 
 /** Até quantos blocos de distância se desenha e até quantos há chão sólido. */
@@ -81,7 +84,7 @@ function montarCruas(malhas: readonly MalhaCrua[], unicos: MateriaisMalha, monta
  * Prédio, comércio e calçada não precisam dos números na memória depois que a placa de vídeo os recebeu: só o chão
  * e a colisão voltam a ser lidos (pela física). Guardar tudo custava dezenas de megabytes por bloco visto de perto.
  */
-function soltarVetores<T extends Group>(grupo: T, menos: ReadonlySet<unknown> = NENHUMA): T {
+function soltarVetores<T extends Object3D>(grupo: T, menos: ReadonlySet<unknown> = NENHUMA): T {
   grupo.traverse((o) => {
     const g = (o as Mesh).geometry as BufferGeometry | undefined;
     if (!g) return;
@@ -144,6 +147,7 @@ export class Cidade {
   soltas: RuaQueQuebra | null = null;
   private readonly vagas = new Map<number, { b: Carregado; n: number }>();
   private vezFrota = 0;
+  private readonly foco = { x: 0, z: 0 };
   /** Quantas vezes um bloco entrou ou saiu. */
   private mudancas = 0;
   /** Chamado quando um bloco entra ou sai. */
@@ -157,6 +161,8 @@ export class Cidade {
 
   constructor(private readonly indice: Indice, private readonly gerador: Gerador, private readonly materiais: Record<NomeMalha, Material>, private readonly unicos: MateriaisMalha, private readonly colados: MateriaisColados, private mundo: Mundo) {
     this.grupo.matrixAutoUpdate = false;
+    // nada aqui anda: cada bloco acerta as posições dele quando entra, e ninguém volta a conferir
+    this.grupo.updateMatrixWorld = () => undefined;
     this.grupo.add(this.frota);
     this.frota.add(this.meio.malha);
     mundo.chao = this.pneus;
@@ -196,8 +202,20 @@ export class Cidade {
   /** Se o bloco (i, j) já está na tela: a paisagem de longe tira as casas dela dali. */
   temVista = (i: number, j: number): boolean => !!this.blocos.get(chaveBloco(i, j))?.grupo;
 
+  /** Entra na cena, e antes de cada vista some com os blocos que ela não alcança. */
+  entrarNa(cena: Scene): void {
+    const antes = cena.onBeforeRender;
+    cena.add(this.grupo);
+    cena.onBeforeRender = (...quadro) => {
+      antes.apply(cena, quadro);
+      const [r, , camera] = quadro;
+      cortarBlocos(this.blocos.values(), camera, r.shadowMap.needsUpdate ? this.foco : null);
+    };
+  }
+
   /** Chamado a cada quadro com a posição do carro. */
   atualizar(x: number, z: number, folga = FOLGA_DO_QUADRO): void {
+    [this.foco.x, this.foco.z] = [x, z];
     const [ci, cj] = this.bloco(x, z);
     // pede primeiro o que está mais perto
     const querer: [number, number, number][] = [];
@@ -275,6 +293,7 @@ export class Cidade {
             b.perto = perto;
             b.grupo!.add(perto);
             perto.updateMatrixWorld(true);
+            b.caixa.abranger(perto);
             // o que já caiu some das malhas novas antes de elas aparecerem
             this.soltas?.desenhou(chaveBloco(b.i, b.j), 'perto', montadas, r.pecas);
             perto.visible = true;
@@ -315,7 +334,7 @@ export class Cidade {
   }
 
   private pedir(i: number, j: number): void {
-    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null, firme: false, longe: null, perto: null, detalhe: 'nao', parados: [], frota: null, ids: [], montado: false, estacionado: false };
+    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null, firme: false, longe: null, perto: null, detalhe: 'nao', parados: [], frota: null, ids: [], montado: false, estacionado: false, caixa: new CaixaDoBloco() };
     this.blocos.set(chaveBloco(i, j), b);
     this.pedidos++;
     void this.gerador.gerar(i, j).then((r) => {
@@ -347,25 +366,12 @@ export class Cidade {
     grupo.position.set(r.x0, 0, r.z0);
     grupo.updateMatrix();
     grupo.matrixAutoUpdate = false;
-    let placas: Mesh | undefined;
-    for (const m of r.malhas) {
-      if (m.nome === 'colisao' || m.nome === 'sobMarco') continue;
-      const g = new BufferGeometry();
-      g.setAttribute('position', new BufferAttribute(m.posicoes, 3));
-      g.setAttribute('normal', new BufferAttribute(m.normais, 3));
-      const metros = ladrilho(m.nome);
-      const uv = metros ? m.uvs.map((v) => v / metros) : m.uvs;
-      g.setAttribute('uv', new BufferAttribute(uv, 2));
-      if (m.cores) g.setAttribute('color', new BufferAttribute(m.cores, 3));
-      g.setIndex(new BufferAttribute(m.indices, 1));
-      const malha = new Mesh(g, this.materiais[m.nome]);
-      malha.castShadow = FAZ_SOMBRA.has(m.nome);
-      malha.receiveShadow = true;
-      malha.matrixAutoUpdate = false;
-      if (m.nome === 'placa') placas = malha;
-      grupo.add(malha);
-      this.medidas.triangulos += m.indices.length / 3;
+    const { todas, juntas } = montarChao(r.malhas, this.materiais);
+    for (const m of todas.values()) {
+      grupo.add(m);
+      this.medidas.triangulos += m.geometry.index!.count / 3;
     }
+    for (const m of juntas) soltarVetores(m);
     // carros parados: os modelos leves, em cópias; a física deles entra com o chão do bloco
     b.parados = r.parados.map((c): Objeto => ({ nome: 'carro', forma: { tipo: 'carro', ficha: FICHAS.get(c.ficha) ?? hatch91, cor: c.cor }, pos: [c.x, c.y, c.z], rot: c.rot }));
     b.ids = r.parados.map((c) => c.id);
@@ -375,8 +381,12 @@ export class Cidade {
     grupo.add(longe);
     const vale = () => this.blocos.get(chaveBloco(b.i, b.j)) === b && b.longe === longe;
     const encaixar = (g: Group) => {
+      const novos = [...g.children];
       mudar(g, longe);
-      longe.updateMatrixWorld(true);
+      for (const o of novos) {
+        o.updateMatrixWorld(true);
+        b.caixa.abranger(o);
+      }
     };
     this.tarefas.push(() => {
       if (!vale()) return;
@@ -384,7 +394,7 @@ export class Cidade {
       this.frota.add(b.frota.grupo);
     });
     const chave = chaveBloco(b.i, b.j);
-    this.tarefas.push(() => vale() && this.soltas?.entrou(chave, r.x0, r.z0, r.soltas, placas));
+    this.tarefas.push(() => vale() && this.soltas?.entrou(chave, r.x0, r.z0, r.soltas, todas.get('placa')));
     const [montadas, ficam] = [[] as Mesh[], comPecas(r.pecas)];
     for (let k = 0; k < r.predios.length; k += FATIA) this.tarefas.push(() => vale() && encaixar(montarCruas(r.predios.slice(k, k + FATIA), this.unicos, montadas, ficam)));
     this.tarefas.push(() => vale() && this.soltas?.desenhou(chave, 'longe', montadas, r.pecas));
@@ -396,6 +406,7 @@ export class Cidade {
       b.montado = true;
     });
     grupo.updateMatrixWorld(true);
+    b.caixa.abranger(grupo);
     b.grupo = grupo;
     this.grupo.add(grupo);
   }

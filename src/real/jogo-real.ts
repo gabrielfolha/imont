@@ -50,6 +50,7 @@ import { Rodizio } from '../tela/rodizio';
 import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
 import { montarLeves } from '../transito/modelos';
+import { vestirJuntos } from './chao-junto';
 import { Cidade } from './cidade';
 import type { Adiantado } from './adiantar';
 import type { ConsultaCidade } from './consulta';
@@ -181,13 +182,15 @@ export class JogoReal {
     // as construções usam o material de camadas do cenário, o mesmo das casas da rua de bairro
     const texturas = await new Promise<Texturas>((ok, nao) => (fotos = carregarTexturas(video.r, () => undefined, 0.6, async (t) => ok(t)).catch(nao)));
     const unicos = materiaisDaMalha(texturas);
+    vestirJuntos(materiais);
     materiais.calcada = criarCalcada(texturas);
     materiais.grama = materiais.canteiro = criarTerreno(texturas);
     const colados = criarMateriaisMarcos();
     luz.aoEscurecer = colados.anoitecer;
-    const vistas = new VariasVistas(cena, materiais, unicos, colados);
+    const vistas = new VariasVistas(cena, materiais, unicos);
     const cidade = new Cidade(indice, gerador, materiais, unicos, colados, passeio.mundo);
-    cena.add(cidade.grupo, modelo.grupo);
+    cidade.entrarNa(cena);
+    cena.add(modelo.grupo);
     const { restaurante } = mapas.lotes;
     // só depois da cidade: o chão do lote entra por cima do dela
     const lote = restaurante ? new Lote(new RestauranteNaCidade(mapas, restaurante), cena, passeio.mundo, unicos) : null;
