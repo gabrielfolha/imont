@@ -9,7 +9,7 @@ type Pol = readonly Ponto[];
 const area = (p: Pol) => p.reduce((s, a, i) => s + a[0] * p[(i + 1) % p.length]![1] - p[(i + 1) % p.length]![0] * a[1], 0) / 2;
 
 /** Parte de `pol` (qualquer forma) dentro da célula convexa. */
-function aparar(pol: Pol, celula: Pol): Ponto[] {
+export function aparar(pol: Pol, celula: Pol): Ponto[] {
   const s = Math.sign(area(celula)) || 1;
   let q: Ponto[] = [...pol];
   for (let i = 0; i < celula.length && q.length; i++) {
@@ -99,7 +99,8 @@ export function forrarAneis(o: Obrado, pol: Pol, c: Ponto, aneis: readonly Anel[
   });
 }
 
-const GRAMA = acabamento('grama', '#ffffff');
+/** A grama das praças é aparada e molhada: um pouco mais verde do que a do mato. */
+export const GRAMA = acabamento('grama', '#cfe6b8');
 const GUIA = acabamento('concreto', '#cfccc2', { sujeira: 0.4 });
 
 /** Canteiro de grama com a guia em volta. */
