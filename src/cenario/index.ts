@@ -1,16 +1,19 @@
-import { BoxGeometry, CircleGeometry, FogExp2, type Group, Mesh, MeshStandardMaterial, Scene, type WebGLRenderer } from 'three';
-import type { Avisar } from '../tela/carregando';
+import { type BufferGeometry, FogExp2, type Group, type MeshStandardMaterial, type PointLight, Scene, type WebGLRenderer } from 'three';
 import type { Objeto } from '../mapa/objetos';
 import { RUA, alturaRua } from '../mapa/rua';
+import type { Avisar } from '../tela/carregando';
 import { criarEstacionados } from './carros';
 import { criarCasas } from './casas';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from './ceu';
 import { criarChao } from './chao';
+import { criarHorizonte } from './horizonte';
+import { Malha, type MateriaisMalha } from './malha';
 import { type Materiais, criarMateriais } from './materiais';
 import { criarLixeiras, criarPlacas, criarPostes } from './mobiliario';
 import { Montador } from './montador';
 import { criarPredio } from './predio';
-import { sorteio } from './ruido';
+import { criarMestre, criarVidro } from './superficie';
+import { carregarTexturas } from './texturas';
 import { criarArvores } from './vegetacao';
 
 export interface Cenario {
@@ -24,32 +27,49 @@ export interface Cenario {
   mostrarFolhas(sim: boolean): void;
 }
 
-/** Prédios ao longe, só silhueta e janelas, perdidos na neblina do fim de tarde. */
-function criarHorizonte(b: Montador, m: Materiais): void {
-  const r = sorteio(321);
-  const torre = (x: number, z: number, base: number) => {
-    const [l, a, c] = [9 + r() * 9, 14 + r() * 34, 9 + r() * 9];
-    const g = new BoxGeometry(l, a, c);
-    const uv = g.attributes.uv!;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.round(l / 12), uv.getY(i) * Math.round(a / 22));
-    b.por(m.longe, g, x, base + a / 2, z, { sombra: false, recebe: false, solido: false });
-  };
-  for (let i = 0; i < 26; i++) torre(-60 - r() * 90, -110 + r() * 300, 0);
-  for (let i = 0; i < 26; i++) torre(60 + r() * 90, -110 + r() * 300, 0);
-  for (let i = 0; i < 12; i++) torre(-60 + i * 11, 165 + r() * 40, alturaRua(RUA.zFim) - 2);
-  for (let i = 0; i < 12; i++) torre(-60 + i * 11, -95 - r() * 40, 0);
+/** Um material só para quase tudo; o que é colado no chão ganha folga para não brigar com ele. */
+function materiaisDaMalha(mestre: MeshStandardMaterial): MateriaisMalha {
+  const tinta = mestre.clone();
+  tinta.onBeforeCompile = mestre.onBeforeCompile;
+  tinta.customProgramCacheKey = mestre.customProgramCacheKey;
+  Object.assign(tinta, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  return { grosso: mestre, miudo: mestre, chao: mestre, longe: mestre, tinta, vidro: criarVidro(), folha: mestre, folhaBaixa: mestre, decalque: mestre };
 }
 
-/** Peças paradas da rua. Separado da luz e do céu para os testes conferirem a colisão sem tela. */
-export function montarRua(m: Materiais, registrar = false): { grupo: Group; pecas: Montador['pecas'] } {
+/** Uma parte do que foi desenhado, para os testes conferirem contra a física. */
+export interface Peca {
+  nome: string;
+  solido: boolean;
+  geometria: BufferGeometry;
+}
+
+export interface RuaMontada {
+  grupo: Group;
+  /** Andares do prédio da garagem: somem na câmera de cima. */
+  alto: Group;
+  luz: PointLight;
+  pecas: Peca[];
+}
+
+/** Tudo que está parado na rua. Separado da luz e do céu para os testes conferirem a colisão sem tela. */
+export function montarRua(m: Materiais, unicos: MateriaisMalha, registrar = false): RuaMontada {
+  const malha = new Malha(registrar);
+  const alto = new Malha(registrar);
+  const lotes = criarCasas(malha);
+  criarChao(malha, lotes);
+  const luz = criarPredio(malha, alto);
+  const longe = new Malha();
+  criarHorizonte(longe, { x: RUA.fundo + 5.5, z0: RUA.zInicio - 10, z1: RUA.zFim + 10, alturaEm: alturaRua });
   const b = new Montador(registrar);
-  criarCasas(b, m);
   criarPostes(b, m);
   criarPlacas(b, m);
   criarLixeiras(b, m);
   criarArvores(b, m);
-  criarHorizonte(b, m);
-  return { grupo: b.montar(), pecas: b.pecas };
+  const grupo = b.montar();
+  grupo.add(malha.montar(unicos), longe.montar(unicos));
+  const doAlto = alto.montar(unicos);
+  const partes = [...malha.partes, ...alto.partes].filter((p) => !/^(pista|calcada|quintal|pintura)/.test(p.nome));
+  return { grupo, alto: doAlto, luz, pecas: [...partes.map((p) => ({ ...p, solido: true })), ...b.pecas.map((p) => ({ ...p, nome: 'mobiliário' }))] };
 }
 
 export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Cenario> {
@@ -57,16 +77,12 @@ export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Ce
   cena.fog = new FogExp2(COR_NEBLINA, 0.0052);
   cena.environment = criarAmbiente(r);
   cena.environmentIntensity = 0.75;
-  const m = await criarMateriais((p) => avisar(p * 0.8, 'Pintando o asfalto e os muros'));
-  await avisar(0.85, 'Montando as casas');
-  const rua = montarRua(m);
-  const predio = criarPredio(m, cena.environment);
-  cena.add(criarCeu(), criarChao(m), rua.grupo, predio.terreo, predio.alto, predio.luz);
-  // terra em volta, para o olho nunca ver o fim do mapa
-  const longe = new Mesh(new CircleGeometry(400, 40), new MeshStandardMaterial({ color: '#8b7a63', roughness: 1 }));
-  longe.rotation.x = -Math.PI / 2;
-  longe.position.y = -0.6;
-  cena.add(longe);
+  const texturas = await carregarTexturas(r, (p) => void avisar(p * 0.7, 'Pintando o asfalto e os muros'));
+  await avisar(0.75, 'Montando as casas');
+  const m = criarMateriais();
+  const mestre = criarMestre(texturas);
+  const rua = montarRua(m, materiaisDaMalha(mestre));
+  cena.add(criarCeu(), rua.grupo, rua.alto, rua.luz);
   let parados: Group | null = null;
   return {
     cena,
@@ -75,7 +91,7 @@ export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Ce
       cena.add((parados = criarEstacionados(objetos)));
     },
     sol: criarSol(cena),
-    telhados: predio.alto,
+    telhados: rua.alto,
     mostrarFolhas(sim) {
       for (const f of [m.folhaVerde, m.folhaClara, m.folhaIpe, m.folhaPrimavera]) f.colorWrite = f.depthWrite = sim;
     },

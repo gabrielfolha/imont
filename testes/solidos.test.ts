@@ -1,8 +1,8 @@
 import { type BufferGeometry, MeshStandardMaterial, Triangle, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { montarRua } from '../src/cenario';
+import type { MateriaisMalha } from '../src/cenario/malha';
 import type { Materiais } from '../src/cenario/materiais';
-import { criarPredio } from '../src/cenario/predio';
 import { FIXOS, PREDIO } from '../src/mapa/obstaculos';
 import { RUA } from '../src/mapa/rua';
 import { alturaChao } from '../src/mapa/terreno';
@@ -19,9 +19,9 @@ const ALTO = 1.4;
 const materiais = new Proxy({}, {
   get: (_, nome) => {
     const m = new MeshStandardMaterial();
-    return ['parede', 'pastilha', 'tinta', 'liso'].includes(String(nome)) ? () => m : m;
+    return nome === 'liso' ? () => m : m;
   },
-}) as unknown as Materiais;
+}) as unknown as Materiais & MateriaisMalha;
 
 function telaFalsa(): void {
   const contexto: unknown = new Proxy({}, {
@@ -75,7 +75,7 @@ describe('tudo que se vê é sólido', () => {
   let enfeites: Ponto[][];
   beforeAll(() => {
     telaFalsa();
-    const pecas = [...montarRua(materiais, true).pecas, ...criarPredio(materiais, null, true).pecas];
+    const { pecas } = montarRua(materiais, materiais, true);
     const pontos = (solido: boolean) => pecas.filter((x) => x.solido === solido).map((x) => alcancaveis(x.geometria)).filter((l) => l.length > 0);
     solidos = pontos(true);
     enfeites = pontos(false);

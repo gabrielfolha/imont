@@ -1,0 +1,52 @@
+import { type Acabamento, acabamento, cor, misturarCor } from '../camadas';
+
+export type Sorte = () => number;
+export const escolher = <T>(r: Sorte, l: readonly T[]): T => l[Math.min(l.length - 1, Math.floor(r() * l.length))]!;
+export const entre = (r: Sorte, a: number, b: number): number => a + (b - a) * r();
+export const chance = (r: Sorte, p: number): boolean => r() < p;
+
+/** Tinta de parede já queimada de sol: quase tudo puxa para o bege, com uma casa mais viva aqui e ali. */
+const PAREDES = ['#d8d0bd', '#cfc6b2', '#ddd9cc', '#d3c39e', '#c8b48a', '#c3bfb3', '#bcc4b6', '#a9b8a4', '#b3bfc4', '#d2b59c', '#cbb7a0', '#b9b0a0', '#c79a76', '#dccfa2', '#9fb0b8'] as const;
+const MADEIRAS = ['#93a78e', '#86a0ab', '#d3c8a8', '#9c5744', '#8d7355', '#b9b29c', '#c2a06a'] as const;
+
+export interface Paleta {
+  parede: Acabamento;
+  /** Barrado, moldura e detalhe. */
+  detalhe: Acabamento;
+  esquadria: Acabamento;
+  ferro: Acabamento;
+  telha: Acabamento;
+  porta: Acabamento;
+}
+
+export const CONCRETO = acabamento('concreto', '#c9c6bd', { sujeira: 0.75, baixo: 'mofo', falha: 0.32 });
+export const CIMENTO_VELHO = acabamento('concreto', '#a8a59b', { sujeira: 0.9, baixo: 'mofo', falha: 0.55 });
+export const GRANITO = acabamento('liso', '#6f6d6a', { aspereza: 0.45, sujeira: 0.3 });
+export const TIJOLO = acabamento('tijolo', '#ffffff', { sujeira: 0.55 });
+export const ZINCO = acabamento('liso', '#8f9496', { aspereza: 0.55, metal: true });
+export const FIO = acabamento('liso', '#1b1b1c', { aspereza: 0.8 });
+export const PVC = acabamento('liso', '#c9c6bb', { aspereza: 0.6, sujeira: 0.3 });
+export const FIBROCIMENTO = acabamento('fibrocimento', '#d2d0ca', { baixo: 'mofo', falha: 0.35 });
+export const MADEIRA_CRUA = acabamento('madeira', '#7a5c40');
+const ALUMINIO = acabamento('liso', '#b4b8ba', { aspereza: 0.5, metal: true });
+const BRANCA = acabamento('liso', '#dedbd2', { aspereza: 0.55 });
+const PRETA = acabamento('liso', '#262829', { aspereza: 0.55 });
+const BRONZE = acabamento('liso', '#4d3d2f', { aspereza: 0.5, metal: true });
+
+/** Cores e estado de conservação de uma construção. `idade` vai de 0 (acabou de pintar) a 1. */
+export function sortearPaleta(r: Sorte, idade: number, tipo: 'alvenaria' | 'madeira' = 'alvenaria'): Paleta {
+  const madeira = tipo === 'madeira';
+  const tinta = misturarCor(cor(escolher(r, madeira ? MADEIRAS : PAREDES)), cor('#8f8a80'), idade * 0.16);
+  const escuro = misturarCor(tinta, cor(escolher(r, ['#5a4a3e', '#4d5350', '#6b5a48'])), entre(r, 0.35, 0.75));
+  const ferro = acabamento('liso', escolher(r, ['#2b2d2e', '#dad7cd', '#3d4a45', '#5c3b2e', '#2b2d2e', '#7d8284']), { aspereza: 0.65, sujeira: 0.3 });
+  return {
+    parede: madeira
+      ? acabamento('madeira', tinta, { sujeira: 0.35 + idade * 0.5 })
+      : acabamento('reboco', tinta, { sujeira: 0.2 + idade * 0.6, baixo: chance(r, 0.6) ? 'mofo' : 'concreto', falha: idade < 0.45 ? 0 : (idade - 0.35) * 0.4 }),
+    detalhe: madeira ? acabamento('madeira', chance(r, 0.6) ? '#ddd8c8' : escuro, { sujeira: 0.3 }) : acabamento('reboco', chance(r, 0.4) ? '#e2ded2' : escuro, { sujeira: 0.3 + idade * 0.5 }),
+    esquadria: madeira ? acabamento('madeira', escolher(r, ['#ddd9cc', '#5e4430', '#3f5a4a', '#75442f']), { sujeira: 0.2 }) : escolher(r, [ALUMINIO, BRANCA, BRANCA, PRETA, BRONZE, acabamento('madeira', '#6e4e35')]),
+    ferro,
+    telha: acabamento('telha', misturarCor([1, 1, 1], cor(escolher(r, ['#c9a08a', '#ffffff', '#b98f7a', '#d8c4b8'])), 0.7), { baixo: 'mofo', falha: 0.1 + idade * 0.4, sujeira: 0 }),
+    porta: escolher(r, [acabamento('madeira', '#6b4429'), acabamento('madeira', '#7f5a3a'), acabamento('liso', '#dcd9cf', { aspereza: 0.6 }), acabamento('liso', '#46525a', { aspereza: 0.6 })]),
+  };
+}
