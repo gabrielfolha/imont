@@ -10,6 +10,8 @@ export interface Motor {
   inercia: number;
   /** Quanto o motor segura com o pé fora do pedal, em Nm: na lenta e no corte. */
   freioMotor: readonly [lenta: number, corte: number];
+  /** Só nos turbos: segundos para a turbina encher depois que o pé desce. */
+  turbo?: number;
 }
 
 export interface Transmissao {
@@ -20,14 +22,45 @@ export interface Transmissao {
   diferencial: number;
   /** Parte da força do motor que chega às rodas, de 0 a 1. */
   rendimento: number;
+  /** Só na integral: parte da força que vai para a frente, de 0 a 1. Sem isso, metade. */
+  divisaoFrente?: number;
   /** Relação extra da caixa de transferência, só nos 4x4 que têm. */
   reduzida?: number;
-  /** Só com conversor: rotação que o motor alcança com o carro preso no freio e o pé no fundo. */
-  estol?: number;
+  /**
+   * Conversor de torque, no lugar da embreagem: giro que o motor alcança com o carro preso no freio
+   * e o pé no fundo, e quantas vezes o torque aumenta nessa hora.
+   */
+  conversor?: { estol: number; multiplica: number };
+  /** Controle de tração: corta o motor e freia só a roda que patina, para a outra puxar. */
+  controleTracao?: boolean;
+  /** Só na integral: torque, em Nm, que o acoplamento do meio passa sozinho para o eixo que ainda agarra. */
+  acoplamento?: number;
+  /** Diferenciais que o motorista pode travar por botão. Sem isso, todos são abertos. */
+  travas?: readonly Trava[];
 }
 
-/** Na integral, a parte da força que vai para a frente, de 0 a 1. */
-export type Tracao = 'dianteira' | 'traseira' | { integral: number };
+export type Trava = 'dianteira' | 'central' | 'traseira';
+
+export interface EixoSuspensao {
+  /** Balanços por segundo do carro sobre a mola: 1,2 é macio, 1,5 é carro comum, 2 é duro. */
+  rigidez: number;
+  /** Fração do amortecimento crítico: 0,2 fica balançando, 0,35 é carro comum, 0,5 é esportivo. */
+  amortecimento: number;
+  /** Barra estabilizadora, em fração da mola: segura a carroceria quando só um lado sobe. */
+  barra: number;
+  /** Curso para cima até o batente e para baixo até a roda pendurar, em metros. */
+  sobe: number;
+  desce: number;
+  /** Quantas vezes o batente é mais duro que a mola. */
+  batente: number;
+}
+
+export interface Suspensao {
+  dianteira: EixoSuspensao;
+  traseira: EixoSuspensao;
+}
+
+export type Tracao = 'dianteira' | 'traseira' | 'integral';
 
 /**
  * Convenção do projeto inteiro (igual à do Jolt):
@@ -51,6 +84,14 @@ export interface FichaCarro {
   raioRoda: number;
   larguraPneu: number;
   vaoLivre: number;
+  /** Rampa mais íngreme que o carro encara sem raspar a ponta, em graus, de frente e de ré. Sem isso, 15 e 19. */
+  angulos?: readonly [entrada: number, saida: number];
+  /** Sem isso, a de um carro de passeio (src/carros/suspensoes.ts). */
+  suspensao?: Suspensao;
+  /** Pressão recomendada dos pneus, em libras, na frente e atrás. Sem isso, 32. */
+  calibragem?: readonly [dianteiros: number, traseiros: number];
+  /** Pneu de uso misto: agarra mais na terra e na lama, um pouco menos no asfalto. */
+  pneuMisto?: boolean;
   /** Em ordem de marcha, com o motorista. */
   massa: number;
   alturaCG: number;

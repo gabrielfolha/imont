@@ -1,0 +1,40 @@
+// Roteiros de foto das pessoas. Cada um recebe a página do estúdio já aberta.
+const no = (pagina, f, ...a) => pagina.evaluate(([nome, args]) => window.estudio[nome](...args), [f, a]);
+
+/** Corpos em repouso, virados para o sol: fila de frente e de costas, rostos de perto. */
+export async function corpos({ pagina, foto }, lista = ['manobrista', 1, 2, 3, 4, 5, 6, 7], nome = 'fila') {
+  console.log(JSON.stringify(await no(pagina, 'fila', lista, 0.8, 0, Math.PI - 0.35)));
+  await no(pagina, 'foto', [0.6, 1.35, -7.4], [0, 0.86, 0], 28);
+  await foto(`${nome}-frente`);
+  await no(pagina, 'foto', [-1.2, 1.5, 7.4], [0, 0.86, 0], 28);
+  await foto(`${nome}-costas`);
+  await no(pagina, 'foto', [2.0, 1.6, -1.7], [2.0, 1.48, 0], 38);
+  await foto(`${nome}-rostos-1`);
+  await no(pagina, 'foto', [-1.1, 1.6, -1.7], [-1.2, 1.46, 0], 38);
+  await foto(`${nome}-rostos-2`);
+}
+
+export const outros = (x) => corpos(x, ['gari', 'mercado', 'borracheiro', { cliente: 3 }, { cliente: 8 }, { cliente: 12 }, 11, 12], 'outros');
+
+const passos = (de, n, dt) => Array.from({ length: n }, (_, i) => de + i * dt);
+/** Andar e correr quadro a quadro, de lado e de frente. */
+export async function andar({ pagina, foto }) {
+  const t = passos(3, 8, 0.14);
+  await no(pagina, 'tira', { quem: 'manobrista', v: 1.35, tempos: t });
+  await foto('andar-lado');
+  await no(pagina, 'tira', { quem: 3, v: 1.25, tempos: t, vista: [1.2, 1.2, 4.5] });
+  await foto('andar-frente');
+  await no(pagina, 'tira', { quem: 'manobrista', v: 3.4, tempos: passos(3, 8, 0.085) });
+  await foto('correr-lado');
+  await no(pagina, 'tira', { quem: 5, v: [[0, 0], [0.6, 1.3], [2.2, 0]], tempos: passos(0.5, 16, 0.2), colunas: 8, vista: [4.5, 1.1, 1.5] });
+  await foto('arrancar-parar');
+}
+
+/** Cada gesto em quatro instantes. */
+export async function gestos({ pagina, foto }) {
+  const lista = [['conversar', 2, [1.2, 2.2, 3.4, 4.6]], ['celular', 1, [0.5, 1, 2, 3]], ['acenar', 3, [0.6, 0.9, 1.3, 1.7]], ['reclamar', 'borracheiro', [0.6, 0.9, 1.4, 2]], ['xingar', 11, [0.6, 0.9, 1.5, 2.2]], ['susto', 4, [0.35, 0.5, 0.7, 1]], ['relogio', { cliente: 5 }, [0.7, 1.2, 1.8, 2.4]], ['bracos', { cliente: 9 }, [0.6, 1, 2, 3]], ['cintura', 6, [0.6, 1, 2, 3]], ['limpar', 7, [0.7, 1.2, 1.8, 2.3]], ['entregar', { cliente: 7 }, [0.6, 0.9, 1.2, 1.6]], ['receber', 'manobrista', [0.6, 0.9, 1.3, 1.6]], ['guardar', 'manobrista', [0.5, 0.8, 1.2, 1.6]], ['agradecer', 'manobrista', [0.5, 0.8, 1.2, 1.5]]];
+  for (const [gesto, quem, tempos] of lista) {
+    await no(pagina, 'tira', { quem, gesto, tempos, vista: [1.6, 1.4, 3.6], fov: 32 });
+    await foto(`gesto-${gesto}`);
+  }
+}

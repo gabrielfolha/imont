@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { lumiar4 } from '../src/carros';
 import { Cambio } from '../src/jogo/cambio';
 import { Pedais } from '../src/jogo/pedais';
 
@@ -40,7 +41,7 @@ describe('pedal no teclado', () => {
 describe('câmbio', () => {
   const nada = { frente: 0, tras: 0, volante: 0, freioMao: 0 };
   it('S freia andando, segura parado em P e só um novo toque engata a ré', () => {
-    const c = new Cambio();
+    const c = new Cambio('automatico', lumiar4.transmissao);
     c.passo(nada, 0, DT);
     expect(c.passo({ ...nada, frente: 1 }, 0, DT)).toMatchObject({ marcha: 'D', acelerador: 1 });
     expect(c.passo({ ...nada, tras: 1 }, 2, DT)).toMatchObject({ marcha: 'D', freio: 1 });

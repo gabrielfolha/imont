@@ -1,8 +1,9 @@
 import type { MalhaFaixa } from '../mapa/terreno';
 import type { NomeObjeto, Objeto } from '../mapa/objetos';
 import { CAMADA, type Jolt, type JoltModulo, criarInterface } from './jolt';
+import { ChaoDosPneus } from './chao-pneu';
 import { formaCarro } from './forma';
-import { type Quat, type V3, cruz, ponto, soma, sub, tamanho, vezes } from './matematica';
+import { type Quat, type V3, cruz, ponto, soma, sub, tamanho } from './matematica';
 
 /** O carro encostou em alguma coisa neste passo. */
 export interface Encosto {
@@ -14,23 +15,27 @@ export interface Encosto {
   onde: V3;
 }
 
-/** Um ponto em que o pneu toca o chão. A normal aponta do chão para o pneu. */
-export interface ContatoPneu {
-  normal: V3;
+/** A carroceria raspando no chão neste passo. */
+export interface Raspao {
+  /** Velocidade do ponto que arrasta, m/s. */
+  velocidade: number;
   onde: V3;
-  profundidade: number;
 }
 
-/** Mundo parado (chão e obstáculos) e consulta de contato dos pneus. */
+/** Mundo parado: chão e obstáculos. */
 export class Mundo {
   readonly jolt: JoltModulo.JoltInterface;
   readonly sistema: JoltModulo.PhysicsSystem;
   readonly corpos: JoltModulo.BodyInterface;
   /** Encostos do último passo. */
   encostos: Encosto[] = [];
+  /** Onde o fundo ou o para-choque raspou no chão no último passo. */
+  raspoes: Raspao[] = [];
   private objetos = new Map<number, { indice: number; nome: NomeObjeto }>();
   private readonly ouvinte: JoltModulo.ContactListenerJS;
-  private readonly consulta: ConsultaPneu;
+  /** O chão que os pneus sentem; o Jolt cuida da carroceria. Um mapa que carrega aos pedaços põe aqui o chão dele. */
+  chao: Pick<ChaoDosPneus, 'contatos'>;
+  private raio: { fase: JoltModulo.BroadPhaseLayer; r: JoltModulo.RRayCast; cfg: JoltModulo.RayCastSettings; coletor: JoltModulo.CastRayClosestHitCollisionCollector; de: JoltModulo.RVec3; para: JoltModulo.Vec3; filtroFase: JoltModulo.BroadPhaseLayerFilter; filtroCamada: JoltModulo.ObjectLayerFilter; filtroCorpo: JoltModulo.BodyFilter; filtroForma: JoltModulo.ShapeFilter } | null = null;
 
   constructor(readonly J: Jolt, terreno: MalhaFaixa[], objetos: Objeto[]) {
     this.jolt = criarInterface(J);
@@ -41,16 +46,13 @@ export class Mundo {
     this.sistema.OptimizeBroadPhase();
     this.ouvinte = this.ouvirContatos();
     this.sistema.SetContactListener(this.ouvinte);
-    this.consulta = new ConsultaPneu(J, this.sistema);
+    this.chao = new ChaoDosPneus(terreno);
   }
 
   passo(dt: number): void {
     this.encostos = [];
+    this.raspoes = [];
     this.jolt.Step(dt, 1);
-  }
-
-  contatosPneu(forma: JoltModulo.Shape, centro: V3, rot: Quat, eixo: V3): ContatoPneu[] {
-    return this.consulta.contatos(forma, centro, rot, eixo);
   }
 
   corpoEstatico(forma: JoltModulo.Shape, pos: V3, rot: Quat, camada: number, atrito: number): number {
@@ -116,7 +118,22 @@ export class Mundo {
 
   /** Altura do chão embaixo de (x, z), olhando de `topo` para baixo por até `alcance` metros. Nulo se não há chão ali. */
   alturaAbaixo(x: number, topo: number, z: number, alcance = 60): number | null {
-    return this.consulta.abaixo(x, topo, z, alcance);
+    const J = this.J;
+    if (!this.raio) {
+      const fase = new J.BroadPhaseLayer(CAMADA.chao);
+      this.raio = {
+        r: new J.RRayCast(), cfg: new J.RayCastSettings(), coletor: new J.CastRayClosestHitCollisionCollector(), de: new J.RVec3(0, 0, 0), para: new J.Vec3(0, 0, 0),
+        fase, filtroFase: new J.SpecifiedBroadPhaseLayerFilter(fase), filtroCamada: new J.SpecifiedObjectLayerFilter(CAMADA.chao), filtroCorpo: new J.BodyFilter(), filtroForma: new J.ShapeFilter(),
+      };
+    }
+    const { r, cfg, coletor, de, para, filtroFase, filtroCamada, filtroCorpo, filtroForma } = this.raio;
+    de.Set(x, topo, z);
+    para.Set(0, -alcance, 0);
+    r.mOrigin = de;
+    r.mDirection = para;
+    coletor.Reset();
+    this.sistema.GetNarrowPhaseQueryNoLock().CastRay(r, cfg, coletor, filtroFase, filtroCamada, filtroCorpo, filtroForma);
+    return coletor.HadHit() ? topo - coletor.mHit.mFraction * alcance : null;
   }
 
   private criarChao(terreno: MalhaFaixa[]): void {
@@ -137,6 +154,8 @@ export class Mundo {
     const cfg = new J.MeshShapeSettings(lista);
     const forma = cfg.Create().Get();
     this.corpoEstatico(forma, [0, 0, 0], [0, 0, 0, 1], CAMADA.chao, 0.6);
+    // sem isto cada mapa trocado deixaria a malha inteira na memória do Jolt
+    J.destroy(cfg);
     J.destroy(lista);
     v.forEach((x) => J.destroy(x));
   }
@@ -165,11 +184,10 @@ export class Mundo {
       const c2 = J.wrapPointer(p2, J.Body);
       const alvo1 = this.objetos.get(c1.GetID().GetIndexAndSequenceNumber());
       const alvo = alvo1 ?? this.objetos.get(c2.GetID().GetIndexAndSequenceNumber());
-      if (!alvo) return;
       const m = J.wrapPointer(pm, J.ContactManifold);
       // o Jolt avisa antes de encostar de verdade; só vale quando a folga acabou
       if (m.mPenetrationDepth < -0.001) return;
-      const carro = alvo1 ? c2 : c1;
+      const carro = c1.IsStatic() ? c2 : c1;
       const onde = m.GetWorldSpaceContactPointOn1(0);
       const p: V3 = [onde.GetX(), onde.GetY(), onde.GetZ()];
       const c = carro.GetCenterOfMassPosition();
@@ -177,6 +195,10 @@ export class Mundo {
       const l = carro.GetLinearVelocity();
       const v = soma([l.GetX(), l.GetY(), l.GetZ()], cruz([w.GetX(), w.GetY(), w.GetZ()], sub(p, [c.GetX(), c.GetY(), c.GetZ()])));
       const n = m.mWorldSpaceNormal;
+      if (!alvo) {
+        this.raspoes.push({ velocidade: tamanho(v), onde: p });
+        return;
+      }
       this.encostos.push({
         ...alvo,
         velocidade: Math.abs(ponto(v, [n.GetX(), n.GetY(), n.GetZ()])),
@@ -193,92 +215,6 @@ export class Mundo {
   destruir(): void {
     this.J.destroy(this.jolt);
     this.J.destroy(this.ouvinte);
-    this.consulta.destruir();
-  }
-}
-
-/** Pergunta ao Jolt onde o cilindro do pneu entra no chão. Objetos reaproveitados a cada passo. */
-class ConsultaPneu {
-  private readonly pos;
-  private readonly rot;
-  private readonly escala;
-  private readonly base;
-  private readonly cfg;
-  private readonly coletor;
-  private readonly fase;
-  private readonly filtroFase;
-  private readonly filtroCamada;
-  private readonly filtroCorpo;
-  private readonly filtroForma;
-  private readonly busca;
-  private raio: { r: JoltModulo.RRayCast; cfg: JoltModulo.RayCastSettings; coletor: JoltModulo.CastRayClosestHitCollisionCollector; de: JoltModulo.RVec3; para: JoltModulo.Vec3 } | null = null;
-
-  constructor(private readonly J: Jolt, sistema: JoltModulo.PhysicsSystem) {
-    this.pos = new J.RVec3(0, 0, 0);
-    this.rot = new J.Quat(0, 0, 0, 1);
-    this.escala = new J.Vec3(1, 1, 1);
-    this.base = new J.RVec3(0, 0, 0);
-    this.cfg = new J.CollideShapeSettings();
-    this.coletor = new J.CollideShapeAllHitCollisionCollector();
-    this.fase = new J.BroadPhaseLayer(CAMADA.chao);
-    this.filtroFase = new J.SpecifiedBroadPhaseLayerFilter(this.fase);
-    this.filtroCamada = new J.SpecifiedObjectLayerFilter(CAMADA.chao);
-    this.filtroCorpo = new J.BodyFilter();
-    this.filtroForma = new J.ShapeFilter();
-    this.busca = sistema.GetNarrowPhaseQueryNoLock();
-  }
-
-  contatos(forma: JoltModulo.Shape, centro: V3, rot: Quat, eixo: V3): ContatoPneu[] {
-    this.pos.Set(...centro);
-    this.rot.Set(...rot);
-    this.coletor.Reset();
-    const mat = this.J.RMat44.prototype.sRotationTranslation(this.rot, this.pos);
-    this.busca.CollideShapeWithInternalEdgeRemoval(
-      forma, this.escala, mat, this.cfg, this.base, this.coletor,
-      this.filtroFase, this.filtroCamada, this.filtroCorpo, this.filtroForma,
-    );
-    const hits = this.coletor.mHits;
-    const saida: ContatoPneu[] = [];
-    for (let i = 0, n = hits.size(); i < n; i++) {
-      const h = hits.at(i);
-      const a = h.mPenetrationAxis;
-      const eixoSaida: V3 = [-a.GetX(), -a.GetY(), -a.GetZ()];
-      const t = tamanho(eixoSaida);
-      if (t < 1e-9 || h.mPenetrationDepth <= 0) continue;
-      const normal = vezes(eixoSaida, 1 / t);
-      const p = h.mContactPointOn2;
-      let onde: V3 = [p.GetX(), p.GetY(), p.GetZ()];
-      // banda de rodagem: o apoio fica no meio da largura do pneu, senão ele pula de um lado para o outro
-      if (Math.abs(ponto(normal, eixo)) < 0.6) {
-        const lado = (onde[0] - centro[0]) * eixo[0] + (onde[1] - centro[1]) * eixo[1] + (onde[2] - centro[2]) * eixo[2];
-        onde = [onde[0] - eixo[0] * lado, onde[1] - eixo[1] * lado, onde[2] - eixo[2] * lado];
-      }
-      const profundidade = h.mPenetrationDepth;
-      const igual = saida.find((s) => ponto(s.normal, normal) > 0.9995);
-      if (!igual) saida.push({ normal, onde, profundidade });
-      else if (profundidade > igual.profundidade) Object.assign(igual, { normal, onde, profundidade });
-    }
-    return saida;
-  }
-
-  /** Raio para baixo, só contra o chão. */
-  abaixo(x: number, topo: number, z: number, alcance: number): number | null {
-    const J = this.J;
-    this.raio ??= { r: new J.RRayCast(), cfg: new J.RayCastSettings(), coletor: new J.CastRayClosestHitCollisionCollector(), de: new J.RVec3(0, 0, 0), para: new J.Vec3(0, 0, 0) };
-    const { r, cfg, coletor, de, para } = this.raio;
-    de.Set(x, topo, z);
-    para.Set(0, -alcance, 0);
-    r.mOrigin = de;
-    r.mDirection = para;
-    coletor.Reset();
-    this.busca.CastRay(r, cfg, coletor, this.filtroFase, this.filtroCamada, this.filtroCorpo, this.filtroForma);
-    return coletor.HadHit() ? topo - coletor.mHit.mFraction * alcance : null;
-  }
-
-  destruir(): void {
     if (this.raio) for (const o of Object.values(this.raio)) this.J.destroy(o);
-    for (const o of [this.pos, this.rot, this.escala, this.base, this.cfg, this.coletor, this.filtroFase, this.filtroCamada, this.filtroCorpo, this.filtroForma, this.fase]) {
-      this.J.destroy(o);
-    }
   }
 }

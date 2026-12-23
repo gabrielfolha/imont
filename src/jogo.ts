@@ -2,9 +2,11 @@ import { Vector3 } from 'three';
 import { Bordo } from './bordo';
 import type { ModeloCarro } from './carros';
 import { criarCenario, type Cenario } from './cenario';
+import type { FotoCarro } from './fisica/carro';
 import type { Jolt } from './fisica/jolt';
+import { rumoDe } from './fisica/matematica';
 import type { Encaixe } from './jogo/avaliacao';
-import { lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
+import { ESPELHOS_DENTRO, lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
 import { type Acao, Entrada } from './jogo/entrada';
 import { PASSO, type Partida } from './jogo/partida';
 import { meioDaVaga } from './jogo/via';
@@ -12,9 +14,13 @@ import type { Vaga } from './mapa/missoes';
 import { FIXOS } from './mapa/obstaculos';
 import { alturaChao } from './mapa/terreno';
 import { Som } from './som/som';
+import { Gente } from './pessoas/gente3d';
+import { formaDoCarro } from './pessoas/mente/plano';
+import { estorvosDe, povoarRua } from './pessoas/rua';
 import { aquecer } from './tela/aquecer';
 import { Cameras, type Manobrando, type NomeCamera } from './tela/cameras';
 import type { Avisar } from './tela/carregando';
+import { fixarCeu } from './tela/ceu';
 import { acenderLuzes, moverPainel, posicionar } from './tela/carro';
 import { Hud } from './tela/hud';
 import { Medidor } from './tela/medidor';
@@ -22,7 +28,11 @@ import { Menu, cartaoResultado, painelAjustes } from './tela/menus';
 import { Fundo } from './tela/fundo';
 import { plantaDaRua } from './tela/planta';
 import type { Retrovisores } from './tela/retrovisores';
+import { Rodizio } from './tela/rodizio';
 import { Video } from './tela/video';
+
+/** Pontos que o painel de ajustes ocupa na borda direita. */
+const LARGURA_AJUSTES = 324;
 
 type Tela = 'menu' | 'apresentando' | 'jogando' | 'pausado' | 'resultado';
 
@@ -35,9 +45,12 @@ export class Jogo {
   readonly cameras = new Cameras();
   readonly entrada: Entrada;
   readonly medidor: Medidor;
+  readonly rodizio = new Rodizio();
   readonly som = new Som();
   readonly hud = new Hud();
   readonly menu: Menu;
+  /** Quem anda pela calçada. */
+  readonly gente: Gente;
   tela: Tela = 'menu';
   private readonly fundo: Fundo;
   private readonly alvo = new Vector3();
@@ -54,6 +67,7 @@ export class Jogo {
     const trecho = (de: number, ate: number): Avisar => (p, texto) => avisar(de + (ate - de) * p, texto);
     const video = new Video(app);
     const cenario = await criarCenario(video.r, trecho(0.1, 0.35));
+    fixarCeu(video.r, cenario.cena);
     await avisar(0.38, 'Montando o carro');
     const jogo = new Jogo(J, app, video, cenario);
     await jogo.aquecer(trecho(0.45, 0.72));
@@ -64,6 +78,9 @@ export class Jogo {
     this.fundo = new Fundo(plantaDaRua(), FIXOS);
     this.entrada = new Entrada(this.video.r.domElement, this.ajustes, this.opcoes);
     this.bordo = this.embarcar(this.opcoes.carro);
+    this.gente = new Gente(povoarRua(this.partida.obstaculos), alturaChao);
+    this.gente.tecer();
+    cenario.cena.add(this.gente.grupo);
     this.entrada.aoAgir = (a) => this.agir(a);
     this.entrada.aoArrastar = (dx, dy) => this.cameras.arrastar(dx, dy);
     this.medidor = new Medidor(this.video.r.getContext() as WebGL2RenderingContext);
@@ -105,6 +122,7 @@ export class Jogo {
       this.hud.avisar(`Encostou: ${e.nome}`, 'ruim');
     };
     b.partida.aoRecusar = (l) => this.hud.avisar(l.onde === 'longe' ? 'O lugar combinado é mais perto da marca no mapa' : 'Aqui o carro atrapalha a passagem', 'ruim', 2.4);
+    b.partida.aoFreioDeMao = (puxou) => this.som.freioDeMao(puxou);
     b.partida.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
     this.entrada.usarVolante(b.partida.carro.geometria.volanteMaximo);
     this.cameras.ficha = b.ficha;
@@ -127,6 +145,7 @@ export class Jogo {
     const { indice } = this.partida;
     this.bordo.sair();
     this.bordo = this.embarcar(id);
+    this.gente.multidao.trocarEstorvos(estorvosDe(this.partida.obstaculos));
     this.opcoes.carro = this.bordo.ficha.id;
     salvarOpcoes(this.opcoes);
     this.partida.comecar(indice);
@@ -169,6 +188,8 @@ export class Jogo {
     this.cameras.encerrarApresentacao();
     this.hud.apresentar(null);
     this.hud.reiniciar();
+    // a tecla que pulou a apresentação não é comando
+    this.entrada.zerar();
     this.tela = 'jogando';
   }
 
@@ -228,8 +249,7 @@ export class Jogo {
     else if (a === 'camera') this.cameras.proxima();
     else if (a === 'recomecar') this.jogar(this.partida.indice, false);
     else if (a === 'espelhos') {
-      this.opcoes.espelhosNaTela = !this.opcoes.espelhosNaTela;
-      salvarOpcoes(this.opcoes);
+      this.trocarEspelhos();
     } else if (a === 're') {
       if (cambio.alternarRe(v)) this.entrada.tirarPe();
       else this.hud.avisar('Pare o carro para engatar a ré');
@@ -237,6 +257,22 @@ export class Jogo {
       if (cambio.modo === 'automatico') return;
       if (!cambio.trocar(a === 'subir' ? 1 : -1, v) && cambio.marcha === 'N') this.hud.avisar('Pare o carro para engatar a ré');
     } else if (a === 'neutro') cambio.marcha = 'N';
+    else if (a === 'reduzida' && this.bordo.ficha.transmissao.reduzida) {
+      if (Math.abs(v) > 0.8) return this.hud.avisar('Pare o carro para mexer na reduzida');
+      carro.trem.reduzida = !carro.trem.reduzida;
+      this.hud.avisar(carro.trem.reduzida ? 'Reduzida engatada: mais força, menos velocidade' : 'Reduzida desengatada');
+    }
+  }
+
+  /** Tecla F. De fora, mostra ou esconde os três; dentro do carro, só o direito, os dois de fora ou nenhum. */
+  private trocarEspelhos(): void {
+    const o = this.opcoes;
+    if (this.cameras.nome !== 'motorista') o.espelhosNaTela = !o.espelhosNaTela;
+    else {
+      o.espelhosDentro = ESPELHOS_DENTRO[(ESPELHOS_DENTRO.indexOf(o.espelhosDentro) + 1) % ESPELHOS_DENTRO.length]!;
+      this.hud.avisar({ direito: 'Espelho direito', dois: 'Os dois espelhos de fora', nenhum: 'Sem espelho na tela' }[o.espelhosDentro]);
+    }
+    salvarOpcoes(o);
   }
 
   /** Enter: joga, continua ou vai para a próxima missão. */
@@ -292,6 +328,15 @@ export class Jogo {
     return { re: cambio.marcha === 'R', lado, vao: a?.vaos[lado > 0 ? 'esquerda' : 'direita']?.distancia ?? 9 };
   }
 
+  /** A gente da rua anda e vê o carro do jogador. */
+  private viver(dt: number, { pos, rot }: FotoCarro): void {
+    const rumo = rumoDe(rot);
+    const v = this.partida.carro.velocidade;
+    const { multidao } = this.gente;
+    multidao.foco = { x: pos[0], z: pos[2], raio: 38 };
+    multidao.avancar(dt, [{ forma: formaDoCarro(this.bordo.ficha, pos[0], pos[2], rumo), vx: Math.sin(rumo) * v, vz: Math.cos(rumo) * v }]);
+  }
+
   /** Placa em cima do próximo alvo: a faixa da ladeira ou a vaga. */
   private marcar(): void {
     const p = this.partida;
@@ -314,6 +359,7 @@ export class Jogo {
     const foto = p.foto();
     posicionar(this.modelo, foto, volante);
     acenderLuzes(this.modelo, p, dt);
+    if (this.tela !== 'pausado') this.viver(dt, foto);
     if (desenhar) moverPainel(this.modelo, p);
     this.som.atualizar(p, this.tela === 'jogando', this.cameras.nome === 'motorista');
     if (!desenhar) return;
@@ -321,6 +367,7 @@ export class Jogo {
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     if (this.tela === 'apresentando' && this.cameras.apresentou) this.comecar();
     this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, this.manobrando(), dt);
+    this.gente.atualizar(this.tela === 'pausado' ? 0 : dt, camera.position);
     this.acenderVaga(dt);
     this.hud.atualizar(p, volante, this.entrada.pe);
     if (this.tela !== 'menu') {
@@ -328,6 +375,9 @@ export class Jogo {
       const arredores = bordo.medir(foto);
       if (opcoes.ajuda !== 'nenhuma') bordo.minimapa.atualizar(p, foto, dt);
       if (opcoes.ajuda === 'completa') bordo.pneus.atualizar(p, foto, arredores, p.carro.pedais.volante);
+      const leitura = bordo.sensor.atualizar(arredores, p.carro.velocidade, p.cambio.marcha, p.carro.pedais.freioMao > 0.5, dt);
+      this.hud.sensor.mostrar(leitura);
+      this.som.sensor(this.tela === 'jogando' && opcoes.ajuda !== 'nenhuma' ? leitura.bipe : null, this.ajustes.volumeSensor);
     }
     this.hud.raiz.classList.toggle('dentro', this.cameras.nome === 'motorista');
     this.hud.raiz.classList.toggle('olhando', olhar.esquerda || olhar.direita || olhar.tras);
@@ -342,21 +392,32 @@ export class Jogo {
     this.marcar();
     r.info.reset();
     this.cenario.sol.seguir(this.modelo.grupo.position);
-    r.shadowMap.needsUpdate = true;
-    const naTela = this.opcoes.espelhosNaTela && this.tela === 'jogando' && this.cameras.nome !== 'motorista';
+    const vez = this.rodizio.vez(p.carro.velocidade);
+    r.shadowMap.needsUpdate = vez.sombra;
+    const dentro = this.cameras.nome === 'motorista';
+    const { espelhosNaTela, espelhosDentro } = this.opcoes;
+    const naTela = this.tela === 'jogando' && (dentro ? espelhosDentro !== 'nenhum' : espelhosNaTela);
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
-    if (naTela || this.cameras.nome === 'motorista') this.espelhos.desenhar(r, this.cenario.cena, this.modelo);
+    this.espelhos.tombar(p.cambio.marcha === 'R', dt);
+    if (naTela || dentro) this.espelhos.desenhar(r, this.cenario.cena, this.modelo, vez.espelhos);
     this.cenario.telhados.visible = !cima;
     this.cenario.mostrarFolhas(!cima);
     r.render(this.cenario.cena, camera);
     this.cenario.telhados.visible = true;
     this.cenario.mostrarFolhas(true);
-    if (naTela) this.espelhos.desenharNaTela(r, largura, altura);
+    if (naTela) this.espelhos.desenharNaTela(r, largura, altura, dentro ? (espelhosDentro === 'dois' ? 'dois' : 'direito') : 'tres', this.painel.hidden ? 0 : LARGURA_AJUSTES);
   }
 
   iniciar(): void {
     this.video.resolucao.descansar();
     this.video.r.setAnimationLoop((agora) => {
+      // na pausa nada se mexe: poucos quadros bastam e o computador esfria
+      if (this.tela === 'pausado') {
+        if (agora - this.ultimo > 200) this.quadro(0);
+        else return;
+        this.ultimo = agora;
+        return this.video.resolucao.descansar(1);
+      }
       const passou = this.ultimo ? (agora - this.ultimo) / 1000 : 1 / 60;
       this.ultimo = agora;
       this.medidor.comecar(agora);
