@@ -65,9 +65,19 @@ function moldeDe(ficha: FichaCarro, criar: FabricaCarro): Parte[] {
 /** Lado do quadrado em que carros vizinhos são desenhados juntos: o que está fora da vista não custa nada. */
 const VIZINHANCA = 18;
 const MEIO_ANDAR = 2.5;
+/** Lugares de uma turma aberta por quem chega depois: os próximos entram nela. */
+const RESERVA = 6;
+/** Quadros entre uma leva de placas novas e a outra, para quem vai chegando aos poucos. */
+const ESPERA_PLACAS = 20;
 
 /** Carros iguais e vizinhos: uma malha por peça, com uma cópia para cada um. */
-type Turma = { parte: Parte; malha: InstancedMesh }[];
+interface Turma {
+  chave: string;
+  cabem: number;
+  /** Os primeiros lugares, sem buraco no meio. */
+  copias: Copia[];
+  pecas: { parte: Parte; malha: InstancedMesh }[];
+}
 
 /** Um carro na turma dele. */
 interface Copia {
@@ -99,9 +109,11 @@ export class CarrosNaRua {
   private readonly pedidos = new Set<string>();
   private placas: { malha: Mesh; de: Map<PlacaParada, number> } | null = null;
   private refazerPlacas = false;
+  private esperaPlacas = 0;
+  private readonly turmas = new Map<string, Turma[]>();
 
   /** `proprio` diz como é o carro que tem visual só dele; nulo para os outros, que só têm cor. */
-  constructor(private readonly proprio: (c: CarroDaRua) => Visual | null = () => null) {}
+  constructor(private readonly proprio: (c: CarroDaRua) => Visual | null = () => null, private readonly vizinhanca = VIZINHANCA) {}
 
   /** O modelo só dele, de quem tem visual próprio. */
   avulso(c: CarroDaRua): ModeloCarro | null {
@@ -113,7 +125,7 @@ export class CarrosNaRua {
     const copia = this.copias.get(c);
     if (!copia) return null;
     return [
-      ...copia.turma.map(({ parte, malha }) => {
+      ...copia.turma.pecas.map(({ parte, malha }) => {
         const [lugar, cor] = [new Matrix4(), parte.pintada ? new Color() : null];
         malha.getMatrixAt(copia.vez, lugar);
         if (cor) malha.getColorAt(copia.vez, cor);
@@ -138,12 +150,40 @@ export class CarrosNaRua {
     this.esconder(c, copia);
     this.copias.delete(c);
     this.refazerPlacas = true;
-    // a turma inteira já foi
-    if ([...this.copias.values()].some((x) => x.turma === copia.turma)) return;
-    for (const { malha } of copia.turma) {
-      this.grupo.remove(malha);
-      malha.dispose();
+    this.sairDaTurma(copia);
+  }
+
+  /** O último da turma ocupa o lugar de quem saiu; sem ninguém, a turma acaba. */
+  private sairDaTurma({ turma, vez }: Copia): void {
+    const { copias, pecas, chave } = turma;
+    const ultima = copias.pop()!;
+    const [m, cor] = [new Matrix4(), new Color()];
+    for (const { malha } of pecas) {
+      malha.count = copias.length;
+      if (ultima.vez !== vez) {
+        malha.getMatrixAt(ultima.vez, m);
+        malha.setMatrixAt(vez, m);
+        malha.instanceMatrix.needsUpdate = true;
+        if (malha.instanceColor) {
+          malha.getColorAt(ultima.vez, cor);
+          malha.setColorAt(vez, cor);
+          malha.instanceColor.needsUpdate = true;
+        }
+      }
+      if (copias.length > 0) malha.computeBoundingSphere();
+      else {
+        this.grupo.remove(malha);
+        malha.dispose();
+      }
     }
+    if (ultima.vez !== vez) {
+      ultima.vez = vez;
+      copias[vez] = ultima;
+    }
+    if (copias.length > 0) return;
+    const outras = this.turmas.get(chave)!.filter((t) => t !== turma);
+    if (outras.length > 0) this.turmas.set(chave, outras);
+    else this.turmas.delete(chave);
   }
 
   /** Põe cada um no lugar. `inteiro` é o que está na tela com o modelo completo, e aqui some. */
@@ -165,7 +205,8 @@ export class CarrosNaRua {
       avulso.foto = agora;
       posicionar(avulso.modelo, agora, c.carro.pedais.volante * c.carro.geometria.volanteMaximo);
     }
-    if (this.refazerPlacas) this.escreverPlacas();
+    this.esperaPlacas--;
+    if (this.refazerPlacas && this.esperaPlacas <= 0) this.escreverPlacas();
   }
 
   private receber(novos: readonly CarroDaRua[]): void {
@@ -183,12 +224,13 @@ export class CarrosNaRua {
         continue;
       }
       const [x, y, z] = c.objeto.pos;
-      const chave = [ficha.id, Math.floor(x / VIZINHANCA), Math.floor(z / VIZINHANCA), Math.round(y / MEIO_ANDAR)].join();
+      const chave = [ficha.id, Math.floor(x / this.vizinhanca), Math.floor(z / this.vizinhanca), Math.round(y / MEIO_ANDAR)].join();
       let t = vizinhos.get(chave);
       if (!t) vizinhos.set(chave, (t = { ficha, criar, carros: [] }));
       t.carros.push(c);
     }
-    for (const { ficha, criar, carros } of vizinhos.values()) this.juntar(carros, moldeDe(ficha, criar));
+    const primeiros = this.copias.size === 0;
+    for (const [chave, { ficha, criar, carros }] of vizinhos) this.juntar(chave, carros, moldeDe(ficha, criar), primeiros);
   }
 
   private pedir(id: string): void {
@@ -207,23 +249,39 @@ export class CarrosNaRua {
     return { modelo, foto: null };
   }
 
-  private juntar(carros: readonly CarroDaRua[], molde: readonly Parte[]): void {
+  /** `juntos`: chegaram todos de uma vez, e a turma é do tamanho exato deles. */
+  private juntar(chave: string, carros: readonly CarroDaRua[], molde: readonly Parte[], juntos: boolean): void {
     const placas = molde.filter((p) => p.placa);
-    const turma: Turma = molde.filter((p) => !p.placa).map((parte) => {
-      const malha = new InstancedMesh(parte.geometria, parte.material, carros.length);
-      if (!Array.isArray(parte.material)) malha.name = parte.material.name;
-      if (parte.pintada) carros.forEach((c, i) => malha.setColorAt(i, new Color(c.identidade.cor)));
-      malha.castShadow = malha.receiveShadow = true;
-      this.grupo.add(malha);
-      return { parte, malha };
-    });
-    carros.forEach((c, vez) => {
+    const abertas = this.turmas.get(chave) ?? [];
+    this.turmas.set(chave, abertas);
+    carros.forEach((c, i) => {
+      let turma = abertas.find((t) => t.copias.length < t.cabem);
+      if (!turma) abertas.push((turma = this.abrirTurma(chave, molde, juntos ? carros.length : Math.max(RESERVA, carros.length - i))));
+      const vez = turma.copias.length;
       const escritas = placas.map((p): PlacaParada => ({ geometria: p.geometria, lugar: new Matrix4(), texto: c.identidade.placa }));
       const copia: Copia = { turma, vez, placas: escritas, foto: null };
+      turma.copias.push(copia);
+      for (const { parte, malha } of turma.pecas) {
+        malha.count = turma.copias.length;
+        if (!parte.pintada) continue;
+        malha.setColorAt(vez, new Color(c.identidade.cor));
+        malha.instanceColor!.needsUpdate = true;
+      }
       this.copias.set(c, copia);
       this.por(c, copia, c.carro.foto());
     });
     this.refazerPlacas = true;
+  }
+
+  private abrirTurma(chave: string, molde: readonly Parte[], cabem: number): Turma {
+    const pecas = molde.filter((p) => !p.placa).map((parte) => {
+      const malha = new InstancedMesh(parte.geometria, parte.material, cabem);
+      if (!Array.isArray(parte.material)) malha.name = parte.material.name;
+      malha.castShadow = malha.receiveShadow = true;
+      this.grupo.add(malha);
+      return { parte, malha };
+    });
+    return { chave, cabem, copias: [], pecas };
   }
 
   private por(c: CarroDaRua, copia: Copia, foto: FotoCarro): void {
@@ -243,7 +301,7 @@ export class CarrosNaRua {
     const carro = new Matrix4().compose(new Vector3(...foto.pos), new Quaternion(...foto.rot), tamanho);
     const rodas = foto.rodas.map((r) => carro.clone().multiply(new Matrix4().makeRotationFromEuler(new Euler(r.giro, r.esterco, 0, 'YXZ')).setPosition(...r.centro)));
     const m = new Matrix4();
-    for (const { parte, malha } of turma) {
+    for (const { parte, malha } of turma.pecas) {
       malha.setMatrixAt(vez, m.multiplyMatrices(rodas[parte.roda] ?? carro, parte.lugar));
       malha.instanceMatrix.needsUpdate = true;
       malha.computeBoundingSphere();
@@ -252,12 +310,13 @@ export class CarrosNaRua {
     placas.forEach((p, i) => {
       p.lugar.multiplyMatrices(carro, molde[i]!.lugar);
       const de = this.placas?.de.get(p);
-      if (de !== undefined && !this.refazerPlacas) moverPlaca(this.placas!.malha, de, p);
+      if (de !== undefined) moverPlaca(this.placas!.malha, de, p);
     });
   }
 
   private escreverPlacas(): void {
     this.refazerPlacas = false;
+    this.esperaPlacas = ESPERA_PLACAS;
     if (this.placas) {
       this.grupo.remove(this.placas.malha);
       this.placas.malha.geometry.dispose();
@@ -278,7 +337,8 @@ export class CarrosNaRua {
 
   /** Devolve a memória das cópias. Os moldes ficam para o próximo mapa. */
   destruir(): void {
-    for (const { malha } of new Set([...this.copias.values()].flatMap((c) => c.turma))) malha.dispose();
+    for (const { pecas } of [...this.turmas.values()].flat()) for (const { malha } of pecas) malha.dispose();
+    this.turmas.clear();
     this.placas?.malha.geometry.dispose();
     this.copias.clear();
     this.avulsos.clear();

@@ -1,11 +1,14 @@
 import type { FichaCarro } from '../carros';
-import { Carro, type FotoCarro, misturarFotos } from '../fisica/carro';
+import type { Carro, FotoCarro } from '../fisica/carro';
+import { Estacionados } from '../fisica/estacionados';
+import { type CarroDaRua, Frota, type NovoCarro, type ObjetoCarro } from '../fisica/frota';
 import type { Jolt } from '../fisica/jolt';
 import { type V3, emVolta } from '../fisica/matematica';
 import { Mundo } from '../fisica/mundo';
+import type { PisoEm } from '../fisica/pisos';
 import type { Ajustes } from '../jogo/ajustes';
 import { Cambio, type ModoCambio } from '../jogo/cambio';
-import { type ComandoCompleto, PASSO } from '../jogo/partida';
+import { type ComandoCompleto, DO_JOGADOR, PASSO } from '../jogo/partida';
 import { Pedais } from '../jogo/pedais';
 import { Setas } from '../jogo/setas';
 
@@ -15,7 +18,17 @@ import { Setas } from '../jogo/setas';
  */
 export class Passeio {
   readonly mundo: Mundo;
-  readonly carro: Carro;
+  /** Todos os carros da cidade que estão na física, com o do jogador junto. */
+  readonly frota: Frota;
+  readonly dele: CarroDaRua;
+  /** Os carros parados na guia: viram de verdade quando o jogador chega perto. */
+  readonly estacionados: Estacionados;
+  /** Um carro parado saiu da física: some da tela também. */
+  aoTirar: (c: CarroDaRua) => void = () => undefined;
+  /** O chão debaixo de cada roda, de qualquer carro. */
+  pisoEm: PisoEm = () => 'asfalto';
+  /** Já há chão na física neste ponto? Carro parado não chega nem fica onde não há. */
+  firme: (x: number, z: number) => boolean = () => true;
   readonly pedais = new Pedais();
   readonly setas = new Setas();
   cambio: Cambio;
@@ -23,14 +36,32 @@ export class Passeio {
   tempo = 0;
   toques = 0;
   private sobra = 0;
-  private antes: FotoCarro;
-  private agora: FotoCarro;
 
   constructor(J: Jolt, readonly ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
     this.mundo = new Mundo(J, [], []);
-    this.carro = new Carro(this.mundo, ficha, [0, 400, 0], [0, 0, 0, 1], retrovisores);
+    this.frota = new Frota(this.mundo, [], 2, (x, z) => this.pisoEm(x, z));
+    this.dele = this.frota.por({ nome: 'carro', forma: { tipo: 'carro', ficha, cor: '#ffffff' }, pos: [0, 400, 0], rot: [0, 0, 0, 1] }, { retrovisores, dono: DO_JOGADOR });
+    this.carro.ocupado = true;
+    this.mundo.dirigido = this.carro;
+    this.estacionados = new Estacionados(this, (x, z) => this.firme(x, z));
     this.cambio = new Cambio(modo, ficha.transmissao);
-    this.antes = this.agora = this.carro.foto();
+  }
+
+  get carro(): Carro {
+    return this.dele.carro;
+  }
+
+  chegar(o: ObjetoCarro, novo?: NovoCarro): CarroDaRua {
+    return this.frota.por(o, novo);
+  }
+
+  tirar(c: CarroDaRua): void {
+    this.frota.tirar(c);
+    this.aoTirar(c);
+  }
+
+  andou(c: CarroDaRua): number {
+    return this.frota.andou(c);
   }
 
   /** Põe o carro em pé em cima do chão que houver em (x, z), olhando para `rumo`. Devolve falso se ali ainda não há chão. */
@@ -42,7 +73,7 @@ export class Passeio {
     this.pedais.zerar();
     this.setas.zerar();
     this.sobra = 0;
-    this.antes = this.agora = this.carro.foto();
+    this.frota.saltar(this.dele);
     return true;
   }
 
@@ -66,17 +97,14 @@ export class Passeio {
     const pes = this.pedais.passo(decisao, c.analogico, c.meioPe, a, PASSO, v);
     this.carro.ajustes = { acelerador: a.forcaAcelerador, freio: a.forcaFreio, marchaLenta: a.marchaLenta, suspensao: a.suspensao };
     this.carro.pedais = { marcha: decisao.marcha, ...pes, freioMao: c.freioMao, volante: c.volante };
-    this.carro.aplicarForcas(PASSO);
-    this.mundo.passo(PASSO);
-    this.antes = this.agora;
-    this.agora = this.carro.foto();
+    this.frota.passo(PASSO);
     this.setas.passo(this.carro.pedais.volante * this.carro.geometria.volanteMaximo, PASSO);
     this.tempo += PASSO;
   }
 
   /** Estado para desenhar agora, entre os dois últimos passos. */
-  foto(): FotoCarro {
-    return misturarFotos(this.antes, this.agora, this.sobra / PASSO);
+  foto(c: CarroDaRua = this.dele): FotoCarro {
+    return this.frota.foto(c, this.sobra / PASSO);
   }
 
   get pneus(): { uso: number; guia: boolean } {

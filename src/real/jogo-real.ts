@@ -102,7 +102,7 @@ export class JogoReal {
     this.medidor = new Medidor(video.r.getContext() as WebGL2RenderingContext);
     this.minimapa = new MinimapaReal(passeio.ficha);
     const pisos = criarPisoEm(() => cidade.plantas());
-    passeio.carro.pisoEm = pisos.pisoEm;
+    passeio.pisoEm = pisos.pisoEm;
     cidade.aoMudar = pisos.limpar;
     this.cameras.ficha = passeio.ficha;
     // a câmera pergunta à física onde está o chão; prédio ainda não segura a câmera
