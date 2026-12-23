@@ -1,5 +1,13 @@
+import type { NomeObjeto } from '../mapa/objetos';
 import type { Impacto } from '../quebra/quebra';
 import type { Materia } from '../quebra/reacoes';
+
+/** O que se ouve de uma batida. */
+export interface Pancada extends Pick<Impacto, 'materia' | 'efeito' | 'velocidade' | 'energia'> {
+  nome: NomeObjeto;
+  /** Foi um carro que bateu: a lataria dele soa junto. */
+  lataria: boolean;
+}
 
 /** Onde os sons desta batida saem, e com que força. */
 interface Mesa {
@@ -59,9 +67,9 @@ function sino(m: Mesa, f: number, ganho: number, dura: number): void {
 }
 
 /** Nota mais grave de cada coisa de metal, em Hz. */
-const TOM_METAL: Partial<Record<Impacto['nome'], number>> = { placa: 410, lixeira: 235, portao: 118, grade: 290 };
+const TOM_METAL: Partial<Record<NomeObjeto, number>> = { placa: 410, lixeira: 235, portao: 118, grade: 290, banca: 150, cacamba: 92 };
 
-const SONS: Record<Materia, (m: Mesa, forca: number, i: Impacto) => void> = {
+const SONS: Record<Materia, (m: Mesa, forca: number, i: Pancada) => void> = {
   madeira(m, f, i) {
     chiado(m, 0, 'bandpass', 1300, 1.4, 0.7 * f, 0.06, 500);
     nota(m, 0, 'triangle', 190, 90, 0.5 * f, 0.12);
@@ -134,10 +142,10 @@ function zumbido({ c, saida }: Mesa, ganho: number, dura: number): void {
 }
 
 /** Toca a batida, mais baixa quanto mais longe do ouvido, em metros. */
-export function tocarPancada(m: Mesa, i: Impacto, distancia: number): void {
+export function tocarPancada(m: Mesa, i: Pancada, distancia: number): void {
   const forca = Math.min(1, 0.16 + (i.velocidade / 9) ** 0.7) * (i.efeito === 'baque' ? 0.6 : 1) / (1 + Math.max(0, distancia - 4) / 9);
   if (forca < 0.03) return;
   // carro contra coisa pesada: a pancada da própria lataria vem junto
-  if (i.noCarro && i.efeito !== 'baque' && i.materia !== 'lataria' && i.energia > 300) SONS.lataria(m, forca * Math.min(0.9, i.energia / 6000 + 0.25), i);
+  if (i.lataria && i.efeito !== 'baque' && i.materia !== 'lataria' && i.energia > 300) SONS.lataria(m, forca * Math.min(0.9, i.energia / 6000 + 0.25), i);
   SONS[i.materia](m, forca, i);
 }

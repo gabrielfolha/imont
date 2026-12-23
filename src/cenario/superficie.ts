@@ -1,4 +1,4 @@
-import { MeshStandardMaterial } from 'three';
+import { MeshStandardMaterial, type Scene, ShaderChunk, type WebGLRenderer } from 'three';
 import { LADRILHOS } from './camadas';
 import type { Texturas } from './texturas';
 
@@ -35,6 +35,7 @@ precision highp sampler2DArray;
 uniform sampler2DArray cores;
 uniform sampler2DArray relevos;
 uniform sampler2D manchas;
+uniform float detalhe;
 flat varying vec4 vCamada;
 varying vec4 vCor;
 varying vec4 vGasto;
@@ -43,7 +44,10 @@ varying vec3 vNormalMapa;
 const float LADRILHO[${LADRILHOS.length}] = float[](${LADRILHOS.map((l) => l.toFixed(2)).join(', ')});
 `;
 
-/** Cor, aspereza e relevo saem juntos daqui, com a chuva e o tempo por cima. */
+/**
+ * Cor, aspereza e relevo saem juntos daqui, com a chuva e o tempo por cima. O que custa mais só roda onde aparece:
+ * relevo e desgaste de perto, escorrido a meia distância, e nos espelhos só a cor.
+ */
 const COR = /* glsl */ `
 int qualA = int(vCamada.x + 0.5);
 int bits = int(vCamada.w + 0.5);
@@ -52,48 +56,53 @@ float metal = (bits & 128) != 0 ? 1.0 : 0.0;
 float ladrilhoA = LADRILHO[qualA];
 vec3 pa = vec3(vPeca / ladrilhoA, vCamada.x);
 vec2 gx = dFdx(vPeca), gy = dFdy(vPeca);
-// de longe o relevo é menor que um ponto da tela: não vale a leitura
+// tamanho de um ponto da tela na face, em metros ao quadrado
 float ponto = max(dot(gx, gx), dot(gy, gy));
-bool perto = ponto < 0.0016;
-vec4 nuvemPerto = texture(manchas, vPeca * vec2(0.13, 0.26) + vGasto.w);
-vec4 nuvemLonge = texture(manchas, vPeca.yx * vec2(0.031, 0.047) + vGasto.w * 3.1);
+bool perto = ponto < 0.0012 && detalhe > 0.5;
+bool meio = ponto < 0.03 && detalhe > 0.5;
 vec3 peca = texture(cores, pa).rgb * vCor.rgb;
+vec4 nuvemLonge = texture(manchas, vPeca.yx * vec2(0.031, 0.047) + vGasto.w * 3.1);
+vec4 nuvemPerto = nuvemLonge;
 vec3 nr = vec3(0.5, 0.5, 0.85);
+if (meio) nuvemPerto = textureGrad(manchas, vPeca * vec2(0.13, 0.26) + vGasto.w, gx * 0.2, gy * 0.2);
 if (perto) nr = textureGrad(relevos, pa, gx / ladrilhoA, gy / ladrilhoA).rgb;
 float aspereza = nr.b * float(bits & 63) / 32.0;
 vec2 relevo = nr.rg * 2.0 - 1.0;
 float falha = vCamada.z / 255.0;
-if (falha > 0.0) {
+if (falha > 0.0 && detalhe > 0.5) {
+  // no chão, um trecho está bom e o seguinte está ruim
+  if (vGasto.x > 50.0) falha *= smoothstep(0.40, 0.66, textureLod(manchas, vPeca * vec2(0.011, 0.017) + vGasto.w + 0.37, 0.0).b);
   // onde a tinta caiu ou o piso cedeu aparece a camada de baixo, com um degrau na beira
   int qualB = int(vCamada.y + 0.5);
   float l = LADRILHO[qualB];
-  vec3 pb = vec3(vPeca / l, vCamada.y);
   float ruido = nuvemPerto.b * 0.62 + nuvemLonge.b * 0.38 + (nr.b - 0.5) * 0.1;
   // mofo e líquen vão entrando aos poucos; tinta solta e piso quebrado têm beira
   bool mofo = qualB == 2;
   bool mato = qualB == 19 || qualB == 20;
-  if (mato) ruido += (textureGrad(manchas, vPeca * vec2(1.1, 2.2), gx, gy).b - 0.5) * 0.16 + (peca.g - 0.12) * 0.5;
+  if (mato && meio) ruido += (textureGrad(manchas, vPeca * vec2(1.1, 2.2), gx, gy).b - 0.5) * 0.16 + (peca.g - 0.12) * 0.5;
   float t = smoothstep(0.80 - falha * 0.62, (mofo ? 1.02 : mato ? 0.93 : 0.845) - falha * 0.62, ruido) * (mofo ? 0.6 : 1.0);
   if (t > 0.0) {
-    vec3 nb = vec3(0.5, 0.5, 0.9);
-    if (perto) nb = textureGrad(relevos, pb, gx / l, gy / l).rgb;
+    vec3 pb = vec3(vPeca / l, vCamada.y);
     peca = mix(peca, textureGrad(cores, pb, gx / l, gy / l).rgb, t);
-    relevo = mix(relevo, nb.rg * 2.0 - 1.0, t);
-    aspereza = mix(aspereza, nb.b, t);
+    if (perto) {
+      vec3 nb = textureGrad(relevos, pb, gx / l, gy / l).rgb;
+      relevo = mix(relevo, nb.rg * 2.0 - 1.0, t);
+      aspereza = mix(aspereza, nb.b, t);
+    }
     if (!mofo && !mato) peca *= 1.0 - 1.2 * t * (1.0 - t);
   }
 }
 // placas grandes de claro e escuro: nenhum pedaço de rua repete o outro
 peca *= 0.80 + 0.40 * mix(nuvemLonge.b, nuvemPerto.b, 0.45);
 float suja = vGasto.z;
-if (suja > 0.0) {
+if (suja > 0.0 && meio) {
   float desce = 0.0, sobe = 0.0;
   if (vGasto.y < 2.0) desce = textureGrad(manchas, vec2(vPeca.x * 0.31 + vGasto.w, 1.0 - max(vGasto.y, 0.0) * 0.5), gx * 0.4, gy * 0.4).r * smoothstep(2.0, 0.5, vGasto.y);
   if (vGasto.x < 1.1) sobe = textureGrad(manchas, vec2(vPeca.x * 0.27 + vGasto.w, max(vGasto.x, 0.0) * 0.9), gx * 0.4, gy * 0.4).g * smoothstep(1.1, 0.3, vGasto.x);
   peca *= 1.0 - suja * (0.5 * desce + 0.42 * sobe);
   // respingo da terra vermelha no pé da parede
   float barro = smoothstep(0.5, 0.0, vGasto.x + (nuvemPerto.b - 0.5) * 0.45) * suja;
-  peca = mix(peca, vec3(0.165, 0.068, 0.036) * (0.7 + peca.g), 0.62 * barro);
+  peca = mix(peca, vec3(0.135, 0.066, 0.04) * (0.7 + peca.g), 0.62 * barro);
   aspereza = mix(aspereza, 0.95, 0.6 * suja * max(desce, max(sobe, barro)));
 }
 diffuseColor.rgb = peca;
@@ -111,17 +120,31 @@ const NORMAL = /* glsl */ `
   normal = normalize((viewMatrix * vec4(tan * r.x + bin * r.y + n * z, 0.0)).xyz);
 }
 `;
+/** Quem está de costas para o sol nem consulta a sombra. */
+const luzDoSol = (): string => trocar(ShaderChunk.lights_fragment_begin, {
+  'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow(': 'directLight.color *= ( receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 ) ? getShadow(',
+});
 const OCLUSAO = /* glsl */ `
 reflectedLight.indirectDiffuse *= oclusao;
 reflectedLight.indirectSpecular *= oclusao * oclusao;
 `;
 
+/** O que muda de uma passada para outra. `detalhe` é 0 nos espelhos, que são pequenos e não pedem relevo nem mancha; `tempo`, em segundos, move o vento. */
+export const olhar = { detalhe: { value: 1 }, tempo: { value: 0 } };
+
+/** Põe `olhar` em dia a cada desenho da cena. Os espelhos desenham num quadro à parte: é assim que se sabe que é um deles. */
+export function acompanhar(cena: Scene): void {
+  cena.onBeforeRender = (quem) => {
+    olhar.detalhe.value = (quem as WebGLRenderer).getRenderTarget() ? 0 : 1;
+    olhar.tempo.value = (performance.now() / 1000) % 3600;
+  };
+}
 
 /** O material da rua inteira: paredes, telhados, muros e chão. O que muda de uma face para outra vem nos vértices. */
 export function criarMestre(t: Texturas): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ roughness: 1, metalness: 0 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { cores: { value: t.cores }, relevos: { value: t.normais }, manchas: { value: t.manchas } });
+    Object.assign(s.uniforms, { cores: { value: t.cores }, relevos: { value: t.normais }, manchas: { value: t.manchas }, detalhe: olhar.detalhe });
     s.vertexShader = trocar(s.vertexShader, { '#include <common>': `#include <common>\n${VERTICE_PARS}`, '#include <begin_vertex>': VERTICE });
     s.fragmentShader = trocar(s.fragmentShader, {
       '#include <common>': `#include <common>\n${FRAGMENTO_PARS}`,
@@ -129,6 +152,7 @@ export function criarMestre(t: Texturas): MeshStandardMaterial {
       '#include <roughnessmap_fragment>': 'float roughnessFactor = clamp(aspereza, 0.06, 1.0);',
       '#include <metalnessmap_fragment>': 'float metalnessFactor = metal;',
       '#include <normal_fragment_maps>': NORMAL,
+      '#include <lights_fragment_begin>': luzDoSol(),
       '#include <aomap_fragment>': OCLUSAO,
     });
   };

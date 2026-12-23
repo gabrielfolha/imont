@@ -1,5 +1,5 @@
 import type { V3 } from '../fisica/matematica';
-import { medidasDaArvore } from '../mapa/arvores';
+import { ESPECIES, type Plantada, medidasDaArvore } from '../mapa/arvores';
 import type { Objeto } from '../mapa/objetos';
 
 /** Do que a coisa é feita: decide o som, a poeira e as lascas. */
@@ -75,28 +75,34 @@ const haste = (raio: number, toco: number, topo: number, peso: number): Parte =>
 
 /**
  * Energia para quebrar um tronco no pé, em J. Conta de campo de Dorren e Berger (2006), que mediram pedras
- * batendo em árvores: 38,7 vezes o diâmetro, em cm, elevado a 2,31. Árvore grande de rua é de madeira mais dura.
+ * batendo em árvores: 38,7 vezes o diâmetro na altura do peito, em cm, elevado a 2,31, para madeira mole.
  */
-export const energiaDoTronco = (raio: number, nova: boolean): number => 38.7 * (raio * 200) ** 2.31 * (nova ? 1 : 1.35);
+export const energiaDoTronco = (raio: number, dureza: number): number => 38.7 * (raio * 200) ** 2.31 * dureza;
+
+/** A árvore que este objeto é. Quem o pôs no mapa sem dizer ganha uma comum da mesma grossura. */
+export const plantadaEm = (o: Objeto): Plantada => o.arvore ?? { especie: 'ligustro', porte: o.forma.tipo === 'cilindro' ? o.forma.raio / ESPECIES.ligustro.pe : 1 };
 
 function arvore(o: Objeto): Reacao {
-  const raio = o.forma.tipo === 'cilindro' ? o.forma.raio : 0.14;
-  const { nova, tronco, copa, raioCopa } = medidasDaArvore(raio);
-  const toco = nova ? 0.13 : 0.5;
-  // madeira verde a 900 kg/m³; galhos e folhas pesam mais que o tronco
-  const massa = Math.PI * raio * raio * tronco * 900 * 2.2;
-  const curso = nova ? 0.5 : 0.35;
+  const qual = plantadaEm(o);
+  const { fina, raio, peito, tronco, copa, raioCopa, dureza } = medidasDaArvore(qual);
+  const toco = fina ? 0.13 : 0.5;
+  // madeira verde a 900 kg/m³; galhos e folhas pesam mais que o tronco, menos na palmeira
+  const massa = Math.PI * raio * raio * tronco * 900 * (qual.especie === 'jeriva' ? 1.2 : 2.2);
+  const curso = fina ? 0.5 : 0.35;
   // a copa se amassa no chão: a bola da física é menor que a folhagem que se vê
-  const galhos: Parte[] = nova
+  const galhos: Parte[] = fina
     ? [{ tipo: 'bola', raio: raioCopa * 0.62, em: [0, copa, 0], peso: 0.55 }]
     : [0, 1, 2].map((k) => ({ tipo: 'bola', raio: raioCopa * 0.5, em: [Math.cos(k * 2.1) * raioCopa * 0.42, copa + (k - 1) * 0.25, Math.sin(k * 2.1) * raioCopa * 0.42], peso: 0.18 }));
   return {
-    materia: 'madeira', massa, base: 'raiz', forca: energiaDoTronco(raio, nova) / curso, curso, jeito: 'parte',
-    cede: nova ? 0.35 : 1, balanca: nova ? 0.03 : 0.02, inclina: nova ? 0.24 : 0, toco, quica: 0,
+    materia: 'madeira', massa, base: 'raiz', forca: energiaDoTronco(peito, dureza) / curso, curso, jeito: 'parte',
+    cede: fina ? 0.35 : 1, balanca: 0.03, inclina: fina ? 0.24 : 0, toco, quica: 0,
     corpo: [haste(raio, toco, tronco, 0.45), ...galhos],
     fica: true,
   };
 }
+
+/** O poste inteiro. A colisão dele parado só vai até onde um carro alcança. */
+const POSTE = { alto: 9.1, cruzeta: 8.6 } as const;
 
 /** Poste fino é de ferro, de iluminação: dobra no pé e arranca. O grosso é de concreto, com a fiação. */
 function poste(o: Objeto): Reacao {
@@ -111,8 +117,8 @@ function poste(o: Objeto): Reacao {
   return {
     materia: 'concreto', massa: 820, base: 'engastada', forca: 110_000, curso: 2, jeito: 'parte', cede: 0.07, balanca: 0.02, inclina: 0.17, toco, quica: 0,
     corpo: [
-      haste(raio * 0.85, toco, altura, 0.92),
-      { tipo: 'caixa', meia: [0.9, 0.06, 0.05], em: [0, 6.96, 0], peso: 0.08 },
+      haste(raio * 0.85, toco, POSTE.alto, 0.92),
+      { tipo: 'caixa', meia: [1, 0.055, 0.055], em: [0, POSTE.cruzeta, 0], peso: 0.08 },
     ],
     fica: true,
   };
@@ -157,7 +163,8 @@ const CATALOGO: Partial<Record<string, (o: Objeto) => Reacao>> = {
   poste,
   placa: () => PLACA,
   orelhao: () => ORELHAO,
-  banco: (o) => ({ ...leve(o, 'madeira', 62, 0.05), base: 'parafusada', forca: 5000, curso: 0.2, jeito: 'tomba', cede: 0.4, inclina: 0.05 }),
+  // pés de concreto
+  banco: (o) => ({ ...leve(o, 'madeira', 110, 0.05), base: 'parafusada', forca: 5000, curso: 0.2, jeito: 'tomba', cede: 0.4, inclina: 0.05 }),
   lixeira: (o) => leve(o, 'metal', 19, 0.3),
   cavalete: (o) => leve(o, 'madeira', 9, 0.2),
   cone: (o) => leve(o, 'plastico', 3, 0.45, [
@@ -165,6 +172,11 @@ const CATALOGO: Partial<Record<string, (o: Objeto) => Reacao>> = {
     { tipo: 'cilindro', raio: 0.075, altura: 0.64, em: [0, 0.36, 0], peso: 0.4 },
   ]),
   saco: (o) => leve(o, 'plastico', 7, 0),
+  propaganda: (o) => leve(o, 'madeira', 9, 0.2),
+  banca: () => parada('metal', 'amassa', 45_000),
+  ponto: () => parada('metal', 'marca', 60_000),
+  cacamba: () => parada('metal', 'amassa', 90_000),
+  entulho: () => parada('barro', 'marca', 20_000),
   vaso,
   balcao: (o) => leve(o, 'madeira', 46, 0.05),
   corrimao: () => parada('metal', 'marca', 40_000),
@@ -176,4 +188,4 @@ export const reacaoDe = (o: Objeto): Reacao => o.reacao ?? CATALOGO[o.nome]?.(o)
 export const energiaParaSoltar = (r: Reacao): number => r.forca * r.curso;
 
 /** Como se chama cada coisa para o jogador. */
-export const COMO_SE_CHAMA: Partial<Record<string, string>> = { arvore: 'árvore', portao: 'portão', orelhao: 'orelhão', saco: 'saco de lixo' };
+export const COMO_SE_CHAMA: Partial<Record<string, string>> = { arvore: 'árvore', portao: 'portão', orelhao: 'orelhão', saco: 'saco de lixo', ponto: 'ponto de ônibus', cacamba: 'caçamba', balcao: 'balcão', corrimao: 'corrimão' };

@@ -8,14 +8,14 @@ import type { Jolt } from '../src/fisica/jolt';
 import { emVolta } from '../src/fisica/matematica';
 import type { Partida } from '../src/jogo/partida';
 import { mapaDe } from '../src/lugares/mapas';
-import { fiacaoDo } from '../src/mapa/fiacao';
+import type { EspecieArvore } from '../src/mapa/configRua';
 import type { NomeObjeto } from '../src/mapa/objetos';
 import { alturaChao, usarMapa } from '../src/mapa/terreno';
 import { DT, NADA, jolt, novaPartida } from './apoio';
 
 /** Material de mentira para a malha única: aqui só importa a geometria. */
 const falso = new MeshStandardMaterial();
-const unicos: MateriaisMalha = { grosso: falso, miudo: falso, chao: falso, tinta: falso, longe: falso, vidro: falso, folha: falso, folhaBaixa: falso, decalque: falso };
+const unicos: MateriaisMalha = { grosso: falso, miudo: falso, chao: falso, tinta: falso, longe: falso, vidro: falso, escrito: falso, folha: falso, folhaBaixa: falso, mato: falso, caidas: falso, folhaLonge: falso };
 
 function telaFalsa(): void {
   const contexto: unknown = new Proxy({}, {
@@ -67,17 +67,16 @@ describe('o desenho do que quebra', () => {
     const materiais = criarMateriais();
     const montado = montarMapa(materiais, unicos, mapa);
     pecas = montado.derrubaveis;
-    q = new Quebrados(materiais, alturaChao);
-    q.registrar(pecas, fiacaoDo(mapa), montado.alvenarias);
+    q = new Quebrados(alturaChao);
+    q.registrar(montado);
     q.ligar(p.quebra);
   });
   afterAll(() => p.destruir());
 
   /** Joga o carro num objeto, vindo da rua ou ao longo dela. */
-  const bater = (nome: NomeObjeto, kmh: number, qual = 0) => {
+  const bater = (nome: NomeObjeto, kmh: number, qual = 0, especie?: EspecieArvore) => {
     p.comecar(0);
-    const indice = p.obstaculos.map((o, i) => [o, i] as const).filter(([o]) => o.nome === nome)[qual]![1];
-    const o = p.obstaculos[indice]!;
+    const o = p.obstaculos.filter((x) => x.nome === nome && (!especie || x.arvore?.especie === especie))[qual]!;
     const daRua = Math.abs(o.pos[0]) > 4.6 && !['arvore', 'poste', 'placa', 'lixeira'].includes(nome);
     const lado = daRua ? Math.sign(o.pos[0]) : 0;
     const recuo = 2.6 + (o.forma.tipo === 'caixa' ? o.forma.meia[daRua ? 0 : 2] : 0.2);
@@ -85,7 +84,7 @@ describe('o desenho do que quebra', () => {
     const v = new J.Vec3((lado * kmh) / 3.6, 0, daRua ? 0 : kmh / 3.6);
     p.carro.corpo.SetLinearVelocity(v);
     J.destroy(v);
-    return { indice, o };
+    return o;
   };
   const andar = (segundos: number, ate = () => false) => {
     for (let t = 0; t < segundos && !ate(); t += DT) {
@@ -100,7 +99,7 @@ describe('o desenho do que quebra', () => {
   });
 
   it('a árvore sai do grupo no mesmo lugar em que estava, e volta igual ao recomeçar', () => {
-    const { indice, o } = bater('arvore', 40);
+    const o = bater('arvore', 40, 0, 'extremosa');
     const peca = pecas.find((x) => x.nome === 'arvore' && Math.hypot(x.x - o.pos[0], x.z - o.pos[2]) < 0.1)!;
     const antes = peca.fatias.map((f) => ({ f, copia: copiar(f), caixa: limites([f.malha], f.inicio, f.total) }));
     const [min, max] = [new Vector3(Infinity, Infinity, Infinity), new Vector3(-Infinity, -Infinity, -Infinity)];
@@ -108,7 +107,7 @@ describe('o desenho do que quebra', () => {
       min.min(caixa.min);
       max.max(caixa.max);
     }
-    andar(1, () => !!p.quebra.mexidos.get(indice)?.solto);
+    andar(1, () => !!p.quebra.mexidos.get(o)?.solto);
     // as malhas grandes são da árvore; o resto é folha e lasca voando
     const arvore = malhasDe(q.grupo).filter((m) => !('isInstancedMesh' in m));
     const agora = limites(arvore);
@@ -127,7 +126,7 @@ describe('o desenho do que quebra', () => {
   });
 
   it.each([
-    ['poste', 45, 0], ['poste', 95, 1], ['arvore', 30, 1], ['placa', 12, 0], ['placa', 40, 0], ['lixeira', 30, 0], ['cone', 20, 0], ['cavalete', 20, 0], ['saco', 15, 0], ['vaso', 15, 0], ['orelhao', 25, 0], ['banco', 25, 0], ['grade', 30, 0], ['portao', 25, 1], ['muro', 30, 2],
+    ['poste', 45, 0], ['poste', 95, 1], ['arvore', 30, 1], ['arvore', 70, 0], ['placa', 12, 0], ['placa', 40, 0], ['lixeira', 30, 0], ['cone', 20, 0], ['cavalete', 20, 0], ['saco', 15, 0], ['propaganda', 20, 0], ['cacamba', 40, 0], ['orelhao', 25, 0], ['banco', 25, 0], ['grade', 30, 0], ['portao', 25, 1], ['muro', 30, 2],
   ] as const)('%s a %i km/h: tudo o que aparece tem lugar certo e nada some no chão', (nome, kmh, qual) => {
     bater(nome, kmh, qual);
     andar(2.5);

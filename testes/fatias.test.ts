@@ -1,16 +1,16 @@
 import { BoxGeometry, BufferAttribute, type BufferGeometry, CylinderGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import type { MateriaisMalha } from '../src/cenario/malha';
+import { Malha, type MateriaisMalha, type Peca } from '../src/cenario/malha';
 import { acabamento } from '../src/cenario/camadas';
 import { Montador } from '../src/cenario/montador';
 import { devolver, esconder, extrair } from '../src/cenario/quebra/fatias';
 import { FiosSoltos } from '../src/cenario/quebra/fios';
 import { amassar, cortar, dobrar, vincar } from '../src/cenario/quebra/talho';
+import { ligarPostes } from '../src/cenario/rua/postes';
 import type { V3 } from '../src/fisica/matematica';
-import { criarFiacao } from '../src/mapa/fiacao';
 
 const m0 = new MeshStandardMaterial();
-const unicos: MateriaisMalha = { grosso: m0, miudo: m0, chao: m0, tinta: m0, longe: m0, vidro: m0, folha: m0, folhaBaixa: m0, decalque: m0 };
+const unicos: MateriaisMalha = { grosso: m0, miudo: m0, chao: m0, tinta: m0, longe: m0, vidro: m0, escrito: m0, folha: m0, folhaBaixa: m0, mato: m0, caidas: m0, folhaLonge: m0 };
 
 const area = (g: BufferGeometry): number => {
   const p = g.attributes.position as BufferAttribute;
@@ -37,7 +37,7 @@ describe('fatias', () => {
     });
     b.caixa(m1, 8, 9, 0, 1, 3, 4);
     const grupo = b.montar(unicos);
-    return { grupo, peca: b.derrubaveis[0]! };
+    return { grupo, peca: b.malha.derrubaveis[0]! };
   };
 
   it('a peça sabe onde está nas malhas em grupo, com vizinhos juntos', () => {
@@ -71,7 +71,7 @@ describe('fatias', () => {
       b.caixa(ferro, 6, 7, 0, 1, 0, 1);
     });
     b.montar(unicos);
-    const [peca] = b.derrubaveis as [(typeof b.derrubaveis)[number]];
+    const [peca] = b.malha.derrubaveis as [Peca];
     expect([peca.x, peca.z].map((v) => +v.toFixed(3))).toEqual([12, 16]);
     const total = peca.fatias.reduce((s, f) => s + f.total, 0);
     expect(total).toBe(36);
@@ -146,7 +146,9 @@ describe('talho', () => {
 });
 
 describe('fios', () => {
-  const vao = criarFiacao([{ x: 0, z: 0 }, { x: 0, z: 25 }], () => 0)[0]!;
+  const m = new Malha();
+  ligarPostes(m, { x: 0, y: 0, z: 0, dx: 1, dz: 0 }, { x: 0, y: 0, z: 25, dx: 1, dz: 0 });
+  const vao = m.vaos[0]!;
   const novo = () => new FiosSoltos(vao, new MeshStandardMaterial(), () => 0);
   const parado = (_l: 0 | 1, p: V3) => p;
 

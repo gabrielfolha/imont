@@ -6,6 +6,7 @@ import type { Mapa } from '../mapa/mapa';
 import { type Retangulo, trazer } from '../mapa/pedaco';
 import { type PedacoRua, ehRua } from '../mapa/pedacoRua';
 import type { Malha, P3 } from './malha';
+import { araucaria, bola } from './plantas/arvores';
 import { sorteio } from './ruido';
 
 /** Quanto os quintais passam do limite do mapa: o relevo de longe começa depois deles. */
@@ -41,7 +42,10 @@ function alturaLonge(o: Miolo, x: number, z: number): number {
   return o.base(cx, cz) * (1 - Math.min(1, d / 260) * 0.6) - 0.35 + sobe * (6 + 58 * relevo(x, z));
 }
 
-/** Morros com pasto, mata e casas espalhadas, a segunda fileira de casas e os prédios do centro. */
+/** Onde o morro é mata e onde é pasto: positivo é mata. */
+const matagal = (x: number, z: number): number => Math.sin(x * 0.05 + 3) * Math.cos(z * 0.043) + relevo(z, x) - 0.42;
+
+/** Morros verdes com pasto, capão de mata e araucária, a segunda fileira de casas e os prédios do centro. */
 export function criarHorizonte(m: Malha, mapa: Mapa): void {
   const miolo = mioloDe(mapa);
   const altura = (x: number, z: number) => alturaLonge(miolo, x, z);
@@ -66,16 +70,15 @@ export function criarHorizonte(m: Malha, mapa: Mapa): void {
       m.face(([[x0, z1], [x1, z1], [x1, z0], [x0, z0]] as const).map(([x, z]): P3 => [x, miolo.base(x, z) - 0.6, z]), acabamento('grama', '#ffffff', { baixo: 'terra', falha: 0.4 }));
     }
   });
-  const pasto = acabamento('grama', '#ffffff', { baixo: 'terra', falha: 0.12 });
-  const mata = acabamento('grama', '#9fb58c');
+  const pasto = acabamento('grama', '#f2ffd2');
+  const mata = acabamento('grama', '#93b07a');
   m.marcar('longe');
   m.com({ classe: 'longe' }, () => {
     for (let k = 0; k + 1 < aneis.length; k++) {
       for (let i = 0; i < N; i++) {
         const [a, b, c, d] = [no(k, i), no(k + 1, i), no(k + 1, i + 1), no(k, i + 1)];
         const [cx, cz] = [(a[0] + c[0]) / 2, (a[2] + c[2]) / 2];
-        const q = Math.sin(cx * 0.05 + 3) * Math.cos(cz * 0.043) + relevo(cz, cx) - 0.5 > 0 ? mata : pasto;
-        m.face([a, b, c, d], q);
+        m.face([a, b, c, d], matagal(cx, cz) > 0 ? mata : pasto);
       }
     }
   });
@@ -98,6 +101,9 @@ export function criarHorizonte(m: Malha, mapa: Mapa): void {
           chao: () => y, uso: r() < 0.7 ? 'casa' : 'sobrado', andares: r() < 0.6 ? 1 : 2, semente: Math.floor(r() * 9999), semFrente: true,
         };
         construir(m, t);
+        const [x, z] = em(a + l + 1.7, d + r() * f);
+        if (r() < 0.75) bola(m, x, altura(x, z), z, 4.5 + r() * 3.5, r);
+        else m.em({ x, y: altura(x, z), z, dx: 1, dz: 0 }, () => araucaria(m, 0.85 + r() * 0.35, r, true));
       }
     }
     // o centro, com os prédios de seis a quinze andares
@@ -109,23 +115,35 @@ export function criarHorizonte(m: Malha, mapa: Mapa): void {
       m.entre([x, z + l], [x, z], () => predio(c, [[0, 0], [l, 0], [l, -14], [0, -14]], 6 + Math.floor(r() * 9)));
     }
   });
-  // casinhas espalhadas pelo morro
-  m.com({ classe: 'longe' }, () => {
-    for (let i = 0; i < 150; i++) {
-      const [t, d] = [r() * Math.PI * 2, 60 + r() * 170];
-      const x = mx + Math.cos(t) * (d + lx - 20);
-      const z = mz + Math.sin(t) * (d + lz - 20);
-      const y = altura(x, z);
-      const p = sortearPaleta(r, 0.3);
-      const [l, f, h] = [3.6 + r() * 2.5, 3.4 + r() * 2, r() < 0.7 ? 3 : 5.8];
-      m.em({ x, z, dx: Math.cos(t + r()), dz: Math.sin(t + r()) }, () => {
-        const g = m;
-        g.caixa(-l, l, y - 2, y + h, -f, f, p.parede, 'fted');
+  // mata fechada nos capões, árvore solta no pasto e araucária por cima de tudo
+  m.com({ classe: 'longe', simples: true }, () => {
+    const noMorro = (perto: number, longe: number): [number, number, number] => {
+      const [t, d] = [r() * Math.PI * 2, perto + r() ** 0.8 * (longe - perto)];
+      const [x, z] = [mx + Math.cos(t) * (d + lx), mz + Math.sin(t) * (d + lz)];
+      return [x, altura(x, z), z];
+    };
+    for (let i = 0; i < 620; i++) {
+      const [x, y, z] = noMorro(24, 210);
+      if (matagal(x, z) > 0 ? r() < 0.95 : r() < 0.16) bola(m, x, y, z, 5 + r() * 6, r);
+    }
+    for (let i = 0; i < 90; i++) {
+      const [x, y, z] = noMorro(26, 190);
+      m.em({ x, y, z, dx: 1, dz: 0 }, () => araucaria(m, 0.8 + r() * 0.6, r, true));
+    }
+    // uma ou outra casa de sítio, longe umas das outras
+    for (let i = 0; i < 34; i++) {
+      const [x, y, z] = noMorro(45, 170);
+      if (matagal(x, z) > -0.1) continue;
+      const p = sortearPaleta(r, 0.1);
+      const [l, f, h] = [3.6 + r() * 2.5, 3.4 + r() * 2, 3];
+      const t = r() * Math.PI * 2;
+      m.em({ x, z, dx: Math.cos(t), dz: Math.sin(t) }, () => {
+        m.caixa(-l, l, y - 2, y + h, -f, f, p.parede, 'fted');
         const [a, b, k] = [l + 0.5, f + 0.5, 1.5];
-        g.face([[-a, y + h, b], [a, y + h, b], [a - b, y + h + k, 0], [b - a, y + h + k, 0]], p.telha);
-        g.face([[a, y + h, -b], [-a, y + h, -b], [b - a, y + h + k, 0], [a - b, y + h + k, 0]], p.telha);
-        g.face([[a, y + h, b], [a, y + h, -b], [a - b, y + h + k, 0]], p.telha);
-        g.face([[-a, y + h, -b], [-a, y + h, b], [b - a, y + h + k, 0]], p.telha);
+        m.face([[-a, y + h, b], [a, y + h, b], [a - b, y + h + k, 0], [b - a, y + h + k, 0]], p.telha);
+        m.face([[a, y + h, -b], [-a, y + h, -b], [b - a, y + h + k, 0], [a - b, y + h + k, 0]], p.telha);
+        m.face([[a, y + h, b], [a, y + h, -b], [a - b, y + h + k, 0]], p.telha);
+        m.face([[-a, y + h, -b], [-a, y + h, b], [b - a, y + h + k, 0]], p.telha);
       });
     }
   });

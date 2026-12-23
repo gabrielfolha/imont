@@ -44,7 +44,7 @@ export function criarSolto(mundo: Mundo, { partes, massa, pe, giro, fino }: Solt
   if (feita.HasError()) throw new Error(`forma recusada pela física: ${feita.GetError().c_str()}`);
   const pos = new J.RVec3(...pe);
   const reto = new J.Quat(0, 0, 0, 1);
-  const c = new J.BodyCreationSettings(feita.Get(), pos, reto, J.EMotionType_Dynamic, CAMADA.solto);
+  const c = new J.BodyCreationSettings(feita.Get(), pos, reto, J.EMotionType_Dynamic, CAMADA.arrancado);
   c.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia;
   c.mMassPropertiesOverride.mMass = massa;
   c.mFriction = 0.65;
@@ -55,7 +55,7 @@ export function criarSolto(mundo: Mundo, { partes, massa, pe, giro, fino }: Solt
   if (fino) c.mMotionQuality = J.EMotionQuality_LinearCast;
   const corpo = corpos.CreateBody(c);
   corpos.AddBody(corpo.GetID(), J.EActivation_Activate);
-  mundo.soltos.add(numeroDe(corpo));
+  mundo.arrancados.add(numeroDe(corpo));
   // o resultado mora num lugar fixo da memória do Jolt: esvaziar já solta a forma, que passa a ser só do corpo
   feita.Clear();
   for (const o of [q, pos, reto, c, composto]) J.destroy(o);

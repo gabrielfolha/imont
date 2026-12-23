@@ -1,16 +1,14 @@
 import type { Passeio } from '../cidade/tipos';
-import { raioDoTronco } from './arvores';
+import { especieDe, raioDoTronco } from './arvores';
+import { porCoisa } from './coisas';
 import type { ConfigRua, Lote } from './configRua';
 import { Corpos } from './corpos';
-import { objetoDaMiudeza } from './miudezas';
 import type { Objeto } from './objetos';
 import type { Pedaco } from './pedaco';
 import { PerfilRua } from './perfilRua';
 import { cortar } from './malha';
 import { type Area, type TipoArea, retangulo } from './planta';
 
-/** Lixeira de calçada, de ferro, com pé. */
-export const LIXEIRA = { largura: 0.7, fundo: 0.42, altura: 1.05 } as const;
 export const ESPESSURA_MURO = 0.3;
 /** Portão de garagem: metade do vão e altura. Fica um dedo à frente do muro, para a batida ser nele. */
 export const PORTAO = { meia: 1.45, altura: 2, folga: 0.01 } as const;
@@ -47,12 +45,14 @@ export function criarPedacoRua(c: ConfigRua, extras: (corpos: Corpos) => void = 
   }
   extras(corpos);
   for (const p of c.postes) corpos.cilindro('poste', p.x, p.z, 0.15, 7.6);
-  for (const a of c.arvores) corpos.cilindro('arvore', a.x, a.z, raioDoTronco(a.porte, a.nova), a.nova ? 2.2 : 2.6);
-  for (const l of c.lixeiras) {
-    corpos.caixa('lixeira', l.x - LIXEIRA.fundo / 2, l.x + LIXEIRA.fundo / 2, l.z - LIXEIRA.largura / 2, l.z + LIXEIRA.largura / 2, LIXEIRA.altura, altura(l.x, l.z));
-  }
+  c.arvores.forEach((a, i) => {
+    const arvore = { especie: especieDe(a, i), porte: a.porte };
+    corpos.cilindro('arvore', a.x, a.z, raioDoTronco(arvore), 2.6);
+    corpos.lista.at(-1)!.arvore = arvore;
+  });
+  for (const l of c.lixeiras) porCoisa(corpos, { nome: 'lixeira', ...l, aoLongo: true });
+  for (const v of c.coisas ?? []) porCoisa(corpos, v);
   for (const p of c.placas) corpos.cilindro('placa', p.x, p.z, 0.03, 2.3);
-  for (const p of c.miudezas ?? []) corpos.lista.push(objetoDaMiudeza(p, altura));
   const fixos: readonly Objeto[] = corpos.lista;
   return {
     id: c.id, config: c, perfil, altura, fixos,

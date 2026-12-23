@@ -1,16 +1,17 @@
 import type { FichaCarro } from '../carros';
+import type { Dono } from './identidade';
 import { type Quat, type V3, cruz, deEixos, soma, sub, unitario, vezes } from '../fisica/matematica';
 import type { Reacao } from '../quebra/reacoes';
+import type { Plantada } from './arvores';
 
 export type NomeObjeto =
   | 'carro' | 'muro' | 'poste' | 'arvore' | 'placa' | 'pilar' | 'lixeira' | 'parede'
-  | 'laje' | 'mureta' | 'cone' | 'cavalete' | 'cacamba' | 'balcao' | 'vaso' | 'moto' | 'caixote' | 'portao' | 'degrau' | 'corrimao' | 'tapume' | 'toldo' | 'guarita'
-  | 'saco' | 'orelhao' | 'banco' | 'grade';
+  | 'laje' | 'mureta' | 'cone' | 'cavalete' | 'saco' | 'orelhao' | 'banco' | 'propaganda' | 'banca' | 'ponto' | 'entulho' | 'cacamba' | 'balcao' | 'vaso' | 'moto' | 'caixote' | 'portao' | 'degrau' | 'corrimao' | 'tapume' | 'toldo' | 'guarita' | 'grade';
 
 export type FormaObjeto =
   | { tipo: 'caixa'; meia: V3 }
   | { tipo: 'cilindro'; raio: number; altura: number }
-  | { tipo: 'carro'; ficha: FichaCarro; cor: string };
+  | { tipo: 'carro'; ficha: FichaCarro; cor: string; placa?: string; dono?: Dono };
 
 /** Coisa parada em que o carro pode bater. `pos` é o centro (caixa, cilindro) ou o chão (carro). */
 export interface Objeto {
@@ -20,6 +21,8 @@ export interface Objeto {
   rot: Quat;
   /** Cor do desenho, para o que pode vir em várias. */
   cor?: string;
+  /** Que árvore é, quando é uma. */
+  arvore?: Plantada;
   /** Como reage a uma batida, quando não é o que o nome dele já diz (ver `quebra/reacoes`). */
   reacao?: Reacao;
 }

@@ -1,7 +1,7 @@
 import type { JoltModulo } from '../fisica/jolt';
 import { type Quat, type V3, cruz, deEixos, emVolta, girar, juntar, limitar, misturarQuat, ponto, soma, somaVezes, sub, tamanho, unitario, vezes } from '../fisica/matematica';
-import { type Dono, type Mundo, numeroDe } from '../fisica/mundo';
-import { type NomeObjeto, type Objeto, SEM_GIRO } from '../mapa/objetos';
+import { type Movel, type Mundo, numeroDe } from '../fisica/mundo';
+import { type Objeto, SEM_GIRO } from '../mapa/objetos';
 import { criarSolto, prenderNoToco } from './corpo';
 import { type Desfecho, type Efeito, type Golpe, decidir, forcaDoPico } from './impacto';
 import { type Materia, type Parte, type Reacao, reacaoDe } from './reacoes';
@@ -13,9 +13,8 @@ export interface Pose {
 
 /** Uma batida no cenário, com o que o som, o desenho e a lataria do carro precisam saber. */
 export interface Impacto {
-  /** Posição do objeto na lista do mapa. */
-  indice: number;
-  nome: NomeObjeto;
+  /** O objeto do mapa em que bateram. */
+  objeto: Objeto;
   materia: Materia;
   /** `baque` é o que já estava solto batendo em alguma coisa. */
   efeito: Efeito | 'baque';
@@ -28,13 +27,13 @@ export interface Impacto {
   energia: number;
   /** Quanto da base do objeto já foi vencido, de 0 a 1. */
   cedido: number;
-  /** A batida nas medidas do carro: o ponto da lataria e o lado para onde ela é empurrada. Nulo se não foi o carro. */
+  /** O carro que bateu, e a batida nas medidas dele: o ponto da lataria e o lado para onde ela é empurrada. Nulos se não foi um carro. */
+  quem: Objeto | null;
   noCarro: { onde: V3; para: V3 } | null;
 }
 
-/** Um objeto do mapa que o carro já tirou do sossego. */
+/** Um objeto do mapa que alguém já tirou do sossego. */
 export interface Mexido {
-  readonly indice: number;
   readonly objeto: Objeto;
   readonly reacao: Reacao;
   /** Onde ele toca o chão: a origem do desenho e do corpo solto. */
@@ -62,14 +61,16 @@ interface Interno extends Mexido {
   /** Antes desta hora outro baque dele não conta. */
   silencio: number;
   empurradoPor: { quem: JoltModulo.Body; hora: number } | null;
+  /** Os carros em que ele encostou neste passo. */
+  em: JoltModulo.Body[];
 }
 
 interface Batida {
-  dono: Dono;
+  objeto: Objeto;
   golpe: Golpe;
   desfecho: Desfecho;
   batedor: JoltModulo.Body;
-  doCarro: boolean;
+  carro: Movel | undefined;
   /** O ponto da batida na face do objeto e na de quem bateu. */
   onde: V3;
   noBatedor: V3;
@@ -101,6 +102,8 @@ const plano = (v: V3): V3 => {
 const lerV3 = (v: { GetX(): number; GetY(): number; GetZ(): number }): V3 => [v.GetX(), v.GetY(), v.GetZ()];
 const lerQuat = (q: JoltModulo.Quat): Quat => [q.GetX(), q.GetY(), q.GetZ(), q.GetW()];
 
+const quaseParado = (c: JoltModulo.Body): boolean => tamanho(lerV3(c.GetLinearVelocity())) < QUASE_PARADO && tamanho(lerV3(c.GetAngularVelocity())) < QUASE_PARADO * 3;
+
 /** Onde o objeto toca o chão. */
 export function peDe(o: Objeto): V3 {
   if (o.forma.tipo === 'carro') return o.pos;
@@ -114,37 +117,40 @@ export function giroDoTombo([x, z]: readonly [number, number]): Quat {
   return a < 1e-6 ? SEM_GIRO : emVolta(cruz(CIMA, [x / a, 0, z / a]), a);
 }
 
-/** Número entre -1 e 1 que é sempre o mesmo para a mesma conta. */
-const sorte = (n: number): number => {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+/** Número entre -1 e 1 que é sempre o mesmo para a mesma coisa, no mesmo lugar. */
+const sorte = ([x, , z]: V3, n: number): number => {
+  const s = Math.sin(x * 12.9898 + z * 78.233 + n * 37.719) * 43758.5453;
   return (s - Math.floor(s)) * 2 - 1;
 };
 
 /**
  * O cenário que se derruba. Ninguém é registrado: o objeto só passa a existir aqui quando alguma coisa bate nele
- * de verdade, então um mapa pode ter quantos quiser, e trocar os pedaços dele à vontade.
+ * de verdade, então um mapa pode ter quantos quiser, e trocar os pedaços dele à vontade. Só depende do mundo: serve
+ * à missão e ao passeio, e qualquer carro derruba.
  */
 export class Quebra {
-  /** Objetos já tortos, trincados ou soltos, pela posição na lista do mapa. */
-  readonly mexidos = new Map<number, Mexido>();
+  /** Objetos já tortos, trincados ou soltos. */
+  readonly mexidos = new Map<Objeto, Mexido>();
   /** Muda sempre que um obstáculo sai do lugar, cai ou volta. */
   versao = 0;
   private readonly ouvintes = new Set<(i: Impacto) => void>();
-  private readonly aoRepor = new Set<(indices: readonly number[]) => void>();
+  private readonly aoRepor = new Set<(objetos: readonly Objeto[]) => void>();
   private readonly soltos = new Map<number, Interno>();
   private ativos: Interno[] = [];
+  /** Os que encostaram em algum carro neste passo. */
+  private readonly noCarro = new Set<Interno>();
   private batidas: Batida[] = [];
   private avisos: Impacto[] = [];
   /** Quando cada objeto que não cedeu avisou pela última vez, e com que velocidade. */
-  private readonly avisou = new Map<number, { hora: number; velocidade: number }>();
+  private readonly avisou = new Map<Objeto, { hora: number; velocidade: number }>();
   private relogio = 0;
   private dt = 1 / 240;
   private readonly vetor: JoltModulo.Vec3;
   private readonly lugar: JoltModulo.RVec3;
   private readonly rotacao: JoltModulo.Quat;
 
-  /** `objetoDe` acha um objeto do mapa pela posição na lista e `chao` dá a altura do piso, no andar de `y`. */
-  constructor(private readonly mundo: Mundo, readonly objetoDe: (indice: number) => Objeto | undefined, private readonly chao: (x: number, z: number, y?: number) => number) {
+  /** `chao` dá a altura do piso, no andar de `y`. */
+  constructor(private readonly mundo: Mundo, private readonly chao: (x: number, z: number, y?: number) => number) {
     const { J } = mundo;
     this.vetor = new J.Vec3(0, 0, 0);
     this.lugar = new J.RVec3(0, 0, 0);
@@ -159,7 +165,7 @@ export class Quebra {
   }
 
   /** Avisa quando tudo volta ao lugar de origem, com quem tinha saído. */
-  ouvirReposicao(fn: (indices: readonly number[]) => void): () => void {
+  ouvirReposicao(fn: (objetos: readonly Objeto[]) => void): () => void {
     this.aoRepor.add(fn);
     return () => this.aoRepor.delete(fn);
   }
@@ -174,6 +180,7 @@ export class Quebra {
       for (const b of batidas) this.resolver(b);
     }
     if (this.ativos.length > 0) this.acompanhar();
+    if (this.noCarro.size > 0) this.adormecer();
     if (this.avisos.length === 0) return;
     const avisos = this.avisos;
     this.avisos = [];
@@ -181,8 +188,8 @@ export class Quebra {
   }
 
   /** O que sobrou de um objeto como obstáculo: ele mesmo, o toco e o que ficou caído. */
-  resta(o: Objeto, indice: number): Objeto[] {
-    const m = this.mexidos.get(indice);
+  resta(o: Objeto): Objeto[] {
+    const m = this.mexidos.get(o);
     if (m?.sumiu) return [];
     if (!m?.solto) return [o];
     const toco = this.tocoDe(m);
@@ -191,25 +198,25 @@ export class Quebra {
 
   /** Põe tudo de volta no lugar. */
   repor(): void {
-    const indices = [...this.mexidos.keys()];
-    for (const i of indices) {
-      const { objeto } = this.mexidos.get(i)!;
-      this.esquecer(i);
-      this.mundo.por(objeto, i);
+    const objetos = [...this.mexidos.keys()];
+    for (const o of objetos) {
+      this.esquecer(o);
+      this.mundo.por(o);
     }
     this.batidas = [];
     this.avisos = [];
     this.avisou.clear();
-    for (const fn of this.aoRepor) fn(indices);
+    for (const fn of this.aoRepor) fn(objetos);
   }
 
   /** Larga um objeto do jeito que está, porque o pedaço do mapa em que ele ficava saiu de perto. */
-  esquecer(indice: number): void {
-    const m = this.mexidos.get(indice) as Interno | undefined;
+  esquecer(o: Objeto): void {
+    this.avisou.delete(o);
+    const m = this.mexidos.get(o) as Interno | undefined;
     if (!m) return;
     this.sumirCom(m);
-    this.mundo.tirarObjeto(indice);
-    this.mexidos.delete(indice);
+    this.mundo.tirarObjeto(o);
+    this.mexidos.delete(o);
     this.versao++;
   }
 
@@ -226,14 +233,20 @@ export class Quebra {
     const db = sb || da ? undefined : this.mundo.donoDe(b);
     const dono = da ?? db;
     const solto = sa ?? sb;
+    // gente não derruba nada
+    if (!solto && !(dono && this.mundo.movelDe(da ? b : a))) return false;
     // o que está preso entre o carro e outra coisa bate com o peso do carro
     const carro = solto && this.empurrando(solto);
-    if (dono && !this.mexidos.get(dono.indice)?.solto && this.golpear(dono, carro ?? (da ? b : a), !!da, m, ajustes, !solto)) return true;
+    if (dono && !this.mexidos.get(dono)?.solto && this.golpear(dono, carro ?? (da ? b : a), !!da, m, ajustes, !!solto)) return true;
     if (sa && sb) {
       // numa pilha o empurrão passa de um para o outro
       const e = this.empurrando(sa) ? sa.empurradoPor : this.empurrando(sb) ? sb.empurradoPor : null;
       sa.empurradoPor = sb.empurradoPor = e;
-    } else if (solto && !dono && !(sa ? b : a).IsStatic()) solto.empurradoPor = { quem: sa ? b : a, hora: this.relogio };
+    } else if (solto && !dono && this.mundo.movelDe(sa ? b : a)) {
+      solto.empurradoPor = { quem: sa ? b : a, hora: this.relogio };
+      solto.em.push(sa ? b : a);
+      this.noCarro.add(solto);
+    }
     if (sa) this.baque(sa, b, m);
     if (sb) this.baque(sb, a, m);
     return !!sa || !!sb;
@@ -244,11 +257,11 @@ export class Quebra {
     return e && this.relogio - e.hora < 3 * this.dt ? e.quem : null;
   }
 
-  /** Alguma coisa andando encostou num objeto inteiro. Verdadeiro quando ele não segura quem bateu. */
-  private golpear(dono: Dono, batedor: JoltModulo.Body, segundo: boolean, m: JoltModulo.ContactManifold, ajustes: number, doCarro: boolean): boolean {
+  /** Alguma coisa andando encostou num objeto inteiro, ou há outra solta no meio dos dois. Verdadeiro quando ele não segura quem bateu. */
+  private golpear(objeto: Objeto, batedor: JoltModulo.Body, segundo: boolean, m: JoltModulo.ContactManifold, ajustes: number, noMeio: boolean): boolean {
     const { mundo } = this;
     const marcar = () => (mundo.J.wrapPointer(ajustes, mundo.J.ContactSettings).mIsSensor = true);
-    const ja = this.batidas.find((x) => x.dono.indice === dono.indice);
+    const ja = this.batidas.find((x) => x.objeto === objeto);
     if (ja) return ja.desfecho.efeito === 'solta' && marcar();
     // a normal do Jolt vai do primeiro corpo para o segundo; aqui ela vai de quem bate para o objeto
     const n = vezes(lerV3(m.mWorldSpaceNormal), segundo ? -1 : 1);
@@ -264,9 +277,7 @@ export class Quebra {
     const braco = sub(noBatedor, lerV3(batedor.GetCenterOfMassPosition()));
     const chegada = ponto(soma(lerV3(batedor.GetLinearVelocity()), cruz(lerV3(batedor.GetAngularVelocity()), braco)), n);
     if (-m.mPenetrationDepth > Math.max(0, chegada) * this.dt + 0.001) return false;
-    const objeto = this.objetoDe(dono.indice);
-    if (!objeto) return false;
-    const mexido = this.mexidos.get(dono.indice);
+    const mexido = this.mexidos.get(objeto);
     const reacao = mexido?.reacao ?? reacaoDe(objeto);
     // a suspensão empurra o carro para cima com o peso dele: sem descontar, sobraria uma tonelada de lado
     const peso = G / batedor.GetMotionProperties().GetInverseMass();
@@ -278,11 +289,14 @@ export class Quebra {
     if (desfecho.efeito !== 'solta' && empurra) {
       const cedido = reacao.base === 'apoiada' ? 1 : Math.min(1, (mexido?.cedido ?? 0) + (this.dt * golpe.empurrao) / reacao.forca / TEMPO_EMPURRANDO);
       Object.assign(desfecho, { efeito: cedido === 1 ? 'solta' : 'cede', cedido, carro: golpe.velocidade, objeto: golpe.velocidade, perdida: 0, naBase: 0 });
-    } else if (desfecho.efeito !== 'solta' && (chegada < BATIDA_FRACA || (!doCarro && desfecho.efeito !== 'cede'))) return false;
-    this.batidas.push({ dono, golpe, desfecho, batedor, doCarro, onde, noBatedor, direcao: n });
+    } else if (desfecho.efeito !== 'solta' && (chegada < BATIDA_FRACA || (noMeio && desfecho.efeito !== 'cede'))) return false;
+    const carro = noMeio ? undefined : mundo.movelDe(batedor);
+    this.batidas.push({ objeto, golpe, desfecho, batedor, carro, onde, noBatedor, direcao: n });
     if (desfecho.efeito !== 'solta') return false;
     marcar();
-    if (doCarro) mundo.encostos.push({ ...dono, velocidade: chegada, onde });
+    // quem não segura o carro não passa pelas contas do mundo: a batida entra na lista dele por aqui
+    if (carro) mundo.impactos.push({ quem: carro.objeto, em: objeto, onde, direcao: n, velocidade: golpe.velocidade, impulso: golpe.massa * (golpe.velocidade - desfecho.carro), energia: desfecho.perdida });
+    if (carro && carro === mundo.dirigido) mundo.encostos.push({ objeto, nome: objeto.nome, velocidade: chegada, onde });
     return true;
   }
 
@@ -308,21 +322,22 @@ export class Quebra {
     m.silencio = this.relogio + 0.12;
     const { massa, materia } = m.reacao;
     const energia = (massa * velocidade ** 2) / 2;
-    const doCarro = !outro.IsStatic() && !this.soltos.has(numeroDe(outro));
+    const carro = this.mundo.movelDe(outro);
+    const direcao = unitario(v);
     this.avisos.push({
-      indice: m.indice, nome: m.objeto.nome, materia, efeito: 'baque', onde, direcao: unitario(v), velocidade, energia, cedido: 1,
-      forca: (massa * velocidade) / 0.03, noCarro: doCarro ? noCarro(outro, onde, unitario(v)) : null,
+      objeto: m.objeto, materia, efeito: 'baque', onde, direcao, velocidade, energia, cedido: 1,
+      forca: (massa * velocidade) / 0.03, quem: carro?.objeto ?? null, noCarro: carro ? noCarro(outro, onde, direcao) : null,
     });
+    // o que cai em cima ou volta quicando também marca a lataria
+    if (carro) this.mundo.impactos.push({ quem: carro.objeto, em: m.objeto, onde, direcao: vezes(direcao, -1), velocidade, impulso: massa * velocidade, energia });
   }
 
   // ---- depois do passo
 
   private resolver(b: Batida): void {
-    const { dono, golpe, desfecho: d, batedor, doCarro, onde, direcao } = b;
-    const objeto = this.objetoDe(dono.indice);
-    if (!objeto) return;
+    const { objeto, golpe, desfecho: d, batedor, carro, onde, direcao } = b;
     const mexe = d.efeito === 'cede' || d.efeito === 'solta';
-    const m = mexe ? this.mexer(dono.indice, objeto) : (this.mexidos.get(dono.indice) as Interno | undefined);
+    const m = mexe ? this.mexer(objeto) : (this.mexidos.get(objeto) as Interno | undefined);
     const reacao = m?.reacao ?? reacaoDe(objeto);
     if (m && mexe) {
       const para = this.ladoDaQueda(batedor, direcao);
@@ -339,22 +354,22 @@ export class Quebra {
     }
     if (golpe.velocidade < BATIDA_FRACA && d.efeito !== 'solta') return;
     // o carro balança na suspensão e encosta de novo: é a mesma batida
-    const antes = this.avisou.get(dono.indice);
+    const antes = this.avisou.get(objeto);
     if (d.efeito !== 'solta' && antes && this.relogio - antes.hora < MESMA_BATIDA && golpe.velocidade < antes.velocidade) return;
-    this.avisou.set(dono.indice, { hora: this.relogio, velocidade: golpe.velocidade });
+    this.avisou.set(objeto, { hora: this.relogio, velocidade: golpe.velocidade });
     this.avisos.push({
-      indice: dono.indice, nome: dono.nome, materia: reacao.materia, efeito: d.efeito, onde, direcao, velocidade: golpe.velocidade,
-      forca: forcaDoPico(golpe, reacao, d), energia: d.perdida, cedido: d.cedido, noCarro: doCarro ? noCarro(batedor, b.noBatedor, vezes(direcao, -1)) : null,
+      objeto, materia: reacao.materia, efeito: d.efeito, onde, direcao, velocidade: golpe.velocidade,
+      forca: forcaDoPico(golpe, reacao, d), energia: d.perdida, cedido: d.cedido, quem: carro?.objeto ?? null, noCarro: carro ? noCarro(batedor, b.noBatedor, vezes(direcao, -1)) : null,
     });
   }
 
-  private mexer(indice: number, objeto: Objeto): Interno {
-    const ja = this.mexidos.get(indice);
+  private mexer(objeto: Objeto): Interno {
+    const ja = this.mexidos.get(objeto);
     if (ja) return ja as Interno;
     const pe = peDe(objeto);
     const pose: Pose = { pos: pe, rot: SEM_GIRO };
-    const m: Interno = { indice, objeto, reacao: reacaoDe(objeto), pe, cedido: 0, tombo: [0, 0], solto: null, antes: pose, agora: pose, parado: true, sumiu: false, laco: null, queda: null, soltoEm: 0, calma: 0, silencio: 0, empurradoPor: null };
-    this.mexidos.set(indice, m);
+    const m: Interno = { objeto, reacao: reacaoDe(objeto), pe, cedido: 0, tombo: [0, 0], solto: null, antes: pose, agora: pose, parado: true, sumiu: false, laco: null, queda: null, soltoEm: 0, calma: 0, silencio: 0, empurradoPor: null, em: [] };
+    this.mexidos.set(objeto, m);
     return m;
   }
 
@@ -367,7 +382,7 @@ export class Quebra {
 
   /** O corpo parado acompanha o que entortou. */
   private inclinar(m: Interno): void {
-    const corpo = this.mundo.corpoDe(m.indice);
+    const corpo = this.mundo.corpoDe(m.objeto);
     if (!corpo) return;
     const giro = giroDoTombo(m.tombo);
     this.lugar.Set(...soma(m.pe, girar(giro, sub(m.objeto.pos, m.pe))));
@@ -380,7 +395,7 @@ export class Quebra {
     const { reacao: r, pe, objeto } = m;
     const { golpe, desfecho: d, batedor, direcao } = b;
     const giro = juntar(giroDoTombo(m.tombo), objeto.rot);
-    mundo.tirarObjeto(m.indice);
+    mundo.tirarObjeto(objeto);
     const corpo = criarSolto(mundo, { partes: r.corpo, massa: r.massa, pe, giro, fino: r.massa < 60 });
     m.solto = corpo;
     m.parado = false;
@@ -390,14 +405,14 @@ export class Quebra {
     this.ativos.push(m);
     const eixo = cruz(CIMA, para);
     const toco = this.tocoDe(m);
-    const [s1, s2, s3] = [sorte(m.indice), sorte(m.indice + 40), sorte(m.indice + 80)];
+    const [s1, s2, s3] = [sorte(pe, 0), sorte(pe, 1), sorte(pe, 2)];
     let v = vezes(para, d.objeto);
     // preso no toco, quem derruba é o peso; solto, a batida já joga a copa para a frente
     const embalo = toco ? 0.3 : limitar(d.objeto * 0.34, 0.7, r.jeito === 'entorta' ? 4.5 : 3.4);
     let w: V3 = vezes(eixo, embalo);
     if (toco) {
       const em = soma(pe, [0, r.toco, 0]);
-      m.laco = prenderNoToco(mundo, corpo, mundo.por(toco, m.indice), em);
+      m.laco = prenderNoToco(mundo, corpo, mundo.por(objeto, toco), em);
       v = cruz(w, sub(lerV3(corpo.GetCenterOfMassPosition()), em));
     } else if (r.jeito === 'voa') {
       v = somaVezes(v, CIMA, d.objeto * (0.14 + 0.05 * s1));
@@ -426,7 +441,7 @@ export class Quebra {
   /** O pedaço que fica no chão, quando é alto o bastante para o carro bater nele. */
   private tocoDe({ objeto, reacao: { toco }, pe }: Mexido): Objeto | null {
     if (toco < 0.2 || objeto.forma.tipo !== 'cilindro') return null;
-    return { nome: objeto.nome, forma: { tipo: 'cilindro', raio: objeto.forma.raio, altura: toco }, pos: soma(pe, [0, toco / 2, 0]), rot: SEM_GIRO };
+    return { ...objeto, forma: { tipo: 'cilindro', raio: objeto.forma.raio, altura: toco }, pos: soma(pe, [0, toco / 2, 0]), rot: SEM_GIRO };
   }
 
   private acompanhar(): void {
@@ -439,8 +454,7 @@ export class Quebra {
       const [x, y, z] = lerV3(corpo.GetCenterOfMassPosition());
       const piso = this.chao(x, z, m.pe[1] + 0.3);
       if (y < piso - 0.02) this.resgatar(m, corpo, piso - y);
-      const lento = tamanho(lerV3(corpo.GetLinearVelocity())) < QUASE_PARADO && tamanho(lerV3(corpo.GetAngularVelocity())) < QUASE_PARADO * 3;
-      m.calma = lento ? m.calma + this.dt : 0;
+      m.calma = quaseParado(corpo) ? m.calma + this.dt : 0;
       if (!corpo.IsActive() || m.calma > TEMPO_PARADO) {
         m.parado = pararam = true;
         m.antes = m.agora;
@@ -450,6 +464,16 @@ export class Quebra {
     if (!pararam) return;
     this.ativos = this.ativos.filter((m) => !m.parado);
     this.versao++;
+  }
+
+  /** Quem está encostado só em carro que dormiu dorme junto: acordado, ele o acordaria no passo seguinte. */
+  private adormecer(): void {
+    for (const m of this.noCarro) {
+      const { solto: corpo, em } = m;
+      m.em = [];
+      if (corpo?.IsActive() && m.calma > TEMPO_PARADO && quaseParado(corpo) && em.every((c) => !c.IsActive())) this.mundo.corpos.DeactivateBody(corpo.GetID());
+    }
+    this.noCarro.clear();
   }
 
   /**
@@ -511,6 +535,7 @@ export class Quebra {
     if (!m.solto) return;
     this.arrebentar(m);
     this.soltos.delete(numeroDe(m.solto));
+    this.noCarro.delete(m);
     this.ativos = this.ativos.filter((x) => x !== m);
     this.mundo.tirar(m.solto);
     m.solto = null;

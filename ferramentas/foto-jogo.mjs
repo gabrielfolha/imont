@@ -2,11 +2,13 @@
 // Uso: node ferramentas/foto-jogo.mjs <roteiro> [largura] [altura] [proporcao]
 //   IMONT_SEM_LIMITE=1 solta o limite de 60 quadros, para medir a folga real
 //   IMONT_FRIO=1 muda um número em cada shader: a placa de vídeo compila tudo de novo, como na primeira visita
+//   IMONT_REDE=1.5 entrega os arquivos a 1,5 MB por segundo, somando todos, com o código comprimido como no GitHub Pages
 //   IMONT_CONSULTA='?cidade' abre o jogo com essa consulta no endereço
 //   roteiros em ferramentas/roteiros-jogo.mjs; fotos em ferramentas/saida/jogo-*.png
 import { createServer } from 'node:http';
 import { mkdir, readFile, rmdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { transformWithOxc } from 'vite';
@@ -33,6 +35,23 @@ async function travar() {
   }
 }
 
+/** Fila de uma linha só: cada pedaço espera a vez dele, de qualquer arquivo. */
+const porMs = Number(process.env.IMONT_REDE ?? 0) * 1000;
+let livre = 0;
+async function entregar(res, corpo, tipo) {
+  if (!porMs) return res.writeHead(200, { 'content-type': tipo }).end(corpo);
+  const cabe = /javascript|css|wasm|html/.test(tipo);
+  const dados = cabe ? gzipSync(corpo) : corpo;
+  res.writeHead(200, { 'content-type': tipo, 'content-length': dados.length, ...(cabe && { 'content-encoding': 'gzip' }) });
+  for (let i = 0; i < dados.length; i += 16384) {
+    const agora = performance.now();
+    livre = Math.max(livre, agora) + 16384 / porMs;
+    await new Promise((r) => setTimeout(r, livre - agora));
+    res.write(dados.subarray(i, i + 16384));
+  }
+  res.end();
+}
+
 await travar();
 const servidor = createServer(async (req, res) => {
   const caminho = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -41,7 +60,7 @@ const servidor = createServer(async (req, res) => {
   try {
     if (!caminho.startsWith('/imont/') || arquivo.startsWith('..')) throw new Error('fora da pasta');
     const corpo = await readFile(join(raiz, 'dist', arquivo === '.' ? 'index.html' : arquivo));
-    res.writeHead(200, { 'content-type': TIPOS[extname(arquivo)] ?? 'text/html' }).end(corpo);
+    await entregar(res, corpo, TIPOS[extname(arquivo)] ?? 'text/html');
   } catch {
     res.writeHead(404).end();
   }
@@ -86,7 +105,7 @@ try {
   await pagina.evaluate(async (codigoPiloto) => {
     window.__piloto = await import(URL.createObjectURL(new Blob([codigoPiloto], { type: 'text/javascript' })));
   }, piloto.code);
-  if (nome !== 'fluidez') await pagina.waitForTimeout(1200);
+  if (nome !== 'fluidez' && nome !== 'rede') await pagina.waitForTimeout(1200);
   console.log('gpu:', await pagina.evaluate(() => window.__imont.estado.gpu));
   const foto = (n) => pagina.screenshot({ path: join(raiz, `ferramentas/saida/jogo-${n}.png`) });
   await roteiros[nome]({ pagina, foto });

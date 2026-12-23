@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, type Material, Vector3 } from 'three';
 import type { V3 } from '../../fisica/matematica';
-import { type Vao, pontosDoFio } from '../../mapa/fiacao';
+import { type Vao, pontoDoFio } from '../rua/fiacao';
 
 const PONTOS = 13;
 const LADOS = 4;
@@ -42,7 +42,7 @@ export class FiosSoltos {
 
   constructor(readonly vao: Vao, material: Material, private readonly chao: (x: number, z: number) => number) {
     this.cordas = vao.fios.map((f) => {
-      const agora = new Float32Array(pontosDoFio(f, PONTOS).flat());
+      const agora = new Float32Array(Array.from({ length: PONTOS }, (_, j) => pontoDoFio(f, j / (PONTOS - 1))).flat());
       const pedaco = Float32Array.from({ length: PONTOS - 1 }, (_, k) => Math.hypot(...[0, 1, 2].map((e) => agora[k * 3 + 3 + e]! - agora[k * 3 + e]!)));
       const alcance = ([f.de, f.ate] as const).map((p) => Float32Array.from({ length: PONTOS }, (_, i) => Math.hypot(agora[i * 3]! - p[0], agora[i * 3 + 1]! - p[1], agora[i * 3 + 2]! - p[2]))) as [Float32Array, Float32Array];
       return { raio: f.raio, agora, antes: agora.slice(), pedaco, comprimento: pedaco.reduce((s, l) => s + l), alcance, presa: [true, true] };

@@ -1,14 +1,16 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { carros, hatch91 } from '../src/carros';
 import type { FichaCarro } from '../src/carros';
+import { Frota, type NovoCarro, type ObjetoCarro } from '../src/fisica/frota';
 import type { Jolt } from '../src/fisica/jolt';
 import { type V3, girar } from '../src/fisica/matematica';
-import { raioDoTronco } from '../src/mapa/arvores';
+import { type Plantada, raioDoTronco } from '../src/mapa/arvores';
 import { type NomeObjeto, type Objeto, SEM_GIRO } from '../src/mapa/objetos';
 import { pontas } from '../src/fisica/forma';
 import { decidir } from '../src/quebra/impacto';
-import { type Impacto, Quebra, foraDePrumo } from '../src/quebra/quebra';
+import { type Impacto, type Mexido, Quebra, foraDePrumo, peDe } from '../src/quebra/quebra';
 import { energiaParaSoltar, reacaoDe } from '../src/quebra/reacoes';
+import { Mundo } from '../src/fisica/mundo';
 import { DT, Ensaio, NADA, jolt, novaPartida, planoInclinado } from './apoio';
 
 let J: Jolt;
@@ -19,8 +21,9 @@ const caixa = (nome: NomeObjeto, x: number, z: number, meia: V3): Objeto => ({ n
 
 const lixeira = (x: number, z: number) => caixa('lixeira', x, z, [0.35, 0.52, 0.21]);
 const cone = (x: number, z: number) => caixa('cone', x, z, [0.18, 0.35, 0.18]);
-const arvoreNova = (x: number, z: number) => cilindro('arvore', x, z, raioDoTronco(1, true), 2.3);
-const arvoreGrande = (x: number, z: number) => cilindro('arvore', x, z, raioDoTronco(1), 2.6);
+const arvore = (qual: Plantada) => (x: number, z: number): Objeto => ({ ...cilindro('arvore', x, z, raioDoTronco(qual), 2.4), arvore: qual });
+const arvoreNova = arvore({ especie: 'extremosa', porte: 1 });
+const arvoreGrande = arvore({ especie: 'sibipiruna', porte: 1 });
 const placa = (x: number, z: number) => cilindro('placa', x, z, 0.03, 2.3);
 const poste = (x: number, z: number) => cilindro('poste', x, z, 0.15, 7.6);
 const pesado = carros.map((c) => c.ficha).reduce((a, b) => (b.massa > a.massa ? b : a));
@@ -32,9 +35,9 @@ class Batida {
   readonly impactos: Impacto[] = [];
   readonly frente: number;
 
-  constructor(objetos: Objeto[], kmh: number, readonly ficha: FichaCarro = hatch91) {
+  constructor(readonly objetos: Objeto[], kmh: number, readonly ficha: FichaCarro = hatch91) {
     this.e = new Ensaio(J, planoInclinado(0), objetos, [0, 0.02, 0], undefined, ficha);
-    this.quebra = new Quebra(this.e.mundo, (i) => objetos[i], () => 0);
+    this.quebra = new Quebra(this.e.mundo, () => 0);
     this.quebra.ouvir((i) => this.impactos.push(i));
     this.frente = pontas(ficha).frente;
     this.lancar(kmh);
@@ -59,6 +62,11 @@ class Batida {
       aCada?.();
     }
     return this;
+  }
+
+  /** O que a quebra sabe do objeto que o teste pôs em `i`. */
+  mexido(i = 0): Mexido | undefined {
+    return this.quebra.mexidos.get(this.objetos[i]!);
   }
 
   get energia(): number {
@@ -118,8 +126,8 @@ describe('a 5 km/h', () => {
   it('a lixeira voa', () => {
     const b = batida([lixeira(0, PERTO + 0.21)], 5);
     b.rodar(1.2);
-    const m = b.quebra.mexidos.get(0)!;
-    expect(m.solto).not.toBeNull();
+    const m = b.mexido()!;
+    expect(m.solto !== null).toBe(true);
     expect(m.agora.pos[2] - m.pe[2]).toBeGreaterThan(0.2);
   });
 
@@ -143,11 +151,11 @@ describe('a 40 km/h', () => {
     const b = batida([arvoreNova(x, PERTO)], 40);
     let maior = 0;
     b.rodar(2.5, () => {
-      const m = b.quebra.mexidos.get(0);
+      const m = b.mexido();
       if (m?.solto) maior = Math.max(maior, foraDePrumo(m.agora.rot));
     });
-    const m = b.quebra.mexidos.get(0)!;
-    expect(m.solto).not.toBeNull();
+    const m = b.mexido()!;
+    expect(m.solto !== null).toBe(true);
     const eixo = girar(m.agora.rot, [0, 1, 0]);
     console.log(`árvore nova em x=${x}: eixo final ${eixo.map((v) => v.toFixed(2))}, pé em ${m.agora.pos.map((v) => v.toFixed(1))}, tombo ${maior.toFixed(2)}`);
     expect(maior).toBeGreaterThan(1.1);
@@ -171,12 +179,12 @@ describe('a 40 km/h', () => {
   it('a placa arranca e o carro quase não sente; o poste segura e inclina', () => {
     const p = batida([placa(0, PERTO)], 40);
     p.rodar(0.5);
-    expect(p.quebra.mexidos.get(0)!.solto).not.toBeNull();
+    expect(p.mexido()!.solto !== null).toBe(true);
     expect(p.e.carro.velocidade * 3.6).toBeGreaterThan(30);
     const c = batida([poste(0, PERTO + 0.1)], 40);
     c.rodar(0.6);
-    const m = c.quebra.mexidos.get(0)!;
-    expect(m.solto).toBeNull();
+    const m = c.mexido()!;
+    expect(m.solto === null).toBe(true);
     expect(m.tombo[1]).toBeGreaterThan(0.01);
     expect(c.e.carro.velocidade).toBeLessThan(1.5);
   });
@@ -186,20 +194,20 @@ describe('o que é pesado', () => {
   it('a árvore grande cai com pancada forte de carro pesado e deixa um toco que segura', () => {
     const b = batida([arvoreGrande(0, pontas(pesado).frente + 0.5)], 75, pesado);
     b.rodar(5);
-    const m = b.quebra.mexidos.get(0)!;
-    expect(m.solto).not.toBeNull();
+    const m = b.mexido()!;
+    expect(m.solto !== null).toBe(true);
     expect(foraDePrumo(m.agora.rot)).toBeGreaterThan(1.1);
-    const resta = b.quebra.resta(m.objeto, 0);
+    const resta = b.quebra.resta(m.objeto);
     console.log('sobra da árvore grande', resta.map((o) => `${o.forma.tipo} em ${o.pos.map((v) => v.toFixed(1))}`));
     expect(resta[0]!.forma).toMatchObject({ tipo: 'cilindro', altura: 0.5 });
-    expect(b.e.mundo.corpoDe(0)).toBeDefined();
+    expect(b.e.mundo.corpoDe(b.objetos[0]!) !== undefined).toBe(true);
   });
 
   it('o poste vem abaixo a 90 km/h e fica atravessado', () => {
     const b = batida([poste(0, PERTO + 0.1)], 95);
     b.rodar(6);
-    const m = b.quebra.mexidos.get(0)!;
-    expect(m.solto).not.toBeNull();
+    const m = b.mexido()!;
+    expect(m.solto !== null).toBe(true);
     expect(foraDePrumo(m.agora.rot)).toBeGreaterThan(1.1);
     expect(m.reacao.fica).toBe(true);
   });
@@ -209,7 +217,8 @@ describe('o que é pesado', () => {
     b.rodar(0.5);
     expect(b.quebra.mexidos.size).toBe(0);
     const [i] = b.impactos as [Impacto];
-    expect(i).toMatchObject({ efeito: 'aguenta', materia: 'reboco', nome: 'muro' });
+    expect(i).toMatchObject({ efeito: 'aguenta', materia: 'reboco' });
+    expect(i.objeto.nome).toBe('muro');
     expect(i.onde[2]).toBeCloseTo(PERTO, 1);
     // nas medidas do carro: na frente dele, empurrando para trás
     expect(i.noCarro!.onde[2]).toBeCloseTo(b.frente, 1);
@@ -223,11 +232,11 @@ it('empurrar devagar uma placa entorta aos poucos até arrancar', () => {
   Object.assign(b.e.carro.pedais, { marcha: 1, acelerador: 0.9 });
   let torta = 0;
   b.rodar(4, () => {
-    const m = b.quebra.mexidos.get(0);
+    const m = b.mexido();
     if (m && !m.solto) torta = Math.max(torta, m.tombo[1]);
   });
   expect(torta).toBeGreaterThan(0.1);
-  expect(b.quebra.mexidos.get(0)!.solto).not.toBeNull();
+  expect(b.mexido()!.solto !== null).toBe(true);
 });
 
 describe('trinta de uma vez', () => {
@@ -269,32 +278,112 @@ it('repor devolve tudo: corpo no lugar, nada solto, e bate de novo igual', () =>
   const b = batida([arvoreNova(0, PERTO), lixeira(0.4, PERTO + 1)], 40);
   b.rodar(1);
   expect(b.quebra.mexidos.size).toBe(2);
-  const voltaram: number[] = [];
+  const voltaram: Objeto[] = [];
   b.quebra.ouvirReposicao((i) => voltaram.push(...i));
   b.quebra.repor();
-  expect(voltaram.sort()).toEqual([0, 1]);
+  expect(voltaram.map((o) => o.nome).sort()).toEqual(['arvore', 'lixeira']);
   expect(b.quebra.mexidos.size).toBe(0);
-  expect(b.e.mundo.corpoDe(0)!.GetPosition().GetZ()).toBeCloseTo(PERTO, 5);
+  expect(b.e.mundo.corpoDe(b.objetos[0]!)!.GetPosition().GetZ()).toBeCloseTo(PERTO, 5);
   b.e.carro.colocar([0, 0.02, 0], SEM_GIRO);
   b.lancar(40);
   b.rodar(1);
-  expect(b.quebra.mexidos.get(0)!.solto).not.toBeNull();
+  expect(b.mexido()!.solto !== null).toBe(true);
 });
 
 it('um pedaço do mapa que sai leva o que estava caído, e o resto continua', () => {
   const b = batida([lixeira(0, PERTO + 0.21), cone(0.3, PERTO + 1)], 30);
   b.rodar(1);
-  b.quebra.esquecer(0);
-  expect(b.quebra.mexidos.has(0)).toBe(false);
-  expect(b.quebra.mexidos.get(1)!.solto).not.toBeNull();
+  b.quebra.esquecer(b.objetos[0]!);
+  expect(b.mexido(0) === undefined).toBe(true);
+  expect(b.mexido(1)!.solto !== null).toBe(true);
   b.rodar(0.5);
 });
 
+describe('com outros carros na rua', () => {
+  /** A árvore nova entre um carro que chega e outro estacionado: ela cai em cima do segundo. */
+  const cena = (kmh: number) => {
+    const alvo = arvoreNova(0, PERTO);
+    const mundo = new Mundo(J, planoInclinado(0), [alvo]);
+    const frota = new Frota(mundo, []);
+    const quebra = new Quebra(mundo, () => 0);
+    const por = (z: number, novo: NovoCarro) => {
+      const objeto: ObjetoCarro = { nome: 'carro', forma: { tipo: 'carro', ficha: hatch91, cor: '#888888' }, pos: [0, 0, z], rot: SEM_GIRO };
+      return frota.por(objeto, novo);
+    };
+    const [vem, parado] = [por(0, { freioMao: 0, marcha: 'N' }), por(PERTO + 4.4, { freioMao: 1, marcha: '1' })];
+    const estado = vem.carro.guardar();
+    vem.carro.repor({ ...estado, vel: [0, 0, kmh / 3.6], rodas: estado.rodas.map((r) => ({ ...r, omega: kmh / 3.6 / hatch91.raioRoda })), dormindo: false });
+    return { mundo, frota, quebra, vem, parado, alvo };
+  };
+
+  it('a batida entra na lista do mundo com quem bateu, e os dois carros ficam marcados', () => {
+    const c = cena(40);
+    const nomes: string[] = [];
+    let deQuem = 0;
+    for (let t = 0; t < 3; t += DT) {
+      if (c.quebra.mexidos.size) c.vem.carro.pedais.freio = 1;
+      c.frota.passo(DT);
+      for (const i of c.mundo.impactos) {
+        if (i.em !== c.alvo) continue;
+        nomes.push(i.quem === c.vem.objeto ? 'vem' : i.quem === c.parado.objeto ? 'parado' : 'outro');
+        if (i.quem === c.vem.objeto) deQuem += i.energia;
+      }
+      c.quebra.passo(DT);
+    }
+    console.log(`bateram na árvore: ${[...new Set(nomes)].join(', ')}; energia ${(deQuem / 1000).toFixed(1)} kJ; marcas ${c.vem.batidas.length} e ${c.parado.batidas.length}`);
+    expect(nomes[0]).toBe('vem');
+    expect(nomes).toContain('parado');
+    expect(nomes).not.toContain('outro');
+    expect(c.vem.batidas.length).toBeGreaterThan(0);
+    expect(c.parado.batidas.length).toBeGreaterThan(0);
+    c.quebra.destruir();
+    c.mundo.destruir();
+  });
+
+  it('com a árvore caída em cima, o carro parado volta a dormir, e ela também', () => {
+    const c = cena(40);
+    let dormiu = Infinity;
+    for (let t = 0; t < 14 && dormiu === Infinity; t += DT) {
+      if (c.quebra.mexidos.size) Object.assign(c.vem.carro.pedais, { freio: 1, freioMao: 1 });
+      c.frota.passo(DT);
+      c.quebra.passo(DT);
+      if (t > 1 && c.frota.acordados.length === 0) dormiu = t;
+    }
+    console.log(`todos dormindo em ${dormiu.toFixed(1)} s`);
+    expect(dormiu).toBeLessThan(14);
+    let acordou = 0;
+    for (let t = 0; t < 2; t += DT) {
+      c.frota.passo(DT);
+      c.quebra.passo(DT);
+      acordou += c.frota.acordados.length;
+    }
+    expect(acordou).toBe(0);
+    expect(c.quebra.mexidos.get(c.alvo)!.solto!.IsActive()).toBe(false);
+    c.quebra.destruir();
+    c.mundo.destruir();
+  });
+});
+
 describe('na partida', () => {
+  it('derrubar uma árvore e bater no toco dela é um toque só', () => {
+    const p = novaPartida(J, pesado);
+    const o = p.obstaculos.find((x) => x.nome === 'arvore' && x.arvore?.especie === 'ligustro' && x.pos[0] > 0)!;
+    const nomes: string[] = [];
+    p.aoBater = (e) => nomes.push(e.nome);
+    p.carro.colocar([o.pos[0], peDe(o)[1] + 0.05, o.pos[2] - pontas(pesado).frente - 0.6], SEM_GIRO);
+    const v = new J.Vec3(0, 0, 17);
+    p.carro.corpo.SetLinearVelocity(v);
+    J.destroy(v);
+    for (let t = 0; t < 1.2; t += DT) p.avancar(DT, () => NADA);
+    console.log('tocou em', nomes.join(', '));
+    expect(p.quebra.mexidos.get(o)!.solto !== null).toBe(true);
+    expect(nomes.filter((n) => n === 'arvore')).toHaveLength(1);
+    p.destruir();
+  });
+
   it('derrubar conta um toque só, some da sonda e volta ao recomeçar', () => {
     const p = novaPartida(J);
-    const i = p.obstaculos.findIndex((o) => o.nome === 'lixeira');
-    const o = p.obstaculos[i]!;
+    const o = p.obstaculos.find((x) => x.nome === 'lixeira')!;
     const nomes: string[] = [];
     p.aoBater = (e) => nomes.push(e.nome);
     p.carro.colocar([o.pos[0], o.pos[1] - 0.4, o.pos[2] - 3], SEM_GIRO);
@@ -303,10 +392,10 @@ describe('na partida', () => {
     J.destroy(v);
     for (let t = 0; t < 0.6; t += DT) p.avancar(DT, () => NADA);
     expect(nomes.filter((n) => n === 'lixeira')).toHaveLength(1);
-    expect(p.quebra.mexidos.get(i)!.solto).not.toBeNull();
-    expect(p.presentes).not.toContain(o);
+    expect(p.quebra.mexidos.get(o)!.solto !== null).toBe(true);
+    expect(p.obstaculos.includes(o)).toBe(false);
     p.comecar(0);
-    expect(p.presentes).toContain(o);
+    expect(p.obstaculos.includes(o)).toBe(true);
     expect(p.quebra.mexidos.size).toBe(0);
     p.destruir();
   });

@@ -1,17 +1,33 @@
 import { type PerspectiveCamera, Vector3 } from 'three';
 import { el, svg } from './dom';
 
+/** O que há no lugar apontado: a vaga, o carro de quem ele tem a chave ou o quadro de chaves. */
+export type Apontado = 'vaga' | 'carro' | 'chave';
+
+const DESENHOS = {
+  carro: 'M5 11 L7 6.5 Q7.5 5.5 8.6 5.5 H15.4 Q16.5 5.5 17 6.5 L19 11 Q20.5 11.4 20.5 13 V18.5 H17.5 V16.8 H6.5 V18.5 H3.5 V13 Q3.5 11.4 5 11 Z M7 11 H17 L15.6 7.4 H8.4 Z',
+  chave: 'M8 7 A5 5 0 1 0 12.6 14 H15 V16.5 H17.5 V14 H21 V10.6 H12.8 A5 5 0 0 0 8 7 Z M8 10.4 A1.9 1.9 0 1 1 8 14.2 A1.9 1.9 0 1 1 8 10.4 Z',
+} as const;
+
 const MARGEM = { lados: 74, cima: 96, baixo: 150, painel: 0.42 };
 
 /** Placa "P" que flutua em cima da vaga e, quando ela sai da tela, encosta na borda e aponta para lá. */
 export class Marcador {
   private readonly distancia = el('span');
   private readonly seta = svg('0 0 24 24', ['path', { d: 'M12 2 L20 13 H4 Z', fill: 'currentColor' }]);
-  readonly raiz = el('div', { class: 'marcador', hidden: '', 'aria-hidden': 'true' }, el('div', { class: 'placa' }, el('b', {}, 'P'), this.distancia), this.seta);
+  private readonly letra = el('b', {}, 'P');
+  private que: Apontado = 'vaga';
+  readonly raiz = el('div', { class: 'marcador', hidden: '', 'aria-hidden': 'true' }, el('div', { class: 'placa' }, this.letra, this.distancia), this.seta);
   private readonly p = new Vector3();
   private escrito = '';
   /** Área do quadro de instrução, em pixels a partir do alto e do meio da tela: a placa desce para não ficar atrás dele. */
   readonly quadro = { meiaLargura: 0, pe: 0 };
+
+  mostrar(que: Apontado): void {
+    if (que === this.que) return;
+    this.que = que;
+    this.letra.replaceChildren(que === 'vaga' ? 'P' : svg('0 0 24 24', ['path', { d: DESENHOS[que], fill: 'currentColor', 'fill-rule': 'evenodd' }]));
+  }
 
   atualizar(alvo: Vector3, carro: Vector3, camera: PerspectiveCamera, largura: number, altura: number, mostrar: boolean, dentro: boolean): void {
     this.raiz.hidden = !mostrar;

@@ -1,25 +1,21 @@
+import type { FichaCarro } from '../carros';
 import type { MalhaFaixa } from '../mapa/malha';
 import type { NomeObjeto, Objeto } from '../mapa/objetos';
 import { CAMADA, type Jolt, type JoltModulo, criarInterface } from './jolt';
 import { ChaoDosPneus } from './chao-pneu';
 import { formaCarro } from './forma';
+import { type Impacto, VELOCIDADE_DE_BATIDA } from './impacto';
 import { Mira } from './mira';
-import { type Quat, type V3, cruz, ponto, soma, sub, tamanho } from './matematica';
+import { type Quat, type V3, cruz, ponto, soma, sub, tamanho, vezes } from './matematica';
 
-/** O carro encostou em alguma coisa neste passo. */
+/** O carro que se dirige encostou em alguma coisa neste passo. */
 export interface Encosto {
-  /** Posição do objeto na lista do mapa. */
-  indice: number;
+  /** A coisa do mapa ou o outro carro. É o próprio objeto da lista de obstáculos. */
+  objeto: Objeto;
   nome: NomeObjeto;
   /** Velocidade de aproximação, m/s. */
   velocidade: number;
   onde: V3;
-}
-
-/** De que objeto do mapa é um corpo parado. */
-export interface Dono {
-  indice: number;
-  nome: NomeObjeto;
 }
 
 /** A carroceria raspando no chão neste passo. */
@@ -31,25 +27,43 @@ export interface Raspao {
 
 /** O número de um corpo no Jolt. */
 export const numeroDe = (corpo: JoltModulo.Body): number => corpo.GetID().GetIndexAndSequenceNumber();
-/** O que a câmera pode deixar passar na frente dela. */
-const FINOS: ReadonlySet<NomeObjeto> = new Set(['poste', 'placa', 'arvore', 'orelhao', 'cone', 'cavalete', 'saco', 'banco', 'grade']);
 
-/** Mundo parado: chão e obstáculos. */
+/** O que a câmera pode deixar passar na frente dela. */
+const FINOS: ReadonlySet<NomeObjeto> = new Set(['poste', 'placa', 'arvore', 'orelhao', 'cone', 'cavalete', 'saco', 'banco', 'grade', 'propaganda']);
+
+/** Um corpo que se mexe, para a conta das batidas. */
+export interface Movel {
+  readonly objeto: Objeto;
+  /** Quanto o ponto cede a um empurrão nessa direção, em 1/kg: a massa e o giro do corpo juntos. */
+  cede(onde: V3, direcao: V3): number;
+}
+
+/** Chão, obstáculos e os contatos de tudo que anda. */
 export class Mundo {
   readonly jolt: JoltModulo.JoltInterface;
   readonly sistema: JoltModulo.PhysicsSystem;
   readonly corpos: JoltModulo.BodyInterface;
+  /** De quem são os encostos: o carro que o jogador dirige. */
+  dirigido: Movel | null = null;
   /** Encostos do último passo. */
   encostos: Encosto[] = [];
+  /** Batidas do último passo, de qualquer carro, no máximo uma para cada par. */
+  impactos: Impacto[] = [];
+  /** Carros que se tocam agora: um não dorme sem o outro. */
+  juntos: [Movel, Movel][] = [];
   /** Onde o fundo ou o para-choque raspou no chão no último passo. */
   raspoes: Raspao[] = [];
-  /** Olha um contato antes do mundo: é por aqui que o cenário quebra. Verdadeiro quando não há mais o que anotar. */
-  aoEncostar: ((a: JoltModulo.Body, b: JoltModulo.Body, m: JoltModulo.ContactManifold, ajustes: number) => boolean) | null = null;
-  private objetos = new Map<number, Dono>();
-  /** O corpo parado de cada objeto, pela posição dele na lista do mapa. */
-  private readonly parados = new Map<number, JoltModulo.Body>();
-  /** O que se soltou do cenário e ainda está por aí: a câmera passa por ele. */
+  /** Gente derrubada e o que ela deixou cair: o carro bate neles e não sente. */
   readonly soltos = new Set<number>();
+  /** O que se soltou do cenário e ainda está por aí: a câmera passa por ele. */
+  readonly arrancados = new Set<number>();
+  /** Olha um contato antes das contas do mundo: é por aqui que o cenário quebra. Verdadeiro quando não há mais o que anotar. */
+  aoEncostar: ((a: JoltModulo.Body, b: JoltModulo.Body, m: JoltModulo.ContactManifold, ajustes: number) => boolean) | null = null;
+  private readonly objetos = new Map<number, Objeto>();
+  /** O corpo parado de cada objeto do mapa. */
+  private readonly parados = new Map<Objeto, JoltModulo.Body>();
+  private readonly moveis = new Map<number, Movel>();
+  private readonly formas = new Map<string, JoltModulo.Shape>();
   private readonly ouvinte: JoltModulo.ContactListenerJS;
   private readonly mira: Mira;
   /** O chão que os pneus sentem; o Jolt cuida da carroceria. Um mapa que carrega aos pedaços põe aqui o chão dele. */
@@ -61,7 +75,7 @@ export class Mundo {
     this.sistema = this.jolt.GetPhysicsSystem();
     this.corpos = this.sistema.GetBodyInterface();
     if (terreno.length > 0) this.criarChao(terreno);
-    objetos.forEach((o, i) => this.por(o, i));
+    for (const o of objetos) this.por(o);
     this.sistema.OptimizeBroadPhase();
     this.ouvinte = this.ouvirContatos();
     this.sistema.SetContactListener(this.ouvinte);
@@ -72,14 +86,62 @@ export class Mundo {
   passo(dt: number): void {
     this.encostos = [];
     this.raspoes = [];
+    this.impactos = [];
+    this.juntos = [];
     this.jolt.Step(dt, 1);
   }
 
-  /** Quantos metros dá para ir de um ponto na direção (unitária) sem atravessar nada. Coisa fina, como poste e placa, não conta. */
-  livre(de: V3, direcao: V3, ate: number): number {
+  /** Passa a avisar dos contatos deste corpo. */
+  seguir(corpo: JoltModulo.Body, movel: Movel): void {
+    this.moveis.set(numeroDe(corpo), movel);
+  }
+
+  /** O carro que é este corpo; nada quando é do cenário, da gente ou do que se soltou. */
+  movelDe(corpo: JoltModulo.Body): Movel | undefined {
+    return this.moveis.get(numeroDe(corpo));
+  }
+
+  /** De que objeto do mapa é este corpo parado. */
+  donoDe(corpo: JoltModulo.Body): Objeto | undefined {
+    return this.objetos.get(numeroDe(corpo));
+  }
+
+  /** O corpo parado de um objeto do mapa, se ele ainda está lá. */
+  corpoDe(o: Objeto): JoltModulo.Body | undefined {
+    return this.parados.get(o);
+  }
+
+  /** Tira do mundo o corpo parado de um objeto do mapa, se ele ainda está lá. */
+  tirarObjeto(o: Objeto): void {
+    const corpo = this.parados.get(o);
+    if (!corpo) return;
+    this.objetos.delete(numeroDe(corpo));
+    this.parados.delete(o);
+    this.tirar(corpo);
+  }
+
+  /** Tira o corpo do mundo para sempre e devolve a memória dele. */
+  tirar(corpo: JoltModulo.Body): void {
+    const id = corpo.GetID();
+    this.moveis.delete(numeroDe(corpo));
+    this.arrancados.delete(numeroDe(corpo));
+    this.corpos.RemoveBody(id);
+    this.corpos.DestroyBody(id);
+  }
+
+  /** A carroceria deste modelo. Carros iguais usam a mesma: montar cada uma leva uns 2 ms. */
+  formaDe(ficha: FichaCarro, retrovisores?: V3[]): JoltModulo.Shape {
+    if (retrovisores) return formaCarro(this.J, ficha, retrovisores);
+    let f = this.formas.get(ficha.id);
+    if (!f) this.formas.set(ficha.id, (f = formaCarro(this.J, ficha)));
+    return f;
+  }
+
+  /** Quantos metros dá para ir de um ponto na direção (unitária) sem atravessar nada. O que está em `passa` (coisa fina, como poste e placa) não conta. */
+  livre(de: V3, direcao: V3, ate: number, passa: ReadonlySet<NomeObjeto> = FINOS): number {
     return this.mira.livre(de, direcao, ate, (id) => {
       const o = this.objetos.get(id);
-      return o ? FINOS.has(o.nome) : this.soltos.has(id);
+      return o ? passa.has(o.nome) : this.arrancados.has(id);
     });
   }
 
@@ -96,25 +158,6 @@ export class Mundo {
     J.destroy(p);
     J.destroy(q);
     return corpo;
-  }
-
-  /** Tira do mundo o corpo parado de um objeto do mapa, se ele ainda está lá. */
-  tirarObjeto(indice: number): void {
-    const corpo = this.parados.get(indice);
-    if (!corpo) return;
-    this.objetos.delete(numeroDe(corpo));
-    this.parados.delete(indice);
-    this.tirar(corpo);
-  }
-
-  /** O corpo parado do objeto dessa posição da lista. */
-  corpoDe(indice: number): JoltModulo.Body | undefined {
-    return this.parados.get(indice);
-  }
-
-  /** De que objeto do mapa é este corpo; nada quando é do chão, do carro ou do que já se soltou. */
-  donoDe(corpo: JoltModulo.Body): Dono | undefined {
-    return this.objetos.get(numeroDe(corpo));
   }
 
   /**
@@ -155,14 +198,6 @@ export class Mundo {
     // quem segura a forma daqui para a frente é o corpo: tirar o corpo devolve a memória dela
     for (const o of [c, p, q, feita, cfg]) J.destroy(o);
     return corpo;
-  }
-
-  /** Tira um corpo do mundo e devolve a memória dele. */
-  tirar(corpo: JoltModulo.Body): void {
-    const id = corpo.GetID();
-    this.soltos.delete(numeroDe(corpo));
-    this.corpos.RemoveBody(id);
-    this.corpos.DestroyBody(id);
   }
 
   /** Altura do chão embaixo de (x, z), olhando de `topo` para baixo por até `alcance` metros. Nulo se não há chão ali. */
@@ -209,10 +244,11 @@ export class Mundo {
     v.forEach((x) => J.destroy(x));
   }
 
-  /** Põe um objeto parado no mundo, no lugar do que estivesse com o mesmo `indice`, que é a identidade dele nos encostos. */
-  por(o: Objeto, indice: number): JoltModulo.Body {
+  /** Põe um objeto parado no mundo, no lugar do corpo que ele tivesse. Com `como`, é outra forma que fica ali e continua sendo ele: o toco ainda é a árvore. */
+  por(dono: Objeto, como: Objeto = dono): JoltModulo.Body {
     const J = this.J;
-    this.tirarObjeto(indice);
+    const o = como;
+    this.tirarObjeto(dono);
     let forma: JoltModulo.Shape;
     if (o.forma.tipo === 'caixa') {
       const m = new J.Vec3(...o.forma.meia);
@@ -221,11 +257,11 @@ export class Mundo {
     } else if (o.forma.tipo === 'cilindro') {
       forma = new J.CylinderShape(o.forma.altura / 2, o.forma.raio, Math.min(0.01, o.forma.raio / 2));
     } else {
-      forma = formaCarro(J, o.forma.ficha);
+      forma = this.formaDe(o.forma.ficha);
     }
     const corpo = this.corpoEstatico(forma, o.pos, o.rot, CAMADA.obstaculo, 0.3);
-    this.objetos.set(numeroDe(corpo), { indice, nome: o.nome });
-    this.parados.set(indice, corpo);
+    this.objetos.set(numeroDe(corpo), dono);
+    this.parados.set(dono, corpo);
     return corpo;
   }
 
@@ -235,28 +271,28 @@ export class Mundo {
     const anotar = (p1: number, p2: number, pm: number, ps: number) => {
       const c1 = J.wrapPointer(p1, J.Body);
       const c2 = J.wrapPointer(p2, J.Body);
+      if (this.soltos.size && this.comSolto(c1, c2, ps)) return;
       const m = J.wrapPointer(pm, J.ContactManifold);
       if (this.aoEncostar?.(c1, c2, m, ps)) return;
-      const alvo = this.donoDe(c1) ?? this.donoDe(c2);
+      const [id1, id2] = [numeroDe(c1), numeroDe(c2)];
+      const [m1, m2] = [this.moveis.get(id1), this.moveis.get(id2)];
+      if (m1 && m2) this.juntos.push([m1, m2]);
       // o Jolt avisa antes de encostar de verdade; só vale quando a folga acabou
       if (m.mPenetrationDepth < -0.001) return;
-      const carro = c1.IsStatic() ? c2 : c1;
-      const onde = m.GetWorldSpaceContactPointOn1(0);
-      const p: V3 = [onde.GetX(), onde.GetY(), onde.GetZ()];
-      const c = carro.GetCenterOfMassPosition();
-      const w = carro.GetAngularVelocity();
-      const l = carro.GetLinearVelocity();
-      const v = soma([l.GetX(), l.GetY(), l.GetZ()], cruz([w.GetX(), w.GetY(), w.GetZ()], sub(p, [c.GetX(), c.GetY(), c.GetZ()])));
-      const n = m.mWorldSpaceNormal;
-      if (!alvo) {
+      const p = meioDoContato(m);
+      const [v1, v2] = [velocidadeEm(c1, p), velocidadeEm(c2, p)];
+      const v = sub(v1, v2);
+      const [o1, o2] = [m1?.objeto ?? this.objetos.get(id1), m2?.objeto ?? this.objetos.get(id2)];
+      if (!o1 || !o2) {
         this.raspoes.push({ velocidade: tamanho(v), onde: p });
         return;
       }
-      this.encostos.push({
-        ...alvo,
-        velocidade: Math.abs(ponto(v, [n.GetX(), n.GetY(), n.GetZ()])),
-        onde: p,
-      });
+      const n = m.mWorldSpaceNormal;
+      const normal: V3 = [n.GetX(), n.GetY(), n.GetZ()];
+      const chega = ponto(v, normal);
+      const outro = this.dirigido === null ? null : m1 === this.dirigido ? o2 : m2 === this.dirigido ? o1 : null;
+      if (outro) this.encostos.push({ objeto: outro, nome: outro.nome, velocidade: Math.abs(chega), onde: p });
+      if (chega > VELOCIDADE_DE_BATIDA) this.bater([m1, o1, v1], [m2, o2, v2], p, normal, chega);
     };
     ouvinte.OnContactValidate = () => J.ValidateResult_AcceptAllContactsForThisBodyPair;
     ouvinte.OnContactAdded = anotar;
@@ -265,10 +301,64 @@ export class Mundo {
     return ouvinte;
   }
 
+  /** Batida em alguma coisa solta: a lataria escorrega e o carro segue como se nada fosse. */
+  private comSolto(c1: JoltModulo.Body, c2: JoltModulo.Body, ps: number): boolean {
+    const [s1, s2] = [c1, c2].map((c) => this.soltos.has(numeroDe(c)));
+    if (!s1 && !s2) return false;
+    const carro = s1 ? c2 : c1;
+    if (carro.IsStatic()) return true;
+    const cfg = this.J.wrapPointer(ps, this.J.ContactSettings);
+    cfg.mCombinedFriction = 0.12;
+    if (s1) cfg.mInvMassScale2 = cfg.mInvInertiaScale2 = 0;
+    else cfg.mInvMassScale1 = cfg.mInvInertiaScale1 = 0;
+    return true;
+  }
+
+  /** Anota a batida ou, se este par já bateu neste passo com outra parte da carroceria, fica com a mais forte. */
+  private bater([m1, o1, v1]: Lado, [m2, o2, v2]: Lado, onde: V3, normal: V3, velocidade: number): void {
+    // o casco de baixo, a cabine e os espelhos avisam cada um por si
+    const i = this.impactos.findIndex((b) => (b.quem === o1 && b.em === o2) || (b.quem === o2 && b.em === o1));
+    if (i >= 0 && this.impactos[i]!.velocidade >= velocidade) return;
+    const cede = (m1?.cede(onde, normal) ?? 0) + (m2?.cede(onde, normal) ?? 0);
+    if (cede === 0) return;
+    const primeiro = m1 !== undefined && (m2 === undefined || tamanho(v1) >= tamanho(v2));
+    const batida: Impacto = {
+      quem: primeiro ? o1 : o2, em: primeiro ? o2 : o1, onde, direcao: primeiro ? normal : vezes(normal, -1),
+      velocidade, impulso: velocidade / cede, energia: velocidade ** 2 / (2 * cede),
+    };
+    if (i >= 0) this.impactos[i] = batida;
+    else this.impactos.push(batida);
+  }
+
   destruir(): void {
+    for (const f of this.formas.values()) f.Release();
     this.J.destroy(this.jolt);
     this.J.destroy(this.ouvinte);
     this.mira.destruir();
     if (this.raio) for (const o of Object.values(this.raio)) this.J.destroy(o);
   }
+}
+
+type Lado = readonly [movel: Movel | undefined, objeto: Objeto, velocidade: V3];
+
+/** Velocidade de um ponto do corpo, m/s. */
+function velocidadeEm(c: JoltModulo.Body, p: V3): V3 {
+  if (c.IsStatic()) return [0, 0, 0];
+  const m = c.GetCenterOfMassPosition();
+  const braco = sub(p, [m.GetX(), m.GetY(), m.GetZ()]);
+  const w = c.GetAngularVelocity();
+  const giro = cruz([w.GetX(), w.GetY(), w.GetZ()], braco);
+  const l = c.GetLinearVelocity();
+  return soma([l.GetX(), l.GetY(), l.GetZ()], giro);
+}
+
+/** Meio de tudo que encosta: um para-choque inteiro contra o outro bate no centro, e não num canto. */
+function meioDoContato(m: JoltModulo.ContactManifold): V3 {
+  const n = m.mRelativeContactPointsOn1.size();
+  let p: V3 = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const c = m.GetWorldSpaceContactPointOn1(i);
+    p = soma(p, [c.GetX(), c.GetY(), c.GetZ()]);
+  }
+  return vezes(p, 1 / n);
 }

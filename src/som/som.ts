@@ -1,7 +1,8 @@
 import type { Partida } from '../jogo/partida';
 import type { LeituraSensor } from '../jogo/sensor';
 import type { Impacto } from '../quebra/quebra';
-import { tocarPancada } from './pancadas';
+import { type Pancada, tocarPancada } from './pancadas';
+import type { Saida } from './vozes';
 
 /** Bipe do sensor: notas (Hz) da frente e de trás, duração (s) e com quanta antecedência é marcado no relógio do som. */
 const BIPE = { frente: 1240, tras: 820, duracao: 0.05, antes: 0.05 };
@@ -92,7 +93,7 @@ export class Som {
     const carga = p.pedais.acelerador.valor;
     for (const { o, razao } of this.osc) o.frequency.setTargetAtTime((rpm / 30) * razao, t, 0.03);
     this.filtroMotor.frequency.setTargetAtTime((dentro ? 260 : 420) + rpm * 0.12 + carga * 700, t, 0.05);
-    this.ganhoMotor.gain.setTargetAtTime(0.05 + carga * 0.06 + (rpm / 6000) * 0.05, t, 0.06);
+    this.ganhoMotor.gain.setTargetAtTime(!p.dirigindo ? 0 : 0.05 + carga * 0.06 + (rpm / 6000) * 0.05, t, 0.06);
     const { uso, guia } = p.pneus;
     const v = Math.abs(p.carro.velocidade);
     // com o ABS o pneu só reclama baixinho; travado, canta
@@ -164,8 +165,23 @@ export class Som {
     f.stop(t + duracao + 0.01);
   }
 
-  /** Batida em qualquer coisa da rua, com o som do que ela é feita. No máximo algumas por vez, para uma pilha caindo não virar chiado. */
+  /** Um som que vem de um ponto da rua, já com o volume e o lado de quem ouve. */
+  em(volume: number, lado: number, tocar: (s: Saida) => void): void {
+    if (this.ctx && this.ligado && volume > 0.02) tocar({ c: this.ctx, destino: this.geral, ruido: this.ruido, volume, lado });
+  }
+
+  /** Lata contra lata, entre dois carros. */
+  batida(velocidade: number): void {
+    this.pancada({ nome: 'carro', materia: 'lataria', efeito: 'aguenta', velocidade, energia: 0, lataria: false }, 0);
+  }
+
+  /** Batida em qualquer coisa da rua, com o som do que ela é feita, a `distancia` metros do ouvido. */
   impacto(i: Impacto, distancia: number): void {
+    this.pancada({ nome: i.objeto.nome, materia: i.materia, efeito: i.efeito, velocidade: i.velocidade, energia: i.energia, lataria: i.quem !== null }, distancia);
+  }
+
+  /** No máximo algumas por vez, para uma pilha caindo não virar chiado. */
+  private pancada(p: Pancada, distancia: number): void {
     const c = this.ctx;
     if (!c || !this.ligado) return;
     this.pancadas = this.pancadas.filter((t) => c.currentTime - t < 0.1);
@@ -175,6 +191,6 @@ export class Som {
       this.teto = new DynamicsCompressorNode(c, { threshold: -12, knee: 8, ratio: 10, attack: 0.002, release: 0.12 });
       this.teto.connect(this.geral);
     }
-    tocarPancada({ c, saida: this.teto, ruido: this.ruido }, i, distancia);
+    tocarPancada({ c, saida: this.teto, ruido: this.ruido }, p, distancia);
   }
 }

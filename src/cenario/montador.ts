@@ -2,7 +2,7 @@ import { BoxGeometry, type BufferGeometry, Euler, Group, Material, Matrix4, Mesh
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Lugar3D } from '../mapa/pedaco';
 import type { Acabamento } from './camadas';
-import { Malha, type MateriaisMalha, Partilha, type Peca } from './malha';
+import { Malha, type MateriaisMalha, Partilha } from './malha';
 
 interface Opcoes {
   sombra?: boolean;
@@ -41,11 +41,6 @@ export class Montador {
   /** Tudo que `desenhar` puser é do objeto do mapa com esse nome, que fica em (x, z) nas coordenadas da peça. */
   peca(nome: string, x: number, z: number, desenhar: () => void): void {
     this.malha.peca(nome, x, z, desenhar);
-  }
-
-  /** Os objetos que podem sair do lugar. As fatias deles só ficam prontas depois de `montar`. */
-  get derrubaveis(): readonly Peca[] {
-    return this.malha.derrubaveis;
   }
 
   por(material: Material | Acabamento, geometria: BufferGeometry, x = 0, y = 0, z = 0, op: Opcoes = {}, giro?: Euler): void {

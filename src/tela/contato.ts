@@ -1,6 +1,5 @@
-import { DataTexture, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Quaternion, RGBAFormat, Vector3 } from 'three';
+import { DataTexture, LinearFilter, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, RGBAFormat } from 'three';
 import type { FichaCarro } from '../carros';
-import type { Objeto } from '../mapa/objetos';
 
 type Medidas = Pick<FichaCarro, 'largura' | 'comprimento' | 'entreEixos' | 'balancoDianteiro' | 'raioRoda' | 'bitolaDianteira'>;
 
@@ -35,7 +34,7 @@ function mancha(): MeshBasicMaterial {
   const t = new DataTexture(pontos, L, C, RGBAFormat);
   t.magFilter = t.minFilter = LinearFilter;
   t.needsUpdate = true;
-  return (material = new MeshBasicMaterial({ map: t, transparent: true, opacity: 0.8, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  return (material = new MeshBasicMaterial({ name: NOME, map: t, transparent: true, opacity: 0.8, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 }
 
 /** A sombra que todo carro tem embaixo, mesmo onde o sol não bate. Vai deitada no chão, filha do carro. */
@@ -57,18 +56,3 @@ export class SombraDeContato extends Mesh {
 }
 
 export const contatoDe = (grupo: Object3D): SombraDeContato | undefined => grupo.getObjectByName(NOME) as SombraDeContato | undefined;
-
-/** As sombras dos carros parados da rua, num desenho só. Quem as põe na cena chama `dispose` ao tirar. */
-export function sombrasDosParados(objetos: readonly Objeto[]): InstancedMesh {
-  const carros = objetos.flatMap(({ forma, pos, rot }) => (forma.tipo === 'carro' ? [{ f: forma.ficha, pos, rot }] : []));
-  const malha = new InstancedMesh(UNIDADE, mancha(), carros.length);
-  const [m, meio] = [new Matrix4(), new Vector3()];
-  carros.forEach(({ f, pos, rot }, i) => {
-    const giro = new Quaternion(...rot);
-    meio.set(0, ALTURA, meioDaLataria(f)).applyQuaternion(giro).add(new Vector3(...pos));
-    malha.setMatrixAt(i, m.compose(meio, giro, new Vector3(f.largura + 2 * BEIRA, 1, f.comprimento + 2 * BEIRA)));
-  });
-  malha.name = 'contatos';
-  malha.renderOrder = 1;
-  return malha;
-}

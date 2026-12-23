@@ -1,7 +1,7 @@
 import { alturaDefeito, cortesDefeito } from './defeitos';
 import type { Defeito, PecaVia } from './formato';
 import type { NomeMalha, P3, Tecelao } from './malha';
-import { RAMPA_REBAIXO, SARJETA, type Quadro, altoDe, coroa, foraDe, noQuadro, quadroDe } from './perfil';
+import { RAMPA_REBAIXO, SARJETA, type Quadro, altoDe, calcadaDe, coroa, foraDe, noQuadro, quadroDe } from './perfil';
 
 const entre = (v: number) => Math.min(1, Math.max(0, v));
 const FOLGA_TINTA = 0.008;
@@ -123,7 +123,9 @@ export function tecerVia(t: Tecelao, via: PecaVia): void {
       return noQuadro(p.quadro(s), lado * fora[k]!, alto[k]!);
     });
     const comGuia = beira[lado > 0 ? 0 : 1];
-    const nomes: NomeMalha[] = comGuia ? ['guia', 'guia', 'guia', 'calcada', 'calcada'] : ['terra', 'terra', 'terra', 'terra', 'terra'];
+    const meio = via.estacoes[via.estacoes.length >> 1]!;
+    const [junto, resto] = calcadaDe(via.tipo, via.nome, meio.x, meio.z);
+    const nomes: NomeMalha[] = comGuia ? ['guia', 'guia', 'guia', junto, resto] : ['terra', 'terra', 'terra', 'terra', 'terra'];
     const linhas = [2, 3, 4, 5, 6, 7, 8].map((k) => linha(k, grossas));
     for (let k = 0; k < 5; k++) t.fita(nomes[k]!, linhas[k]!, linhas[k + 1]!);
     // saia: tapa o vão entre a borda de fora e o terreno, que fica um pouco abaixo

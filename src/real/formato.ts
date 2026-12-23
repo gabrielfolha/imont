@@ -10,6 +10,8 @@
  * Dos dados abertos só chegam aqui forma, nome de rua e TIPO de lugar. Nenhum nome de comércio nem dado de pessoa.
  */
 
+import { emPisoDeMarco, naVagaDeMarco } from '../marcos/bloco';
+
 export type TipoVia = 'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico';
 export type PisoVia = 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra';
 export type UsoPredio =
@@ -85,6 +87,8 @@ export interface Braco extends MedidasVia {
   estacao: Estacao;
   /** A peça sai do cruzamento (as estações andam para longe dele). */
   sai: boolean;
+  /** Quanto a rua sobe por metro para quem sai do cruzamento por este braço. */
+  rampa: number;
 }
 
 export interface Cruzamento {
@@ -130,7 +134,7 @@ export interface Indice {
 }
 
 interface ViaCrua { t: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; s: number; e: number[]; d: number[]; r: number[]; q: number[]; x: [number, number] }
-interface BracoCru { e: number[]; sai: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number }
+interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number }
 interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
   cruzamentos: { x: number; z: number; y: number; s: number; b: BracoCru[] }[];
@@ -138,7 +142,10 @@ interface BlocoCru {
   arvores: number[];
 }
 
-/** Do arquivo para metros da cidade. Estações iguais em dois lugares saem com exatamente os mesmos números. */
+/**
+ * Do arquivo para metros da cidade. Estações iguais em dois lugares saem com exatamente os mesmos números.
+ * O prédio e a árvore que ficam no lugar de um ponto conhecido (src/marcos) saem aqui, uma vez só para todo mundo.
+ */
 export function lerBloco(cru: unknown, lado: number): Bloco {
   const b = cru as BlocoCru;
   const [ox, oz] = [b.i * lado * 100, b.j * lado * 100];
@@ -163,14 +170,14 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
     }),
     cruzamentos: b.cruzamentos.map((c) => ({
       x: (c.x + ox) / 100, y: c.y / 100, z: (c.z + oz) / 100, semaforo: c.s === 1,
-      bracos: c.b.map((q) => ({ ...medidas(q), estacao: estacao(q.e, 0, 0), sai: q.sai === 1 })),
+      bracos: c.b.map((q) => ({ ...medidas(q), estacao: estacao(q.e, 0, 0), sai: q.sai === 1, rampa: q.i / 1e4 })),
     })),
     predios: b.predios.map((p) => {
       const contorno: [number, number][] = [];
       for (let k = 0; k < p.p.length; k += 2) contorno.push([(p.p[k]! + ox) / 100, (p.p[k + 1]! + oz) / 100]);
       return { contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1 };
-    }),
-    arvores: Array.from({ length: b.arvores.length / 2 }, (_, k): [number, number] => [(b.arvores[k * 2]! + ox) / 100, (b.arvores[k * 2 + 1]! + oz) / 100]),
+    }).filter((p) => !naVagaDeMarco(p)),
+    arvores: Array.from({ length: b.arvores.length / 2 }, (_, k): [number, number] => [(b.arvores[k * 2]! + ox) / 100, (b.arvores[k * 2 + 1]! + oz) / 100]).filter(([x, z]) => !emPisoDeMarco(x, z)),
   };
 }
 

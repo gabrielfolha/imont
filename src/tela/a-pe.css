@@ -2,5 +2,5 @@
 .dicaTecla.visivel { opacity: 1; transform: translate(-50%, 0); }
 .dicaTecla kbd { padding: 6px 9px; border-color: transparent; background: var(--amarelo); color: #17140c; font-size: 14px; }
 /* a pé, o que é do carro sai da tela */
-.hud.aPe :is(.painelCarro, .pneus, .sensor, .instrucao, .marcador, .objetivo) { display: none; }
+.hud.aPe :is(.painelCarro, .pneus, .sensor, .instrucao, .objetivo) { display: none; }
 @media (prefers-reduced-motion: reduce) { .dicaTecla { transition: none; } }

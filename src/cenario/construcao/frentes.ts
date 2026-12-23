@@ -25,8 +25,11 @@ const PILAR = 0.24;
 const ESPESSURA = 0.16;
 const PASSO_DEGRAU = 2.5;
 
-/** Muro, grade ou cerca na frente do terreno, em degraus onde a rua sobe, com os portões abertos nele. */
-export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): void {
+/**
+ * Muro, grade ou cerca na frente do terreno, em degraus onde a rua sobe, com os portões abertos nele.
+ * Devolve a altura do topo quando ele é fechado e reto, para a trepadeira passar por cima, e a ponta do cano do padrão, onde chega o fio da rua.
+ */
+export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): { topo: number | null; padrao?: readonly [a: number, y: number] } {
   const vaos = [f.carro, f.gente].filter((v) => v !== undefined).sort((a, b) => a[0] - b[0]);
   const alturas = { gradeBaixa: entre(r, 0.35, 0.8), muroAlto: entre(r, 1.85, 2.35), pedra: entre(r, 0.5, 0.9), cerca: 0.12, mureta: entre(r, 0.75, 1.05), tijolo: entre(r, 1.8, 2.2) };
   const h = alturas[f.tipo];
@@ -69,14 +72,19 @@ export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): void {
   // o padrão de luz fica num pilar próprio, na divisa
   const xp = chance(r, 0.5) ? 0.2 : f.largura - 0.2;
   const y = f.chao(xp);
+  let padrao: readonly [number, number] | undefined;
   if (!vaos.some((v) => xp > v[0] - 0.45 && xp < v[1] + 0.45)) {
     const t = y + 2.45;
+    padrao = [xp + 0.1, t + 1.75];
     m.com({ solo: y }, () => {
       m.caixa(xp - 0.2, xp + 0.2, y - 0.4, t, -0.26, 0.005, p.parede, 'ftedc', { topo: t });
       medidor(m, xp, y, 0.005, t + 1.7);
       m.tubo([xp + 0.1, t, 0], [xp + 0.1, t + 1.75, 0], 0.03, ZINCO, 6);
     });
   }
+  const [c0, c1] = [f.chao(0.05), f.chao(f.largura - 0.05)];
+  const reto = alto === h && h > 1.5 && Math.abs(c0 - c1) < 0.12;
+  return { topo: reto ? Math.max(c0, c1, f.quintal > Math.max(c0, c1) + 0.15 ? f.quintal : -Infinity) + h : null, padrao };
 }
 
 function corrida(m: Malha, f: Frente, p: Paleta, r: Sorte, a: number, b: number, h: number, alto: number, corpo: Acabamento): void {

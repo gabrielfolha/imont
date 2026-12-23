@@ -52,14 +52,18 @@ export const RUA_PITANGUEIRA: ConfigRua = {
   ],
   postes: [{ x: 3, z: -34 }, { x: 3, z: -8.5 }, { x: 3, z: 17 }, { x: 3, z: 40 }],
   arvores: [
-    { x: -3.25, z: -31, porte: 0.85, flor: 'amarela' }, { x: -3.25, z: -20.2, porte: 0.8, flor: 'verde' },
-    { x: -3.25, z: 25, porte: 1.1, flor: 'verde', nova: true }, { x: -3.25, z: 37.5, porte: 0.9, flor: 'amarela' },
+    { x: -3.25, z: -31, porte: 0.85, flor: 'amarela' }, { x: -3.25, z: -20.2, porte: 0.8, flor: 'verde', especie: 'ligustro' },
+    { x: -3.25, z: 25, porte: 0.8, flor: 'verde', especie: 'extremosa' }, { x: -3.25, z: 37.5, porte: 0.9, flor: 'amarela' }, { x: -3.25, z: 52, porte: 0.9, flor: 'verde', especie: 'sibipiruna' },
+    // de frente para os portões não tem árvore: é onde o carro abre para entrar
+    { x: 3.3, z: -30.6, porte: 0.8, flor: 'verde', especie: 'extremosa' }, { x: 3.3, z: 25.2, porte: 0.85, flor: 'verde', especie: 'ligustro' },
   ],
   placas: [{ x: -3.05, z: -24, texto: 'maoUnica' }, { x: 3.05, z: -27.5, texto: 'rua' }],
   lixeiras: [{ x: 3.3, z: -16 }, { x: 3.3, z: 21 }, { x: -3.35, z: 30 }],
-  miudezas: [
-    { nome: 'saco', x: 3.3, z: -15.2 }, { nome: 'saco', x: 3.42, z: 21.75 }, { nome: 'saco', x: -3.3, z: 29.2 },
-    { nome: 'orelhao', x: 3.2, z: 24.6 },
+  coisas: [
+    { nome: 'propaganda', x: -3.25, z: -25.5 },
+    { nome: 'saco', x: 3.25, z: -15.2 }, { nome: 'saco', x: 3.2, z: -14.6 },
+    { nome: 'orelhao', x: 3.35, z: -3.8, aoLongo: true },
+    { nome: 'saco', x: 3.25, z: 21.8 },
   ],
   pintura: [
     { tipo: 'pedestres', z0: -22.8, z1: -20.8, retencao: [{ z: -23.6, sentido: 1 }] },

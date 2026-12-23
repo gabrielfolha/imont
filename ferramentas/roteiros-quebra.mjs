@@ -11,8 +11,11 @@ const congelar = (pagina) => pagina.evaluate(() => {
   jogo.opcoes.espelhosNaTela = false;
 });
 
+/** Câmera parada. As alturas são medidas do chão que há embaixo do ponto olhado. */
 const olhar = (pagina, de, para, fov = 45) => pagina.evaluate(([a, b, f]) => {
-  const { cameras } = window.__imont.jogo;
+  const { cameras, partida } = window.__imont.jogo;
+  const chao = partida.frota.mundo.alturaAbaixo(b[0], 30, b[2]) ?? 0;
+  for (const p of [a, b]) p[1] += chao;
   cameras.atualizar = () => {
     cameras.camera.fov = f;
     cameras.camera.position.set(...a);
@@ -28,10 +31,13 @@ const lancar = (pagina, { x, z, rumo = 0, kmh, carro }) => pagina.evaluate(async
   const p = t.jogo.partida;
   const { carro } = p;
   const [s, c] = [Math.sin(o.rumo / 2), Math.cos(o.rumo / 2)];
-  const y = carro.foto().pos[1];
-  carro.colocar([o.x, y + (Math.abs(o.x) > 4.5 ? 0.14 : 0), o.z], [0, s, 0, c]);
+  const [dx, dz] = [Math.sin(o.rumo), Math.cos(o.rumo)];
+  const chao = (k) => p.frota.mundo.alturaAbaixo(o.x + dx * k, 30, o.z + dz * k) ?? 0;
+  const sobe = Math.atan2(chao(1.1) - chao(-1.1), 2.2);
+  const [si, co] = [Math.sin(-sobe / 2), Math.cos(-sobe / 2)];
+  carro.colocar([o.x, (chao(1.1) + chao(-1.1)) / 2 + 0.01, o.z], [c * si, s * co, -s * si, c * co]);
   const { J } = t.jogo;
-  const v = new J.Vec3((Math.sin(o.rumo) * o.kmh) / 3.6, 0, (Math.cos(o.rumo) * o.kmh) / 3.6);
+  const v = new J.Vec3((dx * o.kmh) / 3.6, (Math.tan(sobe) * o.kmh) / 3.6, (dz * o.kmh) / 3.6);
   carro.corpo.SetLinearVelocity(v);
   J.destroy(v);
   for (const r of carro.rodas) r.omega = o.kmh / 3.6 / carro.ficha.raioRoda;
@@ -61,7 +67,7 @@ async function sequencia({ pagina, foto }, nome, horas) {
 }
 
 const CENAS = {
-  nova: { carro: { x: 5.45, z: 0.2, kmh: 40 }, de: [-0.9, 2, 5.4], para: [5.4, 1.6, 5.6], fov: 52, horas: [0, 0.15, 0.24, 0.34, 0.46, 0.62, 0.9, 2.5], depois: { de: [4.3, 0.9, 3.2], para: [5.4, 0.1, 4.5] } },
+  nova: { carro: { x: -5.4, z: -32.7, kmh: 40, rumo: 3.1416 }, de: [0.9, 2, -37.6], para: [-5.35, 1.6, -37.8], fov: 52, horas: [0, 0.15, 0.24, 0.34, 0.46, 0.62, 0.9, 2.5], depois: { de: [-4.2, 0.9, -35.3], para: [-5.35, 0.1, -36.6] } },
   grande: { carro: { x: 5.5, z: -26.5, kmh: 78, carro: 'pesado' }, de: [-3.6, 2.2, -21], para: [5, 2.4, -18.5], fov: 55, horas: [0, 0.2, 0.3, 0.6, 1, 1.4, 1.8, 2.4, 4], depois: { de: [3.7, 1.3, -21.6], para: [5.4, 0.4, -19.9] } },
   balanca: { carro: { x: 5.5, z: -24.5, kmh: 32 }, de: [-3.6, 2.2, -21], para: [5, 2.4, -19.5], fov: 55, horas: [0.25, 0.4, 0.6, 1, 1.6] },
   placa: { carro: { x: -5.35, z: 8.2, kmh: 35 }, de: [-0.9, 4.4, 14.4], para: [-5.3, 0.9, 13.4], horas: [0, 0.2, 0.26, 0.34, 0.45, 0.65, 1, 2.2] },
@@ -70,13 +76,12 @@ const CENAS = {
   postePe: { carro: { x: 5.2, z: -16.5, kmh: 46 }, de: [2.6, 1.3, -8.6], para: [5.1, 0.6, -10.2], fov: 40, horas: [0.4], depois: { de: [4.1, 1.1, -12.1], para: [5.05, 0.6, -10] } },
   posteCai: { carro: { x: 5.2, z: -18.4, kmh: 95 }, de: [2.2, 2.2, 1.6], para: [5, 2.5, -8.5], fov: 62, horas: [0.15, 0.3, 0.6, 1, 1.5, 2, 2.6, 4.5], depois: { de: [3.1, 1.3, -8.2], para: [5, 0.3, -9.9] } },
   lixeira: { carro: { x: -5.4, z: -9.6, kmh: 25 }, de: [-1, 1.6, -7], para: [-5.2, 0.6, -4], horas: [0, 0.2, 0.35, 0.6, 1, 2.2] },
-  cones: { carro: { x: 3.2, z: 9.8, kmh: 30 }, de: [-1.5, 1.8, 11.5], para: [3.3, 0.5, 15], horas: [0, 0.2, 0.4, 0.8, 1.3, 2.5] },
-  muro: { carro: { x: 2.4, z: -1.6, kmh: 32, rumo: 1.35 }, de: [2.6, 1.6, 2.6], para: [7.4, 0.7, -0.6], horas: [0.4], depois: { de: [4.4, 1.3, 0.6], para: [7.3, 0.6, -0.8] } },
+  cones: { carro: { x: 2.9, z: 9.8, kmh: 30 }, de: [-1.5, 1.8, 12.5], para: [3.2, 0.5, 16.4], horas: [0, 0.2, 0.4, 0.8, 1.3, 2.5] },
+  muro: { carro: { x: 2.4, z: -15.4, kmh: 32, rumo: 1.35 }, de: [2.6, 1.6, -11.2], para: [7.4, 0.7, -14.4], horas: [0.4], depois: { de: [4.4, 1.3, -13.2], para: [7.3, 0.6, -14.6] } },
   portao: { carro: { x: 2.4, z: 20.8, kmh: 26, rumo: 1.57 }, de: [2.4, 1.6, 24.2], para: [7.4, 0.9, 20.8], horas: [0.5], depois: { de: [4, 1.5, 22.6], para: [7.4, 0.9, 20.8] } },
-  vasos: { carro: { x: -6.35, z: -4.2, kmh: 18, rumo: 3.1416 }, de: [-3.4, 1.4, -6.6], para: [-7.1, 0.5, -8.8], horas: [0.5, 0.9, 1.8] },
-  orelhao: { carro: { x: -1.2, z: 21.6, kmh: 24, rumo: -1.5708 }, de: [-2.4, 1.8, 26], para: [-5.6, 1, 21.4], horas: [0, 0.35, 0.5, 0.8, 1.3, 2.4] },
-  grade: { carro: { x: 2.4, z: 24.6, kmh: 28, rumo: 1.57 }, de: [1.4, 1.7, 27.8], para: [5, 0.6, 24.9], horas: [0, 0.12, 0.3, 0.6, 1.4] },
-  banco: { carro: { x: 6.7, z: 0.6, kmh: 24 }, de: [2.6, 1.5, 3], para: [7, 0.5, 5.6], horas: [0, 0.4, 0.8, 1.6] },
+  orelhao: { carro: { x: -1.2, z: 4.1, kmh: 24, rumo: -1.5708 }, de: [-2.4, 1.8, 8.5], para: [-5.6, 1, 3.9], horas: [0, 0.35, 0.5, 0.8, 1.3, 2.4] },
+  grade: { carro: { x: 3.4, z: 11.2, kmh: 28 }, de: [-0.6, 1.7, 13.2], para: [3.4, 0.6, 15.6], horas: [0, 0.24, 0.4, 0.7, 1.4] },
+  banco: { carro: { x: -1.2, z: -39.7, kmh: 24, rumo: -1.5708 }, de: [-2.4, 1.6, -36], para: [-5.6, 0.6, -39.8], horas: [0, 0.4, 0.8, 1.6] },
 };
 
 /** Uma ou mais cenas: `CENA=nova,placa`. Sem dizer, todas. */

@@ -1,4 +1,5 @@
-import type { Estacao } from './formato';
+import type { Estacao, TipoVia } from './formato';
+import type { NomeMalha } from './malha';
 
 /*
  * Corte transversal de meia rua, do eixo para fora. As mesmas nove linhas valem para a peça de rua e para a esquina:
@@ -47,3 +48,16 @@ export const quadroDe = (e: Estacao): Quadro => ({ x: e.x, y: e.y, z: e.z, nx: M
 
 /** Ponto a `fora` metros do eixo (positivo para a esquerda) e `alto` acima dele. */
 export const noQuadro = (q: Quadro, fora: number, alto: number): [number, number, number] => [q.x + q.nx * fora, q.y + alto, q.z + q.nz * fora];
+
+/**
+ * De que é feita a calçada: ondas de pedra portuguesa só nas avenidas e coletoras do centro; nos bairros, lajota,
+ * cimento ou cimento com uma faixa de grama junto à guia. A rua inteira usa o mesmo, sorteado pelo nome dela.
+ * Devolve o material da faixa junto à guia e o do resto.
+ */
+export function calcadaDe(tipo: TipoVia, nome: string, x: number, z: number): [junto: NomeMalha, resto: NomeMalha] {
+  if ((tipo === 'avenida' || tipo === 'coletora') && Math.hypot(x, z) < 650) return ['calcadaOndas', 'calcadaOndas'];
+  let h = 7;
+  for (let i = 0; i < nome.length; i++) h = (Math.imul(h, 31) + nome.charCodeAt(i)) >>> 0;
+  if (h % 3 === 0) return ['calcadaLajota', 'calcadaLajota'];
+  return h % 3 === 1 || tipo !== 'rua' ? ['calcada', 'calcada'] : ['canteiro', 'calcada'];
+}
