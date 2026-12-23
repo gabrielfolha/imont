@@ -36,7 +36,7 @@ export class Mundo {
     this.jolt = criarInterface(J);
     this.sistema = this.jolt.GetPhysicsSystem();
     this.corpos = this.sistema.GetBodyInterface();
-    this.criarChao(terreno);
+    if (terreno.length > 0) this.criarChao(terreno);
     objetos.forEach((o, i) => this.criarObjeto(o, i));
     this.sistema.OptimizeBroadPhase();
     this.ouvinte = this.ouvirContatos();
@@ -65,6 +65,58 @@ export class Mundo {
     J.destroy(p);
     J.destroy(q);
     return id;
+  }
+
+  /**
+   * Põe no mundo uma malha parada (chão ou obstáculo) que pode sair depois: é assim que o mapa carrega aos pedaços.
+   * Os números vão direto para a memória do Jolt, sem uma chamada por triângulo.
+   */
+  porMalha(posicoes: Float32Array, indices: Uint32Array, origem: V3, camada: number, atrito: number): JoltModulo.Body {
+    const J = this.J;
+    const cfg = new J.MeshShapeSettings();
+    const vertices = cfg.mTriangleVertices;
+    vertices.resize(posicoes.length / 3);
+    J.HEAPF32.set(posicoes, J.getPointer(vertices.at(0)) >> 2);
+    const triangulos = cfg.mIndexedTriangles;
+    const n = indices.length / 3;
+    triangulos.resize(n);
+    if (n > 0) {
+      const inicio = J.getPointer(triangulos.at(0)) >> 2;
+      const passo = n > 1 ? (J.getPointer(triangulos.at(1)) >> 2) - inicio : 5;
+      for (let i = 0; i < n; i++) {
+        const k = inicio + i * passo;
+        J.HEAPU32[k] = indices[i * 3]!;
+        J.HEAPU32[k + 1] = indices[i * 3 + 1]!;
+        J.HEAPU32[k + 2] = indices[i * 3 + 2]!;
+        J.HEAPU32[k + 3] = 0;
+        J.HEAPU32[k + 4] = 0;
+      }
+    }
+    const feita = cfg.Create();
+    if (feita.HasError()) throw new Error(`malha recusada pela física: ${feita.GetError().c_str()}`);
+    const forma = feita.Get();
+    const p = new J.RVec3(...origem);
+    const q = new J.Quat(0, 0, 0, 1);
+    const c = new J.BodyCreationSettings(forma, p, q, J.EMotionType_Static, camada);
+    c.mFriction = atrito;
+    c.mRestitution = 0;
+    const corpo = this.corpos.CreateBody(c);
+    this.corpos.AddBody(corpo.GetID(), J.EActivation_DontActivate);
+    // quem segura a forma daqui para a frente é o corpo: tirar o corpo devolve a memória dela
+    for (const o of [c, p, q, feita, cfg]) J.destroy(o);
+    return corpo;
+  }
+
+  /** Tira do mundo um corpo posto por `porMalha` e devolve a memória dele. */
+  tirar(corpo: JoltModulo.Body): void {
+    const id = corpo.GetID();
+    this.corpos.RemoveBody(id);
+    this.corpos.DestroyBody(id);
+  }
+
+  /** Altura do chão embaixo de (x, z), olhando de `topo` para baixo por até `alcance` metros. Nulo se não há chão ali. */
+  alturaAbaixo(x: number, topo: number, z: number, alcance = 60): number | null {
+    return this.consulta.abaixo(x, topo, z, alcance);
   }
 
   private criarChao(terreno: MalhaFaixa[]): void {
@@ -159,6 +211,7 @@ class ConsultaPneu {
   private readonly filtroCorpo;
   private readonly filtroForma;
   private readonly busca;
+  private raio: { r: JoltModulo.RRayCast; cfg: JoltModulo.RayCastSettings; coletor: JoltModulo.CastRayClosestHitCollisionCollector; de: JoltModulo.RVec3; para: JoltModulo.Vec3 } | null = null;
 
   constructor(private readonly J: Jolt, sistema: JoltModulo.PhysicsSystem) {
     this.pos = new J.RVec3(0, 0, 0);
@@ -208,7 +261,22 @@ class ConsultaPneu {
     return saida;
   }
 
+  /** Raio para baixo, só contra o chão. */
+  abaixo(x: number, topo: number, z: number, alcance: number): number | null {
+    const J = this.J;
+    this.raio ??= { r: new J.RRayCast(), cfg: new J.RayCastSettings(), coletor: new J.CastRayClosestHitCollisionCollector(), de: new J.RVec3(0, 0, 0), para: new J.Vec3(0, 0, 0) };
+    const { r, cfg, coletor, de, para } = this.raio;
+    de.Set(x, topo, z);
+    para.Set(0, -alcance, 0);
+    r.mOrigin = de;
+    r.mDirection = para;
+    coletor.Reset();
+    this.busca.CastRay(r, cfg, coletor, this.filtroFase, this.filtroCamada, this.filtroCorpo, this.filtroForma);
+    return coletor.HadHit() ? topo - coletor.mHit.mFraction * alcance : null;
+  }
+
   destruir(): void {
+    if (this.raio) for (const o of Object.values(this.raio)) this.J.destroy(o);
     for (const o of [this.pos, this.rot, this.escala, this.base, this.cfg, this.coletor, this.filtroFase, this.filtroCamada, this.filtroCorpo, this.filtroForma, this.fase]) {
       this.J.destroy(o);
     }

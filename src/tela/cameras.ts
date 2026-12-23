@@ -67,6 +67,10 @@ export class Cameras {
   private readonly centro = new Vector3();
   private pronta = false;
   private cena: { alvo: Vector3; de: Vector3; destino: NomeCamera; t: number } | null = null;
+  /** O mapa em que a câmera anda: altura do chão, inclinação da rua e caixas que ela não atravessa. O padrão é a rua de bairro. */
+  chao: (x: number, z: number) => number = alturaChao;
+  inclinacao: (z: number) => number = inclinacaoRua;
+  paredes: readonly Box3[] = PAREDES;
 
   /** Mostra a vaga e voa até a câmera em que se vai jogar. Vaga coberta é vista de baixo, da rua pelo portão. */
   apresentar(alvo: Vector3, via: Via): void {
@@ -197,7 +201,7 @@ export class Cameras {
     this.camera.lookAt(mira);
     this.camera.up.set(0, 1, 0);
     // o plano de perto corta copa, fio e telhado que tapariam o carro
-    this.lente(42, 17 - CORTE_CIMA - inclinacaoRua(pos.z) * 7);
+    this.lente(42, 17 - CORTE_CIMA - this.inclinacao(pos.z) * 7);
   }
 
   private deFora(pos: Vector3, rot: Quaternion, o: Olhar, a: Ajustes, dt: number): void {
@@ -224,7 +228,7 @@ export class Cameras {
     }
     this.distancia = !this.pronta || livre < this.distancia ? livre : this.distancia + (livre - this.distancia) * suavizar(dt, 0.4);
     this.camera.position.copy(alvo).addScaledVector(direcao, this.distancia);
-    const chao = alturaChao(this.camera.position.x, this.camera.position.z) + 0.25;
+    const chao = this.chao(this.camera.position.x, this.camera.position.z) + 0.25;
     if (this.camera.position.y < chao) this.camera.position.y = chao;
     this.camera.lookAt(alvo);
     this.lente(vitrine ? 38 : 50, 0.1);
@@ -245,7 +249,7 @@ export class Cameras {
     const raio = new Ray(de, direcao);
     const ponto = new Vector3();
     let menor = ate;
-    for (const b of PAREDES) {
+    for (const b of this.paredes) {
       if (b.containsPoint(de)) continue;
       if (raio.intersectBox(b, ponto)) menor = Math.min(menor, ponto.distanceTo(de));
     }
