@@ -64,7 +64,9 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
     }
     for (const p of comercio.fechados) tecerColisao(t, p, chao.altura);
   }
-  return { i, j, x0, z0, malhas: t.malhas(), predios: construirPredios(comercio.resto, chao, x0, z0, true, (m) => calcadas && desenharCalcadas(m, calcadas)).malhas, comercio: comercio.pecas, parados: bloco ? bloco.vias.flatMap(carrosParados) : [] };
+  // a entrada dos lotes abertos tem 4,4 m: carro parado a menos de 6 m do meio dela, do lado da rua em que ela fica, sai
+  const parados = (bloco ? bloco.vias.flatMap(carrosParados) : []).filter((c) => comercio.portoes.every((q) => Math.hypot(q.x - c.x, q.z - c.z) > 6));
+  return { i, j, x0, z0, malhas: t.malhas(), predios: construirPredios(comercio.resto, chao, x0, z0, true, (m) => calcadas && desenharCalcadas(m, calcadas)).malhas, comercio: comercio.pecas, parados };
 }
 
 /** Os prédios do bloco com tudo: janelas, grades, muros e quintais. É pesado, então só se pede para o que está perto. */
