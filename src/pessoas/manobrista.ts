@@ -1,4 +1,5 @@
 import type { Scene } from 'three';
+import type { Comando } from '../jogo/cambio';
 import type { ComandoAPe } from './andante';
 import { UNIFORMES } from './aparencia';
 import { Ator } from './ator';
@@ -8,11 +9,16 @@ export type Avisar = (texto: string, tipo?: 'ruim' | 'bom' | '') => void;
 
 /** De quão longe do carro a tecla de entrar funciona, em metros. */
 const ALCANCE = 2.4;
+/** Até esta velocidade (uns 15 km/h), a tecla de descer vai parando o carro sozinha, em m/s. */
+const DEVAGAR = 4.2;
+const PARADO = 0.25;
 
 /** O personagem do jogador: dirige sentado ao volante, desce, anda, corre e volta para o carro. */
 export class Manobrista extends Ator {
   /** Uma cena curta em que o jogador não manda nele: entregar a chave, receber a gorjeta. */
   ocupado = false;
+  /** Pediu para descer com o carro andando ou solto: ele freia, puxa o freio de mão e só então abre a porta. */
+  querDescer = false;
 
   constructor(cena: Scene, private readonly avisar: Avisar) {
     super(cena, UNIFORMES.manobrista, 41);
@@ -22,7 +28,7 @@ export class Manobrista extends Ator {
   /** O carro está parado e preso pelo freio de mão. */
   get podeDescer(): boolean {
     const { carro } = this.bordo.partida;
-    return Math.abs(carro.velocidade) <= 0.25 && carro.pedais.freioMao >= 0.5;
+    return Math.abs(carro.velocidade) <= PARADO && carro.pedais.freioMao >= 0.5;
   }
 
   /** O carro está ao alcance da tecla de entrar. */
@@ -32,11 +38,21 @@ export class Manobrista extends Ator {
 
   sair(): void {
     const { carro } = this.bordo.partida;
-    if (Math.abs(carro.velocidade) > 0.25) return this.avisar('Pare o carro antes de descer', 'ruim');
-    if (!this.podeDescer) return this.avisar('Puxe o freio de mão antes de descer: Espaço', 'ruim');
+    if (Math.abs(carro.velocidade) > DEVAGAR) return this.avisar('Rápido demais para descer', 'ruim');
+    if (!this.podeDescer) return void (this.querDescer = !this.querDescer);
+    this.querDescer = false;
     const lado = this.descer();
     if (!lado) this.avisar('Sem espaço para abrir a porta: ajeite o carro', 'ruim');
     else if (lado === 'D') this.avisar('Porta do motorista sem espaço: saindo pelo outro lado');
+  }
+
+  /** O que o carro recebe dos pés dele. Quem pediu para descer para o carro; acelerar desiste. */
+  pedais<C extends Comando>(c: C): C {
+    if (!this.querDescer) return c;
+    if (c.frente > 0.3) this.querDescer = false;
+    if (!this.querDescer) return c;
+    const parado = Math.abs(this.bordo.partida.carro.velocidade) <= PARADO;
+    return { ...c, frente: 0, tras: Math.max(c.tras, 0.35), freioMao: parado ? 1 : c.freioMao, emJogo: false };
   }
 
   entrar(): void {
@@ -65,6 +81,6 @@ export class Manobrista extends Ator {
 
   override sentarJa(): void {
     super.sentarJa();
-    this.ocupado = false;
+    this.ocupado = this.querDescer = false;
   }
 }
