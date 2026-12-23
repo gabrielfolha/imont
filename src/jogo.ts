@@ -468,7 +468,8 @@ export class Jogo {
       return this.hud.avisar(this.opcoes.som ? 'Som ligado' : 'Som desligado');
     }
     if (this.tela === 'resultado' && a === 'recomecar') return this.jogar(this.fase, false);
-    if (a === 'chaves' && (this.tela === 'jogando' || this.tela === 'chaves')) return this.expediente?.alternarChaves();
+    if (this.tela === 'chaves' && (a === 'chaves' || a === 'porta')) return this.expediente?.fecharChaves();
+    if (a === 'chaves' && this.tela === 'jogando') return this.expediente?.alternarChaves();
     if (a === 'seguir') return this.seguir();
     if (this.tela !== 'jogando') return;
     if (a === 'porta') return this.noQuadro ? this.expediente!.alternarChaves() : this.descerDoCarro();
