@@ -41,6 +41,8 @@ export class Missoes implements DaMultidao {
   /** Quantos já entraram numa porta, sentaram num banco (ou ficaram num canto da praça) e olharam uma vitrine. */
   readonly contas = { portas: 0, bancos: 0, vitrines: 0 };
   terreno: Terreno = { abaixo: () => null, livre: () => true };
+  /** Este ponto fica no asfalto? Ninguém corta a rua fora da faixa para chegar a um banco. */
+  naPista: (x: number, z: number) => boolean = () => false;
   private readonly roteiros = new Map<Pessoa, Roteiro>();
   private readonly ocupados = new Set<PontoDeGente>();
   private readonly r: Relogio = { dt: 0, daMultidao: true };
@@ -244,6 +246,7 @@ export class Missoes implements DaMultidao {
       // reto, ou dando a volta por um lado do banco
       for (const volta of [[], [ponto(l, 1.5, 0.7)], [ponto(l, -1.5, 0.7)]]) {
         const pontos: P2[] = [[x, z], ...volta, fim];
+        if (pontos.slice(1).some((q, i) => this.cortaARua(pontos[i]!, q))) continue;
         const passa = pontos.slice(1).map((q, i) => this.terreno.livre(pontos[i]!, q));
         if (passa.includes(null)) return null;
         if (!passa.every(Boolean)) continue;
@@ -254,6 +257,40 @@ export class Missoes implements DaMultidao {
     }
     this.acessos.set(l, null);
     return null;
+  }
+
+  /** Um lugar vazio a menos de `raio` metros daqui, aonde se vai a pé pela calçada sem dar uma volta grande. */
+  bancoPerto(x: number, z: number, raio: number, sorte: () => number): PontoDeGente | null {
+    const vazios = this.lugares.filter((l) => l.tipo !== 'brincar' && !this.ocupados.has(l) && Math.hypot(l.x - x, l.z - z) < raio);
+    const daqui = this.caminhos.achar(x, z);
+    // a calçada dali não está na rede de quem anda
+    if (daqui.longe > PERTO_DA_CALCADA) return null;
+    for (let i = 0; i < 3 && vazios.length; i++) {
+      const l = vazios[Math.floor(sorte() * vazios.length)]!;
+      const a = this.acesso(l);
+      if (a && (this.caminhos.ir(daqui, a.de)?.total ?? Infinity) < raio * 2) return l;
+    }
+    return null;
+  }
+
+  /** Quem veio de carro anda até este lugar, fica nele `segundos` e volta à calçada. O lugar já é dele desde que saiu de casa. */
+  *passarUmTempo(p: Pessoa, l: PontoDeGente, r: Relogio, segundos: number): Roteiro {
+    const a = this.acesso(l);
+    const chegou = a && (yield* seguir(p, () => this.caminhos.ir(this.caminhos.achar(p.x, p.z), a.de))) && (yield* seguir(p, () => trajetoLivre([[p.x, p.z], ...a.pontos.slice(1)])));
+    if (!chegou) return void this.ocupados.delete(l);
+    this.contas.bancos++;
+    yield* this.ocupar(p, l, false, r, segundos);
+  }
+
+  /** Marca o lugar para quem ainda vem, ou o devolve. */
+  guardar(l: PontoDeGente, sim: boolean): void {
+    if (sim) this.ocupados.add(l);
+    else this.ocupados.delete(l);
+  }
+
+  private cortaARua([x, z]: P2, [a, b]: P2): boolean {
+    const n = Math.ceil(Math.hypot(a - x, b - z) / 0.6);
+    return Array.from({ length: n }, (_, i) => (i + 1) / n).some((u) => this.naPista(x + (a - x) * u, z + (b - z) * u));
   }
 
   private *irAoBanco(p: Pessoa, l: PontoDeGente): Roteiro {
@@ -290,28 +327,27 @@ export class Missoes implements DaMultidao {
   }
 
   /** Fica no lugar por um tempo; se um carro a derrubar, volta para ele. De onde não se sai a pé, fica até quem joga ir embora. */
-  private *ocupar(p: Pessoa, l: PontoDeGente, jaEstava: boolean): Roteiro {
+  private *ocupar(p: Pessoa, l: PontoDeGente, jaEstava: boolean, r = this.r, segundos = jaEstava && !this.acesso(l) ? Infinity : 40 + p.sorte() * 140): Roteiro {
     try {
-      const segundos = jaEstava && !this.acesso(l) ? Infinity : 40 + p.sorte() * 140;
       let muda = p.sorte() * 4;
-      for (let t = 0; t < segundos; t += this.r.dt) {
+      for (let t = 0; t < segundos; t += r.dt) {
         if (ocupada(p)) {
           yield;
           continue;
         }
         if (l.tipo === 'sentar' ? !p.assento : !p.parada) {
           if (l.tipo === 'sentar') {
-            yield* reto(this.r, p, [emPe(l)]);
-            yield* virar(this.r, p, l.rumo);
+            yield* reto(r, p, [emPe(l)]);
+            yield* virar(r, p, l.rumo);
           }
           this.acomodar(p, l, 0);
         }
-        if (p.assento && p.assento.u < 1) p.assento.u = Math.min(1, p.assento.u + this.r.dt / SENTA);
-        else if ((muda -= this.r.dt) <= 0) muda = this.distrair(p);
+        if (p.assento && p.assento.u < 1) p.assento.u = Math.min(1, p.assento.u + r.dt / SENTA);
+        else if ((muda -= r.dt) <= 0) muda = this.distrair(p);
         yield;
       }
       p.gesto = p.olhar = null;
-      while (p.assento && (p.assento.u -= this.r.dt / SENTA) > 0) yield;
+      while (p.assento && (p.assento.u -= r.dt / SENTA) > 0) yield;
       p.assento = p.parada = p.piso = null;
     } finally {
       this.ocupados.delete(l);
