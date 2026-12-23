@@ -12,7 +12,7 @@ async function esperar(pagina, comeco, segundos) {
     vistas.add(agora);
     t += await passar(pagina, 0.25);
   }
-  const onde = await pagina.evaluate(() => { const { jogo } = window.__imont; const { turno: t, plantao } = jogo.expediente; return JSON.stringify({ tela: jogo.tela, tempo: t.tempo, ocupado: jogo.aPe.quem.ocupado, modo: jogo.aPe.quem.modo, rumo: jogo.aPe.camera.rumo - t.sitio.lugar.rumo, visitas: t.visitas.map((v) => { const c = plantao.carro(v.carro); return [v.id, v.fase, c && t.sitio.poseDe(c)]; }) }); });
+  const onde = await pagina.evaluate(() => { const { jogo } = window.__imont; const { turno: t, plantao } = jogo.expediente; return JSON.stringify({ tela: jogo.tela, segura: plantao.segura, tempo: t.tempo, ocupado: jogo.aPe.quem.ocupado, modo: jogo.aPe.quem.modo, rumo: jogo.aPe.camera.rumo - t.sitio.lugar.rumo, visitas: t.visitas.map((v) => { const c = plantao.carro(v.carro); return [v.id, v.fase, c && t.sitio.poseDe(c)]; }) }); });
   throw new Error(`o F nunca disse "${comeco}": disse ${JSON.stringify([...vistas])}; ${onde}`);
 }
 
