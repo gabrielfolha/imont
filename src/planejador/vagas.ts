@@ -3,7 +3,7 @@ import { geometriaDirecao } from '../fisica/direcao';
 import type { Territorio } from '../jogo/palco';
 import type { Objeto } from '../mapa/objetos';
 import type { Pose } from '../mapa/vaga';
-import { buscar } from './busca';
+import { type AosPoucos, buscarAosPoucos, deUmaVez } from './busca';
 import { Colisao } from './colisao';
 import { type Trecho, inverter, juntarTrechos, recuar } from './plano';
 
@@ -27,6 +27,8 @@ export interface Viagem {
   folga?: number;
   limite?: number;
   pressa?: number;
+  /** Só em `irAosPoucos`: respira a cada tantos estados examinados. */
+  porVez?: number;
 }
 
 /** Com menos que isto (m) sobrando em volta, o carro está num aperto. */
@@ -37,26 +39,30 @@ export const raioDe = (f: FichaCarro): number => geometriaDirecao(f).raioMinimo 
 const noEixo = (f: FichaCarro, p: Pose): Pose => ({ ...recuar(p, f.entreEixos / 2), ...(p.y !== undefined && { y: p.y }) });
 
 /** Caminho de um lugar ao outro sem mexer em ninguém, ou nulo. Os trechos são do meio do eixo traseiro. */
-export function ir({ mapa, ficha, de, ate, por, parados, soltos = [], folga = 0.1, limite, pressa }: Viagem): Trecho[] | null {
+export const ir = (v: Viagem): Trecho[] | null => deUmaVez(irAosPoucos(v));
+
+/** O mesmo, em pedaços, para o jogo pensar sem travar a tela. */
+export function* irAosPoucos({ mapa, ficha, de, ate, por, parados, soltos = [], folga = 0.1, limite, pressa, porVez }: Viagem): AosPoucos<Trecho[] | null> {
   const planta = new Colisao(ficha, [...mapa.fixos, ...soltos, ...parados.map((p) => p.objeto)], mapa);
-  const achar = (inicio: Pose, fim: Pose): Trecho[] | null => {
-    const pedido = { planta, raio: raioDe(ficha), folga, ...(limite && { limite }), ...(pressa && { pressa }) };
+  function* achar(inicio: Pose, fim: Pose): AosPoucos<Trecho[] | null> {
+    const pedido = { planta, raio: raioDe(ficha), folga, ...(limite && { limite }), ...(pressa && { pressa }), ...(porVez && { porVez }) };
     // a busca parte do fim: quem sai de um aperto pensa a volta, e quem está preso descobre logo
-    if (planta.livre(inicio, APERTO) || !planta.livre(fim, APERTO)) return buscar({ ...pedido, inicio, fim });
-    const volta = buscar({ ...pedido, inicio: fim, fim: inicio });
+    if (planta.livre(inicio, APERTO) || !planta.livre(fim, APERTO)) return yield* buscarAosPoucos({ ...pedido, inicio, fim });
+    const volta = yield* buscarAosPoucos({ ...pedido, inicio: fim, fim: inicio });
     return volta && inverter(volta);
-  };
+  }
   const [inicio, fim] = [noEixo(ficha, de), noEixo(ficha, ate)];
-  if (!por?.length) return achar(inicio, fim);
+  if (!por?.length) return yield* achar(inicio, fim);
   // com pontos de passagem obrigatória são várias buscas curtas em vez de uma longa
   for (const fila of por) {
     const poses = [inicio, ...fila.map((p) => noEixo(ficha, p)), fim];
     const trechos: Trecho[] = [];
-    const deu = poses.slice(1).every((p, i) => {
-      const perna = achar(poses[i]!, p);
+    let deu = true;
+    for (let i = 1; deu && i < poses.length; i++) {
+      const perna = yield* achar(poses[i - 1]!, poses[i]!);
       if (perna) trechos.push(...perna);
-      return perna !== null;
-    });
+      deu = perna !== null;
+    }
     if (deu) return juntarTrechos(trechos);
   }
   return null;

@@ -25,6 +25,8 @@ export class Visita {
   guardado: boolean;
   /** Segundos parado na guia, de pisca-alerta, porque a faixa estava cheia. */
   naRua = 0;
+  /** O dono mesmo estacionou, na vaga que o manobrista apontou. */
+  sozinho = false;
   /** Ele pediu um cuidado com o carro, e não foi atendido. */
   descuido = false;
 

@@ -73,6 +73,19 @@ export const fachada = ({ guia }: Frente) => ({
   esperas: ESPERAM.map((d) => [PORTA.x + d, 0.7 - guia] as const),
   doPatio: { dentro: [SALAO.x1 - 0.9, PORTA_DO_PATIO.z], fora: [SALAO.x1 + 0.6, PORTA_DO_PATIO.z] },
 }) as const;
+/** O corredor entre a faixa de entrega e as vagas A, por trás de quem está nela e o canto do salão. */
+const [CORREDOR, POR_TRAS, NO_CANTO, NA_PAREDE] = [10.75, 13.6, 13.1, 6.36];
+/**
+ * Por onde vai a pé até a porta de lado do salão quem parou longe dela, e o ponto em frente a ela não vem. Vazio para quem
+ * está na faixa. Com um carro parado diante da porta (`tapada`), dá a volta por trás da fila.
+ */
+export function ateAPorta(x: number, z: number, tapada: boolean): (readonly [number, number])[] {
+  const volta = [[NA_PAREDE - 0.25, NO_CANTO], [NA_PAREDE, 10.4]] as const;
+  if (x < SALAO.x1 && z > SALAO.z1) return [[x, 14.2], ...volta];
+  if (x < CORREDOR + 0.8) return [];
+  if (!tapada && z < POR_TRAS) return [[CORREDOR, z], [CORREDOR, PORTA_DO_PATIO.z]];
+  return [[CORREDOR, z], [CORREDOR - 0.1, POR_TRAS], ...volta];
+}
 /** A calçada em frente à porta. */
 export const PORTA_DA_CASA: Pose = { x: PORTA.x, z: -1.2, rumo: Math.PI };
 export const ENTRADA: Pose = { x: (PORTOES.entrada.x0 + PORTOES.entrada.x1) / 2, z: 1.6, rumo: 0 };
