@@ -1,6 +1,7 @@
 import { Group, type Vector3 } from 'three';
 import type { V3 } from '../fisica/matematica';
 import type { Falante } from '../tela/baloes';
+import type { Servico } from '../vida/servicos';
 import { Animador, type Corpo } from './anim/animador';
 import { chaoSob, noAssento } from './assento';
 import { type Chao, menorAngulo } from './anim/passos';
@@ -64,6 +65,15 @@ export class Gente {
   /** Tece já a malha de longe de todo mundo. As outras vêm uma por vez, conforme alguém se aproxima. */
   tecer(): void {
     quandoHouverCorpo(() => this.todas.forEach((d) => d.corpo.preparar(2)));
+  }
+
+  /** O mesmo, uma pessoa por vez, e cada uma já com a malha vestida. */
+  *vestir(): Servico {
+    for (const { corpo } of this.todas) {
+      corpo.preparar(2);
+      corpo.definirNivel(2);
+      yield;
+    }
   }
 
   /** `olho` é a câmera principal: os espelhos usam o mesmo detalhe. */

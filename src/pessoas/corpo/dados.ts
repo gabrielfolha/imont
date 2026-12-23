@@ -121,6 +121,11 @@ export function carregarCorpo(base: string): Promise<void> {
     const [corpo, pregas] = await Promise.all([ler('corpo.bin'), ler('pregas.bin')]);
     porPregas(pregas);
     await pintarAosPoucos();
-    porDados(corpo);
+    dados = lerDados(corpo);
+    // são dezenas de malhas à espera: tecidas de uma vez, travam a rua
+    for (const f of esperando.splice(0)) {
+      f();
+      await new Promise((r) => setTimeout(r));
+    }
   })());
 }

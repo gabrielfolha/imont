@@ -40,6 +40,7 @@ import { Cortina } from '../tela/cortina';
 import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
 import { botao, el } from '../tela/dom';
 import { espelhosNaTela, trocarEspelhos } from '../tela/espelhos-na-tela';
+import { estrear } from '../tela/estreia';
 import { EstaloDoEspelho } from '../tela/estalo-do-espelho';
 import { Hud } from '../tela/hud';
 import { CLIQUE_PARA_OLHAR, LicaoOlhar } from '../tela/licao-olhar';
@@ -52,7 +53,7 @@ import { Video } from '../tela/video';
 import { montarLeves } from '../transito/modelos';
 import { vestirJuntos } from './chao-junto';
 import { Cidade } from './cidade';
-import { carroNoLugar, lugarDaPessoa, lugarDoCarro } from './lugar-livre';
+import { carroNoLugar, lugarDaPessoa, lugarDoCarro, lugarNovoDoCarro } from './lugar-livre';
 import type { Adiantado } from './adiantar';
 import type { ConsultaCidade } from './consulta';
 import type { Indice } from './formato';
@@ -205,10 +206,18 @@ export class JogoReal {
     passeio.firme = (px, pz) => cidade.firmeEm(px, pz);
     passeio.estacionados.aoVirar = (id, lugar) => cidade.virar(id, lugar);
     await cidade.esperar(x, z, DE_CASA);
-    // o lugar salvo pode ter mudado (esquina nova, carro parado sorteado ali): nasce no lugar livre mais perto, nunca preso
-    const lugar = lugarDoCarro(mapas, cidade.paradosPerto(x, z, 90).map(carroNoLugar), { x, z, rumo });
+    // o lugar salvo vale onde quer que ele tenha estacionado; só quando cairia dentro de um prédio (a cidade mudou) ou
+    // não há chão embaixo é que o carro nasce na faixa livre mais perto
+    const parados = cidade.paradosPerto(x, z, 90).map(carroNoLugar);
+    const lugar = lugarDoCarro(mapas, parados, { x, z, rumo });
     if (lugar.mudou) await cidade.esperar(lugar.x, lugar.z, DE_CASA);
-    passeio.colocar(lugar.x, lugar.z, lugar.rumo, comeco && !lugar.mudou ? topo(comeco.carro) : undefined);
+    if (!passeio.colocar(lugar.x, lugar.z, lugar.rumo, comeco && !lugar.mudou ? topo(comeco.carro) : undefined)) {
+      const novo = lugarNovoDoCarro(mapas, parados, { x, z, rumo });
+      if (novo) {
+        await cidade.esperar(novo.x, novo.z, DE_CASA);
+        passeio.colocar(novo.x, novo.z, novo.rumo);
+      }
+    }
     await avisar(0.8, 'Aquecendo a placa de vídeo');
     const jogo = new JogoReal(app, video, cena, vistas, sol, luz, cidade, lote, soltas, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
@@ -312,7 +321,10 @@ export class JogoReal {
   /** A cidade e os morros além dos blocos carregados, também depois do menu: até lá a neblina curta esconde a beirada. */
   private async abrirHorizonte(): Promise<void> {
     const p = await Paisagem.abrir(new URL('cidade/', document.baseURI).href, this.indice, respirar);
-    await aquecer({ r: this.video.r, passadas: this.passadas().slice(0, 1), so: p.grupo, quadros: [] }, respirar);
+    const { r } = this.video;
+    await aquecer({ r, passadas: this.passadas().slice(0, 1), so: p.grupo, quadros: [] }, respirar);
+    r.initTexture(p.mapa);
+    await respirar();
     const { camera } = this.cameras;
     camera.far = ALCANCE_DA_CAMERA;
     camera.updateProjectionMatrix();
@@ -320,11 +332,19 @@ export class JogoReal {
     p.ligar(this.cena, this.sol.luz, this.meioDia);
   }
 
-  /** Trânsito, ônibus, faróis e gente a pé são montados aos pedaços, já com o menu na tela: a abertura não espera por eles. */
+  /**
+   * Trânsito, ônibus, faróis e gente a pé são montados aos pedaços, já com o menu na tela: a abertura não espera por eles,
+   * nem o botão de jogar. Quem clicar antes de acabar sai dirigindo, e a rua se enche em volta dele.
+   */
   private async povoar(): Promise<void> {
     const { pos: [x, , z] } = this.passeio.foto();
-    const vida = await Vida.abrir(this.consulta, this.som, { x, z }, respirar);
-    await aquecer({ r: this.video.r, passadas: this.passadas(), so: vida.grupo, quadros: [] }, respirar);
+    const vida = await Vida.abrir(this.consulta, this.som, { x, z }, respirar, () => this.tela === 'jogando');
+    // os quadros dos espelhos são outra cena, que não tem rua
+    const passadas = this.passadas().filter((p) => p.cena === this.cena);
+    await aquecer({ r: this.video.r, passadas, so: vida.grupo, quadros: [] }, respirar);
+    await estrear(this.cena, vida.grupo, respirar);
+    // com o menu do começo na tela, a rua ainda pode aparecer cheia; sem menu, é como se fosse
+    vida.nuncaVista = !this.porCima || this.cameras.nome === 'vitrine';
     this.usarVida(vida);
   }
 
@@ -338,7 +358,6 @@ export class JogoReal {
       levar: (id) => passeio.estacionados.levar(id),
       devolver: (id) => passeio.estacionados.devolver(id),
     });
-    this.cena.add(vida.grupo);
     vida.usarCanteiro(this.soltas);
     this.aPe.multidao = vida.gente.multidao;
   }

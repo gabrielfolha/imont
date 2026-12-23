@@ -1,6 +1,12 @@
+/// <reference types="node" />
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { invasao } from '../src/real/cruzamentos';
+import { lerBloco } from '../src/real/formato';
 import { gerarBloco } from '../src/real/gerar';
+import { carrosParados, ladosComVaga } from '../src/real/parados';
+import { lerRuas } from '../src/real/ruas';
 import { gerar, lerCidade } from './apoio-real';
 
 const cidade = lerCidade();
@@ -23,6 +29,45 @@ const asfalto = (g: ReturnType<typeof gerarBloco>): number => {
   }
   return area;
 };
+
+describe('rodovia não é lugar de estacionar', () => {
+  // o grafo da cidade inteira, lido do disco como o jogo lê pela rede
+  const ruas = lerRuas(JSON.parse(readFileSync(fileURLToPath(new URL('../public/cidade/ruas.json', import.meta.url)), 'utf8')));
+  const deEstrada = (nome: string) => /^Rodovia\b/i.test(nome);
+  const lateral = (nome: string) => /\bVia Lateral\b/i.test(nome);
+
+  it('toda via com nome de rodovia é rodovia: sem calçada e sem vaga', () => {
+    const estradas = ruas.vias.filter((v) => deEstrada(v.nome));
+    expect(estradas.length).toBeGreaterThan(40);
+    for (const v of estradas) {
+      expect(v.tipo, `${v.nome}, trecho ${v.trecho}`).toBe('rodovia');
+      expect(v.vagas, `${v.nome}, trecho ${v.trecho}`).toEqual([]);
+    }
+  });
+
+  it('nenhuma rodovia do grafo tem vaga, e a via lateral também não', () => {
+    for (const v of ruas.vias) if (v.tipo === 'rodovia' || lateral(v.nome)) expect(v.vagas, `${v.nome}, trecho ${v.trecho}`).toEqual([]);
+    expect(ruas.vias.some((v) => lateral(v.nome))).toBe(true);
+  });
+
+  it('nos blocos, peça de rodovia ou de via lateral não tem lado com vaga nem carro parado', () => {
+    // os blocos em volta de um pedaço da rodovia do sul e da via lateral, lidos direto do disco
+    const pasta = fileURLToPath(new URL('../public/cidade/', import.meta.url));
+    const alvo = ruas.vias.filter((v) => deEstrada(v.nome) || lateral(v.nome));
+    const chaves = new Set(alvo.flatMap((v) => v.pontos.map(([x, z]) => `${Math.floor(x / 200)}_${Math.floor(z / 200)}`)));
+    let pecas = 0;
+    for (const k of [...chaves].filter((q) => cidade.indice.blocos.includes(q) || existsSync(`${pasta}b_${q}.json`)).slice(0, 60)) {
+      const b = lerBloco(JSON.parse(readFileSync(`${pasta}b_${k}.json`, 'utf8')), cidade.indice.lado);
+      for (const v of b.vias) {
+        if (v.tipo !== 'rodovia' && !lateral(v.nome)) continue;
+        pecas++;
+        expect(ladosComVaga(v), `${v.nome}, bloco ${k}`).toEqual([]);
+        expect(carrosParados(v), `${v.nome}, bloco ${k}`).toEqual([]);
+      }
+    }
+    expect(pecas).toBeGreaterThan(50);
+  });
+});
 
 describe('ruas da cidade: o que nunca pode acontecer', () => {
   it('nenhuma parte falha ao gerar os blocos do centro', () => {

@@ -64,17 +64,46 @@ class Baralho<T> {
   }
 }
 
+/** A conta certa de cada um, já separada: sai um qualquer dos que restam, e no fim a mistura é a que se pediu. */
+class Sacola<T> {
+  private readonly todos: readonly T[];
+  private readonly restam: T[];
+
+  constructor(itens: readonly (readonly [T, number])[], quantos: number, private readonly r: () => number) {
+    const soma = itens.reduce((s, [, p]) => s + p, 0);
+    const partes = itens.map(([t, p]) => ({ t, n: (p / soma) * quantos }));
+    const inteiros = partes.reduce((s, { n }) => s + Math.floor(n), 0);
+    // os que sobram do arredondamento vão para quem ficou mais longe da parte dele
+    const maisUm = new Set([...partes].sort((a, b) => (b.n % 1) - (a.n % 1)).slice(0, quantos - inteiros).map(({ t }) => t));
+    this.todos = itens.map(([t]) => t);
+    this.restam = partes.flatMap(({ t, n }) => Array.from({ length: Math.floor(n) + Number(maisUm.has(t)) }, () => t));
+  }
+
+  anotar(t: T): void {
+    const i = this.restam.indexOf(t);
+    if (i >= 0) this.restam.splice(i, 1);
+  }
+
+  /** Um dos que restam e servem; se nenhum serve, o mais comum que sirva. */
+  tirar(serve: (t: T) => boolean): T {
+    const podem = this.restam.filter(serve);
+    const t = podem[Math.floor(this.r() * podem.length)] ?? this.todos.find(serve) ?? this.todos[0]!;
+    this.anotar(t);
+    return t;
+  }
+}
+
 /**
  * Sorteia os carros que ninguém pediu, um de cada vez: na medida de uma cidade do interior, nunca dois modelos iguais lado
  * a lado. `daHistoria` são os carros dos clientes: contam na mistura, e nenhum outro sai igual a um deles.
  */
 export class Patio {
   private readonly modelos: Baralho<FichaCarro>;
-  private readonly tintas: Baralho<CorDeCarro>;
+  private readonly tintas: Sacola<CorDeCarro>;
 
   constructor(garagem: readonly FichaCarro[], private readonly quantos: number, r: () => number, private readonly daHistoria: readonly Tipo[] = []) {
     this.modelos = new Baralho(garagem.map((f) => [f, FROTA[f.id] ?? 2]), quantos, r);
-    this.tintas = new Baralho(Object.entries(TINTAS).map(([nome, p]) => [CORES[nome as keyof typeof CORES], p]), quantos, r);
+    this.tintas = new Sacola(Object.entries(TINTAS).map(([nome, p]) => [CORES[nome as keyof typeof CORES], p]), quantos, r);
     for (const { ficha, cor } of daHistoria) {
       this.modelos.anotar(ficha);
       this.tintas.anotar(cor);

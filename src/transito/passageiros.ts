@@ -3,9 +3,10 @@ import { PORTAS } from '../carros/onibus/carroceria';
 import { sorteio } from '../cenario/ruido';
 import type { V3 } from '../fisica/matematica';
 import { type Aparencia, sortearAparencia } from '../pessoas/aparencia';
-import { materialPessoa } from '../pessoas/corpo3d';
+import { materialPessoa, semMalha } from '../pessoas/corpo3d';
 import type { Ato, Elenco, Personagem, Ponto } from '../pessoas/elenco';
 import type { Motorista } from './motorista';
+import type { Servico } from '../vida/servicos';
 import { noBanco } from './passageiro';
 import type { RedeViaria } from './rede';
 
@@ -48,7 +49,7 @@ export class Passageiros implements Ato {
     for (let i = 0; i < quantos; i++) {
       const cara: Aparencia = sortearAparencia(semente + i * 7);
       this.todos.push({ quem: elenco.criar(`passageiro-${semente}-${i}`, cara), onde: 'dentro', via: '', banco: i, vez: 0, rede, velho: true });
-      this.sentados.add(new Mesh<BufferGeometry>(noBanco(BANCOS[i % BANCOS.length]!, cara), materialPessoa()));
+      this.sentados.add(new Mesh<BufferGeometry>(semMalha(), materialPessoa()));
     }
     this.distribuir();
     this.todos.forEach((u, i) => this.colocar(u, i));
@@ -56,6 +57,14 @@ export class Passageiros implements Ato {
   }
 
   zerar(): void {}
+
+  /** Tece quem vai sentado, um por vez: até lá os bancos parecem vazios. */
+  *tecer(): Servico {
+    for (const u of this.todos) {
+      (this.sentados.children[u.banco] as Mesh<BufferGeometry>).geometry = noBanco(BANCOS[u.banco % BANCOS.length]!, u.quem.p.aparencia);
+      yield;
+    }
+  }
 
   /** O ônibus vai fazer outra volta: uns já estão dentro dele, os outros esperam nos pontos dela. */
   private distribuir(): void {

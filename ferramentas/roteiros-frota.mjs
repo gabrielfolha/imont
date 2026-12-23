@@ -186,6 +186,7 @@ export async function toque({ pagina, foto }) {
   await pagina.evaluate(() => {
     const { jogo, comandar } = window.__imont;
     comandar({});
+    if (jogo.passeio) jogo.aPe.zerar();
     const rua = jogo.passeio ?? jogo.partida;
     const pose = (c) => { const { pos, rot } = c.objeto; return { x: pos[0], y: pos[1], z: pos[2], rumo: 2 * Math.atan2(rot[1], rot[3]), plano: Math.hypot(rot[0], rot[2]) }; };
     // um parado em chão plano, com o lugar de trás e o lado da rua livres
@@ -266,4 +267,84 @@ export async function toque({ pagina, foto }) {
       await foto(`toque-${nome}-chao-${lado}`);
     }
   }
+}
+
+/** Os retrovisores de fora abertos e dobrados, um para trás e o outro para a frente: de fora, ao volante e num carro parado em que alguém esbarrou. Vale numa missão e na cidade (?mundo). */
+export async function dobrados({ pagina, foto }) {
+  await pagina.evaluate(async () => {
+    const { jogo, comandar, camera, ir } = window.__imont;
+    if (jogo.passeio) {
+      if (jogo.tela !== 'jogando') jogo.pausar(false);
+      if (jogo.historia.celular.aberto) jogo.historia.celular.alternar(false);
+      jogo.aPe.zerar();
+      const { ruas } = jogo.historia.cidade;
+      const l = jogo.historia.cidade.marco('restaurante');
+      const r = ruas.perto(l.x, l.z);
+      const e = ruas.eixo(r.peca, r.s);
+      await ir(e.x, e.z, e.rumo);
+    }
+    comandar({ freioMao: 1 });
+    camera('atras');
+    window.__rua = jogo.passeio ?? jogo.partida;
+  });
+  await pagina.waitForTimeout(1500);
+  /** Olha um carro de um lugar dado no espaço dele. */
+  const olhar = (qual, de, para) => pagina.evaluate(([q, a, b]) => {
+    const { cameras, hud } = window.__imont.jogo;
+    const c = q === 'dele' ? window.__rua.dele : window.__parado;
+    const { pos, rot } = c.objeto;
+    const rumo = 2 * Math.atan2(rot[1], rot[3]);
+    const [s, k] = [Math.sin(rumo), Math.cos(rumo)];
+    const mundo = ([x, y, z]) => [pos[0] + x * k + z * s, pos[1] + y, pos[2] - x * s + z * k];
+    hud.raiz.style.visibility = 'hidden';
+    cameras.atualizar = () => {
+      cameras.camera.fov = 40;
+      cameras.camera.updateProjectionMatrix();
+      cameras.camera.position.set(...mundo(a));
+      cameras.camera.lookAt(...mundo(b));
+    };
+  }, [qual, de, para]);
+  const espelho = await pagina.evaluate(() => window.__rua.dele.carro.ficha.espelho);
+  const [ex, ey, ez] = espelho;
+  const lados = [['esquerdo', [ex + 1, ey + 0.35, ez - 1.3], [ex - 0.1, ey, ez + 0.1]], ['direito', [-ex - 1, ey + 0.35, ez + 1.5], [-ex + 0.1, ey, ez + 0.1]], ['de-cima', [0, 5, ez + 0.01], [0, 0, ez]]];
+  for (const quando of ['aberto', 'dobrado']) {
+    if (quando === 'dobrado') {
+      await pagina.evaluate(() => { const { frota, dele } = window.__rua; frota.empurrarEspelho(dele, { lado: 0, para: 1, em: null, velocidade: 1 }); frota.empurrarEspelho(dele, { lado: 1, para: -1, em: null, velocidade: 1 }); });
+      await pagina.waitForTimeout(600);
+    }
+    for (const [nome, de, para] of lados) {
+      await olhar('dele', de, para);
+      await pagina.waitForTimeout(300);
+      await foto(`espelho-${quando}-${nome}`);
+    }
+    await pagina.evaluate(() => { const { jogo, camera } = window.__imont; delete jogo.cameras.atualizar; jogo.hud.raiz.style.visibility = ''; camera('motorista'); });
+    await pagina.waitForTimeout(1300);
+    await foto(`espelho-${quando}-motorista`);
+    await pagina.evaluate(() => window.__imont.camera('atras'));
+  }
+  const parado = await pagina.evaluate(() => {
+    const { frota, dele } = window.__rua;
+    const [x, , z] = dele.objeto.pos;
+    const longe = (c) => Math.hypot(c.objeto.pos[0] - x, c.objeto.pos[2] - z);
+    const c = (window.__parado = frota.carros.filter((o) => o !== dele).sort((a, b) => longe(a) - longe(b))[0]);
+    const { pos, rot } = c.objeto;
+    const rumo = 2 * Math.atan2(rot[1], rot[3]);
+    const [s, k] = [Math.sin(rumo), Math.cos(rumo)];
+    const [ex, , ez] = c.carro.ficha.espelho;
+    const antes = [...c.carro.espelhos];
+    frota.esbarrar(pos[0] + ex * k + ez * s, pos[2] - ex * s + ez * k, 0.3, -s, -k);
+    return { id: c.carro.ficha.id, espelho: c.carro.ficha.espelho, antes, depois: [...c.carro.espelhos], dormindo: c.carro.dormindo };
+  });
+  console.log('parado:', JSON.stringify(parado));
+  const [px, py, pz] = parado.espelho;
+  await olhar('parado', [px + 1, py + 0.35, pz - 1.3], [px - 0.1, py, pz + 0.1]);
+  await pagina.waitForTimeout(700);
+  await foto('espelho-parado');
+}
+
+/** O toque e os retrovisores numa abertura só do jogo. */
+export async function latariaToda(p) {
+  await toque(p);
+  await p.pagina.evaluate(() => { const { jogo } = window.__imont; const rua = jogo.passeio ?? jogo.partida; delete rua.frota.passo; delete jogo.cameras.atualizar; for (const k of ['enquadrar', 'suavizar']) delete jogo.aPe[k]; });
+  await dobrados(p);
 }

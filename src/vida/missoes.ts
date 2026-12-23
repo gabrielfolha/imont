@@ -24,6 +24,8 @@ const COLADO = 14;
 const MUDOU = 12;
 /** Segundos para sentar, e para levantar. */
 const SENTA = 1.1;
+/** Em até tantos segundos sai quem esperava lá dentro: não vêm todos de uma vez. */
+const SAEM = 20;
 /** Com tantos lugares livres por perto, dois terços de quem chega já aparecem num deles. */
 const FARTURA = 16;
 
@@ -66,9 +68,8 @@ export class Missoes implements DaMultidao {
     this.vez = true;
     for (const p of gente) {
       if (p.guia === 'cena') Object.assign(p.antes, { x: p.x, z: p.z, rumo: p.rumo });
-      let r = this.roteiros.get(p);
-      if (!r) this.roteiros.set(p, (r = this.viver(p, null)));
-      r.next();
+      // quem ainda não entrou na vida da rua não tem o que fazer
+      this.roteiros.get(p)?.next();
     }
   }
 
@@ -79,14 +80,17 @@ export class Missoes implements DaMultidao {
   recomecar(p: Pessoa, aVista = false): void {
     this.roteiros.get(p)?.return();
     p.guia = 'mente';
-    if (this.naRua(p) >= this.limite) {
-      sumir(p);
-      this.roteiros.set(p, this.viver(p, this.sair(p, null, 0)));
-      return;
-    }
+    if (this.naRua(p) >= this.limite) return this.aguardar(p);
     const l = this.lugarPronto(p, aVista);
     if (l) this.instalar(p, l);
     this.roteiros.set(p, this.viver(p, l && this.ocupar(p, l, true)));
+  }
+
+  /** Está dentro de algum lugar, e logo sai por uma porta perto de quem joga, se couber mais alguém na rua. */
+  aguardar(p: Pessoa): void {
+    this.roteiros.get(p)?.return();
+    sumir(p);
+    this.roteiros.set(p, this.viver(p, this.sair(p, null, p.sorte() * SAEM)));
   }
 
   /** Quantas pessoas se veem na rua, sem contar esta. */

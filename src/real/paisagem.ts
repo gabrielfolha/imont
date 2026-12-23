@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, Color, type DataTexture, type DirectionalLight, DynamicDrawUsage, type FogExp2, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh,
-  MirroredRepeatWrapping, SRGBColorSpace, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector4,
+  MirroredRepeatWrapping, SRGBColorSpace, type Scene, ShaderMaterial, Texture, Vector4,
 } from 'three';
 import { deLonge } from '../cenario/construcao/bairro/modelo';
 import { COR_NEBLINA, DIRECAO_SOL } from '../cenario/ceu';
@@ -38,8 +38,8 @@ const CASAS_ATE = 2000;
 const PREDIOS_ATE = 5000;
 /** Árvores: até que distância, e quantas por lado do bloco. As de longe valem por um capão. */
 const MATA = [[900, 13], [1900, 7], [4400, 3]] as const;
-/** Quanto trabalho cabe num quadro, em milissegundos. */
-const FOLGA = 1.5;
+/** Quanto trabalho cabe num quadro, em milissegundos; antes de o horizonte aparecer pela primeira vez, mais. */
+const FOLGA = { sempre: 1.5, abrindo: 4 };
 /** Em quanto tempo a neblina abre quando o horizonte chega, em milissegundos. */
 const ABRE_EM = 1400;
 
@@ -297,8 +297,8 @@ export class PlanoDaPaisagem {
     return Math.hypot(this.morro(x + passo, z) - this.morro(x - passo, z), this.morro(x, z + passo) - this.morro(x, z - passo)) / (2 * passo);
   }
 
-  /** Refaz as alturas de um anel. O primeiro se esconde por baixo dos blocos em volta de (ci, cj). */
-  erguer(k: number, cx: number, cz: number, ci: number, cj: number): void {
+  /** Refaz as alturas de um anel, algumas linhas por vez. O primeiro se esconde por baixo dos blocos em volta de (ci, cj). */
+  *erguer(k: number, cx: number, cz: number, ci: number, cj: number): Generator<void> {
     const { geo, n, celula, meia } = this.aneis[k]!;
     const pos = geo.attributes.position!.array as Float32Array;
     const nor = geo.attributes.normal!.array as Float32Array;
@@ -308,18 +308,22 @@ export class PlanoDaPaisagem {
       return this.morro(x, z) - 0.3 - (dentro > 0 ? Math.min(1, dentro / 50) * FUNDO : 0);
     };
     const ultimo = k === ANEIS.length - 1;
-    for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) {
-      const [x, z] = [cx - meia + a * celula, cz - meia + b * celula];
-      const q = (b * (n + 1) + a) * 3;
-      // na emenda com o anel de fora, o ponto do meio fica na linha reta do vizinho maior: nenhuma fresta
-      let y = altura(x, z);
-      if (!ultimo && (a === 0 || a === n) && b % 2 === 1) y = (altura(x, z - celula) + altura(x, z + celula)) / 2;
-      else if (!ultimo && (b === 0 || b === n) && a % 2 === 1) y = (altura(x - celula, z) + altura(x + celula, z)) / 2;
-      pos.set([x, y, z], q);
-      const [sx, sz] = [(this.morro(x + celula / 2, z) - this.morro(x - celula / 2, z)) / celula, (this.morro(x, z + celula / 2) - this.morro(x, z - celula / 2)) / celula];
-      const l = Math.hypot(sx, 1, sz);
-      nor.set([-sx / l, 1 / l, -sz / l], q);
+    for (let b = 0; b <= n; b++) {
+      for (let a = 0; a <= n; a++) {
+        const [x, z] = [cx - meia + a * celula, cz - meia + b * celula];
+        const q = (b * (n + 1) + a) * 3;
+        // na emenda com o anel de fora, o ponto do meio fica na linha reta do vizinho maior: nenhuma fresta
+        let y = altura(x, z);
+        if (!ultimo && (a === 0 || a === n) && b % 2 === 1) y = (altura(x, z - celula) + altura(x, z + celula)) / 2;
+        else if (!ultimo && (b === 0 || b === n) && a % 2 === 1) y = (altura(x - celula, z) + altura(x + celula, z)) / 2;
+        pos.set([x, y, z], q);
+        const [sx, sz] = [(this.morro(x + celula / 2, z) - this.morro(x - celula / 2, z)) / celula, (this.morro(x, z + celula / 2) - this.morro(x, z - celula / 2)) / celula];
+        const l = Math.hypot(sx, 1, sz);
+        nor.set([-sx / l, 1 / l, -sz / l], q);
+      }
+      if (b % 6 === 5) yield;
     }
+    // a placa só recebe o anel inteiro
     geo.attributes.position!.needsUpdate = true;
     geo.attributes.normal!.needsUpdate = true;
   }
@@ -388,9 +392,11 @@ export class PlanoDaPaisagem {
       for (let i = ci - R; i <= ci + R; i++) {
         const nivel = MATA.find(([ate]) => dist(i, j) < ate);
         if (!nivel || temVista(i, j)) continue;
+        const prontas = this.matas.size;
         const m = this.mataDe(i, j, nivel[1]);
         copas.por(m.copas);
         araucarias.por(m.araucarias);
+        if (this.matas.size > prontas) yield;
       }
       yield;
     }
@@ -550,17 +556,28 @@ function materialDasCopias(): ShaderMaterial {
   });
 }
 
+/** Uma imagem já aberta fora do caminho do jogo e de cabeça para baixo, como a placa quer: abri-la na hora de mandar trava um quadro. */
+async function abrirImagem(url: string): Promise<Texture> {
+  const foto = await (await fetch(url)).blob();
+  const t = new Texture(await createImageBitmap(foto, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+  t.flipY = false;
+  t.needsUpdate = true;
+  return t;
+}
+
 export class Paisagem {
   readonly grupo = new Group();
   private chaveChao = '';
   private chaveTrava = '';
   private chaveCopias = '';
   private readonly fila: Generator<void>[] = [];
+  /** O horizonte já apareceu. */
+  private aberta = false;
 
   /** Monta aos pedaços e chama `respiro` entre um e outro, para o jogo poder desenhar. */
   static async abrir(base: string, indice: Indice, respiro: () => Promise<void>): Promise<Paisagem> {
     const ler = async (nome: string) => (await fetch(`${base}${nome}`)).arrayBuffer();
-    const [relevo, dados, mapa] = await Promise.all([ler('relevo.bin'), ler('horizonte.bin'), new TextureLoader().loadAsync(`${base}chao.webp`)]);
+    const [relevo, dados, mapa] = await Promise.all([ler('relevo.bin'), ler('horizonte.bin'), abrirImagem(`${base}chao.webp`)]);
     mapa.colorSpace = SRGBColorSpace;
     // para fora do mapa a imagem segue espelhada: ali já é tudo morro azulado
     mapa.wrapS = mapa.wrapT = MirroredRepeatWrapping;
@@ -573,7 +590,8 @@ export class Paisagem {
     return new Paisagem(plano, mapa, indice.lado);
   }
 
-  constructor(readonly plano: PlanoDaPaisagem, mapa: Texture | DataTexture, private readonly lado: number) {
+  /** `mapa` é a imagem do chão: quem abre a manda para a placa num quadro só dela. */
+  constructor(readonly plano: PlanoDaPaisagem, readonly mapa: Texture | DataTexture, private readonly lado: number) {
     const chao = materialDoChao(mapa, plano.area);
     const copias = materialDasCopias();
     const pendurar = (g: BufferGeometry, m: ShaderMaterial, nome: string) => {
@@ -600,6 +618,8 @@ export class Paisagem {
     const fechada = neblina.density;
     const antes = cena.onBeforeRender;
     let desde = 0;
+    const porMostrar = [...this.grupo.children];
+    for (const malha of porMostrar) malha.visible = false;
     cena.add(this.grupo);
     cena.onBeforeRender = (...quadro) => {
       antes.apply(cena, quadro);
@@ -608,8 +628,12 @@ export class Paisagem {
       const pronta = this.chaveCopias !== '' && (desde > 0 || this.fila.length === 0);
       this.grupo.visible = !espelho && pronta;
       if (espelho || !pronta) return void (neblina.density = espelho ? NEBLINA_NO_ESPELHO : fechada);
-      desde ||= performance.now();
-      const aberta = Math.min(1, (performance.now() - desde) / ABRE_EM);
+      // a placa recebe uma malha por quadro, todas ainda atrás da neblina fechada; só depois ela abre
+      const malha = porMostrar.shift();
+      if (malha) malha.visible = true;
+      else desde ||= performance.now();
+      const aberta = desde && Math.min(1, (performance.now() - desde) / ABRE_EM);
+      this.aberta = aberta > 0;
       neblina.density = fechada * (NEBLINA_DOS_BLOCOS / fechada) ** aberta;
       LUZ.veu.value = fechada * (1 - aberta) ** 2;
       const ceu = cena.environmentIntensity / base.ambiente;
@@ -623,14 +647,14 @@ export class Paisagem {
   }
 
   /** Chamado a cada quadro. `temVista` diz quais blocos a cidade já desenha: ali as cópias saem. */
-  seguir(x: number, z: number, temVista: (i: number, j: number) => boolean = () => false, folga = FOLGA): void {
+  seguir(x: number, z: number, temVista: (i: number, j: number) => boolean = () => false, folga = this.aberta ? FOLGA.sempre : FOLGA.abrindo): void {
     const L = this.lado;
     const [ci, cj] = [Math.floor(x / L), Math.floor(z / L)];
     const [cx, cz] = [Math.round(x / TRAVA) * TRAVA, Math.round(z / TRAVA) * TRAVA];
     const plano = this.plano;
     function* erguer(aneis: readonly number[]): Generator<void> {
       for (const k of aneis) {
-        plano.erguer(k, cx, cz, ci, cj);
+        yield* plano.erguer(k, cx, cz, ci, cj);
         yield;
       }
     }

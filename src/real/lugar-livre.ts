@@ -2,9 +2,9 @@ import { type Quat, rumoDe } from '../fisica/matematica';
 import { type ConsultaCidade, dentroDoContorno } from './consulta';
 
 /*
- * Ao abrir o jogo, o lugar salvo do carro (ou do personagem a pé) pode estar ocupado: a cidade mudou de forma desde a
- * última vez (uma esquina, um cruzamento, um prédio), ou o sorteio pôs um carro parado bem ali. Nascer preso é pior
- * do que nascer uns metros adiante: aqui se confere o lugar e, se não der, procura-se o lugar livre mais perto.
+ * Ao abrir o jogo, o lugar salvo do carro (ou do personagem a pé) pode ter ficado dentro de uma parede: a cidade mudou
+ * de forma desde a última vez. Nascer preso é pior do que nascer uns metros adiante: aqui se confere o lugar e, só se
+ * ele prender, procura-se o lugar livre mais perto. Estacionar na calçada, no posto ou numa vaga é direito do jogador.
  * Conta pura, sem tela nem física: serve em teste.
  */
 
@@ -67,15 +67,22 @@ export function carroCabe(mapas: ConsultaCidade, parados: readonly CarroNoLugar[
 }
 
 /**
- * Onde pôr o carro ao abrir: o lugar salvo, se ele ainda serve; senão, o ponto de faixa livre mais perto, já virado no
- * sentido em que se anda ali. Dentro de um lote reservado nada muda. Sem lugar livre por perto, devolve o pedido.
+ * Onde pôr o carro ao abrir. É um jogo de estacionar: o jogador para onde quiser (calçada, frente de garagem, posto,
+ * pátio, grama, a vaga de um carro parado, que então não nasce) e reabre com o carro exatamente ali, no mesmo ângulo.
+ * O lugar salvo só não vale quando o carro ficaria preso, com o miolo dele dentro do contorno de um prédio ou de um
+ * terreno murado (a cidade mudou de forma). Só aí se procura a faixa livre mais perto. Dentro de um lote reservado
+ * nada muda. Os carros parados só contam para escolher o lugar novo, nunca para condenar o salvo.
  */
 export function lugarDoCarro(mapas: ConsultaCidade, parados: readonly CarroNoLugar[], quer: CarroNoLugar): Lugar {
-  if (noLote(mapas, quer.x, quer.z)) return { ...quer, mudou: false };
-  const rua = mapas.ruaPerto(quer.x, quer.z);
-  // fora de qualquer rua gravada (o campo em volta da cidade) não há o que conferir
-  if (!rua && mapas.prediosPerto(quer.x, quer.z, 30).length === 0) return { ...quer, mudou: false };
-  if (carroCabe(mapas, parados, quer)) return { ...quer, mudou: false };
+  if (noLote(mapas, quer.x, quer.z) || !rodelas(quer).some(([x, z]) => emPredio(mapas, x, z))) return { ...quer, mudou: false };
+  return lugarNovoDoCarro(mapas, parados, quer) ?? { ...quer, mudou: false };
+}
+
+/**
+ * O ponto de faixa livre mais perto de `quer`, já virado no sentido em que se anda ali: em cima do asfalto, fora de
+ * prédio e sem tocar carro parado. Nulo se não há nenhum a até 70 m. Serve também quando o lugar salvo não tem chão.
+ */
+export function lugarNovoDoCarro(mapas: ConsultaCidade, parados: readonly CarroNoLugar[], quer: CarroNoLugar): Lugar | null {
   let melhor: (CarroNoLugar & { longe: number }) | null = null;
   for (let dz = -ALCANCE; dz <= ALCANCE; dz += PASSO) {
     for (let dx = -ALCANCE; dx <= ALCANCE; dx += PASSO) {
@@ -99,7 +106,7 @@ export function lugarDoCarro(mapas: ConsultaCidade, parados: readonly CarroNoLug
       }
     }
   }
-  return melhor ? { x: melhor.x, z: melhor.z, rumo: melhor.rumo, mudou: true } : { ...quer, mudou: false };
+  return melhor ? { x: melhor.x, z: melhor.z, rumo: melhor.rumo, mudou: true } : null;
 }
 
 /**
