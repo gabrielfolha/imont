@@ -77,8 +77,11 @@ function embalar(ficha: FichaCarro, altura: number, angulo: number, kmh: number)
   return r;
 }
 
-/** Parado com a guia no meio do carro, um eixo na rua e o outro na calçada: sai pisando cada vez mais, para a frente ou de ré. */
-function sair(ficha: FichaCarro, altura: number, angulo: number, frenteEmCima: boolean, marcha: 'D' | 'R') {
+/**
+ * Parado com a guia no meio do carro, um eixo na rua e o outro na calçada: sai pisando cada vez mais, para a frente ou
+ * de ré. `encostado`, ele antes rola na marcha lenta até a roda parar na guia, e começa dali, sem embalo nenhum.
+ */
+function sair(ficha: FichaCarro, altura: number, angulo: number, frenteEmCima: boolean, marcha: 'D' | 'R', encostado = false, teto = 1) {
   const rumo = ((90 - angulo + (frenteEmCima ? 0 : 180)) * Math.PI) / 180;
   const e = new Ensaio(J, rua(altura, 60), [], [0, altura + 0.02, 0], virado(rumo), ficha);
   e.carro.pisoEm = (_x, z) => (z > 0.02 ? 'calcada' : 'asfaltoGasto');
@@ -88,9 +91,16 @@ function sair(ficha: FichaCarro, altura: number, angulo: number, frenteEmCima: b
     return rodas.filter((r) => pos[2] + girar(rot, r.centro)[2] > 0).length;
   };
   const comeco = emCima();
+  const naGuia = () => e.carro.rodas.some((r) => r.naGuia);
+  let quieto = 0;
+  // quem tem mais força pode vencer a guia já na marcha lenta
+  for (let t = 0; encostado && t < 6 && quieto < 0.4 && emCima() === 2; t += DT) {
+    e.rodar(DT, { marcha, acelerador: naGuia() || t < 0.6 ? 0 : 0.08 });
+    quieto = naGuia() && Math.abs(e.carro.velocidade) < 0.1 ? quieto + DT : 0;
+  }
   let [segundos, raspou, pe] = [0, 0, 0];
   while (emCima() % 4 !== 0 && segundos < 8) {
-    pe = Math.min(1, 0.2 + 0.2 * segundos);
+    pe = Math.min(teto, 0.2 + 0.2 * segundos);
     e.rodar(DT, { marcha, acelerador: pe });
     raspou += Number(e.mundo.raspoes.length > 0) * DT;
     segundos += DT;
@@ -161,6 +171,21 @@ describe('calçada', () => {
         }
       }
     }
+    expect(presos).toEqual([]);
+  });
+
+  it.each(ids.filter(([id]) => id !== 'onibus'))('%s com a roda já parada na guia vence sem precisar do pé no fundo', (id, ficha) => {
+    const contas: string[] = [];
+    const presos: string[] = [];
+    for (const altura of [0.13, 0.15]) {
+      for (const [frenteEmCima, marcha] of [[true, 'D'], [false, 'R']] as const) {
+        const s = sair(ficha, altura, 90, frenteEmCima, marcha, true, 0.8);
+        const conta = `${altura * 100} cm no ${marcha}: ${s.saiu ? `saiu em ${s.segundos.toFixed(1)} s com ${(s.pe * 100).toFixed(0)}% do pé` : 'PRESO'}`;
+        contas.push(conta);
+        if (!s.saiu) presos.push(conta);
+      }
+    }
+    console.log(`${id.padEnd(12)} roda parada na guia: ${contas.join(' | ')}`);
     expect(presos).toEqual([]);
   });
 
