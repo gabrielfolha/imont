@@ -2,6 +2,7 @@
 import {
   ACESFilmicToneMapping, CanvasTexture, CircleGeometry, Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, RepeatWrapping, SRGBColorSpace, Scene, Vector3, WebGLRenderer,
 } from 'three';
+import { type ModeloCarro, carros } from '../src/carros';
 import { COR_NEBLINA, criarAmbiente, criarSol } from '../src/cenario/ceu';
 import * as aparencias from '../src/pessoas/aparencia';
 import { type Aparencia, UNIFORMES, sortearAparencia, sortearCliente } from '../src/pessoas/aparencia';
@@ -10,6 +11,7 @@ import { criarEsqueleto } from '../src/pessoas/esqueleto';
 import { Animador } from '../src/pessoas/anim/animador';
 import type { NomeGesto } from '../src/pessoas/anim/gestos';
 import { Armacao, Pose, deRumo, giro } from '../src/pessoas/anim/pose';
+import { abrir, portasDe } from '../src/pessoas/portas';
 
 const r = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 r.setSize(innerWidth, innerHeight);
@@ -52,6 +54,7 @@ const aparenciaDe = (q: Quem): Aparencia => {
   return aparencias.aparencia(q);
 };
 let corpos: Corpo3D[] = [];
+let carro: ModeloCarro | null = null;
 
 const estudio = {
   cena, camera, r, corpos: () => corpos,
@@ -134,6 +137,24 @@ const estudio = {
     });
     r.setScissorTest(false);
     r.setViewport(0, 0, innerWidth, innerHeight);
+  },
+  /** Um carro da garagem na origem, com as portas nesta abertura. */
+  carro(id: string, aberturaE: number, aberturaD = 0) {
+    corpos.forEach((c) => (cena.remove(c.malha), c.destruir()));
+    corpos = [];
+    if (carro) cena.remove(carro.grupo);
+    const item = carros.find((c) => c.ficha.id === id)!;
+    carro = item.criar(item.ficha);
+    carro.grupo.traverse((o) => (o.castShadow = true));
+    const t = performance.now();
+    const portas = portasDe(carro, item.ficha);
+    const ms = Math.round(performance.now() - t);
+    if (portas) {
+      abrir(portas.E, aberturaE);
+      abrir(portas.D, aberturaD);
+    }
+    cena.add(carro.grupo);
+    return { ms, eixo: portas?.E.eixo, ponta: portas?.E.ponta, macaneta: portas?.E.macaneta };
   },
   foto(de: [number, number, number], para: [number, number, number], fov = 30) {
     camera.fov = fov;

@@ -106,6 +106,11 @@ export class Tecelao {
     }
   }
 
+  /** Dois pontos no mesmo lugar, um de cada lado da emenda do pano. */
+  emendar(a: number, b: number): void {
+    this.emendas.push([a, b]);
+  }
+
   lados(n: number, minimo = 4): number {
     return Math.max(minimo, Math.round(n * this.detalhe));
   }
@@ -143,7 +148,7 @@ export class Tecelao {
         if (o.moldar) p = o.moldar(p, a);
         fila.push(this.ponto(p, pesar, a * raio, volta));
       }
-      this.emendas.push([fila[0]!, fila[n]!]);
+      this.emendar(fila[0]!, fila[n]!);
       return fila;
     });
     for (let k = 0; k + 1 < filas.length; k++) this.coser(filas[k]!, filas[k + 1]!, false);

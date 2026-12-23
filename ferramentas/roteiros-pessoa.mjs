@@ -38,3 +38,25 @@ export async function gestos({ pagina, foto }) {
     await foto(`gesto-${gesto}`);
   }
 }
+
+/** Costas das regatas de perto: a estampa não pode apertar no meio. */
+export async function costas({ pagina, foto }) {
+  const lisa = { cima: 'regata', estampa: 'listras', baixo: 'bermuda', corBaixo: '#5b6673', estampaBaixo: 'lisa' };
+  await no(pagina, 'fila', [6, { ...lisa, corCima: '#2b6fc2' }, { ...lisa, estampa: 'lisa', corCima: '#f0b429' }, { ...lisa, silhueta: 'f', baixo: 'vestido', estampa: 'flores', estampaBaixo: 'flores', corCima: '#d8453a', corBaixo: '#d8453a' }], 0.7, 0, 0);
+  await no(pagina, 'foto', [0.2, 1.4, -3.6], [0, 1.05, 0], 30);
+  await foto('costas');
+}
+
+/** As portas que o jogo separa da malha: fechadas, abertas e vistas por dentro. */
+export async function portas({ pagina, foto }, ids = ['hatch91', 'lumiar4']) {
+  for (const id of ids) {
+    console.log(id, JSON.stringify(await no(pagina, 'carro', id, 0)));
+    await no(pagina, 'foto', [4.2, 1.5, 1.4], [0.3, 0.7, 0], 32);
+    await foto(`porta-${id}-fechada`);
+    await no(pagina, 'carro', id, 1.1, 0.5);
+    await no(pagina, 'foto', [3.4, 1.6, -2.6], [0.5, 0.7, 0], 32);
+    await foto(`porta-${id}-tras`);
+    await no(pagina, 'foto', [2.6, 1.5, 3.4], [0.5, 0.7, 0.2], 32);
+    await foto(`porta-${id}-frente`);
+  }
+}
