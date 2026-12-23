@@ -1,7 +1,7 @@
 import { type Quat, type V3, deEixos, juntar, soma } from '../../fisica/matematica';
 import { sorteio } from '../../cenario/ruido';
 import type { Aparencia } from '../aparencia';
-import { degrau, mistura } from '../corpo/tecelao';
+import { degrau, mistura, norma } from '../corpo/tecelao';
 import { type Esqueleto, O, type Osso } from '../esqueleto';
 import { DO_BRACO, type Extras, type Gesto, type NomeGesto, type Objeto, gesto, porBraco } from './gestos';
 import { dobrar, inverso } from './ik';
@@ -51,8 +51,8 @@ export interface Encaixe {
   /** 0 em pé, 1 sentado: para onde o joelho dobra. */
   sentado: number;
   pes: Record<'E' | 'D', PeLivre>;
-  /** Ponto em que cada mão pega e com que firmeza, de 0 a 1. `espalma` abre a mão deitada no chão. */
-  maos: Record<'E' | 'D', { p: V3; forca: number; espalma?: number }>;
+  /** Ponto em que cada mão pega e com que firmeza, de 0 a 1. `espalma` abre a mão deitada no chão; `naCoxa` leva a mão de `p` (0) para a própria perna (1). */
+  maos: Record<'E' | 'D', { p: V3; forca: number; espalma?: number; naCoxa?: number }>;
 }
 
 interface Gesticulando {
@@ -177,10 +177,19 @@ export class Animador {
     }
     this.armacao.resolver(pose, [c.x, c.y, c.z], vira);
     for (const l of LADOS) {
-      const { p: alvo, forca, espalma = 0 } = e.maos[l];
-      if (forca > 0.01) this.alcancar(l, alvo, forca, c);
+      const { p, forca, espalma = 0, naCoxa = 0 } = e.maos[l];
+      if (forca > 0.01) this.alcancar(l, naCoxa > 0 ? this.sobreACoxa(l, p, naCoxa) : p, forca, c);
       if (espalma > 0.01) this.espalmar(l, e, espalma);
     }
+  }
+
+  /** Pulso de quem apoia a mão na coxa, um palmo antes do joelho. */
+  private sobreACoxa(l: 'E' | 'D', p: V3, quanto: number): V3 {
+    const [q, j] = [this.armacao.onde(`coxa${l}`), this.armacao.onde(`canela${l}`)];
+    const eixo = norma([j[0] - q[0], j[1] - q[1], j[2] - q[2]]);
+    // para fora da coxa, do lado de cima
+    const fora = norma([-eixo[0] * eixo[1], 1 - eixo[1] * eixo[1], -eixo[2] * eixo[1]]);
+    return [0, 1, 2].map((i) => mistura(p[i]!, mistura(q[i]!, j[i]!, 0.6) + fora[i]! * 0.125 * this.esqueleto.escala, quanto)) as unknown as V3;
   }
 
   /** Deita a mão no chão, com os dedos apontando para longe da bacia. */
