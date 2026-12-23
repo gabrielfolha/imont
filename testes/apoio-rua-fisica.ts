@@ -15,6 +15,7 @@ import { ChaoEmBlocos } from '../src/real/chao-blocos';
 import { criarPisoEm } from '../src/real/minimapa-real';
 import { plantaDe } from '../src/real/planta';
 import { Passeio } from '../src/real/passeio';
+import { objetosDe } from '../src/real/soltas';
 import { NADA } from './apoio';
 import { CENTRO, emVolta, gerar, lerCidade } from './apoio-real';
 
@@ -36,6 +37,8 @@ export function cidadeSolida(J: Jolt, ficha: FichaCarro, perto?: { x: number; z:
     const por = (lista: Malha[], camada: number, atrito: number) => lista.forEach((m) => p.mundo.porMalha(Float32Array.from(m.posicoes), Uint32Array.from(m.indices), [b.x0, 0, b.z0], camada, atrito));
     por(chao, CAMADA.chao, 0.6);
     por(solido, CAMADA.obstaculo, 0.3);
+    // árvore, poste, placa e lixeira: no jogo só os de perto têm corpo; aqui, todos
+    for (const s of [...b.soltas.coisas, ...b.soltas.placas.map((q) => ({ nome: 'placa' as const, ...q }))]) for (const o of objetosDe(s)) p.mundo.por(o);
     p.estacionados.por(k, b.parados.map((o) => ({ id: o.id, pos: [o.x, o.y, o.z], rot: o.rot, cor: o.cor, ficha: catalogo.find((m) => m.id === o.ficha)?.ficha ?? ficha })));
     return plantaDe(c.blocos.get(k)!);
   });

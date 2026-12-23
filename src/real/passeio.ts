@@ -11,6 +11,7 @@ import { Cambio, type ModoCambio } from '../jogo/cambio';
 import { type ComandoCompleto, type ComandosDeixados, DO_JOGADOR, PASSO, type Partida } from '../jogo/partida';
 import { Pedais } from '../jogo/pedais';
 import { Setas } from '../jogo/setas';
+import { Quebra } from '../quebra/quebra';
 
 /** O que o painel, o som e as luzes leem de uma missão. O compilador cobra daqui o que eles passarem a ler. */
 type NaTela = Pick<Partida, 'carro' | 'ficha' | 'pedais' | 'setas' | 'cambio' | 'pneus' | 'dirigindo' | 'resistindo' | 'tempo' | 'toques'>;
@@ -21,6 +22,10 @@ type NaTela = Pick<Partida, 'carro' | 'ficha' | 'pedais' | 'setas' | 'cambio' | 
  */
 export class Passeio implements NaTela {
   readonly mundo: Mundo;
+  /** O que se derruba na rua: qualquer carro que esteja na física derruba. */
+  readonly quebra: Quebra;
+  /** O chão debaixo de um ponto, no andar de `y`: nada do que caiu afunda nele. */
+  chaoDe: (x: number, z: number, y: number) => number | null = (x, z, y) => this.mundo.alturaAbaixo(x, y + 3, z);
   /** Todos os carros da cidade que estão na física, com o do jogador junto. */
   readonly frota: Frota;
   /** O carro em que o jogador está ou de que acabou de sair. */
@@ -49,6 +54,7 @@ export class Passeio implements NaTela {
 
   constructor(J: Jolt, public ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
     this.mundo = new Mundo(J, [], []);
+    this.quebra = new Quebra(this.mundo, (x, z, y = 0) => this.chaoDe(x, z, y) ?? -Infinity);
     this.frota = new Frota(this.mundo, [], 2, (x, z) => this.pisoEm(x, z));
     this.dele = this.nascer(ficha, [0, 400, 0], [0, 0, 0, 1], retrovisores);
     this.estacionados = new Estacionados(this, (x, z) => this.firme(x, z));
@@ -167,6 +173,7 @@ export class Passeio implements NaTela {
   passo(c: ComandoCompleto): void {
     if (this.dirigindo) this.dirigir(c);
     this.frota.passo(PASSO);
+    this.quebra.passo(PASSO);
     this.setas.passo(this.carro.pedais.volante * this.carro.geometria.volanteMaximo, PASSO);
     this.tempo += PASSO;
     this.aoPassar(PASSO);
@@ -202,6 +209,7 @@ export class Passeio implements NaTela {
   }
 
   destruir(): void {
+    this.quebra.destruir();
     this.mundo.destruir();
   }
 }

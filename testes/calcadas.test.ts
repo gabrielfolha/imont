@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Malha } from '../src/cenario/malha';
+import { girar } from '../src/fisica/matematica';
+import type { Objeto } from '../src/mapa/objetos';
 import { type PlanoCalcadas, desenharCalcadas, planejarCalcadas, tecerCalcadas } from '../src/real/calcadas';
 import type { Bloco, PecaVia } from '../src/real/formato';
 import { Tecelao } from '../src/real/malha';
+import { objetosDe, soltasDe } from '../src/real/soltas';
 import { Chao, eixosDe } from '../src/real/terreno';
 import { Pista } from '../src/real/vias';
 import { pontoDaRua } from '../src/transito/ponto-da-rua';
@@ -30,6 +33,16 @@ function naRua(x: number, z: number): { via: PecaVia; s: number; u: number } {
     }
   }
   return melhor;
+}
+
+/** Os cantos de um corpo, vistos de cima. */
+function cantos({ forma: f, pos, rot }: Objeto): [number, number][] {
+  if (f.tipo === 'carro') return [];
+  const [mx, mz] = f.tipo === 'caixa' ? [f.meia[0], f.meia[2]] : [f.raio, f.raio];
+  return [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => {
+    const g = f.tipo === 'caixa' ? girar(rot, [a! * mx, 0, b! * mz]) : [a! * mx, 0, b! * mz];
+    return [pos[0] + g[0]!, pos[2] + g[2]!];
+  });
 }
 
 describe('o que fica em pé na calçada da cidade', () => {
@@ -87,10 +100,12 @@ describe('o que fica em pé na calçada da cidade', () => {
         const v = geometria.attributes.position!;
         for (let i = 0; i < v.count; i++) if (v.getY(i) > y + 0.05 && v.getY(i) < y + 1.4) visto.push([v.getX(i), v.getZ(i)]);
       }
+      // o que se derruba tem corpo próprio; o fecho do lote faz parte da colisão do bloco
       const t = new Tecelao();
       tecerCalcadas(t, { ...vazio, ...p }, 'poste', 'terra');
-      const corpo = t.malhas()[0]!.posicoes;
-      const [a, b] = [caixa(visto), caixa(Array.from({ length: corpo.length / 3 }, (_, i): [number, number] => [corpo[i * 3]!, corpo[i * 3 + 2]!]))];
+      const preso = t.malhas()[0]?.posicoes ?? [];
+      const corpo = [...Array.from({ length: preso.length / 3 }, (_, i): [number, number] => [preso[i * 3]!, preso[i * 3 + 2]!]), ...soltasDe({ ...vazio, ...p }).coisas.flatMap(objetosDe).flatMap(cantos)];
+      const [a, b] = [caixa(visto), caixa(corpo)];
       const folga = 0.065;
       if (a[0]! < b[0]! - folga || a[1]! > b[1]! + folga || a[2]! < b[2]! - folga || a[3]! > b[3]! + folga) return [`${nome} visto ${a.map((n) => n.toFixed(2))} corpo ${b.map((n) => n.toFixed(2))}`];
       return [];

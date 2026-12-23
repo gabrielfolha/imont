@@ -113,18 +113,28 @@ const preso = ({ x, y, z, dx, dz }: Pe, p: (typeof PASSAM)[number]): P3 => {
   return [x + dx * p.lado - dz * f, y + p.y, z + dz * p.lado + dx * f];
 };
 
-/** A rede inteira de um poste ao outro. */
-export function ligarPostes(m: Malha, a: Pe, b: Pe): void {
+/** Os fios de um poste ao outro. */
+export function fiosEntre(a: Pe, b: Pe): Fio[] {
   // na esquina os dois lados da rua podem estar trocados: o fio vai para a ponta mais perto, sem cruzar
   const troca = a.dx * b.dx + a.dz * b.dz < 0 ? -1 : 1;
-  const fios = PASSAM.map((p): Fio => ({ de: preso(a, p), ate: preso(b, { ...p, lado: p.lado * troca }), barriga: p.barriga, raio: p.raio }));
+  return PASSAM.map((p) => ({ de: preso(a, p), ate: preso(b, { ...p, lado: p.lado * troca }), barriga: p.barriga, raio: p.raio }));
+}
+
+/** A rede inteira de um poste ao outro. */
+export function ligarPostes(m: Malha, a: Pe, b: Pe): void {
+  const fios = fiosEntre(a, b);
   m.vao(a, b, fios, () => m.calado(() => fios.forEach((f, i) => fio(m, f, PASSAM[i]!.y < 6 ? 12 : 9))));
 }
 
 /** O ramal que desce do poste até a casa e, em algumas, o da internet. */
-export function puxarRamal(m: Malha, pe: Pe, casa: P3, r: Sorte): void {
+export function fiosDoRamal(pe: Pe, casa: P3, r: Sorte): Fio[] {
   const fios: Fio[] = [{ de: preso(pe, PASSAM[4]!), ate: casa, barriga: 0.35, raio: 0.011 }];
   if (chance(r, 0.6)) fios.push({ de: preso(pe, PASSAM[8]!), ate: [casa[0], casa[1] - 0.35, casa[2] + 0.12], barriga: 0.45, raio: 0.006 });
+  return fios;
+}
+
+export function puxarRamal(m: Malha, pe: Pe, casa: P3, r: Sorte): void {
+  const fios = fiosDoRamal(pe, casa, r);
   m.vao(pe, null, fios, () => m.calado(() => fios.forEach((f) => fio(m, f, 7))));
 }
 

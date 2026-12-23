@@ -123,3 +123,150 @@ export async function custoQuebra({ pagina }) {
     await medir(nome);
   }
 }
+
+/** O que se derruba na cidade: velocidade, a câmera (para trás, para o lado da rua, altura), para onde ela olha e a que horas se fotografa. */
+const NA_CIDADE = {
+  arvore: { kmh: 45, camera: [3.5, 5.5, 1.9], mira: [1.5, 1.7], fov: 60, horas: [0, 0.2, 0.32, 0.5, 0.8, 1.3, 2.5, 5] },
+  poste: { kmh: 95, camera: [7, 7, 2.2], mira: [1.5, 2.8], fov: 66, horas: [0, 0.16, 0.4, 0.9, 1.5, 2.2, 5] },
+  placa: { kmh: 40, camera: [3, 4.5, 1.8], mira: [1, 1.1], fov: 50, horas: [0, 0.26, 0.4, 0.7, 2] },
+  lixeira: { kmh: 30, camera: [2.5, 4, 1.6], mira: [1.5, 0.6], fov: 50, horas: [0, 0.36, 0.55, 0.9, 2] },
+  saco: { kmh: 25, camera: [2.5, 4, 1.6], mira: [1.5, 0.4], fov: 50, horas: [0, 0.45, 0.8, 2] },
+  orelhao: { kmh: 40, camera: [3, 5, 1.8], mira: [1, 1], fov: 52, horas: [0, 0.3, 0.6, 1.2, 2.5] },
+  banco: { kmh: 40, camera: [3, 5, 1.6], mira: [1, 0.6], fov: 52, horas: [0, 0.3, 0.6, 1.2, 2.5] },
+};
+
+/** Leva quem joga para perto da mais próxima com a rua livre e joga o carro nela, vindo ao longo da guia. Devolve se achou. */
+const lancarNaCidade = (pagina, nome, { kmh, camera, mira, fov }) => pagina.evaluate(async (o) => {
+  const t = window.__imont;
+  const { jogo } = t;
+  const { passeio: p, soltas, cidade, cameras } = jogo;
+  const casa = (window.__daqui ??= [...p.foto().pos]);
+  const longe = ({ peca }) => Math.hypot(peca.x - casa[0], peca.z - casa[2]);
+  const chao = (x, z) => p.mundo.alturaAbaixo(x, 600, z, 800);
+  const grossa = ({ objetos: [{ forma }] }) => (o.nome === 'arvore' && forma.tipo === 'cilindro' ? Math.round(forma.raio * 50) : 0);
+  const todas = [...soltas.pedacos.values()].flatMap((q) => q.coisas).filter((c) => c.peca.nome === o.nome && !c.objetos.some((x) => p.quebra.mexidos.has(x)));
+  todas.sort((a, b) => grossa(a) - grossa(b) || longe(a) - longe(b));
+  for (const c of todas.slice(0, 40)) {
+    const { x, z, dx, dz } = c.peca;
+    jogo.indoPara = { x, z };
+    await cidade.esperar(x, z);
+    const y = chao(x, z);
+    const livre = (s) => [-1.2, -0.3, 0.6].every((u) => p.mundo.livre([x + dz * s * 0.6 + dx * u, y + 0.7, z - dx * s * 0.6 + dz * u], [dz * s, 0, -dx * s], 9, new Set()) > 8.9);
+    const s = livre(1) ? 1 : livre(-1) ? -1 : 0;
+    if (!s) continue;
+    // espera o desenho de perto do bloco, que é o que se vê ao dirigir
+    for (let k = 0; k < 1500 && !c.trechos.perto.length && o.nome !== 'placa'; k++) {
+      cidade.atualizar(x, z, 12);
+      await new Promise((r) => setTimeout(r, 6));
+    }
+    jogo.indoPara = null;
+    const [ax, az] = [-dz * s, dx * s];
+    const recuo = 2.2 + p.ficha.comprimento / 2;
+    p.colocar(x - ax * recuo - dx * 0.3, z - az * recuo - dz * 0.3, Math.atan2(ax, az));
+    const { J } = p.mundo;
+    const v = new J.Vec3((ax * o.kmh) / 3.6, 0, (az * o.kmh) / 3.6);
+    p.carro.corpo.SetLinearVelocity(v);
+    J.destroy(v);
+    for (const r of p.carro.rodas) r.omega = o.kmh / 3.6 / p.ficha.raioRoda;
+    t.comandar(() => { p.cambio.marcha = 'N'; return {}; });
+    // a câmera vai para o lado da coisa que tiver mais espaço, que é o da rua
+    const vao = (l) => p.mundo.livre([x + dx * l * 0.6, y + 1.5, z + dz * l * 0.6], [dx * l, 0, dz * l], 12, new Set([o.nome]));
+    const lado = vao(1) > vao(-1) ? 1 : -1;
+    const [atras, fora, alto] = o.camera;
+    const de = [x - ax * atras + dx * lado * fora, 0, z - az * atras + dz * lado * fora];
+    const para = [x + ax * o.mira[0], y + o.mira[1], z + az * o.mira[0]];
+    de[1] = Math.max(chao(de[0], de[2]), y - 1) + alto;
+    cameras.atualizar = () => {
+      cameras.camera.fov = o.fov;
+      cameras.camera.position.set(...de);
+      cameras.camera.lookAt(...para);
+      cameras.camera.updateMatrixWorld();
+    };
+    window.__alvo = c;
+    return true;
+  }
+  jogo.indoPara = null;
+  return false;
+}, { nome, kmh, camera, mira, fov });
+
+/** As ruas da cidade, com IMONT_CONSULTA='?cidade'. Uma ou mais: `CENA=arvore,poste`. Não diz onde foi. */
+export async function quebraCidade({ pagina, foto }) {
+  await pagina.evaluate(() => window.__imont.comandar({ freioMao: 1 }));
+  await pagina.waitForTimeout(4000);
+  for (const nome of process.env.CENA?.split(',') ?? Object.keys(NA_CIDADE)) {
+    const cena = NA_CIDADE[nome];
+    if (!(await lancarNaCidade(pagina, nome, cena))) {
+      console.log(nome, 'nenhuma por perto com a rua livre');
+      continue;
+    }
+    // daqui em diante o relógio do jogo só anda quando o roteiro manda
+    await pagina.evaluate(() => {
+      const { jogo } = window.__imont;
+      jogo.video.r.setAnimationLoop(null);
+      jogo.video.automatica = false;
+      jogo.hud.raiz.style.visibility = 'hidden';
+      jogo.opcoes.espelhosNaTela = false;
+    });
+    let agora = 0;
+    for (const h of cena.horas) {
+      const estado = await pagina.evaluate((dt) => {
+        const t = window.__imont;
+        if (dt > 0) t.simular(dt);
+        t.jogo.quadro(0);
+        const { passeio: p } = t.jogo;
+        const { peca, objetos } = window.__alvo;
+        const m = objetos.map((x) => p.quebra.mexidos.get(x)).find(Boolean);
+        return { v: +(p.carro.velocidade * 3.6).toFixed(1), alvo: m ? (m.solto ? 'solto' : 'mexido') : 'em pé', andou: m ? +Math.hypot(m.agora.pos[0] - peca.x, m.agora.pos[2] - peca.z).toFixed(1) : 0, caidos: [...p.quebra.mexidos.values()].filter((x) => x.solto).length };
+      }, h - agora);
+      agora = h;
+      await pagina.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await foto(`quebra-cidade-${nome}-${h.toFixed(2)}`);
+      console.log(nome, h, JSON.stringify(estado));
+    }
+  }
+}
+
+/** Com o relógio correndo: parado, andando a uns 60 km/h e derrubando. Diz o processador por quadro, o da quebra e o maior intervalo entre quadros. */
+export async function custoQuebraCidade({ pagina }) {
+  await pagina.evaluate(() => {
+    const { jogo } = window.__imont;
+    window.__quebra = [];
+    let soma = 0;
+    const contar = (o, nome) => {
+      const de = o[nome].bind(o);
+      o[nome] = (...a) => { const antes = performance.now(); const r = de(...a); soma += performance.now() - antes; return r; };
+    };
+    contar(jogo.soltas, 'seguir');
+    contar(jogo.soltas, 'atualizar');
+    contar(jogo.passeio.quebra, 'passo');
+    const quadro = jogo.quadro.bind(jogo);
+    jogo.quadro = (...a) => { soma = 0; quadro(...a); window.__quebra.push(soma); };
+    window.__imont.comandar({ freioMao: 1 });
+  });
+  await pagina.waitForTimeout(4000);
+  const zerar = () => pagina.evaluate(() => { window.__quadros.splice(0); window.__quebra.splice(0); });
+  const medir = async (nome) => {
+    const linha = await pagina.evaluate(() => {
+      const [q, k] = [window.__quadros.splice(0), window.__quebra.splice(0).sort((a, b) => a - b)];
+      const vaos = q.slice(1).map((x, i) => x[0] - q[i][0]).sort((a, b) => a - b);
+      const cpu = q.map((x) => x[1]).sort((a, b) => a - b);
+      const [meio, p99] = [(l) => +l[l.length >> 1].toFixed(2), (l) => +l[Math.floor(l.length * 0.99)].toFixed(2)];
+      const { jogo, estado } = window.__imont;
+      return { quadros: q.length, vaoMeio: meio(vaos), vaoPior: +vaos.at(-1).toFixed(1), acimaDe34: vaos.filter((v) => v > 34).length, cpuMeio: meio(cpu), cpuPior: +cpu.at(-1).toFixed(1), quebraMedia: +(k.reduce((s, v) => s + v, 0) / k.length).toFixed(3), quebra99: p99(k), quebraPior: +k.at(-1).toFixed(2), corpos: jogo.passeio.mundo.sistema.GetNumBodies(), kmh: Math.round(estado.velocidade * 3.6), caidos: [...jogo.passeio.quebra.mexidos.values()].filter((m) => m.solto).length };
+    });
+    console.log(nome.padEnd(18), JSON.stringify(linha));
+  };
+  await zerar();
+  await pagina.waitForTimeout(4000);
+  await medir('parado');
+  await pagina.evaluate(() => window.__imont.comandar(() => ({ frente: window.__imont.estado.velocidade < 16.7 ? 1 : 0.2 })));
+  await zerar();
+  await pagina.waitForTimeout(12000);
+  await medir('andando');
+  for (const nome of ['lixeira', 'arvore', 'poste']) {
+    if (!(await lancarNaCidade(pagina, nome, NA_CIDADE[nome]))) continue;
+    await zerar();
+    await pagina.waitForTimeout(3000);
+    await medir(`derrubando ${nome}`);
+  }
+}

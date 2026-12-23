@@ -2,15 +2,15 @@ import { acabamento } from '../cenario/camadas';
 import { mancha } from '../cenario/chao';
 import { chance, entre, escolher } from '../cenario/construcao/paleta';
 import type { Malha, P3 } from '../cenario/malha';
-import { type Especie, type Sorte, araucaria, bola, plantar, raioDaCopa } from '../cenario/plantas/arvores';
+import { type Especie, type Sorte, araucaria, bola, raioDaCopa } from '../cenario/plantas/arvores';
 import { capim } from '../cenario/plantas/jardim';
-import { desenharCoisa } from '../cenario/rua/coisas';
-import { type Pe, desenharPoste, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/postes';
-import { COISAS, type NomeCoisa, type ParteCoisa } from '../mapa/coisas';
+import { type Pe, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/postes';
+import type { NomeCoisa } from '../mapa/coisas';
 import { ESPESSURA_MURO } from '../mapa/pedacoRua';
 import { sorteio } from '../mapa/sorteio';
 import type { Bloco, Estacao, PecaVia, Predio, UsoPredio } from './formato';
 import type { NomeMalha, Tecelao } from './malha';
+import { desenharSolta } from './soltas';
 import type { Chao } from './terreno';
 import { type Trecho, VAO, daRua, semente, trechosDe } from './trechos';
 import type { Pista } from './vias';
@@ -231,14 +231,8 @@ function puxarRamais(plano: PlanoCalcadas, bloco: Bloco, trechos: ReadonlyMap<nu
   }
 }
 
-/** Corpo de cada coisa para a física, em `malha`, que é obstáculo, e a terra dos canteiros em `terra`, que é chão. */
+/** Os muros para a física, em `malha`, que é obstáculo, e a terra dos canteiros em `terra`, que é chão. O que o carro derruba tem corpo próprio (soltas.ts). */
 export function tecerCalcadas(t: Tecelao, plano: PlanoCalcadas, malha: NomeMalha, terra: NomeMalha): void {
-  const prisma = (x: number, y: number, z: number, raio: number, alto: number) => {
-    const N = 8;
-    // por fora do círculo, para o desenho nunca passar do corpo
-    const cantos = Array.from({ length: N }, (_, i): [number, number] => [x + (Math.cos((i / N) * 2 * Math.PI) * raio) / Math.cos(Math.PI / N), z + (Math.sin((i / N) * 2 * Math.PI) * raio) / Math.cos(Math.PI / N)]);
-    parede(cantos, cantos.map(() => y), alto, [x, z]);
-  };
   const parede = (cantos: readonly (readonly [number, number])[], ys: readonly number[], alto: number, meio: readonly [number, number]) => {
     const [pe, topo] = [-0.3, alto].map((h) => cantos.map(([x, z], i) => t.ponto(malha, [x, ys[i]! + h, z]))) as [number[], number[]];
     cantos.forEach(([x, z], i) => {
@@ -250,21 +244,11 @@ export function tecerCalcadas(t: Tecelao, plano: PlanoCalcadas, malha: NomeMalha
     });
   };
   for (const f of plano.canteiros) t.fita(terra, f.map(([a]) => a), f.map(([, b]) => b));
-  for (const a of plano.arvores) prisma(a.x, a.y, a.z, 0.14 * a.porte, 2.6);
-  for (const p of plano.postes) prisma(p.x, p.y, p.z, 0.15, 7.6);
-  for (const q of plano.quintal) if (q.cheia) prisma(q.x, q.y, q.z, (q.especie === 'araucaria' ? 0.3 : 0.14) * q.porte, 2.6);
   for (const { a, b } of plano.fechos) {
     const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
     // para trás da linha, longe da rua
     const [nx, nz] = [((b[2] - a[2]) / l) * ESPESSURA_MURO, (-(b[0] - a[0]) / l) * ESPESSURA_MURO];
     parede([[a[0], a[2]], [b[0], b[2]], [b[0] + nx, b[2] + nz], [a[0] + nx, a[2] + nz]], [a[1], b[1], b[1], a[1]], 2.2, [(a[0] + b[0] + nx) / 2, (a[2] + b[2] + nz) / 2]);
-  }
-  for (const { nome, lugar: q } of plano.coisas) {
-    const no = (x: number, z: number): [number, number] => [q.x + x * q.dx - z * q.dz, q.z + x * q.dz + z * q.dx];
-    for (const p of COISAS[nome] as readonly ParteCoisa[]) {
-      if ('raio' in p) prisma(no(p.x, p.z)[0], q.y, no(p.x, p.z)[1], p.raio, p.alto);
-      else parede([no(p.x0, p.z0), no(p.x1, p.z0), no(p.x1, p.z1), no(p.x0, p.z1)], [q.y, q.y, q.y, q.y], p.alto, no((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2));
-    }
   }
 }
 
@@ -282,12 +266,15 @@ function deLonge(m: Malha, { x, y, z }: { x: number; y: number; z: number }, esp
   bola(m, x, y + tronco * porte, z, copa * porte, r);
 }
 
-/** Desenha o plano na malha do cenário. Com `m.simples`, só o que se vê de longe: a silhueta das árvores e os postes. */
+/**
+ * Desenha o plano na malha do cenário. Com `m.simples`, só o que se vê de longe: a silhueta das árvores e os postes.
+ * O que o carro derruba vai na ordem de `soltasDe`: é por ela que se sabe que trecho de malha é de quem.
+ */
 export function desenharCalcadas(m: Malha, plano: PlanoCalcadas): void {
   for (const a of plano.arvores) {
     const r = sorteio(semente(a.x * 10, a.z * 10));
     if (m.simples) {
-      deLonge(m, a, a.especie, a.porte, r);
+      m.peca('arvore', a.x, a.z, () => deLonge(m, a, a.especie, a.porte, r));
       continue;
     }
     m.em(a, () => {
@@ -298,23 +285,25 @@ export function desenharCalcadas(m: Malha, plano: PlanoCalcadas): void {
         const [x, z] = [entre(r, -0.3, 0.3), entre(r, -0.4, 0.4)];
         capim(m, x, chao(x, z), z, entre(r, 0.13, 0.26), r);
       }
-      plantar(m, a.especie, 0, 0, 0, a.porte, r);
     });
+    desenharSolta(m, { nome: 'arvore', ...a });
   }
   for (const p of plano.postes) {
-    if (m.simples) posteDeLonge(m, p);
-    else desenharPoste(m, p, p.ordem, sorteio(semente(p.x * 10, p.z * 10)));
+    if (m.simples) m.peca('poste', p.x, p.z, () => posteDeLonge(m, p));
+    else desenharSolta(m, { nome: 'poste', ...p });
   }
   for (const f of plano.fechos) desenharFecho(m, f);
   for (const q of plano.quintal) {
     const r = sorteio(semente(q.x * 10, q.z * 10));
-    if (q.cheia && !m.simples) plantar(m, q.especie, q.x, q.y, q.z, q.porte, r);
-    else m.com({ simples: true }, () => deLonge(m, q, q.especie, q.porte, r));
+    const longe = () => m.com({ simples: true }, () => deLonge(m, q, q.especie, q.porte, r));
+    if (!q.cheia) longe();
+    else if (m.simples) m.peca('arvore', q.x, q.z, longe);
+    else desenharSolta(m, { nome: 'arvore', ...q, dx: 1, dz: 0 });
   }
   if (m.simples) return;
   for (const [a, b] of plano.fios) ligarPostes(m, a, b);
   for (const [pe, casa] of plano.ramais) puxarRamal(m, pe, casa, sorteio(semente(casa[0] * 10, casa[2] * 10)));
-  for (const c of plano.coisas) desenharCoisa(m, c.nome, c.lugar);
+  for (const c of plano.coisas) desenharSolta(m, { nome: c.nome, ...c.lugar });
   for (const [x, y, z] of plano.mato) {
     const r = sorteio(semente(x * 10, z * 10));
     capim(m, x, y, z, entre(r, 0.09, 0.2), r);

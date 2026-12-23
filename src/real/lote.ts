@@ -1,5 +1,5 @@
-import type { Group, Scene, Vector3 } from 'three';
-import { montarMapa } from '../cenario';
+import type { Scene, Vector3 } from 'three';
+import { type MapaMontado, montarMapa } from '../cenario';
 import { Lampadas } from '../cenario/luzes';
 import type { MateriaisMalha } from '../cenario/malha';
 import { criarMateriais } from '../cenario/materiais';
@@ -12,6 +12,7 @@ import type { RestauranteNaCidade } from '../lugares/restaurante/na-cidade';
 import type { MalhaFaixa } from '../mapa/malha';
 import { type Forma2, vistoDeCima } from '../pessoas/mente/plano';
 import type { Cameras } from '../tela/cameras';
+import type { Passeio } from './passeio';
 
 /** Daqui para lá (m) o lote não aparece: a neblina e as casas da frente já o esconderam. */
 const VER = 220;
@@ -33,7 +34,7 @@ function juntar(malhas: readonly MalhaFaixa[]): { posicoes: Float32Array; indice
  * baixo ali. Fica na física o tempo todo: são poucas caixas paradas, e assim um carro guardado lá nunca perde o chão.
  */
 export class Lote {
-  private readonly montado: { grupo: Group; alto: Group };
+  readonly montado: MapaMontado;
   private readonly lampadas = new Lampadas();
   /** O alarme do carro que o controle procura. Nasce com o lote para a placa já o conhecer. */
   readonly pisca = new Pisca();
@@ -63,6 +64,11 @@ export class Lote {
   /** O piso daqui dentro; fora do lote, o da cidade. */
   pisoEm(cidade: PisoEm): PisoEm {
     return (x, z): Piso => (this.casa.dentro(x, z) ? this.casa.mapa.piso(x, z) : cidade(x, z));
+  }
+
+  /** O chão daqui de dentro, no andar de `y`; fora do lote, o da cidade. */
+  chaoDe(cidade: Passeio['chaoDe']): Passeio['chaoDe'] {
+    return (x, z, y) => (this.casa.dentro(x, z) ? this.casa.mapa.altura(x, z, y) : cidade(x, z, y));
   }
 
   /** As câmeras respeitam as paredes e o andar em que se está; `altura` é a do carro. */
