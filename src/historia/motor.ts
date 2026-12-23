@@ -68,15 +68,16 @@ export class Motor {
     this.abrir(VIDA, sementeDe(VIDA.id));
   }
 
-  /** A casa guardada só serve se ainda há rua ali: o mapa pode ter mudado. */
+  /** A casa guardada só vale se foi ele quem a escolheu e ainda há rua ali: o mapa pode ter mudado. */
   private conferirCasa(casa: Lugar | null): Lugar {
-    const r = casa && this.cidade.ruas.perto(casa.x, casa.z, (i) => this.cidade.ruas.ligadas.has(i));
+    const r = casa && this.caderno.mudou && this.cidade.ruas.perto(casa.x, casa.z, (i) => this.cidade.ruas.ligadas.has(i));
     return r && r.longe < 1 ? casa! : this.cidade.casa();
   }
 
   /** O jogador escolheu outro portão. O que já estava combinado na casa velha continua lá. */
   morarEm(casa: Lugar): void {
     this.caderno.casa = casa;
+    this.caderno.mudou = true;
     this.ouvintes.mudou();
   }
 
