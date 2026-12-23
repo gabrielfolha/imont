@@ -61,6 +61,8 @@ export async function estrear(cena: Scene, grupo: Object3D, respiro: () => Promi
     vistos.add(jeito);
     if (novo && sombra) await respiro();
     o.castShadow = sombra;
+    // quem mede os trancos (ferramentas/roteiros-tranco.mjs) quer saber quem estreou em cada quadro
+    if (novo) performance.mark(`estreia de ${o.name || o.type} em ${[(o as Mesh).material].flat().map((m) => m.name || m.type).join('+')}`);
     if (!novo && ++nesteQuadro < POR_QUADRO) continue;
     nesteQuadro = 0;
     await respiro();

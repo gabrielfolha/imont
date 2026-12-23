@@ -4,7 +4,7 @@ import type { MalhaFaixa } from './malha';
 import type { Objeto } from './objetos';
 import { contornoDe } from '../jogo/arredores';
 import { Grade, caixaDe } from './grade';
-import { NO_LUGAR, type Peca, type Retangulo, contem, levar, levarArea, levarMalha, levarObjeto, trazer } from './pedaco';
+import { NO_LUGAR, type Peca, type Retangulo, contem, levar, levarArea, levarMalha, levarObjetos, trazer } from './pedaco';
 import type { Piso } from './pisos';
 import type { Area } from './planta';
 
@@ -30,7 +30,7 @@ export class Mapa implements Territorio {
   /** `fechos` tapa as ruas que, neste recorte, não levam a lugar nenhum. */
   constructor(readonly id: string, readonly nome: string, pecas: readonly Peca[], readonly fechos: readonly Objeto[] = []) {
     this.pecas = pecas.map((p) => ({ ...p, area: levarArea(p.lugar, p.pedaco.area) }));
-    this.fixos = [...this.pecas.flatMap(({ pedaco, lugar }) => pedaco.fixos.map((o) => levarObjeto(lugar, o))), ...fechos];
+    this.fixos = [...this.pecas.flatMap(({ pedaco, lugar }) => levarObjetos(lugar, pedaco.fixos)), ...fechos];
     this.planta = this.pecas.flatMap(({ pedaco, lugar }) => pedaco.planta.map((a): Area => ({
       tipo: a.tipo,
       pontos: a.pontos.map(([x, z]) => {

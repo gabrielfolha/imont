@@ -98,7 +98,11 @@ describe('o centro da cidade', () => {
       const L = 7 + (s % 6) * 2.6;
       const chao = (x: number): number => x * rampa;
       const o = planejarLoteMurado({ contorno: [[0, 0], [L, 0], [L, -10], [0, -10]], frente: 0, semente: s * 131 + 5, chao, entradas: s % 4 ? [] : [[L / 2, 1.5]] })!;
-      const barra = (x: number, z: number): boolean => o.solidos.some(({ contorno: c, base, topo }) => {
+      // a frente é de pedaços que se derrubam; o resto da volta é parede
+      const corpos = [...o.solidos, ...o.cercados.flatMap((c) => c.trechos.map((t) => ({
+        contorno: ([[t.x0, t.z0], [t.x1, t.z0], [t.x1, t.z1], [t.x0, t.z1]] as const).map(([u, v]) => [c.x + u * c.dx - v * c.dz, c.z + u * c.dz + v * c.dx] as const), base: t.y0, topo: t.y1,
+      })))];
+      const barra = (x: number, z: number): boolean => corpos.some(({ contorno: c, base, topo }) => {
         const [xs, zs] = [c.map((q) => q[0]), c.map((q) => q[1])];
         return x >= Math.min(...xs) - 0.01 && x <= Math.max(...xs) + 0.01 && z >= Math.min(...zs) && z <= Math.max(...zs) && base < chao(x) + 0.3 && topo > chao(x) + 0.9;
       });

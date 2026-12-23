@@ -172,6 +172,7 @@ async function visitar(pagina, cdp, visita, foto) {
   await pagina.waitForTimeout(OLHA);
   const { profile } = await cdp.send('Profiler.stop');
   const { quadros, horizonte, rua, clique } = await pagina.evaluate(() => window.__tranco);
+  const marcas = await pagina.evaluate(() => performance.getEntriesByType('mark').map((m) => ({ t: m.startTime, nome: m.name })));
   const gente = await pagina.evaluate(() => {
     const { vida, passeio } = window.__imont.jogo;
     if (!vida) return 'rua vazia';
@@ -217,6 +218,8 @@ async function visitar(pagina, cdp, visita, foto) {
     const antes = quadros[quadros.indexOf(q) - 1];
     const escala = antes && antes.escala !== q.escala ? ` | a escala foi de ${antes.escala} para ${q.escala}` : '';
     console.log(`   ${n1((q.de - clique) / 1000)} s depois do clique, ${q.dura.toFixed(0)} ms | placa: ${q.programas} programas${q.quais.length ? ` [${q.quais.join(', ')}]` : ''}, ${q.texturas} texturas (${mega(q.bytesTexturas)}), ${q.remessas} remessas (${mega(q.bytes)})${escala}`);
+    // o que o jogo mandou à placa logo antes também conta: ela termina no quadro seguinte
+    for (const m of marcas.filter(({ t }) => t > q.de - 40 && t < q.de + q.dura)) console.log(`         ${(m.t - q.de).toFixed(0).padStart(4)} ms: ${m.nome}`);
     for (const l of explicar(perfil, q.de, q.de + q.dura, anotar)) console.log(l);
   }
   for (const { chama, texto } of legenda.values()) console.log(`   ${chama} = ${texto}`);

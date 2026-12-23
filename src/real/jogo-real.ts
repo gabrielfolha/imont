@@ -239,7 +239,9 @@ export class JogoReal {
     await fotos;
     // enquanto a placa de vídeo compila, o processador espera: é a hora de abrir a de som
     setTimeout(() => jogo.som.preparar());
-    await jogo.aquecer(avisar);
+    let compilando = true;
+    void montarLeves(() => compilando).catch(() => undefined);
+    await jogo.aquecer(avisar).finally(() => (compilando = false));
     if (comeco?.pe) await jogo.descerEm(comeco.pe);
     jogo.dia = comeco?.dia ?? null;
     jogo.abertura = performance.now();

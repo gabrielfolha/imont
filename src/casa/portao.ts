@@ -100,10 +100,15 @@ export class Portao {
     this.ouvir('bate');
   }
 
+  /** Fica onde está. */
+  parar(): void {
+    this.v = this.parado = 0;
+    this.quer = null;
+  }
+
   /** De uma vez, sem ninguém vendo. */
   por(aberto: boolean): void {
     this.x = aberto ? this.vao : 0;
-    this.v = this.parado = 0;
-    this.quer = null;
+    this.parar();
   }
 }

@@ -6,7 +6,6 @@ import { type Especie, type Sorte, araucaria, bola, copaSolta, raioDaCopa } from
 import { caidas, capim } from '../cenario/plantas/jardim';
 import { type Pe, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/postes';
 import type { Feitio, NomeCoisa } from '../mapa/coisas';
-import { ESPESSURA_MURO } from '../mapa/pedacoRua';
 import { sorteio } from '../mapa/sorteio';
 import { contornoDeFora } from './cruzamentos';
 import type { Bloco, Estacao, PecaVia, Predio, UsoPredio } from './formato';
@@ -292,25 +291,9 @@ function puxarRamais(plano: PlanoCalcadas, bloco: Bloco, trechos: ReadonlyMap<nu
   }
 }
 
-/** Os muros para a física, em `malha`, que é obstáculo, e a terra dos canteiros em `terra`, que é chão. O que o carro derruba tem corpo próprio (soltas.ts). */
-export function tecerCalcadas(t: Tecelao, plano: PlanoCalcadas, malha: NomeMalha, terra: NomeMalha): void {
-  const parede = (cantos: readonly (readonly [number, number])[], ys: readonly number[], alto: number, meio: readonly [number, number]) => {
-    const [pe, topo] = [-0.3, alto].map((h) => cantos.map(([x, z], i) => t.ponto(malha, [x, ys[i]! + h, z]))) as [number[], number[]];
-    cantos.forEach(([x, z], i) => {
-      const j = (i + 1) % cantos.length;
-      const fora: P3 = [(x + cantos[j]![0]) / 2 - meio[0], 0, (z + cantos[j]![1]) / 2 - meio[1]];
-      t.tri(malha, pe[i]!, pe[j]!, topo[i]!, fora);
-      t.tri(malha, pe[j]!, topo[j]!, topo[i]!, fora);
-      if (i > 1) t.tri(malha, topo[0]!, topo[i - 1]!, topo[i]!);
-    });
-  };
+/** A terra dos canteiros, que é chão, em `terra`. O que o carro derruba, muro de terreno incluído, tem corpo próprio (soltas.ts). */
+export function tecerCalcadas(t: Tecelao, plano: PlanoCalcadas, terra: NomeMalha): void {
   for (const f of plano.canteiros) t.fita(terra, f.map(([a]) => a), f.map(([, b]) => b));
-  for (const { a, b } of plano.fechos) {
-    const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
-    // para trás da linha, longe da rua
-    const [nx, nz] = [((b[2] - a[2]) / l) * ESPESSURA_MURO, (-(b[0] - a[0]) / l) * ESPESSURA_MURO];
-    parede([[a[0], a[2]], [b[0], b[2]], [b[0] + nx, b[2] + nz], [a[0] + nx, a[2] + nz]], [a[1], b[1], b[1], a[1]], 2.2, [(a[0] + b[0] + nx) / 2, (a[2] + b[2] + nz) / 2]);
-  }
 }
 
 const CANTEIRO = acabamento('terra', '#d6bfae', { baixo: 'grama', falha: 0.35 });

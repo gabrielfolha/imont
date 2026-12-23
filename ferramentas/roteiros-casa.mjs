@@ -215,3 +215,73 @@ export async function casaDormir({ pagina, foto }) {
   console.log('no dia seguinte ', JSON.stringify(await estado()));
   await foto('casa-dormir-2');
 }
+
+/** O portão batido: a 27 km/h sai do trilho e cai, amanhece novo, e a 13 km/h só amassa e continua correndo. */
+export async function casaBatida({ pagina, foto }) {
+  await chegar(pagina);
+  if (await na(pagina, () => window.__imont.jogo.aPe.fora)) {
+    await na(pagina, (u) => {
+      window.__casa.carro(u, -5.5);
+      window.__casa.pe([u + 1.6, 0, -5.4], -Math.PI / 2);
+    }, NO_PORTAO);
+    await pagina.waitForTimeout(400);
+    await pagina.keyboard.press('KeyF');
+    await pagina.waitForFunction(() => window.__imont.jogo.aPe.quem.modo === 'dentro', null, { timeout: 20_000 });
+  }
+  await pagina.waitForFunction(() => window.__casa.casa.montada, null, { timeout: 20_000 }).catch(() => undefined);
+  // daqui em diante o relógio do jogo só anda quando o roteiro manda
+  await na(pagina, () => {
+    const { jogo } = window.__imont;
+    jogo.video.r.setAnimationLoop(null);
+    jogo.video.automatica = false;
+    jogo.opcoes.espelhosNaTela = false;
+    window.__casa.semTela(true);
+    window.__toques = [];
+    jogo.passeio.quebra.ouvir((i) => i.quem && i.efeito !== 'baque' && window.__toques.push(`${i.objeto.nome} a ${(i.velocidade * 3.6).toFixed(0)}: ${i.efeito}`));
+  });
+  const lancar = (kmh) => na(pagina, ([u, v]) => {
+    const t = window.__imont;
+    const { passeio: p } = t.jogo;
+    window.__casa.carro(u, -3.6);
+    const { J } = p.mundo;
+    const { rumo } = window.__casa.casa.lugar;
+    const veloz = new J.Vec3((Math.sin(rumo) * v) / 3.6, 0, (Math.cos(rumo) * v) / 3.6);
+    p.carro.corpo.SetLinearVelocity(veloz);
+    J.destroy(veloz);
+    for (const r of p.carro.rodas) r.omega = v / 3.6 / p.ficha.raioRoda;
+    t.comandar(() => { p.cambio.marcha = 'N'; return {}; });
+  }, [NO_PORTAO, kmh]);
+  const passar = async (nome, dt) => {
+    const estado = await na(pagina, (s) => {
+      const t = window.__imont;
+      if (s > 0) t.simular(s);
+      t.jogo.quadro(0);
+      const { casa } = window.__casa;
+      return { kmh: +(t.jogo.passeio.carro.velocidade * 3.6).toFixed(1), caida: casa.folhaDoPortao.caida, aberto: +casa.portao.x.toFixed(2), toques: window.__toques.splice(0) };
+    }, dt);
+    await na(pagina, () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await foto(`casa-batida-${nome}`);
+    console.log(nome, JSON.stringify(estado));
+  };
+  const deFora = () => na(pagina, () => window.__casa.olhar([2.6, 1.7, -4.6], [-1.6, 0.9, 1]));
+  const deDentro = () => na(pagina, () => window.__casa.olhar([1.2, 1.7, 4.6], [-2, 0.7, 0.4]));
+  await deFora();
+  await lancar(27);
+  for (const [nome, dt] of [['27-0', 0], ['27-1', 0.24], ['27-2', 0.16], ['27-3', 0.3], ['27-4', 2]]) await passar(nome, dt);
+  await deDentro();
+  await passar('27-dentro', 0);
+  await na(pagina, (u) => {
+    window.__casa.carro(u, -9);
+    window.__imont.jogo.casa.interior.amanhecer();
+  }, NO_PORTAO);
+  await deFora();
+  await passar('dia-seguinte', 0.1);
+  await lancar(13);
+  await passar('13-1', 0.5);
+  await passar('13-2', 1.5);
+  await na(pagina, (u) => {
+    window.__casa.carro(u, -9);
+    window.__casa.casa.apertar();
+  }, NO_PORTAO);
+  await passar('13-correndo', 2.4);
+}

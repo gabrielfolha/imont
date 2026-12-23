@@ -35,6 +35,8 @@ export interface Terreno {
   andares?: number;
   /** Meio do portão de carro, em metros desde o começo da frente. */
   portao?: number;
+  /** O portão que o mapa sorteou para esta casa. No terreno retangular, sem ele e sem o outro não há portão de carro: a física não o conheceria. */
+  garagem?: number;
   /** Prédio solto na rua, sem muro nem quintal: é o caso de contorno que já encosta na calçada. */
   semFrente?: boolean;
   /** Parede na divisa de um lote em que há outra casa: a cobertura fica atrás da platibanda, sem beiral por cima do vizinho. */
@@ -75,6 +77,7 @@ export function construir(m: Malha, t: Terreno): Implantacao {
     const a = entre(r, 0.45, 0.7);
     carro = chance(r, 0.5) ? [a, a + LARGURA_CARRO] : [largura - a - LARGURA_CARRO, largura - a];
   }
+  if (t.portao === undefined && !t.contorno) carro = comMuro && t.garagem !== undefined ? [t.garagem - LARGURA_CARRO / 2, t.garagem + LARGURA_CARRO / 2] : undefined;
   let gente: Canteiro['gente'];
   if (comMuro && t.uso !== 'muro') {
     const g = carro ? (carro[0] + carro[1] > largura ? carro[0] - 0.24 - LARGURA_GENTE : carro[1] + 0.24) : largura * entre(r, 0.3, 0.6);
@@ -95,7 +98,7 @@ export function construir(m: Malha, t: Terreno): Implantacao {
       });
       if (comMuro) {
         const tipo = tipoDeFrente(t.uso, r);
-        const { topo, padrao } = fechar(m, { tipo, largura, chao: c.chao, quintal, carro, gente, portao: sortearTipoPortao(r) }, paleta, r);
+        const { topo, padrao } = fechar(m, { tipo, largura, chao: c.chao, quintal, carro, gente, portao: sortearTipoPortao(r) }, paleta, r, true);
         if (padrao) {
           const k = padrao[0] / largura;
           l.padrao = [p[0] + (q[0] - p[0]) * k, padrao[1], p[1] + (q[1] - p[1]) * k];

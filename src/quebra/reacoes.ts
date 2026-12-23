@@ -11,9 +11,9 @@ export type Base = 'apoiada' | 'parafusada' | 'fincada' | 'raiz' | 'engastada' |
 /**
  * O que acontece quando a base cede.
  * voa: sai rolando inteira. entorta: dobra no pé e depois arranca. tomba: solta dos parafusos e cai.
- * parte: quebra no pé e deixa um toco. amassa e marca: não saem do lugar.
+ * parte: quebra no pé e deixa um toco. abre: cai só o pedaço por onde o carro passa. amassa e marca: não saem do lugar.
  */
-export type Jeito = 'voa' | 'entorta' | 'tomba' | 'parte' | 'amassa' | 'marca';
+export type Jeito = 'voa' | 'entorta' | 'tomba' | 'parte' | 'abre' | 'amassa' | 'marca';
 
 /** Pedaço do corpo solto. `em` é o centro, a partir do pé do objeto, e `peso` a parte da massa que fica nele. */
 export type Parte = { em: V3; peso: number } & (
@@ -32,6 +32,8 @@ export interface Reacao {
   forca: number;
   /** Quanto ela cede até soltar, em metros. Força vezes curso é a energia que o carro gasta para arrancar; infinito nunca solta. */
   curso: number;
+  /** De frente e a esta velocidade, em m/s, ela cede a qualquer carro, por mais leve que ele seja. */
+  certeza?: number;
   jeito: Jeito;
   /** Parte dessa energia em que já fica torta ou trincada de vez. Abaixo disto volta ao lugar. */
   cede: number;
@@ -155,13 +157,44 @@ function vaso(o: Objeto): Reacao {
   ]);
 }
 
+/** O que um carro gasta para arrancar o portão do trilho ou da dobradiça, em J por metro quadrado, e quanto pesa cada metro dele. */
+const PORTAO = { energia: 3200, peso: 14, curso: 0.4 } as const;
+
+/** Folha de portão: a batida fraca amassa e entorta; a forte arranca, e ela cai para dentro. */
+function portao(o: Objeto): Reacao {
+  const [mx, my, mz] = o.forma.tipo === 'caixa' ? o.forma.meia : [1, 1, 0.05];
+  const [largo, fino] = [Math.max(mx, mz), Math.min(mx, mz)];
+  const area = 4 * largo * my;
+  // a folha é mais estreita que o vão: solta, ela não pode nascer dentro do pilar
+  const meia: V3 = mx >= mz ? [largo - 0.05, my - 0.02, Math.min(fino, 0.04)] : [Math.min(fino, 0.04), my - 0.02, largo - 0.05];
+  return {
+    materia: 'metal', massa: PORTAO.peso * area, base: 'parafusada', forca: (PORTAO.energia * area) / PORTAO.curso, curso: PORTAO.curso, certeza: 6.4, jeito: 'tomba',
+    cede: 0.12, balanca: 0.02, inclina: 0.16, toco: 0, quica: 0.06, fica: false, corpo: [{ tipo: 'caixa', meia, em: [0, my + 0.02, 0], peso: 1 }],
+  };
+}
+
+/**
+ * Muro de tijolo de um palmo, de frente de terreno: racha antes, e depois abre só onde o carro passa. O que cai pesa
+ * tanto que quase para o carro. É para quem sabe o que há atrás dele: o muro que não diz nada não sai do lugar.
+ */
+export const MURO: Reacao = {
+  materia: 'reboco', massa: 900, base: 'construcao', forca: 300_000, curso: 0.2, certeza: 10, jeito: 'abre', cede: 0.35, balanca: 1, inclina: 0, toco: 0, quica: 0, corpo: [], fica: true,
+};
+/** Cerca de ripa: some na frente de um carro. */
+export const CERCA: Reacao = { ...MURO, materia: 'madeira', massa: 40, forca: 14_000, curso: 0.3, certeza: 5, cede: 0.2 };
+
+/** Pedaço de muro que já caiu, na medida dele. */
+export const caco = (materia: Materia, massa: number, meia: V3): Reacao => ({
+  materia, massa, base: 'apoiada', forca: 0.6 * massa * G, curso: 0.03, jeito: 'voa', cede: 1, balanca: 1, inclina: 0, toco: 0, quica: 0, corpo: [{ tipo: 'caixa', meia, em: [0, meia[1], 0], peso: 1 }], fica: false,
+});
+
 /** Quanto cada coisa aguenta, pelo nome. Quem não está aqui é construção: fica marcada e não cai. */
 const CATALOGO: Partial<Record<string, (o: Objeto) => Reacao>> = {
   carro: () => parada('lataria', 'marca', 60_000),
   parede: () => parada('reboco', 'marca', 400_000),
   muro: () => parada('reboco', 'marca', 300_000),
   pilar: () => parada('concreto', 'marca', 500_000),
-  portao: () => parada('metal', 'amassa', 9000),
+  portao,
   grade: (o) => ({ ...parada('metal', 'amassa', 14_000), base: 'parafusada', massa: 38, curso: 1.3, cede: 0.05, inclina: 0.35, quica: 0.1, corpo: [corpoDe(o)], fica: false }),
   arvore,
   poste,

@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { Malha } from '../src/cenario/malha';
 import { girar } from '../src/fisica/matematica';
 import type { Objeto } from '../src/mapa/objetos';
-import { type PlanoCalcadas, desenharCalcadas, planejarCalcadas, tecerCalcadas } from '../src/real/calcadas';
+import { type PlanoCalcadas, desenharCalcadas, planejarCalcadas } from '../src/real/calcadas';
 import type { Bloco, PecaVia } from '../src/real/formato';
-import { Tecelao } from '../src/real/malha';
-import { objetosDe, soltasDe } from '../src/real/soltas';
+import { objetosDe, objetosDoCercado, soltasDe } from '../src/real/soltas';
 import { Chao, eixosDe } from '../src/real/terreno';
 import { Pista } from '../src/real/vias';
 import { pontoDaRua } from '../src/transito/ponto-da-rua';
@@ -100,11 +99,8 @@ describe('o que fica em pé na calçada da cidade', () => {
         const v = geometria.attributes.position!;
         for (let i = 0; i < v.count; i++) if (v.getY(i) > y + 0.05 && v.getY(i) < y + 1.4) visto.push([v.getX(i), v.getZ(i)]);
       }
-      // o que se derruba tem corpo próprio; o fecho do lote faz parte da colisão do bloco
-      const t = new Tecelao();
-      tecerCalcadas(t, { ...vazio, ...p }, 'poste', 'terra');
-      const preso = t.malhas()[0]?.posicoes ?? [];
-      const corpo = [...Array.from({ length: preso.length / 3 }, (_, i): [number, number] => [preso[i * 3]!, preso[i * 3 + 2]!]), ...soltasDe({ ...vazio, ...p }).coisas.flatMap(objetosDe).flatMap(cantos)];
+      const { coisas, cercados } = soltasDe({ ...vazio, ...p });
+      const corpo = [...coisas.flatMap(objetosDe), ...cercados.flatMap(objetosDoCercado)].flatMap(cantos);
       const [a, b] = [caixa(visto), caixa(corpo)];
       const folga = 0.065;
       if (a[0]! < b[0]! - folga || a[1]! > b[1]! + folga || a[2]! < b[2]! - folga || a[3]! > b[3]! + folga) return [`${nome} visto ${a.map((n) => n.toFixed(2))} corpo ${b.map((n) => n.toFixed(2))}`];

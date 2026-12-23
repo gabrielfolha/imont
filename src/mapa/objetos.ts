@@ -25,6 +25,10 @@ export interface Objeto {
   arvore?: Plantada;
   /** Como reage a uma batida, quando não é o que o nome dele já diz (ver `quebra/reacoes`). */
   reacao?: Reacao;
+  /** Até que altura, a partir da base, o muro é de tijolo: dali para cima é grade. Sem isto, ele inteiro. */
+  cheio?: number;
+  /** O resto da frente de que este muro ou portão faz parte: o que cai leva junto o vizinho que estava preso nele. */
+  linha?: readonly Objeto[];
 }
 
 export const SEM_GIRO: Quat = [0, 0, 0, 1];

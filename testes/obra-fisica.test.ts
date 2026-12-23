@@ -126,7 +126,11 @@ function conferir(o: Obra, p: Predio, chao: Chao, batida: Medida, solto: Medida)
   const d = new Desenho(o, ox, oz);
   const alt = (x: number, z: number) => chao.altura(x + ox, z + oz);
   const perto = (x: number, z: number) => chao.medir(x + ox, z + oz).borda < ALCANCE;
-  const corpos = o.solidos.map((s) => ({ ...s, c: s.contorno.map(([x, z]): XZ => [x - ox, z - oz]) }));
+  // o fecho da frente se derruba: o corpo de cada pedaço é à parte
+  const doFecho = (o.cercados ?? []).flatMap((c) => c.trechos.map((t) => ({
+    base: t.y0, topo: t.y1, contorno: ([[t.x0, t.z1], [t.x1, t.z1], [t.x1, t.z0], [t.x0, t.z0]] as XZ[]).map(([u, v]): XZ => [c.x + u * c.dx - v * c.dz, c.z + u * c.dz + v * c.dx]),
+  })));
+  const corpos = [...o.solidos, ...doFecho].map((s) => ({ ...s, c: s.contorno.map(([x, z]): XZ => [x - ox, z - oz]) }));
   const anotar = (m: Medida, v: number, limite: number, onde: () => string) => {
     m.pontos++;
     m.pior = Math.max(m.pior, v);

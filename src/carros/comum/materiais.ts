@@ -170,6 +170,12 @@ export function desenharPlaca(g: CanvasRenderingContext2D, texto: string) {
 }
 
 /**
+ * O que se pinta uma vez e vira textura é pintado pelo processador. Pela placa de vídeo, a primeira letra de cada tipo
+ * faz o navegador montar os shaders dele: 60 ms de tela parada quando o carro entra na rua.
+ */
+const NO_PROCESSADOR: CanvasRenderingContext2DSettings = { willReadFrequently: true };
+
+/**
  * Placa de um carro só. A malha dela tem o UV da janela do atlas, e a textura se encaixa ali: o resto do atlas
  * continua sendo um só para todos os carros iguais.
  */
@@ -183,7 +189,7 @@ export function materialPlaca(texto: string): MeshStandardMaterial {
     const tela = document.createElement('canvas');
     tela.width = 256;
     tela.height = 64;
-    const g = tela.getContext('2d')!;
+    const g = tela.getContext('2d', NO_PROCESSADOR)!;
     g.scale(0.5, 0.5);
     desenharPlaca(g, texto);
     t = new CanvasTexture(tela);
@@ -210,7 +216,7 @@ function folha(altura: number, escala: number, fundo: string, srgb: boolean, pin
   const tela = document.createElement('canvas');
   tela.width = 1024 * escala;
   tela.height = altura * escala;
-  const g = tela.getContext('2d')!;
+  const g = tela.getContext('2d', NO_PROCESSADOR)!;
   g.scale(escala, escala);
   g.fillStyle = fundo;
   g.fillRect(0, 0, 1024, altura);

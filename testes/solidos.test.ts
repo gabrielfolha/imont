@@ -143,7 +143,16 @@ describe.each(['jabuticabas', 'restaurante'] as const)('tudo que se vê é sóli
     const { derrubaveis } = montarMapa(criarMateriais(), unicos, mapa);
     const soltos = mapa.fixos.filter((o) => reacaoDe(o).curso < Infinity || o.nome === 'portao');
     expect(soltos.length).toBeGreaterThan(id === 'jabuticabas' ? 30 : 18);
-    const perdidos = soltos.filter((o) => !derrubaveis.some((p) => p.nome === o.nome && p.fatias.length > 0 && Math.hypot(p.x - o.pos[0], p.z - o.pos[2]) < 0.1));
+    // o muro é desenhado em vários pedaços, que têm de cobrir a frente inteira
+    const coberto = (o: Objeto): boolean => {
+      const [mx, , mz] = o.forma.tipo === 'caixa' ? o.forma.meia : [0, 0, 0];
+      const meio = Math.max(mx, mz);
+      const [ex, , ez] = girar(o.rot, mx > mz ? [1, 0, 0] : [0, 0, 1]);
+      const dele = derrubaveis.filter((p) => p.nome === 'muro' && p.fatias.length > 0 && Math.abs((p.x - o.pos[0]) * -ez + (p.z - o.pos[2]) * ex) < 0.4);
+      const n = Math.max(1, Math.floor(meio / 0.1));
+      return Array.from({ length: n }, (_, k) => -meio + ((k + 0.5) * 2 * meio) / n).every((s) => dele.some((p) => Math.abs((p.x - o.pos[0]) * ex + (p.z - o.pos[2]) * ez - s) < (p.meio ?? 0) + 0.12));
+    };
+    const perdidos = soltos.filter((o) => (o.nome === 'muro' ? !coberto(o) : !derrubaveis.some((p) => p.nome === o.nome && p.fatias.length > 0 && Math.hypot(p.x - o.pos[0], p.z - o.pos[2]) < 0.1)));
     expect(perdidos.map((o) => `${o.nome} ${onde(o.pos)}`)).toEqual([]);
   });
 
@@ -153,7 +162,7 @@ describe.each(['jabuticabas', 'restaurante'] as const)('tudo que se vê é sóli
     const maior: Record<string, number> = {};
     for (const o of mapa.fixos) {
       const peca = derrubaveis.find((p) => p.nome === o.nome && Math.hypot(p.x - o.pos[0], p.z - o.pos[2]) < 0.1);
-      if (!peca || o.forma.tipo === 'carro') continue;
+      if (!peca || o.nome === 'muro' || o.forma.tipo === 'carro') continue;
       const meia: V3 = o.forma.tipo === 'caixa' ? o.forma.meia : [o.forma.raio, o.forma.altura / 2, o.forma.raio];
       const pe = o.nome === 'cacamba' ? mapa.altura(o.pos[0], o.pos[2]) : o.pos[1] - meia[1];
       const faixa = [Math.max(pe + PARACHOQUE[0], o.pos[1] - meia[1]), Math.min(pe + PARACHOQUE[1], o.pos[1] + meia[1])] as const;
