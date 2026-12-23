@@ -215,7 +215,7 @@ function tetoInterno(m: Malha) {
   m.tinta(T.tecidoLado, 0.65);
   for (const x of [-0.33, 0.33]) {
     const f = teto.p(x / 0.6, 0.06);
-    m.caixa([x, f[1] - 0.05, f[2] - 0.05], [0.38, 0.016, 0.15], 0.006, [-0.24, 0, x > 0 ? -0.03 : 0.03]);
+    m.caixa([x, f[1] - 0.036, f[2] - 0.075], [0.38, 0.014, 0.15], 0.005, [-0.2, 0, x > 0 ? -0.03 : 0.03]);
   }
   const c = teto.p(0, 0.16);
   m.tinta(T.plastico, 0.7);

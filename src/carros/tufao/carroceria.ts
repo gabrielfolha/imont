@@ -18,13 +18,13 @@ export const L = (l: readonly Par[]) => l.map(([z, y]): P2 => lado(z, y));
 export const F = (l: readonly Par[]) => l.map(([x, y]): P2 => deFrente(x, y));
 /** Fresta e dobra da beirada, com uma face a menos que a comum: aqui são muitas emendas. */
 const DOBRA: P2[] = [[0, 0], [0.0017, 0.001], [0.0024, 0.013]];
-function chapa(m: Malha, mapa: Mapa, contorno: readonly P2[], us: number[], vs: number[], parado?: AoLongo) {
-  if (m.leve) m.painel(mapa, ralo(deslocar(contorno, -RECUO * 0.6, parado)), { us, vs, borda: [[0, 0], [0.001, 0.012]] });
+function chapa(m: Malha, mapa: Mapa, contorno: readonly P2[], us: number[], vs: number[], parado?: AoLongo, tol = 0.0016) {
+  if (m.leve) m.painel(mapa, ralo(deslocar(contorno, -RECUO * 0.6, parado), tol), { us, vs, borda: DOBRA });
   else m.painel(mapa, deslocar(contorno, -RECUO, parado), { us, vs, parado, borda: DOBRA });
 }
 /** No carro parado a malha joga fora uma linha sim, outra não: aqui ela fica só com as que seguram os vincos. */
 const linhasDe = (m: Malha, cheias: number[], leves: number[]) => (m.leve ? leves.flatMap((v, i) => (i < leves.length - 1 ? [v, (v + leves[i + 1]!) / 2] : [v])) : cheias);
-/** Tira do contorno os pontos que quase não mudam o desenho: é o que deixa leve o carro parado. */
+/** Tira do contorno os pontos que quase não mudam o desenho: é o que deixa leve o carro parado. Folga negativa não tira nenhum. */
 export function ralo(c: readonly P2[], tol = 0.0035): P2[] {
   const r: P2[] = [];
   let i = 0;
@@ -57,8 +57,8 @@ const c0 = (y: number): P2 => [0, tf(y)];
 export const c1 = (y: number): P2 => [S_FIM, tt(y)];
 export const inverter = <Q>(l: readonly Q[]) => [...l].reverse();
 
-/** Trecho da beirada do arco, escondida embaixo do alargador. */
-const arco = (a: ArcoRoda, k0: number, k1: number, n: number, f = 0.22) => faixa(k0, k1, n).map((k) => lado(...noArco(a, k, f)));
+/** Trecho da beirada do arco, escondida embaixo do alargador; nas pontas ela entra mais, para não sobrar luz entre os dois. */
+const arco = (a: ArcoRoda, k0: number, k1: number, n: number, f = 0.22) => faixa(k0, k1, n).map((k) => lado(...noArco(a, k, f + (0.86 - f) * suave((Math.abs(k - 0.5) - 0.36) / 0.12))));
 /** Onde a emenda do para-choque entra no arco. */
 export const K_EMENDA = ARCO_D.fora.sDe(0, 1.88, ARCO_D.fora.fim * 0.6) / ARCO_D.fora.fim;
 
@@ -127,9 +127,11 @@ function contornoLanterna() {
   return { fora, dentro: [0.9, 1.0, 1.1, 1.2].map(c1) };
 }
 
+/** Pontos da emenda do capô com o para-lama, os mesmos dos dois lados e mais juntos onde ela sobe para o vidro. */
+const Z_EMENDA = [Z_PE, 1.055, 1.12, 1.2, 1.26, 1.31, 1.35, 1.39, 1.44, 1.6, 1.85, Z_QUINA];
 function contornos() {
   const zs = (de: number, ate: number, n: number, y: (z: number) => number) => faixa(de, ate, n).map((z) => lado(z, y(z)));
-  const emendaCapo = zs(Z_PE, Z_QUINA, 9, (z) => yCapo.em(z));
+  const emendaCapo = Z_EMENDA.map((z) => lado(z, yCapo.em(z)));
   const costura = [...TIRA.baixo].slice(-1).concat(L([[1.955, 1.0], [1.9, 0.915]]));
   const base = (de: number, ate: number, n: number) => zs(de, ate, n, (z) => baseVidro.em(z) - 0.003);
 
@@ -231,7 +233,7 @@ const adensar = (c: readonly P2[], fixo: AoLongo, passo = 0.2) => {
   return { c: r, fixo: ((_a, _b, i) => f[i]!) as AoLongo };
 };
 function chapaTorta(m: Malha, torto: Torto, k: { c: P2[]; fixo: AoLongo }, us: number[], vs: number[]) {
-  if (m.leve) return m.painel(torto.mapa, ralo(deslocar(k.c, -RECUO * 0.6, k.fixo).map(torto.em), 0.002), { us, vs });
+  if (m.leve) return m.painel(torto.mapa, ralo(deslocar(k.c, -RECUO * 0.6, k.fixo).map(torto.em), 0.0014), { us, vs });
   const d = adensar(k.c, k.fixo);
   const c = deslocar(d.c, -RECUO, d.fixo);
   m.painel(torto.mapa, c.map(torto.em), { us, vs });
@@ -309,11 +311,12 @@ const aDeX = (x: number, z: number) => {
 const Z_CAPO = [1.06, 1.15, 1.25, 1.36, 1.48, 1.6, 1.72, 1.83, 1.92, 2.0, 2.06, 2.11, 2.16, 2.2, 2.24, 2.27, 2.295, 2.315, 2.33];
 
 function construirCapo(m: Malha) {
+  // a beirada sobe junto do vidro sem mudar de lugar em planta: nenhum ponto dela pode sair
   const frenteC = [0, 0.1, 0.2, 0.3, 0.38, 0.43, 0.48, 0.54, 0.6, 0.66, 0.71, 0.75, 0.78, 0.805, 0.825, X_QUINA - 0.004].map((x): P2 => [aDeX(x, zFrenteCapo(x)), zFrenteCapo(x)]);
-  const beira = faixa(Z_QUINA, 1.055, 9).map((z): P2 => [aDeX(xCapo(z), z), z]);
+  const beira = inverter(Z_EMENDA.slice(1)).map((z): P2 => [aDeX(xCapo(z), z), z]);
   const tras = [0.785, 0.74, 0.69, 0.6, 0.5, 0.35, 0.18, 0].map((x): P2 => [aDeX(x, zFundoCapo.em(x)), zFundoCapo.em(x)]);
   const { c, fixo } = contornar([...frenteC, ...beira, ...tras], { fixo: [tras[tras.length - 1]!, frenteC[0]!] });
-  chapa(m, relativo, c, [0, 0.12, 0.24, 0.35, 0.43, 0.463, 0.47, 0.477, 0.493, 0.5, 0.507, 0.57, 0.64, 0.69, 0.71, 0.74, 0.79], Z_CAPO, fixo);
+  chapa(m, relativo, c, [0, 0.12, 0.24, 0.35, 0.43, 0.463, 0.47, 0.477, 0.493, 0.5, 0.507, 0.57, 0.64, 0.69, 0.71, 0.74, 0.79], linhasDe(m, Z_CAPO, [1.06, 1.15, 1.25, 1.34, 1.45, 1.72, 2.06, 2.2, 2.28, 2.33]), fixo, -1);
 }
 
 /** Plástico preto entre o capô e o para-brisa. */
