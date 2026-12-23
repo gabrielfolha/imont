@@ -11,7 +11,7 @@
  */
 
 import { emPisoDeMarco, naVagaDeMarco } from '../marcos/bloco';
-import { comPosto } from './posto-inventado';
+import { comInventados } from './lotes-inventados';
 
 export type TipoVia = 'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico';
 export type PisoVia = 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra';
@@ -195,7 +195,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
   const estacao = (e: number[], k: number, s: number): Estacao => ({ x: (e[k]! + ox) / 100, z: (e[k + 1]! + oz) / 100, y: e[k + 2]! / 100, rumo: e[k + 3]! / 1e4, s });
   const medidas = (v: ViaCrua | BracoCru): MedidasVia => ({ tipo: v.k, g: v.g / 100, calcada: [v.c[0] / 100, v.c[1] / 100], maoUnica: v.m === 1, faixas: v.f, piso: v.p, nome: b.nomes[v.n] ?? '', ...(v.ro === 1 && { rotatoria: true as const }) });
   const ponta = (bits: number): Ponta => ({ cruzamento: (bits & 1) !== 0, faixaPedestre: (bits & 2) !== 0, linhaPare: (bits & 4) !== 0, cede: (bits & 8) !== 0 });
-  return comPosto({
+  return comInventados({
     i: b.i,
     j: b.j,
     vias: b.vias.map((v) => {

@@ -40,7 +40,7 @@ Os créditos e as licenças estão em `public/CREDITOS.txt`.
 - `src/fisica/tanque.ts` diz quanto o motor gasta. `SEDE` é o ritmo: quantas vezes o tanque anda mais depressa que na vida.
 - `src/cuidado.ts` liga tanque, pneus e bolso à tela, igual em qualquer mapa: quem chama só entrega o que está em `Rua`.
 - `src/jogo/posto.ts` tem preços, libras, vazamento e falas; `src/jogo/posses.ts` guarda o que sobrou na parte `posses` da gaveta.
-- Os mapas abertos não têm posto neste pedaço da cidade: `src/real/posto-inventado.ts` ergue um num lote que já era por regra.
+- O posto e o mercado da história são inventados: `src/real/lotes-inventados.ts` ergue cada um num lote vago, que já era por regra.
 
 ## Mundo único (em construção)
 
