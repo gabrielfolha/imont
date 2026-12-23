@@ -55,10 +55,10 @@ class CidadeInteira implements MapaDaHistoria {
     this.vias = grafo.vias.map((v): PecaVia => ({
       trecho: v.trecho, tipo: v.tipo, g: v.g, calcada: v.calcada, maoUnica: v.maoUnica, faixas: v.faixas, piso: v.terra ? 'terra' : 'asfalto', nome: v.nome, ...(v.rotatoria && { rotatoria: true as const }),
       estacoes: estacoesDe(v, altura), rebaixos: v.entradas, livres: [], defeitos: [],
-      pontas: [v.a, v.b].map((n, k) => ({ cruzamento: naEsquina(grafo.nos[n]!), faixaPedestre: v.faixa[k]!, linhaPare: v.cede[k]! })) as PecaVia['pontas'],
+      pontas: [v.a, v.b].map((n, k) => ({ cruzamento: naEsquina(grafo.nos[n]!), faixaPedestre: v.faixa[k]!, linhaPare: v.cede[k]! && grafo.nos[n]!.tipo !== 2, cede: v.cede[k]! && grafo.nos[n]!.tipo === 2 })) as PecaVia['pontas'],
     }));
     this.cruzamentos = grafo.nos.flatMap((n, no) => (!naEsquina(n) ? [] : [{
-      x: n.x, y: altura(n.x, n.z), z: n.z, semaforo: n.tipo === 1, no, tipo: n.tipo,
+      x: n.x, y: altura(n.x, n.z), z: n.z, semaforo: n.tipo === 1, no, tipo: n.tipo, ...(n.raio && { raio: n.raio, ilha: n.ilha }),
       bracos: n.vias.flatMap((t) => {
         const [g, v] = [grafo.vias[t]!, this.vias[t]!];
         return ([0, 1] as const).filter((p) => (p ? g.b : g.a) === no).map((ponta) => ({ tipo: v.tipo, g: v.g, calcada: v.calcada, maoUnica: v.maoUnica, faixas: v.faixas, piso: v.piso, nome: v.nome, estacao: ponta ? v.estacoes.at(-1)! : v.estacoes[0]!, sai: ponta === 0, rampa: 0, trecho: t, ponta }));

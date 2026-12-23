@@ -1,0 +1,131 @@
+import { ROTULOS } from '../historia/celular/mapa';
+import type { PontoNoMapa } from '../historia/guia';
+import type { Historia } from '../historia/ligacao';
+import type { Acao } from '../jogo/entrada';
+import { quantoFalta } from '../jogo/falta';
+import { MARCOS } from '../marcos';
+import type { Especie, LugarNoMapa } from '../tela/mapa-cheio/lugares';
+import { MapaCheio, type NoMapaCheio } from '../tela/mapa-cheio/mapa-cheio';
+import type { JogoReal } from './jogo-real';
+
+/** Uma praça ou um parque são grandes: o destino é a rua mais perto do meio deles, até isto, em metros. */
+const DO_MEIO = 400;
+/** De quanto em quanto tempo o mapa pequeno refaz a conta do que falta, em segundos. */
+const CONTAR = 0.5;
+const CONHECIDOS: Record<string, string> = { praca: 'Praça', matriz: 'Igreja matriz', prefeitura: 'Prefeitura', rodoviaria: 'Rodoviária', parque: 'Parque', estadio: 'Estádio' };
+
+const especieDe = ({ tipo }: PontoNoMapa): Especie =>
+  tipo === 'casa' || tipo === 'posto' || tipo === 'chamou' ? tipo : tipo === 'restaurante' ? 'trabalho' : 'comercio';
+const rotuloDe = ({ tipo }: PontoNoMapa): string =>
+  tipo === 'casa' ? 'Casa' : tipo === 'restaurante' ? 'Trabalho' : tipo === 'chamou' ? 'Chamou no celular' : tipo === 'ponto' ? '' : ROTULOS[tipo];
+
+/** Liga o mapa grande à cidade: abre e fecha, junta os lugares, marca o destino e leva o caminho ao mapa pequeno. Com ele aberto o jogo espera. */
+export class MapaNaCidade {
+  private mapa: MapaCheio | null = null;
+  private falta = '';
+  private contar = 0;
+
+  constructor(private readonly jogo: JogoReal, private readonly historia: Historia) {
+    const { guia } = historia;
+    const antes = guia.aoMudar;
+    guia.aoMudar = (chegou) => {
+      antes(chegou);
+      this.contar = 0;
+      if (chegou) this.chegou(chegou);
+    };
+    // no mapa pequeno e no do celular, um clique abre o grande
+    jogo.hud.raiz.addEventListener('click', (e) => {
+      if (jogo.tela === 'jogando' && (e.target as Element).closest('.minimapa, .mapaCelular')) this.mostrar(true);
+    });
+  }
+
+  get aberto(): boolean {
+    return this.mapa?.aberto ?? false;
+  }
+
+  /** Olha a tecla antes de todo mundo. Verdadeiro: já cuidou dela. */
+  agir(a: Acao): boolean {
+    if (this.aberto) {
+      if (a === 'mapa' || a === 'pausar' || a === 'seguir') this.mostrar(false);
+      return a !== 'som';
+    }
+    if (a !== 'mapa' || this.jogo.tela !== 'jogando') return false;
+    this.mostrar(true);
+    return true;
+  }
+
+  /** Um quadro. Verdadeiro com o mapa aberto: a rua atrás dele não precisa ser desenhada. */
+  quadro(dt: number): boolean {
+    const { jogo: { minimapa, aPe }, historia: { guia } } = this;
+    if (this.aberto) this.mapa!.quadro(dt);
+    else if ((this.contar -= dt) <= 0) {
+      this.contar = CONTAR;
+      const f = guia.marcado && quantoFalta(guia.rota, aPe.fora);
+      this.falta = f ? `${f.distancia} · ${f.tempo}` : '';
+    }
+    minimapa.rota = guia.rota;
+    minimapa.falta = this.falta;
+    return this.aberto;
+  }
+
+  private mostrar(sim: boolean): void {
+    this.mapa ??= this.criar();
+    this.jogo.verMapa(sim);
+    this.mapa.mostrar(sim);
+    if (!sim) (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  private criar(): MapaCheio {
+    const { jogo, historia: { cidade } } = this;
+    const mapa = new MapaCheio(cidade, '© colaboradores do OpenStreetMap · Copernicus', {
+      ler: () => this.ler(),
+      marcar: (l) => this.marcar(l),
+      marcarEm: (x, z, alcance) => {
+        const achou = this.historia.guia.marcarEm(x, z, alcance);
+        this.calcular();
+        return achou;
+      },
+      fechar: () => this.mostrar(false),
+    });
+    jogo.hud.raiz.after(mapa.raiz);
+    setTimeout(() => mapa.usarRelevo(jogo.consulta.relevo.altura), 80);
+    return mapa;
+  }
+
+  private ler(): NoMapaCheio {
+    const { historia: { guia, aqui }, jogo: { aPe } } = this;
+    return { jogador: aqui, aPe: aPe.fora, lugares: this.lugares(), marcado: guia.marcado, rota: guia.rota };
+  }
+
+  private lugares(): LugarNoMapa[] {
+    const { guia, parados } = this.historia;
+    const pontos = guia.pontos.map((p): LugarNoMapa => ({ id: p.id, nome: p.nome, x: p.x, z: p.z, especie: especieDe(p), rotulo: rotuloDe(p) }));
+    const longeDoCarro = this.jogo.aPe.fora || parados.aoVolante !== 'meu';
+    return [
+      ...pontos.filter((p) => p.especie === 'chamou'),
+      ...(longeDoCarro ? [{ id: 'carro', nome: 'Seu carro', rotulo: 'Seu carro', especie: 'carro' as const, x: parados.meu.x, z: parados.meu.z }] : []),
+      ...pontos.filter((p) => p.especie !== 'chamou'),
+      ...MARCOS.map((m): LugarNoMapa => ({ id: `conhecido:${m.id}`, nome: m.nome, rotulo: CONHECIDOS[m.id] ?? m.nome, especie: 'conhecido', x: m.centro[0], z: m.centro[1] })),
+    ];
+  }
+
+  private marcar(l: LugarNoMapa | null): void {
+    const { guia } = this.historia;
+    const ponto = guia.pontos.find((p) => p.id === l?.id);
+    if (l && !ponto) guia.marcarEm(l.x, l.z, DO_MEIO, { id: l.id, nome: l.nome });
+    else guia.marcar(ponto ?? null);
+    this.calcular();
+  }
+
+  /** O jogo está parado, e o caminho precisa aparecer já. A velocidade só diz que ele não chegou. */
+  private calcular(): void {
+    this.historia.guia.passo(0, this.historia.aqui, this.jogo.aPe.fora, Infinity);
+  }
+
+  private chegou({ tipo, nome }: PontoNoMapa): void {
+    const { hud, aPe } = this.jogo;
+    if (tipo !== 'restaurante') return hud.avisar(tipo === 'casa' ? 'Chegou em casa' : `Chegou: ${nome}`, 'bom', 3);
+    const vaiTrabalhar = this.historia.motor.caderno.dia.turno === 'antes';
+    hud.avisar(vaiTrabalhar && !aPe.fora ? 'Chegou no trabalho. Estacione e vá a pé até o quadro de chaves.' : 'Chegou no trabalho', 'bom', vaiTrabalhar ? 6 : 3);
+  }
+}

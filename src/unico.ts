@@ -43,7 +43,7 @@ export class MundoUnico implements PorCima {
       doZero: () => this.doZero(),
     });
     this.painel = painelAjustes(jogo.ajustes, jogo.opcoes, () => this.usarOpcoes());
-    jogo.hud.lembrarTeclas([['H', 'teclas'], ['Tab', 'celular'], ['Esc', 'menu']]);
+    jogo.hud.lembrarTeclas([['H', 'teclas'], ['M', 'mapa'], ['Tab', 'celular'], ['Esc', 'menu']]);
     app.append(this.menu.raiz, this.painel, this.teclas.raiz);
     jogo.passeio.ajustes = jogo.ajustes;
     this.usarOpcoes();
@@ -90,7 +90,7 @@ export class MundoUnico implements PorCima {
         jogo.hud.painel.ligar();
       }
       (document.activeElement as HTMLElement | null)?.blur();
-      if (jogo.entrada.peloTrackpad && !jogo.entrada.imposto) void jogo.entrada.prender();
+      void jogo.entrada.retomar();
     }
     // no começo a rua aparece limpa atrás do menu
     jogo.hud.raiz.hidden = sim && jogo.cameras.nome === 'vitrine';
@@ -114,13 +114,22 @@ export class MundoUnico implements PorCima {
       return true;
     }
     if (a === 'teclas') this.verTeclas(true);
-    else if (a === 'ajustes') this.painel.hidden = this.jogo.tela !== 'jogando' || !this.painel.hidden;
-    else if (a === 'pausar' && !this.painel.hidden) this.painel.hidden = true;
+    else if (a === 'ajustes') this.verPainel(this.jogo.tela === 'jogando' && !!this.painel.hidden);
+    else if (a === 'pausar' && !this.painel.hidden) this.verPainel(false);
     else if (this.jogo.tela !== 'pausado' || a === 'som') return false;
     else if (a === 'seguir') this.jogo.pausar(false);
     // no menu do começo não há jogo para onde voltar com o Esc
     else if (a === 'pausar' && !repetida && !this.menu.voltar() && this.jogo.cameras.nome !== 'vitrine') this.jogo.pausar(false);
     return true;
+  }
+
+  /** Aberto por cima do jogo andando, a setinha é do painel. No trackpad o dedo continua no volante. */
+  private verPainel(sim: boolean): void {
+    this.painel.hidden = !sim;
+    const { tela, entrada } = this.jogo;
+    if (tela !== 'jogando' || entrada.peloTrackpad) return;
+    if (sim) entrada.soltar();
+    else void entrada.retomar();
   }
 
   private verTeclas(sim: boolean): void {

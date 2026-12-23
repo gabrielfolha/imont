@@ -32,6 +32,7 @@ import { Multidao } from '../pessoas/mente/multidao';
 import { Estorvos, formaDoCarro } from '../pessoas/mente/plano';
 import { Som } from '../som/som';
 import { aquecer } from '../tela/aquecer';
+import { CameraRe, queremCameraRe } from '../tela/camera-re';
 import { Cameras, type NomeCamera } from '../tela/cameras';
 import type { Avisar } from '../tela/carregando';
 import { Cortina } from '../tela/cortina';
@@ -39,6 +40,7 @@ import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
 import { botao, el } from '../tela/dom';
 import { espelhosNaTela, trocarEspelhos } from '../tela/espelhos-na-tela';
 import { Hud } from '../tela/hud';
+import { CLIQUE_PARA_OLHAR, LicaoOlhar } from '../tela/licao-olhar';
 import { Medidor } from '../tela/medidor';
 import { type Dia, RelogioDoDia } from '../tela/relogio-dia';
 import { Retrovisores } from '../tela/retrovisores';
@@ -51,6 +53,7 @@ import type { Indice } from './formato';
 import { Gerador } from './gerador';
 import { Lote } from './lote';
 import { LoteNoMapa } from './lote-no-mapa';
+import type { MapaNaCidade } from './mapa-na-cidade';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { aquecerFrota } from './frota-parada';
@@ -80,12 +83,12 @@ export interface PorCima {
 }
 
 /** Os espelhos são medidos com o carro na origem. */
-function espelhar(modelo: ModeloCarro): { espelhos: Retrovisores; pontos: V3[] } {
+function espelhar(modelo: ModeloCarro, ficha: FichaCarro): { espelhos: Retrovisores; pontos: V3[] } {
   const { grupo, retrovisores } = modelo;
   grupo.position.set(0, 0, 0);
   grupo.quaternion.identity();
   grupo.updateMatrixWorld(true);
-  return { espelhos: new Retrovisores(modelo), pontos: [retrovisores.esquerdo, retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray()) };
+  return { espelhos: new Retrovisores(modelo, ficha), pontos: [retrovisores.esquerdo, retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray()) };
 }
 
 /** A cidade real, dirigível: junta o carregamento por blocos, a física, a tela e os comandos. */
@@ -112,6 +115,8 @@ export class JogoReal {
   private vista = { versao: -1, ha: 0 };
   /** As missões e o celular. Chegam pouco depois de o carro já poder andar. */
   historia: Historia | null = null;
+  /** O mapa grande, com o destino marcado. Chega junto com as missões. */
+  private mapa: MapaNaCidade | null = null;
   /** Quem cuida do turno no restaurante. Nulo se a cidade não tem o lote dele. */
   readonly turno: TurnoNaCidade | null;
   /** O turno que corre agora, com os clientes, o quadro de chaves e o painel. */
@@ -133,6 +138,8 @@ export class JogoReal {
   /** Para onde o carro vai pular: enquanto o chão de lá não chega, é em volta dali que a cidade se monta. */
   indoPara: { x: number; z: number } | null = null;
   private readonly rodizio = new Rodizio();
+  readonly cameraRe = new CameraRe();
+  private readonly licaoOlhar = new LicaoOlhar((t, s) => this.hud.avisar(t, '', s));
   /** Trânsito, ônibus, faróis e gente a pé. */
   vida: Vida | null = null;
   /** Carros cujo modelo inteiro já foi montado por alguém ter chegado perto. */
@@ -164,7 +171,7 @@ export class JogoReal {
     const montado = montarCarro(await carregarCarro(opcoes.carro));
     const { ficha, modelo } = montado;
     vestir(montado, lerVisuais()[ficha.id]);
-    const { espelhos, pontos } = espelhar(modelo);
+    const { espelhos, pontos } = espelhar(modelo, ficha);
     const passeio = new Passeio(J, ficha, lerAjustes(), opcoes.cambio, pontos);
     await avisar(0.5, 'Estacionando os carros da rua');
     await aquecerFrota();
@@ -210,6 +217,7 @@ export class JogoReal {
     this.entrada = new Entrada(video.r.domElement, this.ajustes, this.opcoes);
     this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo);
     this.entrada.aoAgir = (a) => this.agir(a);
+    this.entrada.podePrender = () => this.tela === 'jogando' && !this.historia?.celular.aberto;
     this.entrada.aoArrastar = (dx, dy) => (this.aPe.fora ? this.aPe.camera : this.cameras).arrastar(dx, dy);
     this.aPe = new APe(cena, new Multidao({ passeios: [], travessias: [] }, new Estorvos([]), 1), (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
     this.aPe.assumir(this.bordo);
@@ -236,7 +244,8 @@ export class JogoReal {
     this.hud.usarAjuda('normal');
     this.hud.porMapas(this.minimapa);
     this.hud.painel.usarCarro(passeio.ficha.id, modelo);
-    this.hud.raiz.append(this.relogio.raiz, this.rua, el('div', { class: 'creditoMapa' }, '© colaboradores do OpenStreetMap · Microsoft · Copernicus'));
+    this.cameraRe.usarCarro(modelo, passeio.ficha);
+    this.hud.raiz.append(this.cameraRe.raiz, this.relogio.raiz, this.rua, el('div', { class: 'creditoMapa' }, '© colaboradores do OpenStreetMap · Microsoft · Copernicus'));
     this.hud.raiz.hidden = false;
     this.pausa = this.criarPausa();
     this.turno = lote && new TurnoNaCidade(this, lote);
@@ -378,14 +387,19 @@ export class JogoReal {
     this.cortina.passar(texto, trocar, () => this.parar(false));
   }
 
+  /** O mapa grande cobre a rua, e o jogo espera. */
+  verMapa(sim: boolean): void {
+    this.parar(sim);
+  }
+
   private verTeclas(sim: boolean): void {
     this.parar(sim);
     this.teclas.mostrar(sim);
   }
 
-  /** O ponteiro é da câmera de quem anda e do volante no trackpad, a não ser com o celular na mão. */
+  /** O ponteiro volta para quem anda, para o volante no trackpad e para quem já vinha olhando em volta, a não ser com o celular na mão. */
   private prender(): void {
-    if ((this.aPe.fora || this.entrada.peloTrackpad) && !this.historia?.celular.aberto && !this.entrada.imposto) void this.entrada.prender();
+    if (!this.historia?.celular.aberto) void this.entrada.retomar();
   }
 
   /** O celular foi aberto (solta o ponteiro, para clicar nele) ou guardado. */
@@ -407,8 +421,7 @@ export class JogoReal {
       this.hud.painel.ligar();
     }
     if (this.entrada.imposto || this.tela !== 'jogando') return;
-    if (!fora && !this.entrada.peloTrackpad) this.soltarPonteiro(true);
-    else this.prender();
+    this.prender();
   }
 
   /** No meio do turno, ao lado do quadro: ali o F mostra as chaves, a não ser com um carro ao alcance da mão. */
@@ -459,7 +472,7 @@ export class JogoReal {
     this.cena.remove(this.modelo.grupo);
     this.espelhos.destruir();
     this.modelo = montado.modelo;
-    const { espelhos, pontos } = espelhar(this.modelo);
+    const { espelhos, pontos } = espelhar(this.modelo, ficha);
     this.espelhos = espelhos;
     this.cuidado.guardar();
     this.aPe.quem.largar();
@@ -475,12 +488,14 @@ export class JogoReal {
     this.minimapa.marcas = marcas;
     this.hud.porMapas(this.minimapa);
     this.hud.painel.usarCarro(ficha.id, this.modelo);
+    this.cameraRe.usarCarro(this.modelo, ficha);
     this.cameras.ficha = ficha;
     this.cameras.zerar();
     this.historia?.trocouDeCarro();
   }
 
   private agir(a: Acao): void {
+    if (this.mapa?.agir(a)) return;
     const { expediente } = this;
     if (expediente?.quadro.aberto && (a === 'chaves' || a === 'porta' || a === 'pausar')) return expediente.fecharChaves();
     if (this.porCima?.agir(a) || this.cuidado.agir(a, this.tela === 'jogando')) return;
@@ -500,6 +515,7 @@ export class JogoReal {
     }
     if (this.tela !== 'jogando') return;
     if (a === 'teclas') return this.verTeclas(true);
+    if (a === 'mapa') return this.hud.avisar('O mapa ainda está abrindo');
     if (a === 'porta') return this.porta();
     if (a === 'chaves') return expediente?.alternarChaves();
     // a pé, as teclas do carro não fazem nada
@@ -539,6 +555,8 @@ export class JogoReal {
   quadro(dt: number, desenhar = true): void {
     if (desenhar && this.porCima?.quadro(dt)) return;
     const p = this.passeio;
+    // com o mapa grande aberto a rua não é desenhada, e o motor se cala
+    if (desenhar && this.mapa?.quadro(dt)) return this.som.atualizar(p as unknown as Partida, false, false);
     const { aPe, historia } = this;
     const jogando = this.tela === 'jogando';
     if (jogando) {
@@ -589,9 +607,10 @@ export class JogoReal {
     }
     const dentro = dosOlhos && !fora;
     this.hud.atualizar(comoMissao, volante, this.entrada.pe, dentro);
+    if (jogando && !fora) this.licaoOlhar.olhar(this.entrada, !this.hud.avisando, dt);
     this.relogio.mostrar(this.dia);
     this.darDica(jogando);
-    if (jogando && fora && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
+    if (jogando && fora && !this.hud.avisando && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto) this.hud.avisar(CLIQUE_PARA_OLHAR, '', 0.2);
     const carro = { x: foto.pos[0], z: foto.pos[2], rumo: rumoDe(foto.rot) };
     if (this.loteNoMapa) this.loteNoMapa.turno = this.expediente?.noMapa ?? null;
     this.minimapa.atualizar(this.cidade.plantas(), x, z, fora ? aPe.camera.rumo : carro.rumo, fora ? 0 : p.carro.velocidade, dt, fora ? carro : undefined, this.cidade.paradas(), p.carro.nivel < RESERVA, fora ? aPe.quem.pe[1] : foto.pos[1], p.dele);
@@ -614,20 +633,25 @@ export class JogoReal {
     const quem = fora ? aPe.quem.corpo.malha.getWorldPosition(this.alvo) : this.modelo.grupo.position;
     this.sol.seguir(quem);
     this.lote?.seguir(quem);
-    const vez = this.rodizio.vez(fora ? aPe.quem.andante.rapidez : p.carro.velocidade);
+    const re = this.cameraRe.ligar(jogando && !fora && p.cambio.marcha === 'R' && queremCameraRe(this.opcoes));
+    const vez = this.rodizio.vez(fora ? aPe.quem.andante.rapidez : p.carro.velocidade, re);
     r.shadowMap.needsUpdate = vez.sombra;
+    this.cameraRe.filmar(r, this.cena, this.modelo, vez.re);
     const naTela = jogando && !fora ? espelhosNaTela(this.opcoes, dentro) : null;
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
+    this.espelhos.engatar(p.cambio.marcha === 'R', this.opcoes.espelhoBaixa, dt);
     if (naTela || dentro) this.espelhos.desenhar(r, this.cena, this.modelo, vez.espelhos);
     if (this.cameras.nome === 'cima' && !fora) this.lote?.destelhar();
     r.render(this.cena, camera);
     if (naTela) this.espelhos.desenharNaTela(r, largura, altura, naTela, this.porCima?.tapado ?? 0, this.cameras.acimaDoEspelho, this.hud.livreEsquerda);
+    this.cameraRe.mostrar(r, largura, altura, foto);
   }
 
   /** Busca as missões depois da abertura: o carro não espera por elas. */
   async contarHistoria(): Promise<void> {
-    const { Historia } = await import('../historia/ligacao');
+    const [{ Historia }, { MapaNaCidade }] = await Promise.all([import('../historia/ligacao'), import('./mapa-na-cidade')]);
     this.historia = await Historia.abrir(this);
+    this.mapa = new MapaNaCidade(this, this.historia);
   }
 
   iniciar(): void {

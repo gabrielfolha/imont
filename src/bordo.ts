@@ -18,6 +18,7 @@ import { Partida } from './jogo/partida';
 import { SensorEstacionamento } from './jogo/sensor';
 import type { Fundo } from './tela/fundo';
 import { Minimapa } from './tela/minimapa';
+import { olhoDaRe } from './tela/olho-da-re';
 import { VisaoPneus } from './tela/pneus';
 import { Retrovisores } from './tela/retrovisores';
 
@@ -88,7 +89,8 @@ export class Bordo {
     for (const id of new Set(this.partida.frota.carros.map((c) => c.carro.ficha.id))) {
       try {
         await carregarCarro(id);
-        montarCarro(carroDe(id));
+        const { modelo, ficha } = montarCarro(carroDe(id));
+        olhoDaRe(modelo, ficha);
       } catch {
         // sem rede para este: ele fica fora de alcance até ser baixado
       }
@@ -109,7 +111,7 @@ export class Bordo {
       if (this.montado) this.recolher();
       this.montado = montado;
       naOrigem(modelo);
-      this.espelhos = new Retrovisores(modelo);
+      this.espelhos = new Retrovisores(modelo, ficha);
       this.sensor = new SensorEstacionamento(ficha);
       this.cenario.cena.add(modelo.grupo);
     }

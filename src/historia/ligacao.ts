@@ -214,7 +214,7 @@ export class Historia {
   }
 
   /** Onde o jogador está, a pé ou no carro. */
-  private get aqui(): Pose {
+  get aqui(): Pose {
     const { aPe: { fora, quem }, passeio } = this.jogo;
     if (fora) return { x: quem.x, z: quem.z, rumo: quem.andante.rumo };
     const { pos, rot } = passeio.foto();
@@ -262,8 +262,10 @@ export class Historia {
   /** O mapa pequeno: casa, trabalho e quem está esperando. */
   private marcar(): void {
     const { marcado } = this.guia;
-    const chamou = [...this.motor.destinos, ...(marcado && marcado.id !== 'casa' && marcado.id !== 'restaurante' ? [marcado] : [])];
-    this.jogo.minimapa.marcas = [...this.deSempre, ...chamou.map(({ x, z }) => ({ tipo: 'destino' as const, x, z }))];
+    const chamou = this.motor.destinos.map(({ x, z }) => ({ tipo: 'destino' as const, x, z }));
+    // casa, trabalho e quem chamou já têm o desenho deles
+    const bandeira = marcado && marcado.id !== 'casa' && marcado.id !== 'restaurante' && marcado.tipo !== 'chamou' ? [{ tipo: 'marcado' as const, x: marcado.x, z: marcado.z }] : [];
+    this.jogo.minimapa.marcas = [...this.deSempre, ...chamou, ...bandeira];
   }
 
   /** Depois que o carro foi posto na cena. */
@@ -279,12 +281,12 @@ export class Historia {
     if ((this.relogio.rota -= dt) <= 0) {
       this.relogio.rota = REFAZER_ROTA;
       const perto = destinos[longe.indexOf(Math.min(...longe))];
-      this.rota = perto ? this.guia.caminho(jogador, perto) : [];
+      this.rota = perto ? this.guia.caminho(jogador, perto, fora) : [];
     }
     const gente = Object.entries(motor.ativa?.pessoas ?? {}).flatMap(([id, p]) => (p.onde === 'abordo' || p.onde === 'foi' ? [] : [{ x: p.x, z: p.z, cor: corDe(id), letra: motor.nome(id)[0]!.toUpperCase() }]));
     this.celular.quadro(dt, {
       jogador, aPe: fora, carro: !fora && this.parados.aoVolante === 'meu' ? null : this.parados.meu,
-      outros: Object.entries(this.parados.onde).flatMap(([id, p]) => (!fora && id === this.parados.aoVolante ? [] : [p])), gente, destinos: this.guia.marcado ? [...destinos, this.guia.marcado] : destinos, rota: this.guia.marcado ? this.guia.rota : this.rota, marcas: this.deSempre,
+      outros: Object.entries(this.parados.onde).flatMap(([id, p]) => (!fora && id === this.parados.aoVolante ? [] : [p])), gente, destinos: this.guia.marcado ? [...destinos, { ...this.guia.marcado, marcado: true as const }] : destinos, rota: this.guia.marcado ? this.guia.rota : this.rota, marcas: this.deSempre,
     }, destinos.length ? Math.min(...longe) : null);
   }
 }
