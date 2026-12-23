@@ -14,7 +14,7 @@ import { arcoVidro, baseVidro, beiraParabrisa, calha, corpo, deTras, EIXO_T, lad
 import { criarQuadro, JANELAS, VISORES } from './mostradores';
 
 export const X_MOTORISTA = 0.385;
-export const EIXO_VOLANTE: P3 = [X_MOTORISTA, 0.885, 0.4];
+export const EIXO_VOLANTE: P3 = [X_MOTORISTA, 0.915, 0.4];
 export const INCLINACAO_VOLANTE = 0.4;
 
 const sZ = (zs: number[]) => zs.map((z) => lado(z, 0.7)[0]);
