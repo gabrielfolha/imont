@@ -2,7 +2,7 @@ import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, R
 import { CAMADAS, type Camada } from './camadas';
 
 /** Tom de cada camada até a imagem chegar, na ordem delas. */
-export const PROVISORIO = ['#eee', '#ddd', '#777a6c', '#a8573a', '#74442f', '#b0afa4', '#cfcdc0', '#7c4a36', '#767271', '#cacaca', '#666', '#565650', '#7d7667', '#6b645d', '#7f7a70', '#78736a', '#77777a', '#62635f', '#66605a', '#797832', '#624534', '#5c574d', '#5e574c', '#c8c8c8'];
+export const PROVISORIO = ['#eee', '#ddd', '#777a6c', '#a8573a', '#74442f', '#b0afa4', '#cfcdc0', '#7c4a36', '#767271', '#cacaca', '#666', '#565650', '#7d7667', '#6b645d', '#7f7a70', '#78736a', '#77777a', '#62635f', '#66605a', '#797832', '#624534', '#5c574d', '#5e574c', '#c8c8c8', '#9e9e9e'];
 
 /** O que mais se vê do volante no começo vem na frente da fila, e as folhas logo depois: sem a imagem não há copa. */
 const ANTES: readonly Camada[] = ['asfalto', 'asfaltoVelho', 'petitPave', 'cimentado', 'reboco'];

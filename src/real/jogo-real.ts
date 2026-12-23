@@ -56,6 +56,7 @@ import type { Indice } from './formato';
 import { Lote } from './lote';
 import { LoteNoMapa } from './lote-no-mapa';
 import type { MapaNaCidade } from './mapa-na-cidade';
+import { criarCalcada } from './material-calcada';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Atendimento } from './frentista';
@@ -168,7 +169,9 @@ export class JogoReal {
     const materiais = criarMateriaisReais();
     let fotos: Promise<unknown> = Promise.resolve();
     // as construções usam o material de camadas do cenário, o mesmo das casas da rua de bairro
-    const unicos = materiaisDaMalha(await new Promise<Texturas>((ok, nao) => (fotos = carregarTexturas(video.r, () => undefined, 0.6, async (t) => ok(t)).catch(nao))));
+    const texturas = await new Promise<Texturas>((ok, nao) => (fotos = carregarTexturas(video.r, () => undefined, 0.6, async (t) => ok(t)).catch(nao)));
+    const unicos = materiaisDaMalha(texturas);
+    materiais.calcada = criarCalcada(texturas);
     const cidade = new Cidade(indice, gerador, materiais, unicos, criarMateriaisMarcos(), passeio.mundo);
     cena.add(cidade.grupo, modelo.grupo);
     const { restaurante } = mapas.lotes;

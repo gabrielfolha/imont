@@ -66,7 +66,9 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   const viz = new Vizinhanca(vizinhos);
   const guardados: Parado[] = [];
   if (bloco) {
-    for (const v of bloco.vias) tecerVia(t, v);
+    // a rua da beira do bloco tem calçada de quem mora no vizinho
+    const donos = vizinhos.flatMap((b) => b.predios);
+    for (const v of bloco.vias) tecerVia(t, v, donos);
     for (const c of bloco.cruzamentos) {
       tecerCruzamento(t, c);
       tecerPlacas(t, c);
