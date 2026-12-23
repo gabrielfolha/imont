@@ -430,35 +430,34 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
     const cume = t.ponto('canteiro', [c.x, meio[1] + 0.42, c.z]);
     const ids = dentro.map((p) => t.ponto('canteiro', p));
     for (let k = 0; k + 1 < ids.length; k++) t.tri('canteiro', cume, ids[k]!, ids[k + 1]!);
-    // arbustos baixos em roda, a meio caminho do meio da ilha: dão volume sem tapar a vista de quem vai entrar. São só
-    // desenho (não seguram o carro) e saem iguais sempre, pelo número do nó. Na ilha pequena não cabem.
-    if (ilha >= 2.2) {
-      const quantos = Math.min(9, Math.max(4, Math.round(ilha * 1.3)));
-      for (let k = 0; k < quantos; k++) {
-        const sorte = (n: number) => (((Math.imul(c.no * 7919 + k * 104729 + n * 31, 2654435761) >>> 0) % 1000) / 1000);
-        const ang = ((k + sorte(1) * 0.5) / quantos) * Math.PI * 2;
-        const longe = ilha * (0.5 + sorte(2) * 0.2);
-        const [bx, bz] = [c.x + Math.sin(ang) * longe, c.z + Math.cos(ang) * longe];
-        const [raio, alto] = [0.45 + sorte(3) * 0.3, 0.4 + sorte(4) * 0.3];
-        const chao = meio[1] + 0.3;
-        const verde: P3 = [0.16 + sorte(5) * 0.08, 0.34 + sorte(6) * 0.12, 0.13];
-        const escuro: P3 = [verde[0] * 0.6, verde[1] * 0.6, verde[2] * 0.6];
-        // uma cúpula de seis gomos: a saia escura embaixo e o topo claro
-        const N = 6;
+    // a ilha de cidade do interior: grama, e em parte delas uma roda de pedras pintadas de branco junto à guia. Nada de
+    // arbusto de plástico: a árvore, quando há, vem dos dados (uma no meio da ilha que a comporta). Qual ilha ganha
+    // pedra sai do número do nó, então é sempre a mesma.
+    const sorte = (k: number, n: number) => ((Math.imul(c.no * 7919 + k * 104729 + n * 31 + 17, 2654435761) >>> 0) % 1000) / 1000;
+    if (ilha >= 2.2 && sorte(0, 0) < 0.55) {
+      const quantas = Math.max(5, Math.round(ilha * 2.2));
+      for (let k = 0; k < quantas; k++) {
+        const ang = ((k + (sorte(k, 1) - 0.5) * 0.35) / quantas) * Math.PI * 2;
+        const longe = ilha - 0.55 - sorte(k, 2) * 0.15;
+        const [px, pz] = [c.x + Math.sin(ang) * longe, c.z + Math.cos(ang) * longe];
+        // pedra baixa de cinco lados tortos, de 25 a 40 cm, um palmo e meio de altura
+        const [raio, alto, giro0] = [0.13 + sorte(k, 3) * 0.08, 0.16 + sorte(k, 4) * 0.1, sorte(k, 5) * 6.28];
+        const chao = meio[1] + 0.17;
         const base: number[] = [];
-        const ombro: number[] = [];
-        for (let i = 0; i <= N; i++) {
-          const a = (i / N) * Math.PI * 2;
-          base.push(t.ponto('placa', [bx + Math.sin(a) * raio, chao, bz + Math.cos(a) * raio], [i / N, 0], escuro));
-          ombro.push(t.ponto('placa', [bx + Math.sin(a) * raio * 0.78, chao + alto * 0.7, bz + Math.cos(a) * raio * 0.78], [i / N, 0.7], verde));
+        const cima: number[] = [];
+        for (let i = 0; i <= 5; i++) {
+          const a = giro0 + (i / 5) * Math.PI * 2;
+          const r = raio * (0.8 + sorte(k, 6 + (i % 5)) * 0.4);
+          base.push(t.ponto('guia', [px + Math.sin(a) * r, chao, pz + Math.cos(a) * r]));
+          cima.push(t.ponto('guia', [px + Math.sin(a) * r * 0.65, chao + alto, pz + Math.cos(a) * r * 0.65]));
         }
-        const cimo = t.ponto('placa', [bx, chao + alto, bz], [0.5, 1], verde);
-        for (let i = 0; i < N; i++) {
-          const a = ((i + 0.5) / N) * Math.PI * 2;
-          const fora: P3 = [Math.sin(a), 0.4, Math.cos(a)];
-          t.tri('placa', base[i]!, base[i + 1]!, ombro[i]!, fora);
-          t.tri('placa', base[i + 1]!, ombro[i + 1]!, ombro[i]!, fora);
-          t.tri('placa', ombro[i]!, ombro[i + 1]!, cimo, [0, 1, 0]);
+        const cimo = t.ponto('guia', [px, chao + alto * 1.08, pz]);
+        for (let i = 0; i < 5; i++) {
+          const a = giro0 + ((i + 0.5) / 5) * Math.PI * 2;
+          const fora: P3 = [Math.sin(a), 0.3, Math.cos(a)];
+          t.tri('guia', base[i]!, base[i + 1]!, cima[i]!, fora);
+          t.tri('guia', base[i + 1]!, cima[i + 1]!, cima[i]!, fora);
+          t.tri('guia', cima[i]!, cima[i + 1]!, cimo, [0, 1, 0]);
         }
       }
     }
