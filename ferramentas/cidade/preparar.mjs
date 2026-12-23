@@ -545,7 +545,10 @@ trechos.forEach((t, i) => (t.id = i));
           }
           if (menor) achados.push(menor);
         }
-        if (achados.length < 2 || achados.length < amostras * 0.5) continue;
+        // a avenida de mão dupla com outra rua colada: bastam dois pontos de medida (16 m lado a lado) para ela ceder
+        // a largura que o mapa lhe dá a mais; as duas pistas de mão única continuam pedindo a metade do trecho
+        const colada = !p.mao && achados.length >= 2 && achados.every((q) => q.fora < p.g + q.g + 0.5);
+        if (!colada && (achados.length < 2 || achados.length < amostras * 0.5)) continue;
         achados.sort((x, y) => x.fora - y.fora);
         // a outra pista da mesma avenida: a que mais aparece ao lado; o canteiro fica deste lado
         if (!p.rot && !achados[0].t.par.rot) {
@@ -848,6 +851,43 @@ for (const no of nos.values()) {
     }
   }
   for (const b of bs) b.corte = limitar(b.quer, 0.3, Math.min(0.45 * b.t.fino.comprimento, no.largo ? 32 : 26));
+  if (no.largo) {
+    // duas ruas que chegam quase lado a lado (a avenida e a alça que entra nela): enquanto a calçada de uma ainda
+    // passa por cima da outra na boca, as duas recuam juntas, metro a metro, até se separarem. Sem isto a alça e a
+    // avenida saíam uma por cima da outra nos últimos metros antes do cruzamento.
+    const angulo = (px, pz) => Math.atan2(px - no.x, pz - no.z);
+    const boca = (b, d) => {
+      const q = noTracado(b.t, b.sai ? d : b.t.fino.comprimento - d);
+      const [dx, dz] = b.sai ? [q.dx, q.dz] : [-q.dx, -q.dz];
+      return { x: q.x, z: q.z, dx, dz, e: [q.x + dz * b.fora.e, q.z - dx * b.fora.e], d: [q.x - dz * b.fora.d, q.z + dx * b.fora.d] };
+    };
+    for (const b of bs) b.teto = Math.min(0.45 * b.t.fino.comprimento, 40);
+    for (let vez = 0; vez < 30; vez++) {
+      let mexeu = false;
+      bs.forEach((bi, i) => {
+        const bj = bs[(i + 1) % bs.length];
+        if (bi === bj) return;
+        const [qi, qj] = [boca(bi, bi.corte), boca(bj, bj.corte)];
+        // só as que andam juntas: quem cruza já foi cortado para fora da outra
+        if (qi.dx * qj.dx + qi.dz * qj.dz < 0.6) return;
+        let abre = angulo(qj.d[0], qj.d[1]) - angulo(qi.e[0], qi.e[1]);
+        abre = Math.atan2(Math.sin(abre), Math.cos(abre));
+        // encostar pode (as duas pistas de uma avenida dividem o canteiro); cruzar não
+        if (abre > -0.012) return;
+        for (const b of [bi, bj]) {
+          if (b.corte + 1 > b.teto) continue;
+          b.corte += 1;
+          mexeu = true;
+        }
+      });
+      if (!mexeu) break;
+    }
+    // a boca olha para onde a rua vai dali, não para o meio do nó
+    for (const b of bs) {
+      const q = boca(b, b.corte);
+      [b.dx, b.dz] = [q.dx, q.dz];
+    }
+  }
 }
 
 // semáforos, faixas e placas de pare vêm de pontos do mapa: valem para o nó mais perto
