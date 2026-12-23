@@ -685,20 +685,23 @@ export async function folga({ pagina }) {
 
 /** Menu, quadro de chaves e fim do turno, com o teclado de verdade. O turno inteiro, a pé e de carro, está em `novato`. */
 export async function turno({ pagina, foto }) {
-  const agora = () => pagina.evaluate(() => { const { jogo } = window.__imont; const { plantao } = jogo.expediente; return `${jogo.tela}, ${jogo.aPe.quem.modo}, chaves: ${[...plantao.naMao].map((c) => c.dono)}`; });
+  const agora = () => pagina.evaluate(() => { const { jogo } = window.__imont; return `${jogo.tela}, ${jogo.aPe.quem.modo}, destino: ${JSON.stringify(jogo.expediente.destino)}`; });
   await foto('turno-menu');
   await pagina.getByRole('button', { name: 'Vaga dupla' }).click();
   await pagina.waitForTimeout(150);
   await foto('turno-menu-escolha');
   await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
   await pagina.waitForTimeout(1200);
+  await foto('turno-comeco');
+  await pagina.keyboard.press('KeyB');
+  await pagina.waitForTimeout(300);
   await foto('turno-chaves');
   await pagina.keyboard.press('ArrowUp');
   await pagina.waitForTimeout(100);
   await pagina.keyboard.press('Enter');
   await pagina.waitForTimeout(1500);
   await foto('turno-a-pe');
-  console.log('com a chave:', await agora());
+  console.log('escolheu no quadro:', await agora());
   for (const vez of ['abre', 'fecha']) {
     await pagina.keyboard.press('KeyB');
     await pagina.waitForTimeout(200);

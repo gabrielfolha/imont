@@ -2,13 +2,16 @@ import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Bordo } from '../src/bordo';
 import { carros } from '../src/carros';
+import type { CarroDaRua } from '../src/fisica/frota';
 import { rumoDe } from '../src/fisica/matematica';
 import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
 import { Partida } from '../src/jogo/partida';
 import { type TurnoEscalado, TURNOS } from '../src/jogo/turno/escala';
 import { NO_QUADRO, chegada } from '../src/jogo/turno/lugar';
 import { Plantao, RECADO } from '../src/jogo/turno/plantao';
+import { porExtenso } from '../src/jogo/turno/rotulo';
 import { type Fato, type Fechamento, Turno } from '../src/jogo/turno/turno';
+import { PORTA } from '../src/lugares/restaurante/medidas';
 import { centrado, vagaDe } from '../src/lugares/restaurante/vagas';
 import { assentar } from '../src/mapa/objetos';
 import type { Pose } from '../src/mapa/vaga';
@@ -66,7 +69,8 @@ async function abrir(id: string) {
 
 describe('o turno num mundo só, a pé e de carro', () => {
   it('antes de o mundo do turno existir, não aponta para lugar nenhum', () => {
-    expect(new Plantao(new Turno(turno('vaga-dupla'), GARAGEM)).destino).toBeNull();
+    const { destino, marcas } = new Plantao(new Turno(turno('vaga-dupla'), GARAGEM));
+    expect([destino, marcas]).toEqual([null, []]);
   });
 
   it('começa a pé, com cada carro como o dono deixou, e o relógio só anda quando ele se mexe', async () => {
@@ -83,6 +87,37 @@ describe('o turno num mundo só, a pé e de carro', () => {
     expect(plantao.destino).toMatchObject({ que: 'carro' });
     esperar(1, { ...NO_QUADRO, x: 0 });
     expect(t.tempo).toBeGreaterThan(0.9);
+    p.destruir();
+  });
+
+  it.each(TURNOS.map((t) => [t.id, t] as const))('%s: ninguém nasce dentro de um carro, e o que se vai dirigir primeiro está à mão ou tem dono e lugar', async (id, { pedidos }) => {
+    const { p, plantao, t } = await abrir(id);
+    expect(p.dirigindo).toBe(false);
+    const { x, z } = p.palco.aPe!;
+    expect(Math.hypot(x - PORTA.x, z)).toBeLessThan(6);
+    expect(z).toBeLessThan(0);
+    if (pedidos[0]!.tipo === 'guardar') expect(Math.hypot(t.cliente.pose!.x - x, t.cliente.pose!.z - z)).toBeLessThan(6);
+    expect(plantao.rotulo(plantao.carro(t.cliente)!)).toMatchObject({ papel: 'pedido', lugar: pedidos[0]!.tipo === 'guardar' ? 'na rua' : `vaga ${t.escala.carros[0]!.vaga}` });
+    p.destruir();
+  });
+
+  it('vaga dupla: diz quem está na frente do carro pedido, até alguém tirar', async () => {
+    const { p, plantao, t, entrar, levar, esperar } = await abrir('vaga-dupla');
+    const [osvaldo, rita] = ['osvaldo', 'rita'].map((id) => plantao.carro(t.carro(id))!) as [CarroDaRua, CarroDaRua];
+    expect(plantao.presos).toEqual([rita]);
+    expect(plantao.marcas).toEqual([{ objeto: rita.objeto, papel: 'prende' }, { objeto: osvaldo.objeto, papel: 'pedido' }]);
+    expect([osvaldo, rita].map((c) => porExtenso(plantao.rotulo(c)))).toEqual(['Hatch 91 bege do Seu Osvaldo, vaga 19', 'Lumiar 4 vinho da Rita do 302, vaga 13']);
+    expect([osvaldo, rita].map((c) => plantao.rotulo(c).papel)).toEqual(['pedido', 'prende']);
+    plantao.procurar('rita');
+    expect(plantao.destino).toMatchObject({ onde: t.carro('rita').pose });
+    entrar('rita');
+    levar(centrado(vagaDe('6').vaga, p.ficha));
+    esperar(0.1);
+    expect([plantao.presos, plantao.rotulo(rita).papel]).toEqual([[], null]);
+    p.largar();
+    esperar(0.1);
+    expect(plantao.rotulo(rita).lugar).toBe('vaga 6');
+    expect(plantao.destino).toMatchObject({ que: 'carro', onde: t.cliente.pose });
     p.destruir();
   });
 

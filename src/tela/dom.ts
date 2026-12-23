@@ -14,6 +14,9 @@ export function botao(texto: string, aoClicar: () => void, classe = 'botao'): HT
   return b;
 }
 
+/** A bolinha com a cor de um carro. */
+export const tinta = (cor: string): HTMLElement => el('i', { class: 'tinta', style: `--cor: ${cor}` });
+
 export function svg(caixa: string, ...formas: [nome: string, atributos: Record<string, string>][]): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const s = document.createElementNS(ns, 'svg');
