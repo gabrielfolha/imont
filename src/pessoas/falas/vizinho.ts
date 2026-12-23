@@ -12,7 +12,7 @@ export const VIZINHO = {
     'Ô de casa! Quer dizer, ô do carro!', 'Alguém conhece esse carro?', 'De quem é essa beleza aí?', 'Ô, moço! Ô, do carro!', 'Dono do carro, compareça ao portão!', 'Quem é o artista?',
     'Alô, alô! Tem um carro perdido aqui!', 'Ei! Esse aí é seu, né?', 'Vou perguntar uma vez só. Mentira, várias.', 'Ô, chefia! Uma palavrinha!', 'Esse carro tem dono ou é de todos?', 'Sai um dono de carro aí, por favor!',
     'Tô de chinelo, mas tô bravo!', 'Já saí no portão, agora é sério.', 'Ô, amigão! Olha pra cá!', 'Cadê o motorista dessa obra?', 'Vim com calma. Aproveita.', 'Psiu! Você de colete!',
-    'Larguei a janta por causa disso!', 'Tem alguém responsável por isso aqui?', 'Eu moro aqui, muito prazer. E o carro?', 'Quem parou isso deve estar por perto…', 'Vem cá ver o que você fez!', 'Boa noite! Boa pra quem?',
+    'Larguei a comida por causa disso!', 'Tem alguém responsável por isso aqui?', 'Eu moro aqui, muito prazer. E o carro?', 'Quem parou isso deve estar por perto…', 'Vem cá ver o que você fez!', 'Que beleza! Beleza pra quem?',
   ],
   /** Tapou a garagem dele. */
   garagem: [

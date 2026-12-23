@@ -58,6 +58,7 @@ export class Chofer {
   /** Segundos parado no caminho por causa de alguém. */
   preso = 0;
   private pe = 0;
+  private detido = false;
   private caminho!: Caminho;
   private s!: readonly number[];
   /** A velocidade que cada ponto do caminho aguenta. */
@@ -74,6 +75,11 @@ export class Chofer {
     this.estercoMaximo = geometriaDirecao(ficha).estercoMaximo;
     this.frente = ficha.entreEixos / 2 + pontas(ficha).frente;
     this.seguir(caminho, calma);
+  }
+
+  /** Mandaram parar: freia e fica onde estiver. */
+  deter(): void {
+    this.detido = true;
   }
 
   /** Muda de caminho, ande ou não. */
@@ -148,7 +154,7 @@ export class Chofer {
     const dentro = this.cabe[this.i]! <= DENTRO;
     const livre = this.livre(pes) - (dentro ? RESPEITO.dentro : RESPEITO.rua);
     this.preso = Math.abs(v) < 0.1 && livre < 0.3 && falta > 0.3 ? this.preso + dt : 0;
-    if (falta < 0.12 || (falta < QUASE && this.preso > DESISTE)) return this.frear(v);
+    if (this.detido || falta < 0.12 || (falta < QUASE && this.preso > DESISTE)) return this.frear(v);
     let quer = Math.sqrt(2 * FREADA * Math.max(0, Math.min(falta, livre) - 0.05));
     for (let i = this.i; i < caminho.length && s[i]! - this.onde < VISTA; i++) quer = Math.min(quer, Math.sqrt(this.cabe[i]! ** 2 + 2 * FREADA * Math.max(0, s[i]! - this.onde)));
     const erro = quer - v;

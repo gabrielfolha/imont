@@ -102,7 +102,9 @@ function vagaPara(t: Turno, c: CarroDoTurno, folga = 0.1, preso: CarroDoTurno | 
     const achou = tentar(perto, folga, limite) ?? (folga > JUSTA ? tentar(perto, JUSTA, limite) : null) ?? tentar(longe, folga, limite);
     if (achou) return achou;
   }
-  throw new Error('não coube em vaga nenhuma');
+  const { x, z, y } = c.pose!;
+  const naEntrada = t.carros.filter((o) => o !== c && o.pose && dentroDo(PATIO, o.pose.x, o.pose.z, 3) && !/^\d+$/.test(t.onde(o))).map((o) => `${o.id} em ${o.pose!.x.toFixed(1)}, ${o.pose!.z.toFixed(1)}`);
+  throw new Error(`não coube em vaga nenhuma: ${c.id} (${c.ficha.id}) em ${x.toFixed(1)}, ${z.toFixed(1)}, ${(y ?? 0).toFixed(1)}; livres ${livres.map((v) => v.id).join(' ')}; soltos ${naEntrada.join('; ')}`);
 }
 
 export const guardar = (t: Turno, c: CarroDoTurno, folga?: number, preso?: CarroDoTurno | null): Trecho[] => vagaPara(t, c, folga, preso).trechos;
