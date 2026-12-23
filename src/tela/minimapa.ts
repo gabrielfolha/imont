@@ -3,10 +3,10 @@ import type { FotoCarro } from '../fisica/carro';
 import { contorno, pontas } from '../fisica/forma';
 import { limitar, rumoDe } from '../fisica/matematica';
 import type { Partida } from '../jogo/partida';
-import type { Vaga } from '../mapa/missoes';
+import { type Ponto, cantosDaVaga, meioDaVaga } from '../jogo/via';
 import type { Objeto } from '../mapa/objetos';
 import { el } from './dom';
-import { type Planta, type Ponto, type TipoArea, retangulo } from './planta';
+import { type Planta, type TipoArea, retangulo } from './planta';
 
 const [LARGURA, ALTURA] = [236, 190];
 /** Onde fica o carro: abaixo do meio, sobra mapa para a frente. */
@@ -23,9 +23,6 @@ function poligono(c: CanvasRenderingContext2D, pontos: readonly Ponto[], fechar 
   pontos.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
   if (fechar) c.closePath();
 }
-
-const cantosDe = (v: Vaga): Ponto[] => retangulo(v.x0, v.x1, v.z0, v.z1);
-const meioDe = (p: readonly Ponto[]): Ponto => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
 
 /** Leva um contorno do espaço do carro para o mapa. */
 const noMapa = (pontos: readonly Ponto[], x: number, z: number, rumo: number): Ponto[] => {
@@ -102,9 +99,8 @@ export class Minimapa {
   atualizar(p: Partida, foto: FotoCarro, dt: number): void {
     const [x, , z] = foto.pos;
     const rumo = rumoDe(foto.rot);
-    const vaga = cantosDe(p.missao.vaga);
     const naFaixa = p.missao.parada && p.parada !== null && p.parada < 1;
-    const alvo = meioDe(naFaixa ? cantosDe(p.missao.parada!.vaga) : vaga);
+    const alvo = meioDaVaga(naFaixa ? p.missao.parada!.vaga : p.missao.vaga);
     const longe = limitar((Math.hypot(alvo[0] - x, alvo[1] - z) - 7) / 16, 0, 1);
     const querida = PERTO + (LONGE - PERTO) * longe;
     this.escala = dt > 0 ? this.escala + (querida - this.escala) * (1 - Math.exp(-dt / 0.5)) : querida;
@@ -122,8 +118,8 @@ export class Minimapa {
     const f = this.fundo;
     g.drawImage(f.tela, f.x0, f.z0, f.l, f.c);
 
-    if (naFaixa) this.alvo(cantosDe(p.missao.parada!.vaga), AMARELO, 0.35);
-    this.alvo(vaga, p.certo ? VERDE : AMARELO, naFaixa ? 0.12 : 0.35);
+    if (naFaixa) this.alvo(cantosDaVaga(p.missao.parada!.vaga), AMARELO, 0.35);
+    this.alvo(cantosDaVaga(p.missao.vaga), p.certo ? VERDE : AMARELO, naFaixa ? 0.12 : 0.35);
     this.caminho(p, x, z, etapa, alvo);
     g.lineWidth = 1 / this.escala;
     g.strokeStyle = 'rgba(10, 12, 13, 0.75)';
@@ -171,14 +167,14 @@ export class Minimapa {
   private caminho(p: Partida, x: number, z: number, etapa: number, alvo: Ponto): void {
     if (p.certo || p.resultado) return;
     const { g } = this;
-    const { pare, caminho } = p.manobra;
+    const { via, pare, caminho } = p.manobra;
     g.strokeStyle = AMARELO;
     g.lineWidth = 2.4 / this.escala;
     g.lineJoin = g.lineCap = 'round';
     if (etapa >= 3) {
       const pontos: Ponto[] = [[x, z]];
       if (etapa > 3) pontos.push(alvo);
-      pontos.push([pare.x, pare.z]);
+      pontos.push(via.noMapa(pare.x, pare.z));
       poligono(g, pontos, false);
       g.stroke();
     }

@@ -9,6 +9,7 @@ import { lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
 import { type Acao, Entrada } from './jogo/entrada';
 import { planejar } from './jogo/manobra';
 import { PASSO, Partida } from './jogo/partida';
+import { meioDaVaga } from './jogo/via';
 import type { Vaga } from './mapa/missoes';
 import { alturaChao } from './mapa/terreno';
 import { Som } from './som/som';
@@ -68,12 +69,13 @@ export class Jogo {
     this.cenario.estacionar(this.partida.obstaculos);
     this.vagas = this.partida.missoes.map((m) => {
       const { ficha } = this.partida;
-      const { pare } = planejar(m, ficha);
+      const { via, pare } = planejar(m, ficha);
+      const [x, z] = via.noMapa(pare.x, pare.z);
       const { frente, traseira } = pontas(ficha);
       const v = {
         vaga: new VagaNoChao(m.vaga, m.rumo),
         parada: m.parada ? new VagaNoChao(m.parada.vaga, 0, '#ffc425') : null,
-        pare: new PareAqui(pare.x, pare.z + frente, pare.z + traseira, ficha.largura),
+        pare: new PareAqui(x, z + frente, z + traseira, ficha.largura),
       };
       for (const o of [v.vaga, v.parada, v.pare]) if (o) this.cenario.cena.add(o.grupo);
       return v;
@@ -139,7 +141,7 @@ export class Jogo {
     if (!apresentar || this.entrada.imposto) return;
     const { missao } = this.partida;
     this.tela = 'apresentando';
-    this.cameras.apresentar(this.centro(missao.vaga, 0.5), missao.entrada === 'reta');
+    this.cameras.apresentar(this.centro(missao.vaga, 0.5), this.partida.manobra.via);
     this.hud.apresentar(missao.nome, missao.instrucao);
   }
 
@@ -151,7 +153,7 @@ export class Jogo {
   }
 
   private centro(v: Vaga, altura: number): Vector3 {
-    const [x, z] = [(v.x0 + v.x1) / 2, (v.z0 + v.z1) / 2];
+    const [x, z] = meioDaVaga(v);
     return this.alvo.set(x, alturaChao(x, z) + altura, z).clone();
   }
 

@@ -5,6 +5,7 @@ import { FIXOS, PREDIO } from '../mapa/obstaculos';
 import { inclinacaoRua } from '../mapa/rua';
 import { alturaChao } from '../mapa/terreno';
 import type { Ajustes } from '../jogo/ajustes';
+import type { Via } from '../jogo/via';
 
 export type NomeCamera = 'atras' | 'motorista' | 'cima' | 'vitrine' | 'apresentacao';
 /** A câmera de cima só mostra o que está até esta altura (m) acima do chão do carro. */
@@ -52,13 +53,20 @@ export class Cameras {
   private pronta = false;
   private cena: { alvo: Vector3; de: Vector3; destino: NomeCamera; t: number } | null = null;
 
-  /** Mostra a vaga e voa até a câmera em que se vai jogar. `reta` é a vaga de garagem, vista da rua pelo portão. */
-  apresentar(alvo: Vector3, reta: boolean): void {
+  /** Mostra a vaga e voa até a câmera em que se vai jogar. Vaga coberta é vista de baixo, da rua pelo portão. */
+  apresentar(alvo: Vector3, via: Via): void {
     const destino = this.nome === 'vitrine' || this.nome === 'apresentacao' ? 'atras' : this.nome;
     this.lado = 1;
     this.viradaLado = 0;
     this.trocar('apresentacao');
-    this.cena = { alvo, de: reta ? new Vector3(12.4, 1.75, -1.6) : new Vector3(6.2, 4.4, -6.4), destino, t: 0 };
+    const olhando = (x: number, y: number, z: number) => {
+      const [ox, oz] = via.noMapa(0, 0);
+      const [px, pz] = via.noMapa(x, z);
+      return new Vector3(px - ox, y, pz - oz);
+    };
+    const alto = olhando(6.2, 4.4, -6.4);
+    const coberta = this.livre(alvo, alto.clone().normalize(), alto.length()) < alto.length();
+    this.cena = { alvo, de: coberta ? olhando(12.4, 1.75, -1.6) : alto, destino, t: 0 };
   }
 
   /** Verdadeiro quando a apresentação acabou ou foi pulada. */

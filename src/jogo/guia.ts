@@ -1,10 +1,10 @@
 import type { FichaCarro } from '../carros';
 import type { Marcha } from '../fisica/trem';
 import type { Missao } from '../mapa/missoes';
-import { ANGULO_ACEITO, type Encaixe } from './avaliacao';
+import { ANGULO_ACEITO, type Encaixe, centralizar } from './avaliacao';
 import type { Manobra } from './manobra';
 
-export type Icone = 'frente' | 're' | 'reDireita' | 'reEsquerda' | 'pare' | 'mao' | 'certo';
+export type Icone = 'frente' | 're' | 'reDireita' | 'reEsquerda' | 'pare' | 'mao';
 
 /** O que o jogador deve fazer agora. */
 export interface Instrucao {
@@ -22,9 +22,9 @@ export interface Situacao {
   missao: Missao;
   ficha: FichaCarro;
   manobra: Manobra;
+  /** Onde o carro está e para onde aponta, nas medidas da via da manobra. */
   x: number;
   z: number;
-  /** Radianos. */
   rumo: number;
   velocidade: number;
   marcha: Marcha;
@@ -56,31 +56,45 @@ export function faltas(m: Missao, e: Encaixe): string[] {
 export function capricho(m: Missao, e: Encaixe): string {
   if (e.guia !== null && e.guia > 25) return `Para 3 estrelas: mais ${cm(e.guia - 18)} para o meio-fio`;
   if (e.angulo > 1.5) return `Para 3 estrelas: endireite ${e.angulo.toFixed(0)}°`;
-  if (m.id === 'baliza' && e.desvio > 50) return `Para 3 estrelas: ${e.sobra.frente > e.sobra.tras ? 'avance' : 'volte'} ${cm(e.desvio / 2)}`;
+  if (centralizar(m, e)) return `Para 3 estrelas: ${e.sobra.frente > e.sobra.tras ? 'avance' : 'volte'} ${cm(e.desvio / 2)}`;
   return 'Está ótimo assim';
 }
 
+/** Palavras do lado da vaga e do lado de fora: o mesmo texto serve à vaga da direita e à da esquerda. */
+const lados = (s: Situacao) =>
+  s.manobra.via.lado === 1
+    ? { dela: 'direita', fora: 'esquerda', teclaDela: 'D', teclaFora: 'A', reDela: 'reDireita', reFora: 'reEsquerda' } as const
+    : { dela: 'esquerda', fora: 'direita', teclaDela: 'A', teclaFora: 'D', reDela: 'reEsquerda', reFora: 'reDireita' } as const;
+
 export function instruir(s: Situacao): Instrucao {
-  const ladeira = s.missao.parada ? subida(s) : null;
+  const espera = s.missao.parada ? aFaixa(s) : null;
   const antes = s.missao.parada ? 2 : 0;
-  const i = ladeira ?? (s.missao.entrada === 'reta' ? reta(s) : paralela(s));
-  return { ...i, etapa: i.etapa + (ladeira ? 0 : antes), total: 4 + antes };
+  const i = espera ?? (s.certo ? fim(s) : aVaga(s));
+  return { ...i, etapa: i.etapa + (espera ? 0 : antes), total: 4 + antes };
 }
 
 type Passo = Omit<Instrucao, 'total'>;
 
+function aVaga(s: Situacao): Passo {
+  switch (s.missao.entrada) {
+    case 'reta': return reta(s);
+    case 'paralela': return paralela(s);
+    default: return livre(s);
+  }
+}
+
 /** Faixa amarela no meio da ladeira: parar, esperar e sair sem voltar. */
-function subida(s: Situacao): Passo | null {
+function aFaixa(s: Situacao): Passo | null {
   const { vaga, segundos } = s.missao.parada!;
+  const { z0, z1 } = s.manobra.via.extensao(vaga);
   if (s.parada === null) return null;
   if (s.parada < 1) {
     if (s.parada > 0) return { etapa: 1, icone: 'pare', texto: `Segure parado: ${Math.ceil((1 - s.parada) * segundos)}`, nota: 'Mantenha o pé no freio ou puxe o freio de mão' };
-    const meio = (vaga.z0 + vaga.z1) / 2;
-    if (s.z > meio + 1) return { etapa: 1, icone: 're', texto: 'Passou da faixa amarela: volte de ré', nota: 'O carro inteiro tem de ficar dentro dela' };
-    const falta = meio - s.z;
+    const falta = (z0 + z1) / 2 - s.z;
+    if (falta < -1) return { etapa: 1, icone: 're', texto: 'Passou da faixa amarela: volte de ré', nota: 'O carro inteiro tem de ficar dentro dela' };
     return { etapa: 1, icone: falta < 1 ? 'pare' : 'frente', texto: 'Suba e pare dentro da faixa amarela', nota: falta < 1 ? 'Pare agora' : `Faltam ${metros(falta)}` };
   }
-  if (s.z > vaga.z1 - 0.6) return null;
+  if (s.z > z1 - 0.6) return null;
   return { etapa: 2, icone: 'frente', texto: 'Saia sem deixar o carro voltar', nota: 'Segure Espaço, acelere com W e só então solte o Espaço' };
 }
 
@@ -99,55 +113,58 @@ function atePare(s: Situacao, onde: string): Passo | null {
   if (s.marcha === 'R' && falta > -1.6) return falta > 2.5 ? { etapa: 1, icone: 'frente', texto: 'Ainda não: vá mais para a frente', nota: `${onde}. Faltam ${metros(falta)}` } : null;
   if (falta > 0.7) {
     const deLado = s.x - pare.x;
-    const nota = deLado > 0.9 ? 'Chegue mais para a direita, perto dos carros parados' : deLado < -0.5 ? 'Afaste-se um pouco dos carros parados' : `Faltam ${metros(falta)}`;
+    const nota = deLado > 0.9 ? `Chegue mais para a ${lados(s).dela}, perto da vaga` : deLado < -0.5 ? 'Afaste-se um pouco da vaga' : `Faltam ${metros(falta)}`;
     return { etapa: 1, icone: 'frente', texto: onde, nota };
   }
   if (falta < -1.6) return { etapa: 1, icone: 're', texto: `Passou do ponto: volte reto ${metros(-falta)}`, nota: 'Volante reto' };
   return null;
 }
 
-const engatar = (s: Situacao): Passo => ({ etapa: 2, icone: 're', texto: 'Pare e engate a ré', nota: s.manual ? RE.manual : RE.automatico });
+/** Já no ponto de parada: engatar a ré e virar todo para o lado da vaga. */
+function comecarRe(s: Situacao): Passo {
+  if (s.marcha !== 'R') return { etapa: 2, icone: 're', texto: 'Pare e engate a ré', nota: s.manual ? RE.manual : RE.automatico };
+  const l = lados(s);
+  return { etapa: 2, icone: l.reDela, texto: `Dê ré com o volante todo para a ${l.dela}`, nota: `Segure ${l.teclaDela} e vá devagar` };
+}
+
+/** Sem receita de manobra (sair da vaga, entrar de frente): aponta o lugar e depois acerta o encaixe. */
+function livre(s: Situacao): Passo {
+  if (s.encaixe.perto) return naVaga(s);
+  const falta = Math.hypot(s.x, s.z);
+  const aFrente = -(s.x * Math.sin(s.rumo) + s.z * Math.cos(s.rumo)) > 0;
+  return { etapa: falta > 6 ? 1 : 2, icone: aFrente ? 'frente' : 're', texto: s.missao.instrucao, nota: `Faltam ${metros(falta)}` };
+}
 
 function paralela(s: Situacao): Passo {
   const { encaixe: e, manobra: m, missao } = s;
-  if (s.certo) return fim(s);
-  const a = (s.rumo - missao.rumo) * GRAU;
-  const naRua = s.x > missao.vaga.x1 - 0.1;
-  const passar = missao.id === 'baliza' ? `Siga e pare ao lado do ${missao.referencia}` : 'Passe um pouco da vaga e pare';
-  if (naRua && Math.abs(a) < 9) {
-    const ida = atePare(s, passar);
-    if (ida) return ida;
-    if (s.marcha !== 'R') return engatar(s);
-    return { etapa: 2, icone: 'reDireita', texto: 'Dê ré com o volante todo para a direita', nota: 'Segure D e vá devagar' };
-  }
-  if (a <= -9) return { etapa: naRua ? 1 : 3, icone: 'pare', texto: 'O bico está virado para a calçada', nota: 'Endireite o carro com a rua' };
+  const l = lados(s);
+  const a = s.rumo * GRAU;
+  const naRua = s.x > m.borda - 0.1;
+  if (naRua && Math.abs(a) < 9) return atePare(s, missao.referencia === 'vaga' ? 'Passe um pouco da vaga e pare' : `Siga e pare ao lado do ${missao.referencia}`) ?? comecarRe(s);
+  if (a <= -9) return { etapa: naRua ? 1 : 3, icone: 'pare', texto: `O bico está virado para a ${missao.guia ? 'calçada' : l.dela}`, nota: 'Endireite o carro com a rua' };
   if (e.perto && (a < m.sobra * GRAU + 1.5 || e.sobra.tras < 12)) {
-    if (a >= ANGULO_ACEITO && e.sobra.frente > 25) return { etapa: 3, icone: 'frente', texto: 'Vá para a frente com o volante para a direita', nota: `Falta endireitar ${Math.round(a)}°` };
+    if (a >= ANGULO_ACEITO && e.sobra.frente > 25) return { etapa: 3, icone: 'frente', texto: `Vá para a frente com o volante para a ${l.dela}`, nota: `Falta endireitar ${Math.round(a)}°` };
     return naVaga(s);
   }
   // quanto o eixo de trás ainda precisa entrar antes de desvirar
   const eixo = s.x - (Math.sin(s.rumo) * s.ficha.entreEixos) / 2;
   const eixoCerto = m.fim.x + m.raio * (2 * Math.cos(m.sobra) - 1 - Math.cos(s.rumo));
   if (eixo - eixoCerto > 0.08) {
-    if (a < m.angulo * GRAU - 5) return { etapa: 2, icone: 'reDireita', texto: 'Continue de ré, volante todo para a direita', nota: `Até o carro ficar a uns ${Math.round(m.angulo * GRAU)}° da rua. Agora: ${Math.round(a)}°` };
-    return { etapa: 2, icone: 're', texto: 'Endireite o volante e siga de ré', nota: 'Até a roda de trás chegar perto do meio-fio' };
+    if (a < m.angulo * GRAU - 5) return { etapa: 2, icone: l.reDela, texto: `Continue de ré, volante todo para a ${l.dela}`, nota: `Até o carro ficar a uns ${Math.round(m.angulo * GRAU)}° da rua. Agora: ${Math.round(a)}°` };
+    return { etapa: 2, icone: 're', texto: 'Endireite o volante e siga de ré', nota: `Até a roda de trás chegar perto ${missao.guia ? 'do meio-fio' : 'da linha'}` };
   }
-  return { etapa: 3, icone: 'reEsquerda', texto: 'Agora o volante todo para a esquerda, ainda de ré', nota: 'Segure A. O bico entra na vaga' };
+  return { etapa: 3, icone: l.reFora, texto: `Agora o volante todo para a ${l.fora}, ainda de ré`, nota: `Segure ${l.teclaFora}. O bico entra na vaga` };
 }
 
 function reta(s: Situacao): Passo {
-  const { encaixe: e, missao } = s;
-  if (s.certo) return fim(s);
+  const { encaixe: e, missao, manobra: m } = s;
+  const l = lados(s);
   const a = s.rumo * GRAU;
-  if (Math.abs(a) < 9 && s.x > missao.vaga.x1 + 4) {
-    const ida = atePare(s, `Passe do ${missao.referencia} e pare`);
-    if (ida) return ida;
-    if (s.marcha !== 'R') return engatar(s);
-    return { etapa: 2, icone: 'reDireita', texto: 'Dê ré com o volante todo para a direita', nota: 'Segure D. A traseira vai para dentro do portão' };
-  }
+  const giro = m.angulo * GRAU;
+  if (Math.abs(a) < 9 && s.x > m.borda) return atePare(s, `Passe ${missao.referencia === 'vaga' ? 'da vaga' : `do ${missao.referencia}`} e pare`) ?? comecarRe(s);
   if (a <= -9) return { etapa: 1, icone: 'pare', texto: 'O bico está virado para o lado errado', nota: 'Endireite o carro com a rua' };
-  if (a < 80) return { etapa: 2, icone: 'reDireita', texto: 'Continue de ré, volante todo para a direita', nota: `Até ficar de frente para a rua. Faltam ${Math.round(90 - a)}°` };
-  if (a > 100) return { etapa: 3, icone: 'frente', texto: 'Girou demais: vá um pouco para a frente', nota: 'E endireite antes de entrar' };
+  if (a < giro - 10) return { etapa: 2, icone: l.reDela, texto: `Continue de ré, volante todo para a ${l.dela}`, nota: `Até ficar na linha da vaga. Faltam ${Math.round(giro - a)}°` };
+  if (a > giro + 10) return { etapa: 3, icone: 'frente', texto: 'Girou demais: vá um pouco para a frente', nota: 'E endireite antes de entrar' };
   if (e.perto || e.sobra.tras < 60) return naVaga(s);
-  return { etapa: 3, icone: 're', texto: 'Endireite o volante e entre devagar', nota: `Cuide dos pilares nos dois espelhos. Faltam ${metros(e.sobra.frente < 0 ? -e.sobra.frente / 100 : 0.5)}` };
+  return { etapa: 3, icone: 're', texto: 'Endireite o volante e entre devagar', nota: `Olhe os dois espelhos. Faltam ${metros(e.sobra.frente < 0 ? -e.sobra.frente / 100 : 0.5)}` };
 }

@@ -1,7 +1,8 @@
 import type { Comando } from '../src/jogo/cambio';
 import type { Manobra } from '../src/jogo/manobra';
+import type { Vaga } from '../src/mapa/missoes';
 
-/** O que o piloto enxerga. x e z são do meio do entre-eixos; rumo em radianos. */
+/** O que o piloto enxerga, nas medidas da via da manobra (`Partida.visao`): serve a qualquer rua, e a vaga está sempre "à direita". */
 export interface Visao {
   x: number;
   z: number;
@@ -117,19 +118,22 @@ export function* paralela(p: Piloto, m: Manobra): Roteiro {
   yield* p.segurar(1);
 }
 
-/** Garagem: passa do portão, ré de 90 graus para a direita e entra reto. */
+/** Garagem: passa do portão, ré até a linha da vaga e entra reto. */
 export function* reta(p: Piloto, m: Manobra): Roteiro {
   yield* p.seguirLinha(m.pare.x, m.pare.z);
-  yield* p.arco(-1, -1, 89.6 * GRAU, m.raio);
+  yield* p.arco(-1, -1, m.angulo - 0.4 * GRAU, m.raio);
   yield* p.virar(0);
-  const guiar = (v: Visao) => Math.max(-0.5, Math.min(0.5, (v.rumo - Math.PI / 2 - (m.fim.z - v.z) * 0.5) * 2));
-  yield* p.andar(-1, (v) => v.x - m.fim.x, 1, guiar);
+  const [s, c] = [Math.sin(m.angulo), Math.cos(m.angulo)];
+  const deLado = (v: Visao) => (v.x - m.fim.x) * c - (v.z - m.fim.z) * s;
+  const guiar = (v: Visao) => Math.max(-0.5, Math.min(0.5, (v.rumo - m.angulo - deLado(v) * 0.5) * 2));
+  yield* p.andar(-1, (v) => (v.x - m.fim.x) * s + (v.z - m.fim.z) * c, 1, guiar);
   yield* p.segurar(1);
 }
 
 /** Ladeira: para na faixa, espera, arranca com o freio de mão e estaciona como na baliza. */
-export function* ladeira(p: Piloto, m: Manobra, faixa: { z0: number; z1: number }): Roteiro {
-  yield* p.seguirLinha(-1.35, (faixa.z0 + faixa.z1) / 2 + 0.1);
+export function* ladeira(p: Piloto, m: Manobra, faixa: Vaga): Roteiro {
+  const { x0, x1, z0, z1 } = m.via.extensao(faixa);
+  yield* p.seguirLinha((x0 + x1) / 2, (z0 + z1) / 2 + 0.1);
   yield* p.segurar(3.6);
   yield* p.segurar(0.7, 0.55);
   yield* paralela(p, m);

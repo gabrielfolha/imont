@@ -11,9 +11,13 @@ export const ligarPiloto = (pagina, missao) => pagina.evaluate((i) => {
   const P = window.__piloto;
   t.comandar({});
   t.missao(i);
-  const { missao: m, manobra } = t.jogo.partida;
+  const { partida } = t.jogo;
+  const { missao: m, manobra } = partida;
   const piloto = new P.Piloto((p) => (m.parada ? P.ladeira(p, manobra, m.parada.vaga) : P[m.entrada](p, manobra)), 1 / 240);
-  t.comandar(() => piloto.comando(t.estado));
+  t.comandar(() => {
+    const c = piloto.comando({ ...partida.visao, velocidade: partida.carro.velocidade });
+    return { ...c, volante: c.volante * manobra.via.lado };
+  });
 }, missao);
 
 const simular = (pagina, s) => pagina.evaluate((x) => window.__imont.simular(x), s);
