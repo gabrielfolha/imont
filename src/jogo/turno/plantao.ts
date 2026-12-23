@@ -1,9 +1,10 @@
 import type { CarroDaRua } from '../../fisica/frota';
-import type { V3 } from '../../fisica/matematica';
+import { type V3, rumoDe } from '../../fisica/matematica';
 import type { Objeto } from '../../mapa/objetos';
 import { type Pose, cantos } from '../../mapa/vaga';
 import type { Palco } from '../palco';
 import { DO_JOGADOR } from '../partida';
+import { BancoDeTras } from './cuidado';
 import { CORES } from './escala';
 import { type CarroDoTurno, comoObjeto } from './frota';
 import { ENTRADA, PATIO, dentroDo, embarque, noAlto, ondeEsta, vagasLivres } from './lugar';
@@ -97,10 +98,15 @@ export class Plantao implements OuvinteDoTurno {
   private vazio = 0;
   private fechado = false;
   private vista = -1;
+  private readonly bancoDeTras = new BancoDeTras();
   /** Como o mundo estava antes de `abrir`. */
   private antes: Pick<MundoDoTurno, 'juiz' | 'dele' | 'missao'> | null = null;
   /** As vagas sem carro. */
   livres: NoMapa['livres'] = [];
+  /** Todos os carros parados do portão para dentro, sejam de quem forem. */
+  noPatio: readonly CarroDaRua[] = [];
+  /** Um cliente ainda à mesa com o carro preso atrás de outros: dá para abrir caminho antes de ele pedir. */
+  adiantar: { visita: Visita; presos: readonly CarroDaRua[] } | null = null;
 
   constructor(readonly turno: Turno, private readonly porta: Porta = new NaHora()) {
     this.porPlaca = new Map(turno.carros.map((c) => [c.placa, c]));
@@ -265,7 +271,9 @@ export class Plantao implements OuvinteDoTurno {
       this.sentou = turno.sitio.poseDe(p.dele);
       this.procurado = null;
       turno.atual.recebido ??= p.dele.carro.tanque;
+      this.bancoDeTras.zerar();
     }
+    if (turno.atual && this.bancoDeTras.passo(dt, p.dele.carro.velocidade, rumoDe(p.dele.objeto.rot))) turno.sacudiu();
     turno.passo(p, dt);
   }
 
@@ -320,12 +328,26 @@ export class Plantao implements OuvinteDoTurno {
   }
 
   private quemPrende(): readonly CarroDaRua[] {
-    const { turno, partida } = this;
-    const { pedido } = turno;
+    const { pedido } = this.turno;
     const c = pedido?.tipo === 'buscar' ? this.carro(pedido.visita.carro) : null;
-    if (!c) return [];
+    return c ? this.naFrenteDele(c) : [];
+  }
+
+  private naFrenteDele(c: CarroDaRua): readonly CarroDaRua[] {
+    const { turno, partida } = this;
     const parado = (o: CarroDaRua) => ({ c: o, ficha: o.carro.ficha, pose: turno.sitio.poseDe(o) });
     return naFrenteDe(parado(c), partida.frota.carros.filter((o) => o !== c).map(parado)).map((o) => o.c);
+  }
+
+  /** Quem está à mesa há mais tempo com o carro preso. */
+  private quemAdiantar(): Plantao['adiantar'] {
+    const { visitas } = this.turno;
+    for (const visita of visitas.filter((v) => v.fase === 'jantando' && v.guardado).sort((a, b) => b.aMesa - a.aMesa)) {
+      const c = this.carro(visita.carro);
+      const presos = c ? this.naFrenteDele(c) : [];
+      if (presos.length) return { visita, presos };
+    }
+    return null;
   }
 
   /** Os carros do turno estão onde a física os deixou, e não onde alguém os pôs: pancada também muda de lugar. */
@@ -337,6 +359,11 @@ export class Plantao implements OuvinteDoTurno {
       if (t?.pose) t.pose = this.turno.sitio.poseDe(c);
     }
     const { sitio } = this.turno;
+    this.noPatio = frota.carros.filter((c) => {
+      const { x, z } = sitio.poseDe(c);
+      return dentroDo(PATIO, x, z);
+    });
+    this.adiantar = this.quemAdiantar();
     this.livres = vagasLivres(frota.carros.map((c) => sitio.poseDe(c))).map(({ vaga }) => ({ cantos: cantos(sitio.levar(vaga)), y: (vaga.y ?? 0) + sitio.lugar.y, alto: noAlto(vaga.y) }));
   }
 
