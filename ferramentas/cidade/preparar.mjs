@@ -10,7 +10,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CAIXA, LADO, ORIGEM, grausDe, projetar } from './lugar.mjs';
-import { casar, lerCadastro, repartir, tipoDoNome } from './enderecos.mjs';
+import { casar, lerCadastro, noTrecho, repartir, tipoDoNome } from './enderecos.mjs';
 import { lerGeoTiff } from './tiff.mjs';
 import './ler-jogo.mjs';
 
@@ -1247,6 +1247,8 @@ if (process.env.IMONT_CADASTRO) {
   const { noContorno, semContorno: soltos } = repartir(cadastro, ruas, predios);
   // o contorno pequeno demais para o que o endereço diz continua sendo candidato: guarda-se o prédio, que o índice vai mudar
   semContorno = soltos.map((j) => ({ ...j, no: j.no === undefined ? null : predios[j.no] }));
+  /** Em que ponto da rua o cadastro põe a porta do comércio: quem recorta um contorno ao meio sabe de que lado ele fica. */
+  const portaDe = (j) => (ruas[j.via] && Number.isFinite(j.s) ? noTrecho(ruas[j.via], j.s) : null);
   const fora = new Set();
   const novos = [];
   const conta = { comEndereco: 0, altos: 0, fatiados: 0, semEndereco: 0, atras: 0, longeDaRua: 0, galpoes: 0 };
@@ -1279,7 +1281,7 @@ if (process.env.IMONT_CADASTRO) {
         novos.push(naTorre({
           pts: parte.pts, frente: frenteDe(parte.pts, rua), y: rua.y + (guia ? 0.165 : 0), uso, andares: uso === 'sobrado' ? 2 : parte.andares || (s() < 0.3 && !parte.resto ? 2 : 1), semente: misturar(mx, mz) % 65536, mx, mz, rua, doCadastro: 1,
           // fechada e sem placa: o cadastro não diz que há comércio ali
-          ...doComercio(parte.resto ? { tipo: uso === 'comercio' ? 'vago' : '' } : parte), ...(parte.resto && { nome: null }),
+          ...doComercio(parte.resto ? { tipo: uso === 'comercio' ? 'vago' : '' } : parte), ...(parte.resto ? { nome: null } : { porta: portaDe(parte) }),
         }));
       }
       return;
@@ -1287,7 +1289,7 @@ if (process.env.IMONT_CADASTRO) {
     const j = daqui?.janela;
     if (j && !(q.doMapa && !j.tipo && !j.alto)) {
       // o tipo sai do cadastro; a altura, do maior entre os dois
-      naTorre(Object.assign(q, { uso: j.uso, andares: Math.max(j.andares || (s() < 0.3 ? 2 : 1), Math.min(q.andaresDoMapa, 30)), doCadastro: 1, ...doComercio(j) }));
+      naTorre(Object.assign(q, { uso: j.uso, andares: Math.max(j.andares || (s() < 0.3 ? 2 : 1), Math.min(q.andaresDoMapa, 30)), doCadastro: 1, porta: portaDe(j), ...doComercio(j) }));
     } else if (q.doMapa) return;
     else if (daqui) {
       if (daqui.obra && daqui.unidades >= 6 && q.area > 110) return void Object.assign(q, { uso: 'obra', tipo: 'obra', andares: Math.min(8, Math.ceil(daqui.unidades / 4) + 1) });
@@ -1465,7 +1467,9 @@ const lotes = {};
           // os lados que ficaram em cima da divisa do lote são parede de divisa: sem beiral nem janela para o vizinho
           const limite = sinal * (meia + 0.02);
           const divisas = resto.flatMap((r, i) => (Math.abs(r[0] - limite) < 0.01 && Math.abs(resto[(i + 1) % resto.length][0] - limite) < 0.01 ? [i] : []));
-          guardar({ ...q, saiu: 0, pts: ptsNovos, frente, divisas, semente: (q.semente + (sinal > 0 ? 7 : 13)) % 65536, mx: ptsNovos.reduce((m, r) => m + r[0], 0) / ptsNovos.length, mz: ptsNovos.reduce((m, r) => m + r[1], 0) / ptsNovos.length });
+          // o comércio do contorno é um só: fica no pedaço do lado da porta dele, e o outro pedaço é casa
+          const semLoja = q.porta && noLote([q.porta.x, q.porta.z])[0] * sinal < 0 && { uso: 'casa', andares: Math.min(q.andares, 2), tipo: '', nome: '', terreo: [] };
+          guardar({ ...q, ...semLoja, saiu: 0, pts: ptsNovos, frente, divisas, semente: (q.semente + (sinal > 0 ? 7 : 13)) % 65536, mx: ptsNovos.reduce((m, r) => m + r[0], 0) / ptsNovos.length, mz: ptsNovos.reduce((m, r) => m + r[1], 0) / ptsNovos.length });
         }
       }
     }
