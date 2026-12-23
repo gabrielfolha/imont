@@ -83,6 +83,9 @@ export class VaiVem {
       partida.escolher(carro);
     }
     this.vindo = null;
+    // ele parou, e quem procura o carro o acha aqui, e não onde ele apareceu na rua
+    const { cliente, sitio } = this.turno;
+    cliente.pose = sitio.poseDe(carro);
     this.porta.atender(carro);
   }
 

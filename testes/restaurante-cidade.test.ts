@@ -5,6 +5,7 @@ import { chegada } from '../src/jogo/turno/lugar';
 import { daRuaAte, ruaAfora } from '../src/jogo/turno/rua';
 import { Sitio } from '../src/jogo/turno/sitio';
 import { Turno } from '../src/jogo/turno/turno';
+import { PORTOES } from '../src/lugares/restaurante/medidas';
 import { RestauranteNaCidade } from '../src/lugares/restaurante/na-cidade';
 import { ConsultaCidade } from '../src/real/consulta';
 import { lerCidade } from './apoio-real';
@@ -17,10 +18,10 @@ const sitio = new Sitio(casa, casa.lugar);
 const garagem = catalogo.map((c) => c.ficha);
 
 describe('o restaurante dentro da cidade', () => {
-  it('fica de frente para a rua, com o chão do lote na altura da calçada', () => {
+  it('fica de frente para a rua, e nos dois portões a calçada desce até o chão do lote', () => {
     expect(casa.frente.guia).toBeGreaterThan(2);
     expect(casa.frente.guia).toBeLessThan(6);
-    for (let x = -16; x <= 16; x += 2) expect(Math.abs(casa.frente.calcada(x)), `x ${x}`).toBeLessThan(0.45);
+    for (const { x0, x1 } of Object.values(PORTOES)) for (let x = x0; x <= x1; x += 0.4) expect(Math.abs(casa.frente.calcada(x)), `x ${x}`).toBeLessThan(0.05);
   });
 
   it('o cliente tem de onde vir e para onde ir pela rua', () => {

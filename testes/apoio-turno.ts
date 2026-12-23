@@ -58,22 +58,23 @@ export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[
   if (em) plantao.abrir(p);
   else plantao.comecar(p);
   const pe = (onde: Pose) => t.sitio.levar(onde);
+  const esperar = (segundos: number, pes: Pose | null = p.dirigindo ? null : PORTA_DA_CASA, ate: () => boolean = () => false): number => {
+    let s = 0;
+    for (; s < segundos && !ate(); s += 1 / 60) {
+      p.avancar(1 / 60, () => MAO);
+      plantao.avancar(1 / 60, pes && pe(pes), () => olhando);
+    }
+    return s;
+  };
   return {
     plantao, p, t, fatos, fim, pedidos, piscaram, pagos,
     olhar: (sim: boolean) => (olhando = sim),
     /** Passa o tempo com ele a pé em `pes`, ou sem mexer em nada no carro, até `ate` ou acabarem os segundos. Devolve quantos passaram. */
-    esperar(segundos: number, pes: Pose | null = p.dirigindo ? null : PORTA_DA_CASA, ate: () => boolean = () => false): number {
-      let s = 0;
-      for (; s < segundos && !ate(); s += 1 / 60) {
-        p.avancar(1 / 60, () => MAO);
-        plantao.avancar(1 / 60, pes && pe(pes), () => olhando);
-      }
-      return s;
-    },
+    esperar,
     /** O cliente chega dirigindo e dá a chave. */
     chave(id: string): void {
       const antes = piscaram.length;
-      this.esperar(30, NO_QUADRO, () => piscaram.length > antes);
+      esperar(30, NO_QUADRO, () => piscaram.length > antes);
       if (piscaram.at(-1) !== id) throw new Error(`a chave de ${id} não veio`);
     },
     /** Entra no carro, se nada barra. */
@@ -90,7 +91,7 @@ export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[
       const piloto = motorista(t, c, trechos, DT);
       for (let s = 0; s < 500 && !piloto.pronto; s += DT) p.avancar(DT, () => ({ ...NADA, ...piloto.comando(p) }));
       if (!piloto.pronto) throw new Error('o carro não chegou');
-      this.esperar(0.3);
+      esperar(0.3);
       p.largar();
     },
     /** Leva o carro até lá num instante, para o teste não ter que dirigir. */

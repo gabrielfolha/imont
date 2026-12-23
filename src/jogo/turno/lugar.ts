@@ -75,10 +75,12 @@ export const SAIDA: Pose = { x: (PORTOES.saida.x0 + PORTOES.saida.x1) / 2, z: 1.
 export const ALTO: Pose = { x: -13.2, z: 18, rumo: 0, y: ANDAR.y };
 
 const MEIO_DA_RAMPA = { x: -2, z: (RAMPA.z0 + RAMPA.z1) / 2 };
-/** Por onde passa quem troca de andar: de frente ou de ré, no meio da rampa. Vazio para quem fica no mesmo. */
-export function pelaRampa(de: Pose, ate: Pose): Pose[] {
+/** O corredor do portão de entrada, que dá no pé da rampa. */
+const ANTES_DA_RAMPA = { x: ENTRADA.x, z: 14 };
+/** Por onde passa quem troca de andar, de frente e de ré: o corredor da entrada e o meio da rampa. Vazio para quem fica no mesmo. */
+export function pelaRampa(de: Pose, ate: Pose): Pose[][] {
   if (noAlto(de.y) === noAlto(ate.y)) return [];
   const y = alturaRampa(MEIO_DA_RAMPA.x);
-  const [subindo, descendo] = [-Math.PI / 2, Math.PI / 2].map((rumo) => ({ ...MEIO_DA_RAMPA, y, rumo })) as [Pose, Pose];
-  return noAlto(ate.y) ? [subindo, descendo] : [descendo, subindo];
+  const [subindo, descendo] = [-Math.PI / 2, Math.PI / 2].map((rumo) => [{ ...ANTES_DA_RAMPA, rumo: rumo + Math.PI / 2 }, { ...MEIO_DA_RAMPA, y, rumo }]) as [Pose[], Pose[]];
+  return noAlto(ate.y) ? [subindo, descendo] : [descendo.reverse(), subindo.reverse()];
 }

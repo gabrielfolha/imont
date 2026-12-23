@@ -36,11 +36,10 @@ function semRumo(sitio: Sitio): Viagem['mapa'] {
   let m = lotes.get(sitio);
   if (!m) {
     const pedaco = sitio.mapa.pecas.map((p) => p.pedaco).find(ehRestaurante)!;
-    const { fixos } = new Mapa('lote', '', [{ pedaco, lugar: NO_LUGAR }]);
-    const altura = (x: number, z: number, y?: number) => sitio.noChao({ x, z, rumo: 0, ...(y !== undefined && { y }) })[1] - sitio.lugar.y;
-    const fora = { altura: deCor(0.25, altura), rodavel: deCor(0.03, (x, z) => sitio.rodavel(x, z)) };
-    const dentro = (x: number, z: number) => dentroDo(PATIO, x, z, 0.3);
-    lotes.set(sitio, (m = { fixos, altura: (x, z, y) => (dentro(x, z) ? altura(x, z, y) : fora.altura(x, z)), rodavel: (x, z, y) => (dentro(x, z) ? sitio.rodavel(x, z, y) : fora.rodavel(x, z)) }));
+    const lote = new Mapa('lote', '', [{ pedaco, lugar: NO_LUGAR }]);
+    const rua = { altura: deCor(0.25, (x, z) => sitio.noChao({ x, z, rumo: 0 })[1] - sitio.lugar.y), rodavel: deCor(0.03, (x, z) => sitio.rodavel(x, z)) };
+    const dentro = (x: number, z: number) => dentroDo(PATIO, x, z);
+    lotes.set(sitio, (m = { fixos: lote.fixos, altura: (x, z, y) => (dentro(x, z) ? lote.altura(x, z, y) : rua.altura(x, z)), rodavel: (x, z, y) => (dentro(x, z) ? lote.rodavel(x, z, y) : rua.rodavel(x, z)) }));
   }
   return m;
 }
@@ -60,28 +59,28 @@ function viagem(t: Turno, c: CarroDoTurno, ate: Pose): Viagem & { de: Pose } {
   const desenho = noDesenho();
   const parados: Parado[] = t.carros.filter((o) => o.pose && o !== c).map((o) => ({ id: o.id, objeto: comoObjeto(o, desenho) }));
   const soltos = [...estranhos, ...(t.sitio.frente === NA_PITANGUEIRA ? carrosDaRua(t.garagem, desenho) : [])];
-  return { mapa: semRumo(t.sitio), ficha: c.ficha, de: c.pose!, ate, por: pelaRampa(c.pose!, ate), parados, soltos, limite: 120_000 };
+  return { mapa: semRumo(t.sitio), ficha: c.ficha, de: c.pose!, ate, por: pelaRampa(c.pose!, ate), parados, soltos, limite: 120_000, pressa: 1.5 };
 }
 
 /** Onde o carro do cliente para na frente da porta. */
 const naPorta = (t: Turno): Pose => chegada(t.cliente.ficha, estranhos.map(({ pos: [x, y, z] }) => ({ x, y, z, rumo: 0 })), t.sitio.frente);
 
-/** A primeira vaga vazia em que dá para entrar, de ré ou de frente, e o caminho até ela. */
-function vagaPara(t: Turno, c: CarroDoTurno): { ate: Pose; trechos: Trecho[] } {
+/** Quanto ele pensa em cada vaga antes de passar à seguinte: primeiro as fáceis, e só sem nenhuma dessas insiste. */
+const INSISTE = [2_500, 12_000, 40_000];
+/** Uma vaga vazia em que dá para entrar, de ré ou de frente, e o caminho até ela. */
+function vagaPara(t: Turno, c: CarroDoTurno, folga?: number): { ate: Pose; trechos: Trecho[] } {
   const ocupadas = new Set(t.carros.filter((o) => o.pose).map((o) => t.onde(o)));
-  for (const { id, vaga } of VAGAS) {
-    if (ocupadas.has(id)) continue;
-    const v = centrado(vaga, c.ficha);
-    const deFrente = centrado({ ...vaga, rumo: vaga.rumo + Math.PI }, c.ficha);
-    for (const ate of [v, deFrente]) {
-      const trechos = ir({ ...viagem(t, c, ate), limite: 40_000 });
+  const lugares = VAGAS.filter(({ id }) => !ocupadas.has(id)).flatMap(({ vaga }) => [vaga, { ...vaga, rumo: vaga.rumo + Math.PI }].map((v) => centrado(v, c.ficha)));
+  for (const limite of INSISTE) {
+    for (const ate of lugares) {
+      const trechos = ir({ ...viagem(t, c, ate), limite, ...(folga !== undefined && { folga }) });
       if (trechos) return { ate, trechos };
     }
   }
   throw new Error('não coube em vaga nenhuma');
 }
 
-export const guardar = (t: Turno, c: CarroDoTurno): Trecho[] => vagaPara(t, c).trechos;
+export const guardar = (t: Turno, c: CarroDoTurno, folga?: number): Trecho[] => vagaPara(t, c, folga).trechos;
 
 /** Quem está na frente do carro do cliente e precisa sair antes, na ordem. Nulo: não há saída. */
 export function naFrente(t: Turno): string[] | null {
@@ -90,10 +89,10 @@ export function naFrente(t: Turno): string[] | null {
   return quemMexer(viagem(t, cliente, naPorta(t)), suspeitos)?.mexer ?? null;
 }
 
-/** Caminho do carro do cliente até a porta. */
-export function trazer(t: Turno): Trecho[] {
+/** Caminho do carro do cliente até a porta, com `folga` metros entre a lata e o resto. */
+export function trazer(t: Turno, folga?: number): Trecho[] {
   const { cliente } = t;
-  const trechos = ir(viagem(t, cliente, naPorta(t)));
+  const trechos = ir({ ...viagem(t, cliente, naPorta(t)), ...(folga !== undefined && { folga }) });
   if (!trechos) throw new Error('não há caminho até a porta');
   return trechos;
 }
