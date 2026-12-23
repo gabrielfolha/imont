@@ -2,7 +2,19 @@ import { Box3, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
 import type { BufferGeometry, Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { carros, criarHatch91Estacionado, criarLumiar4Estacionado, hatch91, lumiar4, rodas } from '../src/carros';
-import type { ModeloCarro } from '../src/carros';
+import type { ItemGaragem, ModeloCarro } from '../src/carros';
+
+/** CARRO=<id> confere só um carro que ainda não entrou na garagem. */
+const emObra = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.CARRO;
+const obra = emObra ? ((await import(`../src/carros/${emObra}/index.ts`)) as ItemGaragem & { criarEstacionado: ItemGaragem['criar'] }) : null;
+const conferidos: readonly ItemGaragem[] = obra ? [obra] : carros;
+/** Triângulos da versão parada: carro novo já nasce no limite leve. */
+const parados: readonly (readonly [string, ItemGaragem['criar'], ItemGaragem['ficha'], number])[] = obra
+  ? [[obra.ficha.id, obra.criarEstacionado, obra.ficha, 16000]]
+  : [
+      ['hatch91', criarHatch91Estacionado, hatch91, 43000],
+      ['lumiar4', criarLumiar4Estacionado, lumiar4, 43000],
+    ];
 
 const malhas = (c: ModeloCarro) => {
   const l: Mesh[] = [];
@@ -26,7 +38,7 @@ function amostras(m: Mesh): Vector3[] {
   return r;
 }
 
-describe.each(carros.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { ficha, criar }) => {
+describe.each(conferidos.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { ficha, criar }) => {
   const c = criar(ficha);
 
   it('tem as medidas da ficha, com erro menor que 2 cm', () => {
@@ -167,15 +179,12 @@ describe.each(carros.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { 
   });
 });
 
-describe.each([
-  ['hatch91', criarHatch91Estacionado, hatch91],
-  ['lumiar4', criarLumiar4Estacionado, lumiar4],
-] as const)('versão estacionada %s', (_id, criar, ficha) => {
+describe.each(parados)('versão estacionada %s', (_id, criar, ficha, limite) => {
   it('é mais leve e mantém o contrato', () => {
     const c = criar(ficha);
     const l = malhas(c);
     expect(l.length).toBeLessThanOrEqual(14);
-    expect(triangulos(l)).toBeLessThan(43000);
+    expect(triangulos(l)).toBeLessThan(limite);
     expect(c.retrovisores.interno).toBeInstanceOf(Mesh);
     expect(c.volante).toBeDefined();
     expect(c.definirPainel).toBeUndefined();

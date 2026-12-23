@@ -26,7 +26,7 @@ export interface FichaCarro {
   alturaCG: number;
   /** Fração do peso no eixo dianteiro, de 0 a 1. */
   pesoDianteiro: number;
-  tracao: 'dianteira' | 'traseira';
+  tracao: 'dianteira' | 'traseira' | 'integral';
   /** Diâmetro de giro entre guias, em metros, como nas fichas técnicas. */
   diametroGiro: number;
   /** Voltas do volante de batente a batente. */

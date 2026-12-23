@@ -2,6 +2,7 @@ import type { FichaCarro } from '../carros';
 
 /** Parte da força do motor que vai para cada eixo. Um 4x4 futuro só precisa de outra linha aqui. */
 export function forcaPorEixo(tracao: FichaCarro['tracao']): { dianteiro: number; traseiro: number } {
+  if (tracao === 'integral') return { dianteiro: 0.5, traseiro: 0.5 };
   return tracao === 'dianteira' ? { dianteiro: 1, traseiro: 0 } : { dianteiro: 0, traseiro: 1 };
 }
 
