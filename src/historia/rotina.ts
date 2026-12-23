@@ -4,6 +4,7 @@ import { falar } from './falas';
 import type { CidadeDaHistoria } from './lugares';
 import type { Motor } from './motor';
 import type { Pose } from '../mapa/vaga';
+import { hora as noRelogio } from '../tela/relogio-dia';
 import type { Trabalho } from './trabalho';
 import type { Lugar } from './tipos';
 
@@ -63,9 +64,9 @@ export class Rotina {
     return this.motor.caderno.casa!;
   }
 
-  /** "Segunda, 10h24". */
+  /** "Segunda, 10:24", como no relógio da tela. */
   get relogio(): string {
-    return `${horarioDe(this.dia.n).nome}, ${hora(this.dia.minuto)}`;
+    return `${horarioDe(this.dia.n).nome}, ${noRelogio(this.dia.minuto)}`;
   }
 
   /** Uma linha para quem pergunta ao celular o que há para hoje. */

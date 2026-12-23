@@ -23,6 +23,13 @@ export class CameraAPe {
   private x = Infinity;
   private z = Infinity;
 
+  /** O rumo mais perto deste em que ela cabe atrás de quem está de pé em `pe`. De costas para um muro, ela ficaria na nuca. */
+  static comEspaco(rumo: number, pe: V3, livre: Livre): number {
+    const cabe = (r: number) => livre([pe[0], pe[1] + PIVO, pe[2]], [-Math.sin(r), 0, -Math.cos(r)], DISTANCIA + 0.2);
+    const rumos = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5].map((k) => menorAngulo(rumo + k * 0.35));
+    return rumos.find((r) => cabe(r) > DISTANCIA) ?? rumos.reduce((a, b) => (cabe(b) > cabe(a) + 0.1 ? b : a));
+  }
+
   /** Começa atrás de quem olha para este rumo. */
   comecar(rumo: number): void {
     this.rumo = rumo;

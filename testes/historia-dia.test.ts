@@ -9,6 +9,7 @@ import { Motor } from '../src/historia/motor';
 import { type JogoDoDia, Rotina } from '../src/historia/rotina';
 import type { MundoDaHistoria } from '../src/historia/tipos';
 import { type Trabalho, resultadoDe } from '../src/historia/trabalho';
+import { CameraAPe } from '../src/tela/camera-ape';
 import { cidadeDaHistoria } from './apoio-historia';
 
 const BOM: ResultadoDoTurno = { gorjeta: 20, humor: 0.8, estrelas: 3, toques: 0, servicos: 2 };
@@ -51,6 +52,21 @@ describe('o relógio', () => {
     expect(hora(d.minuto)).toBe('3h00');
     expect(d.n).toBe(1);
   });
+});
+
+describe('a câmera ao acordar', () => {
+  // um muro logo atrás de quem olha para +Z, comprido de um lado ao outro
+  const muro = (longe: number) => (de: readonly number[], d: readonly number[], ate: number) => (d[2]! < 0 ? Math.min(ate, (de[2]! + longe) / -d[2]!) : ate);
+
+  it('no aberto olha para onde pediram', () => expect(CameraAPe.comEspaco(0.4, [0, 0, 0], (_de, _d, ate) => ate)).toBeCloseTo(0.4));
+
+  it('de costas para um muro, vira o mínimo para caber', () => {
+    const r = CameraAPe.comEspaco(0, [0, 0, 0], muro(1));
+    expect(Math.cos(r) * 2.75).toBeLessThan(1);
+    expect(Math.abs(r)).toBeLessThan(1.5);
+  });
+
+  it('sem lugar nenhum, fica com o melhor', () => expect(CameraAPe.comEspaco(0, [0, 0, 0], () => 0.5)).toBeCloseTo(0));
 });
 
 describe('a luz', () => {
@@ -237,7 +253,7 @@ describe('a rotina na cidade', () => {
     expect(andarAte(m, quadro)).toBeNull();
     expect(andarAte(m, m.casa.porta)).toBe('dormir');
     m.rotina.agir();
-    expect(m.mundo.cenas).toEqual(['Terça, 10h00']);
+    expect(m.mundo.cenas).toEqual(['Terça, 10:00']);
     // o carro tinha ficado no restaurante
     expect(m.mundo.carro.x).toBeCloseTo(m.casa.x);
     expect(m.rotina.dica).toBeNull();

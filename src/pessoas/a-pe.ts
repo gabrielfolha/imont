@@ -66,8 +66,10 @@ export class APe {
 
   /** Aparece de pé noutro lugar, com a câmera atrás dele. É um corte: faça no escuro. */
   porEm({ x, z, rumo, y }: { x: number; z: number; rumo: number; y: number }): void {
-    this.quem.porEm(x, z, rumo, y + 1.2);
-    this.camera.comecar(rumo);
+    const { mundo } = this.bordo.partida;
+    const olha = CameraAPe.comEspaco(rumo, [x, y, z], (de, direcao, ate) => mundo.livre(de, direcao, ate));
+    this.quem.porEm(x, z, olha, y + 1.2);
+    this.camera.comecar(olha);
     this.voo = null;
     this.conferir();
   }

@@ -140,6 +140,19 @@ const noDia = (pagina) => pagina.evaluate(() => {
   return JSON.stringify({ relogio: rotina.relogio, turno: rotina.dia.turno, dica: rotina.dica, dinheiro: motor.caderno.dinheiro, recados: motor.caderno.recados.map((r) => r.texto) });
 });
 
+/** Vira para o carro dele e anda até alcançar a porta. */
+const ateOCarro = async (pagina) => {
+  await pagina.evaluate(() => {
+    const { aPe, passeio } = window.__imont.jogo;
+    const { pos } = passeio.foto();
+    aPe.camera.rumo = Math.atan2(pos[0] - aPe.quem.x, pos[2] - aPe.quem.z);
+  });
+  await pagina.keyboard.down('KeyW');
+  await esperar(pagina, () => window.__imont.jogo.aPe.quem.pertoDoCarro);
+  await pagina.keyboard.up('KeyW');
+  await pagina.waitForTimeout(300);
+};
+
 /** Um dia: acorda, vai trabalhar, volta e dorme. Abrir com IMONT_CONSULTA='?mundo'. */
 export async function dia({ pagina, foto }) {
   const pausa = (ms) => pagina.waitForTimeout(ms);
@@ -158,6 +171,7 @@ export async function dia({ pagina, foto }) {
   await foto('dia-2-celular');
   await pagina.keyboard.press('Tab');
   await pausa(300);
+  await ateOCarro(pagina);
   await pagina.keyboard.press('KeyF');
   await esperar(pagina, () => !window.__imont.jogo.aPe.fora);
   await pagina.keyboard.down('KeyW');
@@ -200,6 +214,7 @@ export async function dia({ pagina, foto }) {
   };
   const sexta = (minuto) => pagina.evaluate((m) => void Object.assign(window.__imont.jogo.historia.rotina.dia, { n: 5, minuto: m, turno: 'feito' }), minuto);
   await sexta(17 * 60 + 50);
+  await ateOCarro(pagina);
   await pagina.keyboard.press('KeyF');
   await esperar(pagina, () => !window.__imont.jogo.aPe.fora);
   await pausa(900);

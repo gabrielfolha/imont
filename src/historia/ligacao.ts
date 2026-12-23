@@ -6,6 +6,7 @@ import type { Objeto } from '../mapa/objetos';
 import { Estorvos } from '../pessoas/mente/plano';
 import { type ConsultaCidade, carregarCidade } from '../real/consulta';
 import type { JogoReal } from '../real/jogo-real';
+import type { Marca } from '../real/minimapa-real';
 import { type Caderno, lerCaderno, salvarCaderno } from './caderno';
 import { CarrosParados } from './carros-parados';
 import { Bilhete, Legenda, Ponteiro, corDe } from './celular/avisos';
@@ -255,11 +256,13 @@ export class Historia {
     }
   }
 
+  private get deSempre(): Marca[] {
+    return [{ tipo: 'casa', ...this.rotina.casa.porta }, { tipo: 'trabalho', ...this.cidade.marco('restaurante').porta }];
+  }
+
   /** O mapa pequeno: casa, trabalho e quem está esperando. */
   private marcar(): void {
-    const { casa } = this.rotina;
-    const trabalho = this.cidade.marco('restaurante').porta;
-    this.jogo.minimapa.marcas = [{ tipo: 'casa', ...casa.porta }, { tipo: 'trabalho', ...trabalho }, ...this.motor.destinos.map(({ x, z }) => ({ tipo: 'destino' as const, x, z }))];
+    this.jogo.minimapa.marcas = [...this.deSempre, ...this.motor.destinos.map(({ x, z }) => ({ tipo: 'destino' as const, x, z }))];
   }
 
   /** Depois que o carro foi posto na cena. */
@@ -284,7 +287,7 @@ export class Historia {
     const gente = Object.entries(motor.ativa?.pessoas ?? {}).flatMap(([id, p]) => (p.onde === 'abordo' || p.onde === 'foi' ? [] : [{ x: p.x, z: p.z, cor: corDe(id), letra: motor.nome(id)[0]!.toUpperCase() }]));
     this.celular.quadro(dt, {
       jogador, aPe: fora, carro: fora ? carro : this.parados.aoVolante === 'meu' ? null : this.parados.meu,
-      outros: Object.entries(this.parados.onde).flatMap(([id, p]) => (id === this.parados.aoVolante ? [] : [p])), gente, destinos, rota: this.rota,
+      outros: Object.entries(this.parados.onde).flatMap(([id, p]) => (id === this.parados.aoVolante ? [] : [p])), gente, destinos, rota: this.rota, marcas: this.deSempre,
     }, destinos.length ? Math.min(...longe) : null);
   }
 

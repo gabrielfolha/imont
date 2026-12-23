@@ -1,4 +1,5 @@
 import type { Predio } from '../../real/formato';
+import { type Marca, porMarca } from '../../real/minimapa-real';
 import { el } from '../../tela/dom';
 import { COR, Quadrinho } from '../../tela/fundo';
 import type { CidadeDaHistoria } from '../lugares';
@@ -25,6 +26,8 @@ export interface NoMapa {
   gente: readonly { x: number; z: number; cor: string; letra: string }[];
   destinos: readonly { x: number; z: number }[];
   rota: readonly { x: number; z: number }[];
+  /** Casa e trabalho. */
+  marcas: readonly Marca[];
 }
 
 interface Nome {
@@ -109,6 +112,7 @@ export class MapaDoCelular {
     q.naTela();
     this.escreverRuas();
     this.porMarcos();
+    for (const { tipo, x, z } of m.marcas) porMarca(g, tipo, ...this.naTela({ x, z }));
     for (const c of m.outros) this.carrinho(c, '#c9c4b8', 0.85);
     if (m.carro) this.carrinho(m.carro, COR.claro, 1);
     for (const p of m.gente) this.bolinha(p, p.cor, p.letra);
@@ -161,7 +165,11 @@ export class MapaDoCelular {
       g.beginPath();
       g.arc(x, y, 3.2, 0, Math.PI * 2);
       g.fill();
-      if (this.escala > 0.34) this.texto(ROTULOS[m.tipo], x + 6, y, '#a9dcd2');
+      if (this.escala <= 0.34) continue;
+      // perto da borda direita o nome vai para o outro lado do ponto
+      const nome = ROTULOS[m.tipo];
+      const longo = g.measureText(nome).width;
+      this.texto(nome, x + 8 + longo > LARGURA ? x - 6 - longo : x + 6, y, '#a9dcd2');
     }
   }
 

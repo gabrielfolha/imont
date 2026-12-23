@@ -75,11 +75,27 @@ export interface Marca {
 
 const BEIRADA = 15;
 /** Uma casinha, uma panela com o cabo torto e um alfinete, em volta de (0, 0). */
-const DESENHOS: Record<Marca['tipo'], { cor: string; tracos: Path2D }> = {
-  casa: { cor: '#9fc6e8', tracos: new Path2D('M-4.6 0.2 L0 -4.4 L4.6 0.2 M-3.1 -0.8 V4 H3.1 V-0.8') },
-  trabalho: { cor: '#f0a07a', tracos: new Path2D('M-4.6 -0.6 H2.2 M-3.9 -0.6 V2.4 Q-3.9 3.8 -2.5 3.8 H0.2 Q1.6 3.8 1.6 2.4 V-0.6 M1.8 0.4 L5 -2.6') },
-  destino: { cor: COR.amarelo, tracos: new Path2D('M0 -3.6 V1 M0 3.6 V3.7') },
+const DESENHOS: Record<Marca['tipo'], { cor: string; tracos: string }> = {
+  casa: { cor: '#9fc6e8', tracos: 'M-4.6 0.2 L0 -4.4 L4.6 0.2 M-3.1 -0.8 V4 H3.1 V-0.8' },
+  trabalho: { cor: '#f0a07a', tracos: 'M-4.6 -0.6 H2.2 M-3.9 -0.6 V2.4 Q-3.9 3.8 -2.5 3.8 H0.2 Q1.6 3.8 1.6 2.4 V-0.6 M1.8 0.4 L5 -2.6' },
+  destino: { cor: COR.amarelo, tracos: 'M0 -3.6 V1 M0 3.6 V3.7' },
 };
+
+/** Desenha a marca num ponto da tela. */
+export function porMarca(g: CanvasRenderingContext2D, tipo: Marca['tipo'], x: number, y: number, forca = 1): void {
+  const { cor, tracos } = DESENHOS[tipo];
+  g.save();
+  g.translate(x, y);
+  g.globalAlpha = forca;
+  g.beginPath();
+  g.arc(0, 0, 9.5, 0, Math.PI * 2);
+  g.fillStyle = cor;
+  g.fill();
+  g.lineWidth = 1.7;
+  g.strokeStyle = '#15181a';
+  g.stroke(new Path2D(tracos));
+  g.restore();
+}
 
 /** Mapa que gira com o carro, desenhado das mesmas ruas e prédios que estão na cena. */
 export class MinimapaReal {
@@ -153,23 +169,11 @@ export class MinimapaReal {
   }
 
   private marcar({ tipo, x, z }: Marca, daqui: number, dali: number, rumo: number): void {
-    const { g } = this.q;
     const [dx, dz, s, c] = [(x - daqui) * this.escala, (z - dali) * this.escala, Math.sin(rumo), Math.cos(rumo)];
     const [px, py] = [dz * s - dx * c, -dx * s - dz * c];
     // encolhe na direção do lugar até caber: a beirada aponta para ele
     const cabe = (v: number, menos: number, mais: number) => (v < 0 ? (BEIRADA - menos) / v : v > 0 ? (mais - BEIRADA) / v : 1);
     const f = Math.min(1, cabe(px, CX, LARGURA - CX), cabe(py, CY, ALTURA - CY));
-    const { cor, tracos } = DESENHOS[tipo];
-    g.save();
-    g.translate(CX + px * f, CY + py * f);
-    g.globalAlpha = f < 1 ? 0.82 : 1;
-    g.beginPath();
-    g.arc(0, 0, 9.5, 0, Math.PI * 2);
-    g.fillStyle = cor;
-    g.fill();
-    g.lineWidth = 1.7;
-    g.strokeStyle = '#15181a';
-    g.stroke(tracos);
-    g.restore();
+    porMarca(this.q.g, tipo, CX + px * f, CY + py * f, f < 1 ? 0.82 : 1);
   }
 }
