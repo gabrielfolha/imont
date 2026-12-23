@@ -649,6 +649,7 @@ export class JogoReal {
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     const { camera } = this.cameras;
     const dosOlhos = this.cameras.nome === 'motorista';
+    this.cameras.balanco.sentir(p.carro, this.opcoes.balanco, dt);
     // na vitrine do menu a câmera é a do carro, mesmo com ele de pé na calçada
     if (this.cameras.nome === 'vitrine' || !aPe.enquadrar(camera, dt, dosOlhos)) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
     aPe.suavizar(camera, dt);
