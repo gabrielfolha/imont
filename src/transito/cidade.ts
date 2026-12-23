@@ -1,8 +1,11 @@
+import { rumoDe } from '../fisica/matematica';
+import { encostados } from '../pessoas/mente/transito-perto';
 import type { Cruzamento, PecaVia, TipoVia } from '../real/formato';
-import { VAGA, ladosCheios, ocupacao } from '../real/parados';
+import { VAGA, ladosCheios, naVaga, ocupacao, vagasDaRua } from '../real/parados';
 import { type Servico, ateOFim } from '../vida/servicos';
 import { type No, type Rua, tecerBairro } from './bairro';
 import type { P2 } from './linha';
+import { type Caixa, retornar } from './manobra';
 import { pontoDaRua } from './ponto-da-rua';
 import type { Passeio, RedeAPe } from '../pessoas/mente/rede';
 import type { Bairro, Via } from './rede';
@@ -89,8 +92,10 @@ export function* tecerBairroReal(mapa: MapaDaCidade, janela?: Janela): Servico<B
   const abertas = new Set<string>();
   const longe = (e: { x: number; z: number }): boolean => !!janela && Math.hypot(e.x - janela.x, e.z - janela.z) > janela.raio - BEIRA;
   yield;
+  const pecasDe = new Map<string, PecaVia[]>();
   const ruas = trechos(pecasDaqui, janela).map((pecas): Rua => {
     const v = pecas[0]!;
+    pecasDe.set(String(v.trecho), pecas);
     const [a, b] = [v.estacoes[0]!, pecas.at(-1)!.estacoes.at(-1)!];
     const no = (e: { x: number; z: number }): string => {
       const dono = donoDaPonta.get(chave(e));
@@ -119,7 +124,8 @@ export function* tecerBairroReal(mapa: MapaDaCidade, janela?: Janela): Servico<B
   });
   yield;
   const b = yield* tecerBairro([...meio.values()], ruas);
-  const vias = semBecos(b.vias, (v) => abertas.has(v.id.replace(/\d+$/, '')));
+  const aberta = (v: Via) => abertas.has(v.id.replace(/\d+$/, ''));
+  const vias = semBecos(yield* comRetorno(b.vias, pecasDe, aberta), aberta);
   yield;
   for (const id of pontos.keys()) if (!vias.has(id)) pontos.delete(id);
   const aPe = yield* foraDoAsfalto(b.aPe, pecasDaqui, nos);
@@ -167,6 +173,29 @@ function* foraDoAsfalto(aPe: RedeAPe, vias: readonly PecaVia[], nos: readonly No
   for (const t of travessias) ficam.add(t.id);
   const so = (ids: readonly string[]) => ids.filter((id) => ficam.has(id));
   return { passeios: passeios.map((p) => ({ ...p, ligaInicio: so(p.ligaInicio), ligaFim: so(p.ligaFim) })), travessias };
+}
+
+/** Uma rua sem saída mais curta que isto, em metros, ninguém pega. */
+const VALE_ENTRAR = 24;
+
+/** No fim da rua sem saída de mão dupla dá-se a volta e sai-se pela outra faixa, onde os carros parados deixam espaço. */
+function* comRetorno(vias: ReadonlyMap<string, Via>, pecasDe: ReadonlyMap<string, readonly PecaVia[]>, aberta: (v: Via) => boolean): Servico<Map<string, Via>> {
+  const saida = new Map(vias);
+  for (const v of vias.values()) {
+    const outra = vias.get(v.aoLado?.mesmoSentido ? '' : (v.aoLado?.esquerda ?? ''));
+    if (v.depois.length || v.passa || !outra || v.linha.total < VALE_ENTRAR || aberta(v)) continue;
+    const pecas = pecasDe.get(v.id.slice(0, v.id.indexOf(':')))!;
+    const naIda = v.id.endsWith(':ida');
+    // cada vaga conta como cheia: quem não está ali agora pode chegar
+    const cheias = (naIda ? pecas.slice(-2) : pecas.slice(0, 2)).flatMap(vagasDaRua).map((q): Caixa => {
+      const { x, z, rot } = naVaga(q, 1.85);
+      return { tipo: 'caixa', x, z, rumo: rumoDe(rot), hx: 0.93, hz: 2.3 };
+    });
+    const retorno = retornar(v, outra, (c) => cheias.some((f) => Math.hypot(f.x - c.x, f.z - c.z) < 6 && encostados(c, f, 0.1)));
+    if (retorno) saida.set(v.id, { ...v, depois: [outra.id], retorno });
+    yield;
+  }
+  return saida;
 }
 
 /** Tira do trânsito as ruas que só levam para fora do mapa: ninguém some no fim delas. */
@@ -227,6 +256,8 @@ function* volta(vias: ReadonlyMap<string, Via>, pontos: ReadonlyMap<string, numb
     const [p] = fila.splice(k, 1) as [Passo];
     for (const passagem of vias.get(p.id)!.depois) {
       const q = vias.get(passagem)!;
+      // um ônibus não dá a volta no fim da rua
+      if (!q.passa) continue;
       const prox = q.depois[0]!;
       const { livre } = vias.get(prox)!;
       if (livre && livre.esquerda + livre.direita < ONIBUS_PASSA) continue;
@@ -237,7 +268,7 @@ function* volta(vias: ReadonlyMap<string, Via>, pontos: ReadonlyMap<string, numb
         for (let x: Passo | null = p; x; x = x.veio) saida.unshift(x.id);
         return [saida];
       }
-      const custo = p.custo + metros - p.metros + (q.passa!.vira ? 25 : 0) - (pontos.has(prox) ? 60 : 0);
+      const custo = p.custo + metros - p.metros + (q.passa.vira ? 25 : 0) - (pontos.has(prox) ? 60 : 0);
       // cada rua entra por até dois caminhos de tamanhos diferentes: o curto pode dar numa volta curta demais
       const vezes = vistos.get(prox) ?? 0;
       let repete = false;

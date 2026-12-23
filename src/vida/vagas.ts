@@ -7,7 +7,7 @@ import { Pista } from '../real/vias';
 import { type NaLinha, type P2, anguloEntre } from '../transito/linha';
 import { type Bate, type Caixa, type Plano, caixaNoEixo, planejar } from '../transito/manobra';
 import type { Motorista, Veiculo } from '../transito/motorista';
-import type { RedeViaria, Via } from '../transito/rede';
+import { type RedeViaria, type Via, ateOnde } from '../transito/rede';
 
 /** Um carro parado numa vaga: o ponto do chão é o do meio do entre-eixos. */
 export interface CarroParado {
@@ -22,6 +22,9 @@ export interface CarroParado {
 const MUDOU = 25;
 /** De que distância de quem joga se guardam as vagas, em metros. */
 const RAIO = 170;
+
+/** Metros de rua que se usam, no máximo, do meio da vaga até estar todo na faixa. */
+const SAI_EM = 10;
 
 /** O eixo de trás de um carro parado. */
 export const eixoDeTras = (c: Pick<CarroParado, 'x' | 'z' | 'rot'>, v: Veiculo): NaLinha => {
@@ -190,7 +193,7 @@ export class Vagas {
     let [melhor, menor]: [Via | null, number] = [null, 4.6];
     for (const via of por.get(String(v.via.trecho)) ?? []) {
       const { s, longe } = via.linha.achar(x, z);
-      if (longe < 0.8 || longe > menor || s < 0.5 || s > via.linha.total - 0.5 || Math.abs(anguloEntre(via.linha.em(s).rumo, rumo)) > 0.4) continue;
+      if (longe < 0.8 || longe > menor || s < 0.5 || s > ateOnde(via) - (via.retorno ? SAI_EM : 0.5) || Math.abs(anguloEntre(via.linha.em(s).rumo, rumo)) > 0.4) continue;
       [melhor, menor] = [via, longe];
     }
     return melhor;

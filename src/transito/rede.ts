@@ -1,5 +1,6 @@
 import type { RedeAPe } from '../pessoas/mente/rede';
 import type { Linha, P2 } from './linha';
+import type { Retorno } from './manobra';
 import type { Semaforo } from './semaforo';
 
 /** Um pedaço de pista em que se anda numa direção só: um quarteirão ou o caminho de uma rua à outra dentro do cruzamento. */
@@ -19,11 +20,16 @@ export interface Via {
   limite: number;
   /** Por onde se pode seguir no fim dela. */
   depois: readonly string[];
+  /** Só as de rua sem saída: onde e como se dá a volta para sair pela outra faixa, que é a única de `depois`. */
+  retorno?: Retorno;
   /** Só as de dentro de cruzamento. */
   passa?: Passagem;
   /** Faixas de pedestre que ela cruza: onde parar antes e onde a faixa acaba. */
   faixas: readonly { travessia: string; s: number; fim: number }[];
 }
+
+/** Metro da faixa além do qual ninguém entra nela nem sai de uma vaga: o fim, ou onde se dá a volta. */
+export const ateOnde = (v: Via): number => (v.retorno ? v.retorno.s + 3 : v.linha.total);
 
 export interface Passagem {
   cruzamento: string;

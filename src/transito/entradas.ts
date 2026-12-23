@@ -1,5 +1,5 @@
 import type { Motorista } from './motorista';
-import type { RedeViaria, Via } from './rede';
+import { type RedeViaria, type Via, ateOnde } from './rede';
 
 /** Onde a vida acontece: os carros surgem a mais de `perto` metros daqui e somem a mais de `longe`. */
 export interface Foco {
@@ -50,7 +50,7 @@ export class Entradas {
     this.perto = { x: Infinity, z: 0, ruas: [] };
     const chega = new Set([...rede.vias.values()].flatMap((v) => v.depois));
     this.pontas = [...rede.vias.values()].filter((v) => !chega.has(v.id));
-    this.ruas = [...rede.vias.values()].filter((v) => !v.passa && v.linha.total > 16);
+    this.ruas = [...rede.vias.values()].filter((v) => !v.passa && ateOnde(v) > 16);
   }
 
   /** Espalha os que ainda estão fora pelas ruas, longe uns dos outros. `aoEntrar` conta cada um. */
@@ -62,7 +62,7 @@ export class Entradas {
       for (let i = 0; i < 60 && this.fora.has(m) && minhas.length; i++) {
         const via = this.sortear(minhas);
         const c = m.veiculo.comprimento;
-        const s = c + this.sorte() * Math.max(0, via.linha.total - c - 6);
+        const s = c + this.sorte() * Math.max(0, ateOnde(via) - c - 6);
         const p = via.linha.em(s - c / 2);
         if (this.foco && Math.hypot(p.x - this.foco.x, p.z - this.foco.z) > this.foco.longe) continue;
         if (!this.vagas.livre(via.id, s - c - 7, s + 7) || !this.vagas.sozinho(p.x, p.z, c + 4)) continue;
@@ -89,8 +89,8 @@ export class Entradas {
       const some = () => this.sumido(c, m.manobra ? () => p : (s) => m.em(m.s - s));
       // a rua esvazia de noite sem ninguém ver: vai embora quem já está fora de vista
       const demais = comuns > this.limite && !m.linha && !m.manobra && longe > foco.perto - foco.longe;
-      // o ônibus cuja volta ficou para trás vai pegar outra
-      const perdido = m.linha !== null && !m.linha.inteira;
+      // o ônibus cuja volta ficou para trás vai pegar outra; e quem não tem como dar a volta não fica ali para sempre
+      const perdido = (m.linha !== null && !m.linha.inteira) || m.semSaida;
       // quem vem para uma vaga pode dar uma volta por fora
       if (longe > foco.longe || (!m.chegada && (longe > SOBRA || demais || perdido) && some())) {
         this.fora.add(m);
@@ -129,7 +129,7 @@ export class Entradas {
     if (!ruas.length) return;
     const via = this.sortear(ruas);
     const c = m.veiculo.comprimento;
-    const sobra = via.linha.total - c - 16;
+    const sobra = ateOnde(via) - c - 16;
     if (sobra < 0) return;
     const s = c + 2 + this.sorte() * sobra;
     const { x, z, rumo } = via.linha.em(s - c / 2);
