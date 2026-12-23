@@ -1,0 +1,15 @@
+iMont: créditos dos comércios e pontos conhecidos
+=================================================
+
+Posição e contorno da praça, da matriz, da prefeitura, da rodoviária, do parque e do estádio:
+  © colaboradores do OpenStreetMap. Dados sob a Open Database License (ODbL) 1.0.
+  https://www.openstreetmap.org/copyright
+
+Forma e cores dos pontos conhecidos: modelados à mão, em código, só olhando fotos de licença livre (Creative Commons BY e
+BY-SA) da Wikimedia Commons e da galeria pública do legislativo da cidade. Nenhuma foto, textura ou modelo foi copiado
+para o jogo. Nada vem de Street View, Google Earth ou Google Maps.
+
+Comércios: formas geradas por regra. Todos os nomes de comércio são inventados.
+
+Texturas de parede, telha, piso e madeira: as de public/texturas, com o crédito em public/texturas/CREDITOS.txt.
+Letreiros, interiores de loja e folhagem são desenhados pelo próprio jogo.

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8" />
+<title>Estúdio de foto dos comércios e pontos conhecidos</title>
+<style>html,body{margin:0;background:#888;overflow:hidden}canvas{display:block}</style>
+<script type="module">
+import * as THREE from 'three';
+import { criarAmbiente, criarCeu, criarSol, COR_NEBLINA } from '/src/cenario/ceu.ts';
+import { acabamento } from '/src/cenario/camadas.ts';
+import { Malha } from '/src/cenario/malha.ts';
+import { criarMestre, criarVidro } from '/src/cenario/superficie.ts';
+import { carregarTexturas } from '/src/cenario/texturas.ts';
+import { criarHatch91Estacionado, hatch91 } from '/src/carros/index.ts';
+import * as marcos from '/src/marcos/index.ts';
+
+const [L, A] = [innerWidth, innerHeight];
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(L, A);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+r.toneMappingExposure = 0.92;
+r.shadowMap.enabled = true;
+r.shadowMap.type = THREE.PCFShadowMap;
+document.body.append(r.domElement);
+const cena = new THREE.Scene();
+cena.fog = new THREE.FogExp2(COR_NEBLINA, 0.0025);
+cena.environment = criarAmbiente(r);
+cena.environmentIntensity = 0.75;
+const ceu = criarCeu();
+ceu.scale.setScalar(4);
+cena.add(ceu);
+const sol = criarSol(cena);
+const LADO = 46;
+const sombra = (lado) => {
+  const c = sol.luz.shadow.camera;
+  c.left = c.bottom = -lado / 2; c.right = c.top = lado / 2; c.far = 260;
+  sol.luz.shadow.normalBias = 0.04 * (lado / LADO);
+  c.updateProjectionMatrix();
+};
+
+const texturas = await carregarTexturas(r, () => undefined, 30);
+const mestre = criarMestre(texturas);
+const tinta = mestre.clone();
+tinta.onBeforeCompile = mestre.onBeforeCompile;
+tinta.customProgramCacheKey = mestre.customProgramCacheKey;
+Object.assign(tinta, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const materiais = { grosso: mestre, miudo: mestre, chao: mestre, longe: mestre, tinta, vidro: criarVidro(), folha: mestre, folhaBaixa: mestre, decalque: mestre };
+const colados = marcos.criarMateriaisMarcos();
+
+// a rua do estúdio fica virada para o sol; x para a direita de quem olha da rua, z para a rua
+const G = { x: 0, z: 0, dx: -0.86, dz: -0.5102939 };
+const noMapa = (x, z) => [x * G.dx - z * G.dz, x * G.dz + z * G.dx];
+
+let grupo = null;
+let queda = 0;
+const altura = (x) => x * queda;
+const contar = (g) => { let t = 0; let d = 0; g.traverse((m) => { if (m.isMesh) { t += m.geometry.index.count / 3; d++; } }); return [t, d]; };
+
+window.erguer = (o) => {
+  if (grupo) cena.remove(grupo);
+  grupo = new THREE.Group();
+  cena.add(grupo);
+  queda = o.queda ?? 0;
+  sombra(o.sombra ?? 46);
+  const info = [];
+  let x = 0;
+  const maior = Math.max(...o.lista.map((l) => l.recuo ?? 0));
+  for (const l of o.lista) {
+    const [w, f] = [l.largura, l.fundo];
+    const x0 = x;
+    x += w + (l.vao ?? 0.05);
+    const m = new Malha();
+    m.simples = !!o.longe;
+    const c = new marcos.Colados();
+    // cada um com o recuo dele, encostado na mesma calçada
+    const z = maior - (l.recuo ?? 0);
+    const local = l.contorno ? l.contorno.map(([a, b]) => [a + x0, b + z]) : [[x0, z], [x0 + w, z], [x0 + w, z - f], [x0, z - f]];
+    const t0 = performance.now();
+    const feito = marcos.erguerComercio(m, c, {
+      tipo: l.tipo, semente: l.semente ?? 1, andares: l.andares ?? 1, recuo: l.recuo ?? 0,
+      contorno: local.map(([a, b]) => noMapa(a, b)), frente: [noMapa(x0, z), noMapa(x0 + w, z)],
+      chao: (a) => altura(x0 + a),
+    });
+    const g = m.montar(materiais);
+    g.add(c.montar(colados));
+    const ms = performance.now() - t0;
+    const [tri, malhas] = contar(g);
+    info.push({ tipo: l.tipo, nome: feito.nome, tri, malhas, ms: +ms.toFixed(1), paradas: feito.paradas.length, vagas: feito.vagas.length });
+    grupo.add(g);
+    if (o.carros !== false) for (const [i, p] of [...feito.paradas.filter((q) => q.tipo === 'abastecer').slice(1, 2), ...feito.vagas.filter((_, k) => k % 3 === 1)].entries()) carro(p, i);
+  }
+  rua(-14, x + 14, maior);
+  return info;
+};
+
+const CORES = ['#7d8790', '#8d2f28', '#d8d6cf', '#27405e', '#30343a'];
+function carro(p, i) {
+  const c = criarHatch91Estacionado(hatch91);
+  c.definirCor(CORES[i % CORES.length]);
+  c.grupo.position.set(p.x, p.y + 0.02, p.z);
+  c.grupo.rotation.y = p.rumo;
+  grupo.add(c.grupo);
+}
+
+/** Calçada, guia, asfalto e o outro lado, com uma pessoa de 1,70 m para dar a medida. */
+function rua(x0, x1, z) {
+  const m = new Malha();
+  const face = (a, b, c, d, y, ac) => { for (let i = a; i < b; i += 4) { const j = Math.min(b, i + 4); m.face([[i, altura(i) + y, d], [j, altura(j) + y, d], [j, altura(j) + y, c], [i, altura(i) + y, c]], ac); } };
+  m.em(G, () => m.com({ classe: 'chao' }, () => {
+    face(x0, x1, -60, z, -0.01, acabamento('terra', '#ffffff', { baixo: 'grama', falha: 0.8 }));
+    face(x0, x1, z, z + 2.6, 0, acabamento('petitPave', '#ffffff', { baixo: 'terra', falha: 0.1 }));
+    for (let i = x0; i < x1; i += 4) m.face([[i, altura(i) - 0.2, z + 2.6], [i + 4, altura(i + 4) - 0.2, z + 2.6], [i + 4, altura(i + 4), z + 2.6], [i, altura(i), z + 2.6]], acabamento('concreto'));
+    face(x0, x1, z + 2.6, z + 11.5, -0.15, acabamento('asfalto', '#ffffff', { baixo: 'asfaltoVelho', falha: 0.3 }));
+    face(x0, x1, z + 11.5, z + 14, 0, acabamento('bloquete'));
+    face(x0, x1, z + 14, z + 60, 0, acabamento('grama', '#ffffff', { baixo: 'terra', falha: 0.2 }));
+  }));
+  grupo.add(m.montar(materiais));
+  const p = new THREE.Group();
+  const roupa = new THREE.MeshStandardMaterial({ color: '#3b4f63', roughness: 0.9 });
+  const corpo = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 1.05, 6, 14), roupa);
+  corpo.position.y = 0.76;
+  const cabeca = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), new THREE.MeshStandardMaterial({ color: '#b98a68', roughness: 0.8 }));
+  cabeca.position.y = 1.58;
+  corpo.castShadow = cabeca.castShadow = true;
+  p.add(corpo, cabeca);
+  const [px, pz] = noMapa(1.2, z + 1.3);
+  p.position.set(px, altura(1.2), pz);
+  grupo.add(p);
+}
+
+/** Pontos conhecidos no lugar deles no mapa, com um pedaço do relevo e as ruas em volta. */
+window.marco = (o) => {
+  if (grupo) cena.remove(grupo);
+  grupo = new THREE.Group();
+  cena.add(grupo);
+  sombra(o.sombra ?? 90);
+  const R = o.relevo;
+  const chao = marcos.chaoComMarcos((x, z) => {
+    if (!R) return 0;
+    const [fx, fz] = [(x - R.x0) / R.passo, (z - R.z0) / R.passo];
+    const [i, j] = [Math.min(R.nx - 2, Math.max(0, Math.floor(fx))), Math.min(R.nz - 2, Math.max(0, Math.floor(fz)))];
+    const [a, b] = [fx - i, fz - j];
+    const g = (p, q) => R.v[q * R.nx + p];
+    return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b;
+  });
+  const info = [];
+  for (const id of o.marcos) {
+    const marco = marcos.MARCOS.find((k) => k.id === id);
+    const m = new Malha();
+    m.simples = !!o.longe;
+    const x = new marcos.Colados();
+    const solidos = [];
+    const t0 = performance.now();
+    marco.erguer({ m, x, chao, solidos });
+    const g = m.montar(materiais);
+    g.add(x.montar(colados));
+    const ms = performance.now() - t0;
+    const [tri, malhas] = contar(g);
+    info.push({ marco: id, tri, malhas, ms: +ms.toFixed(1), solidos: solidos.length });
+    grupo.add(g);
+  }
+  const m = new Malha();
+  const [cx, cz] = o.centro;
+  m.com({ classe: 'chao', solo: -99 }, () => {
+    const grama = acabamento('terra', '#ffffff', { baixo: 'grama', falha: 0.75 });
+    for (let x = cx - 200; x < cx + 200; x += 8) for (let z = cz - 200; z < cz + 200; z += 8) {
+      const p = (a, b) => [a, chao(a, b) - 0.14, b];
+      m.face([p(x, z + 8), p(x + 8, z + 8), p(x + 8, z)], grama);
+      m.face([p(x, z + 8), p(x + 8, z), p(x, z)], grama);
+    }
+    for (const r of o.ruas ?? []) for (let i = 0; i + 1 < r.p.length; i++) {
+      const [a, b] = [r.p[i], r.p[i + 1]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+      const k = Math.ceil(l / 8);
+      for (let q = 0; q < k; q++) for (const [w, h, ac] of [[r.g + 3, 0.03, acabamento('petitPave')], [r.g, 0.05, acabamento('asfalto')]]) {
+        const no = (t, s) => { const [x, z] = [a[0] + (b[0] - a[0]) * t + n[0] * w * s, a[1] + (b[1] - a[1]) * t + n[1] * w * s]; return [x, chao(x, z) + h - 0.06, z]; };
+        const f = [no(q / k, 1), no((q + 1) / k, 1), no((q + 1) / k, -1), no(q / k, -1)];
+        m.face(f, ac);
+      }
+    }
+  });
+  grupo.add(m.montar(materiais));
+  marcoChao = chao;
+  return info;
+};
+let marcoChao = null;
+
+const cam = new THREE.PerspectiveCamera(40, L / A, 0.1, 900);
+window.foto = (f) => {
+  const V = ([x, y, z]) => { const [a, b] = f.mapa ? [x, z] : noMapa(x, z); return new THREE.Vector3(a, f.mapa && marcoChao ? marcoChao(a, b) + y : y, b); };
+  cam.fov = f.fov ?? 45;
+  cam.position.copy(V(f.de));
+  cam.lookAt(V(f.para));
+  cam.updateProjectionMatrix();
+  sol.seguir(V(f.para));
+  colados.anoitecer(f.noite ?? 0);
+  r.render(cena, cam);
+  r.info.reset();
+};
+window.pronto = true;
+</script>
+</html>
