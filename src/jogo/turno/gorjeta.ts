@@ -17,7 +17,12 @@ export interface Servico {
   longe: boolean;
   /** Litros a menos do que o carro tinha quando ele o deixou. */
   sumiu?: number;
+  /** Segundos parado na rua, antes de entrar, porque a faixa estava cheia. */
+  naRua?: number;
 }
+
+/** De quantos segundos esperando na rua o cliente se lembra na hora de pagar, e quanto desconta. */
+const NA_RUA: readonly (readonly [segundos: number, reais: number])[] = [[150, 2], [75, 1]];
 
 /** O que o cliente desconta da gasolina que sumiu, em reais inteiros. */
 export const daGasolina = (litros: number): number => (litros <= GASOLINA.folga ? 0 : Math.min(GASOLINA.maximo, Math.max(1, Math.round((litros - GASOLINA.folga) * GASOLINA.porLitro))));
@@ -36,6 +41,8 @@ export function gorjeta(s: Servico): Conta {
   if (s.toques) linhas.push([s.toques === 1 ? 'Um raspão' : `${s.toques} raspões`, -POR_TOQUE * s.toques]);
   if (s.corredor) linhas.push(['Corredor fechado', -POR_CORREDOR]);
   if (s.longe) linhas.push(['Longe da calçada', -LONGE_DA_GUIA]);
+  const naRua = NA_RUA.find(([segundos]) => (s.naRua ?? 0) > segundos)?.[1];
+  if (naRua) linhas.push(['Esperou na rua', -naRua]);
   const gasolina = daGasolina(s.sumiu ?? 0);
   if (gasolina) linhas.push(['Gasolina a menos', -gasolina]);
   return { linhas, valor: Math.max(0, linhas.reduce((t, l) => t + l[1], 0)) };

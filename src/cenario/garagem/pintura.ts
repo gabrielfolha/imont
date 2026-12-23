@@ -1,5 +1,5 @@
 import { ABRIGOS, CABINE, CANCELAS, EXTINTORES } from '../../lugares/restaurante/moveis';
-import { ANDAR, DEPOSITO, ESCADA, LOTE, PILAR, PILARES, RAMPA, SALAO } from '../../lugares/restaurante/medidas';
+import { ANDAR, DEPOSITO, ESCADA, FAIXA, LOTE, PILAR, PILARES, RAMPA, SALAO } from '../../lugares/restaurante/medidas';
 import { alturaRampa } from '../../lugares/restaurante/pedaco';
 import { VAGAS } from '../../lugares/restaurante/vagas';
 import { cantos, noMapa } from '../../mapa/vaga';
@@ -181,6 +181,12 @@ export function pintarPiso(d: Decalques): void {
   d.noChao('saidaChao', -12.75, 9, RUA, 2.4, 1.5);
   d.noChao('pare', -12.75, 2.6, RUA, 2.1, 1.35);
   d.risco('faixa', [-14.5, 1.3], [-11, 1.3], 0.34);
+
+  // faixa de entrega: o cliente para aqui e larga a chave
+  for (const s of [-1, 1]) {
+    const { portao: [xa, za], fim: [xb, zb], largura } = FAIXA;
+    d.risco('faixa', [xa + (s * largura) / 2, za + 0.4], [xb + (s * largura) / 2, zb + 1.9], 0.12, 0, { tinta: AMARELA });
+  }
 
   // faixa de pedestre: das vagas até a porta de lado do salão
   for (let x = SALAO.x1 + 0.55; x < 11.9; x += 0.8) d.noChao('barra', x, 9.05, 0, 0.42, 1.3);

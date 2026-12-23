@@ -56,6 +56,8 @@ export interface NovoCarro extends Partial<Parada> {
   retrovisores?: V3[];
   /** De que número saem a placa, o dono e o jeito que o carro foi deixado. Sem isto, é a ordem de chegada. */
   documento?: number;
+  /** Rodas da frente que alguém deixou viradas, de -1 a 1. */
+  volante?: number;
   /** Já esteve no mundo: volta como estava, com a lataria e o lugar de onde saiu. */
   volta?: Volta;
 }
@@ -135,7 +137,7 @@ export class Frota {
     const { placa, dono = novo.dono } = o.forma;
     const identidade = { ...identificar(documento, o, this.semente), ...(placa && { placa }), ...(dono && { dono }) };
     carro.ocupado = false;
-    carro.pedais = { marcha: parou.marcha, acelerador: 0, freio: 0, freioMao: parou.freioMao, volante: 0 };
+    carro.pedais = { marcha: parou.marcha, acelerador: 0, freio: 0, freioMao: parou.freioMao, volante: novo.volante ?? 0 };
     carro.tanque = capacidadeDe(ficha) * nivelDe(documento, this.semente);
     const { volta } = novo;
     if (volta) carro.repor(volta.estado);

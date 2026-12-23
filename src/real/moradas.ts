@@ -6,7 +6,7 @@ import { cruz, deEixos, unitario } from '../fisica/matematica';
 import { tipoDoPredio } from '../marcos/bloco';
 import type { Bloco, Predio } from './formato';
 import type { P3, Tecelao } from './malha';
-import { CORES, type Parado, modeloPor } from './parados';
+import { CORES, type Parado, TODAS_AS_HORAS, modeloPor } from './parados';
 import { sorteio } from './predios';
 import type { Chao } from './terreno';
 import { Pista } from './vias';
@@ -161,6 +161,7 @@ export function carrosGuardados(m: Obra, p: Predio): Parado[] {
     return {
       id: (0x80000000 + ((Math.imul(p.semente, 7) + i) & 0x7fffffff)) >>> 0, x: (tras[0] + frente[0]) / 2, y: (tras[1] + frente[1]) / 2, z: (tras[2] + frente[2]) / 2,
       rot: deEixos(cruz(cima, adiante), cima, adiante), modelo: acaso, ficha: modeloPor(acaso).id, cor: CORES[Math.floor(r() * CORES.length)]!,
+      vez: 0, jeito: 'garagem', volante: 0, horas: TODAS_AS_HORAS,
     };
   });
 }

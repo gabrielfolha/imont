@@ -100,6 +100,13 @@ export class MapaCheio {
     this.velho = true;
   }
 
+  /** Os números das ruas chegaram depois do mapa: a lista e o destino passam a usá-los. */
+  numerar(): void {
+    if (!this.aberto) return;
+    this.campo.reler();
+    this.reler();
+  }
+
   mostrar(sim: boolean): void {
     this.raiz.hidden = !sim;
     this.pego = this.sobre = null;

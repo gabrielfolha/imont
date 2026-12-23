@@ -38,7 +38,8 @@ let pagina;
 try {
   navegador = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   pagina = await navegador.newPage({ viewport: { width: 1440, height: 900 } });
-  pagina.on('console', (m) => ['error', 'warning'].includes(m.type()) && erros.push(m.text()));
+  // a mesa de som montada antes do clique espera calada: o aviso disso não é erro
+  pagina.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/AudioContext was not allowed to start/.test(m.text()) && erros.push(m.text()));
   pagina.on('pageerror', (e) => erros.push(e.message));
   const cdp = await pagina.context().newCDPSession(pagina);
   await cdp.send('Network.enable');

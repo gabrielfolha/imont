@@ -10,6 +10,8 @@ import { type Destino, type NoMapa, Plantao, type Plateia, RECADO } from './jogo
 import type { Rotulo } from './jogo/turno/rotulo';
 import type { Sitio } from './jogo/turno/sitio';
 import { type Fato, type Fechamento, Turno } from './jogo/turno/turno';
+import type { Sinal } from './jogo/turno/vaivem';
+import type { Visita } from './jogo/turno/visita';
 import type { Pose } from './mapa/vaga';
 import { type Calcada, Recepcao } from './recepcao';
 import { PainelTurno, reais } from './tela/painel-turno';
@@ -18,7 +20,7 @@ import { QuadroDeChaves } from './tela/quadro-chaves';
 /** Os carros que já estão no estacionamento ou na rua em frente e não são do turno, vistos do restaurante. */
 const jaLa = ({ frota }: MundoDoTurno, sitio: Sitio): Pose[] => frota.carros.map((c) => sitio.poseDe(c)).filter(({ x, z }) => Math.hypot(x, z) < 60);
 
-/** Quanto dura na tela o que se passou antes de o cliente chamar, em segundos. */
+/** Quanto dura na tela o aviso de que um cliente mudou de ideia, em segundos. */
 const PASSOU = 3.2;
 
 /** O que o expediente precisa do jogo. */
@@ -37,6 +39,10 @@ export interface Casa extends Calcada {
   avisar(texto: string, tipo: 'ruim' | 'bom' | '', segundos: number): void;
   /** O alarme deste carro apita e as setas piscam: é este aqui. */
   destravar(c: CarroDaRua): void;
+  /** As luzes dos clientes ao volante neste quadro: seta de quem vai entrar, pisca-alerta de quem espera na guia. */
+  sinalizar(quem: readonly { carro: CarroDaRua; sinal: Sinal }[]): void;
+  /** Um cliente chamou da rua: um toquinho ou a mão pesada. */
+  buzinar(c: CarroDaRua, bravo: boolean): void;
   /** Dinheiro no bolso. */
   ganhou(valor: number): void;
   fechou(f: Fechamento): void;
@@ -75,12 +81,13 @@ export class Expediente implements Plateia {
   comecar(): void {
     const { plantao, turno, casa } = this;
     if (this.naCidade) return casa.noEscuro(() => plantao.abrir(casa.partida));
-    casa.abrir(turno.cliente.ficha.id, plantao.palco, () => plantao.comecar(casa.partida));
+    casa.abrir(turno.daCasa.ficha.id, plantao.palco, () => plantao.comecar(casa.partida));
   }
 
   /** Um quadro com o jogo andando. Quem move os clientes é o elenco. */
   avancar(dt: number): void {
     this.plantao.avancar(dt, this.casa.andando, this.casa.aVista);
+    this.casa.sinalizar(this.plantao.sinais);
     this.painel.atualizar(this.plantao);
     this.parede.atualizar(dt, this.plantao);
   }
@@ -126,14 +133,22 @@ export class Expediente implements Plateia {
     this.fecharChaves();
   }
 
-  aoPedir(): void {
-    const { pedido } = this.turno;
-    if (pedido.tipo === 'buscar' && pedido.passou) this.casa.avisar(pedido.passou, '', PASSOU);
+  aoPedir({ dono, fase, jantar: { passou } }: Visita): void {
+    if (fase === 'conta') this.casa.avisar(`${passou ? `${passou}, ` : ''}${dono} pediu a conta`, '', PASSOU);
+    else if (fase === 'naPorta') this.casa.avisar(`${dono} já está na porta`, '', PASSOU);
+  }
+
+  aoLotar({ dono }: Visita): void {
+    this.casa.avisar(`A faixa encheu: ${dono} espera na rua`, '', PASSOU);
+  }
+
+  aoBuzinar(c: CarroDaRua, bravo: boolean): void {
+    this.casa.buzinar(c, bravo);
   }
 
   aoAcontecer(f: Fato): void {
     if (f.tipo === 'recusou') this.casa.avisar(f.texto, 'ruim', 2.6);
-    else if (f.tipo === 'guardou') this.casa.avisar(f.texto, '', RECADO);
+    else if (f.tipo !== 'entregou' && f.texto) this.casa.avisar(f.texto, '', RECADO);
   }
 
   aoGanhar(valor: number): void {
@@ -155,6 +170,7 @@ export class Expediente implements Plateia {
 
   /** O turno foi largado no meio. */
   zerar(): void {
+    this.casa.sinalizar([]);
     this.plantao.fechar();
     this.recepcao.encerrar();
     this.quadro.raiz.remove();

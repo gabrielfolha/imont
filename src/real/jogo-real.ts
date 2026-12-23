@@ -40,6 +40,7 @@ import { Cortina } from '../tela/cortina';
 import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
 import { botao, el } from '../tela/dom';
 import { espelhosNaTela, trocarEspelhos } from '../tela/espelhos-na-tela';
+import { estrear } from '../tela/estreia';
 import { EstaloDoEspelho } from '../tela/estalo-do-espelho';
 import { Hud } from '../tela/hud';
 import { CLIQUE_PARA_OLHAR, LicaoOlhar } from '../tela/licao-olhar';
@@ -51,6 +52,7 @@ import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
 import { montarLeves } from '../transito/modelos';
 import { vestirJuntos } from './chao-junto';
+import { Contramao } from './contramao';
 import { Cidade } from './cidade';
 import { carroNoLugar, lugarDaPessoa, lugarDoCarro, lugarNovoDoCarro } from './lugar-livre';
 import type { Adiantado } from './adiantar';
@@ -143,6 +145,7 @@ export class JogoReal {
   indoPara: { x: number; z: number } | null = null;
   private readonly rodizio = new Rodizio();
   readonly cameraRe = new CameraRe();
+  private readonly contramao = new Contramao();
   private readonly licaoOlhar = new LicaoOlhar((t, s) => this.hud.avisar(t, '', s));
   /** A cidade e os morros até o horizonte. */
   private paisagem: Paisagem | null = null;
@@ -190,6 +193,7 @@ export class JogoReal {
     luz.aoEscurecer = colados.anoitecer;
     const vistas = new VariasVistas(cena, materiais, unicos);
     const cidade = new Cidade(indice, gerador, materiais, unicos, colados, passeio.mundo);
+    if (comeco?.dia) cidade.passarHora(comeco.dia.minutos);
     cidade.entrarNa(cena);
     cena.add(modelo.grupo);
     const { restaurante } = mapas.lotes;
@@ -221,6 +225,8 @@ export class JogoReal {
     const jogo = new JogoReal(app, video, cena, vistas, sol, luz, cidade, lote, soltas, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await fotos;
+    // enquanto a placa de vídeo compila, o processador espera: é a hora de abrir a de som
+    setTimeout(() => jogo.som.preparar());
     await jogo.aquecer(avisar);
     if (comeco?.pe) await jogo.descerEm(comeco.pe);
     jogo.dia = comeco?.dia ?? null;
@@ -324,7 +330,10 @@ export class JogoReal {
   /** A cidade e os morros além dos blocos carregados, também depois do menu: até lá a neblina curta esconde a beirada. */
   private async abrirHorizonte(): Promise<void> {
     const p = await Paisagem.abrir(new URL('cidade/', document.baseURI).href, this.indice, respirar);
-    await aquecer({ r: this.video.r, passadas: this.passadas().slice(0, 1), so: p.grupo, quadros: [] }, respirar);
+    const { r } = this.video;
+    await aquecer({ r, passadas: this.passadas().slice(0, 1), so: p.grupo, quadros: [] }, respirar);
+    r.initTexture(p.mapa);
+    await respirar();
     const { camera } = this.cameras;
     camera.far = ALCANCE_DA_CAMERA;
     camera.updateProjectionMatrix();
@@ -332,11 +341,19 @@ export class JogoReal {
     p.ligar(this.cena, this.sol.luz, this.meioDia);
   }
 
-  /** Trânsito, ônibus, faróis e gente a pé são montados aos pedaços, já com o menu na tela: a abertura não espera por eles. */
+  /**
+   * Trânsito, ônibus, faróis e gente a pé são montados aos pedaços, já com o menu na tela: a abertura não espera por eles,
+   * nem o botão de jogar. Quem clicar antes de acabar sai dirigindo, e a rua se enche em volta dele.
+   */
   private async povoar(): Promise<void> {
     const { pos: [x, , z] } = this.passeio.foto();
-    const vida = await Vida.abrir(this.consulta, this.som, { x, z }, respirar);
-    await aquecer({ r: this.video.r, passadas: this.passadas(), so: vida.grupo, quadros: [] }, respirar);
+    const vida = await Vida.abrir(this.consulta, this.som, { x, z }, respirar, () => this.tela === 'jogando');
+    // os quadros dos espelhos são outra cena, que não tem rua
+    const passadas = this.passadas().filter((p) => p.cena === this.cena);
+    await aquecer({ r: this.video.r, passadas, so: vida.grupo, quadros: [] }, respirar);
+    await estrear(this.cena, vida.grupo, respirar);
+    // com o menu do começo na tela, a rua ainda pode aparecer cheia; sem menu, é como se fosse
+    vida.nuncaVista = !this.porCima || this.cameras.nome === 'vitrine';
     this.usarVida(vida);
   }
 
@@ -345,12 +362,13 @@ export class JogoReal {
     vida.terreo = this.lote?.terreo ?? vida.terreo;
     vida.usarMundo(this.passeio.mundo, (x, z) => this.passeio.pisoEm(x, z));
     const { cidade, passeio } = this;
-    vida.usarRua(() => cidade.portas, {
+    vida.usarRua(() => cidade.portas, () => cidade.gente, {
       ha: (id) => cidade.temParado(id) && !passeio.estacionados.mexeram(id),
       levar: (id) => passeio.estacionados.levar(id),
       devolver: (id) => passeio.estacionados.devolver(id),
+      parado: (id) => (passeio.estacionados.mexeram(id) ? null : cidade.parado(id)),
     });
-    this.cena.add(vida.grupo);
+    cidade.vagaTomada = (id) => vida.visitas.vagas.tomada(id);
     vida.usarCanteiro(this.soltas);
     this.aPe.multidao = vida.gente.multidao;
   }
@@ -359,6 +377,7 @@ export class JogoReal {
   private viver(dt: number, x: number, z: number): void {
     const { vida, vista, soltas, passeio: { frota, dele, quebra }, aPe: { quem } } = this;
     if (!vida) return;
+    vida.minutos = this.dia?.minutos ?? vida.minutos;
     const andando = quem.modo === 'aPe' || quem.modo === 'indo';
     const visto = ({ carro, objeto: { pos, rot } }: CarroDaRua) => carroNaRua(carro.ficha, pos, rumoDe(rot), carro.velocidade);
     // a pé, o carro largado é mais um parado na rua; dos outros, só atrapalha o trânsito quem saiu do lugar
@@ -633,6 +652,7 @@ export class JogoReal {
     const { fora } = aPe;
     const [x, z] = fora ? [aPe.quem.x, aPe.quem.z] : [foto.pos[0], foto.pos[2]];
     const perto = this.indoPara ?? { x, z };
+    if (this.dia) this.cidade.passarHora(this.dia.minutos);
     this.cidade.atualizar(perto.x, perto.z);
     this.soltas.atualizar(jogando ? dt : 0, p.entrePassos);
     this.paisagem?.seguir(perto.x, perto.z, this.cidade.temVista);
@@ -678,6 +698,7 @@ export class JogoReal {
     this.darDica(jogando);
     if (jogando && fora && !this.hud.avisando && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto && !this.porCima?.tapado) this.hud.avisar(CLIQUE_PARA_OLHAR, '', 0.2);
     const carro = { x: foto.pos[0], z: foto.pos[2], rumo: rumoDe(foto.rot) };
+    this.hud.painel.avisarContramao(!fora && this.contramao.olhar(this.consulta, carro.x, carro.z, carro.rumo, jogando ? p.carro.velocidade : 0, dt));
     if (this.loteNoMapa) this.loteNoMapa.turno = this.expediente?.noMapa ?? null;
     this.minimapa.atualizar(this.cidade.plantas(), x, z, fora ? aPe.camera.rumo : carro.rumo, fora ? 0 : p.carro.velocidade, dt, fora ? carro : undefined, this.cidade.paradas(), p.carro.nivel < RESERVA, fora ? aPe.quem.pe[1] : foto.pos[1], p.dele);
     this.relogioRua -= dt;

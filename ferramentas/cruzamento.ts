@@ -75,6 +75,7 @@ const onibus = naTela.porOnibus(criarComPortas(), [LINHA]);
 transito.espalhar();
 const elenco = new Elenco(gente);
 const passageiros = naTela.passageiros(onibus, elenco);
+ateOFim(passageiros.tecer());
 piso = passageiros.altura;
 cena.add(naTela.grupo);
 const farois = new SemaforosNaRua(altura);

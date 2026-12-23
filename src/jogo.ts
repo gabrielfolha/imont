@@ -487,6 +487,8 @@ export class Jogo {
   }
 
   private abrirExpediente(turno: TurnoEscalado, naCidade?: Sitio): void {
+    // quem ainda vai chegar traz o carro dele já baixado
+    for (const { modelo } of turno.carros) carregarCarro(modelo).catch(() => undefined);
     const e = (this.expediente = new Expediente(turno, catalogo.map((c) => c.ficha), this.casa, naCidade));
     this.aPe.barrar = (c) => e.barra(c);
     this.aPe.esperado = () => e.esperado;
@@ -568,6 +570,10 @@ export class Jogo {
       const { pos, rot } = c.objeto;
       jogo.pisca.piscar(c.carro.ficha, pos, rot);
       jogo.barulho.tocar({ x: pos[0], z: pos[2] }, 1, alarme);
+    },
+    sinalizar: (quem) => jogo.pisca.sinalizar(quem),
+    buzinar({ indice, objeto: { pos } }, bravo) {
+      jogo.barulho.tocar({ x: pos[0], z: pos[2] }, 1, (s) => buzina(s, { tom: 370 + (indice % 4) * 28, toques: bravo ? TOQUE.insistente : TOQUE.leve }));
     },
     ganhou: (valor) => jogo.som.em(1, 0, (s) => moedas(s, valor)),
     fechou: (f) => {

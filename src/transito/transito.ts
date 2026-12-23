@@ -4,7 +4,7 @@ import { type CarroVisto, encostados } from '../pessoas/mente/transito-perto';
 import { Entradas } from './entradas';
 import { type P2, anguloEntre } from './linha';
 import { CARRO, type Chegada, type Frente, type Jeito, Motorista, OLHA, type Solto, type Trecho, type Veiculo } from './motorista';
-import { type Manobra, caixaNoEixo } from './manobra';
+import { Manobra, RETO, caixaNoEixo } from './manobra';
 import { LinhaDeOnibus } from './onibus';
 import type { RedeViaria, Via } from './rede';
 import type { Cor } from './semaforo';
@@ -169,6 +169,7 @@ export class Transito {
     m.alerta = true;
     m.seta = 0;
     m.manobra = m.chegada = m.guia = null;
+    m.retorna = false;
     m.ocupa = [];
     m.maximo = Infinity;
     m.passes.clear();
@@ -254,6 +255,7 @@ export class Transito {
     if (m.manobra) return this.manobrar(m, dt);
     const frente: Frente[] = [];
     if (m.chegada) this.chegando(m, m.chegada, frente);
+    if (!m.manobra) this.retornando(m, frente);
     if (m.manobra) return;
     const lider = this.lider(m);
     if (lider) frente.push(lider);
@@ -296,6 +298,41 @@ export class Transito {
     if (como === 'foi') m.passes.clear();
   }
 
+  /** A rua não tem saída: perto do fim dela, com a outra faixa livre, dá a volta. */
+  private retornando(m: Motorista, frente: Frente[]): void {
+    const i = m.rota.findIndex((q) => q.via.retorno && q.ini + q.via.linha.total > m.s);
+    const { via, ini } = m.rota[Math.max(0, i)]!;
+    // vai parar antes, numa vaga desta mesma rua
+    if (i < 0 || m.chegada?.via === via.id) {
+      if (m.ocupa.length) m.ocupa = [];
+      if (!m.chegada) m.maximo = Infinity;
+      m.semSaida = false;
+      return;
+    }
+    const { s, pernas, toma: [vem, vai] } = via.retorno!;
+    const { balanco, entreEixos } = m.veiculo;
+    const falta = ini + s + RETO * 0.7 + entreEixos + balanco - m.s;
+    if (falta > 40) return;
+    m.semSaida = falta < -RETO * 0.3;
+    if (m.semSaida) return void frente.push({ metros: Math.max(0.05, ini + via.linha.total - m.s), v: 0, sobra: 0.5 });
+    m.maximo = Math.min(m.chegada ? m.maximo : Infinity, Math.sqrt(1.9 ** 2 + 2 * 1.3 * Math.max(0, falta - 1)));
+    const outra = via.depois[0]!;
+    const minha = { via: via.id, de: vem[0], ate: vem[1] };
+    const outroAntes = this.quem(via.id).some((o) => o.m !== m && o.frente > m.s - ini + 0.5 && o.tras < vem[1]);
+    // quem vem atrás espera antes do lugar da volta; a vez é do primeiro da fila
+    m.ocupa = falta < 25 && !outroAntes ? [minha] : [];
+    if (outroAntes || this.quem(outra).some((o) => o.m !== m && o.tras < vai[1] && o.frente > vai[0] - 1)) {
+      return void frente.push({ metros: Math.max(0.05, falta + 0.3), v: 0, sobra: 0.3 });
+    }
+    if (falta > RETO * 0.5) return;
+    m.ocupa = [minha, { via: outra, de: vai[0], ate: vai[1] }];
+    m.manobra = new Manobra(pernas, entreEixos, false, 2.6, m.v, m.s - balanco - entreEixos - ini - s);
+    m.retorna = true;
+    m.seta = 1;
+    m.maximo = Infinity;
+    m.passes.clear();
+  }
+
   /** Segue pela rua sem destino. */
   desistir(m: Motorista): void {
     m.chegada = m.guia = null;
@@ -306,24 +343,36 @@ export class Transito {
   private manobrar(m: Motorista, dt: number): void {
     const b = m.manobra!;
     let livre = Infinity;
-    const perto: CarroVisto['forma'][] = [];
+    let doJogador = false;
+    const perto: { f: CarroVisto['forma']; jogador: boolean }[] = [];
     const [aqui, logo] = [b.em(), caixaNoEixo(m.veiculo, b.em(1.2), 0.35)];
-    for (const { forma } of this.estorvos) {
-      if (forma.tipo === 'caixa') perto.push(forma);
-      else if (distancia(logo, forma.x, forma.z).d < forma.r) livre = 0;
+    for (const { forma, jogador } of this.estorvos) {
+      if (forma.tipo === 'caixa') perto.push({ f: forma, jogador });
+      else if (distancia(logo, forma.x, forma.z).d < forma.r) [livre, doJogador] = [0, jogador];
     }
     for (const o of this.motoristas) {
       if (o === m || !this.naRua(o)) continue;
       const p = o.pose;
-      if (Math.hypot(p.x - aqui.x, p.z - aqui.z) < 11) perto.push({ tipo: 'caixa', ...p, hx: o.veiculo.largura / 2, hz: o.veiculo.comprimento / 2 });
+      if (Math.hypot(p.x - aqui.x, p.z - aqui.z) < 11) perto.push({ f: { tipo: 'caixa', ...p, hx: o.veiculo.largura / 2, hz: o.veiculo.comprimento / 2 }, jogador: false });
     }
-    for (const d of [0.7, 1.4]) if (livre > d && perto.some((f) => Math.hypot(f.x - aqui.x, f.z - aqui.z) < 14 && encostados(caixaNoEixo(m.veiculo, b.em(d)), f, 0.12))) livre = d - 0.7;
+    for (const d of [0.7, 1.4]) {
+      if (livre <= d) continue;
+      const bate = perto.find(({ f }) => Math.hypot(f.x - aqui.x, f.z - aqui.z) < 14 && encostados(caixaNoEixo(m.veiculo, b.em(d)), f, 0.12));
+      if (bate) [livre, doJogador] = [d - 0.7, bate.jogador];
+    }
     m.rodou += b.passo(dt, livre);
+    if (m.retorna && b.acabou) {
+      // daqui em diante a rota é a da outra faixa
+      m.rota.splice(0, m.rota.indexOf(m.trecho(m.s)) + 1);
+      return m.rota.length ? this.seguirViagem(m) : void this.entradas.fora.add(m);
+    }
     if (b.entrando && m.ocupa.length && (b.acabou || this.saiuDaFaixa(m))) m.ocupa = [];
     m.a = 0;
     m.v = b.v;
     m.freando = b.v < 0.05;
-    m.preso = livre < 0.5 ? m.preso + dt : 0;
+    const antes = m.preso;
+    m.preso = livre < 0.5 ? Math.max(0, antes) + dt : 0;
+    if (doJogador) this.buzinar(m, antes);
   }
 
   private saiuDaFaixa(m: Motorista): boolean {
@@ -370,6 +419,8 @@ export class Transito {
   /** Metros até a linha em que precisa esperar, ou nulo se pode seguir. */
   private cruzamentos(m: Motorista, lider: number): number | null {
     for (const [i, t] of m.rota.entries()) {
+      // antes ainda dá a volta no fim da rua
+      if (t.via.retorno && t.ini + t.via.linha.total > m.s) return null;
       if (!t.via.passa || i === 0 || t.ini + t.via.linha.total < m.s) continue;
       if (t.ini > m.s + OLHA) return null;
       const antes = m.rota[i - 1]!;
@@ -550,10 +601,15 @@ export class Transito {
     if (!b || m.v > 0.4) return void (m.preso = Math.max(0, m.preso - dt * 2));
     const antes = m.preso;
     m.preso += dt;
+    if (b.estorvo.jogador) this.buzinar(m, antes);
+    if (m.preso > m.jeito.paciencia + 1.5 && !m.contorna) this.darAVolta(m, b);
+  }
+
+  /** Quem espera pelo jogador buzina quando a paciência acaba, e torna a buzinar de tempos em tempos. `antes` é há quanto tempo já esperava no passo anterior. */
+  private buzinar(m: Motorista, antes: number): void {
     const { paciencia } = m.jeito;
     const vez = (t: number) => Math.floor((t - paciencia) / (paciencia * 0.8 + 1.5));
-    if (b.estorvo.jogador && m.preso > paciencia && (antes <= paciencia || vez(m.preso) > vez(antes))) avisar('buzina');
-    if (m.preso > paciencia + 1.5 && !m.contorna) this.darAVolta(m, b);
+    if (m.preso > paciencia && (antes <= paciencia || vez(m.preso) > vez(antes))) this.avisar({ tipo: 'buzina', quem: m });
   }
 
   /** Procura um lado com espaço para passar, sem ninguém vindo. */
@@ -616,6 +672,7 @@ export class Transito {
       return m.lado > 0 ? -1 : 1;
     }
     if (m.linha?.seta) return m.linha.seta;
+    if (m.rota.some(({ via, ini }) => via.retorno && ini < m.s && ini + via.retorno.s - m.s < 15 && m.chegada?.via !== via.id)) return 1;
     const vaga = m.chegada && m.rota.find((t) => t.via.id === m.chegada!.via && t.ini + m.chegada!.plano.s > m.s - 1);
     if (vaga && vaga.ini + m.chegada!.plano.s - m.s < 32 && !m.rota.some((t) => t.via.passa && t.ini > m.s && t.ini < vaga.ini)) return m.chegada!.plano.lado;
     for (const { via, ini } of m.rota) {

@@ -29,7 +29,8 @@ const { lerBloco } = await vite.ssrLoadModule('/src/real/formato.ts');
 const { Relevo } = await vite.ssrLoadModule('/src/real/relevo.ts');
 const { lerRuas } = await vite.ssrLoadModule('/src/real/ruas.ts');
 
-const pasta = join(raiz, 'public/cidade/');
+// IMONT_CIDADE aponta para outra pasta de blocos (uma gravação de conferência, fora do repositório)
+const pasta = process.env.IMONT_CIDADE ? `${process.env.IMONT_CIDADE.replace(/\/$/, '')}/` : join(raiz, 'public/cidade/');
 const indice = JSON.parse(readFileSync(`${pasta}indice.json`, 'utf8'));
 const bin = readFileSync(`${pasta}relevo.bin`);
 const relevo = new Relevo(indice.relevo, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength));
@@ -73,7 +74,7 @@ if (op.ponto) quadros = [{ numero: 0, x: Number(op.ponto.split(',')[0]), z: Numb
 const COR = {
   asfalto: [86, 88, 92], paralelepipedo: [120, 112, 104], bloquete: [140, 120, 110], terra: [150, 118, 84], sarjeta: [112, 112, 112], guia: [214, 214, 206],
   calcada: [186, 176, 160], canteiro: [96, 150, 78], grama: [108, 142, 84], sobMarco: [150, 150, 140],
-  tintaBranca: [250, 250, 250], tintaAmarela: [246, 200, 40], remendo: [66, 66, 70], tampa: [50, 50, 54], colisao: [128, 96, 80], poste: [20, 20, 20], tronco: [90, 60, 40], copa: null, saia: [150, 148, 140], parede: [128, 96, 80], telhado: [150, 90, 70], laje: [170, 170, 170],
+  tintaBranca: [250, 250, 250], tintaAmarela: [246, 200, 40], remendo: [66, 66, 70], tampa: [50, 50, 54], colisao: [128, 96, 80], poste: [20, 20, 20], tronco: [90, 60, 40], copa: null, saia: [150, 148, 140], placa: [40, 110, 50], parede: [128, 96, 80], telhado: [150, 90, 70], laje: [170, 170, 170],
 };
 const DIGITOS = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001001001001', '111101111101111', '111101111001111'];
 

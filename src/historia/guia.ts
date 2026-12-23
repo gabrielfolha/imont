@@ -82,6 +82,14 @@ export class Guia {
     this.marcar({ id: 'ponto', nome: enderecos.escrever(r), ...como, tipo: 'ponto', x, z });
   }
 
+  /** Os números das ruas chegaram: o ponto já marcado passa a dizer o dele. */
+  numerar(): void {
+    const { alvo } = this;
+    if (alvo?.id !== 'ponto') return;
+    const [, rua, numero] = /^(.*?)(?:, (\d+))?$/.exec(alvo.nome)!;
+    this.alvo = { ...alvo, nome: this.cidade.enderecos.em(rua!, alvo, numero ? Number(numero) : null) };
+  }
+
   /** A rua mais perto, mesmo a mais de uma quadra: procura em volta, cada vez mais longe. */
   private ruaPerto(x: number, z: number, alcance: number): NaRua | null {
     const { ruas } = this.cidade;

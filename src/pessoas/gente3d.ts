@@ -1,7 +1,9 @@
 import { Group, type Vector3 } from 'three';
 import type { V3 } from '../fisica/matematica';
 import type { Falante } from '../tela/baloes';
+import type { Servico } from '../vida/servicos';
 import { Animador, type Corpo } from './anim/animador';
+import { chaoSob, noAssento } from './assento';
 import { type Chao, menorAngulo } from './anim/passos';
 import { quandoHouverCorpo } from './corpo/dados';
 import { Corpo3D, NIVEIS } from './corpo3d';
@@ -10,6 +12,7 @@ import { type Multidao, PASSO_GENTE } from './mente/multidao';
 import type { Pessoa } from './mente/pessoa';
 import { PelaPorta } from './pela-porta';
 import { Quedas } from './queda/quedas';
+import { sumico } from './sumir';
 
 /** Longe da câmera a animação roda de vez em quando: [até quantos metros, a cada quantos quadros]. */
 const RITMOS = [[16, 1], [32, 2], [60, 3], [Infinity, 6]] as const;
@@ -25,6 +28,9 @@ interface Desenhada {
   dt: number;
   centro: V3;
   porta: PelaPorta | null;
+  /** Sentada num banco no último quadro, e quanto as mãos descansam nas pernas, de 0 a 1. */
+  sentada: boolean;
+  maos: number;
 }
 
 /** Desenha a multidão: cada pessoa na sua malha, com o detalhe e o ritmo de animação que a distância pede. */
@@ -45,17 +51,30 @@ export class Gente {
     for (const p of this.multidao.pessoas.slice(this.todas.length)) {
       const esqueleto = criarEsqueleto(p.aparencia);
       const corpo = new Corpo3D(p.aparencia, esqueleto);
-      const animador = new Animador(esqueleto, p.aparencia, p.id * 17 + 3, this.chao);
+      const animador = new Animador(esqueleto, p.aparencia, p.id * 17 + 3, (x, z) => this.sob(p, x, z));
       const c = { x: p.x, y: this.chao(p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 };
       animador.colocar(c);
       this.grupo.add(corpo.malha);
-      this.todas.push({ p, corpo, animador, c, dt: 0, centro: [p.x, c.y + 0.9, p.z], porta: null });
+      this.todas.push({ p, corpo, animador, c, dt: 0, centro: [p.x, c.y + 0.9, p.z], porta: null, sentada: false, maos: 1 });
     }
+  }
+
+  private sob({ piso }: Pessoa, x: number, z: number): number {
+    return chaoSob(this.chao, piso, x, z);
   }
 
   /** Tece já a malha de longe de todo mundo. As outras vêm uma por vez, conforme alguém se aproxima. */
   tecer(): void {
     quandoHouverCorpo(() => this.todas.forEach((d) => d.corpo.preparar(2)));
+  }
+
+  /** O mesmo, uma pessoa por vez, e cada uma já com a malha vestida. */
+  *vestir(): Servico {
+    for (const { corpo } of this.todas) {
+      corpo.preparar(2);
+      corpo.definirNivel(2);
+      yield;
+    }
   }
 
   /** `olho` é a câmera principal: os espelhos usam o mesmo detalhe. */
@@ -71,7 +90,7 @@ export class Gente {
       c.x = p.antes.x + (p.x - p.antes.x) * u;
       c.z = p.antes.z + (p.z - p.antes.z) * u;
       c.rumo = p.antes.rumo + menorAngulo(p.rumo - p.antes.rumo) * u;
-      c.y = this.chao(c.x, c.z);
+      c.y = p.assento?.piso ?? this.sob(p, c.x, c.z);
       c.vx = p.vx;
       c.vz = p.vz;
       d.dt += dt;
@@ -97,9 +116,10 @@ export class Gente {
   plantar(p: Pessoa): void {
     const d = this.todas.find((q) => q.p === p)!;
     Object.assign(p.antes, { x: p.x, z: p.z, rumo: p.rumo });
-    Object.assign(d.c, { x: p.x, y: this.chao(p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 });
+    Object.assign(d.c, { x: p.x, y: this.sob(p, p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 });
     d.animador.colocar(d.c);
     d.dt = 0;
+    d.sentada = false;
   }
 
   /** Passando pela porta ou sentada: o corpo é do carro. */
@@ -108,6 +128,7 @@ export class Gente {
     a.fazer(p.gesto, p.objeto);
     a.humor = p.humor;
     a.olhar = null;
+    d.corpo.sumida = 0;
     const { pos } = d.porta!.carro.foto();
     d.porta!.posar(dt + d.dt);
     d.dt = 0;
@@ -143,7 +164,7 @@ export class Gente {
     a.sacolas.D = p.sacolas.D;
     a.olhar = null;
     if (!this.quedas.passo(p, a, dt + d.dt)) {
-      Object.assign(c, { x: p.x, y: this.chao(p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 });
+      Object.assign(c, { x: p.x, y: this.sob(p, p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 });
       a.atualizar(0, c);
     }
     d.dt = 0;
@@ -155,6 +176,7 @@ export class Gente {
   private mostrar(d: Desenhada, dt: number, olho: Vector3): void {
     const longe = this.quedas.coisas(d.p, d.animador, dt, [olho.x, olho.y, olho.z], d.centro);
     d.corpo.malha.boundingSphere!.radius = 1.25 + longe;
+    d.corpo.sumida = sumico(olho, [d.centro[0], d.centro[1] - 0.9, d.centro[2]]);
     d.corpo.mostrar(d.animador.armacao, d.centro);
   }
 
@@ -164,9 +186,16 @@ export class Gente {
     a.humor = p.humor;
     a.sacolas.E = p.sacolas.E;
     a.sacolas.D = p.sacolas.D;
-    a.olhar = p.olhar ? [p.olhar[0], this.chao(p.olhar[0], p.olhar[2]) + p.olhar[1], p.olhar[2]] : null;
+    a.olhar = p.olhar ? [p.olhar[0], this.sob(p, p.olhar[0], p.olhar[2]) + p.olhar[1], p.olhar[2]] : null;
     a.manca = p.manca;
-    a.atualizar(d.dt, c);
+    if (p.assento) {
+      d.maos += ((p.gesto ? 0 : 1) - d.maos) * Math.min(1, d.dt * 5);
+      a.encaixar(d.dt, noAssento(a.esqueleto, p.assento, d.maos));
+    } else {
+      if (d.sentada) a.colocar(c);
+      a.atualizar(d.dt, c);
+    }
+    d.sentada = p.assento !== null;
     d.centro = [c.x, c.y + 0.9, c.z];
     this.mostrar(d, d.dt, olho);
     d.dt = 0;

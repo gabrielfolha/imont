@@ -1,17 +1,20 @@
 import type { CarroDaRua } from './fisica/frota';
 import { CARAS } from './jogo/turno/clientela';
 import { fachada } from './jogo/turno/lugar';
+import type { MundoDoTurno } from './jogo/turno/mundo';
 import type { AcertoDeContas, Porta } from './jogo/turno/porta';
 import type { Turno } from './jogo/turno/turno';
-import type { Pose } from './mapa/vaga';
+import type { Visita } from './jogo/turno/visita';
 import type { Aparencia } from './pessoas/aparencia';
-import { type Atendente, type Ato, Cliente, type Elenco, type Fachada } from './pessoas/elenco';
+import { type Atendente, type Ato, Cliente, type Elenco, type Estado, type Fachada } from './pessoas/elenco';
+import { CarroFantasma } from './pessoas/elenco/fantasma';
 import type { CarroComPortas } from './pessoas/pela-porta';
 
 /** O que a recepção usa do jogo. */
 export interface Calcada {
   readonly elenco: Elenco;
   readonly manobrista: Atendente;
+  readonly partida: Pick<MundoDoTurno, 'dele'>;
   /** Este carro, para alguém passar pela porta dele. Só o da vez tem portas que abrem. */
   comPortas(c: CarroDaRua): CarroComPortas;
 }
@@ -22,112 +25,155 @@ const cara = (id: string): Aparencia => {
   return a;
 };
 
-/** Os clientes do turno em pessoa, na porta do restaurante. O turno conta o tempo e o dinheiro; aqui se chega, espera, paga e vai embora. */
+/** Depois de tantos segundos tentando sair do carro ou dar a chave, ela fica no contato, e ele aparece lá dentro. */
+const PRAZO = 45;
+
+interface EmCena {
+  cliente: Cliente;
+  /** O carro em que vai entrar ou de que está saindo. */
+  carro: CarroDaRua | null;
+  deuAChave: boolean;
+  pagou: boolean;
+  /** Há quantos segundos parou na faixa sem largar a chave. */
+  ha: number;
+}
+
+/** Os clientes do turno em pessoa, vários ao mesmo tempo. O turno conta o tempo e o dinheiro; aqui se chega, espera, paga e vai embora. */
 export class Recepcao implements Porta, Ato {
-  aoDarChave: () => void = () => undefined;
-  aoPagar: () => void = () => undefined;
-  aoPartir: () => void = () => undefined;
-  private readonly clientes = new Map<string, Cliente>();
-  private readonly fachada: Fachada;
-  /** Quem está sendo atendido, e quem já está ao volante para ir embora. */
-  private vez: Cliente | null = null;
-  private saindo: Cliente | null = null;
-  private carro: CarroDaRua | null = null;
-  private pago = false;
+  aoDarChave: (v: Visita) => void = () => undefined;
+  aoPagar: (v: Visita) => void = () => undefined;
+  aoPartir: (v: Visita) => void = () => undefined;
+  private readonly emCena = new Map<Visita, EmCena>();
 
-  constructor(private readonly turno: Turno, private readonly calcada: Calcada) {
-    const { sitio } = turno;
-    const { dentro, fora, espera, rumo } = fachada(sitio.frente);
-    this.fachada = { dentro: sitio.ponto(dentro), fora: sitio.ponto(fora), espera: sitio.ponto(espera), rumo: rumo + sitio.lugar.rumo };
-  }
+  constructor(private readonly turno: Turno, private readonly calcada: Calcada) {}
 
+  /** Só conta a porta que abre: nos outros carros se passa sem mexer em nada. */
   get passando(): boolean {
-    const e = this.vez?.estado;
-    return e === 'chegando' || e === 'indo';
+    const { dele } = this.calcada.partida;
+    return [...this.emCena.values()].some(({ carro, cliente: { estado } }) => carro === dele && (estado === 'chegando' || estado === 'indo'));
   }
 
-  get onde(): Pose | null {
-    const { vez } = this;
-    if (!vez) return null;
-    const { p } = vez.quem;
-    return { x: p.x, z: p.z, rumo: p.rumo };
+  /** O que este cliente está fazendo; nulo se ainda não apareceu. */
+  estado(v: Visita): Estado | null {
+    return this.emCena.get(v)?.cliente.estado ?? null;
   }
 
-  /** O cliente da vez. */
-  private chamado(): Cliente {
-    const { cliente: { id, dono } } = this.turno;
+  pronto(v: Visita): boolean {
+    return this.estado(v) === 'esperando';
+  }
+
+  /** A casa como este cliente a usa: cada um espera num canto da calçada. */
+  private fachada(v: Visita): Fachada {
+    const { sitio, visitas } = this.turno;
+    const { dentro, fora, esperas, rumo, doPatio } = fachada(sitio.frente);
+    return {
+      dentro: sitio.ponto(dentro), fora: sitio.ponto(fora), espera: sitio.ponto(esperas[visitas.indexOf(v) % esperas.length]!), rumo: rumo + sitio.lugar.rumo,
+      doPatio: { dentro: sitio.ponto(doPatio.dentro), fora: sitio.ponto(doPatio.fora) },
+    };
+  }
+
+  private de(v: Visita): EmCena {
+    let e = this.emCena.get(v);
+    if (e) return e;
     const { elenco, manobrista } = this.calcada;
     elenco.encenar(this);
-    let c = this.clientes.get(id);
-    if (!c) this.clientes.set(id, (c = new Cliente(elenco.criar(dono, cara(id)), this.fachada, manobrista)));
-    this.vez = c;
-    this.pago = false;
-    c.aoMudar = (e) => {
-      if (e === 'entregando') this.aoDarChave();
-      else if (e === 'indo') this.pagou();
-      else if (e === 'aoVolante') this.sentou();
+    const cliente = new Cliente(elenco.criar(v.dono, cara(v.id)), this.fachada(v), manobrista);
+    e = { cliente, carro: null, deuAChave: v.jantar.chega === null, pagou: false, ha: 0 };
+    this.emCena.set(v, e);
+    cliente.aoMudar = (s) => {
+      if (s === 'entregando') this.deuAChave(v);
+      else if (s === 'indo') this.pagou(v);
+      else if (s === 'aoVolante') this.aoPartir(v);
     };
-    return c;
+    return e;
   }
 
-  private pagou(): void {
-    if (this.pago) return;
-    this.pago = true;
-    this.aoPagar();
+  private deuAChave(v: Visita): void {
+    const e = this.de(v);
+    if (e.deuAChave) return;
+    e.deuAChave = true;
+    this.aoDarChave(v);
   }
 
-  private sentou(): void {
-    this.saindo = this.vez;
-    this.vez = null;
-    this.aoPartir();
+  private pagou(v: Visita): void {
+    const e = this.de(v);
+    if (e.pagou) return;
+    e.pagou = true;
+    this.aoPagar(v);
   }
 
-  vir(carro: CarroDaRua): void {
-    this.chamado().vir(this.calcada.comPortas(carro));
+  /** O carro do jeito que quem passa pela porta precisa: o de verdade enquanto é o da vez, e o lugar do banco quando não é. */
+  private portas(c: CarroDaRua): CarroComPortas {
+    const { calcada } = this;
+    const { ficha } = c.carro;
+    const fantasma = new CarroFantasma(ficha);
+    return {
+      ficha,
+      get modelo() {
+        return calcada.partida.dele === c ? calcada.comPortas(c).modelo : fantasma.modelo;
+      },
+      foto() {
+        const f = calcada.comPortas(c).foto();
+        fantasma.por(f);
+        return f;
+      },
+    };
   }
 
-  atender(carro: CarroDaRua | null): void {
-    const c = this.chamado();
-    const { fala } = this.turno.pedido;
-    if (carro) c.chegar(this.calcada.comPortas(carro), fala);
-    else c.pedir(fala);
+  vir(v: Visita, carro: CarroDaRua): void {
+    this.de(v).cliente.vir(this.portas(carro));
   }
 
-  chamar(): void {
-    this.vez?.chamar();
+  chegar(v: Visita, carro: CarroDaRua): void {
+    const e = this.de(v);
+    e.carro = carro;
+    e.cliente.chegar(this.portas(carro), v.jantar.entra ?? '');
   }
 
-  entregar(carro: CarroDaRua, a: AcertoDeContas): void {
-    this.carro = carro;
-    this.vez?.receber(this.calcada.comPortas(carro), a);
+  sair(v: Visita): void {
+    this.de(v).cliente.pedir(v.jantar.pede);
   }
 
-  apressar(): void {
-    const { vez, carro } = this;
-    if (!vez || !carro) return;
-    this.pagou();
-    vez.vir(this.calcada.comPortas(carro));
-    this.sentou();
+  chamar(v: Visita): void {
+    this.de(v).cliente.chamar();
   }
 
-  despedir(): void {
-    this.saindo?.partir();
-    this.saindo = null;
+  entregar(v: Visita, carro: CarroDaRua, a: AcertoDeContas): void {
+    const e = this.de(v);
+    e.carro = carro;
+    e.cliente.receber(this.portas(carro), a);
+  }
+
+  apressar(v: Visita): void {
+    const { cliente, carro } = this.de(v);
+    if (!carro) return;
+    this.pagou(v);
+    cliente.vir(this.portas(carro));
+    this.aoPartir(v);
+  }
+
+  despedir(v: Visita): void {
+    this.de(v).cliente.partir();
   }
 
   /** Um quadro. */
   passo(dt: number): void {
-    if (this.vez) this.vez.paciencia = this.turno.paciencia;
-    for (const c of this.clientes.values()) c.passo(dt);
+    for (const [v, e] of this.emCena) {
+      e.cliente.paciencia = this.turno.paciencia(v);
+      e.cliente.passo(dt);
+      if (e.deuAChave || !e.carro || (e.ha += dt) < PRAZO) continue;
+      e.cliente.entrarLogo();
+      this.deuAChave(v);
+    }
   }
 
   /** O turno acabou no meio: ninguém fica na calçada. */
   zerar(): void {
-    for (const c of this.clientes.values()) {
-      c.aoMudar = () => undefined;
-      c.zerar();
+    for (const { cliente } of this.emCena.values()) {
+      cliente.aoMudar = () => undefined;
+      cliente.zerar();
     }
-    this.vez = this.saindo = this.carro = null;
+    this.emCena.clear();
   }
 
   /** O turno foi largado: a cena sai do elenco. */

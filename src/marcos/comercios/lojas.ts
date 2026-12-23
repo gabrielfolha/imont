@@ -347,7 +347,7 @@ export const ESTILOS = {
       // casinha de cachorro à venda na calçada
       const { m } = o;
       const y = o.chao(x + 0.45, 0.4) + 0.01;
-      anotarSolido(o, x, x + 0.8, y, y + 0.7, 0.08, 0.75);
+      anotarSolido(o, x - 0.03, x + 0.83, y, y + 0.7, 0.06, 0.79);
       const [a, telha] = [acabamento('madeira', '#b98a54'), ACM('#b5342f')];
       m.com({ classe: 'miudo' }, () => {
         m.caixa(x, x + 0.8, y, y + 0.55, 0.08, 0.75, a, 'fed');

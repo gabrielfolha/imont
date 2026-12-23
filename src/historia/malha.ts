@@ -1,6 +1,7 @@
 import type { ConsultaCidade } from '../real/consulta';
 import type { Bloco, Cruzamento, Estacao, PecaVia } from '../real/formato';
-import { PERTO_DE } from '../real/posto-inventado';
+import { HoraDaGuia } from '../real/hora-da-guia';
+import { INVENTADOS } from '../real/lotes-inventados';
 import type { Ruas as Grafo, NoDaRua, PontoDaCidade, ViaDoGrafo } from '../real/ruas';
 import { CidadeDaHistoria, type Lotes, type MapaDaHistoria } from './lugares';
 
@@ -49,8 +50,8 @@ class CidadeInteira implements MapaDaHistoria {
   constructor(grafo: Grafo, private readonly consulta: ConsultaCidade) {
     const { altura } = consulta.relevo;
     const naEsquina = (n: NoDaRua) => n.vias.length > 1;
-    // o grafo vem do mapa: o lote que virou posto ainda está nele como comércio
-    this.pontos = grafo.pontos.map((p) => (p.porRegra && Math.hypot(p.x - PERTO_DE.x, p.z - PERTO_DE.z) < 15 ? { ...p, uso: 'posto' } : p));
+    // o grafo vem do mapa, e não sabe dos lotes que viraram posto e mercado
+    this.pontos = [...INVENTADOS.map(({ uso, x, z }) => ({ uso, porRegra: true, x, z })), ...grafo.pontos];
     this.lotes = consulta.lotes;
     this.vias = grafo.vias.map((v): PecaVia => ({
       trecho: v.trecho, tipo: v.tipo, g: v.g, calcada: v.calcada, maoUnica: v.maoUnica, faixas: v.faixas, piso: v.terra ? 'terra' : 'asfalto', nome: v.nome, ...(v.rotatoria && { rotatoria: true as const }),
@@ -67,6 +68,13 @@ class CidadeInteira implements MapaDaHistoria {
   }
 
   prediosPerto = (x: number, z: number, raio: number) => this.consulta.prediosPerto(x, z, raio);
+
+  /** Os mesmos da cidade, com quem para ali por causa do prédio da frente: ninguém marca encontro na vaga da missa das sete. */
+  parados(via: PecaVia) {
+    const [a, m, b] = [via.estacoes[0]!, via.estacoes[via.estacoes.length >> 1]!, via.estacoes.at(-1)!];
+    const raio = Math.max(m.s - a.s, b.s - m.s) + via.g + 20;
+    return new HoraDaGuia(this.prediosPerto(m.x, m.z, raio)).parados(via);
+  }
 }
 
 /**

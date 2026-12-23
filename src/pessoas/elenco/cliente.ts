@@ -13,6 +13,8 @@ export interface Fachada {
   /** Na calçada, ao lado da porta. */
   espera: Ponto;
   rumo: number;
+  /** A porta mais perto de onde se larga o carro. Com ela, quem chega nem sai de perto dele: dá a chave ou a deixa no contato, e entra por ali. */
+  doPatio?: { dentro: Ponto; fora: Ponto };
 }
 
 /** Quem recebe a chave. */
@@ -20,7 +22,7 @@ export interface Atendente extends Maos {
   /** Está de pé na rua, e não dentro de um carro nem passando pela porta. */
   readonly aPe: boolean;
   readonly rapidez: number;
-  /** Uma cena curta em que o jogador não manda nele. */
+  /** Uma cena curta em que o jogador não manda nele. Um cliente de cada vez. */
   ocupado: boolean;
 }
 
@@ -40,6 +42,8 @@ const PERTO = 3.2;
 const LONGE = 7;
 /** Daqui o manobrista espera parado, em metros. */
 const ESPERA = 2.2;
+/** Do lado do carro, quanto tempo procura o manobrista antes de deixar a chave no contato, em segundos. */
+const PROCURA = 7;
 const ESPERANDO: readonly NomeGesto[] = ['relogio', 'cocar', 'relogio'];
 
 /** Um cliente do restaurante: chega dirigindo, entrega a chave, janta, espera o carro e vai embora. Quem conta o tempo e a gorjeta é a missão. */
@@ -53,6 +57,8 @@ export class Cliente {
   private proxima = 0;
   private ha = 0;
   private troca: Troca | null = null;
+  /** O manobrista está parado por causa deste cliente, e não de outro. */
+  private comigo = false;
 
   constructor(readonly quem: Personagem, private readonly casa: Fachada, private readonly manobrista: Atendente) {}
 
@@ -79,7 +85,17 @@ export class Cliente {
   private largarTroca(): void {
     this.troca?.largar();
     this.troca = null;
-    this.manobrista.ocupado = false;
+    if (this.comigo) this.manobrista.ocupado = this.comigo = false;
+  }
+
+  private segurar(): void {
+    this.manobrista.ocupado = this.comigo = true;
+  }
+
+  /** O manobrista está de pé e não está com outro cliente. */
+  private get atende(): boolean {
+    const { manobrista: m } = this;
+    return m.aPe && (this.comigo || !m.ocupado);
   }
 
   private carroNoCaminho(ate: Ponto): Ponto[] {
@@ -104,11 +120,54 @@ export class Cliente {
     this.proxima = 6;
   }
 
-  /** Está neste carro, parado na frente do restaurante. Desce, espera na calçada e entrega a chave dizendo `fala`. */
+  /** Parou na faixa de entrega: desce e dá a chave a quem estiver por perto ou, sem ninguém, deixa no contato e vai jantar. */
+  private largar(fala: string, { dentro, fora }: NonNullable<Fachada['doPatio']>): void {
+    const { quem } = this;
+    let deu = false;
+    quem.parar().sentarEm(this.carro!).esperar(0.5).descer()
+      .chamar(() => (this.ir('comAChave'), this.dizer('chegou')))
+      .depois((dt) => this.procurar(dt))
+      .depois((dt) => {
+        if (deu || !this.atende || this.longe > LONGE * 1.5 || (!this.troca && this.ha > PROCURA * 2.5)) return true;
+        return (deu = this.dar(dt, 'chave'));
+      })
+      .chamar(() => {
+        // ele pode ter entrado noutro carro no meio da conversa
+        this.largarTroca();
+        if (deu) quem.p.dizer(fala);
+        else this.dizer('noContato');
+        this.ir('entregando');
+      })
+      .esperar(0.7)
+      .irPor(() => this.carroNoCaminho(fora)).atravessar(...dentro).sumir().chamar(() => this.ir('jantando'));
+  }
+
+  /** Metros até o manobrista. */
+  private get longe(): number {
+    const { manobrista: m, quem: { p } } = this;
+    return Math.hypot(m.x - p.x, m.z - p.z);
+  }
+
+  /** De pé ao lado do carro, com a chave na mão: acena para o manobrista até ele estar perto ou acabar a vontade de esperar. */
+  private procurar(dt: number): boolean {
+    const { manobrista: m, quem: { p } } = this;
+    if (this.ha > PROCURA || (!m.aPe && this.ha > 1.5)) return true;
+    if (this.atende && this.longe < LONGE && m.rapidez < 2.6 && this.ha > 0.6) return true;
+    this.quem.virar(dt, Math.atan2(m.x - p.x, m.z - p.z));
+    p.olhar = [m.x, 1.5, m.z];
+    if (this.proxima === 0 && this.ha > 1.6) {
+      this.proxima = 1;
+      p.fazer('chamar');
+    }
+    return false;
+  }
+
+  /** Está neste carro, parado. Desce, entrega a chave dizendo `fala` e entra. */
   chegar(carro: CarroComPortas, fala: string): void {
     const { quem, casa } = this;
     this.carro = carro;
     this.ir('chegando');
+    if (casa.doPatio) return this.largar(fala, casa.doPatio);
     quem.parar().sentarEm(carro).esperar(0.5).descer()
       .irPor(() => this.carroNoCaminho(casa.espera), casa.rumo)
       .chamar(() => (this.ir('comAChave'), this.dizer('chegou')))
@@ -152,12 +211,16 @@ export class Cliente {
   private dar(dt: number, o: 'chave' | 'nota', ao: 'cliente' | 'manobrista' = 'cliente'): boolean {
     const { quem, manobrista: m } = this;
     const { p } = quem;
+    if (m.ocupado && !this.comigo) {
+      quem.virar(dt, Math.atan2(m.x - p.x, m.z - p.z));
+      return false;
+    }
     if (!this.troca) {
       const d = Math.hypot(p.x - m.x, p.z - m.z);
       const { onde: [x, z], livre } = this.deFrentePara(m);
-      if (d < ESPERA && livre) m.ocupado = true;
+      if (d < ESPERA && livre) this.segurar();
       if ((!livre || Math.abs(d - DE_FRENTE) > 0.06) && !quem.encostar(dt, x, z, this.carro)) return false;
-      m.ocupado = true;
+      this.segurar();
       this.troca = ao === 'cliente' ? new Troca(quem.maos, m, o) : new Troca(m, quem.maos, o);
     }
     if (!this.troca.passo(dt)) return false;
@@ -221,7 +284,7 @@ export class Cliente {
     this.ir('acertando');
     let chamou = 5;
     quem.parar().depois((dt) => {
-      if (m.aPe && m.rapidez < 2.6 && Math.hypot(m.x - p.x, m.z - p.z) < 9) return true;
+      if (this.atende && m.rapidez < 2.6 && this.longe < 9) return true;
       quem.virar(dt, Math.atan2(m.x - p.x, m.z - p.z));
       if ((chamou += dt) > 8 && !m.aPe) {
         chamou = 0;
@@ -253,6 +316,14 @@ export class Cliente {
     this.quem.parar().sumir();
     this.quem.passo(0);
     this.ir('foi');
+  }
+
+  /** Alguma coisa o segurou no carro ou no caminho da porta: já está lá dentro. */
+  entrarLogo(): void {
+    this.largarTroca();
+    this.quem.parar().sumir();
+    this.quem.passo(0);
+    this.ir('jantando');
   }
 
   /** A missão recomeçou. */

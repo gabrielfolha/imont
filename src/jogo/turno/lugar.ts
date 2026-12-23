@@ -1,7 +1,7 @@
 import type { FichaCarro } from '../../carros';
 import { contorno, pontas } from '../../fisica/forma';
 import { type Frente, NA_PITANGUEIRA } from '../../lugares/restaurante/frente';
-import { ANDAR, LOTE, PORTA, PORTOES, QUADRO, RAMPA } from '../../lugares/restaurante/medidas';
+import { ANDAR, LOTE, PORTA, PORTA_DO_PATIO, PORTOES, QUADRO, RAMPA, SALAO } from '../../lugares/restaurante/medidas';
 import { alturaRampa } from '../../lugares/restaurante/pedaco';
 import { VAGAS, type VagaMarcada } from '../../lugares/restaurante/vagas';
 import type { Vaga as Retangulo } from '../../mapa/missoes';
@@ -11,8 +11,8 @@ import { noMapa } from '../arredores';
 /** Trecho da rua, junto à calçada do restaurante, onde o cliente entra e sai do carro. */
 export const embarque = ({ guia }: Frente): Retangulo => ({ x0: PORTA.x - 6.6, x1: PORTA.x + 6, z0: -guia - 3.6, z1: 0.8 - guia });
 export const PATIO: Retangulo = { x0: LOTE.x0, x1: LOTE.x1, z0: LOTE.z0, z1: LOTE.z1 };
-/** Onde o cliente larga o carro, na ordem em que se tenta. */
-const CHEGADAS = [PORTA.x, PORTA.x - 6.4, PORTA.x + 5.4, -20.5, -27];
+/** Onde se entrega um carro na frente da porta, na ordem em que se tenta. */
+const CHEGADAS = [PORTA.x, PORTA.x - 6.4, PORTA.x + 5.4];
 
 export const dentroDo = (r: Retangulo, x: number, z: number, folga = 0) => x > r.x0 - folga && x < r.x1 + folga && z > r.z0 - folga && z < r.z1 + folga;
 export const noAlto = (y: number | undefined): boolean => (y ?? 0) > ANDAR.y - 0.5;
@@ -52,7 +52,7 @@ export function ondeEsta(f: FichaCarro, p: Pose): string {
   return noAlto(p.y) ? 'solto em cima' : 'solto embaixo';
 }
 
-/** O primeiro lugar livre na frente do restaurante para um carro que chega. */
+/** O primeiro lugar livre na frente da porta, encostado na guia, para um carro que vai ser entregue. */
 export function chegada(f: FichaCarro, outros: readonly Pose[], { guia }: Frente = NA_PITANGUEIRA): Pose {
   const z = -guia - 0.35 - f.largura / 2;
   const x = CHEGADAS.find((c) => outros.every((o) => (o.y ?? 0) > 1 || Math.hypot(o.x - c, o.z - z) > 5.6)) ?? CHEGADAS.at(-1)!;
@@ -61,12 +61,18 @@ export function chegada(f: FichaCarro, outros: readonly Pose[], { guia }: Frente
 
 /** O quadro de chaves fica na calçada, ao lado da porta. Daqui o manobrista vê o cliente e a rua. */
 export const NO_QUADRO: Pose = { x: QUADRO.x, z: -1.3, rumo: -Math.PI / 2 - 0.2 };
-/** Onde ele recebe quem chega: ao lado da porta, longe do quadro. */
-export const RECEBENDO: Pose = { x: 0.35, z: -1.45, rumo: -Math.PI / 2 - 0.35 };
+/** Onde ele recebe quem chega: do lado de dentro do portão, na beira da faixa de entrega, de frente para a rua. */
+export const RECEBENDO: Pose = { x: 10.9, z: 6.4, rumo: Math.PI + 0.3 };
 /** Quem está a pé aqui alcança as chaves. */
 export const pertoDoQuadro = (x: number, z: number): boolean => Math.hypot(x - NO_QUADRO.x, z - NO_QUADRO.z) < 1.4;
-/** Por onde os clientes entram e saem, e onde esperam o carro. */
-export const fachada = ({ guia }: Frente) => ({ dentro: [PORTA.x, 0.9], fora: [PORTA.x, -0.75], espera: [PORTA.x + 1.3, 0.7 - guia], rumo: Math.PI }) as const;
+/** Onde cada um espera na calçada, contado do meio da porta: perto dela, sem ficar na frente de quem sai. */
+const ESPERAM = [1.3, -1.4, 2.4, -2.5, -3.6, 3.4];
+/** Por onde os clientes entram e saem, e onde esperam o carro. Quem chega entra pela porta do pátio; quem vai embora sai pela da frente. */
+export const fachada = ({ guia }: Frente) => ({
+  dentro: [PORTA.x, 0.9], fora: [PORTA.x, -0.75], rumo: Math.PI,
+  esperas: ESPERAM.map((d) => [PORTA.x + d, 0.7 - guia] as const),
+  doPatio: { dentro: [SALAO.x1 - 0.9, PORTA_DO_PATIO.z], fora: [SALAO.x1 + 0.6, PORTA_DO_PATIO.z] },
+}) as const;
 /** A calçada em frente à porta. */
 export const PORTA_DA_CASA: Pose = { x: PORTA.x, z: -1.2, rumo: Math.PI };
 export const ENTRADA: Pose = { x: (PORTOES.entrada.x0 + PORTOES.entrada.x1) / 2, z: 1.6, rumo: 0 };

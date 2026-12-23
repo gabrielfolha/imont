@@ -2,6 +2,7 @@ import { type Achado, Busca } from '../historia/busca';
 import { ROTULOS } from '../historia/celular/mapa';
 import type { PontoNoMapa } from '../historia/guia';
 import type { Historia } from '../historia/ligacao';
+import { carregarNumeros } from '../historia/numeros';
 import type { Acao } from '../jogo/entrada';
 import { escreverMetros, quantoFalta } from '../jogo/falta';
 import { MARCOS } from '../marcos';
@@ -80,7 +81,7 @@ export class MapaNaCidade {
 
   private criar(): MapaCheio {
     const { jogo, historia: { cidade } } = this;
-    const mapa = new MapaCheio(cidade, '© colaboradores do OpenStreetMap · Copernicus', {
+    const mapa = new MapaCheio(cidade, '© colaboradores do OpenStreetMap · Copernicus · IBGE, Cadastro Nacional de Endereços, Censo 2022', {
       ler: () => this.ler(),
       marcar: (l) => this.marcar(l),
       marcarEm: (x, z, alcance) => {
@@ -93,7 +94,16 @@ export class MapaNaCidade {
     });
     jogo.hud.raiz.after(mapa.raiz);
     setTimeout(() => mapa.usarRelevo(jogo.consulta.relevo.altura), 80);
+    void this.numerar(mapa);
     return mapa;
+  }
+
+  /** Os números das ruas só vêm quando o mapa abre pela primeira vez. Sem eles, vale a regra dos metros. */
+  private async numerar(mapa: MapaCheio): Promise<void> {
+    const { cidade: { enderecos }, guia } = this.historia;
+    enderecos.usar(await carregarNumeros(new URL('cidade/', document.baseURI).href).catch(() => null));
+    guia.numerar();
+    mapa.numerar();
   }
 
   private ler(): NoMapaCheio {
@@ -124,14 +134,16 @@ export class MapaNaCidade {
       }
       const { rua, numero } = a;
       const onde = numero === null ? enderecos.semNumero(rua, aqui) : enderecos.ponto(rua, numero);
-      const passou = numero !== null && numero > rua.ultimo + 1;
+      // os números são redondos: um pouco além da ponta ainda é nela
+      const nome = enderecos.escrever(onde, numero);
+      const passou = numero !== null && (numero > rua.ultimo + 12 || numero < rua.primeiro - 12);
       return {
         id: `rua:${i}`,
-        titulo: numero === null ? rua.nome : enderecos.escrever(onde),
-        detalhe: passou ? `Vai só até o ${rua.ultimo}` : enderecos.referencia(rua, numero).replace(/^./, (c) => c.toUpperCase()),
+        titulo: numero === null ? rua.nome : nome,
+        detalhe: passou ? `Vai do ${rua.primeiro} ao ${rua.ultimo}` : enderecos.referencia(rua, numero).replace(/^./, (c) => c.toUpperCase()),
         longe: this.longe(ruas.ponto(onde)),
         marcar: () => {
-          guia.marcarNaRua(onde);
+          guia.marcarNaRua(onde, { id: 'ponto', nome });
           this.calcular();
         },
       };

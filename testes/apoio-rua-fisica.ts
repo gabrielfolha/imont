@@ -13,12 +13,15 @@ import { VolanteTeclado, jeitoDoVolante } from '../src/jogo/volante';
 import { FISICA, type Malha } from '../src/real/malha';
 import { ChaoEmBlocos } from '../src/real/chao-blocos';
 import { criarPisoEm } from '../src/real/minimapa-real';
+import { estaNaHora } from '../src/real/parados';
 import { type PlantaBloco, plantaDe } from '../src/real/planta';
 import { Passeio } from '../src/real/passeio';
 import { objetosDe } from '../src/real/soltas';
 import { NADA } from './apoio';
 import { CENTRO, cidadeSobPedido, emVolta, gerar, lerCidade } from './apoio-real';
 
+/** Os carros parados mudam com o dia: aqui são os das três da tarde, a hora de quem joga sem relógio. */
+const A_TARDE = 15;
 const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Põe um bloco na física: chão, guia, parede, o que cai e os carros parados. Devolve como tirá-lo. */
@@ -32,7 +35,7 @@ function porBloco(p: Passeio, pneus: ChaoEmBlocos, c: ReturnType<typeof lerCidad
   // árvore, poste, placa e lixeira: no jogo só os de perto têm corpo; aqui, todos
   const soltos = [...b.soltas.coisas, ...b.soltas.placas.map((q) => ({ nome: 'placa' as const, ...q }))].flatMap((s) => objetosDe(s));
   for (const o of soltos) p.mundo.por(o);
-  p.estacionados.por(k, b.parados.map((o) => ({ id: o.id, pos: [o.x, o.y, o.z], rot: o.rot, cor: o.cor, ficha: catalogo.find((m) => m.id === o.ficha)?.ficha ?? ficha })));
+  p.estacionados.por(k, b.parados.filter((o) => estaNaHora(o, A_TARDE)).map((o) => ({ id: o.id, pos: [o.x, o.y, o.z], rot: o.rot, cor: o.cor, volante: o.volante, ficha: catalogo.find((m) => m.id === o.ficha)?.ficha ?? ficha })));
   return () => {
     p.estacionados.tirar(k);
     pneus.tirar(k);
@@ -102,6 +105,8 @@ export class PilotoDaRua {
   desistiu = '';
   /** Quanto pé a mais o carro parado pediu: numa guia ou ladeira, quem dirige na boa também pisa mais. */
   private insiste = 0;
+  /** Freio a mais de quem quer ficar parado e ainda escorrega: na ladeira o pé leve não segura. */
+  private segura = 0;
   private readonly volante: VolanteTeclado;
 
   constructor(readonly passeio: Passeio, readonly mundo: MundoFisico, readonly motor: Motor, readonly cidade: CidadeDaHistoria, readonly tocada: Tocada, readonly mao: Mao = 'dosada', private readonly seguir: (x: number, z: number) => void = () => undefined) {
@@ -118,6 +123,19 @@ export class PilotoDaRua {
     return `${this.cidade.ruas.nome(this.cidade.naRua({ x, z }).peca)} (${x.toFixed(0)}, ${z.toFixed(0)})`;
   }
 
+  /** O chão nas duas trilhas das rodas, de 2 m atrás a 4 m à frente, de meio em meio metro, em centímetros: mostra o degrau que prendeu o carro. */
+  private get chao(): string {
+    const { pos } = this.passeio.foto();
+    const { rumo } = this.aqui;
+    const meia = this.passeio.ficha.bitolaDianteira / 2;
+    const trilha = (lado: number) => Array.from({ length: 13 }, (_, i) => {
+      const s = i / 2 - 2;
+      const y = this.passeio.mundo.alturaAbaixo(pos[0] + s * Math.sin(rumo) + lado * Math.cos(rumo), pos[1] + 2, pos[2] + s * Math.cos(rumo) - lado * Math.sin(rumo));
+      return y === null ? '?' : ((y - pos[1]) * 100).toFixed(0);
+    }).join(' ');
+    return `chão E ${trilha(meia)} | D ${trilha(-meia)}`;
+  }
+
   private anotar(): void {
     const { sentido: s } = this.motor;
     const p = this.pior;
@@ -128,7 +146,7 @@ export class PilotoDaRua {
     const { passeio } = this;
     if (passeio.tempo - this.sentiu < 1 || (Math.abs(s.freada) < 5 && Math.abs(s.curva) < 3.4 && s.pulo < 6)) return;
     this.sentiu = passeio.tempo;
-    this.trancos.push(`${this.onde} a ${(passeio.carro.velocidade * 3.6).toFixed(0)} km/h: freada ${s.freada.toFixed(1)}, curva ${s.curva.toFixed(1)}, pulo ${s.pulo.toFixed(1)}`);
+    this.trancos.push(`${this.onde} a ${(passeio.carro.velocidade * 3.6).toFixed(0)} km/h: freada ${s.freada.toFixed(1)}, curva ${s.curva.toFixed(1)}, pulo ${s.pulo.toFixed(1)}; ${this.chao}`);
   }
 
   /** Um passo da física com o carro mirando a velocidade `alvo` e o ponto `mira`. */
@@ -136,16 +154,17 @@ export class PilotoDaRua {
     const { carro } = this.passeio;
     const v = carro.velocidade;
     const g = carro.geometria;
+    this.segura = alvo === 0 ? Math.min(0.6, this.segura + 0.5 / 240) : 0;
     const quer = limitar(Math.atan(this.passeio.ficha.entreEixos * dobra) / g.estercoMaximo, -1, 1);
     if (this.mao === 'teclado') {
       const falta = quer * g.volanteMaximo - this.volante.angulo;
       const a = { rapidez: AJUSTES_PADRAO.giroVolante, retorno: AJUSTES_PADRAO.voltaVolante };
       this.volante.passo(Math.abs(falta) < 0.12 ? 0 : Math.sign(falta), v, a, 1 / 240);
-      const [frente, tras] = [Number(v < alvo - 0.4 && alvo > 0), Number(v > alvo + 0.9 || (alvo === 0 && v > 0.05))];
+      const [frente, tras] = [Number(v < alvo - 0.4 && alvo > 0), Number(v > alvo + 0.9 || (alvo === 0 && Math.abs(v) > 0.05))];
       this.passeio.passo({ ...NADA, analogico: false, meioPe: true, frente, tras, volante: this.volante.angulo / g.volanteMaximo });
     } else {
       const erro = alvo - v;
-      this.passeio.passo({ ...NADA, frente: alvo > 0 ? limitar(0.12 + erro * 0.45 + this.insiste, 0, 0.8 + this.insiste / 3) : 0, tras: limitar(-erro * 0.22 - 0.02, 0, 0.7) + (alvo === 0 ? 0.12 : 0), volante: quer });
+      this.passeio.passo({ ...NADA, frente: alvo > 0 ? limitar(0.12 + erro * 0.45 + this.insiste, 0, 0.8 + this.insiste / 3) : 0, tras: alvo === 0 ? limitar(Math.abs(v) * 0.22 + 0.1 + this.segura, 0, 0.8) : limitar(-erro * 0.22 - 0.02, 0, 0.7), volante: quer });
     }
     this.anotar();
   }
@@ -192,7 +211,11 @@ export class PilotoDaRua {
       if (!antes && this.insiste) this.trancos.push(`${this.onde}: parou e precisou pisar mais`);
     }
     this.insiste = 0;
-    if (preso >= 12) this.desistiu = `preso na ${this.onde}, faltando ${(total - pontos[k]!.m).toFixed(0)} m`;
+    if (preso >= 12) {
+      const { rodas, trem, pedais: pes } = this.passeio.carro;
+      const giram = rodas.map((r) => (r.omega * this.passeio.ficha.raioRoda).toFixed(1)).join(' ');
+      this.desistiu = `preso na ${this.onde}, faltando ${(total - pontos[k]!.m).toFixed(0)} m; pé ${pes.acelerador.toFixed(2)}, freio ${pes.freio.toFixed(2)}, marcha ${trem.engatada}, ${trem.rpm.toFixed(0)} rpm, rodas a ${giram} m/s; ${this.chao}`;
+    }
     while (Math.abs(this.passeio.carro.velocidade) > 0.03) this.passo(0, 0);
     return preso < 12;
   }

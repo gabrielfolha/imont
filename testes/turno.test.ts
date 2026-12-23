@@ -10,7 +10,7 @@ import type { Pose } from '../src/mapa/vaga';
 import { ir } from '../src/planejador/vagas';
 import { comprimento, contarManobras } from '../src/planejador/plano';
 import { abrir, assentado, escalaDe } from './apoio-turno';
-import { guardar, naFrente, trazer } from './rota-turno';
+import { guardar, naFrente, proximo, trazer } from './rota-turno';
 
 /** Joga o turno inteiro, num mundo só, do jeito que o planejador mandar. */
 async function jogar(escala: TurnoEscalado, garagem: readonly FichaCarro[], sitio?: Sitio): Promise<Turno> {
@@ -27,28 +27,33 @@ function jogarNela(escala: TurnoEscalado, cena: Awaited<ReturnType<typeof abrir>
   const { p, t, fatos, fim, plantao } = cena;
   const batidas: string[] = [];
   p.aoBater = (e) => batidas.push(`${e.nome} em ${t.sitio.trazer({ x: p.foto().pos[0], z: p.foto().pos[2], rumo: 0 }).x.toFixed(1)}`);
-  const mover = (id: string, porta: boolean) => {
+  /** Com `preso`, só tira este carro da frente do outro. */
+  const mover = (id: string, porta: boolean, preso: string | null = null) => {
     const c = t.carro(id);
-    // só quem chega dá a chave na mão; a dos outros está no quadro, e ele entra em qualquer carro sem esperar nada
-    if (!porta && c === t.cliente) cena.chave(id);
     cena.entrar(id);
-    const trechos = porta ? trazer(t) : guardar(t, c);
+    const trechos = porta ? trazer(t, c) : guardar(t, c, undefined, preso ? t.carro(preso) : null);
     const antes = p.tempo;
     cena.dirigir(trechos);
     console.log(`${escala.id}: ${c.dono}, ${contarManobras(trechos)} manobras, ${comprimento(trechos).toFixed(0)} m, ${(p.tempo - antes).toFixed(0)} s, toques ${batidas.join(' ') || 0}, ${fatos.at(-1)?.tipo} em ${t.onde(c)}`);
-    expect([fatos.at(-1)?.tipo, batidas]).toEqual([porta ? 'entregou' : c === t.cliente ? 'guardou' : 'largou', []]);
+    expect([fatos.at(-1)?.tipo, batidas]).toEqual([preso || porta ? 'largou' : 'guardou', []]);
   };
   for (;;) {
-    const { pedido } = t;
-    if (pedido.tipo === 'buscar') {
-      const mexer = naFrente(t);
-      expect(mexer).not.toBeNull();
-      for (const id of mexer!) mover(id, false);
-    }
-    mover(pedido.carro, pedido.tipo === 'buscar');
-    cena.esperar(40, undefined, () => t.pedido !== pedido || fim.length > 0);
+    cena.passar(900, () => !!proximo(t) || fim.length > 0);
     if (fim.length) break;
-    expect(t.pedido).not.toBe(pedido);
+    const pedido = proximo(t);
+    if (!pedido) throw new Error(`ninguém pede mais nada, e o turno não acaba: ${t.visitas.map((v) => `${v.id} ${v.fase}`).join(', ')}`);
+    const { tipo, visita: v } = pedido;
+    if (tipo === 'guardar') {
+      mover(v.id, false);
+      continue;
+    }
+    const mexer = naFrente(t, v.carro);
+    expect(mexer).not.toBeNull();
+    for (const id of mexer!) mover(id, false, v.id);
+    mover(v.id, true);
+    // o dono aparece, se ainda não estava ali, acerta e vai embora
+    cena.passar(90, () => v.fase === 'acertando' || v.fase === 'foi');
+    expect([v.id, v.fase]).toEqual([v.id, expect.stringMatching(/acertando|foi/)]);
   }
   expect(plantao.partida.toques).toBe(0);
   return t;
