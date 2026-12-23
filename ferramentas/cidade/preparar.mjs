@@ -1216,13 +1216,25 @@ const lotes = {};
     // marcado (a âncora) como o restaurante. O prédio que os contornos trazem ali sai e os vizinhos ficam. Uma entrada
     // de carro só, à direita de quem olha da rua, e a guia livre em frente a ela.
     { id: 'casa', frente: 7.2, fundo: 22, longe: [0, 1e9], ancora: [-1056.5, -1424.2], sobreContorno: 1, calcada: 1.5, pista: [5.5, 4.5], sobe: [-0.5, 0.5], ideal: 0, portoes: [[-1.92, 3.1]], livre: [-3.7, -0.2], piso: 0.02 },
+    // o posto e o mercado da história, também inventados e com lugar marcado: um só de cada na cidade, sempre no mesmo
+    // lote, com a rua da frente no próprio trecho, as entradas de carro já rebaixadas e a guia inteira livre. Cada um
+    // tenta primeiro o tamanho cheio e, se não couber ali, os menores. `predio` grava no bloco o prédio de que quem
+    // desenha precisa (uso, um andar, por regra), começando `recuo` metros para dentro da divisa.
+    ...[[26, 22, [[-8, 6], [8, 6]]], [22, 20, [[-6.5, 6], [6.5, 6]]], [18, 18, [[0, 9]]]].map(([frente, fundo, portoes]) => (
+      { id: 'posto', frente, fundo, longe: [0, 1e9], ancora: [101.2, 94.4], perto: 280, ladeira: 1, esquina: 10, calcada: 1.5, pista: [5.5, 4.5], sobe: [-0.5, 0.5], ideal: 0, portoes, livre: [-frente / 2 - 3, frente / 2 + 3], piso: 0, predio: { uso: 'posto', recuo: 0, semente: 4001 } })),
+    ...[[28, 30, 20], [24, 26, 16], [20, 24, 14]].map(([frente, fundo, entrada]) => (
+      { id: 'mercado', frente, fundo, longe: [0, 1e9], ancora: [-243.8, 655.7], perto: 300, ladeira: 1, esquina: 10, calcada: 1.5, pista: [5.5, 4.5], sobe: [-0.5, 0.5], ideal: 0, portoes: [[0, entrada]], livre: [-frente / 2 - 3, frente / 2 + 3], piso: 0, predio: { uso: 'mercado', recuo: 6, semente: 4002 } })),
   ];
   const dentroDaArea = (x, z) => x > I0 * LADO + 4 && x < (I1 + 1) * LADO - 4 && z > J0 * LADO + 4 && z < (J1 + 1) * LADO - 4;
   for (const pedido of PEDIDOS) {
+    // já achou lugar num tamanho maior
+    if (lotes[pedido.id]) continue;
     let melhor = null;
     for (const t of trechos) {
       const p = t.par;
       if (p.tipo === 'servico' || p.tipo === 'rodovia' || p.ponte || (pedido.tipo && p.tipo !== pedido.tipo) || (pedido.comNome && !p.nome)) continue;
+      // posto e mercado: rua de asfalto, que não seja de rotatória nem lateral de rodovia
+      if (pedido.predio && (p.piso !== 'asfalto' || p.rot || p.semVaga)) continue;
       if (p.g * 2 < pedido.pista[p.mao]) continue;
       // o lote fica à direita de quem dirige: na mão única, à direita das estações; na mão dupla, de qualquer lado
       for (const sentido of p.mao ? [1] : [1, -1]) {
@@ -1231,8 +1243,10 @@ const lotes = {};
         if (calcada < pedido.calcada) continue;
         const meia = pedido.frente / 2;
         // quem tem lugar marcado é procurado de palmo em palmo, e só perto dele
-        if (pedido.ancora && Math.min(...t.pts.map((q) => Math.hypot(q[0] - pedido.ancora[0], q[1] - pedido.ancora[1]))) > 400) continue;
-        for (let s = t.est[0].s + meia + 6; s < t.est.at(-1).s - meia - 6; s += pedido.ancora ? 0.25 : 3) {
+        if (pedido.ancora && Math.min(...t.pts.map((q) => Math.hypot(q[0] - pedido.ancora[0], q[1] - pedido.ancora[1]))) > (pedido.perto ?? 400)) continue;
+        // a ponta do lote fica a `esquina` metros da boca do cruzamento (6, ou mais para quem tem entrada larga)
+        const daEsquina = pedido.esquina ?? 6;
+        for (let s = t.est[0].s + meia + daEsquina; s < t.est.at(-1).s - meia - daEsquina; s += pedido.ancora ? 0.25 : 3) {
           const [a, m, b] = [noTracado(t, s - meia), noTracado(t, s), noTracado(t, s + meia)];
           if (a.dx * b.dx + a.dz * b.dz < 0.9985) continue;
           // sentido do trânsito na frente do lote e o lado de dentro dele
@@ -1263,7 +1277,8 @@ const lotes = {};
           const us = pedido.portoes.map((q) => q[0]);
           const sobe = naFrente(Math.max(...us, meia * 0.6)) - naFrente(Math.min(...us, -meia * 0.6));
           // quem tem lugar marcado fica nele com a ladeira que a rua tiver ali (os portões vencem a diferença)
-          if (!pedido.ancora && (sobe < pedido.sobe[0] || sobe > pedido.sobe[1])) continue;
+          if ((!pedido.ancora || pedido.ladeira) && (sobe < pedido.sobe[0] || sobe > pedido.sobe[1])) continue;
+          if (pedido.perto && Math.hypot(fx - pedido.ancora[0], fz - pedido.ancora[1]) > pedido.perto) continue;
           // o restaurante tem lugar marcado desde a primeira versão (a âncora): acertos de altura ou de largura nas ruas
           // não podem mudá-lo de quadra; a regra só escolhe o melhor ponto ali perto
           const nota = Math.abs(sobe - pedido.ideal) * 2 + Math.abs(longe - (pedido.id === 'restaurante' ? 320 : 2000)) / 150 + (pedido.ancora ? Math.hypot(fx - pedido.ancora[0], fz - pedido.ancora[1]) * 4 : 0);
@@ -1284,7 +1299,77 @@ const lotes = {};
     // a casa do personagem não leva nem o nome da rua para o arquivo: quem quiser mostrar a rua pergunta ao grafo
     if (pedido.id !== 'casa') lotes[pedido.id].rua = t.par.nome;
     // o prédio que os contornos de verdade põem em cima do lote marcado sai (os vizinhos, que só encostam, ficam)
-    if (pedido.sobreContorno) for (const q of predios) if (!q.regra && dentro(q.mx, q.mz, pts)) q.saiu = 1;
+    // (os contornos de verdade costumam juntar casas geminadas numa peça só: essa não some inteira, é recortada. Fica
+    // o pedaço de cada lado do lote, colado na divisa com 2 cm de folga, com o mesmo uso e os mesmos andares, e some só
+    // a faixa do lote. Pedaço com menos de 2 m de largura sai.)
+    if (pedido.sobreContorno) {
+      const meia = pedido.frente / 2;
+      const [sen, cos] = [Math.sin(melhor.rumo), Math.cos(melhor.rumo)];
+      // no quadro do lote: u ao longo da frente, v para dentro
+      const noLote = ([x, z]) => [(x - melhor.x) * cos - (z - melhor.z) * sen, (x - melhor.x) * sen + (z - melhor.z) * cos];
+      const noMundo = ([u, v]) => [melhor.x + u * cos + v * sen, melhor.z - u * sen + v * cos];
+      /** O que sobra do polígono do lado de fora de u = limite (sinal 1: u maior; -1: u menor). */
+      const cortar = (pol, limite, sinal) => {
+        const saida = [];
+        pol.forEach((a, i) => {
+          const b = pol[(i + 1) % pol.length];
+          const [da, db] = [(a[0] - limite) * sinal, (b[0] - limite) * sinal];
+          if (da >= 0) saida.push(a);
+          if (da >= 0 !== db >= 0) {
+            const f = da / (da - db);
+            saida.push([limite, a[1] + (b[1] - a[1]) * f]);
+          }
+        });
+        return saida;
+      };
+      for (const q of [...predios]) {
+        if (q.regra || q.saiu) continue;
+        const pol = q.pts.map(noLote);
+        // toca o lote? algum canto dele dentro, ou algum ponto do lote dentro dele
+        let toca = pol.some(([u, v]) => Math.abs(u) < meia && v > 0 && v < pedido.fundo);
+        for (let u = -meia + 0.25; u < meia && !toca; u += 0.5) for (let v = 0.25; v < pedido.fundo && !toca; v += 0.5) toca = dentro(...noMundo([u, v]), q.pts);
+        if (!toca) continue;
+        q.saiu = 1;
+        for (const sinal of [-1, 1]) {
+          const resto = cortar(pol, sinal * (meia + 0.02), sinal);
+          if (resto.length < 3) continue;
+          const us = resto.map((r) => r[0]);
+          let area = 0;
+          resto.forEach((r, i) => {
+            const t2 = resto[(i + 1) % resto.length];
+            area += r[0] * t2[1] - t2[0] * r[1];
+          });
+          if (Math.max(...us) - Math.min(...us) < 2 || Math.abs(area) / 2 < 12) continue;
+          // a frente do pedaço: o lado mais deitado ao longo da rua e mais perto dela
+          let [frente, nota] = [0, -Infinity];
+          resto.forEach((r, i) => {
+            const t2 = resto[(i + 1) % resto.length];
+            const longo = Math.hypot(t2[0] - r[0], t2[1] - r[1]) || 1;
+            const n = (Math.abs(t2[0] - r[0]) / longo) * 10 - ((r[1] + t2[1]) / 2) * 0.25 + Math.min(longo, 12) * 0.1;
+            if (n > nota) [frente, nota] = [i, n];
+          });
+          const ptsNovos = resto.map(noMundo);
+          guardar({ ...q, saiu: 0, pts: ptsNovos, frente, semente: (q.semente + (sinal > 0 ? 7 : 13)) % 65536, mx: ptsNovos.reduce((m, r) => m + r[0], 0) / ptsNovos.length, mz: ptsNovos.reduce((m, r) => m + r[1], 0) / ptsNovos.length });
+        }
+      }
+    }
+    // o prédio que a história ergue ali vai no bloco como qualquer outro, por regra, com a frente na divisa (ou
+    // recuada) e virado para a rua: é por ele que quem desenha sabe que ali é o posto ou o mercado
+    if (pedido.predio) {
+      const [a, b, c, d] = pts;
+      const para = (p, q, f) => [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+      const f = pedido.predio.recuo / pedido.fundo;
+      // frente recuada: os cantos da frente andam para dentro ao longo dos lados
+      let contorno = [para(a, d, f), para(b, c, f), c, d];
+      let area = 0;
+      contorno.forEach((p, i) => {
+        const q = contorno[(i + 1) % 4];
+        area += p[0] * q[1] - q[0] * p[1];
+      });
+      // sentido anti-horário visto de cima (área negativa em x, z), com a frente no primeiro lado
+      if (area > 0) contorno = [contorno[1], contorno[0], contorno[3], contorno[2]];
+      guardar({ pts: contorno, frente: 0, y: melhor.y, uso: pedido.predio.uso, andares: 1, semente: pedido.predio.semente, mx: (pts[0][0] + pts[2][0]) / 2, mz: (pts[0][1] + pts[2][1]) / 2, regra: 1, rua: { t, lado, y: melhor.y, s } });
+    }
     // nada de prédio por regra ali dentro
     const reserva = { pts, regra: 1, mx: (pts[0][0] + pts[2][0]) / 2, mz: (pts[0][1] + pts[2][1]) / 2 };
     for (const k of celulasDe(pts)) (gradePredios.get(k) ?? gradePredios.set(k, []).get(k)).push(reserva);
