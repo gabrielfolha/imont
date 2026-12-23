@@ -1,0 +1,40 @@
+import type { RedeAPe } from '../pessoas/mente/rede';
+import type { Linha } from './linha';
+import type { Semaforo } from './semaforo';
+
+/** Um pedaço de pista em que se anda numa direção só: um quarteirão ou o caminho de uma rua à outra dentro do cruzamento. */
+export interface Via {
+  id: string;
+  linha: Linha;
+  largura: number;
+  /** Velocidade de quem tem a pista livre, m/s. */
+  limite: number;
+  /** Por onde se pode seguir no fim dela. */
+  depois: readonly string[];
+  /** Só as de dentro de cruzamento. */
+  passa?: Passagem;
+  /** Faixas de pedestre que ela cruza: onde parar antes e onde a faixa acaba. */
+  faixas: readonly { travessia: string; s: number; fim: number }[];
+}
+
+export interface Passagem {
+  cruzamento: string;
+  /** Para que lado vira: 1 esquerda, 0 reto, -1 direita. */
+  vira: -1 | 0 | 1;
+  /** Farol que libera a entrada, se há. */
+  grupo: string | null;
+  /** Vias do mesmo cruzamento que passam por cima desta. `cede`: elas têm preferência sobre ela. */
+  cruza: readonly { via: string; cede: boolean }[];
+  /** Vias que saem da mesma faixa, e por quantos metros vão uma em cima da outra. */
+  junto: readonly { via: string; ate: number }[];
+}
+
+export interface RedeViaria {
+  vias: ReadonlyMap<string, Via>;
+  farois: ReadonlyMap<string, Semaforo>;
+}
+
+/** Ruas, faixas e calçadas de um lugar. */
+export interface Bairro extends RedeViaria {
+  aPe: RedeAPe;
+}

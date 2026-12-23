@@ -95,6 +95,12 @@ export class Trajeto {
   }
 }
 
+/** Um caminho fora das calçadas, por pontos: do restaurante até a porta de um carro. */
+export function trajetoLivre(pontos: readonly (readonly [x: number, z: number])[], largura = 0.8): Trajeto {
+  const t = new Trajeto(pontos.map(([x, z]): V3 => [x, 0, z]), []);
+  return new Trajeto(t.pontos, [{ s0: 0, s1: t.total, meia: largura / 2, travessia: null }]);
+}
+
 interface Aresta {
   id: string;
   pontos: readonly V3[];

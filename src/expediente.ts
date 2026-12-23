@@ -1,116 +1,167 @@
 import type { FichaCarro } from './carros';
-import type { Pose } from './mapa/vaga';
+import { Parede } from './cenario/parede';
+import type { CarroDaRua } from './fisica/frota';
+import type { V3 } from './fisica/matematica';
 import type { Palco } from './jogo/palco';
 import type { Partida } from './jogo/partida';
 import type { TurnoEscalado } from './jogo/turno/escala';
-import type { CarroDoTurno } from './jogo/turno/frota';
+import { pertoDoQuadro } from './jogo/turno/lugar';
+import { type Destino, type NoMapa, Plantao, type Plateia, RECADO } from './jogo/turno/plantao';
+import type { Rotulo } from './jogo/turno/rotulo';
+import type { Sitio } from './jogo/turno/sitio';
 import { type Fato, type Fechamento, Turno } from './jogo/turno/turno';
+import type { Pose } from './mapa/vaga';
+import { type Calcada, Recepcao } from './recepcao';
 import { PainelTurno, reais } from './tela/painel-turno';
 import { QuadroDeChaves } from './tela/quadro-chaves';
 
-/** Quanto se lê o recado do cliente antes de vir o próximo, em segundos. */
-const RECADO = 3.4;
+/** Os carros que já estão no estacionamento ou na rua em frente e não são do turno, vistos do restaurante. */
+const jaLa = ({ frota }: Partida, sitio: Sitio): Pose[] => frota.carros.map((c) => sitio.poseDe(c)).filter(({ x, z }) => Math.hypot(x, z) < 60);
+
+/** Quanto dura na tela o que se passou antes de o cliente chamar, em segundos. */
+const PASSOU = 3.2;
+/** Um minuto de atraso no relógio do jogo, em segundos da paciência do cliente. */
+const POR_MINUTO = 2;
 
 /** O que o expediente precisa do jogo. */
-export interface Casa {
+export interface Casa extends Calcada {
   readonly partida: Partida;
-  /** Onde o manobrista está, se já desceu do carro. */
+  /** Onde o manobrista está, se está de pé na rua. */
   readonly andando: Pose | null;
-  /** Põe o jogador ao volante deste carro. */
-  embarcar(c: CarroDoTurno, palco: Palco, turno: Turno): void;
-  /** Troca de cena no escuro, com uma linha de texto. */
-  passar(texto: string, trocar: () => void): void;
-  /** O quadro de chaves abriu (o carro espera) ou fechou. */
+  /** Troca de mapa no escuro e chama `pronto` com o mundo novo montado, ainda sem ninguém ver. */
+  abrir(carro: string, palco: Palco, pronto: () => void): void;
+  /** Escurece, chama `trocar` sem ninguém ver e volta ao mesmo mundo, com ele a pé onde estava. */
+  noEscuro(trocar: () => void): void;
+  /** A câmera vê este ponto. */
+  aVista(onde: V3): boolean;
+  /** O quadro de chaves abriu (o jogo espera) ou fechou. */
   chaves(aberto: boolean): void;
   avisar(texto: string, tipo: 'ruim' | 'bom' | '', segundos: number): void;
+  /** O alarme deste carro apita e as setas piscam: é este aqui. */
+  destravar(c: CarroDaRua): void;
+  /** Dinheiro no bolso. */
+  ganhou(valor: number): void;
   fechou(f: Fechamento): void;
 }
 
-/** Liga um turno do manobrista à tela: quadro de chaves, painel do pedido e a troca de carro. */
-export class Expediente {
-  readonly turno: Turno;
+/** Liga um turno do manobrista ao mundo e à tela: os clientes na porta, o quadro de chaves, o painel e os recados. */
+export class Expediente implements Plateia {
+  readonly plantao: Plantao;
   readonly painel = new PainelTurno();
   readonly quadro: QuadroDeChaves;
-  private espera = 0;
+  readonly recepcao: Recepcao;
+  private readonly parede = new Parede();
 
-  constructor(escala: TurnoEscalado, garagem: readonly FichaCarro[], private readonly casa: Casa) {
-    this.turno = new Turno(escala, garagem);
-    this.turno.aoAcontecer = (f) => this.aconteceu(f);
-    this.quadro = new QuadroDeChaves(this.turno, (id) => this.escolher(id), () => this.fecharChaves());
+  /** Com `naCidade`, o turno acontece no mundo que já está aberto, com o restaurante neste lugar; sem ele, no mapa próprio. */
+  constructor(escala: TurnoEscalado, garagem: readonly FichaCarro[], private readonly casa: Casa, private readonly naCidade?: Sitio) {
+    const turno = naCidade ? new Turno(escala, garagem, naCidade, jaLa(casa.partida, naCidade)) : new Turno(escala, garagem);
+    this.recepcao = new Recepcao(turno, casa);
+    this.plantao = new Plantao(turno, this.recepcao);
+    this.plantao.plateia = this;
+    this.quadro = new QuadroDeChaves(this.plantao, (id) => this.procurar(id), () => this.fecharChaves());
   }
 
-  /** Primeiro pedido: o carro do cliente na porta ou, se é para buscar, o quadro de chaves. */
-  comecar(): void {
-    const { turno, casa } = this;
-    const { cliente, pedido } = turno;
-    if (pedido.tipo === 'guardar') return this.ir(cliente.id);
-    casa.passar('', () => {
-      casa.embarcar(cliente, turno.palco(cliente), turno);
-      this.abrirChaves();
-    });
+  get turno(): Turno {
+    return this.plantao.turno;
   }
 
-  /** Um quadro com o jogo andando. */
+  /** Para onde o manobrista vai agora. */
+  get destino(): Destino | null {
+    return this.plantao.destino;
+  }
+
+  get noMapa(): NoMapa {
+    return this.plantao.noMapa;
+  }
+
+  /** `atraso`, em minutos do jogo: quem já estava na porta esperou por ele. */
+  comecar(atraso = 0): void {
+    const { plantao, turno, casa } = this;
+    if (turno.pedido.tipo === 'buscar') turno.relogio = Math.min(turno.pedido.calma, atraso * POR_MINUTO);
+    if (this.naCidade) return casa.noEscuro(() => plantao.abrir(casa.partida));
+    casa.abrir(turno.cliente.ficha.id, plantao.palco, () => plantao.comecar(casa.partida));
+  }
+
+  /** Um quadro com o jogo andando. Quem move os clientes é o elenco. */
   avancar(dt: number): void {
-    this.painel.atualizar(this.turno);
-    if (this.espera <= 0) return;
-    this.espera -= dt;
-    if (this.espera <= 0) this.seguir();
+    this.plantao.avancar(dt, this.casa.andando, this.casa.aVista);
+    this.painel.atualizar(this.plantao);
+    this.parede.atualizar(dt, this.plantao);
   }
 
-  private seguir(): void {
-    const { turno, casa } = this;
-    if (turno.acabou) return casa.fechou(turno.fechamento);
-    turno.largar(casa.partida, casa.andando);
-    turno.chamar();
-    if (turno.pedido.tipo === 'guardar') this.ir(turno.cliente.id);
-    else this.abrirChaves();
+  /** O carro que ele deveria pegar agora. */
+  get esperado(): CarroDaRua | null {
+    return this.plantao.esperado;
   }
 
-  private aconteceu(f: Fato): void {
-    if (f.tipo === 'recusou') return this.casa.avisar(f.texto, 'ruim', 2.6);
-    if (f.tipo === 'largou') return this.casa.avisar(f.texto, '', 3);
-    this.casa.partida.encerrada = true;
-    this.casa.avisar(`${reais(f.conta.valor)}. ${f.texto}`, f.conta.valor > 0 ? 'bom' : 'ruim', RECADO);
-    this.espera = RECADO;
+  /** O que não deixa ele entrar neste carro. */
+  barra(c: CarroDaRua): string | null {
+    return this.plantao.barra(c);
   }
 
-  /** Tecla B ou, a pé ao lado do quadro, F. */
+  /** De quem é este carro, qual é e onde está. */
+  rotulo(c: CarroDaRua): Rotulo {
+    return this.plantao.rotulo(c);
+  }
+
+  /** De pé ao lado do quadro. */
+  get noQuadro(): boolean {
+    const { andando } = this.casa;
+    if (!andando) return false;
+    const { x, z } = this.turno.sitio.trazer(andando);
+    return pertoDoQuadro(x, z);
+  }
+
+  /** Tecla B, de qualquer lugar, ou F ao lado do quadro. É uma ajuda: diz de quem é cada carro e onde ele está. */
   alternarChaves(): void {
-    if (this.espera > 0) return;
-    if (!this.quadro.aberto) this.abrirChaves();
-    else if (this.turno.atual) this.fecharChaves();
-  }
-
-  private abrirChaves(): void {
-    this.painel.atualizar(this.turno);
+    if (this.quadro.aberto) return this.fecharChaves();
     this.quadro.abrir();
     this.casa.chaves(true);
   }
 
   fecharChaves(): void {
-    if (!this.turno.atual) return;
+    if (!this.quadro.aberto) return;
     this.quadro.fechar();
     this.casa.chaves(false);
   }
 
-  private escolher(id: string): void {
-    const { turno, casa } = this;
-    if (turno.atual) {
-      const impede = turno.impede(casa.partida);
-      if (impede) {
-        this.fecharChaves();
-        return casa.avisar(impede, 'ruim', 2.6);
-      }
-      turno.largar(casa.partida, casa.andando);
-    }
-    this.quadro.fechar();
-    this.ir(id);
+  private procurar(id: string): void {
+    this.plantao.procurar(id);
+    this.fecharChaves();
   }
 
-  private ir(id: string): void {
-    const { turno, casa } = this;
-    const s = turno.entrar(id);
-    casa.passar(s > 4 ? `A pé até ${turno.carro(id) === turno.cliente && turno.pedido.tipo === 'guardar' ? 'a porta' : 'o carro'}: ${s} segundos` : '', () => casa.embarcar(turno.carro(id), turno.palco(), turno));
+  aoPedir(): void {
+    const { pedido } = this.turno;
+    if (pedido.tipo === 'buscar' && pedido.passou) this.casa.avisar(pedido.passou, '', PASSOU);
+  }
+
+  aoAcontecer(f: Fato): void {
+    if (f.tipo === 'recusou') this.casa.avisar(f.texto, 'ruim', 2.6);
+    else if (f.tipo === 'guardou') this.casa.avisar(f.texto, '', RECADO);
+  }
+
+  aoGanhar(valor: number): void {
+    const bom = valor > 0;
+    if (bom) {
+      this.casa.ganhou(valor);
+      this.painel.receber(valor);
+    }
+    this.casa.avisar(bom ? `Gorjeta: ${reais(valor)}` : 'Sem gorjeta', bom ? 'bom' : 'ruim', RECADO);
+  }
+
+  aoDestravar(c: CarroDaRua): void {
+    this.casa.destravar(c);
+  }
+
+  aoAcabar(f: Fechamento): void {
+    this.casa.fechou(f);
+  }
+
+  /** O turno foi largado no meio. */
+  zerar(): void {
+    this.plantao.fechar();
+    this.recepcao.encerrar();
+    this.quadro.raiz.remove();
+    this.parede.apagar();
   }
 }

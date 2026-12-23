@@ -1,0 +1,46 @@
+/** Todos os nomes são inventados. Os de rua, praça e obra pública são os da cidade. */
+export const TIPOS = [
+  'posto', 'mercado', 'padaria', 'farmacia', 'restaurante', 'lanchonete', 'banco', 'oficina', 'borracharia', 'roupa', 'moveis', 'concessionaria',
+  'escola', 'ginasio', 'igreja', 'clinica', 'hospital', 'hotel', 'escritorios', 'apartamentos', 'galeria',
+] as const;
+export type TipoComercio = (typeof TIPOS)[number];
+
+export const NOMES: Record<TipoComercio, readonly string[]> = {
+  posto: ['Posto Última Gota', 'Posto Reserva Acesa', 'Auto Posto Pé na Tábua', 'Posto Só Mais Dez Reais', 'Posto Ré Engatada'],
+  mercado: ['Supermercado Carrinho Torto', 'Mercado Esqueci o Leite', 'Supermercado Fila do Lado', 'Mercado Leva Mais Um', 'Super Sacola Furada'],
+  padaria: ['Padaria Miolo Mole', 'Panificadora Só Mais Um', 'Padaria Cinco da Manhã', 'Padaria Pão na Chapa', 'Confeitaria Dieta Segunda'],
+  farmacia: ['Farmácia Vai Passar', 'Drogaria Melhoras Aí', 'Farmácia Engole Seco', 'Drogaria Santo Alívio', 'Farmácia Dois Comprimidos'],
+  restaurante: ['Restaurante Repete Sem Culpa', 'Cantina da Nona Braba', 'Buffet Prato Fundo', 'Churrascaria Fogo Baixo', 'Restaurante Arroz Soltinho'],
+  lanchonete: ['Pastelaria Vento Quente', 'Lanches Tudo no Meio', 'Lanchonete Guardanapo Fino', 'Xis Mais um Pouco', 'Lanches Pingou na Camisa'],
+  banco: ['Banco Porta Giratória', 'Banco Senha 847', 'Banco Volte Amanhã', 'Cooperativa Cofrinho'],
+  oficina: ['Mecânica É Só um Barulhinho', 'Oficina Parafuso Sobrando', 'Auto Mecânica Fica Pronto Sexta', 'Oficina Já Que Abriu'],
+  borracharia: ['Borracharia Prego Amigo', 'Borracharia Fura Fila', 'Pneus Roda Murcha', 'Borracharia Sai Rodando'],
+  roupa: ['Modas Provador Três', 'Só Dando uma Olhadinha', 'Boutique Ficou Ótimo', 'Confecções Barra Feita', 'Loja Tem no Meu Número'],
+  moveis: ['Móveis Falta um Parafuso', 'Lar Doze Prestações', 'Móveis Perna Bamba', 'Casa do Sofá Fundo', 'Colchões Só um Cochilo'],
+  concessionaria: ['Seminovos Tia da Missa', 'Veículos Único Dono', 'Garagem Brilho no Capô', 'Automóveis Chute o Pneu'],
+  escola: ['Escola Lápis Apontado', 'Colégio Recreio Longo', 'Escola Borracha Emprestada', 'Colégio Prova Surpresa', 'Escola Merenda Repetida'],
+  ginasio: ['Ginásio Bola na Trave', 'Arena Canela Roxa', 'Ginásio Segundo Tempo', 'Arena Perna de Pau'],
+  igreja: ['Capela do Bom Caminho', 'Comunidade Porta Aberta', 'Capela da Boa Viagem', 'Capela da Colina', 'Comunidade Boa Nova'],
+  clinica: ['Clínica Respira Fundo', 'Clínica Diga 33', 'Consultórios Já Já Te Chamam', 'Odonto Abre Mais um Pouco'],
+  hospital: ['Hospital Pronto Alívio', 'Hospital Boa Alta', 'Hospital Visita até as Oito', 'Hospital Canja Quente'],
+  hotel: ['Hotel Só Mais Cinco Minutos', 'Hotel Travesseiro Alto', 'Hotel Sono Solto', 'Pousada Não Perturbe'],
+  escritorios: ['Edifício Cafezinho', 'Centro Empresarial Segunda-Feira', 'Edifício Reunião Rápida', 'Edifício Ponto Batido', 'Centro Comercial Já Volto'],
+  apartamentos: ['Residencial Vizinho de Cima', 'Edifício Elevador Social', 'Residencial Vista pro Muro', 'Edifício Interfone Mudo', 'Residencial Síndico Bravo', 'Edifício Sol da Tarde', 'Residencial Churrasqueira Reservada'],
+  galeria: ['Galeria Atalho', 'Edifício Sobreloja', 'Galeria Passa por Dentro', 'Edifício Marquise', 'Galeria Volto em Cinco Minutos', 'Edifício Caixa de Correio', 'Edifício Dona da Esquina'],
+};
+
+/** Letreiros miúdos, que se repetem. */
+export const AVISOS = [
+  'ABERTO', 'ENTRADA', 'SAÍDA', 'CONVENIÊNCIA', 'TROCA DE ÓLEO', 'CALIBRADOR', 'AR E ÁGUA', 'LAVAGEM', 'GASOLINA', 'ADITIVADA', 'ETANOL', 'DIESEL', '6,19', '6,39', '4,29', '6,05', '5,98', '4,35',
+  'PÃO QUENTE TODA HORA', 'BOLOS E SALGADOS', 'CAFÉ COLONIAL', 'MEDICAMENTOS E PERFUMARIA', 'ENTREGA GRÁTIS', '24 HORAS', 'BUFFET POR QUILO', 'MARMITEX', 'PASTEL E CALDO DE CANA', 'PROMOÇÃO', 'LIQUIDA TUDO',
+  'CAIXA ELETRÔNICO', 'FREIOS', 'SUSPENSÃO', 'INJEÇÃO', 'ALINHAMENTO E BALANCEAMENTO', 'PNEUS', 'CLIENTES', 'EMERGÊNCIA', 'RECEPÇÃO', 'GARAGEM', 'ALUGA-SE', 'CARGA E DESCARGA', 'HORTIFRUTI', 'AÇOUGUE',
+  'EMBARQUE', 'DESEMBARQUE', 'TÁXI', '1', '2', '3', '4', '5', '6', '7', '8',
+  'EM 10X SEM JUROS', 'COMPRO, VENDO E TROCO', 'SEMINOVOS', 'CELULARES', 'CABELEIREIRO', 'ÓTICA', 'PAPELARIA', 'SORVETES', 'HOTEL', 'BUZINE',
+  // obras públicas
+  'PREFEITURA MUNICIPAL DE PATO BRANCO', 'Parque do Alvorecer', 'TERMINAL RODOVIÁRIO', 'ESTÁDIO OS PIONEIROS',
+] as const;
+export type Aviso = (typeof AVISOS)[number];
+
+/** Desenhos brancos que acompanham o nome. */
+export const ICONES = ['pao', 'xicara', 'carrinho', 'cruz', 'cabide', 'sofa', 'chave', 'pneu', 'garfo', 'lanche', 'bomba', 'cifrao', 'carro', 'cama', 'coracao', 'dente', 'lapis', 'bola', 'livro', 'peixe', 'cadeirante', 'seta'] as const;
+export type Icone = (typeof ICONES)[number];

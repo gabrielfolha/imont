@@ -1,5 +1,6 @@
 import { Mesh, type MeshPhysicalMaterial } from 'three';
 import { type FichaCarro, type ItemGaragem, type ModeloCarro, rodas } from '../carros';
+import { SombraDeContato } from '../tela/contato';
 import type { Visual } from './visual';
 
 /** Um carro montado, com o visual com que saiu de fábrica. */
@@ -22,14 +23,14 @@ function visualDeFabrica({ grupo, rodas: r }: ModeloCarro): Required<Visual> {
   };
 }
 
-/** Monta o carro na primeira vez e devolve sempre o mesmo depois. Outro `exemplar` é outra lataria, com a pintura dela. */
-export function montarCarro({ ficha, criar }: ItemGaragem, exemplar = ''): CarroMontado {
-  const chave = ficha.id + exemplar;
-  let c = prontos.get(chave);
+/** Monta o carro na primeira vez e devolve sempre o mesmo depois. */
+export function montarCarro({ ficha, criar }: ItemGaragem): CarroMontado {
+  let c = prontos.get(ficha.id);
   if (!c) {
     const modelo = criar(ficha);
     modelo.grupo.traverse((o) => (o.castShadow = true));
-    prontos.set(chave, (c = { ficha, modelo, fabrica: visualDeFabrica(modelo) }));
+    modelo.grupo.add(new SombraDeContato(ficha));
+    prontos.set(ficha.id, (c = { ficha, modelo, fabrica: visualDeFabrica(modelo) }));
   }
   return c;
 }

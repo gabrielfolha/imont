@@ -1,9 +1,8 @@
 import { FogExp2, type Group, type Material, Scene, type WebGLRenderer } from 'three';
 import type { Mapa } from '../mapa/mapa';
-import type { Objeto } from '../mapa/objetos';
 import { ehRua } from '../mapa/pedacoRua';
 import type { Avisar } from '../tela/carregando';
-import { criarEstacionados, descartarGeometrias } from './carros';
+import { descartarGeometrias } from './carros';
 import { criarCasas, criarFechos } from './casas';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from './ceu';
 import { criarCalcadas, criarChao, pintarRua } from './chao';
@@ -32,8 +31,6 @@ export interface Cenario {
   telhados: Group;
   /** Troca o mapa inteiro e devolve a memória do anterior. */
   vestir(mapa: Mapa): void;
-  /** Põe os carros parados da rua no lugar dos que estavam. */
-  estacionar(objetos: readonly Objeto[]): void;
   /** Some da câmera de cima, mas continua fazendo sombra. */
   mostrarFolhas(sim: boolean): void;
 }
@@ -97,7 +94,6 @@ export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Ce
   const lampadas = new Lampadas();
   cena.add(criarCeu(), lampadas.grupo);
   let montado: { mapa: Mapa; grupos: Group[] } | null = null;
-  let parados: ReturnType<typeof criarEstacionados> | null = null;
   const cenario: Cenario = {
     cena,
     lampadas,
@@ -116,14 +112,6 @@ export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Ce
       montado = { mapa, grupos: [novo.grupo, novo.alto, longe.montar(unicos)] };
       cena.add(...montado.grupos);
       lampadas.usar(mapa.lampadas);
-    },
-    estacionar(objetos) {
-      if (parados) {
-        cena.remove(parados.grupo);
-        parados.descartar();
-      }
-      parados = criarEstacionados(objetos);
-      cena.add(parados.grupo);
     },
     mostrarFolhas(sim) {
       unicos.folha.colorWrite = unicos.folha.depthWrite = sim;

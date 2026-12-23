@@ -64,6 +64,29 @@ function alturasDe({ forma, pos: [, y] }: Objeto): { base: number; topo: number 
   return { base: y - meia, topo: y + meia };
 }
 
+/** Um carro deste tamanho, com os pneus na altura `y`, bate nisto? Laje e galho passam por cima, e outro andar não conta. */
+export function naAltura(o: Objeto, y: number, { vaoLivre, altura }: FichaCarro): boolean {
+  const { base, topo } = alturasDe(o);
+  return topo > y + vaoLivre && base < y + altura;
+}
+
+interface Visto {
+  objeto: Objeto;
+  /** Onde ele estava quando foi medido: carro empurrado troca de lugar. */
+  pos: Objeto['pos'];
+  pontos: Ponto[];
+  meio: Ponto;
+  raio: number;
+  base: number;
+  topo: number;
+}
+
+function ver(objeto: Objeto): Visto {
+  const pontos = contornoDe(objeto);
+  const meio: Ponto = [objeto.pos[0], objeto.pos[2]];
+  return { objeto, pos: objeto.pos, pontos, meio, raio: Math.max(...pontos.map(([x, z]) => Math.hypot(x - meio[0], z - meio[1]))), ...alturasDe(objeto) };
+}
+
 /** Ponto do segmento ab mais perto de p. */
 function noSegmento(p: Ponto, a: Ponto, b: Ponto): Ponto {
   const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
@@ -86,7 +109,7 @@ export function dentroDe(p: Ponto, poligono: readonly Ponto[]): boolean {
 
 /** Mede o espaço em volta do carro e prevê para onde ele vai. Só geometria: não olha para a física nem para a tela. */
 export class Sonda {
-  private readonly tudo: { objeto: Objeto; pontos: Ponto[]; meio: Ponto; raio: number; base: number; topo: number }[];
+  private tudo!: Visto[];
   private readonly carro: Ponto[];
   private readonly frente: number;
   private readonly traseira: number;
@@ -94,20 +117,22 @@ export class Sonda {
 
   /** `chao` dá a altura do piso em cada ponto do mapa: é por ela que a sonda acha a guia. */
   constructor(objetos: readonly Objeto[], private readonly ficha: FichaCarro, private readonly chao: (x: number, z: number) => number) {
-    this.tudo = objetos.map((objeto) => {
-      const pontos = contornoDe(objeto);
-      const meio: Ponto = [objeto.pos[0], objeto.pos[2]];
-      return { objeto, pontos, meio, raio: Math.max(...pontos.map(([x, z]) => Math.hypot(x - meio[0], z - meio[1]))), ...alturasDe(objeto) };
-    });
+    this.trocarObjetos(objetos);
     this.carro = contorno(ficha);
     ({ frente: this.frente, traseira: this.traseira } = pontas(ficha));
     this.estercoMaximo = geometriaDirecao(ficha).estercoMaximo;
+  }
+
+  /** Chegou ou foi embora alguma coisa. */
+  trocarObjetos(objetos: readonly Objeto[]): void {
+    this.tudo = objetos.map(ver);
   }
 
   medir(foto: FotoCarro): Arredores {
     const [x, y, z] = foto.pos;
     const rumo = rumoDe(foto.rot);
     const limite = this.frente + ALCANCE;
+    this.tudo.forEach((o, i) => o.pos !== o.objeto.pos && (this.tudo[i] = ver(o.objeto)));
     // só o que está no mesmo andar e na altura do carro
     const [baixo, alto] = [y + this.ficha.vaoLivre, y + this.ficha.altura];
     const objetos = this.tudo.filter((o) => o.topo > baixo && o.base < alto && Math.hypot(o.meio[0] - x, o.meio[1] - z) < limite + o.raio).map(({ objeto, pontos }) => ({ objeto, pontos: noCarro(pontos, x, z, rumo) }));

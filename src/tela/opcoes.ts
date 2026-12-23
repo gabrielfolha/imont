@@ -1,0 +1,42 @@
+import { type Ajuda, type Opcoes, salvarOpcoes } from '../jogo/ajustes';
+import { escolha } from './escolha';
+
+type Grupo = ReturnType<typeof escolha>;
+/** Todos os grupos na página: a mesma escolha pode estar no menu e no painel da tecla T. */
+const naPagina: Grupo[] = [];
+
+/** As escolhas do jogador, cada uma num grupo de botões que salva na hora. `mudou` avisa o jogo. */
+export function gruposDeOpcoes(o: Opcoes, mudou: () => void): Record<'cambio' | 'comandos' | 'pedais' | 'ajuda' | 'som', Grupo> {
+  const trocar = <K extends keyof Opcoes>(chave: K) => (v: Opcoes[K]) => {
+    o[chave] = v;
+    salvarOpcoes(o);
+    naPagina.forEach((g) => g.marcar());
+    mudou();
+  };
+  const grupos = {
+    cambio: escolha<Opcoes['cambio']>('Câmbio', [
+      { valor: 'automatico', nome: 'Automático', nota: 'Só acelerar e frear. R engata a ré e, de novo, volta para a frente.' },
+      { valor: 'manual', nome: 'Manual', nota: 'Shift sobe a marcha e Ctrl desce. R engata a ré. A embreagem é automática.' },
+    ], () => o.cambio, trocar('cambio')),
+    comandos: escolha<Opcoes['direcao']>('Comandos', [
+      { valor: 'teclado', nome: 'Teclado', nota: 'A e D giram. O volante fica onde está com o carro parado.' },
+      { valor: 'trackpad', nome: 'Volante no trackpad', nota: 'Clique na rua para prender o ponteiro e deslize o dedo para girar. O volante fica onde o dedo parou. W e S nos pedais. Esc solta.' },
+      { valor: 'pedais', nome: 'Volante e pedais no trackpad', nota: 'Deslize para os lados para girar, para a frente para acelerar e para trás para frear. Tudo fica onde o dedo parou. Um clique tira o pé na hora. R engata a ré.' },
+    ], () => o.direcao, trocar('direcao')),
+    pedais: escolha<Opcoes['pedais']>('Pedais', [
+      { valor: 'carro', nome: 'Como no carro', nota: 'W sempre acelera e S sempre freia. A tecla R engata a ré.' },
+      { valor: 'jogo', nome: 'Como em jogo', nota: 'No automático, S freia e, parado, outro toque dá ré. De ré, W freia. No trackpad não muda.' },
+    ], () => o.pedais, trocar('pedais')),
+    ajuda: escolha<Ajuda>('Ajuda na tela', [
+      { valor: 'nenhuma', nome: 'Nenhuma', nota: 'Só o painel do carro. Valem os seus olhos e os espelhos.' },
+      { valor: 'normal', nome: 'Normal', nota: 'O lugar no minimapa e o sensor de estacionamento. O resto é com você.' },
+      { valor: 'completa', nome: 'Completa', nota: 'Passo a passo da manobra, com medidas, planta dos pneus e trajeto.' },
+    ], () => o.ajuda, trocar('ajuda')),
+    som: escolha<'sim' | 'nao'>('Som', [
+      { valor: 'sim', nome: 'Ligado', nota: 'A tecla M liga e desliga no meio do jogo.' },
+      { valor: 'nao', nome: 'Desligado', nota: 'A tecla M liga e desliga no meio do jogo.' },
+    ], () => (o.som ? 'sim' : 'nao'), (v) => trocar('som')(v === 'sim')),
+  };
+  naPagina.push(...Object.values(grupos));
+  return grupos;
+}

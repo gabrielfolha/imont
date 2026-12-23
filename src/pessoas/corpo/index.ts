@@ -34,7 +34,7 @@ export function tecerPessoa(a: Aparencia, e: Esqueleto, detalhe = 1): BufferGeom
   const porDentro = a.cima === 'social' || saia;
   t.vestir({ cor: a.corBaixo, estampa: a.estampaBaixo, cor2: a.estampaBaixo === 'refletiva' ? a.corDetalhe : a.corBaixo });
   if (vestido) t.vestir({ cor: a.corCima, cor2: a.corDetalhe, estampa: a.estampa });
-  if (vestido || saia) tecerSaia(t, e, b, vestido ? 0.13 : 0.165, vestido ? 0.94 : 0.84, vestido ? 0.42 : 0.2);
+  if (vestido || saia) tecerSaia(t, e, b, vestido ? 0.13 : 0.165, vestido ? 1.03 : 0.9, vestido ? 0.3 : 0.16);
   else {
     tecerTronco(t, e, b, -0.115, porDentro ? 0.165 : 0.14, 0.0125, { barra: -0.016 });
     fundilho(t, e, b.yCoxa);

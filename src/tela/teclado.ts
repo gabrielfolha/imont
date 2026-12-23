@@ -37,7 +37,7 @@ export class TelaTeclas {
     const legenda = Object.entries(GRUPOS).map(([g, nome]) => el('span', { 'data-grupo': g }, nome));
     this.raiz = el('div', { class: 'cobertura escura', hidden: '', role: 'dialog', 'aria-label': 'Teclas' },
       el('section', { class: 'teclado' },
-        el('header', {}, el('h2', {}, 'Teclas'), el('div', { class: 'legenda' }, ...legenda)),
+        el('header', {}, el('h2', {}, 'Teclas'), el('div', { class: 'grupos' }, ...legenda)),
         ...LINHAS.map((l) => el('div', { class: 'linha' }, ...l.map(tecla))),
         el('ul', {}, ...NOTAS.map((n) => el('li', {}, n))),
         el('div', { class: 'fila' }, botao('Fechar', aoFechar), el('small', {}, 'H ou Esc também fecha')),

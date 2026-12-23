@@ -1,6 +1,7 @@
 import type { ModeloCarro } from '../carros';
 import type { FotoCarro } from '../fisica/carro';
 import type { Partida } from '../jogo/partida';
+import { contatoDe } from './contato';
 import { Halos } from './halos';
 
 /** Brilho da lâmpada da seta. Acima disto o tom do filme lava o âmbar para branco. */
@@ -18,13 +19,15 @@ export function posicionar(m: ModeloCarro, f: FotoCarro, volante: number): void 
     roda.rotation.set(r.giro, r.esterco, 0, 'YXZ');
   });
   m.volante.rotation.z = -volante;
+  const y = (i: number) => f.rodas[i]!.centro[1];
+  contatoDe(m.grupo)?.assentar([y(0), y(1), y(2), y(3)]);
   m.grupo.updateMatrixWorld(true);
 }
 
 /** Acende e apaga as lanternas sem trocar de material. */
 export function acenderLuzes(m: ModeloCarro, p: Partida, dt: number): void {
   const { luzes } = m;
-  luzes.freio.emissiveIntensity = p.pedais.freio.valor > 0.03 ? 1.9 : 0.35;
+  luzes.freio.emissiveIntensity = p.pedais.freio.valor > 0.03 ? 1.9 : p.dirigindo ? 0.35 : 0;
   luzes.re.emissiveIntensity = p.cambio.marcha === 'R' ? 2.5 : 0;
   // lâmpada de filamento: não acende nem apaga de estalo
   const k = 1 - Math.exp(-dt / 0.03);
@@ -38,5 +41,5 @@ export function acenderLuzes(m: ModeloCarro, p: Partida, dt: number): void {
 
 /** Ponteiros e marcha do painel de dentro do carro, nos carros que têm painel vivo. */
 export function moverPainel(m: ModeloCarro, p: Partida): void {
-  m.definirPainel?.({ velocidade: Math.abs(p.carro.velocidade) * 3.6, rpm: p.carro.trem.rpm, marcha: p.cambio.marcha });
+  m.definirPainel?.({ velocidade: Math.abs(p.carro.velocidade) * 3.6, rpm: p.dirigindo ? p.carro.trem.rpm : 0, marcha: p.cambio.marcha });
 }

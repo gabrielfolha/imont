@@ -6,6 +6,8 @@ const PROVISORIO = ['#eee', '#ddd', '#777a6c', '#a8573a', '#74442f', '#b0afa4', 
 
 const LADO_COR = 1024;
 const LADO_NORMAL = 512;
+/** Com o jogo aberto, refazer as versões reduzidas de uma pilha inteira a cada imagem daria tranco: no máximo uma vez neste tempo, em ms. */
+const RESPIRO = 400;
 
 export interface Texturas {
   cores: DataArrayTexture;
@@ -16,7 +18,8 @@ export interface Texturas {
 }
 
 async function imagem(nome: string): Promise<ImageBitmap> {
-  const r = await fetch(`${import.meta.env.BASE_URL}texturas/${nome}.webp`);
+  // o carro e o resto do jogo passam na frente
+  const r = await fetch(`${import.meta.env.BASE_URL}texturas/${nome}.webp`, { priority: 'low' });
   if (!r.ok) throw new Error(`textura ${nome}: ${r.status}`);
   return createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 }
@@ -53,10 +56,10 @@ const solta = (srgb: boolean): Texture => {
 };
 
 /**
- * Baixa tudo em paralelo e espera no máximo `paciencia` segundos: com internet lenta o jogo abre com
- * cores lisas e as imagens entram conforme chegam. `avisar` recebe quanto já chegou, de 0 a 1.
+ * Baixa tudo em paralelo e espera no máximo `paciencia` segundos, o bastante para quem já visitou o jogo ou tem
+ * internet rápida. Nas outras vezes o jogo abre com cores lisas e as imagens entram conforme chegam. `avisar` recebe quanto já chegou, de 0 a 1.
  */
-export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number) => void, paciencia = 4): Promise<Texturas> {
+export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number) => void, paciencia = 0.6): Promise<Texturas> {
   const cores = pilha(LADO_COR, true);
   const normais = pilha(LADO_NORMAL, false);
   const manchas = solta(false);
@@ -77,9 +80,12 @@ export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number)
   const total = CAMADAS.length * 2 + 2;
   const faltam = new Set<string>();
   const ultima = new Map<DataArrayTexture, number>();
-  /** As versões reduzidas saem de uma vez, quando todas as camadas daquela pilha chegaram, ou a cada chegada depois da abertura. */
+  /** As versões reduzidas saem de uma vez, quando todas as camadas daquela pilha chegaram, ou de tempo em tempo depois da abertura. */
+  const reduzida = new Map<DataArrayTexture, number>();
   const reduzir = (t: DataArrayTexture, i: number, img: ImageBitmap) => {
-    t.mipmapsAutoUpdate = abriu || ultima.get(t) === 1;
+    const agora = performance.now();
+    t.mipmapsAutoUpdate = ultima.get(t) === 1 || (abriu && agora - (reduzida.get(t) ?? 0) > RESPIRO);
+    if (t.mipmapsAutoUpdate) reduzida.set(t, agora);
     ultima.set(t, (ultima.get(t) ?? CAMADAS.length) - 1);
     por(t, i, img);
   };
@@ -95,6 +101,8 @@ export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number)
   };
   for (const t of [cores, normais]) ultima.set(t, CAMADAS.length);
   const simples = (t: Texture) => (img: ImageBitmap) => {
+    // a placa reserva o tamanho na primeira imagem: a de verdade é maior que a provisória
+    t.dispose();
     t.image = img;
     t.needsUpdate = true;
   };

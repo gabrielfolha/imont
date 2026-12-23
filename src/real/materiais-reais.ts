@@ -4,7 +4,7 @@ import type { NomeMalha } from './malha';
 
 /** A superfície fotografada que cada malha usa, das mesmas imagens da rua de bairro. */
 const FOTO: Partial<Record<NomeMalha, Camada>> = {
-  asfalto: 'asfalto', paralelepipedo: 'paralelepipedo', bloquete: 'bloquete', terra: 'terra', sarjeta: 'concreto', guia: 'concreto', calcada: 'cimentado',
+  asfalto: 'asfalto', paralelepipedo: 'paralelepipedo', bloquete: 'bloquete', terra: 'terra', sarjeta: 'concreto', guia: 'concreto', calcada: 'cimentado', calcadaOndas: 'petitPave', calcadaLajota: 'lajota', canteiro: 'grama',
   saia: 'concreto', grama: 'grama', remendo: 'asfaltoVelho', telhado: 'telha', laje: 'concreto',
 };
 
@@ -78,6 +78,9 @@ export async function criarMateriaisReais(): Promise<Record<NomeMalha, Material>
     tronco: new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
     copa,
     poste: new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+    // só existem na física
+    colisao: new MeshStandardMaterial({ visible: false }),
+    sobMarco: new MeshStandardMaterial({ visible: false }),
   };
 }
 

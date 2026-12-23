@@ -1,4 +1,5 @@
 import type { FichaCarro } from '../carros';
+import type { Dono } from './identidade';
 import { type Quat, type V3, cruz, deEixos, soma, sub, unitario, vezes } from '../fisica/matematica';
 
 export type NomeObjeto =
@@ -8,7 +9,7 @@ export type NomeObjeto =
 export type FormaObjeto =
   | { tipo: 'caixa'; meia: V3 }
   | { tipo: 'cilindro'; raio: number; altura: number }
-  | { tipo: 'carro'; ficha: FichaCarro; cor: string };
+  | { tipo: 'carro'; ficha: FichaCarro; cor: string; placa?: string; dono?: Dono };
 
 /** Coisa parada em que o carro pode bater. `pos` é o centro (caixa, cilindro) ou o chão (carro). */
 export interface Objeto {

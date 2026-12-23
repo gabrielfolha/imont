@@ -38,12 +38,17 @@ export interface Pedaco {
   lampadas: readonly V3[];
 }
 
-/** Onde a peça fica: gira em quartos de volta em torno da origem dela e depois anda. */
+/** Onde a peça fica: gira em torno da origem dela, em qualquer rumo, e depois anda. */
 export interface Lugar3D {
   x: number;
   y: number;
   z: number;
   rumo: number;
+}
+
+export interface Peca<P extends Pedaco = Pedaco> {
+  pedaco: P;
+  lugar: Lugar3D;
 }
 
 export const NO_LUGAR: Lugar3D = { x: 0, y: 0, z: 0, rumo: 0 };
@@ -82,10 +87,11 @@ export function levarMalha(e: Lugar3D, m: MalhaFaixa): MalhaFaixa {
   return { ...m, posicoes };
 }
 
+/** A caixa alinhada ao mapa que envolve a área, em qualquer rumo. */
 export function levarArea(e: Lugar3D, a: Retangulo): Retangulo {
-  const p = levar(e, [a.x0, 0, a.z0]);
-  const q = levar(e, [a.x1, 0, a.z1]);
-  return { x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), z0: Math.min(p[2], q[2]), z1: Math.max(p[2], q[2]) };
+  const p = [[a.x0, a.z0], [a.x1, a.z0], [a.x1, a.z1], [a.x0, a.z1]].map(([x, z]) => levar(e, [x!, 0, z!]));
+  const [xs, zs] = [p.map((v) => v[0]), p.map((v) => v[2])];
+  return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
 }
 
 export const contem = (a: Retangulo, x: number, z: number, folga = 0): boolean => x >= a.x0 - folga && x <= a.x1 + folga && z >= a.z0 - folga && z <= a.z1 + folga;

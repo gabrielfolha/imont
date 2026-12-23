@@ -22,17 +22,29 @@ export interface CarroEscalado {
   vaga: string | null;
 }
 
-export interface PedidoDoTurno {
-  tipo: 'guardar' | 'buscar';
+/** Um carro para guardar: não vale dinheiro na hora, mas o que acontecer com ele aparece na gorjeta quando o dono voltar. */
+export interface Guardar {
+  tipo: 'guardar';
   carro: string;
   /** O que o cliente diz, sem aspas. */
   fala: string;
+}
+
+/** O dono quer o carro na porta. */
+export interface Buscar {
+  tipo: 'buscar';
+  carro: string;
+  fala: string;
+  /** O que passou desde o pedido anterior. */
+  passou: string;
   /** Gorjeta de quem saiu contente, em reais. */
   base: number;
   /** Segundos com a paciência inteira e segundos até ela acabar. */
   calma: number;
   limite: number;
 }
+
+export type PedidoDoTurno = Guardar | Buscar;
 
 export interface TurnoEscalado {
   id: string;
@@ -51,11 +63,14 @@ export const TURNOS: readonly TurnoEscalado[] = [
   {
     id: 'primeiro-cliente',
     nome: 'Primeiro cliente',
-    resumo: 'Guarde o carro no estacionamento. Onde couber está bom.',
+    resumo: 'Guarde o carro onde couber. Depois do jantar, a dona quer ele de volta.',
     semente: 11,
     vazias: ['3', '4', '8', '9', '12', '18', '14', '20', '24', '103', '104', '108', '113', '116', '117', '121', '124'],
     carros: [{ id: 'marlene', dono: 'Dona Marlene', cor: CORES.vermelho, modelo: 1, vaga: null }],
-    pedidos: [{ tipo: 'guardar', carro: 'marlene', fala: 'Cuidado com a lataria, que esse carro é de estimação.', base: 10, calma: 70, limite: 240 }],
+    pedidos: [
+      { tipo: 'guardar', carro: 'marlene', fala: 'Cuidado com a lataria, que esse carro é de estimação.' },
+      { tipo: 'buscar', carro: 'marlene', passou: 'Uma moqueca depois', fala: 'Comi bem demais. Traz meu carro, meu anjo?', base: 12, calma: 90, limite: 280 },
+    ],
   },
   {
     id: 'casa-cheia',
@@ -64,16 +79,19 @@ export const TURNOS: readonly TurnoEscalado[] = [
     semente: 23,
     vazias: ['105', '106', '118', '125'],
     carros: [{ id: 'nonato', dono: 'Seu Nonato', cor: CORES.verde, modelo: 0, vaga: null }],
-    pedidos: [{ tipo: 'guardar', carro: 'nonato', fala: 'Pode deixar na sombra? Tem um queijo no banco de trás.', base: 14, calma: 110, limite: 330 }],
+    pedidos: [
+      { tipo: 'guardar', carro: 'nonato', fala: 'Pode deixar na sombra? Tem um queijo no banco de trás.' },
+      { tipo: 'buscar', carro: 'nonato', passou: 'Três sambas depois', fala: 'Lembrei do queijo no meio da sobremesa. Corre!', base: 16, calma: 110, limite: 330 },
+    ],
   },
   {
     id: 'a-conta',
     nome: 'A conta, por favor',
-    resumo: 'O cliente está na porta. Traga o carro dele, que está no andar de cima.',
+    resumo: 'A cliente está na porta. Traga o carro dela, que está no andar de cima.',
     semente: 37,
     vazias: ['2', '7', '19', '25', '102', '109', '119', '123', '122'],
     carros: [{ id: 'celia', dono: 'Dra. Célia', cor: CORES.azul, modelo: 1, vaga: '116' }],
-    pedidos: [{ tipo: 'buscar', carro: 'celia', fala: 'Já paguei, já me despedi e já me arrependi da sobremesa. Meu carro, por favor.', base: 14, calma: 120, limite: 340 }],
+    pedidos: [{ tipo: 'buscar', carro: 'celia', passou: '', fala: 'Já paguei, já me despedi e já me arrependi da sobremesa. Meu carro, por favor.', base: 14, calma: 120, limite: 340 }],
   },
   {
     id: 'vaga-dupla',
@@ -85,12 +103,15 @@ export const TURNOS: readonly TurnoEscalado[] = [
       { id: 'osvaldo', dono: 'Seu Osvaldo', cor: CORES.bege, modelo: 1, vaga: '19' },
       { id: 'rita', dono: 'Rita do 302', cor: CORES.vinho, modelo: 0, vaga: '13' },
     ],
-    pedidos: [{ tipo: 'buscar', carro: 'osvaldo', fala: 'Tenho novela às nove. Você tem até a vinheta.', base: 18, calma: 190, limite: 480 }],
+    pedidos: [
+      { tipo: 'buscar', carro: 'osvaldo', passou: '', fala: 'Tenho novela às nove. Você tem até a vinheta.', base: 18, calma: 190, limite: 480 },
+      { tipo: 'buscar', carro: 'rita', passou: 'Um pudim depois', fala: 'Oi! O meu é o vinho. O carro, não a garrafa.', base: 12, calma: 110, limite: 330 },
+    ],
   },
   {
     id: 'sexta-a-noite',
     nome: 'Sexta à noite',
-    resumo: 'Três clientes seguidos. Onde você deixa um carro muda o trabalho do próximo.',
+    resumo: 'Três clientes, dois chegando e todos saindo. Onde você deixa um carro muda o trabalho do próximo.',
     semente: 59,
     vazias: ['14', '10', '106', '118'],
     carros: [
@@ -99,9 +120,11 @@ export const TURNOS: readonly TurnoEscalado[] = [
       { id: 'ademir', dono: 'Tio Ademir', cor: CORES.cinza, modelo: 0, vaga: null },
     ],
     pedidos: [
-      { tipo: 'guardar', carro: 'juninho', fala: 'Não mexe no som, que eu demorei pra achar essa rádio.', base: 10, calma: 80, limite: 260 },
-      { tipo: 'buscar', carro: 'lurdes', fala: 'Meu filho, já é tarde. Tarde são oito horas.', base: 14, calma: 150, limite: 420 },
-      { tipo: 'guardar', carro: 'ademir', fala: 'Vim só comer um pastel. Volto daqui a três horas.', base: 12, calma: 110, limite: 330 },
+      { tipo: 'guardar', carro: 'juninho', fala: 'Não mexe no som, que eu demorei pra achar essa rádio.' },
+      { tipo: 'buscar', carro: 'lurdes', passou: 'Dez minutos depois', fala: 'Meu filho, já é tarde. Tarde são oito horas.', base: 14, calma: 150, limite: 420 },
+      { tipo: 'guardar', carro: 'ademir', fala: 'Vim só comer um pastel. Volto daqui a três horas.' },
+      { tipo: 'buscar', carro: 'juninho', passou: 'Dois chopes sem álcool depois', fala: 'E aí, chefe? Mexeu na rádio, né?', base: 12, calma: 130, limite: 380 },
+      { tipo: 'buscar', carro: 'ademir', passou: 'Onze pastéis depois', fala: 'Era só um pastel. Traz meu carro antes que eu peça outro.', base: 14, calma: 130, limite: 380 },
     ],
   },
 ];
