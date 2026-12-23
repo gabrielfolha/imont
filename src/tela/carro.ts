@@ -24,7 +24,7 @@ export function posicionar(m: ModeloCarro, f: FotoCarro, volante: number): void 
 /** Acende e apaga as lanternas sem trocar de material. */
 export function acenderLuzes(m: ModeloCarro, p: Partida, dt: number): void {
   const { luzes } = m;
-  luzes.freio.emissiveIntensity = p.pedais.freio.valor > 0.03 ? 1.9 : 0.35;
+  luzes.freio.emissiveIntensity = p.pedais.freio.valor > 0.03 ? 1.9 : p.dirigindo ? 0.35 : 0;
   luzes.re.emissiveIntensity = p.cambio.marcha === 'R' ? 2.5 : 0;
   // lâmpada de filamento: não acende nem apaga de estalo
   const k = 1 - Math.exp(-dt / 0.03);
@@ -38,5 +38,5 @@ export function acenderLuzes(m: ModeloCarro, p: Partida, dt: number): void {
 
 /** Ponteiros e marcha do painel de dentro do carro, nos carros que têm painel vivo. */
 export function moverPainel(m: ModeloCarro, p: Partida): void {
-  m.definirPainel?.({ velocidade: Math.abs(p.carro.velocidade) * 3.6, rpm: p.carro.trem.rpm, marcha: p.cambio.marcha });
+  m.definirPainel?.({ velocidade: Math.abs(p.carro.velocidade) * 3.6, rpm: p.dirigindo ? p.carro.trem.rpm : 0, marcha: p.cambio.marcha });
 }

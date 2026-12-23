@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, ShapeUtils, Vect
 import type { Material, Texture } from 'three';
 import { geometriaRoda } from '../rodas';
 import type { Acabamento, FichaCarro, LeituraPainel, ModeloCarro } from '../tipos';
-import { aplicarAcabamento, materiaisComuns, materiaisLuz, materialAtlas, materialEspelho, materialPintura } from './materiais';
+import { JANELA, aplicarAcabamento, materiaisComuns, materiaisLuz, materialAtlas, materialEspelho, materialPintura, materialPlaca } from './materiais';
 import { retArredondado } from './malha';
 import type { Malha, P2, P3 } from './malha';
 import { base } from './pecas';
@@ -48,6 +48,8 @@ interface Pronto {
   corpo: Partial<Record<keyof Pecas, BufferGeometry>>;
   volante: BufferGeometry | null;
   placas: Material;
+  /** Só as duas placas, tiradas do meio dos papéis e mostradores: cada carro escreve a sua. */
+  placa: BufferGeometry | null;
 }
 const cache = new Map<string, Pronto>();
 
@@ -57,10 +59,31 @@ function preparar(chave: string, criar: () => Projeto): Pronto {
     const projeto = criar();
     const corpo: Pronto['corpo'] = {};
     for (const [k, m] of Object.entries(projeto.pecas) as [keyof Pecas, Malha][]) if (m.triangulos) corpo[k] = m.geometria(projeto.ajuste);
-    p = { projeto, corpo, volante: projeto.volante?.geometria() ?? null, placas: projeto.atlas ? materialAtlas(projeto.atlas()) : materiaisComuns().mostradores };
+    const placa = corpo.placas ? tirarPlaca(corpo.placas) : null;
+    if (corpo.placas?.index!.count === 0) delete corpo.placas;
+    p = { projeto, corpo, placa, volante: projeto.volante?.geometria() ?? null, placas: projeto.atlas ? materialAtlas(projeto.atlas()) : materiaisComuns().mostradores };
     cache.set(chave, p);
   }
   return p;
+}
+
+/** Separa os triângulos que mostram a janela da placa. Os pontos continuam os mesmos, só os índices se dividem. */
+function tirarPlaca(g: BufferGeometry): BufferGeometry | null {
+  const [u0, v0, u1, v1] = JANELA.placa;
+  const uv = g.attributes.uv!;
+  const naPlaca = (i: number) => uv.getX(i) >= u0 - 1e-4 && uv.getX(i) <= u1 + 1e-4 && uv.getY(i) >= v0 - 1e-4 && uv.getY(i) <= v1 + 1e-4;
+  const [placa, resto]: [number[], number[]] = [[], []];
+  const { array } = g.index!;
+  for (let i = 0; i < array.length; i += 3) {
+    const t = [array[i]!, array[i + 1]!, array[i + 2]!];
+    (t.every(naPlaca) ? placa : resto).push(...t);
+  }
+  if (placa.length === 0) return null;
+  g.setIndex(resto);
+  const nova = new BufferGeometry();
+  for (const [nome, a] of Object.entries(g.attributes)) nova.setAttribute(nome, a);
+  nova.setIndex(placa);
+  return nova;
 }
 
 /** Normal que faz o motorista ver para trás: bissetriz entre o olho e a direção da estrada. */
@@ -86,7 +109,7 @@ function planoEspelho(l: number, a: number, r: number): BufferGeometry {
  * e os grupos do contrato existem mas ficam vazios ou invisíveis.
  */
 export function montar(ficha: FichaCarro, chave: string, criar: () => Projeto, parado = false): ModeloCarro {
-  const { projeto, corpo, volante, placas } = preparar(chave, criar);
+  const { projeto, corpo, volante, placas, placa } = preparar(chave, criar);
   const comuns = materiaisComuns();
   const luzes = materiaisLuz(projeto.corSeta);
   const pintura = materialPintura();
@@ -110,6 +133,13 @@ export function montar(ficha: FichaCarro, chave: string, criar: () => Projeto, p
     o.receiveShadow = k !== 'vidro';
     if (k === 'vidro') o.renderOrder = 2;
     grupo.add(o);
+  }
+
+  const malhaPlaca = placa && new Mesh(placa, placas);
+  if (malhaPlaca) {
+    malhaPlaca.name = 'placa';
+    malhaPlaca.receiveShadow = true;
+    grupo.add(malhaPlaca);
   }
 
   const malhasRoda: Mesh[] = [];
@@ -189,6 +219,7 @@ export function montar(ficha: FichaCarro, chave: string, criar: () => Projeto, p
       roda = id;
       for (const o of malhasRoda) o.geometry = g;
     },
+    ...(malhaPlaca && { definirPlaca: (texto: string) => void (malhaPlaca.material = materialPlaca(texto)) }),
     ...(painel && { definirPainel: (l: LeituraPainel) => painel.definir(l) }),
   };
 }

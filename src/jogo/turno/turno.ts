@@ -58,6 +58,8 @@ export class Turno implements Juiz {
   relogio = 0;
   tempo = 0;
   ganho = 0;
+  /** O relógio já anda. Começa quando o manobrista se mexe. */
+  valendo = false;
   /** O pedido em curso já foi resolvido e o próximo ainda não começou. */
   resolvido = false;
   private toquesAntes = 0;
@@ -115,11 +117,11 @@ export class Turno implements Juiz {
     return `${cliente.ficha.nome} ${cliente.cor.nome}, ${cliente.dono}${pedido.tipo === 'buscar' && cliente !== this.atual ? `, ${vaga}` : ''}`;
   }
 
-  /** O cliente que chega de carro para na frente da porta. */
-  private receber(): void {
+  /** O cliente que chega de carro para na frente da porta. `outros` são os lugares ainda tomados por quem já não é deste turno. */
+  private receber(outros: readonly Pose[] = []): void {
     const { cliente } = this;
     if (this.pedido.tipo !== 'guardar' || cliente.pose) return;
-    cliente.pose = chegada(cliente.ficha, this.carros.flatMap((c) => c.pose ?? []));
+    cliente.pose = chegada(cliente.ficha, [...outros, ...this.carros.flatMap((c) => c.pose ?? [])]);
   }
 
   /** Vai a pé até o carro e senta ao volante. Devolve quantos segundos levou. */
@@ -134,21 +136,28 @@ export class Turno implements Juiz {
     return s;
   }
 
-  /** O mundo para quem dirige este carro: os outros são obstáculos. */
-  palco(carro = this.atual): Palco {
-    const { mapa, pedido } = this;
-    if (!carro?.pose) throw new Error('Ninguém ao volante');
-    const { x, z, rumo, y } = carro.pose;
-    const missao: Missao = {
+  /** O pedido em curso para quem está com este carro. */
+  missao({ pose }: CarroDoTurno): Missao {
+    const { pedido } = this;
+    if (!pose) throw new Error('Este carro não está aqui');
+    const { x, z, rumo, y } = pose;
+    return {
       id: this.escala.id, nome: this.escala.nome, instrucao: `${this.cliente.dono}: ${pedido.fala}`, entrada: 'livre', referencia: '',
       inicio: { x, z, rumo, ...(y !== undefined && { y }) },
       vaga: pedido.tipo === 'guardar' ? PATIO : EMBARQUE, rumo: 0, guia: null, tempoBom: pedido.calma, manobrasBoas: 99,
     };
-    return { mapa, missoes: [missao], soltos: [...this.carros.filter((c) => c !== carro && c.pose).map((c) => comoObjeto(c, mapa.altura)), ...this.rua] };
+  }
+
+  /** O mundo para quem dirige este carro: os outros são obstáculos. */
+  palco(carro = this.atual): Palco {
+    const { mapa } = this;
+    if (!carro) throw new Error('Ninguém ao volante');
+    return { mapa, missoes: [this.missao(carro)], soltos: [...this.carros.filter((c) => c !== carro && c.pose).map((c) => comoObjeto(c, mapa.altura)), ...this.rua] };
   }
 
   passo(p: Partida, dt: number): void {
-    if (p.tempo > 0 || this.tempo > 0) {
+    this.valendo ||= p.tempo > 0 || this.tempo > 0;
+    if (this.valendo && !this.resolvido) {
       this.relogio += dt;
       this.tempo += dt;
     }
@@ -170,7 +179,7 @@ export class Turno implements Juiz {
     return this.portaAbre(p) ? null : PORTA_PRESA;
   }
 
-  /** Guarda onde o carro ficou. O manobrista está a pé: em `pes`, se já andou por aí, ou ao lado do carro. */
+  /** Guarda onde o carro ficou, para dirigir outro num mundo novo. O manobrista está a pé: em `pes`, se já andou por aí, ou ao lado do carro. */
   largar(p: Partida, pes: Pose | null = null): void {
     if (!this.atual) return;
     this.atual.pose = poseDe(p);
@@ -180,12 +189,13 @@ export class Turno implements Juiz {
     this.toquesVistos = 0;
   }
 
-  ficou(p: Partida): void {
+  /** O carro fica aqui. Se ele já desceu, a porta abriu, e o quadro de chaves está a uma caminhada. */
+  ficou(p: Partida, desceu = false): void {
     if (this.resolvido || !this.atual) return;
     const { atual, cliente, pedido } = this;
     const pose = poseDe(p);
     const recusar = (texto: string) => this.aoAcontecer({ tipo: 'recusou', texto });
-    if (!this.portaAbre(p)) return recusar(PORTA_PRESA);
+    if (!desceu && !this.portaAbre(p)) return recusar(PORTA_PRESA);
     atual.pose = pose;
     if (atual !== cliente) return this.aoAcontecer({ tipo: 'largou', texto: 'Carro largado aqui. B abre o quadro de chaves' });
     if (pedido.tipo === 'buscar') {
@@ -227,14 +237,14 @@ export class Turno implements Juiz {
     return v?.prende.find((id) => this.carros.some((o) => o !== c && o.pose && vagaEm(o.ficha, o.pose)?.id === id)) ?? null;
   }
 
-  /** Chama o próximo cliente. Quem recebeu o carro vai embora com ele. */
-  chamar(): void {
+  /** Chama o próximo cliente. Quem recebeu o carro vai embora com ele, mas pode ainda estar saindo: `outros` são esses lugares. */
+  chamar(outros: readonly Pose[] = []): void {
     if (!this.resolvido || !this.proximo) return;
     if (this.pedido.tipo === 'buscar') this.cliente.pose = null;
     this.vez++;
     this.resolvido = false;
     this.relogio = this.toquesNoPedido = 0;
-    this.receber();
+    this.receber(outros);
   }
 
   /** Recado do que vem depois, para quem quiser pensar antes de estacionar. */

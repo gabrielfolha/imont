@@ -17,6 +17,7 @@ export class Som {
   private ruido!: AudioBuffer;
   private bipe!: { o: OscillatorNode; g: GainNode };
   private proximoBipe = 0;
+  private proximoAbs = 0;
   /** O que o bipe está fazendo: só o que muda vira ordem nova no relógio do som. */
   private bipando: 'nada' | 'batidas' | 'continuo' = 'nada';
   ligado = true;
@@ -86,10 +87,16 @@ export class Som {
     const carga = p.pedais.acelerador.valor;
     for (const { o, razao } of this.osc) o.frequency.setTargetAtTime((rpm / 30) * razao, t, 0.03);
     this.filtroMotor.frequency.setTargetAtTime((dentro ? 260 : 420) + rpm * 0.12 + carga * 700, t, 0.05);
-    this.ganhoMotor.gain.setTargetAtTime(0.05 + carga * 0.06 + (rpm / 6000) * 0.05, t, 0.06);
+    this.ganhoMotor.gain.setTargetAtTime(!p.dirigindo ? 0 : 0.05 + carga * 0.06 + (rpm / 6000) * 0.05, t, 0.06);
     const { uso, guia } = p.pneus;
     const v = Math.abs(p.carro.velocidade);
-    this.ganhoPneu.gain.setTargetAtTime(uso * 0.13, t, 0.05);
+    // com o ABS o pneu só reclama baixinho; travado, canta
+    const { absAgindo } = p.carro;
+    this.ganhoPneu.gain.setTargetAtTime(uso * (absAgindo ? 0.05 : 0.13), t, 0.05);
+    if (absAgindo && tocando && v > 1.5 && t > this.proximoAbs) {
+      this.estalo(0, 190, 1.6, dentro ? 0.55 : 0.28, 0.035);
+      this.proximoAbs = t + 0.065;
+    }
     this.ganhoRolagem.gain.setTargetAtTime(Math.min(1, v / 9) * 0.1 + (guia && v > 0.05 ? 0.16 : 0), t, 0.08);
     this.geral.gain.setTargetAtTime(this.ligado && tocando ? 0.8 : 0, t, 0.08);
   }

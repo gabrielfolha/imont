@@ -3,6 +3,8 @@ export * from './roteiros-gente.mjs';
 export * from './roteiros-queda.mjs';
 export * from './roteiros-cliente.mjs';
 export * from './roteiros-junta.mjs';
+export * from './roteiros-frota.mjs';
+export * from './roteiros-turno.mjs';
 
 const estado = (pagina) => pagina.evaluate(() => {
   const { x, z, rumo, velocidade, marcha, freio, acelerador, toques, tempo, tela, encaixe, resultado } = window.__imont.estado;
@@ -642,7 +644,7 @@ const PONTOS_RESTAURANTE = {
 export async function restaurante({ pagina, foto }) {
   const pontos = (process.env.IMONT_PONTOS ?? Object.keys(PONTOS_RESTAURANTE).join()).split(',');
   const cameras = (process.env.IMONT_CAMERAS ?? 'atras,motorista,cima').split(',');
-  await pagina.evaluate(() => { window.__imont.comandar({ freioMao: 0 }); window.__imont.missao(3); });
+  await pagina.evaluate(() => { window.__imont.comandar({ freioMao: 0 }); window.__imont.missao(3); window.__imont.sentar(); });
   for (const n of pontos) {
     await pagina.evaluate((p) => window.__imont.por(...p), PONTOS_RESTAURANTE[n]);
     await simular(pagina, 0.6);
@@ -667,7 +669,7 @@ export async function folga({ pagina }) {
   };
   await pagina.evaluate(() => window.__imont.missao(0));
   for (const c of ['atras', 'motorista']) await ler('bairro', c);
-  await pagina.evaluate(() => window.__imont.missao(3));
+  await pagina.evaluate(() => { window.__imont.missao(3); window.__imont.sentar(); });
   for (const n of ['embarque', 'corredor', 'alto']) {
     await pagina.evaluate((p) => window.__imont.por(...p), PONTOS_RESTAURANTE[n]);
     for (const c of ['atras', 'motorista']) await ler(n, c);
@@ -681,8 +683,9 @@ export async function folga({ pagina }) {
   }
 }
 
-/** Menu, quadro de chaves, troca de carro e fim do turno, com o teclado de verdade. */
+/** Menu, quadro de chaves e fim do turno, com o teclado de verdade. O turno inteiro, a pé e de carro, está em `novato`. */
 export async function turno({ pagina, foto }) {
+  const agora = () => pagina.evaluate(() => { const { jogo } = window.__imont; const { plantao } = jogo.expediente; return `${jogo.tela}, ${jogo.aPe.quem.modo}, chaves: ${[...plantao.naMao].map((c) => c.dono)}`; });
   await foto('turno-menu');
   await pagina.getByRole('button', { name: 'Vaga dupla' }).click();
   await pagina.waitForTimeout(150);
@@ -693,25 +696,25 @@ export async function turno({ pagina, foto }) {
   await pagina.keyboard.press('ArrowUp');
   await pagina.waitForTimeout(100);
   await pagina.keyboard.press('Enter');
-  await pagina.waitForTimeout(500);
-  await foto('turno-cortina');
-  await pagina.waitForTimeout(2200);
-  await foto('turno-carro');
-  console.log(await pagina.evaluate(() => window.__imont.jogo.expediente.turno.atual?.dono), (await estado(pagina)).tela);
-  await pagina.keyboard.press('KeyB');
-  await pagina.waitForTimeout(200);
-  console.log('B:', (await estado(pagina)).tela);
-  await pagina.keyboard.press('KeyB');
-  await pagina.waitForTimeout(200);
-  console.log('B de novo:', (await estado(pagina)).tela);
-  // entrega com o carro posto na porta e o freio de mão na tecla
-  await pagina.evaluate(() => { window.__imont.jogo.jogar(3); });
   await pagina.waitForTimeout(1500);
-  await pagina.evaluate((p) => window.__imont.por(...p), [14.45, 7.2, -LADO]);
+  await foto('turno-a-pe');
+  console.log('com a chave:', await agora());
+  for (const vez of ['abre', 'fecha']) {
+    await pagina.keyboard.press('KeyB');
+    await pagina.waitForTimeout(200);
+    console.log(`B ${vez}:`, await agora());
+  }
+  // entrega com o carro posto na vaga e a tecla de descer
+  await pagina.evaluate(() => { window.__imont.missao(3); });
+  await pagina.waitForTimeout(1500);
+  await pagina.evaluate((p) => { window.__imont.sentar(); window.__imont.por(...p); }, [14.45, 7.2, -LADO]);
   await pagina.waitForTimeout(600);
-  await pagina.keyboard.press('Space', { delay: 90 });
-  await pagina.waitForTimeout(1200);
+  await pagina.keyboard.press('KeyW', { delay: 60 });
+  await pagina.waitForTimeout(300);
+  await pagina.keyboard.press('KeyF', { delay: 90 });
+  await pagina.waitForTimeout(2200);
   await foto('turno-recado');
+  console.log('desceu:', await agora());
   await pagina.waitForTimeout(3600);
   await foto('turno-fim');
   console.log((await estado(pagina)).tela, await pagina.evaluate(() => localStorage.getItem('imont.progresso')));

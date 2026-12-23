@@ -18,6 +18,7 @@ export function criarInterface(J: Jolt): JoltModulo.JoltInterface {
   const pares = new J.ObjectLayerPairFilterTable(TOTAL_CAMADAS);
   pares.EnableCollision(CAMADA.chao, CAMADA.carro);
   pares.EnableCollision(CAMADA.obstaculo, CAMADA.carro);
+  pares.EnableCollision(CAMADA.carro, CAMADA.carro);
   for (const c of [CAMADA.chao, CAMADA.obstaculo, CAMADA.carro]) pares.EnableCollision(c, CAMADA.pessoa);
   for (const c of [CAMADA.chao, CAMADA.obstaculo]) pares.EnableCollision(c, CAMADA.solto);
   const fases = new J.BroadPhaseLayerInterfaceTable(TOTAL_CAMADAS, TOTAL_CAMADAS);

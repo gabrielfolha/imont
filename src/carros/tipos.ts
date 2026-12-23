@@ -100,6 +100,8 @@ export interface FichaCarro {
   tracao: Tracao;
   motor: Motor;
   transmissao: Transmissao;
+  /** Carro antigo: pisando fundo a roda trava, canta e o volante para de obedecer. Sem isso, tem ABS. */
+  semAbs?: true;
   /** Cx vezes a área frontal, em m². */
   arrasto: number;
   /** Diâmetro de giro entre guias, em metros, como nas fichas técnicas. */
@@ -129,6 +131,8 @@ export interface ModeloCarro {
   definirCor(cor: string, acabamento?: Acabamento): void;
   /** Troca as quatro rodas por uma do catálogo (src/carros/rodas). O pneu mantém o raio da ficha. */
   definirRoda(id: string): void;
+  /** Escreve a placa desta unidade, na frente e atrás. Sem isso, fica a de demonstração do modelo. */
+  definirPlaca?(texto: string): void;
   /** Leva a leitura do momento para o painel do carro. Só existe em carro com painel vivo (não no estacionado). */
   definirPainel?(leitura: LeituraPainel): void;
 }

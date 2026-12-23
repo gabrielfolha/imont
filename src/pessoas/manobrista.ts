@@ -10,7 +10,7 @@ import type { Vizinho } from './mente/desvio';
 export type Avisar = (texto: string, tipo?: 'ruim' | 'bom' | '') => void;
 
 /** De quão longe do carro a tecla de entrar funciona, em metros. */
-const ALCANCE = 2.4;
+export const ALCANCE = 2.4;
 /** Até esta velocidade (uns 15 km/h), a tecla de descer vai parando o carro sozinha, em m/s. */
 const DEVAGAR = 4.2;
 const PARADO = 0.25;

@@ -125,7 +125,12 @@ export class Retrovisores {
   }
 
   destruir(): void {
-    for (const e of this.espelhos) e.alvo.dispose();
+    for (const { alvo, vidro } of this.espelhos) {
+      alvo.dispose();
+      vidro.geometry.dispose();
+      (vidro.material as MeshBasicMaterial).dispose();
+    }
+    for (const p of this.paineis) p.geometry.dispose();
   }
 
   private criarPaineis(): void {

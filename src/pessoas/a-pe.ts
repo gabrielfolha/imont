@@ -2,12 +2,16 @@ import { type PerspectiveCamera, Quaternion, type Scene, Vector3 } from 'three';
 import type { Bordo } from '../bordo';
 import type { Livre } from '../tela/camera-ape';
 import { CameraAPe } from '../tela/camera-ape';
+import type { CarroDaRua } from '../fisica/frota';
+import type { Pose } from '../mapa/vaga';
 import type { ComandoAPe } from './andante';
 import type { Multidao } from './mente/multidao';
-import { type Avisar, Manobrista } from './manobrista';
+import { ALCANCE, type Avisar, Manobrista } from './manobrista';
 
 /** Tempo de voo entre a câmera do carro e a de quem está a pé, em segundos. */
 const VOO = 0.7;
+/** Ninguém entra num carro mais rápido que isto, em m/s. */
+const ANDANDO = 0.25;
 
 /** O jogador fora do carro: o personagem, a câmera dele e a passagem de uma câmera para a outra. */
 export class APe {
@@ -17,9 +21,15 @@ export class APe {
   private bordo!: Bordo;
   /** Chamada quando ele senta ao volante ou pisa na rua. */
   aoTrocar: (fora: boolean) => void = () => undefined;
+  /** Vai entrar num carro que não é o último em que esteve. */
+  aoEscolher: (c: CarroDaRua) => void = () => undefined;
+  /** O que não deixa entrar neste carro, quando a missão tem regra para isso. */
+  barrar: (c: CarroDaRua) => string | null = () => null;
+  /** O carro ao alcance da mão: qualquer um da rua. */
+  alvo: CarroDaRua | null = null;
   private foraAntes = false;
 
-  constructor(cena: Scene, public multidao: Multidao, avisar: Avisar) {
+  constructor(cena: Scene, public multidao: Multidao, private readonly avisar: Avisar) {
     this.quem = new Manobrista(cena, avisar);
   }
 
@@ -34,8 +44,13 @@ export class APe {
 
   /** O que a tecla F faz agora, se faz alguma coisa. */
   get dica(): string | null {
-    if (this.quem.modo === 'aPe') return this.quem.pertoDoCarro ? 'entrar no carro' : null;
+    if (this.quem.modo === 'aPe') return this.podeEntrar ? 'entrar no carro' : null;
     return this.quem.modo === 'dentro' && Math.abs(this.bordo.partida.carro.velocidade) <= 0.25 ? 'descer do carro' : null;
+  }
+
+  /** Há um carro ao alcance da mão, e ele pode levar. */
+  get podeEntrar(): boolean {
+    return !!this.alvo && !this.barrar(this.alvo);
   }
 
   /** Ele pediu para descer andando e o carro acabou de parar. */
@@ -47,10 +62,19 @@ export class APe {
   porta(camera: PerspectiveCamera, dosOlhos: boolean): void {
     const { quem } = this;
     if (quem.modo === 'dentro') quem.sair();
-    else if (quem.modo === 'aPe') return quem.entrar();
+    else if (quem.modo === 'aPe') return this.entrar();
     if (!quem.fora || this.foraAntes) return;
     this.camera.comecar(quem.naPorta!.rumo);
     if (!dosOlhos) this.voar(camera);
+  }
+
+  private entrar(): void {
+    const { alvo } = this;
+    const nao = alvo && this.barrar(alvo);
+    if (nao) return this.avisar(nao, 'ruim');
+    if (alvo && Math.abs(alvo.carro.velocidade) > ANDANDO) return this.avisar('Esse carro está andando', 'ruim');
+    if (alvo && alvo !== this.bordo.partida.dele) this.aoEscolher(alvo);
+    this.quem.entrar();
   }
 
   private voar(camera: PerspectiveCamera): void {
@@ -64,6 +88,14 @@ export class APe {
     this.conferir();
   }
 
+  /** Começa de pé na rua, sem ter descido de carro nenhum. `chao` é a altura do piso ali. */
+  comecar({ x, z, rumo }: Pose, chao: number): void {
+    this.quem.porEm(x, z, rumo, chao + 1);
+    this.camera.comecar(rumo);
+    this.voo = null;
+    this.conferir();
+  }
+
   private conferir(): void {
     if (this.fora === this.foraAntes) return;
     this.foraAntes = this.fora;
@@ -71,6 +103,9 @@ export class APe {
   }
 
   passo(dt: number, c: ComandoAPe): void {
+    const { modo, andante } = this.quem;
+    const perto = modo === 'aPe' ? this.bordo.partida.frota.perto(andante.x, andante.z, ALCANCE - 0.1, andante.corpo.y) : null;
+    this.alvo = perto && this.bordo.pronto(perto) ? perto : null;
     if (!this.fora) return void (this.multidao.outros = []);
     this.quem.passo(dt, c, this.camera.rumo, this.multidao.pessoas);
     this.multidao.outros = this.quem.modo === 'aPe' || this.quem.modo === 'indo' ? [this.quem.andante] : [];

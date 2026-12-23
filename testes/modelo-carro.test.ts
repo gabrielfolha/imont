@@ -188,7 +188,8 @@ describe.each(parados)('versão estacionada %s', (_id, criar, ficha, limite) => 
   it('é mais leve e mantém o contrato', () => {
     const c = criar(ficha);
     const l = malhas(c);
-    expect(l.length).toBeLessThanOrEqual(14);
+    // fora a placa, que tem o seu próprio desenho para cada carro ter a dele
+    expect(l.filter((m) => m.name !== 'placa').length).toBeLessThanOrEqual(14);
     expect(triangulos(l)).toBeLessThan(limite);
     expect(c.retrovisores.interno).toBeInstanceOf(Mesh);
     expect(c.volante).toBeDefined();
