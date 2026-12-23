@@ -143,58 +143,39 @@ export async function anoitecendo({ pagina }) {
   console.log('anoitecendo', JSON.stringify(saida));
 }
 
-/** O que está escrito no quadro rente ao chão, em cima das luzes mais perto da câmera: para achar onde uma luz se perde. */
+/** Quanto a luz rente ao chão clareia de verdade, em cima das lâmpadas mais perto da câmera: a cor na tela sem ela, com ela, e com o chão dela mais alto ou mais baixo. */
 export async function rente({ pagina, foto }) {
   await chegar(pagina);
   const { todos } = await lugares(pagina);
-  const l = todos.find((q) => q.nome === 'restaurante');
-  await na(pagina, (l) => window.__imont.ir(l.x, l.z, l.rumo), l);
-  await na(pagina, (l) => { window.__noite.olhar(l.de, l.para); window.__noite.hora(1260); }, l);
-  await esperar(pagina);
-  await foto('noite-rente');
-  const saida = await na(pagina, () => {
-    const { jogo } = window.__imont;
-    const { noite, video: { r }, cameras: { camera } } = jogo;
-    const { mapa } = noite;
-    const meio = (h) => { const [s, e, m] = [h >> 15, (h >> 10) & 31, h & 1023]; return (s ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024)); };
-    const ler = (x, y) => { const v = new Uint16Array(4); r.readRenderTargetPixels(mapa.alvo, x, y, 1, 1, v); return [...v].map((h) => +meio(h).toFixed(3)); };
-    const v = mapa.constructor.valores;
-    const { x, z } = camera.position;
-    const perto = [...jogo.cidade.lojas.todas()].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, 8);
-    return {
-      liga: v.liga.toArray(), janela: v.janelaRente.toArray(), lojas: noite.dasLojas.instanceCount, erro: r.getContext().getError(),
-      luzes: perto.map((q) => { const [a, b] = [(q.x - v.janelaRente.x) * v.janelaRente.z + 0.5, (q.z - v.janelaRente.y) * v.janelaRente.z + 0.5]; return { longe: +Math.hypot(q.x - x, q.z - z).toFixed(1), cor: q.cor.map((k) => +k.toFixed(2)), y: +(q.y - camera.position.y).toFixed(2), uv: [+a.toFixed(3), +b.toFixed(3)], escrito: ler(768 * 2 + Math.floor(a * 768), Math.floor(b * 768)), postes: ler(Math.floor(((q.x - v.janela.x) * v.janela.z + 0.5) * 768), Math.floor(((q.z - v.janela.y) * v.janela.z + 0.5) * 768)) }; }),
-    };
-  });
-  for (const q of saida.luzes) console.log(JSON.stringify(q));
-  const provas = await na(pagina, () => {
-    const { jogo } = window.__imont;
-    const { noite, video: { r }, cameras: { camera } } = jogo;
-    const gl = r.getContext();
-    const v = noite.mapa.constructor.valores;
-    const luz = [...jogo.cidade.lojas.todas()].filter((q) => Math.abs(q.cor[0] - 2.6) < 0.01)[0];
-    const p = camera.position.clone().set(luz.x, luz.y, luz.z).project(camera);
-    const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
-    const ver = () => { jogo.quadro(0); const c = new Uint8Array(4); gl.readPixels(Math.round((p.x * 0.5 + 0.5) * w), Math.round((p.y * 0.5 + 0.5) * h), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, c); return [...c].slice(0, 3).join(); };
-    const f = { tela: [Math.round((p.x * 0.5 + 0.5) * w), Math.round((0.5 - p.y * 0.5) * h)], normal: ver() };
-    noite.mapa.rente.visible = false;
-    f.semCena = ver();
-    noite.mapa.rente.visible = true;
-    const ligar = noite.mapa.constructor.ligar;
-    noite.mapa.constructor.ligar = (a) => ligar(a, 5);
-    f.espalha5 = ver();
-    noite.mapa.constructor.ligar = ligar;
-    ver();
-    const vistos = {};
-    for (const { program, name } of r.info.programs) {
-      const de = (n) => { const l = gl.getUniformLocation(program, n); return l ? [...gl.getUniform(program, l)].map((k) => +k.toFixed(4)).join(' ') : 'nao tem'; };
-      const k = `${name} | rente ${de('ntRente')} | liga ${de('ntLiga')}`;
-      vistos[k] = (vistos[k] ?? 0) + 1;
-    }
-    return { f, vistos };
-  });
-  console.log(JSON.stringify(provas.f));
-  for (const [k, n] of Object.entries(provas.vistos)) console.log(n, k);
-  delete saida.luzes;
-  console.log(JSON.stringify(saida));
+  for (const nome of (process.env.LUGARES ?? 'rotatoria,restaurante').split(',')) {
+    const l = todos.find((q) => q.nome === nome);
+    await na(pagina, async (l) => { window.__noite.soltar(); await window.__imont.ir(l.x, l.z, l.rumo); }, l);
+    await na(pagina, (l) => { if (l.de) window.__noite.olhar(l.de, l.para); else window.__imont.camera('atras'); window.__noite.hora(1260); }, l);
+    await esperar(pagina);
+    const saida = await na(pagina, () => {
+      const { jogo } = window.__imont;
+      const { noite, video: { r }, cameras: { camera } } = jogo;
+      const { mapa } = noite;
+      const gl = r.getContext();
+      const v = mapa.constructor.valores;
+      const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+      const { x, y, z } = camera.position;
+      const fotografar = mapa.fotografar.bind(mapa);
+      let [sobe, sem] = [0, false];
+      mapa.fotografar = (...a) => { const n = noite.dasLojas.instanceCount; if (sem) noite.dasLojas.instanceCount = 0; const f = fotografar(...a); noite.dasLojas.instanceCount = n; v.liga.w += sobe; return f; };
+      const na = (p) => { const c = new Uint8Array(4); gl.readPixels(Math.round((p.x * 0.5 + 0.5) * w), Math.round((p.y * 0.5 + 0.5) * h), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, c); return [...c].slice(0, 3).join(); };
+      const luzes = [...jogo.cidade.lojas.todas()].map((q) => ({ q, p: camera.position.clone().set(q.x + 0.6, q.y, q.z).project(camera), longe: Math.hypot(q.x - x, q.z - z) }))
+        .filter(({ p, longe }) => Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1 && longe < 60).sort((a, b) => a.longe - b.longe).slice(0, 12);
+      const ver = () => { jogo.quadro(0); return luzes.map(({ p }) => na(p)); };
+      sem = true;
+      const colunas = { sem: ver() };
+      sem = false;
+      for (const s of [0, -2, -1, 1, 2]) { sobe = s; colunas[`com${s}`] = ver(); }
+      mapa.fotografar = fotografar;
+      return { olho: +y.toFixed(2), exposicao: r.toneMappingExposure, luzes: luzes.map(({ q, p, longe }, i) => ({ longe: +longe.toFixed(1), tela: [Math.round((p.x * 0.5 + 0.5) * w), Math.round((0.5 - p.y * 0.5) * h)], y: +(q.y - y).toFixed(2), cor: q.cor.map((k) => +k.toFixed(2)).join(), alto: q.alto, apaga: q.apaga, ...Object.fromEntries(Object.entries(colunas).map(([k, c]) => [k, c[i]])) })) };
+    });
+    await foto(`noite-rente-${nome}`);
+    console.log(nome, 'olho', saida.olho, 'exposição', saida.exposicao);
+    for (const q of saida.luzes) console.log(JSON.stringify(q));
+  }
 }
