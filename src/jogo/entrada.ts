@@ -8,8 +8,8 @@ import { VolanteTeclado, volantePorDedo } from './volante';
 export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'tirarPe' | 'reduzida' | 'porta';
 
 export const ACOES: Readonly<Record<string, Acao>> = {
-  KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyF: 'espelhos', Enter: 'seguir',
-  Comma: 'setaEsquerda', Period: 'setaDireita', KeyP: 'alerta', KeyQ: 'tirarPe', KeyL: 'reduzida', KeyE: 'porta',
+  KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyG: 'espelhos', Enter: 'seguir',
+  KeyQ: 'setaEsquerda', KeyE: 'setaDireita', Comma: 'setaEsquerda', Period: 'setaDireita', KeyP: 'alerta', KeyB: 'tirarPe', KeyL: 'reduzida', KeyF: 'porta',
   ShiftLeft: 'subir', ShiftRight: 'subir', ControlLeft: 'descer', ControlRight: 'descer',
 };
 
@@ -70,7 +70,7 @@ export class Entrada {
     return this.opcoes.direcao === 'pedais' ? { posicao: this.dedo.pe, zona: this.ajustes.zonaNeutra } : null;
   }
 
-  /** Tira o dedo dos pedais: a tecla Q, um clique, a troca de marcha para a ré. */
+  /** Tira o dedo dos pedais: a tecla B, um clique, a troca de marcha para a ré. */
   tirarPe(): void {
     this.dedo.soltar();
   }

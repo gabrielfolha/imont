@@ -1,7 +1,11 @@
-/** Tipos de piso e o atrito de um pneu comum em cada um. */
-export const ATRITO = { asfaltoSeco: 0.95, asfaltoMolhado: 0.62, terra: 0.55, lama: 0.28 } as const;
-export type Piso = keyof typeof ATRITO;
+import type { PisoEm } from '../fisica/pisos';
+import { RUA } from './rua';
 
-/** Consulta que a física faz por roda. Hoje a rua inteira é asfalto seco. */
-export type PisoEm = (x: number, z: number) => Piso;
-export const pisoDaRua: PisoEm = () => 'asfaltoSeco';
+export type { MolhadoEm, Piso, PisoEm } from '../fisica/pisos';
+
+/** A rua do jogo: asfalto até a guia, calçada até os muros e concreto na garagem. */
+export const pisoDaRua: PisoEm = (x) => {
+  const d = Math.abs(x);
+  if (d < RUA.meiaLargura) return 'asfalto';
+  return d < RUA.linhaMuro ? 'calcada' : 'concreto';
+};

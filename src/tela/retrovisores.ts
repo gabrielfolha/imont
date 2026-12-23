@@ -55,8 +55,6 @@ export class Retrovisores {
   private readonly brilhantes: { m: MeshPhysicalMaterial; resto: number }[] = [];
   private vez = 0;
   private tombo = 0;
-  /** Quantos espelhos são redesenhados por quadro (0 desliga). */
-  porQuadro = 2;
 
   constructor(modelo: ModeloCarro) {
     const { esquerdo, interno, direito } = modelo.retrovisores;
@@ -97,16 +95,16 @@ export class Retrovisores {
     this.tombo += ((re ? TOMBO : 0) - this.tombo) * (1 - Math.exp(-dt / TEMPO_TOMBO));
   }
 
-  /** Redesenha o próximo espelho da fila. O carro precisa estar com as matrizes em dia. */
-  desenhar(r: WebGLRenderer, cena: Scene, modelo: ModeloCarro): void {
-    if (this.porQuadro === 0) return;
+  /** Redesenha os próximos `quantos` espelhos da fila. O carro precisa estar com as matrizes em dia. */
+  desenhar(r: WebGLRenderer, cena: Scene, modelo: ModeloCarro, quantos: number): void {
+    if (quantos === 0) return;
     for (const e of this.espelhos) e.vidro.visible = false;
     const vernizes = this.brilhantes.map(({ m }) => m.clearcoat);
     for (const { m, resto } of this.brilhantes) {
       m.clearcoat *= resto;
       m.specularIntensity = resto;
     }
-    for (let i = 0; i < this.porQuadro; i++) {
+    for (let i = 0; i < quantos; i++) {
       const e = this.espelhos[this.vez]!;
       this.vez = (this.vez + 1) % this.espelhos.length;
       const olho = modelo.grupo.localToWorld(e.centro.clone());

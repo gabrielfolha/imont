@@ -162,14 +162,14 @@ export async function teclas({ pagina, foto }) {
 export async function medir({ pagina }) {
   await pagina.evaluate(() => { const t = window.__imont; t.jogo.video.automatica = false; t.comandar({}); t.missao(0); });
   const ler = async (nome, espelhos, camera) => {
-    await pagina.evaluate(([n, c]) => { const t = window.__imont; t.camera(c); t.jogo.espelhos.porQuadro = n; t.jogo.opcoes.espelhosNaTela = n > 0; }, [espelhos, camera]);
+    await pagina.evaluate(([n, c]) => { const t = window.__imont; t.camera(c); t.jogo.rodizio.fixo = n; t.jogo.opcoes.espelhosNaTela = n !== 0; }, [espelhos, camera]);
     await pagina.waitForTimeout(3500);
     const { fps, cpuMs, gpuMs, escala, desenhos, triangulos } = await pagina.evaluate(() => window.__imont.estado);
     console.log(nome.padEnd(28), `fps ${fps.toFixed(1)}  cpu ${cpuMs.toFixed(2)} ms  gpu ${gpuMs?.toFixed(2)} ms  escala ${escala}  desenhos ${desenhos}  triângulos ${triangulos}`);
   };
   for (const c of ['atras', 'motorista', 'cima']) {
+    await ler(`${c}, rodízio`, null, c);
     await ler(`${c}, 2 espelhos por quadro`, 2, c);
-    await ler(`${c}, 3 espelhos por quadro`, 3, c);
     await ler(`${c}, sem espelhos`, 0, c);
   }
 }
@@ -375,7 +375,7 @@ export async function pedais({ pagina, foto }) {
   await pagina.keyboard.press('KeyL');
   await pagina.waitForTimeout(300);
   await pagina.mouse.move(x, y);
-  await pagina.keyboard.press('KeyQ');
+  await pagina.keyboard.press('KeyB');
   console.log('preso', await pagina.evaluate(() => document.pointerLockElement?.tagName ?? 'não'));
   await deslizar(0, -90);
   console.log(await ler('90 pontos para a frente'));
@@ -400,7 +400,7 @@ export async function pedais({ pagina, foto }) {
   await pagina.evaluate(() => window.__imont.camera('motorista'));
   await pagina.waitForTimeout(500);
   await foto('pedais-dentro');
-  await pagina.keyboard.press('KeyQ');
+  await pagina.keyboard.press('KeyB');
   await pagina.keyboard.press('KeyT');
   await pagina.waitForTimeout(200);
   await foto('pedais-ajustes');
@@ -479,7 +479,7 @@ export async function espelhoDireito({ pagina, foto }) {
   await simular(pagina, 22.2);
   await pagina.waitForTimeout(1100);
   await foto('direito-re');
-  await pagina.keyboard.press('KeyF');
+  await pagina.keyboard.press('KeyG');
   await pagina.waitForTimeout(200);
   await foto('direito-dois');
   await pagina.keyboard.press('KeyT');
@@ -539,4 +539,31 @@ export async function caixas({ pagina, foto }) {
   await foto('caixas');
   await t.up('KeyW');
   console.log(await pagina.evaluate(() => { const { partida: p } = window.__imont.jogo; return `${p.cambio.posicoes.join(' ')} em ${p.cambio.marcha}, reduzida ${p.carro.trem.reduzida}, ${p.carro.trem.rpm.toFixed(0)} rpm`; }));
+}
+
+/** Céu e sombra de perto, para comparar qualidade entre versões. `NOME` separa as fotos. */
+export async function qualidade({ pagina, foto }) {
+  const n = process.env.NOME ?? 'agora';
+  await pagina.evaluate(() => { const t = window.__imont; t.comandar({}); t.missao(0); t.camera('atras'); });
+  await pagina.waitForTimeout(900);
+  await foto(`qualidade-${n}-sombra`);
+  await pagina.evaluate(() => { const { cameras } = window.__imont.jogo; cameras.arrastar(330, 260); });
+  await pagina.waitForTimeout(500);
+  await foto(`qualidade-${n}-ceu`);
+}
+
+/** Na pausa o jogo quase não desenha; ao voltar, volta inteiro e na mesma resolução. */
+export async function pausa({ pagina, foto }) {
+  const quadros = async (nome) => {
+    const n = await pagina.evaluate(async () => { const { r } = window.__imont.jogo.video; const a = r.info.render.frame; await new Promise((f) => setTimeout(f, 1000)); return r.info.render.frame - a; });
+    console.log(nome.padEnd(10), `${n} desenhos de cena por segundo, escala ${await pagina.evaluate(() => window.__imont.jogo.video.escala)}`);
+  };
+  await pagina.evaluate(() => window.__imont.jogo.jogar(0, false));
+  await quadros('jogando');
+  await pagina.keyboard.press('Escape');
+  await pagina.waitForTimeout(3500);
+  await quadros('pausado');
+  await foto('pausa');
+  await pagina.keyboard.press('Escape');
+  await quadros('voltou');
 }

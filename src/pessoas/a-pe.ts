@@ -32,7 +32,7 @@ export class APe {
     return this.quem.fora;
   }
 
-  /** O que a tecla E faz agora, se faz alguma coisa. */
+  /** O que a tecla F faz agora, se faz alguma coisa. */
   get dica(): string | null {
     if (this.quem.modo === 'aPe') return this.quem.pertoDoCarro ? 'entrar no carro' : null;
     return this.quem.modo === 'dentro' && this.quem.podeDescer ? 'descer do carro' : null;

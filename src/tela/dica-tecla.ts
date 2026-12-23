@@ -4,7 +4,7 @@ import { el } from './dom';
 /** A tecla que faz alguma coisa agora: descer, entrar, entregar. Some quando não há nada a fazer. */
 export class DicaTecla {
   private readonly texto = el('span');
-  readonly raiz = el('div', { class: 'dicaTecla' }, el('kbd', {}, 'E'), this.texto);
+  readonly raiz = el('div', { class: 'dicaTecla' }, el('kbd', {}, 'F'), this.texto);
   private atual: string | null = null;
 
   mostrar(texto: string | null): void {

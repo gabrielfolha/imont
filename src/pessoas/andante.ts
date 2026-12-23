@@ -40,6 +40,10 @@ export class Andante implements Vizinho {
     return this.visto.vz;
   }
 
+  get rapidez(): number {
+    return Math.hypot(this.visto.vx, this.visto.vz);
+  }
+
   get corpo(): Corpo {
     const [x, y, z] = this.caminhante.pos;
     return { x, y, z, rumo: this.rumo, vx: this.visto.vx, vz: this.visto.vz };

@@ -1,3 +1,4 @@
+import { suspensoes } from './suspensoes';
 import type { FichaCarro } from './tipos';
 
 /** Hatch popular quadrado do começo dos anos 90. Medidas típicas da categoria. */
@@ -14,6 +15,9 @@ export const hatch91: FichaCarro = {
   raioRoda: 0.288,
   larguraPneu: 0.175,
   vaoLivre: 0.14,
+  angulos: [18, 24],
+  suspensao: suspensoes.popular,
+  calibragem: [28, 28],
   massa: 945,
   alturaCG: 0.52,
   pesoDianteiro: 0.61,
@@ -45,6 +49,7 @@ export const lumiar4: FichaCarro = {
   raioRoda: 0.316,
   larguraPneu: 0.205,
   vaoLivre: 0.13,
+  suspensao: suspensoes.passeio,
   massa: 1275,
   alturaCG: 0.54,
   pesoDianteiro: 0.62,

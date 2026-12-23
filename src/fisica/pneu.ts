@@ -30,6 +30,8 @@ export interface EntradaPneu {
   torqueFreio: number;
   carga: number;
   cargaNominal: number;
+  /** Quantas vezes a borracha é mais firme que a de um carro de passeio bem calibrado. */
+  rigidez: number;
   /** Atrito do piso debaixo desta roda. */
   atrito: number;
   dt: number;
@@ -55,8 +57,8 @@ export function calcularPneu(e: EntradaPneu): SaidaPneu {
     return { forcaFrente: 0, forcaLado: 0, esticaFrente: 0, esticaLado: 0, omega: frear(livre, (e.torqueFreio * dt) / inercia), uso: 0 };
   }
   const escala = limitar(e.carga / e.cargaNominal, 0.25, 1.5);
-  const k = PNEU.rigidez * escala;
-  const c = PNEU.amortecimento * escala;
+  const k = PNEU.rigidez * e.rigidez * escala;
+  const c = PNEU.amortecimento * e.rigidez * escala;
   const rolagem = Math.abs(e.omega * raio) * dt;
   const sx = e.esticaFrente / (1 + rolagem / PNEU.relaxLongo);
   const sy = e.esticaLado / (1 + rolagem / PNEU.relaxLado);
