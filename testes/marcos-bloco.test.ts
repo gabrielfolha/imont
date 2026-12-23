@@ -124,8 +124,8 @@ describe('marcos e comércios por bloco', () => {
       for (let k = 0; k < p.count; k++) if (Math.abs(p.getX(k) - lado / 2) > 160 || Math.abs(p.getZ(k) - lado / 2) > 160) throw new Error('peça longe do bloco dela');
     });
     expect(tri).toBe(triangulos(pecas));
-    // já a porta e as vagas ficam nas coordenadas da cidade
-    for (const f of feitos) expect(Math.hypot(f.porta.x - f.predio.contorno[0]![0], f.porta.z - f.predio.contorno[0]![1])).toBeLessThan(90);
+    // já a porta e as vagas ficam nas coordenadas da cidade, junto da parede do prédio delas (que pode ter a quadra inteira)
+    for (const f of feitos) expect(ateContorno(f.predio.contorno, f.porta.x, f.porta.z), `${f.nome} em ${f.porta.x.toFixed(0)}, ${f.porta.z.toFixed(0)}`).toBeLessThan(4);
   });
 
   it('juntar por quadra não perde triângulo e deixa poucas peças por bloco', () => {
