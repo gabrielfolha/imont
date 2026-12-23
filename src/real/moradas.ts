@@ -4,6 +4,7 @@ import { areaDe } from '../cenario/construcao/paredes';
 import type { P3 as Ponto3 } from '../cenario/malha';
 import { cruz, deEixos, unitario } from '../fisica/matematica';
 import { tipoDoPredio } from '../marcos/bloco';
+import { noCentro } from './centro';
 import type { Bloco, Predio } from './formato';
 import type { P3, Tecelao } from './malha';
 import { CORES, type Parado, TODAS_AS_HORAS, modeloPor } from './parados';
@@ -106,6 +107,17 @@ export function moradaDe(p: Predio, chao: Chao, viz: Vizinhanca): Morada | null 
   });
 }
 
+/** Até quanto a frente se afasta da calçada e ainda recebe loja no térreo. */
+const COLADO = 2.2;
+/** Prédio que é das lojas do térreo para cima: quem o ergue é src/marcos/comercios/predio.ts. */
+function temLoja(p: Predio, comercio: string | null, chao: Chao): boolean {
+  if ((p as { terreo?: readonly unknown[] }).terreo?.length) return true;
+  const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
+  const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  // sem saber o que há embaixo, seis em cada dez no centro têm loja; o resto é garagem e portaria
+  return comercio === 'apartamentos' && noCentro(x, z) && chao.medir(x, z).borda < COLADO && (Math.imul(p.semente ^ (p.semente >>> 11), 2246822519) >>> 0) / 4294967296 < 0.6;
+}
+
 const feitos = new WeakMap<Predio, { chao: Chao; e: Edificio | null }>();
 /** Moradia de três andares ou mais e galpão grande: o que não é comércio (src/marcos/comercios) nem casa. */
 export function edificioDe(p: Predio, chao: Chao): Edificio | null {
@@ -114,7 +126,7 @@ export function edificioDe(p: Predio, chao: Chao): Edificio | null {
   if (pronto?.chao === chao) return pronto.e;
   const comercio = tipoDoPredio(p);
   const meu = p.uso === 'galpao' ? comercio === null : p.andares >= 3 && (comercio === null || comercio === 'apartamentos' || (p.andares >= 6 && areaDe(p.contorno) > 700));
-  const e = meu ? planejarEdificio({
+  const e = meu && !(p.uso === 'predio' && temLoja(p, comercio, chao)) ? planejarEdificio({
     contorno: p.contorno, frente: p.frente, andares: p.andares, semente: p.semente, uso: p.uso === 'galpao' ? 'galpao' : 'moradia',
     chao: chao.altura, assente: assenteDe(chao).altura, borda: (x, z) => chao.medir(x, z).borda,
   }) : null;

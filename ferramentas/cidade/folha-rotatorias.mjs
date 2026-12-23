@@ -155,7 +155,7 @@ if (op.invasoes) {
     console.log(`no caminho de casa ao trabalho: ${noCaminho.length}`);
     for (const q of noCaminho) console.log(`  CAMINHO ${q.metros.toFixed(2)} m em (${q.x.toFixed(0)}, ${q.z.toFixed(0)}) ${q.tipo === 2 ? 'rotatória ' : ''}${q.ruas || 'sem nome'}`);
   }
-  for (const q of achados.slice(0, 40)) console.log(`  ${q.metros.toFixed(2)} m em (${q.x.toFixed(0)}, ${q.z.toFixed(0)}) ${q.tipo === 2 ? 'rotatória ' : ''}${q.ruas || 'sem nome'}`);
+  for (const q of achados.slice(0, op.todos ? achados.length : 40)) console.log(`  ${q.metros.toFixed(2)} m em (${q.x.toFixed(0)}, ${q.z.toFixed(0)}) ${q.tipo === 2 ? 'rotatória ' : ''}${q.ruas || 'sem nome'}`);
   await vite.close();
   process.exit(0);
 }

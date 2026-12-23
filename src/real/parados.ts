@@ -133,7 +133,8 @@ export function ladosComVaga(via: PecaVia): (1 | -1)[] {
   // rodovia e via lateral de rodovia: sem vaga, com ou sem guia
   if (via.semVaga || via.tipo === 'rodovia') return [];
   const largura = via.g * 2;
-  const passagem = (via.maoUnica ? via.faixas : Math.max(1, via.faixas - 1)) * 2.7;
+  // avenida de mão dupla com quatro faixas ou mais é de passagem: as faixas todas ficam livres, ninguém para nelas
+  const passagem = !via.maoUnica && via.faixas >= 4 ? via.faixas * 2.9 : (via.maoUnica ? via.faixas : Math.max(1, via.faixas - 1)) * 2.7;
   const lados: (1 | -1)[] = [];
   if (via.calcada[1] > 0 && largura - VAGA.largura >= passagem) lados.push(-1);
   if (via.calcada[0] > 0 && largura - VAGA.largura * 2 >= passagem) lados.push(1);

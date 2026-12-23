@@ -1,11 +1,13 @@
 import { type Acabamento, acabamento } from '../cenario/camadas';
 import { antena, arCondicionado, caixaDagua } from '../cenario/construcao/miudezas';
+import { type Olhar, empena, olharDe } from '../cenario/construcao/empena';
 import { CONCRETO, FIBROCIMENTO, TIJOLO, ZINCO, chance, entre, escolher, sortearPaleta } from '../cenario/construcao/paleta';
 import { type Ponto, type Vao, areaDe, arrumar, parede } from '../cenario/construcao/paredes';
 import { cobertura, platibanda } from '../cenario/construcao/telhados';
 import type { Malha } from '../cenario/malha';
 import { sorteio } from '../cenario/ruido';
 import type { Colados } from './colados';
+import { type Vitrina, terreoNaEsquina } from './esquina';
 import { NOMES } from './nomes';
 import { type Obra, anotarCorpo } from './pecas';
 import type { Erguido, Lugar } from './tipos';
@@ -40,7 +42,12 @@ export function abrirObra(m: Malha, x: Colados, t: Lugar, erguer: (o: Obra) => v
   m.com({ semente: m0 }, () => m.entre(p, q, () => m.entre(a, b, () => {
     const amostras = [0.02, 0.25, 0.5, 0.75, 0.98].map((k) => chao(L * k));
     const c = { m, r, p: sortearPaleta(r, idade), idade, largura: L, quintal: Math.max(...amostras), chao: (u: number) => chao(u) };
-    erguer({ m, x, r, sorteRua: sorteio(t.semente * 7919 + 211), c, L, contorno, chao, andares: Math.max(1, Math.round(t.andares)), recuo: t.recuo ?? 0, livre: (t.recuo ?? 0) + (t.calcada ?? 0), nome, feito });
+    const borda = t.borda && ((u: number, d: number) => t.borda!(a[0] + u * vx - d * vz, a[1] + u * vz + d * vx));
+    const olhares = contorno.map((s, i): Olhar => (i === 0 ? 'rua' : olharDe(s, contorno[(i + 1) % contorno.length]!, borda)));
+    erguer({
+      m, x, r, sorteRua: sorteio(t.semente * 7919 + 211), c, L, contorno, chao, andares: Math.max(1, Math.round(t.andares)), recuo: t.recuo ?? 0, livre: (t.recuo ?? 0) + (t.calcada ?? 0), nome, feito,
+      olhares, sorteLado: (i) => sorteio(t.semente * 7919 + 307 + i * 13), terreo: t.terreo ?? [], centro: t.centro ?? false,
+    });
   })));
   return feito;
 }
@@ -69,7 +76,12 @@ export interface Casco {
   telhado?: 'fibrocimento' | 'zinco' | 'laje';
   /** Janelas simples nos lados e no fundo. */
   janelasDoLado?: boolean;
+  /** O que aparece no térreo do lado que dá para a outra rua, quando a loja é de esquina. */
+  esquina?: Vitrina;
 }
+
+/** Construção solta no meio do lote, que não encosta em vizinho nenhum: os quatro lados são pintados. */
+const SOLTOS: ReadonlySet<Lugar['tipo']> = new Set(['escola', 'hospital', 'igreja', 'ginasio', 'mercado', 'concessionaria', 'posto']);
 
 /** Paredes, janelas de fundo, platibanda e telhado de um comércio. Devolve a altura da laje de cobertura. */
 export function levantarCasco(o: Obra, k: Casco): number {
@@ -87,6 +99,20 @@ export function levantarCasco(o: Obra, k: Casco): number {
         parede(m, 0, l, base, laje, k.vaosTerreo, k.terreo, laje);
         const vaos = Array.from({ length: o.andares - 1 }, (_, n) => k.vaosCima?.(n + 1, laje + n * peCima, l) ?? []).flat();
         parede(m, 0, l, laje, topo + h, vaos, k.parede, topo + h);
+        return;
+      }
+      const sorte = o.sorteLado(i);
+      const pisos = Array.from({ length: o.andares - 1 }, (_, n) => laje + n * peCima);
+      if (o.olhares[i] === 'rua' && l > 3.4 && k.esquina) {
+        // a loja vira a esquina: embaixo vitrine e porta de aço, em cima as mesmas janelas da frente
+        m.placa(0, l, base, laje, 0, k.terreo, { topo: laje });
+        parede(m, 0, l, laje, topo + h, pisos.flatMap((y, n) => k.vaosCima?.(n + 1, y, l) ?? []), k.parede, topo + h);
+        terreoNaEsquina(o, i, l, k.piso, k.esquina, sorte);
+        return;
+      }
+      const cega = sorte() < (o.andares === 1 ? 0.85 : 0.75) && !SOLTOS.has(o.feito.tipo);
+      if (o.olhares[i] !== 'fundo' && l > 2 && cega) {
+        empena(m, { l, base, topo: topo + h, chao: Math.max(k.piso, o.chao(a[0], a[1]), o.chao(b[0], b[1])), pisos, parede: lateral, detalhe: reboco('#8d8578', 0.5), esquadria: o.c.p.esquadria, idade: o.c.idade, semente: sorte() });
         return;
       }
       m.placa(0, l, base, topo + h, 0, lateral, { topo: topo + h });
