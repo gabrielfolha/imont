@@ -1,0 +1,138 @@
+import type { ModeloCarro } from '../carros';
+import type { Partida } from '../jogo/partida';
+import { el, svg } from './dom';
+import { estiloDe } from './painel-estilos';
+import { QuadroDoCarro } from './quadro-carro';
+import { ZonaDedo } from './zona-dedo';
+
+/** Altura dos mostradores, em pontos. */
+const ALTURA = 112;
+/** O tanque ainda não gasta: fica sempre nesta fração. */
+const TANQUE = 0.62;
+/** Segundos acelerando contra o freio de mão até o aviso por escrito. */
+const TEIMOSIA = 0.7;
+
+const flecha = (d: string) => svg('0 0 24 24', ['path', { d, fill: 'currentColor' }]);
+const traco = { fill: 'none', stroke: 'currentColor', 'stroke-width': '2.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+
+/** O quadro do carro na tela: os mostradores do próprio modelo, as luzes-espia e, ao lado, o volante e os pedais. */
+export class PainelCarro {
+  private readonly velocidade = el('b');
+  private readonly marchas = el('div', { class: 'marchas' });
+  private readonly teclaRe = el('small');
+  private readonly aro = svg('0 0 100 100',
+    ['circle', { cx: '50', cy: '50', r: '42', fill: 'none', stroke: 'currentColor', 'stroke-width': '9' }],
+    ['path', { d: 'M12 46 H88 M50 50 V88', stroke: 'currentColor', 'stroke-width': '8', fill: 'none' }],
+    ['circle', { cx: '50', cy: '50', r: '11', fill: 'currentColor' }],
+    ['path', { d: 'M50 3 V15', stroke: '#f4b223', 'stroke-width': '7' }],
+  );
+  private readonly graus = el('span');
+  private readonly setas = { esquerda: flecha('M2 12 L12 3 V8 H22 V16 H12 V21 Z'), direita: flecha('M22 12 L12 3 V8 H2 V16 H12 V21 Z') };
+  private readonly acelerador = el('i');
+  private readonly freio = el('i');
+  private readonly zona = new ZonaDedo();
+  private readonly mao = el('div', { class: 'freioMao' }, svg('0 0 40 28',
+    ['circle', { cx: '20', cy: '14', r: '9.5', ...traco }],
+    ['path', { d: 'M8.5 3.5 A15.5 15.5 0 0 0 8.5 24.5 M31.5 3.5 A15.5 15.5 0 0 1 31.5 24.5', ...traco }],
+    ['path', { d: 'M20 8.5 V15 M20 18.6 V19.4', ...traco }],
+  ), el('kbd', {}, 'Espaço'));
+  private readonly tanque = el('div', { class: 'tanque' }, svg('0 0 24 24',
+    ['path', { d: 'M4 21 V5 a2 2 0 0 1 2-2 h6 a2 2 0 0 1 2 2 V21 M2.5 21 H15.5 M6.5 6.5 h5 v4 h-5 Z M14 12 h2 a1.6 1.6 0 0 1 1.6 1.6 V17 a1.6 1.6 0 0 0 3.2 0 V9 L17.5 5.6', ...traco, 'stroke-width': '1.9' }],
+  ), el('i'));
+  private readonly reduzida = el('div', { class: 'reduzida' }, el('b', {}, 'L'), 'reduzida');
+  private readonly rpm = el('i');
+  private readonly rpmTexto = el('span');
+  private readonly giro = el('div', { class: 'giro' }, this.rpm, this.rpmTexto);
+  private readonly mostradores = el('div', { class: 'mostradores' });
+  readonly raiz: HTMLElement;
+  private quadro: QuadroDoCarro | null = null;
+  private readonly quadros = new WeakMap<ModeloCarro, QuadroDoCarro>();
+  private posicoes: readonly string[] = [];
+  private resistindoDesde = 0;
+  private readonly escrito = new Map<HTMLElement, string>();
+
+  constructor(private readonly avisar: (texto: string) => void) {
+    this.acelerador.style.setProperty('--cor', 'var(--verde)');
+    this.freio.style.setProperty('--cor', 'var(--vermelho)');
+    this.tanque.style.setProperty('--nivel', String(TANQUE));
+    const seta = (lado: 'esquerda' | 'direita', letra: string) => el('div', { class: 'seta' }, this.setas[lado], el('kbd', {}, letra));
+    this.raiz = el('div', { class: 'painelCarro' },
+      el('div', { class: 'maos' },
+        el('div', { class: 'volante' }, this.aro, this.graus),
+        el('div', { class: 'pedais' }, el('div', { class: 'pedal' }, this.freio, 'freio'), el('div', { class: 'pedal' }, this.acelerador, 'acel.')),
+        this.zona.raiz),
+      el('div', { class: 'quadro' },
+        this.mostradores,
+        el('div', { class: 'espias' },
+          seta('esquerda', 'Q'), this.mao,
+          el('div', { class: 'alavanca' }, this.marchas, this.teclaRe),
+          this.reduzida, this.giro, this.tanque,
+          el('div', { class: 'velocidade' }, this.velocidade, el('span', {}, 'km/h')),
+          seta('direita', 'E'))));
+  }
+
+  /** O carro da vez: a arte sai do modelo dele, com a moldura, a luz e a letra dele. */
+  usarCarro(id: string, modelo: ModeloCarro): void {
+    const e = estiloDe(id);
+    for (const [k, v] of [['--luz', e.luz], ['--moldura', e.moldura], ['--canto', `${e.canto}px`], ['--fonte', e.fonte]] as const) this.raiz.style.setProperty(k, v);
+    let q = this.quadros.get(modelo);
+    if (!q) this.quadros.set(modelo, (q = new QuadroDoCarro(modelo, ALTURA * Math.min(2, devicePixelRatio))));
+    this.quadro = q.proporcao ? q : null;
+    this.mostradores.replaceChildren(...(this.quadro ? [q.tela] : []));
+    if (q.proporcao) q.tela.style.width = `${ALTURA * q.proporcao}px`;
+    this.mostradores.hidden = !this.quadro;
+    // o combustível é o do mostrador do carro; só quem não tem quadro ganha o desenho genérico
+    this.tanque.hidden = !!this.quadro;
+    this.raiz.classList.toggle('comNumero', !!this.quadro && e.numero);
+    this.posicoes = [];
+  }
+
+  private texto(e: HTMLElement, t: string): void {
+    if (this.escrito.get(e) === t) return;
+    this.escrito.set(e, t);
+    e.textContent = t;
+  }
+
+  /** `pe` é o dedo na zona dos pedais, quando eles estão no trackpad. `dentro`: o quadro de verdade está à vista. */
+  atualizar(p: Partida, volanteRad: number, pe: { posicao: number; zona: number } | null, dentro: boolean): void {
+    const agora = performance.now();
+    if (!dentro) this.quadro?.atualizar(agora);
+    this.texto(this.velocidade, String(Math.round(Math.abs(p.carro.velocidade) * 3.6)));
+    const graus = Math.round((-volanteRad * 180) / Math.PI);
+    this.aro.style.transform = `rotate(${graus}deg)`;
+    this.texto(this.graus, graus === 0 ? 'reto' : `${Math.abs(graus)}° ${graus > 0 ? 'dir.' : 'esq.'}`);
+    for (const lado of ['esquerda', 'direita'] as const) this.setas[lado].classList.toggle('acesa', p.setas.luz(lado));
+    this.acelerador.style.setProperty('--curso', p.pedais.acelerador.valor.toFixed(3));
+    this.freio.style.setProperty('--curso', p.pedais.freio.valor.toFixed(3));
+    this.zona.mostrar(pe, -p.carro.pedais.volante);
+    this.mao.classList.toggle('ligado', p.carro.pedais.freioMao > 0.5);
+    this.mao.classList.toggle('resistindo', p.resistindo);
+    if (!p.resistindo) this.resistindoDesde = agora;
+    else if (agora - this.resistindoDesde > TEIMOSIA * 1000) this.avisar('Freio de mão puxado: Espaço solta');
+    this.atualizarMarchas(p);
+  }
+
+  private atualizarMarchas(p: Partida): void {
+    const { modo, marcha, posicoes, esperando } = p.cambio;
+    const { rpm, corte, reduzida } = p.carro.trem;
+    if (this.posicoes !== posicoes) {
+      this.posicoes = posicoes;
+      this.marchas.replaceChildren(...posicoes.map((m) => el('span', {}, m)));
+      this.marchas.classList.toggle('muitas', posicoes.length > 7);
+      // com mostradores, o conta-giros é o do carro
+      this.giro.hidden = modo !== 'manual' || !!this.quadro;
+      this.reduzida.hidden = !p.ficha.transmissao.reduzida;
+    }
+    this.reduzida.classList.toggle('ligada', reduzida);
+    for (const s of this.marchas.children) {
+      s.classList.toggle('ligada', s.textContent === marcha);
+      s.classList.toggle('pedida', s.textContent === esperando);
+    }
+    this.marchas.classList.toggle('deRe', marcha === 'R');
+    this.texto(this.teclaRe, esperando ? 'parando para engatar' : marcha === 'R' ? 'R volta para a frente' : 'R engata a ré');
+    if (this.giro.hidden) return;
+    this.rpm.style.setProperty('--rpm', String(Math.min(1, rpm / (corte * 1.06))));
+    this.rpm.style.setProperty('--cor', rpm > corte * 0.94 ? 'var(--vermelho)' : 'var(--luz)');
+    this.texto(this.rpmTexto, `${Math.round(rpm / 50) * 50} rpm`);
+  }
+}

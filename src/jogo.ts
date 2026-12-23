@@ -148,6 +148,7 @@ export class Jogo {
     vestir(b.montado, this.visuais[b.ficha.id]);
     this.cameras.ficha = b.ficha;
     this.hud.porMapas(b.minimapa, b.pneus);
+    this.hud.painel.usarCarro(b.ficha.id, b.modelo);
     this.usarAjuda(b);
     b.mostrarVaga();
     return b;
@@ -453,7 +454,7 @@ export class Jogo {
     this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, this.manobrando(), dt);
     this.gente.atualizar(this.tela === 'pausado' ? 0 : dt, camera.position);
     this.acenderVaga(dt);
-    this.hud.atualizar(p, volante, this.entrada.pe);
+    this.hud.atualizar(p, volante, this.entrada.pe, this.cameras.nome === 'motorista');
     if (this.tela !== 'menu') {
       const { bordo, opcoes } = this;
       const arredores = bordo.medir(foto);
@@ -463,14 +464,14 @@ export class Jogo {
       this.hud.sensor.mostrar(leitura);
       this.som.sensor(this.tela === 'jogando' && opcoes.ajuda !== 'nenhuma' ? leitura.bipe : null, this.ajustes.volumeSensor);
     }
-    this.hud.raiz.classList.toggle('dentro', this.cameras.nome === 'motorista');
     this.hud.raiz.classList.toggle('olhando', olhar.esquerda || olhar.direita || olhar.tras);
 
     const { r, largura, altura } = this.video;
     const cima = this.cameras.nome === 'cima';
     camera.aspect = largura / altura;
-    // no menu o carro fica no meio do espaço que sobra à direita
+    // no menu o carro fica no meio do espaço que sobra à direita; visto de trás, um pouco acima do quadro de instrumentos
     if (this.cameras.nome === 'vitrine') camera.setViewOffset(largura, altura, -Math.min(270, largura * 0.2), 0, largura, altura);
+    else if (this.cameras.deTras) camera.setViewOffset(largura, altura, 0, altura * 0.035, largura, altura);
     else if (camera.view) camera.clearViewOffset();
     camera.updateProjectionMatrix();
     this.marcar();
