@@ -3,6 +3,7 @@ import { ROTACAO } from '../fisica/trem';
 import { el, svg } from './dom';
 import { QuadroInstrucao } from './instrucao';
 import { Marcador } from './marcador';
+import type { Minimapa } from './minimapa';
 
 const MARCHAS = { automatico: ['P', 'R', 'N', 'D'], manual: ['R', 'N', '1', '2', '3', '4', '5'] } as const;
 
@@ -57,6 +58,12 @@ export class Hud {
         this.mao, this.marchas, this.giro,
         el('div', { class: 'velocidade' }, this.velocidade, el('span', {}, 'km/h'))),
     );
+  }
+
+  /** Troca o minimapa: cada mapa e cada carro tem o seu. */
+  porMinimapa(m: Minimapa): void {
+    this.raiz.querySelector('.minimapa')?.remove();
+    this.raiz.append(m.raiz);
   }
 
   private texto(e: HTMLElement, t: string): void {

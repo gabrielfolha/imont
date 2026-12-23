@@ -1,7 +1,7 @@
 import { type PerspectiveCamera, Vector3 } from 'three';
 import { el, svg } from './dom';
 
-const MARGEM = { lados: 64, cima: 96, baixo: 150 };
+const MARGEM = { lados: 74, cima: 96, baixo: 150, painel: 0.42 };
 
 /** Placa "P" que flutua em cima da vaga e, quando ela sai da tela, encosta na borda e aponta para lá. */
 export class Marcador {
@@ -13,7 +13,7 @@ export class Marcador {
   /** Área do quadro de instrução, em pixels a partir do alto e do meio da tela: a placa desce para não ficar atrás dele. */
   readonly quadro = { meiaLargura: 0, pe: 0 };
 
-  atualizar(alvo: Vector3, carro: Vector3, camera: PerspectiveCamera, largura: number, altura: number, mostrar: boolean): void {
+  atualizar(alvo: Vector3, carro: Vector3, camera: PerspectiveCamera, largura: number, altura: number, mostrar: boolean, dentro: boolean): void {
     this.raiz.hidden = !mostrar;
     if (!mostrar) return;
     this.p.copy(alvo).project(camera);
@@ -25,7 +25,8 @@ export class Marcador {
     const [mx, my] = [largura / 2 - MARGEM.lados, altura / 2];
     let [px, py] = [(x * largura) / 2, (-y * altura) / 2];
     const teto = -(my - MARGEM.cima);
-    const pe = my - MARGEM.baixo;
+    // dentro do carro a placa não desce até o painel de instrumentos
+    const pe = my - (dentro ? altura * MARGEM.painel : MARGEM.baixo);
     const fora = atras || Math.abs(px) > mx || py < teto || py > pe;
     let giro = 180;
     if (fora) {
@@ -38,7 +39,7 @@ export class Marcador {
     if (Math.abs(px) < this.quadro.meiaLargura + 46 && py < livre) py = livre;
     this.raiz.classList.toggle('fora', fora);
     this.raiz.style.transform = `translate(${(largura / 2 + px).toFixed(1)}px, ${(altura / 2 + py).toFixed(1)}px)`;
-    this.seta.style.transform = fora ? `rotate(${giro.toFixed(1)}deg) translateY(-34px)` : 'translateY(23px) rotate(180deg)';
+    this.seta.style.transform = fora ? `rotate(${giro.toFixed(1)}deg) translateY(${(-28 - 26 * Math.abs(Math.sin((giro * Math.PI) / 180))).toFixed(0)}px)` : 'translateY(23px) rotate(180deg)';
     const d = Math.hypot(alvo.x - carro.x, alvo.z - carro.z);
     const texto = `${Math.round(d)} m`;
     if (texto !== this.escrito) this.distancia.textContent = this.escrito = texto;

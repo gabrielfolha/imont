@@ -9,7 +9,6 @@ const DESENHO: Record<Icone, string> = {
   reEsquerda: 'M22 5 V13 Q22 21 14 21 H6 M12 14.5 L5.5 21 L12 27.5',
   pare: 'M11 4 H21 L28 11 V21 L21 28 H11 L4 21 V11 Z M11 16 H21',
   mao: 'M7 26 L23 9 M20 6 L26 12 M4 28 H14',
-  certo: 'M5 17 L13 25 L27 8',
 };
 
 /** A etapa do momento, grande e no alto: o que fazer, quanto falta e em que passo está. */

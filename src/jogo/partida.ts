@@ -153,15 +153,16 @@ export class Partida {
   }
 
   private medirVaga(): void {
-    this.encaixe = medir(this.agora, this.ficha, this.missao.vaga, this.missao.rumo, this.missao.guia !== null);
+    this.encaixe = medir(this.agora, this.ficha, this.missao.vaga, this.missao.rumo, this.missao.guia);
   }
 
   private conferirParada(v: number): void {
     const p = this.missao.parada;
     if (!p || this.parada === null) return;
-    const z = this.agora.pos[2];
+    const { via } = this.manobra;
+    const { z } = via.ver(this.agora.pos[0], this.agora.pos[2]);
     if (this.parada < 1) {
-      const naFaixa = medir(this.agora, this.ficha, p.vaga, 0, false).dentro;
+      const naFaixa = medir(this.agora, this.ficha, p.vaga, via.direcao, null).dentro;
       // depois de parar, o balanço da suspensão não zera a contagem
       const parado = Math.abs(v) < (this.parada > 0 ? 0.15 : 0.05);
       this.parada = naFaixa && parado ? Math.min(1, this.parada + PASSO / p.segundos) : 0;
@@ -169,7 +170,7 @@ export class Partida {
         this.zMaisAlto = z;
         this.recuo = 0;
       }
-    } else if (z < p.vaga.z1 + 4) {
+    } else if (z < via.extensao(p.vaga).z1 + 4) {
       this.zMaisAlto = Math.max(this.zMaisAlto, z);
       this.recuo = Math.max(this.recuo ?? 0, (this.zMaisAlto - z) * 100);
     }
@@ -192,8 +193,13 @@ export class Partida {
   /** O que o jogador deve fazer agora. */
   get instrucao(): Instrucao {
     const { missao, ficha, manobra, encaixe, parada, certo, cambio } = this;
+    return instruir({ missao, ficha, manobra, encaixe, parada, certo, ...this.visao, velocidade: this.carro.velocidade, marcha: cambio.marcha, manual: cambio.modo === 'manual' });
+  }
+
+  /** O carro nas medidas da via da manobra. */
+  get visao(): { x: number; z: number; rumo: number } {
     const { pos, rot } = this.agora;
-    return instruir({ missao, ficha, manobra, encaixe, parada, certo, x: pos[0], z: pos[2], rumo: rumoDe(rot), velocidade: this.carro.velocidade, marcha: cambio.marcha, manual: cambio.modo === 'manual' });
+    return this.manobra.via.ver(pos[0], pos[2], rumoDe(rot));
   }
 
   /** Quanto já passou da espera para concluir, de 0 a 1. */

@@ -2,7 +2,7 @@ import iniciarJolt from 'jolt-physics';
 import { type FichaCarro, hatch91 } from '../src/carros';
 import { Carro, type Pedais } from '../src/fisica/carro';
 import type { Jolt } from '../src/fisica/jolt';
-import { type V3, cruz, deEixos, rumoDe, unitario } from '../src/fisica/matematica';
+import { type V3, cruz, deEixos, unitario } from '../src/fisica/matematica';
 import { Mundo } from '../src/fisica/mundo';
 import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
 import { type ComandoCompleto, Partida } from '../src/jogo/partida';
@@ -81,8 +81,8 @@ export function dirigir(p: Partida, indice: number, limite = 120, aCada?: () => 
   const piloto = pilotoDe(p);
   while (!p.resultado && p.tempo < limite && !(piloto.pronto && Math.abs(p.carro.velocidade) < 0.01)) {
     p.avancar(DT, () => {
-      const f = p.carro.foto();
-      return { ...NADA, ...piloto.comando({ x: f.pos[0], z: f.pos[2], rumo: rumoDe(f.rot), velocidade: p.carro.velocidade }) };
+      const c = piloto.comando({ ...p.visao, velocidade: p.carro.velocidade });
+      return { ...NADA, ...c, volante: c.volante * p.manobra.via.lado };
     });
     aCada?.();
   }

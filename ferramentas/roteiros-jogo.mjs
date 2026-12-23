@@ -11,9 +11,13 @@ export const ligarPiloto = (pagina, missao) => pagina.evaluate((i) => {
   const P = window.__piloto;
   t.comandar({});
   t.missao(i);
-  const { missao: m, manobra } = t.jogo.partida;
+  const { partida } = t.jogo;
+  const { missao: m, manobra } = partida;
   const piloto = new P.Piloto((p) => (m.parada ? P.ladeira(p, manobra, m.parada.vaga) : P[m.entrada](p, manobra)), 1 / 240);
-  t.comandar(() => piloto.comando(t.estado));
+  t.comandar(() => {
+    const c = piloto.comando({ ...partida.visao, velocidade: partida.carro.velocidade });
+    return { ...c, volante: c.volante * manobra.via.lado };
+  });
 }, missao);
 
 const simular = (pagina, s) => pagina.evaluate((x) => window.__imont.simular(x), s);
@@ -272,4 +276,27 @@ export async function objetivo({ pagina, foto }) {
   await pagina.keyboard.press('KeyW');
   await pagina.waitForTimeout(400);
   console.log('tecla pula:', (await estado(pagina)).tela);
+}
+
+/** O painel de dentro do carro em duas velocidades. */
+export async function painel({ pagina, foto }) {
+  await pagina.evaluate(() => { const t = window.__imont; t.comandar({ freioMao: 1 }); t.missao(2); t.camera('motorista'); });
+  await pagina.waitForTimeout(700);
+  await foto('painel-parado');
+  await pagina.evaluate(() => window.__imont.comandar({ frente: 0.55 }));
+  await pagina.waitForFunction(() => window.__imont.estado.velocidade * 3.6 > 24, null, { timeout: 20_000 });
+  await foto('painel-andando');
+  console.log((await estado(pagina)).velocidade * 3.6);
+}
+
+/** Minimapa e instrumentos nas três missões e nas câmeras. */
+export async function instrumentos({ pagina, foto }) {
+  const lances = [[0, 1, 'atras'], [0, 12, 'atras'], [0, 21, 'motorista'], [1, 14, 'atras'], [2, 4, 'motorista'], [2, 25, 'atras']];
+  for (const [i, [missao, s, camera]] of lances.entries()) {
+    await ligarPiloto(pagina, missao);
+    await simular(pagina, s);
+    await pagina.evaluate((c) => window.__imont.camera(c), camera);
+    await pagina.waitForTimeout(700);
+    await foto(`instrumentos-${i + 1}`);
+  }
 }

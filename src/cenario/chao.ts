@@ -71,7 +71,7 @@ export function criarChao(m: Materiais): Group {
 
   // remendos: valas atravessadas, tapa-buraco e a faixa da obra do cano
   const remendos: [number, number, number, number][] = [
-    [-1.4, -3.5, 1.6, 2.6], [1.9, 9.5, 2.3, 1.2], [0, 17, 8.0, 0.9], [2.4, -18, 1.3, 3.4], [-2.6, -26, 1.8, 1.5],
+    [-1.4, -3.5, 1.6, 2.6], [1.2, 21.5, 2.3, 1.2], [0, 17, 8.0, 0.9], [2.4, -18, 1.3, 3.4], [-2.6, -26, 1.8, 1.5],
     [0.8, 25, 1.1, 1.6], [-1.9, 41, 1.7, 2.4], [1.6, 57, 1.2, 3.8], [0, 69, 7.6, 0.8], [2.9, -33, 1.2, 1.2],
   ];
   remendos.forEach(([x, z, l, c], i) => por(remendo(x, z, l, c, 200 + i), m.remendo));
