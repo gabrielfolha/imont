@@ -7,7 +7,7 @@ import { FALAS } from '../src/historia/falas';
 import { farolDe, luzDe } from '../src/historia/luz';
 import { Motor } from '../src/historia/motor';
 import { CidadeDaHistoria } from '../src/historia/lugares';
-import { type JogoDoDia, Rotina, olhandoOCarro } from '../src/historia/rotina';
+import { type CasaPorDentro, type JogoDoDia, Rotina, olhandoOCarro } from '../src/historia/rotina';
 import type { Lugar, MundoDaHistoria } from '../src/historia/tipos';
 import { type Trabalho, resultadoDe } from '../src/historia/trabalho';
 import { CameraAPe } from '../src/tela/camera-ape';
@@ -238,7 +238,8 @@ describe('a rotina na cidade', () => {
     const motor = new Motor(cadernoNovo(), cidade, NENHUM, correio.missaoDe);
     const casa = motor.caderno.casa!;
     const mundo = { pe: null as { x: number; z: number } | null, carro: { ...emCasa(casa).carro }, cenas: [] as string[], cartoes: [] as [string, string, number, number][], tomada: null as { x: number; z: number } | null, largou: 0 };
-    const jogo: JogoDoDia = {
+    const jogo: JogoDoDia & { interior: CasaPorDentro | null } = {
+      interior: null,
       get andando() { return mundo.pe; },
       get ateUmCarro() { return mundo.pe ? Math.max(0, Math.hypot(mundo.pe.x - mundo.carro.x, mundo.pe.z - mundo.carro.z) - 0.9) : Infinity; },
       get meuCarro() { return mundo.carro; },
@@ -250,7 +251,7 @@ describe('a rotina na cidade', () => {
     const pedidos: { n: number }[] = [];
     const trabalho: Trabalho = { pertoDoQuadro: (x, z) => Math.hypot(x - quadro.x, z - quadro.z) < 2.6, comecar: (p) => pedidos.push(p), aoAcabar: () => undefined, largar: () => void mundo.largou++ };
     const rotina = new Rotina(jogo, motor, cidade, trabalho);
-    return { motor, casa, mundo, trabalho, rotina, pedidos, correio };
+    return { motor, casa, jogo, mundo, trabalho, rotina, pedidos, correio };
   };
   const andarAte = (m: ReturnType<typeof montar>, p: { x: number; z: number } | null) => {
     m.mundo.pe = p && { x: p.x, z: p.z };
@@ -336,6 +337,47 @@ describe('a rotina na cidade', () => {
     const voltar = (mudou: boolean) => new Motor({ ...guardado, mudou }, cidade, NENHUM, m.correio.missaoDe).caderno.casa!.porta;
     expect(voltar(true)).toMatchObject({ x: outra.porta.x, z: outra.porta.z });
     expect(voltar(false)).toMatchObject({ x: m.casa.porta.x, z: m.casa.porta.z });
+  });
+
+  it('na casa em que se entra dorme-se na cama, e não no portão; em qualquer outra, no portão', () => {
+    const m = montar();
+    const { x, z } = m.casa.porta;
+    const cama = { x: x + 3, z: z + 9 };
+    const interior = { naCama: false, acorda: { ...cama, rumo: 1 }, vaga: { x: x + 1, z: z + 7, rumo: 2 } };
+    m.jogo.interior = interior;
+    const deitar = () => {
+      interior.naCama = true;
+      const dica = andarAte(m, cama);
+      m.rotina.agir();
+      interior.naCama = false;
+      return dica;
+    };
+    // quem acabou de acordar não tem sono
+    interior.naCama = true;
+    expect(andarAte(m, cama)).toBeNull();
+    interior.naCama = false;
+    m.rotina.dia.minuto = 900;
+    m.mundo.carro = { ...quadro, rumo: 0 };
+    expect(andarAte(m, m.casa.porta)).toBeNull();
+    expect(deitar()).toBe('dormir');
+    expect(m.rotina.dia.n).toBe(2);
+    expect(m.mundo.pe).toEqual(cama);
+    expect(m.mundo.carro).toEqual(interior.vaga);
+    // com a garagem tomada, o carro fica na rua, como em qualquer casa
+    m.rotina.dia.minuto = 900;
+    m.mundo.carro = { ...quadro, rumo: 0 };
+    m.mundo.tomada = interior.vaga;
+    deitar();
+    expect(m.mundo.carro).not.toEqual(interior.vaga);
+    expect(Math.hypot(m.mundo.carro.x - m.casa.x, m.mundo.carro.z - m.casa.z)).toBeLessThan(30);
+    // morando noutro portão, a cama de lá não é a dele
+    const outra = cidade.moradiasPerto(x, z, 250).find((l) => Math.hypot(l.porta.x - x, l.porta.z - z) > 60)!;
+    m.rotina.dia.minuto = 900;
+    andarAte(m, outra.porta);
+    m.rotina.agir();
+    expect(andarAte(m, outra.porta)).toBe('dormir');
+    interior.naCama = true;
+    expect(andarAte(m, cama)).toBeNull();
   });
 
   it('com lotes reservados pelo preparo, a casa e o restaurante são neles', () => {

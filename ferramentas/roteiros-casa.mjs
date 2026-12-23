@@ -24,10 +24,11 @@ const VISTAS = {
     'casa-sala': { de: [0.35, 1.6, 7.4], para: [2.6, 1.1, 12], pe: [1.2, 0, 8.4] },
     'casa-sala-tv': { de: [0.3, 1.5, 11.6], para: [3.3, 1.1, 8.6], pe: [1.2, 0, 10] },
     'casa-cozinha': { de: [0.2, 1.6, 12.4], para: [2.6, 1.05, 17], pe: [1, 0, 13] },
-    'casa-cozinha-2': { de: [3, 1.6, 12.6], para: [0.6, 1.05, 17], pe: [1, 0, 13] },
+    'casa-cozinha-2': { de: [0.9, 1.6, 16.2], para: [2.9, 1.05, 12.4], pe: [1, 0, 13] },
     'casa-escada': { de: [1.6, 1.6, 12.5], para: [-2, 1.2, 13.6], pe: [1, 0, 13] },
     'casa-lavanderia': { de: [0.1, 1.6, 14.8], para: [-1.2, 1, 17], pe: [-0.4, 0, 15] },
-    'casa-quarto': { de: [3.1, CIMA + 1.6, 11.2], para: [1.4, CIMA + 0.9, 7], pe: [2.8, CIMA, 10.6] },
+    'casa-quarto': { de: [0.7, CIMA + 1.6, 11.3], para: [2.8, CIMA + 0.8, 7.8], pe: [0.9, CIMA, 11] },
+    'casa-quarto-2': { de: [0.7, CIMA + 1.6, 7.5], para: [3.1, CIMA + 0.7, 10.1], pe: [0.9, CIMA, 8] },
     'casa-quarto-do-lado': { de: [-0.2, CIMA + 1.6, 11.5], para: [-2.4, CIMA + 0.9, 7.2], pe: [-0.6, CIMA, 11] },
     'casa-quarto-dos-fundos': { de: [1.1, CIMA + 1.6, 14.8], para: [-2.4, CIMA + 0.8, 16.8], pe: [0.6, CIMA, 15] },
     'casa-banheiro': { de: [2.4, CIMA + 1.6, 13.6], para: [2.6, CIMA + 0.9, 17], pe: [2.2, CIMA, 14] },
@@ -174,4 +175,31 @@ export async function casaChegada({ pagina, foto }) {
   await na(pagina, () => window.__casa.pe([1.2, 0, 8.6], 0));
   await pagina.waitForTimeout(900);
   await foto('casa-chegada-7');
+}
+
+/** A noite e a manhã: ao lado da cama a tecla F vira o dia, e ele acorda no quarto, com o carro na garagem. */
+export async function casaDormir({ pagina, foto }) {
+  await chegar(pagina);
+  const estado = () => pagina.evaluate(() => {
+    const { jogo } = window.__imont;
+    const { casa } = window.__casa;
+    const { quem } = jogo.aPe;
+    const { objeto: { pos } } = jogo.passeio.dele;
+    return { dica: document.querySelector('.dicaTecla.visivel span')?.textContent ?? null, relogio: jogo.historia.rotina.relogio, comodo: casa.comodoEm(quem.pe)?.nome ?? null, carro: casa.comodoEm(pos)?.nome ?? 'fora de casa' };
+  });
+  await na(pagina, ([m, u]) => {
+    window.__casa.hora(m);
+    window.__casa.carro(u, 8.3, Math.PI);
+    window.__casa.pe([0.9, 2.8, 9], Math.PI / 2);
+    window.__casa.soltar();
+  }, [22 * 60, NA_GARAGEM]);
+  await pagina.waitForFunction(() => window.__casa.casa.montada, null, { timeout: 20_000 });
+  await pagina.waitForTimeout(1200);
+  console.log('ao lado da cama ', JSON.stringify(await estado()));
+  await foto('casa-dormir-1');
+  await pagina.keyboard.press('KeyF', { delay: 90 });
+  await pagina.waitForFunction(() => window.__imont.jogo.historia.rotina.dia.n === 2 && window.__imont.jogo.tela === 'jogando', null, { timeout: 20_000 });
+  await pagina.waitForTimeout(1500);
+  console.log('no dia seguinte ', JSON.stringify(await estado()));
+  await foto('casa-dormir-2');
 }

@@ -8,6 +8,7 @@ import type { V3 } from '../fisica/matematica';
 import type { Mundo } from '../fisica/mundo';
 import type { Objeto } from '../mapa/objetos';
 import { type Lugar3D, levar, levarMalha, levarObjeto, trazer } from '../mapa/pedaco';
+import type { Pose } from '../mapa/vaga';
 import { type Forma2, distancia, vistoDeCima } from '../pessoas/mente/plano';
 import { FIRME } from '../quebra/reacoes';
 import { Desenho, desenharFolha, desenharPortao } from './desenho';
@@ -27,6 +28,8 @@ const [DX, DZ] = [16, 2];
 const [A_PE, DO_CARRO] = [2.4, 13];
 /** Devagar: a mais que isto (m/s) quem passa na rua não está chegando em casa. */
 const CHEGANDO = 6;
+/** De quão perto se deita na cama, em metros. */
+const NA_CAMA = 0.75;
 /** A luz do cômodo fica acesa por mais tanto tempo depois que se sai dele, em segundos. */
 const APAGA = 12;
 /** Uma lâmpada de casa é bem mais fraca que a de um estacionamento. */
@@ -154,6 +157,34 @@ export class Casa {
   entreParedes(pe: V3): boolean {
     const c = this.comodoEm(pe);
     return !!c && !c.aberto;
+  }
+
+  /** Ao lado da cama dele, olhando para ela. A primeira da planta é a dele. */
+  naCama([x, y, z]: V3, olha: number): boolean {
+    const cama = this.obra.camas[0];
+    if (!cama || Math.abs(y - this.lugar.y - cama.y) > 0.6) return false;
+    const [u, v] = trazer(this.lugar, x, z);
+    const [du, dv] = [cama.x - u, cama.z - v];
+    const longe = Math.hypot(Math.max(0, Math.abs(du) - cama.hx), Math.max(0, Math.abs(dv) - cama.hz));
+    const r = olha - this.lugar.rumo;
+    return longe < NA_CAMA && Math.sin(r) * du + Math.cos(r) * dv > 0.3 * Math.hypot(du, dv);
+  }
+
+  /** De pé ao lado da cama. */
+  get aoAcordar(): Pose | null {
+    const cama = this.obra.camas[0];
+    return cama ? this.pose(cama.pe.x, cama.pe.z, cama.pe.rumo, cama.y) : null;
+  }
+
+  /** O meio da garagem, com o carro de frente para a rua. */
+  get vaga(): Pose {
+    const [x0, z0, x1, z1] = this.planta.andares[0]!.comodos.find((c) => c.nome === 'garagem')!.area;
+    return this.pose((x0 + x1) / 2, (z0 + z1) / 2 - 0.4, Math.PI, 0);
+  }
+
+  private pose(u: number, v: number, rumo: number, y: number): Pose {
+    const [x, py, z] = levar(this.lugar, [u, y, v]);
+    return { x, y: py, z, rumo: this.lugar.rumo + rumo };
   }
 
   private noMapa(u: number, v: number): [number, number] {
