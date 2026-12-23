@@ -20,9 +20,9 @@ export const cor = (h: string): Cor => [1, 3, 5].map((i) => parseInt(h.slice(i, 
  * grosso: paredes, telhados e o que se vê de longe, com sombra. miudo: grade, moldura e cano, some ao longe.
  * chao: recebe sombra e não faz; tinta é o que fica colado em cima dele. longe: morros e casas do fundo, fora da sombra.
  * folha: copa e trepadeira, some na câmera de cima; folhaBaixa: moita e cerca-viva; mato: capim, some ao longe; caidas: folha no chão;
- * folhaLonge: mata dos morros, sem sombra.
+ * folhaLonge: mata dos morros, sem sombra. escrito: letreiro e cartaz, com a imagem das letras.
  */
-export type Classe = 'grosso' | 'miudo' | 'chao' | 'tinta' | 'longe' | 'vidro' | 'folha' | 'folhaBaixa' | 'mato' | 'caidas' | 'folhaLonge';
+export type Classe = 'grosso' | 'miudo' | 'escrito' | 'chao' | 'tinta' | 'longe' | 'vidro' | 'folha' | 'folhaBaixa' | 'mato' | 'caidas' | 'folhaLonge';
 
 /** Como uma face é acabada: a superfície, a tinta por cima e o quanto o tempo passou. */
 export interface Acabamento {

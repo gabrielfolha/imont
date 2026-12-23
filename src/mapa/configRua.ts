@@ -1,3 +1,4 @@
+import type { Coisa } from './coisas';
 import type { Piso } from './pisos';
 import type { FormaRua, LadoRua } from './perfilRua';
 
@@ -59,5 +60,7 @@ export interface ConfigRua extends FormaRua {
   arvores: readonly Arvore[];
   placas: readonly { x: number; z: number; texto: TextoPlaca }[];
   lixeiras: readonly { x: number; z: number }[];
+  /** Banca, ponto, orelhão, caçamba, saco de lixo: o que mais ocupa a calçada e a beira da pista. */
+  coisas?: readonly Coisa[];
   pintura: readonly Pintura[];
 }

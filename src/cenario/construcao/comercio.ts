@@ -1,18 +1,19 @@
 import { type Acabamento, acabamento, misturarCor } from '../camadas';
 import { enrolar, janela, vidro } from './aberturas';
+import { LETREIROS, escreverLetreiro } from '../rua/escritos';
 import { type Canteiro, cinta, cobrir, janelasComuns, levantar, sortearJanelas, vaoJanela, vaoPorta } from './corpo';
 import { antena, arCondicionado, caixaDagua } from './miudezas';
 import { CONCRETO, FIBROCIMENTO, GRANITO, PVC, chance, entre, escolher } from './paleta';
 import { type Ponto, type Vao, arrumar, retangulo, volume } from './paredes';
 import { FORRO, cobertura, platibanda } from './telhados';
 
-const LETREIROS = ['#7c2f28', '#2f4f6b', '#3d5b41', '#c2a24c', '#d9d5ca', '#5b4a63', '#b0673a'] as const;
-
-/** Chapa do letreiro, com a moldura e o desbotado de sol. As letras entram como decalque. */
+/** Chapa do letreiro, com a moldura e o nome da loja. */
 function letreiro(c: Canteiro, x0: number, x1: number, y: number, z: number): void {
   const { m, r } = c;
-  const a = acabamento('liso', escolher(r, LETREIROS), { aspereza: 0.75, sujeira: 0.5 });
+  const i = Math.floor(r() * LETREIROS.length);
+  const a = acabamento('liso', LETREIROS[i]!.fundo, { aspereza: 0.75, sujeira: 0.5 });
   m.caixa(x0, x1, y, y + 0.75, z, z + 0.12, a, 'fedcb', { topo: y + 0.75 });
+  if (!m.simples) escreverLetreiro(m, i, x0 + 0.01, x1 - 0.01, y + 0.04, y + 0.71, z + 0.123);
   m.com({ classe: 'miudo' }, () => {
     const borda: Acabamento = { ...a, tinta: misturarCor(a.tinta, [0.9, 0.9, 0.88], 0.6) };
     for (const [y0, y1] of [[y, y + 0.04], [y + 0.71, y + 0.75]] as const) m.caixa(x0, x1, y0, y1, z + 0.12, z + 0.135, borda, 'fcb');

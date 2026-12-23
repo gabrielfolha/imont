@@ -19,12 +19,12 @@ export interface Quadro {
 export type MateriaisMalha = Record<Classe, Material>;
 
 const SOMBRA: Record<Classe, readonly [faz: boolean, recebe: boolean]> = {
-  grosso: [true, true], miudo: [false, true], chao: [false, true], tinta: [false, true], longe: [false, false], vidro: [false, true], folha: [true, true], folhaBaixa: [true, true], mato: [false, true], caidas: [false, true], folhaLonge: [false, false],
+  grosso: [true, true], miudo: [false, true], chao: [false, true], tinta: [false, true], longe: [false, false], vidro: [false, true], escrito: [false, true], folha: [true, true], folhaBaixa: [true, true], mato: [false, true], caidas: [false, true], folhaLonge: [false, false],
 };
 /** Até onde o miúdo e o capim aparecem, a partir do meio do trecho. */
-const ALCANCE: Partial<Record<Classe, number>> = { miudo: 48, mato: 42 };
+const ALCANCE: Partial<Record<Classe, number>> = { miudo: 48, mato: 42, escrito: 75 };
 /** Lado do pedaço de chão que vira uma malha só: o que está fora da vista não é desenhado. */
-const TRECHO: Record<Classe, number> = { grosso: 32, miudo: 32, chao: 52, tinta: 52, longe: 240, vidro: 32, folha: 40, folhaBaixa: 40, mato: 32, caidas: 52, folhaLonge: 240 };
+const TRECHO: Record<Classe, number> = { grosso: 32, miudo: 32, escrito: 60, chao: 52, tinta: 52, longe: 240, vidro: 32, folha: 40, folhaBaixa: 40, mato: 32, caidas: 52, folhaLonge: 240 };
 
 /** Vértices que crescem conforme se desenha. */
 class Balde {
@@ -156,7 +156,7 @@ export class Malha {
   face(pontos: readonly P3[], a: Acabamento, o: OpcoesFace = {}): void {
     const { q } = this;
     const pedida = a.classe ?? this.classe;
-    if (this.simples && (pedida === 'miudo' || pedida === 'mato')) return;
+    if (this.simples && (pedida === 'miudo' || pedida === 'mato' || pedida === 'escrito')) return;
     const classe = this.simples && pedida === 'grosso' ? 'longe' : pedida;
     const p0 = pontos[0]!;
     let [nx, ny, nz] = [0, 0, 0];

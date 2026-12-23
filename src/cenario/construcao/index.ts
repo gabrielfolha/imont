@@ -1,5 +1,5 @@
 import { type Acabamento, acabamento } from '../camadas';
-import type { Malha } from '../malha';
+import type { Malha, P3 } from '../malha';
 import { sorteio } from '../ruido';
 import { sortearTipoPortao } from './aberturas';
 import { deMadeira, obra, sobrado, terrea } from './casas';
@@ -43,6 +43,8 @@ export interface Implantacao {
   largura: number;
   fundo: number;
   uso: Uso;
+  /** Ponta do cano do padrão de luz, nas coordenadas da frente do terreno. */
+  padrao?: P3;
 }
 
 /** Constrói o terreno inteiro: muro, quintal e casa. A mesma semente dá sempre a mesma construção. */
@@ -83,7 +85,11 @@ export function construir(m: Malha, t: Terreno): Implantacao {
       });
       if (comMuro) {
         const tipo = tipoDeFrente(t.uso, r);
-        const topo = fechar(m, { tipo, largura, chao: c.chao, quintal, carro, gente, portao: sortearTipoPortao(r) }, paleta, r);
+        const { topo, padrao } = fechar(m, { tipo, largura, chao: c.chao, quintal, carro, gente, portao: sortearTipoPortao(r) }, paleta, r);
+        if (padrao) {
+          const k = padrao[0] / largura;
+          l.padrao = [p[0] + (q[0] - p[0]) * k, padrao[1], p[1] + (q[1] - p[1]) * k];
+        }
         terreno(m, c, fundo, t.uso, r);
         if (!t.contorno) plantarTerreno(c, t.uso, tipo, topo, fundo, t.semente);
       }

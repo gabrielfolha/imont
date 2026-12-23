@@ -59,6 +59,12 @@ export const RUA_PITANGUEIRA: ConfigRua = {
   ],
   placas: [{ x: -3.05, z: -24, texto: 'maoUnica' }, { x: 3.05, z: -27.5, texto: 'rua' }],
   lixeiras: [{ x: 3.3, z: -16 }, { x: 3.3, z: 21 }, { x: -3.35, z: 30 }],
+  coisas: [
+    { nome: 'propaganda', x: -3.25, z: -25.5 },
+    { nome: 'saco', x: 3.25, z: -15.2 }, { nome: 'saco', x: 3.2, z: -14.6 },
+    { nome: 'orelhao', x: 3.35, z: -3.8, aoLongo: true },
+    { nome: 'saco', x: 3.25, z: 21.8 },
+  ],
   pintura: [
     { tipo: 'pedestres', z0: -22.8, z1: -20.8, retencao: [{ z: -23.6, sentido: 1 }] },
     { tipo: 'seta', x: -0.95, z: -6.5, sentido: 1 }, { tipo: 'seta', x: -0.95, z: 23, sentido: 1 },

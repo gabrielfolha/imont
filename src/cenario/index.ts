@@ -11,10 +11,14 @@ import { criarHorizonte } from './horizonte';
 import { Lampadas, pouparLampadas } from './luzes';
 import { Malha, type MateriaisMalha } from './malha';
 import { type Materiais, criarMateriais } from './materiais';
-import { criarLixeiras, criarPlacas, criarPostes } from './mobiliario';
+import { criarLixeiras, criarPlacas } from './mobiliario';
 import { Montador } from './montador';
 import { criarPredio } from './predio';
 import { criarRestaurante } from './restaurante';
+import { criarCoisas } from './rua/coisas';
+import { criarEscritos } from './rua/escritos';
+import { criarManchas } from './rua/manchas';
+import { criarPostes } from './rua/postes';
 import { criarMestre, criarVidro, olhar } from './superficie';
 import { type Texturas, carregarTexturas } from './texturas';
 import { criarFolhagem } from './plantas/folhagem';
@@ -40,7 +44,7 @@ function materiaisDaMalha(texturas: Texturas): MateriaisMalha {
   const folha = criarFolhagem(texturas.folhas);
   const copiar = <T extends Material>(de: T): T => Object.assign(de.clone(), { onBeforeCompile: de.onBeforeCompile, customProgramCacheKey: de.customProgramCacheKey });
   const noChao = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
-  return { grosso: mestre, miudo: mestre, chao: mestre, longe: mestre, tinta: Object.assign(copiar(mestre), noChao), vidro: criarVidro(), folha, folhaBaixa: copiar(folha), mato: copiar(folha), folhaLonge: copiar(folha), caidas: Object.assign(copiar(folha), noChao) };
+  return { grosso: mestre, miudo: mestre, chao: mestre, longe: mestre, tinta: Object.assign(copiar(mestre), noChao), vidro: criarVidro(), escrito: criarEscritos(), folha, folhaBaixa: copiar(folha), mato: copiar(folha), folhaLonge: copiar(folha), caidas: Object.assign(copiar(folha), noChao) };
 }
 
 export interface MapaMontado {
@@ -61,10 +65,12 @@ export function montarMapa(m: Materiais, unicos: MateriaisMalha, mapa: Mapa, reg
         const lotes = criarCasas(b.malha, pedaco);
         criarCalcadas(b.malha, pedaco, lotes);
         criarMato(b.malha, pedaco, lotes);
-        criarPostes(b, m, pedaco);
+        criarPostes(b.malha, pedaco, lotes);
+        criarCoisas(b.malha, pedaco);
         criarPlacas(b, m, pedaco);
         criarLixeiras(b, m, pedaco);
         criarArvores(b.malha, pedaco);
+        criarManchas(b.malha, pedaco);
         pintarRua(b, m, pedaco);
       }
       if (pedaco.id === 'jabuticabas') criarPredio(b.malha, alto.malha);
