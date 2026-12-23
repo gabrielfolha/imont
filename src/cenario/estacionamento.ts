@@ -91,8 +91,10 @@ function lajes(b: Montador): void {
 function rampa(b: Montador, m: Materiais): void {
   const parede = m.parede('#d9d2c0');
   b.caixa(parede, RAMPA.x1, RAMPA.boca, -0.1, TOPO, RAMPA.z0 - 0.2, RAMPA.z0);
+  // o palmo entre o depósito e o pé da rampa
+  b.caixa(parede, DEPOSITO.x1, RAMPA.x1, -0.1, TETO, RAMPA.z0 - 0.2, RAMPA.z0);
   b.caixa(m.cimento, RAMPA.x1 - 0.02, RAMPA.boca + 0.02, TOPO, TOPO + 0.05, RAMPA.z0 - 0.22, RAMPA.z0 + 0.02, 3, ENFEITE);
-  b.caixa(m.parede('#e2ddcc'), RAMPA.boca, RAMPA.boca + 0.15, TETO, TOPO, RAMPA.z0, LOTE.z1 - e);
+  b.caixa(m.parede('#e2ddcc'), RAMPA.boca, RAMPA.boca + 0.15, TETO, TOPO, RAMPA.z0 - 0.2, LOTE.z1 - e);
 }
 
 function escada(b: Montador, m: Materiais): void {
