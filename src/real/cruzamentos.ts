@@ -1,6 +1,7 @@
 import type { Braco, Cruzamento } from './formato';
 import type { NomeMalha, P3, Tecelao } from './malha';
-import { altoDe, calcadaDe, foraDe, noQuadro, quadroDe } from './perfil';
+import { altoDe, foraDe, noQuadro, quadroDe } from './perfil';
+import { pisoDo } from './pisos-calcada';
 
 /** Um braço visto de dentro do cruzamento: direção para fora e as linhas do corte dos dois lados. */
 interface Chegada {
@@ -322,9 +323,21 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
     const comGuia = bi.guiaEsquerda || bj.guiaDireita;
     // a esquina veste a calçada do braço mais importante dos dois
     const dono = (bi.guiaEsquerda && bi.braco.g >= bj.braco.g) || !bj.guiaDireita ? bi.braco : bj.braco;
-    const [, resto] = calcadaDe(dono.tipo, dono.nome, c.x, c.z);
-    const nomes: NomeMalha[] = comGuia ? ['sarjeta', 'guia', 'guia', 'guia', resto, resto] : [piso, 'terra', 'terra', 'terra', 'terra', 'terra'];
-    for (let k = 0; k < 6; k++) t.fita(nomes[k]!, curvas[k]!, curvas[k + 1]!);
+    const nomes: NomeMalha[] = comGuia ? ['sarjeta', 'guia', 'guia', 'guia'] : [piso, 'terra', 'terra', 'terra', 'terra', 'terra'];
+    nomes.forEach((n, k) => t.fita(n, curvas[k]!, curvas[k + 1]!));
+    if (comGuia) {
+      // o piso da esquina é de um dono só, assentado no rumo da rua principal
+      const { piso: qual, semente } = pisoDo(dono.tipo, dono.nome, c.x, c.z, Math.imul(c.no + 1, 4099) + i);
+      const de = bs.find((b) => b.braco === dono)!;
+      const calcada = Math.max(...dono.calcada);
+      const fora = foraDe(dono.g, calcada);
+      const fileira = (k: number) => curvas[k]!.map((p) => t.ponto('calcada', p, [(p[0] - c.x) * de.dx + (p[2] - c.z) * de.dz, (p[0] - c.x) * de.dz - (p[2] - c.z) * de.dx], [qual, semente, fora[7]! - fora[k + 1]!]));
+      for (const k of [4, 5]) {
+        const [a, b] = [fileira(k), fileira(k + 1)];
+        const ordem = a.map((_, q) => q);
+        t.costurar('calcada', a, ordem, b, ordem);
+      }
+    }
     const m = curvas[6]![curvas[6]!.length >> 1]!;
     t.fita('saia', curvas[6]!, curvas[7]!, [m[0] - c.x, 0, m[2] - c.z]);
     if (redondo) setas.push(contorno.length + (curvas[0]!.length >> 1) - 1);

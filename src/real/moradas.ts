@@ -1,0 +1,166 @@
+import { type Edificio, planejarEdificio } from '../cenario/construcao/bairro/edificio';
+import { type Morada, planejar } from '../cenario/construcao/bairro/morada';
+import { areaDe } from '../cenario/construcao/paredes';
+import type { P3 as Ponto3 } from '../cenario/malha';
+import { cruz, deEixos, unitario } from '../fisica/matematica';
+import { tipoDoPredio } from '../marcos/bloco';
+import type { Bloco, Predio } from './formato';
+import type { P3, Tecelao } from './malha';
+import { CORES, type Parado, modeloPor } from './parados';
+import { sorteio } from './predios';
+import type { Chao } from './terreno';
+import { Pista } from './vias';
+
+/*
+ * A ponte entre o contorno do mapa e a casa de bairro (src/cenario/construcao/bairro): junta o que a casa precisa saber
+ * do lugar (terreno, calçada, guia rebaixada, vizinhos) e leva à física e à fila de carros parados o que ela tem de sólido.
+ */
+
+const CASAS: ReadonlySet<Predio['uso']> = new Set(['casa', 'sobrado', 'edicula']);
+export const eMorada = (p: Predio): boolean => CASAS.has(p.uso);
+
+const CELULA = 24;
+/** O que há em volta de um bloco: os contornos de todos os prédios e onde a guia é rebaixada. */
+export class Vizinhanca {
+  private readonly predios = new Map<string, Predio[]>();
+  private readonly guias = new Map<string, [number, number][]>();
+
+  constructor(blocos: readonly Bloco[]) {
+    const por = <T>(m: Map<string, T[]>, i: number, j: number, v: T) => void (m.get(`${i},${j}`) ?? m.set(`${i},${j}`, []).get(`${i},${j}`)!).push(v);
+    for (const b of blocos) {
+      for (const p of b.predios) {
+        if (p.uso === 'terreno') continue;
+        const [xs, zs] = [p.contorno.map((q) => q[0]), p.contorno.map((q) => q[1])];
+        for (let j = Math.floor(Math.min(...zs) / CELULA); j <= Math.floor(Math.max(...zs) / CELULA); j++) for (let i = Math.floor(Math.min(...xs) / CELULA); i <= Math.floor(Math.max(...xs) / CELULA); i++) por(this.predios, i, j, p);
+      }
+      for (const v of b.vias) {
+        if (!v.rebaixos.length) continue;
+        const pista = new Pista(v);
+        for (const r of v.rebaixos) {
+          const q = pista.quadro(r.s);
+          const u = r.lado * (v.g + v.calcada[r.lado > 0 ? 0 : 1]);
+          const [x, z] = [q.x + q.nx * u, q.z + q.nz * u];
+          por(this.guias, Math.floor(x / CELULA), Math.floor(z / CELULA), [x, z]);
+        }
+      }
+    }
+  }
+
+  /** Há um prédio, que não seja `menos`, em cima deste ponto. */
+  ocupado(x: number, z: number, menos: Predio): boolean {
+    return (this.predios.get(`${Math.floor(x / CELULA)},${Math.floor(z / CELULA)}`) ?? []).some((p) => {
+      if (p === menos) return false;
+      const c = p.contorno;
+      let sim = false;
+      for (let i = 0, j = c.length - 1; i < c.length; j = i++) {
+        const [[ax, az], [bx, bz]] = [c[i]!, c[j]!];
+        if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) sim = !sim;
+      }
+      return sim;
+    });
+  }
+
+  entradasPerto(x: number, z: number): [number, number][] {
+    const [i, j] = [Math.floor(x / CELULA), Math.floor(z / CELULA)];
+    const saida: [number, number][] = [];
+    for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) saida.push(...(this.guias.get(`${a},${b}`) ?? []));
+    return saida;
+  }
+}
+
+/** Passo da grade com que o terreno é desenhado (gerar.ts). */
+const PASSO = 2;
+/** Altura do terreno como ele é desenhado, em triângulos de 2 m: é por cima deles que a garagem e o caminho são assentados. */
+class Assente {
+  private readonly nos = new Map<number, number>();
+  constructor(private readonly chao: Chao) {}
+  private no(i: number, j: number): number {
+    const k = i * 100003 + j;
+    let y = this.nos.get(k);
+    if (y === undefined) this.nos.set(k, (y = this.chao.altura(i * PASSO, j * PASSO)));
+    return y;
+  }
+  altura = (x: number, z: number): number => {
+    const [i, j] = [Math.floor(x / PASSO), Math.floor(z / PASSO)];
+    const [u, v] = [x / PASSO - i, z / PASSO - j];
+    const [a, b, c, d] = [this.no(i, j), this.no(i + 1, j), this.no(i, j + 1), this.no(i + 1, j + 1)];
+    const malha = u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+    return Math.max(malha, this.chao.altura(x, z)) + 0.05;
+  };
+}
+const assentes = new WeakMap<Chao, Assente>();
+
+const assenteDe = (chao: Chao): Assente => {
+  const a = assentes.get(chao) ?? new Assente(chao);
+  assentes.set(chao, a);
+  return a;
+};
+
+/** A casa deste contorno, ou nulo quando ele não é casa ou não tem quinas retas (aí fica com o desenho genérico). */
+export function moradaDe(p: Predio, chao: Chao, viz: Vizinhanca): Morada | null {
+  if (!eMorada(p)) return null;
+  const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
+  return planejar({
+    contorno: p.contorno, frente: p.frente, andares: Math.max(1, p.andares), semente: p.semente, edicula: p.uso === 'edicula',
+    chao: chao.altura, assente: assenteDe(chao).altura, borda: (x, z) => chao.medir(x, z).borda, ocupado: (x, z) => viz.ocupado(x, z, p), entradas: viz.entradasPerto((a[0] + b[0]) / 2, (a[1] + b[1]) / 2),
+  });
+}
+
+const feitos = new WeakMap<Predio, { chao: Chao; e: Edificio | null }>();
+/** Moradia de três andares ou mais e galpão grande: o que não é comércio (src/marcos/comercios) nem casa. */
+export function edificioDe(p: Predio, chao: Chao): Edificio | null {
+  if (p.uso !== 'predio' && p.uso !== 'galpao') return null;
+  const pronto = feitos.get(p);
+  if (pronto?.chao === chao) return pronto.e;
+  const comercio = tipoDoPredio(p);
+  const meu = p.uso === 'galpao' ? comercio === null : p.andares >= 3 && (comercio === null || comercio === 'apartamentos' || (p.andares >= 6 && areaDe(p.contorno) > 700));
+  const e = meu ? planejarEdificio({
+    contorno: p.contorno, frente: p.frente, andares: p.andares, semente: p.semente, uso: p.uso === 'galpao' ? 'galpao' : 'moradia',
+    chao: chao.altura, assente: assenteDe(chao).altura, borda: (x, z) => chao.medir(x, z).borda,
+  }) : null;
+  feitos.set(p, { chao, e });
+  return e;
+}
+
+/** O que se ergue neste contorno com o desenho e a física do mesmo plano. Nulo quando fica com o desenho genérico. */
+export const obraDe = (p: Predio, chao: Chao, viz: Vizinhanca): Obra | null => moradaDe(p, chao, viz) ?? edificioDe(p, chao);
+export type Obra = Pick<Morada, 'solidos' | 'pisos' | 'carros' | 'porta' | 'desenhar'>;
+
+/** Paredes, muros, pilares e piso de garagem como a física os sente: exatamente onde são desenhados. */
+export function tecerObra(t: Tecelao, m: Obra): void {
+  for (const s of m.solidos) {
+    const c = s.contorno;
+    const giro = Math.sign(c.reduce((q, p, i) => q + p[0] * c[(i + 1) % c.length]![1] - c[(i + 1) % c.length]![0] * p[1], 0)) || 1;
+    for (let i = 0; i < c.length; i++) {
+      const [a, b] = [c[i]!, c[(i + 1) % c.length]!];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l < 0.02) continue;
+      const fora: P3 = [(giro * (b[1] - a[1])) / l, 0, (-giro * (b[0] - a[0])) / l];
+      const q = [t.ponto('colisao', [a[0], s.base, a[1]]), t.ponto('colisao', [b[0], s.base, b[1]]), t.ponto('colisao', [a[0], s.topo, a[1]]), t.ponto('colisao', [b[0], s.topo, b[1]])] as const;
+      t.tri('colisao', q[0], q[1], q[2], fora);
+      t.tri('colisao', q[1], q[3], q[2], fora);
+    }
+  }
+  for (const k of m.pisos) {
+    const n = k.map((p) => t.ponto('sobMarco', [p[0], p[1], p[2]])) as [number, number, number, number];
+    t.tri('sobMarco', n[0], n[1], n[2]);
+    t.tri('sobMarco', n[0], n[2], n[3]);
+  }
+}
+
+/** Os carros guardados na garagem e no quintal, no mesmo formato dos parados na rua. Os ids ficam acima dos deles. */
+export function carrosGuardados(m: Obra, p: Predio): Parado[] {
+  return m.carros.map((c, i): Parado => {
+    const r = sorteio(c.semente);
+    const [tras, frente] = [c.tras, c.frente] as readonly [Ponto3, Ponto3];
+    const adiante = unitario([frente[0] - tras[0], frente[1] - tras[1], frente[2] - tras[2]]);
+    // esquerda de quem dirige: na garagem o piso não tem caimento de lado
+    const esquerda = unitario([adiante[2], 0, -adiante[0]]);
+    const cima = unitario(cruz(adiante, esquerda));
+    const acaso = r();
+    return {
+      id: (0x80000000 + ((Math.imul(p.semente, 7) + i) & 0x7fffffff)) >>> 0, x: (tras[0] + frente[0]) / 2, y: (tras[1] + frente[1]) / 2, z: (tras[2] + frente[2]) / 2,
+      rot: deEixos(cruz(cima, adiante), cima, adiante), modelo: acaso, ficha: modeloPor(acaso).id, cor: CORES[Math.floor(r() * CORES.length)]!,
+    };
+  });
+}

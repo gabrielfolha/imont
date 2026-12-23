@@ -5,8 +5,8 @@ import type { NomeMalha } from './malha';
 
 /** A superfície fotografada que cada malha usa, das mesmas imagens da rua de bairro. */
 const FOTO: Partial<Record<NomeMalha, Camada>> = {
-  asfalto: 'asfalto', paralelepipedo: 'paralelepipedo', bloquete: 'bloquete', terra: 'terra', sarjeta: 'concreto', guia: 'concreto', calcada: 'cimentado', calcadaOndas: 'petitPave', calcadaLajota: 'lajota', canteiro: 'grama',
-  saia: 'concreto', grama: 'grama', remendo: 'asfaltoVelho', telhado: 'telha', laje: 'concreto',
+  asfalto: 'asfalto', paralelepipedo: 'paralelepipedo', bloquete: 'bloquete', terra: 'terra', sarjeta: 'concreto', guia: 'concreto',
+  saia: 'concreto', remendo: 'asfaltoVelho', telhado: 'telha', laje: 'concreto',
 };
 
 /** Metros por repetição da textura de cada material; 0 é textura que já vem na medida (0 a 1). */
@@ -79,18 +79,24 @@ function galho(): CanvasTexture {
   return t;
 }
 
-/** Liga cada nome de malha ao material que desenha. As fotos começam a baixar aqui e entram conforme chegam. */
+/**
+ * Liga cada nome de malha ao material que desenha. As fotos começam a baixar aqui e entram conforme chegam.
+ * A calçada e a grama saem lisas: quem tem as texturas em camadas troca pelos materiais delas (material-calcada.ts e material-terreno.ts).
+ */
 export function criarMateriaisReais(): Record<NomeMalha, Material> {
   const noChao = (nivel: number) => ({ polygonOffset: true, polygonOffsetFactor: -nivel, polygonOffsetUnits: -nivel });
   // a cor da árvore vem no vértice, já esverdeada: aqui ela só volta ao claro, porque a foto da folha também é verde
   const copa = new MeshStandardMaterial({ map: galho(), color: new Color(1.6, 1.15, 1.8), vertexColors: true, side: DoubleSide, alphaTest: 0.42, roughness: 0.8 });
   const proprios: Partial<Record<NomeMalha, ConstructorParameters<typeof MeshStandardMaterial>[0]>> = {
-    sarjeta: { color: '#a19c92' }, guia: { color: '#dedbd0' }, saia: { color: '#c9c6bd' }, grama: { vertexColors: true }, telhado: { vertexColors: true }, laje: { vertexColors: true }, remendo: noChao(1),
+    sarjeta: { color: '#b0aea8' }, guia: { color: '#dedbd0' }, saia: { color: '#c9c6bd' }, telhado: { vertexColors: true }, laje: { vertexColors: true }, remendo: noChao(1),
   };
   const prontas = new Map<Camada, { map: Texture; normalMap: Texture }>();
   const fotos = Object.fromEntries(Object.entries(FOTO).map(([n, c]) => [n, fotografar(c, prontas, proprios[n as NomeMalha])])) as unknown as Record<NomeMalha, Material>;
   return {
     ...fotos,
+    calcada: new MeshStandardMaterial({ color: '#8b8880', roughness: 0.95 }),
+    grama: new MeshStandardMaterial({ color: '#5e7147', roughness: 0.96 }),
+    canteiro: new MeshStandardMaterial({ color: '#5e7147', roughness: 0.96 }),
     tintaBranca: new MeshStandardMaterial({ color: '#f7f6f0', roughness: 0.8, ...noChao(2) }),
     tintaAmarela: new MeshStandardMaterial({ color: '#f0b429', roughness: 0.8, ...noChao(2) }),
     tampa: new MeshStandardMaterial({ color: '#2b2d2f', roughness: 0.6, metalness: 0.5, ...noChao(2) }),

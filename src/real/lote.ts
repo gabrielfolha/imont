@@ -14,8 +14,8 @@ import { type Forma2, vistoDeCima } from '../pessoas/mente/plano';
 import type { Cameras } from '../tela/cameras';
 import type { Passeio } from './passeio';
 
-/** Daqui para lá (m) o lote não aparece: a neblina e as casas da frente já o esconderam. */
-const VER = 220;
+/** Daqui para lá (m) o lote não aparece: as casas da frente já o esconderam. */
+const VER = 320;
 
 /** Todas as malhas numa só, do jeito que a física pede. */
 function juntar(malhas: readonly MalhaFaixa[]): { posicoes: Float32Array; indices: Uint32Array } {

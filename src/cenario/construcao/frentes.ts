@@ -18,6 +18,8 @@ export interface Frente {
   carro?: readonly [number, number];
   gente?: readonly [number, number];
   portao: TipoPortao;
+  /** Altura da parte cheia. Sem ela, é sorteada na medida do tipo. */
+  altura?: number;
 }
 
 const PILAR = 0.24;
@@ -34,7 +36,7 @@ const PASSO_DEGRAU = 2.5;
 export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): { topo: number | null; padrao?: readonly [a: number, y: number] } {
   const vaos = [f.carro, f.gente].filter((v) => v !== undefined).sort((a, b) => a[0] - b[0]);
   const alturas = { gradeBaixa: entre(r, 0.35, 0.8), muroAlto: entre(r, 1.85, 2.35), pedra: entre(r, 0.5, 0.9), cerca: 0.12, mureta: entre(r, 0.75, 1.05), tijolo: entre(r, 1.8, 2.2) };
-  const h = alturas[f.tipo];
+  const h = f.altura ?? alturas[f.tipo];
   const alto = f.tipo === 'muroAlto' || f.tipo === 'tijolo' ? h : f.tipo === 'cerca' ? 1.15 : f.tipo === 'mureta' ? h : entre(r, 1.5, 1.95);
   const corpo: Acabamento = f.tipo === 'pedra' ? acabamento('pedra', '#a7a39c', { sujeira: 0.6 }) : f.tipo === 'tijolo' ? TIJOLO : f.tipo === 'cerca' ? CONCRETO : p.parede;
   let x = 0;
