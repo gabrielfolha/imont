@@ -33,10 +33,10 @@ const servidor = createServer(async (req, res) => {
 await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
 let navegador;
 let codigo = 0;
+const erros = [];
 try {
   navegador = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const pagina = await navegador.newPage({ viewport: { width: 1440, height: 900 } });
-  const erros = [];
   pagina.on('console', (m) => ['error', 'warning'].includes(m.type()) && erros.push(m.text()));
   pagina.on('pageerror', (e) => erros.push(e.message));
   const cdp = await pagina.context().newCDPSession(pagina);
@@ -58,7 +58,7 @@ try {
   await pagina.goto(`http://127.0.0.1:${servidor.address().port}/imont/${consulta}`, { waitUntil: 'commit' });
   await pagina.waitForSelector('.carregando');
   console.log(s(), 's  tela de abertura');
-  await pagina.waitForFunction(() => window.__imont && document.querySelector('.carregando')?.classList.contains('sumindo') !== false, null, { timeout: 120_000, polling: 50 });
+  await pagina.waitForFunction(() => window.__imont && document.querySelector('.carregando')?.classList.contains('sumindo') !== false, null, { timeout: 40_000, polling: 50 });
   console.log(s(), 's  menu pronto,', (bytes / 1e6).toFixed(1), 'MB pedidos');
   await foto('menu');
   if (process.env.TUDO) console.log(JSON.stringify(await pagina.evaluate(() => [window.__passos, window.__imont.estado.carregamento])));
@@ -88,6 +88,7 @@ try {
   codigo = erros.length ? 1 : 0;
 } catch (e) {
   console.error(e);
+  if (erros.length) console.error(`CONSOLE:\n${[...new Set(erros)].join('\n')}`);
   codigo = 1;
 } finally {
   await navegador?.close();
