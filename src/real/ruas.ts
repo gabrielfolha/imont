@@ -29,6 +29,8 @@ export interface NoDaRua {
   x: number;
   z: number;
   tipo: 0 | 1 | 2;
+  /** Cruzamento largo: como na rotatória pequena, as ruas acabam cada uma no seu lugar, a alguns metros do meio do nó. */
+  largo?: true;
   /** Na rotatória pequena: raio da ilha e raio de fora do asfalto da praça, em metros. */
   ilha?: number;
   raio?: number;
@@ -73,7 +75,7 @@ export interface Ruas {
 }
 
 interface ViaCrua { a: number; b: number; n: number; k: number; f: number; g: number; cal: [number, number]; ba: number; bb: number; t?: 1; m?: 1; r?: 1; c?: 1; v?: number; pa?: 1; pb?: 1; fa?: 1; fb?: 1; p?: number[]; e?: number[] }
-interface RuasCruas { v: number; nomes: string[]; nos: number[]; sinais: number[]; ilhas?: number[]; vias: ViaCrua[]; proibido: [number, number, number][]; usos: UsoPredio[]; pontos: number[] }
+interface RuasCruas { v: number; nomes: string[]; nos: number[]; sinais: number[]; ilhas?: number[]; largos?: number[]; vias: ViaCrua[]; proibido: [number, number, number][]; usos: UsoPredio[]; pontos: number[] }
 
 const TIPOS: readonly TipoVia[] = ['rodovia', 'avenida', 'coletora', 'rua', 'servico'];
 
@@ -83,12 +85,13 @@ export function lerRuas(cru: unknown): Ruas {
   const nos: NoDaRua[] = [];
   for (let k = 0; k < r.nos.length; k += 2) nos.push({ x: r.nos[k]! / 10, z: r.nos[k + 1]! / 10, tipo: (r.sinais[k / 2] ?? 0) as 0 | 1 | 2, vias: [] });
   for (let k = 0; k < (r.ilhas?.length ?? 0); k += 3) Object.assign(nos[r.ilhas![k]!]!, { ilha: r.ilhas![k + 1]! / 10, raio: r.ilhas![k + 2]! / 10 });
+  for (const k of r.largos ?? []) nos[k]!.largo = true;
   const vias = r.vias.map((v, trecho): ViaDoGrafo => {
     const [a, b] = [nos[v.a]!, nos[v.b]!];
     // na rotatória pequena a rua acaba na beira da praça (o primeiro ou o último ponto do arquivo), não no centro do nó
-    const pontos: [number, number][] = a.tipo === 2 ? [] : [[a.x, a.z]];
+    const pontos: [number, number][] = a.tipo === 2 || a.largo ? [] : [[a.x, a.z]];
     for (let k = 0; k < (v.p?.length ?? 0); k += 2) pontos.push([v.p![k]! / 10, v.p![k + 1]! / 10]);
-    if (b.tipo !== 2) pontos.push([b.x, b.z]);
+    if (b.tipo !== 2 && !b.largo) pontos.push([b.x, b.z]);
     let comprimento = 0;
     for (let k = 1; k < pontos.length; k++) comprimento += Math.hypot(pontos[k]![0] - pontos[k - 1]![0], pontos[k]![1] - pontos[k - 1]![1]);
     const entradas: ViaDoGrafo['entradas'] = [];

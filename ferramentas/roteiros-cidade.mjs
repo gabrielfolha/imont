@@ -141,7 +141,7 @@ export async function volta({ pagina, foto }) {
 }
 
 /** O grafo de ruas lido do disco (decímetros para metros), só com o que a travessia usa. */
-function lerGrafo() {
+export function lerGrafo() {
   const g = JSON.parse(readFileSync(new URL('../public/cidade/ruas.json', import.meta.url), 'utf8'));
   const nos = [];
   for (let k = 0; k < g.nos.length; k += 2) nos.push({ x: g.nos[k] / 10, z: g.nos[k + 1] / 10, tipo: g.sinais[k / 2], vias: [] });
@@ -171,7 +171,7 @@ function lerRelevo() {
 }
 
 /** O caminho mais rápido de um ponto a outro pelas mãos certas, preferindo avenida, já na faixa da direita e dando a volta nas ilhas. */
-function caminho(grafo, de, ate) {
+export function caminho(grafo, de, ate) {
   const { nos, vias } = grafo;
   const perto = ([x, z]) => nos.reduce((m, n, i) => (n.vias.length && Math.hypot(n.x - x, n.z - z) < Math.hypot(nos[m].x - x, nos[m].z - z) ? i : m), 0);
   const [inicio, fim] = [perto(de), perto(ate)];

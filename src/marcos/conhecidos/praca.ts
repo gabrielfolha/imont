@@ -60,8 +60,8 @@ export const praca: Marco = {
 };
 
 /** Raios em que o anel muda de cor, do meio para fora, começando pelo claro. */
-const OESTE = [0, 2.6, 6.4, 7.5, 9.1, 14.5, 19.8, 21.4, 27.2, 28, 34, 35.4, 42, 43.2, 52, 62, 74, 88];
-const LESTE = [0, 2.6, 8.9, 9.8, 13.8, 18, 20.8, 21.7, 25.3, 29.9, 38, 39, 48, 60];
+const OESTE = [0, 2.6, 6.4, 7.5, 9.1, 14.5, 19.8, 21.4, 27.2, 28, 34, 35.4, 42, 43.2, 52, 62, 74, 94];
+const LESTE = [0, 2.6, 8.9, 9.8, 13.8, 18, 20.8, 21.7, 25.3, 29.9, 38, 39, 48, 60, 88];
 /** Onde a faixa tátil corta o anel, em raio. */
 const TATIL_OESTE = [9.9, 10.4] as const;
 const TATIL_LESTE = [12.6, 13.1] as const;
@@ -82,7 +82,7 @@ function calcada(o: Obrado): void {
   m.marcar('calcada');
   const fatia = (a0: number, a1: number): Ponto[] => { const am = (a0 + a1) / 2; return [C, ...[a0, am, a1].map((a, i): Ponto => [C[0] + Math.cos(a) * (i === 1 ? 190 : 130), C[1] + Math.sin(a) * (i === 1 ? 190 : 130)])]; };
   // três lados: oeste e sul com um desenho, da linha do chafariz até a escada com outro
-  if (m.simples) forrarAneis(o, LARGO, C, [{ r0: 0, r1: 7.5, a: CLARO }, { r0: 7.5, r1: 9.1, a: ESCURO }, { r0: 9.1, r1: 14.5, a: CLARO }, { r0: 14.5, r1: 26, a: ESCURO }, { r0: 26, r1: 30, a: CLARO }, { r0: 30, r1: 58, a: ESCURO }, { r0: 58, r1: 90, a: ESCURO }], PISO);
+  if (m.simples) forrarAneis(o, LARGO, C, [{ r0: 0, r1: 7.5, a: CLARO }, { r0: 7.5, r1: 9.1, a: ESCURO }, { r0: 9.1, r1: 14.5, a: CLARO }, { r0: 14.5, r1: 26, a: ESCURO }, { r0: 26, r1: 30, a: CLARO }, { r0: 30, r1: 58, a: ESCURO }, { r0: 58, r1: 94, a: ESCURO }], PISO);
   else {
     const [oeste, leste] = [aneisDe(OESTE, TATIL_OESTE), aneisDe(LESTE, TATIL_LESTE)];
     forrarAneis(o, aparar(LARGO, fatia(-1.94, 0.1)), C, leste, PISO);
@@ -151,8 +151,12 @@ function escadaria(o: Obrado): void {
       });
     }
     // rampa escondida debaixo dos degraus: é nela que o pé e a roda sobem
-    const [a, b, c, d] = [no(DEGRAU - 0.15, t0), no(DEGRAU - 0.15, t1), no(ADRO, t1), no(ADRO, t0)];
-    if (!m.simples) m.com({ classe: 'chao' }, () => m.face([[a[0], pe - 0.06, a[1]], [b[0], pe - 0.06, b[1]], [c[0], alto - 0.02, c[1]], [d[0], alto - 0.02, d[1]]], DEGRAU_PEDRA));
+    const [a, b, c, d, e, f] = [no(DEGRAU - 0.15, t0), no(DEGRAU - 0.15, t1), no(ADRO, t1), no(ADRO, t0), no(ADRO + 0.12, t1), no(ADRO + 0.12, t0)];
+    if (!m.simples) m.com({ classe: 'chao' }, () => {
+      m.face([[a[0], pe - 0.06, a[1]], [b[0], pe - 0.06, b[1]], [c[0], alto - 0.02, c[1]], [d[0], alto - 0.02, d[1]]], DEGRAU_PEDRA);
+      // entra um palmo por baixo do adro: as duas beiras são arcos partidos em pontos diferentes e deixavam fresta
+      m.face([[d[0], alto - 0.02, d[1]], [c[0], alto - 0.02, c[1]], [e[0], alto - 0.02, e[1]], [f[0], alto - 0.02, f[1]]], DEGRAU_PEDRA);
+    });
   }
   // piso do adro: da crista dos degraus e dos canteiros até a fachada
   const [q0, q1] = [no(ADRO, -0.45), no(ADRO + 0.3, 0.567)];
@@ -178,13 +182,17 @@ function escadaria(o: Obrado): void {
       m.face([nr(passoR(i), t0), nr(passoR(i), t1), nr(passoR(i + 1), t1), nr(passoR(i + 1), t0)], ESCURO);
     }
   });
-  for (let i = 0; i < f; i++) {
-    const [a, b] = [nr(passoR(i), RAMPA[1]), nr(passoR(i + 1), RAMPA[1])];
+  // a beira em pé fecha a rampa dos dois lados; do lado da palmeira, só até o canteiro começar
+  for (const [t, fora, ate] of [[RAMPA[1], 1, 29.4], [RAMPA[0], -1, DEGRAU]] as const) for (let i = 0; i < f && passoR(i) < ate; i++) {
+    const [dentro, longe] = [nr(passoR(i), t), nr(passoR(i + 1), t)];
+    // +z de `entre` fica à direita de quem anda: o sentido escolhe o lado de fora
+    const [a, b] = fora > 0 ? [dentro, longe] : [longe, dentro];
     const fundo = Math.min(o.chao(a[0], a[2]), o.chao(b[0], b[2])) - 0.3;
-    m.entre([b[0], b[2]], [a[0], a[2]], (l) => {
-      m.face([[0, fundo, 0.16], [l, fundo, 0.16], [l, a[1] + 0.14, 0.16], [0, b[1] + 0.14, 0.16]], CALCARIO);
-      m.face([[0, b[1] + 0.14, 0.16], [l, a[1] + 0.14, 0.16], [l, a[1] + 0.14, -0.04], [0, b[1] + 0.14, -0.04]], CALCARIO);
-      m.face([[l, a[1], -0.04], [0, b[1], -0.04], [0, b[1] + 0.14, -0.04], [l, a[1] + 0.14, -0.04]], CALCARIO);
+    m.entre([a[0], a[2]], [b[0], b[2]], (l) => {
+      m.face([[0, fundo, 0.16], [l, fundo, 0.16], [l, b[1] + 0.14, 0.16], [0, a[1] + 0.14, 0.16]], CALCARIO);
+      m.face([[0, a[1] + 0.14, 0.16], [l, b[1] + 0.14, 0.16], [l, b[1] + 0.14, -0.04], [0, a[1] + 0.14, -0.04]], CALCARIO);
+      m.face([[l, b[1], -0.04], [0, a[1], -0.04], [0, a[1] + 0.14, -0.04], [l, b[1] + 0.14, -0.04]], CALCARIO);
+      solido(o, 0, l, fundo, Math.max(a[1], b[1]) + 0.14, -0.04, 0.16);
     });
   }
   // corrimão de cano dos dois lados e no meio
@@ -221,7 +229,9 @@ function canteirosDaEscada(o: Obrado): void {
       m.face([[e0[0], y0 + 0.1, e0[1]], [e1[0], y0 + 0.1, e1[1]], [i1[0], y0 + 0.1, i1[1]], [i0[0], y0 + 0.1, i0[1]]], capa);
       m.face([[i0[0], y0, i0[1]], [i1[0], y0, i1[1]], [f1[0], y1, f1[1]], [f0[0], y1, f0[1]]], GRAMA);
       const meio = no(r0 + 0.3, (t0 + t1) / 2);
-      m.em({ x: meio[0], z: meio[1], dx: -Math.sin((t0 + t1) / 2), dz: Math.cos((t0 + t1) / 2) }, () => solido(o, -1.1, 1.1, pe - 0.4, alto, -3.7, 0.3));
+      // da largura do pedaço: mais que isso e se bate no ar, na escada e na rampa ao lado
+      const w = ((t1 - t0) / 2) * r1;
+      m.em({ x: meio[0], z: meio[1], dx: -Math.sin((t0 + t1) / 2), dz: Math.cos((t0 + t1) / 2) }, () => solido(o, -w, w, pe - 0.4, alto, -3.7, 0.3));
     }
     // laterais que encostam na escada
     for (const t of [a0, a1]) {

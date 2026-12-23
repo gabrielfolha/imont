@@ -20,6 +20,17 @@ export class Toque {
     return s;
   }
 
+  /** O Jolt não devolve sozinho a memória de um mundo: sem isto, treze carros seguidos acabam com ela. */
+  fim(): void {
+    if (this.parado) {
+      const corpos = this.mundo.GetPhysicsSystem().GetBodyInterface();
+      corpos.RemoveBody(this.parado.corpo.GetID());
+      corpos.DestroyBody(this.parado.corpo.GetID());
+    }
+    for (const f of this.formas.values()) f.Release();
+    this.J.destroy(this.mundo);
+  }
+
   /** Leva `b` de `de` por `caminho` metros até encostar em `a`, parado na origem de frente para +Z. Nulo se passa sem tocar. */
   levar(a: FichaCarro, b: FichaCarro, de: Pose, caminho: readonly [x: number, z: number]): { pose: Pose; ponto: [number, number, number] } | null {
     const { J } = this;

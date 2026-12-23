@@ -28,7 +28,10 @@ describe('ruas da cidade', () => {
       const r = cidade.ruaPerto(m.x, m.z, (q) => q.tipo !== 'servico')!;
       expect(r.onde, v.id).toBe('pista');
       expect(r.distancia + 1, v.id).toBeLessThan(r.via.g);
-      if (v.linha.total > 12) expect(Math.cos(m.rumo - cidade.sentidoEm(m.x, m.z)!), v.id).toBeGreaterThan(0.95);
+      if (v.linha.total <= 12) continue;
+      const segue = Math.cos(m.rumo - cidade.sentidoEm(m.x, m.z)!);
+      // na mão dupla estreita, com carro parado dos dois lados, o trânsito vai por cima do eixo: ali não há lado, e valem as duas mãos
+      expect(!r.via.maoUnica && r.distancia < 0.3 ? Math.abs(segue) : segue, v.id).toBeGreaterThan(0.95);
     }
   });
 
@@ -85,7 +88,8 @@ describe('vida em volta de quem joga', () => {
     const gente = new Multidao(b.aPe, new Estorvos([]), 9);
     const visao = new Visao((x, z, r) => cidade.prediosPerto(x, z, r));
     const voltas = new Set<readonly string[]>();
-    let [aVista, mudancas] = [0, 0];
+    const aVista: string[] = [];
+    let mudancas = 0;
     const guia = new Transito(b, 21);
     const eu = guia.por();
     guia.espalhar();
@@ -99,7 +103,7 @@ describe('vida em volta de quem joga', () => {
     olhar();
     const arredor = gente.acompanharFoco(visao.escondido, (p) => {
       mudancas++;
-      if (!visao.escondido(p.x, p.z)) aVista++;
+      if (!visao.escondido(p.x, p.z)) aVista.push(`pessoa ${p.id} surge a ${Math.hypot(p.x - gente.foco!.x, p.z - gente.foco!.z).toFixed(0)} m, em ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
     });
     t.entradas.escondido = visao.escondido;
     t.espalhar();
@@ -118,7 +122,7 @@ describe('vida em volta de quem joga', () => {
         if (t.naRua(m) === !!antes[k]) return;
         const p = antes[k] || m.em(m.s - m.veiculo.comprimento / 2);
         mudancas++;
-        if (Math.hypot(p.x - x, p.z - z) < 270 && !visao.escondido(p.x, p.z)) aVista++;
+        if (Math.hypot(p.x - x, p.z - z) < 270 && !visao.escondido(p.x, p.z)) aVista.push(`${m === onibus ? 'ônibus' : 'carro'} ${m.id} ${antes[k] ? 'some' : 'surge'} a ${Math.hypot(p.x - x, p.z - z).toFixed(0)} m, em ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
         if (m === onibus && t.naRua(m)) voltas.add(m.linha!.vias);
       });
       if (i % 30) continue;
@@ -126,7 +130,7 @@ describe('vida em volta de quem joga', () => {
       carrosPerto += t.motoristas.filter((m) => t.naRua(m) && Math.hypot(m.pose.x - x, m.pose.z - z) < 135).length;
       gentePerto += gente.pessoas.filter((p) => Math.hypot(p.x - x, p.z - z) < 77).length;
     }
-    expect(aVista).toBe(0);
+    expect(aVista).toEqual([]);
     expect(mudancas).toBeGreaterThan(20);
     expect(carrosPerto / vezes).toBeGreaterThan(9);
     expect(gentePerto / vezes).toBeGreaterThan(17);
