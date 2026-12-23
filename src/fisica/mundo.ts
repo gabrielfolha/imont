@@ -18,7 +18,7 @@ export interface Encosto {
   onde: V3;
 }
 
-/** A carroceria raspando no chão neste passo. */
+/** A carroceria do carro que se dirige raspando no chão, na guia ou numa parede neste passo. */
 export interface Raspao {
   /** Velocidade do ponto que arrasta, m/s. */
   velocidade: number;
@@ -325,7 +325,9 @@ export class Mundo {
       if (folga > 0.001 && chega * this.dt < folga) return;
       const [o1, o2] = [m1?.objeto ?? this.objetos.get(id1), m2?.objeto ?? this.objetos.get(id2)];
       if (!o1 || !o2) {
-        this.raspoes.push({ velocidade: tamanho(v), onde: p });
+        // carro parado noutra quadra, coisa solta caída na grama: não é ele que está raspando
+        const dele = m1 ?? m2;
+        if (dele && dele === this.dirigido) this.raspoes.push({ velocidade: tamanho(v), onde: p });
         return;
       }
       const outro = this.dirigido === null ? null : m1 === this.dirigido ? o2 : m2 === this.dirigido ? o1 : null;
