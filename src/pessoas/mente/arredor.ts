@@ -61,10 +61,12 @@ export class Arredor {
       if (l < 1) continue;
       const s = 0.4 + this.sorte() * (l - 0.8);
       const e = this.caminhos.ir({ passeio: q.id, metros: s }, { passeio: q.id, metros: s + 0.1 })!.em(0);
-      const longe = Math.hypot(e.x - foco.x, e.z - foco.z);
-      if (longe > foco.raio || (!aVista && (longe < COLADO || !this.escondido(e.x, e.z)))) continue;
       const lado = (this.sorte() - 0.5) * Math.max(0, q.largura - 0.8);
-      return [e.x + e.dz * lado, e.z - e.dx * lado, Math.atan2(e.dx, e.dz) + (this.sorte() < 0.5 ? Math.PI : 0)];
+      // confere o ponto em que ela vai ficar, e não o meio da calçada: um passo para o lado já sai de trás da quina
+      const [x, z] = [e.x + e.dz * lado, e.z - e.dx * lado];
+      const longe = Math.hypot(x - foco.x, z - foco.z);
+      if (longe > foco.raio || (!aVista && (longe < COLADO || !this.escondido(x, z)))) continue;
+      return [x, z, Math.atan2(e.dx, e.dz) + (this.sorte() < 0.5 ? Math.PI : 0)];
     }
     return null;
   }
