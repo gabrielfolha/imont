@@ -1,15 +1,22 @@
 import type { Cruzamento, PecaVia, TipoVia } from '../real/formato';
-import { type No, type Rua, montarBairro } from './bairro';
+import { type Servico, ateOFim } from '../vida/servicos';
+import { type No, type Rua, tecerBairro } from './bairro';
 import type { P2 } from './linha';
 import { pontoDaRua } from './ponto-da-rua';
-import type { RedeAPe } from '../pessoas/mente/rede';
+import type { Passeio, RedeAPe } from '../pessoas/mente/rede';
 import type { Bairro, Via } from './rede';
 
 /** O que o trânsito precisa saber da cidade: `ConsultaCidade` já responde a tudo. */
 export interface MapaDaCidade {
   readonly vias: readonly PecaVia[];
   readonly cruzamentos: readonly Cruzamento[];
-  altura(x: number, z: number): number;
+}
+
+/** O pedaço da cidade em volta de quem joga: só as ruas que chegam a `raio` metros dele. */
+export interface Janela {
+  x: number;
+  z: number;
+  raio: number;
 }
 
 export interface BairroReal extends Bairro {
@@ -25,6 +32,8 @@ const CARRO_PARADO = 2.1;
 /** Com carro parado dos dois lados e menos pista livre que isto, dois não se cruzam: o trânsito vai numa mão só. */
 const DOIS_CRUZAM = 4.6;
 const chave = (e: { x: number; z: number }): string => `${e.x},${e.z}`;
+/** A tantos metros da beira da janela, para dentro, já não se vê quem sai da cidade. */
+const BEIRA = 150;
 
 /** De que lado cabe carro parado sem fechar a rua, com a mesma conta de quem estaciona os carros. */
 function vagasDe(v: PecaVia): [esquerda: number, direita: number] {
@@ -34,8 +43,8 @@ function vagasDe(v: PecaVia): [esquerda: number, direita: number] {
   return [v.calcada[0] > 0 && cabe(2) ? CARRO_PARADO : 0, v.calcada[1] > 0 && cabe(1) ? CARRO_PARADO : 0];
 }
 
-/** Emenda as peças de cada trecho, de cruzamento a cruzamento. */
-function trechos(vias: readonly PecaVia[]): PecaVia[][] {
+/** Emenda as peças de cada trecho, de cruzamento a cruzamento. Do trecho que sai da janela e volta fica só o pedaço mais perto. */
+function trechos(vias: readonly PecaVia[], janela: Janela | undefined): PecaVia[][] {
   const por = new Map<number, PecaVia[]>();
   for (const v of vias) {
     if (v.tipo === 'servico') continue;
@@ -43,27 +52,33 @@ function trechos(vias: readonly PecaVia[]): PecaVia[][] {
     if (l) l.push(v);
     else por.set(v.trecho, [v]);
   }
-  const saida: PecaVia[][] = [];
-  for (const l of por.values()) {
+  const longe = (l: readonly PecaVia[]) => Math.min(...l.flatMap((v) => v.estacoes.map((e) => Math.hypot(e.x - (janela?.x ?? 0), e.z - (janela?.z ?? 0)))));
+  return [...por.values()].map((l) => {
     l.sort((a, b) => a.estacoes[0]!.s - b.estacoes[0]!.s);
+    const partes: PecaVia[][] = [];
     for (const v of l) {
-      const ultimo = saida.at(-1);
-      if (ultimo && ultimo[0]!.trecho === v.trecho && chave(ultimo.at(-1)!.estacoes.at(-1)!) === chave(v.estacoes[0]!)) ultimo.push(v);
-      else saida.push([v]);
+      const ultima = partes.at(-1);
+      if (ultima && chave(ultima.at(-1)!.estacoes.at(-1)!) === chave(v.estacoes[0]!)) ultima.push(v);
+      else partes.push([v]);
     }
-  }
-  return saida;
+    return partes.length === 1 ? partes[0]! : partes.reduce((a, b) => (longe(b) < longe(a) ? b : a));
+  });
 }
 
 /** Quem chega por esta ponta espera a vez: há pare, ou é a entrada de uma rotatória. */
 const espera = (p: PecaVia['pontas'][number]): boolean => p.linhaPare || p.cede;
 
 /** As ruas da cidade, com faixas de carro, faróis, calçadas, travessias, pontos e linhas de ônibus. */
-export function bairroReal(mapa: MapaDaCidade): BairroReal {
+export const bairroReal = (mapa: MapaDaCidade, janela?: Janela): BairroReal => ateOFim(tecerBairroReal(mapa, janela));
+
+/** O mesmo, aos pedaços. A mesma rua e a mesma passagem têm sempre o mesmo nome, seja qual for a janela. */
+export function* tecerBairroReal(mapa: MapaDaCidade, janela?: Janela): Servico<BairroReal> {
+  const perto = (p: { x: number; z: number }): boolean => !janela || Math.hypot(p.x - janela.x, p.z - janela.z) < janela.raio;
+  const pecasDaqui = mapa.vias.filter((v) => v.estacoes.some(perto));
+  yield;
   const donoDaPonta = new Map<string, string>();
-  const nos: No[] = mapa.cruzamentos.map((c, i) => {
-    // o número do nó no grafo da cidade não muda quando a janela anda
-    const id = `c${c.no >= 0 ? c.no : `x${i}`}`;
+  const nos: No[] = mapa.cruzamentos.filter((c) => perto(c) || c.bracos.some((b) => perto(b.estacao))).map((c) => {
+    const id = `c${c.no >= 0 ? c.no : chave(c)}`;
     for (const b of c.bracos) donoDaPonta.set(chave(b.estacao), id);
     return {
       id, x: c.x, z: c.z,
@@ -74,7 +89,11 @@ export function bairroReal(mapa: MapaDaCidade): BairroReal {
   });
   const meio = new Map(nos.map((n) => [n.id, n]));
   const pontos = new Map<string, number>();
-  const ruas = trechos(mapa.vias).map((pecas): Rua => {
+  // longe de quem joga, a rua que passa da beira da janela continua: o carro que vai por ela some lá fora
+  const abertas = new Set<string>();
+  const longe = (e: { x: number; z: number }): boolean => !!janela && Math.hypot(e.x - janela.x, e.z - janela.z) > janela.raio - BEIRA;
+  yield;
+  const ruas = trechos(pecasDaqui, janela).map((pecas): Rua => {
     const v = pecas[0]!;
     const [a, b] = [v.estacoes[0]!, pecas.at(-1)!.estacoes.at(-1)!];
     const no = (e: { x: number; z: number }): string => {
@@ -89,7 +108,9 @@ export function bairroReal(mapa: MapaDaCidade): BairroReal {
     const [n0, n1] = [meio.get(de)!, meio.get(ate)!];
     const pontas: [number, number] = [Math.hypot(a.x - n0.x, a.z - n0.z), Math.hypot(b.x - n1.x, b.z - n1.z)];
     const linha = pecas.flatMap((p, i) => p.estacoes.slice(i ? 1 : 0)).map((e): P2 => [e.x, e.z]);
-    const id = `${v.trecho}:${Math.round(a.s)}`;
+    const id = String(v.trecho);
+    if (ate.startsWith('fim') && longe(b)) abertas.add(`${id}:ida`);
+    if (de.startsWith('fim') && longe(a)) abertas.add(`${id}:volta`);
     for (const p of pecas) {
       const q = pontoDaRua(p);
       if (q) pontos.set(`${id}:ida`, q.s - a.s);
@@ -102,22 +123,26 @@ export function bairroReal(mapa: MapaDaCidade): BairroReal {
       preferencial: !!v.rotatoria || v.tipo === 'avenida' || v.tipo === 'coletora', pare: [espera(v.pontas[0]), espera(pecas.at(-1)!.pontas[1])],
     };
   });
-  const b = montarBairro([...meio.values()], ruas, (x, z) => mapa.altura(x, z));
-  const vias = semBecos(b.vias);
+  yield;
+  const b = yield* tecerBairro([...meio.values()], ruas);
+  const vias = semBecos(b.vias, (v) => abertas.has(v.id.replace(/\d+$/, '')));
+  yield;
   for (const id of pontos.keys()) if (!vias.has(id)) pontos.delete(id);
-  return { ...b, vias, pontos, aPe: foraDoAsfalto(b.aPe, mapa.vias), linhas: linhasDeOnibus(vias, pontos) };
+  const aPe = yield* foraDoAsfalto(b.aPe, pecasDaqui);
+  return { ...b, vias, pontos, aPe, linhas: yield* linhasDeOnibus(vias, pontos) };
 }
 
 /** Lado do quadrado em que as pistas são procuradas, em metros. */
 const QUADRADO = 16;
 
 /** Tira os caminhos a pé que caem na pista de outra rua: o lado de dentro das avenidas de duas pistas e das praças. */
-function foraDoAsfalto(aPe: RedeAPe, vias: readonly PecaVia[]): RedeAPe {
+function* foraDoAsfalto(aPe: RedeAPe, vias: readonly PecaVia[]): Servico<RedeAPe> {
   // cada quadrado do mapa sabe os pedaços de pista que passam por ele
   const grade = new Map<number, { x: number; z: number; dx: number; dz: number; l2: number; ate2: number }[]>();
   const casa = (i: number, j: number) => i * 65536 + j;
   for (const v of vias) {
     if (v.tipo === 'servico') continue;
+    yield;
     const r = v.g + 0.1;
     for (let k = 1; k < v.estacoes.length; k++) {
       const [a, b] = [v.estacoes[k - 1]!, v.estacoes[k]!];
@@ -136,7 +161,11 @@ function foraDoAsfalto(aPe: RedeAPe, vias: readonly PecaVia[]): RedeAPe {
     const t = Math.min(1, Math.max(0, ((x - p.x) * p.dx + (z - p.z) * p.dz) / p.l2));
     return (p.x + p.dx * t - x) ** 2 + (p.z + p.dz * t - z) ** 2 < p.ate2;
   });
-  const passeios = aPe.passeios.filter((p) => !p.pontos.some(([x, , z]) => noAsfalto(x, z)));
+  const passeios: Passeio[] = [];
+  for (const p of aPe.passeios) {
+    if (!p.pontos.some(([x, , z]) => noAsfalto(x, z))) passeios.push(p);
+    yield;
+  }
   const ficam = new Set(passeios.map((p) => p.id));
   const ligadas = new Set(passeios.flatMap((p) => [...p.ligaInicio, ...p.ligaFim]));
   const travessias = aPe.travessias.filter((t) => ligadas.has(t.id));
@@ -146,12 +175,13 @@ function foraDoAsfalto(aPe: RedeAPe, vias: readonly PecaVia[]): RedeAPe {
 }
 
 /** Tira do trânsito as ruas que só levam para fora do mapa: ninguém some no fim delas. */
-function semBecos(vias: ReadonlyMap<string, Via>): Map<string, Via> {
+function semBecos(vias: ReadonlyMap<string, Via>, aberta: (v: Via) => boolean): Map<string, Via> {
   const vivas = new Set(vias.keys());
+  const saidas = new Set([...vias.values()].filter((v) => !v.depois.length && aberta(v)).map((v) => v.id));
   for (let mudou = true; mudou; ) {
     mudou = false;
     for (const id of vivas) {
-      if (vias.get(id)!.depois.some((d) => vivas.has(d))) continue;
+      if (saidas.has(id) || vias.get(id)!.depois.some((d) => vivas.has(d))) continue;
       vivas.delete(id);
       mudou = true;
     }
@@ -175,8 +205,9 @@ const LINHAS = 5;
 const ONIBUS_PASSA = 2.9;
 
 /** Voltas que saem de cada ponto e tornam a ele, das que passam por mais pontos que as outras ainda não servem. */
-function linhasDeOnibus(vias: ReadonlyMap<string, Via>, pontos: ReadonlyMap<string, number>): string[][] {
-  const voltas = [...pontos.keys()].flatMap((p) => volta(vias, pontos, p) ?? []);
+function* linhasDeOnibus(vias: ReadonlyMap<string, Via>, pontos: ReadonlyMap<string, number>): Servico<string[][]> {
+  const voltas: string[][] = [];
+  for (const p of pontos.keys()) voltas.push(...(yield* volta(vias, pontos, p)));
   const saida: string[][] = [];
   const servidos = new Set<string>();
   while (saida.length < LINHAS) {
@@ -190,11 +221,12 @@ function linhasDeOnibus(vias: ReadonlyMap<string, Via>, pontos: ReadonlyMap<stri
 }
 
 /** O caminho mais barato que sai desta rua e volta a ela, sem ser curto demais. Passar num ponto sai mais em conta. */
-function volta(vias: ReadonlyMap<string, Via>, pontos: ReadonlyMap<string, number>, inicio: string): string[][] {
+function* volta(vias: ReadonlyMap<string, Via>, pontos: ReadonlyMap<string, number>, inicio: string): Servico<string[][]> {
   interface Passo { id: string; custo: number; metros: number; veio: Passo | null }
   const fila: Passo[] = [{ id: inicio, custo: 0, metros: 0, veio: null }];
   const vistos = new Map<string, number>();
   for (let n = 0; fila.length && n < 4000; n++) {
+    yield;
     let k = 0;
     fila.forEach((p, i) => p.custo < fila[k]!.custo && (k = i));
     const [p] = fila.splice(k, 1) as [Passo];

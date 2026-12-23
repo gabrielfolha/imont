@@ -56,7 +56,8 @@ describe('quem dirige sozinho pela cidade', () => {
   });
 
   it('atravessa o centro, estaciona perto do trabalho e sai de lá sem encostar em ninguém', () => {
-    const p = cidadeSolida(J, hatch91);
+    // a mão única dá uma volta grande: o recorte precisa ter o caminho inteiro
+    const p = cidadeSolida(J, hatch91, undefined, { i0: -1, j0: -1, i1: 2, j1: 2 });
     const de = vagasPerto(cidade, { x: 0, z: 0 }, 0, 160)[0]!;
     const ida = viajar(p, de, trabalho, 16);
     expect(ida.m.fase, ida.m.porque).toBe('encostado');
