@@ -26,7 +26,8 @@ export class Piloto {
   /** Pé que já estava no acelerador ao soltar o freio de mão. */
   private embalo = 0;
 
-  constructor(criar: (p: Piloto) => Roteiro, private readonly dt: number) {
+  /** `noFreioDeMao`: já parado, segura no freio de mão. Numa missão não pode: puxar o freio de mão é dizer que terminou. */
+  constructor(criar: (p: Piloto) => Roteiro, private readonly dt: number, private readonly noFreioDeMao = false) {
     this.roteiro = criar(this);
     this.roteiro.next();
   }
@@ -76,8 +77,9 @@ export class Piloto {
       if (naMao(v) && (v0 < -0.02 || (pedido < 0 && v0 < 0.3))) yield { ...(pedido > 0 ? pedal(sentido, Math.min(0.9, pedido)) : this.cmd(0, 0)), freioMao: 1 };
       else yield pedido >= 0 ? pedal(sentido, Math.min(0.9, pedido)) : pedal(-sentido, Math.min(0.9, -pedido));
     }
-    // pisa até parar e espera o câmbio ir para P. Já parado, puxa o freio de mão: ali o pedal do outro lado engata a outra marcha e vira acelerador
-    for (let t = 0; t < 1; t += Math.abs(this.ultima.velocidade) < 0.05 ? this.dt : 0) yield Math.abs(this.ultima.velocidade) < (naMao(this.ultima) ? 0.4 : 0.12) ? { ...this.cmd(0, 0), freioMao: 1 } : pedal(-sentido, 0.7);
+    // pisa até parar e espera o câmbio ir para P. Quem pode, já parado, puxa o freio de mão: ali o pedal do outro lado engata a outra marcha e vira acelerador
+    const segura = (v: Visao) => Math.abs(v.velocidade) < (naMao(v) ? 0.4 : this.noFreioDeMao ? 0.12 : 0);
+    for (let t = 0; t < 1; t += Math.abs(this.ultima.velocidade) < 0.05 ? this.dt : 0) yield segura(this.ultima) ? { ...this.cmd(0, 0), freioMao: 1 } : pedal(-sentido, 0.7);
   }
 
   /** Vai reto pela linha x até z. */

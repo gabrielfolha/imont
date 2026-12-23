@@ -10,6 +10,8 @@ import { ESPESSURA_MURO } from '../mapa/pedacoRua';
 import { sorteio } from '../mapa/sorteio';
 import { contornoDeFora } from './cruzamentos';
 import type { Bloco, Estacao, PecaVia, Predio, UsoPredio } from './formato';
+import { type LuzDoPoste, luzDaVia } from '../noite/poste-aceso';
+import { noCentro } from './centro';
 import type { NomeMalha, Tecelao } from './malha';
 import { levantarCalcada } from './raiz';
 import { desenharSolta } from './soltas';
@@ -34,9 +36,17 @@ interface ArvorePlantada extends Pe {
   terra: number;
 }
 
+/** Um poste da rede, com a luz que ele tem. */
+export interface PosteDaRua extends Pe {
+  ordem: number;
+  /** Sem dizer, LED. */
+  luz?: LuzDoPoste;
+  avenida?: boolean;
+}
+
 export interface PlanoCalcadas {
   arvores: ArvorePlantada[];
-  postes: (Pe & { ordem: number })[];
+  postes: PosteDaRua[];
   /** Vãos de fiação, de poste a poste. */
   fios: [Pe, Pe][];
   /** De que poste para que fachada desce o ramal. */
@@ -77,8 +87,9 @@ export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao:
   for (const [id, t] of trechos) {
     const postes = t.postes();
     postes.forEach((p, i) => {
-      if (t.peca(p.s)!.bloco !== bloco) return;
-      plano.postes.push({ ...p.pe, ordem: p.ordem });
+      const { pista: { via }, bloco: dele } = t.peca(p.s)!;
+      if (dele !== bloco) return;
+      plano.postes.push({ ...p.pe, ordem: p.ordem, luz: luzDaVia(via, daRua(via), noCentro(p.pe.x, p.pe.z)), avenida: via.tipo === 'avenida' });
       const outro = postes[i + 1];
       if (outro && outro.s - p.s < VAO * 2) plano.fios.push([p.pe, outro.pe]);
     });
