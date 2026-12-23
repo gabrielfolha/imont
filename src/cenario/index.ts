@@ -8,14 +8,14 @@ import { criarCasas, criarFechos } from './casas';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from './ceu';
 import { criarCalcadas, criarChao, pintarRua } from './chao';
 import { criarHorizonte } from './horizonte';
-import { Lampadas } from './luzes';
+import { Lampadas, pouparLampadas } from './luzes';
 import { Malha, type MateriaisMalha } from './malha';
 import { type Materiais, criarMateriais } from './materiais';
 import { criarLixeiras, criarPlacas, criarPostes } from './mobiliario';
 import { Montador } from './montador';
 import { criarPredio } from './predio';
 import { criarRestaurante } from './restaurante';
-import { criarMestre, criarVidro } from './superficie';
+import { criarMestre, criarVidro, olhar } from './superficie';
 import { carregarTexturas } from './texturas';
 import { criarArvores } from './vegetacao';
 
@@ -76,7 +76,13 @@ export function montarMapa(m: Materiais, unicos: MateriaisMalha, mapa: Mapa, reg
 }
 
 export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Cenario> {
+  pouparLampadas();
   const cena = new Scene();
+  // os espelhos desenham num quadro à parte: ali o material único fica no simples
+  cena.onBeforeRender = (quem) => {
+    olhar.detalhe.value = (quem as WebGLRenderer).getRenderTarget() ? 0 : 1;
+    olhar.tempo.value = (performance.now() / 1000) % 3600;
+  };
   cena.fog = new FogExp2(COR_NEBLINA, 0.0052);
   cena.environment = criarAmbiente(r);
   cena.environmentIntensity = 0.75;
