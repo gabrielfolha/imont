@@ -2,6 +2,7 @@ import type { Ajustes, Opcoes } from './ajustes';
 import { Dedo } from './dedo';
 import { FreioDeMao } from './freio-mao';
 import type { ComandoCompleto, ComandosDeixados } from './partida';
+import { Setinha } from './setinha';
 import { VolanteTeclado, volantePorDedo } from './volante';
 
 /** Coisas que acontecem uma vez a cada toque de tecla. */
@@ -17,6 +18,8 @@ export const ACOES: Readonly<Record<string, Acao>> = {
 const SALTO = 250;
 /** Parte da rapidez do volante que sobra com o motor apagado. */
 const VOLANTE_PESADO = 0.35;
+/** O Esc que solta o ponteiro ainda pode chegar como tecla até este tempo (ms) depois: não é outro toque. */
+const MESMO_ESC = 300;
 
 /** Teclado e trackpad. Guarda o ângulo do volante e devolve o comando do instante. */
 export class Entrada {
@@ -33,9 +36,23 @@ export class Entrada {
   /** Com o motor apagado não há direção hidráulica: o volante gira devagar. */
   pesado = false;
   aoAgir: (a: Acao) => void = () => undefined;
-  /** Arrastar o ponteiro na tela, para o olhar livre. */
+  /** Mexer o ponteiro preso, ou arrastar solto, para o olhar livre. */
   aoArrastar: (dx: number, dy: number) => void = () => undefined;
+  /** Agora um clique na rua prende o ponteiro. */
+  podePrender: () => boolean = () => true;
+  /** Foi um clique na rua que prendeu o ponteiro da última vez. */
+  prendeuNoClique = false;
+  /** Mexeu o mouse solto no último instante. */
+  get mexeu(): boolean {
+    return performance.now() - this.mexeuEm < 200;
+  }
+  private mexeuEm = -1e4;
   private arrastando = false;
+  /** O jogador vinha com o ponteiro preso: depois de uma pausa ou de um painel ele volta a prender. */
+  private querPreso = false;
+  /** Quem soltou foi o jogo, e não o Esc. */
+  private larguei = false;
+  private soltouEm = -1e4;
 
   constructor(private readonly alvo: HTMLElement, public ajustes: Ajustes, public opcoes: Opcoes) {
     addEventListener('keydown', (e) => this.apertar(e));
@@ -46,16 +63,26 @@ export class Entrada {
     });
     addEventListener('blur', () => this.teclas.clear());
     alvo.addEventListener('pointerdown', () => {
-      if (!this.ativo || !(this.peloTrackpad || this.aPe)) this.arrastando = true;
-      else if (this.preso) this.dedo.soltar();
-      else void this.prender();
+      if (this.preso) return this.dedo.soltar();
+      // se o navegador recusar o ponteiro preso, dirigindo pelo teclado ainda dá para arrastar
+      this.arrastando = !this.ativo || !(this.peloTrackpad || this.aPe);
+      if (!this.ativo || !this.podePrender()) return;
+      this.prendeuNoClique = true;
+      void this.prender();
     });
     addEventListener('pointerup', () => (this.arrastando = false));
     addEventListener('mousemove', (e) => this.mover(e));
     document.addEventListener('pointerlockchange', () => {
-      // Esc solta o ponteiro: vira pausa
-      if (!this.preso && this.ativo && (this.peloTrackpad || this.aPe)) this.aoAgir('pausar');
+      const { larguei } = this;
+      this.larguei = false;
+      if (this.preso) return void (this.querPreso = true);
+      if (larguei) return;
+      this.querPreso = this.prendeuNoClique = false;
+      this.soltouEm = performance.now();
+      // Esc solta o ponteiro: a pé, e com o volante nele, vira pausa. Dirigindo pelo teclado o jogo segue
+      if (this.ativo && !this.soOlha) this.aoAgir('pausar');
     });
+    new Setinha(alvo, () => this.ativo && !this.preso);
   }
 
   /** Cada carro tem o seu curso de volante, em radianos do centro ao batente. */
@@ -71,6 +98,11 @@ export class Entrada {
   /** O dedo vira o volante, com ou sem os pedais. */
   get peloTrackpad(): boolean {
     return this.opcoes.direcao !== 'teclado';
+  }
+
+  /** Dirigindo pelo teclado, o ponteiro preso só olha em volta. */
+  private get soOlha(): boolean {
+    return !this.peloTrackpad && !this.aPe;
   }
 
   /** Onde o dedo está na zona dos pedais, para mostrar na tela; nulo nos outros modos. */
@@ -101,14 +133,26 @@ export class Entrada {
     }
   }
 
+  /** De volta ao jogo: prende o ponteiro de quem precisa dele preso ou já vinha assim. */
+  async retomar(): Promise<void> {
+    if (!this.imposto && (!this.soOlha || this.querPreso)) await this.prender();
+  }
+
   soltar(): void {
     this.dedo.soltar();
-    if (this.preso) document.exitPointerLock();
+    if (!this.preso) return;
+    this.larguei = true;
+    document.exitPointerLock();
   }
 
   private apertar(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement && e.code !== 'KeyT' && e.code !== 'Escape') return;
     if (e.metaKey) return;
+    // dirigindo pelo teclado, o primeiro Esc só devolve a setinha
+    if (e.code === 'Escape' && this.ativo && this.soOlha) {
+      if (this.preso) return document.exitPointerLock();
+      if (performance.now() - this.soltouEm < MESMO_ESC) return;
+    }
     // Enter num botão já é um clique
     if (e.code === 'Enter' && e.target instanceof HTMLButtonElement) return;
     const jogo = ['Space', 'Backspace', 'AltLeft', 'AltRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'];
@@ -123,13 +167,16 @@ export class Entrada {
   private mover(e: MouseEvent): void {
     if (this.preso && this.ativo) {
       if (Math.abs(e.movementX) > SALTO || Math.abs(e.movementY) > SALTO) return;
-      if (this.aPe) return this.aoArrastar(e.movementX, e.movementY);
+      if (this.soOlha || this.aPe) return this.aoArrastar(e.movementX, e.movementY);
       const { inverterPedais, inverterVolante, sensibilidadePedal } = this.ajustes;
       const x = inverterVolante ? -e.movementX : e.movementX;
       const y = inverterPedais ? -e.movementY : e.movementY;
       const giro = this.opcoes.direcao === 'pedais' ? this.dedo.mover(x, y, sensibilidadePedal) : x;
       this.volante.angulo = volantePorDedo(this.volante.angulo, giro, this.ajustes.sensibilidadeTrackpad * this.leveza, this.maximo);
-    } else if (this.arrastando) this.aoArrastar(e.movementX, e.movementY);
+      return;
+    }
+    if (e.movementX || e.movementY) this.mexeuEm = performance.now();
+    if (this.arrastando) this.aoArrastar(e.movementX, e.movementY);
   }
 
   tecla(...codigos: string[]): boolean {

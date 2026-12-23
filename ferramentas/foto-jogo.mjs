@@ -17,10 +17,11 @@ import * as daCidade from './roteiros-cidade.mjs';
 import * as daHistoria from './roteiros-historia.mjs';
 import * as dasMissoes from './roteiros-jogo.mjs';
 import * as doPosto from './roteiros-posto.mjs';
+import * as daRe from './roteiros-re.mjs';
 import * as doMundoUnico from './roteiros-unico.mjs';
 import * as daVida from './roteiros-vida.mjs';
 
-const roteiros = { ...dasMissoes, ...daCidade, ...daHistoria, ...doMundoUnico, ...doPosto, ...daVida };
+const roteiros = { ...dasMissoes, ...daCidade, ...daHistoria, ...doMundoUnico, ...doPosto, ...daRe, ...daVida };
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const [nome = 'geral', largura = '1440', altura = '900', proporcao = '1'] = process.argv.slice(2);

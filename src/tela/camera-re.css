@@ -1,0 +1,12 @@
+/* A telinha da câmera de ré. A imagem é da placa de vídeo, por baixo: aqui ficam a moldura, as guias e o acender da tela. O lugar dela é em lugares.css. */
+.cameraRe { aspect-ratio: 1.4; border: 6px solid #0d0f11; border-radius: 13px; overflow: hidden; visibility: hidden; }
+.cameraRe.ligada { visibility: visible; }
+.cameraRe svg { position: absolute; inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); fill: none; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.cameraRe .fixa { stroke: rgba(255, 255, 255, 0.6); stroke-width: 1.8; stroke-dasharray: 5 5; }
+.cameraRe .fundo { stroke: rgba(0, 0, 0, 0.42); stroke-width: 6; }
+.cameraRe .verde { stroke: var(--verde); }
+.cameraRe .amarela { stroke: var(--amarelo); }
+.cameraRe .vermelha { stroke: var(--vermelho); }
+.cameraRe::after { content: ''; position: absolute; inset: 0; background: #0d0f11; opacity: 0; }
+.cameraRe.ligada::after { animation: acenderTela 0.35s ease-out; }
+@keyframes acenderTela { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
