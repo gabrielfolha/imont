@@ -22,7 +22,8 @@ export const cor = (h: string): Cor => [1, 3, 5].map((i) => parseInt(h.slice(i, 
  * folha: copa e trepadeira, some na câmera de cima; folhaBaixa: moita e cerca-viva; mato: capim, some ao longe; caidas: folha no chão;
  * folhaLonge: mata dos morros, sem sombra. escrito: letreiro e cartaz, com a imagem das letras.
  */
-export type Classe = 'grosso' | 'miudo' | 'escrito' | 'chao' | 'tinta' | 'longe' | 'vidro' | 'folha' | 'folhaBaixa' | 'mato' | 'caidas' | 'folhaLonge';
+export const CLASSES = ['grosso', 'miudo', 'escrito', 'chao', 'tinta', 'longe', 'vidro', 'folha', 'folhaBaixa', 'mato', 'caidas', 'folhaLonge'] as const;
+export type Classe = (typeof CLASSES)[number];
 
 /** Como uma face é acabada: a superfície, a tinta por cima e o quanto o tempo passou. */
 export interface Acabamento {

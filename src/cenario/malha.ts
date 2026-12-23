@@ -26,6 +26,22 @@ const ALCANCE: Partial<Record<Classe, number>> = { miudo: 48, mato: 42, escrito:
 /** Lado do pedaço de chão que vira uma malha só: o que está fora da vista não é desenhado. */
 const TRECHO: Record<Classe, number> = { grosso: 32, miudo: 32, escrito: 60, chao: 52, tinta: 52, longe: 240, vidro: 32, folha: 40, folhaBaixa: 40, mato: 32, caidas: 52, folhaLonge: 240 };
 
+/** Põe o material e a sombra da classe numa geometria pronta; o que é miúdo some ao longe, medido do meio dela. */
+export function montarClasse(classe: Classe, geometria: BufferGeometry, m: MateriaisMalha): Object3D {
+  const malha = new Mesh(geometria, m[classe]);
+  [malha.castShadow, malha.receiveShadow] = SOMBRA[classe];
+  malha.matrixAutoUpdate = false;
+  const alcance = ALCANCE[classe];
+  if (!alcance) return malha;
+  geometria.computeBoundingSphere();
+  const { center } = geometria.boundingSphere!;
+  const lod = new LOD();
+  lod.position.copy(center);
+  malha.position.copy(center).negate();
+  malha.updateMatrix();
+  return lod.addLevel(malha, 0).addLevel(new Group(), alcance);
+}
+
 /** Vértices que crescem conforme se desenha. */
 class Balde {
   n = 0;
@@ -283,22 +299,7 @@ export class Malha {
     const grupo = new Group();
     for (const [chave, b] of this.baldes) {
       const classe = chave.split('|')[0] as Classe;
-      const malha = new Mesh(b.geometria(), m[classe]);
-      [malha.castShadow, malha.receiveShadow] = SOMBRA[classe];
-      malha.matrixAutoUpdate = false;
-      let objeto: Object3D = malha;
-      const alcance = ALCANCE[classe];
-      if (alcance) {
-        malha.geometry.computeBoundingSphere();
-        const { center } = malha.geometry.boundingSphere!;
-        const lod = new LOD();
-        lod.position.copy(center);
-        malha.position.copy(center).negate();
-        malha.updateMatrix();
-        lod.addLevel(malha, 0).addLevel(new Group(), alcance);
-        objeto = lod;
-      }
-      grupo.add(objeto);
+      grupo.add(montarClasse(classe, b.geometria(), m));
     }
     this.baldes.clear();
     return grupo;

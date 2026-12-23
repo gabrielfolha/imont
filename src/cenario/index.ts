@@ -19,7 +19,7 @@ import { criarCoisas } from './rua/coisas';
 import { criarEscritos } from './rua/escritos';
 import { criarManchas } from './rua/manchas';
 import { criarPostes } from './rua/postes';
-import { criarMestre, criarVidro, olhar } from './superficie';
+import { acompanhar, criarMestre, criarVidro } from './superficie';
 import { type Texturas, carregarTexturas } from './texturas';
 import { criarFolhagem } from './plantas/folhagem';
 import { criarArvores, criarMato } from './vegetacao';
@@ -39,7 +39,8 @@ export interface Cenario {
 }
 
 /** Um material só para quase tudo; o que é colado no chão ganha folga para não brigar com ele. */
-function materiaisDaMalha(texturas: Texturas): MateriaisMalha {
+export function materiaisDaMalha(texturas: Texturas): MateriaisMalha {
+  pouparLampadas();
   const mestre = criarMestre(texturas);
   const folha = criarFolhagem(texturas.folhas);
   const copiar = <T extends Material>(de: T): T => Object.assign(de.clone(), { onBeforeCompile: de.onBeforeCompile, customProgramCacheKey: de.customProgramCacheKey });
@@ -85,13 +86,8 @@ export function montarMapa(m: Materiais, unicos: MateriaisMalha, mapa: Mapa, reg
 }
 
 export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Cenario> {
-  pouparLampadas();
   const cena = new Scene();
-  // os espelhos desenham num quadro à parte: ali o material único fica no simples
-  cena.onBeforeRender = (quem) => {
-    olhar.detalhe.value = (quem as WebGLRenderer).getRenderTarget() ? 0 : 1;
-    olhar.tempo.value = (performance.now() / 1000) % 3600;
-  };
+  acompanhar(cena);
   cena.fog = new FogExp2(COR_NEBLINA, 0.0036);
   cena.environment = criarAmbiente(r);
   cena.environmentIntensity = 0.75;

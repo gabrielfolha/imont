@@ -1,4 +1,4 @@
-import { MeshStandardMaterial, ShaderChunk } from 'three';
+import { MeshStandardMaterial, type Scene, ShaderChunk, type WebGLRenderer } from 'three';
 import { LADRILHOS } from './camadas';
 import type { Texturas } from './texturas';
 
@@ -102,7 +102,7 @@ if (suja > 0.0 && meio) {
   peca *= 1.0 - suja * (0.5 * desce + 0.42 * sobe);
   // respingo da terra vermelha no pé da parede
   float barro = smoothstep(0.5, 0.0, vGasto.x + (nuvemPerto.b - 0.5) * 0.45) * suja;
-  peca = mix(peca, vec3(0.165, 0.068, 0.036) * (0.7 + peca.g), 0.62 * barro);
+  peca = mix(peca, vec3(0.135, 0.066, 0.04) * (0.7 + peca.g), 0.62 * barro);
   aspereza = mix(aspereza, 0.95, 0.6 * suja * max(desce, max(sobe, barro)));
 }
 diffuseColor.rgb = peca;
@@ -129,9 +129,16 @@ reflectedLight.indirectDiffuse *= oclusao;
 reflectedLight.indirectSpecular *= oclusao * oclusao;
 `;
 
-
 /** O que muda de uma passada para outra. `detalhe` é 0 nos espelhos, que são pequenos e não pedem relevo nem mancha; `tempo`, em segundos, move o vento. */
 export const olhar = { detalhe: { value: 1 }, tempo: { value: 0 } };
+
+/** Põe `olhar` em dia a cada desenho da cena. Os espelhos desenham num quadro à parte: é assim que se sabe que é um deles. */
+export function acompanhar(cena: Scene): void {
+  cena.onBeforeRender = (quem) => {
+    olhar.detalhe.value = (quem as WebGLRenderer).getRenderTarget() ? 0 : 1;
+    olhar.tempo.value = (performance.now() / 1000) % 3600;
+  };
+}
 
 /** O material da rua inteira: paredes, telhados, muros e chão. O que muda de uma face para outra vem nos vértices. */
 export function criarMestre(t: Texturas): MeshStandardMaterial {
