@@ -149,7 +149,7 @@ export class Expediente implements Plateia {
   }
 
   aoAcontecer(f: Fato): void {
-    if (f.tipo === 'recusou') this.casa.avisar(f.texto, 'ruim', 2.6);
+    if (f.tipo === 'recusou' || f.tipo === 'descuidou') this.casa.avisar(f.texto, 'ruim', 2.6);
     else if (f.tipo !== 'entregou' && f.texto) this.casa.avisar(f.texto, '', RECADO);
   }
 

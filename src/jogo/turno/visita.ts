@@ -25,6 +25,8 @@ export class Visita {
   guardado: boolean;
   /** Segundos parado na guia, de pisca-alerta, porque a faixa estava cheia. */
   naRua = 0;
+  /** Ele pediu um cuidado com o carro, e não foi atendido. */
+  descuido = false;
 
   constructor(readonly jantar: Jantar, readonly carro: CarroDoTurno) {
     this.guardado = jantar.chega === null;
