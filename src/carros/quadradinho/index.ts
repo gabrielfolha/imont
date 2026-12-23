@@ -13,9 +13,9 @@ import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
 import { criarEscada } from './escada';
 import { EIXO_VOLANTE, INCLINACAO_VOLANTE, X_MOTORISTA, construirInterior, construirVolante, painelVivo } from './interior';
 import { atlasQuadradinho } from './mostradores';
-import { geometriaRodaParada } from './rodas';
-export { ficha } from './ficha';
+import { geometriaRodaParada, rodasNovas } from './rodas';
 
+export { ficha } from './ficha';
 
 const OLHO: P3 = [X_MOTORISTA, 1.255, -0.15];
 
@@ -60,7 +60,7 @@ function projetar(completo: boolean): Projeto {
     olho: OLHO,
     cor: '#e9e9e6',
     acabamento: 'solido',
-    roda: 'calota-raiada',
+    roda: rodasNovas[0]!.id,
     atlas: atlasQuadradinho,
     painel: painelVivo,
   };

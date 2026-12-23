@@ -1,5 +1,4 @@
 import { type FabricaCarro, type FichaCarro, type ItemGaragem, carros } from '../carros';
-import { type Conjunto, conjuntos } from '../carros/conjuntos';
 
 /** O que a pasta de um carro entrega: `src/carros/<id>/index.ts`. */
 export interface ModuloCarro extends ItemGaragem {
@@ -15,38 +14,25 @@ export interface CarroDaGaragem {
   carregar(): Promise<ModuloCarro>;
 }
 
-/** A ficha com o motor, o câmbio e a tração do conjunto de mesmo id, se houver. */
-export const equipar = (f: FichaCarro): FichaCarro => ({ ...f, ...(conjuntos as Record<string, Conjunto | undefined>)[f.id] });
-
 const pasta = (caminho: string) => caminho.split('/').at(-2)!;
-/** Só anda no trânsito: não é de quem joga. */
-const DO_TRANSITO = new Set(['onibus']);
 
 /** `prontos` já vieram com o jogo; `modulos` e `fichas` são as pastas dos outros, pelo caminho do arquivo. Pasta sem `ficha.ts` é carro em obra, e fica fora. */
 export function montarCatalogo(prontos: readonly ItemGaragem[], modulos: Record<string, () => Promise<ModuloCarro>>, fichas: Record<string, Record<string, unknown>>): CarroDaGaragem[] {
   const ficha = new Map(Object.entries(fichas).map(([c, m]) => [pasta(c), Object.values(m).find((v) => (v as FichaCarro | undefined)?.id === pasta(c)) as FichaCarro | undefined]));
-  const lista = prontos.map((item): CarroDaGaragem => {
-    const f = equipar(item.ficha);
-    return { id: f.id, nome: f.nome, ficha: f, carregar: () => Promise.resolve({ ...item, ficha: f }) };
-  });
+  const lista = prontos.map((item): CarroDaGaragem => ({ id: item.ficha.id, nome: item.ficha.nome, ficha: item.ficha, carregar: () => Promise.resolve(item) }));
   for (const [caminho, baixar] of Object.entries(modulos)) {
     const id = pasta(caminho);
-    const bruta = ficha.get(id);
-    if (!bruta || DO_TRANSITO.has(id) || lista.some((c) => c.id === id)) continue;
-    const f = equipar(bruta);
-    lista.push({ id, nome: f.nome, ficha: f, carregar: async () => {
-      const { criar, criarEstacionado } = await baixar();
-      return { criar, criarEstacionado, ficha: f };
-    } });
+    const f = ficha.get(id);
+    if (f && !lista.some((c) => c.id === id)) lista.push({ id, nome: f.nome, ficha: f, carregar: baixar });
   }
   return lista;
 }
 
-/** Pôr um carro novo na garagem é criar a pasta dele, com `index.ts` e `ficha.ts`: nada aqui muda. */
+/** Pôr um carro novo na garagem é criar a pasta dele, com `index.ts` e `ficha.ts`: nada aqui muda. O ônibus é só do trânsito. */
 export const catalogo: readonly CarroDaGaragem[] = montarCatalogo(
   carros,
-  import.meta.glob<ModuloCarro>(['../carros/*/index.ts', '!../carros/rodas/index.ts']),
-  import.meta.glob<Record<string, unknown>>('../carros/*/ficha.ts', { eager: true }),
+  import.meta.glob<ModuloCarro>(['../carros/*/index.ts', '!../carros/rodas/index.ts', '!../carros/onibus/index.ts']),
+  import.meta.glob<Record<string, unknown>>(['../carros/*/ficha.ts', '!../carros/onibus/ficha.ts'], { eager: true }),
 );
 
 const baixados = new Map<string, ModuloCarro>();

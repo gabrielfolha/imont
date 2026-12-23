@@ -1,7 +1,6 @@
 import { conjuntos } from '../conjuntos';
 import type { FichaCarro } from '../tipos';
 
-/** Picape média de cabine dupla, geração atual: capô alto e reto, lanternas em pé, caçamba aberta. */
 export const ficha: FichaCarro = {
   ...conjuntos.tufao,
   id: 'tufao',
@@ -19,7 +18,6 @@ export const ficha: FichaCarro = {
   massa: 2130,
   alturaCG: 0.7,
   pesoDianteiro: 0.57,
-  tracao: 'integral',
   diametroGiro: 12.4,
   voltasVolante: 3.2,
 };

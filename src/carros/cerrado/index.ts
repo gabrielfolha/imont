@@ -18,7 +18,6 @@ import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
 
 export { ficha } from './ficha';
 
-
 /** A roda de fábrica vale assim que entrar no catálogo; até lá, a mais parecida. */
 const RODA = rodas.some((r) => r.id === rodasNovas[0]!.id) ? rodasNovas[0]!.id : 'aco-calota';
 
