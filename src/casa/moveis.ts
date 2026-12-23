@@ -232,6 +232,38 @@ export const MOVEIS: Record<string, FichaMovel> = {
       p.m.placa(-l / 2, l / 2, 0, 0.022, f / 2 - 0.016, PRETO);
     },
   },
+  aereoComNicho: {
+    l: 0.8, f: 0.34, a: 1.03, y: 1.28, corpo: 'alto',
+    desenhar(p, l, f, a) {
+      const { m } = p;
+      m.caixa(-l / 2, l / 2, 0.4, a, -f / 2, f / 2 - 0.02, BRANCO, 'fedcb');
+      portas(p, -l / 2, l / 2, 0.42, a, f / 2 - 0.02, 1, BRANCO);
+      m.placa(-l / 2, l / 2, 0.4, 0.422, f / 2 - 0.016, PRETO);
+      // a prateleira aberta de baixo
+      m.caixa(-l / 2, l / 2, 0, 0.02, -f / 2, f / 2, BRANCO, 'fedcb');
+      for (const s of [-1, 1]) m.caixa(s < 0 ? -l / 2 : l / 2 - 0.018, s < 0 ? -l / 2 + 0.018 : l / 2, 0.02, 0.4, -f / 2, f / 2 - 0.02, BRANCO, 'fed');
+      m.placa(-l / 2, l / 2, 0.02, 0.4, -f / 2 + 0.002, BRANCO);
+      m.caixa(-0.26, 0.2, 0.02, 0.27, -f / 2 + 0.03, f / 2 - 0.07, liso('#2a2c2f', 0.4));
+      m.placa(-0.23, 0.08, 0.05, 0.24, f / 2 - 0.068, liso('#0c0f13', 0.15));
+    },
+  },
+  arCondicionado: {
+    l: 0.8, f: 0.2, a: 0.28, y: 2.18, corpo: 'nada',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, 0.03, a, -f / 2, f / 2, LOUCA);
+      m.caixa(-l / 2 + 0.03, l / 2 - 0.03, 0, 0.03, -f / 2, f / 2 - 0.04, liso('#cfd2d3', 0.5), 'fedb');
+      m.placa(-l / 2 + 0.04, l / 2 - 0.04, 0.045, 0.06, f / 2 + 0.002, RECUO);
+      m.placa(l / 2 - 0.12, l / 2 - 0.09, 0.09, 0.1, f / 2 + 0.002, liso('#58c06a'));
+    },
+  },
+  toalheiro: {
+    l: 0.6, f: 0.08, a: 0.7, y: 0.75, corpo: 'nada',
+    desenhar({ m }, l, f, a) {
+      m.tubo([-l / 2, a, 0], [l / 2, a, 0], 0.01, INOX, 6);
+      for (const s of [-1, 1]) m.tubo([(s * l) / 2, a, -f / 2], [(s * l) / 2, a, 0.005], 0.012, INOX, 6);
+      m.caixa(-0.22, 0.16, 0.12, a + 0.012, -0.016, 0.02, liso('#8fa9ad', 1.6));
+    },
+  },
   cooktop: {
     l: 0.7, f: 0.48, a: 0.03, y: 0.9, corpo: 'nada',
     desenhar({ m }, l, f) {

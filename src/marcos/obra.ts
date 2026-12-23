@@ -112,7 +112,7 @@ export function levantarCasco(o: Obra, k: Casco): number {
       }
       const cega = sorte() < (o.andares === 1 ? 0.85 : 0.75) && !SOLTOS.has(o.feito.tipo);
       if (o.olhares[i] !== 'fundo' && l > 2 && cega) {
-        empena(m, { l, base, topo: topo + h, chao: k.piso, pisos, parede: lateral, detalhe: reboco('#8d8578', 0.5), esquadria: o.c.p.esquadria, idade: o.c.idade, semente: sorte() });
+        empena(m, { l, base, topo: topo + h, chao: Math.max(k.piso, o.chao(a[0], a[1]), o.chao(b[0], b[1])), pisos, parede: lateral, detalhe: reboco('#8d8578', 0.5), esquadria: o.c.p.esquadria, idade: o.c.idade, semente: sorte() });
         return;
       }
       m.placa(0, l, base, topo + h, 0, lateral, { topo: topo + h });
