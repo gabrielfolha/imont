@@ -12,6 +12,8 @@ export interface Telhado {
   caimento: number;
   beiral: number;
   calha?: Acabamento;
+  /** Só a beira virada para a rua ganha as pontas de telha desenhadas uma a uma. */
+  soFrente?: boolean;
 }
 
 const TESTEIRA = 0.15;
@@ -19,7 +21,7 @@ const comprimento = (a: P3, b: P3) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] 
 
 /** Fileira de telha-capa por cima do encontro de duas águas. */
 function capa(m: Malha, a: P3, b: P3, t: Acabamento): void {
-  if (comprimento(a, b) < 0.25) return;
+  if (m.simples || comprimento(a, b) < 0.25) return;
   const sobe = (p: P3): P3 => [p[0], p[1] - 0.03, p[2]];
   m.tubo(sobe(a), sobe(b), 0.105, { ...t, tinta: [t.tinta[0] * 0.92, t.tinta[1] * 0.9, t.tinta[2] * 0.88] }, 7);
 }
@@ -38,13 +40,15 @@ function bocas(m: Malha, l: number, y: number, t: Acabamento): void {
 
 /** Testeira, forro e, se tiver, calha de um lado do beiral. */
 function beira(m: Malha, de: Ponto, ate: Ponto, y: number, t: Telhado): void {
+  const frente = ate[0] - de[0] > Math.abs(ate[1] - de[1]) * 3;
   m.entre(de, ate, (l) => {
     m.placa(0, l, y - 0.03, y + TESTEIRA, 0, t.beirada, { topo: y + TESTEIRA });
+    if (m.simples) return;
     if (t.calha) {
       const c = t.calha;
       m.com({ classe: 'miudo' }, () => m.caixa(-0.02, l + 0.02, y + 0.04, y + TESTEIRA - 0.01, 0, 0.1, c, 'fedcb'));
       m.com({ classe: 'miudo' }, () => m.placa(0, l, y + TESTEIRA - 0.02, y + TESTEIRA + 0.012, 0.102, c));
-    } else if (t.telha.camada === 'telha') bocas(m, l, y + TESTEIRA, t.telha);
+    } else if (t.telha.camada === 'telha' && (frente || !t.soFrente)) bocas(m, l, y + TESTEIRA, t.telha);
   });
 }
 
@@ -95,6 +99,7 @@ export function quatroAguas(m: Malha, contorno: readonly Ponto[], y: number, t: 
   c.forEach((p, i) => {
     const q = c[(i + 1) % n]!;
     beira(m, p, q, y, t);
+    if (m.simples) return;
     // forro só na aba, para não cruzar com o que houver dentro
     const [a, b] = [contorno[i]!, contorno[(i + 1) % n]!];
     m.com({ luz: m.luz * 0.62 }, () => m.face([[a[0], y - 0.02, a[1]], [b[0], y - 0.02, b[1]], [q[0], y - 0.02, q[1]], [p[0], y - 0.02, p[1]]], t.forro));
@@ -120,7 +125,7 @@ export function duasAguas(m: Malha, x0: number, x1: number, z0: number, z1: numb
   m.face([[a, base, f], [b, base, f], [b, alto, zm], [a, alto, zm]], t.telha);
   m.face([[b, base, r], [a, base, r], [a, alto, zm], [b, alto, zm]], t.telha);
   // por baixo da telha
-  m.com({ luz: m.luz * 0.5 }, () => {
+  if (!m.simples) m.com({ luz: m.luz * 0.5 }, () => {
     const h = 0.09;
     m.face([[b, base - h, f], [a, base - h, f], [a, alto - h, zm], [b, alto - h, zm]], t.forro);
     m.face([[a, base - h, r], [b, base - h, r], [b, alto - h, zm], [a, alto - h, zm]], t.forro);
