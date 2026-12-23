@@ -41,12 +41,12 @@ function bocas(m: Malha, l: number, y: number, t: Acabamento): void {
   });
 }
 
-/** Testeira, forro e, se tiver, calha de um lado do beiral. */
-function beira(m: Malha, de: Ponto, ate: Ponto, y: number, t: Telhado): void {
+/** Testeira, forro e, se tiver, calha de um lado do beiral. Rente à parede fica só a testeira. */
+function beira(m: Malha, de: Ponto, ate: Ponto, y: number, t: Telhado, rente = false): void {
   const frente = ate[0] - de[0] > Math.abs(ate[1] - de[1]) * 3;
   m.entre(de, ate, (l) => {
     m.placa(0, l, y - 0.03, y + TESTEIRA, 0, t.beirada, { topo: y + TESTEIRA });
-    if (m.simples) return;
+    if (m.simples || rente) return;
     if (t.calha) {
       const c = t.calha;
       m.com({ classe: 'miudo' }, () => m.caixa(-0.02, l + 0.02, y + 0.04, y + TESTEIRA - 0.01, 0, 0.1, c, 'fedcb'));
@@ -137,8 +137,8 @@ export function duasAguas(m: Malha, x0: number, x1: number, z0: number, z1: numb
   });
   capa(m, [a, alto, zm], [b, alto, zm], t.telha);
   // as duas beiras retas e as quatro tábuas inclinadas das pontas
-  beira(m, [a, f], [b, f], bf - TESTEIRA, t);
-  beira(m, [b, r], [a, r], br - TESTEIRA, t);
+  beira(m, [a, f], [b, f], bf - TESTEIRA, t, rente.frente);
+  beira(m, [b, r], [a, r], br - TESTEIRA, t, rente.fundo);
   for (const [x, s] of [[a - (rente.esquerda ? 0.01 : 0), -1], [b + (rente.direita ? 0.01 : 0), 1]] as const) {
     for (const [de, ate] of [[f, zm], [zm, r]] as const) {
       const [y0, y1] = de === f ? [bf, alto] : [alto, br];
@@ -168,8 +168,19 @@ export function cobertura(m: Malha, contorno: readonly Ponto[], y: number, a: Ac
 }
 
 /** Mureta em volta da laje, com o arremate que segura a água. Recebe o topo da parede. */
-export function platibanda(m: Malha, contorno: readonly Ponto[], y: number, altura: number, a: Acabamento, rufo: Acabamento): void {
+export function platibanda(m: Malha, contorno: readonly Ponto[], y: number, altura: number, a: Acabamento, rufo: Acabamento, rentes?: ReadonlySet<number>): void {
   const [fora, dentro] = [crescer(contorno, 0.04), crescer(contorno, -0.16)];
+  for (const i of rentes ?? []) {
+    // na divisa a pingadeira volta para a linha da parede
+    const [p, q] = [contorno[i]!, contorno[(i + 1) % contorno.length]!];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const [nx, nz] = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l];
+    for (const k of [i, (i + 1) % contorno.length]) {
+      const [x, z] = fora[k]!;
+      const d = (x - p[0]) * nx + (z - p[1]) * nz;
+      fora[k] = [x - nx * d, z - nz * d];
+    }
+  }
   contorno.forEach((_, i) => {
     const j = (i + 1) % contorno.length;
     m.entre(dentro[j]!, dentro[i]!, (l) => m.placa(0, l, y, y + altura, 0, a, { topo: y + altura }));

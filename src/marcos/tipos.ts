@@ -27,6 +27,8 @@ export interface Lugar {
   calcada?: number;
   /** Metros de um ponto até a calçada mais perto, medido como em `chao`: diz que lado do prédio dá para outra rua. */
   borda?(a: number, d?: number): number;
+  /** Lados do contorno (o `k` vai do ponto k ao seguinte) que são parede de divisa: nada passa deles e não têm janela. */
+  divisas?: readonly number[];
   /** O que vai no letreiro. Sem isto, um nome inventado do tipo. */
   nome?: string;
   /** Quantos andares tem o lote vizinho que cobre um ponto, medido como em `chao`: 0 é terreno vazio e -1 é não haver nenhum. */
