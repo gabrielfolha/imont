@@ -2,13 +2,15 @@ import { Euler, Group, Mesh, Quaternion, Vector3 } from 'three';
 import type { FabricaCarro, FichaCarro } from '../carros';
 import { sorteio } from '../cenario/ruido';
 import { ficha as fichaOnibus } from '../carros/onibus/ficha';
-import { sortearAparencia } from '../pessoas/aparencia';
+import { UNIFORMES, sortearAparencia } from '../pessoas/aparencia';
 import { materialPessoa } from '../pessoas/corpo3d';
+import type { Elenco } from '../pessoas/elenco';
 import { type Lanternas, type Lataria, ModeloSo, type Postura } from './lataria';
 import { anguloEntre } from './linha';
 import { LoteDeCarros } from './lote';
 import type { Motorista, Veiculo } from './motorista';
 import { aoVolante } from './passageiro';
+import { Passageiros } from './passageiros';
 import type { Transito } from './transito';
 
 /** Um modelo que anda na rua, na versão leve. */
@@ -62,9 +64,16 @@ export class TransitoNaTela {
 
   /** O ônibus tem modelo próprio, porque abre as portas. */
   porOnibus(modelo: ConstructorParameters<typeof ModeloSo>[1] & { portas: { abrir(fracao: number): void } }, vias: readonly string[]): Motorista {
-    modelo.grupo.add(new Mesh(aoVolante(fichaOnibus, modelo, sortearAparencia(11)), materialPessoa()));
+    modelo.grupo.add(new Mesh(aoVolante(fichaOnibus, modelo, UNIFORMES.motorista), materialPessoa()));
     this.grupo.add(modelo.grupo);
     return this.novo(this.transito.porOnibus(veiculoDe(fichaOnibus, true), vias), new ModeloSo(fichaOnibus, modelo), modelo.portas);
+  }
+
+  /** Gente que espera no ponto, sobe e desce deste ônibus. Precisa ser posta para andar pelo elenco. */
+  passageiros(m: Motorista, elenco: Elenco): Passageiros {
+    const p = new Passageiros(elenco, m, this.transito.rede, this.altura);
+    (this.todos.find((d) => d.m === m)!.lataria as ModeloSo).modelo.grupo.add(p.sentados);
+    return elenco.encenar(p);
   }
 
   private novo(m: Motorista, lataria: Lataria, portas: Desenhado['portas'] = null): Motorista {

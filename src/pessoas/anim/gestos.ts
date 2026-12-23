@@ -110,8 +110,8 @@ const GESTOS: Record<NomeGesto, Gesto> = {
       const s = monte(u, 0.12, 0.92);
       const ve = degrau(0.68, 0.78, u) * degrau(0.98, 0.9, u);
       const mira = seno(t, 0.27) * 0.05 * (1 - ve);
-      porBraco(p, 'D', { frente: mistura(0.1, 1.08 - 0.45 * ve + mira, s), abre: 0.14, torce: -0.36 * s, cotovelo: mistura(0.2, 1.42 + 0.1 * ve, s), supina: 1.05 * s, punho: 0.22 * s, fecha: 0.45 });
-      porBraco(p, 'E', { frente: mistura(0.1, 1.08 - 0.45 * ve + mira, s), abre: 0.14, torce: -0.4 * s, cotovelo: mistura(0.2, 1.42 + 0.1 * ve, s), supina: 0.75 * s, punho: 0.18 * s, fecha: 0.35 });
+      porBraco(p, 'D', { frente: mistura(0.1, 1.24 - 0.55 * ve + mira, s), abre: 0.14, torce: -0.38 * s, cotovelo: mistura(0.2, 1.32 + 0.16 * ve, s), supina: 1.05 * s, punho: 0.22 * s, fecha: 0.45 });
+      porBraco(p, 'E', { frente: mistura(0.1, 1.24 - 0.55 * ve + mira, s), abre: 0.1, torce: -0.58 * s, cotovelo: mistura(0.2, 1.28 + 0.16 * ve, s), supina: 0.75 * s, punho: 0.18 * s, fecha: 0.35 });
       x.curva = (0.1 - 0.06 * ve + seno(t, 0.19) * 0.04) * s;
       x.baixa = (0.02 + 0.3 * ve) * s;
       x.deita = mira * 1.6;

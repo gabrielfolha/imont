@@ -1,18 +1,29 @@
 import { type BufferGeometry, Matrix3, Matrix4, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
-import { Animador } from '../pessoas/anim/animador';
+import type { V3 } from '../fisica/matematica';
+import { Animador, type Encaixe } from '../pessoas/anim/animador';
 import type { Aparencia } from '../pessoas/aparencia';
 import { tecerPessoa } from '../pessoas/corpo';
 import { medirCabine, quemEmbarca, sentar } from '../pessoas/embarque';
-import { TOTAL_OSSOS, criarEsqueleto } from '../pessoas/esqueleto';
+import { type Esqueleto, TOTAL_OSSOS, criarEsqueleto } from '../pessoas/esqueleto';
 import { maosNoVolante } from '../pessoas/volante';
 
 /** Uma pessoa sentada ao volante deste carro, já na pose, numa malha parada no espaço do carro. */
-export function aoVolante(ficha: FichaCarro, modelo: ModeloCarro, a: Aparencia, detalhe = 0.3): BufferGeometry {
+export const aoVolante = (ficha: FichaCarro, modelo: ModeloCarro, a: Aparencia, detalhe = 0.3): BufferGeometry =>
+  naPose(a, detalhe, (e) => ({ ...sentar({ c: medirCabine(modelo, ficha, null), ...quemEmbarca(e), fora: 0, folga: 1, abre: 1 }), maos: maosNoVolante(modelo) }));
+
+/** Uma pessoa sentada num banco de ônibus: `banco` é o meio do assento, no chão em que os pés ficam. */
+export const noBanco = ([x, y, z]: V3, a: Aparencia, detalhe = 0.26): BufferGeometry =>
+  naPose(a, detalhe, ({ medidas: m }) => {
+    const pe = (s: number): Encaixe['pes']['E'] => ({ p: [x + s * 0.1, y + m.tornozelo + 0.015, z + 0.4], rumo: s * 0.08, inclina: 0 });
+    const mao: Encaixe['maos']['E'] = { p: [x, y + 0.6, z + 0.25], forca: 0 };
+    return { quadril: [x, y + 0.53, z - 0.05], rumo: 0, inclina: -0.14, tomba: 0, curva: 0.06, sentado: 1, pes: { E: pe(1), D: pe(-1) }, maos: { E: mao, D: mao } };
+  });
+
+function naPose(a: Aparencia, detalhe: number, pose: (e: Esqueleto) => Encaixe): BufferGeometry {
   const e = criarEsqueleto(a);
   const animador = new Animador(e, a, 5, () => 0);
-  const pose = sentar({ c: medirCabine(modelo, ficha, null), ...quemEmbarca(e), fora: 0, folga: 1, abre: 1 });
-  animador.encaixar(1, { ...pose, maos: maosNoVolante(modelo) });
+  animador.encaixar(1, pose(e));
   const ossos = new Float32Array(TOTAL_OSSOS * 16);
   animador.armacao.escrever(ossos, [0, 0, 0]);
   const g = tecerPessoa(a, e, detalhe);

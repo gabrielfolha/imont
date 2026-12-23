@@ -27,8 +27,8 @@ export async function onibus({ pagina, foto, abrir }) {
   await abrir();
   for (const [n, alvo, de, para, fov] of [
     ['onibus-1', 'chega', [-9, 2.2, 13], [0, 1.3, 1], 50],
-    ['onibus-2', 'aberto', [-8, 2, 3], [0, 1.3, -1], 60],
-    ['onibus-3', 'aberto', [-5.2, 1.75, 11], [-1, 1.4, 0], 50],
+    ['onibus-2', 'aberto', [-5.4, 2.1, 9.5], [-1.2, 1.2, 0], 62],
+    ['onibus-3', 'aberto', [-3.6, 1.75, 10.5], [-1.6, 1.3, 1], 55],
     ['onibus-4', 'sai', [9, 3, 12], [0, 1.4, 0], 50],
   ]) {
     const s = await pagina.evaluate(([alvo, de, para, fov]) => {
@@ -45,5 +45,19 @@ export async function onibus({ pagina, foto, abrir }) {
     }, [alvo, de, para, fov]);
     console.log(n, s.toFixed(1));
     await foto(n);
+  }
+}
+
+/** Quanto custa por quadro, com a cena cheia e três espelhos, vista da esquina e de dentro da rua. */
+export async function custo({ pagina, foto, abrir }) {
+  for (const [n, busca] of [['vazio', 'carros=1&gente=0'], ['carros', 'carros=15&gente=0'], ['cheio', 'carros=15&gente=40'], ['espelhos', 'carros=15&gente=40&espelhos=3']]) {
+    await abrir(busca);
+    await pagina.evaluate((c) => window.cruzamento.olhar(...c), ESQUINA);
+    await pagina.waitForTimeout(6000);
+    console.log(n, JSON.stringify(await pagina.evaluate(() => {
+      const { medidor: m, info } = window.cruzamento;
+      return { fps: Math.round(m.fps), cpu: +m.cpuMs.toFixed(2), gpu: m.gpuMs && +m.gpuMs.toFixed(2), desenhos: info().calls, triangulos: info().triangles };
+    })));
+    await foto(`custo-${n}`);
   }
 }

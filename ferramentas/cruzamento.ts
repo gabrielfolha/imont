@@ -5,15 +5,17 @@ import { COR_NEBLINA, criarAmbiente, criarCeu, criarSol } from '../src/cenario/c
 import { criarMateriais } from '../src/cenario/materiais';
 import { criarComPortas } from '../src/carros/onibus';
 import { sortearAparencia } from '../src/pessoas/aparencia';
+import { Elenco } from '../src/pessoas/elenco';
 import { Gente } from '../src/pessoas/gente3d';
 import { Multidao } from '../src/pessoas/mente/multidao';
-import { Estorvos } from '../src/pessoas/mente/plano';
+import { Estorvos, type Forma2 } from '../src/pessoas/mente/plano';
 import { Baloes } from '../src/tela/baloes';
 import { Medidor } from '../src/tela/medidor';
 import { LINHA, NOS, RUAS, bairroDeTeste } from '../src/transito/bairro-teste';
 import { Convivio } from '../src/transito/convivio';
 import { TransitoNaTela } from '../src/transito/desenho';
 import { modelosDaRua } from '../src/transito/modelos';
+import { pontosNaRua } from '../src/transito/ponto3d';
 import { SemaforosNaRua } from '../src/transito/semaforo3d';
 import { Transito } from '../src/transito/transito';
 import { alturaDoBairro, desenharBairro } from './bairro3d';
@@ -45,7 +47,9 @@ const bairro = bairroDeTeste();
 const altura = alturaDoBairro(bairro);
 cena.add(desenharBairro(bairro, NOS, RUAS, await criarMateriais(() => Promise.resolve())));
 
-const multidao = new Multidao(bairro.aPe, new Estorvos(bairro.postes.flatMap((p) => [p.direita, p.esquerda]).map(([x, z]) => ({ tipo: 'circulo', x, z, r: 0.13 }))), 5);
+const pontos = pontosNaRua(bairro, altura);
+cena.add(pontos.grupo);
+const multidao = new Multidao(bairro.aPe, new Estorvos([...pontos.estorvos, ...bairro.postes.flatMap((p) => [p.direita, p.esquerda]).map(([x, z]): Forma2 => ({ tipo: 'circulo', x, z, r: 0.13 }))]), 5);
 const { passeios } = bairro.aPe;
 const perto = passeios.filter((p) => Math.hypot(p.pontos[0]![0], p.pontos[0]![2]) < 90);
 for (let i = 0; i < PESSOAS; i++) {
@@ -55,15 +59,19 @@ for (let i = 0; i < PESSOAS; i++) {
   if (i % 6 === 0) quem.sacolas = { E: 1, D: 0 };
 }
 multidao.foco = { x: 4, z: 6, raio: 40 };
-const gente = new Gente(multidao, altura);
+let piso = altura;
+const gente = new Gente(multidao, (x, z) => piso(x, z));
 cena.add(gente.grupo);
 
 const transito = new Transito(bairro, 4);
 const naTela = new TransitoNaTela(transito, altura);
 const modelos = await modelosDaRua();
 for (let i = 0; i < CARROS - 1; i++) naTela.por(modelos[i % modelos.length]!);
-naTela.porOnibus(criarComPortas(), LINHA);
+const onibus = naTela.porOnibus(criarComPortas(), LINHA);
 transito.espalhar();
+const elenco = new Elenco(gente);
+const passageiros = naTela.passageiros(onibus, elenco);
+piso = passageiros.altura;
 cena.add(naTela.grupo);
 const farois = new SemaforosNaRua(bairro.postes, bairro.farois, altura);
 cena.add(farois.grupo);
@@ -76,6 +84,7 @@ const espelho = new PerspectiveCamera(30, 2, 0.1, 200);
 
 function quadro(dt: number, desenhar = true): void {
   convivio.avancar(dt, [], null);
+  elenco.passo(dt);
   if (!desenhar) return;
   gente.atualizar(dt, camera.position);
   naTela.atualizar(dt);
@@ -128,4 +137,4 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
 });
 if (!q.has('foto')) r.setAnimationLoop(laco);
-Object.assign(window, { cruzamento: { transito, multidao, gente, naTela, bairro, medidor, quadro, olhar, acompanhar, camera, rodar: () => r.setAnimationLoop(laco), parar: () => r.setAnimationLoop(null) } });
+Object.assign(window, { cruzamento: { transito, multidao, gente, naTela, bairro, medidor, quadro, olhar, acompanhar, camera, info: () => r.info.render, rodar: () => r.setAnimationLoop(laco), parar: () => r.setAnimationLoop(null) } });
