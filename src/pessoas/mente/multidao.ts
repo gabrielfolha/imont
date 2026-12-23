@@ -4,7 +4,7 @@ import { Arredor } from './arredor';
 import { Curiosos } from './curiosos';
 import { type EmVolta, type FarolDePe, Pessoa, type TipoEvento } from './pessoa';
 import type { Vizinho } from './desvio';
-import { type Estorvos, type Forma2 } from './plano';
+import { type Estorvos, type Forma2, naAltura } from './plano';
 import { Caminhos, type Lugar, type RedeAPe } from './rede';
 import type { CarroVisto } from './transito-perto';
 
@@ -82,8 +82,17 @@ export class Multidao implements EmVolta {
     this.estorvos = e;
   }
 
-  parados(x: number, z: number, raio: number, saida: Forma2[]): Forma2[] {
-    return this.estorvos.perto(x, z, raio, saida);
+  /** O chão de quem anda na rua; com ele, `rente` tira da conta o que está no andar de cima. */
+  chao: ((x: number, z: number) => number) | null = null;
+
+  parados(x: number, z: number, raio: number, saida: Forma2[], rente = false): Forma2[] {
+    this.estorvos.perto(x, z, raio, saida);
+    if (!rente || !this.chao || !saida.some((f) => f.alturas)) return saida;
+    const y = this.chao(x, z);
+    let n = 0;
+    for (const f of saida) if (naAltura(f, y)) saida[n++] = f;
+    saida.length = n;
+    return saida;
   }
 
   avisar(tipo: TipoEvento, quem: Pessoa, carro?: CarroVisto): void {

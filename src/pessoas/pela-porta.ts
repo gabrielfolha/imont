@@ -6,7 +6,7 @@ import { inverso } from './anim/ik';
 import type { Corpo3D } from './corpo3d';
 import { type CenaDoCarro, Embarque, type MedidasDaCabine, medirCabine, quemEmbarca, sentar } from './embarque';
 import { O } from './esqueleto';
-import { type Forma2, formaDoCarro } from './mente/plano';
+import { type Forma2, formaDoCarro, naAltura } from './mente/plano';
 import { type NoMapa, type Vao, vaoDaPorta } from './mente/vao';
 import { type LadoCarro, type Portas, abrir, portasDe } from './portas';
 import { maosNoVolante } from './volante';
@@ -67,7 +67,7 @@ export class PelaPorta {
   /** O espaço das duas portas neste lugar. */
   vaos(parados: Parados): Vao[] {
     const c = this.onde;
-    const perto = parados(c.x, c.z, 6);
+    const perto = parados(c.x, c.z, 6).filter((f) => naAltura(f, c.y));
     return (['E', 'D'] as const).flatMap((l) => vaoDaPorta(this.cabine, l, c, perto) ?? []);
   }
 
