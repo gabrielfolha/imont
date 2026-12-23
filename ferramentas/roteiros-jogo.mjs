@@ -1,4 +1,5 @@
 // Roteiros de foto e medição do jogo. Cada um recebe a página já aberta no menu.
+export * from './roteiros-gente.mjs';
 
 const estado = (pagina) => pagina.evaluate(() => {
   const { x, z, rumo, velocidade, marcha, freio, acelerador, toques, tempo, tela, encaixe, resultado } = window.__imont.estado;
