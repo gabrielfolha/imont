@@ -7,7 +7,7 @@ import type { LuzDeLoja } from './lojas';
 import { SALAO_APAGA } from './salao';
 
 /** As lâmpadas do salão, e as do estacionamento, que são de tubo e mais brancas. */
-const [QUENTE, TUBO] = [[1, 0.68, 0.38], [0.92, 1, 0.9]] as const;
+const [QUENTE, TUBO] = [[1.9, 1.16, 0.54], [0.92, 1, 0.9]] as const;
 
 /** O que o salão, a porta e o letreiro do restaurante jogam na calçada e no pátio, e as lâmpadas do estacionamento, que não apagam. */
 export function luzesDoRestaurante(lugar: Lugar3D, { calcada }: Pick<Frente, 'calcada'>): LuzDeLoja[] {

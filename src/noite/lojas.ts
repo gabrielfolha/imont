@@ -21,7 +21,7 @@ export interface LuzDeLoja {
 }
 
 /** Luz de vitrine e de lâmpada, já com a força. */
-const [VITRINE, LAMPADA] = [[1.15, 1.02, 0.84], [1.05, 0.93, 0.74]] as const;
+const [VITRINE, LAMPADA] = [[1.75, 1.5, 1.14], [1.05, 0.93, 0.74]] as const;
 /** Brilho de letreiro a partir do qual ele é uma lâmpada, e quanto o recorte dela pode diferir do pedaço branco da folha. */
 const [E_LAMPADA, IGUAL] = [1.15, 1e-4];
 /** Do pé da chapa acesa do lampião ao meio da lanterna. */
@@ -29,7 +29,7 @@ const LANTERNA = 0.2;
 
 /** Que lâmpada é, pela largura da peça: a altura dela em cima do chão, até onde chega e a força. */
 function tipoDaLampada(largura: number, deitada: boolean): readonly [altura: number, raio: number, forca: number] {
-  if (!deitada) return [3.5, 9, 1.5];
+  if (!deitada) return [3.5, 11, 4.6];
   if (largura < 0.22) return [4.5, 9, 1.6];
   if (largura >= 0.8) return [5, 6.5, 1.5];
   return largura > 0.65 ? [5.4, 9, 2] : [2.9, 3.6, 0.85];
