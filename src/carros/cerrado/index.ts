@@ -1,15 +1,19 @@
-/** Utilitário esportivo médio de caixote: teto branco em degrau, molduras pretas e quadro claro na grade. */
+/** Utilitário médio de caixote: teto branco em degrau, molduras pretas e quadro claro na grade. */
 import { Euler, Matrix4, Mesh } from 'three';
 import type { BufferGeometry } from 'three';
 import { Malha, limitar, misturar, suave } from '../comum/malha';
 import type { P3 } from '../comum/malha';
-import { TOTAL_TINTAS, aplicarAcabamento, materialPintura } from '../comum/materiais';
+import { T, TOTAL_TINTAS, aplicarAcabamento, materialPintura } from '../comum/materiais';
 import { apontarEspelho, montar } from '../comum/montagem';
 import type { PoseEspelho, Projeto } from '../comum/montagem';
-import { criarPecas } from '../comum/pecas';
+import { base, criarPecas } from '../comum/pecas';
 import type { FabricaCarro, FichaCarro } from '../tipos';
 import { construirCarroceria } from './carroceria';
 import type { PecasCerrado } from './carroceria';
+import { EIXO_VOLANTE, INCLINACAO_VOLANTE, construirInterior, construirVolante, painelVivo } from './interior';
+import { atlasCerrado } from './mostradores';
+import { geometriaRodaParada, rodasNovas } from './rodas';
+import { rodas } from '../rodas';
 import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
 
 export const ficha: FichaCarro = {
@@ -17,7 +21,7 @@ export const ficha: FichaCarro = {
   nome: 'Cerrado',
   comprimento: 4.387,
   largura: 1.887,
-  altura: 1.778,
+  altura: 1.776,
   entreEixos: 2.67,
   balancoDianteiro: 0.856,
   bitolaDianteira: 1.61,
@@ -33,8 +37,10 @@ export const ficha: FichaCarro = {
   voltasVolante: 2.7,
 };
 
+/** A roda de fábrica vale assim que entrar no catálogo; até lá, a mais parecida. */
+const RODA = rodas.some((r) => r.id === rodasNovas[0]!.id) ? rodasNovas[0]!.id : 'aco-calota';
+
 const OLHO: P3 = [0.38, 1.44, -0.16];
-const EIXO_VOLANTE: P3 = [0.38, 1.0, 0.3];
 /** A segunda pintura (sempre branca) fica fora do Projeto e entra no grupo depois de montado. */
 const brancos = new Map<boolean, BufferGeometry>();
 
@@ -53,15 +59,29 @@ function projetar(completo: boolean): Projeto {
   espelhoExterno(pecas, 1, espelhos.esquerdo);
   espelhoExterno(pecas, -1, espelhos.direito);
   conchaInterna(pecas.paleta, espelhos.interno);
+  construirInterior(pecas, completo);
+  const volante = new Malha('paleta', TOTAL_TINTAS);
+  if (completo) construirVolante(volante);
+  else {
+    const m = new Matrix4().makeRotationFromEuler(new Euler(INCLINACAO_VOLANTE, 0, 0)).setPosition(...(EIXO_VOLANTE as [number, number, number]));
+    pecas.paleta.com(m, () => construirVolante(pecas.paleta));
+    pecas.paleta.tinta(T.cromado, 0.9);
+    for (const e of Object.values(espelhos)) pecas.paleta.com(base(e.centro, e.normal), () => pecas.paleta.retangulo([0, 0, 0], e.largura * 0.97, e.altura * 0.94, [0, 0, 0]));
+  }
   const { branco: _b, ...comuns } = pecas;
   brancos.set(completo, branco.geometria());
-  const volante = new Malha('paleta', TOTAL_TINTAS);
-  volante.caixa([0, 0, 0], [0.1, 0.1, 0.05], 0.01);
-  return { pecas: comuns, volante: completo ? volante : null, eixoVolante: EIXO_VOLANTE, inclinacaoVolante: 0.42, espelhos, olho: OLHO, cor: '#8fc4dd', acabamento: 'solido', roda: 'aco-calota', corSeta: '#c9b8a2' };
+  return { pecas: comuns, volante: completo ? volante : null, eixoVolante: EIXO_VOLANTE, inclinacaoVolante: INCLINACAO_VOLANTE, espelhos, olho: OLHO, cor: '#86c2e0', acabamento: 'solido', roda: RODA, corSeta: '#d8d3c8', painel: painelVivo, atlas: atlasCerrado };
 }
 
 export const criar: FabricaCarro = (f) => comBranco(montar(f, 'cerrado', () => projetar(true)), true);
-export const criarEstacionado: FabricaCarro = (f) => comBranco(montar(f, 'cerrado-parado', () => projetar(false), true), false);
+export const criarEstacionado: FabricaCarro = (f) => {
+  const c = comBranco(montar(f, 'cerrado-parado', () => projetar(false), true), false);
+  // a roda leve do catálogo gastaria sozinha metade do orçamento do carro parado
+  rodaParada ??= geometriaRodaParada(f.raioRoda, f.larguraPneu);
+  for (const g of Object.values(c.rodas)) (g.children[0] as Mesh).geometry = rodaParada;
+  return c;
+};
+let rodaParada: BufferGeometry | undefined;
 
 function comBranco(c: ReturnType<typeof montar>, completo: boolean) {
   const material = materialPintura();
@@ -73,4 +93,3 @@ function comBranco(c: ReturnType<typeof montar>, completo: boolean) {
   c.grupo.add(m);
   return c;
 }
-void Euler; void Matrix4;
