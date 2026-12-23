@@ -1,5 +1,6 @@
 import { type FabricaCarro, carros, criarHatch91Estacionado, criarLumiar4Estacionado } from '../carros';
 import { carregarCarro, catalogo } from '../garagem/catalogo';
+import { respirar } from '../tela/carregando';
 import type { ModeloDaRua } from './desenho';
 
 const PRONTOS: Record<string, FabricaCarro> = { hatch91: criarHatch91Estacionado, lumiar4: criarLumiar4Estacionado };
@@ -14,4 +15,15 @@ export async function modelosDaRua(todos = true): Promise<ModeloDaRua[]> {
     if (criarEstacionado) lista.push({ ficha: c.ficha, leve: criarEstacionado });
   }
   return lista;
+}
+
+/** Monta as versões leves uma por vez enquanto `sobra` tempo, primeiro as que vieram com o jogo. Montada uma vez, a versão fica pronta para quem a pedir. */
+export async function montarLeves(sobra: () => boolean = () => true): Promise<void> {
+  for (const todos of [false, true]) {
+    for (const { ficha, leve } of await modelosDaRua(todos)) {
+      await respirar();
+      if (!sobra()) return;
+      leve(ficha);
+    }
+  }
 }

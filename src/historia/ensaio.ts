@@ -81,7 +81,7 @@ export class Ensaio implements MundoDaHistoria {
   private pancada = 0;
   private batida = 0;
   private pulo = 0;
-  private pressao: [number, number, number, number] = [1, 1, 1, 1];
+  pressao: [number, number, number, number] = [1, 1, 1, 1];
 
   constructor(readonly cidade: CidadeDaHistoria, missaoDe: (id: string) => Missao | null, plano: Plano = {}) {
     this.dt = plano.dt ?? 0.1;
@@ -248,12 +248,12 @@ export class Ensaio implements MundoDaHistoria {
   }
 
   /** Joga a missão até o fim ou até o tempo acabar, só com o que o jogador também sabe: a cena, o destino e as perguntas. */
-  jogar(id: string, segundos = 900): Fim | null {
+  jogar(id: string, segundos = 1500): Fim | null {
     this.motor.comecar(id);
     return this.seguir(segundos);
   }
 
-  seguir(segundos = 900): Fim | null {
+  seguir(segundos = 1500): Fim | null {
     const ate = this.tempo + segundos;
     const estado = () => `${this.motor.ativa?.cena}|${this.motor.ativa?.destinos.join()}|${this.motor.ativa?.pergunta?.n ?? ''}`;
     let feito = '';

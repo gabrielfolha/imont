@@ -39,8 +39,13 @@ export interface Pano {
   cor: string;
   cor2?: string;
   estampa?: Estampa;
+  /** Qual dos desenhos da estampa, de 0 a 3. */
+  desenho?: number;
   aspereza?: number;
 }
+
+/** Cinco quadros do xadrez, para ele fechar a volta no braço. */
+const VOLTA_DA_MANGA = (5 * 1.04) / 14;
 
 /** Sem prega nenhuma e longe de qualquer beirada. */
 const LISO = [0, naFaixa('camiseta', 0), 0, 1] as const;
@@ -79,7 +84,7 @@ export class Tecelao {
   vestir(p: Pano): this {
     this.tinta.set(p.cor);
     this.tinta2.set(p.cor2 ?? p.cor);
-    this.estampa = ESTAMPAS.indexOf(p.estampa ?? 'lisa');
+    this.estampa = ESTAMPAS.indexOf(p.estampa ?? 'lisa') + (p.desenho ?? 0) * 0.1;
     this.aspereza = p.aspereza ?? 0.88;
     return this;
   }
@@ -101,8 +106,9 @@ export class Tecelao {
     this.pos.push(p[0], p[1], p[2]);
     this.cor.push(this.tinta.r * luz, this.tinta.g * luz, this.tinta.b * luz);
     this.cor2.push(this.tinta2.r * luz, this.tinta2.g * luz, this.tinta2.b * luz);
-    // a estampa anda em metros sobre o pano
-    this.pano.push(this.estampa, u * this.volta, (v * PECAS.length - Math.floor(v * PECAS.length)) * this.longo, this.aspereza);
+    // a estampa anda em metros sobre o pano; a manga é bem mais estreita que o tronco
+    const faixa = Math.floor(v * PECAS.length);
+    this.pano.push(this.estampa, u * (faixa === 0 ? VOLTA_DA_MANGA : this.volta), (v * PECAS.length - faixa) * this.longo, this.aspereza);
     this.dobra.push(u, v, forca, beira);
     this.ossos.push(ossos[0] ?? 0, ossos[1] ?? 0, ossos[2] ?? 0, ossos[3] ?? 0);
     this.pesos.push(pesos[0] ?? 0, pesos[1] ?? 0, pesos[2] ?? 0, pesos[3] ?? 0);

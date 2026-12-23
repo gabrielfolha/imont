@@ -4,7 +4,7 @@ import type { Aparencia } from '../aparencia';
 import { curta, linhasDeCima } from './camisa';
 import { linhasDeBaixo, temSaia } from './calca';
 import { ehBraco, ehPerna } from './casca';
-import { raizDoCabelo } from './cabelo';
+import { cortado, raizDoCabelo, raspado } from './cabelo';
 import { degrau } from './contas';
 import { M, P, cruzar, esc, normaisDe, sub, unir } from './molde';
 import { type Obra, cortar, costurar } from './obra';
@@ -114,12 +114,15 @@ const misturada = (c: Color, para: Color, q: number) => c.lerp(para, Math.min(1,
 /** Pele à mostra, com a cor de cada lugar do corpo. */
 export function tecerPele(o: Obra): void {
   const { t, a, m } = o;
-  const nome = `pele-${a.cima}-${a.baixo}-${a.silhueta}-${a.calcado === 'chinelo'}-${a.cabelo === 'careca' || a.cabelo === 'raspado'}`;
+  // no corte de máquina o cabelo começa mais acima, e a pele tem de entrar por baixo dele
+  const rente = cortado(a) === 'rente';
+  const nome = `pele-${a.cima}-${a.baixo}-${a.silhueta}-${a.calcado === 'chinelo'}-${a.cabelo === 'careca' || a.cabelo === 'raspado'}-${rente}`;
+  const puxado = a.cabelo === 'longo' || a.cabelo === 'rabo' || a.cabelo === 'coque' || a.cabelo === 'chanel';
   const escondida = coberta(a, o.nivel);
   const comVolume = a.cabelo !== 'careca' && a.cabelo !== 'raspado';
   const corte = cortar(o, nome, () => ({
     cabe: () => true,
-    cortes: [(q) => 0.012 - escondida(q), ...(comVolume ? [(q: PontoDoMapa) => (q.parte === P.cabeca ? 0.045 - raizDoCabelo(q.p) : 1)] : [])],
+    cortes: [(q) => 0.012 - escondida(q), ...(comVolume ? [(q: PontoDoMapa) => (q.parte === P.cabeca ? 0.045 + (rente ? raspado(q.p) : 0) - raizDoCabelo(q.p) : 1)] : [])],
     pano: (q) => naPele(q),
   }));
   const g = marcas(o, corte.r);
@@ -157,6 +160,10 @@ export function tecerPele(o: Obra): void {
     },
     quanto(i) {
       const fios = homem ? Math.max(g.barba[i]! * barba, g.bigode[i]! * bigode) : 0;
+      // no corte de máquina a pele aparece mais perto da raiz e some onde o cabelo ganha volume
+      if (rente) return Math.max(fios, 0.92 * degrau(-0.003, 0.005 + 0.95 * raspado(corte.r.mapa[i]!.p), g.couro[i]!));
+      // debaixo do cabelo puxado o couro escurece aos poucos, para não aparecer pele entre os fios
+      if (puxado) return 2.4 * degrau(-0.004, 0.02, g.couro[i]!);
       return Math.max(fios, couro * degrau(a.cabelo === 'careca' ? 0.045 : -0.004, a.cabelo === 'careca' ? 0.02 : 0.006, g.couro[i]!) * (a.cabelo === 'careca' ? degrau(0, 0.008, g.couro[i]!) * degrau(0.87, 0.85, corte.r.mapa[i]!.p[1]) : 1));
     },
   });

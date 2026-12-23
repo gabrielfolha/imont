@@ -69,6 +69,23 @@ const normais = (p, t) => {
   }
   moldar(campos, 'm', {}).forEach((x, i) => { mulher[i] = x; });
 }
+// o rosto médio da mulher fica perto demais do rosto do homem: aumenta só a diferença de feição, sem mexer no lugar nem no tamanho da cabeça
+{
+  const FEICAO = 0.42;
+  const d = campos.mBase;
+  const daCabeca = Array.from({ length: N }, (_, i) => i).filter((i) => homem[i * 3 + 1] > 7);
+  const reta = [0, 1, 2].map((k) => {
+    const [mx, my] = [homem, d].map((c) => daCabeca.reduce((t, i) => t + c[i * 3 + k], 0) / daCabeca.length);
+    const [a, b] = daCabeca.reduce(([p, q], i) => { const x = homem[i * 3 + k] - mx; return [p + x * (d[i * 3 + k] - my), q + x * x]; }, [0, 0]);
+    return { mx, my, a: a / b };
+  });
+  for (let i = 0; i < d.length / 3; i++) {
+    const u = Math.min(1, Math.max(0, (homem[i * 3 + 1] - 6.55) / 0.6));
+    const w = FEICAO * u * u * (3 - 2 * u);
+    if (w) reta.forEach(({ mx, my, a }, k) => { d[i * 3 + k] += w * (d[i * 3 + k] - my - a * (homem[i * 3 + k] - mx)); });
+  }
+  moldar(campos, 'm', {}).forEach((x, i) => { mulher[i] = x; });
+}
 const usados = homem.length / 3;
 const luz = luzDoCeu(homem.subarray(0, usados * 3), inteira, normais(homem, inteira), N);
 // por dentro da boca e do nariz ninguém vê

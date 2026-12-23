@@ -22,8 +22,11 @@ try {
   if (naCidade) {
     // tudo o que a cidade baixa começa junto com a física; a história do personagem só no mundo único
     const historia = MUNDO_UNICO ? import('./historia/comeco') : null;
+    // o mapa não espera o jogo inteiro da cidade chegar para começar a baixar
+    const adiantado = import('./real/adiantar').then((m) => m.adiantar(new URL('cidade/', document.baseURI).href, historia));
+    adiantado.catch(() => undefined);
     const { JogoReal, portaDaCidade } = await import('./real/jogo-real');
-    const cidade = await JogoReal.abrir(fisica, app, abertura.avisar, historia);
+    const cidade = await JogoReal.abrir(fisica, adiantado, app, abertura.avisar);
     window.__imont = portaDaCidade(cidade) as unknown as Window['__imont'];
     if (MUNDO_UNICO) new (await import('./unico')).MundoUnico(cidade, app);
     cidade.iniciar();
