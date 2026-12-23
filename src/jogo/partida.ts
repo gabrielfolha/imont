@@ -5,6 +5,7 @@ import type { Impacto } from '../fisica/impacto';
 import type { Jolt } from '../fisica/jolt';
 import { type V3, limitar, rumoDe } from '../fisica/matematica';
 import { type Encosto, Mundo } from '../fisica/mundo';
+import { PASSO } from '../fisica/passo';
 import type { Dono } from '../mapa/identidade';
 import type { Missao } from '../mapa/missoes';
 import { type Objeto, assentar } from '../mapa/objetos';
@@ -12,7 +13,7 @@ import { Quebra } from '../quebra/quebra';
 import type { Ajustes } from './ajustes';
 import { Sonda } from './arredores';
 import { ANGULO_ACEITO, type Encaixe, type Resultado, medir, pontuar } from './avaliacao';
-import { Cambio, type Comando, type ModoCambio } from './cambio';
+import { Cambio, type Comando, type EscolhaCambio, PE_NO_FREIO, modoDe } from './cambio';
 import { type Instrucao, instruir } from './guia';
 import { Incomodo } from './incomodo';
 import { type Lugar, avaliarLugar } from './lugar';
@@ -23,7 +24,7 @@ import { type Portas, medirPortas } from './portas';
 import { type LadoSeta, Setas } from './setas';
 import { vizinhancaDaRua } from './vizinhanca';
 
-export const PASSO = 1 / 240;
+export { PASSO };
 /** Só para quem lê a cor na lista de carros: o modelo do jogador tem a pintura dele. */
 const COR_DO_JOGADOR = '#0b0c0e';
 /** Dono do carro que se escolhe na garagem. */
@@ -46,8 +47,6 @@ export interface ComandoCompleto extends Comando {
 
 /** Mexeu em algum comando depois de sentar: acima disto o pé sai do freio. */
 const MEXEU = 0.05;
-/** Freio que segura o carro enquanto quem acabou de sentar não mexe em nada. */
-const PE_NO_FREIO = 0.6;
 
 /** Os comandos do jeito que o último motorista deixou, para as mãos do jogador começarem dali. */
 export interface ComandosDeixados {
@@ -139,7 +138,7 @@ export class Partida {
   private zMaisAlto = 0;
   private comSeta = 0;
 
-  constructor(J: Jolt, ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[], readonly palco: Palco = escola(ficha)) {
+  constructor(J: Jolt, ficha: FichaCarro, public ajustes: Ajustes, private escolha: EscolhaCambio, retrovisores?: V3[], readonly palco: Palco = escola(ficha)) {
     this.missoes = palco.missoes;
     this.missao = this.missoes[0]!;
     this.manobra = planejar(this.missao, ficha);
@@ -154,7 +153,7 @@ export class Partida {
     const { cor, placa, dono } = palco.carro ?? { cor: COR_DO_JOGADOR, dono: DO_JOGADOR };
     const objeto: ObjetoCarro = { nome: 'carro', forma: { tipo: 'carro', ficha, cor, dono, ...(placa && { placa }) }, ...assentar(ficha, x, z, rumo, (a, b) => mapa.altura(a, b, y)) };
     this.daMissao = this.dele = this.frota.por(objeto, { retrovisores });
-    this.cambio = new Cambio(modo, ficha.transmissao);
+    this.cambio = this.cambioDe(ficha);
     this.comecar(0);
   }
 
@@ -216,7 +215,7 @@ export class Partida {
     const { carro } = quem;
     const { marcha, volante, freioMao } = carro.pedais;
     this.porAoVolante(quem);
-    this.cambio = new Cambio(this.cambio.modo, quem.carro.ficha.transmissao);
+    this.cambio = this.cambioDe(quem.carro.ficha);
     this.cambio.receber(marcha);
     // quem o deixou ali já disse o que queria: só vale puxar de novo
     this.recusou = this.maoPuxada = freioMao > 0.5;
@@ -276,7 +275,7 @@ export class Partida {
     const { pos, rot } = assentar(ficha, x, z, rumo, (a, b) => this.palco.mapa.altura(a, b, y));
     this.carro.colocar(pos, rot);
     this.frota.saltar(this.dele);
-    if (trocou) this.cambio = new Cambio(this.cambio.modo, ficha.transmissao);
+    if (trocou) this.cambio = this.cambioDe(ficha);
     this.cambio.zerar();
     this.carro.trem.reduzida = false;
     this.pedais.zerar();
@@ -325,8 +324,18 @@ export class Partida {
     this.sonda.trocarObjetos(this.obstaculos);
   }
 
-  trocarCambio(modo: ModoCambio): void {
-    if (this.cambio.modo !== modo) this.cambio = new Cambio(modo, this.ficha.transmissao);
+  /** Mudou a escolha nos ajustes, talvez com o carro andando. */
+  trocarCambio(escolha: EscolhaCambio): void {
+    this.escolha = escolha;
+    const novo = this.cambioDe(this.ficha);
+    if (novo.modo === this.cambio.modo) return;
+    if (this.dirigindo) novo.continuar(this.cambio, this.carro.trem.engatada);
+    this.cambio = novo;
+  }
+
+  /** O câmbio que este carro tem nas mãos de quem joga. */
+  private cambioDe({ transmissao }: FichaCarro): Cambio {
+    return new Cambio(modoDe(this.escolha, transmissao), transmissao);
   }
 
   /** Avança o tempo real `dt`, em passos fixos. */
@@ -378,7 +387,8 @@ export class Partida {
   private dirigir(c: ComandoCompleto, terminou: boolean, v: number): void {
     const a = this.ajustes;
     const decisao = this.cambio.passo(terminou ? { ...c, frente: 0, tras: 0, freioMao: 1 } : c, v, PASSO);
-    const pes = this.pedais.passo(terminou ? { acelerador: 0, freio: 0.5 } : decisao, c.analogico, c.meioPe, a, PASSO, v);
+    if (this.cambio.peNoFreio) this.pedais.pousarNoFreio(PE_NO_FREIO);
+    const pes = this.pedais.passo(terminou ? { acelerador: 0, freio: 0.5 } : decisao, c.analogico, c.meioPe, a, PASSO, v, this.ficha.assistenteFreio);
     this.carro.ajustes = { acelerador: a.forcaAcelerador, freio: a.forcaFreio, marchaLenta: a.marchaLenta, suspensao: a.suspensao };
     if (this.peNoFreio) pes.freio = this.pedais.freio.valor = PE_NO_FREIO;
     this.carro.pedais = { marcha: decisao.marcha, ...pes, freioMao: terminou ? 1 : c.freioMao, volante: c.volante };

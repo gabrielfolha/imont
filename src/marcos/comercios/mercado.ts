@@ -4,7 +4,7 @@ import type { Vao } from '../../cenario/construcao/paredes';
 import { recorteIcone } from '../letras';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, type Obra, PRETO, anotarSolido, escrever, fachadaDeVidro, marquise, painel, portaDeAco, subida, vagasNaFrente,
+  ACM, ALUMINIO, type Obra, PRETO, anotarSolido, embasamento, escrever, fachadaDeVidro, marquise, painel, portaDeAco, subida, vagasNaFrente,
 } from '../pecas';
 
 const MARCAS = [['#c8321f', '#ffffff', '#f2c22e'], ['#1f6a3f', '#ffe36a', '#e8e4d8'], ['#f0a81e', '#7a1f14', '#c8321f'], ['#1f4f9a', '#ffffff', '#e4482f'], ['#e9e6dc', '#c8321f', '#1f6a3f']] as const;
@@ -40,11 +40,13 @@ export function mercado(o: Obra): void {
   marquise(o, porta[0] - 1, porta[1] + 1, t0 - 0.35, Math.min(2.4, 1.2 + o.recuo), 0.22, ACM('#d9d8d2'));
   subida(o, porta[0], porta[1], piso);
   marcarPorta(o, (porta[0] + porta[1]) / 2, 1.2);
-  if (piso - baixo > 0.25) m.com({ solo: baixo }, () => m.caixa(0, L, baixo - 0.4, piso - 0.02, 0, 0.04, CONCRETO, 'fedc'));
+  embasamento(o, piso, baixo, 0.04, CONCRETO);
   escrever(o, 'ENTRADA', porta[0] + 0.3, porta[1] - 0.3, piso + 2.4, piso + 2.72, -0.24, '#ffffff', { brilho: 0.6 });
 
   const asfalto = acabamento('asfaltoVelho', '#ffffff', { baixo: 'asfalto', falha: 0.14 });
   const comVagas = vagasNaFrente(o, 0, L, porta, asfalto);
+  // com o pátio raso a frente do carro parado chegaria neles
+  if (o.recuo > 1.2 && (!comVagas || o.recuo > 6.2)) carrinhos(o, naEsquerda ? porta[0] - 3.2 : porta[1] + 0.9, 0.35, detalhe);
   if (!m.simples) {
     // cartazes de oferta entre as folhas de vidro
     const livres = ([[v0 + 0.3, porta[0] - 0.8], [porta[1] + 0.8, v1 - 0.3]] as const).filter(([a, b]) => b - a > 1.4);
@@ -57,8 +59,6 @@ export function mercado(o: Obra): void {
         escrever(o, escolher(r, ['5,98', '4,29', '6,19'] as const), x + 0.08, x + 1.12, piso + 0.85, piso + 1.6, -0.28, amarelo ? '#b3261f' : '#fff3a0');
       }
     }));
-    const cx = naEsquerda ? porta[0] - 3.2 : porta[1] + 0.9;
-    if (o.recuo > 1.2) carrinhos(o, cx, 0.35, detalhe);
     if (cega > 4) escrever(o, 'CARGA E DESCARGA', naEsquerda ? 0.6 : L - cega + 0.4, naEsquerda ? cega - 0.4 : L - 0.6, t0 - 0.35, t0 - 0.05, 0.02, '#4a4a46');
   }
   if (comVagas) totem(o, naEsquerda ? 1 : L - 1, o.recuo - 0.5, fundo, letra);
@@ -69,6 +69,9 @@ function carrinhos(o: Obra, x: number, z: number, tom: string): void {
   const { m } = o;
   const y = o.chao(x + 1, z + 0.3) + 0.015;
   const arame: Acabamento = acabamento('liso', '#9fa4a6', { aspereza: 0.4, metal: true });
+  anotarSolido(o, x + 0.02, x + 2.05, y, y + 1, z - 0.01, z + 0.51);
+  anotarSolido(o, x - 0.225, x + 2.425, y, y + 0.98, z + 0.695, z + 0.745);
+  if (m.simples) return;
   for (let i = 0; i < 5; i++) {
     const a = x + i * 0.3;
     // cesto que afunila, visto como quatro grades
@@ -85,6 +88,8 @@ function carrinhos(o: Obra, x: number, z: number, tom: string): void {
     });
   }
   m.com({ classe: 'miudo' }, () => {
+    // a frente do cesto do último da fila
+    for (const h of [0.45, 0.6, 0.75, 0.9]) m.caixa(x + 2.038, x + 2.05, y + h, y + h + 0.012, z, z + 0.5, arame, 'dc');
     for (const h of [0.35, 0.95]) m.tubo([x - 0.2, y + h, z + 0.72], [x + 2.4, y + h, z + 0.72], 0.025, ALUMINIO, 6);
     for (const p of [x - 0.2, x + 1.1, x + 2.4]) m.tubo([p, y, z + 0.72], [p, y + 0.95, z + 0.72], 0.025, ALUMINIO, 6);
   });

@@ -109,7 +109,7 @@ describe.each(carros.map((c) => [c.ficha.id, c.ficha] as const))('na porta do re
 
   it('sem ninguém por perto, ele deixa a chave no contato e vai jantar', async () => {
     const { v, quem, estado, passar, fim } = await porta('primeiro-cliente', f, 'marlene');
-    quem.porEm(-12.7, 12, 0, 0);
+    quem.porEm(-12.7, 12, 0, 1.2);
     passar(60, () => estado() === 'chegando');
     const levou = passar(40, () => v.fase === 'jantando');
     console.log(`${f.id}: largou a chave no contato em ${levou.toFixed(1)} s`);

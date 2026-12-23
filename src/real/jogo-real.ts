@@ -175,7 +175,7 @@ export class JogoReal {
     const [J, { indice, gerador, mapas, comeco, onde: { x, z, rumo } }] = await vindo.finally(() => (baixando = false));
     const { ficha, modelo } = montado;
     vestir(montado, lerVisuais()[ficha.id]);
-    const passeio = new Passeio(J, ficha, lerAjustes(), lerOpcoes().cambio, centrosDosEspelhos(modelo));
+    const passeio = new Passeio(J, ficha, lerAjustes(), lerOpcoes().caixa, centrosDosEspelhos(modelo));
     await avisar(0.55, 'Levantando a cidade');
     // as fotos do chão e das construções entram conforme chegam: quem volta já as tem, e quem chega agora vê cores lisas por um instante
     const materiais = criarMateriaisReais();
@@ -237,7 +237,7 @@ export class JogoReal {
   ) {
     this.meioDia = { sol: sol.luz.intensity, cor: sol.luz.color.clone(), ambiente: cena.environmentIntensity };
     this.entrada = new Entrada(video.r.domElement, this.ajustes, this.opcoes);
-    this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo);
+    this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo, passeio.ficha.freioEletrico);
     this.entrada.aoAgir = (a) => this.agir(a);
     this.entrada.podePrender = () => this.tela === 'jogando' && !this.historia?.celular.aberto;
     this.entrada.aoArrastar = (dx, dy) => (this.aPe.fora ? this.aPe.camera : this.cameras).arrastar(dx, dy);
@@ -284,6 +284,10 @@ export class JogoReal {
     addEventListener('pointerdown', () => this.som.iniciar(), { once: true });
     addEventListener('keydown', () => this.som.iniciar(), { once: true });
     document.addEventListener('visibilitychange', () => document.hidden && !this.entrada.imposto && this.pausar(true));
+    addEventListener('beforeunload', (e) => {
+      // Ctrl desce marcha: sem isto, Ctrl+W fecharia a aba no meio da rua
+      if (this.tela === 'jogando' && passeio.dirigindo && passeio.cambio.modo === 'manual' && !this.entrada.imposto) e.preventDefault();
+    });
   }
 
   /** Começa a pé, com o carro parado onde estiver. */
@@ -535,7 +539,7 @@ export class JogoReal {
     this.vestir();
     posicionar(this.modelo, this.passeio.foto(), 0);
     this.aPe.assumir(this.bordo);
-    this.entrada.usarVolante(this.passeio.carro.geometria.volanteMaximo);
+    this.entrada.usarVolante(this.passeio.carro.geometria.volanteMaximo, this.passeio.ficha.freioEletrico);
     const { marcas } = this.minimapa;
     this.minimapa = this.novoMapa(ficha);
     this.minimapa.marcas = marcas;
@@ -649,6 +653,7 @@ export class JogoReal {
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     const { camera } = this.cameras;
     const dosOlhos = this.cameras.nome === 'motorista';
+    this.cameras.balanco.sentir(p.carro, this.opcoes.balanco, dt);
     // na vitrine do menu a câmera é a do carro, mesmo com ele de pé na calçada
     if (this.cameras.nome === 'vitrine' || !aPe.enquadrar(camera, dt, dosOlhos)) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
     aPe.suavizar(camera, dt);

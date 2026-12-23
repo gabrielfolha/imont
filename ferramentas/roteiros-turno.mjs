@@ -1,13 +1,9 @@
 // O turno do manobrista jogado do começo ao fim: as escolhas pelo teclado de verdade, o caminho pelo planejador.
-import { fileURLToPath } from 'node:url';
-import { build } from 'vite';
+import { umaPeca } from './peca-unica.mjs';
 
 /** Leva o planejador e o motorista de prova para dentro da página. */
 export async function levarGuia(pagina) {
-  const entry = fileURLToPath(new URL('../testes/rota-turno.ts', import.meta.url));
-  const saida = await build({ configFile: false, logLevel: 'silent', build: { write: false, minify: false, lib: { entry, formats: ['es'], fileName: 'rota' } } });
-  const { code } = [saida].flat()[0].output[0];
-  await pagina.evaluate(async (texto) => { window.__rota = await import(URL.createObjectURL(new Blob([texto], { type: 'text/javascript' }))); }, code);
+  await pagina.evaluate(async (texto) => { window.__rota = await import(URL.createObjectURL(new Blob([texto], { type: 'text/javascript' }))); }, await umaPeca('rota-turno.ts'));
 }
 
 const lendo = (pagina) => pagina.evaluate(() => {

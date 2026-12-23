@@ -79,7 +79,7 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   const donos = vizinhos.flatMap((b) => b.predios);
   tentar('terreno', () => tecerTerreno(t, chao, x0, z0, lado, PASSO_TERRENO, donos), undefined);
   const bloco = vizinhos.find((b) => chaveBloco(b.i, b.j) === chaveBloco(i, j));
-  const comercio = tentar('comércios', () => comercioDeLonge(t, i, j, lado, bloco, chao), { pecas: [], resto: bloco?.predios ?? [], fechados: [], portas: [], paradas: [] });
+  const comercio = tentar('comércios', () => comercioDeLonge(t, i, j, lado, bloco, chao), { pecas: [], resto: bloco?.predios ?? [], portas: [], paradas: [] });
   const calcadas = tentar('calçadas', () => calcadasDe(i, j, bloco, vizinhos, chao, lado), semRua());
   tentar('calçadas (malha)', () => tecerCalcadas(t, calcadas, 'colisao', 'canteiro'), undefined);
   const placas: PlacaNaMalha[] = [];
@@ -91,7 +91,7 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
       tentar(`cruzamento ${c.no}`, () => tecerCruzamento(t, c), undefined);
       placas.push(...tentar(`placas ${c.no}`, () => tecerPlacas(t, c), []));
     }
-    for (const p of comercio.fechados) {
+    for (const p of comercio.resto) {
       tentar('parede de prédio', () => {
         const obra = obraDe(p, chao, viz);
         if (obra) {

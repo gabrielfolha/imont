@@ -3,6 +3,7 @@ import { Guia } from '../src/historia/guia';
 import { cidadeDaHistoria } from './apoio-historia';
 
 const cidade = cidadeDaHistoria();
+cidade.enderecos.usar(null);
 const casa = cidade.casa();
 const novo = () => new Guia(cidade, () => casa, () => []);
 

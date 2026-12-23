@@ -72,7 +72,7 @@ export class MundoUnico implements PorCima {
 
   private usarOpcoes(): void {
     const { opcoes, passeio, hud, som } = this.jogo;
-    passeio.trocarCambio(opcoes.cambio);
+    passeio.trocarCambio(opcoes.caixa);
     som.ligado = opcoes.som;
     // sem vaga marcada não há passo a passo
     hud.usarAjuda(opcoes.ajuda === 'completa' ? 'normal' : opcoes.ajuda);

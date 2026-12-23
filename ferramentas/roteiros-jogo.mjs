@@ -157,7 +157,7 @@ export async function teclas({ pagina, foto }) {
   await t.press('KeyT');
   await t.press('Escape');
   console.log('Esc        ', await e());
-  await pagina.getByRole('button', { name: 'Manual' }).click();
+  await pagina.getByRole('button', { name: 'Tudo manual' }).click();
   await pagina.getByRole('button', { name: 'Volante no trackpad' }).click();
   await pagina.getByRole('button', { name: 'Jogar' }).click();
   await pagina.waitForTimeout(500);
@@ -595,7 +595,7 @@ export async function caixas({ pagina, foto }) {
     const { jogo } = window.__imont;
     Object.assign(jogo.bordo.ficha.transmissao, { marchas: [4.7, 2.84, 1.91, 1.38, 1, 0.81, 0.7, 0.58, 0.48], reduzida: 2.5 });
     jogo.partida.trocarCambio('automatico');
-    jogo.opcoes.cambio = 'manual';
+    jogo.opcoes.caixa = 'manual';
     jogo.jogar(0, false);
   });
   const t = pagina.keyboard;

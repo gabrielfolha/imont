@@ -260,6 +260,11 @@ const rotatorias = new Map();
     const meia = Math.min(3.4, Math.max(2.9, raio * 0.42));
     const no = { k: `rotatoria ${rotatorias.size}`, x, z, raio: raio + meia, ilha: Math.max(1.8, raio - meia) };
     rotatorias.set(no.k, no);
+    // os nós colados na praça (a ilha de canalização da entrada, a ligação curta logo antes do anel) entram nela: um
+    // cruzamento a menos de 5 m do asfalto da rotatória punha guia e canteiro dentro da pista de quem roda
+    for (const t of trechos) {
+      for (const [k, p] of [[t.a, t.pts[0]], [t.b, t.pts.at(-1)]]) if (!chaves.has(k) && !rotatorias.has(k) && Math.hypot(p[0] - x, p[1] - z) < no.raio + 5) chaves.add(k);
+    }
     for (const t of trechos) {
       if (chaves.has(t.a)) t.a = no.k;
       if (chaves.has(t.b)) t.b = no.k;
@@ -612,6 +617,8 @@ for (const t of trechos) {
   const amostras = [];
   const nova = (x, z) => amostras.push({ d: relevo.altura(x, z), h: 0, viz: [] }) - 1;
   for (const n of nos.values()) n.amostra = nova(n.x, n.z);
+  /** Os passos ao longo de cada rua: de que ponto a que ponto e quantos metros. */
+  const elos = [];
   const ligar = (a, b) => {
     amostras[a].viz.push(b);
     amostras[b].viz.push(a);
@@ -621,10 +628,66 @@ for (const t of trechos) {
     t.alt = { passo: t.fino.comprimento / n, ids: [nos.get(t.a).amostra] };
     for (let i = 1; i < n; i++) {
       const p = noTracado(t, i * t.alt.passo);
-      t.alt.ids.push(nova(p.x, p.z));
+      const id = nova(p.x, p.z);
+      Object.assign(amostras[id], { x: p.x, z: p.z, t, s: i * t.alt.passo });
+      t.alt.ids.push(id);
     }
     t.alt.ids.push(nos.get(t.b).amostra);
-    for (let i = 1; i < t.alt.ids.length; i++) ligar(t.alt.ids[i - 1], t.alt.ids[i]);
+    for (let i = 1; i < t.alt.ids.length; i++) {
+      ligar(t.alt.ids[i - 1], t.alt.ids[i]);
+      elos.push([t.alt.ids[i - 1], t.alt.ids[i], t.alt.passo]);
+    }
+  }
+  // ── ruas vizinhas dividem a mesma altura ──
+  // Duas ruas que passam coladas sem se encontrar ali (as duas pistas de uma avenida, a marginal ao lado da rodovia, a
+  // rua que encosta noutra sem nó no mapa) eram alisadas cada uma por sua conta, e o relevo de 30 m punha uma até
+  // metros acima da outra: no jogo virava uma barreira, um piso por cima do outro. Cada ponto de rua fica amarrado ao
+  // ponto mais perto de cada rua vizinha que esteja a menos de 6 m de asfalto a asfalto, como se fossem a mesma rua.
+  {
+    const CELULA_ALT = 16;
+    // a ponta de uma rua (o nó) também conta: duas ruas sem saída que acabam uma de frente para a outra, ou a rua que
+    // morre encostada noutra, são o caso mais feio
+    for (const n of nos.values()) {
+      const ruas = n.bracos.map((q) => q.t).filter((t) => t.par.tipo !== 'servico');
+      if (ruas.length) Object.assign(amostras[n.amostra], { x: n.x, z: n.z, ruas, g: Math.max(...ruas.map((t) => t.par.g)) });
+    }
+    for (const a of amostras) if (a.t && a.t.par.tipo !== 'servico') Object.assign(a, { ruas: [a.t], g: a.t.par.g });
+    const grade = new Map();
+    amostras.forEach((a, i) => {
+      if (!a.ruas) return;
+      const k = `${Math.floor(a.x / CELULA_ALT)},${Math.floor(a.z / CELULA_ALT)}`;
+      (grade.get(k) ?? grade.set(k, []).get(k)).push(i);
+    });
+    // longe do nó em que as duas se encontram (ali a esquina já as une)
+    const longeDoNo = (a, outro) => !a.t || !outro.t || [[a.t.a, a.s], [a.t.b, a.t.fino.comprimento - a.s]].every(([no, d]) => (no !== outro.t.a && no !== outro.t.b) || d > 20);
+    const feitos = new Set();
+    let amarras = 0;
+    amostras.forEach((a, i) => {
+      if (!a.ruas) return;
+      const perto = new Map();
+      const [ci, cj] = [Math.floor(a.x / CELULA_ALT), Math.floor(a.z / CELULA_ALT)];
+      for (let j = cj - 1; j <= cj + 1; j++) {
+        for (let k = ci - 1; k <= ci + 1; k++) {
+          for (const o of grade.get(`${k},${j}`) ?? []) {
+            const b = amostras[o];
+            // a mesma rua, ou a rua que chega neste nó, já está ligada pelo próprio eixo
+            if (o === i || a.ruas.some((t) => b.ruas.includes(t))) continue;
+            const d = Math.hypot(a.x - b.x, a.z - b.z);
+            if (d > a.g + b.g + 6 || !longeDoNo(a, b) || !longeDoNo(b, a)) continue;
+            const dono = b.t ?? o;
+            if (!perto.has(dono) || d < perto.get(dono).d) perto.set(dono, { d, o });
+          }
+        }
+      }
+      for (const { o } of perto.values()) {
+        const chave = i < o ? i * amostras.length + o : o * amostras.length + i;
+        if (feitos.has(chave)) continue;
+        feitos.add(chave);
+        ligar(i, o);
+        amarras++;
+      }
+    });
+    console.log(`ruas vizinhas: ${amarras} amarras de altura entre ruas que passam coladas sem se encontrar`);
   }
   for (const a of amostras) a.h = a.d;
   const FORCA = 40;
@@ -637,6 +700,36 @@ for (const t of trechos) {
       proximo[i] = (a.d + FORCA * s) / (1 + FORCA * a.viz.length);
     }
     for (let i = 0; i < amostras.length; i++) amostras[i].h = proximo[i];
+  }
+  // ── ladeira tem limite ──
+  // O relevo de 30 m, alisado, ainda deixava rampas de 25 a 30% em alguns pontos, quase sempre na chegada de um
+  // cruzamento: carro nenhum sobe aquilo e de longe parece um degrau. Onde um passo da rua passa de 20%, os dois pontos
+  // cedem metade cada um, e a correção se espalha pelos vizinhos até a rua inteira caber no limite.
+  {
+    const MAXIMA = 0.2;
+    let cortes = 0;
+    for (let volta = 0; volta < 400; volta++) {
+      let mexeu = 0;
+      for (const [a, b, metros] of elos) {
+        const sobe = amostras[b].h - amostras[a].h;
+        const sobra = Math.abs(sobe) - MAXIMA * metros;
+        if (sobra <= 0.002) continue;
+        const cede = (Math.sign(sobe) * sobra) / 2;
+        amostras[a].h += cede;
+        amostras[b].h -= cede;
+        mexeu++;
+      }
+      if (volta === 0) cortes = mexeu;
+      if (!mexeu) break;
+    }
+    console.log(`ladeiras: ${cortes} passos de rua passavam de ${MAXIMA * 100}% e foram suavizados`);
+  }
+  if (process.env.IMONT_ALTURA) {
+    // para conferir um lugar: IMONT_ALTURA=x,z mostra os pontos de rua a menos de 25 m, com a altura e as amarras
+    const [px, pz] = process.env.IMONT_ALTURA.split(',').map(Number);
+    amostras.forEach((q, i) => {
+      if (q.t && Math.hypot(q.x - px, q.z - pz) < 25) console.log(`  ${q.t.par.nome || 'sem nome'} (${q.t.par.tipo}) s ${q.s.toFixed(0)} de ${q.t.fino.comprimento.toFixed(0)}: relevo ${q.d.toFixed(2)}, rua ${q.h.toFixed(2)}, ligado a ${q.viz.length}: ${q.viz.map((v) => amostras[v].t?.par.nome ?? 'nó').join(', ')} [${i}]`);
+    });
   }
   for (const n of nos.values()) n.y = amostras[n.amostra].h;
   for (const t of trechos) t.alt.h = t.alt.ids.map((i) => amostras[i].h);
@@ -1042,7 +1135,7 @@ const lotes = {};
   const PEDIDOS = [
     // portões: meio de cada guia rebaixada, em metros a partir do meio da frente; livre: trecho da frente sem carro parado nem poste
     // o restaurante fica nas quadras do miolo, as primeiras gravadas: [x0, z0, x1, z1]
-    { id: 'restaurante', frente: 34, fundo: 29.2, longe: [150, 700], miolo: [-396, -196, 196, 396], calcada: 2.2, pista: [7, 5.5], sobe: [-0.05, 0.8], ideal: 0.55, portoes: [[-12.75, 4.2], [9.95, 4.2]], livre: [-17, 17], piso: -0.125 },
+    { id: 'restaurante', frente: 34, fundo: 29.2, longe: [150, 700], miolo: [-396, -196, 196, 396], ancora: [128, 248], calcada: 2.2, pista: [7, 5.5], sobe: [-0.05, 0.8], ideal: 0.55, portoes: [[-12.75, 4.2], [9.95, 4.2]], livre: [-17, 17], piso: -0.125 },
     { id: 'casa', frente: 12, fundo: 26, longe: [1500, 2600], comNome: 1, calcada: 1.5, pista: [5.5, 4.5], sobe: [-0.5, 0.5], ideal: 0, portoes: [[3, 3.2]], livre: [-1, 6], piso: 0.05, tipo: 'rua' },
   ];
   const dentroDaArea = (x, z) => x > I0 * LADO + 4 && x < (I1 + 1) * LADO - 4 && z > J0 * LADO + 4 && z < (J1 + 1) * LADO - 4;
@@ -1089,7 +1182,9 @@ const lotes = {};
           const us = pedido.portoes.map((q) => q[0]);
           const sobe = naFrente(Math.max(...us, meia * 0.6)) - naFrente(Math.min(...us, -meia * 0.6));
           if (sobe < pedido.sobe[0] || sobe > pedido.sobe[1]) continue;
-          const nota = Math.abs(sobe - pedido.ideal) * 2 + Math.abs(longe - (pedido.id === 'restaurante' ? 320 : 2000)) / 150;
+          // o restaurante tem lugar marcado desde a primeira versão (a âncora): acertos de altura ou de largura nas ruas
+          // não podem mudá-lo de quadra; a regra só escolhe o melhor ponto ali perto
+          const nota = Math.abs(sobe - pedido.ideal) * 2 + Math.abs(longe - (pedido.id === 'restaurante' ? 320 : 2000)) / 150 + (pedido.ancora ? Math.hypot(fx - pedido.ancora[0], fz - pedido.ancora[1]) / 4 : 0);
           if (melhor && nota >= melhor.nota) continue;
           const alturas = us.map(naFrente);
           const y = (Math.min(...alturas) + Math.max(...alturas)) / 2 + pedido.piso;

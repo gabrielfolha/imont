@@ -220,7 +220,7 @@ function esquinaNoCirculo(c: Cruzamento, raio: number, bi: Chegada, bj: Chegada,
  * Duas ruas que chegam coladas (a entrada e a saída de uma avenida de duas pistas, ou duas ruas em bico): o que sobra
  * entre elas termina num nariz redondo antes do asfalto do cruzamento, sem calçada atravessando a pista.
  */
-function nariz(c: Cruzamento, bi: Chegada, bj: Chegada, raio: number): P3[][] {
+function nariz(c: Cruzamento, bi: Chegada, bj: Chegada, raio: number, rente = false): P3[][] {
   const [A, B] = [bi.esquerda, bj.direita];
   const meio2: Par = [(A[2]![0] + B[2]![0]) / 2, (A[2]![2] + B[2]![2]) / 2];
   const longe = Math.hypot(meio2[0] - c.x, meio2[1] - c.z) || 1;
@@ -245,7 +245,9 @@ function nariz(c: Cruzamento, bi: Chegada, bj: Chegada, raio: number): P3[][] {
     for (let n = 0; n <= PASSOS_DA_ESQUINA; n++) {
       const f = n / PASSOS_DA_ESQUINA;
       const [wa, wq, wb] = [(1 - f) * (1 - f), 2 * f * (1 - f), f * f];
-      curva.push(n === 0 ? a : n === PASSOS_DA_ESQUINA ? b : [wa * ja[0] + wq * q[0] + wb * jb[0], a[1] + (b[1] - a[1]) * f, wa * ja[1] + wq * q[1] + wb * jb[1]]);
+      // rente: por dentro, tudo na altura do asfalto (a da beira dele em cada rua), sem guia nem degrau
+      const y = rente ? A[1]![1] + (B[1]![1] - A[1]![1]) * f : a[1] + (b[1] - a[1]) * f;
+      curva.push(n === 0 ? a : n === PASSOS_DA_ESQUINA ? b : [wa * ja[0] + wq * q[0] + wb * jb[0], y, wa * ja[1] + wq * q[1] + wb * jb[1]]);
     }
     curvas.push(curva);
   }
@@ -266,6 +268,8 @@ export function invasao(c: Cruzamento): { metros: number; x: number; z: number }
     const meia = b.braco.g - 1.2;
     const ate = Math.min(8, Math.hypot(e.x - c.x, e.z - c.z) - (c.ilha ?? 0) - 1);
     for (const canto of cantos) {
+      // o que ficou rente ao asfalto não atrapalha ninguém
+      if (canto.rente) continue;
       // do pé da guia (a segunda linha) para fora
       for (const linha of canto.curvas.slice(1, 7)) {
         for (const p of linha) {
@@ -282,7 +286,10 @@ export function invasao(c: Cruzamento): { metros: number; x: number; z: number }
 }
 
 /** Os braços em ordem e, para cada um, as oito linhas da esquina até o braço seguinte (da linha 1, a beira do asfalto, à 8). */
-export function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cantos: { curvas: P3[][]; redondo: boolean; modo: string }[] } {
+/** Entre duas guias a menos disto (m) não cabe ilha: o que sobra fica no nível do asfalto. */
+const ILHA_MINIMA = 1.6;
+
+export function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cantos: { curvas: P3[][]; redondo: boolean; modo: string; rente?: boolean }[] } {
   // na rotatória as ruas chegam de lado: a ordem em volta é a da posição da boca, não a da direção
   const redonda = c.tipo === 2 && c.raio !== undefined;
   const volta = (b: Chegada) => angulo(b.braco.estacao.x, b.braco.estacao.z, c);
@@ -298,10 +305,13 @@ export function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cant
     if (redonda) {
       // duas ruas coladas (as bocas se cruzam, e a volta daria o círculo inteiro): nariz
       const coladas = bi !== bj && (abre > Math.PI * 2 - 0.7 || abre < 0.12);
-      if (coladas) return { curvas: nariz(c, bi, bj, c.raio!), redondo: false, modo: `coladas ${abre.toFixed(2)}` };
+      // duas ruas coladas com menos de um passo entre as guias: ali não há ilha, é asfalto (uma lasca de guia no meio
+      // da pista só serve para o carro tropeçar)
+      const fina = Math.hypot(B[2]![0] - A[2]![0], B[2]![2] - A[2]![2]) < ILHA_MINIMA;
+      if (coladas) return { curvas: nariz(c, bi, bj, c.raio!, fina), redondo: false, modo: `coladas ${abre.toFixed(2)}`, rente: fina };
       const suave = esquinaRedonda(c, c.raio!, bi, bj, abre);
       const arco = suave ?? esquinaNoCirculo(c, c.raio!, bi, bj, abre);
-      return arco ? { curvas: arco, redondo: true, modo: suave ? 'concordancia' : 'circulo' } : { curvas: nariz(c, bi, bj, c.raio!), redondo: false, modo: `nariz ${abre.toFixed(2)}` };
+      return arco ? { curvas: arco, redondo: true, modo: suave ? 'concordancia' : 'circulo' } : { curvas: nariz(c, bi, bj, c.raio!, fina), redondo: false, modo: `nariz ${abre.toFixed(2)}`, rente: fina };
     }
     const pontas = [1, 2, 3, 4, 5, 6, 7].map((k) => quina(A[k]!, [bi.dx, bi.dz], B[k]!, [bj.dx, bj.dz]));
     const dobra = pontas.every((q) => q !== null);
@@ -309,7 +319,10 @@ export function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cant
     let entre = bj.rumo - bi.rumo;
     while (entre <= 0) entre += Math.PI * 2;
     const cruzadas = (B[7]![0] - A[7]![0]) * bi.dz - (B[7]![2] - A[7]![2]) * bi.dx < 0.05;
-    if (!dobra && bi !== bj && entre < 1 && cruzadas) return { curvas: nariz(c, bi, bj, 0), redondo: false, modo: 'nariz' };
+    if (!dobra && bi !== bj && entre < 1 && cruzadas) {
+      const fina = Math.hypot(B[2]![0] - A[2]![0], B[2]![2] - A[2]![2]) < ILHA_MINIMA;
+      return { curvas: nariz(c, bi, bj, 0, fina), redondo: false, modo: 'nariz', rente: fina };
+    }
     const curvas: P3[][] = [];
     for (let k = 1; k <= 8; k++) {
       const [a, b] = [A[k]!, B[k]!];
@@ -358,11 +371,11 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
     const bj = bs[(i + 1) % bs.length]!;
     contorno.push(bi.direita[1]!, bi.direita[0]!, bi.esquerda[1]!);
     rampas.push(bi.braco.rampa, bi.braco.rampa, bi.braco.rampa);
-    const { curvas, redondo } = cantos[i]!;
-    const comGuia = bi.guiaEsquerda || bj.guiaDireita;
+    const { curvas, redondo, rente } = cantos[i]!;
+    const comGuia = (bi.guiaEsquerda || bj.guiaDireita) && !rente;
     // a esquina veste a calçada do braço mais importante dos dois
     const dono = (bi.guiaEsquerda && bi.braco.g >= bj.braco.g) || !bj.guiaDireita ? bi.braco : bj.braco;
-    const nomes: NomeMalha[] = comGuia ? ['sarjeta', 'guia', 'guia', 'guia'] : [piso, 'terra', 'terra', 'terra', 'terra', 'terra'];
+    const nomes: NomeMalha[] = comGuia ? ['sarjeta', 'guia', 'guia', 'guia'] : rente ? [piso, piso, piso, piso, piso, piso] : [piso, 'terra', 'terra', 'terra', 'terra', 'terra'];
     nomes.forEach((n, k) => t.fita(n, curvas[k]!, curvas[k + 1]!));
     if (comGuia) {
       // o piso da esquina é de um dono só, assentado no rumo da rua principal
@@ -417,6 +430,38 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
     const cume = t.ponto('canteiro', [c.x, meio[1] + 0.42, c.z]);
     const ids = dentro.map((p) => t.ponto('canteiro', p));
     for (let k = 0; k + 1 < ids.length; k++) t.tri('canteiro', cume, ids[k]!, ids[k + 1]!);
+    // arbustos baixos em roda, a meio caminho do meio da ilha: dão volume sem tapar a vista de quem vai entrar. São só
+    // desenho (não seguram o carro) e saem iguais sempre, pelo número do nó. Na ilha pequena não cabem.
+    if (ilha >= 2.2) {
+      const quantos = Math.min(9, Math.max(4, Math.round(ilha * 1.3)));
+      for (let k = 0; k < quantos; k++) {
+        const sorte = (n: number) => (((Math.imul(c.no * 7919 + k * 104729 + n * 31, 2654435761) >>> 0) % 1000) / 1000);
+        const ang = ((k + sorte(1) * 0.5) / quantos) * Math.PI * 2;
+        const longe = ilha * (0.5 + sorte(2) * 0.2);
+        const [bx, bz] = [c.x + Math.sin(ang) * longe, c.z + Math.cos(ang) * longe];
+        const [raio, alto] = [0.45 + sorte(3) * 0.3, 0.4 + sorte(4) * 0.3];
+        const chao = meio[1] + 0.3;
+        const verde: P3 = [0.16 + sorte(5) * 0.08, 0.34 + sorte(6) * 0.12, 0.13];
+        const escuro: P3 = [verde[0] * 0.6, verde[1] * 0.6, verde[2] * 0.6];
+        // uma cúpula de seis gomos: a saia escura embaixo e o topo claro
+        const N = 6;
+        const base: number[] = [];
+        const ombro: number[] = [];
+        for (let i = 0; i <= N; i++) {
+          const a = (i / N) * Math.PI * 2;
+          base.push(t.ponto('placa', [bx + Math.sin(a) * raio, chao, bz + Math.cos(a) * raio], [i / N, 0], escuro));
+          ombro.push(t.ponto('placa', [bx + Math.sin(a) * raio * 0.78, chao + alto * 0.7, bz + Math.cos(a) * raio * 0.78], [i / N, 0.7], verde));
+        }
+        const cimo = t.ponto('placa', [bx, chao + alto, bz], [0.5, 1], verde);
+        for (let i = 0; i < N; i++) {
+          const a = ((i + 0.5) / N) * Math.PI * 2;
+          const fora: P3 = [Math.sin(a), 0.4, Math.cos(a)];
+          t.tri('placa', base[i]!, base[i + 1]!, ombro[i]!, fora);
+          t.tri('placa', base[i + 1]!, ombro[i + 1]!, ombro[i]!, fora);
+          t.tri('placa', ombro[i]!, ombro[i + 1]!, cimo, [0, 1, 0]);
+        }
+      }
+    }
     // seta branca de sentido no meio da pista, entre cada duas ruas: roda-se com a ilha à esquerda
     const pista = (ilha + c.raio!) / 2;
     for (const k of setas) {

@@ -44,6 +44,39 @@ export function tecerPlacas(t: Tecelao, c: Cruzamento): PlacaNaMalha[] {
     triangulo(0.4, y + 2.02, y + 2.72, -0.045, [0.5, 0.52, 0.5]);
     triangulo(0.4, y + 2.02, y + 2.72, 0.045, [0.82, 0.08, 0.07]);
     triangulo(0.26, y + 2.16, y + 2.64, 0.052, [0.95, 0.95, 0.93]);
-    return [{ x, y, z, dx: nx, dz: nz, inicio, total: t.indices('placa') - inicio }];
+    const cede: PlacaNaMalha = { x, y, z, dx: nx, dz: nz, inicio, total: t.indices('placa') - inicio };
+    // só a praça redonda ganha o aviso; o anel grande já se vê de longe
+    if (c.tipo !== 2) return [cede];
+    // 16 m antes, a placa de aviso de rotatória: losango amarelo de borda preta com o círculo de setas no meio
+    const comeco = t.indices('placa');
+    const [ax, az] = [x + fx * 16, z + fz * 16];
+    const ay = y + b.rampa * 16;
+    prisma(t, 'placa', ax, ay, az, 0.035, 2.55, [0.55, 0.57, 0.56]);
+    const losango = (meia: number, frente: number, cor: P3) => {
+      const p = (lado: number, alto: number): P3 => [ax + nx * lado * meia + fx * frente, ay + 2.15 + alto * meia, az + nz * lado * meia + fz * frente];
+      const ids = [p(0, -1), p(1, 0), p(0, 1), p(-1, 0)].map((q, k) => t.ponto('placa', q, [k % 2, k > 1 ? 1 : 0], cor));
+      const para: P3 = [fx * Math.sign(frente), 0, fz * Math.sign(frente)];
+      t.tri('placa', ids[0]!, ids[1]!, ids[2]!, para);
+      t.tri('placa', ids[0]!, ids[2]!, ids[3]!, para);
+    };
+    losango(0.42, -0.045, [0.5, 0.52, 0.5]);
+    losango(0.42, 0.045, [0.08, 0.08, 0.08]);
+    losango(0.37, 0.05, [0.96, 0.78, 0.08]);
+    // o círculo de setas: um anel preto de oito lados
+    const anel = (r0: number, r1: number, frente: number, cor: P3) => {
+      const p = (r: number, k: number): P3 => {
+        const a = (k / 8) * Math.PI * 2;
+        return [ax + nx * Math.sin(a) * r + fx * frente, ay + 2.15 + Math.cos(a) * r, az + nz * Math.sin(a) * r + fz * frente];
+      };
+      for (let k = 0; k < 8; k++) {
+        // três arcos com vão entre eles, como as três setas
+        if (k % 3 === 2) continue;
+        const ids = [p(r0, k), p(r1, k), p(r1, k + 1), p(r0, k + 1)].map((q) => t.ponto('placa', q, [0, 0], cor));
+        t.tri('placa', ids[0]!, ids[1]!, ids[2]!, [fx, 0, fz]);
+        t.tri('placa', ids[0]!, ids[2]!, ids[3]!, [fx, 0, fz]);
+      }
+    };
+    anel(0.13, 0.2, 0.055, [0.08, 0.08, 0.08]);
+    return [cede, { x: ax, y: ay, z: az, dx: nx, dz: nz, inicio: comeco, total: t.indices('placa') - comeco }];
   });
 }

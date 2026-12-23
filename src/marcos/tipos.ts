@@ -50,14 +50,24 @@ export interface Solido {
   meia: readonly [number, number, number];
 }
 
+/** Parede em pé para a física: um contorno no mapa, do pé ao topo. */
+export interface Corpo {
+  contorno: Ponto[];
+  base: number;
+  topo: number;
+}
+
 /** O que o jogo precisa saber de um comércio pronto. */
 export interface Erguido {
   nome: string;
   tipo: TipoComercio;
-  /** Falso quando se anda por baixo do contorno (posto): aí valem só os `solidos`. */
+  /** Falso quando se anda por dentro do contorno (posto, estacionamento). */
   fechado: boolean;
+  /** As paredes do prédio onde se vê cada uma: porta e vitrine recuadas são recuadas aqui também. Vazio em lote aberto. */
+  corpo: Corpo[];
   paradas: Parada[];
   vagas: VagaFrente[];
+  /** Tudo que se desenha na altura do carro fora das paredes: mureta, pilar, bomba, mesa. */
   solidos: Solido[];
   /** Porta principal, na calçada: ponto de entrega e de encontro. */
   porta: { x: number; y: number; z: number };

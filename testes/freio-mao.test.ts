@@ -28,6 +28,24 @@ describe('freio de mão de alavanca', () => {
     expect(f.passo(false, 5, DT)).toBe(true);
   });
 
+  it('quem segura até o carro parar fica com ele puxado', () => {
+    const f = new FreioDeMao();
+    segurar(f, 0.8, 5);
+    segurar(f, 0.2, 0);
+    expect(f.passo(false, 0, DT)).toBe(true);
+  });
+
+  it('no de botão, andando, soltar a tecla sempre solta o freio', () => {
+    const f = new FreioDeMao();
+    f.eletrico = true;
+    segurar(f, 0.1, 5);
+    expect(f.puxado).toBe(true);
+    expect(f.passo(false, 5, DT)).toBe(false);
+    // parado, um toque puxa e fica
+    segurar(f, 0.1);
+    expect(f.passo(false, 0, DT)).toBe(true);
+  });
+
   it('a tecla que pulou a apresentação não puxa a alavanca', () => {
     const f = new FreioDeMao();
     f.zerar(true);
