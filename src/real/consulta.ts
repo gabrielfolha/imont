@@ -2,7 +2,7 @@ import type { Piso } from '../fisica/pisos';
 import { emPisoDeMarco } from '../marcos/bloco';
 import { alturaNoCruzamento } from './cruzamentos';
 import { type Bloco, type Cruzamento, type Indice, type PecaVia, type Predio, lerBloco } from './formato';
-import { ALTURA_CALCADA, SARJETA } from './perfil';
+import { SARJETA } from './perfil';
 import { Relevo } from './relevo';
 import { Chao, eixosDe } from './terreno';
 import { Pista } from './vias';
@@ -118,17 +118,21 @@ export class ConsultaCidade {
     // vale também em cima da estação da ponta: ali duas peças respondem igual
     const naPeca = r !== null && (r.distancia > r.via.g - SARJETA || (r.s >= r.via.estacoes[0]!.s && r.s <= r.via.estacoes.at(-1)!.s));
     if (r && naPeca && r.distancia <= r.via.g - SARJETA) {
-      let pista = this.pistas.get(r.via);
-      if (!pista) this.pistas.set(r.via, (pista = new Pista(r.via)));
-      return r.y + pista.alto(r.s, r.distancia * r.lado);
+      return r.y + this.pista(r.via).alto(r.s, r.distancia * r.lado);
     }
     if (r && naPeca && r.onde === 'pista') return r.y + 0.01;
-    if (r && naPeca && r.onde === 'calcada') return r.y + ALTURA_CALCADA;
+    if (r && naPeca && r.onde === 'calcada') return r.y + this.pista(r.via).altoNaCalcada(r.s, r.lado, r.distancia);
     const t = this.chao.medir(x, z);
     if (t.borda >= 0) return t.y;
     // dentro de um cruzamento: a altura do asfalto dele, com erro de poucos centímetros
     const c = this.cruzamentos.reduce((m, q) => (Math.hypot(q.x - x, q.z - z) < Math.hypot(m.x - x, m.z - z) ? q : m));
     return alturaNoCruzamento(c, x, z);
+  }
+
+  private pista(via: PecaVia): Pista {
+    let p = this.pistas.get(via);
+    if (!p) this.pistas.set(via, (p = new Pista(via)));
+    return p;
   }
 
   piso(x: number, z: number): Piso {

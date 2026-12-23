@@ -868,7 +868,8 @@ const lotes = {};
     // nada de prédio por regra ali dentro
     const reserva = { pts, regra: 1, mx: (pts[0][0] + pts[2][0]) / 2, mz: (pts[0][1] + pts[2][1]) / 2 };
     for (const k of celulasDe(pts)) (gradePredios.get(k) ?? gradePredios.set(k, []).get(k)).push(reserva);
-    for (const [u, largura] of pedido.portoes) t.reb.push({ s: s + u * sentido, largura, lado });
+    // no portão a calçada chega à divisa na altura do piso do lote: o carro entra sem degrau
+    for (const [u, largura] of pedido.portoes) t.reb.push({ s: s + u * sentido, largura, lado, nivel: lotes[pedido.id].y });
     (t.livres ??= []).push({ s0: s + Math.min(pedido.livre[0] * sentido, pedido.livre[1] * sentido), s1: s + Math.max(pedido.livre[0] * sentido, pedido.livre[1] * sentido), lado });
     console.log(`lote ${pedido.id}: ${t.par.nome || 'rua sem nome'} (${t.par.tipo}, pista ${(t.par.g * 2).toFixed(1)} m, calçada ${(lado > 0 ? t.par.cE : t.par.cD).toFixed(1)} m), a ${Math.hypot(melhor.x, melhor.z).toFixed(0)} m do centro; a rua sobe ${(melhor.sobe * 100).toFixed(0)} cm entre os portões; calçada nos portões a ${melhor.alturas.map((h) => `${(h * 100).toFixed(0)} cm`).join(' e ')} do piso do lote`);
   }
@@ -1083,6 +1084,8 @@ for (const t of trechos) {
       e: est.flatMap((q) => [q.x - ox, q.z - oz, q.y, q.r]),
       // diferença das distâncias já arredondadas: somadas, dão exatamente a distância da última estação, igual à da peça seguinte
       d: est.slice(1).map((q, i) => Math.round(q.s * 100) - Math.round(est[i].s * 100)),
+      // altura (cm) a que a calçada chega na divisa em cada guia rebaixada da lista abaixo; -32768 é a rampa comum
+      h: t.reb.filter((r) => r.s + r.largura / 2 + 0.7 > sa && r.s - r.largura / 2 - 0.7 < sb).map((r) => (r.nivel === undefined ? -32768 : Math.round(r.nivel * 100))),
       r: t.reb.filter((r) => r.s + r.largura / 2 + 0.7 > sa && r.s - r.largura / 2 - 0.7 < sb).flatMap((r) => [Math.round(r.s * 100), Math.round(r.largura * 100), r.lado]),
       // trechos da guia que ficam livres de carro parado, poste e árvore (frente de lote reservado): início, fim, lado
       z: (t.livres ?? []).filter((l) => l.s1 > sa && l.s0 < sb).flatMap((l) => [Math.round(l.s0 * 100), Math.round(l.s1 * 100), l.lado]),

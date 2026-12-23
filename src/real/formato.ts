@@ -51,6 +51,8 @@ export interface Rebaixo {
   largura: number;
   /** 1: calçada da esquerda de quem segue as estações; -1: da direita. */
   lado: 1 | -1;
+  /** Altura a que a calçada chega na divisa do lote, onde o portão pede (lote reservado): o carro entra sem degrau. Sem ela, a calçada mantém a altura dela. */
+  nivel?: number;
 }
 
 /** Medidas de uma via, iguais na peça e no braço do cruzamento em que ela chega. */
@@ -150,7 +152,7 @@ export interface Indice {
   creditos: string[];
 }
 
-interface ViaCrua { t: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; s: number; e: number[]; d: number[]; r: number[]; q: number[]; x: [number, number]; z?: number[] }
+interface ViaCrua { t: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; s: number; e: number[]; d: number[]; r: number[]; q: number[]; x: [number, number]; z?: number[]; h?: number[] }
 interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number }
 interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
@@ -180,7 +182,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
         estacoes.push(estacao(v.e, k, s / 100));
       }
       const rebaixos: Rebaixo[] = [];
-      for (let k = 0; k < v.r.length; k += 3) rebaixos.push({ s: v.r[k]! / 100, largura: v.r[k + 1]! / 100, lado: v.r[k + 2]! > 0 ? 1 : -1 });
+      for (let k = 0; k < v.r.length; k += 3) rebaixos.push({ s: v.r[k]! / 100, largura: v.r[k + 1]! / 100, lado: v.r[k + 2]! > 0 ? 1 : -1, ...((v.h?.[k / 3] ?? -32768) > -32768 && { nivel: v.h![k / 3]! / 100 }) });
       const defeitos: Defeito[] = [];
       for (let k = 0; k < v.q.length; k += 6) defeitos.push({ tipo: DEFEITOS[v.q[k]!]!, s: v.q[k + 1]! / 100, lado: v.q[k + 2]! / 100, a: v.q[k + 3]! / 100, b: v.q[k + 4]! / 100, h: v.q[k + 5]! / 1000 });
       const livres: PecaVia['livres'] = [];

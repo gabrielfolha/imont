@@ -50,6 +50,44 @@ export class Pista {
   }
 
   /** 0 = guia normal, 1 = guia rebaixada, deste lado. */
+  /**
+   * O corte da calçada deste lado em `s`: distância ao eixo e altura acima dele de cada linha, já com a guia rebaixada.
+   * No portão de um lote reservado a calçada sobe ou desce até chegar à divisa na altura do piso do lote.
+   * É a mesma conta para a malha e para quem pergunta a altura.
+   */
+  perfil(s: number, lado: 1 | -1): { fora: number[]; alto: number[] } {
+    const calcada = this.via.calcada[lado > 0 ? 0 : 1];
+    const fora = foraDe(this.via.g, calcada);
+    const alto = altoDe(this.via.g, calcada, this.rebaixo(s, lado));
+    if (calcada <= 0) return { fora, alto };
+    let [quanto, nivel] = [0, 0];
+    for (const c of this.via.rebaixos) {
+      if (c.lado !== lado || c.nivel === undefined) continue;
+      const r = 1 - entre((Math.abs(s - c.s) - c.largura / 2) / RAMPA_REBAIXO);
+      if (r > quanto) [quanto, nivel] = [r, c.nivel];
+    }
+    if (quanto > 0) {
+      const alvo = nivel - this.quadro(s).y;
+      const normal = alto[7]!;
+      alto[7] = normal + (alvo - normal) * quanto;
+      // o meio da calçada fica na reta entre o fundo da guia e a divisa
+      const t = (fora[6]! - fora[5]!) / (fora[7]! - fora[5]!);
+      alto[6] = alto[6]! + (alto[5]! + (alto[7]! - alto[5]!) * t - alto[6]!) * quanto;
+    }
+    return { fora, alto };
+  }
+
+  /** Altura da calçada acima do eixo, a `d` metros dele, deste lado. */
+  altoNaCalcada(s: number, lado: 1 | -1, d: number): number {
+    const { fora, alto } = this.perfil(s, lado);
+    for (let k = 3; k <= 7; k++) {
+      if (d > fora[k]! && k < 7) continue;
+      const f = entre((d - fora[k - 1]!) / (fora[k]! - fora[k - 1]! || 1));
+      return alto[k - 1]! + (alto[k]! - alto[k - 1]!) * f;
+    }
+    return alto[7]!;
+  }
+
   rebaixo(s: number, lado: 1 | -1): number {
     let r = 0;
     for (const c of this.via.rebaixos) if (c.lado === lado) r = Math.max(r, 1 - entre((Math.abs(s - c.s) - c.largura / 2) / RAMPA_REBAIXO));
@@ -117,10 +155,10 @@ export function tecerVia(t: Tecelao, via: PecaVia): void {
   const beira = via.calcada.map((c) => c > 0) as [boolean, boolean];
   for (const lado of [1, -1] as const) {
     const calcada = via.calcada[lado > 0 ? 0 : 1];
-    const fora = foraDe(via.g, calcada);
     const linha = (k: number, lista: number[]): P3[] => lista.map((s) => {
-      const alto = altoDe(via.g, calcada, p.rebaixo(s, lado));
-      return noQuadro(p.quadro(s), lado * fora[k]!, alto[k]!);
+      const { fora, alto } = p.perfil(s, lado);
+      // a saia desce a partir de onde a borda estiver
+      return noQuadro(p.quadro(s), lado * fora[k]!, k === 8 ? Math.min(alto[8]!, alto[7]! - 1.3) : alto[k]!);
     });
     const comGuia = beira[lado > 0 ? 0 : 1];
     const meio = via.estacoes[via.estacoes.length >> 1]!;
