@@ -10,6 +10,8 @@ export const FEZ_SOZINHO = 2;
 /** O que vale fazer o que o dono pediu, e o que custa não fazer. */
 export const CUIDOU = 4;
 export const NAO_CUIDOU = 3;
+/** Quem avisou que era rapidinho: até quantos segundos na porta ainda foi, o que paga a mais e o que desconta se não foi. */
+export const RAPIDINHO = { ate: 45, foi: 4, demorou: 1 } as const;
 /** Litros que o cliente não estranha, reais por litro a menos e até onde ele desconta. */
 export const GASOLINA = { folga: 3, porLitro: 1, maximo: 6 } as const;
 
@@ -31,6 +33,8 @@ export interface Servico {
   /** O que ele pediu ao largar o carro, e se não foi feito. */
   cuidado?: Cuidado;
   descuido?: boolean;
+  /** Disse que era rapidinho: esperou tantos segundos na porta. */
+  comPressa?: number;
 }
 
 /** De quantos segundos esperando na rua o cliente se lembra na hora de pagar, e quanto desconta. */
@@ -51,6 +55,7 @@ export function gorjeta(s: Servico): Conta {
   const cheia = Math.round(s.base * (0.3 + 0.7 * s.paciencia));
   const linhas: Conta['linhas'] = [['Gorjeta', cheia]];
   if (s.cuidado) linhas.push(s.descuido ? [CUIDADOS[s.cuidado].ruim, -NAO_CUIDOU] : [CUIDADOS[s.cuidado].bom, CUIDOU]);
+  if (s.comPressa !== undefined) linhas.push(s.comPressa <= RAPIDINHO.ate ? ['Foi rapidinho mesmo', RAPIDINHO.foi] : ['Rapidinho que demorou', -RAPIDINHO.demorou]);
   if (s.sozinho) linhas.push(['Estacionou sozinho', -FEZ_SOZINHO]);
   if (s.toques) linhas.push([s.toques === 1 ? 'Um raspão' : `${s.toques} raspões`, -POR_TOQUE * s.toques]);
   if (s.corredor) linhas.push(['Corredor fechado', -POR_CORREDOR]);

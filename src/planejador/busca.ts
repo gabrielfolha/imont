@@ -37,6 +37,8 @@ const PASSO = 0.36;
 const CELULA = 0.24;
 const SETORES = 72;
 const CONFERIR = 0.18;
+/** Com pressa, depois do primeiro caminho achado só examina mais estes estados atrás de um melhor. */
+const MAIS_UM_POUCO = 2500;
 /** Altura que separa o térreo do andar de cima. */
 const MEIO_ANDAR = 1.5;
 
@@ -142,12 +144,14 @@ class Busca {
   }
 
   *rodar(limite: number, porVez = Infinity): AosPoucos<Trecho[] | null> {
-    for (let vistos = 1; !this.fila.vazio && vistos <= limite; vistos++) {
+    let ultimo = limite;
+    for (let vistos = 1; !this.fila.vazio && vistos <= ultimo; vistos++) {
       if (vistos % porVez === 0) yield;
       const [i, f] = this.fila.tirar();
       if (this.achado && f >= this.achado.custo) break;
       const h = this.falta(this.poses[i]!);
       if (vistos === 1 || vistos % Math.max(1, Math.min(24, Math.round(h * 0.8))) === 0) this.ligar(i);
+      if (this.achado && ultimo === limite && (this.p.pressa ?? 1) > 1) ultimo = Math.min(limite - 1, vistos + MAIS_UM_POUCO);
       this.abrir(i);
     }
     return this.achado?.trechos ?? null;

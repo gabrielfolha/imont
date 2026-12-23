@@ -90,6 +90,10 @@ export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[
   return {
     plantao, p, t, fatos, fim, contas, pedidos, lotou, buzinas, piscaram, perguntaram, pagos, passar,
     olhar: (sim: boolean) => (olhando = sim),
+    /** O que deu a última viagem. O cliente que pediu sombra ainda reclama depois dela, e isso é outra conta. */
+    get deu(): Fato['tipo'] | undefined {
+      return fatos.filter((f) => f.tipo !== 'descuidou').at(-1)?.tipo;
+    },
     /** Passa o tempo com ele a pé em `pes`, ou sem mexer em nada no carro, até `ate` ou acabarem os segundos. Devolve quantos passaram. */
     esperar,
     /** O cliente chega dirigindo e larga a chave. */

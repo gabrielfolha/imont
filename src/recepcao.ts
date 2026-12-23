@@ -33,6 +33,8 @@ interface EmCena {
   carro: CarroDaRua | null;
   deuAChave: boolean;
   pagou: boolean;
+  /** Já disse, ainda ao volante, o que queria com o carro. */
+  avisou: boolean;
   /** Há quantos segundos parou na faixa sem largar a chave. */
   ha: number;
 }
@@ -84,7 +86,7 @@ export class Recepcao implements Porta, Ato {
     const { elenco, manobrista } = this.calcada;
     elenco.encenar(this);
     const cliente = new Cliente(elenco.criar(v.dono, cara(v.id)), this.fachada(v), manobrista);
-    e = { cliente, carro: null, deuAChave: v.jantar.chega === null, pagou: false, ha: 0 };
+    e = { cliente, carro: null, deuAChave: v.jantar.chega === null, pagou: false, avisou: false, ha: 0 };
     this.emCena.set(v, e);
     cliente.aoMudar = (s) => {
       if (s === 'entregando') this.deuAChave(v);
@@ -133,7 +135,7 @@ export class Recepcao implements Porta, Ato {
   chegar(v: Visita, carro: CarroDaRua): void {
     const e = this.de(v);
     e.carro = carro;
-    e.cliente.chegar(this.portas(carro), v.jantar.entra ?? '');
+    e.cliente.chegar(this.portas(carro), e.avisou ? '' : (v.jantar.entra ?? ''));
   }
 
   sair(v: Visita): void {
@@ -141,8 +143,13 @@ export class Recepcao implements Porta, Ato {
   }
 
   dizer(v: Visita, o: Parameters<Porta['dizer']>[1]): void {
-    const { p } = this.de(v).cliente.quem;
-    p.dizer(frase(o, p.sorte));
+    const e = this.de(v);
+    const { p } = e.cliente.quem;
+    // quem tem pressa, ou pede um cuidado, diz antes de lhe apontarem a vaga: é por aí que se escolhe
+    const { entra, pista, cuidado } = v.jantar;
+    if (o !== 'largoAqui' || !entra || !(pista || cuidado)) return void p.dizer(frase(o, p.sorte));
+    e.avisou = true;
+    p.dizer(entra, 6);
   }
 
   chamar(v: Visita): void {
