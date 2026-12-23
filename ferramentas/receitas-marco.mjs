@@ -39,13 +39,31 @@ export const RECEITAS = {
   ],
   cidade: [
     {
-      blocos: true, perto: ['0_0', '0_-1', '-1_0'], sombra: 130,
+      blocos: true, perto: ['0_0', '0_-1', '-1_0', '1_0'], sombra: 130,
       fotos: {
         'cidade-praca-alto': { mapa: true, de: [55, 55, 165], para: [165, 2, 80], fov: 55 },
         'cidade-rua': { mapa: true, de: [126, 1.6, 126], para: [80, 3, 40], fov: 62 },
         'cidade-matriz': { mapa: true, de: [120, 1.7, 112], para: [185, 9, 105], fov: 62 },
         'cidade-alto': { mapa: true, de: [-90, 60, 120], para: [20, 2, -20], fov: 55 },
         'cidade-sul': { mapa: true, de: [190, 40, 210], para: [150, 2, 90], fov: 55 },
+      },
+    },
+  ],
+  terrenos: [
+    {
+      lista: [
+        { tipo: 'estacionamento', semente: 1, largura: 20, fundo: 10, recuo: 0 },
+        { tipo: 'outdoor', semente: 2, largura: 14, fundo: 10, recuo: 0 },
+        { tipo: 'estacionamento', semente: 4, largura: 14, fundo: 10, recuo: 0 },
+        { tipo: 'outdoor', semente: 5, largura: 8, fundo: 10, recuo: 0 },
+        { tipo: 'estacionamento', semente: 7, largura: 22, fundo: 20, recuo: 0 },
+      ],
+      fotos: {
+        'terrenos-a': { de: [10, 2.2, 15], para: [10, 2, 0], fov: 66 },
+        'terrenos-b': { de: [30, 2.2, 14], para: [34, 2.4, 0], fov: 70 },
+        'terrenos-c': { de: [71, 2.2, 15], para: [70, 2, 0], fov: 66 },
+        'terrenos-alto': { de: [40, 22, 30], para: [40, 0, -6], fov: 75 },
+        'terrenos-perto': { de: [2.5, 1.6, 6], para: [9, 1.5, -6], fov: 60 },
       },
     },
   ],
@@ -110,6 +128,44 @@ export const RECEITAS = {
       fotos: {
         'lojas2-a': { de: [9, 2.0, 14], para: [9, 2.6, 0], fov: 66 },
         'lojas2-b': { de: [30, 2.0, 14], para: [30, 2.6, 0], fov: 66 },
+      },
+    },
+  ],
+  lojas3: [
+    {
+      lista: [
+        { tipo: 'salao', semente: 1, largura: 7, fundo: 12, recuo: 2 },
+        { tipo: 'celulares', semente: 2, largura: 7, fundo: 12, recuo: 2 },
+        { tipo: 'bar', semente: 3, largura: 9, fundo: 12, recuo: 2 },
+        { tipo: 'otica', semente: 2, largura: 7, fundo: 12, andares: 2, recuo: 2 },
+        { tipo: 'agropecuaria', semente: 1, largura: 11, fundo: 14, recuo: 2 },
+        { tipo: 'petshop', semente: 4, largura: 8, fundo: 12, recuo: 2 },
+        { tipo: 'materiais', semente: 3, largura: 12, fundo: 14, recuo: 2 },
+        { tipo: 'papelaria', semente: 2, largura: 8, fundo: 12, recuo: 2 },
+        { tipo: 'loterica', semente: 1, largura: 6, fundo: 10, recuo: 2 },
+        { tipo: 'academia', semente: 2, largura: 13, fundo: 16, andares: 2, recuo: 2 },
+      ], sombra: 120,
+      fotos: {
+        'lojas3-a': { de: [11, 2, 15], para: [11, 2.6, 0], fov: 66 },
+        'lojas3-b': { de: [36, 2, 15], para: [36, 2.6, 0], fov: 66 },
+        'lojas3-c': { de: [61, 2, 15], para: [61, 2.6, 0], fov: 66 },
+        'lojas3-d': { de: [80, 2, 15], para: [80, 2.6, 0], fov: 66 },
+      },
+    },
+  ],
+  sobrados: [
+    {
+      lista: [
+        { tipo: 'roupa', semente: 11, largura: 9, fundo: 12, andares: 2 },
+        { tipo: 'papelaria', semente: 7, largura: 8, fundo: 12, andares: 2 },
+        { tipo: 'moveis', semente: 9, largura: 12, fundo: 14, andares: 3 },
+        { tipo: 'celulares', semente: 5, largura: 7, fundo: 12, andares: 2 },
+        { tipo: 'galeria', semente: 6, largura: 16, fundo: 16, andares: 4 },
+        { tipo: 'bar', semente: 8, largura: 8, fundo: 12, andares: 2 },
+      ], sombra: 90,
+      fotos: {
+        'sobrados-a': { de: [16, 2, 16], para: [16, 4, 0], fov: 68 },
+        'sobrados-b': { de: [46, 2, 16], para: [46, 4, 0], fov: 68 },
       },
     },
   ],

@@ -78,7 +78,7 @@ window.erguer = (o) => {
     const local = l.contorno ? l.contorno.map(([a, b]) => [a + x0, b + z]) : [[x0, z], [x0 + w, z], [x0 + w, z - f], [x0, z - f]];
     const t0 = performance.now();
     const feito = marcos.erguerComercio(m, c, {
-      tipo: l.tipo, semente: l.semente ?? 1, andares: l.andares ?? 1, recuo: l.recuo ?? 0,
+      tipo: l.tipo, semente: l.semente ?? 1, andares: l.andares ?? 1, recuo: l.recuo ?? 0, calcada: 2,
       contorno: local.map(([a, b]) => noMapa(a, b)), frente: [noMapa(x0, z), noMapa(x0 + w, z)],
       chao: (a) => altura(x0 + a),
     });
@@ -207,6 +207,15 @@ window.blocos = async (o) => {
   const borda = (x, z) => t.medir(x, z).borda;
   marcoChao = chao;
   const info = [];
+  // ponto conhecido em bloco sem arquivo de dados também aparece
+  for (const k of marcos.MARCOS) {
+    const [i, j] = k.centro.map((v) => Math.floor(v / lado));
+    if (lista.some((b) => b.i === i && b.j === j) || o.so && !o.so.includes(`${i}_${j}`)) continue;
+    const g = new THREE.Group();
+    g.position.set(i * lado, 0, j * lado);
+    g.add(emBlocos.pendurar(emBlocos.erguerMarcos(i, j, lado, chao, !(o.perto ?? []).includes(`${i}_${j}`)).pecas, materiais, colados));
+    grupo.add(g);
+  }
   for (const b of lista) {
     if (o.so && !o.so.includes(`${b.i}_${b.j}`)) continue;
     const longe = !(o.perto ?? []).includes(`${b.i}_${b.j}`);
