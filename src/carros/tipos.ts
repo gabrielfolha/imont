@@ -108,6 +108,12 @@ export interface FichaCarro {
   transmissao: Transmissao;
   /** Carro antigo: pisando fundo a roda trava, canta e o volante para de obedecer. Sem isso, tem ABS. */
   semAbs?: true;
+  /** Quanto o pneu agarra no piso duro, contra 1 de um pneu comum de rua. */
+  aderencia?: number;
+  /** Pisada funda acima de 30 km/h enche o freio na hora, como nos carros com ABS mais novos. */
+  assistenteFreio?: boolean;
+  /** Freio de mão de botão: andando, segurar freia as quatro rodas com ABS. Sem isso, alavanca, que trava só as de trás. */
+  freioEletrico?: boolean;
   /** Cx vezes a área frontal, em m². */
   arrasto: number;
   /** Diâmetro de giro entre guias, em metros, como nas fichas técnicas. */

@@ -34,6 +34,8 @@ export interface EntradaPneu {
   rigidez: number;
   /** Atrito do piso debaixo desta roda. */
   atrito: number;
+  /** Parte do atrito que se perde arrastando a 6 m/s ou mais. */
+  perde: number;
   dt: number;
 }
 
@@ -77,7 +79,7 @@ export function calcularPneu(e: EntradaPneu): SaidaPneu {
 
   const pedido = Math.hypot(forcaFrente, forcaLado);
   const deslize = Math.hypot(deslizeX, e.velLado);
-  const maximo = e.atrito * (1 - 0.24 * Math.min(1, deslize / 6)) * e.carga;
+  const maximo = e.atrito * (1 - e.perde * Math.min(1, deslize / 6)) * e.carga;
   if (pedido > maximo) {
     const corte = maximo / pedido;
     forcaFrente *= corte;

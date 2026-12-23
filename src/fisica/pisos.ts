@@ -26,9 +26,9 @@ export const PISOS = {
   /** Asfalto novo ou bem conservado. */
   asfalto: { atrito: [1.02, 0.64], rolagem: 0.013, tremida: 0.0003, passo: 0.12, onda: 0.004, fundura: [0, 0] },
   /** Asfalto velho, remendado e trincado. */
-  asfaltoGasto: { atrito: [0.88, 0.55], rolagem: 0.015, tremida: 0.0015, passo: 0.2, onda: 0.024, fundura: [0, 0] },
+  asfaltoGasto: { atrito: [0.94, 0.58], rolagem: 0.015, tremida: 0.0015, passo: 0.2, onda: 0.024, fundura: [0, 0] },
   /** Piso de garagem, pátio e corredor de ônibus. */
-  concreto: { atrito: [0.92, 0.65], rolagem: 0.012, tremida: 0.0004, passo: 0.3, onda: 0.005, fundura: [0, 0] },
+  concreto: { atrito: [0.98, 0.65], rolagem: 0.012, tremida: 0.0004, passo: 0.3, onda: 0.005, fundura: [0, 0] },
   /** Blocos ou pedras cortadas, assentados por igual. */
   paralelepipedo: { atrito: [0.75, 0.42], rolagem: 0.02, tremida: 0.008, passo: 0.17, onda: 0.05, fundura: [0, 0] },
   /** Pedra irregular (pé de moleque): cada uma numa altura. */
