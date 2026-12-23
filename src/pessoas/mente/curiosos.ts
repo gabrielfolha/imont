@@ -1,7 +1,7 @@
 import { frase } from '../falas';
 import type { Pessoa, TipoEvento } from './pessoa';
 import { type Forma2, distancia } from './plano';
-import type { RedeAPe } from './rede';
+import { type Passeio, type RedeAPe, passeiosPerto } from './rede';
 import { type CarroVisto, areaDaFaixa, velocidade } from './transito-perto';
 
 /** Segundos parado até o povo reparar, e até alguém achar que merece foto. */
@@ -50,19 +50,21 @@ export class Curiosos {
   /** O carro ocupa a faixa, ou um pedaço da calçada que faz falta? */
   private ondeParou({ forma: f }: CarroVisto): Caso['onde'] {
     const [s, c] = [Math.sin(f.rumo), Math.cos(f.rumo)];
+    const faixas = this.faixas.filter((q) => Math.hypot(q.x - f.x, q.z - f.z) < 14);
+    const passeios = [...passeiosPerto(this.rede, f.x, f.z, f.hz + 3)];
     let calcada = 0;
     for (let i = -2; i <= 2; i++) {
       for (const l of [-0.9, 0, 0.9]) {
         const [x, z] = [f.x + (s * f.hz * i) / 2 + c * f.hx * l, f.z + (c * f.hz * i) / 2 - s * f.hx * l];
-        if (this.faixas.some((q) => distancia(q, x, z).d < 0)) return 'faixa';
-        if (this.naCalcada(x, z)) calcada++;
+        if (faixas.some((q) => distancia(q, x, z).d < 0)) return 'faixa';
+        if (this.naCalcada(passeios, x, z)) calcada++;
       }
     }
     return calcada >= 2 ? 'naCalcada' : null;
   }
 
-  private naCalcada(x: number, z: number): boolean {
-    return this.rede.passeios.some(({ pontos, largura }) => pontos.some((b, i) => {
+  private naCalcada(passeios: readonly Passeio[], x: number, z: number): boolean {
+    return passeios.some(({ pontos, largura }) => pontos.some((b, i) => {
       const a = pontos[i - 1];
       if (!a) return false;
       const [dx, dz] = [b[0] - a[0], b[2] - a[2]];

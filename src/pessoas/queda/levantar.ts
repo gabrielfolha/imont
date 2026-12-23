@@ -1,6 +1,7 @@
 import type { V3 } from '../../fisica/matematica';
 import type { Encaixe, PeLivre } from '../anim/animador';
 import type { Chao } from '../anim/passos';
+import { degrau } from '../corpo/tecelao';
 import { canal } from '../embarque';
 import { type Esqueleto, O } from '../esqueleto';
 
@@ -34,7 +35,7 @@ interface Roteiro {
 const DE_COSTAS: Roteiro = {
   dura: 3.5,
   bacia: [
-    [0, 0, 0.11, 0, -1.5, 0, 0.1, 1], [0.35, 0, 0.11, 0, -1.4, 0, 0.35, 1], [1.05, 0, 0.12, 0, -0.42, 0, 0.62, 1], [1.7, 0, 0.12, 0.01, -0.36, 0.05, 0.7, 1],
+    [0, 0, 0.125, 0, -1.5, 0, 0.1, 1], [0.35, 0, 0.125, 0, -1.4, 0, 0.35, 1], [1.05, 0, 0.125, 0, -0.42, 0, 0.62, 1], [1.7, 0, 0.12, 0.01, -0.36, 0.05, 0.7, 1],
     [2.25, 0, 0.34, 0.27, 0.45, 0.06, 0.72, 0.6], [2.95, 0, 0.84, 0.4, 0.3, 0, 0.35, 0.1], [3.5, 0, 0.9, 0.42, 0.04, 0, 0.06, 0],
   ],
   pes: {
@@ -51,12 +52,12 @@ const DE_COSTAS: Roteiro = {
 const DE_BRUCOS: Roteiro = {
   dura: 3.2,
   bacia: [
-    [0, 0, 0.12, 0, 1.5, 0, 0, -1], [0.4, 0, 0.13, 0, 1.42, 0, -0.1, -1], [1.1, 0, 0.46, -0.06, 1.12, 0, 0.12, -0.6], [1.5, 0, 0.47, -0.05, 1.1, 0, 0.1, -0.5],
-    [2.0, 0.02, 0.52, 0.02, 0.62, 0.05, 0.4, 0], [2.7, 0, 0.84, 0.2, 0.32, 0, 0.35, 0], [3.2, 0, 0.9, 0.24, 0.04, 0, 0.06, 0],
+    [0, 0, 0.155, 0, 1.5, 0, 0, -1], [0.4, 0, 0.165, 0, 1.42, 0, -0.1, -1], [1.1, 0, 0.52, -0.06, 1.12, 0, 0.12, -0.6], [1.5, 0, 0.53, -0.05, 1.1, 0, 0.1, -0.5],
+    [2.0, 0.02, 0.56, 0.02, 0.62, 0.05, 0.4, 0], [2.7, 0, 0.84, 0.2, 0.32, 0, 0.35, 0], [3.2, 0, 0.9, 0.24, 0.04, 0, 0.06, 0],
   ],
   pes: {
-    E: [[0, 0.1, 0.1, -0.8, 2.0], [0.5, 0.1, 0.1, -0.78, 1.8], [1.1, 0.1, 0.1, -0.5, 1.6], [2.05, 0.1, 0.1, -0.44, 1.2], [2.4, 0.1, 0.14, 0.0, 0.5], [2.7, 0.1, 0.076, 0.2, 0]],
-    D: [[0, 0.1, 0.1, -0.8, 2.0], [0.5, 0.1, 0.1, -0.78, 1.8], [1.1, 0.1, 0.1, -0.5, 1.6], [1.5, 0.1, 0.1, -0.48, 1.6], [1.75, 0.13, 0.16, -0.05, 0.6], [2.0, 0.12, 0.076, 0.28, 0]],
+    E: [[0, 0.1, 0.08, -0.8, 2.4], [0.5, 0.1, 0.08, -0.78, 2.2], [1.1, 0.1, 0.1, -0.5, 1.35], [2.05, 0.1, 0.1, -0.44, 1.1], [2.4, 0.1, 0.14, 0.0, 0.5], [2.7, 0.1, 0.076, 0.2, 0]],
+    D: [[0, 0.1, 0.08, -0.8, 2.4], [0.5, 0.1, 0.08, -0.78, 2.2], [1.1, 0.1, 0.1, -0.5, 1.35], [1.5, 0.1, 0.1, -0.48, 1.35], [1.75, 0.13, 0.16, -0.05, 0.6], [2.0, 0.12, 0.076, 0.28, 0]],
   },
   maos: {
     E: [[0, 0.3, 0.04, 0.4, 0.5], [0.4, 0.27, 0.04, 0.42, 1], [1.8, 0.2, 0.04, 0.46, 1], [2.3, 0.14, 0.46, 0.44, 0.7], [2.9, 0.14, 0.6, 0.35, 0]],
@@ -100,14 +101,20 @@ function encenar(r: Roteiro, e: Esqueleto, onde: Terreiro): Manobra {
     em(t) {
       const [qx, qy, qz, inclina, tomba, curva, sentado] = canal(r.bacia, t) as [number, number, number, number, number, number, number];
       const pe = (l: 'E' | 'D'): PeLivre => {
-        const [px, py, pz, ponta] = canal(r.pes[l], t) as [number, number, number, number];
+        const [px, py, pz, inclina] = canal(r.pes[l], t) as [number, number, number, number];
         const lado = l === 'E' ? 1 : -1;
         const p = em(lado * (px - 0.1 + (bacia / k) * 0.96), 0, pz);
-        return { p: [p[0], p[1] + Math.max(py * k, py < 0.077 ? e.medidas.tornozelo : py * k + e.medidas.solado * 0.5), p[2]], rumo: rumo + lado * 0.1, inclina: ponta };
+        const { tornozelo } = e.medidas;
+        const ponta = -1.15 * degrau(0.25, 1.1, inclina) * degrau(2.1, 1.6, inclina);
+        // a bola do pé, a ponta dos dedos e o calcanhar, abaixo do tornozelo: nenhum entra no chão
+        const [c1, s1] = [Math.cos(inclina), Math.sin(inclina)];
+        const bola = tornozelo * c1 + 0.115 * k * s1;
+        const abaixo = Math.max(bola, bola + 0.075 * k * Math.sin(inclina + ponta) - 0.045 * k * ponta, tornozelo * c1 - 0.06 * k * s1);
+        return { p: [p[0], p[1] + Math.max(py * k, abaixo), p[2]], rumo: rumo + lado * 0.1, inclina, ponta };
       };
       const mao = (l: 'E' | 'D') => {
         const [px, py, pz, forca] = canal(r.maos[l], t) as [number, number, number, number];
-        return { p: em((l === 'E' ? 1 : -1) * px, py * k, pz), forca };
+        return { p: em((l === 'E' ? 1 : -1) * px, py * k, pz), forca, espalma: forca * degrau(0.2, 0.06, py) };
       };
       return {
         quadril: em(qx, altura(qy), qz), rumo, inclina, tomba, curva, sentado,

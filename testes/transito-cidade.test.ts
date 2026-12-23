@@ -128,7 +128,6 @@ describe('vida em volta de quem joga', () => {
     }
     expect(aVista).toBe(0);
     expect(mudancas).toBeGreaterThan(20);
-    console.log({ mudancas, carros: carrosPerto / vezes, gente: gentePerto / vezes, voltas: voltas.size });
     expect(carrosPerto / vezes).toBeGreaterThan(9);
     expect(gentePerto / vezes).toBeGreaterThan(17);
   });

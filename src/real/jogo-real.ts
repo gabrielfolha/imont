@@ -22,6 +22,7 @@ import { LuzDoDia } from '../historia/luz';
 import { RestauranteNaCidade } from '../lugares/restaurante/na-cidade';
 import type { Pose } from '../mapa/vaga';
 import { topo } from '../historia/topo';
+import { CREDITO_CORPO } from '../pessoas/creditos';
 import { carroNaRua } from '../pessoas/mente/transito-perto';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from '../jogo/ajustes';
 import { type Acao, Entrada } from '../jogo/entrada';
@@ -67,6 +68,8 @@ type Tela = 'jogando' | 'pausado' | 'parado';
 
 /** De quão longe um carro parado interessa a quem anda e dirige por ali, em metros, e de quanto em quanto tempo a gente repara que ele saiu do lugar, em segundos. */
 const [ESTORVA, REPARAR] = [60, 0.4];
+/** Um carro parado empurrado mais que isto já não está na vaga dele, em metros. */
+const FORA_DO_LUGAR = 0.3;
 /** Dentro do lote, o carro volta às rodas no andar em que está: procura-se o chão a partir daqui, em metros acima dele. */
 const NO_ANDAR = 1.6;
 
@@ -278,7 +281,7 @@ export class JogoReal {
   private usarVida(vida: Vida): void {
     this.vida = vida;
     vida.terreo = this.lote?.terreo ?? vida.terreo;
-    vida.usarMundo(this.passeio.mundo);
+    vida.usarMundo(this.passeio.mundo, (x, z) => this.passeio.pisoEm(x, z));
     this.cena.add(vida.grupo);
     this.aPe.multidao = vida.gente.multidao;
   }
@@ -287,12 +290,11 @@ export class JogoReal {
   private viver(dt: number, x: number, z: number): void {
     const { vida, vista, passeio: { frota, dele }, aPe: { quem } } = this;
     if (!vida) return;
-    const perto = frota.carros.filter(({ objeto: { pos } }) => Math.hypot(pos[0] - x, pos[2] - z) < ESTORVA);
     const andando = quem.modo === 'aPe' || quem.modo === 'indo';
-    vida.passo(dt, {
-      x, z, aPe: andando ? quem.andante : null,
-      carros: perto.map(({ carro, objeto: { pos, rot } }) => carroNaRua(carro.ficha, pos, rumoDe(rot), carro.velocidade)),
-    });
+    const visto = ({ carro, objeto: { pos, rot } }: CarroDaRua) => carroNaRua(carro.ficha, pos, rumoDe(rot), carro.velocidade);
+    // a pé, o carro largado é mais um parado na rua; dos outros, só atrapalha o trânsito quem saiu do lugar
+    const estorva = (c: CarroDaRua) => (c === dele ? andando : frota.andou(c) > FORA_DO_LUGAR) && Math.hypot(c.objeto.pos[0] - x, c.objeto.pos[2] - z) < ESTORVA;
+    vida.passo(dt, { x, z, aPe: andando ? quem.andante : null, carros: andando ? [] : [visto(dele)], outros: frota.carros.filter(estorva).map(visto) });
     if ((vista.ha += dt) < REPARAR || vista.versao === frota.versao) return;
     this.vista = { versao: frota.versao, ha: 0 };
     vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...frota.carros.filter((c) => c !== dele).map(({ carro, objeto: { pos, rot } }) => formaDoCarro(carro.ficha, pos[0], pos[2], rumoDe(rot)))]));
@@ -302,7 +304,7 @@ export class JogoReal {
     const raiz = el('div', { class: 'cobertura', hidden: '' }, el('div', { class: 'menu' },
       el('header', {}, el('h1', {}, 'Pausa'), el('p', { class: 'sub' }, 'Pato Branco (PR), com as ruas e os morros dos mapas abertos. O celular fica no Tab. Tudo fica salvo neste navegador.')),
       el('div', { class: 'fila' }, botao('Continuar', () => this.pausar(false)), botao('Ver as teclas', () => this.trocarPausa(), 'botao leve'), botao('Menu inicial', () => location.assign(location.pathname), 'botao leve')),
-      el('p', { class: 'creditos' }, ...this.indice.creditos.flatMap((c) => [c, el('br')]), el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Créditos completos')),
+      el('p', { class: 'creditos' }, ...[...this.indice.creditos, CREDITO_CORPO].flatMap((c) => [c, el('br')]), el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Créditos completos')),
     ));
     return raiz;
   }
@@ -580,7 +582,7 @@ export class JogoReal {
     if (this.tela !== 'pausado') this.atendimento.atualizar(dt, this.cidade.paradas(), fora ? aPe.quem.andante : null, this.tela === 'parado');
     this.atendimento.desenhar(dt);
     historia?.desenhar(jogando ? dt : 0);
-    this.vida?.desenhar(jogando ? dt : 0, camera);
+    this.vida?.desenhar(jogando ? dt : 0, camera, p.entrePassos);
     // chegando a pé perto de um carro da rua, o modelo inteiro dele é montado antes de a porta abrir
     if (this.aPe.quem.modo === 'aPe') {
       const perto = p.frota.perto(x, z, 6);

@@ -142,21 +142,35 @@ export class Armacao {
   /** Matrizes de pele (4x4 por coluna) para o desenho: do corpo em repouso para o lugar de agora, em relação a `origem`. */
   escrever(m: Float32Array, origem: V3): void {
     const { q, p, s } = this;
-    const { lugar } = this.e;
+    const { junta, giro: giros } = this.e.aberto;
     for (let i = 0; i < TOTAL_OSSOS; i++) {
       const [x, y, z, w] = [q[i * 4]!, q[i * 4 + 1]!, q[i * 4 + 2]!, q[i * 4 + 3]!];
       const [sx, sy, sz] = [s[i * 3]!, s[i * 3 + 1]!, s[i * 3 + 2]!];
       const k = i * 16;
-      const m0 = (1 - 2 * (y * y + z * z)) * sx;
-      const m1 = 2 * (x * y + w * z) * sx;
-      const m2 = 2 * (x * z - w * y) * sx;
-      const m4 = 2 * (x * y - w * z) * sy;
-      const m5 = (1 - 2 * (x * x + z * z)) * sy;
-      const m6 = 2 * (y * z + w * x) * sy;
-      const m8 = 2 * (x * z + w * y) * sz;
-      const m9 = 2 * (y * z - w * x) * sz;
-      const m10 = (1 - 2 * (x * x + y * y)) * sz;
-      const [lx, ly, lz] = lugar[i]!;
+      let m0 = (1 - 2 * (y * y + z * z)) * sx;
+      let m1 = 2 * (x * y + w * z) * sx;
+      let m2 = 2 * (x * z - w * y) * sx;
+      let m4 = 2 * (x * y - w * z) * sy;
+      let m5 = (1 - 2 * (x * x + z * z)) * sy;
+      let m6 = 2 * (y * z + w * x) * sy;
+      let m8 = 2 * (x * z + w * y) * sz;
+      let m9 = 2 * (y * z - w * x) * sz;
+      let m10 = (1 - 2 * (x * x + y * y)) * sz;
+      const g = giros[i];
+      if (g) {
+        // da pele aberta para o repouso, e daí para a pose
+        const [a0, a1, a2, b0, b1, b2, c0, c1, c2] = [m0, m1, m2, m4, m5, m6, m8, m9, m10];
+        m0 = a0 * g[0] + b0 * g[3] + c0 * g[6];
+        m1 = a1 * g[0] + b1 * g[3] + c1 * g[6];
+        m2 = a2 * g[0] + b2 * g[3] + c2 * g[6];
+        m4 = a0 * g[1] + b0 * g[4] + c0 * g[7];
+        m5 = a1 * g[1] + b1 * g[4] + c1 * g[7];
+        m6 = a2 * g[1] + b2 * g[4] + c2 * g[7];
+        m8 = a0 * g[2] + b0 * g[5] + c0 * g[8];
+        m9 = a1 * g[2] + b1 * g[5] + c1 * g[8];
+        m10 = a2 * g[2] + b2 * g[5] + c2 * g[8];
+      }
+      const [lx, ly, lz] = junta[i]!;
       m[k] = m0;
       m[k + 1] = m1;
       m[k + 2] = m2;
