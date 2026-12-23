@@ -4,6 +4,7 @@
  * Uso: node ferramentas/cidade/folha-rotatorias.mjs [--so=3,7] [--lado=90] [--ponto=x,z]
  *   --so     só estas, pelo número da folha        --lado  metros de cada quadro
  *   --ponto  em vez das rotatórias, um quadro em volta deste lugar (para conferir trevo, avenida ou rodovia)
+ *   --invasoes  lista os cruzamentos em que guia, calçada ou canteiro de esquina entra na faixa de uma rua que chega
  *   --furos  em vez de desenhar, conta na cidade inteira os pontos em que não há malha nenhuma vista de cima (buraco no
  *            chão), bloco a bloco, a 4 pontos por metro; --furos=centro olha só os 49 blocos do meio
  * Cores: asfalto cinza, guia clara, calçada bege, grama verde, tinta branca e amarela, prédio (colisão) marrom.
@@ -127,6 +128,27 @@ function desenhar(q, liso = false) {
   });
   for (let u = 0; u < 10 * PX; u++) for (let w = 0; w < 3; w++) ponto(8 + u, N - 10 + w, [255, 255, 0]);
   return cor;
+}
+
+if (op.invasoes) {
+  // varre todos os cruzamentos atrás de guia, calçada ou canteiro de esquina dentro da faixa de uma rua que chega
+  const { invasao } = await vite.ssrLoadModule('/src/real/cruzamentos.ts');
+  const achados = [];
+  let vistos = 0;
+  for (const k of indice.blocos) {
+    const b = bloco(...k.split('_').map(Number));
+    for (const c of b.cruzamentos) {
+      vistos++;
+      const q = invasao(c);
+      if (q.metros > 0.15) achados.push({ ...q, ruas: [...new Set(c.bracos.map((r) => r.nome).filter(Boolean))].join(' x '), tipo: c.tipo });
+    }
+    if (lidos.size > 120) lidos.clear();
+  }
+  achados.sort((a, b) => b.metros - a.metros);
+  console.log(`invasões: ${achados.length} de ${vistos} cruzamentos têm esquina entrando mais de 15 cm na faixa`);
+  for (const q of achados.slice(0, 40)) console.log(`  ${q.metros.toFixed(2)} m em (${q.x.toFixed(0)}, ${q.z.toFixed(0)}) ${q.tipo === 2 ? 'rotatória ' : ''}${q.ruas || 'sem nome'}`);
+  await vite.close();
+  process.exit(0);
 }
 
 if (op.furos) {
