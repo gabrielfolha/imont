@@ -2,12 +2,13 @@ import { Box3, PerspectiveCamera, Quaternion, Ray, Vector3 } from 'three';
 import type { ModeloCarro } from '../carros';
 import { limitar } from '../fisica/matematica';
 import { OBSTACULOS, PREDIO } from '../mapa/obstaculos';
+import { inclinacaoRua } from '../mapa/rua';
 import { alturaChao } from '../mapa/terreno';
 import type { Ajustes } from '../jogo/ajustes';
 
 export type NomeCamera = 'atras' | 'motorista' | 'cima' | 'vitrine';
-/** A câmera de cima só mostra o que está até esta altura (m) acima do carro. */
-const CORTE_CIMA = 3.4;
+/** A câmera de cima só mostra o que está até esta altura (m) acima do chão do carro. */
+const CORTE_CIMA = 2.55;
 const ORDEM: NomeCamera[] = ['atras', 'motorista', 'cima'];
 
 /** Lados para onde o motorista olha com as teclas. */
@@ -97,12 +98,15 @@ export class Cameras {
   private deCima(pos: Vector3, dt: number): void {
     const t = this.pronta ? suavizar(dt, 0.25) : 1;
     this.centro.lerp(pos, t);
-    this.camera.position.set(this.centro.x, this.centro.y + 17, this.centro.z);
-    this.camera.up.set(Math.sin(this.giro), 0, Math.cos(this.giro));
-    this.camera.lookAt(this.centro);
+    // o carro fica um pouco abaixo do meio: sobra tela para o que vem pela frente
+    const [fx, fz] = [Math.sin(this.giro), Math.cos(this.giro)];
+    const mira = new Vector3(this.centro.x + fx * 1.3, this.centro.y, this.centro.z + fz * 1.3);
+    this.camera.position.set(mira.x, mira.y + 17, mira.z);
+    this.camera.up.set(fx, 0, fz);
+    this.camera.lookAt(mira);
     this.camera.up.set(0, 1, 0);
     // o plano de perto corta copa, fio e telhado que tapariam o carro
-    this.lente(42, 17 - CORTE_CIMA);
+    this.lente(42, 17 - CORTE_CIMA - inclinacaoRua(pos.z) * 7);
   }
 
   private deFora(pos: Vector3, rot: Quaternion, o: Olhar, a: Ajustes, dt: number): void {

@@ -3,10 +3,10 @@ import type { ComandoCompleto } from './partida';
 import { VolanteTeclado, volantePorDedo } from './volante';
 
 /** Coisas que acontecem uma vez a cada toque de tecla. */
-export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos';
+export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir';
 
 const ACOES: Record<string, Acao> = {
-  KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyF: 'espelhos',
+  KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyF: 'espelhos', Enter: 'seguir',
   KeyE: 'subir', KeyQ: 'descer', ShiftLeft: 'subir', ShiftRight: 'subir', ControlLeft: 'descer', ControlRight: 'descer',
 };
 
@@ -68,6 +68,8 @@ export class Entrada {
   private apertar(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement && e.code !== 'KeyT' && e.code !== 'Escape') return;
     if (e.metaKey) return;
+    // Enter num botão já é um clique
+    if (e.code === 'Enter' && e.target instanceof HTMLButtonElement) return;
     const jogo = ['Space', 'Backspace', 'AltLeft', 'AltRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'];
     if (this.ativo && (jogo.includes(e.code) || e.altKey || e.ctrlKey)) e.preventDefault();
     if (!e.repeat) {

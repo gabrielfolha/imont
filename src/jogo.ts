@@ -39,6 +39,7 @@ export class Jogo {
   private readonly painel: HTMLElement;
   private cartao: HTMLElement | null = null;
   private ultimo = 0;
+  private pausouEm = 0;
 
   constructor(J: Jolt, private readonly app: HTMLElement) {
     this.video = new Video(app);
@@ -110,6 +111,7 @@ export class Jogo {
   pausar(): void {
     if (this.tela !== 'jogando') return;
     this.tela = 'pausado';
+    this.pausouEm = performance.now();
     this.entrada.ativo = false;
     this.entrada.soltar();
     this.menu.selecionar(this.partida.indice);
@@ -120,7 +122,8 @@ export class Jogo {
     if (a === 'ajustes') return void (this.painel.hidden = !this.painel.hidden);
     if (a === 'pausar') {
       if (!this.painel.hidden) this.painel.hidden = true;
-      else if (this.tela === 'pausado') this.continuar();
+      // Esc com o ponteiro preso pode chegar duas vezes: soltou o ponteiro e apertou a tecla
+      else if (this.tela === 'pausado') performance.now() - this.pausouEm > 250 && this.continuar();
       else this.pausar();
       return;
     }
@@ -130,6 +133,7 @@ export class Jogo {
       return this.hud.avisar(this.opcoes.som ? 'Som ligado' : 'Som desligado');
     }
     if (this.tela === 'resultado' && a === 'recomecar') return this.jogar(this.partida.indice);
+    if (a === 'seguir') return this.seguir();
     if (this.tela !== 'jogando') return;
     const { cambio, carro } = this.partida;
     const v = carro.velocidade;
@@ -144,6 +148,13 @@ export class Jogo {
       if (cambio.modo === 'automatico') return;
       if (!cambio.trocar(a === 'subir' ? 1 : -1, v) && cambio.marcha === 'N') this.hud.avisar('Pare o carro para engatar a ré');
     } else if (a === 'neutro') cambio.marcha = 'N';
+  }
+
+  /** Enter: joga, continua ou vai para a próxima missão. */
+  private seguir(): void {
+    if (this.tela === 'menu') this.jogar(this.menu.escolhida);
+    else if (this.tela === 'pausado') this.continuar();
+    else if (this.tela === 'resultado') this.jogar(Math.min(this.partida.indice + 1, MISSOES.length - 1));
   }
 
   private terminou(): void {
@@ -170,6 +181,7 @@ export class Jogo {
     vaga.acender(p.certo ? 'certo' : p.encaixe.dentro ? 'dentro' : 'vazia');
     if (parada && p.parada !== null) parada.acender(p.parada === 1 ? 'certo' : p.parada > 0 ? 'dentro' : 'vazia');
     if (this.tela !== 'jogando') return;
+    if (this.opcoes.direcao === 'trackpad' && !this.entrada.preso && !this.entrada.imposto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
     if (p.certo) this.hud.avisar('Na vaga. Puxe o freio de mão (Espaço) para terminar', 'bom', 0.2);
     else if (p.parada !== null && p.parada > 0 && p.parada < 1) this.hud.avisar(`Pare: ${Math.ceil((1 - p.parada) * 3)}`, '', 0.2);
   }

@@ -114,6 +114,9 @@ export async function outras({ pagina, foto }) {
   await pagina.waitForTimeout(900);
   await foto('ladeira-1');
   console.log(JSON.stringify(await estado(pagina)));
+  await pagina.evaluate(() => window.__imont.camera('cima'));
+  await pagina.waitForTimeout(500);
+  await foto('ladeira-cima');
   await simular(pagina, 5);
   await pagina.evaluate(() => window.__imont.camera('motorista'));
   await pagina.waitForTimeout(700);
@@ -203,4 +206,58 @@ export async function medir({ pagina }) {
     await ler(`${c}, 3 espelhos por quadro`, 3, c);
     await ler(`${c}, sem espelhos`, 0, c);
   }
+}
+
+/** Objetos conhecidos atrás do carro: verde à esquerda do motorista, magenta à direita, azul no meio. */
+export async function espelhos({ pagina, foto }) {
+  await pagina.evaluate(() => {
+    const t = window.__imont;
+    t.comandar({});
+    t.missao(0);
+    const { modelo } = t.jogo;
+    const roda = modelo.rodas.te.children[0];
+    let malha;
+    roda.traverse((o) => { malha ??= o.isMesh ? o : undefined; });
+    const { x, z } = t.estado;
+    for (const [dx, cor] of [[2.6, 0x00ff40], [-2.0, 0xff00c8], [0, 0x2040ff]]) {
+      const m = malha.clone();
+      m.material = malha.material.clone();
+      m.material.map = null;
+      m.material.color.setHex(cor);
+      m.material.emissive.setHex(cor);
+      m.material.emissiveIntensity = 1;
+      m.position.set(x + dx, 0.6, z - 8);
+      m.scale.setScalar(1.6);
+      t.jogo.cenario.cena.add(m);
+    }
+  });
+  await pagina.waitForTimeout(600);
+  await foto('espelhos-fora');
+  await pagina.evaluate(() => window.__imont.camera('motorista'));
+  await pagina.waitForTimeout(400);
+  await foto('espelhos-dentro');
+}
+
+/** Tempo até poder jogar e nível do som que sai de verdade. */
+export async function abertura({ pagina }) {
+  await pagina.reload();
+  await pagina.waitForFunction(() => window.__imont);
+  console.log('pronto em', await pagina.evaluate(() => Math.round(performance.now())), 'ms depois de abrir a página');
+  await pagina.getByRole('button', { name: 'Jogar' }).click();
+  const nivel = (rotulo) => pagina.evaluate(async (r) => {
+    const s = window.__imont.jogo.som;
+    const a = (s.analisador ??= Object.assign(s.ctx.createAnalyser(), { fftSize: 32768 }));
+    s.geral.connect(a);
+    await new Promise((x) => setTimeout(x, 900));
+    const d = new Float32Array(a.fftSize);
+    a.getFloatTimeDomainData(d);
+    const pico = Math.max(...d.map(Math.abs));
+    return `${r}: pico ${pico.toFixed(3)}, médio ${Math.sqrt(d.reduce((t, v) => t + v * v, 0) / d.length).toFixed(3)}`;
+  }, rotulo);
+  console.log(await nivel('motor em marcha lenta'));
+  await pagina.keyboard.down('KeyW');
+  console.log(await nivel('acelerando'));
+  await pagina.keyboard.up('KeyW');
+  await pagina.evaluate(() => window.__imont.jogo.som.batida(1.2));
+  console.log(await nivel('batida'));
 }
