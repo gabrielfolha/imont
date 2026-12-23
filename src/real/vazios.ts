@@ -5,6 +5,7 @@ import type { Malha } from '../cenario/malha';
 import type { Especie } from '../cenario/plantas/arvores';
 import { cacho, capim, moita } from '../cenario/plantas/jardim';
 import { sorteio } from '../mapa/sorteio';
+import { noCentro } from './centro';
 import type { Bloco, Predio, UsoPredio } from './formato';
 import { type Chao, urbanoEm } from './terreno';
 import { type Trecho, semente } from './trechos';
@@ -157,7 +158,9 @@ function vaos(t: Trecho, lado: 1 | -1, contornos: readonly Contorno[]): Vao[] {
     if (!achado) return { dono: null, fundo: RECUO };
     const { c: { p, murada }, d, aresta } = achado;
     if (d - 1.5 < JARDIM || (aresta === p.frente && murada)) return undefined;
-    return { dono: aresta === p.frente && ABERTOS.has(p.uso) ? 'aberto' : p, fundo: d - 1.5 };
+    // no centro ninguém cerca a lateral da loja nem a frente do prédio: a calçada entra até a parede
+    const semMuro = noCentro(x, z) ? !CASAS.has(p.uso) && p.uso !== 'terreno' : aresta === p.frente && ABERTOS.has(p.uso);
+    return { dono: semMuro ? 'aberto' : p, fundo: d - 1.5 };
   };
   const saida: Vao[] = [];
   let atual: { desde: number; dono: Dono; fundo: number } | null = null;
@@ -178,6 +181,8 @@ function vaos(t: Trecho, lado: 1 | -1, contornos: readonly Contorno[]): Vao[] {
 }
 
 const DO_TERRENO = ['muroAlto', 'muroAlto', 'gradeBaixa', 'gradeBaixa', 'gradeBaixa', 'pedra', 'mureta', 'tijolo', 'cerca'] as const;
+/** Terreno vazio no centro: muro alto pintado e tapume de tijolo, que a grade baixa de casa ali não fica. */
+const DO_CENTRO = ['muroAlto', 'muroAlto', 'muroAlto', 'tijolo'] as const;
 const DO_JARDIM = ['gradeBaixa', 'gradeBaixa', 'gradeBaixa', 'gradeBaixa', 'mureta', 'pedra', 'muroAlto'] as const;
 
 function murar(fechos: Fecho[], bloco: Bloco, t: Trecho, lado: 1 | -1, s0: number, s1: number, dono: Predio | null, chao: Medidor): void {
@@ -206,7 +211,7 @@ function murar(fechos: Fecho[], bloco: Bloco, t: Trecho, lado: 1 | -1, s0: numbe
     const comprimento = Math.hypot(b[0] - a[0], b[2] - a[2]);
     const entrada = entradas.find((e) => e > c0 + 1.8 && e < c1 - 1.8);
     const portao = entrada === undefined ? undefined : (lado > 0 ? (entrada - c0) / l : (c1 - entrada) / l) * comprimento;
-    const tipo = l < 3 && !dono ? 'muroAlto' : escolher(r, dono ? DO_JARDIM : DO_TERRENO);
+    const tipo = l < 3 && !dono ? 'muroAlto' : escolher(r, dono ? DO_JARDIM : noCentro(p[0], p[2]) ? DO_CENTRO : DO_TERRENO);
     // quem mora no prédio entra a pé pelo meio da frente
     const porta = dono && i === n >> 1 && l > 5 ? [0.5, 0.35, 0.65, 0.2, 0.8].map((f) => f * comprimento).find((x) => portao === undefined || Math.abs(x - portao) > LARGURA_PORTAO / 2 + 1.1) : undefined;
     fechos.push({ a, b, tipo, ...(portao !== undefined && { portao }), ...(porta !== undefined && { porta }), semente: dono ? marca : semente(t.id, lado, Math.round(meio), 5) });
