@@ -196,7 +196,9 @@ describe('dica do manual', () => {
     expect(avisos).toHaveLength(0);
     pisar(p, 0.2);
     pisar(p, 1.5, { frente: 0.8 });
-    for (const x of [l, l, new LicaoManual((t) => avisos.push(t))]) x.olhar(p);
+    for (let k = 0; k < 2; k++) l.olhar(p);
+    // quem fecha o jogo e volta outro dia já sabe
+    new LicaoManual((t) => avisos.push(t)).olhar(p);
     expect(avisos).toEqual([expect.stringMatching(/Shift.*Ctrl/)]);
     p.destruir();
   });
