@@ -9,6 +9,7 @@ import type { PoseEspelho } from '../comum/montagem';
 import { CAUDA, EIXO_D, EIXO_T, U_FIM, Y_EIXO, casca, frente, lado, tras } from './forma';
 import { PORTAS, RAIO_ARCO, adesivo, espelhar, vaoFarol, vaoLanterna } from './carroceria';
 import { B, J } from './materiais';
+import type { Servico } from '../../vida/servicos';
 
 /** Quanto o para-choque salta da casca. */
 const SALTO = 0.012;
@@ -16,7 +17,7 @@ const uvLente = (u: number, v: number): P2 => [u * 22, v * 22];
 const na = (q: P2, prof = 0) => fundo(casca, q[0], q[1], prof);
 const normal = (q: P2) => normalDe(casca, q[0], q[1]);
 
-export function construirDetalhes(p: Pecas) {
+export function* construirDetalhes(p: Pecas): Servico {
   const leve = p.paleta.leve;
   ambos(p, (l) => {
     farol(p, l);
@@ -25,9 +26,11 @@ export function construirDetalhes(p: Pecas) {
     caixaDeRoda(p.paleta, EIXO_D, 0.57);
     caixaDeRoda(p.paleta, EIXO_T, 0.5);
   });
+  yield;
   paraChoques(p.pintura);
   grades(p);
   textos(p);
+  yield;
   porBaixo(p.paleta);
   if (!leve) limpadores(p.paleta);
 }

@@ -6,6 +6,7 @@ import { ambos, base } from '../comum/pecas';
 import type { Pecas } from '../comum/pecas';
 import { ABAULADO, EIXO_D, EIXO_T, TOPO, U_FIM, U_FRENTE, U_TRAS, V0, VR, VT, Y_EIXO, casca, frente, lado, tras } from './forma';
 import { B, comZona } from './materiais';
+import type { Servico } from '../../vida/servicos';
 
 // ------------------------------------------------------------ medidas
 
@@ -111,7 +112,8 @@ function envidracar(p: Pecas, furo: P2[], us: number[]) {
   p.vidro.painel(casca, deslocar(furo, -0.0025), { us, vs: p.vidro.leve ? [] : [1.2, 1.6, 2, 2.4], prof: 0.004 });
 }
 
-export function construirCarroceria(p: Pecas) {
+/** Um lado por passo: o ônibus é montado com o jogo já na tela. */
+export function* construirCarroceria(p: Pecas): Servico {
   const m = p.pintura;
   const leve = m.leve;
   const nArco = leve ? 14 : 26;
@@ -125,12 +127,14 @@ export function construirCarroceria(p: Pecas) {
   const farois = [vaoFarol(1, leve), vaoFarol(-1, leve)];
   m.painel(casca, [[uD, V0], [uE, V0], [uE, VR], [uD, VR]], { us: linhas(US_FRENTE, US_FRENTE.map((u) => -u)), vs: VS, furos: [motorista, parabrisa, letreiro, ...farois] });
   furar(p, [motorista, parabrisa, letreiro, ...farois]);
+  yield;
 
   // lateral esquerda
   const raio = RAIO_ARCO + ANEL;
   const je = JANELAS_E.map((j) => vao(j.z, j.v, 0.09, leve));
   m.painel(casca, saia(uE, U_TRAS, raio, nArco), { us: US_LADO, vs: VS, furos: je });
   furar(p, je);
+  yield;
 
   // lateral direita, desenhada na esquerda e espelhada
   const jd = JANELAS_D.map((j) => vao(j.z, j.v, 0.09, leve));
@@ -139,12 +143,14 @@ export function construirCarroceria(p: Pecas) {
     m.painel(casca, saia(-uD, U_TRAS, raio, nArco), { us: US_LADO, vs: VS, furos: [...jd, ...portas] });
     furar(p, [...jd, ...portas]);
   });
+  yield;
 
   // traseira
   const vigia = vaoVidroTras(leve);
   const lanternas = [vaoLanterna(1, leve), vaoLanterna(-1, leve)];
   m.painel(casca, [[U_TRAS, V0], [2 * U_FIM - U_TRAS, V0], [2 * U_FIM - U_TRAS, VR], [U_TRAS, VR]], { us: linhas(US_TRAS, US_TRAS.map((u) => 2 * U_FIM - u)), vs: VS, furos: [vigia, ...lanternas] });
   furar(p, [vigia, ...lanternas]);
+  yield;
 
   // vidros
   vidroClaro(p.vidro);
@@ -155,6 +161,7 @@ export function construirCarroceria(p: Pecas) {
   for (const j of je) envidracar(p, j, []);
   espelhar(p, () => jd.forEach((j) => envidracar(p, j, [])));
   envidracar(p, vigia, linhas(US_TRAS, US_TRAS.map((u) => 2 * U_FIM - u)));
+  yield;
 
   // travessas das janelas que basculam
   p.paleta.tinta(B.pretoBrilho, 0.9);
@@ -172,6 +179,7 @@ export function construirCarroceria(p: Pecas) {
   p.paleta.caixa([xm - 0.012, 2.02, 4.78], [0.02, 1.0, 0.04], 0.004);
 
   teto(p);
+  yield;
   // aba de borracha dos arcos
   ambos(p, () => {
     for (const eixo of [EIXO_D, EIXO_T]) {
