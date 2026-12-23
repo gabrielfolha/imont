@@ -1,9 +1,10 @@
 import { CLIENTE } from './cliente';
 import { RUA } from './rua';
+import { TRANSITO } from './transito';
 import { VIZINHO } from './vizinho';
 
 /** Frases curtas e bem-humoradas de quem está na rua, por ocasião. */
-export const FALAS = { ...RUA, ...CLIENTE, ...VIZINHO };
+export const FALAS = { ...RUA, ...CLIENTE, ...VIZINHO, ...TRANSITO };
 
 export type Ocasiao = keyof typeof FALAS;
 

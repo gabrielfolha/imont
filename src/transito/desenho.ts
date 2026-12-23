@@ -1,17 +1,21 @@
-import { Euler, Group, Mesh, Quaternion, Vector3 } from 'three';
+import { Group, Mesh, Quaternion, Vector3 } from 'three';
 import type { FabricaCarro, FichaCarro } from '../carros';
 import { sorteio } from '../cenario/ruido';
 import { ficha as fichaOnibus } from '../carros/onibus/ficha';
 import { UNIFORMES, sortearAparencia } from '../pessoas/aparencia';
 import { materialPessoa } from '../pessoas/corpo3d';
+import { type V3, girar, soma } from '../fisica/matematica';
+import { vozDe } from '../pessoas/barulho';
 import type { Elenco } from '../pessoas/elenco';
 import { type Lanternas, type Lataria, ModeloSo, type Postura } from './lataria';
-import { anguloEntre } from './linha';
 import { LoteDeCarros } from './lote';
-import type { Motorista, Veiculo } from './motorista';
+import type { Corpos } from './corpos';
+import type { Motorista } from './motorista';
 import { aoVolante } from './passageiro';
 import { Passageiros } from './passageiros';
+import { emPe } from './postura';
 import type { Transito } from './transito';
+import { veiculoDe } from './veiculo';
 
 /** Um modelo que anda na rua, na versão leve. */
 export interface ModeloDaRua {
@@ -24,10 +28,6 @@ const CORES = ['#e8e8e4', '#e8e8e4', '#dfe1e2', '#a9adb1', '#a9adb1', '#5c6064',
 /** Caras diferentes ao volante de cada modelo. */
 const CARAS = 3;
 const PISCA = 0.72;
-
-export const veiculoDe = (f: FichaCarro, pesado = false): Veiculo => ({
-  comprimento: f.comprimento, largura: f.largura, balanco: f.balancoDianteiro, entreEixos: f.entreEixos, arranca: pesado ? 0.95 : 1.7, freia: pesado ? 1.5 : 2.2,
-});
 
 interface Desenhado {
   m: Motorista;
@@ -43,10 +43,13 @@ export class TransitoNaTela {
   readonly grupo = new Group();
   private readonly lote = new LoteDeCarros();
   private readonly todos: Desenhado[] = [];
+  /** O modelo de cada um. */
+  readonly fichas = new Map<Motorista, FichaCarro>();
   private readonly sorte: () => number;
   private readonly gente = new Map<string, ReturnType<typeof aoVolante>>();
-  private readonly p: Postura = { pos: new Vector3(), rot: new Quaternion(), giro: 0, esterco: 0, mergulho: 0 };
-  private readonly e = new Euler(0, 0, 0, 'YXZ');
+  private readonly p: Postura = { pos: new Vector3(), rot: new Quaternion(), giro: 0, esterco: 0, mergulho: 0, rodas: null };
+  /** Os carros que estão na física, quando há física. */
+  corpos: Corpos | null = null;
 
   constructor(private readonly transito: Transito, private readonly altura: (x: number, z: number) => number, semente = 7) {
     this.sorte = sorteio(semente);
@@ -58,8 +61,11 @@ export class TransitoNaTela {
     const cara = Math.floor(this.sorte() * CARAS);
     const chave = `${ficha.id} ${cara}`;
     let geometria = this.gente.get(chave);
-    if (!geometria) this.gente.set(chave, (geometria = aoVolante(ficha, leve(ficha), sortearAparencia(cara * 13 + 5))));
-    return this.novo(this.transito.por(veiculoDe(ficha)), this.lote.por(ficha, leve, cor, { geometria, material: materialPessoa() }));
+    const quem = sortearAparencia(cara * 13 + 5);
+    if (!geometria) this.gente.set(chave, (geometria = aoVolante(ficha, leve(ficha), quem)));
+    const m = this.novo(this.transito.por(veiculoDe(ficha)), this.lote.por(ficha, leve, cor, { geometria, material: materialPessoa() }));
+    m.voz = vozDe({ aparencia: quem, id: m.id });
+    return m;
   }
 
   /** O ônibus tem modelo próprio, porque abre as portas. */
@@ -77,19 +83,20 @@ export class TransitoNaTela {
   }
 
   private novo(m: Motorista, lataria: Lataria, portas: Desenhado['portas'] = null): Motorista {
+    this.fichas.set(m, lataria.ficha);
     this.todos.push({ m, lataria, portas, mergulho: { a: 0, v: 0 }, luz: { freio: 0, re: 0, farol: 0, setaEsquerda: 0, setaDireita: 0 } });
     return m;
   }
 
-  /** Uma vez por quadro. */
-  atualizar(dt: number): void {
+  /** Uma vez por quadro. `u` é quanto do último passo da física já apareceu na tela. */
+  atualizar(dt: number, u = 1): void {
     const { transito, p } = this;
     for (const d of this.todos) {
       const { m, lataria } = d;
       const aqui = transito.naRua(m);
       lataria.mostrar(aqui);
       if (!aqui) continue;
-      this.postura(m);
+      this.postura(m, u);
       p.giro = (m.s + m.v * transito.resto) / lataria.ficha.raioRoda;
       p.mergulho = this.balancar(d, dt);
       lataria.mover(p);
@@ -98,17 +105,21 @@ export class TransitoNaTela {
     }
   }
 
-  /** Os dois eixos em cima do caminho, no chão dali. */
-  private postura(m: Motorista): void {
-    const { p, altura } = this;
-    const { balanco, entreEixos } = m.veiculo;
-    const s = m.s + m.v * this.transito.resto - balanco;
-    const [f, t] = [m.em(s), m.em(s - entreEixos)];
-    const [yf, yt] = [altura(f.x, f.z), altura(t.x, t.z)];
-    const rumo = Math.atan2(f.x - t.x, f.z - t.z);
-    p.pos.set(f.x - (Math.sin(rumo) * entreEixos) / 2, (yf + yt) / 2, f.z - (Math.cos(rumo) * entreEixos) / 2);
-    p.rot.setFromEuler(this.e.set(-Math.atan2(yf - yt, entreEixos), rumo, 0));
-    p.esterco = Math.max(-0.62, Math.min(0.62, anguloEntre(rumo, f.rumo)));
+  /** Os dois eixos em cima do caminho, ou onde a batida deixou o carro. */
+  private postura(m: Motorista, u: number): void {
+    const { p, corpos } = this;
+    const foto = corpos?.foto(m, u) ?? null;
+    const { pos, rot, esterco } = foto ? { ...foto, esterco: 0 } : (corpos?.emPe(m) ?? emPe(m, m.s + m.v * this.transito.resto, this.altura));
+    p.pos.set(...pos);
+    p.rot.set(...rot);
+    p.esterco = esterco;
+    p.rodas = foto?.rodas ?? null;
+  }
+
+  /** Em cima do banco de quem dirige, no alto do carro. */
+  teto(m: Motorista): V3 {
+    const { pos, rot } = this.corpos?.foto(m) ?? this.corpos?.emPe(m) ?? emPe(m, m.s + m.v * this.transito.resto, this.altura);
+    return soma(pos, girar(rot, [0.3, this.fichas.get(m)!.altura - 0.1, 0]));
   }
 
   private balancar({ m, mergulho: b }: Desenhado, dt: number): number {
@@ -128,8 +139,8 @@ export class TransitoNaTela {
     const ir = (o: keyof Lanternas, ate: number) => (luz[o] += (ate - luz[o]) * k);
     ir('freio', m.freando ? 1 : 0.16);
     ir('farol', 0.3);
-    ir('setaEsquerda', m.seta > 0 && pisca ? 1 : 0);
-    ir('setaDireita', m.seta < 0 && pisca ? 1 : 0);
+    ir('setaEsquerda', (m.seta > 0 || m.alerta) && pisca ? 1 : 0);
+    ir('setaDireita', (m.seta < 0 || m.alerta) && pisca ? 1 : 0);
     return luz;
   }
 }

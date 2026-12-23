@@ -66,7 +66,8 @@ export class Entradas {
     const { foco } = this;
     if (foco) {
       for (const m of naRua) {
-        if (this.fora.has(m)) continue;
+        // o batido fica até quem cuida da física dele o recolher
+        if (this.fora.has(m) || m.solto) continue;
         const c = m.veiculo.comprimento;
         const p = m.em(m.s - c / 2);
         const longe = Math.hypot(p.x - foco.x, p.z - foco.z) - foco.longe;

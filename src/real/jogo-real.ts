@@ -11,7 +11,7 @@ import { carregarCarro, carroDe } from '../garagem/catalogo';
 import { montarCarro, vestir } from '../garagem/modelos';
 import { type Visual, lerVisuais } from '../garagem/visual';
 import { type V3, rumoDe } from '../fisica/matematica';
-import { carroNaRua } from '../pessoas/mente/transito-perto';
+import { type CarroVisto, carroNaRua } from '../pessoas/mente/transito-perto';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from '../jogo/ajustes';
 import { type Acao, Entrada } from '../jogo/entrada';
 import type { Onde } from '../jogo/onde';
@@ -123,7 +123,7 @@ export class JogoReal {
     await avisar(0.8, 'Aquecendo a placa de vídeo');
     const jogo = new JogoReal(app, video, cena, sol, cidade, passeio, modelo, espelhos, indice);
     jogo.vida = await Vida.abrir(await carregarCidade(base), jogo.som);
-    jogo.vida.usarMundo(passeio.mundo);
+    jogo.vida.usarMundo(passeio.mundo, (x, z) => passeio.pisoEm(x, z));
     cena.add(jogo.vida.grupo);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await jogo.aquecer(avisar);
@@ -242,6 +242,12 @@ export class JogoReal {
     this.cameras.trocar('atras');
   }
 
+  /** Os carros parados que uma batida empurrou, para o trânsito e a gente desviarem deles. */
+  private foraDoLugar(): CarroVisto[] {
+    const { frota, dele } = this.passeio;
+    return frota.carros.filter((c) => c !== dele && frota.andou(c) > 0.3).map((c) => carroNaRua(c.carro.ficha, c.objeto.pos, rumoDe(c.objeto.rot), c.carro.velocidade));
+  }
+
   /** Um quadro. `dt` vem de fora para os testes poderem andar mais rápido que o relógio. */
   quadro(dt: number, desenhar = true): void {
     if (desenhar && this.porCima?.quadro(dt)) return;
@@ -251,7 +257,7 @@ export class JogoReal {
     const [x, , z] = foto.pos;
     this.cidade.atualizar(x, z);
     const carro = carroNaRua(p.ficha, foto.pos, rumoDe(foto.rot), p.carro.velocidade);
-    if (this.tela === 'jogando') this.vida?.passo(dt, { x, z, carros: [carro], aPe: null });
+    if (this.tela === 'jogando') this.vida?.passo(dt, { x, z, carros: [carro], outros: this.foraDoLugar(), aPe: null });
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
     // o painel, o som e as luzes só leem o que o passeio tem em comum com uma missão
     const comoMissao = p as unknown as Partida;
@@ -264,7 +270,7 @@ export class JogoReal {
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     const { camera } = this.cameras;
     this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
-    this.vida?.desenhar(this.tela === 'jogando' ? dt : 0, camera);
+    this.vida?.desenhar(this.tela === 'jogando' ? dt : 0, camera, p.entrePassos);
     const dentro = this.cameras.nome === 'motorista';
     this.hud.atualizar(comoMissao, volante, this.entrada.pe, dentro);
     this.relogio.mostrar(this.dia);

@@ -8,7 +8,7 @@ import type { Pessoa } from './mente/pessoa';
 import { ROLA } from './queda/tombo';
 
 /** A voz sai da aparência: a mesma pessoa fala sempre no mesmo tom. */
-function vozDe({ aparencia: a, id }: Pessoa): Voz {
+export function vozDe({ aparencia: a, id }: Pick<Pessoa, 'aparencia' | 'id'>): Voz {
   const varia = 1 + (((id * 37) % 11) / 10 - 0.5) * 0.24;
   return { tom: (a.silhueta === 'f' ? 205 : 118) * varia * (a.idade === 'idoso' ? 1.08 : 1), boca: (a.silhueta === 'f' ? 1.14 : 1) * (1.7 / a.altura) ** 0.6 };
 }

@@ -1,7 +1,9 @@
 import { sorteio } from '../cenario/ruido';
 import { type Forma2, distancia } from '../pessoas/mente/plano';
+import { encostados } from '../pessoas/mente/transito-perto';
 import { Entradas } from './entradas';
-import { CARRO, type Frente, type Jeito, Motorista, OLHA, type Trecho, type Veiculo } from './motorista';
+import { type P2, anguloEntre } from './linha';
+import { CARRO, type Frente, type Jeito, Motorista, OLHA, type Solto, type Trecho, type Veiculo } from './motorista';
 import { LinhaDeOnibus } from './onibus';
 import type { RedeViaria, Via } from './rede';
 import type { Cor } from './semaforo';
@@ -14,12 +16,16 @@ export interface Estorvo {
   vx: number;
   vz: number;
   jogador: boolean;
+  /** O carro do trânsito que uma batida deixou parado ali. */
+  quem?: Motorista;
 }
 
 export interface EventoTransito {
-  /** `buzina`: cansou de esperar. `susto`: freou forte por causa de alguém. */
-  tipo: 'buzina' | 'susto';
+  /** `buzina`: cansou de esperar. `susto`: freou forte por causa de alguém. `esbarrão` e `batida`: alguém encostou nele. */
+  tipo: 'buzina' | 'susto' | 'esbarrão' | 'batida';
   quem: Motorista;
+  /** Velocidade da batida, em m/s. */
+  forca?: number;
 }
 
 interface NaVia {
@@ -46,6 +52,8 @@ const CABE = 5;
 /** Atrás de quem parou no meio da rua fica mais longe, para poder dar a volta. */
 const FOLGA_VOLTA = 4.2;
 const VAZIO: readonly NaVia[] = [];
+/** Quem levou uma batida só volta sozinho para uma faixa a menos disto dele, em metros, e quase no rumo dela, em radianos. */
+const VOLTA = { longe: 3.3, torto: 0.75 };
 
 /** Os carros da rua: cada um segue a sua rota, respeita farol e faixa, espera a vez no cruzamento e não bate em ninguém. */
 export class Transito {
@@ -106,6 +114,54 @@ export class Transito {
     return !this.fora.has(m);
   }
 
+  /** Está na rua, no comando de quem dirige: nem fora do bairro, nem solto por uma batida. */
+  private dirige(m: Motorista): boolean {
+    return !m.solto && !this.fora.has(m);
+  }
+
+  avisar(e: EventoTransito): void {
+    for (const f of this.ouvintes) f(e);
+  }
+
+  /** Uma batida tirou o carro da mão de quem dirige: ele fica onde a física o deixar, e os outros o contornam. */
+  soltar(m: Motorista, onde: Solto): void {
+    m.solto = onde;
+    m.alerta = true;
+    m.seta = 0;
+    m.passes.clear();
+  }
+
+  /** O carro batido some da rua e volta por outra entrada. */
+  recolher(m: Motorista): void {
+    m.solto = null;
+    m.alerta = false;
+    m.fala = null;
+    this.entradas.fora.add(m);
+  }
+
+  /** O carro batido tenta voltar para uma faixa perto dele. `frente` e `tras` são os eixos. Devolve falso se não dá, ou não dá agora. */
+  retomar(m: Motorista, frente: P2, tras: P2): boolean {
+    const rumo = Math.atan2(frente[0] - tras[0], frente[1] - tras[1]);
+    const { comprimento, balanco } = m.veiculo;
+    let melhor: { t: Trecho; s: number; longe: number } | null = null;
+    for (const t of m.rota) {
+      if (t.ini > m.s + 25) break;
+      const { s, longe } = t.via.linha.achar(frente[0], frente[1]);
+      if (longe < (melhor?.longe ?? VOLTA.longe) && Math.abs(anguloEntre(t.via.linha.em(s).rumo, rumo)) < VOLTA.torto) melhor = { t, s: s + balanco, longe };
+    }
+    if (!melhor) return false;
+    const { t, s } = melhor;
+    if (this.quem(t.via.id).some((o) => o.tras < s + 1.5 && o.frente > s - comprimento - 3)) return false;
+    // ninguém encostado nele, e quem bateu já saiu da frente
+    const dele = this.estorvos.find((e) => e.quem === m)?.forma;
+    if (dele?.tipo === 'caixa' && this.estorvos.some((e) => e.quem !== m && encostados(dele, e.forma))) return false;
+    m.retomar(t.ini + s, frente, tras);
+    // parado dentro do cruzamento, acaba de sair dele
+    const i = m.rota.indexOf(t);
+    if (t.via.passa && i >= 0) for (const q of this.ateSair(m, i)) if (q.via.passa) m.passes.add(q);
+    return true;
+  }
+
   avancar(dt: number): void {
     this.sobra = Math.min(0.25, this.sobra + dt);
     while (this.sobra >= PASSO_RUA) {
@@ -121,7 +177,7 @@ export class Transito {
   private medir(): void {
     this.naVia = new Map();
     for (const m of this.motoristas) {
-      if (this.fora.has(m)) continue;
+      if (!this.dirige(m)) continue;
       const tras = m.s - m.veiculo.comprimento;
       for (const { via, ini } of m.rota) {
         if (ini > m.s || ini + via.linha.total < tras) continue;
@@ -136,8 +192,8 @@ export class Transito {
   private passo(dt: number): void {
     this.tempo += dt;
     this.medir();
-    for (const m of this.motoristas) if (!this.fora.has(m)) this.dirigir(m, dt);
-    for (const m of this.motoristas) if (!this.fora.has(m) && m.acabou) this.entradas.fora.add(m);
+    for (const m of this.motoristas) if (this.dirige(m)) this.dirigir(m, dt);
+    for (const m of this.motoristas) if (this.dirige(m) && m.acabou) this.entradas.fora.add(m);
     this.entradas.passo(this.motoristas, () => this.medir());
   }
 
@@ -153,6 +209,10 @@ export class Transito {
     if (barreira) frente.push(barreira);
     const ponto = m.linha?.passo(m, this.rede, dt) ?? null;
     if (ponto !== null) frente.push({ metros: ponto, v: 0, sobra: 0.25 });
+    if (m.espera > 0) {
+      m.espera -= dt;
+      frente.push({ metros: 0.05, v: 0, sobra: 0.35 });
+    }
     m.naVez = vez !== null && vez < 4 && m.v < 0.3 ? m.naVez + dt : 0;
     const v = m.v;
     m.passo(dt, frente);
@@ -231,7 +291,7 @@ export class Transito {
     if (cor === 'vermelho' || (cor === 'amarelo' && (m.v < 2.5 || (m.v * m.v) / (2 * Math.max(0.1, linha)) < FREIA_NO_AMARELO))) return false;
     const cruza = new Set(ate.flatMap(({ via }) => via.passa?.cruza.map((q) => q.via) ?? []));
     for (const o of this.motoristas) {
-      if (o === m || this.fora.has(o)) continue;
+      if (o === m || !this.dirige(o)) continue;
       for (const w of o.passes) if (cruza.has(w.via.id)) return false;
       // quem está ali há um tempão não fica vendo os outros passarem
       if (o.naVez > CANSA && o.naVez > m.naVez && this.passaria(o, cruza)) return false;
@@ -261,7 +321,7 @@ export class Transito {
   private vemVindo(m: Motorista, via: string, tempo: number): boolean {
     if (this.cor(this.rede.vias.get(via)!) === 'vermelho') return false;
     for (const o of this.motoristas) {
-      if (o === m || this.fora.has(o)) continue;
+      if (o === m || !this.dirige(o)) continue;
       const w = o.rota.find((x) => x.via.id === via && x.ini > o.s - 1);
       if (!w || w.ini - o.s > OLHA) continue;
       if (o.v < 0.4) {
@@ -323,7 +383,7 @@ export class Transito {
         const logo = !agora && de > 0.8 && distancia({ ...e.forma, x: e.forma.x + e.vx * q, z: e.forma.z + e.vz * q }, p.x, p.z).d < meia + 0.3;
         if (!agora && !logo) continue;
         const parado = Math.hypot(e.vx, e.vz) < 0.5;
-        melhor = { metros: d, v: agora ? Math.max(0, ao) : 0, sobra: e.jogador && parado && !m.contorna ? FOLGA_VOLTA : FOLGA * 0.8, estorvo: e };
+        melhor = { metros: d, v: agora ? Math.max(0, ao) : 0, sobra: (e.jogador || e.quem) && parado && !m.contorna ? FOLGA_VOLTA : FOLGA * 0.8, estorvo: e };
         break;
       }
     }
@@ -332,7 +392,7 @@ export class Transito {
 
   /** Buzina, e depois de um tempo dá a volta em quem parou no caminho. */
   private reclamar(m: Motorista, b: Barreira | null, vAntes: number, dt: number): void {
-    const avisar = (tipo: EventoTransito['tipo']) => this.ouvintes.forEach((f) => f({ tipo, quem: m }));
+    const avisar = (tipo: EventoTransito['tipo']) => this.avisar({ tipo, quem: m });
     if (b?.estorvo.jogador && m.a < -4.2 && vAntes > 3 && m.preso >= 0) {
       avisar('susto');
       m.preso = -1.5;
@@ -391,7 +451,7 @@ export class Transito {
     // na contramão tudo anda ao contrário: o fim da volta fica no começo dela
     const [a, b] = contra ? [total - (ate - t.ini) - 3, total - (m.s - t.ini) + 5] : [m.s - m.veiculo.comprimento - t.ini - 2, ate - t.ini + 4];
     return !this.motoristas.some((o) => {
-      if (this.fora.has(o)) return false;
+      if (!this.dirige(o)) return false;
       const w = o.rota.find((x) => x.via === via);
       if (!w) return false;
       const [frente, tras] = [o.s - w.ini, o.s - o.veiculo.comprimento - w.ini];
