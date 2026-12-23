@@ -213,7 +213,7 @@ function pintar(t: Tecelao, p: Pista, fileiras: readonly number[]): void {
   if (via.piso === 'terra' || via.tipo === 'servico' || s1 - s0 < 3) return;
   const [ini, fim] = via.pontas;
   // perto do cruzamento: faixa de pedestre e linha de retenção tomam o lugar das linhas da pista
-  const recuo = (ponta: typeof ini) => (!ponta.cruzamento ? 0 : ponta.faixaPedestre ? 5.2 : ponta.linhaPare ? 1.6 : 0.6);
+  const recuo = (ponta: typeof ini) => (!ponta.cruzamento ? 0 : ponta.faixaPedestre ? 5.2 : ponta.cede ? 7 : ponta.linhaPare ? 1.6 : 0.6);
   const [a, b] = [s0 + recuo(ini), s1 - recuo(fim)];
   const tracejar = (nome: NomeMalha, u: number, cheio: number, vao: number) => {
     const passo = cheio + vao;
@@ -253,6 +253,34 @@ function pintar(t: Tecelao, p: Pista, fileiras: readonly number[]): void {
       if (via.maoUnica && chega < 0) continue;
       const [u0, u1] = via.maoUnica ? [-e + 0.2, e - 0.2] : chega > 0 ? [-e + 0.2, -0.1] : [0.1, e - 0.2];
       tira(t, p, 'tintaBranca', ...ordem(de(d), de(d + 0.4)), u0, u1, fileiras);
+    }
+    if (ponta.cede) {
+      // dê a preferência: linha tracejada grossa na mão de quem chega, e o triângulo deitado antes dela
+      const chega = sentido < 0 ? 1 : -1;
+      if (via.maoUnica && chega < 0) continue;
+      const [u0, u1] = via.maoUnica ? [-e + 0.2, e - 0.2] : chega > 0 ? [-e + 0.2, -0.1] : [0.1, e - 0.2];
+      for (let u = u0; u + 0.5 <= u1 + 0.01; u += 0.9) tira(t, p, 'tintaBranca', ...ordem(de(0.5), de(0.9)), u, u + 0.5, fileiras);
+      if (!via.maoUnica && chega > 0 && s1 - s0 > 16) {
+        // a ilha divisora pintada entre quem entra e quem sai: um bico zebrado que abre até a boca
+        const meia = (d: number) => 0.12 + ((9 - d) / 9) * 0.75;
+        const ponto = (d: number, lado: number) => p.em(de(d), lado * meia(d), FOLGA_TINTA);
+        for (const lado of [1, -1]) {
+          for (let d = 0.4; d < 8.9; d += 1.7) t.fita('tintaBranca', [p.em(de(d), lado * (meia(d) - 0.1), FOLGA_TINTA), p.em(de(Math.min(9, d + 1.7)), lado * (meia(Math.min(9, d + 1.7)) - 0.1), FOLGA_TINTA)], [ponto(d, lado), ponto(Math.min(9, d + 1.7), lado)]);
+        }
+        for (let d = 0.9; d < 7; d += 1.5) t.fita('tintaBranca', [ponto(d, -1), ponto(d + 0.9, 1)], [ponto(d + 0.3, -1), ponto(d + 1.2, 1)]);
+      }
+      const um = (u0 + u1) / 2;
+      if (u1 - u0 > 2) {
+        // o bico aponta para quem chega
+        const [bico, base] = [de(6.2), de(3.2)];
+        const fora = [t.ponto('tintaBranca', p.em(bico, um, FOLGA_TINTA)), t.ponto('tintaBranca', p.em(base, um - 0.7, FOLGA_TINTA)), t.ponto('tintaBranca', p.em(base, um + 0.7, FOLGA_TINTA))];
+        const dentro = [t.ponto('tintaBranca', p.em(bico + (base - bico) * 0.3, um, FOLGA_TINTA)), t.ponto('tintaBranca', p.em(base - (base - bico) * 0.08, um - 0.48, FOLGA_TINTA)), t.ponto('tintaBranca', p.em(base - (base - bico) * 0.08, um + 0.48, FOLGA_TINTA))];
+        for (let k = 0; k < 3; k++) {
+          const q = (k + 1) % 3;
+          t.tri('tintaBranca', fora[k]!, fora[q]!, dentro[k]!);
+          t.tri('tintaBranca', fora[q]!, dentro[q]!, dentro[k]!);
+        }
+      }
     }
   }
 }

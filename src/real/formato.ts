@@ -67,6 +67,8 @@ export interface MedidasVia {
   faixas: number;
   piso: PisoVia;
   nome: string;
+  /** Pista de rotatória: mão única, anti-horária, com a ilha à esquerda. */
+  rotatoria?: true;
 }
 
 /** Pedaço de rua de até ~50 m entre duas estações de ponta, que ele divide com o vizinho ou com um cruzamento. */
@@ -78,6 +80,10 @@ export interface PecaVia extends MedidasVia {
   /** Trechos da guia que ficam livres de carro parado, poste e árvore: a frente de um lote reservado. */
   livres: { s0: number; s1: number; lado: 1 | -1 }[];
   defeitos: Defeito[];
+  /** Pista de avenida de duas pistas: de que lado fica o canteiro central (1 esquerda, -1 direita). */
+  canteiro?: 1 | -1;
+  /** Número em comum com a outra pista da mesma avenida, quando as duas se casam. */
+  par?: number;
   /** O que há pintado junto a cada ponta, quando ela dá num cruzamento. */
   pontas: [inicio: Ponta, fim: Ponta];
 }
@@ -86,6 +92,8 @@ export interface Ponta {
   cruzamento: boolean;
   faixaPedestre: boolean;
   linhaPare: boolean;
+  /** Entrada de rotatória: quem chega dá a preferência (linha tracejada e placa). */
+  cede: boolean;
 }
 
 export interface Braco extends MedidasVia {
@@ -95,6 +103,11 @@ export interface Braco extends MedidasVia {
   sai: boolean;
   /** Quanto a rua sobe por metro para quem sai do cruzamento por este braço. */
   rampa: number;
+  /** A via deste braço no grafo da cidade (public/cidade/ruas.json) e a ponta dela que chega aqui: 0 começo (a), 1 fim (b). */
+  trecho: number;
+  ponta: 0 | 1;
+  /** Quem chega por aqui dá a preferência a quem já roda na rotatória. */
+  cede?: true;
 }
 
 export interface Cruzamento {
@@ -102,6 +115,12 @@ export interface Cruzamento {
   y: number;
   z: number;
   semaforo: boolean;
+  /** O nó no grafo da cidade (public/cidade/ruas.json). */
+  no: number;
+  /** 0 comum, 1 semáforo, 2 rotatória pequena: praça redonda de asfalto de raio `raio`, com a ilha de raio `ilha` no meio (metros). */
+  tipo: 0 | 1 | 2;
+  ilha?: number;
+  raio?: number;
   /** Em volta, em rumo crescente (para a esquerda). */
   bracos: Braco[];
 }
@@ -152,11 +171,11 @@ export interface Indice {
   creditos: string[];
 }
 
-interface ViaCrua { t: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; s: number; e: number[]; d: number[]; r: number[]; q: number[]; x: [number, number]; z?: number[]; h?: number[] }
-interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number }
+interface ViaCrua { t: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; s: number; e: number[]; d: number[]; r: number[]; q: number[]; x: [number, number]; z?: number[]; h?: number[]; ro?: number; ca?: number; pa?: number }
+interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; t?: number; ro?: number; cd?: number }
 interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
-  cruzamentos: { x: number; z: number; y: number; s: number; b: BracoCru[] }[];
+  cruzamentos: { x: number; z: number; y: number; s: number; no?: number; rt?: [number, number]; b: BracoCru[] }[];
   predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number }[];
   arvores: number[];
 }
@@ -169,8 +188,8 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
   const b = cru as BlocoCru;
   const [ox, oz] = [b.i * lado * 100, b.j * lado * 100];
   const estacao = (e: number[], k: number, s: number): Estacao => ({ x: (e[k]! + ox) / 100, z: (e[k + 1]! + oz) / 100, y: e[k + 2]! / 100, rumo: e[k + 3]! / 1e4, s });
-  const medidas = (v: ViaCrua | BracoCru): MedidasVia => ({ tipo: v.k, g: v.g / 100, calcada: [v.c[0] / 100, v.c[1] / 100], maoUnica: v.m === 1, faixas: v.f, piso: v.p, nome: b.nomes[v.n] ?? '' });
-  const ponta = (bits: number): Ponta => ({ cruzamento: (bits & 1) !== 0, faixaPedestre: (bits & 2) !== 0, linhaPare: (bits & 4) !== 0 });
+  const medidas = (v: ViaCrua | BracoCru): MedidasVia => ({ tipo: v.k, g: v.g / 100, calcada: [v.c[0] / 100, v.c[1] / 100], maoUnica: v.m === 1, faixas: v.f, piso: v.p, nome: b.nomes[v.n] ?? '', ...(v.ro === 1 && { rotatoria: true as const }) });
+  const ponta = (bits: number): Ponta => ({ cruzamento: (bits & 1) !== 0, faixaPedestre: (bits & 2) !== 0, linhaPare: (bits & 4) !== 0, cede: (bits & 8) !== 0 });
   return {
     i: b.i,
     j: b.j,
@@ -187,11 +206,11 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
       for (let k = 0; k < v.q.length; k += 6) defeitos.push({ tipo: DEFEITOS[v.q[k]!]!, s: v.q[k + 1]! / 100, lado: v.q[k + 2]! / 100, a: v.q[k + 3]! / 100, b: v.q[k + 4]! / 100, h: v.q[k + 5]! / 1000 });
       const livres: PecaVia['livres'] = [];
       for (let k = 0; k < (v.z?.length ?? 0); k += 3) livres.push({ s0: v.z![k]! / 100, s1: v.z![k + 1]! / 100, lado: v.z![k + 2]! > 0 ? 1 : -1 });
-      return { ...medidas(v), trecho: v.t, estacoes, rebaixos, livres, defeitos, pontas: [ponta(v.x[0]), ponta(v.x[1])] };
+      return { ...medidas(v), trecho: v.t, ...(v.ca && { canteiro: v.ca > 0 ? (1 as const) : (-1 as const), par: v.pa! }), estacoes, rebaixos, livres, defeitos, pontas: [ponta(v.x[0]), ponta(v.x[1])] };
     }),
     cruzamentos: b.cruzamentos.map((c) => ({
-      x: (c.x + ox) / 100, y: c.y / 100, z: (c.z + oz) / 100, semaforo: c.s === 1,
-      bracos: c.b.map((q) => ({ ...medidas(q), estacao: estacao(q.e, 0, 0), sai: q.sai === 1, rampa: q.i / 1e4 })),
+      x: (c.x + ox) / 100, y: c.y / 100, z: (c.z + oz) / 100, semaforo: c.s === 1, no: c.no ?? -1, tipo: c.s === 1 ? (1 as const) : c.rt ? (2 as const) : (0 as const), ...(c.rt && { raio: c.rt[0] / 100, ilha: c.rt[1] / 100 }),
+      bracos: c.b.map((q) => ({ ...medidas(q), estacao: estacao(q.e, 0, 0), sai: q.sai === 1, rampa: q.i / 1e4, trecho: q.t ?? -1, ponta: q.sai === 1 ? (0 as const) : (1 as const), ...(q.cd === 1 && { cede: true as const }) })),
     })),
     predios: b.predios.map((p) => {
       const contorno: [number, number][] = [];
