@@ -52,6 +52,9 @@ const JEITOS: Record<'ligustro' | 'sibipiruna' | 'extremosa' | 'ipe', Jeito> = {
   ipe: { folhas: [['ipe', 1]], casca: acabamento('casca', '#e0d6c8'), tronco: 2.4, alto: 6.4, copa: 2.5, pe: 0.13, pernadas: 5, ramo: 1.15, abre: 0.74, tons: ['#ffffff', '#fff2d0', '#ffe9b0'].map(cor) },
 };
 
+/** Raio da copa no porte 1, em metros. */
+export const raioDaCopa = (e: Especie): number => (e in JEITOS ? JEITOS[e as keyof typeof JEITOS].copa : 1.5);
+
 /** Galho torto em `partes` pedaços, afinando. Devolve a ponta e a direção em que ela saiu. */
 function galho(m: Malha, de: P3, dir: P3, comprimento: number, r0: number, r1: number, a: Acabamento, r: Sorte, sobe: number, partes = 2, lados = 5): { ponta: P3; dir: P3 } {
   let [p, d] = [de, dir];

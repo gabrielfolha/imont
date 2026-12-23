@@ -8,6 +8,7 @@ import { type Area, type TipoArea, retangulo } from '../../mapa/planta';
 import { cantos } from '../../mapa/vaga';
 import { calcadaDoRestaurante as calcada } from '../morro';
 import { ANDAR, DEPOSITO, ESCADA, LOTE, PILAR, PILARES, PORTA, PORTOES, POSTES_ALTOS, QUADRO, RAMPA, SALAO } from './medidas';
+import { BARRA, BATE_RODAS, MOVEIS, TUBOS, alturaDaBarra, encostaNaBarra } from './moveis';
 import { VAGAS } from './vagas';
 
 const rampa = subidaSuave(0, RAMPA.x0 - RAMPA.x1, 0, ANDAR.y, RAMPA.curva);
@@ -16,10 +17,12 @@ export const alturaRampa = (x: number): number => rampa.alturaEm(RAMPA.x0 - x);
 
 const naRampa = (x: number, z: number) => z > RAMPA.z0 - 0.2 && x > RAMPA.x1 && x < RAMPA.boca;
 const temLaje = (x: number, z: number) => z >= ANDAR.z0 && !naRampa(x, z);
+/** Com o pé nesta altura, é no andar de cima que se está. */
+const noAlto = (x: number, z: number, y?: number): boolean => y !== undefined && y > ANDAR.y - 0.5 && temLaje(x, z);
 
 function altura(x: number, z: number, y?: number): number {
   const chao = z > RAMPA.z0 - 0.2 ? (x > RAMPA.x1 ? alturaRampa(x) : 0) : 0;
-  return y !== undefined && y > ANDAR.y - 0.5 && temLaje(x, z) ? ANDAR.y : chao;
+  return noAlto(x, z, y) ? ANDAR.y + alturaDaBarra(x, z, true) : chao + alturaDaBarra(x, z, false);
 }
 
 export const degrau = (i: number): { z0: number; z1: number; y: number } => {
@@ -72,6 +75,7 @@ function corpos(): Corpos {
     c.caixa('vaso', x - 0.3, x + 0.3, -0.67, -0.07, calcada(x) + 1.5, calcada(x) - 0.1);
   }
   for (const [x, z] of POSTES_ALTOS) c.cilindro('poste', x, z, 0.07, 4.6, ANDAR.y);
+  for (const f of MOVEIS) c.caixa(f.nome, f.x0, f.x1, f.z0, f.z1, f.topo, f.base);
   return c;
 }
 
@@ -87,6 +91,11 @@ function malhas(): MalhaFaixa[] {
   t.grade('rampa', xs, [RAMPA.z0 - 0.2, z1], (x) => alturaRampa(x));
   for (const [a, b, c, d] of LAJES) t.grade('liso', cortar(a, b, 6), cortar(c, d, 6), () => ANDAR.y);
   // espelho entre a rampa e o piso de cima fica fechado pela própria laje
+  const beiras = (meia: number) => [-meia, BARRA.face - meia, meia - BARRA.face, meia];
+  for (const { x, z, y, rumo } of BATE_RODAS) {
+    const [mx, mz] = Math.abs(Math.sin(rumo)) > 0.7 ? [BARRA.grossura, BARRA.comprimento] : [BARRA.comprimento, BARRA.grossura];
+    t.grade('liso', beiras(mx).map((d) => x + d), beiras(mz).map((d) => z + d), (px, pz) => y + alturaDaBarra(px, pz, y > 1));
+  }
   return t.malhas;
 }
 
@@ -139,7 +148,7 @@ export function criarRestaurante(): Pedaco {
     id: 'restaurante',
     area: { x0: LOTE.x0, x1: LOTE.x1, z0: LOTE.z0, z1: LOTE.z1 },
     altura,
-    rodavel: () => true,
+    rodavel: (x, z, y) => !encostaNaBarra(x, z, noAlto(x, z, y)),
     piso: () => 'concreto',
     malhas,
     fixos: corpos().lista,
@@ -157,7 +166,7 @@ export function criarRestaurante(): Pedaco {
     ],
     passeios: passeios(),
     lampadas: [
-      [9.6, 2.3, 13], [9.6, 2.3, 22], [-2.4, 2.3, 13.2], [-12.6, 2.3, 13.2], [-2.4, 2.3, 20.6], [-1, 4.9, 27.4],
+      ...TUBOS.filter((t) => !t.pisca).map(({ x, z }): V3 => [x, 2.25, z]), [-1, 4.9, 27.4],
       [9.9, 3.2, 3.5], [-12.8, 3.2, 3.5], [PORTA.x, 2.6, -1.2],
       ...POSTES_ALTOS.map(([x, z, vira]): V3 => [x, ANDAR.y + 4.4, z + vira * 0.9]),
     ],

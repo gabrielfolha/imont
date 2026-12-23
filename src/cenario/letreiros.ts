@@ -70,7 +70,7 @@ export function vagas(c: Tela, n: { embaixo: number; emCima: number } | null): v
   });
 }
 
-export type NomeLetreiro = 'fachada' | 'cardapio' | 'manobrista' | 'entrada' | 'saida' | 'altura' | 'chaves' | 'livres' | 'aviso';
+export type NomeLetreiro = 'fachada' | 'cardapio' | 'manobrista' | 'entrada' | 'saida' | 'chaves' | 'livres' | 'aviso';
 
 const DESENHOS: Record<NomeLetreiro, { l: number; a: number; pintar(c: Tela): void }> = {
   fachada: { l: 1024, a: 200, pintar(c) {
@@ -103,20 +103,6 @@ const DESENHOS: Record<NomeLetreiro, { l: number; a: number; pintar(c: Tela): vo
   saida: { l: 384, a: 160, pintar(c) {
     fundo(c, '#8c2f22', CREME);
     linhas(c, [['SAÍDA', 62, 66], ['buzina não acorda porteiro', 116, 27, '#f0d3b0']]);
-  } },
-  altura: { l: 1024, a: 88, pintar(c) {
-    c.fillStyle = '#e2ab25';
-    c.fillRect(0, 0, 1024, 88);
-    c.fillStyle = '#1b1a18';
-    for (let x = -80; x < 1100; x += 96) {
-      if (x > 200 && x < 760) continue;
-      c.beginPath();
-      for (const [a, b] of [[x, 88], [x + 48, 88], [x + 96, 0], [x + 48, 0]] as const) c.lineTo(a, b);
-      c.fill();
-    }
-    c.fillStyle = '#e2ab25';
-    c.fillRect(252, 0, 520, 88);
-    linhas(c, [['ALTURA 2,30 m', 46, 62, '#1b1a18']], 'system-ui, sans-serif', 800);
   } },
   chaves: { l: 512, a: 410, pintar: madeiraDoQuadro },
   livres: { l: 512, a: 128, pintar: (c) => vagas(c, null) },
