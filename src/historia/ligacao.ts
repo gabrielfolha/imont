@@ -29,7 +29,7 @@ const NO_CARRO = 0.9;
 const [GUARDAR, REFAZER_ROTA] = [5, 1.5];
 
 /** O que a história usa de quem roda a cidade. */
-export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia' | 'cuidado'>;
+export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia' | 'cuidado' | 'turno'>;
 
 /** A história dentro da cidade: junta o motor, os convites, a gente, os carros e o celular, e conversa com o jogo por um lugar só. */
 export class Historia {
@@ -87,7 +87,10 @@ export class Historia {
     const chao = (x: number, z: number) => passeio.mundo.alturaAbaixo(x, 600, z, 800);
     this.gente = new GenteDaHistoria(cena, jogo.bordo, (x, z, raio) => jogo.aPe.multidao.parados(x, z, raio, []), chao);
     this.placas = new Placas(cena, this.cidade, chao);
-    const trabalho = new TurnoEmOutroMapa(this.cidade.marco('restaurante').porta);
+    const { turno } = jogo;
+    if (turno) turno.devolverMeu = () => this.parados.devolverMeu();
+    const fora = turno ? null : new TurnoEmOutroMapa(this.cidade.marco('restaurante').porta);
+    const trabalho: Trabalho = turno ?? fora!;
     this.saberDosCarros(trabalho);
     this.rotina = new Rotina(this.doDia, this.motor, this.cidade, trabalho);
     this.guia = new Guia(this.cidade, () => this.rotina.casa, () => this.motor.destinos);
@@ -111,7 +114,7 @@ export class Historia {
     addEventListener('pagehide', () => this.salvar());
     // botão com foco responderia ao Espaço, que é o freio de mão
     jogo.hud.raiz.addEventListener('click', () => (document.activeElement as HTMLElement | null)?.blur());
-    trabalho.voltou();
+    fora?.voltou();
     this.rotina.abrir();
     this.mudou();
   }

@@ -51,7 +51,7 @@ export class VaiVem {
     carro.carro.colocar(pos, rot);
     partida.frota.saltar(carro);
     cliente.pose = de;
-    this.vindo = { carro, chofer: new Chofer(carro, sitio.levar(ate), partida.frota) };
+    this.vindo = { carro, chofer: new Chofer(carro, sitio.levar(ate), partida) };
     // com ele a pé, o carro que chega já vem com portas e com o dono dentro
     if (partida.dirigindo) return;
     partida.escolher(carro);
@@ -60,9 +60,9 @@ export class VaiVem {
 
   /** O dono está ao volante: sai pela rua, se o caminho dela está livre. */
   levar(carro: CarroDaRua): void {
-    const { turno: { sitio }, partida: { frota } } = this;
-    const ate = ruaAfora(sitio, sitio.poseDe(carro));
-    this.saindo = { carro, chofer: ate && new Chofer(carro, sitio.levar(ate), frota) };
+    const { turno: { sitio }, partida } = this;
+    const ate = ruaAfora(sitio, sitio.poseDe(carro), partida.frota.carros.filter((c) => c !== carro).map((c) => sitio.poseDe(c)));
+    this.saindo = { carro, chofer: ate && new Chofer(carro, sitio.levar(ate), partida) };
   }
 
   /** Um quadro. `pes` é onde o manobrista está, se está a pé. */

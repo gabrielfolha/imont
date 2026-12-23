@@ -1,9 +1,10 @@
-import type { CarroDaRua, Frota } from '../../fisica/frota';
+import type { CarroDaRua } from '../../fisica/frota';
 import { geometriaDirecao } from '../../fisica/direcao';
 import { pontas } from '../../fisica/forma';
 import { limitar, rumoDe } from '../../fisica/matematica';
-import type { Pose } from '../../mapa/vaga';
+import { type Pose, visto } from '../../mapa/vaga';
 import { contornoDe, dentroDe } from '../arredores';
+import type { MundoDoTurno } from './mundo';
 
 /** Ninguém tem pressa em frente ao restaurante, em m/s. */
 const PASSEIO = 5;
@@ -19,6 +20,13 @@ const DESISTE = 5;
 
 const volta = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** Meias medidas de um carro do trânsito, em metros. */
+const [MEIO_COMPRIDO, MEIA_LARGURA] = [2.3, 0.95];
+function noMeio(o: Pose, [x, z]: readonly [number, number]): boolean {
+  const v = visto(o, x, z);
+  return Math.abs(v.frente) < MEIO_COMPRIDO && Math.abs(v.esquerda) < MEIA_LARGURA;
+}
+
 /**
  * O cliente ao volante: segue uma linha reta da rua até um ponto dela, sem encostar em nada, para e puxa o freio de mão.
  * Tudo em coordenadas do mundo. A física é a mesma do carro do jogador.
@@ -30,7 +38,7 @@ export class Chofer {
   private readonly estercoMaximo: number;
 
   /** `ate` é onde o meio do carro para, com o rumo da linha. */
-  constructor(readonly quem: CarroDaRua, private readonly ate: Pose, private readonly frota: Frota) {
+  constructor(readonly quem: CarroDaRua, private readonly ate: Pose, private readonly mundo: Pick<MundoDoTurno, 'frota' | 'naRua'>) {
     const { carro } = quem;
     this.estercoMaximo = geometriaDirecao(carro.ficha).estercoMaximo;
     carro.trem.zerar();
@@ -44,13 +52,15 @@ export class Chofer {
     const rumo = rumoDe(rot);
     const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
     const { frente } = pontas(ficha);
-    const perto = this.frota.carros.filter((o) => o !== this.quem && Math.abs(o.objeto.pos[1] - pos[1]) < 2 && Math.hypot(o.objeto.pos[0] - pos[0], o.objeto.pos[2] - pos[2]) < VISTA + 6).map((o) => contornoDe(o.objeto));
+    const { frota, naRua = [] } = this.mundo;
+    const rodando = naRua.filter((o) => Math.hypot(o.x - pos[0], o.z - pos[2]) < VISTA + 8);
+    const perto = frota.carros.filter((o) => o !== this.quem && Math.abs(o.objeto.pos[1] - pos[1]) < 2 && Math.hypot(o.objeto.pos[0] - pos[0], o.objeto.pos[2] - pos[2]) < VISTA + 6).map((o) => contornoDe(o.objeto));
     const meia = ficha.largura / 2 + 0.2;
     for (let d = 0.3; d < VISTA; d += 0.6) {
       const f = frente + d;
       for (const l of [-meia, 0, meia]) {
         const p: [number, number] = [pos[0] + s * f + c * l, pos[2] + c * f - s * l];
-        if (perto.some((o) => dentroDe(p, o))) return d - 0.6;
+        if (perto.some((o) => dentroDe(p, o)) || rodando.some((o) => noMeio(o, p))) return d - 0.6;
         if (pes && Math.hypot(pes.x - p[0], pes.z - p[1]) < 0.75) return d - 0.6;
       }
     }

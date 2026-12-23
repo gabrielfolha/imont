@@ -132,6 +132,16 @@ export class CarrosParados implements CarrosDaMissao {
     return true;
   }
 
+  /** O turno acabou, e o carro do jogador volta a ser o da vez, esteja onde estiver. Longe, espera o chão de lá chegar. */
+  devolverMeu(): CarroDaRua {
+    const p = this.posto;
+    if (!p.carro) {
+      this.trazer(p, true);
+      this.firme = { ...ondeEsta(p.carro!), ...p.onde };
+    }
+    return p.carro!;
+  }
+
   /** O jogador escolheu outro carro na garagem. Falso se o dele não está parado, e sim em uso. */
   trocarMeu(ficha: FichaCarro): boolean {
     const p = this.posto;
@@ -179,10 +189,10 @@ export class CarrosParados implements CarrosDaMissao {
     }
   }
 
-  private trazer(p: Posto): void {
+  private trazer(p: Posto, semChao = false): void {
     const { passeio } = this;
     const { x, z, rumo } = p.onde;
-    if (this.chao(p.onde) === null) return;
+    if (!semChao && this.chao(p.onde) === null) return;
     const { pos, rot } = p.volta?.estado ?? assentar(p.ficha, x, z, rumo, (a, b) => passeio.mundo.alturaAbaixo(a, topo(p.onde), b, 800) ?? 0);
     const dono = p.id === 'meu' ? DO_JOGADOR : ({ tipo: 'pessoa', id: `historia-${p.id}` } as const);
     p.carro = passeio.chegar(

@@ -3,12 +3,14 @@ import { montarMapa } from '../cenario';
 import { Lampadas } from '../cenario/luzes';
 import type { MateriaisMalha } from '../cenario/malha';
 import { criarMateriais } from '../cenario/materiais';
+import { Pisca } from '../cenario/pisca';
 import { ChaoDosPneus } from '../fisica/chao-pneu';
 import { CAMADA } from '../fisica/jolt';
 import type { Mundo } from '../fisica/mundo';
 import type { Piso, PisoEm } from '../fisica/pisos';
 import type { RestauranteNaCidade } from '../lugares/restaurante/na-cidade';
 import type { MalhaFaixa } from '../mapa/malha';
+import { type Forma2, vistoDeCima } from '../pessoas/mente/plano';
 import type { Cameras } from '../tela/cameras';
 
 /** Daqui para lá (m) o lote não aparece: a neblina e as casas da frente já o esconderam. */
@@ -33,9 +35,14 @@ function juntar(malhas: readonly MalhaFaixa[]): { posicoes: Float32Array; indice
 export class Lote {
   private readonly montado: { grupo: Group; alto: Group };
   private readonly lampadas = new Lampadas();
+  /** O alarme do carro que o controle procura. Nasce com o lote para a placa já o conhecer. */
+  readonly pisca = new Pisca();
+  /** O que não sai do caminho de quem anda por aqui. */
+  readonly estorvos: readonly Forma2[];
 
   constructor(readonly casa: RestauranteNaCidade, cena: Scene, mundo: Mundo, unicos: MateriaisMalha) {
     const { mapa } = casa;
+    this.estorvos = mapa.fixos.filter((o) => o.nome !== 'laje').map(vistoDeCima);
     const { posicoes, indices } = juntar(mapa.malhas());
     mundo.porMalha(posicoes, indices, [0, 0, 0], CAMADA.chao, 0.6);
     for (const o of mapa.fixos) mundo.porObjeto(o);
@@ -50,7 +57,7 @@ export class Lote {
     this.montado = montarMapa(criarMateriais(), unicos, mapa);
     this.lampadas.usar(mapa.lampadas);
     // as luzes entram antes de a placa compilar os materiais: a conta delas é a mesma perto e longe daqui
-    cena.add(this.montado.grupo, this.montado.alto, this.lampadas.grupo);
+    cena.add(this.montado.grupo, this.montado.alto, this.lampadas.grupo, this.pisca.grupo);
   }
 
   /** O piso daqui dentro; fora do lote, o da cidade. */
@@ -71,12 +78,20 @@ export class Lote {
     };
   }
 
-  /** Um quadro. `deCima`: a câmera está acima do carro, e o que taparia ele some. */
-  seguir(quem: Vector3, deCima: boolean): void {
+  /** O chão do térreo aqui dentro; nulo fora do lote. */
+  terreo = (x: number, z: number): number | null => (this.casa.dentro(x, z) ? this.casa.mapa.altura(x, z) : null);
+
+  /** Um quadro. */
+  seguir(quem: Vector3): void {
     const { grupo, alto } = this.montado;
     const { x, z } = this.casa.lugar;
     grupo.visible = Math.hypot(quem.x - x, quem.z - z) < VER;
-    alto.visible = grupo.visible && !deCima;
+    alto.visible = grupo.visible;
     this.lampadas.seguir(quem);
+  }
+
+  /** A câmera está acima do carro: some o que taparia ele. O próximo `seguir` põe de volta. */
+  destelhar(): void {
+    this.montado.alto.visible = false;
   }
 }
