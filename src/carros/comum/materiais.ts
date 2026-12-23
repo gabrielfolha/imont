@@ -49,6 +49,15 @@ const TINTAS = {
   metalEscapamento: ['#6e6a64', 0.6, 0.7],
   brancoFosco: ['#d8d8d4', 0.6, 0],
   vermelhoFosco: ['#a3201a', 0.5, 0],
+  pretoBrilho: ['#090a0b', 0.16, 0],
+  consolePrata: ['#75797c', 0.42, 0.45],
+  tecidoEscuro: ['#4a4e54', 0.97, 0],
+  tecidoEscuroLado: ['#383b40', 0.95, 0],
+  painelEscuro: ['#424548', 0.8, 0],
+  painelMedio: ['#36393c', 0.8, 0],
+  pecaVermelha: ['#c3160f', 0.35, 0],
+  carbono: ['#121417', 0.3, 0.1],
+  carbonoClaro: ['#23262b', 0.44, 0.25],
 } as const satisfies Record<string, readonly [string, number, number]>;
 
 export type Tinta = keyof typeof TINTAS;
@@ -128,18 +137,8 @@ export const JANELA = {
   etiqueta: [0.75, 0.25, 1, 0.5],
 } as const;
 
-function atlas(texto: string): Texture {
-  if (typeof document === 'undefined') return textura(new Uint8Array([120, 120, 120, 255]), 1, 1, true);
-  const L = 1024;
-  const A = 512;
-  const tela = document.createElement('canvas');
-  tela.width = L;
-  tela.height = A;
-  const g = tela.getContext('2d')!;
-  g.fillStyle = '#101112';
-  g.fillRect(0, 0, L, A);
-
-  // placa: formato próprio, cinza com letras pretas e moldura
+/** Placa de formato próprio, cinza com letras pretas e moldura, em 512 x 128. */
+export function desenharPlaca(g: CanvasRenderingContext2D, texto: string) {
   g.fillStyle = '#c9ccc9';
   g.fillRect(0, 0, 512, 128);
   g.strokeStyle = '#22252a';
@@ -155,6 +154,28 @@ function atlas(texto: string): Texture {
     g.arc(x, 64, 6, 0, 7);
     g.fill();
   }
+}
+
+/** Atlas de 1024 x 512 pintado por `pintar`. Sem navegador (testes), um ponto cinza. */
+export function criarAtlas(pintar: (g: CanvasRenderingContext2D) => void): Texture {
+  if (typeof document === 'undefined') return textura(new Uint8Array([120, 120, 120, 255]), 1, 1, true);
+  const tela = document.createElement('canvas');
+  tela.width = 1024;
+  tela.height = 512;
+  const g = tela.getContext('2d')!;
+  g.fillStyle = '#101112';
+  g.fillRect(0, 0, 1024, 512);
+  pintar(g);
+  const t = new CanvasTexture(tela);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+const atlas = (texto: string) => criarAtlas((g) => pintarAtlas(g, texto));
+
+function pintarAtlas(g: CanvasRenderingContext2D, texto: string) {
+  desenharPlaca(g, texto);
 
   // quadro de instrumentos: dois mostradores grandes (os ponteiros são malha, em comum/ponteiros.ts) e dois pequenos
   const oy = 128;
@@ -260,11 +281,6 @@ function atlas(texto: string): Texture {
     g.fillRect(60 + i * 52, y - 6, 9, 15);
   }
   g.restore();
-
-  const t = new CanvasTexture(tela);
-  t.colorSpace = SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
 }
 
 // ------------------------------------------------------------ materiais compartilhados
@@ -300,7 +316,7 @@ function criarComuns() {
   const degrade = texturaDegrade();
   const prismaFarol = texturaPrismas(4, 0, 0.34);
   const prismaLanterna = texturaPrismas(4, 4, 0.3);
-  const mostradores = new MeshStandardMaterial({ name: 'placas', map: atlas('IMT 1991'), roughness: 0.55, metalness: 0 });
+  const mostradores = materialAtlas(atlas('IMT 1991'));
   return { paleta, vidro, degrade, prismaFarol, prismaLanterna, mostradores };
 }
 
@@ -328,7 +344,10 @@ export function aplicarAcabamento(m: MeshPhysicalMaterial, a: Acabamento) {
   m.clearcoatRoughness = asperezaVerniz;
 }
 
-export function materiaisLuz() {
+/** Papel, plástico impresso e telas apagadas: tudo num atlas só. */
+export const materialAtlas = (map: Texture) => new MeshStandardMaterial({ name: 'placas', map, roughness: 0.55, metalness: 0 });
+
+export function materiaisLuz(corSeta = '#d9720f') {
   const c = materiaisComuns();
   const lente = (name: string, cor: string, emissive: string, normalMap: Texture) =>
     new MeshStandardMaterial({ name, color: cor, emissive, emissiveIntensity: 0, roughness: 0.16, metalness: 0, normalMap });
@@ -336,11 +355,11 @@ export function materiaisLuz() {
   farol.metalness = 0.92;
   farol.roughness = 0.2;
   return {
-    freio: lente('freio', '#a80f0c', '#ff0600', c.prismaLanterna),
+    freio: lente('freio', '#a80f0c', '#c80008', c.prismaLanterna),
     re: lente('re', '#d9dcdc', '#ffffff', c.prismaLanterna),
     farol,
-    setaEsquerda: lente('setaEsquerda', '#d9720f', '#ff8a10', c.prismaLanterna),
-    setaDireita: lente('setaDireita', '#d9720f', '#ff8a10', c.prismaLanterna),
+    setaEsquerda: lente('setaEsquerda', corSeta, '#ff8a10', c.prismaLanterna),
+    setaDireita: lente('setaDireita', corSeta, '#ff8a10', c.prismaLanterna),
   };
 }
 
