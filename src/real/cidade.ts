@@ -1,0 +1,184 @@
+import { BufferAttribute, BufferGeometry, Group, type Material, Mesh } from 'three';
+import { CAMADA, type JoltModulo } from '../fisica/jolt';
+import type { Mundo } from '../fisica/mundo';
+import { type Indice, chaveBloco } from './formato';
+import type { Gerador, Resposta } from './gerador';
+import { FISICA, type Malha, type NomeMalha } from './malha';
+import { FAZ_SOMBRA, LADRILHO } from './materiais-reais';
+import type { PlantaBloco } from './planta';
+
+interface Carregado {
+  i: number;
+  j: number;
+  /** Já pedido ao gerador; o resto só existe quando ele responde. */
+  resposta: Resposta | null;
+  grupo: Group | null;
+  corpos: JoltModulo.Body[];
+  /** Malhas que ainda vão para a física, quando o carro chegar perto. */
+  fisica: { chao: Malha[]; obstaculo: Malha[] } | null;
+  planta: PlantaBloco | null;
+}
+
+/** Até quantos blocos de distância se desenha e até quantos há chão sólido. */
+const VER = 2;
+const PISAR = 1;
+
+/** Junta as malhas de uma lista numa só, para virar um único corpo na física. */
+function juntar(malhas: readonly Malha[]): { posicoes: Float32Array; indices: Uint32Array } {
+  const posicoes = new Float32Array(malhas.reduce((s, m) => s + m.posicoes.length, 0));
+  const indices = new Uint32Array(malhas.reduce((s, m) => s + m.indices.length, 0));
+  let [p, k] = [0, 0];
+  for (const m of malhas) {
+    posicoes.set(m.posicoes, p);
+    for (let i = 0; i < m.indices.length; i++) indices[k + i] = m.indices[i]! + p / 3;
+    p += m.posicoes.length;
+    k += m.indices.length;
+  }
+  return { posicoes, indices };
+}
+
+/**
+ * A cidade aos pedaços: pede ao gerador os blocos em volta do carro, põe na cena e na física e tira o que ficou longe.
+ * A vista e a física saem dos mesmos números. Cada quadro faz no máximo um serviço pesado, para não travar.
+ */
+export class Cidade {
+  readonly grupo = new Group();
+  private readonly blocos = new Map<string, Carregado>();
+  private readonly tarefas: (() => void)[] = [];
+  private pedidos = 0;
+  /** Medidas do carregamento, para o relatório de desempenho. */
+  readonly medidas = { gerados: 0, msGerar: 0, msMaior: 0, msPor: 0, msPorMaior: 0, triangulos: 0 };
+
+  constructor(private readonly indice: Indice, private readonly gerador: Gerador, private readonly materiais: Record<NomeMalha, Material>, private readonly mundo: Mundo) {
+    this.grupo.matrixAutoUpdate = false;
+  }
+
+  private bloco(x: number, z: number): [number, number] {
+    return [Math.floor(x / this.indice.lado), Math.floor(z / this.indice.lado)];
+  }
+
+  /** Chamado a cada quadro com a posição do carro. */
+  atualizar(x: number, z: number): void {
+    const [ci, cj] = this.bloco(x, z);
+    // pede primeiro o que está mais perto
+    const querer: [number, number, number][] = [];
+    for (let j = cj - VER; j <= cj + VER; j++) for (let i = ci - VER; i <= ci + VER; i++) if (!this.blocos.has(chaveBloco(i, j))) querer.push([i, j, Math.hypot(i - ci, j - cj)]);
+    querer.sort((a, b) => a[2] - b[2]);
+    for (const [i, j] of querer) {
+      if (this.pedidos >= 2) break;
+      this.pedir(i, j);
+    }
+    for (const [k, b] of this.blocos) {
+      const longe = Math.max(Math.abs(b.i - ci), Math.abs(b.j - cj));
+      if (longe > VER + 1 && b.resposta) {
+        this.tirar(b);
+        this.blocos.delete(k);
+      } else if (b.fisica && longe <= PISAR) {
+        const { chao, obstaculo } = b.fisica;
+        b.fisica = null;
+        this.tarefas.push(() => this.solidificar(b, chao, CAMADA.chao, 0.6), () => this.solidificar(b, obstaculo, CAMADA.obstaculo, 0.3));
+      } else if (b.corpos.length > 0 && longe > PISAR + 1 && b.resposta) {
+        for (const c of b.corpos) this.mundo.tirar(c);
+        b.corpos = [];
+        b.fisica = this.separar(b.resposta.malhas);
+      }
+    }
+    const tarefa = this.tarefas.shift();
+    if (tarefa) {
+      const antes = performance.now();
+      tarefa();
+      const ms = performance.now() - antes;
+      this.medidas.msPor += ms;
+      this.medidas.msPorMaior = Math.max(this.medidas.msPorMaior, ms);
+    }
+  }
+
+  /** Espera ficar pronto (vista e chão) tudo em volta de um ponto: para o começo, antes de pôr o carro na rua. */
+  async esperar(x: number, z: number): Promise<void> {
+    const [ci, cj] = this.bloco(x, z);
+    for (;;) {
+      this.atualizar(x, z);
+      let falta = this.tarefas.length;
+      for (let j = cj - PISAR; j <= cj + PISAR; j++) for (let i = ci - PISAR; i <= ci + PISAR; i++) if (!this.blocos.get(chaveBloco(i, j))?.corpos.length) falta++;
+      if (falta === 0) return;
+      await new Promise((r) => setTimeout(r, 4));
+    }
+  }
+
+  private pedir(i: number, j: number): void {
+    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null };
+    this.blocos.set(chaveBloco(i, j), b);
+    this.pedidos++;
+    void this.gerador.gerar(i, j).then((r) => {
+      this.pedidos--;
+      // pode ter ficado longe enquanto era gerado
+      if (this.blocos.get(chaveBloco(i, j)) !== b) return;
+      b.resposta = r;
+      b.planta = r.planta;
+      b.fisica = this.separar(r.malhas);
+      this.medidas.gerados++;
+      this.medidas.msGerar += r.ms;
+      this.medidas.msMaior = Math.max(this.medidas.msMaior, r.ms);
+      this.tarefas.push(() => this.mostrar(b, r));
+    });
+  }
+
+  private separar(malhas: readonly Malha[]): { chao: Malha[]; obstaculo: Malha[] } {
+    return { chao: malhas.filter((m) => FISICA[m.nome] === 'chao'), obstaculo: malhas.filter((m) => FISICA[m.nome] === 'obstaculo') };
+  }
+
+  private mostrar(b: Carregado, r: Resposta): void {
+    if (this.blocos.get(chaveBloco(b.i, b.j)) !== b) return;
+    const grupo = new Group();
+    grupo.position.set(r.x0, 0, r.z0);
+    grupo.updateMatrix();
+    grupo.matrixAutoUpdate = false;
+    for (const m of r.malhas) {
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(m.posicoes, 3));
+      g.setAttribute('normal', new BufferAttribute(m.normais, 3));
+      const ladrilho = LADRILHO[m.nome];
+      const uv = ladrilho ? m.uvs.map((v) => v / ladrilho) : m.uvs;
+      g.setAttribute('uv', new BufferAttribute(uv, 2));
+      if (m.cores) g.setAttribute('color', new BufferAttribute(m.cores, 3));
+      g.setIndex(new BufferAttribute(m.indices, 1));
+      const malha = new Mesh(g, this.materiais[m.nome]);
+      malha.castShadow = FAZ_SOMBRA.has(m.nome);
+      malha.receiveShadow = true;
+      malha.matrixAutoUpdate = false;
+      grupo.add(malha);
+      this.medidas.triangulos += m.indices.length / 3;
+    }
+    grupo.updateMatrixWorld(true);
+    b.grupo = grupo;
+    this.grupo.add(grupo);
+  }
+
+  private solidificar(b: Carregado, malhas: Malha[], camada: number, atrito: number): void {
+    if (malhas.length === 0 || !b.resposta || !this.blocos.has(chaveBloco(b.i, b.j))) return;
+    const { posicoes, indices } = juntar(malhas);
+    b.corpos.push(this.mundo.porMalha(posicoes, indices, [b.resposta.x0, 0, b.resposta.z0], camada, atrito));
+  }
+
+  private tirar(b: Carregado): void {
+    for (const c of b.corpos) this.mundo.tirar(c);
+    if (!b.grupo) return;
+    this.grupo.remove(b.grupo);
+    for (const o of b.grupo.children) {
+      const malha = o as Mesh;
+      this.medidas.triangulos -= (malha.geometry.index?.count ?? 0) / 3;
+      malha.geometry.dispose();
+    }
+  }
+
+  /** As plantas dos blocos carregados, para o minimapa e o nome da rua. */
+  *plantas(): Iterable<PlantaBloco> {
+    for (const b of this.blocos.values()) if (b.planta) yield b.planta;
+  }
+
+  get carregados(): number {
+    let n = 0;
+    for (const b of this.blocos.values()) if (b.grupo) n++;
+    return n;
+  }
+}

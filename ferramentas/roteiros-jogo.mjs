@@ -430,3 +430,26 @@ export async function ajuda({ pagina, foto }) {
     await foto(`ajuda-${n.toLowerCase()}`);
   }
 }
+
+/** Cidade real (abrir com IMONT_CONSULTA='?cidade'): fotos do nível da rua, de cima e do banco do motorista, e as medidas. */
+export async function cidade({ pagina, foto }) {
+  const medidas = () => pagina.evaluate(() => {
+    const { x, y, z, rumo, velocidade, fps, cpuMs, gpuMs, escala, desenhos, triangulos, geometrias, texturas, blocos, carregamento, abertura, memoria, rua } = window.__imont.estado;
+    return { x, y, z, rumo, velocidade, fps, cpuMs, gpuMs, escala, desenhos, triangulos, geometrias, texturas, blocos, carregamento, abertura, memoria, rua };
+  });
+  await pagina.evaluate(() => window.__imont.comandar({}));
+  await pagina.waitForTimeout(2500);
+  await foto('cidade-rua');
+  console.log(JSON.stringify(await medidas()));
+  for (const c of ['motorista', 'cima']) {
+    await pagina.evaluate((n) => window.__imont.camera(n), c);
+    await pagina.waitForTimeout(700);
+    await foto(`cidade-${c}`);
+  }
+  await pagina.evaluate(() => window.__imont.camera('atras'));
+  // anda um pouco para a frente, em tempo real, e fotografa de novo
+  await pagina.evaluate(() => window.__imont.comandar({ frente: 0.6 }));
+  await pagina.waitForTimeout(7000);
+  await foto('cidade-andando');
+  console.log(JSON.stringify(await medidas()));
+}
