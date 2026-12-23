@@ -192,6 +192,7 @@ export class JogoReal {
     luz.aoEscurecer = colados.anoitecer;
     const vistas = new VariasVistas(cena, materiais, unicos);
     const cidade = new Cidade(indice, gerador, materiais, unicos, colados, passeio.mundo);
+    if (comeco?.dia) cidade.passarHora(comeco.dia.minutos);
     cidade.entrarNa(cena);
     cena.add(modelo.grupo);
     const { restaurante } = mapas.lotes;
@@ -351,7 +352,9 @@ export class JogoReal {
       ha: (id) => cidade.temParado(id) && !passeio.estacionados.mexeram(id),
       levar: (id) => passeio.estacionados.levar(id),
       devolver: (id) => passeio.estacionados.devolver(id),
+      parado: (id) => (passeio.estacionados.mexeram(id) ? null : cidade.parado(id)),
     });
+    cidade.vagaTomada = (id) => vida.visitas.vagas.tomada(id);
     this.cena.add(vida.grupo);
     vida.usarCanteiro(this.soltas);
     this.aPe.multidao = vida.gente.multidao;
@@ -635,6 +638,7 @@ export class JogoReal {
     const { fora } = aPe;
     const [x, z] = fora ? [aPe.quem.x, aPe.quem.z] : [foto.pos[0], foto.pos[2]];
     const perto = this.indoPara ?? { x, z };
+    if (this.dia) this.cidade.passarHora(this.dia.minutos);
     this.cidade.atualizar(perto.x, perto.z);
     this.soltas.atualizar(jogando ? dt : 0, p.entrePassos);
     this.paisagem?.seguir(perto.x, perto.z, this.cidade.temVista);

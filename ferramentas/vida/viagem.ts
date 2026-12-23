@@ -9,6 +9,7 @@ import { gerar, lerCidade } from '../../testes/apoio-real';
 import type { Som } from '../../src/som/som';
 import type { BlocoGerado } from '../../src/real/gerar';
 import { ConsultaCidade } from '../../src/real/consulta';
+import { type Parado, estaNaHora } from '../../src/real/parados';
 import { Vida } from '../../src/real/vida';
 import { bairroReal } from '../../src/transito/cidade';
 import { distancias } from '../../src/transito/rumo';
@@ -46,8 +47,8 @@ await cidade.janelaEm(...pontos[0]!, cidade.raio);
 const vida = await Vida.abrir(cidade, { saida: null, em: () => undefined } as unknown as Som, { x: pontos[0]![0], z: pontos[0]![1] });
 const gerados = new Map<string, BlocoGerado>();
 const levados = new Set<number>();
-let [portas, doMapa, bloco] = [[] as BlocoGerado['portas'], new Set<number>(), ''];
-vida.usarRua(() => portas, { ha: (id) => doMapa.has(id) && !levados.has(id), levar: (id) => !!levados.add(id), devolver: (id) => void levados.delete(id) });
+let [portas, doMapa, bloco] = [[] as BlocoGerado['portas'], new Map<number, Parado>(), ''];
+vida.usarRua(() => portas, { ha: (id) => doMapa.has(id) && !levados.has(id), levar: (id) => !!levados.add(id), devolver: (id) => void levados.delete(id), parado: (id) => (levados.has(id) ? null : doMapa.get(id) ?? null) });
 /** Os prédios e os carros parados em volta, que no jogo o obreiro prepara. */
 function arredores(x: number, z: number): void {
   const [i, j] = [Math.floor(x / 200), Math.floor(z / 200)];
@@ -60,7 +61,7 @@ function arredores(x: number, z: number): void {
     return gerados.get(k)!;
   });
   portas = l.flatMap((b) => b.portas);
-  doMapa = new Set(l.flatMap((b) => b.parados.map((p) => p.id)));
+  doMapa = new Map(l.flatMap((b) => b.parados.filter((p) => estaNaHora(p, 15)).map((p) => [p.id, p])));
 }
 
 /** Milissegundos de processador deste fio. */

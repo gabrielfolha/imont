@@ -12,7 +12,8 @@ import { tecerSinais } from './sinalizacao';
 import { type PecasCruas, type PlacaNaMalha, type Soltas, recolher, soltasDe } from './soltas';
 import { type MalhaCrua, construirPredios } from './fachadas';
 import { Vizinhanca, carrosGuardados, obraDe, tecerObra } from './moradas';
-import { COLADOS, type Parado, carrosParados } from './parados';
+import { HoraDaGuia } from './hora-da-guia';
+import { COLADOS, type Parado, ruaDe } from './parados';
 import type { Porta } from './portas';
 import { tecerColisao } from './predios';
 import { Chao, eixosDe, tecerTerreno } from './terreno';
@@ -39,7 +40,7 @@ export interface BlocoGerado {
   avisos: string[];
   /** Bombas e calibradores, nas coordenadas da cidade. */
   paradas: Parada[];
-  /** Carros estacionados nas ruas do bloco, em coordenadas da cidade. */
+  /** Carros estacionados nas ruas do bloco, em coordenadas da cidade: os do dia inteiro, cada um com as horas em que está ali (`estaNaHora`). */
   parados: Parado[];
   /** Por onde se entra em cada prédio. */
   portas: Porta[];
@@ -111,8 +112,9 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   // a entrada dos lotes abertos tem 4,4 m: carro parado a menos de 6 m do meio dela, do lado da rua em que ela fica, sai
   // e na esquina torta a fila de uma rua não entra na da outra
   const parados: Parado[] = [];
-  for (const c of [...(bloco?.vias.flatMap((v) => tentar(`carros parados ${v.trecho}`, () => carrosParados(v), [])) ?? []), ...guardados]) {
-    if (comercio.portas.some((q) => q.aberto && Math.hypot(q.x - c.x, q.z - c.z) < 6) || parados.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < COLADOS)) continue;
+  const guia = new HoraDaGuia(donos, calcadas);
+  for (const c of [...(bloco?.vias.flatMap((v) => tentar(`carros parados ${v.trecho}`, () => guia.parados(v), [])) ?? []), ...guardados]) {
+    if (comercio.portas.some((q) => q.aberto && Math.hypot(q.x - c.x, q.z - c.z) < 6) || parados.some((o) => ruaDe(o) !== ruaDe(c) && Math.hypot(o.x - c.x, o.z - c.z) < COLADOS)) continue;
     parados.push(c);
   }
   const casas = tentar('prédios', () => construirPredios(comercio.resto, chao, x0, z0, lado, true, viz, (m) => desenharCalcadas(m, calcadas)), { malhas: [], falhas: 0, portas: [], pecas: { coisas: recolher([], []), vaos: recolher([], []) } });

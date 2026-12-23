@@ -6,6 +6,7 @@ import { PerspectiveCamera } from 'three';
 import { gerar, lerCidade } from '../../testes/apoio-real';
 import type { Som } from '../../src/som/som';
 import { ConsultaCidade } from '../../src/real/consulta';
+import { estaNaHora } from '../../src/real/parados';
 import { Vida } from '../../src/real/vida';
 import { folhaDeMentira } from './folha';
 
@@ -19,10 +20,11 @@ let t0 = performance.now();
 const vida = await Vida.abrir(cidade, som, { x, z });
 console.log(`abrir ${(performance.now() - t0).toFixed(0)} ms`);
 const blocos = [-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => gerar(dados, i + a, j + b)));
-const doMapa = new Set(blocos.flatMap((b) => b.parados.map((p) => p.id)));
+const todos = new Map(blocos.flatMap((b) => b.parados.filter((p) => estaNaHora(p, 15)).map((p) => [p.id, p])));
+const doMapa = new Set(todos.keys());
 const portas = blocos.flatMap((b) => b.portas);
 const contas = { levados: 0, devolvidos: 0, naPorta: 0, desceram: 0, entraram: 0 };
-vida.usarRua(() => portas, { ha: (id) => doMapa.has(id), levar: (id) => (contas.levados++, doMapa.delete(id)), devolver: (id) => void (contas.devolvidos++, doMapa.add(id)) });
+vida.usarRua(() => portas, { ha: (id) => doMapa.has(id), levar: (id) => (contas.levados++, doMapa.delete(id)), devolver: (id) => void (contas.devolvidos++, doMapa.add(id)), parado: (id) => (doMapa.has(id) ? todos.get(id)! : null) });
 
 // com PORTAS=1 toda porta é aberta à vista, mesmo atrás de quem joga
 const { palco } = vida.visitas;

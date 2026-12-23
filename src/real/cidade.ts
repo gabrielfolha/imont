@@ -17,6 +17,7 @@ import type { MalhaCrua } from './fachadas';
 import { FrotaParada, criarMeio } from './frota-parada';
 import type { Gerador, Resposta } from './gerador';
 import { FISICA, type Malha, type NomeMalha } from './malha';
+import { type Parado, estaNaHora } from './parados';
 import type { PlantaBloco } from './planta';
 import type { Porta } from './portas';
 import type { RuaQueQuebra } from './rua-que-quebra';
@@ -41,6 +42,9 @@ interface Carregado {
   /** Carros parados: a lista, o desenho de longe e se já foram entregues a quem cuida da física deles. */
   parados: Objeto[];
   ids: number[];
+  /** Os que não estão ali a esta hora, e que hora era quando se olhou. */
+  fora: Set<number>;
+  hora: number;
   /** Os prédios e os carros parados dele já estão na tela. */
   montado: boolean;
   estacionado: boolean;
@@ -57,6 +61,9 @@ const FICHAS = new Map(catalogo.map((c) => [c.id, c.ficha]));
 /** A que distância do bloco (m) os prédios ganham os detalhes, e a partir de qual os perdem. */
 const DETALHAR = 90;
 const SIMPLIFICAR = 150;
+/** Mais longe que isto (m) os carros parados de um bloco vão e vêm com a hora. O relógio que pula tantos minutos de uma vez é noite dormida: aí mudam todos. */
+const TROCA_DE_HORA = 190;
+const PULOU = 45;
 
 const NENHUMA: ReadonlySet<number> = new Set();
 
@@ -142,7 +149,11 @@ export class Cidade {
   private pedidos = 0;
   private detalhando = false;
   /** Quem dá física aos carros parados; ligado por quem monta o jogo. */
-  estacionados: Pick<Estacionados, 'por' | 'tirar'> | null = null;
+  estacionados: Pick<Estacionados, 'por' | 'tirar' | 'mexeram'> | null = null;
+  /** Alguém do trânsito está nesta vaga, ou vindo para ela: o carro do mapa não volta agora. */
+  vagaTomada: (id: number) => boolean = () => false;
+  /** Minutos desde a meia-noite. Quem joga sem relógio joga à tarde. */
+  private minutos = 15 * 60;
   /** Quem cuida do que se derruba nas calçadas; ligado por quem monta o jogo. */
   soltas: RuaQueQuebra | null = null;
   private readonly vagas = new Map<number, { b: Carregado; n: number }>();
@@ -249,6 +260,8 @@ export class Cidade {
         b.fisica = this.separar(b.resposta.malhas);
       }
     }
+    const velho = [...this.blocos.values()].find((b) => b.grupo && b.hora !== this.hora && this.ateBloco(b, x, z) > TROCA_DE_HORA);
+    if (velho) this.acertarHora(velho);
     this.detalhar(x, z);
     this.soltas?.seguir(x, z);
     // um bloco por quadro acerta se os carros parados dele aparecem com a malha de longe ou com a do meio
@@ -334,7 +347,7 @@ export class Cidade {
   }
 
   private pedir(i: number, j: number): void {
-    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null, firme: false, longe: null, perto: null, detalhe: 'nao', parados: [], frota: null, ids: [], montado: false, estacionado: false, caixa: new CaixaDoBloco() };
+    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null, firme: false, longe: null, perto: null, detalhe: 'nao', parados: [], frota: null, ids: [], fora: new Set(), hora: 0, montado: false, estacionado: false, caixa: new CaixaDoBloco() };
     this.blocos.set(chaveBloco(i, j), b);
     this.pedidos++;
     void this.gerador.gerar(i, j).then((r) => {
@@ -376,6 +389,7 @@ export class Cidade {
     b.parados = r.parados.map((c): Objeto => ({ nome: 'carro', forma: { tipo: 'carro', ficha: FICHAS.get(c.ficha) ?? hatch91, cor: c.cor }, pos: [c.x, c.y, c.z], rot: c.rot }));
     b.ids = r.parados.map((c) => c.id);
     b.ids.forEach((id, n) => this.vagas.set(id, { b, n }));
+    [b.fora, b.hora] = [this.ausentes(r.parados), this.hora];
     // os carros parados e os prédios de longe entram nos quadros seguintes, aos poucos
     const longe = (b.longe = new Group());
     grupo.add(longe);
@@ -391,6 +405,7 @@ export class Cidade {
     this.tarefas.push(() => {
       if (!vale()) return;
       b.frota = new FrotaParada(b.parados, this.meio);
+      b.ids.forEach((id, n) => b.fora.has(id) && b.frota!.aparecer(n, false));
       this.frota.add(b.frota.grupo);
     });
     const chave = chaveBloco(b.i, b.j);
@@ -415,7 +430,45 @@ export class Cidade {
   private estacionar(b: Carregado): void {
     if (b.estacionado || this.blocos.get(chaveBloco(b.i, b.j)) !== b) return;
     b.estacionado = true;
-    this.estacionados?.por(chaveBloco(b.i, b.j), b.parados.flatMap((o, n) => (o.forma.tipo === 'carro' ? [{ id: b.ids[n]!, pos: o.pos, rot: o.rot, ficha: o.forma.ficha, cor: o.forma.cor }] : [])));
+    this.entregar(b);
+  }
+
+  private entregar(b: Carregado): void {
+    const dados = b.resposta!.parados;
+    this.estacionados?.por(chaveBloco(b.i, b.j), b.parados.flatMap((o, n) => (o.forma.tipo === 'carro' && !b.fora.has(b.ids[n]!) ? [{ id: b.ids[n]!, pos: o.pos, rot: o.rot, ficha: o.forma.ficha, cor: o.forma.cor, volante: dados[n]!.volante }] : [])));
+  }
+
+  private get hora(): number {
+    return Math.floor(this.minutos / 60) % 24;
+  }
+
+  /** Que horas são. Os carros parados vão e vêm com o dia: na frente do comércio de dia, na frente de casa de noite. */
+  passarHora(minutos: number): void {
+    const pulou = Math.abs(minutos - this.minutos) > PULOU;
+    this.minutos = minutos;
+    if (pulou) for (const b of this.blocos.values()) this.tarefas.push(() => this.acertarHora(b));
+  }
+
+  /** Quem não está na vaga a esta hora. O carro em que o jogador mexeu fica onde ele deixou. */
+  private ausentes(parados: readonly Parado[]): Set<number> {
+    return new Set(parados.filter((p) => !this.estacionados?.mexeram(p.id) && (!estaNaHora(p, this.hora) || this.vagaTomada(p.id))).map((p) => p.id));
+  }
+
+  private acertarHora(b: Carregado): void {
+    const chave = chaveBloco(b.i, b.j);
+    if (this.blocos.get(chave) !== b || !b.grupo || !b.resposta) return;
+    const [antes, fora] = [b.fora, this.ausentes(b.resposta.parados)];
+    [b.fora, b.hora] = [fora, this.hora];
+    if (antes.size === fora.size && [...fora].every((id) => antes.has(id))) return;
+    if (b.estacionado) this.estacionados?.tirar(chave);
+    b.ids.forEach((id, n) => antes.has(id) !== fora.has(id) && b.frota?.aparecer(n, !fora.has(id)));
+    if (b.estacionado) this.entregar(b);
+  }
+
+  /** Metros de um ponto ao bloco. */
+  private ateBloco(b: Carregado, x: number, z: number): number {
+    const { lado } = this.indice;
+    return Math.hypot(Math.max(b.i * lado - x, 0, x - (b.i + 1) * lado), Math.max(b.j * lado - z, 0, z - (b.j + 1) * lado));
   }
 
   /** Antes de tirar o chão: os carros parados do bloco saem da física. */
@@ -431,7 +484,7 @@ export class Cidade {
    */
   virar(id: number, onde: { pos: readonly [number, number, number]; rot: readonly [number, number, number, number] } | null): void {
     const v = this.vagas.get(id);
-    if (v && this.blocos.get(chaveBloco(v.b.i, v.b.j)) === v.b) v.b.frota?.virar(v.n, onde);
+    if (v && !(onde && v.b.fora.has(id)) && this.blocos.get(chaveBloco(v.b.i, v.b.j)) === v.b) v.b.frota?.virar(v.n, onde);
   }
 
   /** Há chão firme na física neste ponto. */
@@ -474,7 +527,14 @@ export class Cidade {
 
   /** O mapa deixou um carro parado nesta vaga, e o bloco dela está carregado. */
   temParado(id: number): boolean {
-    return this.vagas.has(id);
+    const v = this.vagas.get(id);
+    return !!v && !v.b.fora.has(id);
+  }
+
+  /** O carro parado nesta vaga a esta hora, como o mapa o pôs. */
+  parado(id: number): Parado | null {
+    const v = this.vagas.get(id);
+    return v && !v.b.fora.has(id) ? v.b.resposta!.parados[v.n]! : null;
   }
 
   private entradas: { de: number; portas: readonly Porta[] } = { de: -1, portas: [] };
@@ -486,7 +546,7 @@ export class Cidade {
 
   /** Os carros parados dos blocos carregados a menos de `raio` metros, como a cidade os sorteou (posição e giro). */
   paradosPerto(x: number, z: number, raio: number): Objeto[] {
-    return [...this.blocos.values()].flatMap((b) => b.parados.filter((c) => Math.hypot(c.pos[0] - x, c.pos[2] - z) < raio));
+    return [...this.blocos.values()].flatMap((b) => b.parados.filter((c, n) => !b.fora.has(b.ids[n]!) && Math.hypot(c.pos[0] - x, c.pos[2] - z) < raio));
   }
 
   /** As bombas e os calibradores dos blocos carregados. */

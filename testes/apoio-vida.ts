@@ -6,7 +6,7 @@ import { Multidao } from '../src/pessoas/mente/multidao';
 import type { Pessoa } from '../src/pessoas/mente/pessoa';
 import { Estorvos } from '../src/pessoas/mente/plano';
 import { ConsultaCidade } from '../src/real/consulta';
-import { FROTA_DA_RUA } from '../src/real/parados';
+import { FROTA_DA_RUA, type Parado, estaNaHora } from '../src/real/parados';
 import { Visao } from '../src/real/visao';
 import { bairroReal } from '../src/transito/cidade';
 import { Convivio } from '../src/transito/convivio';
@@ -29,6 +29,9 @@ export interface Onde {
   visitas?: number;
   semente?: number;
 }
+
+/** Os carros parados mudam com o dia: aqui são os das três da tarde. */
+const A_TARDE = 15;
 
 /** A vida da cidade em volta de um ponto, sem tela e sem física: a mesma conta do jogo. */
 export function cidadeViva({ x, z, carros: quantos = 26, gente = 26, visitas: limite = 8, semente = 1 }: Onde) {
@@ -62,16 +65,16 @@ export function cidadeViva({ x, z, carros: quantos = 26, gente = 26, visitas: li
   const visitas = new Visitas(transito, multidao, vagas, donos, sorte);
   visitas.limite = limite;
   visitas.escondido = visao.escondido;
-  const doMapa = new Set<number>();
+  const doMapa = new Map<number, Parado>();
   for (let b = j - 1; b <= j + 1; b++) {
     for (let a = i - 1; a <= i + 1; a++) {
       if (!dados.blocos.has(`${a}_${b}`)) continue;
       const g = gerar(dados, a, b);
       visitas.portas = [...visitas.portas, ...g.portas];
-      for (const p of g.parados) doMapa.add(p.id);
+      for (const p of g.parados) if (estaNaHora(p, A_TARDE)) doMapa.set(p.id, p);
     }
   }
-  vagas.mapa = { ha: (id) => doMapa.has(id), levar: () => true, devolver: () => undefined };
+  vagas.mapa = { ha: (id) => doMapa.has(id), levar: () => true, devolver: () => undefined, parado: (id) => doMapa.get(id) ?? null };
   vagas.entradas = visitas.portas.filter((p) => p.aberto);
   vagas.olhar(cidade.vias, x, z);
   transito.espalhar();

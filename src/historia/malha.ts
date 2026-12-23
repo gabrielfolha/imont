@@ -1,5 +1,6 @@
 import type { ConsultaCidade } from '../real/consulta';
 import type { Bloco, Cruzamento, Estacao, PecaVia } from '../real/formato';
+import { HoraDaGuia } from '../real/hora-da-guia';
 import { INVENTADOS } from '../real/lotes-inventados';
 import type { Ruas as Grafo, NoDaRua, PontoDaCidade, ViaDoGrafo } from '../real/ruas';
 import { CidadeDaHistoria, type Lotes, type MapaDaHistoria } from './lugares';
@@ -67,6 +68,13 @@ class CidadeInteira implements MapaDaHistoria {
   }
 
   prediosPerto = (x: number, z: number, raio: number) => this.consulta.prediosPerto(x, z, raio);
+
+  /** Os mesmos da cidade, com quem para ali por causa do prédio da frente: ninguém marca encontro na vaga da missa das sete. */
+  parados(via: PecaVia) {
+    const [a, m, b] = [via.estacoes[0]!, via.estacoes[via.estacoes.length >> 1]!, via.estacoes.at(-1)!];
+    const raio = Math.max(m.s - a.s, b.s - m.s) + via.g + 20;
+    return new HoraDaGuia(this.prediosPerto(m.x, m.z, raio)).parados(via);
+  }
 }
 
 /**

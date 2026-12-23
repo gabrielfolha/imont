@@ -1,7 +1,7 @@
 import type { Multidao } from '../pessoas/mente/multidao';
 import type { Pessoa } from '../pessoas/mente/pessoa';
 import { distancia } from '../pessoas/mente/plano';
-import type { Vaga } from '../real/parados';
+import { type Vaga, saiDirigindo } from '../real/parados';
 import type { Porta } from '../real/portas';
 import type { P2 } from '../transito/linha';
 import { type Caixa, type Plano, caixaNoEixo, entrar, sair } from '../transito/manobra';
@@ -206,7 +206,7 @@ export class Visitas {
   /** Um carro que o mapa deixou parado: o dono sai de uma porta e vem buscá-lo. */
   private chamarDono(x: number, z: number): void {
     const { vagas, transito } = this;
-    const vaga = this.um(vagas.lista.filter((v) => v.parado && vagas.em(v) === v.parado && this.aoAlcance(v, x, z, PERTO.de) && vagas.sossegada(v) && this.podePegar(v)));
+    const vaga = this.um(vagas.lista.filter((v) => v.parado && saiDirigindo(v.parado) && vagas.em(v) === v.parado && this.aoAlcance(v, x, z, PERTO.de) && vagas.sossegada(v) && this.podePegar(v)));
     if (!vaga) return;
     const carro = vaga.parado!;
     const m = transito.motoristas.find((q) => q.carro?.ficha === carro.ficha && !transito.naRua(q) && this.donoDe(q));
