@@ -1,0 +1,63 @@
+import { AdditiveBlending, Color, type InstancedBufferGeometry, Mesh, ShaderMaterial } from 'three';
+import { ATRIBUTOS_DO_POSTE, COR_DO_POSTE } from './mapa-de-luz';
+
+/**
+ * O clarão em volta de uma lâmpada acesa, sempre de frente para a câmera. De perto tem o tamanho dela; de longe nunca fica
+ * menor que um ponto da tela, e é assim que a rua lá adiante vira uma fila de luzes. Aparece também nos espelhos.
+ */
+const FRAGMENTO = /* glsl */ `
+varying vec2 vP;
+varying vec3 vCor;
+varying float vMiolo;
+void main() {
+  float r = length( vP );
+  if ( r > 1.0 ) discard;
+  float halo = ( 1.0 - r ) * ( 1.0 - r );
+  gl_FragColor = vec4( vCor * ( smoothstep( vMiolo, vMiolo * 0.45, r ) * 2.4 + halo * halo * 0.34 ), 1.0 );
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+/** Vira o quadrado para a câmera em `ponto`, com o miolo de `tamanho` metros, um tanto à frente da peça que o segura. */
+const VIRAR = /* glsl */ `
+varying vec2 vP;
+varying vec3 vCor;
+varying float vMiolo;
+uniform float fogDensity;
+void virar( vec3 ponto, float tamanho, float halo, float adiante, vec3 cor ) {
+  vec4 v = viewMatrix * vec4( ponto, 1.0 );
+  float longe = max( -v.z, 0.1 );
+  // no mínimo um ponto e meio de tela de 900 linhas: projectionMatrix[1][1] é quanto a tela mostra
+  float miolo = max( tamanho, longe * 0.0034 / projectionMatrix[1][1] );
+  float raio = max( halo, miolo * 2.6 );
+  vP = position.xy;
+  vMiolo = miolo / raio;
+  // luz acesa fura a neblina melhor que parede
+  float nevoa = fogDensity * 0.5 * longe;
+  vCor = cor * exp( -nevoa * nevoa );
+  v.xy += position.xy * raio;
+  v.xyz *= 1.0 - min( adiante / longe, 0.5 );
+  gl_Position = projectionMatrix * v;
+}`;
+
+const brilho = (atributos: string, corpo: string, uniforms: ShaderMaterial['uniforms']) => new ShaderMaterial({
+  uniforms: { ...uniforms, fogColor: { value: new Color() }, fogDensity: { value: 0 } }, fog: true, vertexShader: `${atributos}\n${VIRAR}\nvoid main() {\n${corpo}\n}`, fragmentShader: FRAGMENTO, blending: AdditiveBlending, transparent: true, depthWrite: false,
+});
+
+/** O que todos os clarões leem. */
+export const paraOsBrilhos = { minuto: { value: 0 } };
+
+const vec = ({ r, g, b }: { r: number; g: number; b: number }) => `vec3( ${r.toFixed(3)}, ${g.toFixed(3)}, ${b.toFixed(3)} )`;
+
+export function brilhoDosPostes(g: InstancedBufferGeometry): Mesh {
+  const m = new Mesh(g, brilho(ATRIBUTOS_DO_POSTE, /* glsl */ `
+    float q = quantoAceso();
+    // de cima não se vê a lâmpada, só a tampa da luminária
+    vec3 olhar = onde - cameraPosition;
+    q *= smoothstep( -0.22, 0.02, olhar.y / length( olhar ) );
+    if ( q <= 0.0 ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); vCor = vec3( 0.0 ); vP = vec2( 2.0 ); vMiolo = 1.0; return; }
+    virar( onde, 0.17, 1.5, 0.35, mix( ${vec(COR_DO_POSTE.led)}, ${vec(COR_DO_POSTE.sodio)}, aceso.y ) * q );`, paraOsBrilhos));
+  m.frustumCulled = false;
+  m.renderOrder = 20;
+  return m;
+}

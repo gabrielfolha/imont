@@ -22,7 +22,7 @@ import { type Parado, estaNaHora } from './parados';
 import type { PlantaBloco } from './planta';
 import type { Porta } from './portas';
 import type { RuaQueQuebra } from './rua-que-quebra';
-import { comPecas } from './soltas';
+import { type Solta, comPecas } from './soltas';
 
 interface Carregado {
   i: number;
@@ -536,6 +536,16 @@ export class Cidade {
   parado(id: number): Parado | null {
     const v = this.vagas.get(id);
     return v && !v.b.fora.has(id) ? v.b.resposta!.parados[v.n]! : null;
+  }
+
+  /** Muda quando um bloco entra ou sai. */
+  get versao(): number {
+    return this.mudancas;
+  }
+
+  /** O que foi posto em pé nas ruas dos blocos carregados, caído ou não. */
+  *emPe(): Iterable<Solta> {
+    for (const b of this.blocos.values()) if (b.resposta) yield* b.resposta.soltas.coisas;
   }
 
   private entradas: { de: number; portas: readonly Porta[]; gente: readonly PontoDeGente[] } = { de: -1, portas: [], gente: [] };
