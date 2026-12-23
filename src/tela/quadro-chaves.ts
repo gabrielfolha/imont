@@ -92,8 +92,10 @@ export class QuadroDeChaves {
   private chave(c: CarroDoTurno): HTMLElement {
     const onde = this.plantao.turno.onde(c);
     const deitada = Math.abs(Math.sin(c.pose!.rumo)) > 0.7;
-    const b = el('button', { type: 'button', class: deitada ? 'chave deitada' : 'chave', 'data-carro': c.id, style: `--cor: ${c.cor.cor}`, 'aria-label': `${lugarEmPalavras(onde)}: ${c.ficha.nome} ${c.cor.nome}, ${c.dono}` },
-      el('b', {}, /^\d+$/.test(onde) ? onde : ''), el('span', {}, c.ficha.nome), el('span', {}, c.dono));
+    const b = el('button', { type: 'button', class: 'chave', 'data-carro': c.id, style: `--cor: ${c.cor.cor}`, 'aria-label': `${lugarEmPalavras(onde)}: ${c.ficha.nome} ${c.cor.nome}, ${c.dono}` },
+      el('b', {}, /^\d+$/.test(onde) ? onde : ''),
+      // na vaga de lado só cabem o número e a cor: o resto aparece embaixo do quadro
+      ...(deitada ? [] : [el('span', {}, c.ficha.nome), el('span', {}, c.dono)]));
     const real = this.plantao.carro(c);
     const papel = real && this.plantao.rotulo(real).papel;
     if (papel) b.classList.add(papel);
