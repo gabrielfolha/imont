@@ -7,6 +7,8 @@ export type Livre = (de: V3, direcao: V3, ate: number) => number;
 const PIVO = 1.5;
 const OMBRO = 0.36;
 const DISTANCIA = 2.75;
+/** Dentro de casa ela chega mais perto: num quarto de três metros, a de sempre viveria batendo na parede. */
+const EM_CASA = 1.75;
 /** Com menos que isto atrás dele, o corpo tapa a rua. */
 const FOLGADA = 2.3;
 /** Quanto ela olha para baixo quando ninguém mexe. */
@@ -18,16 +20,16 @@ const suavizar = (dt: number, tempo: number) => 1 - Math.exp(-dt / tempo);
 const menorAngulo = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** De onde ela gira, para que lado se afasta e até onde dá para se afastar. */
-function atrasDe(cabeca: V3, rumo: number, altura: number, livre: Livre): { de: V3; tras: V3; cabe: number } {
+function atrasDe(cabeca: V3, rumo: number, altura: number, livre: Livre, ate = DISTANCIA): { de: V3; tras: V3; cabe: number } {
   const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
   const [sa, ca] = [Math.sin(altura), Math.cos(altura)];
   const direita: V3 = [-c, 0, s];
   const ombro = Math.max(0, livre(cabeca, direita, OMBRO + 0.2) - 0.2);
   const de: V3 = [cabeca[0] + direita[0] * ombro, cabeca[1], cabeca[2] + direita[2] * ombro];
   const tras: V3 = [-s * ca, -sa, -c * ca];
-  let cabe = DISTANCIA;
+  let cabe = ate;
   for (const [l, a] of [[0, 0], [0.13, 0], [-0.13, 0], [0, 0.1], [0, -0.1]] as const) {
-    cabe = Math.min(cabe, livre([de[0] + direita[0] * l, de[1] + a, de[2] + direita[2] * l], tras, DISTANCIA + 0.18) - 0.18);
+    cabe = Math.min(cabe, livre([de[0] + direita[0] * l, de[1] + a, de[2] + direita[2] * l], tras, ate + 0.18) - 0.18);
   }
   return { de, tras, cabe: Math.max(0.35, cabe) };
 }
@@ -38,6 +40,10 @@ export class CameraAPe {
   rumo = 0;
   private altura = ALTURA;
   private distancia = DISTANCIA;
+  /** Quem joga está num cômodo fechado. */
+  entreParedes = false;
+  /** Até onde ela se afasta agora: passa de uma distância para a outra sem salto. */
+  private ate = DISTANCIA;
   private parada = 9;
   private lente = 56;
   /** O ponto em volta do qual ela gira, no chão, e onde a pessoa pisava no quadro anterior. */
@@ -82,7 +88,8 @@ export class CameraAPe {
       this.altura += (ALTURA - this.altura) * suavizar(dt, 1.6);
     }
     this.seguir(pe, dt);
-    const { de, tras, cabe } = atrasDe([this.pivo[0], this.pivo[1] + PIVO, this.pivo[2]], this.rumo, this.altura, livre);
+    this.ate += ((this.entreParedes ? EM_CASA : DISTANCIA) - this.ate) * suavizar(dt, 0.5);
+    const { de, tras, cabe } = atrasDe([this.pivo[0], this.pivo[1] + PIVO, this.pivo[2]], this.rumo, this.altura, livre, this.ate);
     // chega depressa quando algo entra na frente, sem atravessá-lo, e volta devagar
     this.distancia = Math.min(cabe + 0.09, this.distancia + (cabe - this.distancia) * suavizar(dt, cabe < this.distancia ? 0.05 : 0.35));
     camera.position.set(de[0] + tras[0] * this.distancia, de[1] + tras[1] * this.distancia, de[2] + tras[2] * this.distancia);

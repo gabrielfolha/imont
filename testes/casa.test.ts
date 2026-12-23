@@ -1,0 +1,224 @@
+/// <reference types="node" />
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { Mesh } from 'three';
+import { afterEach, describe, expect, it } from 'vitest';
+import { hatch91 } from '../src/carros';
+import { assentar } from '../src/casa/assentar';
+import { ESPERA } from '../src/casa/portao';
+import { sobrado } from '../src/casa/sobrado';
+import { catalogo } from '../src/garagem/catalogo';
+import { EnsaioDeCasa, QUADRO } from './apoio-casa';
+
+const planta = assentar(sobrado);
+/** O meio do vão do portão e o da garagem, no lote. */
+const NO_PORTAO = (planta.portao.de + planta.portao.ate) / 2;
+const area = (nome: string) => planta.andares[0]!.comodos.find((c) => c.nome === nome)!.area;
+const GARAGEM = area('garagem');
+const NA_GARAGEM = (GARAGEM[0] + GARAGEM[2]) / 2;
+/** O mais comprido e o mais largo que quem joga pode ter. */
+const major = catalogo.find((c) => c.id === 'major')!.ficha;
+
+/** Da garagem para a sala, a cozinha, a escada em U, o corredor, o quarto da frente e a sacada. */
+const DA_GARAGEM_PARA_CIMA = [[-0.55, 6.5], [-0.55, 8.02], [1.2, 8.02], [1, 12.9], [-0.3, 13.8], [-2.9, 13.8], [-2.9, 12.65], [-0.2, 12.65], [0.9, 12.9], [0.9, 10.8], [2.3, 8.2], [2.3, 6.25]] as const;
+
+let e: EnsaioDeCasa;
+afterEach(() => e?.fim());
+
+/** Espera o portão acabar de andar. */
+const portaoParado = (limite = 12) => {
+  const ate = e.tempo + limite;
+  while (e.casa.portao.quer && e.tempo < ate) e.rodar(QUADRO);
+  return e.casa.portao;
+};
+
+describe('portão da casa do personagem', () => {
+  it('abre com a tecla de dentro do carro que chega devagar, e o carro entra na garagem sem encostar em nada', async () => {
+    e = await EnsaioDeCasa.abrir(hatch91);
+    e.estacionar(NO_PORTAO, -7);
+    e.rodar(1);
+    expect(e.casa.dica).toBe('abrir o portão');
+    expect(e.casa.agir(e.morador())).toBe(true);
+    const antes = e.tempo;
+    const portao = portaoParado();
+    console.log(`o portão abriu em ${(e.tempo - antes).toFixed(1)} s`);
+    expect(portao.x).toBe(portao.vao);
+    expect(e.tempo - antes).toBeLessThan(6);
+    e.toques = 0;
+    // vai devagar, mirando no meio da garagem, e freia lá dentro
+    e.rodar(16, () => {
+      const { u, v } = e.carro;
+      const { velocidade } = e.passeio.carro;
+      if (v > 8.2) return { frente: 0, tras: velocidade > 0.05 ? 0.5 : 0 };
+      return { frente: velocidade < 1.6 ? 0.25 : 0, tras: velocidade > 2.2 ? 0.2 : 0, volante: Math.max(-0.3, Math.min(0.3, (NA_GARAGEM - u) * 0.4)) };
+    });
+    const { u, v, y } = e.carro;
+    console.log(`parou em v ${v.toFixed(2)}, ${Math.abs(u - NA_GARAGEM).toFixed(2)} m fora do meio, com o portão ${portao.x > 0 ? 'aberto' : 'fechado'}`);
+    expect(v).toBeGreaterThan(8);
+    expect(v).toBeLessThan(10);
+    expect(Math.abs(y)).toBeLessThan(0.6);
+    expect(e.toques).toBe(0);
+  });
+
+  it('não fecha em cima do carro que está no vão, e fecha sozinho depois que ele sai', async () => {
+    e = await EnsaioDeCasa.abrir(major);
+    const { portao } = e.casa;
+    portao.mandar('abrir');
+    portaoParado();
+    e.estacionar(NO_PORTAO, 0.3);
+    e.rodar(1);
+    e.toques = 0;
+    const onde = e.carro;
+    portao.apertar();
+    let menos = portao.vao;
+    e.rodar(ESPERA + 6, () => void (menos = Math.min(menos, portao.x)));
+    expect(portao.vao - menos).toBeLessThan(0.1);
+    expect(portao.x).toBe(portao.vao);
+    expect(e.toques).toBe(0);
+    expect(Math.abs(e.carro.v - onde.v)).toBeLessThan(0.05);
+    e.estacionar(NA_GARAGEM, 8.5);
+    e.rodar(ESPERA + 8);
+    expect([portao.x, portao.fechado]).toEqual([0, true]);
+  });
+
+  it('para e volta a abrir quando alguém passa na frente dele', async () => {
+    e = await EnsaioDeCasa.abrir(hatch91);
+    e.estacionar(NA_GARAGEM, 8.5);
+    const { portao } = e.casa;
+    portao.mandar('abrir');
+    e.descer(NO_PORTAO, 3);
+    portaoParado();
+    portao.apertar();
+    e.rodar(1.5);
+    expect(portao.quer).toBe('fechar');
+    e.descer(NO_PORTAO, 0.2);
+    e.rodar(0.2);
+    expect(portao.quer).toBe('abrir');
+    expect(portaoParado().x).toBe(portao.vao);
+  });
+
+  it('fechado, segura quem está a pé e o carro', async () => {
+    e = await EnsaioDeCasa.abrir(hatch91);
+    expect(e.empurrar(NO_PORTAO, -2, 0, 0).v).toBeLessThan(0.1);
+    e.fim();
+    e = await EnsaioDeCasa.abrir(hatch91);
+    e.estacionar(NO_PORTAO, -6);
+    e.rodar(3, () => ({ frente: 0.3 }));
+    expect(e.carro.v).toBeLessThan(-1);
+  });
+});
+
+it('cabe na garagem coberta todo carro do jogo, com espaço para abrir a porta de quem dirige', () => {
+  const largo = GARAGEM[2] - GARAGEM[0];
+  // o teto da sacada também cobre a frente dela
+  const fundo = GARAGEM[3] - area('varanda')[1];
+  for (const { ficha: f } of catalogo) {
+    const folga = largo - f.largura;
+    console.log(`${f.nome}: sobram ${folga.toFixed(2)} m de lado e ${(fundo - f.comprimento).toFixed(2)} m de comprido`);
+    expect(folga, f.nome).toBeGreaterThan(1.1);
+    expect(planta.portao.ate - planta.portao.de - f.largura, f.nome).toBeGreaterThan(1);
+    expect(fundo - f.comprimento, f.nome).toBeGreaterThan(0.8);
+  }
+});
+
+describe('a pé na casa', () => {
+  it('entra pelo portão, abre a porta, anda pela casa toda, sobe a escada e chega na sacada', async () => {
+    e = await EnsaioDeCasa.abrir(hatch91);
+    e.estacionar(NA_GARAGEM, 8.4);
+    e.descer(NO_PORTAO, -1.5);
+    const m = e.morador();
+    e.casa.passo(QUADRO, m);
+    expect(e.casa.dica).toBe('abrir o portão');
+    e.casa.agir(m);
+    portaoParado();
+    const levou = e.andar([[NO_PORTAO, 2], ...DA_GARAGEM_PARA_CIMA]);
+    console.log(`da rua até a sacada: ${levou?.toFixed(1)} s, no alto de ${e.pe.y.toFixed(2)} m`);
+    expect(levou === null).toBe(false);
+    expect(e.pe.y).toBeCloseTo(2.8, 1);
+    expect(e.casa.comodoEm(e.morador().pe!)?.nome).toBe('sacada');
+  });
+
+  it('nenhuma parede deixa passar: empurrado para todo lado, ninguém sai do cômodo nem do lote', async () => {
+    e = await EnsaioDeCasa.abrir(hatch91);
+    e.estacionar(NO_PORTAO, -15);
+    let testados = 0;
+    for (const andar of planta.andares) for (const { nome, area: [x0, z0, x1, z1], aberto, piso } of andar.comodos) {
+      // o vazio da escada não tem piso, e quem é empurrado ali desce por ela
+      if (aberto || !piso) continue;
+      for (let k = 0; k < 16; k++) {
+        const { u, v, y } = e.empurrar((x0 + x1) / 2, (z0 + z1) / 2, andar.y, (k * Math.PI) / 8, 2.5);
+        testados++;
+        const { frente } = planta.lote;
+        expect(Math.abs(u) < frente / 2 && v > 6.9 && v < 17.2, `${nome} ${k}: ${u.toFixed(2)}, ${v.toFixed(2)}`).toBe(true);
+        expect(y > andar.y - 3 && y < andar.y + 3, `${nome} ${k}: altura ${y.toFixed(2)}`).toBe(true);
+      }
+    }
+    for (let k = 0; k < 16; k++) {
+      // do pátio e da sacada não se sai nem se cai
+      const patio = e.empurrar(0.5, 3, 0, (k * Math.PI) / 8, 3);
+      expect(Math.abs(patio.u) < 3.6 && patio.v > 0 && patio.y > -0.02, `pátio ${k}`).toBe(true);
+      const sacada = e.empurrar(1.5, 6.25, 2.8, (k * Math.PI) / 8, 2);
+      expect(sacada.y, `sacada ${k}`).toBeGreaterThan(2.75);
+    }
+    console.log(`${testados} empurrões`);
+  });
+});
+
+it('por dentro é montada aos poucos, cabe na placa de vídeo e some de longe', async () => {
+  e = await EnsaioDeCasa.abrir(hatch91);
+  const { casa, cena } = e;
+  const { x, z } = casa.lugar;
+  const conta = () => {
+    let [malhas, triangulos] = [0, 0];
+    cena.traverseVisible((o) => {
+      const { isMesh, geometry: g } = o as Mesh;
+      if (!isMesh) return;
+      malhas++;
+      triangulos += (g.index?.count ?? g.attributes.position!.count) / 3;
+    });
+    return { malhas, triangulos };
+  };
+  casa.desenhar(x + 100, z);
+  expect(casa.montada).toBe(false);
+  const fora = conta();
+  let quadros = 0;
+  while (!casa.montada && quadros < 400) {
+    casa.desenhar(x, z);
+    quadros++;
+  }
+  const dentro = conta();
+  console.log(`de fora ${fora.malhas} desenhos e ${fora.triangulos} triângulos; por dentro ${dentro.malhas} e ${dentro.triangulos}, em ${quadros} quadros`);
+  expect(casa.montada).toBe(true);
+  expect(quadros).toBeGreaterThan(3);
+  expect(dentro.malhas).toBeLessThanOrEqual(60);
+  expect(dentro.triangulos).toBeLessThan(80_000);
+  expect(fora.triangulos).toBeLessThan(dentro.triangulos);
+  casa.desenhar(x + 100, z);
+  expect([casa.montada, conta()]).toEqual([false, fora]);
+});
+
+it('num lote mais comprido ou mais curto a casa fica no lugar, e o quintal estica até o muro do fundo', () => {
+  for (const fundo of [18, 22, 30]) {
+    const p = assentar(sobrado, false, fundo);
+    const maior = (l: readonly (readonly number[])[]) => Math.max(...l.map((r) => r[3]!));
+    expect(maior(p.quintal.map((q) => q.area))).toBeCloseTo(fundo, 5);
+    expect(maior(p.muros.map((m) => m.linha))).toBeCloseTo(fundo, 5);
+    expect(p.andares).toEqual(planta.andares);
+    for (const { area: [x0, z0, x1, z1] } of p.quintal) expect(x1 > x0 && z1 > z0).toBe(true);
+  }
+});
+
+it('espelhada, tudo troca de lado e nada muda de tamanho', () => {
+  const outra = assentar(sobrado, true);
+  expect((outra.portao.de + outra.portao.ate) / 2).toBeCloseTo(-NO_PORTAO, 5);
+  expect(outra.portao.abre === planta.portao.abre).toBe(false);
+  planta.andares.forEach((a, i) => a.paredes.forEach((w, j) => {
+    const [x0, z0, x1, z1] = w.linha;
+    outra.andares[i]!.paredes[j]!.linha.forEach((v, k) => expect(v).toBeCloseTo([-x1, z0, -x0, z1][k]!, 5));
+  }));
+});
+
+it('a casa não pede arquivo nenhum pela rede', () => {
+  const pasta = fileURLToPath(new URL('../src/casa/', import.meta.url));
+  for (const f of readdirSync(pasta)) expect(/fetch\(|new URL|Loader|\.(png|jpe?g|webp|mp3|ogg|wav|json|glb)\b/.test(readFileSync(pasta + f, 'utf8')), f).toBe(false);
+});
