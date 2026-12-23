@@ -16,7 +16,9 @@ export type TipoVia = 'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico';
 export type PisoVia = 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra';
 export type UsoPredio =
   | 'casa' | 'sobrado' | 'edicula' | 'comercio' | 'predio' | 'galpao' | 'escola' | 'igreja' | 'posto' | 'mercado' | 'farmacia'
-  | 'restaurante' | 'banco' | 'saude' | 'hotel' | 'loja' | 'escritorio' | 'esporte' | 'publico';
+  | 'restaurante' | 'banco' | 'saude' | 'hotel' | 'loja' | 'escritorio' | 'esporte' | 'publico'
+  /** Terreno sem prédio, fechado na calçada por muro, tapume ou grade: só no centro, por regra. O contorno é o do lote. */
+  | 'terreno';
 
 /** Corte transversal da via num ponto do eixo. Quem anda no sentido das estações tem a esquerda em (cos rumo, -sin rumo). */
 export interface Estacao {
@@ -71,6 +73,8 @@ export interface PecaVia extends MedidasVia {
   trecho: number;
   estacoes: Estacao[];
   rebaixos: Rebaixo[];
+  /** Trechos da guia que ficam livres de carro parado, poste e árvore: a frente de um lote reservado. */
+  livres: { s0: number; s1: number; lado: 1 | -1 }[];
   defeitos: Defeito[];
   /** O que há pintado junto a cada ponta, quando ela dá num cruzamento. */
   pontas: [inicio: Ponta, fim: Ponta];
@@ -124,16 +128,29 @@ export interface Bloco {
   arvores: [x: number, z: number][];
 }
 
+export interface LoteReservado {
+  x: number;
+  y: number;
+  z: number;
+  rumo: number;
+  frente: number;
+  fundo: number;
+  /** Nome da rua da frente. */
+  rua: string;
+}
+
 export interface Indice {
   v: number;
   lado: number;
   blocos: string[];
   relevo: { x0: number; z0: number; passo: number; nx: number; nz: number; base: number };
   partida: { x: number; z: number; rumo: number };
+  /** Lotes inventados que o preparo reservou. Pose do meio da frente, na divisa com a calçada: +Z entra no lote e +X corre no sentido do trânsito; `y` é o piso. */
+  lotes?: Partial<Record<'restaurante' | 'casa', LoteReservado>>;
   creditos: string[];
 }
 
-interface ViaCrua { t: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; s: number; e: number[]; d: number[]; r: number[]; q: number[]; x: [number, number] }
+interface ViaCrua { t: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; s: number; e: number[]; d: number[]; r: number[]; q: number[]; x: [number, number]; z?: number[] }
 interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number }
 interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
@@ -166,7 +183,9 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
       for (let k = 0; k < v.r.length; k += 3) rebaixos.push({ s: v.r[k]! / 100, largura: v.r[k + 1]! / 100, lado: v.r[k + 2]! > 0 ? 1 : -1 });
       const defeitos: Defeito[] = [];
       for (let k = 0; k < v.q.length; k += 6) defeitos.push({ tipo: DEFEITOS[v.q[k]!]!, s: v.q[k + 1]! / 100, lado: v.q[k + 2]! / 100, a: v.q[k + 3]! / 100, b: v.q[k + 4]! / 100, h: v.q[k + 5]! / 1000 });
-      return { ...medidas(v), trecho: v.t, estacoes, rebaixos, defeitos, pontas: [ponta(v.x[0]), ponta(v.x[1])] };
+      const livres: PecaVia['livres'] = [];
+      for (let k = 0; k < (v.z?.length ?? 0); k += 3) livres.push({ s0: v.z![k]! / 100, s1: v.z![k + 1]! / 100, lado: v.z![k + 2]! > 0 ? 1 : -1 });
+      return { ...medidas(v), trecho: v.t, estacoes, rebaixos, livres, defeitos, pontas: [ponta(v.x[0]), ponta(v.x[1])] };
     }),
     cruzamentos: b.cruzamentos.map((c) => ({
       x: (c.x + ox) / 100, y: c.y / 100, z: (c.z + oz) / 100, semaforo: c.s === 1,

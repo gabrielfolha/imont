@@ -107,12 +107,12 @@ export function tecerVia(t: Tecelao, via: PecaVia): void {
   const dentro = (s: number) => s > s0 + 0.01 && s < s1 - 0.01;
   const finos = trechosFinos(p);
 
-  // fileiras grossas: as estações e onde cada rebaixo começa e acaba
-  const grossas = unicos([
-    ...via.estacoes.map((q) => q.s),
-    ...via.rebaixos.flatMap((r) => [-r.largura / 2 - RAMPA_REBAIXO, -r.largura / 2, r.largura / 2, r.largura / 2 + RAMPA_REBAIXO].map((d) => r.s + d)).filter(dentro),
-  ]);
-  const todas = unicos([...grossas, ...finos.flatMap((f) => f.cortesS)]);
+  // fileiras grossas: as estações e onde cada rebaixo começa e acaba. As estações nunca saem do lugar: um corte que
+  // caia a menos de 3 cm de uma delas é ela mesma, senão a ponta da peça deixaria de casar com a vizinha.
+  const estacoes = via.estacoes.map((q) => q.s);
+  const juntar = (base: readonly number[], cortes: number[]) => unicos([...base, ...unicos(cortes).filter((c) => base.every((e) => Math.abs(e - c) > 0.03))], 0);
+  const grossas = juntar(estacoes, via.rebaixos.flatMap((r) => [-r.largura / 2 - RAMPA_REBAIXO, -r.largura / 2, r.largura / 2, r.largura / 2 + RAMPA_REBAIXO].map((d) => r.s + d)).filter(dentro));
+  const todas = juntar(grossas, finos.flatMap((f) => f.cortesS));
 
   const beira = via.calcada.map((c) => c > 0) as [boolean, boolean];
   for (const lado of [1, -1] as const) {

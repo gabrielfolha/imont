@@ -1,11 +1,12 @@
 import type { PecaCrua } from '../marcos/bloco';
 import { type PlanoCalcadas, desenharCalcadas, planejarCalcadas, tecerCalcadas } from './calcadas';
 import { LOTES_DOS_MARCOS, comercioDeLonge, comercioDePerto } from './comercio';
-import { type Bloco, chaveBloco } from './formato';
+import { type Bloco, type LoteReservado, chaveBloco } from './formato';
 import { type Malha, Tecelao } from './malha';
 import { tecerCruzamento } from './cruzamentos';
 import { tecerSemaforos } from './mobiliario';
 import { type MalhaCrua, construirPredios } from './fachadas';
+import { type Parado, carrosParados } from './parados';
 import { tecerColisao } from './predios';
 import { Chao, eixosDe, tecerTerreno } from './terreno';
 import { tecerVia } from './vias';
@@ -24,11 +25,13 @@ export interface BlocoGerado {
   predios: MalhaCrua[];
   /** Comércios e pontos conhecidos, também na versão de longe. */
   comercio: PecaCrua[];
+  /** Carros estacionados nas ruas do bloco, em coordenadas da cidade. */
+  parados: Parado[];
 }
 
 /** O terreno desta vizinhança: é uma função só das ruas em volta e do morro, então emenda de bloco a bloco. */
-export function chaoDe(vizinhos: readonly Bloco[], morro: (x: number, z: number) => number): Chao {
-  return new Chao(morro, eixosDe(vizinhos));
+export function chaoDe(vizinhos: readonly Bloco[], morro: (x: number, z: number) => number, lotes: readonly LoteReservado[] = []): Chao {
+  return new Chao(morro, eixosDe(vizinhos), lotes);
 }
 
 /** O que fica em pé nas calçadas e fecha os vazios, com as árvores que o mapa tem. */
@@ -44,10 +47,10 @@ const ESPECIES = ['sibipiruna', 'ligustro', 'ipe', 'extremosa'] as const;
  * Gera o bloco (i, j). `vizinhos` são os blocos em volta que existem (o próprio incluído): as ruas deles puxam o terreno
  * perto da divisa. Um bloco sem arquivo sai só com o terreno: é o campo em volta da cidade.
  */
-export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number): BlocoGerado {
+export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number, lotes: readonly LoteReservado[] = []): BlocoGerado {
   const [x0, z0] = [i * lado, j * lado];
   const t = new Tecelao(x0, z0);
-  const chao = chaoDe(vizinhos, morro);
+  const chao = chaoDe(vizinhos, morro, lotes);
   tecerTerreno(t, chao, x0, z0, lado, PASSO_TERRENO);
   const bloco = vizinhos.find((b) => chaveBloco(b.i, b.j) === chaveBloco(i, j));
   const comercio = comercioDeLonge(t, i, j, lado, bloco, chao);
@@ -61,12 +64,12 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
     }
     for (const p of comercio.fechados) tecerColisao(t, p, chao.altura);
   }
-  return { i, j, x0, z0, malhas: t.malhas(), predios: construirPredios(comercio.resto, chao, x0, z0, true, (m) => calcadas && desenharCalcadas(m, calcadas)).malhas, comercio: comercio.pecas };
+  return { i, j, x0, z0, malhas: t.malhas(), predios: construirPredios(comercio.resto, chao, x0, z0, true, (m) => calcadas && desenharCalcadas(m, calcadas)).malhas, comercio: comercio.pecas, parados: bloco ? bloco.vias.flatMap(carrosParados) : [] };
 }
 
 /** Os prédios do bloco com tudo: janelas, grades, muros e quintais. É pesado, então só se pede para o que está perto. */
-export function detalharBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number): { malhas: MalhaCrua[]; comercio: PecaCrua[]; falhas: number } {
-  const chao = chaoDe(vizinhos, morro);
+export function detalharBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number, lotes: readonly LoteReservado[] = []): { malhas: MalhaCrua[]; comercio: PecaCrua[]; falhas: number } {
+  const chao = chaoDe(vizinhos, morro, lotes);
   const bloco = vizinhos.find((b) => b.i === i && b.j === j);
   const { pecas, resto } = comercioDePerto(i, j, lado, bloco, chao);
   const calcadas = calcadasDe(bloco, vizinhos, chao, lado);

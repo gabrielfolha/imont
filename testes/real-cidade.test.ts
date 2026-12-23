@@ -9,6 +9,7 @@ import { ConsultaCidade } from '../src/real/consulta';
 import { tecerCruzamento } from '../src/real/cruzamentos';
 import type { Cruzamento, Estacao, PecaVia } from '../src/real/formato';
 import { FISICA, type Malha, Tecelao } from '../src/real/malha';
+import { VAGA, carrosParados, ladosComVaga, ocupacao } from '../src/real/parados';
 import { Passeio } from '../src/real/passeio';
 import { tecerVia } from '../src/real/vias';
 import { jolt } from './apoio';
@@ -140,6 +141,7 @@ describe('cidade real: emendas da pista', () => {
       for (const p of pontas) usos.set(nome(p.x, p.z), (usos.get(nome(p.x, p.z)) ?? 0) + 1);
     }
     let [maior, emendas, vertices, abertas] = [0, 0, 0, 0];
+    let pior = '';
     elementos.forEach((e, dono) => {
       if (!e.via) return;
       for (const ponta of [e.via.estacoes[0]!, e.via.estacoes.at(-1)!]) {
@@ -153,13 +155,15 @@ describe('cidade real: emendas da pista', () => {
           for (let k = 0; k < p.length; k += 3) {
             // vértices no corte transversal da ponta
             if (Math.abs((p[k]! - ponta.x) * dx + (p[k + 2]! - ponta.z) * dz) > 0.0015 || Math.hypot(p[k]! - ponta.x, p[k + 2]! - ponta.z) > 12) continue;
-            maior = Math.max(maior, vizinho(p[k]!, p[k + 1]!, p[k + 2]!, dono));
+            const vao = vizinho(p[k]!, p[k + 1]!, p[k + 2]!, dono);
+            if (vao > maior) pior = `${e.via.nome} (${e.via.tipo}, g ${e.via.g}, calçadas ${e.via.calcada.join(' e ')}) em ${p[k]!.toFixed(2)}, ${p[k + 2]!.toFixed(2)}, altura ${(p[k + 1]! - ponta.y).toFixed(3)} acima do eixo, a ${Math.hypot(p[k]! - ponta.x, p[k + 2]! - ponta.z).toFixed(3)} m dele; ponta ${e.via.pontas[ponta === e.via.estacoes[0] ? 0 : 1].cruzamento ? 'em cruzamento' : 'entre peças'}`;
+            maior = Math.max(maior, vao);
             vertices++;
           }
         }
       }
     });
-    console.log(`emendas: ${emendas} conferidas (${vertices} vértices), maior vão ${(maior * 1000).toFixed(3)} mm; ${abertas} pontas dão na beira da área gravada`);
+    console.log(`emendas: ${emendas} conferidas (${vertices} vértices), maior vão ${(maior * 1000).toFixed(3)} mm; ${abertas} pontas dão na beira da área gravada; pior: ${pior}`);
     expect(emendas).toBeGreaterThan(200);
     expect(maior).toBeLessThan(0.005);
   });
@@ -367,4 +371,39 @@ describe('cidade real: dirigindo', () => {
     expect(menorV).toBeGreaterThan(5);
     passeio.destruir();
   }, 60_000);
+});
+
+describe('cidade real: carros estacionados', () => {
+  it('ficam na pista junto à guia, longe de esquina e de garagem, sem fechar a rua e sempre nos mesmos lugares', () => {
+    let total = 0;
+    const [centro, bairro] = [{ n: 0, cabem: 0 }, { n: 0, cabem: 0 }];
+    for (const via of consulta.vias) {
+      const carros = carrosParados(via);
+      expect(carrosParados(via)).toEqual(carros);
+      const lados = ladosComVaga(via);
+      const cabem = (Math.max(0, via.estacoes.at(-1)!.s - via.estacoes[0]!.s) / VAGA.comprimento) * lados.length;
+      const onde = Math.hypot(via.estacoes[0]!.x, via.estacoes[0]!.z) < 550 ? centro : bairro;
+      if (ocupacao(via) > 0) {
+        onde.n += carros.length;
+        onde.cabem += cabem;
+      }
+      total += carros.length;
+      // o que sobra de pista com as filas de carro parado dá para passar
+      if (carros.length > 0) expect(via.g * 2 - lados.length * VAGA.largura).toBeGreaterThanOrEqual(2.7 - 1e-9);
+      carros.forEach((c, k) => {
+        const r = consulta.ruaPerto(c.x, c.z, (v) => v === via)!;
+        expect(r.distancia).toBeLessThan(via.g - 0.85);
+        expect(r.distancia).toBeGreaterThan(via.g - 1.5);
+        // 5 m de esquina, contados do para-choque
+        if (via.pontas[0].cruzamento) expect(r.s - via.estacoes[0]!.s).toBeGreaterThan(5 + 2);
+        if (via.pontas[1].cruzamento) expect(via.estacoes.at(-1)!.s - r.s).toBeGreaterThan(5 + 2);
+        for (const g of via.rebaixos) if (g.lado === r.lado) expect(Math.abs(g.s - r.s)).toBeGreaterThan(g.largura / 2 + 2);
+        // onde duas ruas se encostam a consulta pode responder pela outra; vale a conferência quando responde por esta
+        if (consulta.ruaPerto(c.x, c.z)!.via === via) expect(Math.abs(c.y - consulta.altura(c.x, c.z))).toBeLessThan(0.03);
+        for (const o of carros.slice(k + 1)) expect(Math.hypot(o.x - c.x, o.z - c.z)).toBeGreaterThan(1.9);
+      });
+    }
+    console.log(`carros parados: ${total} em ${consulta.vias.length} peças de rua; ocupação do centro ${((centro.n / centro.cabem) * 100).toFixed(0)}% e fora dele ${((bairro.n / bairro.cabem) * 100).toFixed(0)}% das vagas brutas (antes de tirar esquina e garagem)`);
+    expect(total).toBeGreaterThan(150);
+  });
 });
