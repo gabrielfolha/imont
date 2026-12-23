@@ -8,9 +8,10 @@ const VISITAS = [
   { nome: 'clica logo, sem o horizonte', espera: 400, tirar: ['abrirHorizonte'] },
   { nome: 'clica logo, sem trânsito nem gente', espera: 400, tirar: ['povoar'] },
   { nome: 'clica logo, com a placa fria', espera: 400, frio: true },
+  { nome: 'clica depois de 10 s de menu, com a placa fria', espera: 10_000, frio: true },
 ];
 /** Quanto se olha depois do clique, em ms. */
-const OLHA = 8000;
+const OLHA = 10_000;
 /** Acima disto um quadro é tranco, em ms. Numa máquina lenta, o que conta é passar do dobro do quadro comum. */
 const TRANCO = 34;
 /** Quantos quadros longos são explicados em cada visita. */
@@ -25,7 +26,7 @@ function espiar() {
   if (!jeito) return;
   // toda visita começa igual: este navegador é só do teste
   localStorage.clear();
-  const zero = () => ({ programas: 0, texturas: 0, bytesTexturas: 0, remessas: 0, bytes: 0 });
+  const zero = () => ({ programas: 0, quais: [], texturas: 0, bytesTexturas: 0, remessas: 0, bytes: 0 });
   const visto = (window.__tranco = { quadros: [], horizonte: null, rua: null, clique: null });
   let placa = zero();
   let antes = performance.now();
@@ -48,7 +49,15 @@ function espiar() {
     };
   };
   const tamanho = (x) => (typeof x === 'number' ? x : (x?.byteLength ?? (x?.width ?? 0) * (x?.height ?? 0) * 4));
-  contar('linkProgram', () => placa.programas++);
+  // de cada programa, o nome e o que ele tem de especial, lidos nos dois shaders dele
+  let fontes = ['', ''];
+  contar('shaderSource', ([, texto]) => (fontes = [fontes[1], texto]));
+  contar('linkProgram', () => {
+    const texto = fontes.join('\n');
+    const jeitos = ['BATCHING', 'INSTANCING', 'SKINNING', 'MAP', 'ALPHATEST', 'FOG', 'SHADOWMAP'].filter((d) => new RegExp(`#define USE_${d}\\b`).test(texto));
+    placa.programas++;
+    placa.quais.push(`${[/#define SHADER_TYPE (.*)/, /#define SHADER_NAME (.*)/].map((r) => r.exec(texto)?.[1] ?? '').join(' ')} ${jeitos.join('+').toLowerCase()}`);
+  });
   for (const nome of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D']) contar(nome, (a) => {
     placa.texturas++;
     placa.bytesTexturas += tamanho(a.find((x) => x && typeof x === 'object'));
@@ -207,7 +216,7 @@ async function visitar(pagina, cdp, visita, foto) {
   for (const q of piores) {
     const antes = quadros[quadros.indexOf(q) - 1];
     const escala = antes && antes.escala !== q.escala ? ` | a escala foi de ${antes.escala} para ${q.escala}` : '';
-    console.log(`   ${n1((q.de - clique) / 1000)} s depois do clique, ${q.dura.toFixed(0)} ms | placa: ${q.programas} programas, ${q.texturas} texturas (${mega(q.bytesTexturas)}), ${q.remessas} remessas (${mega(q.bytes)})${escala}`);
+    console.log(`   ${n1((q.de - clique) / 1000)} s depois do clique, ${q.dura.toFixed(0)} ms | placa: ${q.programas} programas${q.quais.length ? ` [${q.quais.join(', ')}]` : ''}, ${q.texturas} texturas (${mega(q.bytesTexturas)}), ${q.remessas} remessas (${mega(q.bytes)})${escala}`);
     for (const l of explicar(perfil, q.de, q.de + q.dura, anotar)) console.log(l);
   }
   for (const { chama, texto } of legenda.values()) console.log(`   ${chama} = ${texto}`);

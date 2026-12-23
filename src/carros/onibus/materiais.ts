@@ -3,6 +3,7 @@ import { DataTexture, LinearFilter, MeshStandardMaterial, RGBAFormat, SRGBColorS
 import type { MeshPhysicalMaterial, Texture } from 'three';
 import type { Malha } from '../comum/malha';
 import { T, TOTAL_TINTAS, criarAtlas, desenharPlaca, materiaisComuns, materialPintura } from '../comum/materiais';
+import { type Servico, ateOFim } from '../../vida/servicos';
 
 /** Cores que só o ônibus tem, no fim da paleta comum. */
 const NOVAS = {
@@ -320,13 +321,17 @@ function pintarBrilho(g: CanvasRenderingContext2D) {
 }
 
 let prontos: { paleta: MeshStandardMaterial; placas: MeshStandardMaterial } | null = null;
-export function materiaisOnibus() {
+export const materiaisOnibus = () => ateOFim(materiaisAosPoucos());
+
+export function* materiaisAosPoucos(): Servico<NonNullable<typeof prontos>> {
   if (prontos) return prontos;
   const comum = materiaisComuns().paleta;
   const cor = alargar(comum.map as DataTexture, (n) => [1, 3, 5].map((i) => parseInt(NOVAS[n][0].slice(i, i + 2), 16)) as unknown as [number, number, number], true);
   const orm = alargar(comum.roughnessMap as DataTexture, (n, k) => [k * 255, NOVAS[n][1] * 255, NOVAS[n][2] * 255], false);
   const paleta = new MeshStandardMaterial({ name: 'paletaOnibus', map: cor, roughnessMap: orm, metalnessMap: orm, aoMap: orm, roughness: 1, metalness: 1 });
+  yield;
   const map: Texture = criarAtlas(pintarAtlas);
+  yield;
   const placas = new MeshStandardMaterial({ name: 'placasOnibus', map, roughness: 0.55, metalness: 0, emissive: '#ffffff', emissiveMap: criarAtlas(pintarBrilho), emissiveIntensity: 1.1 });
   return (prontos = { paleta, placas });
 }

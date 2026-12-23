@@ -9,7 +9,8 @@ import { base } from '../comum/pecas';
 import type { Pecas } from '../comum/pecas';
 import { geometriaRoda } from '../rodas';
 import type { Acabamento, FichaCarro, LeituraPainel, ModeloCarro } from '../tipos';
-import { TOTAL, materiaisOnibus, pinturaOnibus } from './materiais';
+import { type Servico, ateOFim } from '../../vida/servicos';
+import { TOTAL, materiaisAosPoucos, materiaisOnibus, pinturaOnibus } from './materiais';
 import { criarPortas } from './portas';
 import type { Portas } from './portas';
 import { RODA, geometriaRodaOnibus } from './rodas';
@@ -48,15 +49,30 @@ function planoEspelho({ largura: l, altura: a, raio }: PoseEspelho): BufferGeome
   return g;
 }
 
-export function montarOnibus(ficha: FichaCarro, chave: string, criar: () => ProjetoOnibus, parado: boolean): ModeloCarro & { portas: Pick<Portas, 'abrir'> | null } {
+/** Tudo o que é demorado e fica guardado: as malhas, as tintas e as rodas. */
+export function* aprontar(ficha: FichaCarro, chave: string, criar: () => Servico<ProjetoOnibus>, parado: boolean): Servico<Pronto> {
   let pronto = cache.get(chave);
   if (!pronto) {
-    const projeto = criar();
-    const corpo = (Object.entries(projeto.pecas) as [keyof Pecas, Malha][]).filter(([, m]) => m.triangulos).map(([k, m]): [keyof Pecas, BufferGeometry] => [k, m.geometria()]);
+    const projeto = yield* criar();
+    const corpo: Pronto['corpo'] = [];
+    for (const [k, m] of Object.entries(projeto.pecas) as [keyof Pecas, Malha][]) {
+      if (!m.triangulos) continue;
+      corpo.push([k, m.geometria()]);
+      yield;
+    }
     pronto = { projeto, corpo, volante: projeto.volante?.geometria() ?? null };
     cache.set(chave, pronto);
   }
-  const { projeto, corpo, volante } = pronto;
+  yield* materiaisAosPoucos();
+  for (const tras of [false, true]) {
+    geometriaRodaOnibus(ficha.raioRoda, ficha.larguraPneu, tras, parado);
+    yield;
+  }
+  return pronto;
+}
+
+export function montarOnibus(ficha: FichaCarro, chave: string, criar: () => Servico<ProjetoOnibus>, parado: boolean): ModeloCarro & { portas: Pick<Portas, 'abrir'> | null } {
+  const { projeto, corpo, volante } = ateOFim(aprontar(ficha, chave, criar, parado));
   const comuns = materiaisComuns();
   const { paleta, placas } = materiaisOnibus();
   const luzes = materiaisLuz();
