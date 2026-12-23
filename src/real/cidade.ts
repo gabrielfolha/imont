@@ -12,7 +12,7 @@ import type { Mundo } from '../fisica/mundo';
 import { ChaoEmBlocos } from './chao-blocos';
 import { type Indice, chaveBloco } from './formato';
 import type { MalhaCrua } from './fachadas';
-import { FrotaParada } from './frota-parada';
+import { FrotaParada, criarMeio } from './frota-parada';
 import type { Gerador, Resposta } from './gerador';
 import { FISICA, type Malha, type NomeMalha } from './malha';
 import { FAZ_SOMBRA, ladrilho } from './materiais-reais';
@@ -121,6 +121,7 @@ export class Cidade {
   readonly grupo = new Group();
   /** Os carros parados, em coordenadas da cidade. */
   readonly frota = new Group();
+  private readonly meio = criarMeio();
   private readonly blocos = new Map<string, Carregado>();
   private readonly tarefas: (() => void)[] = [];
   private pedidos = 0;
@@ -141,6 +142,7 @@ export class Cidade {
   constructor(private readonly indice: Indice, private readonly gerador: Gerador, private readonly materiais: Record<NomeMalha, Material>, private readonly unicos: MateriaisMalha, private readonly colados: MateriaisColados, private mundo: Mundo) {
     this.grupo.matrixAutoUpdate = false;
     this.grupo.add(this.frota);
+    this.frota.add(this.meio.malha);
     mundo.chao = this.pneus;
   }
 
@@ -349,7 +351,7 @@ export class Cidade {
     };
     this.tarefas.push(() => {
       if (!vale()) return;
-      b.frota = new FrotaParada(b.parados);
+      b.frota = new FrotaParada(b.parados, this.meio);
       this.frota.add(b.frota.grupo);
     });
     for (let k = 0; k < r.predios.length; k += FATIA) this.tarefas.push(() => vale() && encaixar(montarCruas(r.predios.slice(k, k + FATIA), this.unicos)));

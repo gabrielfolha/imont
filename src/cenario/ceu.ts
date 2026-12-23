@@ -97,6 +97,8 @@ export interface Sol {
   seguir(alvo: Vector3): void;
 }
 
+/** Camada do que só a sombra do sol vê: a silhueta de um carro, no lugar das peças dele. */
+export const SO_SOMBRA = 2;
 const LADO_SOMBRA = 46;
 const MAPA = 3072;
 
@@ -109,6 +111,7 @@ export function criarSol(cena: Scene): Sol {
   c.right = c.top = LADO_SOMBRA / 2;
   c.near = 1;
   c.far = 130;
+  c.layers.enable(SO_SOMBRA);
   luz.shadow.bias = -0.0004;
   luz.shadow.normalBias = 0.04;
   luz.shadow.radius = 2.2;
