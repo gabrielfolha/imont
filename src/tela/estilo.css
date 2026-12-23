@@ -161,7 +161,7 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .aviso.bom { color: var(--verde); }
 
 .cobertura { position: fixed; inset: 0; display: grid; overflow: auto; }
-.menu { width: min(540px, 100%); min-height: 100%; padding: 22px 36px; background: rgba(17, 20, 22, 0.93); align-content: center; display: grid; gap: 14px; }
+.menu { width: min(540px, 100%); min-height: 100%; padding: 22px 36px; background: rgba(17, 20, 22, 0.93); align-content: safe center; display: grid; gap: 14px; }
 .menu h1 { margin: 0; font-size: 50px; line-height: 1; font-weight: 750; letter-spacing: -0.045em; }
 .menu .sub { margin: 6px 0 0; color: var(--apagado); }
 .botao { padding: 12px 20px; border: 0; border-radius: 8px; background: var(--amarelo); color: #17140c; font-weight: 700; }
@@ -169,6 +169,8 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .botao.leve { background: rgba(255, 255, 255, 0.11); color: var(--texto); }
 .botao.leve:hover { background: rgba(255, 255, 255, 0.19); }
 .fila { display: flex; gap: 10px; flex-wrap: wrap; }
+/* em janela baixa o painel rola, e os botões de sair dele ficam à vista */
+.rodape { position: sticky; bottom: 0; margin-bottom: -12px; padding: 12px 0; background: linear-gradient(transparent, #14181a 10px); }
 .escolha { border: 0; margin: 0; padding: 0; }
 .escolha legend { padding: 0; margin-bottom: 6px; font-size: 13px; color: var(--apagado); }
 .escolha .fila { gap: 6px; }
@@ -219,7 +221,7 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .turno .numeros { margin-top: 7px; justify-content: space-between; }
 .turno .depois { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--linha); color: #cfccc4; font-size: 13px; }
 .turno .depois:empty { display: none; }
-.turno .paciencia { position: static; width: auto; height: 6px; margin: 9px 0 3px; border: 0; border-radius: 3px; background: rgba(255, 255, 255, 0.14); box-shadow: none; overflow: hidden; }
+.turno .paciencia { height: 6px; margin: 9px 0 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
 .paciencia i { display: block; height: 100%; width: calc(var(--resta, 1) * 100%); border-radius: 3px; background: var(--verde); }
 .paciencia i[data-humor='medio'] { background: var(--amarelo); }
 .paciencia i[data-humor='ruim'] { background: var(--vermelho); }

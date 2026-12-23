@@ -3,7 +3,7 @@
  *   alto, à esquerda    o pedido do turno
  *   alto, no meio       os espelhos, desenhados pela placa de vídeo
  *   alto, à direita     as teclas e, embaixo do espelho, as mensagens que chegam
- *   baixo, à esquerda   o mapa pequeno; em cima dele, a hora e o dinheiro e, mais em cima, o nome da rua
+ *   baixo, à esquerda   o mapa pequeno e, embaixo dele, o crédito; em cima, a hora e o dinheiro e, mais em cima, o nome da rua
  *   baixo, no meio      os instrumentos; em cima deles, em pilha: a tecla F, o aviso e a fala de quem está perto
  *   baixo, à direita    o sensor; com o celular na mão, o celular, e o sensor vai para o lado dele
  * Quem desenha uma destas coisas cuida da cara dela; onde ela fica e quanto pode crescer é aqui.
@@ -36,11 +36,14 @@
 .hud.dentro .relogioDia { bottom: 182px; width: 190px; }
 .hud:has(.relogioDia:not([hidden])) .ruaAtual { bottom: 260px; }
 .hud.dentro:has(.relogioDia:not([hidden])) .ruaAtual { bottom: 220px; }
+/* o crédito do mapa cabe na fresta embaixo do mapa pequeno, longe dos instrumentos */
+.hud .creditoMapa { left: 20px; right: auto; bottom: 3px; }
 
 .hud .bilhetes { position: absolute; right: 20px; top: var(--topo); width: 300px; }
+/* ao volante, embaixo do espelho de dentro */
+.hud.dentro .bilhetes { top: max(var(--topo), 43%); }
 .hud .celular { position: fixed; right: 20px; bottom: 20px; width: var(--celular); height: min(660px, calc(100% - 20px - var(--topo))); }
 .comCelular :is(.bilhetes, .sensor, .pneus) { right: calc(var(--celular) + 32px); }
-.comCelular .creditoMapa { right: calc(var(--celular) + 32px); }
 .comCelular.dentro .painelCarro { right: calc(var(--celular) + 32px); }
 /* sem largura para os dois, os instrumentos se centram no que sobra entre o mapa e o celular */
-@media (max-width: 1420px) { .hud.comCelular:not(.dentro) { --meio: calc(50% - 40px); } .hud:not(.dentro) .painelCarro { left: var(--meio); } }
+@media (max-width: 1420px) { .hud.comCelular:not(.dentro) { --meio: calc(50% - 60px); } .hud:not(.dentro) .painelCarro { left: var(--meio); } }
