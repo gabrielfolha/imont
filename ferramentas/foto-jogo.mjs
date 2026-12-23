@@ -20,6 +20,7 @@ import * as doDia from './roteiros-dia.mjs';
 import * as daHistoria from './roteiros-historia.mjs';
 import * as dasMissoes from './roteiros-jogo.mjs';
 import * as deIndicar from './roteiros-indicar.mjs';
+import * as doRitmo from './roteiros-ritmo.mjs';
 import * as doJogador from './roteiros-jogador.mjs';
 import * as doMapa from './roteiros-mapa.mjs';
 import * as daPintura from './roteiros-pintura.mjs';
@@ -40,6 +41,7 @@ const roteiros = {
   ...doMundoUnico,
   ...doPosto,
   ...deIndicar,
+  ...doRitmo,
   ...doJogador,
   ...daRe,
   ...daVida,

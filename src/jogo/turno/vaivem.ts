@@ -112,6 +112,11 @@ export class VaiVem {
     return this.vindo.find((o) => o.olha > 0 && !o.aqui && !o.vaga)?.v ?? null;
   }
 
+  /** A vaga que o manobrista apontou para este, enquanto ele ainda está ao volante. */
+  vagaDe(v: Visita): string | null {
+    return this.vindo.find((o) => o.v === v)?.vaga?.nome ?? null;
+  }
+
   private noMundo(c: readonly Ponto[]): Ponto[] {
     return c.map((p) => this.turno.sitio.ponto(p));
   }
