@@ -4,7 +4,7 @@ import type { Aparencia } from '../aparencia';
 import { curta, linhasDeCima } from './camisa';
 import { linhasDeBaixo, temSaia } from './calca';
 import { ehBraco, ehPerna } from './casca';
-import { raizDoCabelo } from './cabelo';
+import { raizDoCabelo, raspado } from './cabelo';
 import { degrau } from './contas';
 import { M, P, cruzar, esc, normaisDe, sub, unir } from './molde';
 import { type Obra, cortar, costurar } from './obra';
@@ -157,6 +157,8 @@ export function tecerPele(o: Obra): void {
     },
     quanto(i) {
       const fios = homem ? Math.max(g.barba[i]! * barba, g.bigode[i]! * bigode) : 0;
+      // no corte de máquina a pele aparece mais perto da raiz e some onde o cabelo ganha volume
+      if (a.cabelo === 'curto') return Math.max(fios, 0.92 * degrau(-0.003, 0.005 + 0.95 * raspado(corte.r.mapa[i]!.p), g.couro[i]!));
       return Math.max(fios, couro * degrau(a.cabelo === 'careca' ? 0.045 : -0.004, a.cabelo === 'careca' ? 0.02 : 0.006, g.couro[i]!) * (a.cabelo === 'careca' ? degrau(0, 0.008, g.couro[i]!) * degrau(0.87, 0.85, corte.r.mapa[i]!.p[1]) : 1));
     },
   });

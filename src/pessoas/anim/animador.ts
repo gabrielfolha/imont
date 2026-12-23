@@ -77,6 +77,8 @@ export class Animador {
   private readonly base = new Pose();
   private readonly deGesto = new Pose();
   private readonly feitio: Feitio;
+  /** Pálpebra em repouso: a de cima cobre um pouco da íris. Sem isso o olho parece assustado. */
+  private readonly palpebra: number;
   private readonly gestos: Gesticulando[] = [];
   private relogio = 0;
   private piscar = 1.5;
@@ -112,6 +114,7 @@ export class Animador {
       largo: Math.max(0, a.peso) * 0.06 + (a.silhueta === 'f' ? 0.02 : 0),
       atraso: r() * 60,
     };
+    this.palpebra = a.silhueta === 'f' ? 0.075 : 0.03;
     this.passos = new Passos(esqueleto.medidas, { passada: this.feitio.ritmo * (velho ? 0.84 : 1), base: a.silhueta === 'f' ? 0.72 : 0.9, aberto: mistura(0.04, 0.13, r()) }, chao);
     this.armacao = new Armacao(esqueleto);
   }
@@ -340,7 +343,7 @@ export class Animador {
     if (this.piscar < -0.16) this.piscar = 1.8 + Math.abs(Math.sin(this.relogio * 7.3 + this.feitio.atraso)) * 3.6;
     const fecha = this.piscar < 0 ? Math.sin((-this.piscar / 0.16) * Math.PI) : 0;
     const testa = x.testa + this.humor * 0.5;
-    p.por('palpebra', giro(Math.max(fecha * PISCA, 0.01 + 0.06 * Math.max(0, -testa) + Math.max(0, baixa) * 0.3) - Math.max(0, testa) * 0.12));
+    p.por('palpebra', giro(Math.max(fecha * PISCA, this.palpebra + 0.06 * Math.max(0, -testa) + Math.max(0, baixa) * 0.3) - Math.max(0, testa) * 0.12));
     p.mover('sobrancelha', 0, testa * 0.0062 * cabeca, 0);
     p.por('boca', giro(Math.min(1, x.boca) * 0.2));
   }

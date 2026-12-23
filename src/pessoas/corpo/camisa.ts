@@ -135,7 +135,8 @@ export function tecerCamisa(o: Obra, c: Casca): void {
     // a nuca já é da cabeça: quem corta ali é a linha da gola
     cabe: (p) => p === P.cabeca || doTronco(p) || ehPerna(p),
     cortes: a.colete ? [...linhas, foraDoColete] : linhas,
-    barras: a.cima === 'social' ? [1] : a.cima === 'polo' ? [1, 2] : longa && a.cima !== 'regata' ? [0, 1] : [0, 1, 2],
+    // na regata a malha é larga demais para o pesponto da cava e do decote
+    barras: a.cima === 'social' || a.cima === 'regata' ? [1] : a.cima === 'polo' ? [1, 2] : longa ? [0, 1] : [0, 1, 2],
     partir: [({ p }) => cava(p)], solto: true,
     pano: panoDeCima(TRONCO_DE[a.cima], longa && a.cima !== 'regata'),
   });
