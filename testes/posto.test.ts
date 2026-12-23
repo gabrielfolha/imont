@@ -90,9 +90,9 @@ describe('o que sobra de uma partida para a outra', () => {
     expect(q.carro(hatch91)).toEqual({ tanque: 3.25, pressao: [20, 30, 29, 28] });
   });
 
-  it('carro nunca usado vem com menos de meio tanque e um pneu baixo, ainda sem estar murcho', () => {
+  it('carro nunca usado vem com gasolina para o primeiro dia e um pneu baixo, ainda sem estar murcho', () => {
     const c = new Posses().carro(lumiar4);
-    expect(c.tanque / capacidadeDe(lumiar4)).toBeCloseTo(0.45, 5);
+    expect(c.tanque / capacidadeDe(lumiar4)).toBeCloseTo(0.7, 5);
     const m = maisMurcho(c.pressao, calibragemDe(lumiar4));
     expect(m).toBeGreaterThan(MURCHO);
     expect(m).toBeLessThan(0.9);
