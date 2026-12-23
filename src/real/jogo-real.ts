@@ -52,7 +52,7 @@ import { Video } from '../tela/video';
 import { montarLeves } from '../transito/modelos';
 import { vestirJuntos } from './chao-junto';
 import { Cidade } from './cidade';
-import { carroNoLugar, lugarDaPessoa, lugarDoCarro } from './lugar-livre';
+import { carroNoLugar, lugarDaPessoa, lugarDoCarro, lugarNovoDoCarro } from './lugar-livre';
 import type { Adiantado } from './adiantar';
 import type { ConsultaCidade } from './consulta';
 import type { Indice } from './formato';
@@ -205,10 +205,18 @@ export class JogoReal {
     passeio.firme = (px, pz) => cidade.firmeEm(px, pz);
     passeio.estacionados.aoVirar = (id, lugar) => cidade.virar(id, lugar);
     await cidade.esperar(x, z, DE_CASA);
-    // o lugar salvo pode ter mudado (esquina nova, carro parado sorteado ali): nasce no lugar livre mais perto, nunca preso
-    const lugar = lugarDoCarro(mapas, cidade.paradosPerto(x, z, 90).map(carroNoLugar), { x, z, rumo });
+    // o lugar salvo vale onde quer que ele tenha estacionado; só quando cairia dentro de um prédio (a cidade mudou) ou
+    // não há chão embaixo é que o carro nasce na faixa livre mais perto
+    const parados = cidade.paradosPerto(x, z, 90).map(carroNoLugar);
+    const lugar = lugarDoCarro(mapas, parados, { x, z, rumo });
     if (lugar.mudou) await cidade.esperar(lugar.x, lugar.z, DE_CASA);
-    passeio.colocar(lugar.x, lugar.z, lugar.rumo, comeco && !lugar.mudou ? topo(comeco.carro) : undefined);
+    if (!passeio.colocar(lugar.x, lugar.z, lugar.rumo, comeco && !lugar.mudou ? topo(comeco.carro) : undefined)) {
+      const novo = lugarNovoDoCarro(mapas, parados, { x, z, rumo });
+      if (novo) {
+        await cidade.esperar(novo.x, novo.z, DE_CASA);
+        passeio.colocar(novo.x, novo.z, novo.rumo);
+      }
+    }
     await avisar(0.8, 'Aquecendo a placa de vídeo');
     const jogo = new JogoReal(app, video, cena, vistas, sol, luz, cidade, lote, soltas, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
