@@ -273,3 +273,14 @@ export async function objetivo({ pagina, foto }) {
   await pagina.waitForTimeout(400);
   console.log('tecla pula:', (await estado(pagina)).tela);
 }
+
+/** O painel de dentro do carro em duas velocidades. */
+export async function painel({ pagina, foto }) {
+  await pagina.evaluate(() => { const t = window.__imont; t.comandar({ freioMao: 1 }); t.missao(2); t.camera('motorista'); });
+  await pagina.waitForTimeout(700);
+  await foto('painel-parado');
+  await pagina.evaluate(() => window.__imont.comandar({ frente: 0.55 }));
+  await pagina.waitForFunction(() => window.__imont.estado.velocidade * 3.6 > 24, null, { timeout: 20_000 });
+  await foto('painel-andando');
+  console.log((await estado(pagina)).velocidade * 3.6);
+}

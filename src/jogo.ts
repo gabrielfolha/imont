@@ -15,7 +15,7 @@ import { Som } from './som/som';
 import { aquecer } from './tela/aquecer';
 import { Cameras, type NomeCamera } from './tela/cameras';
 import type { Avisar } from './tela/carregando';
-import { acenderLuzes, posicionar } from './tela/carro';
+import { acenderLuzes, moverPainel, posicionar } from './tela/carro';
 import { Hud } from './tela/hud';
 import { Medidor } from './tela/medidor';
 import { Menu, cartaoResultado, painelAjustes } from './tela/menus';
@@ -266,6 +266,7 @@ export class Jogo {
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
     posicionar(this.modelo, p.foto(), volante);
     acenderLuzes(this.modelo, p.pedais.freio.valor > 0.03, p.cambio.marcha === 'R');
+    if (desenhar) moverPainel(this.modelo, p);
     this.som.atualizar(p, this.tela === 'jogando', this.cameras.nome === 'motorista');
     if (!desenhar) return;
     const tecla = (...c: string[]) => this.tela === 'jogando' && this.entrada.tecla(...c);
