@@ -35,6 +35,8 @@ export class Mundo {
   encostos: Encosto[] = [];
   /** Onde o fundo ou o para-choque raspou no chão no último passo. */
   raspoes: Raspao[] = [];
+  /** Gente derrubada e o que ela deixou cair: o carro bate neles e não sente. */
+  readonly soltos = new Set<number>();
   private objetos = new Map<number, { indice: number; nome: NomeObjeto }>();
   private readonly ouvinte: JoltModulo.ContactListenerJS;
   private readonly mira: Mira;
@@ -60,11 +62,11 @@ export class Mundo {
     this.jolt.Step(dt, 1);
   }
 
-  /** Quantos metros dá para ir de um ponto na direção (unitária) sem atravessar nada. Coisa fina, como poste e placa, não conta. */
-  livre(de: V3, direcao: V3, ate: number): number {
+  /** Quantos metros dá para ir de um ponto na direção (unitária) sem atravessar nada. O que está em `passa` (coisa fina, como poste e placa) não conta. */
+  livre(de: V3, direcao: V3, ate: number, passa: ReadonlySet<NomeObjeto> = FINOS): number {
     return this.mira.livre(de, direcao, ate, (id) => {
       const o = this.objetos.get(id);
-      return !!o && FINOS.has(o.nome);
+      return !!o && passa.has(o.nome);
     });
   }
 
@@ -125,9 +127,10 @@ export class Mundo {
   private ouvirContatos(): JoltModulo.ContactListenerJS {
     const J = this.J;
     const ouvinte = new J.ContactListenerJS();
-    const anotar = (p1: number, p2: number, pm: number) => {
+    const anotar = (p1: number, p2: number, pm: number, ps: number) => {
       const c1 = J.wrapPointer(p1, J.Body);
       const c2 = J.wrapPointer(p2, J.Body);
+      if (this.soltos.size && this.comSolto(c1, c2, ps)) return;
       const alvo1 = this.objetos.get(c1.GetID().GetIndexAndSequenceNumber());
       const alvo = alvo1 ?? this.objetos.get(c2.GetID().GetIndexAndSequenceNumber());
       const m = J.wrapPointer(pm, J.ContactManifold);
@@ -156,6 +159,19 @@ export class Mundo {
     ouvinte.OnContactPersisted = anotar;
     ouvinte.OnContactRemoved = () => undefined;
     return ouvinte;
+  }
+
+  /** Batida em alguma coisa solta: a lataria escorrega e o carro segue como se nada fosse. */
+  private comSolto(c1: JoltModulo.Body, c2: JoltModulo.Body, ps: number): boolean {
+    const [s1, s2] = [c1, c2].map((c) => this.soltos.has(c.GetID().GetIndexAndSequenceNumber()));
+    if (!s1 && !s2) return false;
+    const carro = s1 ? c2 : c1;
+    if (carro.IsStatic()) return true;
+    const cfg = this.J.wrapPointer(ps, this.J.ContactSettings);
+    cfg.mCombinedFriction = 0.12;
+    if (s1) cfg.mInvMassScale2 = cfg.mInvInertiaScale2 = 0;
+    else cfg.mInvMassScale1 = cfg.mInvInertiaScale1 = 0;
+    return true;
   }
 
   destruir(): void {

@@ -1,0 +1,24 @@
+.baloes { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.balao { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.balao > span { position: absolute; left: 0; bottom: 14px; translate: -50% 0; width: max-content; max-width: 230px; padding: 8px 13px 9px; border-radius: 14px; background: #fffdf6; color: #1d1b16; font-size: 16px; font-weight: 700; line-height: 1.2; text-align: center; box-shadow: 0 2px 0 rgb(0 0 0 / 0.28); transform-origin: 50% 120%; animation: falou 0.2s cubic-bezier(0.2, 1.6, 0.5, 1); }
+.balao > span::after { content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -8px; border: 8px solid transparent; border-top-color: #fffdf6; border-bottom-width: 0; }
+.balao.bravo > span { background: #ffd84a; }
+.balao.bravo > span::after { border-top-color: #ffd84a; }
+@keyframes falou { from { scale: 0.4; opacity: 0; } }
+.balao.espera > span { bottom: 40px; }
+/* relógio que se esvazia: verde, amarelo e vermelho conforme a paciência acaba */
+.paciencia { position: absolute; left: -11px; bottom: 6px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #1d1b16; background: conic-gradient(hsl(calc(var(--p) * 125) 78% 47%) calc(var(--p) * 1turn), #fffdf6 0); box-shadow: 0 2px 0 rgb(0 0 0 / 0.28); }
+.paciencia.acabando { animation: acabando 0.7s ease-in-out infinite alternate; }
+@keyframes acabando { to { scale: 1.22; } }
+.estrelas { position: absolute; left: 0; top: 0; }
+.estrelas i { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; color: #ffd23e; animation: zonza 1.5s linear infinite; animation-delay: calc(var(--n) * -0.5s); filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.45)); }
+.estrelas svg { display: block; width: 100%; height: 100%; }
+/* a volta vista de lado: quem passa por trás da cabeça encolhe */
+@keyframes zonza {
+  0% { transform: translate(28px, 0) scale(0.8); }
+  25% { transform: translate(0, 8px) scale(1.1); }
+  50% { transform: translate(-28px, 0) scale(0.8); }
+  75% { transform: translate(0, -7px) scale(0.55); }
+  100% { transform: translate(28px, 0) scale(0.8); }
+}
+@media (prefers-reduced-motion: reduce) { .balao > span, .paciencia.acabando { animation: none; } }

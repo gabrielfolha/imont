@@ -15,6 +15,7 @@ import { FIXOS } from './mapa/obstaculos';
 import { alturaChao } from './mapa/terreno';
 import { Som } from './som/som';
 import { APe } from './pessoas/a-pe';
+import { Barulho } from './pessoas/barulho';
 import { Gente } from './pessoas/gente3d';
 import { formaDoCarro } from './pessoas/mente/plano';
 import { estorvosDe, povoarRua } from './pessoas/rua';
@@ -55,6 +56,7 @@ export class Jogo {
   /** O personagem do jogador, dentro ou fora do carro. */
   readonly aPe: APe;
   tela: Tela = 'menu';
+  private readonly barulho: Barulho;
   private readonly fundo: Fundo;
   private readonly alvo = new Vector3();
   private relogio = 0;
@@ -83,6 +85,8 @@ export class Jogo {
     this.bordo = this.embarcar(this.opcoes.carro);
     this.gente = new Gente(povoarRua(this.partida.obstaculos), alturaChao);
     this.gente.tecer();
+    this.gente.quedas.trocarMundo(this.partida.mundo);
+    this.barulho = new Barulho(this.gente, this.som);
     cenario.cena.add(this.gente.grupo);
     this.aPe = new APe(cenario.cena, this.gente.multidao, (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
     this.aPe.assumir(this.bordo);
@@ -150,9 +154,11 @@ export class Jogo {
   trocarCarro(id: string): void {
     const { indice } = this.partida;
     this.aPe.quem.largar();
+    this.gente.quedas.trocarMundo(null);
     this.bordo.sair();
     this.bordo = this.embarcar(id);
     this.gente.multidao.trocarEstorvos(estorvosDe(this.partida.obstaculos));
+    this.gente.quedas.trocarMundo(this.partida.mundo);
     this.aPe.assumir(this.bordo);
     this.opcoes.carro = this.bordo.ficha.id;
     salvarOpcoes(this.opcoes);
@@ -177,6 +183,7 @@ export class Jogo {
   jogar(indice: number, apresentar = true): void {
     this.partida.trocarCambio(this.opcoes.cambio);
     this.partida.comecar(indice);
+    this.gente.quedas.acabar();
     this.aPe.zerar();
     this.entrada.zerar();
     this.hud.reiniciar();
@@ -420,6 +427,8 @@ export class Jogo {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     this.marcar();
+    this.barulho.atualizar(camera);
+    this.hud.baloes.atualizar(this.gente.falantes(), camera, largura, altura);
     r.info.reset();
     this.cenario.sol.seguir(this.aPe.fora ? this.aPe.quem.corpo.malha.getWorldPosition(this.alvo) : this.modelo.grupo.position);
     const vez = this.rodizio.vez(this.aPe.fora ? this.aPe.quem.andante.rapidez : p.carro.velocidade);
