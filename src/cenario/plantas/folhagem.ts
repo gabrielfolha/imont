@@ -80,7 +80,10 @@ export function criarFolhagem(folhas: Texture): MeshLambertMaterial {
         // nas versões reduzidas o recorte fica ralo e a árvore some ao longe: devolve a área perdida
         vec2 passo = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * vec2(2048.0, 1536.0);
         lida.a *= 1.0 + 0.3 * max(0.0, log2(max(passo.x, passo.y)));
-        lida.rgb = mix(lida.rgb, dot(lida.rgb, vec3(0.3, 0.59, 0.11)) * vec3(2.05, 1.72, 1.02), vSeca);
+        // carta vista de perfil é um risco esticado, e não folha: some antes disso. A deitada no chão (folha caída) fica
+        vec3 daCarta = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+        if (abs(dot(daCarta, viewMatrix[1].xyz)) < 0.96) lida.a *= smoothstep(0.12, 0.42, abs(dot(daCarta, normalize(vViewPosition))));
+        lida.rgb = mix(lida.rgb, dot(lida.rgb, vec3(0.3, 0.59, 0.11)) * vec3(2.12, 1.90, 0.80), vSeca);
         diffuseColor.rgb = lida.rgb * vCor.rgb;
         diffuseColor.a = lida.a;`,
       '#include <normal_fragment_begin>': 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',

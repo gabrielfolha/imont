@@ -37,7 +37,8 @@ float media = texture(manchas, girado(vSolo.yx) * 0.103 + 0.3).b;
 float fina = 0.5, tufo = 0.0, folha = 1.0;
 vec3 fio = vec3(1.0);
 if (meio) {
-  fina = textureGrad(manchas, vSolo * 0.71 + 0.7, gx * 0.71, gy * 0.71).b;
+  // a imagem dá a volta em menos de três metros: de onde se veem muitas voltas juntas, ela sai de cena
+  fina = mix(textureGrad(manchas, vSolo * 0.37 + 0.7, gx * 0.37, gy * 0.37).b, media, 0.6 * smoothstep(0.0004, 0.0064, min(dot(gx, gx), dot(gy, gy))));
   tufo = textureGrad(marcas, girado(vSolo) * 0.19, girado(gx) * 0.19, girado(gy) * 0.19).b;
   // a folha da foto, verde e palha misturadas; o tom do lugar é daqui
   fio = textureGrad(cores, vec3(vSolo / ${GRAMA.metros}, ${GRAMA.qual}), gx / ${GRAMA.metros}, gy / ${GRAMA.metros}).rgb / ${MEDIA_DA_GRAMA};

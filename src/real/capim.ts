@@ -31,7 +31,7 @@ function touceira(m: Malha, x: number, y: number, z: number, alto: number, seco:
     const h = alto * (q ? 0.5 + 0.5 * r(23) : 1);
     const claro = 0.84 + 0.16 * r(24);
     const tom: Cor = [claro, claro * 0.97, claro];
-    const seca = Math.min(1, 0.16 + seco * 0.75 + 0.25 * r(25));
+    const seca = Math.min(0.9, 0.05 + seco * 0.65 + 0.2 * r(25));
     const [px, pz] = [x + Math.cos(a) * longe, z + Math.sin(a) * longe];
     for (let k = 0; k < 2; k++) {
       const g = a + (k * Math.PI) / 2 + (r(26 + k) - 0.5) * 0.5;
