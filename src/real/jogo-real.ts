@@ -13,7 +13,7 @@ import { type Texturas, carregarTexturas } from '../cenario/texturas';
 import type { CarroDaRua } from '../fisica/frota';
 import type { Jolt } from '../fisica/jolt';
 import { type V3, rumoDe } from '../fisica/matematica';
-import { carroDe } from '../garagem/catalogo';
+import { carregarCarro, carroDe } from '../garagem/catalogo';
 import { doJogador, montarCarro, vestir, visualNaRua } from '../garagem/modelos';
 import { lerVisuais } from '../garagem/visual';
 import type { Expediente } from '../expediente';
@@ -35,7 +35,7 @@ import { Som } from '../som/som';
 import { aquecer } from '../tela/aquecer';
 import { CameraRe, queremCameraRe } from '../tela/camera-re';
 import { Cameras, type NomeCamera } from '../tela/cameras';
-import type { Avisar } from '../tela/carregando';
+import { type Avisar, respirar } from '../tela/carregando';
 import { Cortina } from '../tela/cortina';
 import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
 import { botao, el } from '../tela/dom';
@@ -49,6 +49,7 @@ import { Retrovisores } from '../tela/retrovisores';
 import { Rodizio } from '../tela/rodizio';
 import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
+import { montarLeves } from '../transito/modelos';
 import { Cidade } from './cidade';
 import { adiantar } from './adiantar';
 import type { ConsultaCidade } from './consulta';
@@ -61,10 +62,10 @@ import { criarTerreno } from './material-terreno';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Atendimento } from './frentista';
-import { ALCANCE_DA_CAMERA, Paisagem } from './paisagem';
+import { ALCANCE_DA_CAMERA, type LuzDeBase, Paisagem } from './paisagem';
 import { Passeio } from './passeio';
 import { TurnoNaCidade } from './turno-na-cidade';
-import { Vida } from './vida';
+import { LOTACAO, Vida } from './vida';
 
 /** Em 'parado' a rua espera com um painel aberto, sem o menu. */
 type Tela = 'jogando' | 'pausado' | 'parado';
@@ -141,6 +142,7 @@ export class JogoReal {
   private readonly licaoOlhar = new LicaoOlhar((t, s) => this.hud.avisar(t, '', s));
   /** A cidade e os morros até o horizonte. */
   private paisagem: Paisagem | null = null;
+  private readonly meioDia: LuzDeBase;
   /** Trânsito, ônibus, faróis e gente a pé. */
   vida: Vida | null = null;
   /** Carros cujo modelo inteiro já foi montado por alguém ter chegado perto. */
@@ -164,11 +166,11 @@ export class JogoReal {
     const sol = criarSol(cena);
     const luz = new LuzDoDia(cena, sol.luz, ceu);
     await avisar(0.2, 'Abrindo o mapa da cidade');
-    const [J, { indice, gerador, mapas, carro, comeco, onde: { x, z, rumo } }] = await vindo;
-    // o horizonte vem por fora: sem ele o jogo abre do mesmo jeito, com a neblina curta
-    const longe = Paisagem.abrir(base, indice).catch((e: unknown) => void console.warn(e));
-    await avisar(0.45, 'Montando o carro');
-    const montado = montarCarro(carro);
+    // enquanto a física e o mapa baixam o processador está livre: o carro dele e, no que sobrar, os do trânsito
+    const montado = montarCarro(await carregarCarro(lerOpcoes().carro));
+    let baixando = true;
+    void montarLeves(() => baixando).catch(() => undefined);
+    const [J, { indice, gerador, mapas, comeco, onde: { x, z, rumo } }] = await vindo.finally(() => (baixando = false));
     const { ficha, modelo } = montado;
     vestir(montado, lerVisuais()[ficha.id]);
     const passeio = new Passeio(J, ficha, lerAjustes(), lerOpcoes().cambio, centrosDosEspelhos(modelo));
@@ -180,7 +182,7 @@ export class JogoReal {
     const texturas = await new Promise<Texturas>((ok, nao) => (fotos = carregarTexturas(video.r, () => undefined, 0.6, async (t) => ok(t)).catch(nao)));
     const unicos = materiaisDaMalha(texturas);
     materiais.calcada = criarCalcada(texturas);
-    materiais.grama = criarTerreno(texturas);
+    materiais.grama = materiais.canteiro = criarTerreno(texturas);
     const cidade = new Cidade(indice, gerador, materiais, unicos, criarMateriaisMarcos(), passeio.mundo);
     cena.add(cidade.grupo, modelo.grupo);
     const { restaurante } = mapas.lotes;
@@ -194,9 +196,6 @@ export class JogoReal {
     passeio.colocar(x, z, rumo, comeco ? topo(comeco.carro) : undefined);
     await avisar(0.8, 'Aquecendo a placa de vídeo');
     const jogo = new JogoReal(app, video, cena, sol, luz, cidade, lote, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
-    jogo.usarVida(await Vida.abrir(mapas, jogo.som));
-    const paisagem = await longe;
-    if (paisagem) jogo.usarPaisagem(paisagem, x, z);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await fotos;
     await jogo.aquecer(avisar);
@@ -213,6 +212,7 @@ export class JogoReal {
     /** O que se sabe da cidade em volta de quem joga: a janela anda com ele. */
     readonly consulta: ConsultaCidade,
   ) {
+    this.meioDia = { sol: sol.luz.intensity, cor: sol.luz.color.clone(), ambiente: cena.environmentIntensity };
     this.entrada = new Entrada(video.r.domElement, this.ajustes, this.opcoes);
     this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo);
     this.entrada.aoAgir = (a) => this.agir(a);
@@ -291,16 +291,24 @@ export class JogoReal {
     else if (this.loteNoMapa) this.loteNoMapa.turno = null;
   }
 
-  /** A cidade e os morros além dos blocos carregados. Vem antes da primeira imagem, com a luz ainda na hora em que a cena foi montada. */
-  usarPaisagem(p: Paisagem, x: number, z: number): void {
+  /** A cidade e os morros além dos blocos carregados, também depois do menu: até lá a neblina curta esconde a beirada. */
+  private async abrirHorizonte(): Promise<void> {
+    const p = await Paisagem.abrir(new URL('cidade/', document.baseURI).href, this.indice, respirar);
+    await aquecer({ r: this.video.r, passadas: this.passadas().slice(0, 1), so: p.grupo, quadros: [] }, respirar);
+    const { camera } = this.cameras;
+    camera.far = ALCANCE_DA_CAMERA;
+    camera.updateProjectionMatrix();
     this.paisagem = p;
-    p.ligar(this.cena, this.sol.luz);
-    p.assentar(x, z, this.cidade.temVista);
-    this.cameras.camera.far = ALCANCE_DA_CAMERA;
-    this.cameras.camera.updateProjectionMatrix();
+    p.ligar(this.cena, this.sol.luz, this.meioDia);
   }
 
-  /** Trânsito, ônibus, faróis e gente a pé entram na cidade. */
+  /** Trânsito, ônibus, faróis e gente a pé são montados aos pedaços, já com o menu na tela: a abertura não espera por eles. */
+  private async povoar(): Promise<void> {
+    const vida = await Vida.abrir(this.consulta, this.som, LOTACAO, respirar);
+    await aquecer({ r: this.video.r, passadas: this.passadas(), so: vida.grupo, quadros: [] }, respirar);
+    this.usarVida(vida);
+  }
+
   private usarVida(vida: Vida): void {
     this.vida = vida;
     vida.terreo = this.lote?.terreo ?? vida.terreo;
@@ -557,13 +565,17 @@ export class JogoReal {
     } else if (a === 'neutro') cambio.marcha = 'N';
   }
 
+  /** A tela e os retrovisores: em cada um o mesmo material é outro shader. */
+  private passadas() {
+    return [{ cena: this.cena, camera: this.cameras.camera, alvo: null }, ...this.espelhos.passadas(this.cena)];
+  }
+
   private async aquecer(avisar: Avisar): Promise<void> {
     const vista = (n: NomeCamera) => () => {
       this.cameras.trocar(n);
       this.quadro(0);
     };
-    const passadas = [{ cena: this.cena, camera: this.cameras.camera, alvo: null }, ...this.espelhos.passadas(this.cena)];
-    await aquecer({ r: this.video.r, passadas, quadros: [vista('motorista'), vista('cima'), vista('atras')] }, (p, t) => avisar(0.8 + p * 0.2, t));
+    await aquecer({ r: this.video.r, passadas: this.passadas(), quadros: [vista('motorista'), vista('cima'), vista('atras')] }, (p, t) => avisar(0.8 + p * 0.2, t));
     this.cameras.trocar('atras');
   }
 
@@ -673,6 +685,8 @@ export class JogoReal {
 
   iniciar(): void {
     this.contarHistoria().catch((erro) => console.error('As missões não abriram', erro));
+    // o horizonte primeiro, que já aparece atrás do menu; sem ele a rua se povoa do mesmo jeito
+    void this.abrirHorizonte().catch((erro) => console.warn('Sem o horizonte', erro)).then(() => this.povoar()).catch((erro) => console.error('A rua ficou vazia', erro));
     this.video.resolucao.descansar();
     this.video.r.setAnimationLoop((agora) => {
       const passou = this.ultimo ? (agora - this.ultimo) / 1000 : 1 / 60;

@@ -28,6 +28,10 @@ const EM_VOLTA = 26;
 const RITMO = 0.95;
 /** Quanto o volante (de -1 a 1) pode ficar longe do que ele quer. */
 const NO_PONTO = 0.03;
+/** Saiu do caminho por mais que isto (m, rad): para e pensa outro de onde está. */
+const [DESVIO, TORTO] = [0.09, 0.07];
+/** Quanto ele tenta deixar entre a lata e o resto, em metros: primeiro com sobra, depois como der. */
+const SOBRA = [0.22, 0.12, 0.05];
 
 /**
  * Joga como gente: só lê o jogo e diz que teclas estariam apertadas neste instante. Quem as aperta de verdade é o
@@ -55,7 +59,7 @@ export class Jogador {
       const [id] = mexer;
       const c = id ? turno.carro(id) : cliente;
       yield* this.irAte(c, `${n}-${c.id}`);
-      yield* this.dirigir(id || pedido.tipo === 'guardar' ? guardar(turno, c) : trazer(turno), c, `${n}-${c.id}`);
+      yield* this.dirigir((folga) => (id || pedido.tipo === 'guardar' ? guardar(turno, c, folga) : trazer(turno, folga)), c, `${n}-${c.id}`);
       yield* this.descer();
       yield { teclas: [], foto: `${n}-${c.id}-desceu` };
       if (id) continue;
@@ -170,8 +174,47 @@ export class Jogador {
     };
   }
 
-  /** Segue o caminho do planejador: volante com A e D, R para trocar de sentido, e o pé quase só no freio, que o carro anda sozinho. */
-  private *dirigir(trechos: readonly Trecho[], c: CarroDoTurno, nome: string): Roteiro {
+  /** Vai até o fim do caminho. Como todo mundo, no aperto para, olha de novo e refaz a conta de onde está. */
+  private *dirigir(rota: (folga: number) => Trecho[], c: CarroDoTurno, nome: string): Roteiro {
+    for (let vez = 0; vez < 24; vez++) {
+      const trechos = this.pensar(rota);
+      yield solto;
+      if (trechos ? yield* this.seguir(trechos, c, vez ? null : nome) : yield* this.desencostar()) return;
+      const { pos, rot } = this.jogo.partida.carro.foto();
+      c.pose = { x: pos[0], z: pos[2], y: pos[1], rumo: rumoDe(rot) };
+    }
+    throw new Error(`não achou jeito de levar o carro ${c.id}`);
+  }
+
+  private pensar(rota: (folga: number) => Trecho[]): Trecho[] | null {
+    for (const folga of SOBRA) {
+      try {
+        return this.semSentar(() => rota(folga));
+      } catch {
+        // com esta sobra não passa
+      }
+    }
+    return null;
+  }
+
+  /** Encostado, volta um palmo por onde veio. */
+  private *desencostar(): Generator<Vontade, false, void> {
+    const { carro, cambio } = this.jogo.partida;
+    const s = cambio.marcha === 'R' ? 1 : -1;
+    yield* this.engatar(s);
+    const { pos: de } = carro.foto();
+    const andou = () => Math.hypot(carro.foto().pos[0] - de[0], carro.foto().pos[2] - de[2]);
+    for (const ate = performance.now() + 4000; andou() < 0.35 && performance.now() < ate; ) yield { teclas: carro.velocidade * s < 0.4 ? ['KeyW', 'AltLeft'] : [] };
+    yield* this.parar();
+    return false;
+  }
+
+  private *parar(): Roteiro {
+    while (Math.abs(this.jogo.partida.carro.velocidade) > 0.03) yield { teclas: ['KeyS'] };
+  }
+
+  /** Volante com A e D, R para trocar de sentido, e o pé quase só no freio, que o carro anda sozinho. Falso: saiu do caminho. */
+  private *seguir(trechos: readonly Trecho[], c: CarroDoTurno, nome: string | null): Generator<Vontade, boolean, void> {
     const { partida } = this.jogo;
     const { entreEixos: l } = c.ficha;
     const maximo = geometriaDirecao(c.ficha).estercoMaximo;
@@ -191,8 +234,9 @@ export class Jogador {
       if (total > 0.05) {
         yield* this.engatar(s);
         // parado, com o pé no freio, vira o volante
-        for (const alvo = volanteDe(curva); Math.abs(partida.carro.pedais.volante - alvo) > NO_PONTO; ) yield { teclas: ['KeyS', ...this.girar(alvo)] };
-        if (++parou === 3) yield { teclas: ['KeyS'], foto: `${nome}-dirigindo` };
+        const alvo = volanteDe(curva);
+        for (const ate = performance.now() + 6000; Math.abs(partida.carro.pedais.volante - alvo) > NO_PONTO && performance.now() < ate; ) yield { teclas: ['KeyS', ...this.girar(alvo)] };
+        if (++parou === 3 && nome) yield { teclas: ['KeyS'], foto: `${nome}-dirigindo` };
         let feito = 0;
         for (let enguicado = 0; ; ) {
           const v = eixo();
@@ -205,15 +249,21 @@ export class Jogador {
           const lado = (v.x - o.x) * Math.cos(o.rumo) - (v.z - o.z) * Math.sin(o.rumo);
           const alvo = volanteDe(curva - 0.45 * lado - s * 1.1 * volta(v.rumo - o.rumo));
           enguicado = vel > 0.15 ? performance.now() : enguicado || performance.now();
-          const empurrar = performance.now() - enguicado > 900;
+          const parado = vel > 0.15 ? 0 : performance.now() - enguicado;
+          if (parado > 3500 || Math.abs(lado) > DESVIO || Math.abs(volta(v.rumo - o.rumo)) > TORTO) {
+            yield* this.parar();
+            return false;
+          }
+          const empurrar = parado > 900;
           const teto = Math.min(RITMO, Math.sqrt(1.2 * falta) + 0.1);
           yield { teclas: [...this.girar(alvo), ...(vel > teto ? ['KeyS'] : empurrar ? ['KeyW', 'AltLeft'] : [])] };
         }
-        while (Math.abs(partida.carro.velocidade) > 0.03) yield { teclas: ['KeyS'] };
+        yield* this.parar();
       }
       de = ideal(metros);
     }
     yield* this.esperar(250, 'KeyS');
+    return true;
   }
 
   private girar(alvo: number): string[] {

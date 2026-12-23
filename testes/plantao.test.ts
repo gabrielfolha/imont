@@ -8,7 +8,7 @@ import { rumoDe } from '../src/fisica/matematica';
 import { TURNOS } from '../src/jogo/turno/escala';
 import { NO_QUADRO, chegada } from '../src/jogo/turno/lugar';
 import { Plantao, RECADO, VOLTA } from '../src/jogo/turno/plantao';
-import { porExtenso } from '../src/jogo/turno/rotulo';
+import { lugarEmPalavras, porExtenso } from '../src/jogo/turno/rotulo';
 import { Turno } from '../src/jogo/turno/turno';
 import { PORTA } from '../src/lugares/restaurante/medidas';
 import { centrado, vagaDe } from '../src/lugares/restaurante/vagas';
@@ -68,7 +68,7 @@ describe('o turno num mundo só, a pé e de carro', () => {
     const { x, z } = p.palco.aPe!;
     expect(Math.hypot(x - PORTA.x, z)).toBeLessThan(6);
     expect(z).toBeLessThan(0);
-    expect(plantao.rotulo(plantao.carro(t.cliente)!)).toMatchObject({ papel: 'pedido', lugar: pedido!.tipo === 'guardar' ? 'na rua' : `vaga ${c!.vaga}` });
+    expect(plantao.rotulo(plantao.carro(t.cliente)!)).toMatchObject({ papel: 'pedido', lugar: pedido!.tipo === 'guardar' ? 'na rua' : lugarEmPalavras(c!.vaga!) });
     p.destruir();
   });
 

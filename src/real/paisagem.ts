@@ -13,7 +13,7 @@ import { Relevo } from './relevo';
  * quadrados cada vez maiores, pintado com o mapa visto de cima, e em cópias as casas até 2 km, os prédios até 5 km e as árvores.
  * Só desenho: nada disto tem física, nem sombra. Ao todo são oito desenhos por quadro, sempre os mesmos.
  *
- *   const paisagem = await Paisagem.abrir(base, indice);   paisagem.ligar(cena, sol);
+ *   const paisagem = await Paisagem.abrir(base, indice, respirar);   paisagem.ligar(cena, sol, base);
  *   paisagem.seguir(x, z, (i, j) => cidade.temVista(i, j));   // a cada quadro
  *
  * A câmera precisa enxergar longe (far de 14 km) e a neblina dos blocos combinar com a daqui: NEBLINA_DOS_BLOCOS.
@@ -40,6 +40,11 @@ const PREDIOS_ATE = 5000;
 const MATA = [[900, 13], [1900, 7], [4400, 3]] as const;
 /** Quanto trabalho cabe num quadro, em milissegundos. */
 const FOLGA = 1.5;
+/** Em quanto tempo a neblina abre quando o horizonte chega, em milissegundos. */
+const ABRE_EM = 1400;
+
+/** A luz com que a cena nasce, antes de a hora do dia mexer nela. */
+export interface LuzDeBase { sol: number; cor: Color; ambiente: number }
 
 const suave = (t: number) => {
   const x = Math.min(1, Math.max(0, t));
@@ -421,9 +426,10 @@ function criarAnel(celula: number, meia: number, dentro: number): Anel {
 
 const AR = /* glsl */ `
   uniform vec3 sol, luzSol, luzCeu, luzChao, ar;
+  uniform float veu;
   vec3 iluminar(vec3 cor, vec3 n) { return cor * (luzSol * max(dot(n, sol), 0.0) + mix(luzChao, luzCeu, n.y * 0.5 + 0.5)); }
-  // o ar da serra: azula devagar, e o último morro ainda se separa do céu
-  vec3 comAr(vec3 c, float d) { return mix(c, ar, 1.0 - exp(-d / 3400.0)); }
+  // o ar da serra: azula devagar, e o último morro ainda se separa do céu. O véu é a neblina da abertura, que se desfaz
+  vec3 comAr(vec3 c, float d) { return mix(c, ar, 1.0 - exp(-d / 3400.0 - veu * veu * d * d)); }
   float grao(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
@@ -442,7 +448,7 @@ const DO_CHAO = new Color(0.2, 0.2, 0.18);
 /** A luz é a mesma nos dois materiais: muda uma vez por quadro, aqui. */
 const LUZ = {
   sol: { value: DIRECAO_SOL }, luzSol: { value: DO_SOL.clone() }, luzCeu: { value: DO_CEU.clone() }, luzChao: { value: DO_CHAO.clone() },
-  ar: { value: COR_NEBLINA.clone() }, noite: { value: 0 },
+  ar: { value: COR_NEBLINA.clone() }, veu: { value: 0 }, noite: { value: 0 },
 };
 
 function materialDoChao(mapa: Texture | null, area: Vector4): ShaderMaterial {
@@ -472,6 +478,8 @@ function materialDoChao(mapa: Texture | null, area: Vector4): ShaderMaterial {
       varying float vLonge;
       void main() {
         vec3 c = texture2D(mapa, vMapa).rgb;
+        // tão pouco viva quanto o chão de perto (material-terreno.ts)
+        c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.78);
         c *= mix(0.72 + 0.56 * (grao(vPonto.xz * 0.11) * 0.6 + grao(vPonto.xz * 0.4) * 0.4), 1.0, smoothstep(600.0, 2200.0, vLonge));
         gl_FragColor = vec4(comAr(iluminar(c, normalize(vNormal)), vLonge), 1.0);
         ${FIM}
@@ -543,7 +551,8 @@ export class Paisagem {
   private chaveCopias = '';
   private readonly fila: Generator<void>[] = [];
 
-  static async abrir(base: string, indice: Indice): Promise<Paisagem> {
+  /** Monta aos pedaços e chama `respiro` entre um e outro, para o jogo poder desenhar. */
+  static async abrir(base: string, indice: Indice, respiro: () => Promise<void>): Promise<Paisagem> {
     const ler = async (nome: string) => (await fetch(`${base}${nome}`)).arrayBuffer();
     const [relevo, dados, mapa] = await Promise.all([ler('relevo.bin'), ler('horizonte.bin'), new TextureLoader().loadAsync(`${base}chao.webp`)]);
     mapa.colorSpace = SRGBColorSpace;
@@ -552,7 +561,10 @@ export class Paisagem {
     mapa.minFilter = LinearMipmapLinearFilter;
     mapa.magFilter = LinearFilter;
     mapa.anisotropy = 8;
-    return new Paisagem(new PlanoDaPaisagem(new Relevo(indice.relevo, relevo), indice, dados), mapa, indice.lado);
+    await respiro();
+    const plano = new PlanoDaPaisagem(new Relevo(indice.relevo, relevo), indice, dados);
+    await respiro();
+    return new Paisagem(plano, mapa, indice.lado);
   }
 
   constructor(readonly plano: PlanoDaPaisagem, mapa: Texture | DataTexture, private readonly lado: number) {
@@ -573,20 +585,27 @@ export class Paisagem {
   }
 
   /**
-   * Entra na cena e passa a seguir a luz da hora, que é a que `sol` e `cena` tiverem. Nos espelhos e na câmera de ré,
-   * que enxergam pouco, ela sai e a neblina volta a ser curta. Quem chama ainda não pode ter mudado a hora.
+   * Entra na cena e passa a seguir a luz da hora, que é a que `sol` e `cena` tiverem; `base` é a de quando a cena foi
+   * montada, e é com ela que as cores daqui combinam. Nos espelhos e na câmera de ré, que enxergam pouco, ela sai e a
+   * neblina volta a ser curta. Na tela a neblina abre aos poucos: o horizonte clareia em vez de aparecer de estalo.
    */
-  ligar(cena: Scene, sol: DirectionalLight): void {
-    const base = { sol: sol.intensity, cor: sol.color.clone(), ambiente: cena.environmentIntensity };
+  ligar(cena: Scene, sol: DirectionalLight, base: LuzDeBase): void {
     const neblina = cena.fog as FogExp2;
+    const fechada = neblina.density;
     const antes = cena.onBeforeRender;
+    let desde = 0;
     cena.add(this.grupo);
     cena.onBeforeRender = (...quadro) => {
       antes.apply(cena, quadro);
       const espelho = quadro[0].getRenderTarget() !== null;
-      this.grupo.visible = !espelho;
-      neblina.density = espelho ? NEBLINA_NO_ESPELHO : NEBLINA_DOS_BLOCOS;
-      if (espelho) return;
+      // enquanto os prédios de longe não estão todos no lugar, a neblina continua fechada
+      const pronta = this.chaveCopias !== '' && (desde > 0 || this.fila.length === 0);
+      this.grupo.visible = !espelho && pronta;
+      if (espelho || !pronta) return void (neblina.density = espelho ? NEBLINA_NO_ESPELHO : fechada);
+      desde ||= performance.now();
+      const aberta = Math.min(1, (performance.now() - desde) / ABRE_EM);
+      neblina.density = fechada * (NEBLINA_DOS_BLOCOS / fechada) ** aberta;
+      LUZ.veu.value = fechada * (1 - aberta) ** 2;
       const ceu = cena.environmentIntensity / base.ambiente;
       LUZ.luzSol.value.copy(DO_SOL).multiply(sol.color).multiplyScalar(sol.intensity / base.sol);
       LUZ.luzSol.value.setRGB(LUZ.luzSol.value.r / base.cor.r, LUZ.luzSol.value.g / base.cor.g, LUZ.luzSol.value.b / base.cor.b);
@@ -622,11 +641,5 @@ export class Paisagem {
     }
     const comeco = performance.now();
     while (this.fila.length > 0 && performance.now() - comeco < folga) if (this.fila[0]!.next().done) this.fila.shift();
-  }
-
-  /** Tudo pronto de uma vez, para o começo do jogo. */
-  assentar(x: number, z: number, temVista?: (i: number, j: number) => boolean): void {
-    this.seguir(x, z, temVista, Infinity);
-    this.seguir(x, z, temVista, Infinity);
   }
 }

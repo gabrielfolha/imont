@@ -46,8 +46,10 @@ export const olhandoOCarro = (casa: Lugar): number => Math.atan2(casa.x - casa.p
 export class Rotina {
   private aqui: Aqui | null = null;
   private olhar = 0;
+  private readonly primeira: Lugar;
 
   constructor(private readonly jogo: JogoDoDia, private readonly motor: Motor, private readonly cidade: CidadeDaHistoria, private readonly trabalho: Trabalho) {
+    this.primeira = cidade.casa();
     trabalho.aoAcabar = (r) => this.saiuDoTurno(r);
   }
 
@@ -107,7 +109,8 @@ export class Rotina {
     const ate = (l: Lugar) => Math.hypot(l.porta.x - p.x, l.porta.z - p.z);
     const perto = (l: Lugar): boolean => ate(l) < Math.min(NO_PORTAO, this.jogo.ateUmCarro);
     if (perto(casa)) return dia.minuto - horarioDe(dia.n).acorda > DESPERTO ? { dica: 'dormir', longe: ate(casa), fazer: () => this.dormir() } : null;
-    const outra = this.cidade.moradiasPerto(p.x, p.z, NO_PORTAO).filter(perto).sort((a, b) => ate(a) - ate(b))[0];
+    // o lote em que ele começou é reservado, e não está entre os prédios
+    const outra = [...this.cidade.moradiasPerto(p.x, p.z, NO_PORTAO), this.primeira].filter(perto).sort((a, b) => ate(a) - ate(b))[0];
     return outra ? { dica: 'morar aqui', longe: ate(outra), fazer: () => this.mudar(outra) } : null;
   }
 

@@ -14,6 +14,8 @@ export interface Pedido {
   folga: number;
   /** Quantos estados examinar antes de desistir. */
   limite?: number;
+  /** Acima de 1, prefere chegar logo a achar o caminho mais curto. */
+  pressa?: number;
 }
 
 /** Metros que valem a pena andar a mais para evitar uma troca de sentido e uma troca de volante. */
@@ -123,7 +125,7 @@ class Busca {
   constructor(private readonly p: Pedido) {
     this.poses = [p.planta.pousar(p.fim, p.fim.y)];
     this.falta = distancias(p.planta, p.inicio, p.fim);
-    this.fila.por(0, this.falta(p.fim));
+    this.fila.por(0, 0);
   }
 
   rodar(limite: number): Trecho[] | null {
@@ -155,7 +157,7 @@ class Busca {
         this.pai.push(i);
         this.passos.push({ curva, metros: sentido * PASSO });
         this.ate.push(g);
-        this.fila.por(this.poses.length - 1, g + this.falta(n));
+        this.fila.por(this.poses.length - 1, g + (this.p.pressa ?? 1) * this.falta(n));
       }
     }
   }

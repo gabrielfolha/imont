@@ -16,7 +16,8 @@ const CABECA: Pesar = [['cabeca', 1]];
 export const tom = (c: string, f: number, para = '#000000') => `#${new Color(c).lerp(new Color(para), f).getHexString()}`;
 
 /** Onde o chapéu assenta: um dedo acima da orelha, subindo para a testa. */
-const linhaDoChapeu: Linha = ({ p, parte }) => (parte === P.cabeca ? p[1] - 0.842 - 0.2 * (p[2] - 0.035) : -1);
+export const acimaDoChapeu = ([, y, z]: V3): number => y - 0.842 - 0.2 * (z - 0.035);
+const linhaDoChapeu: Linha = ({ p, parte }) => (parte === P.cabeca ? acimaDoChapeu(p) : -1);
 
 export function tecerChapeu(o: Obra): void {
   const { t, a, m, e, nivel } = o;
@@ -43,14 +44,15 @@ export function tecerChapeu(o: Obra): void {
     return [0, 1, 2].map((q) => mistura(x.p[q]!, y.p[q]!, u)) as unknown as V3;
   };
   const n = palha ? [28, 16, 9][nivel]! : [14, 8, 5][nivel]!;
-  const ate1 = palha ? Math.PI : 1.12;
+  const ate1 = palha ? Math.PI : 0.98;
   const linha = (u: number, dy: number) => Array.from({ length: n + 1 }, (_, i) => {
     const ang = mistura(-ate1, ate1, i / n);
     const p = em(ang);
     const [s, c] = [Math.sin(ang), Math.cos(ang)];
-    const q = palha ? 0.082 : 0.07 * Math.max(0, Math.cos(ang * 1.35)) ** 0.7 + 0.002;
+    const lado = ang / ate1;
+    const q = palha ? 0.082 : 0.074 * Math.max(0, 1 - lado * lado) ** 0.55;
     // a aba do boné cai dos lados; a do chapéu ondula de leve
-    const cai = palha ? 0.014 * u * u + 0.004 * Math.sin(ang * 3) * u : 0.012 * u * u + 0.045 * s * s * u;
+    const cai = palha ? 0.014 * u * u + 0.004 * Math.sin(ang * 3) * u : 0.01 * u * u + 0.021 * lado * lado * u;
     return t.ponto([p[0] + s * q * u * (palha ? 1 : 0.3) * k, p[1] + (dy - cai + (palha ? 0.004 : 0.008) + 0.06 * c * u * 0.2) * k, p[2] + c * q * u * k], CABECA, ang * 0.1, u * 0.08);
   });
   const us = nivel === 0 ? [0, 0.35, 0.7, 1] : [0, 1];
@@ -115,6 +117,31 @@ export function tecerOculos(o: Obra): void {
 }
 
 /** Caminho encostado na roupa, por pontos do peito e das costas; `cima` passa por cima do ombro. */
+/** Brinco pequeno: uma bolinha, ou uma argola em quem é jovem. */
+export function tecerBrincos(o: Obra): void {
+  const { t, a, e, nivel } = o;
+  if (a.silhueta !== 'f' || nivel > 1) return;
+  const k = e.escala;
+  const argola = a.idade === 'jovem';
+  t.vestir({ cor: a.oculos === 'grau' ? '#e9e4da' : '#c9a052', aspereza: 0.25 });
+  for (const s of [1, -1]) {
+    const c = naPessoa(o, [s * 0.0795, 0.756, 0.0515]);
+    const n = nivel === 0 ? 10 : 6;
+    const aneis = argola
+      ? [-1, 0, 1].map((l) => Array.from({ length: n }, (_, i) => {
+        const g = (i / n) * Math.PI * 2;
+        const r = (0.0085 + (l === 0 ? 0.0011 : 0)) * k;
+        return t.ponto([c[0] + s * (0.001 + l * s * 0.0009) * k, c[1] - 0.007 * k + Math.cos(g) * r, c[2] + Math.sin(g) * r], CABECA);
+      }))
+      : [0.0006, 0.0034, 0.0026, 0.0004].map((r, f) => Array.from({ length: n }, (_, i) => {
+        const g = (i / n) * Math.PI * 2;
+        return t.ponto([c[0] + s * (f * 0.0019 - 0.002) * k, c[1] + Math.cos(g) * r * k, c[2] + Math.sin(g) * r * k], CABECA);
+      }));
+    for (let i = 0; i + 1 < aneis.length; i++) s > 0 || argola ? t.coser(aneis[i + 1]!, aneis[i]!, true) : t.coser(aneis[i]!, aneis[i + 1]!, true);
+    if (argola) t.coser(aneis[0]!, aneis[2]!, true);
+  }
+}
+
 function colado(o: Obra, c: Casca, l: readonly (readonly [x: number, y: number, frente: boolean])[], folga: number): { p: V3; n: V3; pesos: Pesos }[] {
   // mais pontos no meio, para a tira não cortar caminho por dentro do peito
   const fino = l.flatMap(([x, y, frente], i) => {
