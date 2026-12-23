@@ -139,6 +139,10 @@ export class Motorista {
   vazio = false;
   /** A mais que isto não anda, m/s: está procurando lugar. */
   maximo = Infinity;
+  /** Está dando a volta no fim de uma rua sem saída. */
+  retorna = false;
+  /** Passou do lugar de dar a volta: não tem por onde seguir. */
+  semSaida = false;
 
   constructor(readonly id: number, readonly veiculo: Veiculo, readonly jeito: Jeito, private rede: RedeViaria, private readonly escolher: (depois: readonly string[]) => string) {}
 
@@ -146,7 +150,7 @@ export class Motorista {
   largar(via: string, s: number, v = 0): void {
     this.rota.length = 0;
     this.rota.push({ via: this.rede.vias.get(via)!, ini: 0 });
-    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, fala: null, desvio: null, manobra: null, ocupa: [], chegada: null, guia: null, maximo: Infinity, naVaga: false, vazio: false });
+    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, fala: null, desvio: null, manobra: null, ocupa: [], chegada: null, guia: null, maximo: Infinity, naVaga: false, vazio: false, retorna: false, semSaida: false });
     this.passes.clear();
     this.rastro.length = 0;
     this.planejar();
@@ -230,7 +234,7 @@ export class Motorista {
    */
   retomar(s: number, frente: P2, tras: P2): void {
     const { balanco, entreEixos } = this.veiculo;
-    Object.assign(this, { s, v: 0, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, desvio: null, manobra: null, ocupa: [] });
+    Object.assign(this, { s, v: 0, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, desvio: null, manobra: null, ocupa: [], retorna: false });
     this.rastro.length = 0;
     const [f, t] = [this.em(s - balanco), this.em(s - balanco - entreEixos)];
     const sobra = (p: P2, q: NaLinha): P2 => [p[0] - q.x, p[1] - q.z];

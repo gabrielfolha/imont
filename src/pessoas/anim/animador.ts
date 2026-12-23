@@ -5,6 +5,7 @@ import { degrau, mistura, norma } from '../corpo/tecelao';
 import { type Esqueleto, O, type Osso } from '../esqueleto';
 import { DO_BRACO, type Extras, type Gesto, type NomeGesto, type Objeto, gesto, porBraco } from './gestos';
 import { dobrar, inverso } from './ik';
+import { sobeDesce } from './marcha';
 import { type Chao, Passos, menorAngulo } from './passos';
 import { Armacao, Pose, deRumo, giro } from './pose';
 
@@ -24,6 +25,8 @@ interface Feitio {
   braco: number;
   curvado: number;
   ritmo: number;
+  /** Quanto o braço esquerdo balança em relação ao direito: ninguém é simétrico. */
+  canhoto: number;
   /** Quem é largo leva o braço mais longe do corpo. */
   largo: number;
   /** Desencontro do relógio, para ninguém respirar junto. */
@@ -83,8 +86,15 @@ export class Animador {
   private relogio = 0;
   private piscar = 1.5;
   private alturaQuadril: number | null = null;
+  /** Metros por segundo com que o quadril sobe. */
+  private subindo = 0;
   private inclinado = 0;
+  private tombado = 0;
+  /** Quanto sobe ou desce por metro andado. */
+  private ladeira = 0;
   private lado = 0;
+  private readonly olhada = { h: 0, v: 0, falta: 2 };
+  private readonly sorte: () => number;
   private olharV = 0;
   private olharH = 0;
   private yChao: number | null = null;
@@ -110,10 +120,12 @@ export class Animador {
       ginga: (a.silhueta === 'f' ? 1.35 : 0.85) * mistura(0.8, 1.25, r()),
       braco: mistura(0.8, 1.2, r()) * (velho ? 0.75 : 1),
       curvado: velho * 0.17 + r() * 0.05 + Math.max(0, a.peso) * -0.04,
-      ritmo: mistura(0.92, 1.08, r()),
+      ritmo: mistura(0.94, 1.05, r()),
       largo: Math.max(0, a.peso) * 0.06 + (a.silhueta === 'f' ? 0.02 : 0),
       atraso: r() * 60,
+      canhoto: mistura(0.86, 1.14, r()),
     };
+    this.sorte = r;
     this.palpebra = a.silhueta === 'f' ? 0.075 : 0.03;
     this.passos = new Passos(esqueleto.medidas, { passada: this.feitio.ritmo * (velho ? 0.84 : 1), base: a.silhueta === 'f' ? 0.72 : 0.9, aberto: mistura(0.04, 0.13, r()) }, chao);
     this.armacao = new Armacao(esqueleto);
@@ -135,7 +147,7 @@ export class Animador {
   colocar(c: Corpo): void {
     this.passos.plantar(c.x, c.z, c.rumo);
     this.alturaQuadril = this.yChao = null;
-    this.inclinado = this.lado = 0;
+    this.inclinado = this.tombado = this.lado = this.ladeira = 0;
     if (this.encaixadoHa !== null) {
       this.deAntes.copiar(this.pose);
       this.soltoHa = 0;
@@ -220,10 +232,14 @@ export class Animador {
   /** Avança e resolve o corpo em pé, andando ou parado. */
   atualizar(dt: number, c: Corpo): void {
     this.relogio += dt;
-    this.yChao = this.yChao === null ? c.y : this.yChao + (c.y - this.yChao) * (1 - Math.exp(-dt * 11));
+    const antes = (this.yChao ??= c.y);
+    // para descer da guia o corpo já baixa enquanto o pé da frente procura o chão
+    this.yChao += (c.y + this.passos.desce(c.x, c.z, c.y) - antes) * (1 - Math.exp(-dt * 11));
+    const anda = Math.hypot(c.vx, c.vz) * dt;
+    if (anda > 1e-3) this.ladeira += (Math.min(0.7, Math.abs(this.yChao - antes) / anda) - this.ladeira) * (1 - Math.exp(-dt * 6));
     const x = zeros();
     this.balanco(dt, c);
-    this.passos.atualizar(dt, c.x, c.z, c.rumo, c.vx, c.vz);
+    this.passos.atualizar(dt, c.x, c.z, c.rumo, c.vx, c.vz, this.ladeira);
     this.pose.copiar(this.base);
     this.soltoHa += dt;
     this.pose.rumo(this.deAntes, 1 - degrau(0, 0.35, this.soltoHa), DO_TRONCO);
@@ -238,41 +254,52 @@ export class Animador {
     const { base: p, passos: s, feitio: f } = this;
     const { k } = this.esqueleto.medidas;
     const v = Math.hypot(c.vx, c.vz);
-    const frente = c.vx * Math.sin(c.rumo) + c.vz * Math.cos(c.rumo);
+    const [sr, cr] = [Math.sin(c.rumo), Math.cos(c.rumo)];
+    const frente = c.vx * sr + c.vz * cr;
     const [a, r] = [s.andar, s.corrida];
     const t = this.relogio + f.atraso;
     const sente = Math.sign(frente) || 1;
     p.zerar();
-    const respira = Math.sin(t * 1.7);
+    const respira = Math.sin(t * 1.7) + 0.25 * Math.sin(t * 3.4 + 0.6);
     // parado, o peso passa de uma perna para a outra de tempos em tempos
     const troca = Math.sin(t * 0.42) + 0.6 * Math.sin(t * 0.27 + 1.3);
     this.lado += (degrau(-0.35, 0.35, troca) * 2 - 1 - this.lado) * (1 - Math.exp(-dt * 2.2));
     const descanso = this.lado * (1 - a);
     s.peso = descanso;
-    const apoio = s.onda(0.31);
+    const apoio = s.onda(0.29);
+    const cai = s.onda(0.21);
     const gira = s.onda();
-    this.inclinado += (mistura(0.02 + 0.03 * v, 0.17, r) * a * sente - this.inclinado) * (1 - Math.exp(-dt * 6));
+    const passo = Math.cos(4 * Math.PI * (s.fase - 0.07));
+    // quem arranca se joga para a frente, quem freia joga o peso para trás, e na curva o corpo cai para dentro
+    const arranca = Math.max(-0.15, Math.min(0.13, (s.acelera.x * sr + s.acelera.z * cr) * 0.022));
+    const curva = Math.max(-0.17, Math.min(0.17, (s.acelera.x * cr - s.acelera.z * sr) * 0.022)) * a;
+    this.inclinado += (mistura(0.074 + 0.026 * v, 0.2, r) * a * sente + arranca - this.inclinado) * (1 - Math.exp(-dt * 8));
+    this.tombado += (curva - this.tombado) * (1 - Math.exp(-dt * 8));
+    // parado, ninguém é estátua: o corpo oscila um centímetro em cima dos pés
+    const [balancaX, balancaZ] = [Math.sin(t * 0.83) + 0.5 * Math.sin(t * 1.37), Math.sin(t * 0.61 + 2) + 0.5 * Math.sin(t * 1.13)].map((q) => q * 0.0045 * (1 - a));
 
-    p.mover('quadril', (0.02 * apoio * a * (1 - r * 0.6) * f.ginga + 0.042 * descanso) * k, 0, 0);
-    p.por('quadril', giro(this.inclinado * 0.45, -0.1 * gira * a * mistura(1, 1.3, r) * sente - 0.06 * descanso, 0.05 * apoio * a * f.ginga * (1 - r * 0.4) + 0.085 * descanso));
-    p.por('cintura', giro(this.inclinado * 0.35 + f.curvado * 0.4 - 0.035, 0.08 * gira * a * sente + 0.03 * descanso, -0.05 * apoio * a * f.ginga - 0.075 * descanso));
-    p.por('peito', giro(this.inclinado * 0.25 + f.curvado * 0.75 + respira * 0.008 - 0.045, 0.13 * gira * a * mistura(1, 1.5, r) * sente + 0.03 * descanso, -0.025 * apoio * a - 0.045 * descanso));
+    p.mover('quadril', (0.021 * apoio * a * (1 - r * 0.65) * mistura(1, f.ginga, 0.5) + 0.042 * descanso + balancaX! + 0.12 * this.tombado) * k, 0, balancaZ! * k);
+    p.por('quadril', giro(this.inclinado * 0.42 + 0.012 * passo * a, -0.095 * gira * a * mistura(1, 1.35, r) * sente - 0.06 * descanso, 0.062 * cai * a * f.ginga * (1 - r * 0.35) + 0.085 * descanso - this.tombado * 0.4));
+    p.por('cintura', giro(this.inclinado * 0.33 + f.curvado * 0.4 - 0.035 * (1 - 0.6 * a), 0.085 * s.onda(0.02) * a * sente + 0.03 * descanso, -0.055 * cai * a * f.ginga - 0.075 * descanso - this.tombado * 0.35));
+    p.por('peito', giro(this.inclinado * 0.25 + f.curvado * 0.75 + respira * 0.011 - 0.045 * (1 - 0.6 * a) - 0.014 * passo * a, 0.125 * s.onda(0.04) * a * mistura(1, 1.5, r) * sente + 0.03 * descanso, -0.03 * apoio * a - 0.045 * descanso - this.tombado * 0.25));
 
     LADOS.forEach((l, i) => {
       const z = i === 0 ? 1 : -1;
-      // o braço vai com a perna do outro lado e atrasa um tiquinho
-      const o = -z * s.onda(0.035) * sente;
-      const amplo = mistura(0.1 + 0.17 * v, 0.62, r) * a * f.braco;
+      // o braço vai com a perna do outro lado; o antebraço chega depois dele, e a mão depois do antebraço
+      const o = -z * s.onda(0.04) * sente;
+      const tarde = -z * s.onda(mistura(0.13, 0.07, r)) * sente;
+      const maisTarde = -z * s.onda(0.19) * sente;
       const carga = this.sacolas[l];
-      const amp = amplo * (1 - 0.72 * carga);
+      const amp = mistura(0.12 + 0.165 * v, 0.6, r) * a * f.braco * (i === 0 ? f.canhoto : 2 - f.canhoto) * (1 - 0.72 * carga);
       porBraco(p, l, {
-        frente: o * amp + mistura(0.03, 0.05, a) - 0.05 * r - f.curvado * 0.4,
-        abre: mistura(0.055 + 0.035 * Math.max(0, -descanso * z), 0.065, a) + f.largo + carga * 0.09 + r * 0.06,
-        torce: mistura(-0.1, -0.12 - 0.25 * Math.max(0, o), a) - r * 0.18,
-        cotovelo: mistura(mistura(0.2, 0.24 + Math.max(0, o) * 0.34, a), 1.55 + o * 0.25, r) * (1 - 0.75 * carga) + 0.04,
-        supina: -0.18 * (1 - carga), punho: 0.05, fecha: Math.max(carga, mistura(0.24, 0.7, r)),
+        frente: o * amp + mistura(0.03, 0.02, a) - 0.05 * r - f.curvado * 0.4 - this.inclinado * 0.4 * (1 - r),
+        abre: mistura(0.055 + 0.035 * Math.max(0, -descanso * z), 0.075 + 0.02 * Math.max(0, -o), a) + f.largo + carga * 0.09 + r * 0.06 + Math.abs(this.tombado) * 0.4,
+        torce: mistura(-0.1, -0.1 - 0.1 * Math.max(0, tarde), a) + r * 0.04,
+        cotovelo: mistura(mistura(0.2, 0.22 + 0.42 * degrau(-0.7, 1, tarde) * Math.min(1, 0.4 + v * 0.45), a), 1.5 + tarde * 0.28, r) * (1 - 0.75 * carga) + 0.04,
+        supina: -0.18 * (1 - carga), punho: 0.05 + 0.13 * maisTarde * a * (1 - carga), fecha: Math.max(carga, mistura(0.35 + 0.05 * maisTarde * a, 0.9, r)),
       });
-      p.por(`ombro${l}` as Osso, giro(0, 0, z * (respira * 0.008 - carga * 0.05) + z * 0.05 * r));
+      // o ombro acompanha o braço e sobe um dedo com a respiração
+      p.por(`ombro${l}` as Osso, giro(0, -z * 0.045 * o * a * (1 - carga), z * (respira * 0.012 - carga * 0.05) + z * 0.05 * r));
       // a sacola balança como pêndulo
       p.por(`sacola${l}` as Osso, giro(-o * 0.16 * a - 0.02, 0, z * (-0.05 + 0.05 * apoio * a)));
       p.esticar(`sacola${l}` as Osso, carga > 0.02 ? carga : 0);
@@ -320,9 +347,17 @@ export class Animador {
     }
   }
 
+  /** Sem nada para olhar, a pessoa olha para um lado de vez em quando e volta. */
+  private vagar(dt: number): { h: number; v: number } {
+    const { olhada: o, sorte } = this;
+    o.falta -= dt;
+    if (o.falta < 0) Object.assign(o, o.h === 0 ? { h: (0.25 + 0.55 * sorte()) * (sorte() < 0.5 ? -1 : 1), v: (sorte() - 0.4) * 0.2, falta: 0.9 + sorte() * 2 } : { h: 0, v: 0, falta: 1.8 + sorte() * 5 });
+    return o;
+  }
+
   /** Cabeça firme no horizonte, olhando para onde interessa; olhos chegam primeiro. Rosto por cima. */
   private cabeca(dt: number, c: Corpo, x: Extras): void {
-    const { pose: p } = this;
+    const { pose: p, passos } = this;
     const e = this.esqueleto;
     let [h, v] = [0, 0];
     if (this.olhar) {
@@ -332,6 +367,11 @@ export class Animador {
       v = -Math.atan2(dy, Math.hypot(dx, dz));
       // atrás das costas ninguém vira o pescoço
       if (Math.abs(h) > 2.2) h = v = 0;
+    } else {
+      const { h: h1, v: v1 } = this.vagar(dt);
+      // parado, olha em volta; andando, a cabeça entra na curva antes do corpo
+      h = h1 * (1 - passos.andar) + Math.max(-0.45, Math.min(0.45, passos.acelera.gira * 0.17)) * passos.andar;
+      v = v1 * (1 - passos.andar) + 0.05 * passos.andar;
     }
     const [hl, vl] = [Math.max(-1.25, Math.min(1.25, h)), Math.max(-0.5, Math.min(0.6, v))];
     const rapido = 1 - Math.exp(-dt * 6.5);
@@ -339,9 +379,11 @@ export class Animador {
     this.olharV += (vl - this.olharV) * rapido;
     const vira = this.olharH + x.vira;
     const baixa = this.olharV + x.baixa;
-    // desconta o balanço do tronco: o olhar não chacoalha com o passo
+    // desconta quase todo o balanço do tronco: o olhar não chacoalha com o passo, mas a cabeça também não é um capacete parado no ar
     const tronco = juntar(juntar(p.ler(O.quadril), p.ler(O.cintura)), p.ler(O.peito));
-    const quer = juntar(giro(0, vira * 0.88), giro(baixa * 0.9, 0, x.deita));
+    const solta = passos.andar * mistura(1, 1.5, passos.corrida);
+    const acena = 0.017 * Math.cos(4 * Math.PI * (passos.fase - 0.12)) * solta;
+    const quer = juntar(giro(0, vira * 0.88 + 0.026 * passos.onda(0.06) * solta), giro(baixa * 0.9 + acena, 0, x.deita + (0.02 * passos.onda(0.33) - this.tombado * 0.35) * solta));
     const falta = limitarGiro(juntar(inverso(tronco), quer), 0.95);
     p.por('pescoco', [falta[0] * 0.42, falta[1] * 0.42, falta[2] * 0.42, Math.sqrt(Math.max(0, 1 - 0.1764 * (falta[0] ** 2 + falta[1] ** 2 + falta[2] ** 2)))]);
     p.por('cabeca', juntar(inverso(p.ler(O.pescoco)), falta));
@@ -357,7 +399,7 @@ export class Animador {
     p.por('boca', giro(Math.min(1, x.boca) * 0.2));
   }
 
-  /** Quadril na altura em que as pernas alcançam os pés, e as pernas dobradas até eles. */
+  /** Quadril na altura que o passo pede, sem passar do que as pernas alcançam; e as pernas dobradas até os pés. */
   private pernas(dt: number, c: Corpo): void {
     const { pose: p, passos: s, armacao } = this;
     const { medidas: m, lugar, desvio } = this.esqueleto;
@@ -366,20 +408,25 @@ export class Animador {
     const y0 = this.yChao!;
     const [px, , pz] = girarV(vira, [p.p[0]!, 0, p.p[2]!]);
     const alto = lugar[O.quadril]![1];
-    const max = (m.coxa + m.canela) * mistura(0.992, 0.965, s.corrida);
-    let y = y0 + alto;
+    // quem corre nunca estica a perna toda
+    const max = (m.coxa + m.canela) * mistura(0.9985, 0.993, s.corrida);
+    let cabe = Infinity;
     LADOS.forEach((l, i) => {
       const d = girarV(q, desvio[O[`coxa${l}` as Osso]]!);
       const a = s.alvos[i]!;
       const longe = Math.hypot(c.x + px + d[0] - a.tornozelo[0], c.z + pz + d[2] - a.tornozelo[2]);
-      const cabe = a.tornozelo[1] + Math.sqrt(Math.max(0.05, max * max - longe * longe)) - d[1];
-      // o pé que está no ar só puxa o quadril perto do fim do passo
-      const folga = a.noAr ? mistura(0.05, 0.34 * (1 - degrau(0.55, 1, s.pes[i]!.u)), s.corrida) * m.k : 0;
-      y = Math.min(y, cabe + folga);
+      // o pé que está no ar só puxa o quadril quando vai encostar
+      const folga = a.noAr ? 0.3 * (1 - degrau(0.6, 1, s.pes[i]!.u)) * m.k : 0;
+      cabe = Math.min(cabe, a.tornozelo[1] + Math.sqrt(Math.max(0.04, max * max - longe * longe)) - d[1] + folga);
     });
-    // correndo o corpo sobe na fase de voo e amortece no apoio
-    y += s.corrida * (-0.02 - 0.028 * Math.cos(4 * Math.PI * (s.fase - 0.13))) * m.k;
-    this.alturaQuadril = this.alturaQuadril === null || Math.abs(this.alturaQuadril - y) > 0.4 ? y : this.alturaQuadril + (y - this.alturaQuadril) * (1 - Math.exp(-dt * 26));
+    // esticada demais, a perna solta o calcanhar antes de o corpo se agachar
+    cabe = Math.max(cabe, y0 + alto - (0.09 + 0.25 * this.ladeira) * m.k - 0.9 * Math.abs(s.pes[0].y - s.pes[1].y));
+    const quer = Math.min(cabe, y0 + alto + mistura(-0.004, sobeDesce(s.fase, s.passada, s.noChao, s.corrida), degrau(0, 0.75, s.andar)) * m.k);
+    const era = this.alturaQuadril === null || Math.abs(this.alturaQuadril - quer) > 0.4 ? quer : this.alturaQuadril;
+    const y = Math.min(era + (quer - era) * (1 - Math.exp(-dt * 40)), cabe + 0.004);
+    // nem para alcançar um degrau fundo o corpo cai de uma vez, e quando a perna afrouxa ele levanta com calma, não num pulo
+    this.alturaQuadril = Math.min(Math.max(y, era - Math.max(0.004, dt * 1.7)), era + Math.max(0.0005, dt * (Math.max(0, this.subindo) + dt * 16)));
+    if (dt > 1e-4) this.subindo = (this.alturaQuadril - era) / dt;
     p.p[1] = this.alturaQuadril - y0 - alto;
     const raiz: V3 = [c.x + px, this.alturaQuadril, c.z + pz];
     const inv = inverso(q);
@@ -389,7 +436,12 @@ export class Animador {
       const frentePe: V3 = [Math.sin(a.rumo), 0, Math.cos(a.rumo)];
       const frenteCorpo: V3 = [Math.sin(c.rumo), 0, Math.cos(c.rumo)];
       const polo: V3 = [frentePe[0] * 0.55 + frenteCorpo[0] * 0.45, 0.12, frentePe[2] * 0.55 + frenteCorpo[2] * 0.45];
-      const { cima, baixo } = dobrar(quadril, a.tornozelo, m.coxa, m.canela, polo);
+      // no ar, o joelho nunca trava: longe demais, o pé vem para perto do corpo
+      const u = a.noAr ? s.pes[i]!.u : 0;
+      const vao = (m.coxa + m.canela) * (1 - 0.05 * degrau(0, 0.25, u) * degrau(0.85, 0.5, u));
+      const [dx, dy, dz] = [a.tornozelo[0] - quadril[0], a.tornozelo[1] - quadril[1], a.tornozelo[2] - quadril[2]];
+      const falta = Math.min(1, vao / Math.hypot(dx, dy, dz));
+      const { cima, baixo } = dobrar(quadril, [quadril[0] + dx * falta, quadril[1] + dy * falta, quadril[2] + dz * falta], m.coxa, m.canela, polo);
       this.porPerna(l, inv, cima, baixo, a.rumo, a.inclina, a.ponta);
     });
     armacao.resolver(p, [c.x, y0, c.z], vira);

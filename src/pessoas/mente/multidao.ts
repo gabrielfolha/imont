@@ -27,6 +27,11 @@ interface Conversa {
   fala: 0 | 1;
 }
 
+/** Quem dá a cada pessoa da rua uma coisa para fazer. */
+export interface Missoes {
+  passo(dt: number, gente: Iterable<Pessoa>): void;
+}
+
 /** Quem passa pela rua por conta própria: escolhe para onde ir, para um pouco, conversa e segue. */
 export class Multidao implements EmVolta {
   readonly pessoas: Pessoa[] = [];
@@ -41,6 +46,8 @@ export class Multidao implements EmVolta {
   foco: { x: number; z: number; raio: number } | null = null;
   /** Só na cidade: a gente acompanha o foco, sem ninguém ver a mudança. */
   arredor: Arredor | null = null;
+  /** Só na cidade: cada um com o seu destino. Sem isto, a gente passeia pela calçada. */
+  missoes: Missoes | null = null;
   private readonly sorte: () => number;
   private readonly conversas: Conversa[] = [];
   private readonly folga = new Map<Pessoa, number>();
@@ -123,15 +130,18 @@ export class Multidao implements EmVolta {
   private passo(dt: number): void {
     this.tempo += dt;
     if (this.arredor && this.foco) this.arredor.passo([...this.passantes], this.foco);
-    let escolhem = ESCOLHEM;
-    for (const p of this.passantes) if (escolhem > 0 && this.rotina(p)) escolhem--;
+    if (this.missoes) this.missoes.passo(dt, this.passantes);
+    else {
+      let escolhem = ESCOLHEM;
+      for (const p of this.passantes) if (escolhem > 0 && this.rotina(p)) escolhem--;
+    }
     this.conversar(dt);
     this.curiosos.passo(dt, this.passantes, this.carros);
     for (const p of this.pessoas) p.passo(dt, this);
   }
 
   /** Um lugar qualquer da calçada, de preferência perto do foco. */
-  private lugar(p: Pessoa): Lugar {
+  lugar(p: Pessoa): Lugar {
     const perto = this.foco && this.arredor?.passeios(this.foco);
     const passeios = perto?.lista.length ? perto.lista : this.caminhos.rede.passeios;
     const total = passeios.reduce((s, q) => s + this.caminhos.metros(q.id), 0);

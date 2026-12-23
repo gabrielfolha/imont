@@ -7,6 +7,7 @@ import type { Pose } from '../mapa/vaga';
 import type { ComandoAPe } from './andante';
 import type { Multidao } from './mente/multidao';
 import { ALCANCE, type Avisar, Manobrista } from './manobrista';
+import { sumico } from './sumir';
 
 /** Tempo de voo entre a câmera do carro e a de quem está a pé, em segundos. */
 const VOO = 0.7;
@@ -36,6 +37,8 @@ export class APe {
   /** O carro ao alcance da mão: qualquer um da rua. */
   alvo: CarroDaRua | null = null;
   private foraAntes = false;
+  /** De onde se vê este quadro. */
+  private olho: Vector3 | null = null;
 
   constructor(cena: Scene, public multidao: Multidao, private readonly avisar: Avisar) {
     this.quem = new Manobrista(cena, avisar);
@@ -153,6 +156,7 @@ export class APe {
 
   /** Leva a câmera de onde estava até a nova, por cima do que quer que tenha cuidado dela. */
   suavizar(camera: PerspectiveCamera, dt: number): void {
+    this.olho = camera.position;
     const v = this.voo;
     if (!v) return;
     v.t += dt / VOO;
@@ -163,10 +167,10 @@ export class APe {
     camera.fov = v.fov + (camera.fov - v.fov) * u;
   }
 
-  /** Pose do quadro. */
+  /** Pose do quadro. Espremido entre a câmera e um muro, ele some aos poucos para não tapar a rua. */
   desenhar(dt: number, dosOlhos: boolean): void {
-    const olhos = dosOlhos && !this.fora;
-    this.quem.posar(dt, olhos);
-    this.quem.corpo.malha.visible = !(this.fora && !this.voo && this.camera.colada);
+    const { quem } = this;
+    quem.corpo.sumida = this.fora && this.olho ? sumico(this.olho, quem.naPorta?.pe ?? quem.pe) : 0;
+    quem.posar(dt, dosOlhos && !this.fora);
   }
 }

@@ -54,6 +54,53 @@ function subir(ficha: FichaCarro, altura: number, angulo: number, kmh: number) {
   return { subiu, segundos, pe: maior, tranco: tranco / 9.81, raspou: raspou * DT };
 }
 
+/** Solto no N, de frente ou de lado para a guia: quantas rodas chegam em cima e com que velocidade, em km/h. */
+function embalar(ficha: FichaCarro, altura: number, angulo: number, kmh: number) {
+  const rumo = ((90 - angulo) * Math.PI) / 180;
+  const longe = ficha.entreEixos / 2 + 1.2;
+  const e = new Ensaio(J, rua(altura, 60), [], [-Math.sin(rumo) * longe, 0.02, -Math.cos(rumo) * longe - (ficha.largura / 2) * Math.sin(rumo)], virado(rumo), ficha);
+  e.carro.pisoEm = (_x, z) => (z > 0.02 ? 'calcada' : 'asfaltoGasto');
+  e.rodar(1, { marcha: 'P' });
+  const v = kmh / 3.6;
+  const vel = new J.Vec3(v * Math.sin(rumo), 0, v * Math.cos(rumo));
+  e.mundo.corpos.SetLinearVelocity(e.carro.corpo.GetID(), vel);
+  J.destroy(vel);
+  for (const r of e.carro.rodas) r.omega = v / ficha.raioRoda;
+  e.carro.pedais.marcha = 'N';
+  const emCima = () => {
+    const { pos, rot, rodas } = e.carro.foto();
+    return rodas.filter((r) => pos[2] + girar(rot, r.centro)[2] > 0.15).length;
+  };
+  for (let t = 0; emCima() < 4 && t < 4; t += DT) e.rodar(DT);
+  const r = { em: emCima(), sai: e.carro.velocidade * 3.6 };
+  e.fim();
+  return r;
+}
+
+/** Parado com a guia no meio do carro, um eixo na rua e o outro na calçada: sai pisando cada vez mais, para a frente ou de ré. */
+function sair(ficha: FichaCarro, altura: number, angulo: number, frenteEmCima: boolean, marcha: 'D' | 'R') {
+  const rumo = ((90 - angulo + (frenteEmCima ? 0 : 180)) * Math.PI) / 180;
+  const e = new Ensaio(J, rua(altura, 60), [], [0, altura + 0.02, 0], virado(rumo), ficha);
+  e.carro.pisoEm = (_x, z) => (z > 0.02 ? 'calcada' : 'asfaltoGasto');
+  e.rodar(1.5, { marcha: 'P' });
+  const emCima = () => {
+    const { pos, rot, rodas } = e.carro.foto();
+    return rodas.filter((r) => pos[2] + girar(rot, r.centro)[2] > 0).length;
+  };
+  const comeco = emCima();
+  let [segundos, raspou, pe] = [0, 0, 0];
+  while (emCima() % 4 !== 0 && segundos < 8) {
+    pe = Math.min(1, 0.2 + 0.2 * segundos);
+    e.rodar(DT, { marcha, acelerador: pe });
+    raspou += Number(e.mundo.raspoes.length > 0) * DT;
+    segundos += DT;
+  }
+  const saiu = emCima() % 4 === 0;
+  const rodas = e.carro.rodas.map((r) => `${(r.carga / 1000).toFixed(1)}${r.naGuia ? 'g' : ''}`).join(' ');
+  e.fim();
+  return { saiu, segundos, pe, raspou, comeco, rodas };
+}
+
 /** Raspa a guia do lado de fora, solto em N, chegando nela a `angulo` graus. */
 function raspar(ficha: FichaCarro, kmh: number, angulo: number) {
   const a = (angulo * Math.PI) / 180;
@@ -96,6 +143,32 @@ describe('calçada', () => {
         expect(s.subiu).toBe(true);
         expect(s.tranco).toBeLessThan(6);
       }
+    }
+  });
+
+  it.each(ids.filter(([id]) => id !== 'onibus'))('%s parado com a guia entre os eixos sai de frente e de ré', (id, ficha) => {
+    const presos: string[] = [];
+    for (const altura of [0.13, 0.15]) {
+      for (const angulo of [90, 45]) {
+        for (const frenteEmCima of [true, false]) {
+          for (const marcha of ['D', 'R'] as const) {
+            const s = sair(ficha, altura, angulo, frenteEmCima, marcha);
+            const conta = `${id.padEnd(12)} ${ficha.tracao}, guia ${altura * 100} cm a ${angulo} graus, ${frenteEmCima ? 'frente' : 'traseira'} em cima, no ${marcha}: ${s.saiu ? 'saiu' : 'PRESO'} em ${s.segundos.toFixed(1)} s, pé até ${(s.pe * 100).toFixed(0)}%, raspou ${s.raspou.toFixed(2)} s, peso nas rodas ${s.rodas} kN`;
+            console.log(conta);
+            expect(s.comeco).toBe(2);
+            if (!s.saiu) presos.push(conta);
+          }
+        }
+      }
+    }
+    expect(presos).toEqual([]);
+  });
+
+  it.each(ids.filter(([id]) => id !== 'onibus'))('%s embalado a 20 km/h, sem pé, sobe a guia inteiro', (id, ficha) => {
+    for (const altura of [0.13, 0.15]) {
+      const conta = [90, 45].flatMap((angulo) => [12, 20, 30].map((kmh) => ({ angulo, kmh, ...embalar(ficha, altura, angulo, kmh) })));
+      console.log(`${id.padEnd(12)} embalado na guia de ${altura * 100} cm: ${conta.map((c) => `${c.angulo} graus a ${c.kmh}, ${c.em} rodas em cima, a ${c.sai.toFixed(0)} km/h`).join(' | ')}`);
+      for (const c of conta) if (c.kmh >= 20) expect(c.em, `${c.angulo} graus a ${c.kmh} km/h`).toBe(4);
     }
   });
 

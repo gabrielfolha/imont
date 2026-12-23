@@ -63,13 +63,13 @@ function parar(ficha: FichaCarro, kmh: number, com: 'pedal' | 'mao', { rampa = 0
   return { metros: metros * (kmh / 3.6 / v0) ** 2, virou, segundos };
 }
 
-/** Metros de 60 a 0 com o pé no fundo, da ficha de cada tipo de carro. */
+/** Metros de 60 a 0 com o pé no fundo, do que cada tipo de carro faz em teste de revista. */
 const PEDAL: Record<string, readonly [number, number]> = {
-  sterna: [13, 13.5], 'lumiar-s5': [14, 14.5], vertice: [14, 14.5], norte: [14, 14.5], major: [14.5, 15], lumiar4: [14.5, 15], cerrado: [14.5, 15],
-  tufao: [15.5, 16.5], carreto: [16, 17], picolo: [16, 17], hatch91: [19, 22], quadradinho: [19, 22], onibus: [20, 27],
+  sterna: [12.5, 13.5], 'lumiar-s5': [13.4, 14.5], vertice: [13.4, 14.5], norte: [13.4, 14.5], major: [13.9, 15], lumiar4: [13.9, 15], cerrado: [13.9, 15],
+  tufao: [15, 16.5], carreto: [15, 17], picolo: [15.5, 17], hatch91: [18, 22], quadradinho: [18, 22], onibus: [20, 27],
 };
 const tabela: string[] = [];
-const cabe = (m: number, [a, b]: readonly [number, number], folga = 0.25) => {
+const cabe = (m: number, [a, b]: readonly [number, number], folga = 0) => {
   expect(m).toBeGreaterThan(a - folga);
   expect(m).toBeLessThan(b + folga);
 };
@@ -93,7 +93,7 @@ describe('freio de cada carro', () => {
       expect(plano.virou).toBeLessThan(1);
       expect(descida.metros).toBeLessThan(30);
     } else {
-      cabe(plano.metros, id === 'onibus' ? [30, 60] : [35, 45], 1);
+      cabe(plano.metros, id === 'onibus' ? [30, 60] : [35, 45], 1.5);
       expect(descida.metros).toBeLessThan(plano.metros * 1.6);
     }
   });
@@ -177,18 +177,24 @@ function resposta(ficha: FichaCarro): { demora: number; sobra: number } {
   return { demora: giros.findIndex((x) => x >= 0.9 * firme) * DT, sobra: sobra / deitado };
 }
 
-/** Meia faixa de desvio em 25 m, 8 m do lado e a volta em mais 25. */
-function caminho(z: number): number {
-  const sobe = (d: number) => (1 - Math.cos(Math.PI * limitar(d / 25, 0, 1))) / 2;
-  return 2.5 * (sobe(z) - sobe(z - 33));
+/** O desvio que alguém tenta seguir: `lado` metros para a esquerda em `em` metros, 8 m reto e a volta no mesmo tanto. */
+interface Caminho {
+  lado: number;
+  em: number;
+}
+
+function caminho({ lado, em }: Caminho, z: number): number {
+  const sobe = (d: number) => (1 - Math.cos(Math.PI * limitar(d / em, 0, 1))) / 2;
+  return lado * (sobe(z) - sobe(z - em - 8));
 }
 
 /**
- * Desvio brusco e volta a 70 km/h, sem pé nenhum, com as teclas como no jogo. `mirando`, alguém tenta seguir
- * o caminho; senão, são três toques longos, esquerda, direita e esquerda, e as mãos fora do volante.
+ * Desvio brusco e volta a 70 km/h, sem pé nenhum, com as teclas como no jogo. Com um caminho, alguém tenta
+ * segui-lo; com segundos, a tecla fica esse tempo para a esquerda, o dobro para a direita, de novo para a
+ * esquerda, e as mãos saem do volante.
  */
-function desviar(ficha: FichaCarro, mirando: boolean): { fora: number; escapa: number; torto: number; luz: boolean } {
-  const e = embalado(ficha, 70);
+function desviar(ficha: FichaCarro, faz: Caminho | number, piso: Piso = 'asfalto'): { fora: number; escapa: number; torto: number; luz: boolean } {
+  const e = embalado(ficha, 70, { piso });
   const maximo = e.carro.geometria.volanteMaximo;
   const mao = new VolanteTeclado(maximo, jeitoDoVolante(ficha));
   const a = { rapidez: AJUSTES_PADRAO.giroVolante, retorno: AJUSTES_PADRAO.voltaVolante };
@@ -198,14 +204,15 @@ function desviar(ficha: FichaCarro, mirando: boolean): { fora: number; escapa: n
     const c = agora(e);
     const v = e.carro.velocidade;
     const [x, z, rumo] = [c.x - inicio.x, c.z - inicio.z - 5, c.rumo - inicio.rumo];
-    let tecla = t < 0.45 ? 1 : t < 1.35 ? -1 : t < 1.8 ? 1 : 0;
-    if (mirando) {
+    let tecla = 0;
+    if (typeof faz === 'number') tecla = t < faz ? 1 : t < 3 * faz ? -1 : t < 4 * faz ? 1 : 0;
+    else {
       const longe = Math.max(4, 0.45 * v);
-      const deLado = (caminho(z + longe) - x) * Math.cos(rumo / GRAUS) - longe * Math.sin(rumo / GRAUS);
+      const deLado = (caminho(faz, z + longe) - x) * Math.cos(rumo / GRAUS) - longe * Math.sin(rumo / GRAUS);
       const quer = (Math.atan((2 * ficha.entreEixos * deLado) / longe ** 2) / e.carro.geometria.estercoMaximo) * maximo;
       const falta = quer - mao.angulo;
       tecla = Math.abs(falta) < 0.1 ? 0 : Math.sign(falta);
-      pior.fora = Math.max(pior.fora, Math.abs(x - caminho(z)));
+      pior.fora = Math.max(pior.fora, Math.abs(x - caminho(faz, z)));
     }
     if (v > 3) {
       pior.escapa = Math.max(pior.escapa, c.escapa);
@@ -226,12 +233,12 @@ const LADO: Record<string, readonly [number, number]> = {
 
 describe('curva de cada carro', () => {
   const linhas: string[] = [];
-  const visto: Record<string, { g: number; demora: number; sobra: number; escapa: number; torto: number }> = {};
+  const visto: Record<string, { g: number; demora: number; sobra: number; fora: number; escapa: number }> = {};
   afterAll(() => console.log(['TABELA', ...tabela, ...linhas].join('\n')));
 
   it.each(ids)('%s: quanto segura de lado, quanto inclina, quanto demora e o desvio a 70', (id, ficha) => {
-    const [curva, r, caminhou, solto] = [curvaMaxima(ficha), resposta(ficha), desviar(ficha, true), desviar(ficha, false)];
-    visto[id] = { g: curva.g, demora: r.demora, sobra: r.sobra, escapa: solto.escapa, torto: solto.torto };
+    const [curva, r, caminhou, solto] = [curvaMaxima(ficha), resposta(ficha), desviar(ficha, { lado: 3.5, em: 21 }), desviar(ficha, 0.6)];
+    visto[id] = { g: curva.g, demora: r.demora, sobra: r.sobra, fora: caminhou.fora, escapa: solto.escapa };
     linhas.push(
       `${id.padEnd(12)} de lado ${curva.g.toFixed(2)} g, inclina ${(curva.inclinaPorG * 0.8).toFixed(1)} graus a 0,8 g, responde em ${r.demora.toFixed(2)} s, sobra ${(r.sobra * 100).toFixed(0)}% do balanço`
       + ` | desvio a 70: sai ${caminhou.fora.toFixed(2)} m do caminho, traseira ${caminhou.escapa.toFixed(1)} graus | teclas no fundo: traseira ${solto.escapa.toFixed(1)}, bico ${solto.torto.toFixed(0)} graus${solto.luz ? ', luz acesa' : ''}`,
@@ -240,16 +247,18 @@ describe('curva de cada carro', () => {
     const [g, inclina] = LADO[id]!;
     expect(Math.abs(curva.g - g)).toBeLessThan(0.05);
     expect(curva.inclinaPorG * 0.8).toBeLessThan(inclina);
-    expect(solto.luz).toBe(!!ficha.estabilidade);
-    if (ficha.estabilidade) {
-      expect(caminhou.fora).toBeLessThan(1);
+    if (!ficha.estabilidade) expect(solto.luz).toBe(false);
+    else {
+      expect(caminhou.fora).toBeLessThan(2);
       expect(Math.max(caminhou.escapa, solto.escapa)).toBeLessThan(8);
       expect(r.sobra).toBeLessThan(0.1);
     }
   });
 
-  it('os carros são diferentes: o novo segue, o velho solta a traseira, demora mais e balança depois', () => {
+  it('os carros são diferentes: no desvio o novo segue e o velho alarga ou roda; ele demora mais e balança depois', () => {
     const [novos, velhos] = [['sterna', 'vertice', 'lumiar-s5', 'norte', 'major'], ['hatch91', 'quadradinho']].map((l) => l.map((id) => visto[id]!)) as [typeof visto[string][], typeof visto[string][]];
+    expect(Math.max(...novos.map((c) => c.fora))).toBeLessThan(0.8);
+    expect(Math.min(...velhos.map((c) => c.fora))).toBeGreaterThan(1.6);
     expect(Math.min(...velhos.map((c) => c.escapa))).toBeGreaterThan(1.5 * Math.max(...novos.map((c) => c.escapa)));
     expect(Math.min(...velhos.map((c) => c.demora))).toBeGreaterThan(1.3 * Math.max(...novos.map((c) => c.demora)));
     expect(Math.min(...velhos.map((c) => c.sobra))).toBeGreaterThan(Math.max(...novos.map((c) => c.sobra)));

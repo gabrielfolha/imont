@@ -13,12 +13,15 @@ import { VolanteTeclado, jeitoDoVolante } from '../src/jogo/volante';
 import { FISICA, type Malha } from '../src/real/malha';
 import { ChaoEmBlocos } from '../src/real/chao-blocos';
 import { criarPisoEm } from '../src/real/minimapa-real';
+import { estaNaHora } from '../src/real/parados';
 import { type PlantaBloco, plantaDe } from '../src/real/planta';
 import { Passeio } from '../src/real/passeio';
 import { objetosDe } from '../src/real/soltas';
 import { NADA } from './apoio';
 import { CENTRO, cidadeSobPedido, emVolta, gerar, lerCidade } from './apoio-real';
 
+/** Os carros parados mudam com o dia: aqui são os das três da tarde, a hora de quem joga sem relógio. */
+const A_TARDE = 15;
 const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Põe um bloco na física: chão, guia, parede, o que cai e os carros parados. Devolve como tirá-lo. */
@@ -32,7 +35,7 @@ function porBloco(p: Passeio, pneus: ChaoEmBlocos, c: ReturnType<typeof lerCidad
   // árvore, poste, placa e lixeira: no jogo só os de perto têm corpo; aqui, todos
   const soltos = [...b.soltas.coisas, ...b.soltas.placas.map((q) => ({ nome: 'placa' as const, ...q }))].flatMap((s) => objetosDe(s));
   for (const o of soltos) p.mundo.por(o);
-  p.estacionados.por(k, b.parados.map((o) => ({ id: o.id, pos: [o.x, o.y, o.z], rot: o.rot, cor: o.cor, ficha: catalogo.find((m) => m.id === o.ficha)?.ficha ?? ficha })));
+  p.estacionados.por(k, b.parados.filter((o) => estaNaHora(o, A_TARDE)).map((o) => ({ id: o.id, pos: [o.x, o.y, o.z], rot: o.rot, cor: o.cor, volante: o.volante, ficha: catalogo.find((m) => m.id === o.ficha)?.ficha ?? ficha })));
   return () => {
     p.estacionados.tirar(k);
     pneus.tirar(k);

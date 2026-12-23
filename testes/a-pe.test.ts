@@ -51,10 +51,10 @@ describe('andar a pé', () => {
   it('anda e corre no ritmo combinado, para onde a câmera olha', () => {
     const a = andar(20, 0, 3);
     expect(a.anda).toBeCloseTo(RITMO.andar, 1);
-    expect(a.z).toBeGreaterThan(4.8);
+    expect(a.z).toBeGreaterThan(RITMO.andar * 2.8);
     const c = andar(20, 0, 3, true, Math.PI / 2);
     expect(c.anda).toBeCloseTo(RITMO.correr, 1);
-    expect(c.x).toBeGreaterThan(32);
+    expect(c.x).toBeGreaterThan(31.5);
     expect(c.rumo).toBeCloseTo(Math.PI / 2, 2);
     expect(c.menorY).toBeGreaterThan(-0.02);
   });

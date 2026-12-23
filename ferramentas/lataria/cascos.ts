@@ -62,7 +62,8 @@ class Escultor {
     // para-lama vale pouco. A faixa toda de uma vez, que é a que encosta numa parede, vale mais que tudo
     const peso = (y: number, z: number) => (y < 0.75 ? 1 : y < 0.95 ? 0.5 : 0.04) * (y < 2 * f.raioRoda && Math.abs(Math.abs(z) - eixo) < f.raioRoda + 0.1 ? 0.25 : 1);
     const toda = this.faixas.length - 1;
-    this.pontas = this.faixas.flatMap(([a, b], faixa) => vistas.silhueta(a, b).filter((_, i) => i % 2 === 0).map(([x, z]) => ({ x, z, faixa, peso: faixa === toda ? 40 : peso(a, z) })));
+    // nela entram todos os pontos: na beira da caixa de roda do ônibus, os que ficavam de fora escondiam 4 cm de erro
+    this.pontas = this.faixas.flatMap(([a, b], faixa) => vistas.silhueta(a, b).filter((_, i) => faixa === toda || i % 2 === 0).map(([x, z]) => ({ x, z, faixa, peso: faixa === toda ? 40 : peso(a, z) })));
     this.prontos = prontos.map((c) => ({ faixas: this.faixas.map(([a, b]) => fatia(c, a, b)), z: [Math.min(...c.pontos.map((p) => p[2])) - 0.25, Math.max(...c.pontos.map((p) => p[2])) + 0.25] }));
     const casas = new Map<string, P3>();
     for (const p of pontos) {

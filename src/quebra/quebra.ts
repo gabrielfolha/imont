@@ -244,10 +244,19 @@ export class Quebra {
       // numa pilha o empurrão passa de um para o outro
       const e = this.empurrando(sa) ? sa.empurradoPor : this.empurrando(sb) ? sb.empurradoPor : null;
       sa.empurradoPor = sb.empurradoPor = e;
-    } else if (solto && !dono && this.mundo.movelDe(sa ? b : a)) {
-      solto.empurradoPor = { quem: sa ? b : a, hora: this.relogio };
-      solto.em.push(sa ? b : a);
-      this.noCarro.add(solto);
+    } else if (solto && !dono) {
+      const corpo = sa ? b : a;
+      const movel = this.mundo.movelDe(corpo);
+      if (movel) {
+        solto.empurradoPor = { quem: corpo, hora: this.relogio };
+        for (const c of solto.em) {
+          const outro = this.mundo.movelDe(c);
+          if (outro && outro !== movel) this.mundo.juntos.push([outro, movel]);
+        }
+        if (!quaseParado(solto.solto!)) this.mundo.inquietos.add(movel);
+        solto.em.push(corpo);
+        this.noCarro.add(solto);
+      }
     }
     if (sa) this.baque(sa, b, m);
     if (sb) this.baque(sb, a, m);
@@ -480,12 +489,12 @@ export class Quebra {
     this.versao++;
   }
 
-  /** Quem está encostado só em carro que dormiu dorme junto: acordado, ele o acordaria no passo seguinte. */
+  /** Quem está quase parado e encostado só em carro que dormiu dorme junto: acordado, ele o acordaria no passo seguinte. */
   private adormecer(): void {
     for (const m of this.noCarro) {
       const { solto: corpo, em } = m;
       m.em = [];
-      if (corpo?.IsActive() && m.calma > TEMPO_PARADO && quaseParado(corpo) && em.every((c) => !c.IsActive())) this.mundo.corpos.DeactivateBody(corpo.GetID());
+      if (corpo?.IsActive() && quaseParado(corpo) && em.every((c) => !c.IsActive())) this.mundo.corpos.DeactivateBody(corpo.GetID());
     }
     this.noCarro.clear();
   }

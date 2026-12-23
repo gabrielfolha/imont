@@ -19,7 +19,8 @@ describe('ruas da cidade', () => {
   it('as faixas de carro ficam no asfalto, emendam umas nas outras e seguem a mão da rua', () => {
     for (const v of b.vias.values()) {
       expect(v.depois.length, v.id).toBeGreaterThan(0);
-      for (const d of v.depois) {
+      // no fim da rua sem saída a volta leva à outra faixa
+      if (!v.retorno) for (const d of v.depois) {
         const [a, c] = [v.linha.em(v.linha.total), b.vias.get(d)!.linha.em(0)];
         expect(Math.hypot(a.x - c.x, a.z - c.z), `${v.id} > ${d}`).toBeLessThan(0.05);
       }
@@ -86,7 +87,7 @@ describe('vida em volta de quem joga', () => {
     for (let i = 0; i < 16; i++) t.por();
     const onibus = t.porOnibus(ONIBUS, b.linhas);
     const gente = new Multidao(b.aPe, new Estorvos([]), 9);
-    const visao = new Visao((x, z, r) => cidade.prediosPerto(x, z, r));
+    const visao = new Visao((x, z, r) => cidade.prediosPerto(x, z, r), (x, z) => cidade.altura(x, z));
     const voltas = new Set<readonly string[]>();
     const aVista: string[] = [];
     let mudancas = 0;

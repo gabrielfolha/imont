@@ -167,7 +167,7 @@ export const conjuntos = {
     suspensao: suspensoes.velho,
     calibragem: [28, 28],
     aderencia: 0.94, assistenteFreio: false, freioEletrico: false,
-    direcao: { lateral: 0.775, abre: 0.02, firmeza: 0.55, atraso: 0.14, rapidez: 0.8, exagero: 8 },
+    direcao: { lateral: 0.775, abre: -0.03, firmeza: 0.55, atraso: 0.14, rapidez: 0.8, exagero: 8 },
     estabilidade: false,
   },
   /** Diesel de 6 cilindros atrás: 900 Nm a 1200 rpm, 256 cv a 2200. */

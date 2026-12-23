@@ -2,6 +2,7 @@ import type { Caminhante } from '../fisica/caminhante';
 import { limitar } from '../fisica/matematica';
 import type { Corpo } from './anim/animador';
 import { menorAngulo } from './anim/passos';
+import { degrau, mistura } from './corpo/tecelao';
 import type { Vizinho } from './mente/desvio';
 
 export interface ComandoAPe {
@@ -13,7 +14,9 @@ export interface ComandoAPe {
 
 export const PARADO: ComandoAPe = { frente: 0, lado: 0, correr: false };
 /** Passo de quem está trabalhando e corrida de quem está atrasado, em m/s. */
-export const RITMO = { andar: 1.75, correr: 4.5 } as const;
+export const RITMO = { andar: 1.65, correr: 4.5 } as const;
+/** Quanto a perna de gente aguenta: arrancar, frear (m/s²) e girar (rad/s), andando e correndo. */
+const PERNA = { arranca: [6, 7.5], freia: [8, 9], gira: [6.5, 5] } as const;
 
 /** Quem o jogador leva a pé: transforma a vontade em velocidade e rumo, e deixa a física dizer onde cabe. */
 export class Andante implements Vizinho {
@@ -21,6 +24,8 @@ export class Andante implements Vizinho {
   readonly raio = 0.25;
   private v = { vx: 0, vz: 0 };
   private visto = { vx: 0, vz: 0 };
+  /** Velocidade do giro do corpo, em rad/s. */
+  private giro = 0;
 
   constructor(readonly caminhante: Caminhante) {}
 
@@ -53,6 +58,7 @@ export class Andante implements Vizinho {
     this.rumo = rumo;
     this.v = { vx: 0, vz: 0 };
     this.visto = { vx: 0, vz: 0 };
+    this.giro = 0;
   }
 
   /** As teclas valem em relação a para onde a câmera olha. */
@@ -84,10 +90,25 @@ export class Andante implements Vizinho {
         vz -= (dz / d) * contra;
       }
     }
+    const quer = Math.hypot(vx, vz);
+    const corre = degrau(2, 3, Math.max(quer, Math.hypot(this.v.vx, this.v.vz)));
+    // quem vai a algum lugar vira o corpo e anda para onde ele aponta; só o passinho de ajeitar vai de lado ou de costas
+    const conduz = degrau(0.45, 1, quer);
+    let gira = 0;
+    if (quer > 0.1 && (conduz > 0 || this.rapidez > 0.25)) {
+      const falta = menorAngulo(Math.atan2(vx, vz) - this.rumo);
+      const max = mistura(PERNA.gira[0], PERNA.gira[1], corre);
+      gira = limitar(falta * 8, -max, max);
+      const vai = this.rumo + falta * mistura(1, 0.4, conduz);
+      const v = quer * mistura(1, degrau(-0.35, 0.75, Math.cos(falta)), conduz);
+      [vx, vz] = [Math.sin(vai) * v, Math.cos(vai) * v];
+    }
+    this.giro += (gira - this.giro) * (1 - Math.exp(-dt * 24));
+    this.rumo = menorAngulo(this.rumo + this.giro * dt);
     const [ax, az] = [vx - this.v.vx, vz - this.v.vz];
     const falta = Math.hypot(ax, az);
-    const quer = Math.hypot(vx, vz);
-    const muda = Math.min(1, ((quer < 0.1 ? 15 : quer > 2.5 ? 12 : 9) * dt) / (falta || 1));
+    const forca = ax * this.v.vx + az * this.v.vz < 0 ? PERNA.freia : PERNA.arranca;
+    const muda = Math.min(1, (mistura(forca[0], forca[1], corre) * dt) / (falta || 1));
     this.v.vx += ax * muda;
     this.v.vz += az * muda;
     const { caminhante: c } = this;
@@ -97,7 +118,6 @@ export class Andante implements Vizinho {
     const u = 1 - Math.exp(-dt * 22);
     this.visto.vx += (c.anda.vx - this.visto.vx) * u;
     this.visto.vz += (c.anda.vz - this.visto.vz) * u;
-    if (Math.hypot(this.visto.vx, this.visto.vz) > 0.25 && quer > 0.1) this.virar(dt, Math.atan2(this.v.vx, this.v.vz), 11);
   }
 
   /** Já está virado para lá. */

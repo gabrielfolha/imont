@@ -101,7 +101,8 @@ describe('carros sem ninguém na tela', () => {
     // o que ficou para trás aparece onde foi largado, com a pintura que o jogador escolheu
     const { grupo } = rua.avulso(p.daMissao)!;
     expect(grupo.visible).toBe(true);
-    expect(grupo.position.distanceTo(new Vector3(...p.daMissao.objeto.pos))).toBeLessThan(1e-6);
+    // centésimo de milímetro, como a placa acima: a física guarda metro em precisão simples, e longe da origem 2 milésimos de mm são ruído
+    expect(grupo.position.distanceTo(new Vector3(...p.daMissao.objeto.pos))).toBeLessThan(1e-5);
   });
 
   it('carro parado que ninguém tocou não é mexido na tela', () => {
