@@ -55,11 +55,11 @@ export function verEstranhos(t: Turno, carros: readonly CarroDaRua[]): void {
 }
 
 /** O que o planejador sabe do turno agora: carros parados, menos o que vai andar. As contas são nas coordenadas do restaurante, onde quer que ele esteja. */
-export function viagem(t: Turno, c: CarroDoTurno, ate: Pose): Viagem & { de: Pose } {
+function viagem(t: Turno, c: CarroDoTurno, ate: Pose): Viagem & { de: Pose } {
   const desenho = noDesenho();
   const parados: Parado[] = t.carros.filter((o) => o.pose && o !== c).map((o) => ({ id: o.id, objeto: comoObjeto(o, desenho) }));
   const soltos = [...estranhos, ...(t.sitio.frente === NA_PITANGUEIRA ? carrosDaRua(t.garagem, desenho) : [])];
-  return { mapa: semRumo(t.sitio), ficha: c.ficha, de: c.pose!, ate, por: pelaRampa(c.pose!, ate), parados, soltos, limite: 120_000 };
+  return { mapa: semRumo(t.sitio), ficha: c.ficha, de: c.pose!, ate, por: pelaRampa(c.pose!, ate), parados, soltos, limite: 120_000, pressa: 1.5 };
 }
 
 /** Onde o carro do cliente para na frente da porta. */
