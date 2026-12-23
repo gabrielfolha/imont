@@ -138,6 +138,11 @@ export class TremDeForca {
     return !this.colada && this.aperto > 1 && this.engatada !== 0;
   }
 
+  /** O controle de tração está tirando motor. */
+  get cortando(): boolean {
+    return this.corteTracao < 0.9;
+  }
+
   passo(e: EntradaTrem): SaidaTrem {
     const { ficha, giro } = this;
     const { dt } = e;
