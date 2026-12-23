@@ -484,6 +484,11 @@ export class Cidade {
     return this.entradas.portas;
   }
 
+  /** Os carros parados dos blocos carregados a menos de `raio` metros, como a cidade os sorteou (posição e giro). */
+  paradosPerto(x: number, z: number, raio: number): Objeto[] {
+    return [...this.blocos.values()].flatMap((b) => b.parados.filter((c) => Math.hypot(c.pos[0] - x, c.pos[2] - z) < raio));
+  }
+
   /** As bombas e os calibradores dos blocos carregados. */
   *paradas(): Iterable<Parada> {
     for (const b of this.blocos.values()) if (b.resposta) yield* b.resposta.paradas;
