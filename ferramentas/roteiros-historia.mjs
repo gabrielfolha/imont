@@ -190,7 +190,7 @@ export async function dia({ pagina, foto }) {
   await pausa(1500);
   console.log(await noDia(pagina));
   await foto('dia-9-terca');
-  // sexta, na saída do turno: a rua só com os faróis
+  // sexta, no fim da tarde e na saída do turno: a rua só com os faróis
   const medir = async (nome) => {
     await pausa(3500);
     console.log(nome, JSON.stringify(await pagina.evaluate(() => {
@@ -198,14 +198,15 @@ export async function dia({ pagina, foto }) {
       return { fps, cpuMs, gpuMs, desenhos };
     })));
   };
-  await pagina.evaluate(() => {
-    const { dia } = window.__imont.jogo.historia.rotina;
-    Object.assign(dia, { n: 5, minuto: 23 * 60 + 30, turno: 'feito' });
-  });
+  const sexta = (minuto) => pagina.evaluate((m) => void Object.assign(window.__imont.jogo.historia.rotina.dia, { n: 5, minuto: m, turno: 'feito' }), minuto);
+  await sexta(17 * 60 + 50);
   await pagina.keyboard.press('KeyF');
   await esperar(pagina, () => !window.__imont.jogo.aPe.fora);
   await pausa(900);
-  await foto('dia-10-noite');
+  await foto('dia-10-entardecer');
+  await sexta(23 * 60 + 30);
+  await pausa(900);
+  await foto('dia-11-noite');
   await medir('noite com farol');
   // sem a luz na cena os shaders se refazem uma vez: a espera deixa isso para trás
   await pagina.evaluate(() => (window.__imont.jogo.luz.farol.visible = false));

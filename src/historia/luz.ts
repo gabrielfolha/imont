@@ -1,4 +1,5 @@
-import { Color, type DirectionalLight, type FogExp2, type HemisphereLight, type Mesh, type Object3D, type Scene, type ShaderMaterial, SpotLight } from 'three';
+import { Color, type DirectionalLight, type FogExp2, type HemisphereLight, type Mesh, type Object3D, type Scene, type ShaderMaterial, SpotLight, Vector3 } from 'three';
+import { DIRECAO_SOL } from '../cenario/ceu';
 
 /** Quanto sobra de cada luz numa hora do dia. As cores multiplicam as do meio da tarde, que é como a cidade foi pintada. */
 interface Hora {
@@ -9,17 +10,31 @@ interface Hora {
   ceu: string;
   /** A luz que vem de todo lado. */
   ambiente: number;
+  /** De onde vem o sol, em graus: do norte para o leste, e acima do horizonte. */
+  rumo: number;
+  altura: number;
+  /** Quanto o horizonte está dourado, de 0 a 1. */
+  dourado: number;
 }
 
+const GRAU = Math.PI / 180;
+/** A neblina da hora dourada. */
+const DOURADA = new Color('#e2c3a0');
+/** Quando o sol some. */
+const POE = 1165;
 const HORAS: readonly Hora[] = [
-  { m: 360, sol: 0.3, corSol: '#ffb27a', ceu: '#a58a8c', ambiente: 0.6 },
-  { m: 540, sol: 0.92, corSol: '#fff4e4', ceu: '#ffffff', ambiente: 1 },
-  { m: 960, sol: 1, corSol: '#ffffff', ceu: '#ffffff', ambiente: 1 },
-  { m: 1070, sol: 0.9, corSol: '#ffd09a', ceu: '#f3dccb', ambiente: 0.9 },
-  { m: 1140, sol: 0.5, corSol: '#ff9d62', ceu: '#a8808a', ambiente: 0.62 },
-  { m: 1200, sol: 0.14, corSol: '#8ea6e6', ceu: '#2f3a63', ambiente: 0.34 },
-  { m: 1290, sol: 0.1, corSol: '#8ea6e6', ceu: '#121a34', ambiente: 0.26 },
-  { m: 1700, sol: 0.1, corSol: '#8ea6e6', ceu: '#121a34', ambiente: 0.26 },
+  { m: 360, sol: 0.3, corSol: '#ffb27a', ceu: '#a58a8c', ambiente: 0.6, rumo: 108, altura: 6, dourado: 1 },
+  { m: 540, sol: 0.92, corSol: '#fff4e4', ceu: '#ffffff', ambiente: 1, rumo: 84, altura: 34, dourado: 0.2 },
+  { m: 720, sol: 1, corSol: '#ffffff', ceu: '#ffffff', ambiente: 1, rumo: 30, altura: 62, dourado: 0 },
+  { m: 960, sol: 1, corSol: '#ffffff', ceu: '#ffffff', ambiente: 1, rumo: -66, altura: 40, dourado: 0.15 },
+  { m: 1070, sol: 0.9, corSol: '#ffd09a', ceu: '#f3dccb', ambiente: 0.9, rumo: -84, altura: 20, dourado: 0.8 },
+  { m: 1110, sol: 0.64, corSol: '#ffb073', ceu: '#cfa79f', ambiente: 0.76, rumo: -92, altura: 11, dourado: 1 },
+  // o sol se põe e, apagado, dá o lugar à lua: a sombra troca de lado sem ninguém ver
+  { m: POE, sol: 0, corSol: '#ff8f55', ceu: '#6b5f7b', ambiente: 0.52, rumo: -100, altura: 2, dourado: 1 },
+  { m: POE + 0.01, sol: 0, corSol: '#8ea6e6', ceu: '#6b5f7b', ambiente: 0.52, rumo: 40, altura: 40, dourado: 1 },
+  { m: 1200, sol: 0.1, corSol: '#8ea6e6', ceu: '#2f3a63', ambiente: 0.36, rumo: 38, altura: 42, dourado: 0.4 },
+  { m: 1290, sol: 0.1, corSol: '#8ea6e6', ceu: '#121a34', ambiente: 0.26, rumo: 30, altura: 46, dourado: 0 },
+  { m: 1700, sol: 0.1, corSol: '#8ea6e6', ceu: '#121a34', ambiente: 0.26, rumo: -20, altura: 50, dourado: 0 },
 ];
 
 export interface LuzDaHora {
@@ -27,6 +42,9 @@ export interface LuzDaHora {
   corSol: Color;
   ceu: Color;
   ambiente: number;
+  /** Do chão para o sol, ou para a lua. */
+  direcao: Vector3;
+  dourado: number;
 }
 
 export function luzDe(minuto: number): LuzDaHora {
@@ -34,8 +52,19 @@ export function luzDe(minuto: number): LuzDaHora {
   const [a, b] = [HORAS[i - 1]!, HORAS[i]!];
   const u = Math.min(1, Math.max(0, (minuto - a.m) / (b.m - a.m)));
   const entre = (p: number, q: number) => p + (q - p) * u;
-  return { sol: entre(a.sol, b.sol), ambiente: entre(a.ambiente, b.ambiente), corSol: new Color(a.corSol).lerp(new Color(b.corSol), u), ceu: new Color(a.ceu).lerp(new Color(b.ceu), u) };
+  const [rumo, altura] = [entre(a.rumo, b.rumo) * GRAU, entre(a.altura, b.altura) * GRAU];
+  return {
+    sol: entre(a.sol, b.sol),
+    ambiente: entre(a.ambiente, b.ambiente),
+    corSol: new Color(a.corSol).lerp(new Color(b.corSol), u),
+    ceu: new Color(a.ceu).lerp(new Color(b.ceu), u),
+    direcao: new Vector3(Math.sin(rumo) * Math.cos(altura), Math.sin(altura), -Math.cos(rumo) * Math.cos(altura)),
+    dourado: entre(a.dourado, b.dourado),
+  };
 }
+
+/** Sol a pino clareia muito mais o chão que sol baixo. O olho se acostuma: a força cede quando ele sobe, e nunca passa disto quando desce. */
+const [ACOSTUMA, BAIXO] = [0.7, 0.2];
 
 /** De quanta luz do dia para baixo o farol acende, e com quanta ele está cheio. */
 const [ACENDE, CHEIO] = [0.95, 0.4];
@@ -47,18 +76,23 @@ const [FAROL, LAMPADA, FACHO] = [40, 0.65, 15];
 /** Escurece e tinge a cena conforme a hora, a partir de como ela foi montada. Só mexe em números: nenhum shader se refaz depois do primeiro quadro. */
 export class LuzDoDia {
   private readonly tinta = { value: new Color(1, 1, 1) };
-  private readonly base: { sol: number; corSol: Color; neblina: Color; ambiente: number };
+  private readonly dourado = { value: 0 };
+  private readonly base: { sol: number; corSol: Color; altura: number; neblina: Color; ambiente: number };
   private readonly doCeu: { luz: HemisphereLight; forca: number }[];
   private antes = -1;
   /** Os dois faróis do carro em uso, num facho só. Existe desde o começo, apagado: uma luz a mais no meio do jogo refaria todos os shaders. */
   private readonly farol = new SpotLight('#ffe6bd', 0, 48, 0.52, 0.8, 1.2);
 
   constructor(private readonly cena: Scene, private readonly sol: DirectionalLight, ceu: Mesh) {
-    this.base = { sol: sol.intensity, corSol: sol.color.clone(), neblina: (cena.fog as FogExp2).color.clone(), ambiente: cena.environmentIntensity };
+    this.base = { sol: sol.intensity, corSol: sol.color.clone(), altura: DIRECAO_SOL.y, neblina: (cena.fog as FogExp2).color.clone(), ambiente: cena.environmentIntensity };
     this.doCeu = cena.children.filter((o): o is HemisphereLight => 'isHemisphereLight' in o).map((luz) => ({ luz, forca: luz.intensity }));
     const m = ceu.material as ShaderMaterial;
     m.uniforms.tinta = this.tinta;
-    m.fragmentShader = m.fragmentShader.replace('void main() {', 'uniform vec3 tinta;\nvoid main() {').replace('gl_FragColor = vec4(c, 1.0);', 'gl_FragColor = vec4(c * tinta, 1.0);');
+    m.uniforms.dourado = this.dourado;
+    m.fragmentShader = m.fragmentShader
+      .replace('void main() {', 'uniform vec3 tinta;\nuniform float dourado;\nvoid main() {')
+      .replace(/vec3 baixo = (.+);/, 'vec3 baixo = mix($1, vec3(1.02, 0.7, 0.44), dourado);')
+      .replace('gl_FragColor = vec4(c, 1.0);', 'gl_FragColor = vec4(c * tinta, 1.0);');
     cena.add(this.farol, this.farol.target);
   }
 
@@ -71,17 +105,19 @@ export class LuzDoDia {
     farol.target.updateMatrixWorld();
   }
 
-  /** De minuto em minuto do jogo basta: a olho, a luz muda sem degrau. */
+  /** De tanto em tanto basta: a olho, a luz muda e a sombra anda sem degrau. */
   mostrar(minuto: number): void {
-    const agora = Math.round(minuto);
+    const agora = Math.round(minuto * 5) / 5;
     if (agora === this.antes) return;
     this.antes = agora;
     const { base, cena, sol } = this;
     const l = luzDe(agora);
-    sol.intensity = base.sol * l.sol;
+    DIRECAO_SOL.copy(l.direcao);
+    sol.intensity = base.sol * l.sol * (base.altura / Math.max(BAIXO, l.direcao.y)) ** ACOSTUMA;
     sol.color.copy(base.corSol).multiply(l.corSol);
     this.tinta.value.copy(l.ceu);
-    (cena.fog as FogExp2).color.copy(base.neblina).multiply(l.ceu);
+    this.dourado.value = l.dourado;
+    (cena.fog as FogExp2).color.copy(base.neblina).lerp(DOURADA, l.dourado).multiply(l.ceu);
     cena.environmentIntensity = base.ambiente * l.ambiente;
     this.farol.intensity = FAROL * farolDe(l);
     for (const { luz, forca } of this.doCeu) luz.intensity = forca * l.ambiente;

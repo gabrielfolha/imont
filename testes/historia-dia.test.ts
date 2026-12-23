@@ -61,6 +61,17 @@ describe('a luz', () => {
     expect(luzDe(1290).ceu.b).toBeGreaterThan(luzDe(1290).ceu.r);
   });
 
+  it('o sol nasce a leste, passa pelo norte e se põe a oeste, e a sombra nunca pula', () => {
+    expect(luzDe(480).direcao.x).toBeGreaterThan(0.5);
+    expect(luzDe(790).direcao.z).toBeLessThan(-0.4);
+    expect(luzDe(1070).direcao.x).toBeLessThan(-0.8);
+    expect(luzDe(780).direcao.y).toBeGreaterThan(luzDe(1070).direcao.y);
+    for (let m = 600; m < 1620; m++) {
+      const [a, b] = [luzDe(m), luzDe(m + 1)];
+      if (a.sol > 0.03 && b.sol > 0.03) expect(a.direcao.angleTo(b.direcao), hora(m)).toBeLessThan(0.01);
+    }
+  });
+
   it('o farol só acende quando escurece', () => {
     expect([600, 960].map((m) => farolDe(luzDe(m)))).toEqual([0, 0]);
     expect(farolDe(luzDe(1140))).toBeGreaterThan(0.5);
