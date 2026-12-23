@@ -1,12 +1,19 @@
 import type { FichaCarro } from '../../carros';
 import { pontas } from '../../fisica/forma';
-import { rumoDe } from '../../fisica/matematica';
+import { type V3, girar, rumoDe } from '../../fisica/matematica';
 import type { Objeto } from '../../mapa/objetos';
 
 /** Coisa vista de cima: círculo ou caixa girada. `hx` é a meia largura (lado) e `hz` a meia profundidade (frente). */
-export type Forma2 =
+export type Forma2 = (
   | { tipo: 'circulo'; x: number; z: number; r: number }
-  | { tipo: 'caixa'; x: number; z: number; rumo: number; hx: number; hz: number };
+  | { tipo: 'caixa'; x: number; z: number; rumo: number; hx: number; hz: number }
+) & {
+  /** De que altura a que altura ela vai, no mundo, onde há um andar em cima do outro. Sem isto, vale para todos. */
+  alturas?: readonly [de: number, ate: number];
+};
+
+/** Quem está de pé neste chão esbarra nela? O que passa por cima da cabeça e o que ficou no andar de baixo, não. */
+export const naAltura = ({ alturas: a }: Forma2, chao: number): boolean => !a || (a[0] < chao + 1.75 && a[1] > chao - 0.2);
 
 export interface Perto {
   /** Distância até a beira; negativa por dentro. */
@@ -41,6 +48,15 @@ export function formaDoCarro(f: FichaCarro, x: number, z: number, rumo: number):
   const { frente, traseira } = pontas(f);
   const meio = (frente + traseira) / 2;
   return { tipo: 'caixa', x: x + Math.sin(rumo) * meio, z: z + Math.cos(rumo) * meio, rumo, hx: f.largura / 2 + 0.06, hz: (frente - traseira) / 2 };
+}
+
+/** O mesmo, com as alturas: para os lugares de dois andares. */
+export function noAndar(o: Objeto): Forma2 {
+  const y = o.pos[1];
+  if (o.forma.tipo === 'carro') return { ...vistoDeCima(o), alturas: [y, y + o.forma.ficha.altura] };
+  const meia: V3 = o.forma.tipo === 'caixa' ? o.forma.meia : [o.forma.raio, o.forma.altura / 2, o.forma.raio];
+  const h = ([[meia[0], 0, 0], [0, meia[1], 0], [0, 0, meia[2]]] as const).reduce((s, v) => s + Math.abs(girar(o.rot, [...v])[1]), 0);
+  return { ...vistoDeCima(o), alturas: [y - h, y + h] };
 }
 
 export function vistoDeCima(o: Objeto): Forma2 {

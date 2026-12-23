@@ -331,7 +331,8 @@ export class Jogo {
     if (this.povoado === mapa) this.gente.multidao.trocarEstorvos(estorvosDe(obstaculos));
     else {
       this.gente?.destruir();
-      this.gente = new Gente(povoarMapa(mapa, obstaculos), alturaChao);
+      // a gente anda no térreo, mesmo com ele no andar de cima
+      this.gente = new Gente(povoarMapa(mapa, obstaculos), (x, z) => alturaChao(x, z, 0));
       this.gente.tecer();
       this.elenco = new Elenco(this.gente);
       this.barulho = new Barulho(this.gente, this.som);

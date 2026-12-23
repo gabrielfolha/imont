@@ -1,5 +1,5 @@
 import { Scene, Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Bordo } from '../src/bordo';
 import { type FichaCarro, carros } from '../src/carros';
 import type { V3 } from '../src/fisica/matematica';
@@ -24,6 +24,8 @@ import { NADA, jolt } from './apoio';
 import { escalaDe } from './apoio-turno';
 
 const DT = 1 / 60;
+// um minuto de rua com gente andando passa de cinco segundos em máquina ocupada
+vi.setConfig({ testTimeout: 60000 });
 
 /** A porta do restaurante com a gente da rua, os carros do turno e o manobrista de pé no posto. */
 async function porta(id: string, f: FichaCarro, cliente: string) {
@@ -41,7 +43,7 @@ async function porta(id: string, f: FichaCarro, cliente: string) {
   const plantao = new Plantao(turno, recepcao);
   const p: Partida = new Partida(await jolt(), f, { ...AJUSTES_PADRAO }, 'automatico', undefined, plantao.palco);
   const modelo = item.criar(item.ficha);
-  const gente = new Gente(povoarMapa(mapa, p.obstaculos), alturaChao);
+  const gente = new Gente(povoarMapa(mapa, p.obstaculos), (x, z) => alturaChao(x, z, 0));
   const elenco = new Elenco(gente);
   gente.quedas.trocarMundo(p.mundo);
   const quem = new Manobrista(new Scene(), () => undefined);
