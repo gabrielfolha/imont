@@ -1,7 +1,7 @@
 import { Box3, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
 import type { BufferGeometry, Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
-import { carros, criarHatch91Estacionado, criarLumiar4Estacionado, hatch91, lumiar4, rodas } from '../src/carros';
+import { carros, criarHatch91Estacionado, criarLumiar4Estacionado, criarLumiarS5Estacionado, hatch91, lumiar4, lumiarS5, rodas } from '../src/carros';
 import type { ModeloCarro } from '../src/carros';
 
 const malhas = (c: ModeloCarro) => {
@@ -162,7 +162,7 @@ describe.each(carros.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { 
       c.definirRoda(d.id);
       const l = malhas(c);
       expect(l.length).toBeLessThanOrEqual(20);
-      expect(triangulos(l), d.id).toBeLessThan(66000);
+      expect(triangulos(l), d.id).toBeLessThan(60000);
     }
   });
 });
@@ -170,14 +170,28 @@ describe.each(carros.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { 
 describe.each([
   ['hatch91', criarHatch91Estacionado, hatch91],
   ['lumiar4', criarLumiar4Estacionado, lumiar4],
+  ['lumiar-s5', criarLumiarS5Estacionado, lumiarS5],
 ] as const)('versão estacionada %s', (_id, criar, ficha) => {
   it('é mais leve e mantém o contrato', () => {
     const c = criar(ficha);
-    const l = malhas(c);
-    expect(l.length).toBeLessThanOrEqual(14);
-    expect(triangulos(l)).toBeLessThan(43000);
+    for (const d of rodas) {
+      c.definirRoda(d.id);
+      const l = malhas(c);
+      expect(l.length).toBeLessThanOrEqual(14);
+      expect(triangulos(l), d.id).toBeLessThanOrEqual(12000);
+    }
     expect(c.retrovisores.interno).toBeInstanceOf(Mesh);
     expect(c.volante).toBeDefined();
     expect(c.definirPainel).toBeUndefined();
+  });
+
+  it('continua do tamanho do carro de verdade', () => {
+    const c = criar(ficha);
+    c.grupo.updateMatrixWorld(true);
+    const lata = new Box3().setFromObject(nome(c, 'pintura'));
+    expect(Math.abs(lata.max.y - ficha.altura)).toBeLessThan(0.02);
+    expect(Math.abs(lata.max.z - lata.min.z - ficha.comprimento)).toBeLessThan(0.05);
+    // nenhum vértice pode sumir no infinito quando a malha é enxugada
+    for (const m of malhas(c)) for (const v of (m.geometry as BufferGeometry).attributes.position!.array) if (!Number.isFinite(v)) throw new Error(m.name);
   });
 });
