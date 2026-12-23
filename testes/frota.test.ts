@@ -154,6 +154,21 @@ describe('carro parado', () => {
     p.fim();
   });
 
+  it('a pancada aparece inteira, caia onde cair no passo em que os dois se tocam', async () => {
+    const J = await jolt();
+    // a 25 km/h um passo são 3 cm: a folga varre esse tanto, e com ela os 5 mm em que o Jolt freia antes de encostar
+    for (let folga = 0.5; folga < 0.53; folga += 0.002) {
+      const p = new Patio(J);
+      const [bate] = [p.por(hatch91, 0, 0), p.por(hatch91, 0, fila(hatch91, hatch91, folga))];
+      p.sossegar();
+      p.lancar(bate, 25);
+      let primeira = 0;
+      p.rodar(0.3, () => void (primeira ||= p.mundo.impactos[0]?.velocidade ?? 0));
+      expect(primeira * 3.6, `folga de ${folga.toFixed(3)} m`).toBeGreaterThan(23);
+      p.fim();
+    }
+  });
+
   it('empurrão devagar vence o atrito aos poucos', async () => {
     const J = await jolt();
     const p = new Patio(J);
