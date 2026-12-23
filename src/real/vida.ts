@@ -77,7 +77,8 @@ export class Vida {
   /** Os sons da calçada, cada um de onde vem. */
   readonly barulho: Barulho;
   private readonly barulhos: { atualizar(camera: PerspectiveCamera): void }[];
-  private readonly passageiros: Passageiros;
+  /** Nulo num bairro em que não passa ônibus. */
+  private readonly passageiros: Passageiros | null;
   private readonly queixas: Queixas;
   /** O que da rua segura um carro. */
   private readonly solidos: readonly Objeto[];
@@ -109,10 +110,10 @@ export class Vida {
     this.transito.entradas.escondido = this.visao.escondido;
     this.naTela = new TransitoNaTela(this.transito, this.chao);
     for (let i = 0; i < lotacao.carros; i++) this.naTela.por(modelos[i % modelos.length]!);
-    const onibus = this.naTela.porOnibus(criarComPortas(), b.linhas);
+    const onibus = b.linhas.length > 0 ? this.naTela.porOnibus(criarComPortas(), b.linhas) : null;
     this.queixas = new Queixas(this.transito, sorteio(77));
     this.elenco = new Elenco(this.gente);
-    this.passageiros = this.naTela.passageiros(onibus, this.elenco, this.visao.escondido);
+    this.passageiros = onibus && this.naTela.passageiros(onibus, this.elenco, this.visao.escondido);
     this.convivio = new Convivio(this.transito, multidao, b.aPe.travessias);
     this.barulho = new Barulho(this.gente, som);
     this.barulhos = [this.barulho, new BarulhoDoTransito(this.transito, som)];
