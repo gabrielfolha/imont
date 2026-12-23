@@ -54,6 +54,29 @@ function subir(ficha: FichaCarro, altura: number, angulo: number, kmh: number) {
   return { subiu, segundos, pe: maior, tranco: tranco / 9.81, raspou: raspou * DT };
 }
 
+/** Parado com a guia no meio do carro, um eixo na rua e o outro na calçada: sai com o pé no fundo, para a frente ou de ré. */
+function sair(ficha: FichaCarro, altura: number, angulo: number, frenteEmCima: boolean, marcha: 'D' | 'R') {
+  const rumo = ((90 - angulo + (frenteEmCima ? 0 : 180)) * Math.PI) / 180;
+  const e = new Ensaio(J, rua(altura, 60), [], [0, altura + 0.02, 0], virado(rumo), ficha);
+  e.carro.pisoEm = (_x, z) => (z > 0.02 ? 'calcada' : 'asfaltoGasto');
+  e.rodar(1.5, { marcha: 'P' });
+  const emCima = () => {
+    const { pos, rot, rodas } = e.carro.foto();
+    return rodas.filter((r) => pos[2] + girar(rot, r.centro)[2] > 0).length;
+  };
+  const comeco = emCima();
+  let [segundos, raspou] = [0, 0];
+  while (emCima() % 4 !== 0 && segundos < 8) {
+    e.rodar(DT, { marcha, acelerador: 1 });
+    raspou += Number(e.mundo.raspoes.length > 0) * DT;
+    segundos += DT;
+  }
+  const saiu = emCima() % 4 === 0;
+  const rodas = e.carro.rodas.map((r) => `${(r.carga / 1000).toFixed(1)}${r.naGuia ? 'g' : ''}`).join(' ');
+  e.fim();
+  return { saiu, segundos, raspou, comeco, rodas };
+}
+
 /** Raspa a guia do lado de fora, solto em N, chegando nela a `angulo` graus. */
 function raspar(ficha: FichaCarro, kmh: number, angulo: number) {
   const a = (angulo * Math.PI) / 180;
@@ -97,6 +120,24 @@ describe('calçada', () => {
         expect(s.tranco).toBeLessThan(6);
       }
     }
+  });
+
+  it.each(ids.filter(([id]) => id !== 'onibus'))('%s parado com a guia entre os eixos sai de frente e de ré', (id, ficha) => {
+    const presos: string[] = [];
+    for (const altura of [0.13, 0.15]) {
+      for (const angulo of [90, 45]) {
+        for (const frenteEmCima of [true, false]) {
+          for (const marcha of ['D', 'R'] as const) {
+            const s = sair(ficha, altura, angulo, frenteEmCima, marcha);
+            const conta = `${id.padEnd(12)} ${ficha.tracao}, guia ${altura * 100} cm a ${angulo} graus, ${frenteEmCima ? 'frente' : 'traseira'} em cima, no ${marcha}: ${s.saiu ? 'saiu' : 'PRESO'} em ${s.segundos.toFixed(1)} s, raspou ${s.raspou.toFixed(2)} s, peso nas rodas ${s.rodas} kN`;
+            console.log(conta);
+            expect(s.comeco).toBe(2);
+            if (!s.saiu) presos.push(conta);
+          }
+        }
+      }
+    }
+    expect(presos).toEqual([]);
   });
 
   it.each(ids)('%s raspa a guia a 30, 50 e 70 km/h e continua em pé', (id, ficha) => {
