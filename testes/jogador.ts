@@ -238,7 +238,7 @@ export class Jogador {
         for (const ate = performance.now() + 6000; Math.abs(partida.carro.pedais.volante - alvo) > NO_PONTO && performance.now() < ate; ) yield { teclas: ['KeyS', ...this.girar(alvo)] };
         if (++parou === 3 && nome) yield { teclas: ['KeyS'], foto: `${nome}-dirigindo` };
         let feito = 0;
-        for (let enguicado = 0; ; ) {
+        for (let [enguicado, empurrando] = [0, false]; ; ) {
           const v = eixo();
           const longe = (d: number) => ((p) => Math.hypot(p.x - v.x, p.z - v.z))(ideal(d * s));
           while (feito < total && longe(feito + 0.02) < longe(feito)) feito += 0.02;
@@ -254,9 +254,10 @@ export class Jogador {
             yield* this.parar();
             return false;
           }
-          const empurrar = parado > 900;
           const teto = Math.min(RITMO, Math.sqrt(1.2 * falta) + 0.1);
-          yield { teclas: [...this.girar(alvo), ...(vel > teto ? ['KeyS'] : empurrar ? ['KeyW', 'AltLeft'] : [])] };
+          // na subidinha do portão o carro não vai sozinho: pé no acelerador até ele embalar
+          empurrando = parado > 600 || (empurrando && vel < teto * 0.8);
+          yield { teclas: [...this.girar(alvo), ...(vel > teto ? ['KeyS'] : empurrando ? ['KeyW', 'AltLeft'] : [])] };
         }
         yield* this.parar();
       }
