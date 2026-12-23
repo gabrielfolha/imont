@@ -95,7 +95,8 @@ export class Plantao implements Juiz {
   get destino(): Destino | null {
     const { turno, partida: p } = this;
     const { cliente } = turno;
-    if (turno.resolvido) return null;
+    // enquanto a cortina fecha, o mundo do turno ainda não existe e o jogo já pergunta
+    if (!p || turno.resolvido) return null;
     if (p.dirigindo) {
       if (this.de(p.dele) !== cliente) return null;
       const [x, z] = meioDaVaga(p.missao.vaga);

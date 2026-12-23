@@ -59,6 +59,10 @@ async function abrir(id: string) {
 }
 
 describe('o turno num mundo só, a pé e de carro', () => {
+  it('antes de o mundo do turno existir, não aponta para lugar nenhum', () => {
+    expect(new Plantao(new Turno(turno('vaga-dupla'), GARAGEM)).destino).toBeNull();
+  });
+
   it('começa a pé, com cada carro como o dono deixou, e o relógio só anda quando ele se mexe', async () => {
     const { p, plantao, t, esperar } = await abrir('primeiro-cliente');
     expect(p.dirigindo).toBe(false);
