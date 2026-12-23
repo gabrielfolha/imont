@@ -1761,7 +1761,7 @@ const blocoDe = (x, z, naBorda = false) => {
   if (naBorda && i >= I0 - 1 && i <= I1 + 1 && j >= J0 - 1 && j <= J1 + 1) [i, j] = [limitar(i, I0, I1), limitar(j, J0, J1)];
   if (i < I0 || i > I1 || j < J0 || j > J1) return null;
   const k = `${i}_${j}`;
-  return blocos.get(k) ?? blocos.set(k, { i, j, nomes: [], vias: [], cruzamentos: [], predios: [], arvores: [] }).get(k);
+  return blocos.get(k) ?? blocos.set(k, { i, j, nomes: [], vias: [], cruzamentos: [], predios: [], arvores: [], ...(process.env.IMONT_CADASTRO && { cad: 1 }) }).get(k);
 };
 const MAX_INTERVALOS = 12;
 let pecas = 0;

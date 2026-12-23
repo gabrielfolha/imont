@@ -1,4 +1,5 @@
 import { type Edificio, planejarEdificio } from '../cenario/construcao/bairro/edificio';
+import { planejarLoteMurado } from '../cenario/construcao/bairro/lote-murado';
 import { type Morada, planejar } from '../cenario/construcao/bairro/morada';
 import { areaDe } from '../cenario/construcao/paredes';
 import type { P3 as Ponto3 } from '../cenario/malha';
@@ -134,8 +135,15 @@ export function edificioDe(p: Predio, chao: Chao): Edificio | null {
   return e;
 }
 
+/** O muro em volta de um terreno vazio. */
+function loteMuradoDe(p: Predio, chao: Chao, viz: Vizinhanca): Obra | null {
+  if (p.uso !== 'terreno') return null;
+  const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
+  return planejarLoteMurado({ contorno: p.contorno, frente: p.frente, semente: p.semente, chao: chao.altura, entradas: viz.entradasPerto((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) });
+}
+
 /** O que se ergue neste contorno com o desenho e a física do mesmo plano. Nulo quando fica com o desenho genérico. */
-export const obraDe = (p: Predio, chao: Chao, viz: Vizinhanca): Obra | null => moradaDe(p, chao, viz) ?? edificioDe(p, chao);
+export const obraDe = (p: Predio, chao: Chao, viz: Vizinhanca): Obra | null => moradaDe(p, chao, viz) ?? edificioDe(p, chao) ?? loteMuradoDe(p, chao, viz);
 export type Obra = Pick<Morada, 'solidos' | 'pisos' | 'carros' | 'porta' | 'desenhar'>;
 
 /** Paredes, muros, pilares e piso de garagem como a física os sente: exatamente onde são desenhados. */

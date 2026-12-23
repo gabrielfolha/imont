@@ -101,6 +101,13 @@ describe('do bloco para a rua', () => {
     expect(torre7!.terreo).toEqual([{ tipo: 'bar', nome: 'Bar' }, { tipo: 'loja', nome: 'Casa: a Prova' }]);
     expect(casa!.comercio).toBeUndefined();
   });
+  it('no bloco do cadastro o terreno do miolo fica como está, sem loja inventada', () => {
+    const lote = (x: number, s: number): object => ({ p: [x, 0, x + 1000, 0, x + 1000, -1400, x, -1400], f: 0, y: 0, u: 'terreno', a: 1, s, r: 1 });
+    const cru = { i: 0, j: 0, nomes: [], vias: [], cruzamentos: [], arvores: [], predios: Array.from({ length: 12 }, (_, k) => lote(k * 1000, k * 977)) };
+    expect(lerBloco({ ...cru, cad: 1 }, 200).predios.every((p) => p.uso === 'terreno')).toBe(true);
+    expect(lerBloco(cru, 200).predios.some((p) => p.uso === 'loja')).toBe(true);
+  });
+
   it('qualquer nome se escreve com as letras avulsas da folha', () => {
     for (const texto of ['Panificadora Coração & Pão', 'Xis 24 Horas', 'ÓTICA ÍRIS']) {
       const { pedacos, razao } = letreiroDe(texto);

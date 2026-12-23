@@ -21,7 +21,7 @@ const SANTOS = new Set(['SAO', 'SANTA', 'SANTO', 'SAN', 'DOM', 'NOSSA']);
 const SOBRA = new Set('EIEF LTDA ME EPP EIRELI MEI CNPJ SA MATRIZ FILIAL ESTABELECIMENTO EMPRESA'.split(' '));
 const PARECE_MARCA = /TEC|MAQ|FARMA|PATO|DUCK|^SUL|SUL$|LAVA|CELL|CAR$|MEC$|AGRO|AUTO|ELETRO|INFO|FLEX|LUX$|PLAST|GRAF|MIX|NET$|SOFT|SPORT|FIT$|^BIO|COOP|^UNI|VET$|DOG|FRIO|OESTE|NORTE$|HIDRO|FISIO|ODONTO|CRED|INOX|METAL|CONSTRU|SAT$|SOLAR|DIESEL|PNEU|BURG|SUSHI|LANCH|PIZZA|MODA|HAIR|BIJU|\d/;
 
-const RESERVADO = /\b(PSICO\w*|PSCICO\w*|PSIQ\w*|PSICAN\w*|CAPS|SAUDE MENTAL|TERAPEUTICA|DEPENDENTES?|ALCOOLIC[AO]S|NARCOTIC[AO]S|REABILITACAO|CRAS|CREAS|ASSIST\w* SOCIAL|ACAO SOCIAL|SERVICO SOCIAL|PROMOCAO SOCIAL|SECRETARIA D[AE] FAMILIA|ABRIGO|ALBERGUE|CASA LAR|LAR D[EOA]S?|ASILO|IDOSOS?|ACOLHIMENTO|ACOLHER|CASA DE PASSAGEM|ORFANATO|DELEGACIA|POLICIA|PRESIDIO|CADEIA|PENITENCIARIA|DETENCAO|CENSE|DEPEN|CONSELHO TUTELAR|MATERNIDADE|HIV|AIDS|DEFIC\w+|APAE|CASA DE APOIO|REINTEGRACAO|SEGURANCA PUBLICA|PERICIA|SOS VIDA|CANCER|FUNDA\w*BEM|FILANTROPIC[AO]|BENEFICENTE|CEMITERIO D?A? ?FAMILIA|CENTRAL DE OBITOS|CANDOMBLE|UMBANDA|TERREIRO)\b/;
+const RESERVADO = /\b(PSICO\w*|PSCICO\w*|PSIQ\w*|PSICAN\w*|CAPS|SAUDE MENTAL|TERAPEUTICA|DEPENDENTES?|ALCOOLIC[AO]S|NARCOTIC[AO]S|REABILITACAO|CRAS|CREAS|ASSIST\w* SOCIAL|ACAO SOCIAL|CENTRO SOCIAL|SERVICO SOCIAL|PROMOCAO SOCIAL|SECRETARIA D[AE] FAMILIA|ABRIGO|ALBERGUE|CASA LAR|LAR D[EOA]S?|ASILO|IDOSOS?|ACOLHIMENTO|ACOLHER|CASA DE PASSAGEM|ORFANATO|DELEGACIA|POLICIA|PRESIDIO|CADEIA|PENITENCIARIA|DETENCAO|CENSE|DEPEN|CONSELHO TUTELAR|MATERNIDADE|HIV|AIDS|DEFIC\w+|APAE|CASA DE APOIO|REINTEGRACAO|SEGURANCA PUBLICA|PERICIA|SOS VIDA|CANCER|FUNDA\w*BEM|FILANTROPIC[AO]|BENEFICENTE|CEMITERIO D?A? ?FAMILIA|CENTRAL DE OBITOS|CANDOMBLE|UMBANDA|TERREIRO)\b/;
 const VAGO = /\b(VAG[AO]S?|VAZI[AO]S?|DESOCUPAD[AO]S?|DESATIVAD[AO]S?|FECHAD[AO]S?|INATIV[AO]S?|ALUGA(R|M|SE)?|ABANDONAD[AO]S?|SEM USO|COMITE ELEITORAL)\b/;
 const SEM_NOME = /^NAO TEM$|\b(MORAVA|DATA BASE|MENSALISTA)\b|\b(SEM|NAO TEM) (NOME|NONE|IDENTIFICACAO|DENOMINACAO|PLACA|LETREIRO)\b|\bNAO (IDENTIFICADO|INFORMADO)\b/;
 /** Lavoura e criação: não há loja nenhuma ali. */
@@ -32,6 +32,9 @@ const DE_CARRO = /\b(AUDI|BMW|CHERY|CHEVROLET|CITROEN|DUCATI|FIAT|FORD|HONDA|HYU
 
 /** Ramos em que o nome próprio é o de um profissional, e não o de uma loja. */
 const DE_PROFISSIONAL = new Set(['clinica', 'escritorio']);
+const FILIACAO = new Set(['SANTOS', 'JUNIOR', 'FILHO', 'NETO', 'NETTO', 'SOBRINHO']);
+/** Sem uma destas, o nome de uma clínica não diz do que ela trata, e pode ser do que não se conta. */
+const DE_SAUDE = /^(CLINI|ODONT|DENT|ORAL|ORTO|LABOR|FISIO|MEDIC|SAUDE|HOSPIT|UPA$|UNIMED|RADIO|DIAGN|VACIN|PILATES|NUTRI|MASS|OFTALM|CIRURG|AMBULAT|POSTO$|URO|EXAME|ULTRA|FARMAC|OCULOS$|ESTETIC|COLETA$)/;
 const PROFISSIONAL = /\b(ADVO\w*|ODONTO\w*|DENT\w*|CONTAB\w*|CONTADOR\w*|ARQUITET\w*|ENGENH\w*|MEDIC\w*|FISIO\w*|CORRETOR\w*|PERSONAL|NUTRI\w*|MASSO\w*|MASSAGE\w*|TERAP\w*|ESTETICISTA|FONO\w*|CONSULT\w*|DR|DRA|TABELI\w*|CARTORIO|DESPACHANTE\w*|FOTOGRAF\w*|COSTUR\w*|PINTOR|ELETRICISTA|MANICURE|PEDICURE|PSI\w*)\b/;
 
 /** O nome cru em palavras maiúsculas sem acento, já com a grafia errada acertada. */
@@ -47,7 +50,7 @@ function deGente(p, profissional, religioso) {
   const fora = new Set();
   const suspeita = (i) => (GENTE.has(p[i]) && !(religioso && p[i] === 'BATISTA')) || (!conhecida(p[i]) && !sigla(p[i]) && !/^\d+$/.test(p[i]));
   for (let i = 0; i < p.length; i++) {
-    if (TITULOS.has(p[i])) { fora.add(i); continue; }
+    if (TITULOS.has(p[i]) || (profissional && FILIACAO.has(p[i]) && !SANTOS.has(p[i - 1]))) { fora.add(i); continue; }
     if (!suspeita(i) && !(p[i].length === 1 && !MIUDAS.has(p[i]) && i + 1 < p.length && suspeita(i + 1))) continue;
     // a corrida: nomes seguidos, com as partículas entre eles
     const corrida = [i];
@@ -120,11 +123,15 @@ export function letreiro(nome, tipo, religioso = false) {
   // só dois sobrenomes ("Fulano e Beltrano"), ou uma palavra comprida que juntou várias: não dá para saber o que é
   if (tipo === 'loja' && p.length === 3 && p[1] === 'E' && !conhecida(p[0]) && !conhecida(p[2])) return { situacao: 'ramo', texto: '' };
   if (p.some((q) => q.length > 14 && !conhecida(q))) return { situacao: 'ramo', texto: '' };
+  // "Fulano E Sobrenome" pode ser um nome só, com a inicial do meio
+  const estranha = (q) => q && !conhecida(q) && !GENTE.has(q);
+  if (p.some((q, i) => q === 'E' && ((GENTE.has(p[i - 1]) && estranha(p[i + 1])) || (estranha(p[i - 1]) && GENTE.has(p[i + 1]))))) return { situacao: 'ramo', texto: '' };
   const profissional = DE_PROFISSIONAL.has(tipo) || PROFISSIONAL.test(n);
   const fora = deGente(p, profissional, religioso);
   const resto = encurtar(aparar(p.filter((q, i) => !fora.has(i) && !(particula(q) && (fora.has(i - 1) || fora.has(i + 1))))));
   // sobra alguma palavra que não é de dicionário? Então é nome; se só há palavras de ramo, é descrição
   const proprio = resto.some((q) => !conhecida(q));
+  if (tipo === 'clinica' && !resto.some((q) => DE_SAUDE.test(q) || /CLINIC/.test(q))) return { situacao: 'ramo', texto: '' };
   if (!resto.length || (resto.length === 1 && resto[0].length < 3) || (resto.length === 1 && GENTE.has(resto[0]))) return { situacao: 'ramo', texto: '' };
   // uma qualidade sozinha ("Saúde", "Elétricos") não é letreiro
   if (resto.length === 1 && SOZINHA.has(resto[0])) return { situacao: 'ramo', texto: '' };

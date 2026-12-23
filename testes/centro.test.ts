@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { type BufferGeometry, type Material, Mesh, MeshStandardMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { planejarLoteMurado } from '../src/cenario/construcao/bairro/lote-murado';
 import { olharDe } from '../src/cenario/construcao/empena';
 import { Malha, type MateriaisMalha } from '../src/cenario/malha';
 import { Colados, type Erguido, type Lugar, type MateriaisColados, type TipoComercio, erguerComercio } from '../src/marcos';
 import { RAMOS } from '../src/marcos/nomes';
-import { CENTRO, noCentro } from '../src/real/centro';
+import { CENTRO, MIOLO, noCentro } from '../src/real/centro';
+import { type Indice, lerBloco } from '../src/real/formato';
 import { PISOS, marcaDoPiso, pisoDo } from '../src/real/pisos-calcada';
 import { lugar } from './apoio-comercio';
 
@@ -53,7 +56,7 @@ describe('o centro da cidade', () => {
       expect(perto.finito && longe.finito).toBe(true);
       expect(longe.feito.corpo).toEqual(perto.feito.corpo);
       expect(longe.feito.solidos).toEqual(perto.feito.solidos);
-      expect(perto.tri, `semente ${s}`).toBeLessThanOrEqual(14000);
+      expect(perto.tri, `semente ${s}`).toBeLessThanOrEqual(6000);
       expect(longe.tri, `semente ${s}`).toBeLessThanOrEqual(1500);
       expect(longe.tri).toBeLessThan(perto.tri);
     }
@@ -61,6 +64,53 @@ describe('o centro da cidade', () => {
 
   it('o térreo que se conhece vira loja, mesmo com um lote de cada feitio', () => {
     for (const tipo of ['apartamentos', 'escritorios', 'galeria'] as const) for (let s = 0; s < 6; s++) expect(erguer(deEsquina(tipo, s, 0, ['farmacia', 'bar']), false).finito).toBe(true);
+  });
+
+  it('no miolo o terreno vazio é exceção, e o que entra no lugar dele cabe no lote', () => {
+    const ler = (n: string): unknown => JSON.parse(readFileSync(new URL(`../public/cidade/${n}`, import.meta.url), 'utf8'));
+    const { lado, blocos } = ler('indice.json') as Indice;
+    let [murados, crus] = [0, 0];
+    for (const k of ['-1_-1', '0_-1', '-1_0', '0_0'].filter((q) => blocos.includes(q))) {
+      const { cad: _, ...cru } = ler(`b_${k}.json`) as { cad?: 1; predios: { u: string }[] };
+      crus += cru.predios.filter((p) => p.u === 'terreno').length;
+      const { predios } = lerBloco(cru, lado);
+      murados += predios.filter((p) => p.uso === 'terreno' && Math.hypot(...p.contorno[0]!) < MIOLO).length;
+      expect(lerBloco(cru, lado).predios).toEqual(predios);
+      for (const p of predios) if (p.uso === 'loja' && p.porRegra) {
+        const [a, b, c] = p.contorno;
+        expect(Math.hypot(b![0] - a![0], b![1] - a![1])).toBeGreaterThan(4.2);
+        expect(Math.hypot(c![0] - b![0], c![1] - b![1])).toBeGreaterThan(5);
+      }
+    }
+    // o que sobra é quase tudo estacionamento
+    expect(crus).toBeGreaterThan(40);
+    expect(murados / crus).toBeLessThan(0.65);
+  });
+
+  it('o muro do terreno vazio é em trechos, e segura o carro onde se vê', () => {
+    let portoes = 0;
+    for (const rampa of [0, 0.1]) for (let s = 0; s < 24; s++) {
+      const L = 7 + (s % 6) * 2.6;
+      const chao = (x: number): number => x * rampa;
+      const o = planejarLoteMurado({ contorno: [[0, 0], [L, 0], [L, -10], [0, -10]], frente: 0, semente: s * 131 + 5, chao, entradas: s % 4 ? [] : [[L / 2, 1.5]] })!;
+      const barra = (x: number, z: number): boolean => o.solidos.some(({ contorno: c, base, topo }) => {
+        const [xs, zs] = [c.map((q) => q[0]), c.map((q) => q[1])];
+        return x >= Math.min(...xs) - 0.01 && x <= Math.max(...xs) + 0.01 && z >= Math.min(...zs) && z <= Math.max(...zs) && base < chao(x) + 0.3 && topo > chao(x) + 0.9;
+      });
+      for (let x = 0.05; x < L; x += 0.2) expect(barra(x, -0.03), `${x} no lote ${s}`).toBe(true);
+      const m = new Malha(true);
+      o.desenhar(m);
+      m.marcar('fim');
+      portoes += m.partes.some((p) => p.nome === 'portao') ? 1 : 0;
+      for (const { geometria } of m.partes) {
+        const p = geometria.attributes['position']!;
+        for (let k = 0; k < p.count; k++) if (p.getY(k) > chao(p.getX(k)) + 0.35 && p.getY(k) < chao(p.getX(k)) + 1.2) expect(p.getZ(k)).toBeLessThan(0.09);
+      }
+      let tri = 0;
+      m.montar(materiais).traverse((q) => { if (q instanceof Mesh) tri += (q.geometry as BufferGeometry).index!.count / 3; });
+      expect(tri).toBeLessThan(4500);
+    }
+    expect(portoes).toBeGreaterThan(20);
   });
 
   it('o petit-pavé fica em parte das quadras, e nelas um lote ou outro já trocou', () => {
