@@ -155,7 +155,7 @@ export class Vida {
     this.som = som;
     this.feito = feito;
     const altura = (x: number, z: number) => cidade.altura(x, z);
-    this.visao = new Visao((x, z, raio) => cidade.prediosPerto(x, z, raio));
+    this.visao = new Visao((x, z, raio) => cidade.prediosPerto(x, z, raio), altura);
     this.pontos = new PontosNaRua(altura);
     this.farois = new SemaforosNaRua(altura);
     const multidao = new Multidao(bairro.aPe, new Estorvos([]), 23);

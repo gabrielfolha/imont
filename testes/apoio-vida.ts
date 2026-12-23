@@ -56,7 +56,7 @@ export function cidadeViva({ x, z, semente = 1, minutos = 16 * 60, ...pedido }: 
   const rede = bairroReal(cidade);
   const sorte = sorteio(semente * 97 + 3);
   const transito = new Transito(rede, semente);
-  const visao = new Visao((a, b, raio) => cidade.prediosPerto(a, b, raio));
+  const visao = new Visao((a, b, raio) => cidade.prediosPerto(a, b, raio), (a, b) => cidade.altura(a, b));
   visao.apontar(x, z, 0, 0.7);
   transito.entradas.escondido = visao.escondido;
   transito.entradas.foco = { x, z, perto: 45, longe: 135 };

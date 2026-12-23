@@ -87,7 +87,7 @@ describe('vida em volta de quem joga', () => {
     for (let i = 0; i < 16; i++) t.por();
     const onibus = t.porOnibus(ONIBUS, b.linhas);
     const gente = new Multidao(b.aPe, new Estorvos([]), 9);
-    const visao = new Visao((x, z, r) => cidade.prediosPerto(x, z, r));
+    const visao = new Visao((x, z, r) => cidade.prediosPerto(x, z, r), (x, z) => cidade.altura(x, z));
     const voltas = new Set<readonly string[]>();
     const aVista: string[] = [];
     let mudancas = 0;
