@@ -14,12 +14,26 @@ interface Espelho {
   centro: Vector3;
 }
 
-/** Quadro do espelho na tela, em pontos: largura, altura e distância do centro. */
+/** Quadro do espelho na tela, em pontos: largura, altura e distância do centro. Os da câmera do motorista ficam nos cantos. */
 const NA_TELA = [
   { l: 236, a: 146, x: -302 },
   { l: 330, a: 88, x: 0 },
   { l: 236, a: 146, x: 302 },
 ] as const;
+
+/**
+ * Na câmera do motorista: largura do quadro (parte da tela, com teto em pontos), onde ele começa (o esquerdo, abaixo do
+ * quadro da missão) e até que altura da tela pode descer sem cobrir o para-brisa.
+ */
+const NO_CANTO = { parte: 0.22, teto: 420, altoDireito: 18, altoEsquerdo: 92, margem: 20, fim: 0.262 };
+/** Na ré o espelho direito baixa este tanto (radianos), para mostrar a roda e a guia, e leva este tempo (s). */
+const TOMBO = 0.2;
+const TEMPO_TOMBO = 0.35;
+
+/** A câmera fica na beira de fora do espelho (m): do meio dele, a porta esconderia a roda de trás. */
+const BEIRA = 0.15;
+
+export type Quais = 'tres' | 'direito' | 'dois';
 
 /**
  * Quanto do brilho fica na lateral do próprio carro vista pelo espelho. O espelho olha rente à
@@ -40,6 +54,7 @@ export class Retrovisores {
   private readonly paineis: Malha[] = [];
   private readonly brilhantes: { m: MeshPhysicalMaterial; resto: number }[] = [];
   private vez = 0;
+  private tombo = 0;
   /** Quantos espelhos são redesenhados por quadro (0 desliga). */
   porQuadro = 2;
 
@@ -55,6 +70,7 @@ export class Retrovisores {
       endireitarUV(vidro);
       vidro.material = new MeshBasicMaterial({ map: alvo.texture, fog: false });
       const centro = vidro.getWorldPosition(new Vector3());
+      centro.x += Math.sign(direcao.x) * BEIRA;
       return { vidro, camera, alvo, direcao: direcao.normalize(), centro };
     };
     // os de fora mostram a lateral do carro e o chão perto da roda, como se regula para baliza
@@ -76,6 +92,11 @@ export class Retrovisores {
     return [{ cena, camera, alvo }, { cena: this.quadros, camera: this.cameraTela, alvo: null }];
   }
 
+  /** Baixa o espelho direito com a ré engatada, como nos carros que fazem isso sozinhos. */
+  tombar(re: boolean, dt: number): void {
+    this.tombo += ((re ? TOMBO : 0) - this.tombo) * (1 - Math.exp(-dt / TEMPO_TOMBO));
+  }
+
   /** Redesenha o próximo espelho da fila. O carro precisa estar com as matrizes em dia. */
   desenhar(r: WebGLRenderer, cena: Scene, modelo: ModeloCarro): void {
     if (this.porQuadro === 0) return;
@@ -93,6 +114,7 @@ export class Retrovisores {
       e.camera.position.copy(olho);
       e.camera.up.set(0, 1, 0).applyQuaternion(modelo.grupo.quaternion);
       e.camera.lookAt(ponto);
+      if (e === this.espelhos[2]) e.camera.rotateX(-this.tombo);
       r.setRenderTarget(e.alvo);
       r.render(cena, e.camera);
     }
@@ -120,8 +142,11 @@ export class Retrovisores {
     });
   }
 
-  /** Mostra os três espelhos no alto da tela (câmeras de fora). */
-  desenharNaTela(r: WebGLRenderer, largura: number, altura: number): void {
+  /**
+   * Mostra os espelhos por cima da imagem: os três no alto (câmeras de fora) ou só os de fora, nos cantos de cima
+   * (câmera do motorista). `direita` é o que já está ocupado na borda direita, em pontos.
+   */
+  desenharNaTela(r: WebGLRenderer, largura: number, altura: number, quais: Quais, direita = 0): void {
     const c = this.cameraTela;
     c.left = -largura / 2;
     c.right = largura / 2;
@@ -132,10 +157,16 @@ export class Retrovisores {
     c.updateProjectionMatrix();
     // cabem entre o quadro da missão e a borda, em qualquer largura
     const escala = Math.max(0.45, Math.min(1, (largura / 2 - 294) / 424));
+    const { l, a } = NA_TELA[2];
+    const canto = Math.min(NO_CANTO.teto / l, (largura * NO_CANTO.parte) / l, (altura * NO_CANTO.fim - NO_CANTO.altoDireito) / a);
     this.paineis.forEach((p, i) => {
       const q = NA_TELA[i]!;
-      p.scale.setScalar(escala);
-      p.position.set(q.x * escala, altura / 2 - 18 - (q.a / 2) * escala, 0);
+      p.visible = quais === 'tres' || i === 2 || (quais === 'dois' && i === 0);
+      const s = quais === 'tres' ? escala : canto;
+      p.scale.setScalar(s);
+      if (quais === 'tres') return void p.position.set(q.x * s, altura / 2 - 18 - (q.a / 2) * s, 0);
+      const x = largura / 2 - NO_CANTO.margem - (q.l / 2) * s;
+      p.position.set(i === 2 ? x - direita : -x, altura / 2 - (i === 2 ? NO_CANTO.altoDireito : NO_CANTO.altoEsquerdo) - (q.a / 2) * s, 0);
     });
     const limpar = r.autoClear;
     r.autoClear = false;

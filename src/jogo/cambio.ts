@@ -1,3 +1,4 @@
+import type { Transmissao } from '../carros/tipos';
 import type { Marcha } from '../fisica/trem';
 
 /** O que o jogador pede com os pés e as mãos. Tudo de 0 a 1, volante de -1 (direita) a 1 (esquerda). */
@@ -22,7 +23,12 @@ const PARADO = 0.07;
 const QUASE_PARADO = 0.6;
 /** Parado no freio por este tempo, o automático vai sozinho para P e segura o carro. */
 const TEMPO_P = 0.7;
-const SEQUENCIA: Marcha[] = ['R', 'N', '1', '2', '3', '4', '5'];
+
+/** As marchas da alavanca, na ordem em que aparecem no painel. No manual são as da ficha; o CVT não tem degraus. */
+export function alavanca(modo: ModoCambio, { tipo, marchas }: Pick<Transmissao, 'tipo' | 'marchas'>): Marcha[] {
+  if (modo === 'automatico') return ['P', 'R', 'N', 'D'];
+  return ['R', 'N', ...(tipo === 'cvt' ? (['D'] as Marcha[]) : marchas.map((_, i) => String(i + 1) as Marcha))];
+}
 
 /**
  * Automático: andando, o comando contrário freia; parado, soltar e apertar de novo inverte o
@@ -36,7 +42,14 @@ export class Cambio {
   private apertouTras = false;
   private parado = 0;
 
-  constructor(readonly modo: ModoCambio = 'automatico') {
+  /** Posições da alavanca neste carro. */
+  readonly posicoes: readonly Marcha[];
+  /** A primeira das de andar para a frente. */
+  private readonly saida: Marcha;
+
+  constructor(readonly modo: ModoCambio, transmissao: Pick<Transmissao, 'tipo' | 'marchas'>) {
+    this.posicoes = alavanca(modo, transmissao);
+    this.saida = this.posicoes[this.posicoes.indexOf('N') + 1]!;
     this.zerar();
   }
 
@@ -77,10 +90,10 @@ export class Cambio {
   /** Sobe (1) ou desce (-1) uma marcha no manual. Devolve falso se a troca não foi aceita. */
   trocar(sentido: 1 | -1, velocidade: number): boolean {
     if (this.modo !== 'manual') return false;
-    const nova = SEQUENCIA[SEQUENCIA.indexOf(this.marcha) + sentido];
+    const nova = this.posicoes[this.posicoes.indexOf(this.marcha) + sentido];
     if (!nova || (nova === 'R' && Math.abs(velocidade) > QUASE_PARADO)) return false;
     // de ré andando não engata primeira de uma vez
-    if (nova === '1' && velocidade < -QUASE_PARADO) return false;
+    if (nova === this.saida && velocidade < -QUASE_PARADO) return false;
     this.marcha = nova;
     return true;
   }
@@ -88,7 +101,7 @@ export class Cambio {
   /** Tecla R: engata a ré quase parado; de novo, volta para a frente. */
   alternarRe(velocidade: number): boolean {
     if (Math.abs(velocidade) > QUASE_PARADO) return false;
-    if (this.marcha === 'R') this.marcha = this.modo === 'manual' ? '1' : 'D';
+    if (this.marcha === 'R') this.marcha = this.saida;
     else this.marcha = 'R';
     this.parado = 0;
     return true;

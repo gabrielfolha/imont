@@ -1,0 +1,290 @@
+import { type Quat, type V3, juntar, soma } from '../../fisica/matematica';
+import { sorteio } from '../../cenario/ruido';
+import type { Aparencia } from '../aparencia';
+import { degrau, mistura } from '../corpo/tecelao';
+import { type Esqueleto, O, type Osso } from '../esqueleto';
+import { DO_BRACO, type Extras, type Gesto, type NomeGesto, gesto, porBraco } from './gestos';
+import { dobrar, inverso } from './ik';
+import { type Chao, Passos, menorAngulo } from './passos';
+import { Armacao, Pose, deRumo, giro } from './pose';
+
+/** O corpo neste quadro. Quem decide é a mente (ou o jogador); aqui só se desenha o movimento. */
+export interface Corpo {
+  x: number;
+  y: number;
+  z: number;
+  rumo: number;
+  vx: number;
+  vz: number;
+}
+
+/** Jeito de cada pessoa se mexer, tirado da aparência e da semente. */
+interface Feitio {
+  ginga: number;
+  braco: number;
+  curvado: number;
+  ritmo: number;
+  /** Desencontro do relógio, para ninguém respirar junto. */
+  atraso: number;
+}
+
+interface Gesticulando {
+  nome: NomeGesto;
+  g: Gesto;
+  t: number;
+  forca: number;
+  saindo: boolean;
+}
+
+const zeros = (): Extras => ({ baixa: 0, vira: 0, deita: 0, curva: 0, boca: 0, testa: 0 });
+const LADOS = ['E', 'D'] as const;
+
+export class Animador {
+  readonly armacao: Armacao;
+  readonly passos: Passos;
+  readonly pose = new Pose();
+  private readonly base = new Pose();
+  private readonly deGesto = new Pose();
+  private readonly feitio: Feitio;
+  private readonly gestos: Gesticulando[] = [];
+  private relogio = 0;
+  private piscar = 1.5;
+  private alturaQuadril: number | null = null;
+  private inclinado = 0;
+  private lado = 0;
+  private olharV = 0;
+  private olharH = 0;
+  private yChao: number | null = null;
+  /** Sacola em cada mão, de 0 a 1. */
+  readonly sacolas = { E: 0, D: 0 };
+  /** Ponto do mundo para onde a pessoa olha, ou nulo. */
+  olhar: V3 | null = null;
+  /** -1 bravo, 0 comum, 1 contente. */
+  humor = 0;
+
+  constructor(readonly esqueleto: Esqueleto, a: Aparencia, semente: number, chao: Chao) {
+    const r = sorteio(semente + 77);
+    const velho = a.idade === 'idoso' ? 1 : 0;
+    this.feitio = {
+      ginga: (a.silhueta === 'f' ? 1.35 : 0.85) * mistura(0.8, 1.25, r()),
+      braco: mistura(0.8, 1.2, r()) * (velho ? 0.75 : 1),
+      curvado: velho * 0.17 + r() * 0.05 + Math.max(0, a.peso) * -0.04,
+      ritmo: mistura(0.92, 1.08, r()),
+      atraso: r() * 60,
+    };
+    this.passos = new Passos(esqueleto.medidas, { passada: this.feitio.ritmo * (velho ? 0.84 : 1), base: a.silhueta === 'f' ? 0.86 : 1.02, aberto: mistura(0.06, 0.2, r()) }, chao);
+    this.armacao = new Armacao(esqueleto);
+  }
+
+  /** Começa um gesto; o anterior sai aos poucos. */
+  fazer(nome: NomeGesto | null): void {
+    const atual = this.gestos.find((g) => !g.saindo);
+    if (atual && atual.nome === nome) return;
+    for (const g of this.gestos) g.saindo = true;
+    if (nome) this.gestos.push({ nome, g: gesto(nome), t: 0, forca: 0, saindo: false });
+  }
+
+  get fazendo(): NomeGesto | null {
+    return this.gestos.find((g) => !g.saindo)?.nome ?? null;
+  }
+
+  /** Aparece num lugar novo, de pé. */
+  colocar(c: Corpo): void {
+    this.passos.plantar(c.x, c.z, c.rumo);
+    this.alturaQuadril = this.yChao = null;
+    this.inclinado = this.lado = 0;
+  }
+
+  /** Avança e resolve o corpo em pé, andando ou parado. */
+  atualizar(dt: number, c: Corpo): void {
+    this.relogio += dt;
+    this.passos.atualizar(dt, c.x, c.z, c.rumo, c.vx, c.vz);
+    this.yChao = this.yChao === null ? c.y : this.yChao + (c.y - this.yChao) * (1 - Math.exp(-dt * 11));
+    const x = zeros();
+    this.balanco(dt, c);
+    this.pose.copiar(this.base);
+    this.gesticular(dt, x);
+    this.cabeca(dt, c, x);
+    this.pernas(dt, c);
+  }
+
+  /** Quadril, tronco e braços do andar, da corrida e do parado, misturados pela velocidade. */
+  private balanco(dt: number, c: Corpo): void {
+    const { base: p, passos: s, feitio: f } = this;
+    const { k } = this.esqueleto.medidas;
+    const v = Math.hypot(c.vx, c.vz);
+    const frente = c.vx * Math.sin(c.rumo) + c.vz * Math.cos(c.rumo);
+    const [a, r] = [s.andar, s.corrida];
+    const t = this.relogio + f.atraso;
+    const sente = Math.sign(frente) || 1;
+    p.zerar();
+    const respira = Math.sin(t * 1.7);
+    // parado, o peso passa de uma perna para a outra de tempos em tempos
+    const troca = Math.sin(t * 0.42) + 0.6 * Math.sin(t * 0.27 + 1.3);
+    this.lado += (degrau(-0.35, 0.35, troca) * 2 - 1 - this.lado) * (1 - Math.exp(-dt * 2.2));
+    const descanso = this.lado * (1 - a);
+    const apoio = s.onda(0.31);
+    const gira = s.onda();
+    this.inclinado += (mistura(0.02 + 0.03 * v, 0.17, r) * a * sente - this.inclinado) * (1 - Math.exp(-dt * 6));
+
+    p.mover('quadril', (0.02 * apoio * a * (1 - r * 0.6) * f.ginga + 0.032 * descanso) * k, 0, 0);
+    p.por('quadril', giro(this.inclinado * 0.45, -0.1 * gira * a * mistura(1, 1.3, r) * sente, 0.05 * apoio * a * f.ginga * (1 - r * 0.4) + 0.065 * descanso));
+    p.por('cintura', giro(this.inclinado * 0.35 + f.curvado * 0.4, 0.08 * gira * a * sente, -0.05 * apoio * a * f.ginga - 0.05 * descanso));
+    p.por('peito', giro(this.inclinado * 0.25 + f.curvado * 0.75 + respira * 0.008 - 0.02, 0.13 * gira * a * mistura(1, 1.5, r) * sente, -0.025 * apoio * a - 0.035 * descanso));
+
+    LADOS.forEach((l, i) => {
+      const z = i === 0 ? 1 : -1;
+      // o braço vai com a perna do outro lado e atrasa um tiquinho
+      const o = -z * s.onda(0.035) * sente;
+      const amplo = mistura(0.1 + 0.17 * v, 0.62, r) * a * f.braco;
+      const carga = this.sacolas[l];
+      const amp = amplo * (1 - 0.72 * carga);
+      porBraco(p, l, {
+        frente: o * amp + mistura(0.03, 0.05, a) - 0.05 * r - f.curvado * 0.4,
+        abre: mistura(0.11 + 0.05 * Math.max(0, -descanso * z), 0.12, a) + carga * 0.09 + r * 0.06,
+        torce: mistura(-0.1, -0.12 - 0.25 * Math.max(0, o), a) - r * 0.18,
+        cotovelo: mistura(mistura(0.2, 0.24 + Math.max(0, o) * 0.34, a), 1.55 + o * 0.25, r) * (1 - 0.75 * carga) + 0.04,
+        supina: -0.18 * (1 - carga), punho: 0.05, fecha: Math.max(carga, mistura(0.16, 0.7, r)),
+      });
+      p.por(`ombro${l}` as Osso, giro(0, 0, z * (respira * 0.008 - carga * 0.05) + z * 0.05 * r));
+      // a sacola balança como pêndulo
+      p.por(`sacola${l}` as Osso, giro(-o * 0.16 * a - 0.02, 0, z * (-0.05 + 0.05 * apoio * a)));
+      p.esticar(`sacola${l}` as Osso, carga > 0.02 ? carga : 0);
+    });
+    for (const o of ['celular', 'chave', 'nota'] as const) p.esticar(o, 0);
+  }
+
+  private gesticular(dt: number, x: Extras): void {
+    const { pose, deGesto } = this;
+    for (let i = this.gestos.length - 1; i >= 0; i--) {
+      const g = this.gestos[i]!;
+      g.t += dt;
+      if (g.t >= g.g.dura) g.saindo = true;
+      g.forca = Math.max(0, Math.min(1, g.forca + (g.saindo ? -dt / 0.3 : dt / 0.22)));
+      if (g.saindo && g.forca <= 0) this.gestos.splice(i, 1);
+    }
+    for (const g of this.gestos) {
+      deGesto.copiar(pose);
+      const e = zeros();
+      g.g.fazer(deGesto, g.t, Math.min(1, g.t / g.g.dura), e);
+      const w = degrau(0, 1, g.forca);
+      for (const l of g.g.bracos) pose.rumo(deGesto, w, DO_BRACO[l]);
+      for (const n of Object.keys(e) as (keyof Extras)[]) x[n] += e[n] * w;
+      if (g.g.objeto) pose.esticar(g.g.objeto, w > 0.35 ? 1 : 0);
+    }
+    if (x.curva) {
+      pose.somar('cintura', giro(x.curva * 0.5));
+      pose.somar('peito', giro(x.curva * 0.5));
+    }
+  }
+
+  /** Cabeça firme no horizonte, olhando para onde interessa; olhos chegam primeiro. Rosto por cima. */
+  private cabeca(dt: number, c: Corpo, x: Extras): void {
+    const { pose: p } = this;
+    const e = this.esqueleto;
+    let [h, v] = [0, 0];
+    if (this.olhar) {
+      const olho = (this.yChao ?? c.y) + e.lugar[O.olhos]![1];
+      const [dx, dy, dz] = [this.olhar[0] - c.x, this.olhar[1] - olho, this.olhar[2] - c.z];
+      h = menorAngulo(Math.atan2(dx, dz) - c.rumo);
+      v = -Math.atan2(dy, Math.hypot(dx, dz));
+      // atrás das costas ninguém vira o pescoço
+      if (Math.abs(h) > 2.2) h = v = 0;
+    }
+    const [hl, vl] = [Math.max(-1.25, Math.min(1.25, h)), Math.max(-0.5, Math.min(0.6, v))];
+    const rapido = 1 - Math.exp(-dt * 6.5);
+    this.olharH += (hl - this.olharH) * rapido;
+    this.olharV += (vl - this.olharV) * rapido;
+    const vira = this.olharH + x.vira;
+    const baixa = this.olharV + x.baixa;
+    // desconta o balanço do tronco: o olhar não chacoalha com o passo
+    const tronco = juntar(juntar(p.ler(O.quadril), p.ler(O.cintura)), p.ler(O.peito));
+    const quer = juntar(giro(0, vira * 0.88), giro(baixa * 0.9, 0, x.deita));
+    const falta = juntar(inverso(tronco), quer);
+    p.por('pescoco', [falta[0] * 0.42, falta[1] * 0.42, falta[2] * 0.42, Math.sqrt(Math.max(0, 1 - 0.1764 * (falta[0] ** 2 + falta[1] ** 2 + falta[2] ** 2)))]);
+    p.por('cabeca', juntar(inverso(p.ler(O.pescoco)), falta));
+
+    const { cabeca } = e.medidas;
+    p.mover('olhos', Math.max(-1, Math.min(1, (hl - this.olharH) * 2.4 + vira * 0.25)) * 0.0045 * cabeca, Math.max(-1, Math.min(1, -(vl - this.olharV) * 3 - baixa * 0.6)) * 0.003 * cabeca, 0);
+    this.piscar -= dt;
+    if (this.piscar < -0.16) this.piscar = 1.8 + Math.abs(Math.sin(this.relogio * 7.3 + this.feitio.atraso)) * 3.6;
+    const fecha = this.piscar < 0 ? Math.sin((-this.piscar / 0.16) * Math.PI) : 0;
+    const testa = x.testa + this.humor * 0.5;
+    p.por('palpebra', giro(Math.max(fecha * 1.15, 0.12 * Math.max(0, -testa) + Math.max(0, baixa) * 0.55) - Math.max(0, testa) * 0.16));
+    p.mover('sobrancelha', 0, testa * 0.0062 * cabeca, 0);
+    p.esticar('boca', 1 + this.humor * 0.08 - x.boca * 0.18, 0.13 + Math.min(1, x.boca) * 0.85, 1);
+  }
+
+  /** Quadril na altura em que as pernas alcançam os pés, e as pernas dobradas até eles. */
+  private pernas(dt: number, c: Corpo): void {
+    const { pose: p, passos: s, armacao } = this;
+    const { medidas: m, lugar, desvio } = this.esqueleto;
+    const vira = deRumo(c.rumo);
+    const q = juntar(vira, p.ler(O.quadril));
+    const y0 = this.yChao!;
+    const [px, , pz] = girarV(vira, [p.p[0]!, 0, p.p[2]!]);
+    const alto = lugar[O.quadril]![1];
+    const max = (m.coxa + m.canela) * mistura(0.992, 0.965, s.corrida);
+    let y = y0 + alto;
+    LADOS.forEach((l, i) => {
+      const d = girarV(q, desvio[O[`coxa${l}` as Osso]]!);
+      const a = s.alvos[i]!;
+      const longe = Math.hypot(c.x + px + d[0] - a.tornozelo[0], c.z + pz + d[2] - a.tornozelo[2]);
+      const cabe = a.tornozelo[1] + Math.sqrt(Math.max(0.05, max * max - longe * longe)) - d[1];
+      // o pé que está no ar só puxa o quadril perto do fim do passo
+      const folga = a.noAr ? mistura(0.05, 0.34 * (1 - degrau(0.55, 1, s.pes[i]!.u)), s.corrida) * m.k : 0;
+      y = Math.min(y, cabe + folga);
+    });
+    // correndo o corpo sobe na fase de voo e amortece no apoio
+    y += s.corrida * (-0.02 - 0.028 * Math.cos(4 * Math.PI * (s.fase - 0.13))) * m.k;
+    this.alturaQuadril = this.alturaQuadril === null || Math.abs(this.alturaQuadril - y) > 0.4 ? y : this.alturaQuadril + (y - this.alturaQuadril) * (1 - Math.exp(-dt * 26));
+    p.p[1] = this.alturaQuadril - y0 - alto;
+    const raiz: V3 = [c.x + px, this.alturaQuadril, c.z + pz];
+    const inv = inverso(q);
+    LADOS.forEach((l, i) => {
+      const a = s.alvos[i]!;
+      const quadril = soma(raiz, girarV(q, desvio[O[`coxa${l}` as Osso]]!));
+      const frentePe: V3 = [Math.sin(a.rumo), 0, Math.cos(a.rumo)];
+      const frenteCorpo: V3 = [Math.sin(c.rumo), 0, Math.cos(c.rumo)];
+      const polo: V3 = [frentePe[0] * 0.55 + frenteCorpo[0] * 0.45, 0.12, frentePe[2] * 0.55 + frenteCorpo[2] * 0.45];
+      const { cima, baixo } = dobrar(quadril, a.tornozelo, m.coxa, m.canela, polo);
+      p.por(`coxa${l}` as Osso, juntar(inv, cima));
+      p.por(`canela${l}` as Osso, juntar(inverso(cima), baixo));
+      p.por(`pe${l}` as Osso, juntar(inverso(baixo), juntar(deRumo(a.rumo), giro(a.inclina))));
+      p.por(`ponta${l}` as Osso, giro(a.ponta));
+    });
+    armacao.resolver(p, [c.x, y0, c.z], vira);
+  }
+
+  /** Leva a mão até um ponto do mundo (capô, maçaneta), com o corpo já resolvido. */
+  alcancar(l: 'E' | 'D', ponto: V3, forca: number, c: Corpo): void {
+    const { armacao: a, pose: p } = this;
+    const { medidas: m } = this.esqueleto;
+    const braco = `braco${l}` as Osso;
+    const ombro = a.onde(braco);
+    const mao = a.onde(`mao${l}` as Osso);
+    const alvo: V3 = [mistura(mao[0], ponto[0], forca), mistura(mao[1], ponto[1], forca), mistura(mao[2], ponto[2], forca)];
+    const s = l === 'E' ? 1 : -1;
+    const fora: V3 = [Math.cos(c.rumo) * s * 0.7 - Math.sin(c.rumo) * 0.5, -0.8, -Math.sin(c.rumo) * s * 0.7 - Math.cos(c.rumo) * 0.5];
+    const { cima, baixo } = dobrar(ombro, alvo, m.braco, m.antebraco, fora, -1);
+    const pai = a.virado(`ombro${l}` as Osso);
+    p.por(braco, misturaQ(p.ler(O[braco]), juntar(inverso(pai), cima), forca));
+    p.por(`antebraco${l}` as Osso, misturaQ(p.ler(O[`antebraco${l}` as Osso]), juntar(inverso(cima), baixo), forca));
+    a.resolver(p, [c.x, this.yChao ?? c.y, c.z], deRumo(c.rumo));
+  }
+}
+
+export const girarV = (q: Quat, v: V3): V3 => {
+  const [a, b, c, w] = q;
+  const tx = 2 * (b * v[2] - c * v[1]);
+  const ty = 2 * (c * v[0] - a * v[2]);
+  const tz = 2 * (a * v[1] - b * v[0]);
+  return [v[0] + w * tx + b * tz - c * ty, v[1] + w * ty + c * tx - a * tz, v[2] + w * tz + a * ty - b * tx];
+};
+
+const misturaQ = (a: Quat, b: Quat, t: number): Quat => {
+  const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -t : t;
+  const r = [0, 1, 2, 3].map((i) => a[i]! * (1 - t) + b[i]! * s) as [number, number, number, number];
+  const n = Math.hypot(...r) || 1;
+  return [r[0] / n, r[1] / n, r[2] / n, r[3] / n];
+};

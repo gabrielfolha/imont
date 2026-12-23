@@ -59,6 +59,8 @@ interface Roda {
   cargaNominal: number;
   mola: number;
   amortecedor: number;
+  /** Quantas vezes a roda é mais pesada e dura que a de um carro de passeio. */
+  porte: number;
   /** Subida da roda em relação ao repouso e velocidade vertical própria. */
   subida: number;
   velocidade: number;
@@ -72,6 +74,9 @@ interface Roda {
 }
 
 const G = 9.81;
+const DENSIDADE_AR = 1.2;
+/** Carga por roda até onde servem os valores de carro de passeio; acima dela roda, pneu e batente crescem juntos. */
+const CARGA_LEVE = 4100;
 const MASSA_RODA = 30;
 const INERCIA_RODA = 1.1;
 const RIGIDEZ_PNEU_VERTICAL = 185_000;
@@ -82,13 +87,14 @@ const BATENTE = 160_000;
 const FREIO_MAXIMO_G = 1;
 /** Quase tudo na frente: freando forte o peso vai para lá, e a traseira não pode travar primeiro. */
 const FREIO_NA_FRENTE = 0.82;
-const TORQUE_FREIO_MAO = 1500;
-const TORQUE_P = 2200;
+/** Por roda, em Nm. Carro pesado tem freio de mão e trava maiores: o segundo número é fração do peso. */
+const TORQUE_FREIO_MAO = [1500, 0.35] as const;
+const TORQUE_P = [2200, 0.5] as const;
 
 export class Carro {
   readonly geometria: Geometria;
   readonly corpo: JoltModulo.Body;
-  readonly trem = new TremDeForca();
+  readonly trem: TremDeForca;
   readonly rodas: Roda[];
   /** Velocidade para a frente, m/s. */
   velocidade = 0;
@@ -105,7 +111,8 @@ export class Carro {
   constructor(private readonly mundo: Mundo, readonly ficha: FichaCarro, pos: V3, rot: Quat, retrovisores?: V3[]) {
     const f = ficha;
     this.geometria = geometriaDirecao(f);
-    this.tracao = forcaPorEixo(f.tracao);
+    this.tracao = forcaPorEixo(f.tracao, f.transmissao.divisaoFrente);
+    this.trem = new TremDeForca(f);
     this.centroMassa = [0, f.alturaCG, f.entreEixos * (f.pesoDianteiro - 0.5)];
     const J = mundo.J;
     this.forma = formaCarro(J, f, retrovisores);
@@ -149,13 +156,14 @@ export class Carro {
     const w = 2 * Math.PI * (dianteira ? 1.45 : 1.6);
     const cargaNominal = massa * G;
     // o pneu amassa com o peso; o cilindro é maior para a roda desenhada encostar certinho no chão
-    const raio = f.raioRoda + cargaNominal / RIGIDEZ_PNEU_VERTICAL;
+    const porte = Math.max(1, cargaNominal / CARGA_LEVE);
+    const raio = f.raioRoda + cargaNominal / (RIGIDEZ_PNEU_VERTICAL * porte);
     const forma = new this.mundo.J.CylinderShape(f.larguraPneu / 2, raio, 0.03);
     forma.AddRef();
     return {
       x: (lado * (dianteira ? f.bitolaDianteira : f.bitolaTraseira)) / 2,
       z: ((dianteira ? 1 : -1) * f.entreEixos) / 2,
-      dianteira, forma, cargaNominal,
+      dianteira, forma, cargaNominal, porte,
       mola: massa * w * w,
       amortecedor: 2 * 0.36 * massa * w,
       subida: 0, velocidade: 0, omega: 0, giro: 0, estica: [0, 0, 0], esterco: 0, carga: cargaNominal, uso: 0, naGuia: false,
@@ -173,9 +181,9 @@ export class Carro {
     this.velocidade = ponto(b.vel, frente);
 
     const { de, dd } = esterco(f, this.geometria, this.pedais.volante);
-    const torques = this.torquesMotor(dt);
+    const { torques, inercias } = this.motor(dt);
 
-    let total: V3 = vezes(b.vel, -0.35 * Math.hypot(...b.vel));
+    let total: V3 = vezes(b.vel, -0.5 * DENSIDADE_AR * f.arrasto * Math.hypot(...b.vel));
     let torque: V3 = [0, 0, 0];
     const aplicar = (forcaV: V3, onde: V3) => {
       total = soma(total, forcaV);
@@ -196,6 +204,7 @@ export class Carro {
       const doChao = this.forcasDoChao(r, contatos, centro, velCentro, b.ang, eixo, {
         dt,
         torqueMotor: torques[i]!,
+        inercia: inercias[i]!,
         atrito: ATRITO[this.pisoEm(centro[0], centro[2])],
         torqueFreio: this.torqueFreio(r),
       });
@@ -208,7 +217,7 @@ export class Carro {
       }
       const susp = this.forcaSuspensao(r, this.rodas[i ^ 1]!, ponto(velCorpo, cima));
       aplicar(vezes(cima, susp), centro);
-      r.velocidade += ((naRoda - susp) / MASSA_RODA) * dt;
+      r.velocidade += ((naRoda - susp) / (MASSA_RODA * r.porte)) * dt;
       r.subida = limitar(r.subida + (r.velocidade - ponto(velCorpo, cima)) * dt, -CURSO_DESCE, CURSO_SOBE + 0.03);
       if (r.subida <= -CURSO_DESCE) r.velocidade = Math.max(r.velocidade, ponto(velCorpo, cima));
       r.giro += r.omega * dt;
@@ -220,14 +229,21 @@ export class Carro {
     this.corpo.AddTorque(this.temp.torque);
   }
 
-  /** Motor -> eixo motriz -> diferencial -> roda. Roda sem tração recebe zero. */
-  private torquesMotor(dt: number): number[] {
+  /** Motor -> câmbio -> eixos -> diferenciais -> rodas. Roda sem tração não recebe nada. */
+  private motor(dt: number): { torques: number[]; inercias: number[] } {
     const [de, dd, te, td] = this.rodas.map((r) => r.omega) as [number, number, number, number];
     const { dianteiro, traseiro } = this.tracao;
-    const giro = ((de + dd) * dianteiro + (te + td) * traseiro) / 2;
-    const raio = this.ficha.raioRoda;
-    const torque = raio * this.trem.passo(this.pedais.marcha, this.pedais.acelerador, giro * raio, this.ficha.massa, this.ajustes, dt);
-    return [...this.diferencial(torque * dianteiro, de, dd), ...this.diferencial(torque * traseiro, te, td)];
+    const { marcha, acelerador, freio } = this.pedais;
+    const omega = ((de + dd) * dianteiro + (te + td) * traseiro) / 2;
+    const { torque, inercia } = this.trem.passo({ marcha, acelerador, freio, omega, velocidade: this.velocidade, ajustes: this.ajustes, dt });
+    return {
+      torques: [...this.diferencial(torque * dianteiro, de, dd), ...this.diferencial(torque * traseiro, te, td)],
+      inercias: this.rodas.map((r) => INERCIA_RODA * r.porte * Math.max(1, this.ficha.raioRoda / 0.34) ** 2 + (inercia * (r.dianteira ? dianteiro : traseiro)) / 2),
+    };
+  }
+
+  private trava([minimo, fracao]: readonly [number, number]): number {
+    return Math.max(minimo, fracao * this.ficha.massa * G * this.ficha.raioRoda);
   }
 
   private torqueFreio(r: Roda): number {
@@ -239,8 +255,8 @@ export class Carro {
     const pe = p.freio ** 1.25 * alivio * this.ajustes.freio;
     const totalFreio = pe * FREIO_MAXIMO_G * f.massa * G * f.raioRoda;
     let t = (totalFreio * (r.dianteira ? FREIO_NA_FRENTE : 1 - FREIO_NA_FRENTE)) / 2;
-    if (!r.dianteira) t = Math.max(t, p.freioMao * TORQUE_FREIO_MAO);
-    if (p.marcha === 'P' && (r.dianteira ? this.tracao.dianteiro : this.tracao.traseiro) > 0) t = Math.max(t, TORQUE_P);
+    if (!r.dianteira) t = Math.max(t, p.freioMao * this.trava(TORQUE_FREIO_MAO));
+    if (p.marcha === 'P' && (r.dianteira ? this.tracao.dianteiro : this.tracao.traseiro) > 0) t = Math.max(t, this.trava(TORQUE_P));
     return t + RESISTENCIA_ROLAGEM * r.carga * f.raioRoda;
   }
 
@@ -249,21 +265,21 @@ export class Carro {
     const c = r.amortecedor * Math.sqrt(this.ajustes.suspensao);
     let forca = r.cargaNominal + k * r.subida + c * (r.velocidade - velCima);
     forca += k * 0.35 * (r.subida - vizinha.subida);
-    if (r.subida > CURSO_SOBE) forca += (r.subida - CURSO_SOBE) * BATENTE;
+    if (r.subida > CURSO_SOBE) forca += (r.subida - CURSO_SOBE) * BATENTE * r.porte;
     return Math.max(0, forca);
   }
 
   /** Força normal e atrito em cada ponto de contato da roda. */
   private forcasDoChao(
     r: Roda, contatos: ContatoPneu[], centro: V3, velCentro: V3, ang: V3, eixo: V3,
-    e: { dt: number; torqueMotor: number; torqueFreio: number; atrito: number },
+    e: { dt: number; torqueMotor: number; inercia: number; torqueFreio: number; atrito: number },
   ): { forca: V3; onde: V3 }[] {
     const saida: { forca: V3; onde: V3 }[] = [];
     const banda: { carga: number; normal: V3; onde: V3; vel: V3 }[] = [];
     r.naGuia = false;
     for (const c of contatos) {
       const vel = soma(velCentro, cruz(ang, sub(c.onde, centro)));
-      const carga = Math.max(0, RIGIDEZ_PNEU_VERTICAL * c.profundidade - AMORT_PNEU_VERTICAL * ponto(vel, c.normal));
+      const carga = Math.max(0, r.porte * (RIGIDEZ_PNEU_VERTICAL * c.profundidade - AMORT_PNEU_VERTICAL * ponto(vel, c.normal)));
       if (carga === 0) continue;
       saida.push({ forca: vezes(c.normal, carga), onde: c.onde });
       if (Math.abs(ponto(c.normal, eixo)) < 0.6) banda.push({ carga, normal: c.normal, onde: c.onde, vel });
@@ -291,7 +307,6 @@ export class Carro {
       esticaLado: ponto(r.estica, ladoMedio),
       omega: r.omega,
       raio: this.ficha.raioRoda,
-      inercia: INERCIA_RODA,
       cargaNominal: r.cargaNominal,
     });
     // guardado no mundo: girar o volante parado não empurra o carro

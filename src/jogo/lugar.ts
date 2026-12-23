@@ -48,6 +48,6 @@ export function avaliarLugar(foto: FotoCarro, ficha: FichaCarro, m: Missao, e: E
   const carro = noMapa(contorno(ficha), x, z, rumoDe(foto.rot));
   const { esquerda, direita } = sonda.medir(foto).guia;
   const encostado = Math.min(esquerda ?? 9, direita ?? 9) < ENCOSTADO || carro.some(([a, b]) => pisos.calcada(a, b)) || Math.abs(x) > RUA.meiaLargura;
-  const { carros, pedestres } = medirPassagem(carro, obstaculos.map(contornoDe), pisos);
+  const { carros, pedestres } = medirPassagem(carro, obstaculos.filter((o) => o.nome !== 'laje').map(contornoDe), pisos);
   return { vale: encostado && carros !== 'fechada', onde: 'outra', distancia, passagem: carros, calcada: pedestres };
 }

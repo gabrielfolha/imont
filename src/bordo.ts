@@ -10,6 +10,7 @@ import type { Arredores } from './jogo/arredores';
 import { planejar } from './jogo/manobra';
 import type { Palco } from './jogo/palco';
 import { Partida } from './jogo/partida';
+import { SensorEstacionamento } from './jogo/sensor';
 import type { Fundo } from './tela/fundo';
 import { Minimapa } from './tela/minimapa';
 import { VisaoPneus } from './tela/pneus';
@@ -46,6 +47,7 @@ export class Bordo {
   readonly espelhos: Retrovisores;
   readonly minimapa: Minimapa;
   readonly pneus: VisaoPneus;
+  readonly sensor: SensorEstacionamento;
   readonly vagas: VagaDesenhada[];
   /** O espaço em volta do carro na última medida. */
   arredores: Arredores | null = null;
@@ -66,6 +68,7 @@ export class Bordo {
     this.partida = new Partida(J, ficha, ajustes, cambio, pontos, palco);
     this.minimapa = new Minimapa(fundo, this.partida.obstaculos, ficha);
     this.pneus = new VisaoPneus(fundo, this.partida.sonda, ficha);
+    this.sensor = new SensorEstacionamento(ficha);
     const { frente, traseira } = pontas(ficha);
     this.vagas = this.partida.missoes.map((m) => {
       if (m.entrada === 'livre') return { vaga: null, parada: null, pare: null };
