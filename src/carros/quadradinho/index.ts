@@ -7,36 +7,15 @@ import { T, TOTAL_TINTAS } from '../comum/materiais';
 import { apontarEspelho, montar } from '../comum/montagem';
 import type { PoseEspelho, Projeto } from '../comum/montagem';
 import { base, criarPecas } from '../comum/pecas';
-import { conjuntos } from '../conjuntos';
-import type { FabricaCarro, FichaCarro, ModeloCarro } from '../tipos';
+import type { FabricaCarro, ModeloCarro } from '../tipos';
 import { construirCarroceria } from './carroceria';
 import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
 import { criarEscada } from './escada';
 import { EIXO_VOLANTE, INCLINACAO_VOLANTE, X_MOTORISTA, construirInterior, construirVolante, painelVivo } from './interior';
 import { atlasQuadradinho } from './mostradores';
 import { geometriaRodaParada } from './rodas';
+export { ficha } from './ficha';
 
-export const ficha: FichaCarro = {
-  ...conjuntos.quadradinho,
-  id: 'quadradinho',
-  nome: 'Quadradinho 1.0',
-  comprimento: 3.644,
-  largura: 1.548,
-  altura: 1.445,
-  entreEixos: 2.361,
-  balancoDianteiro: 0.715,
-  bitolaDianteira: 1.337,
-  bitolaTraseira: 1.357,
-  raioRoda: 0.281,
-  larguraPneu: 0.145,
-  vaoLivre: 0.146,
-  massa: 825,
-  alturaCG: 0.54,
-  pesoDianteiro: 0.62,
-  tracao: 'dianteira',
-  diametroGiro: 10,
-  voltasVolante: 4,
-};
 
 const OLHO: P3 = [X_MOTORISTA, 1.255, -0.15];
 

@@ -6,7 +6,6 @@ import { apontarEspelho, montar } from '../comum/montagem';
 import type { PoseEspelho, Projeto } from '../comum/montagem';
 import { T, TOTAL_TINTAS } from '../comum/materiais';
 import { base, criarPecas } from '../comum/pecas';
-import { conjuntos } from '../conjuntos';
 import { rodas } from '../rodas';
 import type { FabricaCarro, FichaCarro, ModeloCarro } from '../tipos';
 import { construirCarroceria } from './carroceria';
@@ -15,29 +14,9 @@ import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE, 
 import { atlasVertice } from './mostradores';
 import { rodaDeFabrica, rodaParada, rodasNovas } from './rodas';
 
-export { rodasNovas };
+export { ficha } from './ficha';
 
-export const ficha: FichaCarro = {
-  ...conjuntos.vertice,
-  id: 'vertice',
-  nome: 'Vértice Sedã',
-  comprimento: 4.534,
-  largura: 1.823,
-  altura: 1.469,
-  entreEixos: 2.648,
-  balancoDianteiro: 0.89,
-  bitolaDianteira: 1.54,
-  bitolaTraseira: 1.536,
-  raioRoda: 0.323,
-  larguraPneu: 0.215,
-  vaoLivre: 0.15,
-  massa: 1414,
-  alturaCG: 0.54,
-  pesoDianteiro: 0.61,
-  tracao: 'dianteira',
-  diametroGiro: 11,
-  voltasVolante: 2.6,
-};
+export { rodasNovas };
 
 const FABRICA = rodasNovas[0]!.id;
 const RODA = rodas.some((r) => r.id === FABRICA) ? FABRICA : 'diamante';

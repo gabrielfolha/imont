@@ -8,22 +8,16 @@ import { apontarEspelho, montar } from '../comum/montagem';
 import type { PoseEspelho, Projeto } from '../comum/montagem';
 import { base, criarPecas } from '../comum/pecas';
 import { rodas } from '../rodas';
-import { conjuntos } from '../conjuntos';
-import type { FabricaCarro, FichaCarro } from '../tipos';
+import type { FabricaCarro } from '../tipos';
 import { construirCarroceria } from './carroceria';
 import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
 import { EIXO_VOLANTE, INCLINACAO_VOLANTE, construirInterior, construirVolante, painelVivo } from './interior';
 import { atlasNorte } from './mostradores';
 import { geometriaRodaParada, rodasNovas } from './rodas';
 
-export { rodasNovas };
+export { ficha } from './ficha';
 
-export const ficha: FichaCarro = {
-  ...conjuntos.norte,
-  id: 'norte', nome: 'Trilha Norte', comprimento: 4.404, largura: 1.819, altura: 1.625, entreEixos: 2.636, balancoDianteiro: 0.917,
-  bitolaDianteira: 1.55, bitolaTraseira: 1.545, raioRoda: 0.347, larguraPneu: 0.235, vaoLivre: 0.205, massa: 1585, alturaCG: 0.62, pesoDianteiro: 0.59,
-  tracao: 'dianteira', diametroGiro: 11.3, voltasVolante: 2.7,
-};
+export { rodasNovas };
 
 const OLHO: P3 = [0.37, 1.35, -0.17];
 /** A roda de fábrica entra sozinha quando estiver no catálogo. */

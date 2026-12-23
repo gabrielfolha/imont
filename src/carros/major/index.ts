@@ -12,16 +12,10 @@ import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
 import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE, painelVivo } from './interior';
 import { atlasMajor, COLUNAS } from './mostradores';
 import { rodaParada } from './rodas';
-import { conjuntos } from '../conjuntos';
-import type { FabricaCarro, FichaCarro } from '../tipos';
+import type { FabricaCarro } from '../tipos';
 
-export const ficha: FichaCarro = {
-  ...conjuntos.major,
-  id: 'major', nome: 'Trilha Major',
-  comprimento: 4.769, largura: 1.859, altura: 1.7, entreEixos: 2.794, balancoDianteiro: 0.93,
-  bitolaDianteira: 1.577, bitolaTraseira: 1.589, raioRoda: 0.359, larguraPneu: 0.235, vaoLivre: 0.212,
-  massa: 1943, alturaCG: 0.66, pesoDianteiro: 0.57, tracao: 'integral', diametroGiro: 11.5, voltasVolante: 2.8,
-};
+export { ficha } from './ficha';
+
 
 const OLHO: P3 = [0.375, 1.47, 0];
 

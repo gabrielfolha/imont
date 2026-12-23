@@ -7,8 +7,7 @@ import { apontarEspelho, montar } from '../comum/montagem';
 import type { PoseEspelho, Projeto } from '../comum/montagem';
 import { T, TOTAL_TINTAS } from '../comum/materiais';
 import { base, criarPecas } from '../comum/pecas';
-import { conjuntos } from '../conjuntos';
-import type { FabricaCarro, FichaCarro } from '../tipos';
+import type { FabricaCarro } from '../tipos';
 import { construirCarroceria } from './carroceria';
 import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
 import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE, painelVivo } from './interior';
@@ -16,27 +15,8 @@ import { atlasTufao } from './mostradores';
 import { rodaParada } from './rodas';
 import { construirTraseira, placaDeTras } from './traseira';
 
-export const ficha: FichaCarro = {
-  ...conjuntos.tufao,
-  id: 'tufao',
-  nome: 'Tufão 4x4',
-  comprimento: 5.36,
-  largura: 1.93,
-  altura: 1.815,
-  entreEixos: 3.13,
-  balancoDianteiro: 0.93,
-  bitolaDianteira: 1.57,
-  bitolaTraseira: 1.565,
-  raioRoda: 0.388,
-  larguraPneu: 0.265,
-  vaoLivre: 0.222,
-  massa: 2130,
-  alturaCG: 0.7,
-  pesoDianteiro: 0.57,
-  tracao: 'integral',
-  diametroGiro: 12.4,
-  voltasVolante: 3.2,
-};
+export { ficha } from './ficha';
+
 
 const OLHO: P3 = [0.38, 1.525, -0.03];
 

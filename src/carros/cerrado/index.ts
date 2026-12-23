@@ -7,8 +7,7 @@ import { T, TOTAL_TINTAS, aplicarAcabamento, materialPintura } from '../comum/ma
 import { apontarEspelho, montar } from '../comum/montagem';
 import type { PoseEspelho, Projeto } from '../comum/montagem';
 import { base, criarPecas } from '../comum/pecas';
-import { conjuntos } from '../conjuntos';
-import type { FabricaCarro, FichaCarro } from '../tipos';
+import type { FabricaCarro } from '../tipos';
 import { construirCarroceria } from './carroceria';
 import type { PecasCerrado } from './carroceria';
 import { EIXO_VOLANTE, INCLINACAO_VOLANTE, construirInterior, construirVolante, painelVivo } from './interior';
@@ -17,27 +16,8 @@ import { geometriaRodaParada, rodasNovas } from './rodas';
 import { rodas } from '../rodas';
 import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
 
-export const ficha: FichaCarro = {
-  ...conjuntos.cerrado,
-  id: 'cerrado',
-  nome: 'Cerrado',
-  comprimento: 4.387,
-  largura: 1.887,
-  altura: 1.776,
-  entreEixos: 2.67,
-  balancoDianteiro: 0.856,
-  bitolaDianteira: 1.61,
-  bitolaTraseira: 1.595,
-  raioRoda: 0.362,
-  larguraPneu: 0.225,
-  vaoLivre: 0.22,
-  massa: 1728,
-  alturaCG: 0.66,
-  pesoDianteiro: 0.57,
-  tracao: 'integral',
-  diametroGiro: 11.4,
-  voltasVolante: 2.7,
-};
+export { ficha } from './ficha';
+
 
 /** A roda de fábrica vale assim que entrar no catálogo; até lá, a mais parecida. */
 const RODA = rodas.some((r) => r.id === rodasNovas[0]!.id) ? rodasNovas[0]!.id : 'aco-calota';

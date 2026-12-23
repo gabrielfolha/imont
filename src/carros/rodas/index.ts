@@ -144,6 +144,7 @@ export function geometriaRoda(id: string, raio: number, largura: number, leve = 
     construirPneu(m, med);
     d.construir(m, med);
     g = m.geometria();
+    g.name = id;
     prontas.set(chave, g);
   }
   return g;

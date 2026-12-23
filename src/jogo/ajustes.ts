@@ -110,7 +110,7 @@ export function limparAjustes(bruto: unknown): Ajustes {
   return saida;
 }
 
-const ler = (chave: string): unknown => {
+export const ler = (chave: string): unknown => {
   try {
     return JSON.parse(localStorage.getItem(chave) ?? 'null');
   } catch {
@@ -118,7 +118,7 @@ const ler = (chave: string): unknown => {
   }
 };
 
-const gravar = (chave: string, valor: unknown): void => {
+export const gravar = (chave: string, valor: unknown): void => {
   try {
     localStorage.setItem(chave, JSON.stringify(valor));
   } catch {
