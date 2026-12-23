@@ -1,6 +1,6 @@
 import { Monte } from '../planejador/monte';
 import type { Cruzamento, PecaVia } from '../real/formato';
-import { VAGA, ladosComVaga } from '../real/parados';
+import { VAGA, ladosCheios } from '../real/parados';
 
 /*
  * A malha de ruas como caminho: por onde dá para ir respeitando a mão, quanto falta e onde encostar.
@@ -338,7 +338,7 @@ export class Ruas {
   /** Metros do eixo em que se dirige nesta peça e sentido: na faixa da direita, passando ao largo de quem está parado na guia. */
   faixa(peca: number, sentido: Sentido): number {
     const v = this.via(peca);
-    const lados = ladosComVaga(v);
+    const lados = ladosCheios(v);
     // o que sobra de asfalto à direita e à esquerda do eixo, para quem segue neste sentido
     const [direita, esquerda] = [-sentido, sentido].map((l) => v.g - (lados.includes(l as 1 | -1) ? VAGA.largura : 0)) as [number, number];
     const livre = direita + esquerda;

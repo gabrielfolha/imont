@@ -90,6 +90,7 @@ export class Visitas {
   /** `donos` são as pessoas que saem dos carros, uma para cada cara que aparece ao volante. */
   constructor(private readonly transito: Transito, private readonly gente: Multidao, readonly vagas: Vagas, private readonly donos: readonly Pessoa[], private readonly sorte: () => number) {
     for (const p of donos) sumir(p);
+    transito.parados = (x, z, raio) => vagas.formasPerto(x, z, raio);
   }
 
   passo(dt: number, x: number, z: number): void {
@@ -272,8 +273,8 @@ export class Visitas {
         return 'foi';
       },
     };
-    // pode dar a volta no fim de uma rua antes de chegar: aquela manobra não é a da vaga
-    for (let t = 0; !m.manobra || m.retorna; t += this.r.dt) {
+    // pode dar a volta no fim de uma rua antes de chegar, ou ré para alguém passar: aquela manobra não é a da vaga
+    for (let t = 0; !m.manobra || m.retorna || m.recua; t += this.r.dt) {
       if (t > DESISTE || !m.chegada || m.solto || !this.transito.naRua(m)) {
         this.contas.desistiram++;
         this.transito.desistir(m);
@@ -281,8 +282,10 @@ export class Visitas {
       }
       yield;
     }
-    while (!m.manobra?.acabou) {
-      if (!m.manobra) return;
+    const b = m.manobra;
+    while (!b.acabou) {
+      // fecharam o caminho da vaga: ele seguiu pela rua
+      if (m.manobra !== b) return void this.contas.desistiram++;
       yield;
     }
     v.naVaga = m.naVaga = true;
@@ -387,9 +390,11 @@ export class Visitas {
     v.naVaga = m.naVaga = false;
     m.manobra!.presa = false;
     m.ocupa = faixas;
-    while (m.manobra && !m.manobra.acabou) yield;
-    if (!m.manobra) return;
-    this.transito.seguirViagem(m);
+    const b = m.manobra!;
+    while (m.manobra === b && !b.acabou) yield;
+    // seguiu sem acabar a manobra, por onde dava
+    if (m.solto) return;
+    if (m.manobra === b) this.transito.seguirViagem(m);
     this.contas.sairam++;
     this.contas.concluidas++;
   }
