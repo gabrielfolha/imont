@@ -32,7 +32,7 @@ export function porBraco(p: Pose, l: Lado, b: Braco): void {
 
 export type NomeGesto =
   | 'conversar' | 'ouvir' | 'celular' | 'acenar' | 'chamar' | 'reclamar' | 'xingar' | 'limpar' | 'susto' | 'relogio' | 'bracos' | 'cintura'
-  | 'entregar' | 'receber' | 'guardar' | 'agradecer' | 'porta' | 'volante' | 'cocar' | 'olharCarro' | 'foto';
+  | 'apontar' | 'parar' | 'entregar' | 'receber' | 'guardar' | 'agradecer' | 'porta' | 'volante' | 'cocar' | 'olharCarro' | 'foto';
 
 /** O que o gesto pode mexer além dos braços. */
 export interface Extras {
@@ -140,6 +140,27 @@ const GESTOS: Record<NomeGesto, Gesto> = {
       const vai = 0.5 + 0.5 * seno(t, 2.0);
       porBraco(p, 'D', { frente: 1.25 * s, abre: 0.28, torce: 0.2 * s, cotovelo: mistura(0.25, 0.6 + vai * 1.0, s), supina: 1.3 * s, punho: vai * 0.5 * s, fecha: 0.1 + vai * 0.4 });
       x.testa = 0.5 * s;
+      x.boca = falar(t) * s;
+    },
+  },
+  apontar: {
+    dura: 2, bracos: ['D'],
+    fazer(p, t, u, x) {
+      // braço esticado para a vaga, com dois empurrõezinhos: "ali, ó"
+      const s = monte(u, 0.16, 0.82);
+      const vai = 0.5 + 0.5 * seno(t, 1.5);
+      porBraco(p, 'D', { frente: (1.35 + vai * 0.12) * s, abre: 0.16, torce: 0.1 * s, cotovelo: mistura(0.2, 0.08 + vai * 0.22, s), supina: 0.1 * s, punho: 0, fecha: mistura(0.05, 0.55, s) });
+      x.testa = 0.5 * s;
+      x.boca = falar(t) * s;
+    },
+  },
+  parar: {
+    dura: 1.6, bracos: ['D'],
+    fazer(p, t, u, x) {
+      // palma aberta para a frente: "aí, tá bom"
+      const s = monte(u, 0.14, 0.8);
+      porBraco(p, 'D', { frente: (1.15 + seno(t, 2.4) * 0.05) * s, abre: 0.2, torce: 0.15 * s, cotovelo: mistura(0.2, 0.75, s), supina: 0.1 * s, punho: -1.1 * s, fecha: -0.05 });
+      x.testa = 0.6 * s;
       x.boca = falar(t) * s;
     },
   },

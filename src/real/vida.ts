@@ -117,6 +117,8 @@ export class Vida {
   visitas!: Visitas;
   /** O que cada um que anda na calçada foi fazer. */
   readonly missoes: Missoes;
+  /** Alguém parou o trânsito aqui. */
+  risco: { x: number; z: number; rumo: number; hx: number; hz: number } | null = null;
   /** Minutos desde a meia-noite, no relógio do jogo: de noite a rua esvazia. */
   minutos = TARDE;
   private contou = Infinity;
@@ -383,7 +385,8 @@ export class Vida {
     this.lotar(dt, eu);
     if (!this.comecou || this.semLugar.length) this.comecar(eu);
     this.acompanhar(eu);
-    this.convivio.avancar(dt, eu.carros, eu.aPe, eu.outros);
+    const { risco } = this;
+    this.convivio.avancar(dt, eu.carros, eu.aPe, risco ? [...(eu.outros ?? []), { forma: { tipo: 'caixa', ...risco }, vx: 0, vz: 0 }] : eu.outros);
     this.visitar(dt, eu);
     this.corpos?.seguir(eu.x, eu.z, dt);
     this.firmes?.seguir(eu.x, eu.z);

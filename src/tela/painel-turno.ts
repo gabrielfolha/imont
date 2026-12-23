@@ -27,7 +27,8 @@ function detalhe({ tipo, visita: v }: Pedido): string {
 }
 
 /** O que fazer com este carro, em poucas palavras: o cuidado que o dono pediu, se ainda não foi por água abaixo. */
-function conselho({ tipo, visita: { jantar: { cuidado }, descuido } }: Pedido): string {
+function conselho({ tipo, visita: { jantar: { cuidado }, descuido } }: Pedido, { risco, fechada }: Plantao['fila']): string {
+  if (tipo === 'buscar' && risco) return fechada ? 'O Bira segura a rua: espere a fila andar' : 'A rua está livre: pode sair';
   if (cuidado && !descuido && (tipo === 'guardar' || cuidado === 'macio')) return CUIDADOS[cuidado].como;
   return tipo === 'guardar' ? 'Escolha a vaga' : '';
 }
@@ -64,7 +65,7 @@ export class PainelTurno {
     this.depois, this.patio);
   private antes = '';
 
-  atualizar({ turno: t, presos, rotulo, adiantar, noPatio, livres }: Pick<Plantao, 'turno' | 'presos' | 'rotulo' | 'adiantar' | 'noPatio' | 'livres'>): void {
+  atualizar({ turno: t, presos, rotulo, adiantar, noPatio, livres, fila }: Pick<Plantao, 'turno' | 'presos' | 'rotulo' | 'adiantar' | 'noPatio' | 'livres' | 'fila'>): void {
     const { pedido } = t;
     // na calmaria dá para abrir caminho para quem vai pedir o carro daqui a pouco
     const folga = pedido ? null : adiantar;
@@ -73,7 +74,7 @@ export class PainelTurno {
     const naFrente = (folga?.presos ?? presos).map((c) => rotulo(c));
     const titulo = pedido ? emPalavras(pedido) : folga ? 'Dá tempo de adiantar' : 'Tudo em ordem';
     const quem = pedido ? detalhe(pedido) : folga ? `${folga.visita.dono} ainda está à mesa, e o carro está preso.` : t.movimento || 'Ninguém pediu o carro ainda';
-    const faca = pedido ? conselho(pedido) : '';
+    const faca = pedido ? conselho(pedido, fila) : '';
     const patio = contagem({ noPatio, livres });
     const depois = outros(t);
     const agora = [...naFrente.map(porExtenso), t.escala.id, pedido?.visita.id, titulo, quem, faca, Math.round(p * 100), t.ganho, depois, patio].join('|');

@@ -6,6 +6,7 @@ import type { Palco } from '../palco';
 import { DO_JOGADOR } from '../partida';
 import { BancoDeTras } from './cuidado';
 import { CORES } from './escala';
+import { FilaDaRua } from './fila-da-rua';
 import { type CarroDoTurno, comoObjeto } from './frota';
 import { ENTRADA, PATIO, dentroDo, embarque, noAlto, ondeEsta, vagasLivres } from './lugar';
 import type { MundoDoTurno, OuvinteDoTurno } from './mundo';
@@ -24,6 +25,9 @@ const PRAZO = 60;
 const SAIU = 0.7;
 /** De quão longe (m) o controle faz o carro pedido piscar. */
 const CONTROLE = 13;
+
+/** O caminho do corredor do fundo até o portão de saída: com um carro pedido aqui, já se começa a segurar a rua. */
+const SAIDA_DO_PATIO = { x0: -17, x1: -8, z0: -9, z1: 15 };
 
 const longe = (a: Pose, b: Pose): number => Math.hypot(a.x - b.x, a.z - b.z);
 const mesmoAndar = (a: Pose, b: Pose): boolean => Math.abs((a.y ?? 0) - (b.y ?? 0)) < 1.6;
@@ -99,6 +103,8 @@ export class Plantao implements OuvinteDoTurno {
   private fechado = false;
   private vista = -1;
   private readonly bancoDeTras = new BancoDeTras();
+  /** Quem segura os carros da avenida para ele sair. */
+  readonly fila: FilaDaRua;
   /** Como o mundo estava antes de `abrir`. */
   private antes: Pick<MundoDoTurno, 'juiz' | 'dele' | 'missao'> | null = null;
   /** As vagas sem carro. */
@@ -109,6 +115,7 @@ export class Plantao implements OuvinteDoTurno {
   adiantar: { visita: Visita; presos: readonly CarroDaRua[] } | null = null;
 
   constructor(readonly turno: Turno, private readonly porta: Porta = new NaHora()) {
+    this.fila = new FilaDaRua(turno.sitio);
     this.porPlaca = new Map(turno.carros.map((c) => [c.placa, c]));
     turno.aoAcontecer = (f) => this.aconteceu(f);
     turno.aoMudar = (v) => this.mudou(v);
@@ -302,10 +309,21 @@ export class Plantao implements OuvinteDoTurno {
     if (pes) this.controle(turno.sitio.trazer(pes));
     for (const v of this.partindo.splice(0)) this.sair(v);
     this.vaivem!.passo(dt, pes, aVista);
+    this.fila.passo(dt, partida, this.saindo);
     for (const v of turno.visitas) this.acertar(v);
     if (!turno.acabou || this.fechado || (this.vazio += dt) < RECADO) return;
     this.fechado = true;
     this.plateia.aoAcabar(turno.fechamento);
+  }
+
+  /** Ele vai para a rua com um carro, ou já está nela, na frente do restaurante. */
+  private get saindo(): boolean {
+    const { partida: { dirigindo, dele }, turno, vaivem } = this;
+    if (!dirigindo) return false;
+    const { x, z, y } = turno.sitio.poseDe(dele);
+    if ((y ?? 0) > 1.4) return false;
+    const levando = turno.pedido?.tipo === 'buscar' && turno.pedido.visita.carro === turno.atual;
+    return vaivem!.cruzando || (levando && dentroDo(SAIDA_DO_PATIO, x, z)) || (levando && z < 0 && dentroDo(PATIO, x, 1));
   }
 
   /** O carro está na porta e o dono também: ele acerta e vai embora. */

@@ -4,6 +4,7 @@ import type { CarroDaRua } from './fisica/frota';
 import type { V3 } from './fisica/matematica';
 import type { Palco } from './jogo/palco';
 import type { TurnoEscalado } from './jogo/turno/escala';
+import type { Risco } from './jogo/turno/fila-da-rua';
 import { pertoDoQuadro } from './jogo/turno/lugar';
 import type { MundoDoTurno } from './jogo/turno/mundo';
 import { type Destino, type NoMapa, Plantao, type Plateia, RECADO } from './jogo/turno/plantao';
@@ -13,6 +14,7 @@ import { type Fato, type Fechamento, Turno } from './jogo/turno/turno';
 import type { Sinal } from './jogo/turno/vaivem';
 import type { Visita } from './jogo/turno/visita';
 import type { Pose } from './mapa/vaga';
+import { Porteiro } from './porteiro';
 import { type Calcada, Recepcao } from './recepcao';
 import { PainelTurno, reais } from './tela/painel-turno';
 import { QuadroDeChaves } from './tela/quadro-chaves';
@@ -42,6 +44,8 @@ export interface Casa extends Calcada {
   destravar(c: CarroDaRua): void;
   /** As luzes dos clientes ao volante neste quadro: seta de quem vai entrar, pisca-alerta de quem espera na guia. */
   sinalizar(quem: readonly { carro: CarroDaRua; sinal: Sinal }[]): void;
+  /** Os carros da rua param antes deste risco; nulo solta a fila. */
+  segurarRua?(risco: Risco | null): void;
   /** Um cliente chamou da rua: um toquinho ou a mão pesada. */
   buzinar(c: CarroDaRua, bravo: boolean): void;
   /** Dinheiro no bolso. */
@@ -56,6 +60,7 @@ export class Expediente implements Plateia {
   readonly quadro: QuadroDeChaves;
   readonly recepcao: Recepcao;
   private readonly parede = new Parede();
+  private porteiro: Porteiro | null = null;
 
   /** Com `naCidade`, o turno acontece no mundo que já está aberto, com o restaurante neste lugar; sem ele, no mapa próprio. */
   constructor(escala: TurnoEscalado, garagem: readonly FichaCarro[], private readonly casa: Casa, private readonly naCidade?: Sitio) {
@@ -89,8 +94,17 @@ export class Expediente implements Plateia {
   avancar(dt: number): void {
     this.plantao.avancar(dt, this.casa.andando, this.casa.aVista);
     this.casa.sinalizar(this.plantao.sinais);
+    this.segurarRua();
     this.painel.atualizar(this.plantao);
     this.parede.atualizar(dt, this.plantao);
+  }
+
+  /** Onde há trânsito, o Bira cuida do portão de saída. */
+  private segurarRua(): void {
+    const { casa, plantao: { fila }, turno: { sitio } } = this;
+    if (!casa.segurarRua || !casa.partida.naRua) return;
+    this.porteiro ??= new Porteiro(casa.elenco, fila, sitio);
+    casa.segurarRua(fila.risco);
   }
 
   /** O carro que ele deveria pegar agora. */
@@ -173,6 +187,8 @@ export class Expediente implements Plateia {
   /** O turno foi largado no meio. */
   zerar(): void {
     this.casa.sinalizar([]);
+    this.casa.segurarRua?.(null);
+    if (this.porteiro) this.casa.elenco.encerrar(this.porteiro);
     this.plantao.fechar();
     this.recepcao.encerrar();
     this.quadro.raiz.remove();
