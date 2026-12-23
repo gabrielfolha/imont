@@ -38,7 +38,7 @@ Os créditos e as licenças estão em `public/CREDITOS.txt`.
 
 ## Tanque, pneus e posto
 
-- `src/fisica/tanque.ts` diz quanto o motor gasta. `SEDE` é o ritmo: quantas vezes o tanque anda mais depressa que na vida.
+- `src/fisica/tanque.ts` diz quanto o motor gasta. `CHEIO` é o ritmo: quantos segundos dura um tanque de quem dirige sem pressa, uns três dias de jogo.
 - `src/cuidado.ts` liga tanque, pneus e bolso à tela, igual em qualquer mapa: quem chama só entrega o que está em `Rua`.
 - `src/jogo/posto.ts` tem preços, libras, vazamento e falas; `src/jogo/posses.ts` guarda o que sobrou na parte `posses` da gaveta.
 - O posto e o mercado da história são inventados: `src/real/lotes-inventados.ts` ergue cada um num lote vago, que já era por regra.
