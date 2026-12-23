@@ -1,6 +1,6 @@
 import type { Braco, Cruzamento } from './formato';
 import type { NomeMalha, P3, Tecelao } from './malha';
-import { altoDe, foraDe, noQuadro, quadroDe } from './perfil';
+import { altoDe, calcadaDe, foraDe, noQuadro, quadroDe } from './perfil';
 
 /** Um braço visto de dentro do cruzamento: direção para fora e as linhas do corte dos dois lados. */
 interface Chegada {
@@ -141,7 +141,10 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
       curvas.push(curva);
     }
     const comGuia = bi.guiaEsquerda || bj.guiaDireita;
-    const nomes: NomeMalha[] = comGuia ? ['sarjeta', 'guia', 'guia', 'guia', 'calcada', 'calcada'] : [piso, 'terra', 'terra', 'terra', 'terra', 'terra'];
+    // a esquina veste a calçada do braço mais importante dos dois
+    const dono = (bi.guiaEsquerda && bi.braco.g >= bj.braco.g) || !bj.guiaDireita ? bi.braco : bj.braco;
+    const [, resto] = calcadaDe(dono.tipo, dono.nome, c.x, c.z);
+    const nomes: NomeMalha[] = comGuia ? ['sarjeta', 'guia', 'guia', 'guia', resto, resto] : [piso, 'terra', 'terra', 'terra', 'terra', 'terra'];
     for (let k = 0; k < 6; k++) t.fita(nomes[k]!, curvas[k]!, curvas[k + 1]!);
     const m = curvas[6]![PASSOS >> 1]!;
     t.fita('saia', curvas[6]!, curvas[7]!, [m[0] - c.x, 0, m[2] - c.z]);

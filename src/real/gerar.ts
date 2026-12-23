@@ -2,7 +2,8 @@ import { type Bloco, chaveBloco } from './formato';
 import { type Malha, Tecelao } from './malha';
 import { tecerCruzamento } from './cruzamentos';
 import { tecerArvore, tecerMobiliario, tecerSemaforos } from './mobiliario';
-import { tecerPredio } from './predios';
+import { type MalhaCrua, construirPredios } from './fachadas';
+import { tecerColisao } from './predios';
 import { Chao, eixosDe, tecerTerreno } from './terreno';
 import { tecerVia } from './vias';
 
@@ -16,6 +17,8 @@ export interface BlocoGerado {
   x0: number;
   z0: number;
   malhas: Malha[];
+  /** Os prédios na versão de ver de longe, com as construções do cenário. */
+  predios: MalhaCrua[];
 }
 
 /** O terreno desta vizinhança: é uma função só das ruas em volta e do morro, então emenda de bloco a bloco. */
@@ -42,8 +45,15 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
       tecerCruzamento(t, c);
       tecerSemaforos(t, c);
     }
-    for (const p of bloco.predios) tecerPredio(t, p, chao.altura);
+    for (const p of bloco.predios) tecerColisao(t, p, chao.altura);
     bloco.arvores.forEach(([x, z], k) => tecerArvore(t, x, chao.altura(x, z), z, (i * 7717 + j * 911 + k) >>> 0));
   }
-  return { i, j, x0, z0, malhas: t.malhas() };
+  return { i, j, x0, z0, malhas: t.malhas(), predios: bloco ? construirPredios(bloco.predios, chao, x0, z0, true).malhas : [] };
+}
+
+/** Os prédios do bloco com tudo: janelas, grades, muros e quintais. É pesado, então só se pede para o que está perto. */
+export function detalharBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number): { malhas: MalhaCrua[]; falhas: number } {
+  const bloco = vizinhos.find((b) => b.i === i && b.j === j);
+  if (!bloco) return { malhas: [], falhas: 0 };
+  return construirPredios(bloco.predios, chaoDe(vizinhos, morro), i * lado, j * lado, false);
 }
