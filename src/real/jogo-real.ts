@@ -1,16 +1,21 @@
 import './estilo-real.css';
 import { FogExp2, Scene, Vector3 } from 'three';
-import type { ModeloCarro } from '../carros';
+import type { FichaCarro, ModeloCarro } from '../carros';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from '../cenario/ceu';
 import { criarMateriais } from '../cenario/materiais';
 import type { Jolt } from '../fisica/jolt';
-import { rumoDe } from '../fisica/matematica';
-import { carregarCarro } from '../garagem/catalogo';
+import { type V3, rumoDe } from '../fisica/matematica';
+import { carregarCarro, carroDe } from '../garagem/catalogo';
 import { montarCarro, vestir } from '../garagem/modelos';
-import { lerVisuais } from '../garagem/visual';
+import { type Visual, lerVisuais } from '../garagem/visual';
+import type { Historia } from '../historia/ligacao';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from '../jogo/ajustes';
 import { type Acao, Entrada } from '../jogo/entrada';
 import { type ComandoCompleto, PASSO, type Partida } from '../jogo/partida';
+import { APe } from '../pessoas/a-pe';
+import type { CarroDoAtor } from '../pessoas/ator';
+import { Multidao } from '../pessoas/mente/multidao';
+import { Estorvos } from '../pessoas/mente/plano';
 import { Som } from '../som/som';
 import { aquecer } from '../tela/aquecer';
 import { Cameras, type NomeCamera } from '../tela/cameras';
@@ -21,6 +26,7 @@ import { Hud } from '../tela/hud';
 import { Medidor } from '../tela/medidor';
 import { Retrovisores } from '../tela/retrovisores';
 import { Rodizio } from '../tela/rodizio';
+import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
 import { Cidade } from './cidade';
 import type { Indice } from './formato';
@@ -30,6 +36,15 @@ import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Passeio } from './passeio';
 
 type Tela = 'jogando' | 'pausado';
+
+/** Os espelhos são medidos com o carro na origem. */
+function espelhar(modelo: ModeloCarro): { espelhos: Retrovisores; pontos: V3[] } {
+  const { grupo, retrovisores } = modelo;
+  grupo.position.set(0, 0, 0);
+  grupo.quaternion.identity();
+  grupo.updateMatrixWorld(true);
+  return { espelhos: new Retrovisores(modelo), pontos: [retrovisores.esquerdo, retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray()) };
+}
 
 /** A cidade real, dirigível: junta o carregamento por blocos, a física, a tela e os comandos. */
 export class JogoReal {
@@ -43,13 +58,23 @@ export class JogoReal {
   tela: Tela = 'jogando';
   /** Quanto levou da abertura da página até poder dirigir, em milissegundos. */
   abertura = 0;
-  private readonly minimapa: MinimapaReal;
+  /** O personagem do jogador, dentro ou fora do carro. */
+  readonly aPe: APe;
+  /** O que está parado no caminho de quem anda. Ainda não há gente passeando na cidade. */
+  readonly multidao = new Multidao({ passeios: [], travessias: [] }, new Estorvos([]), 1);
+  /** As missões e o celular. Chegam pouco depois de o carro já poder andar. */
+  historia: Historia | null = null;
+  private readonly teclas = new TelaTeclas(() => this.verTeclas(false));
+  private pausouEm = 0;
+  private soltouEm = -1e3;
+  private minimapa: MinimapaReal;
   private readonly rua = el('div', { class: 'ruaAtual' });
   private readonly pausa: HTMLElement;
   private nomeRua = '';
   private readonly rodizio = new Rodizio();
   private ultimo = 0;
   private relogioRua = 0;
+  private readonly alvo = new Vector3();
 
   static async abrir(J: Jolt, app: HTMLElement, avisar: Avisar): Promise<JogoReal> {
     const base = new URL('cidade/', document.baseURI).href;
@@ -68,9 +93,7 @@ export class JogoReal {
     const montado = montarCarro(await carregarCarro(opcoes.carro));
     const { ficha, modelo } = montado;
     vestir(montado, lerVisuais()[ficha.id]);
-    modelo.grupo.updateMatrixWorld(true);
-    const espelhos = new Retrovisores(modelo);
-    const pontos = [modelo.retrovisores.esquerdo, modelo.retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray());
+    const { espelhos, pontos } = espelhar(modelo);
     const passeio = new Passeio(J, ficha, lerAjustes(), opcoes.cambio, pontos);
     await avisar(0.55, 'Levantando a cidade');
     const cidade = new Cidade(indice, new Gerador(indice, base), materiais, passeio.mundo);
@@ -91,12 +114,15 @@ export class JogoReal {
 
   private constructor(
     private readonly app: HTMLElement, readonly video: Video, readonly cena: Scene, private readonly sol: Sol, readonly cidade: Cidade,
-    readonly passeio: Passeio, readonly modelo: ModeloCarro, private readonly espelhos: Retrovisores, readonly indice: Indice,
+    readonly passeio: Passeio, public modelo: ModeloCarro, private espelhos: Retrovisores, readonly indice: Indice,
   ) {
     this.entrada = new Entrada(video.r.domElement, this.ajustes, this.opcoes);
     this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo);
     this.entrada.aoAgir = (a) => this.agir(a);
-    this.entrada.aoArrastar = (dx, dy) => this.cameras.arrastar(dx, dy);
+    this.entrada.aoArrastar = (dx, dy) => (this.aPe.fora ? this.aPe.camera : this.cameras).arrastar(dx, dy);
+    this.aPe = new APe(cena, () => this.multidao, (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
+    this.aPe.assumir(this.bordo);
+    this.aPe.aoTrocar = (fora) => this.trocarDeLugar(fora);
     this.entrada.ativo = true;
     this.medidor = new Medidor(video.r.getContext() as WebGL2RenderingContext);
     this.minimapa = new MinimapaReal(passeio.ficha);
@@ -115,7 +141,7 @@ export class JogoReal {
     this.hud.raiz.append(this.rua, el('div', { class: 'creditoMapa' }, '© colaboradores do OpenStreetMap · Microsoft · Copernicus'));
     this.hud.raiz.hidden = false;
     this.pausa = this.criarPausa();
-    this.app.append(this.hud.raiz, this.pausa);
+    this.app.append(this.hud.raiz, this.pausa, this.teclas.raiz);
     this.som.ligado = this.opcoes.som;
     passeio.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
     addEventListener('pointerdown', () => this.som.iniciar(), { once: true });
@@ -125,28 +151,116 @@ export class JogoReal {
 
   private criarPausa(): HTMLElement {
     const raiz = el('div', { class: 'cobertura', hidden: '' }, el('div', { class: 'menu' },
-      el('header', {}, el('h1', {}, 'Cidade'), el('p', { class: 'sub' }, 'Experimental: um pedaço do centro de Pato Branco (PR), com as ruas e os morros dos mapas abertos. Sem missão: dirija à vontade.')),
+      el('header', {}, el('h1', {}, 'Cidade'), el('p', { class: 'sub' }, 'Experimental: um pedaço do centro de Pato Branco (PR), com as ruas e os morros dos mapas abertos. O celular fica no Tab. Quem precisar de você, chama.')),
       el('div', { class: 'fila' }, botao('Continuar', () => this.pausar(false)), botao('Voltar às missões', () => location.assign(location.pathname), 'botao leve')),
       el('p', { class: 'creditos' }, ...this.indice.creditos.flatMap((c) => [c, el('br')]), el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Créditos completos')),
     ));
     return raiz;
   }
 
+  /** O carro da vez, como quem anda, senta e passa pela porta precisa dele. O passeio serve no lugar da missão. */
+  get bordo(): CarroDoAtor {
+    return { ficha: this.passeio.ficha, modelo: this.modelo, partida: this.passeio as unknown as Partida };
+  }
+
   pausar(sim: boolean): void {
-    this.tela = sim ? 'pausado' : 'jogando';
+    this.parar(sim);
     this.pausa.hidden = !sim;
+  }
+
+  private parar(sim: boolean): void {
+    this.tela = sim ? 'pausado' : 'jogando';
+    if (sim) this.pausouEm = performance.now();
     this.entrada.ativo = !sim;
     if (sim) this.entrada.soltar();
+    else this.prender();
+  }
+
+  private verTeclas(sim: boolean): void {
+    this.parar(sim);
+    this.teclas.mostrar(sim);
+  }
+
+  /** O ponteiro é da câmera de quem anda e do volante no trackpad, a não ser com o celular na mão. */
+  private prender(): void {
+    if ((this.aPe.fora || this.entrada.peloTrackpad) && !this.historia?.celular.aberto && !this.entrada.imposto) void this.entrada.prender();
+  }
+
+  /** O celular foi aberto (solta o ponteiro, para clicar nele) ou guardado. */
+  soltarPonteiro(sim: boolean): void {
+    this.soltouEm = performance.now();
+    if (sim) this.entrada.soltar();
+    else if (this.tela === 'jogando') this.prender();
+  }
+
+  /** Desceu ou sentou ao volante: muda o que as teclas e o ponteiro fazem. */
+  private trocarDeLugar(fora: boolean): void {
+    this.entrada.aPe = fora;
+    this.hud.raiz.classList.toggle('aPe', fora);
+    if (!fora) this.cameras.zerar();
+    if (this.entrada.imposto || this.tela !== 'jogando') return;
+    if (!fora && !this.entrada.peloTrackpad) this.soltarPonteiro(true);
+    else this.prender();
+  }
+
+  /** Tecla F: desce, entra no carro dele ou no de outro que esteja mais perto. */
+  private porta(): void {
+    const { aPe } = this;
+    const outro = this.historia?.outroCarro;
+    if (outro && !this.historia!.assumir(outro.id)) return;
+    const desceu = !aPe.fora && aPe.quem.podeDescer;
+    aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
+    if (!desceu) return;
+    this.passeio.cambio.estacionar();
+    if (this.passeio.cambio.modo === 'manual') this.entrada.puxarFreio();
+  }
+
+  /** A pintura que o jogador escolheu para este carro, ou a de fábrica. */
+  pinturaDe(id: string): string {
+    return lerVisuais()[id]?.cor ?? montarCarro(carroDe(id)).fabrica.cor;
+  }
+
+  /** O jogador fica com outro carro deste mundo: `trocar` faz a física, e aqui trocam o desenho, os espelhos e quem lê as medidas do carro. */
+  trocarDeCarro(ficha: FichaCarro, visual: Visual, trocar: (retrovisores: V3[]) => void): void {
+    const montado = montarCarro(carroDe(ficha.id));
+    this.cena.remove(this.modelo.grupo);
+    this.espelhos.destruir();
+    this.modelo = montado.modelo;
+    vestir(montado, visual);
+    const { espelhos, pontos } = espelhar(this.modelo);
+    this.espelhos = espelhos;
+    this.aPe.quem.largar();
+    trocar(pontos);
+    this.cena.add(this.modelo.grupo);
+    posicionar(this.modelo, this.passeio.foto(), 0);
+    this.aPe.assumir(this.bordo);
+    this.entrada.usarVolante(this.passeio.carro.geometria.volanteMaximo);
+    this.minimapa = new MinimapaReal(ficha);
+    this.hud.porMapas(this.minimapa);
+    this.cameras.ficha = ficha;
+    this.cameras.zerar();
   }
 
   private agir(a: Acao): void {
-    if (a === 'pausar') return this.pausar(this.tela === 'jogando');
+    const agora = performance.now();
+    // Esc com o ponteiro preso chega duas vezes: soltou o ponteiro e apertou a tecla
+    if (this.teclas.aberta) return void ((a === 'teclas' || (a === 'pausar' && agora - this.pausouEm > 250)) && this.verTeclas(false));
+    if (a === 'pausar') {
+      if (this.tela === 'pausado') return void (agora - this.pausouEm > 250 && this.pausar(false));
+      // o ponteiro foi solto pelo celular, e não pelo jogador
+      if (agora - this.soltouEm < 250) return;
+      return this.historia?.celular.aberto ? this.historia.celular.alternar(false) : this.pausar(true);
+    }
     if (a === 'som') {
       this.som.ligado = this.opcoes.som = !this.opcoes.som;
       salvarOpcoes(this.opcoes);
       return this.hud.avisar(this.opcoes.som ? 'Som ligado' : 'Som desligado');
     }
     if (this.tela !== 'jogando') return;
+    if (a === 'teclas') return this.verTeclas(true);
+    if (a === 'porta') return this.porta();
+    // a pé, as teclas do carro não fazem nada
+    if (this.aPe.fora) return;
     const { cambio, carro, setas } = this.passeio;
     const v = carro.velocidade;
     if (a === 'setaEsquerda') setas.alternar('esquerda');
@@ -182,25 +296,38 @@ export class JogoReal {
   /** Um quadro. `dt` vem de fora para os testes poderem andar mais rápido que o relógio. */
   quadro(dt: number, desenhar = true): void {
     const p = this.passeio;
-    if (this.tela === 'jogando') p.avancar(dt, () => this.entrada.comando(p.carro.velocidade, PASSO) as ComandoCompleto);
+    const { aPe, historia } = this;
+    const jogando = this.tela === 'jogando';
+    if (jogando) {
+      p.avancar(dt, () => (aPe.fora ? this.entrada.largado() : aPe.quem.pedais(this.entrada.comando(p.carro.velocidade, PASSO) as ComandoCompleto)));
+      if (aPe.parouParaDescer) this.porta();
+      aPe.passo(dt, this.entrada.andar());
+      historia?.passo(dt);
+    }
     const foto = p.foto();
-    const [x, , z] = foto.pos;
+    const { fora } = aPe;
+    const [x, z] = fora ? [aPe.quem.x, aPe.quem.z] : [foto.pos[0], foto.pos[2]];
     this.cidade.atualizar(x, z);
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
     // o painel, o som e as luzes só leem o que o passeio tem em comum com uma missão
     const comoMissao = p as unknown as Partida;
     posicionar(this.modelo, foto, volante);
     acenderLuzes(this.modelo, comoMissao, dt);
-    this.som.atualizar(comoMissao, this.tela === 'jogando', this.cameras.nome === 'motorista');
+    this.som.atualizar(comoMissao, jogando, this.cameras.nome === 'motorista' && !fora);
     if (!desenhar) return;
     moverPainel(this.modelo, comoMissao);
-    const tecla = (...c: string[]) => this.tela === 'jogando' && this.entrada.tecla(...c);
+    const tecla = (...c: string[]) => jogando && !fora && this.entrada.tecla(...c);
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     const { camera } = this.cameras;
-    this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
+    const dosOlhos = this.cameras.nome === 'motorista';
+    if (!aPe.enquadrar(camera, dt, dosOlhos)) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
+    aPe.suavizar(camera, dt);
+    aPe.desenhar(jogando ? dt : 0, dosOlhos);
+    historia?.desenhar(jogando ? dt : 0);
     this.hud.atualizar(comoMissao, volante, this.entrada.pe);
-    const rumo = rumoDe(foto.rot);
-    this.minimapa.atualizar(this.cidade.plantas(), x, z, rumo, p.carro.velocidade, dt);
+    this.hud.dica.mostrar(jogando ? (historia?.outroCarro?.dica ?? aPe.dica) : null);
+    if (jogando && fora && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
+    if (!fora) this.minimapa.atualizar(this.cidade.plantas(), x, z, rumoDe(foto.rot), p.carro.velocidade, dt);
     this.relogioRua -= dt;
     if (this.relogioRua <= 0) {
       this.relogioRua = 0.4;
@@ -211,7 +338,7 @@ export class JogoReal {
         this.rua.hidden = false;
       }
     }
-    const dentro = this.cameras.nome === 'motorista';
+    const dentro = dosOlhos && !fora;
     this.hud.raiz.classList.toggle('dentro', dentro);
     this.hud.raiz.classList.toggle('olhando', olhar.esquerda || olhar.direita || olhar.tras);
     const { r, largura, altura } = this.video;
@@ -219,17 +346,24 @@ export class JogoReal {
     if (camera.view) camera.clearViewOffset();
     camera.updateProjectionMatrix();
     r.info.reset();
-    this.sol.seguir(this.modelo.grupo.position);
-    const vez = this.rodizio.vez(p.carro.velocidade);
+    this.sol.seguir(fora ? aPe.quem.corpo.malha.getWorldPosition(this.alvo) : this.modelo.grupo.position);
+    const vez = this.rodizio.vez(fora ? aPe.quem.andante.rapidez : p.carro.velocidade);
     r.shadowMap.needsUpdate = vez.sombra;
-    const naTela = this.opcoes.espelhosNaTela && this.tela === 'jogando' && !dentro;
+    const naTela = this.opcoes.espelhosNaTela && jogando && !dentro && !fora;
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
     if (naTela || dentro) this.espelhos.desenhar(r, this.cena, this.modelo, vez.espelhos);
     r.render(this.cena, camera);
     if (naTela) this.espelhos.desenharNaTela(r, largura, altura, 'tres');
   }
 
+  /** Busca as missões depois da abertura: o carro não espera por elas. */
+  async contarHistoria(): Promise<void> {
+    const { Historia } = await import('../historia/ligacao');
+    this.historia = await Historia.abrir(this);
+  }
+
   iniciar(): void {
+    this.contarHistoria().catch((erro) => console.error('As missões não abriram', erro));
     this.video.resolucao.descansar();
     this.video.r.setAnimationLoop((agora) => {
       const passou = this.ultimo ? (agora - this.ultimo) / 1000 : 1 / 60;

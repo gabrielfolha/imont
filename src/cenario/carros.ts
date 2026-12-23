@@ -1,5 +1,6 @@
 import { type BufferGeometry, Color, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
-import { type FabricaCarro, type FichaCarro, carros, criarHatch91Estacionado, criarLumiar4Estacionado } from '../carros';
+import { type FabricaCarro, type FichaCarro, criarHatch91Estacionado, criarLumiar4Estacionado } from '../carros';
+import { type ModuloCarro, carroDe } from '../garagem/catalogo';
 import type { Objeto } from '../mapa/objetos';
 
 /** Versão leve de cada carro, pelo id da ficha. Quem ainda não tem a sua para na rua com o modelo inteiro. */
@@ -21,7 +22,8 @@ const moldes = new Map<string, Parte[]>();
 function moldeDe(ficha: FichaCarro): Parte[] {
   let partes = moldes.get(ficha.id);
   if (partes) return partes;
-  const criar = PARADOS[ficha.id] ?? carros.find((c) => c.ficha.id === ficha.id)?.criar ?? criarHatch91Estacionado;
+  const carro: ModuloCarro = carroDe(ficha.id);
+  const criar = PARADOS[ficha.id] ?? carro.criarEstacionado ?? carro.criar;
   const modelo = criar(ficha);
   modelo.definirCor(COR_TESTE);
   modelo.grupo.position.set(0, 0, 0);

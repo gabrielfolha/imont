@@ -1,5 +1,5 @@
 import { type PerspectiveCamera, Quaternion, type Scene, Vector3 } from 'three';
-import type { Bordo } from '../bordo';
+import type { CarroDoAtor } from './ator';
 import type { Livre } from '../tela/camera-ape';
 import { CameraAPe } from '../tela/camera-ape';
 import type { ComandoAPe } from './andante';
@@ -14,7 +14,7 @@ export class APe {
   readonly quem: Manobrista;
   readonly camera = new CameraAPe();
   private voo: { de: Vector3; giro: Quaternion; fov: number; t: number } | null = null;
-  private bordo!: Bordo;
+  private bordo!: CarroDoAtor;
   /** Chamada quando ele senta ao volante ou pisa na rua. */
   aoTrocar: (fora: boolean) => void = () => undefined;
   private foraAntes = false;
@@ -28,7 +28,7 @@ export class APe {
     return this.multidaoDe();
   }
 
-  assumir(b: Bordo): void {
+  assumir(b: CarroDoAtor): void {
     this.bordo = b;
     this.quem.assumir(b, (x, z, raio) => this.multidao.parados(x, z, raio, []));
   }

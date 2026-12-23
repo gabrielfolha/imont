@@ -60,7 +60,6 @@ export const PASSAGEIROS: Record<string, readonly string[]> = {
   'corrida.calado.oi': ['Oi.', 'Boa.'],
   'corrida.calado.susto': ['Hm.', 'Opa.', '(suspiro)'],
   'corrida.calado.batida': ['Bateu.', 'Hm. Bateu.'],
-  'corrida.calado.fim': ['Valeu.', 'Falou.', 'Foi bom conversar com você.'],
 
   'corrida.gente-boa.oi': ['E aí, campeão! Tá frio, né? Trouxe bergamota, pega uma.', 'Bora lá. Sem pressa, que a vida é curta mas a rua é comprida.'],
   'corrida.gente-boa.conversa': ['Quer uma bergamota? Só não dá pra comer e trocar marcha.', 'Você tá trabalhando muito? Come direito? Dorme?', 'Fim de semana tem costelão. Leva a família, sempre sobra.', 'Dirigir na cidade é igual jogar truco: metade é cara de pau.'],

@@ -1,0 +1,75 @@
+/* O celular do personagem e o que aparece dele com a tela no bolso. Cores e cantos do painel do jogo. */
+.celular { position: fixed; right: 22px; bottom: 18px; z-index: 3; width: 316px; height: min(660px, calc(100% - 36px)); display: flex; flex-direction: column; padding: 11px 11px 8px; border: 1px solid var(--linha); border-radius: 30px; background: #14181a; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); pointer-events: auto; transform: translateY(calc(100% + 30px)) rotate(3deg); transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); font-variant-numeric: tabular-nums; }
+.celular.aberto { transform: none; }
+.celular > header { display: flex; justify-content: space-between; align-items: baseline; padding: 1px 12px 8px; font-size: 12px; color: var(--apagado); }
+.celular > header b { font-size: 15px; color: var(--texto); }
+.mapaCelular { position: relative; flex: none; height: 214px; border-radius: 18px 18px 6px 6px; overflow: hidden; }
+.mapaCelular canvas { position: static; width: 292px; height: 214px; }
+.mapaCelular small { position: absolute; right: 7px; bottom: 3px; font-size: 9px; color: rgba(255, 255, 255, 0.72); text-shadow: 0 1px 2px #000; }
+.combinado { flex: none; padding: 11px 8px 10px; border-bottom: 1px solid var(--linha); }
+.combinado h2 { margin: 0; font-size: 17px; line-height: 1.2; font-weight: 680; letter-spacing: -0.01em; }
+.combinado p { margin: 3px 0 0; font-size: 13.5px; line-height: 1.35; color: #cfccc4; }
+.combinado .onde { display: flex; justify-content: space-between; gap: 10px; color: var(--texto); font-weight: 600; }
+.combinado .longe { flex: none; color: var(--amarelo); }
+.combinado ul { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.combinado li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.combinado em { font-style: normal; font-weight: 600; color: var(--texto); }
+.combinado .fila { gap: 6px; margin-top: 9px; }
+.combinado .parada { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 7px; font-size: 14px; font-weight: 600; }
+.celular .miudo { padding: 5px 10px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, 0.08); color: #cfccc4; font-size: 12.5px; }
+.celular .miudo:hover { background: rgba(255, 255, 255, 0.16); }
+.celular .miudo.claro { background: var(--texto); color: #15181a; font-weight: 650; }
+.conversa, .contatos { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 6px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent; }
+.rosto { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #15181a; font: 750 11.5px/1 system-ui, sans-serif; }
+.conversa .quem { display: flex; align-items: center; gap: 7px; margin: 9px 0 4px; font-size: 12px; font-weight: 600; color: var(--apagado); }
+.balao { width: fit-content; max-width: 88%; margin: 0 0 4px; padding: 7px 11px; border-radius: 4px 13px 13px 13px; background: #262d31; font-size: 13.5px; line-height: 1.36; }
+.balao.meu { margin: 6px 0 6px auto; border-radius: 13px 4px 13px 13px; background: #3d4a37; }
+.respostas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 4px; }
+.respostas button:not(.miudo) { display: flex; align-items: center; gap: 8px; padding: 7px 12px 7px 8px; border: 0; border-radius: 9px; background: var(--amarelo); color: #17140c; font-size: 13.5px; font-weight: 650; text-align: left; }
+.respostas button:not(.miudo):hover { background: #ffc447; }
+.respostas kbd { border-color: rgba(0, 0, 0, 0.3); font-size: 11px; }
+.vazio em { font-style: normal; }
+.vazio { margin: 14px 6px; color: var(--apagado); font-size: 13.5px; }
+.celular nav { flex: none; display: flex; gap: 4px; padding-top: 7px; border-top: 1px solid var(--linha); }
+.celular .aba { flex: 1; padding: 7px; border: 0; border-radius: 9px 9px 18px 18px; background: none; color: var(--apagado); font-size: 13px; font-weight: 600; }
+.celular .aba[aria-pressed='true'] { background: rgba(255, 255, 255, 0.09); color: var(--texto); }
+.contato { display: flex; gap: 10px; padding: 8px 2px; }
+.contato > div { flex: 1; min-width: 0; }
+.contato b { display: block; font-size: 14px; line-height: 1.2; }
+.contato small { display: block; font-size: 12px; line-height: 1.35; color: var(--apagado); }
+.contato u { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.contato u i { display: block; height: 100%; }
+.contatos h3 { margin: 12px 2px 4px; font-size: 13px; color: var(--apagado); }
+.contatos .linha, .contatos .app { display: flex; justify-content: space-between; gap: 10px; margin: 0; padding: 4px 2px; font-size: 13px; }
+.entrou { color: var(--verde); font-weight: 650; }
+.saiu { color: var(--vermelho); font-weight: 650; }
+
+.legenda { position: absolute; left: 50%; bottom: 218px; transform: translateX(-50%); max-width: min(620px, calc(100% - 700px)); min-width: 280px; margin: 0; padding: 9px 18px 10px; border-radius: 10px; background: var(--fundo); text-align: center; text-wrap: balance; font-size: 17px; line-height: 1.35; opacity: 0; transition: opacity 0.16s; }
+.legenda.visivel { opacity: 1; }
+.legenda b { display: block; font-size: 13px; font-weight: 680; }
+.bilhetes { position: absolute; right: 22px; top: 186px; display: grid; gap: 8px; width: 316px; transition: opacity 0.15s; }
+.semEspelhos .bilhetes { top: 62px; }
+.bilhete { display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; border-radius: 13px; background: rgba(17, 20, 22, 0.92); animation: bilhete 0.28s ease-out; pointer-events: auto; }
+@keyframes bilhete { from { transform: translateX(26px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bilhete { animation: none; } .celular { transition: none; } }
+.bilhete > div { flex: 1; min-width: 0; }
+.bilhete b { font-size: 13.5px; }
+.bilhete p { margin: 1px 0 0; font-size: 14px; line-height: 1.36; color: #dedbd3; }
+.bilhete.final b { font-size: 19px; letter-spacing: -0.01em; }
+.bilhete .conta { display: flex; justify-content: space-between; align-items: center; margin-top: 9px; }
+.prazo { display: block; height: 3px; margin-top: 9px; border-radius: 2px; background: var(--amarelo); transform-origin: left; }
+.notas { display: flex; gap: 5px; }
+.notas i { width: 26px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); }
+.notas i.cheia { background: var(--amarelo); }
+.combustivel { position: absolute; left: 20px; bottom: 262px; display: flex; align-items: center; gap: 9px; padding: 6px 11px; border-radius: 8px; background: var(--fundo); color: var(--apagado); }
+.combustivel svg { width: 17px; height: 17px; }
+.combustivel span { display: block; width: 92px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.combustivel u { display: block; height: 100%; background: var(--texto); }
+.combustivel.reserva { color: var(--amarelo); }
+.combustivel.reserva u { background: var(--amarelo); }
+.dentro .combustivel { bottom: 222px; }
+/* com o celular na mão, o que mora naquele canto sai de baixo dele */
+.comCelular .cantoDireito { visibility: hidden; }
+.comCelular .creditoMapa { right: 352px; }
+@media (max-width: 1420px) { .comCelular:not(.dentro) .painelCarro { left: calc(50% - 170px); } }
+.comCelular.dentro .painelCarro { right: 356px; }
