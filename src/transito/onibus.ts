@@ -26,6 +26,16 @@ export class LinhaDeOnibus {
 
   /** As ruas da volta de agora. */
   vias: readonly string[];
+  /** De onde se escolheu a volta da última vez. */
+  private escolhida = { x: Infinity, z: 0 };
+
+  /** Antes de entrar na rua: a volta que passa mais perto deste ponto. */
+  escolherVolta(rede: RedeViaria, { x, z }: { x: number; z: number }): void {
+    if (this.linhas.length < 2 || Math.hypot(x - this.escolhida.x, z - this.escolhida.z) < 30) return;
+    this.escolhida = { x, z };
+    const longe = (vias: readonly string[]) => Math.min(...vias.map((v) => rede.vias.get(v)!.linha.achar(x, z).longe));
+    this.vias = this.linhas.reduce((a, b) => (longe(b) < longe(a) - 1 ? b : a));
+  }
 
   /** Está parado no ponto com as portas abertas de vez. */
   get aberto(): boolean {

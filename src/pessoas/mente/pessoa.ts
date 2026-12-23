@@ -143,6 +143,16 @@ export class Pessoa implements Vizinho {
     return [this.x, this.aparencia.altura * 0.92, this.z];
   }
 
+  /** Aparece noutro lugar de uma vez, sem nada do que estava fazendo. */
+  largar(x: number, z: number, rumo: number): void {
+    Object.assign(this, { x, z, rumo, vx: 0, vz: 0, trajeto: null, parada: null, destino: null, olhar: null, gesto: null, fala: null, distraida: false });
+    this.gestoAte = this.esperando = this.empacada = 0;
+    this.broncaEm = Infinity;
+    this.liberada = null;
+    this.quer = { vx: 0, vz: 0 };
+    Object.assign(this.antes, { x, z, rumo });
+  }
+
   /** Segue por um caminho novo a partir de onde está. */
   seguir(t: Trajeto): void {
     this.trajeto = t;

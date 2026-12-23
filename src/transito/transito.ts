@@ -1,5 +1,6 @@
 import { sorteio } from '../cenario/ruido';
 import { type Forma2, distancia } from '../pessoas/mente/plano';
+import { Entradas } from './entradas';
 import { CARRO, type Frente, type Jeito, Motorista, OLHA, type Trecho, type Veiculo } from './motorista';
 import { LinhaDeOnibus } from './onibus';
 import type { RedeViaria, Via } from './rede';
@@ -49,9 +50,9 @@ const VAZIO: readonly NaVia[] = [];
 /** Os carros da rua: cada um segue a sua rota, respeita farol e faixa, espera a vez no cruzamento e não bate em ninguém. */
 export class Transito {
   readonly motoristas: Motorista[] = [];
-  /** Quem saiu do bairro e espera uma entrada livre. */
-  private readonly fora = new Set<Motorista>();
-  private readonly entradas: readonly Via[];
+  /** Quem saiu da rua e espera uma entrada, e por onde se entra. */
+  readonly entradas: Entradas;
+  private readonly fora: ReadonlySet<Motorista>;
   private naVia = new Map<string, NaVia[]>();
   private readonly sorte: () => number;
   private sobra = 0;
@@ -64,14 +65,15 @@ export class Transito {
   estorvos: readonly Estorvo[] = [];
   /** Tem alguém a pé na faixa, ou esperando para atravessar? */
   aPe: (travessia: string) => 'ninguém' | 'espera' | 'passa' = () => 'ninguém';
-  /** Dá para um carro surgir aqui sem ninguém ver? */
-  escondido: (x: number, z: number) => boolean = () => true;
   readonly ouvintes = new Set<(e: EventoTransito) => void>();
 
   constructor(readonly rede: RedeViaria, semente = 1) {
     this.sorte = sorteio(semente);
-    const chega = new Set([...rede.vias.values()].flatMap((v) => v.depois));
-    this.entradas = [...rede.vias.values()].filter((v) => !chega.has(v.id));
+    this.entradas = new Entradas(rede, this.sorte, {
+      livre: (via, de, ate) => !this.quem(via).some((o) => o.tras < ate && o.frente > de),
+      sozinho: (x, z, raio) => !this.estorvos.some((e) => distancia(e.forma, x, z).d < raio),
+    });
+    this.fora = this.entradas.fora;
   }
 
   private jeito(): Jeito {
@@ -82,7 +84,7 @@ export class Transito {
   por(veiculo: Veiculo = CARRO, jeito = this.jeito()): Motorista {
     const m: Motorista = new Motorista(this.motoristas.length, veiculo, jeito, this.rede, (d) => m.linha?.escolher(d, this.rede) ?? d[Math.floor(this.sorte() * d.length)]!);
     this.motoristas.push(m);
-    this.fora.add(m);
+    this.entradas.fora.add(m);
     return m;
   }
 
@@ -95,19 +97,8 @@ export class Transito {
 
   /** Espalha os que ainda estão fora pelas ruas, longe uns dos outros. */
   espalhar(): void {
-    const ruas = [...this.rede.vias.values()].filter((v) => !v.passa && v.linha.total > 16);
-    for (const m of [...this.fora]) {
-      for (let i = 0; i < 40 && this.fora.has(m); i++) {
-        const minhas = m.linha ? ruas.filter((v) => m.linha!.vias.includes(v.id)) : ruas;
-        const via = minhas[Math.floor(this.sorte() * minhas.length)]!;
-        const c = m.veiculo.comprimento;
-        const s = c + this.sorte() * Math.max(0, via.linha.total - c - 6);
-        this.medir();
-        if (this.quem(via.id).some((o) => o.tras < s + 7 && o.frente > s - c - 7)) continue;
-        m.largar(via.id, s, 0);
-        this.fora.delete(m);
-      }
-    }
+    this.medir();
+    this.entradas.espalhar(() => this.medir());
   }
 
   /** Está na rua, e não esperando para entrar no bairro. */
@@ -146,20 +137,8 @@ export class Transito {
     this.tempo += dt;
     this.medir();
     for (const m of this.motoristas) if (!this.fora.has(m)) this.dirigir(m, dt);
-    for (const m of this.motoristas) if (!this.fora.has(m) && m.acabou) this.fora.add(m);
-    for (const m of this.fora) this.entrar(m);
-  }
-
-  private entrar(m: Motorista): void {
-    if (!this.entradas.length) return;
-    const via = m.linha ? this.rede.vias.get(m.linha.vias[0]!)! : this.entradas[Math.floor(this.sorte() * this.entradas.length)]!;
-    const c = m.veiculo.comprimento;
-    const { x, z } = via.linha.em(c / 2);
-    if (this.quem(via.id).some((o) => o.tras < c + 9) || !this.escondido(x, z)) return;
-    if (this.estorvos.some((e) => distancia(e.forma, x, z).d < c + 4)) return;
-    m.largar(via.id, c, via.limite * 0.5);
-    this.fora.delete(m);
-    this.medir();
+    for (const m of this.motoristas) if (!this.fora.has(m) && m.acabou) this.entradas.fora.add(m);
+    this.entradas.passo(this.motoristas, () => this.medir());
   }
 
   private dirigir(m: Motorista, dt: number): void {

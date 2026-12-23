@@ -1,5 +1,6 @@
 import { sorteio } from '../../cenario/ruido';
 import type { Aparencia } from '../aparencia';
+import { Arredor } from './arredor';
 import { Curiosos } from './curiosos';
 import { type EmVolta, type FarolDePe, Pessoa, type TipoEvento } from './pessoa';
 import type { Vizinho } from './desvio';
@@ -36,6 +37,8 @@ export class Multidao implements EmVolta {
   readonly caminhos: Caminhos;
   /** Perto daqui é que a vida acontece (o jogador); nulo espalha pela rede toda. */
   foco: { x: number; z: number; raio: number } | null = null;
+  /** Só na cidade: a gente acompanha o foco, sem ninguém ver a mudança. */
+  arredor: Arredor | null = null;
   private readonly sorte: () => number;
   private readonly conversas: Conversa[] = [];
   private readonly folga = new Map<Pessoa, number>();
@@ -50,6 +53,12 @@ export class Multidao implements EmVolta {
     this.caminhos = new Caminhos(rede);
     this.sorte = sorteio(semente);
     this.curiosos = new Curiosos(rede, (tipo, quem, carro) => this.avisar(tipo, quem, carro));
+  }
+
+  /** Põe a gente para viver em volta do foco, numa rede grande demais para ter gente em toda parte. */
+  acompanharFoco(escondido: Arredor['escondido'], aoMudar: Arredor['aoMudar']): Arredor {
+    this.arredor = Object.assign(new Arredor(this.caminhos, this.sorte), { escondido, aoMudar });
+    return this.arredor;
   }
 
   /** Os carros parados mudaram de lugar. */
@@ -95,6 +104,7 @@ export class Multidao implements EmVolta {
 
   private passo(dt: number): void {
     this.tempo += dt;
+    if (this.arredor && this.foco) this.arredor.passo([...this.passantes], this.foco);
     for (const p of this.passantes) this.rotina(p);
     this.conversar(dt);
     this.curiosos.passo(dt, this.passantes, this.carros);
@@ -103,7 +113,8 @@ export class Multidao implements EmVolta {
 
   /** Um lugar qualquer da calçada, de preferência perto do foco. */
   private lugar(p: Pessoa): Lugar {
-    const { passeios } = this.caminhos.rede;
+    const perto = this.foco && this.arredor?.passeios(this.foco);
+    const passeios = perto?.lista.length ? perto.lista : this.caminhos.rede.passeios;
     const total = passeios.reduce((s, q) => s + this.caminhos.metros(q.id), 0);
     let melhor: Lugar = { passeio: passeios[0]!.id, metros: 0 };
     let nota = -Infinity;

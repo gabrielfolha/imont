@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { sortearAparencia } from '../src/pessoas/aparencia';
+import { Multidao } from '../src/pessoas/mente/multidao';
+import { Estorvos } from '../src/pessoas/mente/plano';
 import { Caminhos } from '../src/pessoas/mente/rede';
 import { ConsultaCidade } from '../src/real/consulta';
+import { Visao } from '../src/real/visao';
 import { type BairroReal, bairroReal } from '../src/transito/cidade';
 import { type EventoTransito, PASSO_RUA, Transito } from '../src/transito/transito';
 import { lerCidade } from './apoio-real';
@@ -70,5 +74,62 @@ describe('trânsito na cidade', () => {
     expect(maior).toBeLessThan(100);
     expect(Math.min(...andou)).toBeGreaterThan(600);
     for (const p of pontos) expect(p.size).toBeGreaterThan(0);
+  });
+});
+
+describe('vida em volta de quem joga', () => {
+  it('carros e gente acompanham o passeio pela cidade, e ninguém surge nem some à vista', () => {
+    const t = new Transito(b, 9);
+    for (let i = 0; i < 16; i++) t.por();
+    const onibus = t.porOnibus(ONIBUS, b.linhas);
+    const gente = new Multidao(b.aPe, new Estorvos([]), 9);
+    const visao = new Visao((x, z, r) => cidade.prediosPerto(x, z, r));
+    const voltas = new Set<readonly string[]>();
+    let [aVista, mudancas] = [0, 0];
+    const guia = new Transito(b, 21);
+    const eu = guia.por();
+    guia.espalhar();
+    const olhar = () => {
+      const { x, z, rumo } = eu.pose;
+      t.entradas.foco = { x, z, perto: 45, longe: 135 };
+      gente.foco = { x, z, raio: 55 };
+      visao.apontar(x - Math.sin(rumo) * 6, z - Math.cos(rumo) * 6, rumo, 0.7);
+      return { x, z };
+    };
+    olhar();
+    const arredor = gente.acompanharFoco(visao.escondido, (p) => {
+      mudancas++;
+      if (!visao.escondido(p.x, p.z)) aVista++;
+    });
+    t.entradas.escondido = visao.escondido;
+    t.espalhar();
+    for (let i = 0; i < 24; i++) {
+      const [x, z, rumo] = arredor.lugar(gente.foco!, true) ?? [0, 0, 0];
+      gente.por(sortearAparencia(i), x, z, rumo);
+    }
+    let [carrosPerto, gentePerto, vezes] = [0, 0, 0];
+    for (let i = 0; i < 300 / PASSO_RUA; i++) {
+      guia.avancar(PASSO_RUA + 1e-9);
+      const { x, z } = olhar();
+      const antes = t.motoristas.map((m) => t.naRua(m) && m.em(m.s - m.veiculo.comprimento / 2));
+      t.avancar(PASSO_RUA + 1e-9);
+      gente.avancar(PASSO_RUA, []);
+      t.motoristas.forEach((m, k) => {
+        if (t.naRua(m) === !!antes[k]) return;
+        const p = antes[k] || m.em(m.s - m.veiculo.comprimento / 2);
+        mudancas++;
+        if (Math.hypot(p.x - x, p.z - z) < 270 && !visao.escondido(p.x, p.z)) aVista++;
+        if (m === onibus && t.naRua(m)) voltas.add(m.linha!.vias);
+      });
+      if (i % 30) continue;
+      vezes++;
+      carrosPerto += t.motoristas.filter((m) => t.naRua(m) && Math.hypot(m.pose.x - x, m.pose.z - z) < 135).length;
+      gentePerto += gente.pessoas.filter((p) => Math.hypot(p.x - x, p.z - z) < 77).length;
+    }
+    expect(aVista).toBe(0);
+    expect(mudancas).toBeGreaterThan(20);
+    console.log({ mudancas, carros: carrosPerto / vezes, gente: gentePerto / vezes, voltas: voltas.size });
+    expect(carrosPerto / vezes).toBeGreaterThan(9);
+    expect(gentePerto / vezes).toBeGreaterThan(17);
   });
 });

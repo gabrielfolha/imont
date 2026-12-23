@@ -119,7 +119,7 @@ describe('trânsito', () => {
     const buzinas: number[] = [];
     t.ouvintes.add((e) => e.tipo === 'buzina' && buzinas.push(e.quem.id));
     const m = [0, 1].map(() => t.por());
-    m.forEach((q, i) => (q.largar('c-d:ida', 12 - i * 7, 5), (t as unknown as { fora: Set<Motorista> }).fora.delete(q)));
+    m.forEach((q, i) => (q.largar('c-d:ida', 12 - i * 7, 5), t.entradas.fora.delete(q)));
     let passou = -1;
     for (let k = 0; k < 60 / PASSO_RUA && passou < 0; k++) {
       t.avancar(PASSO_RUA);
