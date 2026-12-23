@@ -21,7 +21,7 @@ const praca = MARCOS.find((k) => k.id === 'praca')!;
 
 const material: Material = new MeshStandardMaterial();
 const malha = new Proxy({}, { get: () => material }) as MateriaisMalha;
-const colados: MateriaisColados = { letras: material, vitrine: material, folha: material };
+const colados: MateriaisColados = { letras: material, vitrine: material, folha: material, janelas: material };
 const triangulos = (pecas: { indices: ArrayLike<number> }[]) => pecas.reduce((s, p) => s + p.indices.length / 3, 0);
 
 const predio = (o: Partial<Predio>): Predio => ({ contorno: [[0, 0], [12, 0], [12, -14], [0, -14]], frente: 0, yFrente: 0, uso: 'comercio', andares: 1, semente: 7, porRegra: false, ...o });
@@ -74,6 +74,20 @@ describe('marcos e comércios por bloco', () => {
     for (const f of feitos) expect(Math.hypot(f.porta.x - f.predio.contorno[0]![0], f.porta.z - f.predio.contorno[0]![1])).toBeLessThan(90);
   });
 
+  it('juntar por quadra não perde triângulo e deixa poucas peças por bloco', () => {
+    for (const b of blocos) {
+      const { pecas } = erguerComercios(b.predios, b.i * indice.lado, b.j * indice.lado, chao, borda, false);
+      expect(pecas.length).toBeLessThan(110);
+      for (const p of pecas) {
+        const vertices = p.atributos[0]!.vetor.length / p.atributos[0]!.tamanho;
+        for (const q of p.atributos) expect(q.vetor.length / q.tamanho).toBe(vertices);
+        expect(Array.from(p.indices).reduce((m, i) => Math.max(m, i), 0)).toBe(vertices - 1);
+      }
+      // a soma dos prédios um a um é a do bloco inteiro
+      expect(triangulos(pecas)).toBe(b.predios.reduce((s, p) => s + triangulos(erguerComercios([p], 0, 0, chao, borda, false).pecas), 0));
+    }
+  });
+
   it('cada marco sai num bloco só, com paredes e chão para a física', () => {
     const { lado } = indice;
     const [i, j] = [Math.floor(praca.centro[0] / lado), Math.floor(praca.centro[1] / lado)];
@@ -98,7 +112,7 @@ describe('marcos e comércios por bloco', () => {
     expect(tipoDoPredio(predio({ uso: 'farmacia', andares: 6 }))).toBe('galeria');
     expect(tipoDoPredio(predio({ uso: 'posto', contorno: [[0, 0], [24, 0], [24, -18], [0, -18]] }))).toBe('posto');
     const vistos = new Set(Array.from({ length: 300 }, (_, semente) => tipoDoPredio(predio({ semente }))));
-    expect(vistos.size).toBeGreaterThan(7);
+    expect(vistos.size).toBeGreaterThan(14);
     for (const t of vistos) expect(TIPOS).toContain(t);
     for (let semente = 0; semente < 20; semente++) expect(tipoDoPredio(predio({ semente }))).toBe(tipoDoPredio(predio({ semente })));
   });

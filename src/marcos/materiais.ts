@@ -104,6 +104,79 @@ function criarVitrine(noite: { value: number }): MeshStandardMaterial {
   return m;
 }
 
+/** Janelas de lado e de fundo: a parede por baixo é a da casa, isto pinta só o que é janela. De longe vira a média, sem chuvisco. */
+function criarJanelas(noite: { value: number }): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.9, envMapIntensity: 1.2, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.noite = noite;
+    s.vertexShader = trocar(s.vertexShader, {
+      '#include <common>': '#include <common>\nattribute vec4 dados;\nattribute vec3 color;\nflat varying vec4 vDados;\nvarying vec2 vCelula;\nvarying vec3 vOlhar;\nflat varying vec3 vMoldura;',
+      '#include <begin_vertex>': /* glsl */ `#include <begin_vertex>
+      vDados = dados;
+      vCelula = uv;
+      vMoldura = pow(color, vec3(2.2));
+      vec3 tanM = normalize(vec3(normal.z, 0.0, -normal.x));
+      vec3 olharM = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;
+      vOlhar = vec3(dot(olharM, tanM), olharM.y, -dot(olharM, normal));`,
+    });
+    s.fragmentShader = trocar(s.fragmentShader, {
+      '#include <common>': /* glsl */ `#include <common>
+      uniform float noite;
+      flat varying vec4 vDados; varying vec2 vCelula; varying vec3 vOlhar; flat varying vec3 vMoldura;
+      float sorte(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      // quanto do ponto da tela cai dentro do retângulo de meia medida m
+      float caixa(vec2 p, vec2 m, float fw) { vec2 d = clamp((m - abs(p)) / fw + 0.5, 0.0, 1.0); return d.x * d.y; }`,
+      '#include <color_fragment>': /* glsl */ `
+      vec2 cel = floor(vCelula);
+      vec2 tam = vDados.xy;
+      vec2 p = (vCelula - cel - vec2(0.5, 0.0)) * tam;
+      float fw = max(length(dFdx(vCelula) * tam), length(dFdy(vCelula) * tam)) + 1e-4;
+      float feitio = mod(vDados.z, 4.0);
+      float sem = vDados.w;
+      vec3 jan = feitio > 1.5 ? vec3(1.1, 0.7, 1.75) : vec3(1.5, 1.2, 1.05);
+      if (feitio > 0.5 && feitio < 1.5 && mod(cel.x + sem, 3.0) < 0.5) jan = vec3(0.7, 0.65, 1.6);
+      if (feitio > 1.5 && sorte(cel + sem) > 0.72) jan.xy = vec2(0.0);
+      jan.x = min(jan.x, tam.x - 0.5);
+      vec2 meia = jan.xy * 0.5;
+      vec2 c = p - vec2(0.0, jan.z + meia.y);
+      float vao = meia.x > 0.0 ? caixa(c, meia, fw) : 0.0;
+      // longe demais para ver uma a uma: a média da parede
+      float longe = smoothstep(0.5, 1.5, fw);
+      vao = mix(vao, jan.x * jan.y / (tam.x * tam.y), longe);
+      float peitoril = meia.x > 0.0 ? caixa(p - vec2(0.0, jan.z - 0.035), vec2(meia.x + 0.07, 0.035), fw) * (1.0 - longe) : 0.0;
+      // risco de água que escorre do peitoril e a sombra dele
+      float abaixo = jan.z - 0.07 - p.y;
+      float risco = step(0.0, abaixo) * step(abs(p.x), meia.x + 0.06) * (0.30 * smoothstep(0.12, 0.0, abaixo) + 0.16 * smoothstep(0.9, 0.0, abaixo) * sorte(vec2(floor(p.x * 14.0), sem + cel.x)));
+      float laje = vDados.z > 3.5 ? 0.30 * clamp((0.02 - abs(p.y - 0.03)) / fw + 0.5, 0.0, 1.0) * (1.0 - longe) : 0.0;
+      // o vidro fica um palmo para dentro
+      vec3 dir = vOlhar / max(vOlhar.z, 0.1);
+      vec2 g = c + dir.xy * 0.11;
+      float dentro = mix(caixa(g, meia, fw), 1.0, longe);
+      float vidro = mix(caixa(g, meia - 0.045, fw) * clamp((abs(g.x) - 0.022) / fw + 0.5, 0.0, 1.0), 0.86, longe);
+      float s1 = sorte(cel + sem * 1.7), s2 = sorte(cel * 1.31 + sem + 5.0), s3 = sorte(cel * 0.77 + sem + 11.0);
+      float dobra = 0.5 + 0.5 * sin((g.x + dir.x * 0.1) * 34.0 + s1 * 9.0);
+      float fecha = s1 < 0.3 ? 1.0 : s1 * 0.75;
+      float cortina = feitio > 1.5 ? 0.0 : step(meia.x * (1.0 - fecha), abs(g.x) + 0.02 * dobra);
+      cortina = mix(cortina, 0.45, longe);
+      vec3 pano = mix(vec3(0.50, 0.47, 0.41), mix(vec3(0.42, 0.30, 0.22), vec3(0.32, 0.38, 0.40), s2), step(0.6, s3)) * (0.34 + 0.30 * mix(dobra, 0.5, clamp(fw * 12.0, 0.0, 1.0)));
+      vec3 cor = mix(vec3(0.035, 0.03, 0.024), pano, cortina);
+      vec3 tom = mix(vMoldura, cor, vidro);
+      tom = mix(vec3(0.0), tom, mix(0.35, 1.0, dentro));
+      float brilha = vao * vidro * dentro;
+      float soma = max(max(vao, peitoril), max(risco, laje));
+      if (soma < 0.01) discard;
+      vec3 fora = peitoril > 0.01 ? vec3(0.42, 0.41, 0.38) : vec3(0.02);
+      diffuseColor = vec4(mix(fora, tom, clamp(vao / soma, 0.0, 1.0)), soma);
+      float acesa = step(0.56, sorte(cel * 2.13 + sem + 23.0));`,
+      '#include <roughnessmap_fragment>': 'float roughnessFactor = mix(0.9, 0.07, brilha / soma);',
+      '#include <lights_physical_fragment>': `#include <lights_physical_fragment>
+      material.specularColor = vec3(mix(0.03, 0.085, brilha)); material.specularColorBlended = material.specularColor;`,
+      '#include <emissivemap_fragment>': 'totalEmissiveRadiance += acesa * noite * brilha * mix(vec3(1.0, 0.74, 0.42), vec3(0.85, 0.9, 1.0), step(0.8, s2)) * mix(1.1, 0.7, cortina);',
+    });
+  };
+  return m;
+}
+
 /** Folhagem recortada, com a cor de cada tufo no vértice e um pouco de sol passando por dentro. */
 function criarFolha(): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ map: pintarPlantas(), vertexColors: true, alphaTest: 0.42, side: DoubleSide, roughness: 0.8 });
@@ -120,5 +193,5 @@ function criarFolha(): MeshStandardMaterial {
 
 export function criarMateriaisMarcos(): MateriaisMarcos {
   const noite = { value: 0 };
-  return { letras: criarLetras(noite), vitrine: criarVitrine(noite), folha: criarFolha(), anoitecer(t) { noite.value = t; } };
+  return { letras: criarLetras(noite), vitrine: criarVitrine(noite), folha: criarFolha(), janelas: criarJanelas(noite), anoitecer(t) { noite.value = t; } };
 }

@@ -183,7 +183,7 @@ export function igreja(o: Obra): void {
   const { m, r } = o;
   const [x0, x1, z0, z1] = retanguloDentro(o.contorno);
   const w = x1 - x0;
-  const [clara, friso] = escolher(r, [['#e6dcc0', '#f2efe6'], ['#dfe3e4', '#8fa9bd'], ['#e9e4d6', '#b98a4a'], ['#e3cda2', '#f0ebdd'], ['#d9e0d3', '#f2efe6']] as const);
+  const [clara, friso] = escolher(r, [['#e8d9a6', '#f2efe6'], ['#eef0ee', '#6f97b8'], ['#eee9da', '#b98a4a'], ['#a9c9dc', '#f4f2ea'], ['#cfe0c8', '#f2efe6'], ['#e6b795', '#f2efe6']] as const);
   const parede = reboco(clara, 0.4, 0.15);
   const branco = reboco(friso, 0.3);
   const madeira = acabamento('madeira', '#6b4326');

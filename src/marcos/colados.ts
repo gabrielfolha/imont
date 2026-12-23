@@ -7,10 +7,12 @@ export interface MateriaisColados {
   letras: Material;
   vitrine: Material;
   folha: Material;
+  janelas: Material;
 }
 
 /** Lado do pedaço de cidade que vira uma malha só. */
-const TRECHO = 48;
+const TRECHO = 100;
+const TRECHO_LONGE = 240;
 
 class Monte {
   pos: number[] = [];
@@ -23,7 +25,7 @@ class Monte {
 
 /** O que não cabe no material único: letreiros, vitrines e folhagem. Usa a base em que a `Malha` está desenhando. */
 export class Colados {
-  private readonly montes = { letras: new Map<string, Monte>(), vitrine: new Map<string, Monte>(), folha: new Map<string, Monte>() };
+  private readonly montes = { letras: new Map<string, Monte>(), vitrine: new Map<string, Monte>(), folha: new Map<string, Monte>(), janelas: new Map<string, Monte>() };
 
   private quadro(qual: keyof MateriaisColados, m: Malha, pontos: readonly [P3, P3, P3, P3], uvs: readonly (readonly [number, number])[], cor: Cor, dados: readonly number[], normal?: P3): void {
     const no = pontos.map((p): P3 => {
@@ -40,7 +42,8 @@ export class Colados {
     }
     const t = Math.hypot(...n);
     if (t < 1e-9) return;
-    const chave = `${Math.floor(a[0] / TRECHO)}|${Math.floor(a[2] / TRECHO)}`;
+    const lado = m.simples ? TRECHO_LONGE : TRECHO;
+    const chave = `${Math.floor(a[0] / lado)}|${Math.floor(a[2] / lado)}`;
     let k = this.montes[qual].get(chave);
     if (!k) this.montes[qual].set(chave, (k = new Monte()));
     const base = k.pos.length / 3;
@@ -68,6 +71,14 @@ export class Colados {
     this.quadro('vitrine', m, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [[x0, y0 - piso], [x1, y0 - piso], [x1, y1 - piso], [x0, y1 - piso]], [luz, aberto ? 0 : 1, 0], [interior, sala[0], sala[1], Math.abs(m.semente * 7) % 6]);
   }
 
+  /**
+   * Janelas de uma parede inteira num retângulo só: `colunas` por `andares`, tudo desenhado pelo material, com cortina, moldura, peitoril e,
+   * de noite, umas acesas e outras não. `feitio`: 0 iguais, 1 com janela de banheiro no meio, 2 basculantes altas de fundo de loja. `friso` risca as lajes.
+   */
+  janelas(m: Malha, x0: number, x1: number, y0: number, y1: number, z: number, colunas: number, andares: number, feitio: 0 | 1 | 2, moldura: Cor, semente: number, friso = false): void {
+    this.quadro('janelas', m, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [[0, 0], [colunas, 0], [colunas, andares], [0, andares]], moldura, [(x1 - x0) / colunas, (y1 - y0) / andares, feitio + (friso ? 4 : 0), Math.floor(semente * 977) % 511]);
+  }
+
   /** Tufo de folhas: um dos quatro quadros da folha de plantas, com a luz de quem está na casca da copa. */
   tufo(m: Malha, pontos: readonly [P3, P3, P3, P3], quadro: 0 | 1 | 2 | 3, cor: Cor, normal: P3, /** Só o miolo do quadro, que não tem falha: lado e altura de 0 a 1. */ miolo: readonly [number, number] = [1, 1]): void {
     const [u, v] = [(quadro % 2) * 0.5 + 0.25, (quadro < 2 ? 0.5 : 0) + 0.25];
@@ -77,7 +88,7 @@ export class Colados {
 
   montar(materiais: MateriaisColados): Group {
     const grupo = new Group();
-    for (const qual of ['folha', 'vitrine', 'letras'] as const) {
+    for (const qual of ['folha', 'janelas', 'vitrine', 'letras'] as const) {
       for (const k of this.montes[qual].values()) {
         const g = new BufferGeometry();
         g.setAttribute('position', new BufferAttribute(new Float32Array(k.pos), 3));
@@ -92,6 +103,7 @@ export class Colados {
         malha.matrixAutoUpdate = false;
         malha.castShadow = qual === 'folha';
         if (qual === 'letras') malha.renderOrder = 2;
+        if (qual === 'janelas') malha.renderOrder = 1;
         grupo.add(malha);
       }
       this.montes[qual].clear();

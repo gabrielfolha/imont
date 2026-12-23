@@ -39,7 +39,7 @@ export const RECEITAS = {
   ],
   cidade: [
     {
-      blocos: true, perto: ['0_0', '0_-1', '-1_0'], sombra: 130,
+      blocos: true, perto: ['0_0', '0_-1', '-1_0', '1_0'], sombra: 130,
       fotos: {
         'cidade-praca-alto': { mapa: true, de: [55, 55, 165], para: [165, 2, 80], fov: 55 },
         'cidade-rua': { mapa: true, de: [126, 1.6, 126], para: [80, 3, 40], fov: 62 },
@@ -110,6 +110,28 @@ export const RECEITAS = {
       fotos: {
         'lojas2-a': { de: [9, 2.0, 14], para: [9, 2.6, 0], fov: 66 },
         'lojas2-b': { de: [30, 2.0, 14], para: [30, 2.6, 0], fov: 66 },
+      },
+    },
+  ],
+  lojas3: [
+    {
+      lista: [
+        { tipo: 'salao', semente: 1, largura: 7, fundo: 12, recuo: 2 },
+        { tipo: 'celulares', semente: 2, largura: 7, fundo: 12, recuo: 2 },
+        { tipo: 'bar', semente: 3, largura: 9, fundo: 12, recuo: 2 },
+        { tipo: 'otica', semente: 2, largura: 7, fundo: 12, andares: 2, recuo: 2 },
+        { tipo: 'agropecuaria', semente: 1, largura: 11, fundo: 14, recuo: 2 },
+        { tipo: 'petshop', semente: 4, largura: 8, fundo: 12, recuo: 2 },
+        { tipo: 'materiais', semente: 3, largura: 12, fundo: 14, recuo: 2 },
+        { tipo: 'papelaria', semente: 2, largura: 8, fundo: 12, recuo: 2 },
+        { tipo: 'loterica', semente: 1, largura: 6, fundo: 10, recuo: 2 },
+        { tipo: 'academia', semente: 2, largura: 13, fundo: 16, andares: 2, recuo: 2 },
+      ], sombra: 120,
+      fotos: {
+        'lojas3-a': { de: [11, 2, 15], para: [11, 2.6, 0], fov: 66 },
+        'lojas3-b': { de: [36, 2, 15], para: [36, 2.6, 0], fov: 66 },
+        'lojas3-c': { de: [61, 2, 15], para: [61, 2.6, 0], fov: 66 },
+        'lojas3-d': { de: [80, 2, 15], para: [80, 2.6, 0], fov: 66 },
       },
     },
   ],

@@ -7,7 +7,7 @@ import { AVISOS, ICONES, NOMES } from '../src/marcos/nomes';
 
 const material = new MeshStandardMaterial();
 const materiais = new Proxy({}, { get: (): Material => material }) as unknown as MateriaisMalha;
-const colados: MateriaisColados = { letras: material, vitrine: material, folha: material };
+const colados: MateriaisColados = { letras: material, vitrine: material, folha: material, janelas: material };
 
 interface Tamanho { largura: number; fundo: number; andares: number; recuo: number }
 const COMUM: Tamanho = { largura: 11, fundo: 14, andares: 1, recuo: 2 };

@@ -8,10 +8,11 @@ import { sorteio } from '../cenario/ruido';
 export const INTERIORES = [
   'mercado', 'padaria', 'farmacia', 'restaurante', 'lanchonete', 'banco', 'oficina', 'borracharia',
   'roupa', 'moveis', 'concessionaria', 'conveniencia', 'recepcao', 'escritorio', 'papelaria', 'salao',
+  'celulares', 'otica', 'loterica', 'bar', 'petshop', 'agropecuaria', 'materiais', 'academia',
 ] as const;
 export type Interior = (typeof INTERIORES)[number];
 export const COLUNAS = 4;
-export const LINHAS = 8;
+export const LINHAS = 12;
 
 const L = 512;
 const A = 256;
@@ -400,6 +401,187 @@ const DESENHOS: Record<Interior, readonly [fundo: Desenho, frente: Desenho]> = {
         p.ret(x - 0.04, 0.05, 0.08, 0.42, '#b9bcbf');
         p.ret(x - 0.25, 0, 0.5, 0.05, '#8d9092');
       }
+    },
+  ],
+  celulares: [
+    (p) => {
+      p.parede('#e6eaee', '#22364a');
+      p.ret(0.2, 1.15, 5.6, 1.35, '#f7f7f5');
+      for (let f = 0; f < 3; f++) for (let i = 0; i < 26; i++) if (p.r() > 0.08) p.corpo(0.3 + i * 0.21, 1.2 + f * 0.43, 0.13, 0.32, p.um([...VIVAS, '#1c1f24', '#2a2f36']));
+      p.ret(0, 2.6, 6, 0.24, '#e8702a');
+    },
+    (p) => {
+      for (const x of [0.3, 3.5]) {
+        p.corpo(x, 0, 2.2, 0.55, '#22364a');
+        p.ret(x, 0.55, 2.2, 0.42, '#d6e4ec');
+        for (let i = 0; i < 11; i++) p.corpo(x + 0.1 + i * 0.19, 0.6, 0.11, 0.22, p.um(['#15181c', '#30363e', '#c9ccd0', '#1f3f6a']));
+        p.ret(x, 0.95, 2.2, 0.04, '#aab2b8');
+      }
+      p.corpo(4.9, 1.0, 0.45, 0.3, '#1f2327');
+    },
+  ],
+  otica: [
+    (p) => {
+      p.parede('#efece4');
+      for (let c = 0; c < 4; c++) {
+        p.ret(0.25 + c * 1.42, 0.7, 1.2, 1.75, '#fbfaf6');
+        for (let f = 0; f < 6; f++) for (let i = 0; i < 3; i++) {
+          const [x, y] = [0.42 + c * 1.42 + i * 0.36, 0.86 + f * 0.28];
+          const cor = p.um(['#1b1b1d', '#5a3422', '#7a2f2a', '#28456b', '#8a7a4a']);
+          for (const d of [0, 0.12]) p.bola(x + d, y, 0.052, 0.042, cor);
+          p.ret(x + 0.03, y, 0.07, 0.015, cor);
+        }
+      }
+      p.corpo(0, 0, 6, 0.6, '#b9966a');
+    },
+    (p) => {
+      p.corpo(0.5, 0, 2.0, 0.78, '#e9e5da');
+      p.ret(0.45, 0.78, 2.1, 0.05, '#8f7550');
+      p.ret(1.0, 0.83, 0.55, 0.62, '#8d6a43');
+      p.ret(1.05, 0.88, 0.45, 0.52, '#a9bcc6');
+      for (const x of [3.7, 5.0]) {
+        p.corpo(x, 0.42, 0.55, 0.12, '#2f5a66');
+        p.corpo(x, 0.54, 0.1, 0.5, '#2f5a66');
+        for (const d of [0.05, 0.45]) p.ret(x + d, 0, 0.04, 0.42, '#444');
+      }
+    },
+  ],
+  loterica: [
+    (p) => {
+      p.parede('#e9ecef', '#245a8f');
+      p.corpo(0, 0, 6, 1.05, '#e8702a');
+      p.ret(0, 1.05, 6, 1.2, '#c5d6e0');
+      for (let i = 0; i < 4; i++) {
+        p.ret(0.2 + i * 1.5, 1.05, 0.05, 1.3, '#f1f1ee');
+        p.corpo(0.5 + i * 1.5, 1.08, 0.5, 0.4, '#1f2429');
+        p.bola(1.15 + i * 1.5, 1.45, 0.14, 0.17, '#a97b5c');
+        p.corpo(0.95 + i * 1.5, 1.05, 0.42, 0.28, '#24477a');
+        p.ret(0.45 + i * 1.5, 2.4, 0.75, 0.32, '#245a8f');
+      }
+    },
+    (p) => {
+      p.corpo(0.3, 0.75, 1.9, 0.06, '#d8d4c8');
+      for (const x of [0.35, 2.1]) p.ret(x, 0, 0.05, 0.75, '#555');
+      for (let i = 0; i < 6; i++) p.ret(0.4 + i * 0.3, 1.25, 0.24, 0.4, p.um(['#e7d95a', '#e98ab0', '#8ac3e0', '#9ad08a']));
+      for (const x of [3.6, 4.5, 5.4]) p.ret(x, 0, 0.05, 1, '#8d9094');
+      p.risco([[3.62, 0.9], [4.05, 0.8], [4.52, 0.9], [5, 0.8], [5.42, 0.9]], 0.05, '#b5342f');
+    },
+  ],
+  bar: [
+    (p) => {
+      p.parede('#c98a4a', '#3f2a1c');
+      p.ret(0.2, 1.25, 3.4, 1.25, '#2c1d14');
+      for (let f = 0; f < 2; f++) {
+        for (let i = 0; i < 22; i++) {
+          const cor = p.um(['#3f6a3c', '#7a3a1a', '#c9a13f', '#dfe6e0', '#4a2f5a', '#a3322a']);
+          p.corpo(0.28 + i * 0.15, 1.3 + f * 0.62, 0.09, 0.3, cor);
+          p.ret(0.305 + i * 0.15, 1.6 + f * 0.62, 0.04, 0.14, cor);
+        }
+        p.ret(0.2, 1.27 + f * 0.62, 3.4, 0.035, '#8a5f3c');
+      }
+      p.corpo(3.9, 0, 0.85, 1.95, '#c2392e');
+      p.ret(3.98, 0.3, 0.69, 1.35, '#dfe9ee');
+      for (let f = 0; f < 4; f++) for (let i = 0; i < 7; i++) p.corpo(4.0 + i * 0.095, 0.33 + f * 0.33, 0.07, 0.24, '#6b4a1f');
+      p.corpo(0, 0, 3.7, 1.05, '#6d4427');
+      p.ret(0, 1.03, 3.7, 0.06, '#b9b4a8');
+      for (let i = 0; i < 3; i++) p.ret(5.0, 1.2 + i * 0.4, 0.8, 0.3, p.um(['#e0a52c', '#b5342f', '#2f6db0']));
+    },
+    (p) => {
+      // mesa de sinuca
+      p.corpo(0.5, 0.62, 2.5, 0.28, '#5a3420');
+      p.ret(0.6, 0.86, 2.3, 0.05, '#2f7a4a');
+      for (const x of [0.65, 2.65]) p.corpo(x, 0, 0.18, 0.62, '#4a2a18');
+      p.mesa(4.7, '#d9b52c');
+      for (const x of [4.5, 4.85]) p.corpo(x, 0.77, 0.08, 0.27, '#6b4a1f');
+    },
+  ],
+  petshop: [
+    (p) => {
+      p.parede('#dcebe6', '#3f8f86');
+      p.estante(0.1, 0.1, 3.6, 2.1, 4, ['#c0392b', '#e0a52c', '#2f6db0', '#3c8a4a', '#7a3b8a', '#d96a2b'], { fundo: '#7f8d8a', tabua: '#eef1ef', miudo: 0.26 });
+      for (let f = 0; f < 2; f++) for (let i = 0; i < 2; i++) {
+        const [x, y] = [3.95 + i * 1.0, 0.3 + f * 0.95];
+        p.ret(x, y, 0.9, 0.82, '#5b6a6a');
+        p.bola(x + 0.45, y + 0.25, 0.22, 0.2, p.um(['#8a5f3c', '#e4ddcf', '#3a3432']));
+        p.bola(x + 0.6, y + 0.45, 0.13, 0.12, p.um(['#8a5f3c', '#e4ddcf', '#3a3432']));
+        for (let k = 0; k < 9; k++) p.ret(x + k * 0.108, y, 0.015, 0.82, '#c9cfcf');
+      }
+      p.ret(0, 2.4, 6, 0.3, '#f0b52c');
+    },
+    (p) => {
+      for (let i = 0; i < 4; i++) p.corpo(0.3 + i * 0.05, i * 0.17, 0.95, 0.165, p.um(['#c0392b', '#2f6db0', '#e0a52c', '#3c8a4a']));
+      p.corpo(3.9, 0, 1.7, 0.95, '#f3f2ec');
+      p.ret(3.9, 0.95, 1.7, 0.05, '#3f8f86');
+      p.bola(2.3, 0.17, 0.42, 0.17, '#a05a4a');
+      p.bola(2.3, 0.22, 0.3, 0.1, '#d9b9a4');
+    },
+  ],
+  agropecuaria: [
+    (p) => {
+      p.parede('#d9cba6', '#5a6b3a');
+      p.estante(3.1, 0.1, 2.8, 2.1, 4, ['#3c8a4a', '#e0a52c', '#c0392b', '#e8e4da', '#2f6db0'], { fundo: '#6b5a40', tabua: '#a9855a', miudo: 0.14 });
+      for (let i = 0; i < 5; i++) {
+        // chapéu e corda no prego
+        p.bola(0.45 + i * 0.52, 2.15, 0.23, 0.05, p.um(['#c9a870', '#6d4a2c', '#e2d3a8']));
+        p.bola(0.45 + i * 0.52, 2.2, 0.12, 0.1, p.um(['#c9a870', '#6d4a2c', '#e2d3a8']));
+      }
+      for (let i = 0; i < 6; i++) p.risco([[0.4 + i * 0.44, 1.15], [0.4 + i * 0.44, 1.85]], 0.05, '#7a5a3a');
+      p.corpo(0.1, 0, 2.8, 0.95, '#8a6238');
+    },
+    (p) => {
+      for (const [x, n] of [[0.3, 5], [1.35, 3], [4.6, 4]] as const) for (let i = 0; i < n; i++) p.corpo(x + (i % 2) * 0.05, i * 0.18, 0.95, 0.175, p.um(['#e6dfc8', '#d9b55a', '#c9d2b0', '#d8876a']));
+      for (let i = 0; i < 3; i++) {
+        p.corpo(2.7 + i * 0.6, 0, 0.5, 0.5, '#8a6a3f');
+        p.bola(2.95 + i * 0.6, 0.52, 0.24, 0.09, p.um(['#d9a441', '#a8762f', '#e9dcb0']));
+      }
+    },
+  ],
+  materiais: [
+    (p) => {
+      p.parede('#d3cfc4', '#a3322a');
+      p.estante(0.1, 0.1, 3.7, 2.2, 5, ['#e8e4da', '#c0392b', '#2f6db0', '#e0a52c', '#3c8a4a', '#8d9295'], { fundo: '#5f5d58', tabua: '#c9c6bd', miudo: 0.18 });
+      p.ret(4.0, 0.9, 1.8, 1.5, '#8a6a46');
+      for (let i = 0; i < 7; i++) {
+        p.risco([[4.15 + i * 0.25, 1.05], [4.15 + i * 0.25, 1.85]], 0.045, '#b98a54');
+        p.corpo(4.06 + i * 0.25, 1.85, 0.18, 0.2, p.um(['#5b6064', '#a3322a', '#30343a']));
+      }
+      p.corpo(4.0, 0, 1.8, 0.85, '#6d7276');
+    },
+    (p) => {
+      // latas de tinta em pirâmide e tubos em pé
+      for (let f = 0; f < 4; f++) for (let i = 0; i < 6 - f; i++) {
+        p.corpo(0.4 + f * 0.17 + i * 0.34, f * 0.33, 0.31, 0.31, '#d9dcdc');
+        p.ret(0.4 + f * 0.17 + i * 0.34, f * 0.33 + 0.07, 0.31, 0.16, p.um(VIVAS));
+      }
+      for (let i = 0; i < 9; i++) p.corpo(4.3 + i * 0.13, 0, 0.1, p.entre(1.5, 2.1), p.um(['#e9e6dc', '#a8683f', '#d9d6cd']));
+    },
+  ],
+  academia: [
+    (p) => {
+      p.parede('#3a3f45');
+      p.ret(0, 0.7, 6, 1.7, '#8fa3ad');
+      p.ret(0, 0.7, 6, 0.04, '#d9dcdc');
+      p.ret(0, 2.6, 6, 0.16, '#e8b02c');
+      for (let f = 0; f < 2; f++) {
+        for (let i = 0; i < 13; i++) {
+          p.bola(0.3 + i * 0.45, 0.24 + f * 0.36, 0.11, 0.11, '#17181a');
+          p.bola(0.47 + i * 0.45, 0.24 + f * 0.36, 0.11, 0.11, '#26282b');
+        }
+        p.ret(0.1, 0.08 + f * 0.36, 5.8, 0.045, '#8d9295');
+      }
+    },
+    (p) => {
+      for (const x of [0.4, 2.1]) {
+        // esteira
+        p.forma([[x, 0.1], [x + 1.3, 0.16], [x + 1.3, 0.3], [x, 0.22]], '#1f2124');
+        p.risco([[x + 1.2, 0.25], [x + 1.05, 1.25]], 0.07, '#8d9295');
+        p.corpo(x + 0.78, 1.2, 0.42, 0.24, '#26282b');
+        p.risco([[x + 1.08, 1.0], [x + 0.55, 0.98]], 0.05, '#8d9295');
+      }
+      p.corpo(4.1, 0.38, 1.4, 0.12, '#b5342f');
+      for (const x of [4.25, 5.25]) p.ret(x, 0, 0.07, 0.95, '#6b7074');
+      p.ret(3.75, 0.98, 2.1, 0.04, '#c4c8ca');
+      for (const x of [3.82, 5.7]) p.corpo(x, 0.72, 0.1, 0.56, '#17181a');
     },
   ],
 };

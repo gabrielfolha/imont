@@ -211,6 +211,15 @@ window.blocos = async (o) => {
   const borda = (x, z) => t.medir(x, z).borda;
   marcoChao = chao;
   const info = [];
+  // ponto conhecido em bloco sem arquivo de dados também aparece
+  for (const k of marcos.MARCOS) {
+    const [i, j] = k.centro.map((v) => Math.floor(v / lado));
+    if (lista.some((b) => b.i === i && b.j === j) || o.so && !o.so.includes(`${i}_${j}`)) continue;
+    const g = new THREE.Group();
+    g.position.set(i * lado, 0, j * lado);
+    g.add(emBlocos.pendurar(emBlocos.erguerMarcos(i, j, lado, chao, !(o.perto ?? []).includes(`${i}_${j}`)).pecas, materiais, colados));
+    grupo.add(g);
+  }
   for (const b of lista) {
     if (o.so && !o.so.includes(`${b.i}_${b.j}`)) continue;
     const longe = !(o.perto ?? []).includes(`${b.i}_${b.j}`);
