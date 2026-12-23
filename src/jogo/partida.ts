@@ -1,15 +1,17 @@
-import { hatch91 } from '../carros';
+import type { FichaCarro } from '../carros';
 import { Carro, type FotoCarro, misturarFotos } from '../fisica/carro';
 import type { Jolt } from '../fisica/jolt';
-import type { V3 } from '../fisica/matematica';
+import { type V3, rumoDe } from '../fisica/matematica';
 import { type Encosto, Mundo } from '../fisica/mundo';
-import { MISSOES, type Missao } from '../mapa/missoes';
-import { assentar } from '../mapa/objetos';
-import { OBSTACULOS } from '../mapa/obstaculos';
+import { type Missao, criarMissoes } from '../mapa/missoes';
+import { type Objeto, assentar } from '../mapa/objetos';
+import { criarObstaculos } from '../mapa/obstaculos';
 import { gerarTerreno } from '../mapa/terreno';
 import type { Ajustes } from './ajustes';
 import { ANGULO_ACEITO, type Encaixe, type Resultado, medir, pontuar } from './avaliacao';
 import { Cambio, type Comando, type ModoCambio } from './cambio';
+import { type Instrucao, instruir } from './guia';
+import { type Manobra, planejar } from './manobra';
 import { Pedais } from './pedais';
 
 export const PASSO = 1 / 240;
@@ -30,7 +32,12 @@ export class Partida {
   readonly carro: Carro;
   readonly pedais = new Pedais();
   cambio: Cambio;
-  missao: Missao = MISSOES[0]!;
+  readonly missoes: readonly Missao[];
+  /** Tudo em que se pode bater, na ordem da física. */
+  readonly obstaculos: readonly Objeto[];
+  missao: Missao;
+  /** O caminho de autoescola até a vaga, para guiar o jogador. */
+  manobra: Manobra;
   indice = 0;
   tempo = 0;
   toques = 0;
@@ -54,9 +61,13 @@ export class Partida {
   private antes: FotoCarro;
   private agora: FotoCarro;
 
-  constructor(J: Jolt, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
-    this.mundo = new Mundo(J, gerarTerreno(), OBSTACULOS);
-    this.carro = new Carro(this.mundo, hatch91, [0, 1, 0], [0, 0, 0, 1], retrovisores);
+  constructor(J: Jolt, readonly ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
+    this.missoes = criarMissoes(ficha);
+    this.missao = this.missoes[0]!;
+    this.manobra = planejar(this.missao, ficha);
+    this.obstaculos = criarObstaculos(this.missoes);
+    this.mundo = new Mundo(J, gerarTerreno(), [...this.obstaculos]);
+    this.carro = new Carro(this.mundo, ficha, [0, 1, 0], [0, 0, 0, 1], retrovisores);
     this.cambio = new Cambio(modo);
     this.antes = this.agora = this.carro.foto();
     this.comecar(0);
@@ -64,9 +75,10 @@ export class Partida {
 
   comecar(indice: number): void {
     this.indice = indice;
-    this.missao = MISSOES[indice]!;
+    this.missao = this.missoes[indice]!;
+    this.manobra = planejar(this.missao, this.ficha);
     const { x, z, rumo } = this.missao.inicio;
-    const { pos, rot } = assentar(hatch91, x, z, rumo);
+    const { pos, rot } = assentar(this.ficha, x, z, rumo);
     this.carro.colocar(pos, rot);
     this.cambio.zerar();
     this.pedais.zerar();
@@ -141,7 +153,7 @@ export class Partida {
   }
 
   private medirVaga(): void {
-    this.encaixe = medir(this.agora, hatch91, this.missao.vaga, this.missao.rumo, this.missao.guia !== null);
+    this.encaixe = medir(this.agora, this.ficha, this.missao.vaga, this.missao.rumo, this.missao.guia !== null);
   }
 
   private conferirParada(v: number): void {
@@ -149,8 +161,10 @@ export class Partida {
     if (!p || this.parada === null) return;
     const z = this.agora.pos[2];
     if (this.parada < 1) {
-      const naFaixa = medir(this.agora, hatch91, p.vaga, 0, false).dentro;
-      this.parada = naFaixa && Math.abs(v) < 0.05 ? Math.min(1, this.parada + PASSO / p.segundos) : 0;
+      const naFaixa = medir(this.agora, this.ficha, p.vaga, 0, false).dentro;
+      // depois de parar, o balanço da suspensão não zera a contagem
+      const parado = Math.abs(v) < (this.parada > 0 ? 0.15 : 0.05);
+      this.parada = naFaixa && parado ? Math.min(1, this.parada + PASSO / p.segundos) : 0;
       if (this.parada === 1) {
         this.zMaisAlto = z;
         this.recuo = 0;
@@ -175,6 +189,13 @@ export class Partida {
     return this.encaixe.dentro && this.encaixe.angulo <= ANGULO_ACEITO && (this.parada === null || this.parada === 1);
   }
 
+  /** O que o jogador deve fazer agora. */
+  get instrucao(): Instrucao {
+    const { missao, ficha, manobra, encaixe, parada, certo, cambio } = this;
+    const { pos, rot } = this.agora;
+    return instruir({ missao, ficha, manobra, encaixe, parada, certo, x: pos[0], z: pos[2], rumo: rumoDe(rot), velocidade: this.carro.velocidade, marcha: cambio.marcha, manual: cambio.modo === 'manual' });
+  }
+
   /** Quanto já passou da espera para concluir, de 0 a 1. */
   get confirmacao(): number {
     return Math.min(1, this.fim);
@@ -188,7 +209,7 @@ export class Partida {
   /** Maior escorregamento entre as rodas e se alguma raspa na guia, para o som. */
   get pneus(): { uso: number; guia: boolean } {
     const r = this.carro.rodas;
-    return { uso: Math.max(...r.map((x) => (x.uso > 0.97 ? Math.min(1, Math.abs(x.omega * hatch91.raioRoda - this.carro.velocidade) / 2) : 0))), guia: r.some((x) => x.naGuia) };
+    return { uso: Math.max(...r.map((x) => (x.uso > 0.97 ? Math.min(1, Math.abs(x.omega * this.ficha.raioRoda - this.carro.velocidade) / 2) : 0))), guia: r.some((x) => x.naGuia) };
   }
 
   destruir(): void {

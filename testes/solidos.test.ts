@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { montarRua } from '../src/cenario';
 import type { Materiais } from '../src/cenario/materiais';
 import { criarPredio } from '../src/cenario/predio';
-import { OBSTACULOS, PREDIO } from '../src/mapa/obstaculos';
+import { FIXOS, PREDIO } from '../src/mapa/obstaculos';
 import { RUA } from '../src/mapa/rua';
 import { alturaChao } from '../src/mapa/terreno';
 
@@ -32,7 +32,7 @@ function telaFalsa(): void {
 }
 
 /** O ponto (x, z), na altura y, está dentro da colisão de algum objeto? */
-function temCorpo([x, y, z]: Ponto, objetos = OBSTACULOS): boolean {
+function temCorpo([x, y, z]: Ponto, objetos = FIXOS): boolean {
   return objetos.some((o) => {
     const [dx, dy, dz] = [Math.abs(x - o.pos[0]), Math.abs(y - o.pos[1]), Math.abs(z - o.pos[2])];
     if (o.forma.tipo === 'caixa') return dx <= o.forma.meia[0] + SOBRA && dy <= o.forma.meia[1] + SOBRA && dz <= o.forma.meia[2] + SOBRA;
@@ -92,7 +92,7 @@ describe('tudo que se vê é sólido', () => {
 
   it('todo obstáculo da física aparece desenhado', () => {
     const pontos = solidos.flat();
-    const fantasmas = OBSTACULOS.filter((o) => {
+    const fantasmas = FIXOS.filter((o) => {
       if (o.forma.tipo === 'carro') return false;
       const [mx, mz] = o.forma.tipo === 'caixa' ? [o.forma.meia[0], o.forma.meia[2]] : [o.forma.raio, o.forma.raio];
       return !pontos.some((p) => Math.abs(p[0] - o.pos[0]) < mx + SOBRA && Math.abs(p[2] - o.pos[2]) < mz + SOBRA);
@@ -101,7 +101,7 @@ describe('tudo que se vê é sólido', () => {
   });
 
   it.each(['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede'])('sem a colisão de %s o teste acusa', (nome) => {
-    const resto = OBSTACULOS.filter((o) => o.nome !== nome);
+    const resto = FIXOS.filter((o) => o.nome !== nome);
     expect(solidos.flat().some((p) => !temCorpo(p, resto))).toBe(true);
   });
 });

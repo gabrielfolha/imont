@@ -4,12 +4,11 @@ import { Carro, type Pedais } from '../src/fisica/carro';
 import type { Jolt } from '../src/fisica/jolt';
 import { type V3, cruz, deEixos, rumoDe, unitario } from '../src/fisica/matematica';
 import { Mundo } from '../src/fisica/mundo';
-import { Cambio } from '../src/jogo/cambio';
-import { MISSOES, type Missao } from '../src/mapa/missoes';
-import { type Objeto, assentar } from '../src/mapa/objetos';
-import { OBSTACULOS } from '../src/mapa/obstaculos';
-import { type MalhaFaixa, gerarTerreno } from '../src/mapa/terreno';
-import { Piloto, type baliza } from './piloto';
+import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
+import { type ComandoCompleto, Partida } from '../src/jogo/partida';
+import type { Objeto } from '../src/mapa/objetos';
+import type { MalhaFaixa } from '../src/mapa/terreno';
+import { Piloto, ladeira, paralela, reta } from './piloto';
 
 export const DT = 1 / 240;
 
@@ -64,19 +63,27 @@ export class Ensaio {
 
 export const distancia = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-/** O jogo inteiro sem tela: rua de verdade, câmbio e piloto automático usando os comandos do jogador. */
-export function dirigirMissao(J: Jolt, id: Missao['id'], roteiro: (p: Piloto, raio: number) => ReturnType<typeof baliza>, limite = 120): Ensaio {
-  const m = MISSOES.find((x) => x.id === id)!;
-  const { pos, rot } = assentar(hatch91, m.inicio.x, m.inicio.z, m.inicio.rumo);
-  const e = new Ensaio(J, gerarTerreno(), OBSTACULOS, pos, rot);
-  const cambio = new Cambio();
-  const piloto = new Piloto((p) => roteiro(p, e.carro.geometria.raioMinimo), DT);
-  while (!piloto.pronto && e.tempo < limite) {
-    const f = e.carro.foto();
-    const velocidade = e.carro.velocidade;
-    const c = piloto.comando({ x: f.pos[0], z: f.pos[2], rumo: rumoDe(f.rot), velocidade });
-    e.carro.pedais = { ...cambio.passo(c, velocidade, DT), volante: c.volante, freioMao: c.freioMao };
-    e.passo();
+export const NADA: ComandoCompleto = { frente: 0, tras: 0, volante: 0, freioMao: 0, analogico: true, meioPe: false };
+
+export function novaPartida(J: Jolt, ficha: FichaCarro = hatch91): Partida {
+  return new Partida(J, ficha, { ...AJUSTES_PADRAO }, 'automatico');
+}
+
+/** O piloto automático certo para a missão, com os mesmos comandos do jogador. */
+export function pilotoDe(p: Partida): Piloto {
+  const { missao: m, manobra: plano } = p;
+  return new Piloto((x) => (m.parada ? ladeira(x, plano, m.parada.vaga) : m.entrada === 'reta' ? reta(x, plano) : paralela(x, plano)), DT);
+}
+
+/** Dirige a missão inteira, com placar e tudo. `aCada` roda a cada passo da física. */
+export function dirigir(p: Partida, indice: number, limite = 120, aCada?: () => void): void {
+  p.comecar(indice);
+  const piloto = pilotoDe(p);
+  while (!p.resultado && p.tempo < limite && !(piloto.pronto && Math.abs(p.carro.velocidade) < 0.01)) {
+    p.avancar(DT, () => {
+      const f = p.carro.foto();
+      return { ...NADA, ...piloto.comando({ x: f.pos[0], z: f.pos[2], rumo: rumoDe(f.rot), velocidade: p.carro.velocidade }) };
+    });
+    aCada?.();
   }
-  return e;
 }

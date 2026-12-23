@@ -19,10 +19,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amarelo); o
 kbd { font: 600 12px/1 ui-monospace, 'SF Mono', Menlo, monospace; padding: 3px 6px; border: 1px solid var(--linha); border-radius: 5px; white-space: nowrap; }
 
 .hud { position: fixed; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
-.missao { position: absolute; left: 20px; top: 18px; max-width: 262px; padding: 12px 14px; background: var(--fundo); border-radius: 10px; }
+.missao { position: absolute; left: 20px; top: 18px; max-width: 262px; padding: 10px 14px; background: var(--fundo); border-radius: 10px; }
 .missao h2 { margin: 0 0 2px; font-size: 16px; font-weight: 650; }
-.missao p { margin: 0; color: var(--apagado); font-size: 14px; }
-.missao .numeros { display: flex; gap: 16px; margin-top: 8px; font-size: 14px; }
+.missao .numeros { display: flex; gap: 16px; font-size: 14px; }
 .missao .numeros b { font-weight: 650; }
 .cantoDireito { position: absolute; right: 20px; top: 18px; padding: 5px 12px; background: var(--fundo); border-radius: 10px; font-size: 13px; line-height: 2; }
 .painelCarro { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 20px; padding: 10px 20px; background: var(--fundo); border-radius: 12px; }
@@ -50,6 +49,36 @@ body:has(.ajustes:not([hidden])) .dentro .painelCarro { right: 344px; }
 .giro i { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.13); overflow: hidden; }
 .giro i::after { content: ''; display: block; height: 100%; width: calc(var(--rpm, 0) * 100%); background: var(--cor, var(--texto)); }
 .giro span { font-size: 12px; color: var(--apagado); }
+/* etapa do momento: a primeira coisa que o olho encontra */
+.instrucao { position: absolute; left: 50%; top: 182px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; max-width: min(560px, calc(100% - 40px)); padding: 11px 20px 12px 14px; border-radius: 12px; background: rgba(17, 20, 22, 0.9); }
+.dentro .instrucao { top: 18px; }
+.semEspelhos .instrucao { top: 18px; }
+.instrucao .icone { flex: none; width: 46px; height: 46px; padding: 8px; border-radius: 9px; background: var(--amarelo); color: #17140c; }
+.instrucao .icone svg { display: block; width: 100%; height: 100%; }
+.instrucao.bom .icone { background: var(--verde); }
+.instrucao strong { display: block; font-size: 19px; line-height: 1.25; font-weight: 680; letter-spacing: -0.01em; }
+.instrucao span { display: block; margin-top: 2px; font-size: 14px; color: #cfccc4; }
+.passos { display: flex; gap: 4px; margin-top: 8px; }
+.passos i { width: 26px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.17); }
+.passos i.feito { background: var(--verde); }
+.passos i.agora { background: var(--amarelo); }
+.instrucao.nova { animation: chegar 0.35s ease-out; }
+@keyframes chegar { from { transform: translate(-50%, -10px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .instrucao.nova { animation: none; } }
+
+.marcador { position: absolute; left: 0; top: 0; width: 0; height: 0; color: var(--amarelo); }
+.marcador .placa { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 4px; border-radius: 9px; background: rgba(17, 20, 22, 0.88); white-space: nowrap; }
+.marcador b { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 6px; background: var(--amarelo); color: #17140c; font-size: 18px; font-weight: 800; }
+.marcador span { color: var(--texto); font-size: 14px; font-weight: 650; }
+.marcador svg { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; }
+
+.objetivo { display: none; position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); width: min(620px, calc(100% - 40px)); padding: 18px 26px; border-radius: 14px; background: rgba(17, 20, 22, 0.88); text-align: center; }
+.objetivo h2 { margin: 0; font-size: 30px; line-height: 1.1; letter-spacing: -0.02em; }
+.objetivo p { margin: 6px 0 8px; font-size: 18px; line-height: 1.35; }
+.objetivo small { color: var(--apagado); font-size: 13px; }
+.apresentando > * { display: none; }
+.apresentando > .objetivo { display: block; }
+
 .aviso { position: absolute; left: 50%; bottom: 122px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: var(--fundo); font-weight: 600; opacity: 0; transition: opacity 0.18s; }
 .aviso.visivel { opacity: 1; }
 .aviso.ruim { color: var(--vermelho); }

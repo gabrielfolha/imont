@@ -1,6 +1,6 @@
 import { BoxGeometry, CircleGeometry, FogExp2, type Group, Mesh, MeshStandardMaterial, Scene, type WebGLRenderer } from 'three';
 import type { Avisar } from '../tela/carregando';
-import { OBSTACULOS } from '../mapa/obstaculos';
+import type { Objeto } from '../mapa/objetos';
 import { RUA, alturaRua } from '../mapa/rua';
 import { criarEstacionados } from './carros';
 import { criarCasas } from './casas';
@@ -18,6 +18,8 @@ export interface Cenario {
   sol: Sol;
   /** Partes que atrapalham a câmera de cima. */
   telhados: Group;
+  /** Põe os carros parados da rua no lugar dos que estavam. */
+  estacionar(objetos: readonly Objeto[]): void;
   /** Some da câmera de cima, mas continua fazendo sombra. */
   mostrarFolhas(sim: boolean): void;
 }
@@ -59,14 +61,19 @@ export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Ce
   await avisar(0.85, 'Montando as casas');
   const rua = montarRua(m);
   const predio = criarPredio(m, cena.environment);
-  cena.add(criarCeu(), criarChao(m), rua.grupo, predio.terreo, predio.alto, predio.luz, criarEstacionados(OBSTACULOS));
+  cena.add(criarCeu(), criarChao(m), rua.grupo, predio.terreo, predio.alto, predio.luz);
   // terra em volta, para o olho nunca ver o fim do mapa
   const longe = new Mesh(new CircleGeometry(400, 40), new MeshStandardMaterial({ color: '#8b7a63', roughness: 1 }));
   longe.rotation.x = -Math.PI / 2;
   longe.position.y = -0.6;
   cena.add(longe);
+  let parados: Group | null = null;
   return {
     cena,
+    estacionar(objetos) {
+      if (parados) cena.remove(parados);
+      cena.add((parados = criarEstacionados(objetos)));
+    },
     sol: criarSol(cena),
     telhados: predio.alto,
     mostrarFolhas(sim) {

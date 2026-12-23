@@ -1,6 +1,8 @@
 import type { Partida } from '../jogo/partida';
 import { ROTACAO } from '../fisica/trem';
 import { el, svg } from './dom';
+import { QuadroInstrucao } from './instrucao';
+import { Marcador } from './marcador';
 
 const MARCHAS = { automatico: ['P', 'R', 'N', 'D'], manual: ['R', 'N', '1', '2', '3', '4', '5'] } as const;
 
@@ -9,8 +11,10 @@ export const segundos = (s: number): string => `${Math.floor(s / 60)}:${String(M
 /** Informações por cima do jogo. Só escreve no DOM quando o texto muda. */
 export class Hud {
   readonly raiz = el('div', { class: 'hud', hidden: '' });
+  readonly marcador = new Marcador();
+  private readonly quadro = new QuadroInstrucao();
   private readonly titulo = el('h2');
-  private readonly instrucao = el('p');
+  private readonly objetivo = el('div', { class: 'objetivo' });
   private readonly tempo = el('b');
   private readonly toques = el('b');
   private readonly velocidade = el('b');
@@ -31,13 +35,17 @@ export class Hud {
   private readonly aviso = el('div', { class: 'aviso', role: 'status' });
   private modo = '';
   private avisoAte = 0;
+  private medirEm = 0;
   private readonly escrito = new Map<HTMLElement, string>();
 
   constructor() {
     this.acelerador.style.setProperty('--cor', 'var(--verde)');
     this.freio.style.setProperty('--cor', 'var(--vermelho)');
     this.raiz.append(
-      el('div', { class: 'missao' }, this.titulo, this.instrucao,
+      this.marcador.raiz,
+      this.quadro.raiz,
+      this.objetivo,
+      el('div', { class: 'missao' }, this.titulo,
         el('div', { class: 'numeros' }, el('span', {}, 'Tempo ', this.tempo), el('span', {}, 'Toques ', this.toques))),
       el('div', { class: 'cantoDireito' }, el('kbd', {}, 'T'), ' ajustes  ', el('kbd', {}, 'C'), ' câmera  ', el('kbd', {}, 'Esc'), ' menu'),
       this.aviso,
@@ -57,6 +65,12 @@ export class Hud {
     e.textContent = t;
   }
 
+  /** Legenda da apresentação; nulo tira a legenda e devolve os instrumentos. */
+  apresentar(nome: string | null, instrucao = ''): void {
+    this.raiz.classList.toggle('apresentando', nome !== null);
+    if (nome !== null) this.objetivo.replaceChildren(el('h2', {}, nome), el('p', {}, instrucao), el('small', {}, 'Qualquer tecla pula'));
+  }
+
   avisar(t: string, tipo: 'ruim' | 'bom' | '' = '', duracao = 1.6): void {
     this.texto(this.aviso, t);
     this.aviso.className = `aviso visivel ${tipo}`;
@@ -65,7 +79,7 @@ export class Hud {
 
   atualizar(p: Partida, volanteRad: number): void {
     this.texto(this.titulo, p.missao.nome);
-    this.texto(this.instrucao, p.missao.instrucao);
+    this.quadro.mostrar(p.instrucao, p.certo);
     this.texto(this.tempo, segundos(p.tempo));
     this.texto(this.toques, String(p.toques));
     this.texto(this.velocidade, String(Math.round(Math.abs(p.carro.velocidade) * 3.6)));
@@ -76,7 +90,17 @@ export class Hud {
     this.freio.style.setProperty('--curso', p.pedais.freio.valor.toFixed(3));
     this.mao.classList.toggle('ligado', p.carro.pedais.freioMao > 0.5);
     this.atualizarMarchas(p);
+    this.medirQuadro();
     if (performance.now() > this.avisoAte) this.aviso.classList.remove('visivel');
+  }
+
+  /** Diz ao marcador onde está o quadro. Medir obriga o navegador a refazer o leiaute: quatro vezes por segundo basta. */
+  private medirQuadro(): void {
+    if (performance.now() < this.medirEm) return;
+    this.medirEm = performance.now() + 250;
+    const { raiz } = this.quadro;
+    this.marcador.quadro.meiaLargura = raiz.offsetWidth / 2;
+    this.marcador.quadro.pe = raiz.offsetTop + raiz.offsetHeight;
   }
 
   private atualizarMarchas(p: Partida): void {

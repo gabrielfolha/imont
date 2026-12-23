@@ -22,7 +22,7 @@ export function portaDeTeste(j: Jogo) {
     comandar(c: Partial<ComandoCompleto> | (() => Partial<ComandoCompleto>) | null) {
       j.entrada.imposto = c === null || typeof c === 'function' ? c : () => c;
     },
-    missao: (indice: number) => j.jogar(indice),
+    missao: (indice: number, apresentar = false) => j.jogar(indice, apresentar),
     camera: (n: NomeCamera) => j.cameras.trocar(n),
     /** Avança a física sem desenhar, mais rápido que o relógio. */
     simular(segundos: number) {

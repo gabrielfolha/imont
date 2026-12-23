@@ -1,12 +1,12 @@
 import { Box3, PerspectiveCamera, Quaternion, Ray, Vector3 } from 'three';
 import type { ModeloCarro } from '../carros';
 import { limitar } from '../fisica/matematica';
-import { OBSTACULOS, PREDIO } from '../mapa/obstaculos';
+import { FIXOS, PREDIO } from '../mapa/obstaculos';
 import { inclinacaoRua } from '../mapa/rua';
 import { alturaChao } from '../mapa/terreno';
 import type { Ajustes } from '../jogo/ajustes';
 
-export type NomeCamera = 'atras' | 'motorista' | 'cima' | 'vitrine';
+export type NomeCamera = 'atras' | 'motorista' | 'cima' | 'vitrine' | 'apresentacao';
 /** A câmera de cima só mostra o que está até esta altura (m) acima do chão do carro. */
 const CORTE_CIMA = 2.55;
 const ORDEM: NomeCamera[] = ['atras', 'motorista', 'cima'];
@@ -19,7 +19,7 @@ export interface Olhar {
 }
 
 /** Caixas que a câmera não atravessa. Todas alinhadas ao mapa. */
-const PAREDES: Box3[] = OBSTACULOS.flatMap((o) => {
+const PAREDES: Box3[] = FIXOS.flatMap((o) => {
   if (o.forma.tipo !== 'caixa' || !['muro', 'parede', 'pilar'].includes(o.nome)) return [];
   const [x, y, z] = o.pos;
   const [a, b, c] = o.forma.meia;
@@ -27,6 +27,10 @@ const PAREDES: Box3[] = OBSTACULOS.flatMap((o) => {
 });
 const tetoGaragem = alturaChao(-10, (PREDIO.z0 + PREDIO.z1) / 2) + PREDIO.andar;
 PAREDES.push(new Box3(new Vector3(PREDIO.x0, tetoGaragem - 0.35, PREDIO.z0), new Vector3(PREDIO.x1 + 0.6, tetoGaragem + 9, PREDIO.z1)));
+
+/** Apresentação da missão: tempo olhando a vaga e tempo de voo até o carro, em segundos. */
+const OLHANDO = 1.7;
+const VOANDO = 1.5;
 
 const suavizar = (dt: number, tempo: number) => 1 - Math.exp(-dt / tempo);
 const menorAngulo = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -46,6 +50,26 @@ export class Cameras {
   private relogio = 0;
   private readonly centro = new Vector3();
   private pronta = false;
+  private cena: { alvo: Vector3; de: Vector3; destino: NomeCamera; t: number } | null = null;
+
+  /** Mostra a vaga e voa até a câmera em que se vai jogar. `reta` é a vaga de garagem, vista da rua pelo portão. */
+  apresentar(alvo: Vector3, reta: boolean): void {
+    const destino = this.nome === 'vitrine' || this.nome === 'apresentacao' ? 'atras' : this.nome;
+    this.lado = 1;
+    this.viradaLado = 0;
+    this.trocar('apresentacao');
+    this.cena = { alvo, de: reta ? new Vector3(12.4, 1.75, -1.6) : new Vector3(6.2, 4.4, -6.4), destino, t: 0 };
+  }
+
+  /** Verdadeiro quando a apresentação acabou ou foi pulada. */
+  get apresentou(): boolean {
+    return !this.cena || this.cena.t >= OLHANDO + VOANDO;
+  }
+
+  encerrarApresentacao(): void {
+    if (this.cena) this.trocar(this.cena.destino);
+    this.cena = null;
+  }
 
   proxima(): void {
     this.trocar(ORDEM[(ORDEM.indexOf(this.nome) + 1) % ORDEM.length]!);
@@ -64,19 +88,39 @@ export class Cameras {
   }
 
   atualizar(modelo: ModeloCarro, velocidade: number, olhar: Olhar, a: Ajustes, dt: number): void {
-    const g = modelo.grupo;
     this.relogio += dt;
     // andando para a frente o olhar livre volta devagar para o centro
     if (this.nome !== 'vitrine' && velocidade > 1.5) {
       this.giro *= 1 - suavizar(dt, 1.6);
       this.altura *= 1 - suavizar(dt, 1.6);
     }
-    if (this.nome === 'motorista') this.dentro(modelo, olhar, dt);
-    else if (this.nome === 'cima') this.deCima(g.position, dt);
-    else this.deFora(g.position, g.quaternion, olhar, a, dt);
+    if (this.cena) this.voar(this.cena, modelo, olhar, a, dt);
+    else this.enquadrar(this.nome, modelo, olhar, a, dt);
     this.pronta = true;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
+  }
+
+  private enquadrar(nome: NomeCamera, modelo: ModeloCarro, olhar: Olhar, a: Ajustes, dt: number): void {
+    const g = modelo.grupo;
+    if (nome === 'motorista') this.dentro(modelo, olhar, dt);
+    else if (nome === 'cima') this.deCima(g.position, dt);
+    else this.deFora(g.position, g.quaternion, olhar, a, dt);
+  }
+
+  private voar(c: NonNullable<Cameras['cena']>, modelo: ModeloCarro, olhar: Olhar, a: Ajustes, dt: number): void {
+    c.t += dt;
+    this.enquadrar(c.destino, modelo, olhar, a, dt);
+    const k = limitar((c.t - OLHANDO) / VOANDO, 0, 1);
+    const s = k * k * (3 - 2 * k);
+    const { camera } = this;
+    const chegada = { pos: camera.position.clone(), giro: camera.quaternion.clone(), fov: camera.fov };
+    camera.position.copy(c.alvo).add(c.de.clone().applyAxisAngle(new Vector3(0, 1, 0), (Math.min(c.t, OLHANDO) - OLHANDO) * 0.09));
+    camera.lookAt(c.alvo);
+    // no meio do voo sobe um pouco, para passar por cima dos carros parados
+    camera.position.lerp(chegada.pos, s).y += Math.sin(s * Math.PI) * 1.2;
+    camera.quaternion.slerp(chegada.giro, s);
+    this.lente(45 + (chegada.fov - 45) * s, 0.1);
   }
 
   private dentro(modelo: ModeloCarro, o: Olhar, dt: number): void {

@@ -1,6 +1,6 @@
 import { AJUSTES_PADRAO, type Ajustes, CONTROLES, type Opcoes, salvarAjustes, salvarOpcoes } from '../jogo/ajustes';
 import type { Resultado } from '../jogo/avaliacao';
-import { MISSOES } from '../mapa/missoes';
+import type { Missao } from '../mapa/missoes';
 import { botao, el, svg } from './dom';
 import { segundos } from './hud';
 
@@ -45,13 +45,13 @@ export class Menu {
   private readonly missoes: ReturnType<typeof escolha<string>>;
   private missao = 0;
 
-  constructor(opcoes: Opcoes, acoes: AcoesMenu) {
+  constructor(missoes: readonly Missao[], opcoes: Opcoes, acoes: AcoesMenu) {
     const salvar = () => {
       salvarOpcoes(opcoes);
       acoes.opcoesMudaram();
     };
     this.retomar = botao('Continuar', () => acoes.continuar());
-    this.missoes = escolha('Missão', MISSOES.map((m, i) => ({ valor: String(i), nome: m.nome, nota: m.instrucao })), () => String(this.missao), (v) => (this.missao = Number(v)));
+    this.missoes = escolha('Missão', missoes.map((m, i) => ({ valor: String(i), nome: m.nome, nota: m.instrucao })), () => String(this.missao), (v) => (this.missao = Number(v)));
     this.raiz.append(el('div', { class: 'menu' },
       el('header', {}, el('h1', {}, 'iMont'), el('p', { class: 'sub' }, 'Estacione um hatch de 1991 numa rua de bairro.')),
       this.missoes.raiz,

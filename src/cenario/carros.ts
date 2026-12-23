@@ -3,7 +3,7 @@ import { criarHatch91Estacionado } from '../carros';
 import type { Objeto } from '../mapa/objetos';
 
 /** Carros estacionados: a versão leve do modelo, em outras cores. */
-export function criarEstacionados(objetos: Objeto[]): Group {
+export function criarEstacionados(objetos: readonly Objeto[]): Group {
   const grupo = new Group();
   for (const o of objetos) {
     if (o.forma.tipo !== 'carro') continue;

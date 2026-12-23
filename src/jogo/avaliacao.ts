@@ -16,6 +16,10 @@ export interface Encaixe {
   guia: number | null;
   /** Diferença entre a folga da frente e a de trás, em cm. */
   desvio: number;
+  /** Graus com sinal: positivo é o bico virado para a esquerda de quem está na vaga. */
+  torto: number;
+  /** Quanto sobra até cada linha da vaga, em cm. Negativo: o carro passou dela. */
+  sobra: { frente: number; tras: number; esquerda: number; direita: number };
 }
 
 const noChao = (f: FotoCarro, x: number, z: number): [number, number] => {
@@ -28,12 +32,20 @@ const dentroDe = (v: Vaga, x: number, z: number, folga = 0): boolean => x > v.x0
 export function medir(f: FotoCarro, ficha: FichaCarro, v: Vaga, rumo: number, comGuia: boolean): Encaixe {
   const cantos = contorno(ficha).map(([x, z]) => noChao(f, x, z));
   const erro = rumoDe(f.rot) - rumo;
-  const angulo = Math.abs(Math.atan2(Math.sin(erro), Math.cos(erro))) * (180 / Math.PI);
+  const torto = Math.atan2(Math.sin(erro), Math.cos(erro)) * (180 / Math.PI);
   const meio = noChao(f, 0, 0);
-  const xs = cantos.map((c) => c[0]);
-  const zs = cantos.map((c) => c[1]);
-  const deLado = Math.abs(Math.sin(rumo)) > 0.7;
-  const desvio = deLado ? Math.min(...xs) - v.x0 - (v.x1 - Math.max(...xs)) : Math.min(...zs) - v.z0 - (v.z1 - Math.max(...zs));
+  // vaga e carro medidos pelos olhos de quem já está estacionado: à frente e à esquerda
+  const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
+  const faixa = (pontos: [number, number][], ex: number, ez: number) => {
+    const d = pontos.map(([x, z]) => x * ex + z * ez);
+    return [Math.min(...d), Math.max(...d)] as const;
+  };
+  const linhas: [number, number][] = [[v.x0, v.z0], [v.x1, v.z1], [v.x0, v.z1], [v.x1, v.z0]];
+  const [vt, vf] = faixa(linhas, s, c);
+  const [ct, cf] = faixa(cantos, s, c);
+  const [vd, ve] = faixa(linhas, c, -s);
+  const [cd, ce] = faixa(cantos, c, -s);
+  const sobra = { frente: (vf - cf) * 100, tras: (ct - vt) * 100, esquerda: (ve - ce) * 100, direita: (cd - vd) * 100 };
   let guia: number | null = null;
   if (comGuia) {
     const e = ficha.entreEixos / 2;
@@ -42,7 +54,7 @@ export function medir(f: FotoCarro, ficha: FichaCarro, v: Vaga, rumo: number, co
     const tras = noChao(f, pneu(ficha.bitolaTraseira), -e)[0];
     guia = Math.max(0, (Math.max(frente, tras) + RUA.meiaLargura) * 100);
   }
-  return { dentro: cantos.every(([x, z]) => dentroDe(v, x, z, 0.03)), perto: dentroDe(v, ...meio), angulo, guia, desvio: Math.abs(desvio) * 100 };
+  return { dentro: cantos.every(([x, z]) => dentroDe(v, x, z, 0.03)), perto: dentroDe(v, ...meio), angulo: Math.abs(torto), guia, desvio: Math.abs(sobra.frente - sobra.tras), torto, sobra };
 }
 
 export const ANGULO_ACEITO = 6;

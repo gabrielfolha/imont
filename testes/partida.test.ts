@@ -1,27 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { rumoDe } from '../src/fisica/matematica';
-import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
-import { Partida, type ComandoCompleto } from '../src/jogo/partida';
-import { DT, jolt } from './apoio';
-import { Piloto, baliza } from './piloto';
-
-const NADA: ComandoCompleto = { frente: 0, tras: 0, volante: 0, freioMao: 0, analogico: true, meioPe: false };
-
-/** Põe o piloto automático para dirigir a partida inteira, com placar e tudo. */
-function jogar(p: Partida, limite: number): void {
-  const piloto = new Piloto((x) => baliza(x, p.carro.geometria.raioMinimo), DT);
-  while (!p.resultado && p.tempo < limite) {
-    p.avancar(DT, () => {
-      const f = p.carro.foto();
-      return { ...NADA, ...piloto.comando({ x: f.pos[0], z: f.pos[2], rumo: rumoDe(f.rot), velocidade: p.carro.velocidade }) };
-    });
-  }
-}
+import { DT, NADA, dirigir, jolt, novaPartida } from './apoio';
 
 describe('partida', () => {
   it('a baliza começa, é avaliada e termina', async () => {
-    const p = new Partida(await jolt(), { ...AJUSTES_PADRAO }, 'automatico');
-    jogar(p, 90);
+    const p = novaPartida(await jolt());
+    dirigir(p, 0, 90);
     expect(p.resultado).not.toBeNull();
     expect(p.resultado!.toques).toBe(0);
     expect(p.resultado!.encaixe.dentro).toBe(true);
@@ -33,7 +16,7 @@ describe('partida', () => {
   });
 
   it('encostar conta um toque só, avisa e não recomeça', async () => {
-    const p = new Partida(await jolt(), { ...AJUSTES_PADRAO }, 'automatico');
+    const p = novaPartida(await jolt());
     const batidas: string[] = [];
     p.aoBater = (e) => batidas.push(e.nome);
     // volante todo para a direita e acelera: pega o carro bege
@@ -45,7 +28,7 @@ describe('partida', () => {
   });
 
   it('dentro da vaga, o freio de mão termina; quem ainda mexe no volante não é interrompido', async () => {
-    const p = new Partida(await jolt(), { ...AJUSTES_PADRAO }, 'automatico');
+    const p = novaPartida(await jolt());
     const v = p.missao.vaga;
     // põe o carro no meio da vaga por conta própria
     const carro = p.carro.foto();

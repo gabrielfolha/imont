@@ -6,14 +6,15 @@ const estado = (pagina) => pagina.evaluate(() => {
 });
 
 /** Liga o piloto automático numa missão, usando os mesmos comandos do jogador. */
-export const ligarPiloto = (pagina, missao, roteiro) => pagina.evaluate(([m, r]) => {
+export const ligarPiloto = (pagina, missao) => pagina.evaluate((i) => {
   const t = window.__imont;
   const P = window.__piloto;
-  const criar = { baliza: (p) => P.baliza(p, t.raioMinimo), garagem: (p) => P.garagem(p, t.raioMinimo, -14, -14.95) }[r];
-  const piloto = new P.Piloto(criar, 1 / 240);
+  t.comandar({});
+  t.missao(i);
+  const { missao: m, manobra } = t.jogo.partida;
+  const piloto = new P.Piloto((p) => (m.parada ? P.ladeira(p, manobra, m.parada.vaga) : P[m.entrada](p, manobra)), 1 / 240);
   t.comandar(() => piloto.comando(t.estado));
-  t.missao(m);
-}, [missao, roteiro]);
+}, missao);
 
 const simular = (pagina, s) => pagina.evaluate((x) => window.__imont.simular(x), s);
 
@@ -32,7 +33,7 @@ export async function geral({ pagina, foto }) {
 
 /** Baliza inteira, do menu ao resultado, com o jogo desenhando em tempo real. */
 export async function baliza({ pagina, foto }) {
-  await ligarPiloto(pagina, 0, 'baliza');
+  await ligarPiloto(pagina, 0);
   const quando = [[9, 'baliza-1'], [16, 'baliza-2'], [22, 'baliza-3'], [30, 'baliza-4']];
   const cameras = ['atras', 'atras', 'motorista', 'cima'];
   for (const [i, [t, nome]] of quando.entries()) {
@@ -51,7 +52,7 @@ export async function baliza({ pagina, foto }) {
 
 /** Garagem e ladeira do começo ao fim, em tempo acelerado, com fotos no caminho. */
 export async function outras({ pagina, foto }) {
-  await ligarPiloto(pagina, 1, 'garagem');
+  await ligarPiloto(pagina, 1);
   for (const [s, c, nome] of [[14, 'atras', 'garagem-1'], [9, 'motorista', 'garagem-2'], [6, 'atras', 'garagem-3']]) {
     await pagina.evaluate((x) => window.__imont.camera(x), c);
     await simular(pagina, s);
@@ -66,50 +67,7 @@ export async function outras({ pagina, foto }) {
   console.log(JSON.stringify((await estado(pagina)).resultado));
 
   // ladeira: sobe até a faixa, segura 3 s, arranca com freio de mão e encosta
-  await pagina.evaluate(() => {
-    const t = window.__imont;
-    let fase = 0;
-    let espera = 0;
-    let piloto;
-    const P = window.__piloto;
-    t.comandar(() => {
-      const e = t.estado;
-      const guiar = (x) => Math.max(-0.8, Math.min(0.8, ((x - e.x) * 0.35 - e.rumo) * 2));
-      const ate = (z, vmax) => {
-        const falta = z - e.z;
-        const alvo = Math.min(vmax, Math.sqrt(Math.max(0, falta) * 1.2));
-        return e.velocidade < alvo ? { frente: 0.55, tras: 0 } : { frente: 0, tras: 0.25 };
-      };
-      if (espera < 0.05 && fase === 0) { espera += 1 / 240; return {}; }
-      if (fase === 0) {
-        if (e.z > 48.5) fase = 1;
-        return { ...ate(48.75, 4), volante: guiar(-1.35) };
-      }
-      if (fase === 1) {
-        espera += 1 / 240;
-        if (espera > 5) { fase = 2; espera = 0; }
-        return { tras: 0.7, volante: 0 };
-      }
-      if (fase === 2) {
-        espera += 1 / 240;
-        if (espera > 0.6) fase = 3;
-        return { frente: 0.55, freioMao: 1, volante: 0 };
-      }
-      piloto ??= new P.Piloto(function* (p) {
-        yield { frente: 0, tras: 0, volante: 0, freioMao: 0 };
-        yield* p.seguirLinha(-1.15, 67.6);
-        yield* p.arco(-1, -1, 0.68, t.raioMinimo);
-        yield* p.reto(-1, 1.25);
-        yield* p.arco(-1, 1, 0.01, t.raioMinimo);
-        yield* p.virar(0);
-        for (;;) yield { frente: 0, tras: 0, volante: 0, freioMao: 1 };
-      }, 1 / 240);
-      const c = piloto.comando(e);
-      // na subida o pé precisa vencer o peso
-      return { ...c, frente: c.frente > 0.05 ? c.frente + (e.marcha === 'R' ? 0.22 : 0.46) : c.frente };
-    });
-    t.missao(2);
-  });
+  await ligarPiloto(pagina, 2);
   await simular(pagina, 9);
   await pagina.waitForTimeout(900);
   await foto('ladeira-1');
@@ -289,4 +247,29 @@ export async function fluidez({ pagina, foto }) {
     await resumo(`câmera ${c}, 1º segundo`, t, t + 1000);
   }
   await foto('fluidez');
+}
+
+/** Do clique em Jogar até a rua: a câmera mostra a vaga e volta para o carro. Depois, a guia em vários momentos. */
+export async function objetivo({ pagina, foto }) {
+  await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
+  await pagina.waitForTimeout(900);
+  await foto('apresentacao-1');
+  await pagina.waitForTimeout(1500);
+  await foto('apresentacao-2');
+  await pagina.waitForTimeout(1200);
+  await foto('objetivo-1');
+  console.log((await estado(pagina)).tela);
+  await ligarPiloto(pagina, 0);
+  for (const [s, c, nome] of [[14, 'atras', 'objetivo-2'], [6, 'motorista', 'objetivo-3'], [7, 'atras', 'objetivo-4'], [5, 'cima', 'objetivo-5']]) {
+    await simular(pagina, s);
+    await pagina.evaluate((n) => window.__imont.camera(n), c);
+    await pagina.waitForTimeout(500);
+    await foto(nome);
+  }
+  await pagina.evaluate(() => { window.__imont.comandar(null); window.__imont.jogo.jogar(1); });
+  await pagina.waitForTimeout(1000);
+  await foto('apresentacao-garagem');
+  await pagina.keyboard.press('KeyW');
+  await pagina.waitForTimeout(400);
+  console.log('tecla pula:', (await estado(pagina)).tela);
 }
