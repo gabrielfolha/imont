@@ -49,6 +49,42 @@ export async function conferir({ pagina, foto }) {
   }
 }
 
+/** Só o tempo de quadro das duas câmeras que mais se usam, no mesmo carro e na mesma escala, para comparar duas versões. */
+export async function ritmo({ pagina, foto }) {
+  await pagina.evaluate(async (c) => {
+    const t = window.__imont;
+    await t.carro(c);
+    t.comandar({ freioMao: 1 });
+    t.missao(0);
+    t.jogo.video.automatica = false;
+    t.jogo.video.fixarEscala(devicePixelRatio);
+  }, process.env.CARRO ?? 'lumiar4');
+  for (const c of ['motorista', 'atras']) {
+    await pagina.evaluate((n) => window.__imont.camera(n), c);
+    await medir(pagina, c, 4);
+    await foto(`junta-ritmo-${c}`);
+  }
+}
+
+/** O pior caso da placa: escala cheia e dois espelhos em todos os quadros, na rua e no restaurante. */
+export async function placa({ pagina, foto }) {
+  await pagina.evaluate(() => {
+    const { jogo } = window.__imont;
+    jogo.rodizio.fixo = 2;
+    jogo.video.automatica = false;
+    jogo.video.fixarEscala(devicePixelRatio);
+    window.__imont.comandar({ freioMao: 1 });
+  });
+  for (const [fase, nome] of [[0, 'rua'], [3, 'restaurante'], [7, 'garagem dele']]) {
+    await pagina.evaluate((i) => { const t = window.__imont; t.missao(i); if (t.jogo.tela === 'chaves') t.jogo.expediente.fecharChaves(); }, fase);
+    for (const c of ['atras', 'motorista']) {
+      await pagina.evaluate((n) => window.__imont.camera(n), c);
+      await medir(pagina, `${nome} ${c}`, 3);
+      await foto(`junta-placa-${fase}-${c}`);
+    }
+  }
+}
+
 /** Teclado de verdade: anda, freia, ré, desce, anda a pé e volta. */
 export async function mao({ pagina, foto }) {
   const tecla = async (c, ms) => { await pagina.keyboard.down(c); await pagina.waitForTimeout(ms); await pagina.keyboard.up(c); };
