@@ -34,10 +34,27 @@ function rebaixar(b: Bloco, x: number, z: number, largura: number): void {
       if (d < menor) [menor, trecho, s, lado] = [d, v.trecho, p.s + (q.s - p.s) * f, ex * dz - ez * dx >= 0 ? 1 : -1];
     }
   }
-  for (const v of b.vias) {
-    const longe = (de: number, meia: number) => de + meia < v.estacoes[0]!.s || de - meia > v.estacoes.at(-1)!.s;
-    if (v.trecho !== trecho || longe(s, largura / 2 + 1)) continue;
-    v.rebaixos = [...v.rebaixos.filter((r) => r.lado !== lado || Math.abs(r.s - s) > (r.largura + largura) / 2 + 1), { s, largura, lado }];
+  // A guia rebaixada tem de caber inteira nas peças desta rua que são DESTE bloco: a peça seguinte, quando é do bloco
+  // vizinho, não fica sabendo dela, e na ponta entre as duas a guia de uma ficaria alta e a da outra baixa (um degrau
+  // de 10 cm na emenda). Então a entrada escorrega ao longo da rua até caber, com a rampa e uma folga; onde a ponta dá
+  // num cruzamento não há vizinha, e não precisa de folga.
+  // A rua da frente do lote pode ser peça do bloco vizinho: daqui só se vê a rua mais perto DESTE bloco, que então é
+  // outra, a dezenas de metros, e a entrada ia parar na ponta dela. Sem a rua da frente à mão, não se rebaixa nada.
+  if (menor > 12) return;
+  const minhas = b.vias.filter((v) => v.trecho === trecho);
+  if (minhas.length === 0) return;
+  const primeira = minhas.reduce((m, v) => (v.estacoes[0]!.s < m.estacoes[0]!.s ? v : m));
+  const ultima = minhas.reduce((m, v) => (v.estacoes.at(-1)!.s > m.estacoes.at(-1)!.s ? v : m));
+  const folga = largura / 2 + 1.5;
+  const [de, ate] = [primeira.estacoes[0]!.s + (primeira.pontas[0].cruzamento ? 0 : folga), ultima.estacoes.at(-1)!.s - (ultima.pontas[1].cruzamento ? 0 : folga)];
+  if (ate < de) return;
+  s = Math.min(ate, Math.max(de, s));
+  // (pela mesma razão, a guia rebaixada antiga que encosta numa ponta de bloco fica: a vizinha também a tem)
+  const daPonta = (r: { s: number; largura: number }) => (!primeira.pontas[0].cruzamento && r.s - r.largura / 2 - 1.5 < primeira.estacoes[0]!.s) || (!ultima.pontas[1].cruzamento && r.s + r.largura / 2 + 1.5 > ultima.estacoes.at(-1)!.s);
+  for (const v of minhas) {
+    const longe = (meio: number, meia: number) => meio + meia < v.estacoes[0]!.s || meio - meia > v.estacoes.at(-1)!.s;
+    if (longe(s, largura / 2 + 1)) continue;
+    v.rebaixos = [...v.rebaixos.filter((r) => r.lado !== lado || daPonta(r) || Math.abs(r.s - s) > (r.largura + largura) / 2 + 1), { s, largura, lado }];
   }
 }
 
