@@ -11,6 +11,7 @@ import { type Multidao, PASSO_GENTE } from './mente/multidao';
 import type { Pessoa } from './mente/pessoa';
 import { PelaPorta } from './pela-porta';
 import { Quedas } from './queda/quedas';
+import { sumico } from './sumir';
 
 /** Longe da câmera a animação roda de vez em quando: [até quantos metros, a cada quantos quadros]. */
 const RITMOS = [[16, 1], [32, 2], [60, 3], [Infinity, 6]] as const;
@@ -118,6 +119,7 @@ export class Gente {
     a.fazer(p.gesto, p.objeto);
     a.humor = p.humor;
     a.olhar = null;
+    d.corpo.sumida = 0;
     const { pos } = d.porta!.carro.foto();
     d.porta!.posar(dt + d.dt);
     d.dt = 0;
@@ -165,6 +167,7 @@ export class Gente {
   private mostrar(d: Desenhada, dt: number, olho: Vector3): void {
     const longe = this.quedas.coisas(d.p, d.animador, dt, [olho.x, olho.y, olho.z], d.centro);
     d.corpo.malha.boundingSphere!.radius = 1.25 + longe;
+    d.corpo.sumida = sumico(olho, [d.centro[0], d.centro[1] - 0.9, d.centro[2]]);
     d.corpo.mostrar(d.animador.armacao, d.centro);
   }
 

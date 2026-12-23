@@ -114,6 +114,14 @@ const COR_DE_LONGE = /* glsl */ `
 const NORMAL_DE_PERTO = /* glsl */ `
   float forcaDaPrega = ehPele ? 0.6 : ehFio ? 1.0 : vDobra.z;
   if (forcaDaPrega > 0.0) normal = enrugar(normal, -vViewPosition, vDobra.xy, (prega.rg * 2.0 - 1.0) * ${INCLINA.toFixed(2)} * forcaDaPrega);`;
+/** Quem está colada na câmera some em pontinhos, cada vez mais ralos. */
+const SUMIR = /* glsl */ `
+  if (vSumida > 0.001) {
+    float ponto = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    float fica = min(1.0, (1.0 - vSumida * 1.2 - ponto) * 5.0 + 1.0);
+    if (fica <= 0.0) discard;
+    diffuseColor.a *= fica;
+  }`;
 /** Contorno claro de luz do céu, que destaca a pessoa do fundo; na pele ele é quente, da luz que passa por dentro dela. */
 const CONTORNO = /* glsl */ `
   outgoingLight += diffuseColor.rgb * (tipo == 8.0 ? vec3(0.95, 0.5, 0.42) : vec3(0.55, 0.62, 0.75)) * 0.3 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
@@ -141,15 +149,15 @@ export function criarMaterialPessoa(perto: boolean): MeshStandardMaterial {
   m.onBeforeCompile = (s) => {
     if (perto) s.uniforms.pregas = { value: texturaDePregas() };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 cor2; attribute vec4 pano; attribute vec4 dobra; varying vec3 vCor2; varying vec4 vPano; varying vec4 vDobra;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCor2 = cor2; vPano = pano; vDobra = dobra;');
+      .replace('#include <common>', '#include <common>\nattribute vec3 cor2; attribute vec4 pano; attribute vec4 dobra; varying vec3 vCor2; varying vec4 vPano; varying vec4 vDobra; varying float vSumida;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCor2 = cor2; vPano = pano; vDobra = dobra; vSumida = 0.0;\n#ifdef USE_SKINNING\nvSumida = texelFetch(boneTexture, ivec2(0), 0).w;\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vCor2; varying vec4 vPano; varying vec4 vDobra;\n${PANO}\n${perto ? PREGAS : ''}`)
-      .replace('#include <color_fragment>', perto ? COR_DE_PERTO : COR_DE_LONGE)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vCor2; varying vec4 vPano; varying vec4 vDobra; varying float vSumida;\n${PANO}\n${perto ? PREGAS : ''}`)
+      .replace('#include <color_fragment>', perto ? COR_DE_PERTO + SUMIR : COR_DE_LONGE)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vPano.w, 0.05, 1.0);')
       .replace('#include <normal_fragment_maps>', perto ? NORMAL_DE_PERTO : '')
       .replace('#include <opaque_fragment>', CONTORNO);
   };
-  m.customProgramCacheKey = () => (perto ? 'pessoa-perto-4' : 'pessoa-longe-3');
+  m.customProgramCacheKey = () => (perto ? 'pessoa-perto-5' : 'pessoa-longe-4');
   return m;
 }

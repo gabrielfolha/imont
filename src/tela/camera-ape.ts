@@ -11,6 +11,9 @@ const DISTANCIA = 2.75;
 const FOLGADA = 2.3;
 /** Quanto ela olha para baixo quando ninguém mexe. */
 const ALTURA = -0.13;
+/** Tempo que ela leva para alcançar quem anda, de lado e na altura (degrau e guia não sacodem a imagem), em segundos. */
+const SEGUE = 0.09;
+const SOBE = 0.14;
 const suavizar = (dt: number, tempo: number) => 1 - Math.exp(-dt / tempo);
 const menorAngulo = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -37,10 +40,9 @@ export class CameraAPe {
   private distancia = DISTANCIA;
   private parada = 9;
   private lente = 56;
-  private y: number | null = null;
-  /** O ponto em volta do qual ela gira; anda atrás do pé e não dá salto quando ele troca de lugar. */
-  private x = Infinity;
-  private z = Infinity;
+  /** O ponto em volta do qual ela gira, no chão, e onde a pessoa pisava no quadro anterior. */
+  private pivo: V3 = [0, 0, 0];
+  private antes: V3 | null = null;
 
   /** O rumo mais perto deste em que ela cabe atrás de quem está de pé em `pe`. De costas para um muro, ela ficaria na nuca. */
   static comEspaco(rumo: number, pe: V3, livre: Livre): number {
@@ -55,8 +57,7 @@ export class CameraAPe {
     this.altura = ALTURA;
     this.distancia = DISTANCIA;
     this.parada = 9;
-    this.y = null;
-    this.x = this.z = Infinity;
+    this.antes = null;
   }
 
   /** Leva o olhar para este rumo sem pressa, se o jogador não estiver mexendo nele. */
@@ -70,11 +71,6 @@ export class CameraAPe {
     this.parada = 0;
   }
 
-  /** Perto demais para desenhar o corpo sem a câmera entrar nele. */
-  get colada(): boolean {
-    return this.distancia < 0.62;
-  }
-
   /** `pe` é onde a pessoa pisa, `anda` a velocidade dela e `v` o quanto corre. */
   atualizar(camera: PerspectiveCamera, pe: V3, anda: { vx: number; vz: number }, livre: Livre, dt: number): void {
     this.parada += dt;
@@ -85,20 +81,30 @@ export class CameraAPe {
       if (Math.abs(falta) < 2.3) this.rumo = menorAngulo(this.rumo + falta * suavizar(dt, 0.95));
       this.altura += (ALTURA - this.altura) * suavizar(dt, 1.6);
     }
-    // degrau e guia não sacodem a imagem
-    this.y = this.y === null || Math.abs(this.y - pe[1]) > 1.2 ? pe[1] : this.y + (pe[1] - this.y) * suavizar(dt, 0.09);
-    const [longe, perto] = [Math.hypot(pe[0] - this.x, pe[2] - this.z), v * dt * 1.5 + 0.02];
-    const u = !(longe < 3) || longe <= perto ? 1 : Math.max(perto / longe, suavizar(dt, 0.12));
-    this.x = u === 1 ? pe[0] : this.x + (pe[0] - this.x) * u;
-    this.z = u === 1 ? pe[2] : this.z + (pe[2] - this.z) * u;
-    const { de, tras, cabe } = atrasDe([this.x, this.y + PIVO, this.z], this.rumo, this.altura, livre);
-    this.distancia = cabe < this.distancia ? cabe : this.distancia + (cabe - this.distancia) * suavizar(dt, 0.35);
+    this.seguir(pe, dt);
+    const { de, tras, cabe } = atrasDe([this.pivo[0], this.pivo[1] + PIVO, this.pivo[2]], this.rumo, this.altura, livre);
+    // chega depressa quando algo entra na frente, sem atravessá-lo, e volta devagar
+    this.distancia = Math.min(cabe + 0.09, this.distancia + (cabe - this.distancia) * suavizar(dt, cabe < this.distancia ? 0.05 : 0.35));
     camera.position.set(de[0] + tras[0] * this.distancia, de[1] + tras[1] * this.distancia, de[2] + tras[2] * this.distancia);
     camera.up.set(0, 1, 0);
     camera.lookAt(this.alvo.set(camera.position.x - tras[0], camera.position.y - tras[1], camera.position.z - tras[2]));
     this.lente += ((v > 2.6 ? 61 : 56) - this.lente) * suavizar(dt, 0.4);
     camera.fov = this.lente;
     camera.near = 0.06;
+  }
+
+  /** O ponto em volta do qual ela gira vem macio atrás de quem anda. A conta é a exata para quem anda sempre igual: o quadro que demora não sacode a imagem. */
+  private seguir(pe: V3, dt: number): void {
+    const { antes, pivo } = this;
+    this.antes = pe;
+    // apareceu noutro lugar: corte
+    if (!antes || Math.hypot(pe[0] - pivo[0], pe[2] - pivo[2]) > 3 || Math.abs(pe[1] - pivo[1]) > 1.2) return void (this.pivo = [pe[0], pe[1], pe[2]]);
+    if (dt < 1e-5) return;
+    this.pivo = [0, 1, 2].map((i) => {
+      const tempo = i === 1 ? SOBE : SEGUE;
+      const atraso = ((pe[i]! - antes[i]!) / dt) * tempo;
+      return pe[i]! - atraso + (pivo[i]! - antes[i]! + atraso) * Math.exp(-dt / tempo);
+    }) as unknown as V3;
   }
 
   private readonly alvo = new Vector3();
