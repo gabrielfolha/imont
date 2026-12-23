@@ -1,0 +1,74 @@
+import type { FichaCarro } from '../../carros';
+import { contorno, pontas } from '../../fisica/forma';
+import { ANDAR, LOTE, PORTA, PORTOES, QUADRO, RAMPA } from '../../lugares/restaurante/medidas';
+import { alturaRampa } from '../../lugares/restaurante/pedaco';
+import { VAGAS, type VagaMarcada } from '../../lugares/restaurante/vagas';
+import type { Vaga as Retangulo } from '../../mapa/missoes';
+import { type Pose, visto } from '../../mapa/vaga';
+import { noMapa } from '../arredores';
+
+/** Trecho da rua, junto à calçada do restaurante, onde o cliente entra e sai do carro. */
+export const EMBARQUE: Retangulo = { x0: PORTA.x - 6.6, x1: PORTA.x + 6, z0: -5.8, z1: -1.4 };
+export const PATIO: Retangulo = { x0: LOTE.x0, x1: LOTE.x1, z0: LOTE.z0, z1: LOTE.z1 };
+/** Onde o cliente larga o carro, na ordem em que se tenta. */
+const CHEGADAS = [PORTA.x, PORTA.x - 6.4, PORTA.x + 5.4, -20.5, -27];
+
+const dentroDo = (r: Retangulo, x: number, z: number, folga = 0) => x > r.x0 - folga && x < r.x1 + folga && z > r.z0 - folga && z < r.z1 + folga;
+export const noAlto = (y: number | undefined): boolean => (y ?? 0) > ANDAR.y - 0.5;
+
+export const cantosDo = (f: FichaCarro, p: Pose) => noMapa(contorno(f), p.x, p.z, p.rumo);
+export const inteiroNoPatio = (f: FichaCarro, p: Pose): boolean => cantosDo(f, p).every(([x, z]) => dentroDo(PATIO, x, z, 0.05));
+export const naRampa = (p: Pose): boolean => p.z > RAMPA.z0 && p.x > RAMPA.x1 - 1 && p.x < RAMPA.x0 + 2 && (p.y ?? 0) < ANDAR.y + 0.2 && !(p.x > RAMPA.boca && noAlto(p.y));
+export const noEmbarque = (p: Pose): boolean => dentroDo(EMBARQUE, p.x, p.z);
+
+/** A vaga em que o carro ficou, se ficou em alguma. */
+export function vagaEm(f: FichaCarro, p: Pose): VagaMarcada | null {
+  const { frente, traseira } = pontas(f);
+  const d = (frente + traseira) / 2;
+  const [x, z] = [p.x + Math.sin(p.rumo) * d, p.z + Math.cos(p.rumo) * d];
+  return VAGAS.find(({ vaga }) => {
+    if (noAlto(vaga.y) !== noAlto(p.y)) return false;
+    const v = visto(vaga, x, z);
+    return Math.abs(v.frente) < vaga.comprimento * 0.3 && Math.abs(v.esquerda) < vaga.largura * 0.36;
+  }) ?? null;
+}
+
+/** Como o quadro de chaves diz onde o carro está. */
+export function ondeEsta(f: FichaCarro, p: Pose): string {
+  const v = vagaEm(f, p);
+  if (v) return v.id;
+  if (!dentroDo(PATIO, p.x, p.z)) return 'rua';
+  return noAlto(p.y) ? 'solto em cima' : 'solto embaixo';
+}
+
+/** O primeiro lugar livre na frente do restaurante para um carro que chega. */
+export function chegada(f: FichaCarro, outros: readonly Pose[]): Pose {
+  const z = -2.2 - 0.35 - f.largura / 2;
+  const x = CHEGADAS.find((c) => outros.every((o) => (o.y ?? 0) > 1 || Math.hypot(o.x - c, o.z - z) > 5.6)) ?? CHEGADAS.at(-1)!;
+  return { x, z, rumo: Math.PI / 2 };
+}
+
+const PASSOS_POR_SEGUNDO = 1.7;
+const ESCADA_SEGUNDOS = 9;
+
+/** Segundos a pé entre dois pontos, com a volta que se dá nos corredores e a escada. */
+export function aPe(de: Pose, ate: Pose): number {
+  const reta = Math.hypot(ate.x - de.x, ate.z - de.z);
+  return Math.round((reta * 1.25) / PASSOS_POR_SEGUNDO + (noAlto(de.y) === noAlto(ate.y) ? 0 : ESCADA_SEGUNDOS));
+}
+
+/** O quadro de chaves fica na calçada, ao lado da porta. */
+export const NO_QUADRO: Pose = { x: QUADRO.x, z: -1.3, rumo: 0 };
+export const ENTRADA: Pose = { x: (PORTOES.entrada.x0 + PORTOES.entrada.x1) / 2, z: 1.6, rumo: 0 };
+export const SAIDA: Pose = { x: (PORTOES.saida.x0 + PORTOES.saida.x1) / 2, z: 1.6, rumo: 0 };
+/** O corredor do andar de cima, em frente à chegada da rampa e na outra ponta. */
+export const ALTO: Pose = { x: -13.2, z: 18, rumo: 0, y: ANDAR.y };
+
+const MEIO_DA_RAMPA = { x: -2, z: (RAMPA.z0 + RAMPA.z1) / 2 };
+/** Por onde passa quem troca de andar: de frente ou de ré, no meio da rampa. Vazio para quem fica no mesmo. */
+export function pelaRampa(de: Pose, ate: Pose): Pose[] {
+  if (noAlto(de.y) === noAlto(ate.y)) return [];
+  const y = alturaRampa(MEIO_DA_RAMPA.x);
+  const [subindo, descendo] = [-Math.PI / 2, Math.PI / 2].map((rumo) => ({ ...MEIO_DA_RAMPA, y, rumo })) as [Pose, Pose];
+  return noAlto(ate.y) ? [subindo, descendo] : [descendo, subindo];
+}

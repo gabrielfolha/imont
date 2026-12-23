@@ -41,8 +41,8 @@ function mesmoAndar(planta: Colisao, de: Pose, t: readonly Trecho[], ate: Pose):
   return Math.abs(y - (ate.y ?? planta.piso.altura(ate.x, ate.z))) < 0.5;
 }
 
-/** Distância até `alvo` desviando do que não dá para passar, numa grade grossa. Guia a busca pelo corredor certo. */
-function distancias(planta: Colisao, alvo: Pose, longe: Pose): (p: Pose) => number {
+/** Caminho mais curto até `alvo` desviando do que não dá para passar, numa grade grossa; infinito onde não se chega. */
+export function caminhos(planta: Colisao, alvo: Pose, longe: Pose, raio = planta.ficha.largura / 2 - 0.12): (p: Pose) => number {
   const lado = 0.6;
   const margem = 14;
   const x0 = Math.min(alvo.x, longe.x) - margem;
@@ -53,7 +53,6 @@ function distancias(planta: Colisao, alvo: Pose, longe: Pose): (p: Pose) => numb
   const total = nx * nz * (planta.andares ? 2 : 1);
   const d = new Float32Array(total).fill(Infinity);
   const alturas = new Float32Array(total);
-  const raio = planta.ficha.largura / 2 - 0.12;
   const livre = new Int8Array(total).fill(-1);
   const centro = (i: number): [number, number] => [x0 + ((i % nx) + 0.5) * lado, z0 + (Math.floor(i / nx) + 0.5) * lado];
   const celula = (x: number, z: number, y: number) => {
@@ -88,8 +87,17 @@ function distancias(planta: Colisao, alvo: Pose, longe: Pose): (p: Pose) => numb
   }
   return (p) => {
     const i = celula(p.x, p.z, altura(p));
+    return i < 0 ? NaN : d[i]!;
+  };
+}
+
+/** Guia a busca pelo corredor certo: nunca promete menos que a reta nem desiste de onde a grade grossa não chega. */
+function distancias(planta: Colisao, alvo: Pose, longe: Pose): (p: Pose) => number {
+  const ate = caminhos(planta, alvo, longe);
+  return (p) => {
+    const d = ate(p);
     const reta = Math.hypot(p.x - alvo.x, p.z - alvo.z);
-    return i < 0 ? reta + 40 : Math.max(reta, d[i] === Infinity ? reta + 6 : d[i]! * 0.92);
+    return Number.isNaN(d) ? reta + 40 : Math.max(reta, d === Infinity ? reta + 6 : d * 0.92);
   };
 }
 
