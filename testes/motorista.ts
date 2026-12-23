@@ -336,7 +336,7 @@ export class Motorista {
       const ladeira = Math.abs(consulta.altura(de.x + s, de.z + c) - consulta.altura(de.x - s, de.z - c)) / 2 > 0.025;
       const l = ficha.entreEixos;
       const eixo = recuar(de, l / 2);
-      const piloto = new Piloto((p) => seguir(p, eixo, trechos, l, geometriaDirecao(ficha).estercoMaximo, () => ladeira), PASSO);
+      const piloto = new Piloto((p) => seguir(p, eixo, trechos, l, geometriaDirecao(ficha).estercoMaximo, () => ladeira), PASSO, true);
       this.manobra = { piloto, ultima: SEGURA, depois, esperou: 0, firme: false, preso: 0, marco: de, sabia };
       this.fase = 'manobrando';
       this.conta.manobras++;
