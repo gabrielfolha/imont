@@ -55,7 +55,7 @@ export function verEstranhos(t: Turno, carros: readonly CarroDaRua[]): void {
 }
 
 /** O que o planejador sabe do turno agora: carros parados, menos o que vai andar. As contas são nas coordenadas do restaurante, onde quer que ele esteja. */
-function viagem(t: Turno, c: CarroDoTurno, ate: Pose): Viagem & { de: Pose } {
+export function viagem(t: Turno, c: CarroDoTurno, ate: Pose): Viagem & { de: Pose } {
   const desenho = noDesenho();
   const parados: Parado[] = t.carros.filter((o) => o.pose && o !== c).map((o) => ({ id: o.id, objeto: comoObjeto(o, desenho) }));
   const soltos = [...estranhos, ...(t.sitio.frente === NA_PITANGUEIRA ? carrosDaRua(t.garagem, desenho) : [])];
@@ -65,15 +65,15 @@ function viagem(t: Turno, c: CarroDoTurno, ate: Pose): Viagem & { de: Pose } {
 /** Onde o carro do cliente para na frente da porta. */
 const naPorta = (t: Turno): Pose => chegada(t.cliente.ficha, estranhos.map(({ pos: [x, y, z] }) => ({ x, y, z, rumo: 0 })), t.sitio.frente);
 
-/** A primeira vaga vazia em que dá para entrar, de ré ou de frente, e o caminho até ela. */
+/** Quanto ele pensa em cada vaga antes de passar à seguinte: primeiro as fáceis, e só sem nenhuma dessas insiste. */
+const INSISTE = [2_500, 12_000, 40_000];
+/** Uma vaga vazia em que dá para entrar, de ré ou de frente, e o caminho até ela. */
 function vagaPara(t: Turno, c: CarroDoTurno, folga?: number): { ate: Pose; trechos: Trecho[] } {
   const ocupadas = new Set(t.carros.filter((o) => o.pose).map((o) => t.onde(o)));
-  for (const { id, vaga } of VAGAS) {
-    if (ocupadas.has(id)) continue;
-    const v = centrado(vaga, c.ficha);
-    const deFrente = centrado({ ...vaga, rumo: vaga.rumo + Math.PI }, c.ficha);
-    for (const ate of [v, deFrente]) {
-      const trechos = ir({ ...viagem(t, c, ate), limite: 40_000, ...(folga !== undefined && { folga }) });
+  const lugares = VAGAS.filter(({ id }) => !ocupadas.has(id)).flatMap(({ vaga }) => [vaga, { ...vaga, rumo: vaga.rumo + Math.PI }].map((v) => centrado(v, c.ficha)));
+  for (const limite of INSISTE) {
+    for (const ate of lugares) {
+      const trechos = ir({ ...viagem(t, c, ate), limite, ...(folga !== undefined && { folga }) });
       if (trechos) return { ate, trechos };
     }
   }

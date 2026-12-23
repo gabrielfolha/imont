@@ -19,8 +19,8 @@ export interface Viagem {
   /** Poses do meio do entre-eixos, como no resto do jogo. */
   de: Pose;
   ate: Pose;
-  /** Por onde se é obrigado a passar, como o meio da rampa: uma pose para cada jeito de passar, na ordem em que se tenta. */
-  por?: readonly Pose[];
+  /** Por onde se é obrigado a passar, como o pé e o meio da rampa: uma fila de poses para cada jeito de passar, na ordem em que se tenta. */
+  por?: readonly (readonly Pose[])[];
   parados: readonly Parado[];
   /** O que está ali e não sai: carros da rua, cones. */
   soltos?: readonly Objeto[];
@@ -38,12 +38,16 @@ export function ir({ mapa, ficha, de, ate, por, parados, soltos = [], folga = 0.
   const achar = (inicio: Pose, fim: Pose) => buscar({ planta, inicio, fim, raio: raioDe(ficha), folga, ...(limite && { limite }) });
   const [inicio, fim] = [noEixo(ficha, de), noEixo(ficha, ate)];
   if (!por?.length) return achar(inicio, fim);
-  // com um ponto de passagem obrigatória são duas buscas curtas em vez de uma longa
-  for (const meio of por) {
-    const p = noEixo(ficha, meio);
-    const primeira = achar(inicio, p);
-    const segunda = primeira && achar(p, fim);
-    if (segunda) return juntarTrechos([...primeira, ...segunda]);
+  // com pontos de passagem obrigatória são várias buscas curtas em vez de uma longa
+  for (const fila of por) {
+    const poses = [inicio, ...fila.map((p) => noEixo(ficha, p)), fim];
+    const trechos: Trecho[] = [];
+    const deu = poses.slice(1).every((p, i) => {
+      const perna = achar(poses[i]!, p);
+      if (perna) trechos.push(...perna);
+      return perna !== null;
+    });
+    if (deu) return juntarTrechos(trechos);
   }
   return null;
 }
