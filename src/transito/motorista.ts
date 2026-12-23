@@ -39,6 +39,8 @@ export interface Trecho {
 /** Quanto se olha para a frente, em metros. */
 export const OLHA = 55;
 const DURA = 7.5;
+/** O que segura quem já parou. */
+const NO_FREIO = 1.5;
 /** Metros para o lado a cada metro andado, no desvio mais fechado, e quanto isso muda por metro, com o volante virado. */
 const [DESVIA, FECHA] = [0.6, 0.3];
 /** O mesmo, para acabar de chegar lá: mais macio, que a frente ainda está torta. */
@@ -49,6 +51,8 @@ const [PARA_O_LADO, NO_DESVIO] = [1.8, 3];
 const PASSANDO = 3.2;
 /** No canto para outro passar, ninguém anda mais que isto, m/s. */
 const NO_CANTO = 4.5;
+/** Para ver se dá para ir ao canto: metros que se olham adiante, de quanto em quanto, e quanto se pode passar para dentro dele. */
+const [ADIANTE, PALMO, RASPA] = [16, 0.5, 0.06];
 /** Aceleração de lado confortável numa curva. */
 const DE_LADO = 2.3;
 
@@ -290,12 +294,24 @@ export class Motorista {
     return Math.min(FECHA, NO_DESVIO / Math.max(1, this.v * this.v));
   }
 
-  /** Quantos dos `falta` metros para o lado consegue ir em `d` metros andados. */
+  /**
+   * Quantos dos `falta` metros para o lado consegue ir em `d` metros andados: vira, vai reto na diagonal e endireita,
+   * como em `irParaOLado`. Quem está parado conta com a velocidade em que vai passar.
+   */
   chega(falta: number, d: number): number {
-    const { fecha } = this;
+    const quer = Math.abs(falta);
+    const v = this.peloOlho ? this.v : Math.max(this.v, PASSANDO);
+    const vira = this.fecha * 1.2;
+    const endireita = Math.min(this.fecha, ENDIREITA);
     const ja = Math.max(0, this.vira * Math.sign(falta));
-    const vai = d < (DESVIA - ja) / fecha ? ja * d + (fecha * d * d) / 2 : DESVIA * d - (DESVIA - ja) ** 2 / (2 * fecha);
-    return Math.sign(falta) * Math.min(Math.abs(falta), vai);
+    const reta = Math.max(ja, Math.min(DESVIA, PARA_O_LADO / v, Math.sqrt((2 * quer + (ja * ja) / vira) / (1 / vira + 1 / endireita))));
+    const um = (reta - ja) / vira;
+    if (d < um) return Math.sign(falta) * Math.min(quer, ja * d + (vira * d * d) / 2);
+    const [foi, resta] = [(reta * reta - ja * ja) / (2 * vira), (reta * reta) / (2 * endireita)];
+    const dois = Math.max(0, quer - foi - resta) / Math.max(0.01, reta);
+    if (d < um + dois) return Math.sign(falta) * Math.min(quer, foi + reta * (d - um));
+    const fim = Math.max(0, reta - endireita * (d - um - dois));
+    return Math.sign(falta) * Math.max(0, quer - (fim * fim) / (2 * endireita));
   }
 
   /** Quanto se afasta da faixa neste metro: por onde já passou, ou para onde está indo. */
@@ -387,18 +403,38 @@ export class Motorista {
     return teto;
   }
 
-  /** Anda `ds` metros virando para onde quer ir: em curva, reto, e em curva de volta. */
-  private irParaOLado(eixo: number, ds: number): void {
-    if (ds <= 0) return;
+  /** Quanto o volante dele inclina o caminho no fim de `ds` metros, querendo ir para o alvo: em curva, reto, e em curva de volta. */
+  private virando(eixo: number, ds: number, lado: number, vira: number): number {
     const { fecha } = this;
-    const falta = this.alvo(eixo) - this.lado;
-    if (Math.abs(falta) < 0.004 && Math.abs(this.vira) < 0.02) this.vira = 0;
+    const falta = this.alvo(eixo) - lado;
+    const de = Math.abs(falta) < 0.004 && Math.abs(vira) < 0.02 ? 0 : vira;
     const caminho = (this.alvo(eixo + 0.6) - this.alvo(eixo - 0.6)) / 1.2;
     const reta = Math.min(DESVIA, PARA_O_LADO / Math.max(0.1, this.v));
     // o caminho mudou de repente: o que ele inclina não conta
     const quer = (Math.abs(caminho) < reta ? caminho : 0) + Math.sign(falta) * Math.min(Math.sqrt(2 * Math.min(fecha, ENDIREITA) * Math.abs(falta)), Math.abs(falta) / ds);
-    this.vira += Math.max(-fecha * ds * 1.2, Math.min(fecha * ds * 1.2, Math.max(-reta, Math.min(reta, quer)) - this.vira));
+    return de + Math.max(-fecha * ds * 1.2, Math.min(fecha * ds * 1.2, Math.max(-reta, Math.min(reta, quer)) - de));
+  }
+
+  private irParaOLado(eixo: number, ds: number): void {
+    if (ds <= 0) return;
+    this.vira = this.virando(eixo, ds, this.lado, this.vira);
     this.lado += this.vira * ds;
+  }
+
+  /** Dá para ir daqui para o canto sem raspar no próximo carro parado? Entre um e outro às vezes não sobra rua para ir e voltar. */
+  vaiParaOCanto(): boolean {
+    if (this.encosta || this.contorna || this.cedeu || this.linha) return true;
+    let { lado, vira } = this;
+    const eixo = this.s - this.veiculo.balanco;
+    this.encosta = true;
+    let cabe = true;
+    for (let d = PALMO; d < ADIANTE && cabe; d += PALMO) {
+      vira = this.virando(eixo + d, PALMO, lado, vira);
+      lado += vira * PALMO;
+      cabe = lado > this.alvo(eixo + d) - RASPA;
+    }
+    this.encosta = false;
+    return cabe;
   }
 
   /** Segue a velocidade da via sem encostar em nada do que está à frente. */
@@ -417,7 +453,8 @@ export class Motorista {
     this.a = Math.max(-DURA, Math.min(this.a + 6 * dt, a));
     const antes = this.v;
     this.v = Math.max(0, v + this.a * dt);
-    if (this.v < 0.05 && this.a < 0) this.v = 0;
+    // parado, o pé já está no freio: não freia mais que isto, e sai sem demora quando abre
+    if (this.v < 0.05 && this.a < 0) Object.assign(this, { v: 0, a: Math.max(this.a, -NO_FREIO) });
     this.s += ((antes + this.v) / 2) * dt;
     const eixo = this.s - this.veiculo.balanco;
     this.irParaOLado(eixo, ((antes + this.v) / 2) * dt);
