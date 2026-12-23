@@ -1,3 +1,4 @@
+import { MARCOS } from '../marcos';
 import { type PecaCrua, erguerComercios, erguerMarcos } from '../marcos/bloco';
 import type { Solido } from '../marcos/tipos';
 import type { Bloco, Predio } from './formato';
@@ -8,6 +9,12 @@ import type { Chao } from './terreno';
  * Onde os comércios e os pontos conhecidos (src/marcos/bloco.ts) entram no bloco da cidade: quem vira loja, posto ou
  * prédio sai da lista das casas do cenário, e cada um entrega à física o que tem de sólido.
  */
+
+/** Os pontos conhecidos como lotes ocupados, num bloco de mentira: quem fecha vazio com muro e planta quintal enxerga que ali já tem dono. */
+export const LOTES_DOS_MARCOS: Bloco = {
+  i: Infinity, j: Infinity, vias: [], cruzamentos: [], arvores: [],
+  predios: MARCOS.flatMap((k) => [...k.ocupa, ...k.pisos, ...k.paredes]).map((c): Predio => ({ contorno: c.map(([x, z]): [number, number] => [x, z]), frente: 0, yFrente: 0, uso: 'publico', andares: 1, semente: 1, porRegra: false })),
+};
 
 /** Caixa girada em pé, como obstáculo que não se desenha. */
 function tecerSolido(t: Tecelao, s: Solido): void {
