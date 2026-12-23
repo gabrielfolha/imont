@@ -1,0 +1,174 @@
+import { ShapeUtils, Vector2 } from 'three';
+import { type Acabamento, acabamento } from '../camadas';
+import type { Malha, P3 } from '../malha';
+import { type Ponto, crescer } from './paredes';
+
+export interface Telhado {
+  telha: Acabamento;
+  /** Tábua ou reboco da beirada e do forro. */
+  beirada: Acabamento;
+  forro: Acabamento;
+  /** Quantos metros sobe a cada metro andado. */
+  caimento: number;
+  beiral: number;
+  calha?: Acabamento;
+}
+
+const TESTEIRA = 0.15;
+const comprimento = (a: P3, b: P3) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+
+/** Fileira de telha-capa por cima do encontro de duas águas. */
+function capa(m: Malha, a: P3, b: P3, t: Acabamento): void {
+  if (comprimento(a, b) < 0.25) return;
+  const sobe = (p: P3): P3 => [p[0], p[1] - 0.03, p[2]];
+  m.tubo(sobe(a), sobe(b), 0.105, { ...t, tinta: [t.tinta[0] * 0.92, t.tinta[1] * 0.9, t.tinta[2] * 0.88] }, 7);
+}
+
+/** Pontas arredondadas das telhas na beira, vistas de baixo. Base local do lado, z no plano da testeira. */
+function bocas(m: Malha, l: number, y: number, t: Acabamento): void {
+  const n = Math.max(1, Math.round(l / 0.23));
+  const p = l / n;
+  m.com({ classe: 'miudo' }, () => {
+    for (let i = 0; i < n; i++) {
+      const x = i * p;
+      m.face([[x + p * 0.06, y - 0.012, 0.035], [x + p * 0.94, y - 0.012, 0.035], [x + p * 0.8, y + 0.045, 0.035], [x + p * 0.5, y + 0.066, 0.035], [x + p * 0.2, y + 0.045, 0.035]], t, { uvs: [[0.1, 0.2], [0.3, 0.2], [0.3, 0.3], [0.2, 0.3], [0.1, 0.3]] });
+    }
+  });
+}
+
+/** Testeira, forro e, se tiver, calha de um lado do beiral. */
+function beira(m: Malha, de: Ponto, ate: Ponto, y: number, t: Telhado): void {
+  m.entre(de, ate, (l) => {
+    m.placa(0, l, y - 0.03, y + TESTEIRA, 0, t.beirada, { topo: y + TESTEIRA });
+    if (t.calha) {
+      const c = t.calha;
+      m.com({ classe: 'miudo' }, () => m.caixa(-0.02, l + 0.02, y + 0.04, y + TESTEIRA - 0.01, 0, 0.1, c, 'fedcb'));
+      m.com({ classe: 'miudo' }, () => m.placa(0, l, y + TESTEIRA - 0.02, y + TESTEIRA + 0.012, 0.102, c));
+    } else if (t.telha.camada === 'telha') bocas(m, l, y + TESTEIRA, t.telha);
+  });
+}
+
+/** Uma água por lado, qualquer contorno com todas as quinas para fora. Devolve a altura da cumeeira. */
+export function quatroAguas(m: Malha, contorno: readonly Ponto[], y: number, t: Telhado): number {
+  const c = crescer(contorno, t.beiral);
+  const n = c.length;
+  const base = y + TESTEIRA;
+  const lados = c.map((a, i) => {
+    const b = c[(i + 1) % n]!;
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // distância para dentro
+    const [nx, nz] = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l];
+    return (p: Ponto) => (p[0] - a[0]) * nx + (p[1] - a[1]) * nz;
+  });
+  const feitas = new Set<string>();
+  const chave = (p: P3) => `${Math.round(p[0] * 50)},${Math.round(p[2] * 50)}`;
+  let cume = base;
+  lados.forEach((d, i) => {
+    let pol: Ponto[] = [...c];
+    lados.forEach((e, j) => {
+      if (j === i) return;
+      const saida: Ponto[] = [];
+      pol.forEach((p, k) => {
+        const q = pol[(k + 1) % pol.length]!;
+        const [fp, fq] = [e(p) - d(p), e(q) - d(q)];
+        if (fp >= -1e-6) saida.push(p);
+        if (fp * fq < -1e-12) {
+          const s = fp / (fp - fq);
+          saida.push([p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s]);
+        }
+      });
+      pol = saida;
+    });
+    const face = pol.map((p): P3 => [p[0], base + Math.max(0, d(p)) * t.caimento, p[1]]).filter((p, k, v) => comprimento(p, v[(k + 1) % v.length]!) > 0.01);
+    if (face.length < 3) return;
+    m.face(face, t.telha);
+    face.forEach((p, k) => {
+      const q = face[(k + 1) % face.length]!;
+      cume = Math.max(cume, p[1]);
+      if (p[1] < base + 0.01 && q[1] < base + 0.01) return;
+      const id = [chave(p), chave(q)].sort().join('|');
+      if (feitas.has(id)) return;
+      feitas.add(id);
+      capa(m, p, q, t.telha);
+    });
+  });
+  c.forEach((p, i) => {
+    const q = c[(i + 1) % n]!;
+    beira(m, p, q, y, t);
+    // forro só na aba, para não cruzar com o que houver dentro
+    const [a, b] = [contorno[i]!, contorno[(i + 1) % n]!];
+    m.com({ luz: m.luz * 0.62 }, () => m.face([[a[0], y - 0.02, a[1]], [b[0], y - 0.02, b[1]], [q[0], y - 0.02, q[1]], [p[0], y - 0.02, p[1]]], t.forro));
+  });
+  return cume;
+}
+
+/** Duas águas num retângulo, com a cumeeira ao longo de x (`deitada`) ou de z, e os triângulos de parede nas pontas. */
+export function duasAguas(m: Malha, x0: number, x1: number, z0: number, z1: number, y: number, t: Telhado, cumeeira: 'x' | 'z', oitao: Acabamento): number {
+  if (cumeeira === 'z') {
+    // gira a base um quarto de volta e desenha igual
+    let cume = 0;
+    m.em({ x: 0, z: 0, dx: 0, dz: -1 }, () => { cume = duasAguas(m, -z1, -z0, x0, x1, y, t, 'x', oitao); });
+    return cume;
+  }
+  const [zm, meia] = [(z0 + z1) / 2, (z1 - z0) / 2];
+  const base = y + TESTEIRA;
+  const aba = Math.min(0.45, t.beiral);
+  const [a, b] = [x0 - aba, x1 + aba];
+  const [f, r] = [z1 + t.beiral, z0 - t.beiral];
+  const alto = base + (meia + t.beiral) * t.caimento;
+  const naParede = base + t.beiral * t.caimento;
+  m.face([[a, base, f], [b, base, f], [b, alto, zm], [a, alto, zm]], t.telha);
+  m.face([[b, base, r], [a, base, r], [a, alto, zm], [b, alto, zm]], t.telha);
+  // por baixo da telha
+  m.com({ luz: m.luz * 0.5 }, () => {
+    const h = 0.09;
+    m.face([[b, base - h, f], [a, base - h, f], [a, alto - h, zm], [b, alto - h, zm]], t.forro);
+    m.face([[a, base - h, r], [b, base - h, r], [b, alto - h, zm], [a, alto - h, zm]], t.forro);
+  });
+  capa(m, [a, alto, zm], [b, alto, zm], t.telha);
+  // as duas beiras retas e as quatro tábuas inclinadas das pontas
+  beira(m, [a, f], [b, f], y, t);
+  beira(m, [b, r], [a, r], y, t);
+  for (const [x, s] of [[a, -1], [b, 1]] as const) {
+    for (const [de, ate] of [[f, zm], [zm, r]] as const) {
+      const [y0, y1] = de === f ? [base, alto] : [alto, base];
+      const h = 0.17;
+      const pts: P3[] = [[x, y0 - h, de], [x, y1 - h, ate], [x, y1 + 0.02, ate], [x, y0 + 0.02, de]];
+      m.face(s > 0 ? pts : pts.reverse(), t.beirada);
+    }
+  }
+  const p: P3[] = [[x1, y, z1], [x1, y, z0], [x1, naParede - 0.06, z0], [x1, alto - 0.09, zm], [x1, naParede - 0.06, z1]];
+  m.face(p, oitao, { topo: alto });
+  m.face(p.map(([, h, z]): P3 => [x0, h, z]).reverse(), oitao, { topo: alto });
+  return alto;
+}
+
+/** Telhado baixo escondido atrás da platibanda, ou laje simples, em qualquer contorno. */
+export function cobertura(m: Malha, contorno: readonly Ponto[], y: number, a: Acabamento, caimento = 0.06): void {
+  const zs = contorno.map((p) => p[1]);
+  const fundo = Math.min(...zs);
+  const pts = contorno.map((p) => new Vector2(p[0], p[1]));
+  const alto = (p: Ponto) => y + (p[1] - fundo) * caimento;
+  for (const [i, j, k] of ShapeUtils.triangulateShape(pts, []) as [number, number, number][]) {
+    const t = [contorno[i]!, contorno[j]!, contorno[k]!].map((p): P3 => [p[0], alto(p), p[1]]);
+    const cima = (t[1]![2] - t[0]![2]) * (t[2]![0] - t[0]![0]) - (t[1]![0] - t[0]![0]) * (t[2]![2] - t[0]![2]);
+    // a onda da telha corre no sentido em que a água desce, para o fundo do terreno
+    m.face(cima > 0 ? t : t.reverse(), a, { girar: a.camada === 'fibrocimento' });
+  }
+}
+
+/** Mureta em volta da laje, com o arremate que segura a água. Recebe o topo da parede. */
+export function platibanda(m: Malha, contorno: readonly Ponto[], y: number, altura: number, a: Acabamento, rufo: Acabamento): void {
+  const [fora, dentro] = [crescer(contorno, 0.04), crescer(contorno, -0.16)];
+  contorno.forEach((_, i) => {
+    const j = (i + 1) % contorno.length;
+    m.entre(dentro[j]!, dentro[i]!, (l) => m.placa(0, l, y, y + altura, 0, a, { topo: y + altura }));
+    const [p, q, s, t] = [fora[i]!, fora[j]!, dentro[j]!, dentro[i]!];
+    const h = y + altura;
+    m.face([[p[0], h + 0.035, p[1]], [q[0], h + 0.035, q[1]], [s[0], h + 0.035, s[1]], [t[0], h + 0.035, t[1]]], rufo);
+    m.entre(p, q, (l) => m.placa(0, l, h - 0.03, h + 0.035, 0, rufo));
+    m.face([[contorno[i]![0], h - 0.03, contorno[i]![1]], [contorno[j]![0], h - 0.03, contorno[j]![1]], [q[0], h - 0.03, q[1]], [p[0], h - 0.03, p[1]]], rufo);
+  });
+}
+
+export const FORRO = acabamento('madeira', '#b8b2a4', { aspereza: 1 });
