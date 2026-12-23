@@ -584,10 +584,11 @@ trechos.forEach((t, i) => (t.id = i));
           canteiros++;
           continue;
         }
-        // meio canteiro para cada pista, com pelo menos meio metro; se nem assim couber, a pista cede
-        const meio = Math.max(0.5, (fora - p.g - g) / 2);
+        // meio canteiro para cada pista, com pelo menos 80 cm (o canteiro inteiro tem de 1,6 m para cima: cabe grama e
+        // árvore, e de longe se vê que são duas pistas); se a pista não deixa, é ela que cede, até 5,4 m
+        const meio = Math.max(0.8, (fora - p.g - g) / 2);
         p[calcada] = Math.round(Math.min(p[calcada], meio) * 100) / 100;
-        if (p.g + meio > fora / 2) p.g = Math.round(Math.max(2.6, fora / 2 - 0.5) * 100) / 100;
+        if (p.g + meio > fora / 2) p.g = Math.round(Math.max(2.7, fora / 2 - 0.8) * 100) / 100;
         canteiros++;
       }
     }
@@ -842,8 +843,12 @@ for (const no of nos.values()) {
       // (as bordas passam por onde cada rua acaba: no nó, ou, no cruzamento largo, no lugar dela)
       const c = cruzar(bi.ex + bi.dz * bi.fora.e, bi.ez - bi.dx * bi.fora.e, bi.dx, bi.dz, bj.ex - bj.dz * bj.fora.d, bj.ez + bj.dx * bj.fora.d, bj.dx, bj.dz);
       if (!c) return;
-      bi.quer = Math.max(bi.quer, (c[0] - bi.ex) * bi.dx + (c[1] - bi.ez) * bi.dz + 0.6);
-      bj.quer = Math.max(bj.quer, (c[0] - bj.ex) * bj.dx + (c[1] - bj.ez) * bj.dz + 0.6);
+      // a boca fica uns metros antes do canto de fora da calçada: é esse recuo que dá o raio da esquina. Com 60 cm a
+      // guia dobrava em 2,5 m de raio e o carro que fechava a curva encalhava na quina; com 3 m ela dobra em uns 5 m,
+      // como esquina de rua de verdade. Rua de serviço e beco continuam com o canto curto.
+      const folga = bi.t.par.tipo === 'servico' || bj.t.par.tipo === 'servico' ? 0.6 : 3;
+      bi.quer = Math.max(bi.quer, (c[0] - bi.ex) * bi.dx + (c[1] - bi.ez) * bi.dz + folga);
+      bj.quer = Math.max(bj.quer, (c[0] - bj.ex) * bj.dx + (c[1] - bj.ez) * bj.dz + folga);
     });
   }
   if (no.largo) {

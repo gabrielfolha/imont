@@ -235,7 +235,9 @@ describe('carro parado', () => {
 
 /** Quanto o carro pulou de um passo para o outro: lugar, giro e rodas. */
 function salto(a: FotoCarro, b: FotoCarro): number {
-  const giro = Math.abs(rumoDe(a.rot) - rumoDe(b.rot)) * 2;
+  // quem está virado para trás passa de pi a -pi sem ter girado nada
+  const rumo = rumoDe(a.rot) - rumoDe(b.rot);
+  const giro = Math.abs(Math.atan2(Math.sin(rumo), Math.cos(rumo))) * 2;
   return Math.max(distancia(a.pos, b.pos), giro, ...a.rodas.map((r, i) => Math.abs(r.subida - b.rodas[i]!.subida)));
 }
 

@@ -6,7 +6,7 @@ import type { Bloco, Predio } from './formato';
  * um lugar do mesmo tipo neste bloco, vale o do mapa.
  */
 export const INVENTADOS = [
-  { uso: 'posto', i: -1, j: 1, x: -92, z: 230 },
+  { uso: 'posto', i: -1, j: 1, x: -129.3, z: 201.9 },
   { uso: 'mercado', i: -2, j: 3, x: -243.8, z: 655.7 },
 ] as const;
 const ATE = 45;

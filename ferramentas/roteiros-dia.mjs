@@ -121,8 +121,9 @@ const TRABALHO = '(j) => j.historia.cidade.marco("restaurante").porta';
 const QUADRO = '(j) => { const { x, z, rumo } = j.indice.lotes.restaurante; const [s, c] = [Math.sin(rumo), Math.cos(rumo)]; return { x: x + 1.9 * c - 1.3 * s, z: z - 1.9 * s - 1.3 * c }; }';
 const ESTA = (dica) => `(j) => j.historia.rotina.dica === '${dica}'`;
 
-/** Entra no carro dele, que está ao alcance da mão. */
+/** Entra no carro dele, que está ao alcance da mão. Com a cortina fechada a tecla não vale: ele espera abrir, como faria qualquer um. */
 const entrar = async (pagina) => {
+  await ate(pagina, `(j) => j.tela === 'jogando' && (${NO_CARRO})(j)`, 15);
   await tecla(pagina, 'KeyF');
   await ate(pagina, "(j) => j.aPe.quem.modo === 'dentro'", 15);
   if (!(await pagina.evaluate(() => window.__imont.jogo.historia.parados.aoVolante === 'meu'))) throw new Error('entrou no carro de outra pessoa');
@@ -160,10 +161,13 @@ const pular = (pagina, alvo) => pagina.evaluate(`(async () => {
   jogo.aPe.comecar({ x: p.x, z: p.z, rumo: 0 }, jogo.passeio.mundo.alturaAbaixo(p.x, 600, p.z, 800));
   jogo.indoPara = null;
 })()`);
-/** Encosta o carro na vaga que o motorista escolheria, com ele dentro. */
-const pularDeCarro = (pagina, alvo) => pagina.evaluate(`(async () => {
+/** Encosta o carro perto deste ponto, com ele dentro: uns metros adiante na mesma rua, para não ficar na frente da porta. */
+const pularDeCarro = (pagina, alvo, adiante = 0) => pagina.evaluate(`(async () => {
   const { jogo } = window.__imont;
-  const l = jogo.historia.cidade.junto((${alvo})(jogo).x, (${alvo})(jogo).z);
+  const { cidade } = jogo.historia;
+  const p = (${alvo})(jogo);
+  const perto = cidade.junto(p.x, p.z);
+  const l = cidade.junto(perto.x + Math.sin(perto.rumo) * ${adiante}, perto.z + Math.cos(perto.rumo) * ${adiante});
   jogo.aPe.zerar();
   await window.__imont.ir(l.x, l.z, l.rumo);
   jogo.passeio.cambio.estacionar();
@@ -216,7 +220,7 @@ export async function diaInteiro({ pagina, foto: retrato }) {
     await entrar(pagina);
     return como;
   }, () => pagina.evaluate(() => window.__imont.jogo.aPe.zerar()));
-  await etapa('dirige e estaciona perto do trabalho', (id) => dirigirAte(pagina, foto, id, TRABALHO, 16), () => pularDeCarro(pagina, TRABALHO));
+  await etapa('dirige e estaciona perto do trabalho', (id) => dirigirAte(pagina, foto, id, TRABALHO, 16), () => pularDeCarro(pagina, TRABALHO, 22));
   await etapa('desce', () => descer(pagina), () => pular(pagina, TRABALHO));
   await etapa('anda até o quadro de chaves', () => andarAte(pagina, QUADRO, ESTA('começar o turno')), () => pular(pagina, QUADRO));
   await etapa('trabalha', async () => {
@@ -225,7 +229,12 @@ export async function diaInteiro({ pagina, foto: retrato }) {
     await pagina.waitForTimeout(600);
     await umTurno({ pagina, foto, nome: 'dia', id: 'dia' });
     await ate(pagina, "(j) => j.tela === 'jogando' && j.historia.rotina.dia.turno === 'feito'", 30);
-  }, () => pagina.evaluate(() => { const { jogo } = window.__imont; jogo.turno.fechar({ ganho: 10, estrelas: 2, toques: 0, servicos: [] }); }));
+  }, async () => {
+    // o fim do turno passa pela cortina, e só depois dela o dia segue
+    await pagina.evaluate(() => { const { jogo } = window.__imont; window.__imont.comandar(null); if (jogo.expediente) jogo.turno.fechar({ ganho: 10, estrelas: 2, toques: 0, servicos: [] }); });
+    await ate(pagina, "(j) => !j.expediente && j.tela === 'jogando'", 15);
+    await pular(pagina, QUADRO);
+  });
   await etapa('volta ao carro', async () => {
     const como = await andarAte(pagina, PORTA_DO_CARRO, NO_CARRO, 240);
     await entrar(pagina);

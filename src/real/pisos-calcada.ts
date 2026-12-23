@@ -1,8 +1,10 @@
+import { CENTRO, noCentro } from './centro';
 import type { PecaVia, Predio, TipoVia } from './formato';
 
 /*
  * De que é feita a calçada. Cada dono faz a sua: o piso muda na divisa do lote, com o tom e a idade dele, e a rua só
- * puxa um pouco para o mesmo. No centro manda o petit-pavé; no bairro, o cimento.
+ * puxa um pouco para o mesmo. No centro algumas quadras são de petit-pavé, com um lote ou outro que já trocou; no resto
+ * da cidade manda o cimento.
  */
 
 /** A ordem é o número que vai no vértice: material-calcada.ts desenha cada um por ele. */
@@ -16,20 +18,26 @@ export interface Dono {
   piso: number;
   /** De 0 a 1: escolhe o tom, a idade e onde a foto começa. */
   semente: number;
+  /** Faixa de ladrilho com relevo para quem não enxerga: 0 não tem, 1 amarela, 2 vermelha. */
+  tatil: number;
 }
 
 const PESOS: Record<'avenida' | 'centro' | 'bairro', readonly number[]> = {
-  // na ordem de PISOS
-  avenida: [10, 4, 14, 6, 8, 58],
-  centro: [22, 9, 24, 11, 12, 22],
+  // na ordem de PISOS; no centro, das quadras que não são de petit-pavé
+  avenida: [22, 8, 30, 8, 30, 2],
+  centro: [28, 13, 30, 9, 18, 2],
   bairro: [36, 15, 18, 14, 13, 4],
 };
+/** Quanto das quadras do centro é de petit-pavé, e quanto dos lotes delas ainda é. */
+const DE_PEDRA = { avenida: 0.34, centro: 0.24, bairro: 0 };
+const AINDA_PEDRA = 0.72;
+/** Quanto das quadras do centro tem a faixa tátil, e quanto dos lotes delas a perdeu numa reforma. */
+const TATIL = 0.42;
+const SEM_TATIL = 0.24;
 /** Quanto dos lotes repete o piso que a rua já tem. */
 const DA_RUA = 0.3;
 /** Frente de um lote vazio, que não tem construção para dizer onde acaba. */
 const FRENTE_VAZIA = 12;
-/** Até onde o centro vai, em metros. */
-const CENTRO = 700;
 
 /** Sorteio de 0 a 1 que só depende dos números que entram. */
 export function sortear(a: number, b = 0): number {
@@ -51,13 +59,21 @@ function pesar(pesos: readonly number[], r: number): number {
   return 0;
 }
 
-/** O piso do lote de semente `n` nesta rua. */
-export function pisoDo(tipo: TipoVia, nome: string, x: number, z: number, n: number): { piso: number; semente: number } {
-  const noCentro = Math.hypot(x, z) < CENTRO;
-  const pesos = PESOS[!noCentro ? 'bairro' : tipo === 'avenida' || tipo === 'coletora' ? 'avenida' : 'centro'];
+/** O piso do lote de semente `n` nesta rua. `quadra` é o número da face de quadra: no centro ela puxa os lotes para o mesmo piso. */
+export function pisoDo(tipo: TipoVia, nome: string, x: number, z: number, n: number, quadra: number): Pick<Dono, 'piso' | 'semente' | 'tatil'> {
+  const onde = !noCentro(x, z) ? 'bairro' : tipo === 'avenida' || tipo === 'coletora' ? 'avenida' : 'centro';
+  const pedra = sortear(quadra, 11) < DE_PEDRA[onde] && sortear(n, 9) < AINDA_PEDRA;
   const comum = sortear(n, 1) < DA_RUA;
-  return { piso: pesar(pesos, comum ? sortear(doNome(nome), 3) : sortear(n, 2)), semente: sortear(n, 5) };
+  const temTatil = onde !== 'bairro' && sortear(quadra, 13) < TATIL && sortear(n, 15) > SEM_TATIL;
+  return {
+    piso: pedra ? PISOS.indexOf('petitPave') : pesar(PESOS[onde], comum ? sortear(doNome(nome), 3) : sortear(n, 2)),
+    semente: sortear(n, 5),
+    tatil: temTatil ? (sortear(quadra, 17) < 0.55 ? 1 : 2) : 0,
+  };
 }
+
+/** O piso e a faixa tátil num número só, que vai na cor do vértice e material-calcada.ts separa. */
+export const marcaDoPiso = (d: Pick<Dono, 'piso' | 'tatil'>): number => d.piso + 8 * d.tatil;
 
 /** Rua de bairro com uma faixa de grama junto à guia. */
 export const temCanteiro = (tipo: TipoVia, nome: string, x: number, z: number): boolean => tipo === 'rua' && Math.hypot(x, z) > CENTRO * 0.7 && doNome(nome) % 3 === 2;
@@ -102,10 +118,16 @@ export function donosDaCalcada(via: PecaVia, lado: 1 | -1, predios: readonly Pre
   const naFrente = frentes.filter((f, k) => !frentes.slice(0, k).some((o) => (f.a + f.b) / 2 > o.a && (f.a + f.b) / 2 < o.b));
   naFrente.sort((p, q) => p.a + p.b - q.a - q.b);
 
+  const quadra = via.trecho * 2 + (lado > 0 ? 1 : 0);
+  const chaoDe = (n: number): Pick<Dono, 'piso' | 'semente' | 'tatil'> => {
+    const d = pisoDo(via.tipo, via.nome, meio.x, meio.z, n, quadra);
+    // na calçada estreita a faixa ficaria no pé do poste
+    return fora - via.g < 1.8 ? { ...d, tatil: 0 } : d;
+  };
   const saida: Dono[] = [];
   const por = (a: number, b: number, n: number) => {
     const [x, y] = [Math.max(a, s0), Math.min(b, s1)];
-    if (y - x > 0.05) saida.push({ s0: x, s1: y, ...pisoDo(via.tipo, via.nome, meio.x, meio.z, n) });
+    if (y - x > 0.05) saida.push({ s0: x, s1: y, ...chaoDe(n) });
   };
   // o vazio se divide na mesma régua em toda peça do trecho: o lote que passa da ponta de uma continua na outra
   const vazio = (a: number, b: number) => {
@@ -129,7 +151,7 @@ export function donosDaCalcada(via: PecaVia, lado: 1 | -1, predios: readonly Pre
     if (u && d.s1 - d.s0 < 0.6) u.s1 = d.s1;
     else juntos.push({ ...d, s0: u ? u.s1 : s0 });
   }
-  if (!juntos.length) juntos.push({ s0, s1, ...pisoDo(via.tipo, via.nome, meio.x, meio.z, via.trecho) });
+  if (!juntos.length) juntos.push({ s0, s1, ...chaoDe(via.trecho) });
   juntos.at(-1)!.s1 = s1;
   if (juntos.length > 1 && juntos[0]!.s1 - s0 < 0.6) juntos[1]!.s0 = juntos.shift()!.s0;
   return juntos;

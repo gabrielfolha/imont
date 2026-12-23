@@ -10,8 +10,11 @@ const MEIA = 0.95;
 /** De quão longe do portão de saída ele vem, e até onde vai. */
 const VEM = 34;
 const VAI = 60;
-/** Quem chega anda a estes metros da guia: longe o bastante para entrar no portão de uma vez só. */
-const PISTA = 2.2;
+/**
+ * A quantos metros da guia anda quem chega, na ordem em que se tenta: longe o bastante para entrar no portão de uma vez só
+ * e, com carro parado na guia, o que precisar para passar ao lado dele.
+ */
+const PISTAS = [2.2, 2.6, 3, 3.4, 3.8, 4.2] as const;
 /** Raio com que entra no portão. */
 const RAIO = 5.1;
 /** Metros de rua para encostar na guia ou sair dela. */
@@ -23,9 +26,11 @@ const ANTES_DA_SAIDA = -10;
 /** Meio dos carros que esperam na guia, do primeiro ao último: fora da boca do portão de saída e da faixa de pedestres. */
 const ESPERAS = [-17.6, -26.3, -32.2] as const;
 /** Um carro parado mais perto que isto (m) da linha está nela. */
-const NA_LINHA = 2.1;
+const NA_LINHA = 2.15;
 /** Quem vem devagar passa a um palmo dos carros parados do outro lado. */
 const RENTE = 1.95;
+/** Onde começa a curva do portão. */
+const NA_CURVA = naFaixaEm(0)[0] - RAIO * Math.cos(RUMO_DA_FAIXA);
 const FILA = 5.4;
 /** Quem vai embora se afasta da guia até um destes (m): o primeiro em que a rua está livre ou, com carro parado em todos, o que vai mais longe. */
 const NO_MEIO = [1.5, 2.6, 3.4] as const;
@@ -45,19 +50,53 @@ function lisa(s: Sitio, p: Pose, sentido: 1 | -1, maximo: number, para: (q: Pose
   return maximo;
 }
 
-const naFila = (outros: readonly Pose[], q: Pose, lado: number = NA_LINHA): boolean => outros.some((o) => (o.y ?? 0) < 1.6 && Math.abs(o.z - q.z) < lado && Math.abs(o.x - q.x) < FILA);
+const noChao = (o: Pose): boolean => (o.y ?? 0) < 1.6;
+const naFila = (outros: readonly Pose[], q: Pose): boolean => outros.some((o) => noChao(o) && Math.abs(o.z - q.z) < NA_LINHA && Math.abs(o.x - q.x) < FILA);
 
 const NA_RUA = Math.PI / 2;
 
-/** De onde vem quem chega: o ponto mais longe em que a rua ainda é lisa e está livre até o portão. Meio do eixo de trás. */
-export function nascente(s: Sitio, outros: readonly Pose[] = []): Ponto {
-  const p: Pose = { x: ANTES_DA_SAIDA, z: -s.frente.guia - PISTA, rumo: NA_RUA };
-  return [p.x - lisa(s, p, -1, VEM, (q) => naFila(outros, q, RENTE)), p.z];
+/** Uma linha da rua, ao longo da guia: de onde ela é lisa até a curva do portão. */
+interface Linha {
+  z: number;
+  de: number;
+}
+const medidas = new WeakMap<Sitio, readonly Linha[]>();
+/** As linhas por onde dá para vir. A rua não muda: mede-se uma vez só, que na cidade cada pergunta custa. */
+function linhas(s: Sitio): readonly Linha[] {
+  let l = medidas.get(s);
+  if (!l) {
+    const todas = PISTAS.map((m) => {
+      const p: Pose = { x: ANTES_DA_SAIDA, z: -s.frente.guia - m, rumo: NA_RUA };
+      const vai = NA_CURVA - p.x;
+      return { z: p.z, de: p.x - lisa(s, p, -1, VEM), vai: lisa(s, p, 1, vai) === vai };
+    });
+    medidas.set(s, (l = todas.filter((t, i) => i === 0 || t.vai)));
+  }
+  return l;
 }
 
-/** Da rua, neste ponto e virado para a frente, até o fim da faixa de entrega: a rua, a curva do portão e a faixa. */
-export function ateAFaixa({ frente: { guia } }: Sitio, [x, z]: Ponto): Ponto[] {
-  const pista = -guia - PISTA;
+/** Onde estão, ao longo da rua, os carros que não deixam passar por esta linha. */
+const naLinha = (outros: readonly Pose[], z: number): number[] => outros.filter((o) => noChao(o) && (o.z > z ? o.z - z < NA_LINHA : z - o.z < RENTE)).map((o) => o.x);
+
+/** De onde vem quem chega: o ponto mais longe em que a rua ainda é lisa e está livre até o portão. Meio do eixo de trás. */
+export function nascente(s: Sitio, outros: readonly Pose[] = []): Ponto {
+  const de = linhas(s).map((l) => {
+    const nela = naLinha(outros, l.z);
+    const x = Math.min(ANTES_DA_SAIDA, Math.max(l.de, ...nela.filter((o) => o < ANTES_DA_SAIDA).map((o) => o + FILA)));
+    return { x, z: l.z, livre: !nela.some((o) => o > ANTES_DA_SAIDA - FILA && o < NA_CURVA + FILA) };
+  });
+  const livres = de.filter((l) => l.livre);
+  // com a passagem fechada em todas, ele vem pela de sempre, e espera na guia
+  const { x, z } = livres.reduce((a, b) => (b.x < a.x - 0.01 ? b : a), livres[0] ?? de[0]!);
+  return [x, z];
+}
+
+/** Da rua, neste ponto e virado para a frente, até o fim da faixa de entrega: a rua, a curva do portão e a faixa. `outros` são os carros parados pelo caminho. */
+export function ateAFaixa(s: Sitio, [x, z]: Ponto, outros: readonly Pose[] = []): Ponto[] {
+  const serve = (l: number) => !naLinha(outros, l).some((o) => o > x && o < NA_CURVA + FILA);
+  // quem já está no meio da rua segue por onde vem; quem sai da guia ou acha um carro na frente troca de linha
+  const segue = -s.frente.guia - z > PISTAS[0] - 0.1 && serve(z);
+  const pista = segue ? z : (linhas(s).find((l) => serve(l.z)) ?? linhas(s)[0]!).z;
   const meio = pista + RAIO;
   const fim = naFaixaEm(meio - RAIO * Math.sin(RUMO_DA_FAIXA));
   const cx = fim[0] - RAIO * Math.cos(RUMO_DA_FAIXA);

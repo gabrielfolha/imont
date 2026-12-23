@@ -29,7 +29,24 @@ import * as doTranco from './roteiros-tranco.mjs';
 import * as doMundoUnico from './roteiros-unico.mjs';
 import * as daVida from './roteiros-vida.mjs';
 
-const roteiros = { ...dasMissoes, ...doCenario, ...daCidade, ...doDia, ...daHistoria, ...doMundoUnico, ...doPosto, ...doJogador, ...daRe, ...daVida, ...doMapa, ...daCalcada, ...dosPassos, ...daPintura, ...doTranco };
+// um por linha, para dois ramos não brigarem pela mesma
+const roteiros = {
+  ...dasMissoes,
+  ...doCenario,
+  ...daCidade,
+  ...doDia,
+  ...daHistoria,
+  ...doMundoUnico,
+  ...doPosto,
+  ...doJogador,
+  ...daRe,
+  ...daVida,
+  ...doMapa,
+  ...daCalcada,
+  ...daPintura,
+  ...doTranco,
+  ...dosPassos,
+};
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const [nome = 'geral', largura = '1440', altura = '900', proporcao = '1'] = process.argv.slice(2);
