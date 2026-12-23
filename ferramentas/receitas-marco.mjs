@@ -135,6 +135,22 @@ export const RECEITAS = {
       },
     },
   ],
+  sobrados: [
+    {
+      lista: [
+        { tipo: 'roupa', semente: 11, largura: 9, fundo: 12, andares: 2 },
+        { tipo: 'papelaria', semente: 7, largura: 8, fundo: 12, andares: 2 },
+        { tipo: 'moveis', semente: 9, largura: 12, fundo: 14, andares: 3 },
+        { tipo: 'celulares', semente: 5, largura: 7, fundo: 12, andares: 2 },
+        { tipo: 'galeria', semente: 6, largura: 16, fundo: 16, andares: 4 },
+        { tipo: 'bar', semente: 8, largura: 8, fundo: 12, andares: 2 },
+      ], sombra: 90,
+      fotos: {
+        'sobrados-a': { de: [16, 2, 16], para: [16, 4, 0], fov: 68 },
+        'sobrados-b': { de: [46, 2, 16], para: [46, 4, 0], fov: 68 },
+      },
+    },
+  ],
   carros: [
     {
       lista: [

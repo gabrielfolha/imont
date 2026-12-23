@@ -76,9 +76,12 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
   const letreiroH = entre(r, 0.95, 1.25);
   const platibanda = soUm ? Math.max(0.35, letreiroH + (vidroAlto + 0.22) - pe + entre(r, 0.1, 0.5)) : entre(r, 0.6, 1);
   const parede = modo === 'toldo' || modo === 'marquise' ? frente : reboco(escolher(r, ['#e6e1d4', '#d9d8d2', '#e3cd9e', '#bccbd1', '#d9a988', '#b9cbb4']), 0.35 + o.c.idade * 0.3);
+  // andar de cima: janelas soltas, fita de ponta a ponta ou fita atrás de lâminas de cor
+  const alto = escolher(r, ['janelas', 'janelas', 'fita', 'laminas'] as const);
   const topo = levantarCasco(o, {
     piso, pe, terreo: frente, parede, vaosTerreo: vaos, platibanda,
     vaosCima(_, y, l) {
+      if (alto !== 'janelas') return [{ x0: 0.6, x1: l - 0.6, y0: y + 0.95, y1: y + 2.35, recuo: 0.16, desenhar: janelaAlta(o, esquadria, Math.max(2, Math.round(l / 1.2)), GRANITO) }];
       const n = Math.max(1, Math.round(l / 3));
       const w = Math.min(1.8, l / n - 0.7);
       return Array.from({ length: n }, (_v, i): Vao => ({ x0: (l * (i + 0.5)) / n - w / 2, x1: (l * (i + 0.5)) / n + w / 2, y0: y + 1.05, y1: y + 2.3, recuo: 0.13, desenhar: janelaAlta(o, o.c.p.esquadria, 2, GRANITO) }));
@@ -90,8 +93,17 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
     // sobrado: friso em cada laje e colunas nas pontas, na cor de contraste; às vezes moldura em volta das janelas
     const contraste = reboco(escolher(r, ['#f0ece0', '#f0ece0', '#8f6a4a', '#6f8794', '#a8553c']), 0.35);
     const fim = topo + platibanda;
-    for (let a = 1; a <= o.andares; a++) m.caixa(0, L, piso + pe + (a - 1) * 2.95 - 0.1, piso + pe + (a - 1) * 2.95 + 0.1, 0, 0.07, contraste, 'fcb');
+    // com o letreiro pintado na parede, o friso de baixo passaria por cima das letras
+    for (let a = modo === 'marquise' ? 2 : 1; a <= o.andares; a++) m.caixa(0, L, piso + pe + (a - 1) * 2.95 - 0.1, piso + pe + (a - 1) * 2.95 + 0.1, 0, 0.07, contraste, 'fcb');
     if (chance(r, 0.6)) for (const [a, b] of [[0, 0.32], [L - 0.32, L]] as const) m.caixa(a, b, piso + pe, fim, 0, 0.09, contraste, 'fed', { topo: fim });
+    if (alto === 'laminas') {
+      const lamina = ACM(escolher(r, [marca[2], '#8d6440', '#e6e3da']), 0.3);
+      const n = Math.round((L - 1.4) / 0.62);
+      for (let a = 1; a < o.andares; a++) for (let i = 0; i <= n; i++) {
+        const [xl, yl] = [0.7 + ((L - 1.4) * i) / n, piso + pe + (a - 1) * 2.95];
+        m.caixa(xl - 0.04, xl + 0.04, yl + 0.7, yl + 2.6, 0.07, 0.32, lamina, m.simples ? 'fe' : 'fedbc');
+      }
+    }
   }
   if (piso - baixo > 0.25) m.com({ solo: baixo }, () => m.caixa(0, L, baixo - 0.4, piso - 0.02, 0, 0.03, acabamento('pedra', '#a29c90', { sujeira: 0.6 }), 'fedc'));
 
@@ -137,7 +149,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
       const t = e.avisos[(i + Math.floor(r() * e.avisos.length)) % e.avisos.length]!;
       escrever(o, t, a, Math.min(b, a + 2.6), piso + 1.72, piso + 1.98, zv, '#f4f1e8', { lado: 'esquerda' });
     });
-    if (livres[0] && chance(r, 0.5)) {
+    if (livres[0] && chance(r, 0.3)) {
       const [a] = livres[0];
       m.placa(a, a + 0.42, piso + 0.95, piso + 1.55, zv + 0.004, ACM(chance(r, 0.5) ? '#d9b32c' : '#c5372c'));
       escrever(o, 'PROMOÇÃO', a + 0.03, a + 0.39, piso + 1.2, piso + 1.5, zv + 0.01, '#ffffff');
@@ -267,7 +279,7 @@ export const ESTILOS = {
       if (!o.nome.startsWith('Barbearia')) return;
       // poste listrado do barbeiro
       const { m } = o;
-      const [x, y] = [f.porta[1] + 0.45 < o.L ? f.porta[1] + 0.2 : f.porta[0] - 0.2, f.piso + 1.5];
+      const [x, y] = [f.porta[1] + 0.6 < o.L ? f.porta[1] + 0.44 : f.porta[0] - 0.44, f.piso + 1.5];
       m.com({ classe: 'miudo' }, () => {
         for (let i = 0; i < 9; i++) m.tubo([x, y + i * 0.08, 0.16], [x, y + (i + 1) * 0.08, 0.16], 0.07, ACM(['#e9e6de', '#b5342f', '#e9e6de', '#24477a'][i % 4]!), 7);
         for (const yy of [y - 0.05, y + 0.72]) m.caixa(x - 0.09, x + 0.09, yy, yy + 0.06, 0, 0.25, PRETO, 'fedcb');
