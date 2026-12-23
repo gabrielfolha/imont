@@ -1196,7 +1196,7 @@ function frenteDe(pts, rua, comprido = false) {
     const [ex, ez] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     const para = Math.hypot(rua.px - ex, rua.pz - ez) || 1;
     const virada = ((-dz / c) * (rua.px - ex) + (dx / c) * (rua.pz - ez)) / para;
-    const n = virada * 10 - para * 0.25 + Math.min(c, longa) * 0.1 - (c < curta ? (comprido ? 12 : 4) : 0);
+    const n = virada * 10 - para * (comprido ? 0.04 : 0.25) + Math.min(c, longa) * 0.1 - (c < curta ? (comprido ? 12 : 4) : 0);
     if (n > nota) [frente, nota] = [i, n];
   });
   return frente;

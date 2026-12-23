@@ -33,6 +33,12 @@ describe('quantos andares tem um prédio de apartamentos', () => {
 
 describe('o que vai escrito na fachada', () => {
   const de = (especie: number, cru: string) => { const tipo = tipoDoNome(especie, cru); return { tipo, ...letreiro(cru, tipo, especie === 8) }; };
+  it('duas palavras de ramo juntas não trocam o ramo', () => {
+    expect(tipoDoNome(6, 'ZUMBALAIA AUTO CAMBIO')).toBe('oficina');
+    expect(tipoDoNome(6, 'QUADRA DE ESPORTES')).toBe('ginasio');
+    expect(tipoDoNome(5, 'FARMACIAS ZUMBALAIA')).toBe('farmacia');
+    expect(tipoDoNome(6, 'CASA DE CAMBIO')).toBe('banco');
+  });
   it('o nome da loja sai em grafia normal, com acento', () => {
     expect(de(6, 'PADARIA SAO JOAO')).toEqual({ tipo: 'padaria', situacao: 'nome', texto: 'Padaria São João' });
     expect(de(6, 'FARMACIA ZUMBALAIA').texto).toBe('Farmácia Zumbalaia');

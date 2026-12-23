@@ -27,10 +27,10 @@ const RAMOS = [
   ['petshop', /\b(PET|PETSHOP|VETERINARI[AO]|BANHO E TOSA|AQUARIO\w*)\b/],
   // o que duas palavras de ramo juntas confundem
   ['igreja', /^(IGREJA|CAPELA|PAROQUIA|SANTUARIO)\b/],
-  ['ginasio', /\b(GINASIO|POLIESPORTIVO|CENTRO ESPORTIVO)\b/],
+  ['ginasio', /\b(GINASIO|POLIESPORTIVO|CENTRO ESPORTIVO|QUADRA (DE ESPORTES?|ESPORTIVA|POLIESPORTIVA))\b/],
   ['escola', /\b(EDUCACAO|ENSINO|VESTIBULAR)\b/],
   ['estacionamento', /^ESTACIONAMENTO\b/],
-  ['oficina', /\b(AUTO ?PECAS|PECAS E ACESSORIOS|RADIADORES|AUTO ELETRICA|CARBURADOR|POSTO DE MOLAS|CHAPEA\w+)\b/],
+  ['oficina', /\b(AUTO ?CAMBIO|CAMBIO AUTOMATICO|AUTO ?PECAS|PECAS E ACESSORIOS|RADIADORES|AUTO ELETRICA|CARBURADOR|POSTO DE MOLAS|CHAPEA\w+)\b/],
   ['moveis', /\b(MERCADO MOVEIS|LOJA DE MOVEIS)\b/],
   ['escritorio', /\b(IMOVEIS|IMOBILIARI[AO]|AUTO ?ESCOLA)\b/],
   ['lavacar', /^(?!.*AUTO POSTO).*\b(LAVAGEM|LAVA ?CAR)\b/],
@@ -70,7 +70,7 @@ export function tipoDoNome(especie, nome) {
   const n = semAcento(nome);
   if (especie === 8) return 'igreja';
   if (especie === 4) return /\b(AUTO ?ESCOLA|IDIOMAS|INGLES|MUSICA|CURSOS?|CURSINHO|DANCA|INFORMATICA|TREINAMENTOS?)\b/.test(n) ? 'escritorio' : 'escola';
-  if (especie === 5) return /\bHOSPITAL\b/.test(n) ? 'hospital' : /\b(FARMACIA|DROGARIA)\b/.test(n) ? 'farmacia' : /\bVETERIN/.test(n) ? 'petshop' : 'clinica';
+  if (especie === 5) return /\bHOSPITAL\b/.test(n) ? 'hospital' : /\b(FARMACIAS?|DROGARIAS?)\b/.test(n) ? 'farmacia' : /\bVETERIN/.test(n) ? 'petshop' : 'clinica';
   const t = RAMOS.find(([, r]) => r.test(n))?.[0] ?? 'loja';
   // escola mesmo o cadastro marca como estabelecimento de ensino; o resto é sala de curso. Motel e pensão não têm cara de hotel
   return t === 'escola' && !/\b(MUNICIPAL|COLEGIO|CMEI|CRECHE)\b/.test(n) ? 'escritorio' : t === 'hotel' && !/\b(HOTEL|HOSTEL|POUSADA)\b/.test(n) ? 'comum' : t;
@@ -141,7 +141,8 @@ function comMapa(registros, pontos) {
     const mesmo = perto && nota(perto) < Infinity ? perto : noNumero?.length === 1 ? noNumero[0] : null;
     if (mesmo) {
       conta.trocados++;
-      const vago = ['loja', 'escritorio'].includes(c.tipo) && mesmo.tipo !== 'loja' && mesmo.tipo !== 'vago';
+      // só quando nem o nome que o mapa dá diz o ramo
+      const vago = (c.tipo === 'loja' || (c.tipo === 'escritorio' && tipoDoNome(6, corrigir(p.nome)) === 'loja')) && mesmo.tipo !== 'loja' && mesmo.tipo !== 'vago';
       return void Object.assign(mesmo, c, vago && { tipo: mesmo.tipo }, onde);
     }
     conta.novos++;
