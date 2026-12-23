@@ -62,7 +62,7 @@ export class Partida {
   aoFreioDeMao: (puxou: boolean) => void = () => undefined;
   /** Mede o que há em volta do carro. */
   readonly sonda: Sonda;
-  private readonly mundo: Mundo;
+  readonly mundo: Mundo;
   private readonly contato = new Map<number, number>();
   private relogio = 0;
   private sobra = 0;

@@ -10,7 +10,7 @@ type Tecla = [letra: string, faz?: string, grupo?: Grupo, largura?: number];
 const LINHAS: readonly Tecla[][] = [
   [['Esc', 'menu', 'jogo'], ['', '', undefined, 7.5], ['Backspace', 'recomeça', 'jogo', 1.5]],
   [['Q', 'seta esquerda', 'sinal'], ['W', 'acelera', 'dirigir'], ['E', 'seta direita', 'sinal'], ['R', 'ré, e volta', 'marcha'], ['T', 'ajustes', 'jogo'], ['Y'], ['U'], ['I'], ['O'], ['P', 'pisca-alerta', 'sinal']],
-  [['A', 'volante', 'dirigir'], ['S', 'freia', 'dirigir'], ['D', 'volante', 'dirigir'], ['F'], ['G', 'espelhos', 'olhar'], ['H', 'esta tela', 'jogo'], ['J'], ['K'], ['L', 'reduzida', 'marcha'], ['Enter', 'segue', 'jogo']],
+  [['A', 'volante', 'dirigir'], ['S', 'freia', 'dirigir'], ['D', 'volante', 'dirigir'], ['F', 'desce e entra', 'dirigir'], ['G', 'espelhos', 'olhar'], ['H', 'esta tela', 'jogo'], ['J'], ['K'], ['L', 'reduzida', 'marcha'], ['Enter', 'segue', 'jogo']],
   [['Shift', 'sobe marcha', 'marcha', 1.5], ['Z', 'olha à esquerda', 'olhar'], ['X', 'olha à direita', 'olhar'], ['C', 'câmera', 'olhar'], ['V', 'olha para trás', 'olhar'], ['B'], ['N', 'neutro', 'marcha'], ['M', 'som', 'jogo'], ['', '', undefined, 1.5]],
   [['Ctrl', 'desce marcha', 'marcha', 1.5], ['Alt', 'segura: meio pé', 'dirigir', 1.5], ['Espaço', 'freio de mão: um toque puxa, outro solta', 'dirigir', 4.5], ['Setas', 'como W, A, S e D', 'dirigir', 2.5]],
 ];
@@ -19,7 +19,8 @@ const NOTAS = [
   'W sempre acelera e S sempre freia. Para dar ré, aperte R e acelere.',
   'Shift, Ctrl e N são do câmbio manual. L é das picapes com reduzida.',
   'No trackpad, o dedo gira o volante; com os pedais nele, para a frente acelera, para trás freia e um clique tira o pé.',
-  'Arraste a imagem para olhar em volta.',
+  'Para descer, pare, puxe o freio de mão e aperte F. A pé, W, A, S e D andam, Shift corre e o ponteiro olha em volta.',
+  'No carro, arraste a imagem para olhar em volta.',
 ];
 
 const tecla = ([letra, faz, grupo, largura = 1]: Tecla) => {

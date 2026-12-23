@@ -80,7 +80,7 @@ export class Retrovisores {
     this.criarPaineis();
     modelo.grupo.traverse((o) => {
       const m = (o as Mesh).material;
-      if (m instanceof MeshPhysicalMaterial && (m.name === 'pintura' || m.name === 'vidro')) this.brilhantes.push({ m, resto: BRILHO_RENTE[m.name] });
+      if (m instanceof MeshPhysicalMaterial && (m.name === 'pintura' || m.name === 'vidro') && !this.brilhantes.some((b) => b.m === m)) this.brilhantes.push({ m, resto: BRILHO_RENTE[m.name] });
     });
   }
 

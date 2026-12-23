@@ -3,6 +3,7 @@ import type { NomeObjeto, Objeto } from '../mapa/objetos';
 import { CAMADA, type Jolt, type JoltModulo, criarInterface } from './jolt';
 import { ChaoDosPneus } from './chao-pneu';
 import { formaCarro } from './forma';
+import { Mira } from './mira';
 import { type Quat, type V3, cruz, ponto, soma, sub, tamanho } from './matematica';
 
 /** O carro encostou em alguma coisa neste passo. */
@@ -22,6 +23,9 @@ export interface Raspao {
   onde: V3;
 }
 
+/** O que a câmera pode deixar passar na frente dela. */
+const FINOS: ReadonlySet<NomeObjeto> = new Set(['poste', 'placa', 'arvore']);
+
 /** Mundo parado: chão e obstáculos. */
 export class Mundo {
   readonly jolt: JoltModulo.JoltInterface;
@@ -33,6 +37,7 @@ export class Mundo {
   raspoes: Raspao[] = [];
   private objetos = new Map<number, { indice: number; nome: NomeObjeto }>();
   private readonly ouvinte: JoltModulo.ContactListenerJS;
+  private readonly mira: Mira;
   /** O chão que os pneus sentem; o Jolt cuida da carroceria. */
   readonly chao: ChaoDosPneus;
 
@@ -45,6 +50,7 @@ export class Mundo {
     this.sistema.OptimizeBroadPhase();
     this.ouvinte = this.ouvirContatos();
     this.sistema.SetContactListener(this.ouvinte);
+    this.mira = new Mira(this);
     this.chao = new ChaoDosPneus(terreno);
   }
 
@@ -52,6 +58,14 @@ export class Mundo {
     this.encostos = [];
     this.raspoes = [];
     this.jolt.Step(dt, 1);
+  }
+
+  /** Quantos metros dá para ir de um ponto na direção (unitária) sem atravessar nada. Coisa fina, como poste e placa, não conta. */
+  livre(de: V3, direcao: V3, ate: number): number {
+    return this.mira.livre(de, direcao, ate, (id) => {
+      const o = this.objetos.get(id);
+      return !!o && FINOS.has(o.nome);
+    });
   }
 
   corpoEstatico(forma: JoltModulo.Shape, pos: V3, rot: Quat, camada: number, atrito: number): number {
@@ -147,5 +161,6 @@ export class Mundo {
   destruir(): void {
     this.J.destroy(this.jolt);
     this.J.destroy(this.ouvinte);
+    this.mira.destruir();
   }
 }

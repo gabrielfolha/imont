@@ -1,5 +1,6 @@
 import type { Ajuda } from '../jogo/ajustes';
 import type { Partida } from '../jogo/partida';
+import { DicaTecla } from './dica-tecla';
 import { el, svg } from './dom';
 import { QuadroInstrucao } from './instrucao';
 import { Marcador } from './marcador';
@@ -13,6 +14,7 @@ export class Hud {
   readonly raiz = el('div', { class: 'hud', hidden: '' });
   readonly marcador = new Marcador();
   readonly sensor = new PainelSensor();
+  readonly dica = new DicaTecla();
   private readonly quadro = new QuadroInstrucao();
   private readonly titulo = el('h2');
   private readonly objetivo = el('div', { class: 'objetivo' });
@@ -64,6 +66,7 @@ export class Hud {
         el('div', { class: 'numeros' }, el('span', {}, 'Tempo ', this.tempo), el('span', {}, 'Toques ', this.toques))),
       el('div', { class: 'cantoDireito' }, el('kbd', {}, 'H'), ' teclas  ', el('kbd', {}, 'T'), ' ajustes  ', el('kbd', {}, 'C'), ' câmera  ', el('kbd', {}, 'Esc'), ' menu'),
       this.aviso,
+      this.dica.raiz,
       el('div', { class: 'painelCarro' },
         el('div', { class: 'volante' }, el('div', { class: 'seta' }, this.setas.esquerda, el('kbd', {}, 'Q')), this.aro, el('div', { class: 'seta' }, this.setas.direita, el('kbd', {}, 'E')), this.graus),
         el('div', { class: 'pedais' },
