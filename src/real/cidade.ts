@@ -1,5 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, LOD, type Material, Mesh } from 'three';
 import type { MateriaisMalha } from '../cenario/malha';
+import type { MateriaisColados } from '../marcos';
+import { pendurar } from '../marcos/bloco';
 import { CAMADA, type JoltModulo } from '../fisica/jolt';
 import type { Mundo } from '../fisica/mundo';
 import { ChaoEmBlocos } from './chao-blocos';
@@ -99,7 +101,7 @@ export class Cidade {
   /** Medidas do carregamento, para o relatório de desempenho. */
   readonly medidas = { gerados: 0, msGerar: 0, msMaior: 0, msPor: 0, msPorMaior: 0, triangulos: 0, msDetalhar: 0, msDetalharMaior: 0, falhas: 0 };
 
-  constructor(private readonly indice: Indice, private readonly gerador: Gerador, private readonly materiais: Record<NomeMalha, Material>, private readonly unicos: MateriaisMalha, private readonly mundo: Mundo) {
+  constructor(private readonly indice: Indice, private readonly gerador: Gerador, private readonly materiais: Record<NomeMalha, Material>, private readonly unicos: MateriaisMalha, private readonly colados: MateriaisColados, private readonly mundo: Mundo) {
     this.grupo.matrixAutoUpdate = false;
     mundo.chao = this.pneus;
   }
@@ -171,6 +173,7 @@ export class Cidade {
           perto.visible = false;
           const vale = () => this.blocos.get(chaveBloco(b.i, b.j)) === b && b.grupo !== null && b.longe !== null;
           for (let k = 0; k < r.malhas.length; k += 24) this.tarefas.push(() => vale() && perto.add(...montarCruas(r.malhas.slice(k, k + 24), this.unicos).children));
+          for (let k = 0; k < r.comercio.length; k += 24) this.tarefas.push(() => vale() && perto.add(...pendurar(r.comercio.slice(k, k + 24), this.unicos, this.colados).children));
           this.tarefas.push(() => {
             if (!vale()) return void descartar(perto);
             b.perto = perto;
@@ -233,7 +236,7 @@ export class Cidade {
     grupo.updateMatrix();
     grupo.matrixAutoUpdate = false;
     for (const m of r.malhas) {
-      if (m.nome === 'colisao') continue;
+      if (m.nome === 'colisao' || m.nome === 'sobMarco') continue;
       const g = new BufferGeometry();
       g.setAttribute('position', new BufferAttribute(m.posicoes, 3));
       g.setAttribute('normal', new BufferAttribute(m.normais, 3));
@@ -250,6 +253,7 @@ export class Cidade {
       this.medidas.triangulos += m.indices.length / 3;
     }
     b.longe = montarCruas(r.predios, this.unicos);
+    b.longe.add(...pendurar(r.comercio, this.unicos, this.colados).children);
     grupo.add(b.longe);
     grupo.updateMatrixWorld(true);
     b.grupo = grupo;

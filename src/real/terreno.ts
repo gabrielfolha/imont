@@ -1,3 +1,5 @@
+import { MARCOS, acertoDosMarcos } from '../marcos';
+import { emPisoDeMarco } from '../marcos/bloco';
 import type { Bloco } from './formato';
 import type { Tecelao } from './malha';
 import { alturaBorda, raioVia } from './perfil';
@@ -97,7 +99,8 @@ export class Chao {
       const rua = soma / pesos;
       y = rua + (y - rua) * suave((perto - BERMA) / TALUDE);
     }
-    return { y: Math.min(y, teto), borda: perto };
+    // campo do estádio e margem de lago acertam o terreno; a rua continua mandando na beira dela
+    return { y: Math.min(acertoDosMarcos(x, z, y), teto), borda: perto };
   }
 
   altura = (x: number, z: number): number => this.medir(x, z).y;
@@ -114,6 +117,9 @@ export function ruido(x: number, z: number): number {
   const [fx, fz] = [suave(x - i), suave(z - j)];
   return (h(i, j) * (1 - fx) + h(i + 1, j) * fx) * (1 - fz) + (h(i, j + 1) * (1 - fx) + h(i + 1, j + 1) * fx) * fz;
 }
+
+/** Se algum ponto conhecido encosta neste quadrado. */
+const perto = (x0: number, z0: number, lado: number): boolean => MARCOS.some((k) => Math.hypot(x0 + lado / 2 - k.centro[0], z0 + lado / 2 - k.centro[1]) < k.raio + lado);
 
 /** Terreno do bloco numa grade de `passo` metros. O que fica bem por baixo das ruas não vira triângulo. */
 export function tecerTerreno(t: Tecelao, chao: Chao, x0: number, z0: number, lado: number, passo: number): void {
@@ -136,12 +142,24 @@ export function tecerTerreno(t: Tecelao, chao: Chao, x0: number, z0: number, lad
       fundo[j * (n + 1) + i] = borda < -0.6 ? 1 : 0;
     }
   }
+  // embaixo do piso de um ponto conhecido o terreno fica só na física
+  const noPiso = new Uint8Array(ids.length);
+  if (perto(x0, z0, lado)) for (let k = 0; k < noPiso.length; k++) noPiso[k] = emPisoDeMarco(x0 + (k % (n + 1)) * passo, z0 + Math.floor(k / (n + 1)) * passo) ? 1 : 0;
+  const tri = (a: number, b: number, c: number) => {
+    if (fundo[a]! && fundo[b]! && fundo[c]!) return;
+    if (!(noPiso[a]! && noPiso[b]! && noPiso[c]!)) return t.tri('grama', ids[a]!, ids[b]!, ids[c]!);
+    const no = (k: number) => {
+      const [x, z] = [x0 + (k % (n + 1)) * passo, z0 + Math.floor(k / (n + 1)) * passo];
+      return t.ponto('sobMarco', [x, chao.altura(x, z), z]);
+    };
+    t.tri('sobMarco', no(a), no(b), no(c));
+  };
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const k = j * (n + 1) + i;
       const [a, b, c, d] = [k, k + 1, k + n + 1, k + n + 2];
-      if (!(fundo[a]! && fundo[b]! && fundo[c]!)) t.tri('grama', ids[a]!, ids[c]!, ids[b]!);
-      if (!(fundo[b]! && fundo[c]! && fundo[d]!)) t.tri('grama', ids[b]!, ids[c]!, ids[d]!);
+      tri(a, c, b);
+      tri(b, c, d);
     }
   }
 }

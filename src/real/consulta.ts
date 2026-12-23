@@ -1,4 +1,5 @@
 import type { Piso } from '../fisica/pisos';
+import { emPisoDeMarco } from '../marcos/bloco';
 import { alturaNoCruzamento } from './cruzamentos';
 import { type Bloco, type Cruzamento, type Indice, type PecaVia, type Predio, lerBloco } from './formato';
 import { ALTURA_CALCADA, SARJETA } from './perfil';
@@ -131,7 +132,8 @@ export class ConsultaCidade {
     const r = this.ruaPerto(x, z);
     if (r?.onde === 'pista') return PISO_DA_VIA[r.via.piso];
     if (r?.onde === 'calcada') return 'calcada';
-    return this.chao.medir(x, z).borda < 0 ? 'asfaltoGasto' : 'grama';
+    if (this.chao.medir(x, z).borda < 0) return 'asfaltoGasto';
+    return emPisoDeMarco(x, z) ? 'calcada' : 'grama';
   }
 
   /** Prédios com algum canto a menos de `raio` metros do ponto, ou que o contêm. */

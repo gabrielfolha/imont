@@ -10,6 +10,8 @@
  * Dos dados abertos só chegam aqui forma, nome de rua e TIPO de lugar. Nenhum nome de comércio nem dado de pessoa.
  */
 
+import { emPisoDeMarco, naVagaDeMarco } from '../marcos/bloco';
+
 export type TipoVia = 'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico';
 export type PisoVia = 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra';
 export type UsoPredio =
@@ -140,7 +142,10 @@ interface BlocoCru {
   arvores: number[];
 }
 
-/** Do arquivo para metros da cidade. Estações iguais em dois lugares saem com exatamente os mesmos números. */
+/**
+ * Do arquivo para metros da cidade. Estações iguais em dois lugares saem com exatamente os mesmos números.
+ * O prédio e a árvore que ficam no lugar de um ponto conhecido (src/marcos) saem aqui, uma vez só para todo mundo.
+ */
 export function lerBloco(cru: unknown, lado: number): Bloco {
   const b = cru as BlocoCru;
   const [ox, oz] = [b.i * lado * 100, b.j * lado * 100];
@@ -171,8 +176,8 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
       const contorno: [number, number][] = [];
       for (let k = 0; k < p.p.length; k += 2) contorno.push([(p.p[k]! + ox) / 100, (p.p[k + 1]! + oz) / 100]);
       return { contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1 };
-    }),
-    arvores: Array.from({ length: b.arvores.length / 2 }, (_, k): [number, number] => [(b.arvores[k * 2]! + ox) / 100, (b.arvores[k * 2 + 1]! + oz) / 100]),
+    }).filter((p) => !naVagaDeMarco(p)),
+    arvores: Array.from({ length: b.arvores.length / 2 }, (_, k): [number, number] => [(b.arvores[k * 2]! + ox) / 100, (b.arvores[k * 2 + 1]! + oz) / 100]).filter(([x, z]) => !emPisoDeMarco(x, z)),
   };
 }
 

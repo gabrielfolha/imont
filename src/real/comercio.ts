@@ -1,0 +1,71 @@
+import { type PecaCrua, erguerComercios, erguerMarcos } from '../marcos/bloco';
+import type { Solido } from '../marcos/tipos';
+import type { Bloco, Predio } from './formato';
+import type { P3, Tecelao } from './malha';
+import type { Chao } from './terreno';
+
+/*
+ * Onde os comércios e os pontos conhecidos (src/marcos/bloco.ts) entram no bloco da cidade: quem vira loja, posto ou
+ * prédio sai da lista das casas do cenário, e cada um entrega à física o que tem de sólido.
+ */
+
+/** Caixa girada em pé, como obstáculo que não se desenha. */
+function tecerSolido(t: Tecelao, s: Solido): void {
+  const [sen, cos] = [Math.sin(s.rumo), Math.cos(s.rumo)];
+  const [mx, my, mz] = s.meia;
+  const no = (a: number, b: number, c: number): P3 => [s.x + a * mx * cos + c * mz * sen, s.y + b * my, s.z - a * mx * sen + c * mz * cos];
+  const face = (cantos: readonly [P3, P3, P3, P3], fora: P3) => {
+    const [a, b, c, d] = cantos.map((p) => t.ponto('colisao', p)) as [number, number, number, number];
+    t.tri('colisao', a, b, c, fora);
+    t.tri('colisao', a, c, d, fora);
+  };
+  for (const k of [1, -1] as const) {
+    face([no(k, -1, -1), no(k, -1, 1), no(k, 1, 1), no(k, 1, -1)], [k * cos, 0, -k * sen]);
+    face([no(-1, -1, k), no(1, -1, k), no(1, 1, k), no(-1, 1, k)], [k * sen, 0, k * cos]);
+  }
+  face([no(-1, 1, -1), no(1, 1, -1), no(1, 1, 1), no(-1, 1, 1)], [0, 1, 0]);
+}
+
+/** Muro sem desenho em volta de um contorno, do chão ao topo. */
+export function tecerMuro(t: Tecelao, c: readonly (readonly [number, number])[], base: number, topo: number): void {
+  const giro = Math.sign(c.reduce((s, p, i) => s + p[0] * c[(i + 1) % c.length]![1] - c[(i + 1) % c.length]![0] * p[1], 0)) || 1;
+  for (let i = 0; i < c.length; i++) {
+    const [a, b] = [c[i]!, c[(i + 1) % c.length]!];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (l < 0.05) continue;
+    const fora: P3 = [(giro * (b[1] - a[1])) / l, 0, (-giro * (b[0] - a[0])) / l];
+    const q = [t.ponto('colisao', [a[0], base, a[1]]), t.ponto('colisao', [b[0], base, b[1]]), t.ponto('colisao', [a[0], topo, a[1]]), t.ponto('colisao', [b[0], topo, b[1]])] as const;
+    t.tri('colisao', q[0], q[1], q[2], fora);
+    t.tri('colisao', q[1], q[3], q[2], fora);
+  }
+}
+
+/** O que os comércios e os pontos conhecidos põem num bloco, na versão de longe ou na de perto. */
+export interface Comercio {
+  pecas: PecaCrua[];
+  /** Prédios que ficam para as casas do cenário. */
+  resto: Predio[];
+}
+
+const bordaDe = (chao: Chao) => (x: number, z: number) => chao.medir(x, z).borda;
+
+/** Versão de ver de perto: só desenho. */
+export function comercioDePerto(i: number, j: number, lado: number, bloco: Bloco | undefined, chao: Chao): Comercio {
+  const c = erguerComercios(bloco?.predios ?? [], i * lado, j * lado, chao.altura, bordaDe(chao), false);
+  return { pecas: [...erguerMarcos(i, j, lado, chao.altura, false).pecas, ...c.pecas], resto: c.resto };
+}
+
+/** Versão de ver de longe, e tudo o que é sólido vai para `t`. Devolve também os prédios em que não se entra. */
+export function comercioDeLonge(t: Tecelao, i: number, j: number, lado: number, bloco: Bloco | undefined, chao: Chao): Comercio & { fechados: Predio[] } {
+  const [x0, z0] = [i * lado, j * lado];
+  // o chão e os sólidos dos pontos conhecidos saem da versão inteira, a mesma que se vê de perto
+  const inteiro = erguerMarcos(i, j, lado, chao.altura, false);
+  const { posicoes: p, indices } = inteiro.chao;
+  const nos = Array.from({ length: p.length / 3 }, (_, k) => t.ponto('sobMarco', [p[k * 3]! + x0, p[k * 3 + 1]!, p[k * 3 + 2]! + z0]));
+  for (let k = 0; k < indices.length; k += 3) t.tri('sobMarco', nos[indices[k]!]!, nos[indices[k + 1]!]!, nos[indices[k + 2]!]!);
+  for (const q of inteiro.paredes) tecerMuro(t, q.contorno, q.base, q.topo);
+  const c = erguerComercios(bloco?.predios ?? [], x0, z0, chao.altura, bordaDe(chao), true);
+  for (const s of [...inteiro.solidos, ...c.feitos.flatMap((f) => f.solidos)]) tecerSolido(t, s);
+  const pecas = inteiro.pecas.length ? erguerMarcos(i, j, lado, chao.altura, true).pecas : [];
+  return { pecas: [...pecas, ...c.pecas], resto: c.resto, fechados: [...c.resto, ...c.feitos.filter((f) => f.fechado).map((f) => f.predio)] };
+}

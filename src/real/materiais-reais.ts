@@ -74,8 +74,9 @@ export async function criarMateriaisReais(m: Materiais): Promise<Record<NomeMalh
     tronco: new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
     copa,
     poste: new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
-    // só existe na física
+    // só existem na física
     colisao: new MeshStandardMaterial({ visible: false }),
+    sobMarco: new MeshStandardMaterial({ visible: false }),
   };
 }
 

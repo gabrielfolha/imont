@@ -3,6 +3,7 @@ import { FogExp2, Scene, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from '../cenario/ceu';
 import { materiaisDaMalha } from '../cenario';
+import { criarMateriaisMarcos } from '../marcos';
 import { criarMateriais } from '../cenario/materiais';
 import { criarMestre } from '../cenario/superficie';
 import { carregarTexturas } from '../cenario/texturas';
@@ -106,7 +107,7 @@ export class JogoReal {
     const { espelhos, pontos } = espelhar(modelo);
     const passeio = new Passeio(J, item.ficha, lerAjustes(), opcoes.cambio, pontos);
     await avisar(0.55, 'Levantando a cidade');
-    const cidade = new Cidade(indice, new Gerador(indice, base), materiais, unicos, passeio.mundo);
+    const cidade = new Cidade(indice, new Gerador(indice, base), materiais, unicos, criarMateriaisMarcos(), passeio.mundo);
     cena.add(cidade.grupo, modelo.grupo);
     // ?cidade&x=..&z=..&rumo=.. começa em outro ponto (para testar)
     const consulta = new URLSearchParams(location.search);

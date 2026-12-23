@@ -1,3 +1,4 @@
+import { soltarPecas } from '../marcos/bloco';
 import { type Bloco, type Indice, chaveBloco, lerBloco } from './formato';
 import type { MalhaCrua } from './fachadas';
 import { detalharBloco, gerarBloco } from './gerar';
@@ -38,12 +39,12 @@ eu.onmessage = async (e) => {
   const vizinhos = (await Promise.all(pedidos)).filter((b): b is Bloco => b !== null);
   if (m.tipo === 'detalhar') {
     const d = detalharBloco(m.i, m.j, indice.lado, vizinhos, (await relevo).altura);
-    eu.postMessage({ ...d, ms: performance.now() - antes, senha: m.senha }, soltarCruas(d.malhas) as ArrayBuffer[]);
+    eu.postMessage({ ...d, ms: performance.now() - antes, senha: m.senha }, [...soltarCruas(d.malhas), ...soltarPecas(d.comercio)] as ArrayBuffer[]);
     return;
   }
   const gerado = gerarBloco(m.i, m.j, indice.lado, vizinhos, (await relevo).altura);
   const meu = vizinhos.find((b) => b.i === m.i && b.j === m.j);
   const resposta: Resposta = { ...gerado, planta: meu ? plantaDe(meu) : null, ms: performance.now() - antes };
-  const soltar = gerado.malhas.flatMap((x) => [x.posicoes.buffer, x.normais.buffer, x.uvs.buffer, x.indices.buffer, ...(x.cores ? [x.cores.buffer] : [])]).concat(soltarCruas(gerado.predios));
+  const soltar = gerado.malhas.flatMap((x) => [x.posicoes.buffer, x.normais.buffer, x.uvs.buffer, x.indices.buffer, ...(x.cores ? [x.cores.buffer] : [])]).concat(soltarCruas(gerado.predios), soltarPecas(gerado.comercio));
   eu.postMessage({ ...resposta, senha: m.senha }, soltar as ArrayBuffer[]);
 };

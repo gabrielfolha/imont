@@ -1,3 +1,4 @@
+import type { PecaCrua } from '../marcos/bloco';
 import type { Indice } from './formato';
 import type { MalhaCrua } from './fachadas';
 import type { BlocoGerado } from './gerar';
@@ -13,6 +14,7 @@ export interface Resposta extends BlocoGerado {
 /** Os prédios de um bloco com todos os detalhes. */
 export interface Detalhe {
   malhas: MalhaCrua[];
+  comercio: PecaCrua[];
   falhas: number;
   ms: number;
 }
