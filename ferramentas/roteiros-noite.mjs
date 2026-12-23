@@ -167,6 +167,34 @@ export async function rente({ pagina, foto }) {
     };
   });
   for (const q of saida.luzes) console.log(JSON.stringify(q));
+  const provas = await na(pagina, () => {
+    const { jogo } = window.__imont;
+    const { noite, video: { r }, cameras: { camera } } = jogo;
+    const gl = r.getContext();
+    const v = noite.mapa.constructor.valores;
+    const luz = [...jogo.cidade.lojas.todas()].filter((q) => Math.abs(q.cor[0] - 2.6) < 0.01)[0];
+    const p = camera.position.clone().set(luz.x, luz.y, luz.z).project(camera);
+    const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+    const ver = () => { jogo.quadro(0); const c = new Uint8Array(4); gl.readPixels(Math.round((p.x * 0.5 + 0.5) * w), Math.round((p.y * 0.5 + 0.5) * h), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, c); return [...c].slice(0, 3).join(); };
+    const f = { tela: [Math.round((p.x * 0.5 + 0.5) * w), Math.round((0.5 - p.y * 0.5) * h)], normal: ver() };
+    noite.mapa.rente.visible = false;
+    f.semCena = ver();
+    noite.mapa.rente.visible = true;
+    const ligar = noite.mapa.constructor.ligar;
+    noite.mapa.constructor.ligar = (a) => ligar(a, 5);
+    f.espalha5 = ver();
+    noite.mapa.constructor.ligar = ligar;
+    ver();
+    const vistos = {};
+    for (const { program, name } of r.info.programs) {
+      const de = (n) => { const l = gl.getUniformLocation(program, n); return l ? [...gl.getUniform(program, l)].map((k) => +k.toFixed(4)).join(' ') : 'nao tem'; };
+      const k = `${name} | rente ${de('ntRente')} | liga ${de('ntLiga')}`;
+      vistos[k] = (vistos[k] ?? 0) + 1;
+    }
+    return { f, vistos };
+  });
+  console.log(JSON.stringify(provas.f));
+  for (const [k, n] of Object.entries(provas.vistos)) console.log(n, k);
   delete saida.luzes;
   console.log(JSON.stringify(saida));
 }
