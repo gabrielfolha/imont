@@ -14,14 +14,16 @@ import type { Vaga } from './mapa/missoes';
 import { alturaChao } from './mapa/terreno';
 import { Som } from './som/som';
 import { aquecer } from './tela/aquecer';
-import { Cameras, type NomeCamera } from './tela/cameras';
+import { Cameras, type Manobrando, type NomeCamera } from './tela/cameras';
 import type { Avisar } from './tela/carregando';
 import { acenderLuzes, moverPainel, posicionar } from './tela/carro';
 import { Hud } from './tela/hud';
 import { Medidor } from './tela/medidor';
 import { Menu, cartaoResultado, painelAjustes } from './tela/menus';
+import { Fundo } from './tela/fundo';
 import { Minimapa } from './tela/minimapa';
 import { plantaDaRua } from './tela/planta';
+import { VisaoPneus } from './tela/pneus';
 import { Retrovisores } from './tela/retrovisores';
 import { Video } from './tela/video';
 
@@ -42,6 +44,7 @@ export class Jogo {
   readonly menu: Menu;
   tela: Tela = 'menu';
   private readonly minimapa: Minimapa;
+  private readonly pneus: VisaoPneus;
   private readonly vagas: { vaga: VagaNoChao; parada: VagaNoChao | null; pare: PareAqui }[];
   private readonly alvo = new Vector3();
   private relogio = 0;
@@ -80,8 +83,11 @@ export class Jogo {
       for (const o of [v.vaga, v.parada, v.pare]) if (o) this.cenario.cena.add(o.grupo);
       return v;
     });
-    this.minimapa = new Minimapa(plantaDaRua(), this.partida.obstaculos, hatch91);
-    this.hud.porMinimapa(this.minimapa);
+    const { obstaculos } = this.partida;
+    const fundo = new Fundo(plantaDaRua(), obstaculos);
+    this.minimapa = new Minimapa(fundo, obstaculos, hatch91);
+    this.pneus = new VisaoPneus(fundo, this.partida, hatch91, alturaChao);
+    this.hud.porMapas(this.minimapa, this.pneus);
     this.entrada = new Entrada(this.video.r.domElement, this.partida.carro.geometria.volanteMaximo, this.ajustes, this.opcoes);
     this.entrada.aoAgir = (a) => this.agir(a);
     this.entrada.aoArrastar = (dx, dy) => this.cameras.arrastar(dx, dy);
@@ -252,6 +258,17 @@ export class Jogo {
     if (this.opcoes.direcao === 'trackpad' && !this.entrada.preso && !this.entrada.imposto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
   }
 
+  /** Que lado interessa ver de perto: o que está apertado ou, com folga dos dois, para onde o volante leva. */
+  private manobrando(): Manobrando {
+    const { cambio, carro } = this.partida;
+    const { volante } = carro.pedais;
+    const a = this.pneus.arredores;
+    const perto = (l: 'esquerda' | 'direita') => Math.min(a?.vaos[l]?.distancia ?? 9, a?.guia[l] ?? 9);
+    const [e, d] = [perto('esquerda'), perto('direita')];
+    const lado = Math.min(e, d) < 0.9 && Math.abs(e - d) > 0.1 ? (e < d ? 1 : -1) : Math.abs(volante) > 0.15 ? Math.sign(volante) : 0;
+    return { re: cambio.marcha === 'R', lado, vao: a?.vaos[lado > 0 ? 'esquerda' : 'direita']?.distancia ?? 9 };
+  }
+
   /** Placa em cima do próximo alvo: a faixa da ladeira ou a vaga. */
   private marcar(): void {
     const p = this.partida;
@@ -280,10 +297,13 @@ export class Jogo {
     const tecla = (...c: string[]) => this.tela === 'jogando' && this.entrada.tecla(...c);
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     if (this.tela === 'apresentando' && this.cameras.apresentou) this.comecar();
-    this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, dt);
+    this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, this.manobrando(), dt);
     this.acenderVaga(dt);
     this.hud.atualizar(p, volante);
-    if (this.tela !== 'menu') this.minimapa.atualizar(p, foto, dt);
+    if (this.tela !== 'menu') {
+      this.minimapa.atualizar(p, foto, dt);
+      this.pneus.atualizar(p, foto, p.carro.pedais.volante);
+    }
     this.hud.raiz.classList.toggle('dentro', this.cameras.nome === 'motorista');
     this.hud.raiz.classList.toggle('olhando', olhar.esquerda || olhar.direita || olhar.tras);
 

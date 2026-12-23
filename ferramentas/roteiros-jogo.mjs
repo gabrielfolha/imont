@@ -300,3 +300,14 @@ export async function instrumentos({ pagina, foto }) {
     await foto(`instrumentos-${i + 1}`);
   }
 }
+
+/** Câmera da roda: indo para a frente, de ré ao lado do carro parado e chegando na guia. */
+export async function roda({ pagina, foto }) {
+  await ligarPiloto(pagina, 0);
+  await pagina.evaluate(() => window.__imont.camera('roda'));
+  for (const [i, s] of [6, 8, 8, 5].entries()) {
+    await simular(pagina, s);
+    await pagina.waitForTimeout(700);
+    await foto(`roda-${i + 1}`);
+  }
+}
