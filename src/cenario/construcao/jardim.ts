@@ -71,7 +71,8 @@ export function plantarTerreno(c: Canteiro, uso: string, frente: TipoFrente, top
     if (t) {
       const l = Math.min(t[1] - t[0], entre(r, 2, 4));
       const a = t[0] + (t[1] - t[0] - l) * r();
-      cacho(m, a, a + l, topoMuro + 0.05, chance(r, 0.6) ? 'primavera' : 'trepadeira', 0.6, r);
+      // ela está no muro: cai com o pedaço dele que cair
+      m.peca('muro', a + l / 2, 0, () => cacho(m, a, a + l, topoMuro + 0.05, chance(r, 0.6) ? 'primavera' : 'trepadeira', 0.6, r), l / 2);
     }
   }
   // quintal de trás, que aparece por cima do telhado e entre as casas

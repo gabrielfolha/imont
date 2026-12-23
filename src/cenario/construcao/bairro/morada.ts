@@ -5,7 +5,7 @@ import { plantar } from '../../plantas/arvores';
 import { capim, cercaViva, moita } from '../../plantas/jardim';
 import { sorteio } from '../../ruido';
 import { type TipoPortao, enrolar, janela, porta, portao } from '../aberturas';
-import { PADRAO, PILAR, type TipoFrente, altoDoPortao, degrausDoMuro, fechar, lugarDoPadrao } from '../frentes';
+import { type Cercado, type Fechado, type TipoFrente, desenharFrente, planejarFrente, topoFrente } from '../frentes';
 import { antena, arCondicionado, caixaDagua, chamine, descida, guardaCorpo, interfone, placasSolares, varal, vaso } from '../miudezas';
 import { CIMENTO_VELHO, CONCRETO, FIBROCIMENTO, MADEIRA_CRUA, type Sorte, TIJOLO, chance, entre, escolher, sortearIdade } from '../paleta';
 import { type Ponto, type Vao, parede, retangulo, volume } from '../paredes';
@@ -60,6 +60,8 @@ export interface Morada {
   tipo: Tipo;
   modelo: Modelo;
   solidos: Caixote[];
+  /** Muro, grade, cerca e portões da frente, que um carro derruba: não estão nos `solidos`. */
+  cercados: Cercado[];
   /** Piso de cimento por cima do terreno, em quadros de quatro cantos: é nele que a roda pisa. */
   pisos: P3[][];
   carros: Guardado[];
@@ -711,36 +713,14 @@ function escolherFrente(tipo: Tipo, epoca: number, r: Sorte): Fechamento {
 }
 
 const ALTURA_FRENTE: Record<Fechamento, readonly [number, number]> = { gradeBaixa: [0.35, 0.8], muroAlto: [1.85, 2.35], pedra: [0.5, 0.9], cerca: [0.12, 0.12], mureta: [0.75, 1.05], tijolo: [1.8, 2.2], aberta: [0, 0], tapume: [2.1, 2.1] };
-/** Topo do que segura o carro em cada fecho, acima do chão. */
-const topoFrente = (f: Fechamento, h: number) => (f === 'gradeBaixa' || f === 'pedra' ? h + 0.7 : f === 'cerca' ? 1.1 : h);
-
-/** Quanto cada fecho tem de fundo, da linha da rua para dentro. Portão, ripa e tapume são finos, e quem sai de dentro também encosta. */
-const FUNDO_DO_FECHO: Record<Exclude<Fechamento, 'aberta'>, number> = { gradeBaixa: 0.16, muroAlto: 0.16, pedra: 0.16, mureta: 0.16, tijolo: 0.16, cerca: 0.08, tapume: 0.09 };
-const FUNDO_DO_PORTAO = 0.08;
-
-/** O corpo do que `fechar` e `tapume` desenham na frente do lote, no quadro da linha: muro em degraus, portões, os pilares deles e o do padrão de luz. */
-function corposDoFecho(f: Exclude<Fechamento, 'aberta'>, h: number, padrao: 'esquerda' | 'direita', { linha, carro, gente, chao }: Pick<Quintal, 'linha' | 'carro' | 'gente' | 'chao'>): Caixa[] {
+/** O tapume é uma parede só, no quadro da linha, e não se solta. */
+function corposDoTapume(h: number, linha: Linha, chao: Quintal['chao']): Caixa[] {
   const alt = (x: number): number => chao(...linha.em(x, -0.2));
-  const caixas: Caixa[] = [];
-  const por = (x0: number, x1: number, y0: number, y1: number, fundo: number): void => void caixas.push({ x0, x1, y0, y1, z0: -fundo, z1: 0 });
-  const vaos = f === 'tapume' ? [] : [carro, gente].filter((v) => v !== undefined).sort((a, b) => a[0] - b[0]);
-  let x = 0;
-  for (const v of [...vaos, [linha.l, linha.l] as const]) {
-    const n = v[0] - x > 0.05 ? (f === 'tapume' ? Math.max(1, Math.round(linha.l / 2.5)) : degrausDoMuro(v[0] - x, alt(x) - alt(v[0]))) : 0;
-    for (let i = 0; i < n; i++) {
-      const [a, b] = [x + ((v[0] - x) * i) / n, x + ((v[0] - x) * (i + 1)) / n];
-      por(a, b, Math.min(alt(a), alt(b)) - 0.4, Math.max(alt(a), alt(b)) + topoFrente(f, h), FUNDO_DO_FECHO[f]);
-    }
-    x = v[1];
-    if (v[1] === v[0]) continue;
-    const [baixo, cima] = [Math.min(alt(v[0]), alt(v[1])), Math.max(alt(v[0]), alt(v[1]))];
-    const topo = cima + altoDoPortao(f as TipoFrente, h, v === carro);
-    por(v[0], v[1], baixo, topo, FUNDO_DO_PORTAO);
-    for (const q of [v[0] - PILAR, v[1]]) if (q >= -0.01 && q + PILAR <= linha.l + 0.01) por(q, q + PILAR, baixo - 0.4, topo + 0.08, PILAR);
-  }
-  const p = f === 'tapume' ? null : lugarDoPadrao(linha.l, vaos, padrao);
-  if (p !== null) caixas.push({ x0: p - PADRAO.meio, x1: p + PADRAO.meio, y0: alt(p) - 0.4, y1: alt(p) + PADRAO.alto, z0: PADRAO.z0, z1: PADRAO.z1 });
-  return caixas;
+  const n = Math.max(1, Math.round(linha.l / 2.5));
+  return Array.from({ length: n }, (_, i): Caixa => {
+    const [x0, x1] = [(linha.l * i) / n, (linha.l * (i + 1)) / n];
+    return { x0, x1, y0: Math.min(alt(x0), alt(x1)) - 0.4, y1: Math.max(alt(x0), alt(x1)) + h, z0: -0.09, z1: 0 };
+  });
 }
 
 /** Recuo a partir da calçada em que a casa tem quintal na frente e o fecho dele é dela. */
@@ -801,12 +781,17 @@ export function planejar(l: Lote): Morada | null {
   }
 
   // ---- o quintal da frente e o que fecha o lote
-  const frentes: { f: Fechamento; h: number; carro?: readonly [number, number]; gente?: readonly [number, number]; portao: TipoPortao; padrao: 'esquerda' | 'direita'; x0: number; x1: number; sem: number; casa: Casa; linha: Linha; trecos: Trecos }[] = [];
+  const frentes: { f: Fechamento; h: number; carro?: readonly [number, number]; gente?: readonly [number, number]; x0: number; x1: number; sem: number; casa: Casa; linha: Linha; trecos: Trecos; cercado?: Cercado }[] = [];
   const caminhos: { r: Ret; a: Acabamento; quadros: P3[][] }[] = [];
   const apoios: P3[][] = partes.flatMap((p) => p.casa.apoios);
   const abrigos: { r: Ret; topo: number; a: Acabamento }[] = [];
   const trechosDivisa: { de: Ponto; ate: Ponto; h: number }[] = [];
   const f0 = escolherFrente(tipo, mo.epoca, r);
+  const desgaste = (mo.parede * 18 + mo.acabado) / 324;
+  const cercar = ({ comeco, fim, l: w }: Linha, { tipo: t, cores, trechos }: Fechado): Cercado => {
+    const [[ax, az], [bx, bz]] = [mapa(...comeco), mapa(...fim)];
+    return { tipo: t, cores, trechos, x: ax, z: az, dx: (bx - ax) / w, dz: (bz - az) / w, semente: desgaste + 0.31 };
+  };
   const duro = escolher(r, [PISO_GARAGEM, acabamento('bloquete'), acabamento('lajota'), acabamento('cimentado'), acabamento('petitPave'), acabamento('pedraIrregular')]);
   const calcar = (q0: Ret, a: Acabamento): void => {
     if (q0.z1 - q0.z0 < 0.3 || q0.x1 - q0.x0 < 0.3) return;
@@ -837,11 +822,12 @@ export function planejar(l: Lote): Morada | null {
       const mover = (v?: readonly [number, number]) => v && ([v[0] + pa[0] - x0, v[1] + pa[0] - x0] as const);
       // sorteio à parte: o que fica solto não muda o resto do lote
       const trecos = planejarTrecos({ f: f0, tipo, epoca: mo.epoca, carro: mover(carro), gente: mover(gente), linha, espaco, chao }, sorteio(sem + 101));
-      const padrao = chance(sorteio(sem + 307), 0.5) ? 'esquerda' : 'direita';
-      frentes.push({ f: f0, h, ...(carro && { carro }), ...(gente && { gente }), portao, padrao, x0, x1, sem, casa, linha, trecos });
+      const cercado = f0 === 'aberta' || f0 === 'tapume' ? undefined : cercar(linha, planejarFrente({
+        tipo: f0, largura: linha.l, chao: (x) => chao(...linha.em(x, -0.2)), quintal: -Infinity, altura: h, ...(carro && { carro: mover(carro)! }), ...(gente && { gente: mover(gente)! }), portao, padrao: chance(sorteio(sem + 307), 0.5) ? 'esquerda' : 'direita',
+      }, casa.p, sorteio(sem)));
+      frentes.push({ f: f0, h, ...(carro && { carro }), ...(gente && { gente }), x0, x1, sem, casa, linha, trecos, ...(cercado && { cercado }) });
       const corpos = corposDosTrecos(trecos);
-      const fecho = f0 === 'aberta' ? [] : corposDoFecho(f0, h, padrao, { linha, carro: mover(carro), gente: mover(gente), chao });
-      for (const k of [...fecho, ...corpos.caixas]) solidos.push({ contorno: retangulo(k.x0, k.x1, k.z0, k.z1).map(([u, v]): Ponto => mapa(...linha.em(u, v))), base: k.y0, topo: k.y1 });
+      for (const k of [...(f0 === 'tapume' ? corposDoTapume(h, linha, chao) : []), ...corpos.caixas]) solidos.push({ contorno: retangulo(k.x0, k.x1, k.z0, k.z1).map(([u, v]): Ponto => mapa(...linha.em(u, v))), base: k.y0, topo: k.y1 });
       for (const k of corpos.quadros) apoios.push(k.map(([u, y, v]): P3 => { const [a, b] = linha.em(u, v); return [a, y, b]; }));
 
       const zf = (x: number) => naLinha(x) - 0.12;
@@ -893,7 +879,7 @@ export function planejar(l: Lote): Morada | null {
   }
   for (const k of [...[...caminhos, ...partes.flatMap((p) => p.casa.pisos)].flatMap((c0) => c0.quadros), ...apoios]) pisos.push(k.map(([x, y, z]): P3 => { const [u, v] = mapa(x, z); return [u, y, v]; }));
 
-  const desenhar = (m: Malha): void => m.em(q, () => m.com({ semente: (mo.parede * 18 + mo.acabado) / 324 }, () => {
+  const desenhar = (m: Malha): void => m.em(q, () => m.com({ semente: desgaste }, () => {
     m.marcar('casa');
     for (const p of partes) p.casa.desenhar(m);
     m.marcar('quintal');
@@ -911,7 +897,7 @@ export function planejar(l: Lote): Morada | null {
     for (const g of frentes) {
       const { p, idade } = g.casa;
       const deslocar = g.x0 - pa[0];
-      const rs = sorteio(g.sem);
+      const rs = sorteio(g.sem + 13);
       const { pilarete: solto, lixeira: cesto, motor: eletrico, monte: terra, pilha: tijolos, arvore } = g.trecos;
       m.entre(g.linha.comeco, g.linha.fim, (w) => {
         const alt = (a0: number) => chao(g.x0 + ((g.x1 - g.x0) * a0) / w, naLinha(g.x0 + ((g.x1 - g.x0) * a0) / w) - 0.2);
@@ -923,9 +909,7 @@ export function planejar(l: Lote): Morada | null {
             const n = Math.abs(alt(0) - alt(w)) > 0.4 ? 2 : 1;
             const cor = g.f === 'tijolo' ? TIJOLO : g.f === 'pedra' ? CONCRETO : g.f === 'cerca' ? p.detalhe : p.parede;
             for (let i = 0; i < n; i++) m.caixa((w * i) / n, (w * (i + 1)) / n, Math.min(alt((w * i) / n), alt((w * (i + 1)) / n)) - 0.3, (alt((w * i) / n) + alt((w * (i + 1)) / n)) / 2 + topoFrente(g.f, g.h) * 0.9, -0.16, 0, cor, 'ftc');
-          } else {
-            m.com({ semente: m.semente + 0.31 }, () => fechar(m, { tipo: g.f as TipoFrente, largura: w, chao: alt, quintal: -Infinity, altura: g.h, ...(carro && { carro }), ...(gente && { gente }), portao: g.portao, padrao: g.padrao }, p, rs));
-          }
+          } else if (g.cercado) m.com({ semente: g.cercado.semente }, () => desenharFrente(m, g.cercado!));
         }
         if (m.simples) return;
         if (eletrico) motor(m, eletrico);
@@ -968,5 +952,5 @@ export function planejar(l: Lote): Morada | null {
   const gente = frentes[0]?.gente;
   const px = gente ? (gente[0] + gente[1]) / 2 + pa[0] : partes[0]!.casa.entrada.x;
   const porta = mapa(px, (quintal ? naLinha(px) + 0.2 : Math.max(0, borda(px, 0))) + 0.6);
-  return { tipo, modelo: mo, solidos, pisos, carros, porta, desenhar };
+  return { tipo, modelo: mo, solidos, cercados: frentes.flatMap((g) => g.cercado ?? []), pisos, carros, porta, desenhar };
 }

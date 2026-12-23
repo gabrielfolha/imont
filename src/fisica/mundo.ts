@@ -85,8 +85,8 @@ export class Mundo {
   aoEncostar: ((a: JoltModulo.Body, b: JoltModulo.Body, m: JoltModulo.ContactManifold, ajustes: number) => boolean) | null = null;
   readonly noPasso = new Set<NoPasso>();
   private readonly objetos = new Map<number, Objeto>();
-  /** O corpo parado de cada objeto do mapa. */
-  private readonly parados = new Map<Objeto, JoltModulo.Body>();
+  /** O corpo parado de cada objeto do mapa. O muro furado tem um de cada lado do buraco. */
+  private readonly parados = new Map<Objeto, JoltModulo.Body[]>();
   private readonly moveis = new Map<number, Movel>();
   private readonly formas = new Map<string, JoltModulo.Shape>();
   private readonly ouvinte: JoltModulo.ContactListenerJS;
@@ -140,16 +140,16 @@ export class Mundo {
 
   /** O corpo parado de um objeto do mapa, se ele ainda está lá. */
   corpoDe(o: Objeto): JoltModulo.Body | undefined {
-    return this.parados.get(o);
+    return this.parados.get(o)?.[0];
   }
 
   /** Tira do mundo o corpo parado de um objeto do mapa, se ele ainda está lá. */
   tirarObjeto(o: Objeto): void {
-    const corpo = this.parados.get(o);
-    if (!corpo) return;
-    this.objetos.delete(numeroDe(corpo));
+    for (const corpo of this.parados.get(o) ?? []) {
+      this.objetos.delete(numeroDe(corpo));
+      this.tirar(corpo);
+    }
     this.parados.delete(o);
-    this.tirar(corpo);
   }
 
   /** Tira o corpo do mundo para sempre e devolve a memória dele. */
@@ -278,9 +278,19 @@ export class Mundo {
 
   /** Põe um objeto parado no mundo, no lugar do corpo que ele tivesse. Com `como`, é outra forma que fica ali e continua sendo ele: o toco ainda é a árvore. */
   por(dono: Objeto, como: Objeto = dono): JoltModulo.Body {
-    const J = this.J;
-    const o = como;
+    return this.porPedacos(dono, [como])[0]!;
+  }
+
+  /** O que restou de um objeto, em quantos pedaços for, no lugar do corpo que ele tivesse: cada um continua sendo ele. */
+  porPedacos(dono: Objeto, pedacos: readonly Objeto[]): JoltModulo.Body[] {
     this.tirarObjeto(dono);
+    const corpos = pedacos.map((p) => this.fixar(dono, p));
+    if (corpos.length > 0) this.parados.set(dono, corpos);
+    return corpos;
+  }
+
+  private fixar(dono: Objeto, o: Objeto): JoltModulo.Body {
+    const J = this.J;
     let forma: JoltModulo.Shape;
     if (o.forma.tipo === 'caixa') {
       const m = new J.Vec3(...o.forma.meia);
@@ -293,7 +303,6 @@ export class Mundo {
     }
     const corpo = this.corpoEstatico(forma, o.pos, o.rot, CAMADA.obstaculo, 0.3);
     this.objetos.set(numeroDe(corpo), dono);
-    this.parados.set(dono, corpo);
     return corpo;
   }
 

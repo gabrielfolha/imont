@@ -8,6 +8,7 @@ import type { CarroDaRua } from '../src/fisica/frota';
 import type { Jolt } from '../src/fisica/jolt';
 import { type V3, cruz, deEixos, unitario, vezes } from '../src/fisica/matematica';
 import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
+import { foiAbaixo } from '../src/quebra/quebra';
 import type { Objeto } from '../src/mapa/objetos';
 import type { MateriaisColados } from '../src/marcos';
 import { Cidade } from '../src/real/cidade';
@@ -56,6 +57,7 @@ describe('o que se derruba nas ruas da cidade', () => {
 
   /** As coisas do bloco de teste, como estão agora. */
   const coisas = (bloco = `${BI}_${BJ}`) => (rua as unknown as { pedacos: Map<string, { coisas: Coisa[] }> }).pedacos.get(bloco)?.coisas ?? [];
+  const muros = (bloco = `${BI}_${BJ}`) => (rua as unknown as { pedacos: Map<string, { muros: Coisa[] }> }).pedacos.get(bloco)?.muros ?? [];
   const pronto = () => coisas().some((c) => c.trechos.perto.length > 0);
   const respirar = () => new Promise((ok) => setTimeout(ok, 0));
 
@@ -172,7 +174,7 @@ describe('o que se derruba nas ruas da cidade', () => {
   it('o obreiro e a rua falam das mesmas coisas, e a desenhada sozinha é igual à do bloco', () => {
     const nomes = new Map<string, number>();
     const ruins: string[] = [];
-    for (const c of coisas()) {
+    for (const c of [...coisas(), ...muros()]) {
       nomes.set(c.peca.nome, (nomes.get(c.peca.nome) ?? 0) + 1);
       if (c.trechos.longe.length + c.trechos.perto.length === 0) ruins.push(`${c.chave} sem desenho`);
       if (c.objetos.length === 0) ruins.push(`${c.chave} sem corpo`);
@@ -182,11 +184,11 @@ describe('o que se derruba nas ruas da cidade', () => {
       if (c.peca.refazer && total !== sozinha.reduce((s, f) => s + f.total, 0)) ruins.push(`${c.chave} tem ${total} no bloco`);
       let longe = 0;
       for (const g of medida) for (let k = 0, a = g.attributes.position!; k < a.count; k++) longe = Math.max(longe, Math.hypot(a.getX(k), a.getZ(k)));
-      if (longe > 9 || longe < 0.02) ruins.push(`${c.chave} desenhada a ${longe.toFixed(1)} m dali`);
+      if (longe > 9 + (c.peca.meio ?? 0) || longe < 0.02) ruins.push(`${c.chave} desenhada a ${longe.toFixed(1)} m dali`);
     }
     console.log('no bloco de teste:', [...nomes].map(([n, k]) => `${k} ${n}`).join(', '));
     expect(ruins).toEqual([]);
-    for (const n of ['arvore', 'poste', 'lixeira']) expect(nomes.get(n) ?? 0).toBeGreaterThan(3);
+    for (const n of ['arvore', 'poste', 'lixeira', 'muro', 'portao']) expect(nomes.get(n) ?? 0).toBeGreaterThan(3);
   });
 
   it('só o que está perto tem corpo', () => {
@@ -311,6 +313,60 @@ describe('o que se derruba nas ruas da cidade', () => {
     const agora = p.quebra.mexidos.get(objeto!)!.agora.pos;
     expect(Math.hypot(agora[0] - antes[0], agora[1] - antes[1], agora[2] - antes[2])).toBeLessThan(0.05);
     trocar({ pontos: new Map(), vias: rede.vias });
+  }, 60_000);
+
+  it.each([['portao', 28], ['muro', 48]] as const)('%s da frente de uma casa a %i km/h vem abaixo, e continua assim quando o bloco volta', async (nome, kmh) => {
+    const fora = (c: Coisa) => c.objetos.some((o) => foiAbaixo(p.quebra.mexidos.get(o)));
+    /** De frente, vindo da rua, com quatro metros livres. */
+    const saida = ({ peca: { x, z, dx, dz } }: Coisa): { de: V3; rumo: V3 } | null => {
+      const [fx, fz] = [-dz, dx];
+      const [perto, longe] = [1, 4.6].map((d) => alturaEm(x + fx * d, z + fz * d)) as [number, number];
+      if (!(Math.abs(longe - perto) < 0.35)) return null;
+      const livre = [-1, 0, 1].every((u) => p.mundo.livre([x + fx * 0.5 + dx * u, perto + 0.6, z + fz * 0.5 + dz * u], [fx, 0, fz], 6, new Set()) > 5.9);
+      return livre ? { de: [x + fx * 4, (perto + longe) / 2 + 0.1, z + fz * 4], rumo: unitario([-fx, (perto - longe) / 3.6, -fz]) } : null;
+    };
+    let achado: { c: Coisa; s: NonNullable<ReturnType<typeof saida>> } | null = null;
+    for (const c of muros()) {
+      if (c.peca.nome !== nome || c.peca.meio! < 1.2 || fora(c) || (nome === 'muro' && (c.objetos[0]!.cheio ?? 0) < 1.6)) continue;
+      rua.seguir(c.peca.x, c.peca.z);
+      const s = saida(c);
+      if (s) {
+        achado = { c, s };
+        break;
+      }
+    }
+    const { c, s } = achado!;
+    mandarParaAPlaca();
+    const esquerda = unitario(cruz([0, 1, 0], s.rumo));
+    p.carro.colocar(s.de, deEixos(esquerda, cruz(s.rumo, esquerda), s.rumo));
+    const v = new J.Vec3(...vezes(s.rumo, kmh / 3.6));
+    p.carro.corpo.SetLinearVelocity(v);
+    J.destroy(v);
+    p.carro.acordar();
+    p.frota.saltar(p.dele);
+    const toques: string[] = [];
+    const parar = p.quebra.ouvir((i) => void (toques.length < 5 && toques.push(`${i.objeto.nome} a ${(i.velocidade * 3.6).toFixed(0)} km/h: ${i.efeito}`)));
+    rodar(4, c.peca.x, c.peca.z);
+    parar();
+    console.log(`${nome}: ${toques.join(', ')}`);
+    expect(fora(c), toques.join(', ')).toBe(true);
+    expect(pontos([...c.trechos.longe, ...c.trechos.perto])).toBeLessThanOrEqual(c.trechos.longe.length + c.trechos.perto.length);
+
+    p.carro.colocar([X + 1400, 900, Z], [0, 0, 0, 1]);
+    await irPara(X + 1400, Z, () => coisas().length === 0);
+    rodar(1, X + 1400, Z);
+    await cidade.esperar(X, Z);
+    await irPara(X, Z, pronto);
+    mandarParaAPlaca();
+    rodar(1);
+    const volta = muros().find((o) => o.chave === c.chave)!;
+    expect(volta).toBe(c);
+    expect(fora(volta)).toBe(true);
+    expect(volta.trechos.perto.length).toBeGreaterThan(0);
+    expect(pontos(volta.trechos.perto)).toBeLessThanOrEqual(volta.trechos.perto.length);
+    // quem ficou em pé continua com corpo e vizinho de quem caiu
+    const vizinhos = muros().filter((o) => o.objetos[0]!.linha === c.objetos[0]!.linha);
+    expect(vizinhos.length).toBe(c.objetos[0]!.linha!.length);
   }, 60_000);
 
   it('o bloco vai embora e volta: o que caiu continua caído, no mesmo lugar, e o resto volta em pé', async () => {

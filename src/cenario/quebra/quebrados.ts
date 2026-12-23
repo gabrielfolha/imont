@@ -11,6 +11,7 @@ import { sorteio } from '../ruido';
 import { type Guardado, devolver, esconder, extrair } from './fatias';
 import { FiosSoltos } from './fios';
 import { Marcas } from './marcas';
+import { MurosAbertos } from './muros';
 import { Particulas } from './particulas';
 import { amassar, cortar, dobrar, farpas, vincar } from './talho';
 
@@ -87,6 +88,8 @@ const coresDaFolha = (o: Objeto): string[] => FLORES[plantadaEm(o).especie] ?? V
 const chave = (nome: string, x: number, z: number) => `${nome}|${Math.floor(x)}|${Math.floor(z)}`;
 /** Poste de rua, com fiação: o de iluminação é de ferro e entorta como as placas. */
 const deConcreto = (v: Vivo) => v.objeto.nome === 'poste' && v.reacao.materia === 'concreto';
+/** Afunda onde o carro pegou, mesmo sem sair do lugar. */
+const eChapa = (o: Objeto, r: Reacao) => r.jeito === 'amassa' || o.nome === 'portao';
 const esconderTodas = (fatias: readonly Fatia[]) => new Map(fatias.map((f) => [f, esconder(f)]));
 const devolverTodas = (guardados: ReadonlyMap<Fatia, Guardado>) => guardados.forEach((g, f) => devolver(f, g));
 const perto = (a: { x: number; z: number }, x: number, z: number) => Math.hypot(a.x - x, a.z - z) < 0.35;
@@ -164,6 +167,7 @@ export class Quebrados {
   private readonly fios = new Map<Vao, { solto: FiosSoltos; guardados: Map<Fatia, Guardado> }>();
   private readonly voando: Particulas;
   private readonly marcas = new Marcas();
+  private readonly muros = new MurosAbertos();
   private readonly trinca: MeshStandardMaterial;
   /** Cores lisas do que só aparece quando quebra. */
   private readonly miolo = liso('#c9a672', 0.95);
@@ -181,13 +185,14 @@ export class Quebrados {
   constructor(private readonly chao: (x: number, z: number) => number) {
     this.voando = new Particulas(chao);
     this.trinca = new MeshStandardMaterial({ map: texturaDeTrincas(), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    this.grupo.add(this.voando.grupo, this.marcas.malha);
+    this.grupo.add(this.voando.grupo, this.marcas.malha, this.muros.grupo);
   }
 
   /** Um pedaço do mapa acabou de entrar: as peças dele, a fiação e onde há reboco. As posições são do mundo. */
   registrar({ derrubaveis, vaos, alvenarias }: Desenhadas): void {
     this.vaos = [...this.vaos, ...vaos];
     this.alvenarias = [...this.alvenarias, ...alvenarias];
+    this.muros.registrar(derrubaveis);
     for (const p of derrubaveis) {
       const k = chave(p.nome, p.x, p.z);
       const lista = this.pecas.get(k);
@@ -202,6 +207,7 @@ export class Quebrados {
     this.vaos = this.vaos.filter((v) => !semVaos.has(v));
     this.alvenarias = this.alvenarias.filter((v) => !semAlvenarias.has(v));
     const saem = new Set(derrubaveis);
+    this.muros.largar(saem);
     for (const p of derrubaveis) {
       const k = chave(p.nome, p.x, p.z);
       this.pecas.set(k, this.pecas.get(k)?.filter((x) => x !== p) ?? []);
@@ -212,18 +218,20 @@ export class Quebrados {
 
   /** Esta peça está fora do grupo: caída, torta ou ainda balançando. */
   tem(peca: Peca): boolean {
-    return this.daPeca.has(peca) || [...this.fios.keys()].some((v) => v.peca === peca);
+    return this.daPeca.has(peca) || this.muros.tem(peca) || [...this.fios.keys()].some((v) => v.peca === peca);
   }
 
   /** As malhas grandes em que a peça aparece mudaram: outra versão do pedaço entrou ou saiu. Fora do grupo, ela some também das novas. */
   redesenhou(peca: Peca, fatias: readonly Fatia[]): void {
     peca.fatias = fatias;
+    if (this.muros.tem(peca)) return this.muros.redesenhou(peca, fatias);
     const fora = this.daPeca.get(peca) ?? [...this.fios].find(([v]) => v.peca === peca)?.[1];
     if (fora) fora.guardados = new Map(fatias.map((f) => [f, fora.guardados.get(f) ?? esconder(f)]));
   }
 
   /** Longe de quem joga, o que está caído nem é desenhado. */
   mostrar(peca: Peca, sim: boolean): void {
+    this.muros.mostrar(peca, sim);
     const v = this.daPeca.get(peca);
     if (!v || v.longe !== sim) return;
     v.longe = !sim;
@@ -243,7 +251,8 @@ export class Quebrados {
   ligar(quebra: Quebra): void {
     this.desligar();
     this.quebra = quebra;
-    this.soltar = [quebra.ouvir((i) => this.bateu(i)), quebra.ouvirReposicao(() => this.reporTudo())];
+    this.soltar = [quebra.ouvir((i) => this.bateu(i)), quebra.ouvirReposicao((objetos) => (quebra.mexidos.size === 0 ? this.reporTudo() : this.repor(new Set(objetos))))];
+    quebra.cheioEm = (x, z) => this.trechoEm(x, z)?.topo ?? null;
   }
 
   desligar(): void {
@@ -259,11 +268,13 @@ export class Quebrados {
     if (this.ensaio) return;
     this.voando.avancar(dt);
     for (const v of this.vivos.values()) this.mover(v, dt, entre);
+    this.muros.atualizar(entre);
     for (const [vao, f] of this.fios) this.balancarFios(vao, f.solto, dt);
   }
 
   /** Mostra um de cada efeito, para a placa de vídeo preparar tudo antes do jogo; depois guarda. */
   ensaiar(sim: boolean): void {
+    this.muros.ensaiar(sim);
     if (sim) {
       this.voando.ensaiar();
       this.marcas.por([0, 0.02, 0], [0, 1, 0], 0.001, 0.001);
@@ -297,16 +308,22 @@ export class Quebrados {
     const r = reacaoDe(objeto);
     this.espalhar(i, objeto, r);
     if (i.efeito === 'baque') return;
+    if (i.rombo) {
+      this.muros.abrir(i.rombo);
+      return this.desabar(i.rombo, i);
+    }
+    // muro que racha perde o reboco
+    if (r.jeito === 'abre' && i.velocidade > 0.7) return this.marcar(i);
     if (i.efeito === 'aguenta') {
       if (r.jeito === 'marca' && (r.materia === 'reboco' || r.materia === 'concreto') && i.velocidade > 0.7) this.marcar(i);
-      if (r.jeito !== 'amassa' || i.velocidade < 0.7) return;
+      if (!eChapa(objeto, r) || i.velocidade < 0.7) return;
     }
     const v = this.tirar(objeto, r);
     if (!v) return;
     const parte = Math.min(1, i.energia / energiaParaSoltar(r));
     const para: [number, number] = [i.direcao[0], i.direcao[2]];
     const onde = sub(i.onde, v.pe);
-    if (r.jeito === 'amassa') this.afundar(v, onde, i);
+    if (eChapa(objeto, r) && i.efeito !== 'solta') this.afundar(v, onde, i);
     if (i.efeito === 'solta') this.partir(v, r, onde, i);
     else if (objeto.nome === 'arvore') v.balanco = { para, amplitude: r.fica && r.cede === 1 ? 0.006 + 0.05 * Math.sqrt(parte) : 0.03 + 0.16 * Math.sqrt(parte), hora: this.relogio, ritmo: r.cede === 1 ? 1.1 : 1.8, freio: 1.1 };
     else if (objeto.nome === 'poste') v.balanco = { para, amplitude: 0.005 + 0.02 * Math.sqrt(parte), hora: this.relogio, ritmo: 2.3, freio: 1.1 };
@@ -336,6 +353,18 @@ export class Quebrados {
     if (o.nome === 'arvore') this.desfolhar(i, o);
   }
 
+  /** Onde o muro cai sobe a poeira do reboco, e a parte que o para-choque pegou vira caco de tijolo. */
+  private desabar({ buraco: { paineis, para } }: Rombo, i: Impacto): void {
+    const forca = Math.min(1, i.velocidade / 14);
+    for (const { pe, meia, cheio, esfarela, coluna, banda } of paineis) {
+      if (cheio < 0.1) continue;
+      const onde = soma(pe, [0, meia[1], 0]);
+      const vai: V3 = [para[0] * i.velocidade * 0.22, 0.5, para[1] * i.velocidade * 0.22];
+      if (esfarela || (coluna + banda) % 2 === 0) this.voando.poeira({ onde, quantos: Math.round(4 + 7 * forca), vai, espalha: 0.9 + 0.8 * forca, cor: PO.reboco! }, 0.42 + 0.3 * forca);
+      if (esfarela) this.voando.lasca({ onde, quantos: Math.round(10 + 12 * forca), vai: soma(vezes(vai, 1.6), [0, 0.6, 0]), espalha: 1.4 + forca, cor: CACO.barro![0]! }, [0.075, 0.045, 0.06], 0.3, [...CACO.barro!, CACO.reboco![0]!]);
+    }
+  }
+
   private desfolhar(i: Impacto, o: Objeto): void {
     if (i.efeito === 'aguenta') return;
     const { copa, raioCopa, fina } = medidasDaArvore(plantadaEm(o));
@@ -356,13 +385,20 @@ export class Quebrados {
     const altura = 0.2 + v * 0.04;
     // na frente dos terrenos só há reboco até certa altura: dali para cima é grade, e no vão do portão, chapa
     const [x, y, z] = i.onde;
-    const trecho = this.alvenarias.reduce<{ a: Alvenaria; longe: number } | null>((m, a) => {
-      const longe = longeDe(a, x, z);
-      return longe < (m?.longe ?? 0.5) ? { a, longe } : m;
-    }, null);
-    const cabe = Math.min(y, (trecho?.a.topo ?? Infinity) - altura / 2);
+    const { objeto: o } = i;
+    const topo = o.cheio === undefined ? (this.trechoEm(x, z)?.topo ?? Infinity) : peDe(o)[1] + o.cheio;
+    const cabe = Math.min(y, topo - altura / 2);
     if (cabe < y - 0.3) return;
     this.marcas.por([x, cabe, z], fora, 0.26 + v * 0.075, altura);
+  }
+
+  private trechoEm(x: number, z: number): Alvenaria | null {
+    let [achado, perto]: [Alvenaria | null, number] = [null, 0.5];
+    for (const a of this.alvenarias) {
+      const longe = longeDe(a, x, z);
+      if (longe < perto) [achado, perto] = [a, longe];
+    }
+    return achado;
   }
 
   /** Chapa amassa: o miolo afunda e a beirada estufa. */
@@ -371,8 +407,8 @@ export class Quebrados {
     if (v.malhas.reduce((s, m) => s + m.geometry.attributes.position!.count, 0) > MAXIMO_DE_VERTICES) return;
     const forca = Math.min(1, i.velocidade / 9);
     const { nome } = v.objeto;
-    // chapa grossa de caçamba quase não cede; a de portão só vinca
-    const fundo = nome === 'portao' ? 0.022 : nome === 'cacamba' ? 0.02 + 0.06 * forca : 0.08 + 0.22 * forca;
+    // chapa grossa de caçamba quase não cede; a de portão vinca, afunda e só na batida que o arranca fica dobrada no meio
+    const fundo = nome === 'portao' ? { solta: 0.16 + 0.2 * forca, cede: 0.05 + 0.12 * forca }[i.efeito as string] ?? 0.022 : nome === 'cacamba' ? 0.02 + 0.06 * forca : 0.08 + 0.22 * forca;
     v.malhas = v.malhas.map((malha) => {
       const nova = amassar(malha.geometry, onde, i.direcao, { fundo, borda: nome === 'portao' ? 0.02 + 0.07 * forca : 0 }, 0.3 + 0.35 * forca);
       malha.geometry.dispose();
@@ -520,7 +556,14 @@ export class Quebrados {
     this.fios.delete(vao);
   }
 
+  /** Só estes voltaram ao lugar. */
+  private repor(objetos: ReadonlySet<Objeto>): void {
+    this.muros.repor(objetos);
+    for (const v of [...this.vivos.values()]) if (objetos.has(v.objeto)) this.juntar(v);
+  }
+
   private reporTudo(): void {
+    this.muros.repor();
     for (const v of [...this.vivos.values()]) this.juntar(v);
     for (const vao of [...this.fios.keys()]) this.juntarFios(vao);
     this.voando.limpar();

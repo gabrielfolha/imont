@@ -36,7 +36,8 @@ const TEMPO_DE_PEGAR = 0.03;
 export function decidir(g: Golpe, r: Reacao, cedido = 0): Desfecho {
   const energia = (g.massa * g.velocidade ** 2) / 2;
   const total = energiaParaSoltar(r);
-  const falta = total * (1 - cedido);
+  const sempre = r.certeza === undefined ? Infinity : (g.massa * r.certeza ** 2) / 2;
+  const falta = Math.min(total * (1 - cedido), sempre);
   const parou = { carro: 0, objeto: 0, perdida: energia, naBase: energia };
   if (energia < falta) {
     const parte = total === Infinity ? 0 : energia / total;

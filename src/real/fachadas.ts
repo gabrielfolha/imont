@@ -2,7 +2,7 @@ import type { BufferAttribute } from 'three';
 import { Material } from 'three';
 import { CLASSES, type Classe } from '../cenario/camadas';
 import { type Terreno, type Uso, construir } from '../cenario/construcao';
-import { Malha as MalhaCenario, type MateriaisMalha } from '../cenario/malha';
+import { Malha as MalhaCenario, type MateriaisMalha, type Peca } from '../cenario/malha';
 import type { Predio, UsoPredio } from './formato';
 import { type Vizinhanca, obraDe } from './moradas';
 import { type Porta, portaDaCasa, portaDaObra } from './portas';
@@ -72,6 +72,8 @@ export function terrenoDe(p: Predio, chao: Chao): Terreno {
   };
 }
 
+const eDoFecho = ({ nome }: Peca): boolean => nome === 'muro' || nome === 'portao';
+
 /** Materiais de mentira, só para saber de que classe é cada malha montada. */
 const ETIQUETAS = Object.fromEntries(CLASSES.map((c) => {
   const m = new Material();
@@ -87,6 +89,8 @@ export function construirPredios(predios: readonly Predio[], chao: Chao, x0: num
   const m = new MalhaCenario(false, lado);
   let falhas = 0;
   let construidas = 0;
+  // os pedaços do fecho de cada casa, na ordem em que o plano os lista
+  const muros: Pick<Peca, 'fatias'>[] = [];
   const portas: Porta[] = [];
   m.em({ x: -x0, z: -z0, dx: 1, dz: 0 }, () => {
     m.com({ simples }, () => {
@@ -94,7 +98,14 @@ export function construirPredios(predios: readonly Predio[], chao: Chao, x0: num
         try {
           const obra = obraDe(p, chao, viz);
           if (obra) {
-            obra.desenhar(m);
+            const [antes, quantos] = [m.derrubaveis.length, (obra.cercados ?? []).reduce((n, c) => n + c.trechos.length, 0)];
+            try {
+              obra.desenhar(m);
+            } finally {
+              const dele = m.derrubaveis.slice(antes).filter(eDoFecho);
+              // de longe o fecho é uma faixa só, e não se solta; casa que falhou no meio não desencontra as outras
+              if (!simples) for (let k = 0; k < quantos; k++) muros.push(dele[k] ?? { fatias: [] });
+            }
             const porta = portaDaObra(p, obra.porta);
             if (porta) portas.push(porta);
             continue;
@@ -123,7 +134,7 @@ export function construirPredios(predios: readonly Predio[], chao: Chao, x0: num
       indices: malha.geometry.index.array as Uint16Array,
     });
   });
-  // portão é do muro, que não se solta
-  const soltas = m.derrubaveis.slice(construidas).filter((p) => p.nome !== 'portao');
-  return { malhas, falhas, portas, pecas: { coisas: recolher(soltas, montadas), vaos: recolher(m.vaos.map((v) => v.peca), montadas) } };
+  const soltas = m.derrubaveis.slice(construidas);
+  muros.push(...soltas.filter(eDoFecho));
+  return { malhas, falhas, portas, pecas: { coisas: recolher(soltas.filter((p) => !eDoFecho(p)), montadas), muros: recolher(muros, montadas), vaos: recolher(m.vaos.map((v) => v.peca), montadas) } };
 }

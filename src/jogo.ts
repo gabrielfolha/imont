@@ -29,6 +29,7 @@ import { mapaDe } from './lugares/mapas';
 import { moradores } from './mapa/moradores';
 import type { Mapa } from './mapa/mapa';
 import { alturaChao, olharAndar, usarMapa } from './mapa/terreno';
+import { foiAbaixo } from './quebra/quebra';
 import { COMO_SE_CHAMA } from './quebra/reacoes';
 import { TOQUE, buzina } from './som/rua';
 import { Som } from './som/som';
@@ -244,7 +245,7 @@ export class Jogo {
     const { quebra } = b.partida;
     b.partida.aoBater = (e) => {
       if (e.objeto.forma.tipo === 'carro') this.som.batida(e.velocidade);
-      this.hud.avisar(`${quebra.mexidos.get(e.objeto)?.solto ? 'Derrubou' : 'Encostou'}: ${COMO_SE_CHAMA[e.nome] ?? e.nome}`, 'ruim');
+      this.hud.avisar(`${foiAbaixo(quebra.mexidos.get(e.objeto)) ? 'Derrubou' : 'Encostou'}: ${COMO_SE_CHAMA[e.nome] ?? e.nome}`, 'ruim');
     };
     quebra.ouvir((i) => this.som.impacto(i, this.cameras.camera.position.distanceTo(this.alvo.fromArray(i.onde))));
     this.cenario.quebrados.ligar(quebra);

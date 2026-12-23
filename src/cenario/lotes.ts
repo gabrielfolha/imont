@@ -47,6 +47,7 @@ export function construirLotes(m: Malha, lotes: readonly Lote[], rua: LinhaDaRua
       chao: (a) => rua.altura(x, Math.min(lote.z1 - 0.02, Math.max(lote.z0 + 0.02, zDe(a)))),
       uso, semente: rua.semente + i * 31 + (esquerdo ? 0 : 7),
       portao: lote.portao === undefined ? undefined : naFrente(lote.portao),
+      garagem: lote.garagem === undefined ? undefined : naFrente(lote.garagem),
     });
     return { ...feito, lote, zDe };
   });

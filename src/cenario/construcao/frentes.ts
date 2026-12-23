@@ -3,6 +3,7 @@ import type { Malha } from '../malha';
 import { type TipoPortao, portao } from './aberturas';
 import { interfone, medidor } from './miudezas';
 import { CONCRETO, FIO, type Paleta, type Sorte, TIJOLO, ZINCO, chance, entre } from './paleta';
+import { sorteio } from '../ruido';
 
 export type TipoFrente = 'gradeBaixa' | 'muroAlto' | 'pedra' | 'cerca' | 'mureta' | 'tijolo';
 
@@ -44,48 +45,98 @@ export function lugarDoPadrao(largura: number, vaos: readonly (readonly [number,
   return largura > 3.5 && !vaos.some((v) => x > v[0] - 0.45 && x < v[1] + 0.45) ? x : null;
 }
 
+/** Um pedaço do fecho que um carro derruba sozinho, com a caixa em que se bate, no quadro da frente: ao longo dela, para cima e para a rua. */
+export interface TrechoDeFecho {
+  nome: 'muro' | 'portao';
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  z0: number;
+  z1: number;
+  /** Até onde sobe o que é de tijolo. Portão e cerca não têm. */
+  cheio?: number;
+  /** Altura do chão ali, de onde a umidade sobe. */
+  solo: number;
+  feito:
+    | { parte: 'corrida'; pe: number; topo: number; grade: number; eletrica: boolean; interfone?: number; semente: number }
+    | { parte: 'portao'; tipo: TipoPortao; de: number; topo: number }
+    | { parte: 'pilar'; topo: number }
+    | { parte: 'padrao'; x: number; topo: number };
+}
+
+/** O fecho inteiro de uma frente, já decidido: o mesmo plano é desenhado, posto na física e, na batida, desenhado de novo aos pedaços. */
+export interface Fechado {
+  tipo: TipoFrente;
+  cores: Pick<Paleta, 'parede' | 'ferro' | 'detalhe'>;
+  trechos: TrechoDeFecho[];
+}
+
+/** Um fecho no lugar dele: o começo da linha, para onde ela vai e o desgaste do que se pinta ali. As alturas dos pedaços já são do mapa. */
+export interface Cercado extends Fechado {
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  semente: number;
+}
+
+/** Topo do que segura o carro em cada fecho, acima do chão. */
+export const topoFrente = (f: TipoFrente, h: number): number => (f === 'gradeBaixa' || f === 'pedra' ? h + 0.7 : f === 'cerca' ? 1.1 : h);
+const corpoDe = ({ tipo, cores }: Fechado): Acabamento => (tipo === 'pedra' ? PEDRA : tipo === 'tijolo' ? TIJOLO : tipo === 'cerca' ? CONCRETO : cores.parede);
+const PEDRA = acabamento('pedra', '#a7a39c', { sujeira: 0.6 });
+
 /**
  * Muro, grade ou cerca na frente do terreno, em degraus onde a rua sobe, com os portões abertos nele.
- * Devolve a altura do topo quando ele é fechado e reto, para a trepadeira passar por cima, e a ponta do cano do padrão, onde chega o fio da rua.
+ * Devolve também a altura do topo quando ele é fechado e reto, para a trepadeira passar por cima, e a ponta do cano do padrão, onde chega o fio da rua.
  */
-export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): { topo: number | null; padrao?: readonly [a: number, y: number] } {
+export function planejarFrente(f: Frente, p: Fechado['cores'], r: Sorte): Fechado & { topo: number | null; padrao?: readonly [a: number, y: number] } {
   const vaos = [f.carro, f.gente].filter((v) => v !== undefined).sort((a, b) => a[0] - b[0]);
   const alturas = { gradeBaixa: entre(r, 0.35, 0.8), muroAlto: entre(r, 1.85, 2.35), pedra: entre(r, 0.5, 0.9), cerca: 0.12, mureta: entre(r, 0.75, 1.05), tijolo: entre(r, 1.8, 2.2) };
   const h = f.altura ?? alturas[f.tipo];
   const alto = f.tipo === 'muroAlto' || f.tipo === 'tijolo' ? h : f.tipo === 'cerca' ? 1.15 : f.tipo === 'mureta' ? h : entre(r, 1.5, 1.95);
-  const corpo: Acabamento = f.tipo === 'pedra' ? acabamento('pedra', '#a7a39c', { sujeira: 0.6 }) : f.tipo === 'tijolo' ? TIJOLO : f.tipo === 'cerca' ? CONCRETO : p.parede;
+  const cerca = f.tipo === 'cerca';
+  const trechos: TrechoDeFecho[] = [];
+  const g = f.gente ?? f.carro;
+  // o interfone fica ao lado do portão de quem chega a pé
+  let interfone = NaN;
+  if (g && f.tipo === 'muroAlto') {
+    const q = g[1] + PILAR / 2 < f.largura ? g[1] + PILAR / 2 : g[0] - PILAR / 2;
+    const lado = q > g[1] ? q + 0.25 : q - 0.75;
+    if (lado > 0.1 && lado < f.largura - 0.7) interfone = lado;
+  }
+  const corrida = (a: number, b: number): void => {
+    const partes = degrausDoMuro(b - a, f.chao(a) - f.chao(b));
+    for (let i = 0; i < partes; i++) {
+      const [x0, x1] = [a + ((b - a) * i) / partes, a + ((b - a) * (i + 1)) / partes];
+      const [c0, c1] = [f.chao(x0), f.chao(x1)];
+      const [baixo, cima] = [Math.min(c0, c1), Math.max(c0, c1)];
+      // onde o quintal é mais alto que a rua, o muro vira arrimo
+      const pe = Math.max(cima, f.quintal > cima + 0.15 ? f.quintal : cima);
+      const topo = pe + h;
+      trechos.push({
+        nome: 'muro', x0, x1, y0: baixo - 0.4, y1: pe + topoFrente(f.tipo, h), z0: cerca ? -0.08 : -ESPESSURA, z1: 0, ...(!cerca && { cheio: topo }), solo: (c0 + c1) / 2,
+        feito: {
+          parte: 'corrida', pe, topo, grade: pe + alto, eletrica: f.tipo === 'muroAlto' && (partes === 1 || i % 2 === 0), semente: cerca ? Math.floor(r() * 1e9) : 0,
+          ...(interfone + 0.22 > x0 && interfone + 0.22 <= x1 && { interfone }),
+        },
+      });
+    }
+  };
   let x = 0;
   for (const v of [...vaos, [f.largura, f.largura] as const]) {
-    if (v[0] - x > 0.05) corrida(m, f, p, r, x, v[0], h, alto, corpo);
+    if (v[0] - x > 0.05) corrida(x, v[0]);
     x = v[1];
   }
-  const ferro = p.ferro;
   for (const v of vaos) {
     const [c0, c1] = [f.chao(v[0]), f.chao(v[1])];
-    const base = Math.max(c0, c1);
-    const carro = v === f.carro;
-    const topo = base + altoDoPortao(f.tipo, h, carro);
-    m.marcar('portao');
-    m.com({ solo: Math.min(c0, c1) }, () => {
-      const desenhar = () => portao(m, v[0] + 0.02, v[1] - 0.02, Math.min(c0, c1) + 0.03, topo, RECUO_PORTAO, f.tipo === 'cerca' ? 'tubos' : f.portao, f.tipo === 'cerca' ? p.detalhe : ferro);
-      if (carro) m.peca('portao', (v[0] + v[1]) / 2, 0, desenhar);
-      else desenhar();
-      m.alvenaria(v[0], v[1], -Infinity);
-      // pilares dos lados
-      for (const q of [v[0] - PILAR, v[1]]) {
-        if (q < -0.01 || q + PILAR > f.largura + 0.01) continue;
-        m.caixa(q, q + PILAR, Math.min(c0, c1) - 0.4, topo + 0.08, -PILAR, 0, f.tipo === 'cerca' ? p.detalhe : f.tipo === 'pedra' ? p.parede : corpo, 'ftedc', { topo: topo + 0.08 });
-        m.caixa(q - 0.03, q + PILAR + 0.03, topo + 0.08, topo + 0.13, -PILAR - 0.03, 0.03, CONCRETO);
-      }
-    });
-  }
-  m.marcar('padrao');
-  const g = f.gente ?? f.carro;
-  if (g && f.tipo !== 'cerca') {
-    const q = g[1] + PILAR / 2 < f.largura ? g[1] + PILAR / 2 : g[0] - PILAR / 2;
-    if (f.tipo === 'muroAlto') {
-      const lado = q > g[1] ? q + 0.25 : q - 0.75;
-      if (lado > 0.1 && lado < f.largura - 0.7) interfone(m, lado, f.chao(lado), 0);
+    const solo = Math.min(c0, c1);
+    const topo = Math.max(c0, c1) + altoDoPortao(f.tipo, h, v === f.carro);
+    trechos.push({ nome: 'portao', x0: v[0], x1: v[1], y0: solo, y1: topo, z0: -0.08, z1: 0, solo, feito: { parte: 'portao', tipo: cerca ? 'tubos' : f.portao, de: solo + 0.03, topo } });
+    // pilares dos lados
+    for (const q of [v[0] - PILAR, v[1]]) {
+      if (q < -0.01 || q + PILAR > f.largura + 0.01) continue;
+      trechos.push({ nome: 'muro', x0: q, x1: q + PILAR, y0: solo - 0.4, y1: topo + 0.08, z0: -PILAR, z1: 0, ...(!cerca && { cheio: topo + 0.08 }), solo, feito: { parte: 'pilar', topo } });
     }
   }
   // o padrão de luz fica num pilar próprio; o sorteio sai sempre, para não mudar o que vem depois dele
@@ -96,56 +147,86 @@ export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): { topo: number
     const y = f.chao(xp);
     const t = y + PADRAO.alto;
     padrao = [xp + 0.1, t + 1.75];
-    m.com({ solo: y }, () => {
-      m.caixa(xp - PADRAO.meio, xp + PADRAO.meio, y - 0.4, t, PADRAO.z0, PADRAO.z1, p.parede, 'ftedc', { topo: t });
-      medidor(m, xp, y, 0.005, t + 1.7);
-      m.tubo([xp + 0.1, t, 0], [xp + 0.1, t + 1.75, 0], 0.03, ZINCO, 6);
-    });
+    trechos.push({ nome: 'muro', x0: xp - PADRAO.meio, x1: xp + PADRAO.meio, y0: y - 0.4, y1: t, z0: PADRAO.z0, z1: PADRAO.z1, cheio: t, solo: y, feito: { parte: 'padrao', x: xp, topo: t } });
   }
   const [c0, c1] = [f.chao(0.05), f.chao(f.largura - 0.05)];
   const reto = alto === h && h > 1.5 && Math.abs(c0 - c1) < 0.12;
-  return { topo: reto ? Math.max(c0, c1, f.quintal > Math.max(c0, c1) + 0.15 ? f.quintal : -Infinity) + h : null, padrao };
+  return { tipo: f.tipo, cores: { parede: p.parede, ferro: p.ferro, detalhe: p.detalhe }, trechos, topo: reto ? Math.max(c0, c1, f.quintal > Math.max(c0, c1) + 0.15 ? f.quintal : -Infinity) + h : null, padrao };
 }
 
-function corrida(m: Malha, f: Frente, p: Paleta, r: Sorte, a: number, b: number, h: number, alto: number, corpo: Acabamento): void {
-  const partes = degrausDoMuro(b - a, f.chao(a) - f.chao(b));
-  for (let i = 0; i < partes; i++) {
-    const [x0, x1] = [a + ((b - a) * i) / partes, a + ((b - a) * (i + 1)) / partes];
-    const [c0, c1] = [f.chao(x0), f.chao(x1)];
-    const [baixo, cima] = [Math.min(c0, c1), Math.max(c0, c1)];
-    // onde o quintal é mais alto que a rua, o muro vira arrimo
-    const pe = Math.max(cima, f.quintal > cima + 0.15 ? f.quintal : cima);
-    const topo = pe + h;
-    m.marcar('muro');
-    m.alvenaria(x0, x1, f.tipo === 'cerca' ? -Infinity : topo);
-    m.com({ solo: (c0 + c1) / 2 }, () => {
-      m.caixa(x0, x1, baixo - 0.4, topo, -ESPESSURA, 0, corpo, 'fted', { topo });
-      if (f.tipo !== 'cerca') m.caixa(x0 - 0.01, x1 + 0.01, topo, topo + 0.05, -ESPESSURA - 0.035, 0.035, f.tipo === 'tijolo' ? { ...CONCRETO, falha: 0.5 } : CONCRETO, 'ftedcb');
-      if (f.tipo === 'muroAlto') {
-        if (partes === 1 || i % 2 === 0) cercaEletrica(m, x0, x1, topo + 0.05);
-        return;
-      }
-      if (f.tipo === 'mureta' || f.tipo === 'tijolo') return;
-      const g1 = pe + alto;
-      if (f.tipo === 'cerca') ripas(m, x0, x1, topo, g1, p.detalhe, r);
-      else {
-        const vaos = Math.max(1, Math.round((x1 - x0) / 2.4));
-        for (let k = 0; k <= vaos; k++) {
-          const q = x0 + ((x1 - x0 - 0.2) * k) / vaos;
-          m.caixa(q, q + 0.2, topo + 0.05, g1 + 0.04, -ESPESSURA - 0.02, 0.01, p.parede, 'ftedc', { topo: g1 });
-          m.caixa(q - 0.025, q + 0.225, g1 + 0.04, g1 + 0.08, -ESPESSURA - 0.045, 0.035, CONCRETO);
-        }
-        m.com({ classe: 'miudo' }, () => {
-          const barras = Math.round((x1 - x0) / 0.12);
-          for (let k = 0; k < barras; k++) {
-            const q = x0 + 0.06 + ((x1 - x0 - 0.12) * k) / Math.max(1, barras - 1);
-            m.caixa(q - 0.009, q + 0.009, topo + 0.05, g1, -0.065, -0.047, p.ferro, 'fedt');
-          }
-        });
-        for (const y of [topo + 0.14, g1 - 0.14]) m.caixa(x0, x1, y, y + 0.03, -0.072, -0.04, p.ferro, 'ftcb');
+/**
+ * Planeja e desenha. Cada pedaço é uma peça que se derruba; `soCarro` é para quem só tem corpo próprio no portão de
+ * carro: o de gente vai com o muro.
+ */
+export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte, soCarro = false): Pick<ReturnType<typeof planejarFrente>, 'topo' | 'padrao'> {
+  const plano = planejarFrente(f, p, r);
+  desenharFrente(m, plano, soCarro ? f.carro?.[0] ?? NaN : undefined);
+  return plano;
+}
+
+/** Desenha o fecho todo, uma peça para cada pedaço, na ordem deles. Com `carro`, só o portão que começa ali se solta como portão. */
+export function desenharFrente(m: Malha, f: Fechado, carro?: number): void {
+  for (const t of f.trechos) {
+    const nome = t.nome === 'portao' && carro !== undefined && t.x0 !== carro ? 'muro' : t.nome;
+    m.peca(nome, (t.x0 + t.x1) / 2, 0, () => desenharTrecho(m, f, t), (t.x1 - t.x0) / 2);
+  }
+}
+
+/** Um pedaço só, igual todas as vezes. */
+export function desenharTrecho(m: Malha, f: Fechado, t: TrechoDeFecho): void {
+  const { x0, x1, y0, solo, feito } = t;
+  const { cores: p, tipo } = f;
+  const cerca = tipo === 'cerca';
+  m.com({ solo }, () => {
+    if (feito.parte === 'corrida') return corrida(m, f, t, feito);
+    if (feito.parte === 'portao') {
+      m.marcar('portao');
+      m.alvenaria(x0, x1, -Infinity);
+      return portao(m, x0 + 0.02, x1 - 0.02, feito.de, feito.topo, RECUO_PORTAO, feito.tipo, cerca ? p.detalhe : p.ferro);
+    }
+    if (feito.parte === 'pilar') {
+      const topo = feito.topo + 0.08;
+      m.marcar('portao');
+      m.caixa(x0, x1, y0, topo, -PILAR, 0, cerca ? p.detalhe : tipo === 'pedra' ? p.parede : corpoDe(f), 'ftedc', { topo });
+      m.caixa(x0 - 0.03, x1 + 0.03, topo, topo + 0.05, -PILAR - 0.03, 0.03, CONCRETO);
+      return;
+    }
+    const { x, topo } = feito;
+    m.marcar('padrao');
+    m.caixa(x0, x1, y0, topo, PADRAO.z0, PADRAO.z1, p.parede, 'ftedc', { topo });
+    medidor(m, x, solo, 0.005, topo + 1.7);
+    m.tubo([x + 0.1, topo, 0], [x + 0.1, topo + 1.75, 0], 0.03, ZINCO, 6);
+  });
+}
+
+function corrida(m: Malha, f: Fechado, { x0, x1, y0, solo }: TrechoDeFecho, { topo, grade, eletrica, interfone: q, semente }: Extract<TrechoDeFecho['feito'], { parte: 'corrida' }>): void {
+  const { tipo, cores: p } = f;
+  const cerca = tipo === 'cerca';
+  m.marcar('muro');
+  m.alvenaria(x0, x1, cerca ? -Infinity : topo);
+  m.caixa(x0, x1, y0, topo, -ESPESSURA, 0, corpoDe(f), 'fted', { topo });
+  if (cerca) return ripas(m, x0, x1, topo, grade, p.detalhe, sorteio(semente));
+  m.caixa(x0 - 0.01, x1 + 0.01, topo, topo + 0.05, -ESPESSURA - 0.035, 0.035, tipo === 'tijolo' ? { ...CONCRETO, falha: 0.5 } : CONCRETO, 'ftedcb');
+  if (tipo === 'gradeBaixa' || tipo === 'pedra') {
+    const vaos = Math.max(1, Math.round((x1 - x0) / 2.4));
+    for (let k = 0; k <= vaos; k++) {
+      const q = x0 + ((x1 - x0 - 0.2) * k) / vaos;
+      m.caixa(q, q + 0.2, topo + 0.05, grade + 0.04, -ESPESSURA - 0.02, 0.01, p.parede, 'ftedc', { topo: grade });
+      m.caixa(q - 0.025, q + 0.225, grade + 0.04, grade + 0.08, -ESPESSURA - 0.045, 0.035, CONCRETO);
+    }
+    m.com({ classe: 'miudo' }, () => {
+      const barras = Math.round((x1 - x0) / 0.12);
+      for (let k = 0; k < barras; k++) {
+        const q = x0 + 0.06 + ((x1 - x0 - 0.12) * k) / Math.max(1, barras - 1);
+        m.caixa(q - 0.009, q + 0.009, topo + 0.05, grade, -0.065, -0.047, p.ferro, 'fedt');
       }
     });
+    for (const y of [topo + 0.14, grade - 0.14]) m.caixa(x0, x1, y, y + 0.03, -0.072, -0.04, p.ferro, 'ftcb');
   }
+  if (eletrica) cercaEletrica(m, x0, x1, topo + 0.05);
+  if (q === undefined) return;
+  m.marcar('interfone');
+  interfone(m, q, solo, 0);
 }
 
 /** Haste e fios da cerca elétrica no alto do muro. */

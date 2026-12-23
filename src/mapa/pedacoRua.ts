@@ -1,18 +1,22 @@
 import { emVolta } from '../fisica/matematica';
 import type { Passeio } from '../cidade/tipos';
+import { MURO } from '../quebra/reacoes';
 import { especieDe, raioDoTronco } from './arvores';
 import { porCoisa } from './coisas';
 import type { ConfigRua, Lote } from './configRua';
 import { Corpos } from './corpos';
 import type { Objeto } from './objetos';
 import type { Pedaco } from './pedaco';
-import { PerfilRua } from './perfilRua';
+import { type LadoRua, PerfilRua } from './perfilRua';
 import { cortar } from './malha';
 import { type Area, type TipoArea, retangulo } from './planta';
 
 export const ESPESSURA_MURO = 0.3;
 /** Portão de garagem: metade do vão e altura. Fica um dedo à frente do muro, para a batida ser nele. */
 export const PORTAO = { meia: 1.45, altura: 2, folga: 0.01 } as const;
+
+/** Do muro até a parede da casa atrás dele. */
+const ATE_A_CASA = 4.4;
 
 /** Altura do chão na linha do muro, na frente do lote: o ponto mais baixo e o mais alto. */
 export const alturasDoLote = (p: PerfilRua, l: Lote): { baixo: number; alto: number; ladeira: boolean } => {
@@ -34,15 +38,33 @@ export function criarPedacoRua(c: ConfigRua, extras: (corpos: Corpos) => void = 
   const altura = (x: number, z: number) => perfil.altura(x, z);
   const corpos = new Corpos(altura);
   const { muro } = perfil;
+  const frentes: Record<LadoRua, Objeto[]> = { esquerdo: [], direito: [] };
   for (const l of c.lotes) {
-    const [a, b] = l.lado === 'esquerdo' ? [muro, muro + ESPESSURA_MURO] : [-muro - ESPESSURA_MURO, -muro];
+    const s = l.lado === 'esquerdo' ? 1 : -1;
+    const [a, b] = s > 0 ? [muro, muro + ESPESSURA_MURO] : [-muro - ESPESSURA_MURO, -muro];
     const y = alturasDoLote(perfil, l);
-    corpos.entre(l.tipo === 'loja' ? 'parede' : 'muro', a, b, y.baixo - 0.4, y.alto + (y.ladeira ? 2.2 : 2.4), l.z0, l.z1);
-    if (l.portao !== undefined) {
-      const s = l.lado === 'esquerdo' ? 1 : -1;
-      const [c, d] = [s * (muro - PORTAO.folga), s * (muro + 0.08)].sort((p, q) => p - q) as [number, number];
-      corpos.caixa('portao', c, d, l.portao - PORTAO.meia, l.portao + PORTAO.meia, PORTAO.altura, Math.min(altura(s * muro, l.portao - PORTAO.meia), altura(s * muro, l.portao + PORTAO.meia)));
+    const topo = y.alto + (y.ladeira ? 2.2 : 2.4);
+    if (l.tipo === 'loja') {
+      corpos.entre('parede', a, b, y.baixo - 0.4, topo, l.z0, l.z1);
+      continue;
     }
+    // o portão é dele mesmo: quando ele cai, o vão fica aberto
+    const meio = l.portao ?? l.garagem;
+    const vao = meio === undefined ? null : ([meio - PORTAO.meia, meio + PORTAO.meia] as const);
+    const cheios: (readonly [number, number])[] = vao ? [[l.z0, vao[0]], [vao[1], l.z1]] : [[l.z0, l.z1]];
+    for (const [z0, z1] of cheios) {
+      if (z1 - z0 < 0.02) continue;
+      corpos.entre('muro', a, b, y.baixo - 0.4, topo, z0, z1);
+      frentes[l.lado].push(Object.assign(corpos.lista.at(-1)!, { reacao: MURO, linha: frentes[l.lado] }));
+    }
+    if (vao) {
+      const [c, d] = [s * (muro - PORTAO.folga), s * (muro + 0.08)].sort((p, q) => p - q) as [number, number];
+      corpos.caixa('portao', c, d, ...vao, PORTAO.altura, Math.min(altura(s * muro, vao[0]), altura(s * muro, vao[1])));
+      frentes[l.lado].push(Object.assign(corpos.lista.at(-1)!, { linha: frentes[l.lado] }));
+    }
+    // quem passa pelo muro para na casa: em lote vazio, só no fundo do terreno
+    const longe = Math.min(c.fundo - 0.6, muro + (l.tipo === 'muro' ? 16 : ATE_A_CASA));
+    corpos.entre('parede', ...([s * longe, s * (longe + 0.3)].sort((p, q) => p - q) as [number, number]), y.baixo - 0.4, topo + 1, l.z0, l.z1);
   }
   extras(corpos);
   for (const p of c.postes) {

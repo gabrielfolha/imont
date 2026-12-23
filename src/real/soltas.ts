@@ -1,3 +1,4 @@
+import { type Cercado, type TrechoDeFecho, desenharTrecho } from '../cenario/construcao/frentes';
 import type { Fatia, Malha, Peca, P3 } from '../cenario/malha';
 import { type Especie, plantar } from '../cenario/plantas/arvores';
 import { desenharCoisa } from '../cenario/rua/coisas';
@@ -7,8 +8,10 @@ import { raioDoTronco } from '../mapa/arvores';
 import { COISAS, type NomeCoisa, type ParteCoisa } from '../mapa/coisas';
 import type { FormaObjeto, Objeto } from '../mapa/objetos';
 import { sorteio } from '../mapa/sorteio';
+import { CERCA, MURO } from '../quebra/reacoes';
 import type { PlanoCalcadas } from './calcadas';
 import { semente } from './trechos';
+import { cercarVazio } from './vazios';
 
 /*
  * O que um carro derruba nas ruas da cidade. O obreiro desenha tudo junto, em malhas grandes, e manda ao lado a lista
@@ -32,6 +35,8 @@ export type PlacaNaMalha = Pe & Pick<Fatia, 'inicio' | 'total'>;
 export interface Soltas {
   coisas: Solta[];
   vaos: VaoNaRua[];
+  /** Muros, grades e portões da frente dos terrenos. Cada pedaço deles se solta sozinho. */
+  cercados: Cercado[];
   placas: PlacaNaMalha[];
 }
 
@@ -44,6 +49,8 @@ export interface Trechos {
 export interface PecasCruas {
   coisas: Trechos;
   vaos: Trechos;
+  /** Um por pedaço, na ordem dos `cercados`. */
+  muros: Trechos;
 }
 
 const PLACA = { raio: 0.035, alto: 2.3 };
@@ -60,6 +67,10 @@ export function soltasDe(plano: PlanoCalcadas): Omit<Soltas, 'placas'> {
       ...plano.coisas.map(({ nome, lugar }): Solta => ({ nome, ...lugar })),
     ],
     vaos: [...plano.fios.map(([de, ate]): VaoNaRua => ({ de, ate, casa: null })), ...plano.ramais.map(([de, casa]): VaoNaRua => ({ de, ate: null, casa }))],
+    cercados: plano.fechos.map((f) => {
+      const { tipo, cores, trechos, x, z, dx, dz, semente: s } = cercarVazio(f);
+      return { tipo, cores, trechos, x, z, dx, dz, semente: s };
+    }),
   };
 }
 
@@ -91,7 +102,7 @@ export function fatiasDe({ fatias, ate }: Trechos, n: number, malhas: readonly F
 }
 
 /** Que malhas têm alguma peça: o índice destas não pode sair da memória, porque é por ele que a peça some do meio das outras. */
-export const comPecas = ({ coisas, vaos }: PecasCruas): ReadonlySet<number> => new Set([coisas, vaos].flatMap(({ fatias }) => Array.from({ length: fatias.length / 3 }, (_, k) => fatias[k * 3]!)));
+export const comPecas = ({ coisas, vaos, muros }: PecasCruas): ReadonlySet<number> => new Set([coisas, vaos, muros].flatMap(({ fatias }) => Array.from({ length: fatias.length / 3 }, (_, k) => fatias[k * 3]!)));
 
 /** Os corpos de uma coisa em pé: quase sempre um só. */
 export function objetosDe(s: Solta): Objeto[] {
@@ -110,4 +121,23 @@ export function objetosDe(s: Solta): Objeto[] {
     const de = p.de ?? 0;
     return por({ tipo: 'caixa', meia: [(p.x1 - p.x0) / 2, (p.alto - de) / 2, (p.z1 - p.z0) / 2] }, [(p.x0 + p.x1) / 2, (p.alto + de) / 2, (p.z0 + p.z1) / 2]);
   });
+}
+
+/** Desenha um pedaço do fecho, igual todas as vezes. */
+export function desenharDoCercado(m: Malha, c: Cercado, t: TrechoDeFecho): void {
+  m.em({ x: c.x, z: c.z, dx: c.dx, dz: c.dz }, () => m.com({ semente: c.semente }, () => m.peca(t.nome, (t.x0 + t.x1) / 2, 0, () => desenharTrecho(m, c, t), (t.x1 - t.x0) / 2)));
+}
+
+/** O corpo de cada pedaço do fecho, na ordem deles. Cada um sabe quem são os vizinhos: o carro que abre o muro pode levar o portão. */
+export function objetosDoCercado(c: Cercado): Objeto[] {
+  const rot = emVolta([0, 1, 0], Math.atan2(-c.dz, c.dx));
+  const linha: Objeto[] = [];
+  for (const t of c.trechos) {
+    linha.push({
+      nome: t.nome, forma: { tipo: 'caixa', meia: [(t.x1 - t.x0) / 2, (t.y1 - t.y0) / 2, (t.z1 - t.z0) / 2] }, rot, linha,
+      pos: soma([c.x, 0, c.z], girar(rot, [(t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2, (t.z0 + t.z1) / 2])),
+      ...(t.nome === 'muro' && { reacao: c.tipo === 'cerca' ? CERCA : MURO, cheio: (t.cheio ?? t.y0) - t.y0 }),
+    });
+  }
+  return linha;
 }

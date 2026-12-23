@@ -9,7 +9,7 @@ import { type NomeObjeto, type Objeto, SEM_GIRO } from '../src/mapa/objetos';
 import { pontas } from '../src/fisica/forma';
 import { decidir } from '../src/quebra/impacto';
 import { type Impacto, type Mexido, Quebra, foraDePrumo, peDe } from '../src/quebra/quebra';
-import { energiaParaSoltar, reacaoDe } from '../src/quebra/reacoes';
+import { MURO, energiaParaSoltar, reacaoDe } from '../src/quebra/reacoes';
 import { Mundo } from '../src/fisica/mundo';
 import { DT, Ensaio, NADA, jolt, novaPartida, planoInclinado } from './apoio';
 
@@ -253,7 +253,7 @@ describe('o que é pesado', () => {
     expect(b.impactos[0]!.velocidade * 3.6).toBeCloseTo(95, 0);
   });
 
-  it('muro não sai do lugar em velocidade nenhuma, mas avisa onde pegou', () => {
+  it('muro de quem não diz o que há atrás não sai do lugar em velocidade nenhuma, mas avisa onde pegou', () => {
     const b = batida([caixa('muro', 0, PERTO + 0.15, [3, 1.2, 0.15])], 60);
     b.rodar(0.5);
     expect(b.quebra.mexidos.size).toBe(0);
@@ -265,6 +265,92 @@ describe('o que é pesado', () => {
     expect(i.noCarro!.onde[2]).toBeCloseTo(b.frente, 1);
     expect(i.noCarro!.para[2]).toBeLessThan(-0.9);
     expect(i.forca).toBeGreaterThan(1e5);
+  });
+});
+
+describe('portão e muro de frente de casa', () => {
+  const portao = (perto = PERTO) => caixa('portao', 0, perto + 0.05, [1.45, 1, 0.045]);
+  const muro = (x0: number, x1: number, perto = PERTO): Objeto => ({ ...caixa('muro', (x0 + x1) / 2, perto + 0.15, [(x1 - x0) / 2, 1.2, 0.15]), reacao: MURO });
+  const velocidade = (b: Batida) => b.e.carro.corpo.GetLinearVelocity().GetZ() * 3.6;
+
+  it('a 12 km/h o portão entorta e segura o carro; a 25 cai inteiro e deixa o vão aberto', () => {
+    const fraca = batida([portao()], 12);
+    fraca.rodar(0.6);
+    expect(fraca.mexido()?.solto ?? null).toBeNull();
+    expect(fraca.mexido()!.tombo[1]).toBeGreaterThan(0.01);
+    expect(velocidade(fraca)).toBeLessThan(4);
+
+    const forte = batida([portao()], 25);
+    forte.rodar(0.12);
+    expect(forte.impactos[0]!.velocidade * 3.6).toBeCloseTo(25, 0);
+    expect(forte.mexido()!.solto !== null).toBe(true);
+    expect(velocidade(forte)).toBeGreaterThan(8);
+    forte.rodar(3);
+    expect(foraDePrumo(forte.mexido()!.agora.rot)).toBeGreaterThan(1.1);
+  });
+
+  it('todo carro, até o mais leve, derruba o portão a 25 km/h e abre o muro a 40', () => {
+    for (const { ficha } of carros) {
+      const perto = pontas(ficha).frente + 0.4;
+      const p = batida([portao(perto)], 25, ficha);
+      p.rodar(0.1);
+      expect(p.mexido()?.solto !== null, `${ficha.id} no portão`).toBe(true);
+      const m = batida([muro(-4, 4, perto)], 40, ficha);
+      m.rodar(0.1);
+      expect(m.mexido()?.rombos.length, `${ficha.id} no muro`).toBe(1);
+      abertas.splice(0).forEach((x) => x.fim());
+    }
+  });
+
+  it('a 42 km/h o muro abre só onde o carro passa, com tijolo no chão, e o carro sofre mais que ele', () => {
+    const b = batida([muro(-5, 5)], 42);
+    const antes = b.energia;
+    b.rodar(0.1);
+    const { rombos: [r] } = b.mexido()!;
+    const { buraco, cacos } = r!;
+    const largo = buraco.colunas.at(-1)! - buraco.colunas[0]!;
+    expect(largo).toBeGreaterThan(hatch91.largura);
+    expect(largo).toBeLessThan(hatch91.largura + 1);
+    // o que fica em pé são as duas pontas, e nenhuma está na frente do carro
+    const emPe = b.quebra.resta(b.objetos[0]!);
+    expect(emPe.length).toBe(2);
+    for (const o of emPe) if (o.forma.tipo === 'caixa') expect(Math.abs(o.pos[0]) - o.forma.meia[0]).toBeGreaterThan(hatch91.largura / 2 + 0.1);
+    expect(velocidade(b)).toBeLessThan(42 * 0.5);
+    expect(b.impactos[0]!.energia).toBeGreaterThan(antes * 0.7);
+    b.rodar(4);
+    const deitados = cacos.filter((c) => c.mexido.solto && c.mexido.agora.pos[1] < 0.6);
+    console.log(`buraco de ${largo.toFixed(2)} m, ${cacos.length} pedaços (${cacos.filter((c) => c.painel === null).length} tijolos), ${deitados.length} no chão, ${cacos.filter((c) => c.mexido.parado).length} parados`);
+    expect(cacos.filter((c) => c.painel === null).length).toBeGreaterThan(9);
+    expect(deitados.length).toBeGreaterThan(cacos.length * 0.9);
+    for (const { mexido: c } of cacos) if (c.solto) expect(c.solto.GetCenterOfMassPosition().GetY()).toBeGreaterThan(-0.02);
+  });
+
+  it('a 25 km/h o muro só racha; a segunda pancada igual no mesmo lugar derruba', () => {
+    const b = batida([muro(-4, 4)], 27);
+    b.rodar(0.4);
+    expect(b.mexido()!.rombos.length).toBe(0);
+    expect(b.mexido()!.cedido).toBeGreaterThan(0.3);
+    for (let i = 0; i < 3 && b.mexido()!.rombos.length === 0; i++) {
+      b.e.carro.colocar([0, 0.02, 0], [0, 0, 0, 1]);
+      b.lancar(27);
+      b.rodar(0.4);
+    }
+    expect(b.mexido()!.rombos.length).toBe(1);
+  });
+
+  it('perto da ponta o resto do muro cai junto e leva o portão vizinho; reposto, tudo volta', () => {
+    const linha: Objeto[] = [];
+    const [m, p] = [muro(-5, 0.6), { ...caixa('portao', 2.05, PERTO + 0.05, [1.45, 1, 0.045]) }];
+    linha.push(Object.assign(m, { linha }), Object.assign(p, { linha }));
+    const b = batida(linha, 45);
+    b.rodar(0.1);
+    expect(b.mexido(0)!.rombos.length).toBe(1);
+    expect(b.mexido(1)!.solto !== null).toBe(true);
+    expect(b.quebra.resta(m).length).toBe(1);
+    b.quebra.repor();
+    expect(b.quebra.mexidos.size).toBe(0);
+    expect(b.quebra.resta(m)[0]).toBe(m);
+    expect(b.e.mundo.corpoDe(p) !== undefined).toBe(true);
   });
 });
 

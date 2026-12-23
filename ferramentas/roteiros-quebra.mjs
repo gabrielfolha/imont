@@ -9,6 +9,7 @@ const congelar = (pagina) => pagina.evaluate(() => {
   jogo.video.automatica = false;
   jogo.hud.raiz.style.visibility = 'hidden';
   jogo.opcoes.espelhosNaTela = false;
+  if (jogo.gente) jogo.gente.grupo.visible = false;
 });
 
 /** Câmera parada. As alturas são medidas do chão que há embaixo do ponto olhado. */
@@ -49,6 +50,19 @@ const lancar = (pagina, { x, z, rumo = 0, kmh, carro, missao = 0 }) => pagina.ev
   });
 }, { x, z, rumo, kmh, carro, missao });
 
+/** Guarda a velocidade de cada batida do carro de quem joga, em km/h: a do lançamento não vale, porque a guia freia. */
+const anotarToques = (pagina) => pagina.evaluate(() => {
+  const { jogo } = window.__imont;
+  const { quebra } = jogo.partida ?? jogo.passeio;
+  window.__toques = [];
+  window.__semOuvir?.();
+  window.__semOuvir = quebra.ouvir((i) => {
+    if (i.quem && i.efeito !== 'baque' && window.__toques.length < 12) window.__toques.push(`${i.objeto.nome} a ${(i.velocidade * 3.6).toFixed(0)}: ${i.efeito}${i.rombo ? `, buraco de ${(i.rombo.buraco.colunas.at(-1) - i.rombo.buraco.colunas[0]).toFixed(1)} m em ${i.rombo.cacos.length} pedaços` : ''}`);
+  });
+});
+/** As batidas desde a última leitura. */
+const lerToques = (pagina) => pagina.evaluate(() => window.__toques?.splice(0) ?? []);
+
 /** Anda até cada hora da lista, em segundos, e tira uma foto. */
 async function sequencia({ pagina, foto }, nome, horas) {
   let agora = 0;
@@ -58,14 +72,47 @@ async function sequencia({ pagina, foto }, nome, horas) {
       if (dt > 0) t.simular(dt);
       t.jogo.quadro(0);
       const p = t.jogo.partida;
-      return { v: +(p.carro.velocidade * 3.6).toFixed(1), toques: p.toques, mexidos: [...p.quebra.mexidos.values()].map((m) => `${m.objeto.nome}${m.solto ? ' solto' : ''} ${m.cedido.toFixed(2)}`) };
+      return { v: +(p.carro.velocidade * 3.6).toFixed(1), toques: p.toques, mexidos: [...p.quebra.mexidos.values()].map((m) => `${m.objeto.nome}${m.solto ? ' solto' : m.rombos.length ? ' aberto' : ''} ${m.cedido.toFixed(2)}`) };
     }, h - agora);
     agora = h;
     await pagina.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     await foto(`quebra-${nome}-${h.toFixed(2)}`);
-    console.log(nome, h, JSON.stringify(estado));
+    console.log(nome, h, JSON.stringify(estado), (await lerToques(pagina)).join('; '));
   }
 }
+
+/**
+ * De frente para um muro ou portão da rua, com o caminho livre: o lugar do carro e as câmeras. O muro tem de ser cheio de
+ * verdade no trecho todo em que o carro passa; o baixo é o que tem grade em cima. Acha sozinho, porque as casas são sorteadas.
+ */
+const deFrente = (pagina, qual) => pagina.evaluate((q) => {
+  const { partida: p } = window.__imont.jogo;
+  const { quebra, frota: { mundo } } = p;
+  const chao = (x, z) => mundo.alturaAbaixo(x, 30, z) ?? 0;
+  const lugares = [];
+  for (const o of p.obstaculos) {
+    if (o.nome !== (q === 'portao' ? 'portao' : 'muro') || o.forma.tipo !== 'caixa' || Math.abs(o.pos[0]) < 6) continue;
+    const meio = o.nome === 'portao' ? 0 : Math.max(o.forma.meia[0], o.forma.meia[2]) - 1.5;
+    for (let d = -meio; d <= meio + 1e-6; d += 0.4) lugares.push([o.pos[0], o.pos[2] + d]);
+  }
+  const serve = ([x, z]) => {
+    const lado = Math.sign(x);
+    const pe = chao(lado * 7, z);
+    if (q !== 'portao') for (let u = -1.4; u <= 1.41; u += 0.35) {
+      const cheio = (quebra.cheioEm(x, z + u) ?? -Infinity) - pe;
+      if (q === 'muro' ? cheio < 1.6 : cheio < 0.35 || cheio > 1) return false;
+    }
+    for (const h of [0.35, 0.9]) for (let u = -1; u <= 1.01; u += 0.25) if (mundo.livre([lado * 2.2, pe + h, z + u], [lado, 0, 0], 5.1, new Set()) < 5) return false;
+    return true;
+  };
+  const melhor = lugares.filter(serve).sort((a, b) => Math.abs(a[1]) - Math.abs(b[1]))[0];
+  if (!melhor) return null;
+  const [lado, z] = [Math.sign(melhor[0]), melhor[1]];
+  return {
+    carro: { x: lado * 4, z, rumo: (lado * Math.PI) / 2 }, de: [lado * 3.6, 1.9, z + 4.6], para: [lado * 7.3, 0.9, z + 0.2], fov: 55,
+    depois: { de: [lado * 3.4, 1.7, z + 1.6], para: [lado * 7.8, 0.55, z] },
+  };
+}, qual);
 
 const CENAS = {
   nova: { carro: { x: -5.4, z: 50.9, kmh: 40, rumo: 3.1416 }, de: [0.9, 2, 46], para: [-5.35, 1.6, 45.8], fov: 52, horas: [0, 0.15, 0.24, 0.34, 0.46, 0.62, 0.9, 2.5], depois: { de: [-4.2, 0.9, 48.3], para: [-5.35, 0.1, 47] } },
@@ -78,8 +125,12 @@ const CENAS = {
   posteCai: { carro: { x: 5.2, z: -18.4, kmh: 95 }, de: [2.2, 2.2, 1.6], para: [5, 2.5, -8.5], fov: 62, horas: [0.15, 0.3, 0.6, 1, 1.5, 2, 2.6, 4.5], depois: { de: [3.1, 1.3, -8.2], para: [5, 0.3, -9.9] } },
   lixeira: { carro: { x: -5.4, z: -9.6, kmh: 25 }, de: [-1, 1.6, -7], para: [-5.2, 0.6, -4], horas: [0, 0.2, 0.35, 0.6, 1, 2.2] },
   cones: { carro: { x: 2.9, z: -29.7, kmh: 30 }, de: [-1.5, 1.8, -27], para: [3.2, 0.5, -23.1], horas: [0, 0.2, 0.4, 0.8, 1.3, 2.5] },
-  muro: { carro: { x: 2.4, z: -15.4, kmh: 32, rumo: 1.35 }, de: [2.6, 1.6, -11.2], para: [7.4, 0.7, -14.4], horas: [0.4], depois: { de: [4.4, 1.3, -13.2], para: [7.3, 0.6, -14.6] } },
-  portao: { carro: { x: 2.4, z: 20.8, kmh: 26, rumo: 1.57 }, de: [2.4, 1.6, 24.2], para: [7.4, 0.9, 20.8], horas: [0.5], depois: { de: [4, 1.5, 22.6], para: [7.4, 0.9, 20.8] } },
+  muro: { frente: 'muro', kmh: 44 },
+  muroForte: { frente: 'muro', kmh: 75 },
+  muroRacha: { frente: 'muro', kmh: 26, horas: [0, 0.16, 0.6] },
+  muroBaixo: { frente: 'muroBaixo', kmh: 44 },
+  portao: { frente: 'portao', kmh: 27 },
+  portaoFraco: { frente: 'portao', kmh: 13, horas: [0, 0.4, 1] },
   cancela: { carro: { missao: 3, x: 8.4, z: 5.4, kmh: 24, rumo: 3.1416 }, de: [11.4, 1.9, 4.2], para: [7.8, 0.9, 0.4], horas: [0, 0.4, 0.7, 1.2, 2.4] },
   orelhao: { carro: { x: -1.2, z: 4.1, kmh: 24, rumo: -1.5708 }, de: [-2.4, 1.8, 8.5], para: [-5.6, 1, 3.9], horas: [0, 0.35, 0.5, 0.8, 1.3, 2.4] },
   grade: { carro: { x: 3.4, z: -28.3, kmh: 28 }, de: [-0.6, 1.7, -26.3], para: [3.4, 0.6, -23.9], horas: [0, 0.24, 0.4, 0.7, 1.4] },
@@ -90,9 +141,20 @@ export async function quebra({ pagina, foto }) {
   await congelar(pagina);
   const nomes = process.env.CENA?.split(',') ?? Object.keys(CENAS);
   for (const n of nomes) {
-    const { carro, de, para, fov, horas, depois } = CENAS[n];
+    const { frente, kmh, ...cena } = CENAS[n];
+    if (frente) {
+      await pagina.evaluate(() => window.__imont.missao(0));
+      const achada = await deFrente(pagina, frente);
+      if (!achada) {
+        console.log(n, 'nenhum com o caminho livre');
+        continue;
+      }
+      Object.assign(cena, achada, { carro: { ...achada.carro, kmh }, horas: cena.horas ?? [0, 0.14, 0.2, 0.3, 0.45, 0.7, 1.1, 2.5] });
+    }
+    const { carro, de, para, fov, horas, depois } = cena;
     const id = carro.carro === 'pesado' ? process.env.PESADO ?? 'lumiar4' : 'hatch91';
     await lancar(pagina, { ...carro, carro: id });
+    await anotarToques(pagina);
     await olhar(pagina, de, para, fov);
     await sequencia({ pagina, foto }, n, horas);
     if (!depois) continue;
@@ -133,6 +195,9 @@ const NA_CIDADE = {
   saco: { kmh: 25, camera: [2.5, 4, 1.6], mira: [1.5, 0.4], fov: 50, horas: [0, 0.45, 0.8, 2] },
   orelhao: { kmh: 40, camera: [3, 5, 1.8], mira: [1, 1], fov: 52, horas: [0, 0.3, 0.6, 1.2, 2.5] },
   banco: { kmh: 40, camera: [3, 5, 1.6], mira: [1, 0.6], fov: 52, horas: [0, 0.3, 0.6, 1.2, 2.5] },
+  // de frente, saindo da rua
+  muro: { kmh: 48, camera: [3.4, 4.6, 1.8], mira: [0.4, 0.9], fov: 58, horas: [0, 0.16, 0.24, 0.4, 0.7, 1.2, 3] },
+  portao: { kmh: 30, camera: [3.4, 4.6, 1.8], mira: [0.4, 0.9], fov: 58, horas: [0, 0.24, 0.34, 0.5, 0.8, 1.4, 3] },
 };
 
 /** Leva quem joga para perto da mais próxima com a rua livre e joga o carro nela, vindo ao longo da guia. Devolve se achou. */
@@ -144,7 +209,9 @@ const lancarNaCidade = (pagina, nome, { kmh, camera, mira, fov }) => pagina.eval
   const longe = ({ peca }) => Math.hypot(peca.x - casa[0], peca.z - casa[2]);
   const chao = (x, z) => p.mundo.alturaAbaixo(x, 600, z, 800);
   const grossa = ({ objetos: [{ forma }] }) => (o.nome === 'arvore' && forma.tipo === 'cilindro' ? Math.round(forma.raio * 50) : 0);
-  const todas = [...soltas.pedacos.values()].flatMap((q) => q.coisas).filter((c) => c.peca.nome === o.nome && !c.objetos.some((x) => p.quebra.mexidos.has(x)));
+  const deFrente = o.nome === 'muro' || o.nome === 'portao';
+  const todas = [...soltas.pedacos.values()].flatMap((q) => (deFrente ? q.muros : q.coisas)).filter((c) => c.peca.nome === o.nome && !c.objetos.some((x) => p.quebra.mexidos.has(x)))
+    .filter((c) => !deFrente || (c.peca.meio > 1.3 && c.peca.meio < 5 && (o.nome === 'portao' || (c.objetos[0].cheio > 1.9 && c.objetos[0].reacao.materia === 'reboco'))));
   todas.sort((a, b) => grossa(a) - grossa(b) || longe(a) - longe(b));
   for (const c of todas.slice(0, 40)) {
     const { x, z, dx, dz } = c.peca;
@@ -152,7 +219,7 @@ const lancarNaCidade = (pagina, nome, { kmh, camera, mira, fov }) => pagina.eval
     await cidade.esperar(x, z);
     const y = chao(x, z);
     const livre = (s) => [-1.2, -0.3, 0.6].every((u) => p.mundo.livre([x + dz * s * 0.6 + dx * u, y + 0.7, z - dx * s * 0.6 + dz * u], [dz * s, 0, -dx * s], 9, new Set()) > 8.9);
-    const s = livre(1) ? 1 : livre(-1) ? -1 : 0;
+    const s = !deFrente && livre(1) ? 1 : livre(-1) ? -1 : 0;
     if (!s) continue;
     // espera o desenho de perto do bloco, que é o que se vê ao dirigir
     for (let k = 0; k < 1500 && !c.trechos.perto.length && o.nome !== 'placa'; k++) {
@@ -183,6 +250,7 @@ const lancarNaCidade = (pagina, nome, { kmh, camera, mira, fov }) => pagina.eval
       cameras.camera.updateMatrixWorld();
     };
     window.__alvo = c;
+    if (jogo.vida) jogo.vida.gente.grupo.visible = false;
     return true;
   }
   jogo.indoPara = null;
@@ -207,6 +275,7 @@ export async function quebraCidade({ pagina, foto }) {
       jogo.hud.raiz.style.visibility = 'hidden';
       jogo.opcoes.espelhosNaTela = false;
     });
+    await anotarToques(pagina);
     let agora = 0;
     for (const h of cena.horas) {
       const estado = await pagina.evaluate((dt) => {
@@ -216,12 +285,12 @@ export async function quebraCidade({ pagina, foto }) {
         const { passeio: p } = t.jogo;
         const { peca, objetos } = window.__alvo;
         const m = objetos.map((x) => p.quebra.mexidos.get(x)).find(Boolean);
-        return { v: +(p.carro.velocidade * 3.6).toFixed(1), alvo: m ? (m.solto ? 'solto' : 'mexido') : 'em pé', andou: m ? +Math.hypot(m.agora.pos[0] - peca.x, m.agora.pos[2] - peca.z).toFixed(1) : 0, caidos: [...p.quebra.mexidos.values()].filter((x) => x.solto).length };
+        return { v: +(p.carro.velocidade * 3.6).toFixed(1), alvo: m ? (m.solto ? 'solto' : m.rombos.length ? 'aberto' : 'mexido') : 'em pé', andou: m ? +Math.hypot(m.agora.pos[0] - peca.x, m.agora.pos[2] - peca.z).toFixed(1) : 0, caidos: [...p.quebra.mexidos.values()].filter((x) => x.solto).length };
       }, h - agora);
       agora = h;
       await pagina.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       await foto(`quebra-cidade-${nome}-${h.toFixed(2)}`);
-      console.log(nome, h, JSON.stringify(estado));
+      console.log(nome, h, JSON.stringify(estado), (await lerToques(pagina)).join('; '));
     }
   }
 }

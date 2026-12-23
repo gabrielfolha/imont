@@ -1,4 +1,5 @@
 import type { Mesh } from 'three';
+import type { Cercado } from '../cenario/construcao/frentes';
 import { type Fatia, Malha, type MateriaisMalha, type Peca } from '../cenario/malha';
 import { Quebrados } from '../cenario/quebra/quebrados';
 import { type Fio, type Vao } from '../cenario/rua/fiacao';
@@ -10,7 +11,7 @@ import { type Forma2, vistoDeCima } from '../pessoas/mente/plano';
 import type { Quebra } from '../quebra/quebra';
 import type { Canteiro, Derrubavel } from '../transito/ponto3d';
 import { ChaoLembrado } from './chao-lembrado';
-import { type PecasCruas, type Solta, type Soltas, type VaoNaRua, desenharSolta, fatiasDe, objetosDe } from './soltas';
+import { type PecasCruas, type Solta, type Soltas, type VaoNaRua, desenharDoCercado, desenharSolta, fatiasDe, objetosDe, objetosDoCercado } from './soltas';
 import { semente } from './trechos';
 
 /** A menos de `entra` metros de quem joga a coisa tem corpo na física; a mais de `sai`, é só desenho; a menos de `ja`, entra na hora. */
@@ -33,6 +34,8 @@ interface DaRua extends NasMalhas {
   chave: string;
   objetos: readonly Objeto[];
   dentro: boolean;
+  /** De que fecho este pedaço é, com os corpos de todos os dele. */
+  fecho?: readonly [chave: string, objetos: readonly Objeto[]];
 }
 
 interface FiosDaRua extends NasMalhas {
@@ -42,6 +45,8 @@ interface FiosDaRua extends NasMalhas {
 
 interface Pedaco {
   coisas: DaRua[];
+  /** Os pedaços dos muros da frente, um depois do outro. */
+  muros: DaRua[];
   vaos: FiosDaRua[];
 }
 
@@ -58,6 +63,8 @@ export class RuaQueQuebra implements Canteiro {
   /** O que alguém já tirou do lugar em blocos que foram embora. */
   private readonly mexidas = new Map<string, DaRua>();
   private readonly fiosMexidos = new Map<string, FiosDaRua>();
+  /** Os corpos de cada fecho com algum pedaço fora do lugar: quem volta tem de continuar vizinho de quem caiu. */
+  private readonly fechosMexidos = new Map<string, readonly Objeto[]>();
   /** Quem está perto e ainda espera um corpo, do mais perto para o mais longe. */
   private fila: { c: DaRua; d: number }[] = [];
   private olhou = { x: Infinity, z: 0 };
@@ -78,7 +85,7 @@ export class RuaQueQuebra implements Canteiro {
       c.trechos.longe = [{ malha: placas!, inicio: p.inicio, total: p.total }];
       coisas.push(c);
     }
-    this.por(bloco, { coisas, vaos: soltas.vaos.map((v) => this.fios(v)) });
+    this.por(bloco, { coisas, muros: soltas.cercados.flatMap((c) => this.cercado(c, x0, z0)), vaos: soltas.vaos.map((v) => this.fios(v)) });
   }
 
   /** Coisas com o desenho e o corpo já prontos, que entram e saem por outra conta que não a dos blocos. O mesmo `nome` é o mesmo lugar: o que caiu ali continua caído. */
@@ -88,18 +95,19 @@ export class RuaQueQuebra implements Canteiro {
       c.trechos = { longe: peca.fatias, perto: [] };
       return c;
     });
-    this.por(nome, { coisas, vaos: [] });
+    this.por(nome, { coisas, muros: [], vaos: [] });
   }
 
   private por(bloco: string, p: Pedaco): void {
     this.pedacos.set(bloco, p);
     const novo = (c: NasMalhas) => !c.conhecida;
-    this.quebrados.registrar({ derrubaveis: p.coisas.filter(novo).map((c) => c.peca), vaos: p.vaos.filter(novo).map((c) => c.vao), alvenarias: [] });
-    for (const c of [...p.coisas, ...p.vaos]) {
+    const inteiras = [...p.coisas, ...p.muros];
+    this.quebrados.registrar({ derrubaveis: inteiras.filter(novo).map((c) => c.peca), vaos: p.vaos.filter(novo).map((c) => c.vao), alvenarias: [] });
+    for (const c of [...inteiras, ...p.vaos]) {
       c.conhecida = true;
       this.arrumar(c);
     }
-    for (const c of p.coisas) this.quebrados.mostrar(c.peca, true);
+    for (const c of inteiras) this.quebrados.mostrar(c.peca, true);
     this.olhou.x = Infinity;
   }
 
@@ -113,13 +121,14 @@ export class RuaQueQuebra implements Canteiro {
       this.arrumar(c);
     });
     por(p.coisas, pecas.coisas);
+    por(p.muros, pecas.muros);
     por(p.vaos, pecas.vaos);
   }
 
   /** O bloco ficou longe e o desenho de perto foi embora. */
   apagou(bloco: string): void {
     const p = this.pedacos.get(bloco);
-    for (const c of p ? [...p.coisas, ...p.vaos] : []) {
+    for (const c of p ? [...p.coisas, ...p.muros, ...p.vaos] : []) {
       c.trechos.perto = [];
       this.arrumar(c);
     }
@@ -131,8 +140,9 @@ export class RuaQueQuebra implements Canteiro {
     if (!p) return;
     this.pedacos.delete(bloco);
     const { quebrados } = this;
-    for (const c of p.coisas) this.recolher(c);
-    const [ficam, saem] = [p.coisas.filter((c) => this.mexeram(c)), p.coisas.filter((c) => !this.mexeram(c))];
+    const inteiras = [...p.coisas, ...p.muros];
+    for (const c of inteiras) this.recolher(c);
+    const [ficam, saem] = [inteiras.filter((c) => this.mexeram(c)), inteiras.filter((c) => !this.mexeram(c))];
     const [presos, soltos] = [p.vaos.filter((v) => !quebrados.tem(v.peca)), p.vaos.filter((v) => quebrados.tem(v.peca))];
     quebrados.largar({ derrubaveis: saem.map((c) => c.peca), vaos: presos.map((v) => v.vao), alvenarias: [] });
     for (const c of [...ficam, ...soltos]) {
@@ -143,6 +153,7 @@ export class RuaQueQuebra implements Canteiro {
       quebrados.mostrar(c.peca, false);
       this.mexidas.set(c.chave, c);
     }
+    for (const c of ficam) if (c.fecho) this.fechosMexidos.set(...c.fecho);
     for (const v of soltos) this.fiosMexidos.set(v.chave, v);
     this.olhou.x = Infinity;
   }
@@ -153,7 +164,7 @@ export class RuaQueQuebra implements Canteiro {
       this.olhou = { x, z };
       this.fila = [];
       for (const p of this.pedacos.values()) {
-        for (const c of p.coisas) {
+        for (const lista of [p.coisas, p.muros]) for (const c of lista) {
           const d = Math.hypot(c.peca.x - x, c.peca.z - z);
           if (!c.dentro && d < PERTO.entra) this.fila.push({ c, d });
           else if (c.dentro && d > PERTO.sai) this.recolher(c);
@@ -198,8 +209,21 @@ export class RuaQueQuebra implements Canteiro {
     return this.lembrar(`${s.nome}|${lugar(s.x, s.z)}`, () => ({ peca: { nome: s.nome, x: s.x, z: s.z, dx: s.dx, dz: s.dz, fatias: [], refazer: s.nome === 'placa' ? undefined : () => this.redesenhar(s, x0, z0) }, objetos: objetosDe(s) }));
   }
 
+  private cercado(c: Cercado, x0: number, z0: number): DaRua[] {
+    const chave = lugar(c.x, c.z, c.dx);
+    const objetos = this.fechosMexidos.get(chave) ?? objetosDoCercado(c);
+    this.fechosMexidos.delete(chave);
+    return c.trechos.map((t, n) => {
+      const meio = (t.x0 + t.x1) / 2;
+      const [x, z] = [c.x + c.dx * meio, c.z + c.dz * meio];
+      return this.lembrar(`${t.nome}|${lugar(x, z)}|${n}`, () => ({
+        peca: { nome: t.nome, x, z, dx: c.dx, dz: c.dz, meio: (t.x1 - t.x0) / 2, fatias: [], refazer: () => this.sozinha(x0, z0, (m) => desenharDoCercado(m, c, t)) }, objetos: [objetos[n]!], fecho: [chave, objetos],
+      }));
+    });
+  }
+
   /** A que alguém já mexeu e que foi embora com o lugar dela ou, se não houver, uma nova. */
-  private lembrar(chave: string, nova: () => Pick<DaRua, 'peca' | 'objetos'>): DaRua {
+  private lembrar(chave: string, nova: () => Pick<DaRua, 'peca' | 'objetos' | 'fecho'>): DaRua {
     const ja = this.mexidas.get(chave);
     this.mexidas.delete(chave);
     return ja ?? { chave, ...nova(), dentro: false, conhecida: false, trechos: semTrechos() };
@@ -219,8 +243,12 @@ export class RuaQueQuebra implements Canteiro {
 
   /** A mesma coisa, desenhada sozinha: os números das malhas do bloco já estão só na placa de vídeo. */
   private redesenhar(s: Solta, x0: number, z0: number): readonly Fatia[] {
+    return this.sozinha(x0, z0, (m) => desenharSolta(m, s));
+  }
+
+  private sozinha(x0: number, z0: number, desenhar: (m: Malha) => void): readonly Fatia[] {
     const m = new Malha();
-    m.em({ x: -x0, z: -z0, dx: 1, dz: 0 }, () => desenharSolta(m, s));
+    m.em({ x: -x0, z: -z0, dx: 1, dz: 0 }, () => desenhar(m));
     const grupo = m.montar(this.unicos);
     grupo.position.set(x0, 0, z0);
     grupo.updateMatrixWorld(true);

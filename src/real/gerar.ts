@@ -1,3 +1,4 @@
+import type { Cercado } from '../cenario/construcao/frentes';
 import type { PecaCrua } from '../marcos/bloco';
 import type { PontoDeGente } from '../marcos/conhecidos/marco';
 import type { Parada } from '../marcos/tipos';
@@ -87,10 +88,12 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   const bloco = vizinhos.find((b) => chaveBloco(b.i, b.j) === chaveBloco(i, j));
   const comercio = tentar('comércios', () => comercioDeLonge(t, i, j, lado, bloco, chao), { pecas: [], resto: bloco?.predios ?? [], portas: [], paradas: [], gente: [] });
   const calcadas = tentar('calçadas', () => calcadasDe(i, j, bloco, vizinhos, chao, lado), semRua());
-  tentar('calçadas (malha)', () => tecerCalcadas(t, calcadas, 'colisao', 'canteiro'), undefined);
+  tentar('calçadas (malha)', () => tecerCalcadas(t, calcadas, 'canteiro'), undefined);
   const placas: PlacaNaMalha[] = [];
   const viz = new Vizinhanca(vizinhos);
   const guardados: Parado[] = [];
+  // na ordem em que `construirPredios` os desenha
+  const cercados: Cercado[] = [];
   if (bloco) {
     const esquinas = esquinasDe(vizinhos);
     for (const v of bloco.vias) {
@@ -106,6 +109,7 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
       tentar('parede de prédio', () => {
         const obra = obraDe(p, chao, viz);
         if (obra) {
+          cercados.push(...(obra.cercados ?? []));
           tecerObra(t, obra);
           guardados.push(...carrosGuardados(obra, p));
         } else tecerColisao(t, p, chao.altura);
@@ -120,8 +124,9 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
     if (comercio.portas.some((q) => q.aberto && Math.hypot(q.x - c.x, q.z - c.z) < 6) || parados.some((o) => ruaDe(o) !== ruaDe(c) && Math.hypot(o.x - c.x, o.z - c.z) < COLADOS)) continue;
     parados.push(c);
   }
-  const casas = tentar('prédios', () => construirPredios(comercio.resto, chao, x0, z0, lado, true, viz, (m) => desenharCalcadas(m, calcadas)), { malhas: [], falhas: 0, portas: [], pecas: { coisas: recolher([], []), vaos: recolher([], []) } });
-  const soltas = { ...tentar('soltas', () => soltasDe(calcadas), { coisas: [], vaos: [] }), placas };
+  const casas = tentar('prédios', () => construirPredios(comercio.resto, chao, x0, z0, lado, true, viz, (m) => desenharCalcadas(m, calcadas)), { malhas: [], falhas: 0, portas: [], pecas: { coisas: recolher([], []), vaos: recolher([], []), muros: recolher([], []) } });
+  const dasCalcadas = tentar('soltas', () => soltasDe(calcadas), { coisas: [], vaos: [], cercados: [] });
+  const soltas: Soltas = { ...dasCalcadas, cercados: [...cercados, ...dasCalcadas.cercados], placas };
   return { i, j, x0, z0, avisos, malhas: t.malhas(), predios: casas.malhas, soltas, pecas: casas.pecas, comercio: comercio.pecas, parados, portas: [...comercio.portas, ...casas.portas], paradas: comercio.paradas, gente: comercio.gente };
 }
 
