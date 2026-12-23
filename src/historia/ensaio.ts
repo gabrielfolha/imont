@@ -51,7 +51,8 @@ const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const degrau = (v: number) => v * v * (3 - 2 * v);
 const A_PE = 1.7;
 /** O carro do ensaio: litros que cabem e com quantos ele começa. */
-const CABEM = capacidadeDe({});
+const FICHA = { massa: 1275, tanque: 47 };
+const CABEM = capacidadeDe(FICHA);
 const COMECA_COM = 0.45 * CABEM;
 /** Com uma nota de vinte entram estes litros. */
 const DE_VINTE = 3.2;
@@ -111,6 +112,10 @@ export class Ensaio implements MundoDaHistoria {
     this.tanque = litros;
   }
 
+  porTanquePara(metros: number): void {
+    this.tanque = litrosPara(metros, FICHA);
+  }
+
   /** O dos outros anda sempre. */
   get ligado(): boolean {
     return this.volante !== 'meu' || this.tanque > 0;
@@ -136,7 +141,7 @@ export class Ensaio implements MundoDaHistoria {
   private passo(): void {
     const c = this.aqui;
     this.tempo += this.dt;
-    if (this.volante === 'meu' && !this.pe && this.tanque > 0) this.tanque = Math.max(0, this.tanque - gasto(3500 + Math.abs(this.v) * (400 + 1000 * Math.max(0, this.aceleracao)), this.dt));
+    if (this.volante === 'meu' && !this.pe && this.tanque > 0) this.tanque = Math.max(0, this.tanque - gasto(3500 + Math.abs(this.v) * (400 + 1000 * Math.max(0, this.aceleracao)), this.dt, FICHA));
     const { meu: _, ...carros } = this.carros;
     const l: Leitura = {
       dt: this.dt, x: c.x, y: this.y, z: c.z, rumo: c.rumo, velocidade: this.v, acelerador: this.v > 0.2 ? Math.max(0, Math.min(1, this.aceleracao / 4 + 0.08 + this.v * this.v * 0.0014)) : 0, marcha: this.v < 0 ? 'R' : 'D', freioMao: false,
@@ -265,7 +270,7 @@ export class Ensaio implements MundoDaHistoria {
       }
       const outro = carroPedido(this.motor.atual?.cenas[a.cena]?.acontece.map((x) => x.quando) ?? []);
       const alvo = this.maisPerto();
-      if (this.abastece && alvo && this.volante === 'meu' && this.tanque < litrosPara(this.cidade.metros(this.aqui, alvo)) * 1.3 + 0.2) this.abastecer();
+      if (this.abastece && alvo && this.volante === 'meu' && this.tanque < litrosPara(this.cidade.metros(this.aqui, alvo), FICHA) * 1.3 + 0.2) this.abastecer();
       if (alvo && Math.hypot(alvo.x - this.aqui.x, alvo.z - this.aqui.z) > 5) {
         if (!this.ir(alvo, mudou) && !mudou()) return null;
         continue;

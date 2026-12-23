@@ -141,7 +141,7 @@ describe('posto na cidade', () => {
     const b = [...c.blocos.values()].find((q) => q.predios.some((p) => p.uso === 'posto'))!;
     const bombas = gerar(c, b.i, b.j).paradas.filter((q) => q.tipo === 'abastecer');
     for (const p of bombas) {
-      const { ilha, espera } = postoDele(p, bombas);
+      const { ilha, espera } = postoDele(p);
       expect(Math.hypot(ilha.x, ilha.z)).toBeCloseTo(1, 6);
       for (const q of bombas) {
         // para o lado e para a frente do ponto em que o carro para
