@@ -83,6 +83,10 @@ export interface FichaCarro {
   bitolaTraseira: number;
   raioRoda: number;
   larguraPneu: number;
+  /** Meio do vidro do retrovisor esquerdo, no espaço do carro. O direito fica do outro lado, na mesma altura. Sem isso, um lugar parecido. */
+  espelho?: readonly [x: number, y: number, z: number];
+  /** A lataria medida na malha. Sem isso, uma caixa de cantos arredondados. */
+  lataria?: Lataria;
   vaoLivre: number;
   /** Rampa mais íngreme que o carro encara sem raspar a ponta, em graus, de frente e de ré. Sem isso, 15 e 19. */
   angulos?: readonly [entrada: number, saida: number];
@@ -110,6 +114,19 @@ export interface FichaCarro {
   diametroGiro: number;
   /** Voltas do volante de batente a batente. */
   voltasVolante: number;
+}
+
+/**
+ * A forma da carroceria, sem rodas nem retrovisores, medida na malha por ferramentas/medir-lataria.mjs.
+ * Em milímetros, no espaço do carro, e só do lado esquerdo: o direito é o espelho dele.
+ */
+export interface Lataria {
+  /** Cascos convexos que, juntos, são a lataria: x, y, z, x, y, z… */
+  cascos: readonly (readonly number[])[];
+  /** O contorno visto de cima, da frente para trás: x, z, x, z… */
+  contorno: readonly number[];
+  /** O mesmo, só do que está a menos de uns 30 cm do chão. */
+  baixo: readonly number[];
 }
 
 export interface ModeloCarro {

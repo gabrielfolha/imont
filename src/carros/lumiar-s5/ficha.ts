@@ -1,5 +1,6 @@
 import { conjuntos } from '../conjuntos';
 import type { FichaCarro } from '../tipos';
+import { lataria } from './lataria';
 
 /** Crossover de luxo de 2013: cinco portas, teto em gota de vidro preto e friso do farol até a coluna. */
 export const ficha: FichaCarro = {
@@ -15,6 +16,8 @@ export const ficha: FichaCarro = {
   bitolaTraseira: 1.61,
   raioRoda: 0.334,
   larguraPneu: 0.235,
+  espelho: [0.975, 1.112, 0.555],
+  lataria,
   vaoLivre: 0.14,
   massa: 1480, tanque: 50,
   alturaCG: 0.58,

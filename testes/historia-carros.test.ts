@@ -157,10 +157,9 @@ describe('os carros da história na frota da rua', () => {
       rua.trocarCarro(lumiar4);
       expect(parados.aoVolante).toBe('meu');
     } finally {
-      const id = new J.BodyID(laje);
+      const id = laje.GetID();
       rua.mundo.corpos.RemoveBody(id);
       rua.mundo.corpos.DestroyBody(id);
-      J.destroy(id);
       rua.trocarCarro(hatch91);
     }
   });

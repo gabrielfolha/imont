@@ -1,4 +1,5 @@
 import type { FichaCarro } from '../carros';
+import { DOBRADO, type Dobras } from '../carros/comum/espelhos';
 import type { Objeto } from '../mapa/objetos';
 import { suspensoes } from '../carros/suspensoes';
 import type { EixoSuspensao, Trava } from '../carros/tipos';
@@ -7,6 +8,7 @@ import { type EfeitoPressao, efeitoPressao } from './calibragem';
 import { type ContatoPneu, type MedidaPneu, repartir } from './chao-pneu';
 import { eixo as girarEixo, forcaPorEixo, travar } from './diferencial';
 import { type Geometria, esterco, geometriaDirecao } from './direcao';
+import { retrovisoresDe } from './forma';
 import { CAMADA, type JoltModulo } from './jolt';
 import type { Movel, Mundo } from './mundo';
 import {
@@ -54,6 +56,8 @@ export interface FotoCarro {
   pos: V3;
   rot: Quat;
   rodas: [FotoRoda, FotoRoda, FotoRoda, FotoRoda];
+  /** Quanto cada retrovisor de fora está dobrado, em rad. */
+  espelhos: Dobras;
 }
 
 interface Roda {
@@ -105,8 +109,13 @@ export interface EstadoCarro {
   tanque: number;
   travas: Record<Trava, boolean>;
   rodas: Pick<Roda, (typeof DA_RODA)[number]>[];
+  /** Para que lado cada retrovisor de fora ficou dobrado. */
+  espelhos: [Dobra, Dobra];
   dormindo: boolean;
 }
+
+/** Retrovisor de fora: 0 aberto, 1 dobrado para trás e -1 para a frente. */
+export type Dobra = 0 | 1 | -1;
 
 /** A roda no chão neste passo: o que segura o peso e o que falta para calcular o atrito. */
 interface Apoio {
@@ -164,6 +173,9 @@ const BRACOS_NO_MAXIMO = 1200;
 /** O carro gira um pouco mais fácil que uma caixa cheia: a cabine é oca. */
 const OCO = 0.92;
 export const AMORTECE_GIRO = 0.05;
+/** Rapidez do retrovisor dobrando num empurrão e sendo aberto, em rad/s. */
+const FECHA = 14;
+const ABRE = 3;
 
 /**
  * Um carro do mundo, dirigido ou parado. Os dois são o mesmo corpo, com a mesma suspensão e o mesmo pneu:
@@ -204,8 +216,13 @@ export class Carro implements Movel {
   /** Ângulo que o chão põe a mais nas rodas da frente, em rad. */
   private puxao = 0;
   private dorme = false;
+  /** Para onde cada retrovisor de fora vai e onde ele está, em rad: esquerdo e direito. */
+  private dobras: [Dobra, Dobra] = [0, 0];
+  private angulos: [number, number] = [0, 0];
   /** Quanto cada eixo do corpo cede a um torque, em 1/(kg·m²). */
   private readonly giroCede: V3;
+  /** Meio do vidro de cada retrovisor de fora, no espaço do carro: esquerdo e direito. */
+  readonly centros: readonly V3[];
   /** O carro para quem só quer saber onde ele está. */
   readonly objeto: Objeto;
 
@@ -221,6 +238,7 @@ export class Carro implements Movel {
     this.centroMassa = [0, f.alturaCG, f.entreEixos * (f.pesoDianteiro - 0.5)];
     const J = mundo.J;
     this.forma = mundo.formaDe(f, retrovisores);
+    this.centros = retrovisores ?? retrovisoresDe(f);
     // inércia de caixa com o tamanho do carro
     const caixa = (a: number, b: number) => (f.massa * (a * a + b * b) * OCO) / 12;
     const inercia: V3 = [caixa(f.altura, f.comprimento), caixa(f.largura, f.comprimento), caixa(f.largura, f.altura)];
@@ -613,7 +631,29 @@ export class Carro implements Movel {
     const rodas = this.rodas.map((r): FotoRoda => ({
       centro: [r.x, this.ficha.raioRoda + r.subida, r.z], subida: r.subida, esterco: r.esterco, giro: r.giro,
     }));
-    return { pos, rot, rodas: rodas as FotoCarro['rodas'] };
+    return { pos, rot, rodas: rodas as FotoCarro['rodas'], espelhos: [...this.angulos] };
+  }
+
+  /** Para que lado cada retrovisor de fora está dobrado: esquerdo e direito. */
+  get espelhos(): readonly [Dobra, Dobra] {
+    return this.dobras;
+  }
+
+  /** Empurra um retrovisor. O que já está dobrado fica como está; 0 abre. Devolve se mudou alguma coisa. */
+  dobrarEspelho(lado: 0 | 1, para: Dobra): boolean {
+    if (this.dobras[lado] === para || (para !== 0 && this.dobras[lado] !== 0)) return false;
+    this.dobras[lado] = para;
+    return true;
+  }
+
+  /** Leva os retrovisores para onde eles vão: num estalo ao dobrar, com calma ao abrir. Falso quando já chegaram. */
+  moverEspelhos(dt: number): boolean {
+    this.angulos = this.angulos.map((a, i) => {
+      const alvo = this.dobras[i]! * DOBRADO;
+      const passo = (alvo === 0 ? ABRE : FECHA) * dt;
+      return a + limitar(alvo - a, -passo, passo);
+    }) as [number, number];
+    return this.angulos.some((a, i) => a !== this.dobras[i]! * DOBRADO);
   }
 
   cede(onde: V3, direcao: V3): number {
@@ -646,7 +686,7 @@ export class Carro implements Movel {
   guardar(): EstadoCarro {
     const { pos, rot, vel, ang } = this.lerCorpo();
     return {
-      pos, rot, vel, ang, pedais: { ...this.pedais }, pressao: [...this.pressao], tanque: this.tanque, travas: { ...this.travas }, dormindo: this.dormindo,
+      pos, rot, vel, ang, pedais: { ...this.pedais }, pressao: [...this.pressao], tanque: this.tanque, travas: { ...this.travas }, espelhos: [...this.dobras], dormindo: this.dormindo,
       rodas: this.rodas.map((r) => Object.fromEntries(DA_RODA.map((k) => [k, r[k]])) as unknown as EstadoCarro['rodas'][number]),
     };
   }
@@ -663,6 +703,8 @@ export class Carro implements Movel {
     this.pressao = [...e.pressao];
     this.tanque = e.tanque;
     this.travas = { ...e.travas };
+    this.dobras = [...e.espelhos];
+    this.angulos = [e.espelhos[0] * DOBRADO, e.espelhos[1] * DOBRADO];
     this.rodas.forEach((r, i) => Object.assign(r, e.rodas[i]));
     if (e.dormindo) this.dormir();
   }
@@ -707,5 +749,6 @@ export function misturarFotos(a: FotoCarro, b: FotoCarro, t: number): FotoCarro 
       const s = b.rodas[i]!;
       return { centro: mv(r.centro, s.centro), subida: m(r.subida, s.subida), esterco: m(r.esterco, s.esterco), giro: m(r.giro, s.giro) };
     }) as FotoCarro['rodas'],
+    espelhos: [m(a.espelhos[0], b.espelhos[0]), m(a.espelhos[1], b.espelhos[1])],
   };
 }

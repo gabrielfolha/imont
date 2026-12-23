@@ -1,4 +1,6 @@
+import { emVolta } from '../fisica/matematica';
 import type { Passeio } from '../cidade/tipos';
+import { especieDe, raioDoTronco } from './arvores';
 import { porCoisa } from './coisas';
 import type { ConfigRua, Lote } from './configRua';
 import { Corpos } from './corpos';
@@ -9,6 +11,8 @@ import { cortar } from './malha';
 import { type Area, type TipoArea, retangulo } from './planta';
 
 export const ESPESSURA_MURO = 0.3;
+/** Portão de garagem: metade do vão e altura. Fica um dedo à frente do muro, para a batida ser nele. */
+export const PORTAO = { meia: 1.45, altura: 2, folga: 0.01 } as const;
 
 /** Altura do chão na linha do muro, na frente do lote: o ponto mais baixo e o mais alto. */
 export const alturasDoLote = (p: PerfilRua, l: Lote): { baixo: number; alto: number; ladeira: boolean } => {
@@ -34,10 +38,23 @@ export function criarPedacoRua(c: ConfigRua, extras: (corpos: Corpos) => void = 
     const [a, b] = l.lado === 'esquerdo' ? [muro, muro + ESPESSURA_MURO] : [-muro - ESPESSURA_MURO, -muro];
     const y = alturasDoLote(perfil, l);
     corpos.entre(l.tipo === 'loja' ? 'parede' : 'muro', a, b, y.baixo - 0.4, y.alto + (y.ladeira ? 2.2 : 2.4), l.z0, l.z1);
+    if (l.portao !== undefined) {
+      const s = l.lado === 'esquerdo' ? 1 : -1;
+      const [c, d] = [s * (muro - PORTAO.folga), s * (muro + 0.08)].sort((p, q) => p - q) as [number, number];
+      corpos.caixa('portao', c, d, l.portao - PORTAO.meia, l.portao + PORTAO.meia, PORTAO.altura, Math.min(altura(s * muro, l.portao - PORTAO.meia), altura(s * muro, l.portao + PORTAO.meia)));
+    }
   }
   extras(corpos);
-  for (const p of c.postes) corpos.cilindro('poste', p.x, p.z, 0.15, 7.6);
-  for (const a of c.arvores) corpos.cilindro('arvore', a.x, a.z, 0.14 * a.porte, 2.6);
+  for (const p of c.postes) {
+    corpos.cilindro('poste', p.x, p.z, 0.15, 7.6);
+    // o braço da luz fica para o lado da rua
+    if (p.x < 0) corpos.lista.at(-1)!.rot = emVolta([0, 1, 0], Math.PI);
+  }
+  c.arvores.forEach((a, i) => {
+    const arvore = { especie: especieDe(a, i), porte: a.porte };
+    corpos.cilindro('arvore', a.x, a.z, raioDoTronco(arvore), 2.6);
+    corpos.lista.at(-1)!.arvore = arvore;
+  });
   for (const l of c.lixeiras) porCoisa(corpos, { nome: 'lixeira', ...l, aoLongo: true });
   for (const v of c.coisas ?? []) porCoisa(corpos, v);
   for (const p of c.placas) corpos.cilindro('placa', p.x, p.z, 0.03, 2.3);

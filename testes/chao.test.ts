@@ -15,15 +15,15 @@ beforeAll(async () => void (J = await jolt()));
 const GRAUS = 180 / Math.PI;
 /** Carrocerias de teste: as medidas finais são de quem modela cada carro. */
 const norte: FichaCarro = {
-  ...lumiar4, ...conjuntos.norte, id: 'norte', massa: 1660, comprimento: 4.404, largura: 1.82, altura: 1.64, entreEixos: 2.636, balancoDianteiro: 0.885,
+  ...lumiar4, ...conjuntos.norte, id: 'norte', lataria: undefined, massa: 1660, comprimento: 4.404, largura: 1.82, altura: 1.64, entreEixos: 2.636, balancoDianteiro: 0.885,
   bitolaDianteira: 1.55, bitolaTraseira: 1.55, raioRoda: 0.352, larguraPneu: 0.225, vaoLivre: 0.205, alturaCG: 0.65, pesoDianteiro: 0.59,
 };
 const tufao: FichaCarro = {
-  ...lumiar4, ...conjuntos.tufao, id: 'tufao', massa: 2205, comprimento: 5.36, largura: 1.87, altura: 1.8, entreEixos: 3.13, balancoDianteiro: 0.95,
+  ...lumiar4, ...conjuntos.tufao, id: 'tufao', lataria: undefined, massa: 2205, comprimento: 5.36, largura: 1.87, altura: 1.8, entreEixos: 3.13, balancoDianteiro: 0.95,
   bitolaDianteira: 1.57, bitolaTraseira: 1.57, raioRoda: 0.388, larguraPneu: 0.265, vaoLivre: 0.222, alturaCG: 0.72, pesoDianteiro: 0.57,
 };
 const sterna: FichaCarro = {
-  ...lumiar4, ...conjuntos.sterna, id: 'sterna', massa: 1615, comprimento: 4.686, entreEixos: 2.84, balancoDianteiro: 0.79,
+  ...lumiar4, ...conjuntos.sterna, id: 'sterna', lataria: undefined, massa: 1615, comprimento: 4.686, entreEixos: 2.84, balancoDianteiro: 0.79,
   raioRoda: 0.33, larguraPneu: 0.235, vaoLivre: 0.115, alturaCG: 0.5, pesoDianteiro: 0.52,
 };
 

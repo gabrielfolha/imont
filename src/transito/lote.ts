@@ -165,6 +165,7 @@ class CarroLeve implements Lataria {
   private readonly carro = new Matrix4();
   private readonly corpo = new Matrix4();
   private readonly q = new Quaternion();
+  private readonly onde = new Vector3();
   private readonly e = new Euler(0, 0, 0, 'YXZ');
   private readonly aceso = new Map<number, number>();
   private aVista = true;
@@ -179,11 +180,14 @@ class CarroLeve implements Lataria {
     for (const c of this.copias) c.malha.setVisibleAt(c.id, sim);
   }
 
-  mover({ pos, rot, giro, esterco, mergulho }: Postura): void {
+  mover({ pos, rot, giro, esterco, mergulho, rodas: fotos }: Postura): void {
     this.carro.compose(pos, rot, UM);
     this.corpo.copy(this.carro);
     if (mergulho) this.corpo.multiply(this.m.makeRotationX(mergulho));
-    const rodas = this.rodas.map((r, i) => new Matrix4().compose(r, this.q.setFromEuler(this.e.set(giro, i < 2 ? esterco : 0, 0)), UM).premultiply(this.carro));
+    const rodas = this.rodas.map((r, i) => {
+      const f = fotos?.[i] ?? { giro, esterco: i < 2 ? esterco : 0, subida: 0 };
+      return new Matrix4().compose(this.onde.copy(r).setY(r.y + f.subida), this.q.setFromEuler(this.e.set(f.giro, f.esterco, 0)), UM).premultiply(this.carro);
+    });
     for (const { p, malha, id } of this.copias) malha.setMatrixAt(id, this.m.multiplyMatrices(p.roda < 0 ? this.corpo : rodas[p.roda]!, p.local));
   }
 

@@ -1,3 +1,4 @@
+import { ESPECIES, type MedidasEspecie } from '../../mapa/arvores';
 import { type Acabamento, type Cor, acabamento, cor, misturarCor } from '../camadas';
 import type { Malha, P3 } from '../malha';
 import { type Folha, carta } from './folhagem';
@@ -28,15 +29,9 @@ function naCopa({ centro, raio }: Copa, p: P3): { normal: P3; luz: number } {
   return { normal: unir([d[0], d[1] * 0.9 + 0.3, d[2]]), luz: Math.min(1, 0.22 + 0.62 * longe ** 1.6 + 0.2 * Math.max(-0.6, d[1])) };
 }
 
-interface Jeito {
+interface Jeito extends MedidasEspecie {
   folhas: readonly (readonly [Folha, number])[];
   casca: Acabamento;
-  /** Altura da forquilha, altura total e raio da copa, em metros, no porte 1. */
-  tronco: number;
-  alto: number;
-  copa: number;
-  /** Raio do pé. */
-  pe: number;
   pernadas: number;
   /** Quanto cada carta mede. */
   ramo: number;
@@ -46,10 +41,10 @@ interface Jeito {
 }
 
 const JEITOS: Record<'ligustro' | 'sibipiruna' | 'extremosa' | 'ipe', Jeito> = {
-  ligustro: { folhas: [['larga', 1]], casca: CASCA, tronco: 2.15, alto: 5.2, copa: 1.95, pe: 0.13, pernadas: 5, ramo: 1.0, abre: 0.72, tons: ['#f2f5e6', '#dfe8cf', '#ffffff'].map(cor) },
-  sibipiruna: { folhas: [['miuda', 1]], casca: acabamento('casca', '#a89c8f'), tronco: 2.7, alto: 7.4, copa: 3.1, pe: 0.14, pernadas: 6, ramo: 1.35, abre: 0.88, tons: ['#eef2d8', '#d9e2bf', '#fbfadc'].map(cor) },
-  extremosa: { folhas: [['miuda', 0.72], ['primavera', 0.28]], casca: acabamento('casca', '#e6d3bd'), tronco: 1.75, alto: 4.4, copa: 1.6, pe: 0.09, pernadas: 5, ramo: 0.85, abre: 0.6, tons: ['#e8eed3', '#d6dfc0'].map(cor) },
-  ipe: { folhas: [['ipe', 1]], casca: acabamento('casca', '#e0d6c8'), tronco: 2.4, alto: 6.4, copa: 2.5, pe: 0.13, pernadas: 5, ramo: 1.15, abre: 0.74, tons: ['#ffffff', '#fff2d0', '#ffe9b0'].map(cor) },
+  ligustro: { ...ESPECIES.ligustro, folhas: [['larga', 1]], casca: CASCA, pernadas: 5, ramo: 1.0, abre: 0.72, tons: ['#f2f5e6', '#dfe8cf', '#ffffff'].map(cor) },
+  sibipiruna: { ...ESPECIES.sibipiruna, folhas: [['miuda', 1]], casca: acabamento('casca', '#a89c8f'), pernadas: 6, ramo: 1.35, abre: 0.88, tons: ['#eef2d8', '#d9e2bf', '#fbfadc'].map(cor) },
+  extremosa: { ...ESPECIES.extremosa, folhas: [['miuda', 0.72], ['primavera', 0.28]], casca: acabamento('casca', '#e6d3bd'), pernadas: 5, ramo: 0.85, abre: 0.6, tons: ['#e8eed3', '#d6dfc0'].map(cor) },
+  ipe: { ...ESPECIES.ipe, folhas: [['ipe', 1]], casca: acabamento('casca', '#e0d6c8'), pernadas: 5, ramo: 1.15, abre: 0.74, tons: ['#ffffff', '#fff2d0', '#ffe9b0'].map(cor) },
 };
 
 /** Raio da copa no porte 1, em metros. */
@@ -152,10 +147,10 @@ function fronde(m: Malha, folha: Folha, de: P3, a: number, sobe: number, comprim
 }
 
 function jeriva(m: Malha, e: number, r: Sorte): void {
-  const h = 6.2 * e;
+  const h = ESPECIES.jeriva.tronco * e;
   const estipe = acabamento('concreto', '#b5ab99', { baixo: 'mofo', falha: 0.2, sujeira: 0.3 });
   m.marcar('tronco');
-  m.tubo([0, -0.3, 0], [0, 1.1, 0], 0.135 * e, CAL, 10, 0.115 * e);
+  m.tubo([0, -0.3, 0], [0, 1.1, 0], ESPECIES.jeriva.pe * e, CAL, 10, 0.115 * e);
   const topo: P3 = [entre(r, -0.25, 0.25), h, entre(r, -0.25, 0.25)];
   m.tubo([0, 1.1, 0], [topo[0] * 0.3, h * 0.6, topo[2] * 0.3], 0.115 * e, estipe, 10, 0.1 * e);
   m.calado(() => {
@@ -237,10 +232,10 @@ export function bola(m: Malha, x: number, y: number, z: number, altura: number, 
 
 /** Uma árvore com o pé em (x, y, z) da base em uso. */
 export function plantar(m: Malha, especie: Especie, x: number, y: number, z: number, porte: number, r: Sorte): void {
-  m.em({ x, y, z, dx: 1, dz: 0 }, () => m.com({ solo: 0, semente: r() }, () => {
+  m.em({ x, y, z, dx: 1, dz: 0 }, () => m.peca('arvore', 0, 0, () => m.com({ solo: 0, semente: r() }, () => {
     if (especie === 'jeriva') jeriva(m, porte, r);
     else if (especie === 'araucaria') araucaria(m, porte, r);
     else if (especie === 'bananeira') bananeira(m, porte, r);
     else copada(m, JEITOS[especie], porte, r);
-  }));
+  })));
 }

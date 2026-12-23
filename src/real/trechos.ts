@@ -90,17 +90,17 @@ export class Trecho {
     return this.peca(s)?.pista.via.calcada[lado > 0 ? 0 : 1] ?? 0;
   }
 
-  /** Onde o ônibus encosta: o trânsito põe ali a placa e o abrigo, e a guia fica livre. */
-  private pontos(): readonly PontoDaRua[] {
-    return (this.paradas ??= this.pecas.flatMap(({ pista }) => pontoDaRua(pista.via) ?? []));
-  }
-
   /** As frentes de lote reservado deste lado. */
   reservas(lado: 1 | -1): { s0: number; s1: number }[] {
     return this.pecas.flatMap(({ pista }) => ((pista.via as ComReserva).livres ?? []).filter((q) => q.lado === lado));
   }
 
-  /** Longe `folga` da rampa de qualquer guia rebaixada, `esquina` do cruzamento, fora do ponto de ônibus e das frentes reservadas. */
+  /** Onde o ônibus encosta: o trânsito põe ali a placa e o abrigo, e a guia fica livre. */
+  private pontos(): readonly PontoDaRua[] {
+    return (this.paradas ??= this.pecas.flatMap(({ pista }) => pontoDaRua(pista.via) ?? []));
+  }
+
+  /** Longe `folga` da rampa de qualquer guia rebaixada, `esquina` do cruzamento fora das frentes reservadas e do ponto de ônibus. */
   livre(s: number, lado: 1 | -1, folga: number, esquina: number): boolean {
     if (!this.peca(s) || this.reservas(lado).some((q) => s > q.s0 - folga - 0.5 && s < q.s1 + folga + 0.5)) return false;
     const [a, b] = [this.pecas[0]!.pista, this.pecas.at(-1)!.pista];

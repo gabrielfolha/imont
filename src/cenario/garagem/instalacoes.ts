@@ -168,24 +168,24 @@ function incendio(b: Montador, d: Decalques): void {
   for (const c of ABRIGOS) {
     malha.marcar('mangueira');
     const x = (c.x0 + c.x1) / 2;
-    naLuz(b, x, c.z0 - 0.3, () => {
+    naLuz(b, x, c.z0 - 0.3, () => malha.peca('extintor', x, (c.z0 + c.z1) / 2, () => {
       malha.caixa(c.x0, c.x1, c.base, c.topo, c.z0, c.z1, VERMELHO);
       malha.calado(() => {
         malha.caixa(c.x0 + 0.06, c.x1 - 0.06, c.base + 0.3, c.topo - 0.07, c.z0 - 0.004, c.z0, PRETO, 't');
         malha.tubo([c.x1 - 0.1, c.base + 0.16, c.z0], [c.x1 - 0.1, c.base + 0.16, c.z0 - 0.025], 0.022, ZINCO, 8, 0.022, true);
       });
-    });
+    }));
     d.naParede('hidrante', x, 1.98, c.z1 - 0.006, [0, -1], 0.42);
   }
   for (const c of EXTINTORES) {
     malha.marcar('extintor');
     const [x, z, raio] = [(c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2, 0.075];
-    naLuz(b, x, z - 0.2, () => {
+    naLuz(b, x, z - 0.2, () => malha.peca('extintor', x, z, () => {
       malha.tubo([x, c.base, z], [x, c.topo - 0.18, z], raio, VERMELHO, 12);
       malha.tubo([x, c.topo - 0.18, z], [x, c.topo - 0.1, z], raio, VERMELHO, 12, 0.025, true);
       malha.tubo([x, c.topo - 0.1, z], [x, c.topo, z], 0.022, PRETO, 6, 0.03, true);
       malha.calado(() => malha.com({ classe: 'miudo' }, () => malha.tubo([x + 0.03, c.topo - 0.05, z], [x + raio, c.base + 0.12, z], 0.012, PRETO, 5)));
-    });
+    }));
     const lateral = c.x0 === SALAO.x1;
     d.naParede('extintor', lateral ? c.x0 + 0.006 : x, 1.62, lateral ? z : c.z1 - 0.006, lateral ? [1, 0] : [0, -1], 0.26);
   }
@@ -209,13 +209,17 @@ function guarita(b: Montador, m: Materiais, d: Decalques): void {
   for (const c of CANCELAS) {
     const [x, z] = [(c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2];
     malha.marcar('cancela');
-    malha.caixa(c.x0, c.x1, -0.1, 1, c.z0, c.z1, AMARELO);
-    malha.caixa(c.x0 - 0.01, c.x1 + 0.01, 1, 1.04, c.z0 - 0.01, c.z1 + 0.01, PRETO);
-    // braço em pé, um tico tombado
-    const em = (t: number): P3 => [x + t * 0.05, 0.9 + t * 0.29, z];
-    for (let i = 0; i < 10; i++) malha.tubo(em(i), em(i + 1), 0.036, i % 2 ? VERMELHO : BRANCO, 6, 0.036, i === 9);
-    d.naParede('zebra', c.x0, 0.42, z, [-1, 0], 0.27, 0.8);
-    d.naParede('zebra', c.x1, 0.42, z, [1, 0], 0.27, 0.8);
+    // tudo na malha, até as listras: ela cai inteira quando um carro bate
+    malha.peca('cancela', x, z, () => {
+      malha.caixa(c.x0, c.x1, -0.1, 1, c.z0, c.z1, AMARELO);
+      malha.caixa(c.x0 - 0.01, c.x1 + 0.01, 1, 1.04, c.z0 - 0.01, c.z1 + 0.01, PRETO);
+      for (const [px, a, e] of [[c.x0 - 0.002, c.z0, c.z1], [c.x1 + 0.002, c.z1, c.z0]] as const) {
+        for (let y = 0.06; y < 0.6; y += 0.24) malha.face([[px, y, a], [px, y + 0.2, e], [px, y + 0.32, e], [px, y + 0.12, a]], PRETO);
+      }
+      // braço em pé, um tico tombado
+      const em = (t: number): P3 => [x + t * 0.05, 0.9 + t * 0.29, z];
+      for (let i = 0; i < 10; i++) malha.tubo(em(i), em(i + 1), 0.036, i % 2 ? VERMELHO : BRANCO, 6, 0.036, i === 9);
+    });
   }
   malha.marcar('resto');
 }

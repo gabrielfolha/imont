@@ -140,6 +140,7 @@ export class Passeio implements NaTela {
     carro.acordar();
     this.cambio = new Cambio(this.cambio.modo, this.ficha.transmissao);
     this.cambio.receber(marcha);
+    this.frota.abrirEspelhos(this.dele);
     return { volante, freioMao };
   }
 
@@ -180,9 +181,14 @@ export class Passeio implements NaTela {
     this.carro.pedais = { marcha: decisao.marcha, ...pes, freioMao: c.freioMao, volante: c.volante };
   }
 
+  /** Quanto do último passo da física já deve aparecer na tela, de 0 a 1. */
+  get entrePassos(): number {
+    return this.sobra / PASSO;
+  }
+
   /** Estado para desenhar agora, entre os dois últimos passos. */
   foto(c: CarroDaRua = this.dele): FotoCarro {
-    return this.frota.foto(c, this.sobra / PASSO);
+    return this.frota.foto(c, this.entrePassos);
   }
 
   /** Acelerando com o freio de mão puxado. */
