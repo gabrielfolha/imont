@@ -2,7 +2,7 @@ import { type BufferAttribute, BufferGeometry, BufferAttribute as Atributo, Grou
 import type { Classe } from '../cenario/camadas';
 import { areaDe } from '../cenario/construcao/paredes';
 import { Malha, type MateriaisMalha } from '../cenario/malha';
-import { noCentro } from '../real/centro';
+import { MIOLO, noCentro } from '../real/centro';
 import type { Predio } from '../real/formato';
 import { Colados, type MateriaisColados } from './colados';
 import type { Chao, Marco, PontoDeGente } from './conhecidos/marco';
@@ -258,7 +258,9 @@ export function tipoDoPredio(p: Pick<Predio, 'uso' | 'andares' | 'semente' | 'co
   if ((p.uso as string) === 'terreno') {
     const sorte = (Math.imul(p.semente ^ (p.semente >>> 9), 2246822519) >>> 0) / 4294967296;
     const funda = area / largura > 8.6;
-    return sorte < 0.3 && largura > 9.5 && funda ? 'estacionamento' : sorte > 0.84 ? 'outdoor' : null;
+    // no miolo o terreno rende mais como estacionamento por hora
+    const miolo = Math.hypot(a[0], a[1]) < MIOLO;
+    return sorte < (miolo ? 0.45 : 0.3) && largura > 9.5 && funda ? 'estacionamento' : sorte > (miolo ? 0.9 : 0.84) ? 'outdoor' : null;
   }
   const alto = p.andares >= 3;
   const lojas = () => sortear(p.semente, largura >= 9 && area >= 90 && p.andares === 1 ? [...TERREAS, ...LARGAS] : TERREAS);

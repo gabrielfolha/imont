@@ -50,6 +50,10 @@ export interface Empena {
 
 const CASA_DEMOLIDA = ['#9fb8a8', '#8fb0c4', '#d8b98a', '#c98f74', '#d9d4c6', '#a9a08c'] as const;
 const VIGA = acabamento('concreto', '#b9b5aa', { sujeira: 0.7, baixo: 'mofo', falha: 0.25 });
+/** Reboco trincado na linha da laje, sempre úmido. */
+export const JUNTA = acabamento('concreto', '#a19d92', { sujeira: 0.85, baixo: 'mofo', falha: 0.35 });
+/** Acima de tantos andares sobre o térreo o prédio é alto: tem elevador, reboco em toda a volta e janela só em prumada. */
+const ALTA = 5;
 const AZULEJO = acabamento('pastilha', '#d5dcda', { sujeira: 0.7, baixo: 'concreto', falha: 0.35 });
 const PLASTICO = acabamento('liso', '#d8d5ca', { aspereza: 0.6, sujeira: 0.4 });
 
@@ -58,7 +62,10 @@ export function empena(m: Malha, e: Empena): void {
   const r = sorteio(Math.floor((e.semente % 1) * 1e9) + 7);
   const { l, base, topo, pisos } = e;
   const velha = Math.min(1, 0.35 + e.idade * 0.65);
-  const sorteado = escolher(r, velha > 0.55 ? (['pintada', 'pintada', 'pintada', 'tijolo', 'tijolo', 'cimento', 'cimento', 'puxado'] as const) : (['pintada', 'pintada', 'pintada', 'pintada', 'cimento', 'tijolo'] as const));
+  // prédio alto sem reboco nenhum quase não existe: ali o tijolo só aparece no andar que subiu depois
+  const alta = pisos.length > ALTA;
+  const sorteado = escolher(r, alta ? (['pintada', 'pintada', 'pintada', 'pintada', 'cimento', velha > 0.55 ? 'puxado' : 'cimento'] as const)
+    : velha > 0.55 ? (['pintada', 'pintada', 'pintada', 'tijolo', 'tijolo', 'cimento', 'cimento', 'puxado'] as const) : (['pintada', 'pintada', 'pintada', 'pintada', 'cimento', 'tijolo'] as const));
   const feitio = e.parede.camada === TIJOLO.camada ? 'tijolo' : sorteado;
   // revestimento caro é só da frente: do lado vai reboco na cor dele ou, se era branco de foto, um bege qualquer
   const cor = Math.min(...e.parede.tinta) > 0.96 ? acabamento('reboco', '#c9c3b4') : e.parede;
@@ -71,17 +78,18 @@ export function empena(m: Malha, e: Empena): void {
   const sombra = { tem: chance(r, 0.24) && l > 6 && feitio !== 'tijolo' && !e.limpa, larga: l * entre(r, 0.4, 0.75), alta: entre(r, 3.2, 5.4), cai: entre(r, 0.16, 0.3), naEsquerda: chance(r, 0.5), cor: escolher(r, CASA_DEMOLIDA) };
   const nova = sorteio(Math.floor(r() * 1e9));
 
-  if (m.simples) {
-    m.placa(0, l, base, Math.min(puxado, topo), 0, deQue(base), { topo });
-    if (puxado < topo) m.placa(0, l, puxado, topo, 0, TIJOLO, { topo });
-  } else {
-    // cada andar tem a sua marca de chuva, que recomeça debaixo da laje
-    const cortes = [base, ...pisos, topo];
-    for (let i = 0; i + 1 < cortes.length; i++) {
-      const [y0, y1] = [cortes[i]!, cortes[i + 1]!];
-      const a = deQue(y0);
-      m.placa(0, l, y0, y1, 0, a, { topo: y1 });
-      if (a !== TIJOLO) continue;
+  // a junta da laje aparece no reboco de muito prédio, e em algumas a mancha de chuva recomeça
+  const emenda = feitio !== 'tijolo' && pisos.length > 1 && chance(r, alta ? 0.65 : 0.4);
+  const recomeca = pisos.filter((y) => { const sim = chance(r, 0.4); return sim || y === puxado || feitio === 'tijolo'; });
+  const cortes = [base, ...recomeca, topo];
+  for (let i = 0; i + 1 < cortes.length; i++) m.placa(0, l, cortes[i]!, cortes[i + 1]!, 0, deQue(cortes[i]!), { topo: cortes[i + 1]! });
+  if (emenda) for (const y of pisos) if (y < puxado) m.placa(0, l, y - 0.13, y + 0.01, 0.004, JUNTA, { topo: y + 0.3 });
+  if (!m.simples) {
+    // sem reboco se veem a viga e os pilares
+    const andares = [base, ...pisos, topo];
+    for (let i = 0; i + 1 < andares.length; i++) {
+      const [y0, y1] = [andares[i]!, andares[i + 1]!];
+      if (deQue(y0) !== TIJOLO) continue;
       const n = Math.max(1, Math.round(l / 3.8));
       for (let k = 0; k <= n; k++) {
         const x = Math.min(l - 0.13, Math.max(0.13, (l * k) / n));
@@ -89,7 +97,7 @@ export function empena(m: Malha, e: Empena): void {
       }
       m.placa(0, l, y1 - 0.32, y1, 0.007, VIGA, { topo: y1 });
     }
-    if (feitio === 'pintada' && chance(nova, 0.4)) for (const y of pisos) m.placa(0, l, y - 0.03, y + 0.03, 0.004, e.detalhe, { topo });
+    if (feitio === 'pintada' && !emenda && chance(nova, 0.4)) for (const y of pisos) m.placa(0, l, y - 0.03, y + 0.03, 0.004, e.detalhe, { topo });
   }
 
   if (sombra.tem) {
@@ -137,19 +145,28 @@ function penduricalhos(m: Malha, e: Empena, r: () => number): void {
     if (chance(r, 0.35) && topo - chao > 3.3) { const x = vaga(1); if (x !== null) arCondicionado(m, x, chao + 2.45, 0); }
     return;
   }
-  for (let k = l > 11 ? 2 : 1; k > 0; k--) {
-    const x = vaga(1.05);
-    if (x === null || chance(r, 0.12)) continue;
-    for (const y of e.pisos) if (!chance(r, 0.08)) janela(x, 0.5, y + 1.55, y + 2.1, 1);
-    cano(x + 0.75, base + 0.1, topo - entre(r, 0.4, 0.9));
-    if (chance(r, 0.5)) cano(x + 0.9, base + 0.1, e.pisos.at(-1)! + 1.2);
+  // ou não há janela nenhuma, ou elas vêm em prumada: a do banheiro de um apartamento encostada na do vizinho, com o cano no meio
+  const jeito = escolher(r, e.pisos.length > ALTA ? (['cega', 'cega', 'banheiros', 'banheiros', 'servico'] as const) : (['cega', 'banheiros', 'banheiros', 'servico', 'solta'] as const));
+  const noAlto = (k: number): boolean => k > 2;
+  if (jeito !== 'cega') for (let k = l > 14 && jeito !== 'solta' ? 2 : 1; k > 0; k--) {
+    const par = l > 5;
+    const x = vaga(par ? 2 : 1.05);
+    if (x === null) continue;
+    for (const y of e.pisos) for (const q of par ? [x, x + 1.45] : [x]) janela(q, 0.55, y + 1.55, y + 2.1, 1);
+    cano(x + (par ? 1 : 0.75), base + 0.1, topo - entre(r, 0.4, 0.9));
+    if (chance(r, 0.5)) cano(x + (par ? 1.15 : 0.9), base + 0.1, e.pisos.at(-1)! + 1.2);
   }
-  if (chance(r, 0.6)) {
+  if (jeito === 'servico' || jeito === 'solta') {
+    // a área de serviço, ou a janela que cada um abriu onde quis
     const x = vaga(2.1);
-    if (x !== null) for (const y of e.pisos) {
-      if (chance(r, 0.5)) janela(x, 1.05, y + 1, y + 2.05, 2);
-      if (chance(r, 0.42)) arCondicionado(m, x + 1.25, y + entre(r, 0.4, 1.5), 0);
-    }
+    if (x !== null) e.pisos.forEach((y, k) => {
+      if (jeito === 'servico' || chance(r, 0.5)) janela(x, 1.05, y + 1, y + 2.05, 2);
+      if (chance(r, 0.3)) arCondicionado(m, x + 1.25, y + 0.55, 0, noAlto(k));
+    });
+  } else if (chance(r, 0.5)) {
+    // aparelhos empilhados na mesma linha, por fora do quarto
+    const x = vaga(0.9);
+    if (x !== null) e.pisos.forEach((y, k) => { if (chance(r, 0.4)) arCondicionado(m, x, y + 0.6, 0, noAlto(k)); });
   }
   if (chance(r, 0.15)) {
     // coifa do restaurante do térreo, que sobe até passar da platibanda
