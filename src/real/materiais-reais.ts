@@ -104,6 +104,7 @@ export function criarMateriaisReais(): Record<NomeMalha, Material> {
     tronco: new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
     copa,
     poste: new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+    placa: new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
     // só existem na física
     colisao: new MeshStandardMaterial({ visible: false }),
     sobMarco: new MeshStandardMaterial({ visible: false }),
@@ -111,4 +112,4 @@ export function criarMateriaisReais(): Record<NomeMalha, Material> {
 }
 
 /** Quem faz sombra e quem só recebe. */
-export const FAZ_SOMBRA: ReadonlySet<NomeMalha> = new Set(['parede', 'telhado', 'laje', 'tronco', 'copa', 'poste']);
+export const FAZ_SOMBRA: ReadonlySet<NomeMalha> = new Set(['parede', 'telhado', 'laje', 'tronco', 'copa', 'poste', 'placa']);

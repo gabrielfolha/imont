@@ -64,6 +64,7 @@ import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Atendimento } from './frentista';
 import { ALCANCE_DA_CAMERA, type LuzDeBase, Paisagem } from './paisagem';
 import { Passeio } from './passeio';
+import { RuaQueQuebra } from './rua-que-quebra';
 import { TurnoNaCidade } from './turno-na-cidade';
 import { Vida } from './vida';
 
@@ -186,6 +187,11 @@ export class JogoReal {
     const { restaurante } = mapas.lotes;
     // só depois da cidade: o chão do lote entra por cima do dela
     const lote = restaurante ? new Lote(new RestauranteNaCidade(mapas, restaurante), cena, passeio.mundo, unicos) : null;
+    // o que se derruba nas calçadas e no lote: perto de quem joga tem corpo, longe é só desenho
+    if (lote) passeio.chaoDe = lote.chaoDe(passeio.chaoDe);
+    const soltas = (cidade.soltas = new RuaQueQuebra(passeio.mundo, passeio.quebra, unicos, (px, pz) => (lote?.casa.dentro(px, pz) ? lote.casa.mapa.altura(px, pz, passeio.dele.objeto.pos[1] + 0.3) : null)));
+    if (lote) soltas.quebrados.registrar(lote.montado);
+    cena.add(soltas.quebrados.grupo);
     // os carros parados viram carro de verdade perto do jogador, e só onde o chão do bloco já está firme
     cidade.estacionados = passeio.estacionados;
     passeio.firme = (px, pz) => cidade.firmeEm(px, pz);
@@ -193,7 +199,7 @@ export class JogoReal {
     await cidade.esperar(x, z, DE_CASA);
     passeio.colocar(x, z, rumo, comeco ? topo(comeco.carro) : undefined);
     await avisar(0.8, 'Aquecendo a placa de vídeo');
-    const jogo = new JogoReal(app, video, cena, sol, luz, cidade, lote, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
+    const jogo = new JogoReal(app, video, cena, sol, luz, cidade, lote, soltas, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await fotos;
     await jogo.aquecer(avisar);
@@ -206,7 +212,7 @@ export class JogoReal {
   private constructor(
     private readonly app: HTMLElement, readonly video: Video, readonly cena: Scene, private readonly sol: Sol, readonly luz: LuzDoDia, readonly cidade: Cidade,
     /** O restaurante e o estacionamento dele. */
-    private readonly lote: Lote | null, readonly passeio: Passeio, public modelo: ModeloCarro, private espelhos: Retrovisores, readonly indice: Indice,
+    private readonly lote: Lote | null, readonly soltas: RuaQueQuebra, readonly passeio: Passeio, public modelo: ModeloCarro, private espelhos: Retrovisores, readonly indice: Indice,
     /** O que se sabe da cidade em volta de quem joga: a janela anda com ele. */
     readonly consulta: ConsultaCidade,
   ) {
@@ -254,6 +260,7 @@ export class JogoReal {
     this.app.append(this.hud.raiz, this.pausa, ...this.cuidado.telas, this.teclas.raiz, this.cortina.raiz);
     this.som.ligado = this.opcoes.som;
     this.estalo.ligar(passeio.frota, () => passeio.dele, () => this.cameras.camera);
+    passeio.quebra.ouvir((i) => this.som.impacto(i, this.cameras.camera.position.distanceTo(this.alvo.fromArray(i.onde))));
     passeio.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
     addEventListener('pointerdown', () => this.som.iniciar(), { once: true });
     addEventListener('keydown', () => this.som.iniciar(), { once: true });
@@ -319,21 +326,23 @@ export class JogoReal {
       devolver: (id) => passeio.estacionados.devolver(id),
     });
     this.cena.add(vida.grupo);
+    vida.usarCanteiro(this.soltas);
     this.aPe.multidao = vida.gente.multidao;
   }
 
   /** Quem dirige e quem anda enxergam o jogador e os carros sem dono ao volante. */
   private viver(dt: number, x: number, z: number): void {
-    const { vida, vista, passeio: { frota, dele }, aPe: { quem } } = this;
+    const { vida, vista, soltas, passeio: { frota, dele, quebra }, aPe: { quem } } = this;
     if (!vida) return;
     const andando = quem.modo === 'aPe' || quem.modo === 'indo';
     const visto = ({ carro, objeto: { pos, rot } }: CarroDaRua) => carroNaRua(carro.ficha, pos, rumoDe(rot), carro.velocidade);
     // a pé, o carro largado é mais um parado na rua; dos outros, só atrapalha o trânsito quem saiu do lugar
     const estorva = (c: CarroDaRua) => (c === dele ? andando : frota.andou(c) > FORA_DO_LUGAR) && Math.hypot(c.objeto.pos[0] - x, c.objeto.pos[2] - z) < ESTORVA;
-    vida.passo(dt, { x, z, aPe: andando ? quem.andante : null, carros: andando ? [] : [visto(dele)], outros: frota.carros.filter(estorva).map(visto) });
-    if ((vista.ha += dt) < REPARAR || (vista.versao === frota.versao && vista.fixos === vida.fixos)) return;
-    this.vista = { versao: frota.versao, fixos: vida.fixos, ha: 0 };
-    vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...frota.carros.filter((c) => c !== dele).map(({ carro, objeto: { pos, rot } }) => formaDoCarro(carro.ficha, pos[0], pos[2], rumoDe(rot)))]));
+    vida.passo(dt, { x, z, aPe: andando ? quem.andante : null, carros: andando ? [] : [visto(dele)], outros: [...frota.carros.filter(estorva).map(visto), ...soltas.caidos.flatMap((forma) => (forma.tipo === 'caixa' ? [{ forma, vx: 0, vz: 0 }] : []))] });
+    const versao = frota.versao + quebra.versao;
+    if ((vista.ha += dt) < REPARAR || (vista.versao === versao && vista.fixos === vida.fixos)) return;
+    this.vista = { versao, fixos: vida.fixos, ha: 0 };
+    vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...soltas.caidos, ...frota.carros.filter((c) => c !== dele).map(({ carro, objeto: { pos, rot } }) => formaDoCarro(carro.ficha, pos[0], pos[2], rumoDe(rot)))]));
   }
 
   private criarPausa(): HTMLElement {
@@ -574,7 +583,9 @@ export class JogoReal {
       this.cameras.trocar(n);
       this.quadro(0);
     };
+    this.soltas.ensaiar(true);
     await aquecer({ r: this.video.r, passadas: this.passadas(), quadros: [vista('motorista'), vista('cima'), vista('atras')] }, (p, t) => avisar(0.8 + p * 0.2, t));
+    this.soltas.ensaiar(false);
     this.cameras.trocar('atras');
   }
 
@@ -598,6 +609,7 @@ export class JogoReal {
     const [x, z] = fora ? [aPe.quem.x, aPe.quem.z] : [foto.pos[0], foto.pos[2]];
     const perto = this.indoPara ?? { x, z };
     this.cidade.atualizar(perto.x, perto.z);
+    this.soltas.atualizar(jogando ? dt : 0, p.entrePassos);
     this.paisagem?.seguir(perto.x, perto.z, this.cidade.temVista);
     p.estacionados.seguir(x, z);
     this.naRua.atualizar(p.frota.carros, p.dele, (c) => p.foto(c));

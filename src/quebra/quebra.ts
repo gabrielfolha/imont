@@ -94,6 +94,8 @@ const TEMPO_DE_QUEDA = 4;
 /** Encostado no carro ele nunca dorme na física: mais lento que isto, em m/s, por este tempo, em s, já conta como parado. */
 const QUASE_PARADO = 0.03;
 const TEMPO_PARADO = 0.5;
+/** Caído tantos metros abaixo de onde estava, não há mais chão embaixo. */
+const ABISMO = 60;
 
 const plano = (v: V3): V3 => {
   const t = Math.hypot(v[0], v[2]);
@@ -149,7 +151,7 @@ export class Quebra {
   private readonly lugar: JoltModulo.RVec3;
   private readonly rotacao: JoltModulo.Quat;
 
-  /** `chao` dá a altura do piso, no andar de `y`. */
+  /** `chao` dá a altura do piso, no andar de `y`; onde não há nenhum, menos infinito. */
   constructor(private readonly mundo: Mundo, private readonly chao: (x: number, z: number, y?: number) => number) {
     const { J } = mundo;
     this.vetor = new J.Vec3(0, 0, 0);
@@ -452,7 +454,13 @@ export class Quebra {
       m.agora = { pos: lerV3(corpo.GetPosition()), rot: lerQuat(corpo.GetRotation()) };
       if (m.queda) this.guiarQueda(m, corpo);
       const [x, y, z] = lerV3(corpo.GetCenterOfMassPosition());
-      const piso = this.chao(x, z, m.pe[1] + 0.3);
+      // o chão de onde ele está já foi embora com o pedaço do mapa
+      if (y < m.pe[1] - ABISMO) {
+        this.sumirCom(m);
+        m.sumiu = m.parado = pararam = true;
+        continue;
+      }
+      const piso = this.chao(x, z, Math.max(m.pe[1] + 0.3, y));
       if (y < piso - 0.02) this.resgatar(m, corpo, piso - y);
       m.calma = quaseParado(corpo) ? m.calma + this.dt : 0;
       if (!corpo.IsActive() || m.calma > TEMPO_PARADO) {
