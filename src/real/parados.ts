@@ -66,6 +66,7 @@ export function carrosParados(via: PecaVia): Parado[] {
       // a vaga é da peça em que cai o meio dela
       if (meio < p.s0 || meio < ini || meio > fim) continue;
       if (sorte(via.trecho, k, lado) > cheio) continue;
+      if (via.livres.some((l) => l.lado === lado && meio > l.s0 - 2.4 && meio < l.s1 + 2.4)) continue;
       if (via.rebaixos.some((r) => r.lado === lado && Math.abs(r.s - meio) < r.largura / 2 + 0.6 + 2.3)) continue;
       if (via.defeitos.some((d) => (d.tipo === 'lombada' || d.tipo === 'valeta') && Math.abs(d.s - meio) < 4.5)) continue;
       const acaso = (n: number) => sorte(via.trecho * 31 + n, k, lado);

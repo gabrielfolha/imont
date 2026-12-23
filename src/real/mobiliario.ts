@@ -55,7 +55,7 @@ export function tecerMobiliario(t: Tecelao, via: PecaVia): void {
   for (const lado of [1, -1] as const) {
     const calcada = via.calcada[lado > 0 ? 0 : 1];
     if (calcada < 1.6) continue;
-    const livre = (s: number, folga: number) => s > p.s0 + 2 && s < p.s1 - 2 && via.rebaixos.every((c) => c.lado !== lado || Math.abs(s - c.s) > c.largura / 2 + folga);
+    const livre = (s: number, folga: number) => s > p.s0 + 2 && s < p.s1 - 2 && via.rebaixos.every((c) => c.lado !== lado || Math.abs(s - c.s) > c.largura / 2 + folga) && via.livres.every((l) => l.lado !== lado || s < l.s0 - 1.5 || s > l.s1 + 1.5);
     const [ini, fim] = [via.pontas[0].cruzamento ? 5 : 0, via.pontas[1].cruzamento ? 5 : 0];
     for (let s = Math.ceil((p.s0 + ini) / 13) * 13 + (lado > 0 ? 0 : 6.5); s < p.s1 - fim; s += 13) {
       const sorte = r();

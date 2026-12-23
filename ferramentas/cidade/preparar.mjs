@@ -795,6 +795,85 @@ contornos.forEach((contorno, ordem) => {
   guardar({ pts, frente, y: rua.y + (guia ? 0.165 : 0), uso, andares, semente: misturar(mx, mz) % 65536, mx, mz, rua });
 });
 
+// ── lotes reservados: o restaurante perto do centro e a casa do personagem num bairro ──
+// São lugares inventados, escolhidos por regra onde NÃO há contorno de prédio de verdade. O preparo guarda a pose
+// (meio da frente, na divisa com a calçada; +Z entra no lote e +X corre no sentido em que os carros passam, com o lote
+// à direita de quem dirige), não deixa prédio por regra cair ali, rebaixa a guia nos portões e deixa livre a frente.
+// O jogo assenta o terreno na altura do piso do lote. A casa que o jogador escolher para morar não passa por aqui.
+const lotes = {};
+{
+  const PEDIDOS = [
+    // portões: meio de cada guia rebaixada, em metros a partir do meio da frente; livre: trecho da frente sem carro parado nem poste
+    { id: 'restaurante', frente: 34, fundo: 29.2, longe: [150, 700], calcada: 2.2, pista: [7, 5.5], sobe: [-0.05, 0.8], ideal: 0.55, portoes: [[-12.75, 4.2], [9.95, 4.2]], livre: [-17, 17], piso: -0.125 },
+    { id: 'casa', frente: 12, fundo: 26, longe: [0, 1e9], calcada: 1.5, pista: [5.5, 4.5], sobe: [-0.5, 0.5], ideal: 0, portoes: [[3, 3.2]], livre: [-1, 6], piso: 0.05, tipo: 'rua' },
+  ];
+  const dentroDaArea = (x, z) => x > I0 * LADO + 4 && x < (I1 + 1) * LADO - 4 && z > J0 * LADO + 4 && z < (J1 + 1) * LADO - 4;
+  for (const pedido of PEDIDOS) {
+    let melhor = null;
+    for (const t of trechos) {
+      const p = t.par;
+      if (p.tipo === 'servico' || p.tipo === 'rodovia' || p.ponte || (pedido.tipo && p.tipo !== pedido.tipo)) continue;
+      if (p.g * 2 < pedido.pista[p.mao]) continue;
+      // o lote fica à direita de quem dirige: na mão única, à direita das estações; na mão dupla, de qualquer lado
+      for (const sentido of p.mao ? [1] : [1, -1]) {
+        const lado = -sentido;
+        const calcada = lado > 0 ? p.cE : p.cD;
+        if (calcada < pedido.calcada) continue;
+        const meia = pedido.frente / 2;
+        for (let s = t.est[0].s + meia + 6; s < t.est.at(-1).s - meia - 6; s += 3) {
+          const [a, m, b] = [noTracado(t, s - meia), noTracado(t, s), noTracado(t, s + meia)];
+          if (a.dx * b.dx + a.dz * b.dz < 0.9985) continue;
+          // sentido do trânsito na frente do lote e o lado de dentro dele
+          const [tx, tz] = [m.dx * sentido, m.dz * sentido];
+          const [nx, nz] = [-tz, tx];
+          const borda = p.g + calcada + 0.02;
+          const [fx, fz] = [m.x + nx * borda, m.z + nz * borda];
+          const canto = (u, v) => [fx + tx * u + nx * v, fz + tz * u + nz * v];
+          const pts = [canto(-meia, 0), canto(meia, 0), canto(meia, pedido.fundo), canto(-meia, pedido.fundo)];
+          if (!pts.every(([x, z]) => dentroDaArea(x, z))) continue;
+          const longe = Math.hypot(fx, fz);
+          if (longe < pedido.longe[0] || longe > pedido.longe[1]) continue;
+          if (lotes.restaurante && pedido.id === 'casa' && Math.hypot(fx - lotes.restaurante.x, fz - lotes.restaurante.z) < 120) continue;
+          // nenhuma outra rua por dentro e nenhum prédio de verdade em cima (com meio metro de folga)
+          let livre = true;
+          for (let u = -meia; u <= meia && livre; u += meia / 3) {
+            for (let v = 1; v <= pedido.fundo && livre; v += pedido.fundo / 5) {
+              const [x, z] = canto(u, v);
+              const r = viaPerto(x, z);
+              if (r && r.d - r.t.par.g - (r.lado > 0 ? r.t.par.cE : r.t.par.cD) < 0.5) livre = false;
+            }
+          }
+          const comFolga = [canto(-meia - 0.5, -0.4), canto(meia + 0.5, -0.4), canto(meia + 0.5, pedido.fundo + 0.5), canto(-meia - 0.5, pedido.fundo + 0.5)];
+          if (!livre || ocupado(comFolga)) continue;
+          // altura da calçada em cada portão, no sentido do trânsito
+          const naFrente = (u) => alturaNoTrecho(t, s + u * sentido) + 0.165;
+          const us = pedido.portoes.map((q) => q[0]);
+          const sobe = naFrente(Math.max(...us, meia * 0.6)) - naFrente(Math.min(...us, -meia * 0.6));
+          if (sobe < pedido.sobe[0] || sobe > pedido.sobe[1]) continue;
+          const nota = Math.abs(sobe - pedido.ideal) * 2 + (pedido.id === 'restaurante' ? Math.abs(longe - 320) / 150 : -(lotes.restaurante ? Math.hypot(fx - lotes.restaurante.x, fz - lotes.restaurante.z) : longe) / 100);
+          if (melhor && nota >= melhor.nota) continue;
+          const alturas = us.map(naFrente);
+          const y = (Math.min(...alturas) + Math.max(...alturas)) / 2 + pedido.piso;
+          melhor = { nota, t, s, sentido, lado, pts, x: fx, z: fz, y, rumo: Math.atan2(nx, nz), sobe, alturas: alturas.map((h) => h - y) };
+        }
+      }
+    }
+    if (!melhor) {
+      console.log(`lote ${pedido.id}: nenhum lugar serve nesta área`);
+      continue;
+    }
+    const { t, s, sentido, lado, pts } = melhor;
+    const arred = (v, casas = 100) => Math.round(v * casas) / casas;
+    lotes[pedido.id] = { x: arred(melhor.x), y: arred(melhor.y), z: arred(melhor.z), rumo: arred(melhor.rumo, 1e4), frente: pedido.frente, fundo: pedido.fundo, rua: t.par.nome };
+    // nada de prédio por regra ali dentro
+    const reserva = { pts, regra: 1, mx: (pts[0][0] + pts[2][0]) / 2, mz: (pts[0][1] + pts[2][1]) / 2 };
+    for (const k of celulasDe(pts)) (gradePredios.get(k) ?? gradePredios.set(k, []).get(k)).push(reserva);
+    for (const [u, largura] of pedido.portoes) t.reb.push({ s: s + u * sentido, largura, lado });
+    (t.livres ??= []).push({ s0: s + Math.min(pedido.livre[0] * sentido, pedido.livre[1] * sentido), s1: s + Math.max(pedido.livre[0] * sentido, pedido.livre[1] * sentido), lado });
+    console.log(`lote ${pedido.id}: ${t.par.nome || 'rua sem nome'} (${t.par.tipo}, pista ${(t.par.g * 2).toFixed(1)} m, calçada ${(lado > 0 ? t.par.cE : t.par.cD).toFixed(1)} m), a ${Math.hypot(melhor.x, melhor.z).toFixed(0)} m do centro; a rua sobe ${(melhor.sobe * 100).toFixed(0)} cm entre os portões; calçada nos portões a ${melhor.alturas.map((h) => `${(h * 100).toFixed(0)} cm`).join(' e ')} do piso do lote`);
+  }
+}
+
 // onde as fontes não têm contorno (o miolo do centro), a testada da quadra é completada por regra: lotes de frente
 // para a calçada, com semente fixa. Vão marcados com `r: 1`: não são prédios medidos.
 for (const t of trechos) {
@@ -950,6 +1029,8 @@ for (const t of trechos) {
       // diferença das distâncias já arredondadas: somadas, dão exatamente a distância da última estação, igual à da peça seguinte
       d: est.slice(1).map((q, i) => Math.round(q.s * 100) - Math.round(est[i].s * 100)),
       r: t.reb.filter((r) => r.s + r.largura / 2 + 0.7 > sa && r.s - r.largura / 2 - 0.7 < sb).flatMap((r) => [Math.round(r.s * 100), Math.round(r.largura * 100), r.lado]),
+      // trechos da guia que ficam livres de carro parado, poste e árvore (frente de lote reservado): início, fim, lado
+      z: (t.livres ?? []).filter((l) => l.s1 > sa && l.s0 < sb).flatMap((l) => [Math.round(l.s0 * 100), Math.round(l.s1 * 100), l.lado]),
       q: t.def.filter((d) => d.s - d.meia > sa + 0.3 && d.s + d.meia < sb - 0.3).flatMap((d) => [CODIGO_DEFEITO[d.tipo], Math.round(d.s * 100), d.lado, d.a, d.b, d.h]),
     });
     pecas++;
@@ -1028,6 +1109,8 @@ const indice = {
   convencao: 'metros; Y para cima; leste = +X; norte = -Z',
   blocos: [...blocos.keys()].sort(),
   relevo: { x0: relevo.x0, z0: relevo.z0, passo: PASSO_RELEVO, nx: relevo.nx, nz: relevo.nz, base: relevo.base },
+  // lotes inventados, reservados por regra: pose do meio da frente (+Z entra no lote, +X no sentido do trânsito) e medidas
+  lotes,
   creditos: ['© colaboradores do OpenStreetMap (ODbL)', 'Contornos de prédios: Microsoft Global ML Building Footprints (ODbL)', 'Relevo: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, cedido pela União Europeia e pela ESA'],
 };
 if (inicio) {
