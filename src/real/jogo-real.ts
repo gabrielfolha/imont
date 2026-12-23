@@ -66,6 +66,7 @@ import type { MapaNaCidade } from './mapa-na-cidade';
 import { luzesDaCasa } from '../noite/casa-acesa';
 import { Noite } from '../noite/noite';
 import { luzesDoRestaurante } from '../noite/restaurante-aceso';
+import { assentarSalao } from '../noite/salao';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { CasaNoJogo } from '../casa/ligacao';
@@ -209,6 +210,7 @@ export class JogoReal {
     // o que se derruba nas calçadas e no lote: perto de quem joga tem corpo, longe é só desenho
     if (lote) {
       passeio.chaoDe = lote.chaoDe(passeio.chaoDe);
+      assentarSalao(lote.casa.lugar);
       cidade.lojas.fixas('restaurante', luzesDoRestaurante(lote.casa.lugar, lote.casa.frente));
     }
     const casa = loteDaCasa ? new CasaNoJogo(loteDaCasa, cena, passeio, unicos, lote?.lampadas ?? null) : null;

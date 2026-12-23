@@ -57,7 +57,6 @@ const roteiros = {
   ...doTranco,
   ...dosPassos,
   ...doCentro,
-  ...daCasa,
   ...daNoite,
   ...dasTexturas,
   ...doComercio,

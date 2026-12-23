@@ -1,8 +1,17 @@
-import type { MeshStandardMaterial } from 'three';
+import { Matrix4, type MeshStandardMaterial } from 'three';
 import { SALAO } from '../lugares/restaurante/medidas';
+import type { Lugar3D } from '../mapa/pedaco';
 
 /** O minuto do dia em que o salão do restaurante fecha e apaga: dez para a meia-noite. */
 export const SALAO_APAGA = 1430;
+
+/** Da cidade para o lote do restaurante. */
+const noLote = { value: new Matrix4() };
+
+/** Diz onde o restaurante fica: as malhas dele são montadas já nas coordenadas da cidade. */
+export function assentarSalao({ x, y, z, rumo }: Lugar3D): void {
+  noLote.value.makeRotationY(rumo).setPosition(x, y, z).invert();
+}
 
 const f = (n: number) => n.toFixed(3);
 
@@ -53,12 +62,13 @@ vec3 salaoPorDentro(vec3 p, vec3 olhar, vec3 n) {
   return c;
 }`;
 
-/** Põe o salão atrás do vidro de `m`, na luz própria dele: apagada, a conta nem roda. As posições da malha são as do lote. */
+/** Põe o salão atrás do vidro de `m`, na luz própria dele: apagada, a conta nem roda. */
 export function comSalao<M extends MeshStandardMaterial>(m: M): M {
   m.onBeforeCompile = (s) => {
+    s.uniforms.noLote = noLote;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vNoLote;\nvarying vec3 vOlharNoLote;\nvarying vec3 vParaFora;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNoLote = transformed;\nvOlharNoLote = transformed - (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;\nvParaFora = normal;');
+      .replace('#include <common>', '#include <common>\nuniform mat4 noLote;\nvarying vec3 vNoLote;\nvarying vec3 vOlharNoLote;\nvarying vec3 vParaFora;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 naCidade = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvNoLote = (noLote * vec4(naCidade, 1.0)).xyz;\nvOlharNoLote = mat3(noLote) * (naCidade - cameraPosition);\nvParaFora = mat3(noLote) * (mat3(modelMatrix) * normal);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vNoLote;\nvarying vec3 vOlharNoLote;\nvarying vec3 vParaFora;\n${DENTRO}`)
       .replace('#include <emissivemap_fragment>', 'if (emissive.r > 0.0) totalEmissiveRadiance *= salaoPorDentro(vNoLote, vOlharNoLote, vParaFora);');

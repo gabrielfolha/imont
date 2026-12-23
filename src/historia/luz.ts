@@ -73,7 +73,7 @@ const [ACENDE, CHEIO] = [0.95, 0.4];
 /** Quanto do farol aparece nesta hora, de 0 a 1. */
 export const farolDe = (l: LuzDaHora): number => Math.min(1, Math.max(0, (ACENDE - (l.sol + l.ambiente) / 2) / (ACENDE - CHEIO)));
 /** Força do farol, a altura da lâmpada e até onde ele chega, em metros. O desenho do facho, com os dois faróis e o corte da luz baixa, está em src/noite/farol.ts. */
-const [FAROL, LAMPADA, ALCANCE] = [34, 0.66, 95];
+const [FAROL, LAMPADA, ALCANCE] = [15, 0.66, 95];
 
 /** Escurece e tinge a cena conforme a hora, a partir de como ela foi montada. Só mexe em números: nenhum shader se refaz depois do primeiro quadro. */
 export class LuzDoDia {

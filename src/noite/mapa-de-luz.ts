@@ -62,7 +62,7 @@ if ( ntLiga.x > 0.0 ) {
 	vec3 ntDoCeu = ntNaCabine ? ntCeu * ${NA_CABINE.ceu.toFixed(2)} : ntCeu;
 	irradiance *= ntDoCeu;
 	// o painel aceso clareia de leve o que está perto dele
-	if ( ntNaCabine ) irradiance += vec3( 0.13, 0.10, 0.07 ) * ntLiga.x * smoothstep( 0.1, 0.9, ntCaixa.z );
+	if ( ntNaCabine ) irradiance += vec3( 0.22, 0.17, 0.12 ) * ntLiga.x * smoothstep( -0.3, 0.8, ntCaixa.z );
 	#if defined( RE_IndirectSpecular )
 		ntDoCeu *= mix( 1.0, ${REFLEXO.toFixed(2)}, ntLiga.x );
 		radiance *= ntDoCeu;
@@ -119,6 +119,7 @@ function desenharFarol(trecho: string): string {
   const fim = trecho.indexOf(';', i) + 1;
   return `${trecho.slice(0, i)}if ( directLight.visible ) {
 			directLight.color *= ntFacho( directLight.direction, spotLight.direction, length( spotLight.position - geometryPosition ), geometryNormal );
+			directLight.direction = normalize( directLight.direction + viewMatrix[ 1 ].xyz * SOBE * ntNoChao( geometryNormal ) );
 			${trecho.slice(i, fim)}
 		}${trecho.slice(fim)}`;
 }
