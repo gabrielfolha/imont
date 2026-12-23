@@ -3,7 +3,7 @@ const LISTA = [
   // nome, metros por repetição
   ['liso', 2], ['reboco', 2], ['mofo', 2.6], ['tijolo', 1.2], ['tijolinho', 1.7], ['concreto', 2.2], ['madeira', 1.6], ['telha', 3.5],
   ['fibrocimento', 1.8], ['enrolar', 2], ['asfalto', 4], ['asfaltoVelho', 3.4], ['cimentado', 2.4], ['cimentadoVelho', 2.3], ['lajota', 1.7],
-  ['bloquete', 1.8], ['petitPave', 1.8], ['paralelepipedo', 2], ['pedraIrregular', 3], ['grama', 2.5], ['terra', 2], ['pedra', 1.7], ['casca', 1], ['pastilha', 0.6],
+  ['bloquete', 1.8], ['petitPave', 1.8], ['paralelepipedo', 2], ['pedraIrregular', 3], ['grama', 1.9], ['terra', 2], ['pedra', 1.7], ['casca', 1], ['pastilha', 0.6],
   ['ladrilho', 1.6],
 ] as const;
 

@@ -241,6 +241,8 @@ function soloDe(x: number, z: number, borda: number, urbano: number, subida: num
   // no centro, o que sobra entre a calçada e a fachada é pátio cimentado; no bairro é quintal
   const cimento = Math.hypot(x, z) < 800 ? 1 - suave((borda - 6) / 8) : 0;
   let [vico, terra] = [0.05 + 0.35 * onda(x / 40, z / 40), terraVermelha(x, z)];
+  // na beira da rua se pisa, se encosta o carro e a água leva: a grama falha aos pedaços
+  if (borda > -1 && borda < 2.6) terra = Math.max(terra, (1 - Math.max(0, borda) / 2.6) * suave((onda(x / 6 + 90, z / 6 + 90) - 0.42) / 0.3) * 0.8);
   if (urbano < 1) {
     const c = cobertura(x, z, ladeira());
     const [v, b] = c === 'mata' ? [-1, 0.1] : c === 'terra' ? [0.3, 1] : [c === 'pasto' ? 0.42 : c === 'verde' ? 0.08 : 0.95, terra * 0.35];
