@@ -11,7 +11,7 @@
  */
 
 import { emPisoDeMarco, naVagaDeMarco } from '../marcos/bloco';
-import { comInventados } from './lotes-inventados';
+import { type Inventado, comInventados } from './lotes-inventados';
 
 export type TipoVia = 'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico';
 export type PisoVia = 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra';
@@ -189,7 +189,7 @@ interface BlocoCru {
  * Do arquivo para metros da cidade. Estações iguais em dois lugares saem com exatamente os mesmos números.
  * O prédio e a árvore que ficam no lugar de um ponto conhecido (src/marcos) saem aqui, uma vez só para todo mundo.
  */
-export function lerBloco(cru: unknown, lado: number): Bloco {
+export function lerBloco(cru: unknown, lado: number, inventados?: readonly Inventado[]): Bloco {
   const b = cru as BlocoCru;
   const [ox, oz] = [b.i * lado * 100, b.j * lado * 100];
   const estacao = (e: number[], k: number, s: number): Estacao => ({ x: (e[k]! + ox) / 100, z: (e[k + 1]! + oz) / 100, y: e[k + 2]! / 100, rumo: e[k + 3]! / 1e4, s });
@@ -223,7 +223,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
       return { contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1 };
     }).filter((p) => !naVagaDeMarco(p)),
     arvores: Array.from({ length: b.arvores.length / 2 }, (_, k): [number, number] => [(b.arvores[k * 2]! + ox) / 100, (b.arvores[k * 2 + 1]! + oz) / 100]).filter(([x, z]) => !emPisoDeMarco(x, z)),
-  });
+  }, inventados);
 }
 
 export const chaveBloco = (i: number, j: number): string => `${i}_${j}`;

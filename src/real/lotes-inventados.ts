@@ -1,22 +1,29 @@
 import type { Bloco, Predio } from './formato';
+import { ESCOLHIDOS } from './lotes-escolhidos';
+
+export interface Inventado {
+  uso: 'posto' | 'mercado';
+  /** O bloco e o meio da frente do lote. */
+  i: number;
+  j: number;
+  x: number;
+  z: number;
+}
 
 /*
  * O posto e o mercado da história são inventados, para não pôr ninguém de verdade no papel. Cada um ocupa um lote vago
- * que a cidade completou por regra, plano e de frente larga. (x, z) é o meio da frente dele. Se um dia o mapa trouxer
- * um lugar do mesmo tipo neste bloco, vale o do mapa.
+ * que a cidade completou por regra, plano e de frente larga. Se um dia o mapa trouxer um lugar do mesmo tipo neste
+ * bloco, vale o do mapa.
  */
-export const INVENTADOS = [
-  { uso: 'posto', i: -1, j: 1, x: -129.3, z: 201.9 },
-  { uso: 'mercado', i: -2, j: 3, x: -243.8, z: 655.7 },
-] as const;
+export const INVENTADOS = ESCOLHIDOS;
 const ATE = 45;
 /** Menor que isto (m) não cabe a cobertura do posto com uma ilha, nem o mercado com as vagas. */
-const MINIMO = 14;
+export const MINIMO = 14;
 const ENTRADA = 9;
 
-const area = (c: Predio['contorno']): number => Math.abs(c.reduce((s, [x, z], i) => { const [a, b] = c[(i + 1) % c.length]!; return s + x * b - a * z; }, 0)) / 2;
+export const area = (c: Predio['contorno']): number => Math.abs(c.reduce((s, [x, z], i) => { const [a, b] = c[(i + 1) % c.length]!; return s + x * b - a * z; }, 0)) / 2;
 
-function frenteDe({ contorno, frente }: Predio): { x: number; z: number; largura: number } {
+export function frenteDe({ contorno, frente }: Predio): { x: number; z: number; largura: number } {
   const [a, b] = [contorno[frente]!, contorno[(frente + 1) % contorno.length]!];
   return { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, largura: Math.hypot(b[0] - a[0], b[1] - a[1]) };
 }
@@ -42,8 +49,8 @@ function rebaixar(b: Bloco, x: number, z: number, largura: number): void {
 }
 
 /** O bloco com o lugar inventado no lote. Nos outros blocos não mexe em nada. */
-export function comInventados(b: Bloco): Bloco {
-  const novo = INVENTADOS.find((v) => v.i === b.i && v.j === b.j);
+export function comInventados(b: Bloco, inventados: readonly Inventado[] = INVENTADOS): Bloco {
+  const novo = inventados.find((v) => v.i === b.i && v.j === b.j);
   if (!novo || b.predios.some((p) => p.uso === novo.uso)) return b;
   let [lote, menor]: [Predio | null, number] = [null, ATE];
   for (const p of b.predios) {
