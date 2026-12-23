@@ -187,3 +187,24 @@ export async function pantufa({ pagina, foto }) {
     await foto(`turno-${c}`);
   }
 }
+
+/** A pé ao lado do quadro de chaves, o F abre as chaves e a chave escolhida leva a outro carro. */
+export async function quadro({ pagina, foto }) {
+  const onde = () => pagina.evaluate(() => { const { aPe, tela, bordo } = window.__imont.jogo; return `${tela}, fora: ${aPe.fora}, ${bordo.ficha.nome}`; });
+  await pagina.evaluate(() => window.__imont.missao(3));
+  await pagina.waitForTimeout(800);
+  await pagina.keyboard.press('KeyF');
+  await pagina.waitForTimeout(3500);
+  console.log('desceu:', await onde());
+  await pagina.evaluate(() => { const { aPe, partida } = window.__imont.jogo; aPe.quem.andante.caminhante.colocar([1.9, partida.palco.mapa.altura(1.9, -1.3) + 0.02, -1.3]); });
+  await pagina.waitForTimeout(600);
+  await foto('quadro-perto');
+  console.log('dica:', await pagina.evaluate(() => document.querySelector('.dicaTecla.visivel')?.textContent));
+  await pagina.keyboard.press('KeyF');
+  await pagina.waitForTimeout(500);
+  console.log('F no quadro:', await onde());
+  await foto('quadro-aberto');
+  await pagina.keyboard.press('KeyF');
+  await pagina.waitForTimeout(400);
+  console.log('F de novo:', await onde());
+}
