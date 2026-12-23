@@ -51,8 +51,10 @@ export interface Aparencia {
   sacola: string;
 }
 
-const PELES = ['#e5bb97', '#deae87', '#d39f76', '#cd9168', '#b97d53', '#a0663f', '#845030', '#643b25'] as const;
-const CABELOS = ['#17110e', '#1f1511', '#2b1b13', '#3b2416', '#54351f', '#7a4f2a', '#a87b45'] as const;
+const PELES = ['#e0b092', '#d8a684', '#d39f79', '#cd9168', '#b97d53', '#a0663f', '#845030', '#643b25'] as const;
+/** Quanto de cada tom na rua: a maioria de pele clara, um quarto parda, uma em dez preta. */
+const TONS = [0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 5, 6, 7] as const;
+const CABELOS = ['#17110e', '#1f1511', '#2b1b13', '#3b2416', '#54351f', '#684a30', '#9a7f58'] as const;
 const GRISALHOS = ['#8d8a86', '#b9b6b0', '#dcd9d2', '#6f6a66'] as const;
 /** O que quase todo mundo veste: preto, branco, cinza, marinho, bege e uns tons lavados. */
 const NEUTRAS = ['#f1eee6', '#f1eee6', '#26272a', '#26272a', '#3d3f44', '#8d9095', '#b4b6b8', '#1f2b44', '#1f2b44', '#c4b294', '#66705f', '#56697f', '#5e2f36'] as const;
@@ -70,7 +72,7 @@ const TIMES = [['#1f2b44', '#d9a63a'], ['#5e2f36', '#d8cbb0'], ['#f1eee6', '#3b8
 const SEM_EXTRAS = { mochila: null, bolsa: null, avental: null, colete: null, gravata: null } as const;
 
 /** Escolhido para o elenco de sempre sair variado na roupa, no cabelo e na idade. */
-const SAL = 5743;
+const SAL = 11286;
 /** Sementes vizinhas não podem dar gente parecida: embaralha os bits antes de sortear. */
 function espalhar(n: number): number {
   let x = Math.imul(n + SAL, 0x45d9f3b);
@@ -86,13 +88,13 @@ export function sortearAparencia(semente: number): Aparencia {
   const silhueta: Silhueta = chance(0.5) ? 'f' : 'm';
   const m = silhueta === 'm';
   const idade: Idade = chance(0.22) ? 'idoso' : chance(0.4) ? 'jovem' : 'adulto';
-  const tom = Math.floor(r() * PELES.length);
+  const tom = um<number>(TONS);
   const pele = PELES[tom]!;
   // pele mais escura, cabelo quase sempre escuro
   const corCabelo = idade === 'idoso' ? um(GRISALHOS) : CABELOS[Math.min(CABELOS.length - 1, Math.floor(r() * (tom > 3 ? 3 : CABELOS.length)))]!;
   const cabelo = m
-    ? um<EstiloCabelo>(idade === 'idoso' ? ['curto', 'careca', 'curto', 'curto'] : ['curto', 'curto', 'curto', 'curto', 'raspado', 'cacheado', 'black', 'careca'])
-    : um<EstiloCabelo>(idade === 'idoso' ? ['chanel', 'coque', 'chanel', 'cacheado'] : ['longo', 'longo', 'rabo', 'cacheado', 'black', 'chanel', 'chanel']);
+    ? um<EstiloCabelo>(idade === 'idoso' ? ['curto', 'careca', 'curto', 'curto'] : ['curto', 'curto', 'curto', 'curto', 'raspado', 'cacheado', tom > 2 ? 'black' : 'curto', 'careca'])
+    : um<EstiloCabelo>(idade === 'idoso' ? ['chanel', 'coque', 'curto', 'cacheado'] : ['longo', 'longo', 'longo', 'rabo', 'rabo', 'coque', 'chanel', 'chanel', 'curto', 'cacheado', tom > 2 ? 'black' : 'longo']);
   const calor = chance(0.5);
   const vestido = !m && chance(0.13);
   // capuz e cabelo comprido se atravessam
@@ -118,7 +120,7 @@ export function sortearAparencia(semente: number): Aparencia {
     barba: m && chance(idade === 'jovem' ? 0.8 : 0.45) ? um<Barba>(['cheia', 'bigode', 'rala']) : 'nenhuma',
     cima, corCima, corDetalhe, estampa, desenho: Math.floor(r() * 4),
     baixo, corBaixo, estampaBaixo: vestido ? estampa : jeans ? 'jeans' : 'lisa',
-    calcado, corCalcado: calcado === 'chinelo' ? um(['#f4f1e8', '#1d1e21', '#1d1e21', '#2b4f86']) : calcado === 'tenis' ? um(['#f4f1e8', '#2a2d33', '#f4f1e8', '#5b6673', '#2a2d33', '#f4f1e8', '#d8453a']) : um(['#3a261a', '#17181a']),
+    calcado, corCalcado: calcado === 'chinelo' ? um(['#f4f1e8', '#1d1e21', '#1d1e21', '#2b4f86']) : calcado === 'tenis' ? um(['#f4f1e8', '#2a2d33', '#f4f1e8', '#5b6673', '#2a2d33', '#f4f1e8', '#a83a35']) : um(['#3a261a', '#17181a']),
     oculos: chance(idade === 'idoso' ? 0.5 : 0.14) ? 'grau' : chance(0.08) ? 'sol' : 'nenhum',
     chapeu, corChapeu: chapeu === 'palha' ? '#d9bd7c' : um<string>(chance(0.2) ? VIVAS : ['#26272a', '#26272a', '#1f2b44', '#c4b294', '#f1eee6', '#3d3f44']),
     ...SEM_EXTRAS,
