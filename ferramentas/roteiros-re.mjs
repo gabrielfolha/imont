@@ -4,7 +4,8 @@ import { lugares, mundoUnico } from './roteiros-unico.mjs';
 
 /** Dois carros atrás do que se dirige, com a frente a `longe` metros do para-choque dele, cada um tantos metros para a esquerda. */
 const porAtras = (pagina, longe, lados = [1.5, -1.5]) => pagina.evaluate(([d, l]) => {
-  const { partida } = window.__imont.jogo;
+  const { jogo } = window.__imont;
+  const partida = jogo.partida ?? jogo.passeio;
   const { pos: [x, y, z], rot } = partida.dele.objeto;
   const rumo = 2 * Math.atan2(rot[1], rot[3]);
   const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
@@ -21,7 +22,7 @@ const porAtras = (pagina, longe, lados = [1.5, -1.5]) => pagina.evaluate(([d, l]
 const parar = (pagina, volante, re) => pagina.evaluate(([v, r]) => {
   const t = window.__imont;
   t.comandar({ volante: v, freioMao: 1 });
-  const { cambio } = t.jogo.partida;
+  const { cambio } = t.jogo.partida ?? t.jogo.passeio;
   if ((cambio.marcha === 'R') !== r) cambio.alternarRe(0);
 }, [volante, re]);
 
@@ -75,6 +76,42 @@ export async function espelhoNaRe({ pagina, foto }) {
     console.log(nome.padEnd(10), 'inclinou', await pagina.evaluate(() => window.__imont.jogo.espelhos.baixou.toFixed(2)));
     await foto(`espelho-re-${nome}`);
   }
+}
+
+/** A câmera de ré e o espelho direito na rua de verdade, ao volante do carro dele. Abrir com IMONT_CONSULTA='?mundo'. */
+export async function reNaCidade({ pagina, foto }) {
+  await pagina.evaluate(() => { const { jogo } = window.__imont; if (jogo.tela !== 'jogando') jogo.pausar(false); if (jogo.historia.celular.aberto) jogo.historia.celular.alternar(false); jogo.aPe.zerar(); window.__imont.comandar({ freioMao: 1 }); });
+  const ler = async (nome) => {
+    await pagina.waitForTimeout(1800);
+    const { fps, cpuMs, gpuMs } = await pagina.evaluate(() => window.__imont.estado);
+    const { inclinou, camera } = await pagina.evaluate(() => ({ inclinou: window.__imont.jogo.espelhos.baixou.toFixed(2), camera: !!document.querySelector('.cameraRe.ligada') }));
+    console.log(`${nome.padEnd(22)} câmera de ré ${camera ? 'acesa' : 'apagada'}, espelho ${inclinou}; fps ${fps.toFixed(0)}, cpu ${cpuMs.toFixed(1)}, placa ${gpuMs?.toFixed(1)} ms`);
+    await foto(`mundo-re-${nome.replaceAll(' ', '-')}`);
+  };
+  for (const [id, quer, nome] of [['lumiar-s5', true, 'inclina'], ['lumiar-s5', false, 'desligado'], ['lumiar4', true, 'normal']]) {
+    await pagina.evaluate(async ([c, q]) => {
+      const { jogo, ir, camera } = window.__imont;
+      if (jogo.passeio.ficha.id !== c) await jogo.porCima.trocarCarro(c);
+      jogo.opcoes.espelhoBaixa = q;
+      camera('atras');
+      const { ruas } = jogo.historia.cidade;
+      const l = jogo.historia.cidade.marco('restaurante');
+      const r = ruas.perto(l.x, l.z);
+      const e = ruas.eixo(r.peca, r.s);
+      await ir(e.x, e.z, e.rumo);
+    }, [id, quer]);
+    await pagina.waitForTimeout(600);
+    await parar(pagina, 0, false);
+    if (nome === 'inclina') await ler('para a frente');
+    await porAtras(pagina, 1);
+    await parar(pagina, 0, true);
+    await ler(nome);
+    if (nome === 'desligado') continue;
+    await parar(pagina, 0.7, true);
+    await pagina.evaluate(() => window.__imont.camera('motorista'));
+    await ler(`${nome} motorista`);
+  }
+  await parar(pagina, 0, false);
 }
 
 /** A câmera de ré com o volante reto, a meio curso e no batente, de fora e ao volante, e um pedaço de cada carro. */
