@@ -264,11 +264,11 @@ function fonte(o: Obrado): void {
   for (let k = 0; k < 4; k++) m.em({ x, z, dx: Math.cos((k * Math.PI) / 4), dz: Math.sin((k * Math.PI) / 4) }, () => solido(o, -1.85, 1.85, y - 0.3, h, -4.45, 4.45));
   // só água: a escultura que ficava no meio saiu em 2008
   const espuma = acabamento('liso', '#dfeaee', { aspereza: 0.35 });
-  m.tubo([x, y + 0.3, z], [x, y + 2.7, z], 0.1, espuma, 6, 0.03);
+  m.tubo([x, y + 0.3, z], [x, y + 2.7, z], 0.045, espuma, 5, 0.012);
   if (!m.simples) m.com({ classe: 'miudo' }, () => {
     const jato = (px: number, pz: number, alt: number, cai: number, dir: number) => {
       const p: P3[] = Array.from({ length: 6 }, (_, i) => { const t = i / 5; return [px + Math.cos(dir) * cai * t, y + 0.34 + 4 * alt * t * (1 - t), pz + Math.sin(dir) * cai * t]; });
-      p.slice(1).forEach((q, i) => m.tubo(p[i]!, q, 0.018 + i * 0.006, espuma, 4, 0.024 + i * 0.006));
+      p.slice(1).forEach((q, i) => m.tubo(p[i]!, q, 0.009 + i * 0.003, espuma, 4, 0.012 + i * 0.003));
     };
     for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.2832; jato(x + Math.cos(a) * 3.75, z + Math.sin(a) * 3.75, 1.35, 2.9, a + Math.PI); }
     for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.2832 + 0.3; jato(x, z, 2.1, 0.9, a); }
@@ -325,7 +325,7 @@ function verde(o: Obrado): void {
   }
 }
 
-/** O coração e o nome da cidade em letra de bloco, na beira da praça virada para a Guarani. A posição de hoje é palpite. */
+/** O coração e o nome da cidade em letra de bloco, na beira da praça perto da Guarani. A posição e o lado para onde olha hoje são palpite. */
 function letreiro(o: Obrado): void {
   const { m } = o;
   m.marcar('letreiro');
@@ -333,8 +333,8 @@ function letreiro(o: Obrado): void {
   const y = o.chao(x, z) + PISO;
   const [azul, branco] = [acabamento('liso', '#1f4f94', { aspereza: 0.45 }), acabamento('liso', '#f0eee8', { aspereza: 0.5 })];
   const vermelho = acabamento('liso', '#cf2a2c', { aspereza: 0.4 });
-  // olha para o sudoeste, para quem chega pela Guarani
-  m.em({ x, z, dx: 0.79, dz: 0.613 }, () => {
+  // olha para o oeste: dá para ler do meio do largo e da Guarani
+  m.em({ x, z, dx: -0.44, dz: 0.898 }, () => {
     m.caixa(-3.7, 3.7, y - 0.4, y + 0.22, -0.55, 0.45, acabamento('concreto', '#f3f1ec', { sujeira: 0.35 }), 'ftedc');
     solido(o, -3.7, 3.7, y - 0.4, y + 2.3, -0.4, 0.3);
     const g = 0.3;

@@ -219,12 +219,12 @@ function lago(o: Obrado, qual: 0 | 1): void {
   });
   // chafariz: jato alto no meio e uma coroa em volta
   const n = m.simples ? 0 : 10;
-  m.tubo([jx, agua - 0.1, jz], [jx, agua + 7, jz], 0.16, ESPUMA, 6, 0.03);
+  m.tubo([jx, agua - 0.1, jz], [jx, agua + 7, jz], 0.09, ESPUMA, 6, 0.02);
   m.com({ classe: 'miudo' }, () => {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.2832;
       const no = (t: number): P3 => [jx + Math.cos(a) * 3.2 * t, agua + 14 * t * (1 - t), jz + Math.sin(a) * 3.2 * t];
-      for (let k = 0; k < 4; k++) m.tubo(no(k / 4), no((k + 1) / 4), 0.04 + k * 0.015, ESPUMA, 4, 0.055 + k * 0.015);
+      for (let k = 0; k < 4; k++) m.tubo(no(k / 4), no((k + 1) / 4), 0.026 + k * 0.01, ESPUMA, 4, 0.036 + k * 0.01);
     }
   });
 }

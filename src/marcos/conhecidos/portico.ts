@@ -167,9 +167,9 @@ function espelho(o: Obrado): void {
       const x = x0 + 1 + (i * (x1 - x0 - 2)) / 13;
       const alto = 2.5 + ((i * 5) % 7) * 0.16;
       const cai = i % 3 === 2 ? 0 : (i % 2 ? 1 : -1) * 0.55;
-      m.tubo([x, y - 0.14, zc], [x + cai * 0.15, y + alto * 0.8, zc], 0.028, JATO, 4, 0.036);
-      m.tubo([x + cai * 0.15, y + alto * 0.8, zc], [x + cai * 0.55, y + alto, zc], 0.036, JATO, 4, 0.07);
-      if (cai) m.tubo([x + cai * 0.55, y + alto, zc], [x + cai, y + alto * 0.72, zc], 0.07, JATO, 4, 0.02);
+      m.tubo([x, y - 0.14, zc], [x + cai * 0.15, y + alto * 0.8, zc], 0.018, JATO, 4, 0.024);
+      m.tubo([x + cai * 0.15, y + alto * 0.8, zc], [x + cai * 0.55, y + alto, zc], 0.024, JATO, 4, 0.045);
+      if (cai) m.tubo([x + cai * 0.55, y + alto, zc], [x + cai, y + alto * 0.72, zc], 0.045, JATO, 4, 0.012);
       for (let k = 0; k < 2; k++) { const a = i * 1.7 + k * 2.4; m.piso(x + Math.cos(a) * 0.3 - 0.12, x + Math.cos(a) * 0.3 + 0.12, y - 0.13, zc + Math.sin(a) * 0.3 - 0.12, zc + Math.sin(a) * 0.3 + 0.12, JATO); }
     }
   });
