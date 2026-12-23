@@ -29,6 +29,8 @@ const EM_VOLTA = 26;
 const RITMO = 0.95;
 /** Subindo mais que isto (metros por metro) ele vai a este passo, que devagar o carro volta. */
 const [LADEIRA, SUBINDO] = [0.05, 1.5];
+/** O pé leva isto (s) para afundar o freio, que então segura isto (m/s²). Parar um palmo antes já entorta a curva seguinte. */
+const [NO_PEDAL, FREADA] = [0.12, 3];
 /** Quanto o volante (de -1 a 1) pode ficar longe do que ele quer. */
 const NO_PONTO = 0.03;
 /** Saiu do caminho por mais que isto (m, rad): para e pensa outro de onde está. */
@@ -253,7 +255,7 @@ export class Jogador {
           while (feito > 0 && longe(feito - 0.02) < longe(feito)) feito -= 0.02;
           const vel = partida.carro.velocidade * s;
           const falta = total - feito;
-          if (falta <= (vel * vel) / 1.6 + 0.02) break;
+          if (falta <= 0.02 + vel * NO_PEDAL + (vel * vel) / (2 * FREADA)) break;
           const o = ideal(feito * s);
           const lado = (v.x - o.x) * Math.cos(o.rumo) - (v.z - o.z) * Math.sin(o.rumo);
           const alvo = volanteDe(curva - 0.45 * lado - s * 1.1 * volta(v.rumo - o.rumo));
