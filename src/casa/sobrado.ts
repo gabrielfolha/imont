@@ -150,9 +150,10 @@ export const sobrado: Planta = {
   casa: { x: 0, z: 5.6 },
   fora: 'clara',
   tintas: {
-    clara: { camada: 'liso', cor: '#f3ecdd', aspereza: 0.9, sujeira: 0.06 },
+    // pintada há pouco: com qualquer sujeira a parede da rua ganha escorrido de chuva e lasca
+    clara: { camada: 'liso', cor: '#f3ecdd', aspereza: 0.9 },
     branca: { camada: 'liso', cor: '#f4f3ee', aspereza: 0.9 },
-    escura: { camada: 'reboco', cor: '#4c4e51', sujeira: 0.2 },
+    escura: { camada: 'reboco', cor: '#4c4e51' },
     telhado: { camada: 'fibrocimento', cor: '#b9b7b0', baixo: 'mofo', falha: 0.2 },
     porcelanato: { camada: 'liso', cor: '#a29f98', aspereza: 0.16, relevo: { tipo: 'placas', lado: 0.8, junta: '#7c7973' } },
     porcelanatoClaro: { camada: 'liso', cor: '#d3cabb', aspereza: 0.14, relevo: { tipo: 'placas', lado: 0.6, junta: '#aba395' } },
@@ -164,8 +165,8 @@ export const sobrado: Planta = {
     imbuia: { camada: 'madeira', cor: '#6b2a1a', aspereza: 0.6 },
     cedro: { camada: 'madeira', cor: '#bb7f4c', aspereza: 0.55 },
     esquadria: { camada: 'liso', cor: '#eceeee', aspereza: 0.45 },
-    ferroBranco: { camada: 'liso', cor: '#e9eae8', aspereza: 0.55, sujeira: 0.12 },
-    muro: { camada: 'reboco', cor: '#cfc8bb', sujeira: 0.45, baixo: 'mofo', falha: 0.08 },
+    ferroBranco: { camada: 'liso', cor: '#e9eae8', aspereza: 0.55 },
+    muro: { camada: 'reboco', cor: '#cfc8bb', sujeira: 0.25, baixo: 'mofo', falha: 0.08 },
     bloco: { camada: 'reboco', cor: '#85868a', relevo: { tipo: 'espinha', bloco: 0.1, junta: '#626366', tons: ['#acadaf', '#a2a4a7', '#bab9b6', '#7d7f84', '#a7a8aa'] } },
     cimento: { camada: 'cimentado', cor: '#c9c5bb', baixo: 'cimentadoVelho', falha: 0.3 },
     grama: { camada: 'grama', cor: '#ffffff', baixo: 'terra', falha: 0.15 },
