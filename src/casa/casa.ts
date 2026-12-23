@@ -94,7 +94,7 @@ export class Casa {
   private interior: { passos: Generator<void>; grupos: Group[]; malhas: { m: Malha; de: MateriaisMalha }[] } | null = null;
   private readonly folhas: { porta: Porta; grupo: Object3D; deFora: boolean }[];
   private readonly folhaDoPortao = new Group();
-  private readonly corpoDoPortao: { corpo: JoltModulo.Body; y: number };
+  private readonly corpoDoPortao: { corpo: JoltModulo.Body | null; y: number };
   private readonly luzes: readonly Luz[];
   /** As lanternas da frente, que acendem quando escurece. */
   private readonly lanternas: readonly { p: V3; vidro: Mesh }[];
@@ -427,7 +427,7 @@ export class Casa {
     this.folhaDoPortao.position.x = p.ponta + p.sentido * p.x;
     this.folhaDoPortao.updateMatrixWorld(true);
     const v = new J.RVec3(...levar(this.lugar, [p.meio, y, TRILHO]));
-    corpos.SetPosition(corpo.GetID(), v, J.EActivation_DontActivate);
+    if (corpo) corpos.SetPosition(corpo.GetID(), v, J.EActivation_DontActivate);
     J.destroy(v);
   }
 

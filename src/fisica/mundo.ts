@@ -1,7 +1,7 @@
 import type { FichaCarro } from '../carros';
 import type { MalhaFaixa } from '../mapa/malha';
 import type { NomeObjeto, Objeto } from '../mapa/objetos';
-import { CAMADA, type Jolt, type JoltModulo, criarInterface } from './jolt';
+import { CAMADA, CORPOS, type Jolt, type JoltModulo, criarInterface } from './jolt';
 import { ChaoDosPneus } from './chao-pneu';
 import { formaCarro } from './forma';
 import { type Impacto, VELOCIDADE_DE_BATIDA } from './impacto';
@@ -27,6 +27,9 @@ export interface Raspao {
 
 /** O número de um corpo no Jolt. */
 export const numeroDe = (corpo: JoltModulo.Body): number => corpo.GetID().GetIndexAndSequenceNumber();
+
+/** Estes últimos lugares do mundo são do chão, dos carros e da gente: coisa do cenário que não coube fica só no desenho. */
+const RESERVA = 1024;
 
 /** O que a câmera pode deixar passar na frente dela. */
 const FINOS: ReadonlySet<NomeObjeto> = new Set(['poste', 'placa', 'arvore', 'orelhao', 'cone', 'cavalete', 'saco', 'banco', 'grade', 'propaganda', 'mesa', 'cadeira', 'bandeirola', 'corrente']);
@@ -276,10 +279,11 @@ export class Mundo {
     v.forEach((x) => J.destroy(x));
   }
 
-  /** Põe um objeto parado no mundo, no lugar do corpo que ele tivesse. Com `como`, é outra forma que fica ali e continua sendo ele: o toco ainda é a árvore. */
-  por(dono: Objeto, como: Objeto = dono): JoltModulo.Body {
+  /** Põe um objeto parado no mundo, no lugar do corpo que ele tivesse. Com `como`, é outra forma que fica ali e continua sendo ele: o toco ainda é a árvore. Nulo se o mundo está cheio e ele não tinha corpo. */
+  por(dono: Objeto, como: Objeto = dono): JoltModulo.Body | null {
     const J = this.J;
     const o = como;
+    if (!this.parados.has(dono) && this.sistema.GetNumBodies() >= CORPOS - RESERVA) return null;
     this.tirarObjeto(dono);
     let forma: JoltModulo.Shape;
     if (o.forma.tipo === 'caixa') {
