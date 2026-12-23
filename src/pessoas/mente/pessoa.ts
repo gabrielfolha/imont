@@ -85,7 +85,7 @@ export class Pessoa implements Vizinho {
   sacolas = { E: 0, D: 0 };
   /** Mexe no celular enquanto anda, e demora mais para notar os carros. */
   distraida = false;
-  /** Vezes o tempo que leva para sair da frente de um carro; infinito nunca sai. */
+  /** Vezes o tempo que leva para sair da frente de um carro: com 0 nunca é pega de surpresa, infinito nunca sai. */
   reflexo = 1;
   /** Esperando para atravessar, há quantos segundos. */
   esperando = 0;
@@ -292,7 +292,7 @@ export class Pessoa implements Vizinho {
     if (a.passou > 1) {
       const lento = this.aparencia.idade === 'idoso' ? 0.25 : 0;
       a.demora = this.reflexo * (lento + (this.distraida ? 1.15 + this.sorte() * 0.8 : 0.3 + this.sorte() * 0.5));
-      a.congela = this.sorte() < 0.16;
+      a.congela = this.sorte() < 0.16 && this.reflexo > 0;
       a.ha = 0;
     }
     a.passou = 0;
