@@ -13,7 +13,7 @@ import { type Texturas, carregarTexturas } from '../cenario/texturas';
 import type { CarroDaRua } from '../fisica/frota';
 import type { Jolt } from '../fisica/jolt';
 import { type V3, rumoDe } from '../fisica/matematica';
-import { carroDe } from '../garagem/catalogo';
+import { carregarCarro, carroDe } from '../garagem/catalogo';
 import { doJogador, montarCarro, vestir, visualNaRua } from '../garagem/modelos';
 import { lerVisuais } from '../garagem/visual';
 import type { Expediente } from '../expediente';
@@ -35,7 +35,7 @@ import { Som } from '../som/som';
 import { aquecer } from '../tela/aquecer';
 import { CameraRe, queremCameraRe } from '../tela/camera-re';
 import { Cameras, type NomeCamera } from '../tela/cameras';
-import type { Avisar } from '../tela/carregando';
+import { type Avisar, respirar } from '../tela/carregando';
 import { Cortina } from '../tela/cortina';
 import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
 import { botao, el } from '../tela/dom';
@@ -49,6 +49,7 @@ import { Retrovisores } from '../tela/retrovisores';
 import { Rodizio } from '../tela/rodizio';
 import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
+import { montarLeves } from '../transito/modelos';
 import { Cidade } from './cidade';
 import { adiantar } from './adiantar';
 import type { ConsultaCidade } from './consulta';
@@ -61,7 +62,7 @@ import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Atendimento } from './frentista';
 import { Passeio } from './passeio';
 import { TurnoNaCidade } from './turno-na-cidade';
-import { Vida } from './vida';
+import { LOTACAO, Vida } from './vida';
 
 /** Em 'parado' a rua espera com um painel aberto, sem o menu. */
 type Tela = 'jogando' | 'pausado' | 'parado';
@@ -159,9 +160,11 @@ export class JogoReal {
     const sol = criarSol(cena);
     const luz = new LuzDoDia(cena, sol.luz, ceu);
     await avisar(0.2, 'Abrindo o mapa da cidade');
-    const [J, { indice, gerador, mapas, carro, comeco, onde: { x, z, rumo } }] = await vindo;
-    await avisar(0.45, 'Montando o carro');
-    const montado = montarCarro(carro);
+    // enquanto a física e o mapa baixam o processador está livre: o carro dele e, no que sobrar, os do trânsito
+    const montado = montarCarro(await carregarCarro(lerOpcoes().carro));
+    let baixando = true;
+    void montarLeves(() => baixando).catch(() => undefined);
+    const [J, { indice, gerador, mapas, comeco, onde: { x, z, rumo } }] = await vindo.finally(() => (baixando = false));
     const { ficha, modelo } = montado;
     vestir(montado, lerVisuais()[ficha.id]);
     const passeio = new Passeio(J, ficha, lerAjustes(), lerOpcoes().cambio, centrosDosEspelhos(modelo));
@@ -184,7 +187,6 @@ export class JogoReal {
     passeio.colocar(x, z, rumo, comeco ? topo(comeco.carro) : undefined);
     await avisar(0.8, 'Aquecendo a placa de vídeo');
     const jogo = new JogoReal(app, video, cena, sol, luz, cidade, lote, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
-    jogo.usarVida(await Vida.abrir(mapas, jogo.som));
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await fotos;
     await jogo.aquecer(avisar);
@@ -279,7 +281,13 @@ export class JogoReal {
     else if (this.loteNoMapa) this.loteNoMapa.turno = null;
   }
 
-  /** Trânsito, ônibus, faróis e gente a pé entram na cidade. */
+  /** Trânsito, ônibus, faróis e gente a pé são montados aos pedaços, já com o menu na tela: a abertura não espera por eles. */
+  private async povoar(): Promise<void> {
+    const vida = await Vida.abrir(this.consulta, this.som, LOTACAO, respirar);
+    await aquecer({ r: this.video.r, passadas: this.passadas(), so: vida.grupo, quadros: [] }, respirar);
+    this.usarVida(vida);
+  }
+
   private usarVida(vida: Vida): void {
     this.vida = vida;
     vida.terreo = this.lote?.terreo ?? vida.terreo;
@@ -536,13 +544,17 @@ export class JogoReal {
     } else if (a === 'neutro') cambio.marcha = 'N';
   }
 
+  /** A tela e os retrovisores: em cada um o mesmo material é outro shader. */
+  private passadas() {
+    return [{ cena: this.cena, camera: this.cameras.camera, alvo: null }, ...this.espelhos.passadas(this.cena)];
+  }
+
   private async aquecer(avisar: Avisar): Promise<void> {
     const vista = (n: NomeCamera) => () => {
       this.cameras.trocar(n);
       this.quadro(0);
     };
-    const passadas = [{ cena: this.cena, camera: this.cameras.camera, alvo: null }, ...this.espelhos.passadas(this.cena)];
-    await aquecer({ r: this.video.r, passadas, quadros: [vista('motorista'), vista('cima'), vista('atras')] }, (p, t) => avisar(0.8 + p * 0.2, t));
+    await aquecer({ r: this.video.r, passadas: this.passadas(), quadros: [vista('motorista'), vista('cima'), vista('atras')] }, (p, t) => avisar(0.8 + p * 0.2, t));
     this.cameras.trocar('atras');
   }
 
@@ -651,6 +663,7 @@ export class JogoReal {
 
   iniciar(): void {
     this.contarHistoria().catch((erro) => console.error('As missões não abriram', erro));
+    this.povoar().catch((erro) => console.error('A rua ficou vazia', erro));
     this.video.resolucao.descansar();
     this.video.r.setAnimationLoop((agora) => {
       const passou = this.ultimo ? (agora - this.ultimo) / 1000 : 1 / 60;

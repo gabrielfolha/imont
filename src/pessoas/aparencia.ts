@@ -4,11 +4,11 @@ export type Silhueta = 'm' | 'f';
 export type Idade = 'jovem' | 'adulto' | 'idoso';
 export type EstiloCabelo = 'curto' | 'raspado' | 'careca' | 'cacheado' | 'black' | 'coque' | 'rabo' | 'longo' | 'chanel';
 export type Barba = 'nenhuma' | 'cheia' | 'bigode' | 'rala';
-export type PecaDeCima = 'camiseta' | 'regata' | 'polo' | 'social' | 'manga-longa';
+export type PecaDeCima = 'camiseta' | 'regata' | 'polo' | 'social' | 'manga-longa' | 'moletom';
 export type PecaDeBaixo = 'calca' | 'bermuda' | 'short' | 'saia' | 'vestido';
 export type Calcado = 'chinelo' | 'tenis' | 'sapato' | 'bota';
 /** Desenho do pano, feito no shader. `pele` e `fios` são do corpo, não da roupa. */
-export const ESTAMPAS = ['lisa', 'listras', 'xadrez', 'flores', 'jeans', 'faixa', 'refletiva', 'fios', 'pele'] as const;
+export const ESTAMPAS = ['lisa', 'listras', 'xadrez', 'flores', 'jeans', 'faixa', 'refletiva', 'fios', 'pele', 'peito', 'time'] as const;
 export type Estampa = (typeof ESTAMPAS)[number];
 
 export interface Aparencia {
@@ -31,6 +31,8 @@ export interface Aparencia {
   /** Segunda cor da estampa e dos detalhes. */
   corDetalhe: string;
   estampa: Estampa;
+  /** Qual dos desenhos de `peito` ou de `time`, de 0 a 3. */
+  desenho: number;
   baixo: PecaDeBaixo;
   corBaixo: string;
   estampaBaixo: Estampa;
@@ -49,61 +51,89 @@ export interface Aparencia {
   sacola: string;
 }
 
-const PELES = ['#e8bf9d', '#deae87', '#d39f76', '#cd9168', '#b97d53', '#a0663f', '#845030', '#643b25'] as const;
-const CABELOS = ['#17110e', '#1f1511', '#2b1b13', '#3b2416', '#54351f', '#7a4f2a', '#a87b45'] as const;
+const PELES = ['#e0b092', '#d8a684', '#d39f79', '#cd9168', '#b97d53', '#a0663f', '#845030', '#643b25'] as const;
+/** Quanto de cada tom na rua: a maioria de pele clara, um quarto parda, uma em dez preta. */
+const TONS = [0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 5, 6, 7] as const;
+const CABELOS = ['#17110e', '#1f1511', '#2b1b13', '#3b2416', '#54351f', '#684a30', '#9a7f58'] as const;
 const GRISALHOS = ['#8d8a86', '#b9b6b0', '#dcd9d2', '#6f6a66'] as const;
-const VIVAS = ['#d8453a', '#f0b429', '#2f9e63', '#2b6fc2', '#e86f2c', '#7d4fb3', '#d95f8d', '#23a5a5', '#f4f1e8', '#f4f1e8', '#2a2d33', '#8fbf4d'] as const;
-const SOBRIAS = ['#f4f1e8', '#cfd8e3', '#8aa4c4', '#5b6673', '#3b4351', '#c9b79a', '#7f9b86', '#a75b4f'] as const;
-const CALCAS = ['#2f4569', '#3c5580', '#223048', '#4a4a4d', '#28292c', '#8a7657', '#6b6a55'] as const;
-const BERMUDAS = ['#3f5f8c', '#b7a27a', '#5d6b4a', '#2c2e33', '#7c4a3a', '#d2cdbf', '#2d6e8e'] as const;
-const JEANS: readonly string[] = ['#2f4569', '#3c5580', '#223048', '#3f5f8c'];
+/** O que quase todo mundo veste: preto, branco, cinza, marinho, bege e uns tons lavados. */
+const NEUTRAS = ['#f1eee6', '#f1eee6', '#26272a', '#26272a', '#3d3f44', '#8d9095', '#b4b6b8', '#1f2b44', '#1f2b44', '#c4b294', '#66705f', '#56697f', '#5e2f36'] as const;
+/** Cor forte é a exceção: uma pessoa em cada sete. */
+const VIVAS = ['#b8413a', '#d9a63a', '#3f7f5b', '#3a68a6', '#c4693a', '#74548f', '#b96a86', '#3b8a8c'] as const;
+const SOBRIAS = ['#f1eee6', '#f1eee6', '#c9d3df', '#8398b3', '#26272a', '#3b4351', '#c4b294', '#8d9095'] as const;
+const AZUIS = ['#36465e', '#4a5d7a', '#28313f', '#5a6c86'] as const;
+const CALCAS = ['#26272a', '#26272a', '#3d3f44', '#1f2b44', '#8a7657', '#6b6a55', '#a79a80'] as const;
+const BERMUDAS = ['#26272a', '#a8997a', '#5d6b4a', '#3d3f44', '#1f2b44', '#8d9095'] as const;
+/** Xadrez de flanela e de algodão: fundo e faixa. */
+const XADREZ = [['#5e2f36', '#1c1d20'], ['#1f2b44', '#8d9095'], ['#3d3f44', '#c9cbcd'], ['#f1eee6', '#56697f'], ['#8a5a3c', '#26272a'], ['#66705f', '#23302a']] as const;
+/** Camisa de time de bairro: fundo e detalhe, sem ser a de nenhum clube. */
+const TIMES = [['#1f2b44', '#d9a63a'], ['#5e2f36', '#d8cbb0'], ['#f1eee6', '#3b8a8c'], ['#3a68a6', '#f1eee6'], ['#c4693a', '#26272a'], ['#3b5f52', '#f1eee6']] as const;
 
 const SEM_EXTRAS = { mochila: null, bolsa: null, avental: null, colete: null, gravata: null } as const;
 
+/** Escolhido para o elenco de sempre sair variado na roupa, no cabelo e na idade. */
+const SAL = 11286;
+/** Sementes vizinhas não podem dar gente parecida: embaralha os bits antes de sortear. */
+function espalhar(n: number): number {
+  let x = Math.imul(n + SAL, 0x45d9f3b);
+  x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d);
+  return ((x ^ (x >>> 13)) >>> 0) % 2147483646 + 1;
+}
 /** Sorteia uma pessoa comum da rua. A mesma semente dá sempre a mesma pessoa. */
 export function sortearAparencia(semente: number): Aparencia {
-  const r = sorteio(semente * 7919 + 13);
+  const r = sorteio(espalhar(semente));
   for (let i = 0; i < 3; i++) r();
   const um = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length)]!;
   const chance = (p: number) => r() < p;
   const silhueta: Silhueta = chance(0.5) ? 'f' : 'm';
   const m = silhueta === 'm';
   const idade: Idade = chance(0.22) ? 'idoso' : chance(0.4) ? 'jovem' : 'adulto';
-  const tom = Math.floor(r() * PELES.length);
+  const tom = um<number>(TONS);
   const pele = PELES[tom]!;
   // pele mais escura, cabelo quase sempre escuro
   const corCabelo = idade === 'idoso' ? um(GRISALHOS) : CABELOS[Math.min(CABELOS.length - 1, Math.floor(r() * (tom > 3 ? 3 : CABELOS.length)))]!;
   const cabelo = m
-    ? um<EstiloCabelo>(idade === 'idoso' ? ['curto', 'careca', 'curto', 'raspado'] : ['curto', 'curto', 'raspado', 'cacheado', 'black', 'careca'])
-    : um<EstiloCabelo>(idade === 'idoso' ? ['chanel', 'coque', 'curto', 'cacheado'] : ['longo', 'rabo', 'longo', 'cacheado', 'black', 'longo', 'chanel']);
+    ? um<EstiloCabelo>(idade === 'idoso' ? ['curto', 'careca', 'curto', 'curto'] : ['curto', 'curto', 'curto', 'curto', 'raspado', 'cacheado', tom > 2 ? 'black' : 'curto', 'careca'])
+    : um<EstiloCabelo>(idade === 'idoso' ? ['chanel', 'coque', 'curto', 'cacheado'] : ['longo', 'longo', 'longo', 'rabo', 'rabo', 'coque', 'chanel', 'chanel', 'curto', 'cacheado', tom > 2 ? 'black' : 'longo']);
   const calor = chance(0.5);
-  const vestido = !m && chance(0.3);
-  const cima = vestido ? 'regata' : um<PecaDeCima>(m ? (calor ? ['camiseta', 'camiseta', 'regata', 'polo'] : ['camiseta', 'polo', 'social', 'manga-longa']) : calor ? ['regata', 'camiseta', 'camiseta', 'camiseta'] : ['camiseta', 'social', 'manga-longa']);
-  const baixo = vestido ? 'vestido' : m ? (calor ? um<PecaDeBaixo>(['bermuda', 'calca']) : 'calca') : calor ? um<PecaDeBaixo>(['short', 'saia', 'calca', 'calca']) : um<PecaDeBaixo>(['calca', 'calca', 'saia']);
-  const calcado = baixo === 'calca' ? um<Calcado>(['tenis', 'tenis', 'sapato', 'tenis', 'sapato', 'tenis', 'chinelo']) : um<Calcado>(['chinelo', 'tenis']);
-  const corCima = um<string>(cima === 'social' ? SOBRIAS : VIVAS);
-  const estampa: Estampa = vestido ? um(['flores', 'flores', 'lisa', 'listras']) : cima === 'social' ? um(['lisa', 'xadrez', 'lisa']) : um(['lisa', 'lisa', 'lisa', 'listras', 'faixa']);
-  const corBaixo = vestido ? corCima : um<string>(baixo === 'calca' ? CALCAS : BERMUDAS);
-  const chapeu = chance(m ? 0.24 : 0.06) ? (idade === 'idoso' && chance(0.6) ? 'palha' : 'bone') : 'nenhum';
+  const vestido = !m && chance(0.13);
+  // capuz e cabelo comprido se atravessam
+  const cobre = cabelo !== 'longo' && cabelo !== 'rabo' && cabelo !== 'chanel';
+  const cima = vestido ? 'regata' : um<PecaDeCima>(m
+    ? (calor ? ['camiseta', 'camiseta', 'camiseta', 'camiseta', 'camiseta', 'camiseta', 'regata', 'polo'] : ['camiseta', 'camiseta', 'camiseta', 'polo', 'social', 'social', 'social', 'moletom', 'moletom', 'manga-longa'])
+    : (calor ? ['camiseta', 'camiseta', 'camiseta', 'camiseta', 'regata'] : ['camiseta', 'camiseta', 'camiseta', 'social', 'social', 'manga-longa', cobre ? 'moletom' : 'camiseta']));
+  const baixo = vestido ? 'vestido' : um<PecaDeBaixo>(m ? (calor ? ['bermuda', 'bermuda', 'calca'] : ['calca']) : calor ? ['short', 'saia', 'calca', 'calca', 'calca'] : ['calca']);
+  const calcado = baixo === 'calca' ? um<Calcado>(idade === 'idoso' ? ['sapato', 'tenis', 'tenis'] : ['tenis', 'tenis', 'tenis', 'tenis', 'sapato']) : um<Calcado>(['tenis', 'tenis', 'tenis', 'chinelo']);
+  const estampa: Estampa = vestido ? um(['flores', 'flores', 'listras', 'lisa']) : cima === 'social' ? um(['lisa', 'xadrez']) : cima === 'camiseta' ? um(m ? ['lisa', 'lisa', 'peito', 'peito', 'peito', 'time', 'time', 'listras'] : ['lisa', 'lisa', 'lisa', 'peito', 'peito', 'peito', 'listras']) : cima === 'polo' || cima === 'regata' ? um(['lisa', 'lisa', 'lisa', 'listras']) : cima === 'moletom' ? um(['lisa', 'peito']) : 'lisa';
+  const lisa = um<string>(chance(vestido ? 0 : cima === 'moletom' || cima === 'social' ? 0.05 : 0.16) ? VIVAS : cima === 'social' ? SOBRIAS : NEUTRAS);
+  const [corCima, corDetalhe] = estampa === 'xadrez' ? um<readonly [string, string]>(XADREZ) : estampa === 'time' ? um<readonly [string, string]>(TIMES) : [lisa, detalhe(lisa, um<string>(chance(0.3) ? VIVAS : NEUTRAS))];
+  const jeans = baixo !== 'vestido' && chance(baixo === 'calca' ? 0.66 : 0.4);
+  const corBaixo = vestido ? corCima : um<string>(jeans ? AZUIS : baixo === 'calca' ? CALCAS : BERMUDAS);
+  const chapeu = chance(m ? 0.3 : 0.07) ? (idade === 'idoso' && calor && chance(0.55) ? 'palha' : 'bone') : 'nenhum';
+  // de mochila e calça comprida ninguém passa por estudante de escola
+  const mochila = chance(0.2) && baixo === 'calca' ? um(['#2a2d33', '#3b4351', '#1d1e21', '#5d6b4a']) : null;
   return {
     altura: (m ? 1.67 : 1.58) + r() * (m ? 0.23 : 0.18) - (idade === 'idoso' ? 0.02 : 0),
     silhueta,
     peso: Math.max(-0.8, Math.min(1, (r() + r() + r()) * 0.9 - 1.15 + (idade === 'jovem' ? -0.15 : 0.12))),
     idade, pele, cabelo, corCabelo,
     barba: m && chance(idade === 'jovem' ? 0.8 : 0.45) ? um<Barba>(['cheia', 'bigode', 'rala']) : 'nenhuma',
-    cima, corCima, corDetalhe: um(VIVAS.filter((c) => c !== corCima)), estampa,
-    baixo, corBaixo, estampaBaixo: vestido ? estampa : JEANS.includes(corBaixo) ? 'jeans' : 'lisa',
-    calcado, corCalcado: calcado === 'chinelo' ? um(['#2b6fc2', '#f4f1e8', '#1d1e21', '#d8453a', '#2f9e63', '#f0b429']) : calcado === 'tenis' ? um(['#f4f1e8', '#2a2d33', '#f4f1e8', '#5b6673', '#2a2d33', '#d8453a']) : um(['#3a261a', '#17181a']),
+    cima, corCima, corDetalhe, estampa, desenho: Math.floor(r() * 4),
+    baixo, corBaixo, estampaBaixo: vestido ? estampa : jeans ? 'jeans' : 'lisa',
+    calcado, corCalcado: calcado === 'chinelo' ? um(['#f4f1e8', '#1d1e21', '#1d1e21', '#2b4f86']) : calcado === 'tenis' ? um(['#f4f1e8', '#2a2d33', '#f4f1e8', '#5b6673', '#2a2d33', '#f4f1e8', '#a83a35']) : um(['#3a261a', '#17181a']),
     oculos: chance(idade === 'idoso' ? 0.5 : 0.14) ? 'grau' : chance(0.08) ? 'sol' : 'nenhum',
-    chapeu, corChapeu: chapeu === 'palha' ? '#d9bd7c' : um(VIVAS),
+    chapeu, corChapeu: chapeu === 'palha' ? '#d9bd7c' : um<string>(chance(0.2) ? VIVAS : ['#26272a', '#26272a', '#1f2b44', '#c4b294', '#f1eee6', '#3d3f44']),
     ...SEM_EXTRAS,
-    // de mochila e calça comprida ninguém passa por estudante de escola
-    mochila: chance(0.24) && baixo === 'calca' ? um(['#2a2d33', '#3b4351', '#7c4a3a', '#5d6b4a']) : null,
-    bolsa: !m && chance(0.45) ? um(['#7c4a3a', '#1d1e21', '#c98f4e', '#a3352c']) : null,
+    mochila,
+    bolsa: !m && !mochila && chance(0.5) ? um(['#6e4335', '#1d1e21', '#1d1e21', '#b08a5c']) : null,
     sacola: um(['#f4f1e8', '#e9d9a8', '#8fbf4d', '#f0b429']),
     ...misturar(tom / (PELES.length - 1), r),
   };
 }
+
+const claridade = (c: string) => [1, 3, 5].reduce((s, i) => s + parseInt(c.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][(i - 1) / 2]!, 0);
+/** A segunda cor precisa aparecer em cima da primeira. */
+const detalhe = (fundo: string, quer: string): string => (Math.abs(claridade(fundo) - claridade(quer)) > 60 ? quer : claridade(fundo) > 120 ? '#26272a' : '#e6e2d8');
 
 /** Traços e músculo de brasileiro comum: a pele diz um pouco, a sorte diz o resto. */
 function misturar(escura: number, r: () => number): Pick<Aparencia, 'tracos' | 'musculo'> {
@@ -117,16 +147,20 @@ export function sortearCliente(semente: number): Aparencia {
   const r = sorteio(semente * 104729 + 5);
   const um = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length)]!;
   const base = { ...a, chapeu: 'nenhum', mochila: null, calcado: 'sapato', corCalcado: um(['#3a261a', '#17181a', '#5a3a26']) } satisfies Aparencia;
-  if (a.silhueta === 'f' && r() < 0.6) {
-    const cor = um(['#a3352c', '#1f3d5c', '#26272b', '#2d6e5a', '#8c3b63', '#c98f4e']);
-    return { ...base, cima: 'regata', baixo: 'vestido', corCima: cor, corBaixo: cor, estampa: um(['lisa', 'flores']), estampaBaixo: 'lisa', corDetalhe: '#f4e3c8', bolsa: um(['#1d1e21', '#7c4a3a']) };
+  if (a.silhueta === 'f' && r() < 0.34) {
+    const estampa = um<Estampa>(['flores', 'flores', 'lisa']);
+    const cor = um(['#26272a', '#1f2b44', '#5e2f36', '#3b5f52', '#c4b294']);
+    return { ...base, cima: 'regata', baixo: 'vestido', corCima: cor, corBaixo: cor, estampa, estampaBaixo: estampa, corDetalhe: cor === '#c4b294' ? '#5e2f36' : '#e8d9c0', bolsa: um(['#1d1e21', '#6e4335']) };
   }
-  return { ...base, cima: um<PecaDeCima>(['social', 'polo', 'social']), corCima: um(SOBRIAS), estampa: um(['lisa', 'lisa', 'xadrez']), baixo: 'calca', corBaixo: um(CALCAS), estampaBaixo: 'lisa' };
+  const xadrez = r() < 0.22;
+  const [corCima, corDetalhe] = xadrez ? um(XADREZ) : [um(SOBRIAS), a.corDetalhe];
+  const jeans = r() < 0.45;
+  return { ...base, cima: xadrez ? 'social' : um<PecaDeCima>(['social', 'polo', 'social']), corCima, corDetalhe, estampa: xadrez ? 'xadrez' : 'lisa', baixo: 'calca', corBaixo: um<string>(jeans ? AZUIS : CALCAS), estampaBaixo: jeans ? 'jeans' : 'lisa' };
 }
 
 const BASE: Aparencia = {
   altura: 1.72, silhueta: 'm', peso: 0.1, musculo: -0.1, tracos: [0.35, 0.15], idade: 'adulto', pele: '#c08558', cabelo: 'curto', corCabelo: '#1f1511', barba: 'nenhuma',
-  cima: 'camiseta', corCima: '#f4f1e8', corDetalhe: '#2b6fc2', estampa: 'lisa', baixo: 'calca', corBaixo: '#2f4569', estampaBaixo: 'jeans',
+  cima: 'camiseta', corCima: '#f4f1e8', corDetalhe: '#2b6fc2', estampa: 'lisa', desenho: 0, baixo: 'calca', corBaixo: '#2f4569', estampaBaixo: 'jeans',
   calcado: 'tenis', corCalcado: '#2a2d33', oculos: 'nenhum', chapeu: 'nenhum', corChapeu: '#d8453a', ...SEM_EXTRAS, sacola: '#f4f1e8',
 };
 

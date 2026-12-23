@@ -23,7 +23,7 @@ interface Coluna {
 }
 
 /** O que está por baixo da aba: a camisa, ou o colete onde ele passa. */
-function chao(o: Obra, camisa: Casca, colete: Casca | null): number[][] {
+export function chao(o: Obra, camisa: Casca, colete: Casca | null): number[][] {
   const { mapa, d } = o.m;
   const l: number[][] = [];
   for (let i = 0; i < d.pontos; i++) {
@@ -41,7 +41,7 @@ function chao(o: Obra, camisa: Casca, colete: Casca | null): number[][] {
   return l;
 }
 /** Tira o ponto de dentro da roupa, medindo pelo plano dos pontos mais perto. */
-function empurrar(p: V3, l: readonly number[][], min: number): V3 {
+export function empurrar(p: V3, l: readonly number[][], min: number): V3 {
   const q = [0, 0, 0, 0, 0, 0];
   let total = 0;
   for (const x of l) {
