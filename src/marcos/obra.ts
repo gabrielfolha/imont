@@ -15,7 +15,8 @@ import type { Erguido, Lugar } from './tipos';
 /** Vira a base para o lado do contorno que dá para a rua e chama `erguer` com a obra pronta para começar. */
 export function abrirObra(m: Malha, x: Colados, t: Lugar, erguer: (o: Obra) => void): Erguido {
   const r = sorteio(t.semente * 7919 + 101);
-  const nome = escolher(r, NOMES[t.tipo]);
+  const inventado = escolher(r, NOMES[t.tipo]);
+  const nome = t.nome ?? inventado;
   const feito: Erguido = { nome, tipo: t.tipo, fechado: true, corpo: [], paradas: [], vagas: [], solidos: [], porta: { x: 0, y: 0, z: 0 } };
   const [p, q] = t.frente;
   const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -76,6 +77,8 @@ export interface Casco {
   telhado?: 'fibrocimento' | 'zinco' | 'laje';
   /** Janelas simples nos lados e no fundo. */
   janelasDoLado?: boolean;
+  /** Ainda em obra: nada em cima da laje nem anúncio nos lados. */
+  cru?: boolean;
   /** O que aparece no térreo do lado que dá para a outra rua, quando a loja é de esquina. */
   esquina?: Vitrina;
 }
@@ -111,7 +114,7 @@ export function levantarCasco(o: Obra, k: Casco): number {
         return;
       }
       const cega = sorte() < (o.andares === 1 ? 0.85 : 0.75) && !SOLTOS.has(o.feito.tipo);
-      if (o.olhares[i] !== 'fundo' && l > 2 && cega) {
+      if (o.olhares[i] !== 'fundo' && l > 2 && cega && !k.cru) {
         empena(m, { l, base, topo: topo + h, chao: Math.max(k.piso, o.chao(a[0], a[1]), o.chao(b[0], b[1])), pisos, parede: lateral, detalhe: reboco('#8d8578', 0.5), esquadria: o.c.p.esquadria, idade: o.c.idade, semente: sorte() });
         return;
       }
@@ -128,7 +131,7 @@ export function levantarCasco(o: Obra, k: Casco): number {
   if (h > 0.05) platibanda(m, contorno, topo, h, k.parede, CONCRETO);
   const t = k.telhado ?? 'fibrocimento';
   cobertura(m, contorno, topo + 0.06, t === 'laje' ? CONCRETO : t === 'zinco' ? { ...ZINCO, camada: 'fibrocimento' } : FIBROCIMENTO, t === 'laje' ? 0 : 0.035);
-  if (!m.simples) {
+  if (!m.simples && !k.cru) {
     const cx = contorno.reduce((s, q) => s + q[0], 0) / contorno.length;
     const cz = contorno.reduce((s, q) => s + q[1], 0) / contorno.length;
     if (areaDe(contorno) > 40 && o.andares < 4 && chance(r, 0.65)) caixaDagua(m, cx, topo + 0.15, cz, r);

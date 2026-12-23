@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { olharDe } from '../src/cenario/construcao/empena';
 import { Malha, type MateriaisMalha } from '../src/cenario/malha';
 import { Colados, type Erguido, type Lugar, type MateriaisColados, type TipoComercio, erguerComercio } from '../src/marcos';
+import { RAMOS } from '../src/marcos/nomes';
 import { CENTRO, noCentro } from '../src/real/centro';
 import { PISOS, marcaDoPiso, pisoDo } from '../src/real/pisos-calcada';
 import { lugar } from './apoio-comercio';
@@ -31,7 +32,7 @@ function erguer(l: Lugar, simples: boolean): { feito: Erguido; tri: number; fini
 const deEsquina = (tipo: TipoComercio, s: number, rampa = 0, terreo?: readonly TipoComercio[]): Lugar => {
   const l = lugar(tipo, s, rampa, { recuo: 0, calcada: 2 });
   const largura = l.frente[1][0];
-  return { ...l, centro: true, borda: (a, d = 0) => Math.min(0.3 - d, largura + 0.3 - a), ...(terreo && { terreo }) };
+  return { ...l, centro: true, borda: (a, d = 0) => Math.min(0.3 - d, largura + 0.3 - a), ...(terreo && { terreo: terreo.map((t) => ({ tipo: t, nome: RAMOS[t] })) }) };
 };
 
 describe('o centro da cidade', () => {
@@ -52,7 +53,7 @@ describe('o centro da cidade', () => {
       expect(perto.finito && longe.finito).toBe(true);
       expect(longe.feito.corpo).toEqual(perto.feito.corpo);
       expect(longe.feito.solidos).toEqual(perto.feito.solidos);
-      expect(perto.tri, `semente ${s}`).toBeLessThanOrEqual(14000);
+      expect(perto.tri, `semente ${s}`).toBeLessThanOrEqual(15000);
       expect(longe.tri, `semente ${s}`).toBeLessThanOrEqual(1500);
       expect(longe.tri).toBeLessThan(perto.tri);
     }

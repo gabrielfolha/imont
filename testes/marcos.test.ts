@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { Malha, type MateriaisMalha } from '../src/cenario/malha';
 import { Colados, type Erguido, type Lugar, MARCOS, type MateriaisColados, TIPOS, chaoComMarcos, erguerComercio, tipoDoMapa } from '../src/marcos';
 import { emPisoDeMarco } from '../src/marcos/bloco';
-import { recorteIcone, recorteTexto } from '../src/marcos/letras';
-import { AVISOS, ICONES, NOMES } from '../src/marcos/nomes';
+import { letreiroDe, recorteIcone } from '../src/marcos/letras';
+import { AVISOS, ICONES, NOMES, RAMOS } from '../src/marcos/nomes';
 import { lugar } from './apoio-comercio';
 
 // montar centenas de prédios passa dos 5 s quando a máquina está cheia
@@ -104,9 +104,10 @@ describe('comércios', () => {
   it('todo nome, aviso e desenho tem lugar na folha de letreiros', () => {
     for (const t of TIPOS) {
       expect(NOMES[t].length).toBeGreaterThan(3);
-      for (const n of NOMES[t]) expect(recorteTexto(n).u1).toBeGreaterThan(0);
+      for (const n of NOMES[t]) expect(letreiroDe(n).razao).toBeGreaterThan(1);
+      if (RAMOS[t]) expect(letreiroDe(RAMOS[t]).pedacos.every((q) => q.r.u1 <= 1 && q.r.v0 >= 0)).toBe(true);
     }
-    for (const a of AVISOS) expect(recorteTexto(a).u1).toBeGreaterThan(0);
+    for (const a of AVISOS) expect(letreiroDe(a).pedacos).toHaveLength(1);
     for (const i of ICONES) expect(recorteIcone(i).u1).toBeGreaterThan(0);
   });
 });

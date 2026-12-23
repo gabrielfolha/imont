@@ -15,6 +15,7 @@ import { marcarPorta, reboco } from '../obra';
 import {
   ACM, ALUMINIO, BRANCO, type Obra, PRETO, anotarCorpo, bandeira, bandeiraDeVento, escrever, fachadaDeVidro, janelaAlta, luminaria, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, vagasNaFrente,
 } from '../pecas';
+import { DO_CADASTRO } from './cadastro';
 import { ESTILOS, type EstiloLoja } from './lojas';
 
 /** Feitios de fachada acima do térreo. */
@@ -193,9 +194,10 @@ function fita(o: Obra, a: Acabamento, folhas: number, inteira = false): NonNulla
 
 /** Lojas de térreo de prédio, nas cores das lojas de rua e com os nomes que se leem numa testeira estreita. */
 const PALAVRA: Partial<Record<TipoComercio, Aviso>> = { papelaria: 'PAPELARIA', salao: 'CABELEIREIRO', celulares: 'CELULARES', otica: 'ÓTICA' };
+const TODOS: Partial<Record<TipoComercio, EstiloLoja>> = { ...ESTILOS, ...DO_CADASTRO };
 type Ramo = EstiloLoja & { nomes: readonly string[] };
 const ramoDe = (k: TipoComercio): Ramo => ({
-  ...(ESTILOS as Partial<Record<TipoComercio, EstiloLoja>>)[k]!,
+  ...TODOS[k]!,
   nomes: [...[...NOMES[k]].sort((a, b) => a.length - b.length).slice(0, 3), ...(PALAVRA[k] ? [PALAVRA[k]] : [])],
 });
 const RAMOS = (['roupa', 'papelaria', 'salao', 'lanchonete', 'farmacia', 'celulares', 'padaria', 'moveis', 'otica', 'loterica', 'petshop', 'bar', 'restaurante', 'clinica'] as const).map(ramoDe);
@@ -274,10 +276,14 @@ export function edificio(o: Obra, k: PlanoPredio): void {
     for (let i = 0; i < n; i++) {
       const [x0, x1] = [p + ((q - p) * i) / n, p + ((q - p) * (i + 1)) / n];
       const [e, d] = [o.chao(x0 + 0.3), o.chao(x1 - 0.3)];
-      const sabido = sabidos.shift() as string | undefined;
-      const ramo = sabido && sabido in ESTILOS ? ramoDe(sabido as TipoComercio) : RAMOS[(ramo0 = (ramo0 + 3) % RAMOS.length)]!;
-      const vaga = sabido === 'vago' || (sabido === undefined && chance(r, o.terreo.length ? 0.45 : 0.09));
-      const u: Unidade = { vaga, fechada: vaga || (sabido === undefined && i > 0 && chance(r, 0.18)), porta: [x0, x1], x0, x1, piso: Math.max(e, d) + 0.05, y1: y1 - 1.02, ramo, marca: escolher(r, ramo.marcas), texto: escolher(r, ramo.nomes) };
+      const loja = sabidos.shift();
+      const sabido = loja?.tipo;
+      const ramo = sabido && TODOS[sabido] ? ramoDe(sabido) : RAMOS[(ramo0 = (ramo0 + 3) % RAMOS.length)]!;
+      // prédio de verdade: loja que o cadastro não tem é porta fechada, sem nome nenhum
+      const semNome = !loja && o.terreo.length > 0;
+      const vaga = sabido === 'vago' || (sabido === undefined && chance(r, semNome ? 0.2 : 0.09));
+      const u: Unidade = { vaga, fechada: vaga || semNome || (sabido === undefined && i > 0 && chance(r, 0.18)), porta: [x0, x1], x0, x1, piso: Math.max(e, d) + 0.05, y1: y1 - 1.02, ramo, marca: escolher(r, ramo.marcas), texto: escolher(r, ramo.nomes) };
+      if (loja || semNome) u.texto = loja?.nome ?? '';
       u.y1 = Math.min(u.y1, u.piso + 3);
       const lp = Math.min(1.6, x1 - x0 - 1.2);
       const px = d - e > 0.08 ? x1 - 0.45 - lp : e - d > 0.08 ? x0 + 0.45 : x0 + (x1 - x0 - lp) * escolher(r, [0.2, 0.5, 0.8]);
@@ -324,7 +330,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
       // mesas encostadas na parede, uma de cada lado da porta se couber
       const tom = escolher(r, ['#d9b52c', '#c23a2c', '#e6e2d8', '#7a4a2a']);
       for (const mx of [u.x0 + 1, u.x1 - 1]) if (Math.abs(mx - (u.porta[0] + u.porta[1]) / 2) > 1.6) mesaDeBar(o, mx, o.chao(mx, 0.45) + 0.015, 0.45, tom);
-    } else if (naRua && u.ramo.vento && chance(o.sorteRua, u.ramo.vento * 0.6)) bandeiraDeVento(o, u.porta[0] - 0.5 > u.x0 + 0.3 ? u.porta[0] - 0.5 : u.porta[1] + 0.6, 0.55, u.marca[0], u.ramo.icone, u.marca[1]);
+    } else if (naRua && u.ramo.icone && u.ramo.vento && chance(o.sorteRua, u.ramo.vento * 0.6)) bandeiraDeVento(o, u.porta[0] - 0.5 > u.x0 + 0.3 ? u.porta[0] - 0.5 : u.porta[1] + 0.6, 0.55, u.marca[0], u.ramo.icone, u.marca[1]);
     if (!u.fechada && chance(r, 0.22) && !m.simples) escrever(o, escolher(r, ['PROMOÇÃO', 'LIQUIDA TUDO', 'ABERTO'] as const), u.x0 + 0.5, u.x1 - 0.5, u.piso + 1.7, u.piso + 1.95, -0.19, '#f4f1e8', { lado: 'esquerda' });
   }
   for (const [a, b] of garagens) {
