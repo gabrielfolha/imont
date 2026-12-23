@@ -6,7 +6,7 @@ import type { Especie } from '../cenario/plantas/arvores';
 import { cacho, capim, moita } from '../cenario/plantas/jardim';
 import { sorteio } from '../mapa/sorteio';
 import type { Bloco, Predio, UsoPredio } from './formato';
-import type { Chao } from './terreno';
+import { type Chao, urbanoEm } from './terreno';
 import { type Trecho, semente } from './trechos';
 
 /*
@@ -227,10 +227,13 @@ function arborizar(quintal: ArvoreDeQuintal[], bloco: Bloco, t: Trecho, lado: 1 
 /** Árvores no miolo da quadra, longe das paredes. */
 function plantarQuintais(quintal: ArvoreDeQuintal[], bloco: Bloco, contornos: readonly Contorno[], reservas: readonly (readonly (readonly [number, number])[])[], chao: Medidor, lado: number): void {
   const N = Math.round(lado / 12);
+  // onde as casas acabam quem planta é campo.ts
+  const urbano = urbanoEm(contornos.map((c) => c.p), bloco.i * lado, bloco.j * lado, lado);
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
     const r = sorteio(semente(bloco.i, bloco.j, i, j));
     if (!chance(r, 0.5)) continue;
     const [x, z] = [(bloco.i + (i + entre(r, 0.1, 0.9)) / N) * lado, (bloco.j + (j + entre(r, 0.1, 0.9)) / N) * lado];
+    if (urbano(x, z) < 0.5) continue;
     const { y, borda } = chao.medir(x, z);
     if (borda < 2.5 || reservas.some((q) => dentro(q, x, z))) continue;
     const perto = contornos.filter((c) => Math.hypot(c.x - x, c.z - z) < c.raio + 3);
@@ -241,7 +244,7 @@ function plantarQuintais(quintal: ArvoreDeQuintal[], bloco: Bloco, contornos: re
       return Math.hypot(x - a[0] - dx * f, z - a[1] - dz * f) < 2.2;
     }))) continue;
     if (quintal.some((q) => Math.hypot(q.x - x, q.z - z) < 4)) continue;
-    const especie = escolher<Especie>(r, ['sibipiruna', 'ligustro', 'ligustro', 'jeriva', 'bananeira', 'araucaria', 'extremosa', 'sibipiruna']);
+    const especie = escolher<Especie>(r, ['sibipiruna', 'ligustro', 'ligustro', 'jeriva', 'bananeira', 'araucaria', 'araucaria', 'extremosa', 'ipe', 'sibipiruna']);
     quintal.push({ x, y, z, especie, porte: especie === 'araucaria' ? entre(r, 0.75, 1.05) : entre(r, 0.85, 1.2), cheia: borda < 11 });
   }
 }

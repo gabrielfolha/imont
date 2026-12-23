@@ -1,4 +1,4 @@
-import { type Acabamento, acabamento, cor, misturarCor } from '../../camadas';
+import { type Acabamento, type Cor, acabamento, cor, misturarCor } from '../../camadas';
 import type { TipoJanela } from '../aberturas';
 import { NOVA, type Paleta, type Sorte, TIJOLO, chance, entre, escolher } from '../paleta';
 
@@ -138,4 +138,12 @@ export function tipoEm(mo: Modelo, andares: number): Tipo {
   const pesos = lista.map(([, velho, novo]) => velho + (novo - velho) * mo.epoca);
   let resto = mo.jeito * pesos.reduce((s, p) => s + p, 0);
   return lista[pesos.findIndex((p) => (resto -= p) < 0)]?.[0] ?? lista[0]![0];
+}
+
+/** As mesmas cores para a casa que é só um ponto no horizonte: parede, telhado e se ela é de platibanda, sem telha à vista. */
+export function deLonge(x: number, z: number, andares: number): { parede: Cor; telha: Cor; plana: boolean } {
+  const mo = modeloEm(x, z);
+  const tipo = tipoEm(mo, andares);
+  const t = cor(ACABADOS[mo.acabado]!.telha);
+  return { parede: cor((tipo === 'madeira' ? TABUAS : PAREDES)[mo.parede]!), telha: [t[0] * 0.6, t[1] * 0.42, t[2] * 0.29], plana: tipo === 'caixote' || tipo === 'novo' || tipo === 'obra' };
 }

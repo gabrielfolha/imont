@@ -57,9 +57,11 @@ import { Lote } from './lote';
 import { LoteNoMapa } from './lote-no-mapa';
 import type { MapaNaCidade } from './mapa-na-cidade';
 import { criarCalcada } from './material-calcada';
+import { criarTerreno } from './material-terreno';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Atendimento } from './frentista';
+import { ALCANCE_DA_CAMERA, Paisagem } from './paisagem';
 import { Passeio } from './passeio';
 import { TurnoNaCidade } from './turno-na-cidade';
 import { Vida } from './vida';
@@ -135,6 +137,8 @@ export class JogoReal {
   private readonly rodizio = new Rodizio();
   readonly cameraRe = new CameraRe();
   private readonly licaoOlhar = new LicaoOlhar((t, s) => this.hud.avisar(t, '', s));
+  /** A cidade e os morros até o horizonte. */
+  private paisagem: Paisagem | null = null;
   /** Trânsito, ônibus, faróis e gente a pé. */
   vida: Vida | null = null;
   /** Carros cujo modelo inteiro já foi montado por alguém ter chegado perto. */
@@ -159,6 +163,8 @@ export class JogoReal {
     const luz = new LuzDoDia(cena, sol.luz, ceu);
     await avisar(0.2, 'Abrindo o mapa da cidade');
     const [J, { indice, gerador, mapas, carro, comeco, onde: { x, z, rumo } }] = await vindo;
+    // o horizonte vem por fora: sem ele o jogo abre do mesmo jeito, com a neblina curta
+    const longe = Paisagem.abrir(base, indice).catch((e: unknown) => void console.warn(e));
     await avisar(0.45, 'Montando o carro');
     const montado = montarCarro(carro);
     const { ficha, modelo } = montado;
@@ -172,6 +178,7 @@ export class JogoReal {
     const texturas = await new Promise<Texturas>((ok, nao) => (fotos = carregarTexturas(video.r, () => undefined, 0.6, async (t) => ok(t)).catch(nao)));
     const unicos = materiaisDaMalha(texturas);
     materiais.calcada = criarCalcada(texturas);
+    materiais.grama = criarTerreno(texturas);
     const cidade = new Cidade(indice, gerador, materiais, unicos, criarMateriaisMarcos(), passeio.mundo);
     cena.add(cidade.grupo, modelo.grupo);
     const { restaurante } = mapas.lotes;
@@ -186,6 +193,8 @@ export class JogoReal {
     await avisar(0.8, 'Aquecendo a placa de vídeo');
     const jogo = new JogoReal(app, video, cena, sol, luz, cidade, lote, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
     jogo.usarVida(await Vida.abrir(mapas, jogo.som));
+    const paisagem = await longe;
+    if (paisagem) jogo.usarPaisagem(paisagem, x, z);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await fotos;
     await jogo.aquecer(avisar);
@@ -278,6 +287,15 @@ export class JogoReal {
     this.hud.porTurno(e?.painel ?? null);
     if (e) this.app.insertBefore(e.quadro.raiz, this.teclas.raiz);
     else if (this.loteNoMapa) this.loteNoMapa.turno = null;
+  }
+
+  /** A cidade e os morros além dos blocos carregados. Vem antes da primeira imagem, com a luz ainda na hora em que a cena foi montada. */
+  usarPaisagem(p: Paisagem, x: number, z: number): void {
+    this.paisagem = p;
+    p.ligar(this.cena, this.sol.luz);
+    p.assentar(x, z, this.cidade.temVista);
+    this.cameras.camera.far = ALCANCE_DA_CAMERA;
+    this.cameras.camera.updateProjectionMatrix();
   }
 
   /** Trânsito, ônibus, faróis e gente a pé entram na cidade. */
@@ -561,6 +579,7 @@ export class JogoReal {
     const [x, z] = fora ? [aPe.quem.x, aPe.quem.z] : [foto.pos[0], foto.pos[2]];
     const perto = this.indoPara ?? { x, z };
     this.cidade.atualizar(perto.x, perto.z);
+    this.paisagem?.seguir(perto.x, perto.z, this.cidade.temVista);
     p.estacionados.seguir(x, z);
     this.naRua.atualizar(p.frota.carros, p.dele, (c) => p.foto(c));
     if (jogando) this.viver(dt, x, z);

@@ -1,7 +1,8 @@
 import { contornoDeFora } from './cruzamentos';
 import { MARCOS, acertoDosMarcos } from '../marcos';
 import { emPisoDeMarco } from '../marcos/bloco';
-import type { Bloco, LoteReservado } from './formato';
+import { cobertura, onda, terraVermelha } from './cobertura';
+import type { Bloco, LoteReservado, Predio } from './formato';
 import type { Tecelao } from './malha';
 import { alturaBorda, raioVia } from './perfil';
 
@@ -109,6 +110,12 @@ export class Chao {
     }
   }
 
+  /** Quanto o morro sobe por metro, sem contar o que as ruas mexeram. */
+  ladeira(x: number, z: number): number {
+    const d = 12;
+    return Math.hypot(this.morro(x + d, z) - this.morro(x - d, z), this.morro(x, z + d) - this.morro(x, z - d)) / (2 * d);
+  }
+
   /**
    * Altura do terreno e a distância até a borda da rua mais perto (negativa dentro dela, infinita longe de qualquer rua).
    * `fundo`: o ponto está bem por baixo de uma rua ou de um cruzamento que cobre tudo ali, e não precisa de chão.
@@ -168,39 +175,64 @@ export class Chao {
   altura = (x: number, z: number): number => this.medir(x, z).y;
 }
 
-/** Ruído suave de valor em 2D, sempre igual para o mesmo ponto. */
-export function ruido(x: number, z: number): number {
-  const [i, j] = [Math.floor(x), Math.floor(z)];
-  const h = (a: number, b: number) => {
-    let n = Math.imul(a, 374761393) ^ Math.imul(b, 668265263);
-    n = Math.imul(n ^ (n >>> 13), 1274126177);
-    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-  };
-  const [fx, fz] = [suave(x - i), suave(z - j)];
-  return (h(i, j) * (1 - fx) + h(i + 1, j) * fx) * (1 - fz) + (h(i, j + 1) * (1 - fx) + h(i + 1, j + 1) * fx) * fz;
-}
-
 /** Se algum ponto conhecido encosta neste quadrado. */
 const perto = (x0: number, z0: number, lado: number): boolean => MARCOS.some((k) => Math.hypot(x0 + lado / 2 - k.centro[0], z0 + lado / 2 - k.centro[1]) < k.raio + lado);
 
-/** Terreno do bloco numa grade de `passo` metros. O que fica bem por baixo das ruas não vira triângulo. */
-export function tecerTerreno(t: Tecelao, chao: Chao, x0: number, z0: number, lado: number, passo: number): void {
+/** Lado da malha em que se mede a distância até a casa mais perto. */
+const NO = 20;
+
+/**
+ * Quanto um ponto do bloco é cidade: 1 entre as casas, 0 de uns 75 m para fora. Fora dela o chão é o do morro.
+ * A conta é feita em nós de 20 m, sempre nos mesmos lugares do mapa: emenda de bloco a bloco.
+ */
+export function urbanoEm(predios: readonly Predio[], x0: number, z0: number, lado: number): (x: number, z: number) => number {
+  const n = Math.round(lado / NO);
+  const casas = predios.map((p) => p.contorno[p.frente]!).filter(([x, z]) => x > x0 - 90 && x < x0 + lado + 90 && z > z0 - 90 && z < z0 + lado + 90);
+  const nos = Float32Array.from({ length: (n + 1) ** 2 }, (_, k) => {
+    const [x, z] = [x0 + (k % (n + 1)) * NO, z0 + Math.floor(k / (n + 1)) * NO];
+    let d = Infinity;
+    for (const c of casas) d = Math.min(d, Math.hypot(c[0] - x, c[1] - z));
+    return 1 - suave((d - 35) / 40);
+  });
+  return (x, z) => {
+    const [u, v] = [Math.min(n - 1e-6, Math.max(0, (x - x0) / NO)), Math.min(n - 1e-6, Math.max(0, (z - z0) / NO))];
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const no = (a: number, b: number) => nos[(j + b) * (n + 1) + i + a]!;
+    return (no(0, 0) * (1 - u + i) + no(1, 0) * (u - i)) * (1 - v + j) + (no(0, 1) * (1 - u + i) + no(1, 1) * (u - i)) * (v - j);
+  };
+}
+
+/** De que é o chão num ponto: viço da grama (-1 sombra de mata, 0 verde, 1 seca), terra vermelha à mostra e cimento, de 0 a 1. */
+function soloDe(x: number, z: number, borda: number, urbano: number, subida: number, ladeira: () => number): [vico: number, terra: number, cimento: number] {
+  // no centro, o que sobra entre a calçada e a fachada é pátio cimentado; no bairro é quintal
+  const cimento = Math.hypot(x, z) < 800 ? 1 - suave((borda - 6) / 8) : 0;
+  let [vico, terra] = [0.05 + 0.35 * onda(x / 40, z / 40), terraVermelha(x, z)];
+  if (urbano < 1) {
+    const c = cobertura(x, z, ladeira());
+    const [v, b] = c === 'mata' ? [-1, 0.1] : c === 'terra' ? [0.3, 1] : [c === 'pasto' ? 0.42 : c === 'verde' ? 0.08 : 0.95, terra * 0.35];
+    [vico, terra] = [v + (vico - v) * urbano, b + (terra - b) * urbano];
+  }
+  // barranco: em pé demais a grama não segura, e aparece o vermelho
+  terra = Math.max(terra, suave((subida - 0.5) / 0.4) * 0.9);
+  return [vico, terra * (1 - cimento), cimento];
+}
+
+/** Terreno do bloco numa grade de `passo` metros. O que fica bem por baixo das ruas não vira triângulo. `predios` dizem onde acaba a cidade. */
+export function tecerTerreno(t: Tecelao, chao: Chao, x0: number, z0: number, lado: number, passo: number, predios: readonly Predio[] = []): void {
+  const urbano = urbanoEm(predios, x0, z0, lado);
   const n = Math.round(lado / passo);
   const ids = new Int32Array((n + 1) * (n + 1));
   const fundo = new Uint8Array((n + 1) * (n + 1));
+  const linha = new Float32Array(n + 1);
   for (let j = 0; j <= n; j++) {
+    let antes = NaN;
     for (let i = 0; i <= n; i++) {
       const [x, z] = [x0 + i * passo, z0 + j * passo];
       const { y, borda, fundo: embaixo } = chao.medir(x, z);
-      // no centro, o que sobra entre a calçada e a fachada é pátio cimentado; no bairro é quintal, e longe da rua é mato
-      const mato = Math.hypot(x, z) < 800 ? suave((borda - 6) / 8) : 1;
-      const r = ruido(x * 0.07, z * 0.07) * 0.6 + ruido(x * 0.6, z * 0.6) * 0.4;
-      const cor: [number, number, number] = [
-        0.66 + (0.3 - 0.66) * mato + (r - 0.5) * 0.1,
-        0.64 + (0.4 - 0.64) * mato + (r - 0.5) * 0.12,
-        0.6 + (0.2 - 0.6) * mato + (r - 0.5) * 0.06,
-      ];
-      ids[j * (n + 1) + i] = t.ponto('grama', [x, y, z], undefined, cor);
+      // quanto o chão sobe por metro, medido até os vizinhos de trás; na divisa eles são do outro bloco
+      const subida = Math.hypot(y - (i ? antes : chao.altura(x - passo, z)), y - (j ? linha[i]! : chao.altura(x, z - passo))) / passo;
+      linha[i] = antes = y;
+      ids[j * (n + 1) + i] = t.ponto('grama', [x, y, z], undefined, soloDe(x, z, borda, urbano(x, z), borda > 0.4 ? subida : 0, () => chao.ladeira(x, z)));
       fundo[j * (n + 1) + i] = embaixo ? 1 : 0;
     }
   }

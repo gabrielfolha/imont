@@ -49,6 +49,9 @@ export interface PlanoCalcadas {
   quintal: ArvoreDeQuintal[];
 }
 
+/** O plano de um bloco em que não passa rua. */
+export const semRua = (): PlanoCalcadas => ({ arvores: [], postes: [], fios: [], ramais: [], coisas: [], mato: [], canteiros: [], fechos: [], quintal: [] });
+
 /** De quanto em quanto se sorteia o que há na calçada. */
 const VAGA = 6.5;
 const COMERCIO: ReadonlySet<UsoPredio> = new Set(['comercio', 'loja', 'farmacia', 'restaurante', 'banco', 'mercado', 'posto', 'hotel', 'escritorio', 'predio']);
@@ -68,7 +71,7 @@ const MEIA: Partial<Record<NomeCoisa, number>> = { lixeira: 0.6, orelhao: 0.6, b
 export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao: Pick<Chao, 'medir'>, lado: number): PlanoCalcadas {
   const trechos = trechosDe(vizinhos);
   const predios = vizinhos.flatMap((b) => b.predios);
-  const plano: PlanoCalcadas = { arvores: [], postes: [], fios: [], ramais: [], coisas: [], mato: [], canteiros: [], ...planejarVazios(bloco, trechos, predios, chao, lado) };
+  const plano: PlanoCalcadas = { ...semRua(), ...planejarVazios(bloco, trechos, predios, chao, lado) };
   for (const [id, t] of trechos) {
     const postes = t.postes();
     postes.forEach((p, i) => {

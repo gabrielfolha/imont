@@ -19,7 +19,7 @@ export interface Malha {
   normais: Float32Array;
   /** Em metros. */
   uvs: Float32Array;
-  /** Cor por vértice (RGB), só nos materiais que usam. Na calçada é o piso, a semente do lote e a distância até o muro. */
+  /** Cor por vértice (RGB), só nos materiais que usam. Na calçada é o piso, a semente do lote e a distância até o muro; na grama, o viço, a terra e o cimento. */
   cores: Float32Array | null;
   indices: Uint32Array;
 }
