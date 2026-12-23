@@ -293,8 +293,8 @@ it('nada da vizinhança entra no lote: nem beiral, nem copa de árvore, nem muro
   const [i, j] = [Math.floor(lote.x / lado), Math.floor(lote.z / lado)];
   const { predios } = gerar(cidade, i, j);
   const perto = detalharBloco(i, j, lado, [...cidade.blocos.values()], cidade.relevo.altura, Object.values(cidade.indice.lotes!));
-  // a até 8 m do chão: o fio de um poste a outro pode passar por cima
-  const [meia, fundo, alto] = [lote.frente / 2 - 0.02, lote.fundo - 0.1, 8];
+  // o vizinho colado pode ter moldura de janela dentro da grossura da parede; a mais de 8 m do chão pode passar um fio
+  const [meia, fundo, alto] = [lote.frente / 2 - 0.1, lote.fundo - 0.1, 8];
   for (const { classe, atributos, indices } of [...predios, ...perto.malhas]) {
     const { vetor, tamanho } = atributos.find(({ nome }) => nome === 'position')!;
     let dentro = 0;
