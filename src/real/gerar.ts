@@ -27,6 +27,8 @@ export interface BlocoGerado {
   predios: MalhaCrua[];
   /** Comércios e pontos conhecidos, também na versão de longe. */
   comercio: PecaCrua[];
+  /** O que falhou ao gerar: o bloco sai sem aquela parte, nunca sem a rua. Vazio quando tudo deu certo. */
+  avisos: string[];
   /** Bombas e calibradores, nas coordenadas da cidade. */
   paradas: Parada[];
   /** Carros estacionados nas ruas do bloco, em coordenadas da cidade. */
@@ -56,29 +58,39 @@ const ESPECIES = ['sibipiruna', 'ligustro', 'ipe', 'extremosa'] as const;
 export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number, lotes: readonly LoteReservado[] = []): BlocoGerado {
   const [x0, z0] = [i * lado, j * lado];
   const t = new Tecelao(x0, z0);
+  // cada parte por sua conta: a que falha fica de fora e deixa um aviso; rua, cruzamento e terreno saem sempre
+  const avisos: string[] = [];
+  const tentar = <T>(parte: string, fazer: () => T, senao: T): T => {
+    try {
+      return fazer();
+    } catch (e) {
+      avisos.push(`bloco ${i}_${j}, ${parte}: ${e instanceof Error ? e.message : String(e)}`);
+      return senao;
+    }
+  };
   const chao = chaoDe(vizinhos, morro, lotes);
-  tecerTerreno(t, chao, x0, z0, lado, PASSO_TERRENO);
+  tentar('terreno', () => tecerTerreno(t, chao, x0, z0, lado, PASSO_TERRENO), undefined);
   const bloco = vizinhos.find((b) => chaveBloco(b.i, b.j) === chaveBloco(i, j));
-  const comercio = comercioDeLonge(t, i, j, lado, bloco, chao);
-  const calcadas = calcadasDe(bloco, vizinhos, chao, lado);
-  if (calcadas) tecerCalcadas(t, calcadas, 'colisao', 'canteiro');
+  const comercio = tentar('comércios', () => comercioDeLonge(t, i, j, lado, bloco, chao), { pecas: [], resto: bloco?.predios ?? [], fechados: [], portas: [], paradas: [] });
+  const calcadas = tentar('calçadas', () => calcadasDe(bloco, vizinhos, chao, lado), null);
+  if (calcadas) tentar('calçadas (malha)', () => tecerCalcadas(t, calcadas, 'colisao', 'canteiro'), undefined);
   if (bloco) {
-    for (const v of bloco.vias) tecerVia(t, v);
+    for (const v of bloco.vias) tentar(`rua ${v.nome || v.trecho}`, () => tecerVia(t, v), undefined);
     for (const c of bloco.cruzamentos) {
-      tecerCruzamento(t, c);
-      tecerPlacas(t, c);
+      tentar(`cruzamento ${c.no}`, () => tecerCruzamento(t, c), undefined);
+      tentar(`placas ${c.no}`, () => tecerPlacas(t, c), undefined);
     }
     for (const p of comercio.fechados) tecerColisao(t, p, chao.altura);
   }
   // a entrada dos lotes abertos tem 4,4 m: carro parado a menos de 6 m do meio dela, do lado da rua em que ela fica, sai
   // e na esquina torta a fila de uma rua não entra na da outra
   const parados: Parado[] = [];
-  for (const c of bloco?.vias.flatMap(carrosParados) ?? []) {
+  for (const c of bloco?.vias.flatMap((v) => tentar(`carros parados ${v.trecho}`, () => carrosParados(v), [])) ?? []) {
     if (comercio.portas.some((q) => q.aberto && Math.hypot(q.x - c.x, q.z - c.z) < 6) || parados.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < COLADOS)) continue;
     parados.push(c);
   }
-  const casas = construirPredios(comercio.resto, chao, x0, z0, true, (m) => calcadas && desenharCalcadas(m, calcadas));
-  return { i, j, x0, z0, malhas: t.malhas(), predios: casas.malhas, comercio: comercio.pecas, parados, portas: [...comercio.portas, ...casas.portas], paradas: comercio.paradas };
+  const casas = tentar('prédios', () => construirPredios(comercio.resto, chao, x0, z0, true, (m) => calcadas && desenharCalcadas(m, calcadas)), { malhas: [], falhas: 0, portas: [] });
+  return { i, j, x0, z0, avisos, malhas: t.malhas(), predios: casas.malhas, comercio: comercio.pecas, parados, portas: [...comercio.portas, ...casas.portas], paradas: comercio.paradas };
 }
 
 /** Os prédios do bloco com tudo: janelas, grades, muros e quintais. É pesado, então só se pede para o que está perto. */
