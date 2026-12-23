@@ -179,6 +179,17 @@ const CATALOGO: Partial<Record<string, (o: Objeto) => Reacao>> = {
   ponto: () => parada('metal', 'marca', 60_000),
   cacamba: () => parada('metal', 'amassa', 90_000),
   entulho: () => parada('barro', 'marca', 20_000),
+  // armário de ferro com o braço levantado, em quatro parafusos
+  cancela: () => ({
+    ...parada('metal', 'tomba', 9000), base: 'parafusada', massa: 62, curso: 0.25, cede: 0.35, balanca: 0.05, inclina: 0.15, quica: 0.08,
+    corpo: [
+      { tipo: 'caixa', meia: [0.14, 0.56, 0.14], em: [0, 0.56, 0], peso: 0.85 },
+      ...[1.5, 5, 8.5].map((t): Parte => ({ tipo: 'cilindro', raio: 0.036, altura: 0.95, em: [t * 0.05, 1 + t * 0.29, 0], peso: 0.05 })),
+    ],
+  }),
+  // o armário da mangueira amassa na parede; o extintor cai do gancho
+  extintor: (o) => (o.forma.tipo === 'caixa' && o.forma.meia[0] > 0.2 ? parada('metal', 'amassa', 20_000) : leve(o, 'metal', 9, 0.15, [{ tipo: 'cilindro', raio: 0.075, altura: 0.56, em: [0, 0.28, 0], peso: 1 }])),
+  guarita: () => parada('reboco', 'marca', 300_000),
   vaso,
   balcao: (o) => leve(o, 'madeira', 46, 0.05),
   corrimao: () => parada('metal', 'marca', 40_000),

@@ -190,6 +190,21 @@ describe('a 40 km/h', () => {
   });
 });
 
+it('a cancela aguenta um encosto e tomba para a frente a 20 km/h', () => {
+  const cancela = (z: number) => caixa('cancela', 0, z, [0.14, 0.75, 0.14]);
+  const devagar = batida([cancela(PERTO + 0.14)], 5);
+  devagar.rodar(1.2);
+  expect(!devagar.mexido()?.solto).toBe(true);
+  const b = batida([cancela(PERTO + 0.14)], 20);
+  let maior = 0;
+  b.rodar(3, () => {
+    const m = b.mexido();
+    if (m?.solto) maior = Math.max(maior, foraDePrumo(m.agora.rot));
+  });
+  expect(b.mexido()!.solto !== null).toBe(true);
+  expect(maior).toBeGreaterThan(1.1);
+});
+
 describe('o que é pesado', () => {
   it('a árvore grande cai com pancada forte de carro pesado e deixa um toco que segura', () => {
     const b = batida([arvoreGrande(0, pontas(pesado).frente + 0.5)], 75, pesado);

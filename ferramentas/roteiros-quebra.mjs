@@ -23,11 +23,12 @@ const olhar = (pagina, de, para, fov = 45) => pagina.evaluate(([a, b, f]) => {
   };
 }, [de, para, fov]);
 
-/** Recomeça e põe o carro andando a `kmh` num ponto da rua. */
-const lancar = (pagina, { x, z, rumo = 0, kmh, carro }) => pagina.evaluate(async (o) => {
+/** Recomeça e põe o carro andando a `kmh` num ponto da rua ou, em outra `missao`, do lugar dela. */
+const lancar = (pagina, { x, z, rumo = 0, kmh, carro, missao = 0 }) => pagina.evaluate(async (o) => {
   const t = window.__imont;
   if (o.carro && t.jogo.opcoes.carro !== o.carro) await t.carro(o.carro);
-  t.missao(0);
+  t.missao(o.missao);
+  if (o.missao > 2) t.sentar();
   const p = t.jogo.partida;
   const { carro } = p;
   const [s, c] = [Math.sin(o.rumo / 2), Math.cos(o.rumo / 2)];
@@ -46,7 +47,7 @@ const lancar = (pagina, { x, z, rumo = 0, kmh, carro }) => pagina.evaluate(async
     p.cambio.marcha = 'N';
     return {};
   });
-}, { x, z, rumo, kmh, carro });
+}, { x, z, rumo, kmh, carro, missao });
 
 /** Anda até cada hora da lista, em segundos, e tira uma foto. */
 async function sequencia({ pagina, foto }, nome, horas) {
@@ -79,6 +80,7 @@ const CENAS = {
   cones: { carro: { x: 2.9, z: -29.7, kmh: 30 }, de: [-1.5, 1.8, -27], para: [3.2, 0.5, -23.1], horas: [0, 0.2, 0.4, 0.8, 1.3, 2.5] },
   muro: { carro: { x: 2.4, z: -15.4, kmh: 32, rumo: 1.35 }, de: [2.6, 1.6, -11.2], para: [7.4, 0.7, -14.4], horas: [0.4], depois: { de: [4.4, 1.3, -13.2], para: [7.3, 0.6, -14.6] } },
   portao: { carro: { x: 2.4, z: 20.8, kmh: 26, rumo: 1.57 }, de: [2.4, 1.6, 24.2], para: [7.4, 0.9, 20.8], horas: [0.5], depois: { de: [4, 1.5, 22.6], para: [7.4, 0.9, 20.8] } },
+  cancela: { carro: { missao: 3, x: 8.4, z: 5.4, kmh: 24, rumo: 3.1416 }, de: [11.4, 1.9, 4.2], para: [7.8, 0.9, 0.4], horas: [0, 0.4, 0.7, 1.2, 2.4] },
   orelhao: { carro: { x: -1.2, z: 4.1, kmh: 24, rumo: -1.5708 }, de: [-2.4, 1.8, 8.5], para: [-5.6, 1, 3.9], horas: [0, 0.35, 0.5, 0.8, 1.3, 2.4] },
   grade: { carro: { x: 3.4, z: -28.3, kmh: 28 }, de: [-0.6, 1.7, -26.3], para: [3.4, 0.6, -23.9], horas: [0, 0.24, 0.4, 0.7, 1.4] },
 };
@@ -90,8 +92,8 @@ export async function quebra({ pagina, foto }) {
   for (const n of nomes) {
     const { carro, de, para, fov, horas, depois } = CENAS[n];
     const id = carro.carro === 'pesado' ? process.env.PESADO ?? 'lumiar4' : 'hatch91';
-    await olhar(pagina, de, para, fov);
     await lancar(pagina, { ...carro, carro: id });
+    await olhar(pagina, de, para, fov);
     await sequencia({ pagina, foto }, n, horas);
     if (!depois) continue;
     // o carro sai da frente para se ver de perto o que ficou
