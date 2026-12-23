@@ -208,7 +208,7 @@ export class Animador {
   /** Avança e resolve o corpo em pé, andando ou parado. */
   atualizar(dt: number, c: Corpo): void {
     this.relogio += dt;
-        this.yChao = this.yChao === null ? c.y : this.yChao + (c.y - this.yChao) * (1 - Math.exp(-dt * 11));
+    this.yChao = this.yChao === null ? c.y : this.yChao + (c.y - this.yChao) * (1 - Math.exp(-dt * 11));
     const x = zeros();
     this.balanco(dt, c);
     this.passos.atualizar(dt, c.x, c.z, c.rumo, c.vx, c.vz);
