@@ -264,7 +264,7 @@ export class Quebra {
     const { mundo } = this;
     const marcar = () => (mundo.J.wrapPointer(ajustes, mundo.J.ContactSettings).mIsSensor = true);
     const ja = this.batidas.find((x) => x.objeto === objeto);
-    if (ja) return ja.desfecho.efeito === 'solta' && marcar();
+    if (ja?.desfecho.efeito === 'solta') return marcar();
     // a normal do Jolt vai do primeiro corpo para o segundo; aqui ela vai de quem bate para o objeto
     const n = vezes(lerV3(m.mWorldSpaceNormal), segundo ? -1 : 1);
     const origem = lerV3(m.mBaseOffset);
@@ -292,6 +292,12 @@ export class Quebra {
       const cedido = reacao.base === 'apoiada' ? 1 : Math.min(1, (mexido?.cedido ?? 0) + (this.dt * golpe.empurrao) / reacao.forca / TEMPO_EMPURRANDO);
       Object.assign(desfecho, { efeito: cedido === 1 ? 'solta' : 'cede', cedido, carro: golpe.velocidade, objeto: golpe.velocidade, perdida: 0, naBase: 0 });
     } else if (desfecho.efeito !== 'solta' && (chegada < BATIDA_FRACA || (noMeio && desfecho.efeito !== 'cede'))) return false;
+    // depressa, várias peças da lataria chegam no mesmo passo e em qualquer ordem: vale a mais forte, não a primeira
+    // (o assoalho raspando no pé do poste escondia a pancada do para-choque, e o poste parava o carro a seco)
+    if (ja) {
+      if ((desfecho.cedido - ja.desfecho.cedido || golpe.velocidade - ja.golpe.velocidade) <= 0) return false;
+      this.batidas.splice(this.batidas.indexOf(ja), 1);
+    }
     const carro = noMeio ? undefined : mundo.movelDe(batedor);
     this.batidas.push({ objeto, golpe, desfecho, batedor, carro, onde, noBatedor, direcao: n });
     if (desfecho.efeito !== 'solta') return false;

@@ -6,7 +6,7 @@ import { CLASSES } from '../src/cenario/camadas';
 import { extrair } from '../src/cenario/quebra/fatias';
 import type { CarroDaRua } from '../src/fisica/frota';
 import type { Jolt } from '../src/fisica/jolt';
-import { emVolta } from '../src/fisica/matematica';
+import { type V3, cruz, deEixos, unitario, vezes } from '../src/fisica/matematica';
 import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
 import type { Objeto } from '../src/mapa/objetos';
 import type { MateriaisColados } from '../src/marcos';
@@ -111,15 +111,47 @@ describe('o que se derruba nas ruas da cidade', () => {
     const livre = (s: number) => [-1.2, -0.3, 0.6].every((u) => p.mundo.livre([x - dz * -s * 0.6 + dx * u, y + 0.7, z + dx * -s * 0.6 + dz * u], [dz * s, 0, -dx * s], 6, new Set()) > 5.9);
     return livre(1) ? 1 : livre(-1) ? -1 : null;
   };
-  /** Joga um carro numa coisa, vindo ao longo da rua, com duas rodas na calçada. */
-  const lancar = (quem: CarroDaRua, c: Coisa, kmh: number) => {
+  const alturaEm = (x: number, z: number) => p.mundo.alturaAbaixo(x, 600, z, 800) ?? NaN;
+  /**
+   * O que atrapalha, nos 6 m antes da coisa, quem chega nela pelo lado `s`; nulo se nada. O poste leva quase toda a força
+   * do carro: uma guia atravessada, um canto de mureta ou o tronco que outro teste derrubou decidem se ele cai.
+   */
+  const estorvo = ({ peca: { x, z, dx, dz } }: Coisa, s: number): string | null => {
+    const [ax, az] = [-dz * s, dx * s];
+    const chao = (u: number, m: number): V3 => {
+      const [px, pz] = [x - ax * m + dx * u, z - az * m + dz * u];
+      return [px, alturaEm(px, pz), pz];
+    };
+    // por onde vão as rodas de um lado e as do outro
+    for (const u of [-1.05, 0.45]) {
+      const [de, ate] = [chao(u, 0.6), chao(u, 6.6)];
+      if (!(Math.abs(ate[1] - de[1]) < 6 * 0.25)) return `sem chão ou íngreme: ${(((de[1] - ate[1]) / 6) * 100).toFixed(0)}%`;
+      for (let m = 0.9; m < 6.5; m += 0.3) {
+        const degrau = chao(u, m)[1] - (de[1] + ((ate[1] - de[1]) * (m - 0.6)) / 6);
+        if (!(Math.abs(degrau) < 0.1)) return `degrau de ${(degrau * 100).toFixed(0)} cm a ${m.toFixed(1)} m`;
+      }
+    }
+    for (let u = -1.2; u < 0.61; u += 0.15) for (const h of [0.35, 0.8]) {
+      const [de, ate] = [chao(u, 0.6), chao(u, 6.6)];
+      const l = Math.hypot(6, ate[1] - de[1]);
+      const reta = p.mundo.livre([de[0], de[1] + h, de[2]], [(ate[0] - de[0]) / l, (ate[1] - de[1]) / l, (ate[2] - de[2]) / l], l, new Set());
+      if (reta < l - 0.05) return `obstáculo a ${(reta + 0.6).toFixed(1)} m, ${h} m do chão`;
+    }
+    // o que já caiu não aparece para `livre`; a árvore deitada tem uns 6 m
+    const caido = [...p.quebra.mexidos.values()].find((m) => m.solto && Math.hypot(m.agora.pos[0] - x + ax * 3.3, m.agora.pos[2] - z + az * 3.3) < 10);
+    return caido ? `${caido.objeto.nome} no chão` : null;
+  };
+  /** Joga um carro numa coisa, vindo ao longo da rua pelo lado `s`, assentado na ladeira e com duas rodas na calçada. */
+  const lancar = (quem: CarroDaRua, c: Coisa, kmh: number, s: number = ladoLivre(c)!) => {
     const { x, z, dx, dz } = c.peca;
-    const s = ladoLivre(c)!;
     const [ax, az] = [-dz * s, dx * s];
     const [cx, cz] = [x - ax * 3.6 - dx * 0.3, z - az * 3.6 - dz * 0.3];
+    const [tras, frente] = [-1.3, 1.3].map((m) => alturaEm(cx + ax * m, cz + az * m)) as [number, number];
+    const rumo = unitario([ax, (frente - tras) / 2.6, az]);
+    const esquerda = unitario(cruz([0, 1, 0], rumo));
     const { carro } = quem;
-    carro.colocar([cx, p.mundo.alturaAbaixo(cx, 600, cz, 800)! + 0.1, cz], emVolta([0, 1, 0], Math.atan2(ax, az)));
-    const v = new J.Vec3((ax * kmh) / 3.6, 0, (az * kmh) / 3.6);
+    carro.colocar([cx, (frente + tras) / 2 + 0.1, cz], deEixos(esquerda, cruz(rumo, esquerda), rumo));
+    const v = new J.Vec3(...vezes(rumo, kmh / 3.6));
     carro.corpo.SetLinearVelocity(v);
     J.destroy(v);
     carro.pedais.marcha = 'N';
@@ -174,26 +206,41 @@ describe('o que se derruba nas ruas da cidade', () => {
       return raio(a) - raio(b) || Math.hypot(a.peca.x - X, a.peca.z - Z) - Math.hypot(b.peca.x - X, b.peca.z - Z);
     });
     if (candidatas.length === 0) return console.log(`${nome}: nenhuma nos nove blocos`);
-    let c: Coisa | undefined;
+    let [c, lado]: [Coisa | undefined, number] = [undefined, 0];
+    const deFora: string[] = [];
     for (const o of candidatas) {
       await cidade.esperar(o.peca.x, o.peca.z);
       rua.seguir(o.peca.x, o.peca.z);
-      if (ladoLivre(o)) {
-        c = o;
+      const livre = ladoLivre(o);
+      const porque = [1, -1].map((s) => (nome === 'poste' ? estorvo(o, s) : livre === s ? null : 'sem caminho'));
+      if (porque.includes(null)) {
+        [c, lado] = [o, porque[0] === null ? 1 : -1];
         break;
       }
+      deFora.push(porque.join(' / '));
     }
-    if (!c) throw new Error(`${nome}: nenhuma com a rua livre`);
+    if (!c) throw new Error(`${nome}: nenhuma com a rua livre (${deFora.slice(0, 12).join('; ')})`);
     mandarParaAPlaca();
     const { x, z } = c.peca;
-    lancar(p.dele, c, kmh);
+    lancar(p.dele, c, kmh, lado);
+    // se um dia não cair, a mensagem já diz se o carro chegou e com que força
+    const { forma } = c.objetos[0]!;
+    const toques: string[] = [];
+    let chegando = kmh;
+    const parar = p.quebra.ouvir((i) => {
+      if (i.quem === p.dele.objeto && toques.length < 6) toques.push(`${i.objeto.nome}${c.objetos.includes(i.objeto) ? ' (é este)' : ''} a ${(i.velocidade * 3.6).toFixed(0)} km/h: ${i.efeito}, cedeu ${i.cedido.toFixed(2)}`);
+    });
     let maior = 0;
     for (let t = 0; t < 4; t += 1 / 60) {
+      if (toques.length === 0) chegando = p.carro.corpo.GetLinearVelocity().Length() * 3.6;
       const antes = performance.now();
       rodar(1 / 60, x, z);
       maior = Math.max(maior, performance.now() - antes);
     }
-    expect(solto(c)).toBe(true);
+    parar();
+    const conta = `${nome}${forma.tipo === 'cilindro' ? ` de ${(forma.raio * 200).toFixed(0)} cm de grossura` : ''} a ${(x - X).toFixed(0)}, ${(z - Z).toFixed(0)} m do meio do bloco, ${deFora.length} antes dela sem caminho${nome === 'poste' ? ` (${deFora.slice(0, 6).join('; ')})` : ''}; chegava a ${chegando.toFixed(0)} km/h; ${toques.join(', ') || 'o carro não encostou em nada'}`;
+    console.log(conta);
+    expect(solto(c), conta).toBe(true);
     expect(pontos([...c.trechos.longe, ...c.trechos.perto])).toBeLessThanOrEqual(c.trechos.longe.length + c.trechos.perto.length);
     const m = p.quebra.mexidos.get(c.objetos.find((o) => p.quebra.mexidos.get(o)?.solto)!)!;
     const [mx, my, mz] = m.agora.pos;
