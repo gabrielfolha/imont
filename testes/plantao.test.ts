@@ -134,7 +134,8 @@ describe('o turno num mundo só, a pé e de carro', () => {
 
   it('com a faixa cheia, o próximo espera encostado na guia, de pisca-alerta, e entra quando ela esvazia', async () => {
     const cheio = juntos(escalaDe('sexta-a-noite'), 11);
-    const { p, plantao, t, fatos, lotou, buzinas, esperar, entrar, levar } = await montar(cheio, GARAGEM);
+    const cena = await montar(cheio, GARAGEM);
+    const { p, plantao, t, lotou, buzinas, esperar, entrar, levar } = cena;
     const parada = vigiarARua(plantao);
     const naFila = () => t.visitas.filter((v) => v.fase === 'chegando' && v.naRua > 0);
     esperar(90, NO_QUADRO, () => (parada.olhar(), t.temFila));
@@ -161,7 +162,7 @@ describe('o turno num mundo só, a pé e de carro', () => {
       entrar(t.pedidos[0]!.visita.id);
       levar(naVaga(vagas.pop()!, p.ficha));
       p.largar();
-      expect(fatos.at(-1)!.tipo).toBe('guardou');
+      expect(cena.deu).toBe('guardou');
     }
     const levou = esperar(40, NO_QUADRO, () => (parada.olhar(), primeiro!.chaveNaCasa));
     console.log(`entrou em ${levou.toFixed(0)} s`);
