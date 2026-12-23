@@ -13,9 +13,9 @@ export interface Sobra {
 
 type Medidas = Pick<FichaCarro, 'id' | 'tanque' | 'calibragem'>;
 
-const PARTE = 'imont.posses';
+export const PARTE = 'imont.posses';
 /** O que ele tem no bolso no primeiro dia, em reais. */
-const COMECO = 150;
+export const COMECO = 150;
 /** Um carro que ele nunca usou: parte do tanque, que dá para ir ao trabalho e voltar, e da pressão certa, com um pneu mais baixo que os outros. */
 const NOVO = { tanque: 0.7, pneus: 0.98, malandro: 0.84 };
 

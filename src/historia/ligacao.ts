@@ -4,7 +4,7 @@ import { montarCarro } from '../garagem/modelos';
 import type { JogoReal } from '../real/jogo-real';
 import type { Marca } from '../real/minimapa-real';
 import { carregarRuas } from '../real/ruas';
-import { type Caderno, lerCaderno, mexerDinheiro, salvarCaderno, temCaderno } from './caderno';
+import { type Caderno, lerCaderno, mexerDinheiro, salvarCaderno } from './caderno';
 import { CarrosParados } from './carros-parados';
 import { Bilhete, Legenda, corDe } from './celular/avisos';
 import { Celular } from './celular/celular';
@@ -73,8 +73,6 @@ export class Historia {
     });
     const caderno = lerCaderno();
     const { cuidado } = jogo;
-    // no primeiro dia ele traz o que já tinha no bolso; daí em diante o dinheiro é um só, o do caderno
-    if (!temCaderno()) caderno.dinheiro = cuidado.posses.dinheiro;
     cuidado.posses.bolso = {
       get dinheiro() {
         return caderno.dinheiro;
