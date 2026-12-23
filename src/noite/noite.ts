@@ -1,5 +1,6 @@
 import { type Camera, DynamicDrawUsage, InstancedBufferAttribute, Matrix4, type Mesh, type Scene, type WebGLRenderer } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
+import { acertarPaineis } from '../carros/comum/relogio-do-painel';
 import type { Quebra } from '../quebra/quebra';
 import type { Solta } from '../real/soltas';
 import { acertarAcesos } from './acesos';
@@ -169,6 +170,7 @@ export class Noite {
   quadro(r: WebGLRenderer, camera: Camera, minuto: number): void {
     const { ensaio, carros, aoLonge } = this;
     relogio.minuto.value = minuto = ensaio ? ENSAIO : minuto;
+    if (!ensaio && minuto > 0) acertarPaineis(minuto);
     const aceso = ensaio || this.quanto > 0;
     acertarAcesos(this.quanto, minuto);
     for (const c of this.claroes) c.visible = aceso;

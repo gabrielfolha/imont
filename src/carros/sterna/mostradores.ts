@@ -5,6 +5,7 @@ import { limitar } from '../comum/malha';
 import type { PainelVivo } from '../comum/montagem';
 import { criarPonteiros } from '../comum/ponteiros';
 import { criarAtlas, desenharPlaca } from '../comum/materiais';
+import { desenharHora } from '../comum/relogio-do-painel';
 
 /** Janela em pixels do atlas de 1024 x 512 para UV. */
 const janela = (x: number, y: number, l: number, a: number) => [x / 1024, 1 - (y + a) / 512, (x + l) / 1024, 1 - y / 512] as const;
@@ -68,7 +69,9 @@ export const atlasSterna = () =>
     g.lineTo(236, 246);
     g.fill();
     caixa(0, 0, 512, 34, '#080d14');
-    texto('18:42', 466, 18, 21, '#f1f4f5', 600);
+    g.fillStyle = '#f1f4f5';
+    g.font = `600 21px ${FONTE}`;
+    desenharHora(g, 466, 18);
     texto('27 °C', 392, 18, 18);
     texto('Rua das Acácias', 100, 18, 18);
     caixa(16, 52, 116, 56, '#0a1119', 8);
