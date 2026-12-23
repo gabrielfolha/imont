@@ -259,7 +259,8 @@ export async function travessia({ pagina, foto }) {
   for (let k = 1; k < linha.length; k++) comprimento += Math.hypot(linha[k][0] - linha[k - 1][0], linha[k][1] - linha[k - 1][1]);
   console.log(`caminho: ${(comprimento / 1000).toFixed(1)} km, ${rotatorias} rotatórias pequenas; ${nomes.join(' > ')}`);
   await pagina.evaluate(() => window.__imont.comandar({}));
-  await pagina.keyboard.press('Enter');
+  // no mundo único o jogo abre no menu: Enter é o Jogar
+  if ((process.env.IMONT_CONSULTA ?? '').includes('mundo')) await pagina.keyboard.press('Enter');
   await pagina.waitForTimeout(500);
   const rumoEm = (k) => Math.atan2(linha[k + 1][0] - linha[k][0], linha[k + 1][1] - linha[k][1]);
   await pagina.evaluate(([x, z, r]) => window.__imont.ir(x, z, r), [...linha[0], rumoEm(0)]);
