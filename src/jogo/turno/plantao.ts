@@ -102,8 +102,18 @@ export class Plantao implements Juiz {
       const [x, z] = meioDaVaga(p.missao.vaga);
       return { que: 'vaga', onde: { x, z, rumo: 0 } };
     }
-    const c = this.ultima ?? cliente;
-    return c.pose ? { que: 'carro', onde: c.pose } : null;
+    const { pose } = this.proximoCarro;
+    return pose ? { que: 'carro', onde: pose } : null;
+  }
+
+  /** O carro que ele vai pegar: o da última chave ou o do cliente. */
+  private get proximoCarro(): CarroDoTurno {
+    return this.ultima ?? this.turno.cliente;
+  }
+
+  /** O mesmo, na rua. Nulo enquanto não há o que buscar. */
+  get esperado(): CarroDaRua | null {
+    return this.partida && !this.turno.resolvido ? this.carro(this.proximoCarro) : null;
   }
 
   passo(p: Partida, dt: number): void {

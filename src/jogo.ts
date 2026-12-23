@@ -412,6 +412,8 @@ export class Jogo {
   private abrirExpediente(turno: TurnoEscalado): void {
     const e = (this.expediente = new Expediente(turno, carros.map((c) => c.ficha), this.casa));
     this.aPe.barrar = (c) => e.barra(c);
+    this.aPe.dono = (c) => e.dono(c);
+    this.aPe.esperado = () => e.esperado;
     this.hud.porTurno(e.painel);
     this.app.insertBefore(e.quadro.raiz, this.painel);
     this.menu.esconder();
@@ -422,7 +424,7 @@ export class Jogo {
   private fecharExpediente(): void {
     this.expediente?.quadro.raiz.remove();
     this.expediente = null;
-    this.aPe.barrar = () => null;
+    this.aPe.barrar = this.aPe.dono = this.aPe.esperado = () => null;
     this.hud.porTurno(null);
   }
 

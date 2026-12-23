@@ -296,14 +296,20 @@ export class Frota {
     }
   }
 
-  /** O carro mais perto deste ponto, até `alcance` metros da lataria. Com `y`, só no mesmo andar. */
-  perto(x: number, z: number, alcance: number, y?: number): CarroDaRua | null {
+  /**
+   * O carro mais perto deste ponto, até `alcance` metros da lataria. Com `y`, só no mesmo andar. `estorvo` põe metros a
+   * mais nos que interessam menos, para desempatar os que estão lado a lado.
+   */
+  perto(x: number, z: number, alcance: number, y?: number, estorvo: (c: CarroDaRua) => number = () => 0): CarroDaRua | null {
     let melhor: CarroDaRua | null = null;
+    let menor = Infinity;
     for (const c of this.lista) {
       const { pos, rot } = c.objeto;
       if (y !== undefined && Math.abs(pos[1] - y) > OUTRO_ANDAR) continue;
       const d = daLataria(c.carro.ficha, x - pos[0], z - pos[2], rumoDe(rot));
-      if (d < alcance) [melhor, alcance] = [c, d];
+      if (d >= alcance) continue;
+      const nota = d + estorvo(c);
+      if (nota < menor) [melhor, menor] = [c, nota];
     }
     return melhor;
   }
