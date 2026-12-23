@@ -29,6 +29,7 @@ import { SemaforosNaRua, postesFirmes } from '../transito/semaforo3d';
 import { Transito } from '../transito/transito';
 import { veiculoDe } from '../transito/veiculo';
 import { Palco3D } from '../vida/palco3d';
+import { Servicos } from '../vida/servicos';
 import { type Parados, Vagas } from '../vida/vagas';
 import { Visitas } from '../vida/visitas';
 import type { ConsultaCidade } from './consulta';
@@ -57,6 +58,8 @@ export const LOTACAO: Lotacao = { carros: 15, gente: 26 };
 /** Em volta de quem joga: os carros surgem e somem entre estas distâncias, e a gente a pé anda dentro do raio, em metros. */
 const CARROS = { perto: 45, longe: 135 };
 const GENTE = 55;
+/** Milissegundos por quadro para as contas grandes. */
+const SERVICO = 1.5;
 /** Motoristas de sobra, fora da rua: um deles assume o carro parado que vai sair. */
 const DE_SOBRA = 12;
 /** Os modelos que se veem estacionar e sair, com as portas soltas. Os outros só passam. */
@@ -96,6 +99,8 @@ export class Vida {
   /** Quem chega de carro, estaciona, vai a uma porta e volta. */
   readonly visitas: Visitas;
   private readonly palco: Palco3D;
+  /** O que não cabe num quadro só. */
+  private readonly servicos = new Servicos();
   private portas: () => readonly Porta[] = () => [];
   /** O que da rua segura um carro. */
   private readonly solidos: readonly Objeto[];
@@ -139,7 +144,7 @@ export class Vida {
     this.palco = new Palco3D(this.naTela, this.gente, new Map(donos.map((d) => [d.p, d])), this.visao.escondido);
     for (const id of DE_PORTAS) {
       const q = frota.get(id);
-      if (q) this.palco.preparar(q.ficha, q.leve(q.ficha));
+      if (q) this.servicos.pedir(this.palco.preparar(q.ficha, q.leve(q.ficha)));
     }
     const fichas = new Map<string, FichaCarro>(modelos.map((q) => [q.ficha.id, q.ficha]));
     this.visitas = new Visitas(this.transito, multidao, new Vagas((id) => veiculoDe(fichas.get(id)!)), donos.map((d) => d.p), sorteio(91));
@@ -225,6 +230,7 @@ export class Vida {
     this.firmes?.seguir(eu.x, eu.z);
     this.queixas.passo(dt);
     this.elenco.passo(dt);
+    this.servicos.passo(SERVICO);
   }
 
   /** Uma vez por quadro desenhado, com a câmera no lugar. `u` é quanto do último passo da física já apareceu na tela. */

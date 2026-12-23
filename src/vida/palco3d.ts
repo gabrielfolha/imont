@@ -3,11 +3,12 @@ import type { Personagem } from '../pessoas/elenco';
 import type { Gente } from '../pessoas/gente3d';
 import type { Pessoa } from '../pessoas/mente/pessoa';
 import type { CarroComPortas } from '../pessoas/pela-porta';
-import { portasDe } from '../pessoas/portas';
+import { soltarPortas } from '../pessoas/portas';
 import type { TransitoNaTela } from '../transito/desenho';
 import { ModeloSo } from '../transito/lataria';
 import type { Motorista } from '../transito/motorista';
 import { type Relogio, type Roteiro, sumir } from './andar';
+import type { Servico } from './servicos';
 import { NO_ESCURO, type Palco, type Visita, juntoDaPorta } from './visitas';
 
 /** Mais longe que isto de quem joga, em metros, ninguém repara na porta. */
@@ -30,19 +31,18 @@ export class Palco3D implements Palco {
 
   constructor(private readonly naTela: TransitoNaTela, private readonly gente: Gente, private readonly donos: ReadonlyMap<Pessoa, Personagem>, private readonly escondido: (x: number, z: number) => boolean) {}
 
-  /** Os modelos de portas soltas. */
-  get modelos(): ReadonlySet<string> {
-    return new Set(this.dubles.keys());
-  }
+  /** De que carros se pode ver alguém descer. */
+  readonly modelos = new Set<string>();
 
-  /** Separa as portas deste modelo. É conta pesada: fica para a abertura do jogo. */
-  preparar(ficha: FichaCarro, modelo: ModeloCarro): void {
-    portasDe(modelo, ficha);
+  /** Separa as portas deste modelo, aos pedaços. */
+  *preparar(ficha: FichaCarro, modelo: ModeloCarro): Servico {
+    yield* soltarPortas(modelo, ficha);
     const lataria = new ModeloSo(ficha, modelo);
     lataria.mostrar(false);
     this.naTela.grupo.add(modelo.grupo);
     const d: Duble = { lataria, de: null, carro: { ficha, modelo, foto: () => this.naTela.onde(d.de!) } };
     this.dubles.set(ficha.id, d);
+    this.modelos.add(ficha.id);
   }
 
   private duble({ m }: Visita): Duble | null {

@@ -151,6 +151,9 @@ function acharContorno(m: ModeloCarro, pecas: Map<Mesh, Peca[]>, s: number): Con
   return new Contorno(pontos, l.y1);
 }
 
+/** Triângulos olhados, e pedaços cortados, entre uma pausa e outra. */
+const [POR_VEZ, CORTES] = [24, 120];
+
 /** Triângulos de uma malha divididos entre a porta e o carro. Os que cruzam a emenda são picados até caber de um lado. */
 class Divisao {
   /** Índices dos pedaços novos, de três em três. */
@@ -180,20 +183,24 @@ class Divisao {
   }
 
   /** Pica o triângulo e manda cada pedaço para o seu lado. */
-  picar(t: [number, number, number], dentro: (p: number[]) => boolean, lado: LadoCarro, fundo = 0): void {
-    const p = t.map((i) => this.ler('position', i));
-    const d = p.map(dentro);
-    const lados = [0, 1, 2].map((i) => Math.hypot(...p[i]!.map((v, q) => v - p[(i + 1) % 3]![q]!)));
-    const maior = Math.max(...lados);
-    if (maior < 0.014 || fundo > 14 || (maior < 0.12 && d[0] === d[1] && d[1] === d[2])) {
-      this.pedacos[dentro([0, 1, 2].map((q) => (p[0]![q]! + p[1]![q]! + p[2]![q]!) / 3)) ? lado : 'corpo'].push(...t);
-      return;
+  *picar(inteiro: [number, number, number], dentro: (p: number[]) => boolean, lado: LadoCarro): Generator<void> {
+    const pilha: { t: [number, number, number]; fundo: number }[] = [{ t: inteiro, fundo: 0 }];
+    for (let n = 1; pilha.length; n++) {
+      if (n % CORTES === 0) yield;
+      const { t, fundo } = pilha.pop()!;
+      const p = t.map((i) => this.ler('position', i));
+      const d = p.map(dentro);
+      const lados = [0, 1, 2].map((i) => Math.hypot(...p[i]!.map((v, q) => v - p[(i + 1) % 3]![q]!)));
+      const maior = Math.max(...lados);
+      if (maior < 0.014 || fundo > 14 || (maior < 0.12 && d[0] === d[1] && d[1] === d[2])) {
+        this.pedacos[dentro([0, 1, 2].map((q) => (p[0]![q]! + p[1]![q]! + p[2]![q]!) / 3)) ? lado : 'corpo'].push(...t);
+        continue;
+      }
+      const i = lados.indexOf(maior);
+      const [a, b, c] = [t[i]!, t[(i + 1) % 3]!, t[(i + 2) % 3]!];
+      const m = this.meio(a, b);
+      pilha.push({ t: [m, b, c], fundo: fundo + 1 }, { t: [a, m, c], fundo: fundo + 1 });
     }
-    const i = lados.indexOf(maior);
-    const [a, b, c] = [t[i]!, t[(i + 1) % 3]!, t[(i + 2) % 3]!];
-    const m = this.meio(a, b);
-    this.picar([a, m, c], dentro, lado, fundo + 1);
-    this.picar([m, b, c], dentro, lado, fundo + 1);
   }
 
   /** Os pontos de antes com os que nasceram do corte. */
@@ -214,7 +221,7 @@ class Divisao {
 }
 
 /** Manda para a porta deste lado o que é dela. */
-function daPorta(g: BufferGeometry, pecas: Peca[], k: Contorno, s: number, d: Divisao, quais: Set<number>): void {
+function* daPorta(g: BufferGeometry, pecas: Peca[], k: Contorno, s: number, d: Divisao, quais: Set<number>): Generator<void> {
   const p = g.attributes.position!.array;
   const idx = g.index!.array;
   const dentro = (v: number[]) => k.tem(v[0]! * s, v[1]!, v[2]!);
@@ -242,13 +249,14 @@ function daPorta(g: BufferGeometry, pecas: Peca[], k: Contorno, s: number, d: Di
     }
     // alça do teto fica no teto
     if (y > k.y1 - 0.12 && l.z1 - l.z0 < 0.3) continue;
-    for (const t of c.tris) {
+    for (const [n, t] of c.tris.entries()) {
+      if (n % POR_VEZ === 0) yield;
       const v = [0, 1, 2].map((q) => [0, 1, 2].map((e) => p[idx[t + q]! * 3 + e]!));
       const [z0, z1] = [Math.min(...v.map((q) => q[2]!)), Math.max(...v.map((q) => q[2]!))];
       const [y0, y1] = [Math.min(...v.map((q) => q[1]!)), Math.max(...v.map((q) => q[1]!))];
       if (y1 < k.y0 - 0.012 || (!friso && y0 > k.folha + 0.012) || z1 < k.z0 || z0 > k.z1) continue;
       d.picados.add(t);
-      d.picar([idx[t]!, idx[t + 1]!, idx[t + 2]!], friso ? noFriso : dentro, s > 0 ? 'E' : 'D');
+      yield* d.picar([idx[t]!, idx[t + 1]!, idx[t + 2]!], friso ? noFriso : dentro, s > 0 ? 'E' : 'D');
     }
   }
 }
@@ -300,11 +308,25 @@ const prontas = new WeakMap<ModeloCarro, Portas | null>();
 
 /** Separa as duas portas da frente. Carro sem emenda de porta na lataria devolve nulo: entra-se nele sem abrir nada. */
 export function portasDe(m: ModeloCarro, f: FichaCarro): Portas | null {
+  const conta = soltarPortas(m, f);
+  for (;;) {
+    const r = conta.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** O mesmo que `portasDe`, aos pedaços: quem chama continua quando puder, e o quadro não engasga. */
+export function* soltarPortas(m: ModeloCarro, f: FichaCarro): Generator<void, Portas | null> {
   const antes = prontas.get(m);
   if (antes !== undefined) return antes;
   const malhas = m.grupo.children.filter((o): o is Mesh => o instanceof Mesh && o.name in { pintura: 1, paleta: 1, vidro: 1, setaEsquerda: 1, setaDireita: 1 });
-  const pecas = new Map(malhas.map((x) => [x, separar(x.geometry)]));
+  const pecas = new Map<Mesh, Peca[]>();
+  for (const x of malhas) {
+    pecas.set(x, separar(x.geometry));
+    yield;
+  }
   const contornos = { E: acharContorno(m, pecas, 1), D: acharContorno(m, pecas, -1) };
+  yield;
   if (!contornos.E || !contornos.D) {
     prontas.set(m, null);
     return null;
@@ -314,7 +336,7 @@ export function portasDe(m: ModeloCarro, f: FichaCarro): Portas | null {
   for (const lado of ['E', 'D'] as const) {
     for (const x of malhas) {
       const quais = new Set<number>();
-      daPorta(x.geometry, pecas.get(x)!, contornos[lado]!, lado === 'E' ? 1 : -1, divisoes.get(x)!, quais);
+      yield* daPorta(x.geometry, pecas.get(x)!, contornos[lado]!, lado === 'E' ? 1 : -1, divisoes.get(x)!, quais);
       inteiras[lado].set(x, quais);
     }
   }
@@ -343,6 +365,7 @@ export function portasDe(m: ModeloCarro, f: FichaCarro): Portas | null {
       eixo: { x: s * (cinta.x - 0.03), z: cinta.z1 }, ponta: { x: s * cinta.x, z: cinta.z0 },
     };
   };
+  yield;
   const portas = { E: criar('E'), D: criar('D') };
   for (const x of malhas) {
     const [a, b, d] = [inteiras.E.get(x)!, inteiras.D.get(x)!, divisoes.get(x)!];
