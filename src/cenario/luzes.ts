@@ -1,10 +1,24 @@
-import { Group, PointLight, type Vector3 } from 'three';
+import { Group, PointLight, ShaderChunk, type Vector3 } from 'three';
 import type { V3 } from '../fisica/matematica';
 
 /** Quantas lâmpadas acesas por vez. O número é fixo: mudar obrigaria a placa a recompilar tudo. */
 const ACESAS = 3;
 const ALCANCE = 13;
 const FORCA = 15;
+
+const APLICAR = /RE_Direct\( directLight,[^;]*;/;
+
+/**
+ * Lâmpada apagada ou longe demais não chega a ser calculada: sem isto, cada ponto de cada material paga a conta das três,
+ * mesmo na rua de dia. Vale para tudo que o Three compilar daqui em diante.
+ */
+export function pouparLampadas(): void {
+  const inicio = ShaderChunk.lights_fragment_begin.indexOf('NUM_POINT_LIGHTS');
+  const [antes, depois] = [ShaderChunk.lights_fragment_begin.slice(0, inicio), ShaderChunk.lights_fragment_begin.slice(inicio)];
+  if (/visible \) RE_Direct/.test(depois)) return;
+  if (!APLICAR.test(depois)) throw new Error('shader das lâmpadas mudou');
+  ShaderChunk.lights_fragment_begin = antes + depois.replace(APLICAR, (m) => `if ( directLight.visible ) ${m}`);
+}
 
 /** Lâmpadas de garagem: só as mais perto do carro viram luz de verdade, e passam de uma para outra sem piscar. */
 export class Lampadas {

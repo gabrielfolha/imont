@@ -109,23 +109,20 @@ window.foto = (f) => {
   c.updateProjectionMatrix();
   r.render(cena, c);
 };
-/** Renderiza os três espelhos por reflexão de verdade, para conferir o que o motorista vê. */
+/** Os três espelhos com a mesma direção e abertura do jogo (src/tela/retrovisores.ts). */
 window.espelhos = (f) => {
+  window.foto(f); // acende o ambiente antes de os espelhos olharem para ele
   const alvo = [];
-  for (const m of Object.values(carro.retrovisores)) {
+  const MIRA = { esquerdo: [[0.12, -0.105, -1], 36], interno: [[0, -0.045, -1], 46], direito: [[-0.12, -0.105, -1], 36] };
+  for (const [qual, m] of Object.entries(carro.retrovisores)) {
     m.updateWorldMatrix(true, false);
     const p = new THREE.Vector3().setFromMatrixPosition(m.matrixWorld);
-    const n = new THREE.Vector3(0, 0, 1).transformDirection(m.matrixWorld);
-    const olho = carro.olhoMotorista.clone();
-    const d = p.clone().sub(olho).normalize();
-    const v = d.clone().reflect(n);
-    const c = new THREE.PerspectiveCamera(f?.fov ?? 24, m.geometry.boundingBox ? 1 : 2, 0.05, 100);
+    const [v, graus] = MIRA[qual];
     m.geometry.computeBoundingBox();
     const b = m.geometry.boundingBox.getSize(new THREE.Vector3());
-    c.aspect = b.x / b.y;
-    c.position.copy(p).addScaledVector(n, 0.02);
-    c.lookAt(c.position.clone().add(v));
-    c.updateProjectionMatrix();
+    const c = new THREE.PerspectiveCamera((2 * Math.atan((Math.tan((graus * Math.PI) / 360) * b.y) / b.x) * 180) / Math.PI, b.x / b.y, 0.04, 100);
+    c.position.copy(p);
+    c.lookAt(c.position.clone().add(new THREE.Vector3(...v)));
     const rt = new THREE.WebGLRenderTarget(512, Math.round(512 / c.aspect), { samples: 4, colorSpace: THREE.SRGBColorSpace });
     m.visible = false;
     r.setRenderTarget(rt);

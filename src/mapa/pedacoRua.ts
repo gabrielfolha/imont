@@ -1,4 +1,5 @@
 import type { Passeio } from '../cidade/tipos';
+import { porCoisa } from './coisas';
 import type { ConfigRua, Lote } from './configRua';
 import { Corpos } from './corpos';
 import type { Objeto } from './objetos';
@@ -7,8 +8,6 @@ import { PerfilRua } from './perfilRua';
 import { cortar } from './malha';
 import { type Area, type TipoArea, retangulo } from './planta';
 
-/** Lixeira de calçada, de ferro, com pé. */
-export const LIXEIRA = { largura: 0.7, fundo: 0.42, altura: 1.05 } as const;
 export const ESPESSURA_MURO = 0.3;
 
 /** Altura do chão na linha do muro, na frente do lote: o ponto mais baixo e o mais alto. */
@@ -39,9 +38,8 @@ export function criarPedacoRua(c: ConfigRua, extras: (corpos: Corpos) => void = 
   extras(corpos);
   for (const p of c.postes) corpos.cilindro('poste', p.x, p.z, 0.15, 7.6);
   for (const a of c.arvores) corpos.cilindro('arvore', a.x, a.z, 0.14 * a.porte, 2.6);
-  for (const l of c.lixeiras) {
-    corpos.caixa('lixeira', l.x - LIXEIRA.fundo / 2, l.x + LIXEIRA.fundo / 2, l.z - LIXEIRA.largura / 2, l.z + LIXEIRA.largura / 2, LIXEIRA.altura, altura(l.x, l.z));
-  }
+  for (const l of c.lixeiras) porCoisa(corpos, { nome: 'lixeira', ...l, aoLongo: true });
+  for (const v of c.coisas ?? []) porCoisa(corpos, v);
   for (const p of c.placas) corpos.cilindro('placa', p.x, p.z, 0.03, 2.3);
   const fixos: readonly Objeto[] = corpos.lista;
   return {

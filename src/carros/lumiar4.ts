@@ -44,7 +44,7 @@ function projetar(completo: boolean): Projeto {
   }
   return {
     pecas, volante: completo ? volante : null, eixoVolante: EIXO_VOLANTE, inclinacaoVolante: INCLINACAO_VOLANTE, espelhos, olho: OLHO,
-    cor: '#0b0c0e', acabamento: 'metalico', roda: 'liga-nove', corSeta: '#b3a08a',
+    cor: '#0b0c0e', acabamento: 'metalico', roda: 'liga-nove', corSeta: '#b3a08a', alvo: 43300, alvoParado: 9300,
     painel: painelVivo, atlas: atlasLumiar,
   };
 }

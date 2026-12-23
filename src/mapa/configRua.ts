@@ -1,11 +1,17 @@
+import type { Coisa } from './coisas';
 import type { Piso } from './pisos';
 import type { FormaRua, LadoRua } from './perfilRua';
+
+/** O que se planta em calçada. Quintal e morro têm outras. */
+export type EspecieArvore = 'ligustro' | 'sibipiruna' | 'extremosa' | 'ipe' | 'jeriva';
 
 export interface Arvore {
   x: number;
   z: number;
   porte: number;
   flor: 'amarela' | 'verde';
+  /** Sem isto, sai da flor e de um rodízio. */
+  especie?: EspecieArvore;
 }
 
 export type TextoPlaca = 'vaga' | 'rua' | 'maoUnica';
@@ -54,5 +60,7 @@ export interface ConfigRua extends FormaRua {
   arvores: readonly Arvore[];
   placas: readonly { x: number; z: number; texto: TextoPlaca }[];
   lixeiras: readonly { x: number; z: number }[];
+  /** Banca, ponto, orelhão, caçamba, saco de lixo: o que mais ocupa a calçada e a beira da pista. */
+  coisas?: readonly Coisa[];
   pintura: readonly Pintura[];
 }

@@ -21,7 +21,7 @@ const ALTO = 1.4;
 
 /** Material de mentira: aqui só importa a geometria. */
 const falso = new MeshStandardMaterial();
-const unicos: MateriaisMalha = { grosso: falso, miudo: falso, chao: falso, tinta: falso, longe: falso, vidro: falso, folha: falso, folhaBaixa: falso, decalque: falso };
+const unicos: MateriaisMalha = { grosso: falso, miudo: falso, chao: falso, tinta: falso, longe: falso, vidro: falso, escrito: falso, folha: falso, folhaBaixa: falso, mato: falso, caidas: falso, folhaLonge: falso };
 
 function telaFalsa(): void {
   const contexto: unknown = new Proxy({}, {
@@ -80,8 +80,8 @@ const onde = (p: Ponto) => p.map((n) => n.toFixed(2)).join(' ');
 
 /** O que cada mapa tem para bater. */
 const TEM: Record<IdMapa, Objeto['nome'][]> = {
-  jabuticabas: ['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede'],
-  restaurante: ['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede', 'mureta', 'degrau', 'corrimao', 'balcao', 'vaso'],
+  jabuticabas: ['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede', 'banca', 'ponto', 'orelhao', 'banco', 'propaganda', 'cacamba', 'cavalete', 'cone', 'saco', 'entulho'],
+  restaurante: ['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede', 'mureta', 'degrau', 'corrimao', 'balcao', 'vaso', 'orelhao', 'propaganda', 'saco'],
 };
 
 describe.each(['jabuticabas', 'restaurante'] as const)('tudo que se vê é sólido em %s', (id) => {

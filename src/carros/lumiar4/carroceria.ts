@@ -128,11 +128,12 @@ const sobArco = (z: number, folga: number) => {
   return arcoVidro.em(z) - folga * Math.hypot(1, incl);
 };
 function vaosLaterais() {
-  const m = 0.023;
+  // moldura preta mais fina na coluna da frente, para ela roubar menos vista de quem dirige
+  const m = (z: number) => misturar(0.023, 0.006, suave((z - 0.05) / 0.35));
   const b = 0.015;
   const P = (z: number, y: number, r?: number) => [...lado(z, y), r];
-  const cima = (de: number, ate: number, n: number) => faixa(de, ate, n).map((z) => P(z, sobArco(z, m)));
-  const canto = (z: number, r: number) => P(z, sobArco(z, m), r);
+  const cima = (de: number, ate: number, n: number) => faixa(de, ate, n).map((z) => P(z, sobArco(z, m(z))));
+  const canto = (z: number, r: number) => P(z, sobArco(z, m(z)), r);
   const pe = (z: number, r: number) => P(z, baseVidro.em(z) + b, r);
   const fecha = (l: (number | undefined)[][]) => macio([...l, l[0]!.slice(0, 2)], 4).slice(0, -1);
   return {
@@ -205,7 +206,7 @@ export function construirCarroceria(p: Pecas) {
     risco(paleta, corpo, [linhaArco(ARCO_T, 0.364, CORTE_T, CORTE_T, 1)[0]!, linhaArco(ARCO_T, 0.42, CORTE_T, CORTE_T, 1)[0]!], 0.004, 0.0068);
   });
   const direita = (l: readonly P2[]) => [...l].reverse().map(([a, v]): P2 => [-a, v]);
-  vidroCom(p, parabrisa, [...vaoParabrisa, ...direita(vaoParabrisa)], linhas(LADOS, LADOS.map((a) => -a)), faixa(0, 1, 7), { largura: 0.02, prof: 0.004 });
+  vidroCom(p, parabrisa, [...vaoParabrisa, ...direita(vaoParabrisa)], linhas(LADOS, LADOS.map((a) => -a)), faixa(0, 1, 7), { largura: 0.013, prof: 0.004 });
   vidroTraseiro(p);
 }
 
@@ -336,7 +337,7 @@ const espelhar = (l: P2[]) => [...l, ...[...l].reverse().map(([s, t]): P2 => [2 
 /** Parte transparente do vidro de trás; em volta dela o vidro é pintado de preto. */
 export const vaoTras = () => {
   const R = (x: number, y: number, r?: number) => [...deTras(x, y), r];
-  return espelhar(macio([R(0.0004, 1.03), R(0.3, 1.03), R(0.508, 1.03, 0.05), R(0.47, 1.16), R(0.432, 1.272, 0.04), R(0.2, 1.272), R(0.0004, 1.272)]));
+  return espelhar(macio([R(0.0004, 1.015), R(0.3, 1.015), R(0.533, 1.015, 0.045), R(0.496, 1.15), R(0.456, 1.284, 0.036), R(0.2, 1.284), R(0.0004, 1.284)]));
 };
 function vidroTraseiro(p: Pecas) {
   const fora = espelhar([[S_FIM - 1e-4, 0.996], [S_TAMPA, 0.996], [S_TAMPA, 1.05], [S_TAMPA, 1.12], [S_TAMPA, 1.2], [S_TAMPA, 1.297], [S_FIM - 1e-4, 1.297]]);
