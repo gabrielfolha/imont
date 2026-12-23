@@ -9,13 +9,15 @@
  *   ruas.vias[t]       o ÍNDICE é o `trecho` das peças (PecaVia.trecho) e dos braços (Braco.trecho) dos blocos
  *     a, b             nós das pontas: o sentido de a para b é o das estações dos blocos (e o da mão única)
  *     nome, tipo       'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico'; terra: piso de terra
- *     maoUnica, faixas (por sentido), g (do eixo à guia), calcada [esquerda, direita]
+ *     maoUnica, faixas (da via inteira: nos dois sentidos quando é mão dupla), g (do eixo à guia), calcada [esquerda, direita]
  *     rotatoria        pista de rotatória: mão única, anti-horária, quem entra dá a preferência
  *     canteiro         pista de avenida com canteiro central (a outra pista é outra via, de mão contrária)
  *     vagas            lados da guia em que se para: 1 esquerda, -1 direita (a mesma regra de `ladosComVaga`)
  *     cede [a, b]      quem CHEGA àquela ponta dá a preferência; faixa [a, b]: há faixa de pedestre ali
  *     boca [a, b]      distância do nó até a boca da rua (onde começa a peça do bloco)
- *     pontos           o eixo, de a até b, com as pontas: [x, z][]; comprimento em metros
+ *     pontos           o eixo, de a até b, com as pontas: [x, z][]; comprimento em metros. Na ponta que toca uma rotatória
+ *                      pequena o eixo acaba na beira da pista da praça, a alguns metros do centro do nó: `boca`, `entradas`
+ *                      e o `s` das peças dos blocos contam a partir do primeiro ponto, sempre
  *     entradas         guias rebaixadas (entradas de lote): { s desde a, lado, largura }
  *   ruas.pontos        o meio da frente de cada prédio que não é moradia: { uso, porRegra, x, z } (só o TIPO, nunca o nome)
  *
@@ -83,9 +85,10 @@ export function lerRuas(cru: unknown): Ruas {
   for (let k = 0; k < (r.ilhas?.length ?? 0); k += 3) Object.assign(nos[r.ilhas![k]!]!, { ilha: r.ilhas![k + 1]! / 10, raio: r.ilhas![k + 2]! / 10 });
   const vias = r.vias.map((v, trecho): ViaDoGrafo => {
     const [a, b] = [nos[v.a]!, nos[v.b]!];
-    const pontos: [number, number][] = [[a.x, a.z]];
+    // na rotatória pequena a rua acaba na beira da praça (o primeiro ou o último ponto do arquivo), não no centro do nó
+    const pontos: [number, number][] = a.tipo === 2 ? [] : [[a.x, a.z]];
     for (let k = 0; k < (v.p?.length ?? 0); k += 2) pontos.push([v.p![k]! / 10, v.p![k + 1]! / 10]);
-    pontos.push([b.x, b.z]);
+    if (b.tipo !== 2) pontos.push([b.x, b.z]);
     let comprimento = 0;
     for (let k = 1; k < pontos.length; k++) comprimento += Math.hypot(pontos[k]![0] - pontos[k - 1]![0], pontos[k]![1] - pontos[k - 1]![1]);
     const entradas: ViaDoGrafo['entradas'] = [];
