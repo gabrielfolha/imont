@@ -90,8 +90,11 @@ export function criarFolhagem(folhas: Texture): MeshLambertMaterial {
       '#include <lights_fragment_begin>': `${ShaderChunk.lights_fragment_begin}
         float contra = clamp(0.35 - 0.75 * dot(geometryNormal, directLight.direction), 0.0, 1.0);
         reflectedLight.directDiffuse *= mix(0.55, 1.0, vCor.a);
-        reflectedLight.directDiffuse += directLight.color * contra * vCor.a * RECIPROCAL_PI * diffuseColor.rgb * vec3(0.95, 1.0, 0.35);`,
-      '#include <aomap_fragment>': 'reflectedLight.indirectDiffuse *= vCor.a;',
+        reflectedLight.directDiffuse += directLight.color * contra * vCor.a * RECIPROCAL_PI * diffuseColor.rgb * vec3(0.95, 1.0, 0.35);
+        // este material só recebe a luz do céu, não a do que está em volta: na sombra de um prédio a copa ficava preta de dia
+        float claridade = directionalLights[0].color.g;
+        float naSombra = (1.0 - directLight.color.g / max(claridade, 0.001)) * smoothstep(0.4, 1.8, claridade);`,
+      '#include <aomap_fragment>': 'reflectedLight.indirectDiffuse *= vCor.a * (1.0 + 1.9 * naSombra);',
     });
   };
   m.customProgramCacheKey = () => 'folhagem';
