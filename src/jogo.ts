@@ -35,6 +35,7 @@ import { formaDoCarro } from './pessoas/mente/plano';
 import { ruaDasQueixas } from './pessoas/queixas';
 import { estorvosDe, povoarMapa } from './pessoas/rua';
 import { aquecer } from './tela/aquecer';
+import { CameraRe, queremCameraRe } from './tela/camera-re';
 import { Cameras, type Manobrando, type NomeCamera } from './tela/cameras';
 import { type Avisar, respirar } from './tela/carregando';
 import { fixarCeu } from './tela/ceu';
@@ -46,6 +47,7 @@ import { espelhosNaTela, trocarEspelhos } from './tela/espelhos-na-tela';
 import { Garagem } from './tela/garagem';
 import { Hud } from './tela/hud';
 import { LicaoRe } from './tela/licao';
+import { CLIQUE_PARA_OLHAR, LicaoOlhar } from './tela/licao-olhar';
 import { Medidor } from './tela/medidor';
 import { LARGURA_AJUSTES, Menu, cartaoResultado, painelAjustes } from './tela/menus';
 import { Fundo } from './tela/fundo';
@@ -80,10 +82,12 @@ export class Jogo {
   readonly cameras = new Cameras();
   readonly entrada: Entrada;
   readonly medidor: Medidor;
+  readonly cameraRe = new CameraRe();
   readonly rodizio = new Rodizio();
   readonly som = new Som();
   readonly hud = new Hud();
   private readonly licaoRe = new LicaoRe((t, s) => this.hud.avisar(t, '', s));
+  private readonly licaoOlhar = new LicaoOlhar((t, s) => this.hud.avisar(t, '', s));
   readonly menu: Menu;
   private readonly teclas = new TelaTeclas(() => this.verTeclas(false));
   /** A tela de teclas parou o jogo: fechar volta a jogar. */
@@ -176,6 +180,8 @@ export class Jogo {
     };
     this.entrada.aoAgir = (a) => this.agir(a);
     this.entrada.aoArrastar = (dx, dy) => this.olhos.arrastar(dx, dy);
+    // o clique que pula a apresentação não prende nada
+    this.entrada.podePrender = () => this.tela === 'jogando';
     this.video.r.domElement.addEventListener('wheel', (e) => this.tela === 'garagem' && this.garagem!.estudio.aproximar(e.deltaY), { passive: true });
     this.medidor = new Medidor(this.video.r.getContext() as WebGL2RenderingContext);
     this.menu = new Menu(FASES, this.progresso, this.opcoes, {
@@ -186,6 +192,7 @@ export class Jogo {
       opcoesMudaram: () => this.partida.trocarCambio(this.opcoes.cambio),
     });
     this.mostrarCarro();
+    this.hud.raiz.append(this.cameraRe.raiz);
     this.painel = painelAjustes(this.ajustes, this.opcoes, () => this.usarAjuda());
     this.app.append(this.hud.raiz, this.menu.raiz, this.painel, this.teclas.raiz, this.cortina.raiz);
     this.som.ligado = this.opcoes.som;
@@ -245,6 +252,7 @@ export class Jogo {
   private ligar(b: Bordo): void {
     this.entrada.usarVolante(b.partida.carro.geometria.volanteMaximo);
     this.cameras.ficha = b.ficha;
+    this.cameraRe.usarCarro(b.modelo, b.ficha);
     this.hud.porMapas(b.minimapa, b.pneus);
     this.hud.painel.usarCarro(b.ficha.id, b.modelo);
     this.usarAjuda(b);
@@ -532,7 +540,7 @@ export class Jogo {
     this.tela = 'jogando';
     this.entrada.ativo = true;
     (document.activeElement as HTMLElement | null)?.blur();
-    if ((this.entrada.peloTrackpad || this.aPe.fora) && !this.entrada.imposto) void this.entrada.prender();
+    void this.entrada.retomar();
   }
 
   /** A pé, ao lado do quadro de chaves do restaurante, ali o F mostra o quadro; com um carro ao alcance, entra. */
@@ -572,8 +580,8 @@ export class Jogo {
     this.hud.raiz.classList.toggle('aPe', fora);
     if (!fora) this.hud.painel.ligar();
     if (this.entrada.imposto || this.tela !== 'jogando') return;
-    if (fora || this.entrada.peloTrackpad) void this.entrada.prender();
-    else this.entrada.soltar();
+    // quem senta continua com o ponteiro preso: ele olha em volta, dentro como fora
+    void this.entrada.retomar();
     if (!fora) this.cameras.zerar();
   }
 
@@ -602,16 +610,24 @@ export class Jogo {
     this.teclas.mostrar(sim);
   }
 
+  /** O painel da tecla T fica por cima do jogo andando: aberto, a setinha é dele. No trackpad o dedo continua no volante. */
+  private verPainel(sim: boolean): void {
+    this.painel.hidden = !sim;
+    if (this.tela !== 'jogando' || this.entrada.peloTrackpad) return;
+    if (sim) this.entrada.soltar();
+    else void this.entrada.retomar();
+  }
+
   private agir(a: Acao): void {
     // Esc com o ponteiro preso também chega como pausa, logo depois de abrir
     if (this.teclas.aberta) return void ((a === 'teclas' || a === 'seguir' || (a === 'pausar' && performance.now() - this.pausouEm > 250)) && this.verTeclas(false));
     if (this.tela === 'garagem') return void ((a === 'pausar' || a === 'seguir') && this.garagem!.sair());
     // a tecla que pula a apresentação não faz mais nada, a não ser ligar e desligar o som
     if (this.tela === 'apresentando' && a !== 'som') return;
-    if (a === 'ajustes') return void (this.painel.hidden = !this.painel.hidden);
+    if (a === 'ajustes') return this.verPainel(!!this.painel.hidden);
     if (a === 'teclas') return this.verTeclas(true);
     if (a === 'pausar') {
-      if (!this.painel.hidden) this.painel.hidden = true;
+      if (!this.painel.hidden) this.verPainel(false);
       else if (this.tela === 'chaves') this.expediente?.fecharChaves();
       // Esc com o ponteiro preso pode chegar duas vezes: soltou o ponteiro e apertou a tecla
       else if (this.tela === 'pausado') performance.now() - this.pausouEm > 250 && this.continuar();
@@ -691,7 +707,9 @@ export class Jogo {
       pare.grupo.visible = guiar && this.tela === 'jogando' && p.instrucao.total - p.instrucao.etapa === 3;
     }
     if (this.tela !== 'jogando') return;
-    if ((this.entrada.peloTrackpad || this.aPe.fora) && !this.entrada.preso && !this.entrada.imposto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
+    const { preso, imposto, peloTrackpad } = this.entrada;
+    if (!peloTrackpad && !this.aPe.fora) this.licaoOlhar.olhar(this.entrada, !this.hud.avisando, dt);
+    else if (!preso && !imposto && (peloTrackpad || this.painel.hidden)) this.hud.avisar(peloTrackpad ? 'Clique na rua para prender o ponteiro' : CLIQUE_PARA_OLHAR, '', 0.2);
   }
 
   /** As sobras do carro na ordem das linhas pintadas, que não mudam se ele entrou ao contrário. */
@@ -810,10 +828,12 @@ export class Jogo {
     const quemAnda = this.aPe.fora ? this.aPe.quem.corpo.malha.getWorldPosition(this.alvo) : this.modelo.grupo.position;
     this.cenario.sol.seguir(quemAnda);
     this.cenario.lampadas.seguir(quemAnda);
-    const vez = this.rodizio.vez(Math.max(this.aPe.fora ? this.aPe.quem.andante.rapidez : 0, ...p.frota.acordados.map((c) => Math.abs(c.carro.velocidade))));
+    const re = this.cameraRe.ligar(this.tela === 'jogando' && !this.aPe.fora && p.cambio.marcha === 'R' && queremCameraRe(this.opcoes));
+    const vez = this.rodizio.vez(Math.max(this.aPe.fora ? this.aPe.quem.andante.rapidez : 0, ...p.frota.acordados.map((c) => Math.abs(c.carro.velocidade))), re);
     r.shadowMap.needsUpdate = vez.sombra;
     const naTela = this.tela === 'jogando' && !this.aPe.fora ? espelhosNaTela(this.opcoes, dentro) : null;
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
+    this.cameraRe.filmar(r, this.cenario.cena, this.modelo, vez.re);
     this.espelhos.tombar(p.cambio.marcha === 'R', dt);
     if (naTela || dentro) this.espelhos.desenhar(r, this.cenario.cena, this.modelo, vez.espelhos);
     this.cenario.telhados.visible = !cima;
@@ -822,6 +842,7 @@ export class Jogo {
     this.cenario.telhados.visible = true;
     this.cenario.mostrarFolhas(true);
     if (naTela) this.espelhos.desenharNaTela(r, largura, altura, naTela, this.painel.hidden ? 0 : LARGURA_AJUSTES, this.cameras.acimaDoEspelho, this.hud.livreEsquerda);
+    this.cameraRe.mostrar(r, largura, altura, foto);
   }
 
   iniciar(): void {

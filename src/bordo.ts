@@ -19,6 +19,7 @@ import { SensorEstacionamento } from './jogo/sensor';
 import { respirar } from './tela/carregando';
 import type { Fundo } from './tela/fundo';
 import { Minimapa } from './tela/minimapa';
+import { olhoDaRe } from './tela/olho-da-re';
 import { VisaoPneus } from './tela/pneus';
 import { Retrovisores } from './tela/retrovisores';
 
@@ -102,7 +103,8 @@ export class Bordo {
     }
     for (const id of vieram) {
       await vez();
-      montarCarro(carroDe(id));
+      const { modelo, ficha } = montarCarro(carroDe(id));
+      olhoDaRe(modelo, ficha);
     }
   }
 
@@ -119,7 +121,7 @@ export class Bordo {
       if (this.montado) this.recolher();
       this.montado = montado;
       naOrigem(modelo);
-      this.espelhos = new Retrovisores(modelo);
+      this.espelhos = new Retrovisores(modelo, ficha);
       this.sensor = new SensorEstacionamento(ficha);
       this.cenario.cena.add(modelo.grupo);
     }

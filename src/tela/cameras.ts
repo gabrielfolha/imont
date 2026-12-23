@@ -51,6 +51,9 @@ const VOANDO = 1.5;
 /** Carro em que as distâncias dos ajustes foram medidas. */
 const PADRAO = { comprimento: 3.81, altura: 1.35 };
 
+/** Depois de tanto tempo sem mexer o ponteiro (s), andando para a frente, a câmera volta para a frente do carro, com esta calma (s). */
+const [ESPERA, VOLTA] = [2, 0.55];
+
 /** Largura por altura da tela em que a vista do motorista foi acertada. */
 const LARGA = 16 / 9;
 
@@ -66,6 +69,8 @@ export class Cameras {
   /** Giro livre somado pelo arrasto. */
   private giro = 0;
   private altura = 0;
+  /** Há quanto tempo o ponteiro não mexe na câmera. */
+  private quieta = 0;
   private olharY = 0;
   private olharX = 0;
   private rumo = 0;
@@ -144,17 +149,22 @@ export class Cameras {
   }
 
   arrastar(dx: number, dy: number): void {
-    this.giro -= dx * 0.005;
-    this.altura = limitar(this.altura - dy * 0.004, -0.7, 0.9);
-    if (this.nome === 'motorista') this.giro = limitar(this.giro, -2.7, 2.7);
+    // o tremor da mão pousada não conta como mexer
+    if (Math.abs(dx) + Math.abs(dy) > 1) this.quieta = 0;
+    this.giro -= dx * 0.004;
+    this.altura = limitar(this.altura - dy * 0.003, -0.7, 0.9);
+    // de fora dá para rodar à vontade, e a volta é sempre pelo lado mais curto
+    this.giro = this.nome === 'motorista' ? limitar(this.giro, -2.7, 2.7) : menorAngulo(this.giro);
   }
 
   atualizar(modelo: ModeloCarro, velocidade: number, olhar: Olhar, a: Ajustes, m: Manobrando, dt: number): void {
     this.relogio += dt;
-    // andando para a frente o olhar livre volta devagar para o centro
-    if (this.nome !== 'vitrine' && velocidade > 1.5) {
-      this.giro *= 1 - suavizar(dt, 1.6);
-      this.altura *= 1 - suavizar(dt, 1.6);
+    this.quieta += dt;
+    // de ré ou parado ela fica onde o jogador deixou
+    if (this.nome !== 'vitrine' && velocidade > 1.5 && this.quieta > ESPERA) {
+      const volta = suavizar(dt * Math.min(1, (this.quieta - ESPERA) * 2), VOLTA);
+      this.giro *= 1 - volta;
+      this.altura *= 1 - volta;
     }
     if (this.cena) this.voar(this.cena, modelo, olhar, a, m, dt);
     else this.enquadrar(this.nome, modelo, olhar, a, m, dt);
@@ -226,6 +236,9 @@ export class Cameras {
     this.camera.up.set(0, 1, 0).applyQuaternion(grupo.quaternion);
     this.camera.lookAt(grupo.localToWorld(new Vector3(alvo.x + s * 0.2, 0.1, alvo.z + frente * 0.22)));
     this.camera.up.set(0, 1, 0);
+    // ela fica no lugar e vira a cabeça: girar em volta da roda atravessaria o carro
+    this.camera.rotateOnWorldAxis(CIMA, this.giro);
+    this.camera.rotateX(this.altura);
     this.lente(62, 0.05);
   }
 
