@@ -5,7 +5,7 @@ import type { V3 } from './fisica/matematica';
 import type { Palco } from './jogo/palco';
 import type { Partida } from './jogo/partida';
 import type { TurnoEscalado } from './jogo/turno/escala';
-import { PATIO, dentroDo, pertoDoQuadro } from './jogo/turno/lugar';
+import { pertoDoQuadro } from './jogo/turno/lugar';
 import { type Destino, type NoMapa, Plantao, type Plateia, RECADO } from './jogo/turno/plantao';
 import type { Sitio } from './jogo/turno/sitio';
 import { type Fato, type Fechamento, Turno } from './jogo/turno/turno';
@@ -14,11 +14,13 @@ import { type Calcada, Recepcao } from './recepcao';
 import { PainelTurno, reais } from './tela/painel-turno';
 import { QuadroDeChaves } from './tela/quadro-chaves';
 
-/** Os carros que já estão no estacionamento e não são do turno, vistos do restaurante. */
-const noLote = ({ frota }: Partida, sitio: Sitio): Pose[] => frota.carros.map((c) => sitio.poseDe(c)).filter(({ x, z }) => dentroDo(PATIO, x, z));
+/** Os carros que já estão no estacionamento ou na rua em frente e não são do turno, vistos do restaurante. */
+const jaLa = ({ frota }: Partida, sitio: Sitio): Pose[] => frota.carros.map((c) => sitio.poseDe(c)).filter(({ x, z }) => Math.hypot(x, z) < 60);
 
 /** Quanto dura na tela o que se passou antes de o cliente chamar, em segundos. */
 const PASSOU = 3.2;
+/** Um minuto de atraso no relógio do jogo, em segundos da paciência do cliente. */
+const POR_MINUTO = 2;
 
 /** O que o expediente precisa do jogo. */
 export interface Casa extends Calcada {
@@ -51,7 +53,7 @@ export class Expediente implements Plateia {
 
   /** Com `naCidade`, o turno acontece no mundo que já está aberto, com o restaurante neste lugar; sem ele, no mapa próprio. */
   constructor(escala: TurnoEscalado, garagem: readonly FichaCarro[], private readonly casa: Casa, private readonly naCidade?: Sitio) {
-    const turno = naCidade ? new Turno(escala, garagem, naCidade, noLote(casa.partida, naCidade)) : new Turno(escala, garagem);
+    const turno = naCidade ? new Turno(escala, garagem, naCidade, jaLa(casa.partida, naCidade)) : new Turno(escala, garagem);
     this.recepcao = new Recepcao(turno, casa);
     this.plantao = new Plantao(turno, this.recepcao);
     this.plantao.plateia = this;
@@ -71,8 +73,10 @@ export class Expediente implements Plateia {
     return this.plantao.noMapa;
   }
 
-  comecar(): void {
+  /** `atraso`, em minutos do jogo: quem já estava na porta esperou por ele. */
+  comecar(atraso = 0): void {
     const { plantao, turno, casa } = this;
+    if (turno.pedido.tipo === 'buscar') turno.relogio = Math.min(turno.pedido.calma, atraso * POR_MINUTO);
     if (this.naCidade) return casa.noEscuro(() => plantao.abrir(casa.partida));
     casa.abrir(turno.cliente.ficha.id, plantao.palco, () => plantao.comecar(casa.partida));
   }
@@ -132,7 +136,10 @@ export class Expediente implements Plateia {
 
   aoGanhar(valor: number): void {
     const bom = valor > 0;
-    if (bom) this.casa.ganhou(valor);
+    if (bom) {
+      this.casa.ganhou(valor);
+      this.painel.receber(valor);
+    }
     this.casa.avisar(bom ? `Gorjeta: ${reais(valor)}` : 'Sem gorjeta', bom ? 'bom' : 'ruim', RECADO);
   }
 

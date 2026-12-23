@@ -70,6 +70,7 @@ function projetar(ficha: FichaCarro, completo: boolean): Projeto {
     olho: OLHO,
     cor: '#a3211c',
     acabamento: 'solido',
+    alvoParado: 9300,
     roda: 'aco-calota',
     ajuste: ajustar(ficha),
     painel: painelVivo,

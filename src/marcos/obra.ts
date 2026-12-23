@@ -1,0 +1,122 @@
+import { type Acabamento, acabamento } from '../cenario/camadas';
+import { antena, arCondicionado, caixaDagua } from '../cenario/construcao/miudezas';
+import { CONCRETO, FIBROCIMENTO, TIJOLO, ZINCO, chance, entre, escolher, sortearPaleta } from '../cenario/construcao/paleta';
+import { type Ponto, type Vao, areaDe, arrumar, parede } from '../cenario/construcao/paredes';
+import { cobertura, platibanda } from '../cenario/construcao/telhados';
+import type { Malha } from '../cenario/malha';
+import { sorteio } from '../cenario/ruido';
+import type { Colados } from './colados';
+import { NOMES } from './nomes';
+import { type Obra, vidroRaso } from './pecas';
+import type { Erguido, Lugar } from './tipos';
+
+/** Vira a base para o lado do contorno que dá para a rua e chama `erguer` com a obra pronta para começar. */
+export function abrirObra(m: Malha, x: Colados, t: Lugar, erguer: (o: Obra) => void): Erguido {
+  const r = sorteio(t.semente * 7919 + 101);
+  const nome = escolher(r, NOMES[t.tipo]);
+  const feito: Erguido = { nome, tipo: t.tipo, fechado: true, paradas: [], vagas: [], solidos: [], porta: { x: 0, y: 0, z: 0 } };
+  const [p, q] = t.frente;
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const [ux, uz] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+  const solto = arrumar(t.contorno.map(([a, b]): Ponto => [(a - p[0]) * ux + (b - p[1]) * uz, (b - p[1]) * ux - (a - p[0]) * uz]));
+  // o lado mais virado para a rua, comprido e perto dela, é a frente de verdade
+  let [melhor, f] = [-Infinity, 0];
+  solto.forEach((a, i) => {
+    const b = solto[(i + 1) % solto.length]!;
+    const c = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const nota = ((b[0] - a[0]) / c) * 6 + (a[1] + b[1]) / 2 + Math.min(c, 14) * 0.3;
+    if (nota > melhor) [melhor, f] = [nota, i];
+  });
+  const [a, b] = [solto[f]!, solto[(f + 1) % solto.length]!];
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const [vx, vz] = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  const contorno = solto.map((_, i): Ponto => {
+    const s = solto[(f + i) % solto.length]!;
+    return [(s[0] - a[0]) * vx + (s[1] - a[1]) * vz, (s[1] - a[1]) * vx - (s[0] - a[0]) * vz];
+  });
+  const chao = (u: number, d = 0) => t.chao(a[0] + u * vx - d * vz, a[1] + u * vz + d * vx);
+  const idade = r() ** 1.6;
+  const m0 = r();
+  m.com({ semente: m0 }, () => m.entre(p, q, () => m.entre(a, b, () => {
+    const amostras = [0.02, 0.25, 0.5, 0.75, 0.98].map((k) => chao(L * k));
+    const c = { m, r, p: sortearPaleta(r, idade), idade, largura: L, quintal: Math.max(...amostras), chao: (u: number) => chao(u) };
+    erguer({ m, x, r, c, L, contorno, chao, andares: Math.max(1, Math.round(t.andares)), recuo: t.recuo ?? 0, nome, feito });
+  })));
+  return feito;
+}
+
+/** Onde pôr a porta e em que altura fica o piso: na ladeira, sempre na ponta alta. `querer` vai de 0 a 1. */
+export function nivelar(o: Obra, x0: number, x1: number, larguraPorta: number, querer: number, folga = 0.5): { piso: number; porta: readonly [number, number]; baixo: number } {
+  const [e, d] = [o.chao(x0), o.chao(x1)];
+  const queda = (d - e) / (x1 - x0);
+  const sobra = Math.max(0, x1 - x0 - larguraPorta - folga * 2);
+  const p0 = x0 + Math.min(folga, (x1 - x0 - larguraPorta) / 2) + sobra * (Math.abs(queda) < 0.03 ? querer : queda > 0 ? 1 : 0);
+  const porta = [p0, p0 + larguraPorta] as const;
+  return { piso: Math.max(o.chao(porta[0]), o.chao(porta[1])) + 0.05, porta, baixo: Math.min(e, d, o.chao((x0 + x1) / 2)) };
+}
+
+export interface Casco {
+  /** Piso do térreo e altura dele até a laje. */
+  piso: number;
+  pe: number;
+  peCima?: number;
+  terreo: Acabamento;
+  parede: Acabamento;
+  lateral?: Acabamento;
+  vaosTerreo: readonly Vao[];
+  vaosCima?(andar: number, y: number, l: number): readonly Vao[];
+  platibanda?: number;
+  telhado?: 'fibrocimento' | 'zinco' | 'laje';
+  /** Janelas simples nos lados e no fundo. */
+  janelasDoLado?: boolean;
+}
+
+/** Paredes, janelas de fundo, platibanda e telhado de um comércio. Devolve a altura da laje de cobertura. */
+export function levantarCasco(o: Obra, k: Casco): number {
+  const { m, r, contorno, L } = o;
+  const peCima = k.peCima ?? 2.95;
+  const laje = k.piso + k.pe;
+  const topo = laje + (o.andares - 1) * peCima;
+  const h = k.platibanda ?? entre(r, 0.5, 1);
+  const lateral = k.lateral ?? (o.c.idade > 0.7 && o.andares < 3 && chance(r, 0.5) ? TIJOLO : k.parede);
+  const base = Math.min(...contorno.map(([a, b]) => o.chao(a, b)), k.piso) - 0.5;
+  contorno.forEach((a, i) => {
+    const b = contorno[(i + 1) % contorno.length]!;
+    m.entre(a, b, (l) => {
+      if (i === 0) {
+        parede(m, 0, l, base, laje, k.vaosTerreo, k.terreo, laje);
+        const vaos = Array.from({ length: o.andares - 1 }, (_, n) => k.vaosCima?.(n + 1, laje + n * peCima, l) ?? []).flat();
+        parede(m, 0, l, laje, topo + h, vaos, k.parede, topo + h);
+        return;
+      }
+      m.placa(0, l, base, topo + h, 0, lateral, { topo: topo + h });
+      if (k.janelasDoLado === false || l < 3.2 || m.simples) return;
+      // lado encostado no vizinho quase não tem janela embaixo
+      const n = Math.min(7, Math.floor(l / 3.4));
+      const [w, alto] = o.andares > 3 ? [1.3, 1.1] : [1.0, 0.7];
+      for (let andar = o.andares > 1 ? 1 : 0; andar < o.andares; andar++) {
+        const y = andar ? laje + (andar - 1) * peCima : k.piso;
+        for (let q = 0; q < n; q++) if ((q + andar) % 5 !== 3) vidroRaso(m, (l * (q + 0.5)) / n - w / 2, (l * (q + 0.5)) / n + w / 2, y + 1.9 - alto + 0.2, y + 2.1, o.c.p.esquadria);
+      }
+    });
+  });
+  if (h > 0.05) platibanda(m, contorno, topo, h, k.parede, CONCRETO);
+  const t = k.telhado ?? 'fibrocimento';
+  cobertura(m, contorno, topo + 0.06, t === 'laje' ? CONCRETO : t === 'zinco' ? { ...ZINCO, camada: 'fibrocimento' } : FIBROCIMENTO, t === 'laje' ? 0 : 0.035);
+  if (!m.simples) {
+    const cx = contorno.reduce((s, q) => s + q[0], 0) / contorno.length;
+    const cz = contorno.reduce((s, q) => s + q[1], 0) / contorno.length;
+    if (areaDe(contorno) > 40 && o.andares < 4 && chance(r, 0.65)) caixaDagua(m, cx, topo + 0.15, cz, r);
+    if (chance(r, 0.6)) antena(m, Math.min(L - 1, cx + entre(r, 1.5, 3)), topo + 0.3, cz - 1, r);
+    if (chance(r, 0.6)) m.com({ classe: 'miudo' }, () => arCondicionado(m, entre(r, 0.6, Math.max(0.7, L - 1.6)), topo + 0.25, Math.min(-2.5, cz)));
+  }
+  return topo;
+}
+
+/** Texto de parede pintada, na cor da casa. */
+export const reboco = (c: string, sujeira = 0.35, falha = 0): Acabamento => acabamento('reboco', c, { sujeira, falha, baixo: 'mofo' });
+
+export function marcarPorta(o: Obra, x: number, z = 0.8): void {
+  const [mx, mz] = o.m.noMapa(x, z);
+  o.feito.porta = { x: mx, y: o.chao(x, z), z: mz };
+}

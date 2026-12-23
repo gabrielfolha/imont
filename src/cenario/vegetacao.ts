@@ -1,61 +1,72 @@
-import { type BufferAttribute, CylinderGeometry, Euler, type Material, Matrix4, PlaneGeometry, Vector3 } from 'three';
+import type { Arvore } from '../mapa/configRua';
 import type { PedacoRua } from '../mapa/pedacoRua';
-import type { Materiais } from './materiais';
-import type { Montador } from './montador';
+import { LARGURA_GUIA } from '../mapa/perfilRua';
+import { acabamento } from './camadas';
+import { mancha } from './chao';
+import type { LoteMontado } from './lotes';
+import type { Malha, P3 } from './malha';
+import { type Especie, plantar } from './plantas/arvores';
+import { caidas, capim } from './plantas/jardim';
 import { sorteio } from './ruido';
 
-const FOLHA = { solido: false } as const;
+const especieDe = (a: Arvore, i: number): Especie => a.especie ?? (a.flor === 'amarela' ? 'ipe' : (['ligustro', 'sibipiruna', 'ligustro', 'extremosa'] as const)[i % 4]!);
 
-/** Tufo de folhas: um quadrado recortado com a luz de uma bola, para a copa parecer cheia. */
-function tufo(b: Montador, mat: Material, p: Vector3, centro: Vector3, lado: number, r: () => number): void {
-  const g = new PlaneGeometry(lado, lado);
-  g.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(r() * 6.28, r() * 6.28, r() * 6.28)));
-  const fora = p.clone().sub(centro).normalize();
-  const n = g.attributes.normal as BufferAttribute;
-  for (let i = 0; i < n.count; i++) n.setXYZ(i, fora.x, fora.y * 0.8 + 0.35, fora.z);
-  b.por(mat, g, p.x, p.y, p.z, FOLHA);
-}
+const QUEBRADO = acabamento('cimentadoVelho', '#ffffff', { baixo: 'terra', falha: 0.45 });
+const RAIZ = acabamento('casca', '#b3a798');
 
-export function copa(b: Montador, mats: Material[], centro: Vector3, raio: number, n: number, r: () => number): void {
-  for (let i = 0; i < n; i++) {
-    const y = 1 - 2 * r();
-    const a = r() * Math.PI * 2;
-    const s = Math.sqrt(1 - y * y);
-    const d = raio * (0.62 + r() * 0.4);
-    const p = new Vector3(Math.cos(a) * s * d, y * d * 0.72, Math.sin(a) * s * d).add(centro);
-    tufo(b, mats[Math.floor(r() * mats.length)]!, p, centro, raio * (0.62 + r() * 0.3), r);
-  }
-}
-
-export function criarArvores(b: Montador, m: Materiais, rua: PedacoRua): void {
-  const r = sorteio(99);
-  for (const a of rua.config.arvores) {
-    const y = rua.altura(a.x, a.z);
-    const e = a.porte;
-    const ipe = a.flor === 'amarela';
-    const tronco = ipe ? m.troncoIpe : m.tronco;
-    b.por(tronco, new CylinderGeometry(0.1 * e, 0.15 * e, 2.7 * e, 9), a.x, y + 1.35 * e, a.z);
-    for (let k = 0; k < 5; k++) {
-      const ang = (k / 5) * Math.PI * 2 + r();
-      const g = new CylinderGeometry(0.03 * e, 0.075 * e, 1.7 * e, 6);
-      g.translate(0, 0.85 * e, 0);
-      b.por(tronco, g, a.x, y + 2.5 * e, a.z, FOLHA, new Euler(Math.cos(ang) * 0.75, 0, Math.sin(ang) * 0.75));
+/** Árvores da calçada: canteiro de terra, raiz levantando o piso, tronco caiado e o que caiu da copa. */
+export function criarArvores(m: Malha, rua: PedacoRua): void {
+  const { config, altura, perfil } = rua;
+  const guia = config.meiaLargura + LARGURA_GUIA;
+  config.arvores.forEach((a, i) => {
+    const r = sorteio(config.semente * 13 + i * 97);
+    const especie = especieDe(a, i);
+    const s = Math.sign(a.x);
+    const y = altura(a.x, a.z);
+    // o canteiro cabe entre a guia e o meio da calçada
+    const dentro = Math.min(0.42, Math.abs(a.x) - guia - 0.02);
+    m.com({ classe: 'tinta' }, () => {
+      mancha(m, altura, a.x + s * (0.42 - dentro) * 0.5, a.z, dentro + 0.42, 0.95, acabamento('terra', '#d6bfae', { baixo: 'grama', falha: 0.35 }), r, 9, 0.006);
+      if (especie !== 'jeriva' && r() < 0.7) mancha(m, altura, a.x + s * 0.55, a.z + (r() - 0.5) * 0.8, 0.8, 1.7, QUEBRADO, r, 2.2, 0.004);
+    });
+    // raízes que saem do pé e somem no chão, mais baixas que a guia
+    if (especie !== 'jeriva') {
+      m.calado(() => {
+        for (let k = 0; k < 6; k++) {
+          const g = (k / 6) * Math.PI * 2 + r();
+          const l = 0.3 + r() * 0.45;
+          let p: P3 = [a.x + Math.cos(g) * 0.1 * a.porte, y + 0.09, a.z + Math.sin(g) * 0.1 * a.porte];
+          for (let q = 1; q <= 3; q++) {
+            const t = q / 3;
+            const [x, z] = [a.x + Math.cos(g + t * 0.5) * l * t, a.z + Math.sin(g + t * 0.5) * l * t];
+            if (Math.abs(x) < guia) break;
+            const n: P3 = [x, altura(x, z) + 0.03 * (1 - t) - 0.02 * t, z];
+            m.tubo(p, n, 0.055 - q * 0.011, RAIZ, 6, 0.045 - q * 0.011);
+            p = n;
+          }
+        }
+      });
     }
-    const mats = ipe ? [m.folhaIpe] : [m.folhaVerde, m.folhaVerde, m.folhaClara];
-    const centro = new Vector3(a.x, y + 4.15 * e, a.z);
-    copa(b, mats, centro, 1.75 * e, 95, r);
-    for (let k = 0; k < 3; k++) {
-      const ang = (k / 3) * Math.PI * 2 + 0.6;
-      copa(b, mats, centro.clone().add(new Vector3(Math.cos(ang) * 1.15 * e, (r() - 0.35) * 0.9, Math.sin(ang) * 1.15 * e)), 1.05 * e, 38, r);
-    }
-  }
+    plantar(m, especie, a.x, y, a.z, a.porte, r);
+    for (let k = 0; k < 4; k++) capim(m, a.x + (r() - 0.5) * 0.5, y, a.z + (r() - 0.5) * 0.8, 0.14 + r() * 0.12, r);
+    const serve = (x: number, z: number, l: number) => Math.abs(x) < perfil.muro - 0.3 && Math.abs(Math.abs(x) - config.meiaLargura) > 0.45
+      && z > config.z0 + 1 && z < config.z1 - 1 && [-1, 1].every((d) => Math.abs(altura(x, z + d * l * 0.7) - altura(x, z)) < 0.07);
+    if (especie !== 'jeriva') caidas(m, altura, a.x, a.z, 2.6 * a.porte, especie === 'ipe' ? 20 : 5, especie === 'ipe', serve, r);
+  });
 }
 
-/** Primavera ou trepadeira caindo por cima do muro. */
-export function cachoPrimavera(b: Montador, m: Materiais, x: number, y: number, z: number, r: () => number, mat: Material): void {
-  const centro = new Vector3(x, y, z);
-  for (let i = 0; i < 16; i++) {
-    const p = centro.clone().add(new Vector3((r() - 0.5) * 0.5, (r() - 0.55) * 0.75, (r() - 0.5) * 1.6));
-    tufo(b, i % 4 === 0 ? m.folhaVerde : mat, p, centro.clone().add(new Vector3(0, -0.4, 0)), 0.5 + r() * 0.25, r);
+/** Capim que nasce na junta da guia e no pé do muro: pouco, e mais na frente de quem não cuida. */
+export function criarMato(m: Malha, rua: PedacoRua, lotes: readonly LoteMontado[]): void {
+  const r = sorteio(rua.config.semente + 41);
+  const { altura, perfil, config } = rua;
+  for (const { lote, uso } of lotes) {
+    const s = lote.lado === 'esquerdo' ? 1 : -1;
+    const largado = uso === 'muro' || uso === 'obra';
+    const n = largado ? 10 : r() < 0.45 ? 3 : 1;
+    for (let i = 0; i < n; i++) {
+      const z = lote.z0 + 0.3 + r() * (lote.z1 - lote.z0 - 0.6);
+      const x = s * (r() < 0.45 ? config.meiaLargura + LARGURA_GUIA + 0.03 : perfil.muro - 0.05);
+      capim(m, x, altura(x, z), z, 0.09 + r() * (largado ? 0.2 : 0.08), r);
+    }
   }
 }

@@ -19,12 +19,28 @@ export interface Quadro {
 export type MateriaisMalha = Record<Classe, Material>;
 
 const SOMBRA: Record<Classe, readonly [faz: boolean, recebe: boolean]> = {
-  grosso: [true, true], miudo: [false, true], chao: [false, true], tinta: [false, true], longe: [false, false], vidro: [false, true], folha: [true, true], folhaBaixa: [true, true], decalque: [false, true],
+  grosso: [true, true], miudo: [false, true], chao: [false, true], tinta: [false, true], longe: [false, false], vidro: [false, true], escrito: [false, true], folha: [true, true], folhaBaixa: [true, true], mato: [false, true], caidas: [false, true], folhaLonge: [false, false],
 };
-/** Até onde o miúdo aparece, a partir do meio do trecho. */
-const ALCANCE_MIUDO = 48;
+/** Até onde o miúdo e o capim aparecem, a partir do meio do trecho. */
+const ALCANCE: Partial<Record<Classe, number>> = { miudo: 48, mato: 42, escrito: 75 };
 /** Lado do pedaço de chão que vira uma malha só: o que está fora da vista não é desenhado. */
-const TRECHO: Record<Classe, number> = { grosso: 32, miudo: 32, chao: 52, tinta: 52, longe: 240, vidro: 32, folha: 40, folhaBaixa: 40, decalque: 52 };
+const TRECHO: Record<Classe, number> = { grosso: 32, miudo: 32, escrito: 60, chao: 52, tinta: 52, longe: 240, vidro: 32, folha: 40, folhaBaixa: 40, mato: 32, caidas: 52, folhaLonge: 240 };
+
+/** Põe o material e a sombra da classe numa geometria pronta; o que é miúdo some ao longe, medido do meio dela. */
+export function montarClasse(classe: Classe, geometria: BufferGeometry, m: MateriaisMalha): Object3D {
+  const malha = new Mesh(geometria, m[classe]);
+  [malha.castShadow, malha.receiveShadow] = SOMBRA[classe];
+  malha.matrixAutoUpdate = false;
+  const alcance = ALCANCE[classe];
+  if (!alcance) return malha;
+  geometria.computeBoundingSphere();
+  const { center } = geometria.boundingSphere!;
+  const lod = new LOD();
+  lod.position.copy(center);
+  malha.position.copy(center).negate();
+  malha.updateMatrix();
+  return lod.addLevel(malha, 0).addLevel(new Group(), alcance);
+}
 
 /** Vértices que crescem conforme se desenha. */
 class Balde {
@@ -33,13 +49,13 @@ class Balde {
   nor = new Int8Array(4 * 2048);
   uv = new Float32Array(2 * 2048);
   camada = new Uint8Array(4 * 2048);
-  cor = new Uint8Array(4 * 2048);
+  cor = new Uint8ClampedArray(4 * 2048);
   gasto = new Float32Array(4 * 2048);
   idx: number[] = [];
 
   abrir(mais: number): void {
     if ((this.n + mais) * 4 <= this.nor.length) return;
-    const dobro = <T extends Float32Array | Int8Array | Uint8Array>(v: T): T => {
+    const dobro = <T extends Float32Array | Int8Array | Uint8Array | Uint8ClampedArray>(v: T): T => {
       const novo = new (v.constructor as new (n: number) => T)(v.length * 2);
       novo.set(v);
       return novo;
@@ -79,6 +95,8 @@ export interface OpcoesFace {
   aperto?: number;
   /** Vento ou outro dado por ponto, no lugar do desgaste. */
   dados?: readonly (readonly [number, number, number, number])[];
+  /** Quanto da luz do céu chega em cada ponto, quando muda dentro da face. */
+  luzes?: readonly number[];
 }
 
 const LISO_LONGE = 99;
@@ -155,8 +173,8 @@ export class Malha {
   /** Face plana e convexa. A textura se encaixa sozinha, em metros, com o v subindo a face. */
   face(pontos: readonly P3[], a: Acabamento, o: OpcoesFace = {}): void {
     const { q } = this;
-    if (this.simples && this.classe === 'miudo') return;
     const pedida = a.classe ?? this.classe;
+    if (this.simples && (pedida === 'miudo' || pedida === 'mato' || pedida === 'escrito')) return;
     const classe = this.simples && pedida === 'grosso' ? 'longe' : pedida;
     const p0 = pontos[0]!;
     let [nx, ny, nz] = [0, 0, 0];
@@ -202,7 +220,7 @@ export class Malha {
       if (o.girar) b.uv.set([v, -u], k * 2);
       else b.uv.set([u, v], k * 2);
       b.camada.set([CAMADA[a.camada], CAMADA[a.baixo], a.falha * 255, aspereza], k * 4);
-      b.cor.set([a.tinta[0] * 255, a.tinta[1] * 255, a.tinta[2] * 255, this.luz * (a.luz ?? 1) * 255], k * 4);
+      b.cor.set([a.tinta[0] * 255, a.tinta[1] * 255, a.tinta[2] * 255, this.luz * (a.luz ?? 1) * (o.luzes?.[i] ?? 1) * 255], k * 4);
       const d = o.dados?.[i];
       if (d) b.gasto.set(d, k * 4);
       else b.gasto.set([ny > 0.6 ? LISO_LONGE : p[1] - this.solo, o.topo === undefined ? LISO_LONGE : o.topo - p[1], a.sujeira, this.semente], k * 4);
@@ -281,22 +299,7 @@ export class Malha {
     const grupo = new Group();
     for (const [chave, b] of this.baldes) {
       const classe = chave.split('|')[0] as Classe;
-      const malha = new Mesh(b.geometria(), m[classe]);
-      [malha.castShadow, malha.receiveShadow] = SOMBRA[classe];
-      malha.matrixAutoUpdate = false;
-      if (classe === 'decalque') malha.renderOrder = 1;
-      let objeto: Object3D = malha;
-      if (classe === 'miudo') {
-        malha.geometry.computeBoundingSphere();
-        const { center } = malha.geometry.boundingSphere!;
-        const lod = new LOD();
-        lod.position.copy(center);
-        malha.position.copy(center).negate();
-        malha.updateMatrix();
-        lod.addLevel(malha, 0).addLevel(new Group(), ALCANCE_MIUDO);
-        objeto = lod;
-      }
-      grupo.add(objeto);
+      grupo.add(montarClasse(classe, b.geometria(), m));
     }
     this.baldes.clear();
     return grupo;

@@ -1,13 +1,13 @@
 /** Materiais do chão e das coisas da cidade. O nome escolhe a textura na tela e o atrito na física. */
 export type NomeMalha =
-  | 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra' | 'sarjeta' | 'guia' | 'calcada' | 'saia' | 'grama'
+  | 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra' | 'sarjeta' | 'guia' | 'calcada' | 'calcadaOndas' | 'calcadaLajota' | 'canteiro' | 'colisao' | 'saia' | 'grama' | 'sobMarco'
   | 'tintaBranca' | 'tintaAmarela' | 'remendo' | 'tampa' | 'parede' | 'telhado' | 'laje' | 'tronco' | 'copa' | 'poste';
 
 /** Em que a malha entra na física: no chão (pneu roda), como obstáculo (o carro bate) ou em nada (só desenho). */
 export type Fisica = 'chao' | 'obstaculo' | 'nada';
 
 export const FISICA: Record<NomeMalha, Fisica> = {
-  asfalto: 'chao', paralelepipedo: 'chao', bloquete: 'chao', terra: 'chao', sarjeta: 'chao', guia: 'chao', calcada: 'chao', grama: 'chao',
+  asfalto: 'chao', paralelepipedo: 'chao', bloquete: 'chao', terra: 'chao', sarjeta: 'chao', guia: 'chao', calcada: 'chao', calcadaOndas: 'chao', calcadaLajota: 'chao', canteiro: 'chao', grama: 'chao', sobMarco: 'chao', colisao: 'obstaculo',
   saia: 'nada', tintaBranca: 'nada', tintaAmarela: 'nada', remendo: 'nada', tampa: 'nada',
   parede: 'obstaculo', tronco: 'obstaculo', poste: 'obstaculo', telhado: 'nada', laje: 'nada', copa: 'nada',
 };

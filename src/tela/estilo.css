@@ -227,6 +227,10 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .animo i { display: block; height: 100%; width: calc(var(--resta, 1) * 100%); border-radius: 3px; background: var(--verde); }
 .animo i[data-humor='medio'] { background: var(--amarelo); }
 .animo i[data-humor='ruim'] { background: var(--vermelho); }
+.bolso { position: relative; }
+.entrou { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 4px; background: #7fc48a; color: #10240f; font-style: normal; font-weight: 800; white-space: nowrap; animation: entrou 1.5s cubic-bezier(0.5, 0, 0.7, 1) both; }
+@keyframes entrou { 0% { transform: translate(min(34vw, 460px), 26vh) scale(0.6); opacity: 0; } 14%, 40% { transform: translate(min(34vw, 460px), 22vh) scale(1.7) rotate(-4deg); opacity: 1; } 92% { transform: translate(48px, 0) scale(0.8); opacity: 1; } 100% { transform: translate(48px, 0) scale(0.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .entrou { animation: none; display: none; } }
 .emTurno .aviso { max-width: min(620px, calc(100% - 40px)); text-align: center; font-size: 16px; }
 
 .chaves { --m: min(12.2px, 1.34vh); place-self: center; width: min(960px, calc(100% - 32px)); padding: 14px 20px 14px; border-radius: 14px; background: rgba(17, 20, 22, 0.96); }

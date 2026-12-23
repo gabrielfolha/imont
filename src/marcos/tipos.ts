@@ -1,0 +1,62 @@
+import type { Ponto } from '../cenario/construcao/paredes';
+import type { TipoComercio } from './nomes';
+
+export type { Ponto, TipoComercio };
+
+/** Onde e como erguer um comércio. Tudo nas coordenadas do mapa: x e z em metros, y para cima. */
+export interface Lugar {
+  tipo: TipoComercio;
+  /** Contorno do prédio, em qualquer sentido. No posto é a área toda: cobertura e loja. */
+  contorno: readonly Ponto[];
+  /** Linha da frente, da esquerda para a direita de quem olha da rua. */
+  frente: readonly [Ponto, Ponto];
+  /** Altura do chão a `a` metros do começo da frente e a `d` metros dela para a rua (negativo entra no lote). */
+  chao(a: number, d?: number): number;
+  andares: number;
+  semente: number;
+  /** Metros livres entre a frente e a calçada: com 5 ou mais cabem vagas. */
+  recuo?: number;
+}
+
+/** Lugar em que o carro para e alguma coisa acontece. */
+export interface Parada {
+  tipo: 'abastecer' | 'calibrar';
+  x: number;
+  y: number;
+  z: number;
+  /** Para onde o carro aponta, em radianos: 0 é +Z e cresce para +X, como no resto do jogo. */
+  rumo: number;
+}
+
+export interface VagaFrente {
+  x: number;
+  y: number;
+  z: number;
+  rumo: number;
+  largura: number;
+  comprimento: number;
+  reservada: boolean;
+}
+
+/** Caixa sólida girada em pé, para a física. */
+export interface Solido {
+  x: number;
+  y: number;
+  z: number;
+  rumo: number;
+  /** Metade da largura, da altura e do comprimento. */
+  meia: readonly [number, number, number];
+}
+
+/** O que o jogo precisa saber de um comércio pronto. */
+export interface Erguido {
+  nome: string;
+  tipo: TipoComercio;
+  /** Falso quando se anda por baixo do contorno (posto): aí valem só os `solidos`. */
+  fechado: boolean;
+  paradas: Parada[];
+  vagas: VagaFrente[];
+  solidos: Solido[];
+  /** Porta principal, na calçada: ponto de entrega e de encontro. */
+  porta: { x: number; y: number; z: number };
+}

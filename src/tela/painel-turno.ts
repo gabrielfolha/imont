@@ -16,10 +16,11 @@ export class PainelTurno {
   private readonly humor = el('small');
   private readonly espera = el('div', { class: 'espera' }, el('div', { class: 'animo' }, this.barra), this.humor);
   private readonly bolso = el('b');
+  private readonly caixa = el('span', { class: 'bolso' }, 'Gorjetas ', this.bolso);
   private readonly depois = el('p', { class: 'depois' });
   readonly raiz = el('div', { class: 'missao turno' },
     this.titulo, this.quem, this.chave, this.espera,
-    el('div', { class: 'numeros' }, el('span', {}, 'Gorjetas ', this.bolso), el('span', {}, el('kbd', {}, 'B'), ' chaves')),
+    el('div', { class: 'numeros' }, this.caixa, el('span', {}, el('kbd', {}, 'B'), ' chaves')),
     this.depois);
   private antes = '';
 
@@ -38,5 +39,12 @@ export class PainelTurno {
     this.humor.textContent = p === 1 ? 'Esperando sem pressa' : p > 0.6 ? 'Esperando' : p > 0.25 ? 'Olhando o relógio' : p > 0 ? 'Suspirando alto' : 'Contando para todo mundo';
     this.bolso.textContent = reais(t.ganho);
     this.depois.textContent = t.depois ? `Depois: ${t.depois}` : '';
+  }
+
+  /** O dinheiro sai do meio da tela, onde está o cliente, e cai no bolso. */
+  receber(valor: number): void {
+    const nota = el('i', { class: 'entrou' }, `+ ${reais(valor)}`);
+    this.caixa.append(nota);
+    setTimeout(() => nota.remove(), 1600);
   }
 }

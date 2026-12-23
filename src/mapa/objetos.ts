@@ -4,7 +4,7 @@ import { type Quat, type V3, cruz, deEixos, soma, sub, unitario, vezes } from '.
 
 export type NomeObjeto =
   | 'carro' | 'muro' | 'poste' | 'arvore' | 'placa' | 'pilar' | 'lixeira' | 'parede'
-  | 'laje' | 'mureta' | 'cone' | 'cavalete' | 'cacamba' | 'balcao' | 'vaso' | 'moto' | 'caixote' | 'portao' | 'degrau' | 'corrimao' | 'tapume' | 'toldo' | 'guarita';
+  | 'laje' | 'mureta' | 'cone' | 'cavalete' | 'saco' | 'orelhao' | 'banco' | 'propaganda' | 'banca' | 'ponto' | 'entulho' | 'cacamba' | 'balcao' | 'vaso' | 'moto' | 'caixote' | 'portao' | 'degrau' | 'corrimao' | 'tapume' | 'toldo' | 'guarita';
 
 export type FormaObjeto =
   | { tipo: 'caixa'; meia: V3 }

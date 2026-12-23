@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, type Material, PlaneGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, type Material } from 'three';
 import type { Mapa } from '../mapa/mapa';
 import { type NomeFaixa, cortar } from '../mapa/malha';
 import { type PedacoRua, tracos } from '../mapa/pedacoRua';
@@ -18,7 +18,7 @@ type Altura = (x: number, z: number) => number;
 export const NO_CHAO = { solido: false, sombra: false } as const;
 
 const PISTA = acabamento('asfalto', '#ffffff', { baixo: 'asfaltoVelho', falha: 0.62 });
-const REMENDO = acabamento('asfalto', '#8d8d90', { baixo: 'asfaltoVelho', falha: 0.12, aspereza: 1.06, classe: 'tinta' });
+const REMENDO = acabamento('asfalto', '#adadb0', { baixo: 'asfaltoVelho', falha: 0.12, aspereza: 1.06, classe: 'tinta' });
 const SARJETA = acabamento('concreto', '#a19c92', { baixo: 'cimentadoVelho', falha: 0.5 });
 /** Cal branca comida pelo tempo, com o concreto e a terra aparecendo. */
 const GUIA = acabamento('concreto', '#dedbd0', { baixo: 'cimentadoVelho', falha: 0.62 });
@@ -135,12 +135,12 @@ function normalDoChao(altura: Altura, x: number, z: number): P3 {
   return [-dx / l, 1 / l, -dz / l];
 }
 
-/** Pano deitado com vértice em cada cruzamento das linhas pedidas, na altura do chão. */
-export function pano(m: Malha, xs: readonly number[], zs: readonly number[], altura: Altura, a: Acabamento, folga = 0): void {
+/** Pano deitado com vértice em cada cruzamento das linhas pedidas, na altura do chão. `luz` diz quanto do céu chega em cada x. */
+export function pano(m: Malha, xs: readonly number[], zs: readonly number[], altura: Altura, a: Acabamento, luz?: (x: number) => number): void {
   for (let j = 0; j + 1 < zs.length; j++) {
     for (let i = 0; i + 1 < xs.length; i++) {
       const cantos = [[xs[i]!, zs[j + 1]!], [xs[i + 1]!, zs[j + 1]!], [xs[i + 1]!, zs[j]!], [xs[i]!, zs[j]!]] as const;
-      m.face(cantos.map(([x, z]): P3 => [x, altura(x, z) + folga, z]), a, { normais: cantos.map(([x, z]) => normalDoChao(altura, x, z)) });
+      m.face(cantos.map(([x, z]): P3 => [x, altura(x, z), z]), a, { normais: cantos.map(([x, z]) => normalDoChao(altura, x, z)), luzes: luz && cantos.map(([x]) => luz(x)) });
     }
   }
 }
@@ -158,6 +158,8 @@ export function mancha(m: Malha, altura: Altura, cx: number, cz: number, l: numb
   borda.forEach((p, i) => m.face([no([cx, cz]), no(p), no(borda[(i + 1) % n]!)], a, { normais: [cima, cima, cima] }));
 }
 
+/** Até onde a penumbra do pé do muro chega na calçada, em metros. */
+const PENUMBRA = 0.7;
 /** Dois cortes mais perto que isto são o mesmo. */
 const JUNTA = 0.002;
 const emOrdem = (xs: number[], s: number) => xs.map((x) => s * x).sort((p, q) => p - q);
@@ -169,25 +171,26 @@ export function criarCalcada(m: Malha, l: LoteMontado, r: Sorte, cortesZ: readon
   const piso = l.uso === 'muro' || l.uso === 'obra'
     ? escolher(r, [acabamento('terra', '#ffffff', { baixo: 'grama', falha: 0.6 }), acabamento('cimentadoVelho', '#ffffff', { baixo: 'terra', falha: 0.55 })])
     : escolher(r, [
-      acabamento('petitPave', '#ffffff', { baixo: 'terra', falha: idade * 0.3 }), acabamento('petitPave', '#ffffff', { baixo: 'cimentado', falha: idade * 0.35 }),
-      acabamento('lajota', '#ffffff', { baixo: 'terra', falha: idade * 0.34 }), acabamento('lajota', '#ffffff', { baixo: 'grama', falha: idade * 0.3 }),
-      acabamento('bloquete', '#ffffff', { baixo: 'grama', falha: idade * 0.3 }), acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.5 }),
-      acabamento('cimentadoVelho', '#ffffff', { baixo: 'grama', falha: 0.2 + idade * 0.25 }),
+      acabamento('petitPave', '#ffffff', { baixo: 'terra', falha: idade * 0.2 }), acabamento('petitPave', '#ffffff', { baixo: 'cimentado', falha: idade * 0.35 }),
+      acabamento('lajota', '#ffffff', { baixo: 'terra', falha: idade * 0.24 }), acabamento('lajota', '#ffffff', { baixo: 'grama', falha: idade * 0.12 }),
+      acabamento('bloquete', '#ffffff', { baixo: 'grama', falha: idade * 0.12 }), acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.5 }),
+      acabamento('cimentadoVelho', '#ffffff', { baixo: 'grama', falha: 0.06 + idade * 0.1 }),
     ]);
-  const grama = acabamento('grama', '#ffffff', { baixo: 'terra', falha: entre(r, 0.1, 0.45) });
+  const grama = acabamento('grama', '#ffffff', { baixo: 'terra', falha: entre(r, 0.05, 0.3) });
   const cimento = acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.5 });
-  const temGrama = l.uso !== 'loja' && chance(r, 0.62);
+  const temGrama = l.uso !== 'loja' && chance(r, 0.3);
   const canteiro = entre(r, 0.75, 1.05);
-  const xs = (a: number, b: number) => emOrdem([a, ...[guia + 1.36].filter((v) => v > a + 0.02 && v < b - 0.02), b], s);
+  const xs = (a: number, b: number) => emOrdem([a, ...[guia + 1.36, muro - PENUMBRA].filter((v) => v > a + 0.02 && v < b - 0.02).sort((p, q) => p - q), b], s);
+  const luz = (x: number) => 0.5 + 0.5 * Math.min(1, (muro - Math.abs(x)) / PENUMBRA);
   const portoes = [l.carro, l.gente].filter((v) => v !== undefined).map(([a, b]) => [l.zDe(a), l.zDe(b)].sort((p, q) => p - q) as [number, number]).sort((a, b) => a[0] - b[0]);
   const trecho = (z0: number, z1: number, portao: boolean) => {
     if (z1 - z0 < 0.01) return;
     const zs = [z0, ...cortesZ.filter((z) => z > z0 + JUNTA && z < z1 - JUNTA), z1];
-    if (portao) pano(m, xs(guia, muro), zs, altura, cimento);
+    if (portao) pano(m, xs(guia, muro), zs, altura, cimento, luz);
     else if (temGrama) {
       pano(m, xs(guia, guia + canteiro), zs, altura, grama);
-      pano(m, xs(guia + canteiro, muro), zs, altura, piso);
-    } else pano(m, xs(guia, muro), zs, altura, piso);
+      pano(m, xs(guia + canteiro, muro), zs, altura, piso, luz);
+    } else pano(m, xs(guia, muro), zs, altura, piso, luz);
   };
   m.marcar('calcada');
   let z = l.lote.z0;
@@ -199,7 +202,7 @@ export function criarCalcada(m: Malha, l: LoteMontado, r: Sorte, cortesZ: readon
   trecho(z, l.lote.z1, false);
   // terra e mato que o vento junta no pé do muro
   m.com({ classe: 'tinta' }, () => {
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < (l.uso === 'muro' || l.uso === 'obra' ? 3 : 1); k++) {
       const zc = entre(r, l.lote.z0 + 0.8, l.lote.z1 - 0.8);
       if (portoes.some(([a, b]) => zc > a - 0.5 && zc < b + 0.5)) continue;
       mancha(m, altura, s * (muro - 0.13), zc, 0.24, entre(r, 0.5, 1.4), chance(r, 0.6) ? acabamento('terra') : grama, r, 2.4);
@@ -229,12 +232,12 @@ export function criarCalcadas(m: Malha, rua: PedacoRua, lotes: readonly LoteMont
   });
 }
 
-/** Tinta, remendos, tampas e flores caídas de uma rua, nas coordenadas dela. */
+/** Tinta, remendos e tampas de uma rua, nas coordenadas dela. */
 export function pintarRua(b: Montador, m: Materiais, rua: PedacoRua): void {
   const { config: c, altura } = rua;
   const por = (g: BufferGeometry, mat: Material | Acabamento) => b.por(mat, g, 0, 0, 0, NO_CHAO);
-  const amarela = m.tinta('#d9a521');
-  const branca = m.tinta('#dcdcd6');
+  const amarela = m.tinta('#f0b429');
+  const branca = m.tinta('#f7f6f0');
   const faixa = (x0: number, x1: number, z0: number, z1: number, mat: Acabamento, passo = 0.5) => por(deitado(Math.min(x0, x1), Math.max(x0, x1), z0, z1, 0.008, 1.7, altura, passo), mat);
   const meia = c.meiaLargura;
   c.relevos.forEach((r, i) => {
@@ -257,7 +260,6 @@ export function pintarRua(b: Montador, m: Materiais, rua: PedacoRua): void {
       for (let z = p.z0; z < p.z1 - 0.1; z += 0.6) faixa(s * (meia - 0.48), s * (meia - 1.4), z, z + 0.14, amarela);
     } else por(setaNoChao(p.x, p.z, p.sentido, altura), branca);
   }
-  petalas(b, m, rua);
 }
 
 /** Seta de 2,6 m pintada no chão, apontando para +Z (ou -Z). */
@@ -271,24 +273,4 @@ export function setaNoChao(x: number, z: number, sentido: 1 | -1, altura: Altura
     uv.push(px / 1.7, pz / 1.7);
   }
   return geometria(pos, uv, [0, 1, 2, 2, 1, 3, 4, 5, 6]);
-}
-
-function petalas(b: Montador, m: Materiais, rua: PedacoRua): void {
-  const r = sorteio(7);
-  const { meiaLargura } = rua.config;
-  for (const a of rua.config.arvores.filter((v) => v.flor === 'amarela')) {
-    for (let i = 0; i < 26; i++) {
-      const ang = r() * Math.PI * 2;
-      const d = Math.sqrt(r()) * 2.7;
-      const [x, z] = [a.x + Math.cos(ang) * d, a.z + Math.sin(ang) * d];
-      const [l, giro] = [0.4 + r() * 0.4, r() * 6];
-      if (Math.abs(x) > rua.perfil.muro - 0.3 || Math.abs(Math.abs(x) - meiaLargura) < 0.45) continue;
-      // flor não fica pendurada na quina de um degrau
-      if ([-1, 1].some((s) => Math.abs(rua.altura(x, z + s * l * 0.7) - rua.altura(x, z)) > 0.07)) continue;
-      const g = new PlaneGeometry(l, l);
-      g.rotateX(-Math.PI / 2);
-      g.rotateY(giro);
-      b.por(m.petala, g, x, rua.altura(x, z) + 0.012, z, NO_CHAO);
-    }
-  }
 }

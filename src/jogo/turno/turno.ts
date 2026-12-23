@@ -64,10 +64,10 @@ export class Turno {
   private aReceber = 0;
   aoAcontecer: (f: Fato) => void = () => undefined;
 
-  /** `jaLa` são os carros, no restaurante, que já estavam ali e não são do turno. */
+  /** `jaLa` são os lugares, no restaurante, dos carros que já estavam ali ou na rua em frente e não são do turno. */
   constructor(readonly escala: TurnoEscalado, readonly garagem: readonly FichaCarro[], readonly sitio = new Sitio(), jaLa: readonly Pose[] = []) {
     this.carros = montarFrota(escala, garagem, jaLa);
-    this.receber();
+    this.receber(jaLa);
   }
 
   get pedido(): PedidoDoTurno {

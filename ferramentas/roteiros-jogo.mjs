@@ -857,3 +857,64 @@ export async function espelhoInterno({ pagina, foto }) {
     if (process.env.FOTO) await foto(`interno-${id}`);
   }
 }
+
+/** Abertura com internet lenta (IMONT_REDE): quando o jogo abre, se dá para dirigir com as cores lisas e se engasga quando as imagens chegam. */
+export async function rede({ pagina, foto }) {
+  const s = (ms) => `${(ms / 1000).toFixed(1)} s`;
+  console.log('jogo aberto em', s(await pagina.evaluate(() => performance.now())));
+  await pagina.evaluate(() => { const t = window.__imont; t.jogo.video.automatica = false; t.missao(0); t.comandar({ frente: 0.3 }); });
+  await foto('rede-abriu');
+  const desde = await pagina.evaluate(() => performance.now());
+  const ler = () => pagina.evaluate((d) => {
+    const r = performance.getEntriesByType('resource').filter((e) => e.name.includes('/texturas/'));
+    const q = window.__quadros.filter(([t]) => t > d).map(([t], i, l) => (i ? t - l[i - 1][0] : 0));
+    return { chegaram: r.filter((e) => e.responseEnd > 0).length, ultima: Math.max(0, ...r.map((e) => e.responseEnd)), velocidade: window.__imont.estado.velocidade, pior: Math.max(...q), engasgos: q.filter((v) => v > 50).length, quadros: q.length };
+  }, desde);
+  let antes = -1;
+  for (let i = 0; i < 40; i++) {
+    await pagina.waitForTimeout(1000);
+    const l = await ler();
+    if (i === 1) await foto('rede-meio');
+    if (l.chegaram === antes) { console.log(`última imagem em ${s(l.ultima)}; ${l.chegaram} imagens; carro a ${(l.velocidade * 3.6).toFixed(0)} km/h; pior quadro ${l.pior.toFixed(0)} ms; ${l.engasgos} de ${l.quadros} quadros acima de 50 ms`); break; }
+    antes = l.chegaram;
+  }
+  await foto('rede-fim');
+}
+
+/** Quanto cada parte da cena custa à placa de vídeo: tira uma de cada vez, em rodadas alternadas, e dá a mediana. */
+export async function custo({ pagina }) {
+  await pagina.evaluate(() => {
+    const t = window.__imont;
+    t.jogo.video.automatica = false;
+    t.comandar({});
+    t.missao(0);
+    t.camera('atras');
+    const { cenario } = t.jogo;
+    const malhas = [];
+    cenario.cena.traverse((o) => o.isMesh && malhas.push(o));
+    const unico = (o) => o.geometry.attributes.camada !== undefined;
+    const esconder = (quais) => { const l = malhas.filter((o) => o.visible && quais(o)); for (const o of l) o.visible = false; return () => l.forEach((o) => { o.visible = true; }); };
+    const luz = cenario.sol.luz;
+    window.__partes = {
+      tudo: () => () => {},
+      'sem material único': () => esconder(unico),
+      'sem folha': () => esconder((o) => o.material.alphaTest > 0),
+      'sem parados': () => esconder((o) => o.isInstancedMesh),
+      'sem lâmpadas': () => { cenario.lampadas.grupo.visible = false; return () => { cenario.lampadas.grupo.visible = true; }; },
+      'sem sombra': () => { luz.castShadow = false; return () => { luz.castShadow = true; }; },
+    };
+  });
+  const nomes = (await pagina.evaluate(() => Object.keys(window.__partes))).filter((n) => !process.env.IMONT_PARTES || process.env.IMONT_PARTES.split(',').includes(n));
+  for (const n of [2, 0]) {
+    await pagina.evaluate((q) => { const t = window.__imont; t.jogo.rodizio.fixo = q; t.jogo.opcoes.espelhosNaTela = q !== 0; }, n);
+    const lidos = Object.fromEntries(nomes.map((v) => [v, []]));
+    for (let volta = 0; volta < Number(process.env.IMONT_VOLTAS ?? 3); volta++) {
+      for (const v of nomes) {
+        await pagina.evaluate((q) => { window.__volta = window.__partes[q](); }, v);
+        await pagina.waitForTimeout(1600);
+        lidos[v].push(await pagina.evaluate(() => { window.__volta(); return window.__imont.estado.gpuMs; }));
+      }
+    }
+    for (const v of nomes) console.log(`${n} espelhos  ${v.padEnd(20)} ${lidos[v].sort((a, b) => a - b)[lidos[v].length >> 1].toFixed(2)} ms   ${lidos[v].map((x) => x.toFixed(2)).join(' ')}`);
+  }
+}

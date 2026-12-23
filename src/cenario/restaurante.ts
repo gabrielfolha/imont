@@ -1,4 +1,4 @@
-import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, Euler, PlaneGeometry, Vector3 } from 'three';
+import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, Euler, PlaneGeometry } from 'three';
 import { calcadaDoRestaurante as calcada } from '../lugares/morro';
 import { LOTE, PORTA, QUADRO, SALAO } from '../lugares/restaurante/medidas';
 import { criarFundos } from './casas';
@@ -8,7 +8,7 @@ import { lonaListrada } from './letreiros';
 import type { Materiais } from './materiais';
 import type { Montador } from './montador';
 import { sorteio } from './ruido';
-import { cachoPrimavera, copa } from './vegetacao';
+import { cacho, moita } from './plantas/jardim';
 
 const ENFEITE = { solido: false } as const;
 const { x0, x1, z1, altura: H } = SALAO;
@@ -72,7 +72,8 @@ function fachada(b: Montador, m: Materiais): void {
     const y = Math.max(piso(x), 0) + 0.95;
     b.caixa(m.madeira, x - 0.95, x + 0.95, y, y + 1.5, -0.035, 0, 1, ENFEITE);
     for (const s of [-0.47, 0.47]) b.caixa(m.vidro, x + s - 0.4, x + s + 0.4, y + 0.08, y + 1.42, -0.045, -0.03, 1, ENFEITE);
-    for (let k = 0; k < 3; k++) cachoPrimavera(b, m, x - 0.6 + k * 0.6, H + 0.35, -0.1, r, m.folhaPrimavera);
+    // a primavera cai da platibanda, de frente para a rua
+    b.malha.em({ x: x + 1.1, z: 0, y: H + 0.3, dx: -1, dz: 0 }, () => cacho(b.malha, 0, 2.2, 0, 'primavera', 0.8, r));
   }
   // toldo listrado em cima da porta e do posto
   const [ta, tb, ty] = [PORTA.x - 1.9, QUADRO.x + 1.1, py + 3.05];
@@ -95,7 +96,7 @@ function fachada(b: Montador, m: Materiais): void {
     const x = PORTA.x + s * 1.65;
     const y = piso(x);
     b.caixa(m.parede('#a9603d'), x - 0.27, x + 0.27, y - 0.1, y + 0.6, -0.64, -0.1, 1);
-    for (let k = 0; k < 3; k++) copa(b, [m.folhaVerde, m.folhaClara], new Vector3(x, y + 0.72 + k * 0.3, -0.37), 0.24 - k * 0.04, 26, r);
+    moita(b.malha, x, y + 0.6, -0.37, 0.34, 0.85, 'larga', r, 14);
   }
 }
 
