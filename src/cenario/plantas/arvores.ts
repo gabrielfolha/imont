@@ -227,14 +227,46 @@ function bananeira(m: Malha, e: number, r: Sorte): void {
   });
 }
 
-/** Árvore de longe: uma bola de folha em quatro cartas, sem tronco nem sombra. */
-export function bola(m: Malha, x: number, y: number, z: number, altura: number, r: Sorte): void {
+/** A folha de cada espécie vista de longe: a do meio da copa e as da beira. O ipê é amarelo de qualquer distância. */
+const FOLHA_AO_LONGE: Partial<Record<Especie, readonly [Folha, Folha]>> = { ipe: ['ipe', 'ipe'], extremosa: ['miuda', 'primavera'], ligustro: ['trepadeira', 'larga'] };
+const tomAoLonge = (e: Especie | undefined, t: number): Cor => (e === 'ipe' ? misturarCor([0.95, 0.88, 0.7], [1, 0.97, 0.82], t) : misturarCor([0.6, 0.72, 0.56], [0.95, 0.98, 0.66], t));
+
+/** Árvore de longe: uma bola de folha em três cartas, sem tronco nem sombra. */
+export function bola(m: Malha, x: number, y: number, z: number, altura: number, r: Sorte, especie?: Especie): void {
   const l = altura * entre(r, 0.42, 0.6);
   const g = r() * Math.PI;
-  const tom = misturarCor([0.6, 0.72, 0.56], [0.95, 0.98, 0.66], r());
+  const tom = tomAoLonge(especie, r());
+  const [meio, beira] = (especie && FOLHA_AO_LONGE[especie]) || (['trepadeira', 'miuda'] as const);
   for (let k = 0; k < 3; k++) {
     const a = g + (k * Math.PI) / 3;
-    carta(m, k ? 'trepadeira' : 'miuda', { pe: [x, y - altura * 0.08, z], eixo: [0, altura, 0], lado: [Math.cos(a) * l, 0, Math.sin(a) * l], normal: [-Math.sin(a) * 0.3, 0.55, Math.cos(a) * 0.3], normalPonta: [0, 1, 0], tom, luz: 0.8, vento: 0 });
+    carta(m, k ? meio : beira, { pe: [x, y - altura * 0.08, z], eixo: [0, altura, 0], lado: [Math.cos(a) * l, 0, Math.sin(a) * l], normal: [-Math.sin(a) * 0.3, 0.55, Math.cos(a) * 0.3], normalPonta: [0, 1, 0], tom, luz: 0.8, vento: 0 });
+  }
+}
+
+/** Árvore solta a meia distância, onde a bola mostra a folha gigante: miolo escuro e ramos saindo dele, um maior que o outro. */
+export function copaSolta(m: Malha, x: number, y: number, z: number, altura: number, r: Sorte, especie: Especie): void {
+  const l = altura * entre(r, 0.42, 0.6);
+  const g = r() * Math.PI;
+  const tom = tomAoLonge(especie, r());
+  const [meio, beira] = FOLHA_AO_LONGE[especie] ?? (['miuda', 'miuda'] as const);
+  const fundo: Cor = [tom[0] * 0.8, tom[1] * 0.82, tom[2] * 0.8];
+  const centro: P3 = [x, y + altura * 0.40, z];
+  for (let k = 0; k < 2; k++) {
+    const a = g + (k * Math.PI) / 2;
+    carta(m, meio, { pe: [x, y + altura * 0.02, z], eixo: [0, altura * 0.72, 0], lado: [Math.cos(a) * l * 0.72, 0, Math.sin(a) * l * 0.72], normal: [-Math.sin(a) * 0.3, 0.55, Math.cos(a) * 0.3], normalPonta: [0, 1, 0], tom: fundo, luz: 0.55, vento: 0 });
+  }
+  const RAMOS = 11;
+  for (let k = 0; k < RAMOS; k++) {
+    // três em cima, os outros em volta, uns caindo e uns subindo
+    const alto = k < 3;
+    const a = g + (alto ? k * 2.1 : ((k - 3) / (RAMOS - 3)) * Math.PI * 2) + entre(r, -0.3, 0.3);
+    const sobe = alto ? entre(r, 0.75, 1.2) : entre(r, -0.25, 0.65);
+    const d = unir([Math.cos(a) * Math.cos(sobe), Math.sin(sobe), Math.sin(a) * Math.cos(sobe)]);
+    const tam = altura * entre(r, 0.36, 0.50);
+    const pe: P3 = [centro[0] + d[0] * l * 0.42, centro[1] + d[1] * altura * 0.20, centro[2] + d[2] * l * 0.42];
+    const lado = unir(cruz(d, unir([entre(r, -0.5, 0.5), 1, entre(r, -0.5, 0.5)])));
+    const claro = entre(r, 0.86, 1.06);
+    carta(m, beira, { pe, eixo: vezes(d, tam), lado: vezes(lado, tam * 0.56), normal: unir([d[0] * 0.8, d[1] * 0.6 + 0.35, d[2] * 0.8]), normalPonta: unir([d[0], d[1] + 0.4, d[2]]), tom: [Math.min(1, tom[0] * claro), Math.min(1, tom[1] * claro), Math.min(1, tom[2] * claro)], luz: 0.72 + 0.26 * Math.max(0, d[1]), vento: 0.02 });
   }
 }
 

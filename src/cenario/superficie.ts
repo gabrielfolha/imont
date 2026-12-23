@@ -90,7 +90,7 @@ if (telha) {
 `;
 /** O que a chuva, o sol e o dono fizeram na parede. */
 const PAREDE = /* glsl */ `
-if (emPe && suja > 0.12 && meio) {
+if (emPe && suja > 0.1 && meio) {
   float w = floor(vGasto.w * 997.0);
   // o sol do norte desbota a tinta; a sombra a guarda
   float sol = smoothstep(0.1, 0.9, -vNormalMapa.z) * (0.35 + 0.65 * nuvemLonge.b);
@@ -109,6 +109,27 @@ if (emPe && suja > 0.12 && meio) {
       float ha = smoothstep(0.50, 0.68, nuvemLonge.b * 0.75 + nuvemPerto.b * 0.25) * suja;
       peca *= 1.0 - ha * (0.60 * smoothstep(0.62, 0.95, fio) + 0.12 * fio) * (1.0 - smoothstep(0.0003, 0.0009, ponto));
     }
+    // a tinta estufa e solta em lasca, mais junto do chão e debaixo da beirada, e deixa ver o reboco
+    if (ponto < 0.0016) {
+      float graudo = textureGrad(manchas, vPeca * vec2(0.83, 1.21) + vGasto.w * 7.0, gx, gy).b;
+      float miudo = textureGrad(manchas, vPeca.yx * vec2(3.1, 2.3) + vGasto.w * 3.0, gx * 2.7, gy * 2.7).b;
+      float solta = graudo * 0.58 + miudo * 0.22 + nuvemPerto.b * 0.20 + 0.20 * smoothstep(0.75, 0.02, vGasto.x) + 0.08 * smoothstep(0.5, 0.0, vGasto.y);
+      float onde = 0.95 - 0.22 * suja, lasca = smoothstep(onde, onde + 0.02, solta) * (1.0 - smoothstep(0.0007, 0.0016, ponto));
+      peca = mix(peca, vec3(0.31, 0.285, 0.25) * (0.72 + 0.5 * miudo), lasca * 0.9);
+      // em volta da lasca a tinta escurece de umidade
+      peca *= 1.0 - 0.16 * smoothstep(onde - 0.13, onde, solta) * (1.0 - lasca);
+    }
+  } else if (qualA == ${CAMADA.tijolo} || qualA == ${CAMADA.tijolinho} || qualA == ${CAMADA.pedra}) {
+    // tijolo cru: o sal aflora em véu claro a meio palmo do chão, e o topo, que nunca seca, fica preto e verde
+    float veu = smoothstep(0.52, 0.80, nuvemPerto.b * 0.7 + nuvemLonge.b * 0.3) * smoothstep(0.12, 0.45, vGasto.x) * smoothstep(1.7, 0.6, vGasto.x);
+    if (ponto < 0.0016 && veu > 0.0) {
+      // de perto o véu é crosta: falha em grão e pega mais no fundo do frisado
+      float grao = textureGrad(manchas, vPeca * vec2(3.7, 4.9) + vGasto.w, gx * 4.3, gy * 4.3).b * 0.6 + textureGrad(manchas, vPeca.yx * vec2(1.3, 1.7), gx * 1.5, gy * 1.5).b * 0.4;
+      veu *= mix(smoothstep(0.42, 0.66, grao + 0.18 * veu) * 1.3, 1.0, smoothstep(0.0004, 0.0016, ponto));
+    }
+    peca = mix(peca, vec3(0.42, 0.385, 0.35) * (0.6 + 1.3 * claro(peca)), 0.40 * veu * chega);
+    float limo = smoothstep(0.42, 0.72, nuvemPerto.b * 0.6 + nuvemLonge.b * 0.4 + 0.30 * smoothstep(0.55, 0.0, vGasto.y) - 0.16);
+    peca *= mix(vec3(1.0), vec3(0.50, 0.54, 0.44), limo * smoothstep(0.9, 0.1, vGasto.y) * chega);
   }
 }
 `;
@@ -135,6 +156,8 @@ bool emPe = abs(vNormalMapa.y) < 0.35 && vGasto.x < 50.0;
 float chega = 1.0 - smoothstep(0.012, 0.03, ponto);
 ${TELHA}
 vec3 peca = textureGrad(cores, pa, gx / ladrilhoA, gy / ladrilhoA).rgb * vCor.rgb;
+// o tijolo da foto saiu do forno agora; o da rua tem anos de sol e poeira, e cada muro veio de uma olaria
+if (qualA == ${CAMADA.tijolo}) peca = mix(vec3(claro(peca)), peca, 0.70 + 0.16 * fract(vGasto.w * 23.0)) * vec3(1.20, 1.15, 1.06);
 vec4 nuvemLonge = texture(manchas, vPeca.yx * vec2(0.031, 0.047) + vGasto.w * 3.1);
 vec4 nuvemPerto = nuvemLonge;
 vec3 nr = vec3(0.5, 0.5, 0.85);
@@ -170,6 +193,8 @@ if (falha > 0.0 && detalhe > 0.5) {
 // placas grandes de claro e escuro: nenhum pedaço de rua repete o outro
 peca *= 0.80 + 0.40 * mix(nuvemLonge.b, nuvemPerto.b, 0.45);
 float suja = vGasto.z;
+// nem a parede pintada este ano escapa: a chuva escorre e o chão respinga nela também
+if (emPe && suja > 0.01) suja = 0.2 + 0.8 * suja;
 ${PAREDE}
 if (suja > 0.0 && meio) {
   float desce = 0.0, sobe = 0.0, longo = 0.0;
