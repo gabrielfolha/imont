@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Group, type Material, Mesh } from 'three';
+import { BufferAttribute, BufferGeometry, Group, LOD, type Material, Mesh } from 'three';
 import { hatch91 } from '../carros';
 import { type MateriaisMalha, montarClasse } from '../cenario/malha';
 import { catalogo } from '../garagem/catalogo';
@@ -17,6 +17,8 @@ import type { Gerador, Resposta } from './gerador';
 import { FISICA, type Malha, type NomeMalha } from './malha';
 import { FAZ_SOMBRA, ladrilho } from './materiais-reais';
 import type { PlantaBloco } from './planta';
+import type { RuaQueQuebra } from './rua-que-quebra';
+import { comPecas } from './soltas';
 
 interface Carregado {
   i: number;
@@ -50,30 +52,40 @@ const FICHAS = new Map(catalogo.map((c) => [c.id, c.ficha]));
 const DETALHAR = 90;
 const SIMPLIFICAR = 150;
 
-/** Monta na tela as malhas do cenário que vieram do obreiro, cada uma com a sombra e o alcance da classe dela. */
-function montarCruas(malhas: readonly MalhaCrua[], unicos: MateriaisMalha): Group {
+const NENHUMA: ReadonlySet<number> = new Set();
+
+/**
+ * Monta na tela as malhas do cenário que vieram do obreiro, cada uma com a sombra e o alcance da classe dela, e as
+ * acrescenta a `montadas`. As de número em `ficam` guardam o índice na memória: é por ele que uma peça some do meio das outras.
+ */
+function montarCruas(malhas: readonly MalhaCrua[], unicos: MateriaisMalha, montadas: Mesh[] = [], ficam = NENHUMA): Group {
   const grupo = new Group();
+  const guardados = new Set<BufferAttribute>();
   for (const m of malhas) {
     const g = new BufferGeometry();
     for (const a of m.atributos) g.setAttribute(a.nome, new BufferAttribute(a.vetor, a.tamanho, a.normalizado));
-    g.setIndex(new BufferAttribute(m.indices, 1));
-    grupo.add(montarClasse(m.classe, g, unicos));
+    const indice = new BufferAttribute(m.indices, 1);
+    g.setIndex(indice);
+    if (ficam.has(montadas.length)) guardados.add(indice);
+    const o = montarClasse(m.classe, g, unicos);
+    montadas.push((o instanceof LOD ? o.levels[0]!.object : o) as Mesh);
+    grupo.add(o);
   }
-  return soltarVetores(grupo);
+  return soltarVetores(grupo, guardados);
 }
 
 /**
  * Prédio, comércio e calçada não precisam dos números na memória depois que a placa de vídeo os recebeu: só o chão
  * e a colisão voltam a ser lidos (pela física). Guardar tudo custava dezenas de megabytes por bloco visto de perto.
  */
-function soltarVetores<T extends Group>(grupo: T): T {
+function soltarVetores<T extends Group>(grupo: T, menos: ReadonlySet<unknown> = NENHUMA): T {
   grupo.traverse((o) => {
     const g = (o as Mesh).geometry as BufferGeometry | undefined;
     if (!g) return;
     // o corte de vista usa a esfera: tem de ser medida antes de os vetores irem embora
     if (!g.boundingSphere) g.computeBoundingSphere();
     if (!g.boundingBox) g.computeBoundingBox();
-    for (const a of [...Object.values(g.attributes), g.index]) (a as BufferAttribute | null)?.onUpload(function (this: BufferAttribute) {
+    for (const a of [...Object.values(g.attributes), g.index]) if (!menos.has(a)) (a as BufferAttribute | null)?.onUpload(function (this: BufferAttribute) {
       (this as unknown as { array: null }).array = null;
     });
   });
@@ -122,6 +134,8 @@ export class Cidade {
   private detalhando = false;
   /** Quem dá física aos carros parados; ligado por quem monta o jogo. */
   estacionados: Pick<Estacionados, 'por' | 'tirar'> | null = null;
+  /** Quem cuida do que se derruba nas calçadas; ligado por quem monta o jogo. */
+  soltas: RuaQueQuebra | null = null;
   private readonly vagas = new Map<number, { b: Carregado; n: number }>();
   private vezFrota = 0;
   /** Chamado quando um bloco entra ou sai. */
@@ -203,6 +217,7 @@ export class Cidade {
       }
     }
     this.detalhar(x, z);
+    this.soltas?.seguir(x, z);
     // um bloco por quadro acerta se os carros parados dele aparecem com a malha de longe ou com a do meio
     const perto = [...this.blocos.values()].filter((b) => Math.abs(b.i - ci) <= 1 && Math.abs(b.j - cj) <= 1);
     perto[this.vezFrota++ % (perto.length || 1)]?.frota?.seguir(x, z);
@@ -237,19 +252,23 @@ export class Cidade {
           const perto = new Group();
           perto.visible = false;
           const vale = () => this.blocos.get(chaveBloco(b.i, b.j)) === b && b.grupo !== null && b.longe !== null;
-          for (let k = 0; k < r.malhas.length; k += FATIA) this.tarefas.push(() => vale() && mudar(montarCruas(r.malhas.slice(k, k + FATIA), this.unicos), perto));
+          const [montadas, ficam] = [[] as Mesh[], comPecas(r.pecas)];
+          for (let k = 0; k < r.malhas.length; k += FATIA) this.tarefas.push(() => vale() && mudar(montarCruas(r.malhas.slice(k, k + FATIA), this.unicos, montadas, ficam), perto));
           for (let k = 0; k < r.comercio.length; k += FATIA) this.tarefas.push(() => vale() && mudar(soltarVetores(pendurar(r.comercio.slice(k, k + FATIA), this.unicos, this.colados)), perto));
           this.tarefas.push(() => {
             if (!vale()) return void descartar(perto);
             b.perto = perto;
             b.grupo!.add(perto);
             perto.updateMatrixWorld(true);
+            // o que já caiu some das malhas novas antes de elas aparecerem
+            this.soltas?.desenhou(chaveBloco(b.i, b.j), 'perto', montadas, r.pecas);
             perto.visible = true;
             b.longe!.visible = false;
             b.detalhe = 'pronto';
           });
         });
       } else if (b.detalhe === 'pronto' && d > SIMPLIFICAR && b.perto) {
+        this.soltas?.apagou(chaveBloco(b.i, b.j));
         b.grupo.remove(b.perto);
         descartar(b.perto);
         b.perto = null;
@@ -264,7 +283,7 @@ export class Cidade {
     const [ci, cj] = this.bloco(x, z);
     for (;;) {
       this.atualizar(x, z);
-      let falta = this.tarefas.length;
+      let falta = this.tarefas.length + (this.soltas?.falta ?? 0);
       for (let j = cj - PISAR; j <= cj + PISAR; j++) for (let i = ci - PISAR; i <= ci + PISAR; i++) if (!this.blocos.get(chaveBloco(i, j))?.firme) falta++;
       if (falta === 0) return;
       await new Promise((r) => setTimeout(r, 4));
@@ -300,6 +319,7 @@ export class Cidade {
     grupo.position.set(r.x0, 0, r.z0);
     grupo.updateMatrix();
     grupo.matrixAutoUpdate = false;
+    let placas: Mesh | undefined;
     for (const m of r.malhas) {
       if (m.nome === 'colisao' || m.nome === 'sobMarco') continue;
       const g = new BufferGeometry();
@@ -314,6 +334,7 @@ export class Cidade {
       malha.castShadow = FAZ_SOMBRA.has(m.nome);
       malha.receiveShadow = true;
       malha.matrixAutoUpdate = false;
+      if (m.nome === 'placa') placas = malha;
       grupo.add(malha);
       this.medidas.triangulos += m.indices.length / 3;
     }
@@ -334,7 +355,11 @@ export class Cidade {
       b.frota = new FrotaParada(b.parados);
       this.frota.add(b.frota.grupo);
     });
-    for (let k = 0; k < r.predios.length; k += FATIA) this.tarefas.push(() => vale() && encaixar(montarCruas(r.predios.slice(k, k + FATIA), this.unicos)));
+    const chave = chaveBloco(b.i, b.j);
+    this.tarefas.push(() => vale() && this.soltas?.entrou(chave, r.x0, r.z0, r.soltas, placas));
+    const [montadas, ficam] = [[] as Mesh[], comPecas(r.pecas)];
+    for (let k = 0; k < r.predios.length; k += FATIA) this.tarefas.push(() => vale() && encaixar(montarCruas(r.predios.slice(k, k + FATIA), this.unicos, montadas, ficam)));
+    this.tarefas.push(() => vale() && this.soltas?.desenhou(chave, 'longe', montadas, r.pecas));
     for (let k = 0; k < r.comercio.length; k += FATIA) this.tarefas.push(() => vale() && encaixar(soltarVetores(pendurar(r.comercio.slice(k, k + FATIA), this.unicos, this.colados))));
     // montados os prédios de longe, os números deles não são mais de ninguém: sem isto a resposta do obreiro os seguraria
     this.tarefas.push(() => {
@@ -395,6 +420,7 @@ export class Cidade {
       b.frota.descartar();
     }
     this.pneus.tirar(chaveBloco(b.i, b.j));
+    this.soltas?.saiu(chaveBloco(b.i, b.j));
     if (!b.grupo) return;
     this.grupo.remove(b.grupo);
     for (const o of b.grupo.children) if ((o as Mesh).isMesh) this.medidas.triangulos -= ((o as Mesh).geometry.index?.count ?? 0) / 3;

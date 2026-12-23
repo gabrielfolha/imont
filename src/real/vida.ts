@@ -80,6 +80,8 @@ export class Vida {
   /** Nulo num bairro em que não passa ônibus. */
   private readonly passageiros: Passageiros | null;
   private readonly queixas: Queixas;
+  /** As placas dos pontos de ônibus: caem, então quem lhes dá corpo é quem cuida do que se derruba. */
+  readonly placas: ReturnType<typeof pontosNaRua>['placas'];
   /** O que da rua segura um carro. */
   private readonly solidos: readonly Objeto[];
   private mundo: Mundo | null = null;
@@ -100,6 +102,7 @@ export class Vida {
     const pontos = pontosNaRua(b, altura);
     const postes = postesFirmes(b.postes, altura);
     this.solidos = [...postes, ...pontos.firmes];
+    this.placas = pontos.placas;
     this.farois = new SemaforosNaRua(b.postes, b.farois, altura);
     this.fixos = [...pontos.estorvos, ...postes.map(vistoDeCima)];
     const multidao = new Multidao(b.aPe, new Estorvos(this.fixos), 23);

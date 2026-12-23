@@ -9,7 +9,7 @@ import { emVolta } from '../src/fisica/matematica';
 import type { Partida } from '../src/jogo/partida';
 import { mapaDe } from '../src/lugares/mapas';
 import type { EspecieArvore } from '../src/mapa/configRua';
-import type { NomeObjeto } from '../src/mapa/objetos';
+import type { NomeObjeto, Objeto } from '../src/mapa/objetos';
 import { alturaChao, usarMapa } from '../src/mapa/terreno';
 import { DT, NADA, jolt, novaPartida } from './apoio';
 
@@ -108,8 +108,8 @@ describe('o desenho do que quebra', () => {
       max.max(caixa.max);
     }
     andar(1, () => !!p.quebra.mexidos.get(o)?.solto);
-    // as malhas grandes são da árvore; o resto é folha e lasca voando
-    const arvore = malhasDe(q.grupo).filter((m) => !('isInstancedMesh' in m));
+    // só a árvore: o carro pode ter levado um banco junto, e há folha e lasca voando
+    const arvore = (q as unknown as { vivos: Map<Objeto, { malhas: Mesh[] }> }).vivos.get(o)!.malhas;
     const agora = limites(arvore);
     console.log('salto ao sair do grupo (m)', agora.min.distanceTo(min).toFixed(3), agora.max.distanceTo(max).toFixed(3));
     expect(agora.min.distanceTo(min)).toBeLessThan(0.12);

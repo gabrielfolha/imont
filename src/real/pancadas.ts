@@ -6,7 +6,7 @@ import type { Som } from '../som/som';
 /** Segundos entre dois sons de batida: a lataria que quica não vira metralhadora. */
 const DESCANSO = 0.18;
 
-/** O som das batidas da cidade: a do carro de quem joga vem cheia, as outras conforme a distância. */
+/** O som das batidas entre carros na cidade, que o das coisas da rua é de cada matéria: a do carro de quem joga vem cheia, as outras conforme a distância. */
 export class Pancadas implements NoPasso {
   private forte: Impacto | null = null;
   private calado = 0;
@@ -18,7 +18,7 @@ export class Pancadas implements NoPasso {
   antes(): void {}
 
   depois(): void {
-    for (const i of this.mundo.impactos) if (i.velocidade > (this.forte?.velocidade ?? 0.2)) this.forte = i;
+    for (const i of this.mundo.impactos) if (i.em.forma.tipo === 'carro' && i.velocidade > (this.forte?.velocidade ?? 0.2)) this.forte = i;
   }
 
   /** Uma vez por quadro desenhado. */

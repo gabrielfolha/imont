@@ -277,6 +277,19 @@ export class Quebrados {
     }
   }
 
+  /** Faz uma vez as contas de uma queda, com um desenho qualquer: a primeira de verdade já as acha prontas. */
+  ensaiarQueda(fatias: readonly Fatia[], fios: Vao['fios']): void {
+    for (const f of fatias) {
+      const g = extrair(f, [0, 0, 0]);
+      const { cima } = cortar(g, 0.4);
+      vincar(g, [0.1, 0.3]);
+      if (cima && g.attributes.position!.count < 600) amassar(cima, [0, 0.5, 0], [0, 0, 1], { fundo: 0.1, borda: 0 }, 0.4);
+    }
+    const solto = new FiosSoltos({ postes: [{ x: 0, z: 0 }, null], fios, peca: { nome: 'fio', x: 0, z: 0, dx: 1, dz: 0, fatias: [] } }, this.fio, this.chao);
+    for (let k = 0; k < 20; k++) solto.avancar(1 / 60, (lado, p) => (lado ? somaVezes(p, [0, -0.2, 0.3], k) : p));
+    solto.destruir();
+  }
+
   // ---- batidas
 
   private bateu(i: Impacto): void {

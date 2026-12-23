@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Objeto, SEM_GIRO } from '../mapa/objetos';
+import { FIRME } from '../quebra/reacoes';
 import type { PosteDeFarol } from './rede';
 import type { Semaforo } from './semaforo';
 
@@ -80,7 +81,7 @@ const alturasDos = (p: PosteDeFarol) => [[p.direita, p.grupo ? POSTE.alto : PE.a
 
 /** Os postes, para a física e para quem anda na calçada. */
 export const postesFirmes = (postes: readonly PosteDeFarol[], altura: (x: number, z: number) => number): Objeto[] => postes.flatMap((p) => alturasDos(p).map(([[x, z], alto]): Objeto => ({
-  nome: 'poste', forma: { tipo: 'cilindro', raio: 0.11, altura: alto }, pos: [x, altura(x, z) + alto / 2, z], rot: SEM_GIRO,
+  nome: 'poste', forma: { tipo: 'cilindro', raio: 0.11, altura: alto }, pos: [x, altura(x, z) + alto / 2, z], rot: SEM_GIRO, reacao: FIRME,
 })));
 
 /** Um quadradinho aceso por cópia: `quadro` escolhe o desenho. */

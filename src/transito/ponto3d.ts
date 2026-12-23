@@ -1,8 +1,10 @@
 import { BoxGeometry, type BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Fatia, Peca } from '../cenario/malha';
 import { emVolta } from '../fisica/matematica';
 import { type NomeObjeto, type Objeto, SEM_GIRO } from '../mapa/objetos';
 import { type Forma2, vistoDeCima } from '../pessoas/mente/plano';
+import { FIRME } from '../quebra/reacoes';
 import type { RedeViaria } from './rede';
 
 /** Abrigo: comprimento ao longo da rua, fundo, altura; e quanto fica atrás da frente do ônibus e longe da guia. */
@@ -120,14 +122,13 @@ class Pecas {
   }
 }
 
-function placa(no: Lugar, firmes: Objeto[]): Pecas {
+function placa(no: Lugar): { p: Pecas; objeto: Objeto } {
   const l = no(-0.35, 0.42);
   const p = new Pecas(l.m);
   p.ferro(new CylinderGeometry(0.035, 0.04, 2.75, 10).translate(0, 1.375, 0));
   p.viga(-0.02, 2.42, 0, 0.56, 0.58, 0.03);
   p.cartazes(0.52, 0.54, 0, [-0.02, 2.42, 0], 0.018);
-  firmes.push({ nome: 'placa', forma: { tipo: 'cilindro', raio: 0.05, altura: 2.75 }, pos: [l.x, l.y + 1.375, l.z], rot: SEM_GIRO });
-  return p;
+  return { p, objeto: { nome: 'placa', forma: { tipo: 'cilindro', raio: 0.05, altura: 2.75 }, pos: [l.x, l.y + 1.375, l.z], rot: SEM_GIRO } };
 }
 
 /** Y para cima, X para a rua e Z contra o sentido dela. */
@@ -150,18 +151,19 @@ function abrigo(no: Lugar, firmes: Objeto[]): Pecas {
   // banco de ripas
   for (const x of [-0.12, 0, 0.12]) p.viga(atras + 0.34 + x, 0.46, -0.35, 0.09, 0.035, 2.2, '#8a5a34');
   for (const z of [-1.3, 0.6]) p.viga(atras + 0.34, 0.22, z, 0.28, 0.44, 0.05);
-  firmes.push(caixa('banco', no(ABRIGO.atras + 0.35, ABRIGO.guia + F / 2 - 0.34), [0.4, 0.48, 2.2]));
+  firmes.push({ ...caixa('banco', no(ABRIGO.atras + 0.35, ABRIGO.guia + F / 2 - 0.34), [0.4, 0.48, 2.2]), reacao: FIRME });
   // a caixa do cartaz fecha a ponta de trás
   p.viga(0.0, 1.25, -L / 2 + 0.06, 0.98, 1.72, 0.1);
   p.cartazes(0.84, 1.5, 1, [0, 1.25, -L / 2 + 0.06], 0.056);
-  firmes.push(caixa('propaganda', no(ABRIGO.atras + L / 2 - 0.06, ABRIGO.guia), [0.98, 1.72, 0.1], 0.39));
+  firmes.push({ ...caixa('propaganda', no(ABRIGO.atras + L / 2 - 0.06, ABRIGO.guia), [0.98, 1.72, 0.1], 0.39), reacao: FIRME });
   return p;
 }
 
-/** As placas de todos os pontos de ônibus, e um abrigo onde a calçada deixa. `firmes` é o que segura um carro, e `estorvos` o mesmo para quem anda. */
-export function pontosNaRua(rede: RedeViaria, altura: (x: number, z: number) => number): { grupo: Group; firmes: Objeto[]; estorvos: Forma2[] } {
+/** As placas de todos os pontos de ônibus, e um abrigo onde a calçada deixa. `firmes` é o que segura um carro, `placas` o que ele derruba, com o trecho das malhas de cada uma, e `estorvos` tudo isso para quem anda. */
+export function pontosNaRua(rede: RedeViaria, altura: (x: number, z: number) => number): { grupo: Group; firmes: Objeto[]; placas: { objeto: Objeto; peca: Peca }[]; estorvos: Forma2[] } {
   const grupo = new Group();
   const firmes: Objeto[] = [];
+  const placas: { objeto: Objeto; peca: Peca }[] = [];
   const ferro = new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 });
   const papel = new MeshStandardMaterial({ map: cartazes(), roughness: 0.6 });
   const vidro = new MeshStandardMaterial({ color: '#9fb7b4', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.28 });
@@ -172,7 +174,9 @@ export function pontosNaRua(rede: RedeViaria, altura: (x: number, z: number) => 
       const y = altura(p.x, p.z);
       return { ...p, y, m: new Matrix4().makeRotationY(p.rumo).setPosition(p.x, y, p.z) };
     };
-    const partes = [placa(no, firmes), ...(via.calcada >= CABE_ABRIGO ? [abrigo(no, firmes)] : [])];
+    const { p: daPlaca, objeto } = placa(no);
+    const partes = [daPlaca, ...(via.calcada >= CABE_ABRIGO ? [abrigo(no, firmes)] : [])];
+    const fatias: Fatia[] = [];
     // cada ponto é um conjunto: o que está fora do quadro nem se desenha
     for (const [k, m] of [['ferros', ferro], ['papeis', papel], ['vidros', vidro]] as const) {
       const l = partes.flatMap((p) => p[k]);
@@ -181,7 +185,11 @@ export function pontosNaRua(rede: RedeViaria, altura: (x: number, z: number) => 
       malha.castShadow = k === 'ferros';
       malha.receiveShadow = true;
       grupo.add(malha);
+      // a placa vem primeiro em cada malha
+      const total = daPlaca[k].reduce((s, g) => s + g.index!.count, 0);
+      if (total > 0) fatias.push({ malha, inicio: 0, total });
     }
+    placas.push({ objeto, peca: { nome: 'placa', x: objeto.pos[0], z: objeto.pos[2], dx: 1, dz: 0, fatias } });
   }
-  return { grupo, firmes, estorvos: firmes.map(vistoDeCima) };
+  return { grupo, firmes, placas, estorvos: [...firmes, ...placas.map((p) => p.objeto)].map(vistoDeCima) };
 }

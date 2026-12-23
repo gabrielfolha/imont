@@ -65,4 +65,5 @@ Tudo que o carro pode derrubar é declarado em `src/quebra/reacoes.ts`: massa, b
 - `quebra.resta(objeto)` diz o que ainda é obstáculo dele: inteiro, o toco e o que ficou caído, ou nada.
 - `Quebra` só depende de `Mundo`, e cada objeto é a própria referência dele no mapa, sem índice. Mapa que carrega aos pedaços: `Mundo.por` e `Mundo.tirarObjeto` na física, `quebra.esquecer` no que caiu e `quebrados.registrar` e `largar` no desenho.
 - `Malha.peca(nome, x, z, desenhar)` diz de que objeto é o que se desenha; o nome e o lugar têm de ser os mesmos do objeto do mapa.
+- Na cidade, o obreiro desenha árvore, poste, placa e coisa de calçada dentro das malhas do bloco e manda junto a lista do que está solto (`src/real/soltas.ts`). `src/real/rua-que-quebra.ts` dá corpo ao que está a menos de 60 m de quem joga e desenha de novo, sozinha, só a que alguém acertou. O que caiu continua caído enquanto a página estiver aberta, mesmo que o bloco saia e volte. Semáforo, abrigo de ônibus, muro e grade dos lotes ainda não caem.
 - Fotos em sequência: `CENA=nova,placa node ferramentas/foto-jogo.mjs quebra`. Custo por quadro: `node ferramentas/foto-jogo.mjs custoQuebra`.

@@ -1,58 +1,74 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import { type V3, cruz, unitario } from '../../fisica/matematica';
 
-/** Vértice solto: todos os atributos dele em fila, com a posição primeiro. */
-type Vertice = number[];
-interface Molde {
-  nomes: string[];
-  tamanhos: number[];
+/** Triângulos soltos que vão entrando, com os mesmos atributos da peça de onde saem. */
+class Pilha {
+  n = 0;
+  private readonly dados: BufferAttribute[];
+
+  constructor(private readonly nomes: readonly string[], private readonly de: readonly BufferAttribute[], cabem: number) {
+    this.dados = de.map((a) => new BufferAttribute(new (a.array.constructor as new (n: number) => Float32Array)(cabem * a.itemSize), a.itemSize, a.normalized));
+  }
+
+  /** Três vértices seguidos da peça, a partir do `i`. */
+  inteiro(i: number): void {
+    this.de.forEach((a, k) => this.dados[k]!.array.set(a.array.subarray(i * a.itemSize, (i + 3) * a.itemSize), this.n * a.itemSize));
+    this.n += 3;
+  }
+
+  /** O ponto a `t` do caminho entre dois vértices da peça. */
+  ponto(i: number, j = i, t = 0): void {
+    this.de.forEach((a, k) => {
+      for (let c = 0; c < a.itemSize; c++) this.dados[k]!.setComponent(this.n, c, a.getComponent(i, c) * (1 - t) + a.getComponent(j, c) * t);
+    });
+    this.n++;
+  }
+
+  fechar(): BufferGeometry | null {
+    if (this.n === 0) return null;
+    const g = new BufferGeometry();
+    this.dados.forEach((d, k) => g.setAttribute(this.nomes[k]!, new BufferAttribute(d.array.slice(0, this.n * d.itemSize), d.itemSize, d.normalized)));
+    return g;
+  }
 }
 
-const abrir = (g: BufferGeometry): Molde & { vertices: Vertice[] } => {
-  const nomes = ['position', ...Object.keys(g.attributes).filter((n) => n !== 'position')];
-  const atributos = nomes.map((n) => g.attributes[n] as BufferAttribute);
-  const vertices = Array.from({ length: atributos[0]!.count }, (_, i) => atributos.flatMap((a) => Array.from({ length: a.itemSize }, (_x, k) => a.getComponent(i, k))));
-  return { nomes, tamanhos: atributos.map((a) => a.itemSize), vertices };
-};
-
-const fechar = ({ nomes, tamanhos }: Molde, vertices: readonly Vertice[]): BufferGeometry => {
-  const g = new BufferGeometry();
-  let salto = 0;
-  nomes.forEach((nome, k) => {
-    const n = tamanhos[k]!;
-    const dados = new Float32Array(vertices.length * n);
-    vertices.forEach((v, i) => {
-      for (let c = 0; c < n; c++) dados[i * n + c] = v[salto + c]!;
-    });
-    g.setAttribute(nome, new BufferAttribute(dados, n));
-    salto += n;
-  });
-  return g;
-};
-
-const meio = (a: Vertice, b: Vertice, t: number): Vertice => a.map((v, i) => v + (b[i]! - v) * t);
-
-/** Separa os triângulos em cima e embaixo da altura `y`, partindo os que atravessam. `borda` são os pontos do corte. */
-function separar(vertices: readonly Vertice[], y: number): { cima: Vertice[]; baixo: Vertice[]; borda: [Vertice, Vertice][] } {
-  const cima: Vertice[] = [];
-  const baixo: Vertice[] = [];
-  const borda: [Vertice, Vertice][] = [];
-  for (let i = 0; i < vertices.length; i += 3) {
-    const t = [vertices[i]!, vertices[i + 1]!, vertices[i + 2]!];
-    const acima = t.map((v) => v[1]! >= y);
-    const quantos = acima.filter(Boolean).length;
-    if (quantos === 3) cima.push(...t);
-    else if (quantos === 0) baixo.push(...t);
+/** Separa os triângulos em cima e embaixo da altura `y`, partindo os que atravessam. `borda` são os pontos do corte, dois a dois. */
+function separar(g: BufferGeometry, y: number, junto = false): { cima: Pilha; baixo: Pilha; borda: V3[] } {
+  const nomes = Object.keys(g.attributes);
+  const de = nomes.map((n) => g.attributes[n] as BufferAttribute);
+  const p = (g.attributes.position as BufferAttribute).array;
+  const altura = (v: number) => p[v * 3 + 1]!;
+  const total = p.length / 3;
+  let partidos = 0;
+  for (let i = 0; i < total; i += 3) {
+    const q = Number(altura(i) >= y) + Number(altura(i + 1) >= y) + Number(altura(i + 2) >= y);
+    if (q === 1 || q === 2) partidos++;
+  }
+  // de cada triângulo partido saem no máximo três
+  const cima = new Pilha(nomes, de, total + partidos * 6);
+  const baixo = junto ? cima : new Pilha(nomes, de, total + partidos * 6);
+  const borda: V3[] = [];
+  for (let i = 0; i < total; i += 3) {
+    const acima = [altura(i) >= y, altura(i + 1) >= y, altura(i + 2) >= y];
+    const quantos = Number(acima[0]) + Number(acima[1]) + Number(acima[2]);
+    if (quantos === 3) cima.inteiro(i);
+    else if (quantos === 0) baixo.inteiro(i);
     else {
       // gira até o vértice sozinho do lado dele ser o primeiro
-      const so = acima.findIndex((a) => a === (quantos === 1));
-      const [a, b, c] = [t[so]!, t[(so + 1) % 3]!, t[(so + 2) % 3]!];
-      const ab = meio(a, b, (y - a[1]!) / (b[1]! - a[1]!));
-      const ac = meio(a, c, (y - a[1]!) / (c[1]! - a[1]!));
+      const so = acima.indexOf(quantos === 1);
+      const [a, b, c] = [i + so, i + ((so + 1) % 3), i + ((so + 2) % 3)];
+      const [ab, ac] = [(y - altura(a)) / (altura(b) - altura(a)), (y - altura(a)) / (altura(c) - altura(a))];
       const [sozinho, par] = quantos === 1 ? [cima, baixo] : [baixo, cima];
-      sozinho.push(a, ab, ac);
-      par.push(ab, b, c, ab, c, ac);
-      borda.push([ab, ac]);
+      sozinho.ponto(a);
+      sozinho.ponto(a, b, ab);
+      sozinho.ponto(a, c, ac);
+      par.ponto(a, b, ab);
+      par.ponto(b);
+      par.ponto(c);
+      par.ponto(a, b, ab);
+      par.ponto(c);
+      par.ponto(a, c, ac);
+      for (const [v, t] of [[b, ab], [c, ac]] as const) borda.push([p[a * 3]! + (p[v * 3]! - p[a * 3]!) * t, y, p[a * 3 + 2]! + (p[v * 3 + 2]! - p[a * 3 + 2]!) * t]);
     }
   }
   return { cima, baixo, borda };
@@ -67,25 +83,18 @@ export interface Talho {
 
 /** Corta a peça na altura `y`. */
 export function cortar(g: BufferGeometry, y: number): Talho {
-  const { vertices, ...molde } = abrir(g);
-  const { cima, baixo, borda } = separar(vertices, y);
-  const pontos = borda.flat();
+  const { cima, baixo, borda } = separar(g, y);
   let corte: Talho['corte'] = null;
-  if (pontos.length > 0) {
-    const [x, z] = [0, 2].map((k) => pontos.reduce((s, p) => s + p[k]!, 0) / pontos.length) as [number, number];
-    corte = { x, z, raio: Math.max(...pontos.map((p) => Math.hypot(p[0]! - x, p[2]! - z))) };
+  if (borda.length > 0) {
+    const [x, z] = [0, 2].map((k) => borda.reduce((s, p) => s + p[k]!, 0) / borda.length) as [number, number];
+    corte = { x, z, raio: Math.max(...borda.map((p) => Math.hypot(p[0] - x, p[2] - z))) };
   }
-  return { cima: cima.length > 0 ? fechar(molde, cima) : null, baixo: baixo.length > 0 ? fechar(molde, baixo) : null, corte };
+  return { cima: cima.fechar(), baixo: baixo.fechar(), corte };
 }
 
 /** Abre a peça em cada altura, sem separar, para ela poder dobrar ali. */
 export function vincar(g: BufferGeometry, alturas: readonly number[]): BufferGeometry {
-  let { vertices } = abrir(g);
-  for (const y of alturas) {
-    const { cima, baixo } = separar(vertices, y);
-    vertices = [...baixo, ...cima];
-  }
-  return fechar(abrir(g), vertices);
+  return alturas.reduce((peca, y) => separar(peca, y, true).cima.fechar() ?? peca, g);
 }
 
 /**
