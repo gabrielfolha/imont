@@ -113,6 +113,8 @@ export class Motorista {
   private k = 0;
   /** Até que metro do trilho ele vai: o fim, ou a faixa ao lado da vaga quando é preciso manobrar para entrar. */
   private fim = 0;
+  /** Depois da meia-volta no fim da rua, que se faz manobrando. */
+  private retorno: NoTrilho | null = null;
   private conferida = false;
   private escolhida = false;
   private esperando = 0;
@@ -189,9 +191,21 @@ export class Motorista {
       if (i && p.peca !== pontos[i - 1]!.peca) for (let j = Math.max(0, i - 5); j < Math.min(limite.length, i + 5); j++) limite[j] = Math.min(limite[j]!, NA_ESQUINA);
     });
     for (let i = limite.length - 2; i >= 0; i--) limite[i] = Math.min(limite[i]!, Math.sqrt(limite[i + 1]! ** 2 + 2 * this.tocada.freia * (pontos[i + 1]!.m - pontos[i]!.m)));
-    [this.pontos, this.limite, this.k, this.fim, this.conferida] = [pontos, limite, 0, pontos.at(-1)!.m, false];
+    [this.pontos, this.limite, this.k, this.fim, this.conferida, this.retorno] = [pontos, limite, 0, pontos.at(-1)!.m, false, null];
     this.refez = this.aqui;
+    this.acharRetorno();
     return true;
+  }
+
+  /** Onde o caminho volta pela mesma rua num raio que carro nenhum faz: para antes e vira em quantas vezes precisar. */
+  private acharRetorno(): void {
+    const { pontos } = this;
+    const i = pontos.findIndex((p, k) => k > 0 && p.m > 2 && Math.cos((pontos[k + 5] ?? p).rumo - pontos[k - 1]!.rumo) < -0.8 && Math.hypot((pontos[k + 5] ?? p).x - p.x, (pontos[k + 5] ?? p).z - p.z) < 5);
+    const volta = i < 0 ? undefined : pontos.find((p) => p.m > pontos[i]!.m + 11);
+    if (!volta) return;
+    this.retorno = volta;
+    this.fim = Math.max(pontos[this.k]!.m, pontos[i]!.m - 3);
+    for (let k = i; k >= 0; k--) this.limite[k] = Math.min(this.limite[k]!, Math.sqrt(2 * this.tocada.freia * Math.max(0.05, pontos[i]!.m - pontos[k]!.m)));
   }
 
   private get parados() {
@@ -289,7 +303,7 @@ export class Motorista {
     this.reverRota(x, z, rumo);
     const { k, pontos, limite, tocada: { freia } } = this;
     const { m: m0 } = pontos[k]!;
-    if (!this.conferida && this.falta < 26) {
+    if (!this.conferida && !this.retorno && this.falta < 26) {
       this.conferida = true;
       if (!this.desimpedido(m0, Infinity)) this.fim = Math.max(m0, pontos.at(-1)!.m - ANTES_DA_VAGA);
     }
@@ -317,6 +331,8 @@ export class Motorista {
     const perto = !this.escolhida && this.falta < 110;
     if (!perto && (Math.hypot(x - this.refez.x, z - this.refez.z) < 90 || this.falta < 60)) return;
     const r = cidade.naRua({ x, z });
+    // no cruzamento a rua mais perto pode ser outra, até a pista de volta
+    if (this.retorno || r.peca !== this.pontos[this.k]!.peca) return;
     const { tamanho } = cidade.ruas.pecas[r.peca]!;
     if (r.s < 14 || r.s > tamanho - 14 || Math.abs(Math.sin(cidade.ruas.eixo(r.peca, r.s).rumo - rumo)) > 0.12) return;
     if (perto) {
@@ -415,7 +431,9 @@ export class Motorista {
 
   /** O fim do trilho: está na vaga, ou ao lado dela para entrar manobrando. */
   private chegar(): Ordem {
-    if (this.fim >= this.pontos.at(-1)!.m - 0.6) this.fase = 'encostado';
+    if (this.retorno) {
+      if (!this.manobrar(this.retorno, 'rodando')) this.desistir('não coube a meia-volta');
+    } else if (this.fim >= this.pontos.at(-1)!.m - 0.6) this.fase = 'encostado';
     else if (!this.manobrar(this.vaga, 'encostado')) this.outraVaga();
     return FREIA;
   }
