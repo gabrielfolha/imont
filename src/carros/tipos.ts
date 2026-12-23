@@ -10,6 +10,8 @@ export interface Motor {
   inercia: number;
   /** Quanto o motor segura com o pé fora do pedal, em Nm: na lenta e no corte. */
   freioMotor: readonly [lenta: number, corte: number];
+  /** Só nos turbos: segundos para a turbina encher depois que o pé desce. */
+  turbo?: number;
 }
 
 export interface Transmissao {
@@ -20,14 +22,20 @@ export interface Transmissao {
   diferencial: number;
   /** Parte da força do motor que chega às rodas, de 0 a 1. */
   rendimento: number;
+  /** Só na integral: parte da força que vai para a frente, de 0 a 1. Sem isso, metade. */
+  divisaoFrente?: number;
   /** Relação extra da caixa de transferência, só nos 4x4 que têm. */
   reduzida?: number;
-  /** Só com conversor: rotação que o motor alcança com o carro preso no freio e o pé no fundo. */
-  estol?: number;
+  /**
+   * Conversor de torque, no lugar da embreagem: giro que o motor alcança com o carro preso no freio
+   * e o pé no fundo, e quantas vezes o torque aumenta nessa hora.
+   */
+  conversor?: { estol: number; multiplica: number };
+  /** Controle de tração: corta o motor quando a roda patina. */
+  controleTracao?: boolean;
 }
 
-/** Na integral, a parte da força que vai para a frente, de 0 a 1. */
-export type Tracao = 'dianteira' | 'traseira' | { integral: number };
+export type Tracao = 'dianteira' | 'traseira' | 'integral';
 
 /**
  * Convenção do projeto inteiro (igual à do Jolt):

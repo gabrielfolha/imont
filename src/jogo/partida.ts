@@ -58,6 +58,8 @@ export class Partida {
   aoBater: (e: Encosto) => void = () => undefined;
   /** Puxou o freio de mão onde não dá para deixar o carro. */
   aoRecusar: (l: Lugar) => void = () => undefined;
+  /** A alavanca do freio de mão subiu (verdadeiro) ou desceu. */
+  aoFreioDeMao: (puxou: boolean) => void = () => undefined;
   /** Mede o que há em volta do carro. */
   readonly sonda: Sonda;
   private readonly mundo: Mundo;
@@ -68,6 +70,7 @@ export class Partida {
   private fim = 0;
   /** Já disse que ali não dá, neste puxão do freio de mão. */
   private recusou = false;
+  private maoPuxada = false;
   private volanteAntes = 0;
   /** Os pedais vêm do trackpad. */
   private pes = false;
@@ -104,7 +107,7 @@ export class Partida {
     this.sinalizou = this.ladoDaSeta ? false : null;
     this.comSeta = 0;
     this.tempo = this.toques = this.manobras = this.fim = this.sentido = this.andou = this.sobra = 0;
-    this.comecou = this.recusou = false;
+    this.comecou = this.recusou = this.maoPuxada = false;
     this.resultado = null;
     this.parada = this.missao.parada ? 0 : null;
     this.recuo = null;
@@ -135,6 +138,8 @@ export class Partida {
     const pes = this.pedais.passo(terminou ? { acelerador: 0, freio: 0.5 } : decisao, c.analogico, c.meioPe, a, PASSO);
     this.carro.ajustes = { acelerador: a.forcaAcelerador, freio: a.forcaFreio, marchaLenta: a.marchaLenta, suspensao: a.suspensao };
     this.carro.pedais = { marcha: decisao.marcha, ...pes, freioMao: terminou ? 1 : c.freioMao, volante: c.volante };
+    const mao = this.carro.pedais.freioMao > 0.5;
+    if (mao !== this.maoPuxada) this.aoFreioDeMao((this.maoPuxada = mao));
     this.carro.aplicarForcas(PASSO);
     this.mundo.passo(PASSO);
     this.antes = this.agora;
@@ -233,6 +238,11 @@ export class Partida {
   private pontuar(lugar: Lugar): Resultado {
     const { encaixe, tempo, toques, manobras, recuo, parada, sinalizou } = this;
     return pontuar(this.missao, { encaixe, lugar, tempo, toques, manobras, recuo, parou: parada === null ? null : parada === 1, seta: lugar.onde === 'marcada' ? sinalizou : null });
+  }
+
+  /** Acelerando contra o freio de mão. */
+  get resistindo(): boolean {
+    return this.maoPuxada && !this.resultado && this.pedais.acelerador.valor > 0.12;
   }
 
   /** O carro está certo na vaga (falta só ficar parado). */

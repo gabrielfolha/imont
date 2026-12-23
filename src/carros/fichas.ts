@@ -14,7 +14,7 @@ export const hatch91: FichaCarro = {
   raioRoda: 0.288,
   larguraPneu: 0.175,
   vaoLivre: 0.14,
-  massa: 880,
+  massa: 945,
   alturaCG: 0.52,
   pesoDianteiro: 0.61,
   tracao: 'dianteira',

@@ -37,7 +37,11 @@ export class Hud {
   private readonly acelerador = el('i');
   private readonly freio = el('i');
   private readonly zona = new ZonaDedo();
-  private readonly mao = el('div', { class: 'freioMao' }, 'freio de mão');
+  private readonly mao = el('div', { class: 'freioMao' }, svg('0 0 40 28',
+    ['circle', { cx: '20', cy: '14', r: '9.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.6' }],
+    ['path', { d: 'M8.5 3.5 A15.5 15.5 0 0 0 8.5 24.5 M31.5 3.5 A15.5 15.5 0 0 1 31.5 24.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.6', 'stroke-linecap': 'round' }],
+    ['path', { d: 'M20 8.5 V15 M20 18.6 V19.4', stroke: 'currentColor', 'stroke-width': '2.8', 'stroke-linecap': 'round' }],
+  ), 'freio de mão');
   private readonly rpm = el('i');
   private readonly rpmTexto = el('span');
   private readonly giro = el('div', { class: 'giro' }, this.rpm, this.rpmTexto);
@@ -45,6 +49,7 @@ export class Hud {
   private ajuda: Ajuda = 'normal';
   private modo = '';
   private avisoAte = 0;
+  private resistindoDesde = 0;
   private medirEm = 0;
   private readonly escrito = new Map<HTMLElement, string>();
 
@@ -121,6 +126,9 @@ export class Hud {
     this.freio.style.setProperty('--curso', p.pedais.freio.valor.toFixed(3));
     this.zona.mostrar(pe, -p.carro.pedais.volante);
     this.mao.classList.toggle('ligado', p.carro.pedais.freioMao > 0.5);
+    this.mao.classList.toggle('resistindo', p.resistindo);
+    if (!p.resistindo) this.resistindoDesde = performance.now();
+    else if (performance.now() - this.resistindoDesde > 700) this.avisar('Freio de mão puxado: Espaço solta', 'ruim', 0.3);
     this.atualizarMarchas(p);
     this.medirQuadro();
     if (performance.now() > this.avisoAte) this.aviso.classList.remove('visivel');

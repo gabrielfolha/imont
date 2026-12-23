@@ -490,3 +490,34 @@ export async function espelhoDireito({ pagina, foto }) {
   await pagina.waitForTimeout(700);
   await foto('direito-hatch');
 }
+
+/** Freio de mão com a tecla de verdade: puxa, acelera contra ele, solta, e o puxão com o carro andando. */
+export async function alavanca({ pagina, foto }) {
+  const t = pagina.keyboard;
+  const ler = async (nome) => console.log(nome.padEnd(30), await pagina.evaluate(() => {
+    const { partida } = window.__imont.jogo;
+    return `mão ${partida.carro.pedais.freioMao}  resistindo ${partida.resistindo}  ${(partida.carro.velocidade * 3.6).toFixed(1)} km/h  ${partida.cambio.marcha}`;
+  }));
+  await pagina.getByRole('button', { name: 'Jogar' }).click();
+  await pagina.waitForTimeout(400);
+  await t.press('Space', { delay: 60 });
+  await pagina.waitForTimeout(300);
+  await ler('Espaço pula a apresentação');
+  await t.press('Space', { delay: 60 });
+  await pagina.waitForTimeout(150);
+  await ler('toque');
+  await t.down('KeyW');
+  await pagina.waitForTimeout(1500);
+  await ler('acelerando contra ele');
+  await foto('alavanca');
+  await t.press('Space', { delay: 60 });
+  await pagina.waitForTimeout(1300);
+  await ler('soltou, ainda no W');
+  await t.up('KeyW');
+  await t.down('Space');
+  await pagina.waitForTimeout(500);
+  await ler('puxão, segurando');
+  await t.up('Space');
+  await pagina.waitForTimeout(100);
+  await ler('soltou a tecla');
+}

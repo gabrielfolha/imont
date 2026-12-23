@@ -1,8 +1,8 @@
 import type { Tracao } from '../carros/tipos';
 
 /** Parte da força do motor que vai para cada eixo. */
-export function forcaPorEixo(tracao: Tracao): { dianteiro: number; traseiro: number } {
-  const dianteiro = tracao === 'dianteira' ? 1 : tracao === 'traseira' ? 0 : tracao.integral;
+export function forcaPorEixo(tracao: Tracao, divisaoFrente = 0.5): { dianteiro: number; traseiro: number } {
+  const dianteiro = tracao === 'dianteira' ? 1 : tracao === 'traseira' ? 0 : divisaoFrente;
   return { dianteiro, traseiro: 1 - dianteiro };
 }
 

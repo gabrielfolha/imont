@@ -118,6 +118,7 @@ export class Jogo {
       this.hud.avisar(`Encostou: ${e.nome}`, 'ruim');
     };
     b.partida.aoRecusar = (l) => this.hud.avisar(l.onde === 'longe' ? 'O lugar combinado é mais perto da marca no mapa' : 'Aqui o carro atrapalha a passagem', 'ruim', 2.4);
+    b.partida.aoFreioDeMao = (puxou) => this.som.freioDeMao(puxou);
     b.partida.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
     this.entrada.usarVolante(b.partida.carro.geometria.volanteMaximo);
     this.cameras.ficha = b.ficha;
@@ -183,6 +184,8 @@ export class Jogo {
     this.cameras.encerrarApresentacao();
     this.hud.apresentar(null);
     this.hud.reiniciar();
+    // a tecla que pulou a apresentação não é comando
+    this.entrada.zerar();
     this.tela = 'jogando';
   }
 

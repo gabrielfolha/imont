@@ -102,7 +102,7 @@ function aFaixa(s: Situacao): Passo | null {
     return { etapa: 1, icone: falta < 1 ? 'pare' : 'frente', texto: 'Suba e pare dentro da faixa amarela', nota: falta < 1 ? 'Pare agora' : `Faltam ${metros(falta)}` };
   }
   if (s.z > z1 - 0.6) return null;
-  return { etapa: 2, icone: 'frente', texto: 'Saia sem deixar o carro voltar', nota: `Segure Espaço, acelere${s.dedo ? '' : ' com W'} e só então solte o Espaço` };
+  return { etapa: 2, icone: 'frente', texto: 'Saia sem deixar o carro voltar', nota: `Com o freio de mão puxado, acelere${s.dedo ? '' : ' com W'} e só então solte: Espaço` };
 }
 
 const naVaga = (s: Situacao): Passo => {
