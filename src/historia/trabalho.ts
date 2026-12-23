@@ -1,3 +1,4 @@
+import type { CarroDaRua } from '../fisica/frota';
 import type { Fechamento } from '../jogo/turno/turno';
 import type { PedidoDeTurno, ResultadoDoTurno } from './dia';
 
@@ -7,6 +8,15 @@ export interface Trabalho {
   pertoDoQuadro(x: number, z: number): boolean;
   comecar(p: PedidoDeTurno): void;
   aoAcabar: (r: ResultadoDoTurno) => void;
+  /** O turno que corre dentro da cidade; nulo fora do horário e enquanto ele acontece noutro mapa. */
+  readonly emCurso?: TurnoEmCurso | null;
+}
+
+/** O que o turno sabe dos carros e a tecla F precisa enquanto ele corre. */
+export interface TurnoEmCurso {
+  dono(c: CarroDaRua): string | null;
+  readonly esperado: CarroDaRua | null;
+  barra(c: CarroDaRua): string | null;
 }
 
 /** Do jeito que o turno fecha para o que o dia quer saber. O humor do patrão sai das estrelas e dos raspões. */

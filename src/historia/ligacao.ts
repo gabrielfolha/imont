@@ -19,6 +19,7 @@ import { Placas } from './placas';
 import type { Pose } from '../mapa/vaga';
 import { topo } from './topo';
 import { type JogoDoDia, Rotina } from './rotina';
+import type { Trabalho } from './trabalho';
 import { TurnoEmOutroMapa } from './turno-fora';
 
 /** A menos disto da lataria (m), a tecla F é do carro, e não do portão. */
@@ -58,12 +59,6 @@ export class Historia {
     this.correio = new Correio(this.cidade);
     this.parados = new CarrosParados(passeio, (id) => (catalogo.find((c) => c.id === (id ?? jogo.opcoes.carro)) ?? catalogo[0]!).ficha);
     this.parados.jogador = () => this.aqui;
-    // em qual carro ele vai entrar, e qual a missão quer, entre dois lado a lado
-    jogo.aPe.dono = (c) => this.parados.donoDe(c);
-    jogo.aPe.esperado = () => {
-      const id = this.motor.carroEsperado;
-      return id ? this.parados.carro(id) : null;
-    };
     // entrar nele depois não pode engasgar
     this.parados.aoPedir = ({ id }) => void carregarCarro(id).then(montarCarro).catch(() => undefined);
     this.mundo = new MundoFisico(passeio, {
@@ -90,6 +85,7 @@ export class Historia {
     this.gente = new GenteDaHistoria(cena, jogo.bordo, (x, z, raio) => jogo.aPe.multidao.parados(x, z, raio, []), chao);
     this.placas = new Placas(cena, this.cidade, chao);
     const trabalho = new TurnoEmOutroMapa(this.cidade.marco('restaurante').porta);
+    this.saberDosCarros(trabalho);
     this.rotina = new Rotina(this.doDia, this.motor, this.cidade, trabalho);
     this.celular = new Celular(this.motor, this.correio, this.cidade, predios, this.rotina);
     this.celular.aoMexer = (aberto) => this.pegarCelular(aberto);
@@ -113,6 +109,17 @@ export class Historia {
     trabalho.voltou();
     this.rotina.abrir();
     this.mudou();
+  }
+
+  /** Em qual carro ele vai entrar e, entre dois lado a lado, qual o turno ou a missão quer. */
+  private saberDosCarros(trabalho: Trabalho): void {
+    const { aPe } = this.jogo;
+    aPe.dono = (c) => trabalho.emCurso?.dono(c) ?? this.parados.donoDe(c);
+    aPe.barrar = (c) => trabalho.emCurso?.barra(c) ?? null;
+    aPe.esperado = () => {
+      const id = this.motor.carroEsperado;
+      return trabalho.emCurso?.esperado ?? (id ? this.parados.carro(id) : null);
+    };
   }
 
   /** O que o dia pede ao jogo, com os carros e o personagem daqui. */
