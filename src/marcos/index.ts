@@ -36,7 +36,7 @@ export { Colados, type MateriaisColados } from './colados';
 export { type MateriaisMarcos, criarMateriaisMarcos } from './materiais';
 export { TIPOS } from './nomes';
 export { tipoDoMapa } from './ramo';
-export type { Erguido, Lugar, Parada, Solido, TipoComercio, VagaFrente } from './tipos';
+export type { CoisaLeve, Erguido, Lugar, Parada, Solido, TipoComercio, VagaFrente } from './tipos';
 
 const FABRICAS = {
   posto,

@@ -6,7 +6,7 @@ import type { P3 } from '../../cenario/malha';
 import { letreiroDe, recorteIcone } from '../letras';
 import { type Icone, NOMES } from '../nomes';
 import { marcarPorta, reboco } from '../obra';
-import { ACM, ALUMINIO, AMARELO, BRANCO, type Obra, PRETO, TINTA_BRANCA, anotarSolido, escrever, faixa, legivel, luminaria, noChao, piso, retanguloDentro, rumoDe } from '../pecas';
+import { ACM, ALUMINIO, AMARELO, BRANCO, type Obra, PRETO, TINTA_BRANCA, anotarSolido, escrever, faixa, largar, legivel, luminaria, noChao, piso, retanguloDentro, rumoDe } from '../pecas';
 
 /*
  * O que se faz num terreno sem prédio no meio do comércio: estacionamento pago, em que se entra e se manobra,
@@ -247,30 +247,14 @@ function cancela(o: Obra, x: number, z: number, s: number, l: number): void {
   });
 }
 
-/** Postes baixos ligados por corrente. */
+/** Postes baixos ligados por corrente: o carro que erra a entrada leva alguns. */
 function corrente(o: Obra, a: number, b: number, z: number, tom: string): void {
-  const { m } = o;
   const n = Math.max(1, Math.round((b - a) / 1.9));
-  const no = (i: number): P3 => {
-    const x = a + ((b - a) * i) / n;
-    return [x, o.chao(x, z), z];
-  };
+  const medida = (b - a) / n;
   for (let i = 0; i <= n; i++) {
-    const [x, y] = no(i);
-    m.tubo([x, y - 0.1, z], [x, y + 0.85, z], 0.055, ACM(tom, 0.4), 6, 0.055, true);
-    anotarSolido(o, x - 0.06, x + 0.06, y - 0.1, y + 0.85, z - 0.06, z + 0.06);
-    if (!i) continue;
-    // a barriga da corrente entre este poste e o de antes
-    const [ax, ay] = no(i - 1);
-    anotarSolido(o, ax, x, Math.min(ay, y) + 0.5, Math.max(ay, y) + 0.8, z - 0.02, z + 0.02);
+    const x = a + medida * i;
+    largar(o, 'corrente', x, z, { tom, ...(i < n && { medida, sobe: o.chao(x + medida, z) - o.chao(x, z) }) });
   }
-  m.com({ classe: 'miudo' }, () => {
-    for (let i = 0; i < n; i++) {
-      const [p, q] = [no(i), no(i + 1)];
-      const c = (t: number): P3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t + 0.78 - Math.sin(Math.PI * t) * 0.24, z];
-      for (let k = 0; k < 5; k++) m.tubo(c(k / 5), c((k + 1) / 5), 0.018, k % 2 ? BRANCO : AMARELO, 4);
-    }
-  });
 }
 
 const PROPAGANDAS: readonly (readonly [readonly string[], Icone, string, string, string])[] = [
