@@ -1,6 +1,7 @@
 import { menorAngulo } from '../pessoas/anim/passos';
 import type { Pessoa } from '../pessoas/mente/pessoa';
 import { Trajeto } from '../pessoas/mente/rede';
+import type { Porta } from '../real/portas';
 import type { P2 } from '../transito/linha';
 
 /*
@@ -10,6 +11,8 @@ import type { P2 } from '../transito/linha';
 export type Roteiro<T = void> = Generator<void, T, void>;
 export interface Relogio {
   dt: number;
+  /** O passo é o da própria multidão: o desenho desliza de um para o outro. */
+  daMultidao?: true;
 }
 
 export function* esperar(r: Relogio, segundos: number): Roteiro {
@@ -17,7 +20,7 @@ export function* esperar(r: Relogio, segundos: number): Roteiro {
 }
 
 /** Derrubada ou sacudindo a roupa: nada do roteiro anda antes de ela estar de pé. */
-const ocupada = (p: Pessoa): boolean => !!p.caida || (p.manca > 0 && p.gesticulando);
+export const ocupada = (p: Pessoa): boolean => !!p.caida || (p.manca > 0 && p.gesticulando);
 
 /** Vai por um caminho, contado de novo se alguma coisa a tirar dele. Devolve se chegou. */
 export function* seguir(p: Pessoa, caminho: () => Trajeto | null, vezes = 5): Roteiro<boolean> {
@@ -57,12 +60,28 @@ export function* reto(r: Relogio, p: Pessoa, pontos: readonly P2[]): Roteiro {
       Object.assign(p, { vx: (dx / d) * v, vz: (dz / d) * v, x: p.x + (dx / d) * anda, z: p.z + (dz / d) * anda });
       const falta = menorAngulo(Math.atan2(dx, dz) - p.rumo);
       if (d > 0.12) p.rumo = menorAngulo(p.rumo + Math.sign(falta) * Math.min(Math.abs(falta), 6 * r.dt));
-      Object.assign(p.antes, { x: p.x, z: p.z, rumo: p.rumo });
+      if (!r.daMultidao) Object.assign(p.antes, { x: p.x, z: p.z, rumo: p.rumo });
       yield;
     }
   }
   p.vx = p.vz = 0;
 }
+
+/** Vira o corpo sem sair do lugar. */
+export function* virar(r: Relogio, p: Pessoa, rumo: number): Roteiro {
+  p.guia = 'cena';
+  for (let falta = 1; Math.abs(falta) > 0.02 && !p.caida;) {
+    falta = menorAngulo(rumo - p.rumo);
+    p.rumo = menorAngulo(p.rumo + Math.sign(falta) * Math.min(Math.abs(falta), 3.4 * r.dt));
+    yield;
+  }
+}
+
+/** Mais longe que isto do meio da calçada, em metros, a porta fica para dentro do lote. */
+export const PERTO_DA_CALCADA = 3.5;
+
+/** Um passo para dentro da porta. */
+export const paraDentro = (p: Porta): P2 => [p.x - Math.sin(p.rumo) * 0.9, p.z - Math.cos(p.rumo) * 0.9];
 
 /** Sai de vista: entrou numa porta. */
 export function sumir(p: Pessoa): void {

@@ -71,8 +71,10 @@ export class Mundo {
   impactos: Impacto[] = [];
   /** Retrovisores que encostaram em alguma coisa no último passo, também os que já estavam dobrados. */
   espelhos: EspelhoTocado[] = [];
-  /** Carros que se tocam agora: um não dorme sem o outro. */
+  /** Carros que se tocam agora, também por meio do que caiu em cima dos dois: um não dorme sem o outro. */
   juntos: [Movel, Movel][] = [];
+  /** Carros em que alguma coisa solta ainda se mexe: ela os acordaria no passo seguinte. */
+  readonly inquietos = new Set<Movel>();
   /** Onde o fundo ou o para-choque raspou no chão no último passo. */
   raspoes: Raspao[] = [];
   /** Gente derrubada e o que ela deixou cair: o carro bate neles e não sente. */
@@ -115,6 +117,7 @@ export class Mundo {
     this.impactos = [];
     this.espelhos = [];
     this.juntos = [];
+    this.inquietos.clear();
     for (const q of this.noPasso) q.antes(dt);
     this.jolt.Step(dt, 1);
     for (const q of this.noPasso) q.depois(dt);

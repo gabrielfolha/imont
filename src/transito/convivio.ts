@@ -8,6 +8,9 @@ import type { Estorvo, Transito } from './transito';
 
 type NaFaixa = 'ninguém' | 'espera' | 'passa';
 
+/** Segundos de gente passando sem parar até quem chega à faixa dar a vez aos carros, e por quanto tempo dá. */
+const [SEGUIDO, DA_A_VEZ] = [12, 7];
+
 /** Um carro do trânsito, como quem está a pé o vê. */
 export function carroVisto(m: Motorista): CarroVisto {
   const { x, z, rumo } = m.pose;
@@ -23,13 +26,16 @@ export class Convivio {
   private areas = new Map<string, ReturnType<typeof areaDaFaixa>>();
   private readonly faixas = new Map<string, NaFaixa>();
   private readonly farolDe = new Map<string, string>();
+  /** Onde passa gente sem parar: desde quando e, depois que cansou, até quando é a vez dos carros. */
+  private readonly fluxo = new Map<string, { desde: number; carrosAte: number }>();
 
   constructor(private readonly transito: Transito, private readonly gente: Multidao, travessias: readonly Travessia[]) {
     this.trocarRede(travessias);
     transito.aPe = (t) => this.faixas.get(t) ?? 'ninguém';
     gente.farolDePe = (t) => {
       const no = this.farolDe.get(t);
-      return no === undefined ? null : transito.rede.farois.get(no)!.pe(t, transito.tempo);
+      if (no !== undefined) return transito.rede.farois.get(no)!.pe(t, transito.tempo);
+      return this.dosCarros(t) ? { cor: 'vermelho', resta: this.fluxo.get(t)!.carrosAte - transito.tempo } : null;
     };
   }
 
@@ -71,6 +77,22 @@ export class Convivio {
       if (como) marcar(...como);
     }
     for (const [id, area] of this.areas) if (aPe && distancia(area, aPe.x, aPe.z).d < 0.3) marcar(id, 'passa');
+    this.revezar();
+  }
+
+  /** Numa faixa sem farol a gente vai aos punhados: depois de um tempo passando, quem chega espera os carros irem. */
+  private revezar(): void {
+    const { tempo } = this.transito;
+    for (const [id, f] of this.fluxo) if (tempo > f.carrosAte && !this.faixas.has(id)) this.fluxo.delete(id);
+    for (const id of this.faixas.keys()) {
+      const f = this.fluxo.get(id);
+      if (!f || (f.carrosAte > 0 && tempo > f.carrosAte)) this.fluxo.set(id, { desde: tempo, carrosAte: 0 });
+      else if (!f.carrosAte && tempo - f.desde > SEGUIDO) f.carrosAte = tempo + DA_A_VEZ;
+    }
+  }
+
+  private dosCarros(faixa: string): boolean {
+    return (this.fluxo.get(faixa)?.carrosAte ?? 0) > this.transito.tempo;
   }
 
   private emQueFaixa(p: Pessoa): [string, NaFaixa] | null {
@@ -85,6 +107,6 @@ export class Convivio {
     if (!w || w.s0 - p.s > 0.9) return null;
     if (p.esperando === 0) return w.s0 - p.s < 0.5 ? [w.travessia!.id, 'passa'] : null;
     // com farol, a vez de cada um é dele: ninguém para no verde por quem espera
-    return this.farolDe.has(w.travessia!.id) ? null : [w.travessia!.id, 'espera'];
+    return this.farolDe.has(w.travessia!.id) || this.dosCarros(w.travessia!.id) ? null : [w.travessia!.id, 'espera'];
   }
 }

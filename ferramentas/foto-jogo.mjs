@@ -25,10 +25,11 @@ import * as daPintura from './roteiros-pintura.mjs';
 import * as dosPassos from './roteiros-passos.mjs';
 import * as doPosto from './roteiros-posto.mjs';
 import * as daRe from './roteiros-re.mjs';
+import * as doTranco from './roteiros-tranco.mjs';
 import * as doMundoUnico from './roteiros-unico.mjs';
 import * as daVida from './roteiros-vida.mjs';
 
-const roteiros = { ...dasMissoes, ...doCenario, ...daCidade, ...doDia, ...daHistoria, ...doMundoUnico, ...doPosto, ...doJogador, ...daRe, ...daVida, ...doMapa, ...daCalcada, ...dosPassos, ...daPintura };
+const roteiros = { ...dasMissoes, ...doCenario, ...daCidade, ...doDia, ...daHistoria, ...doMundoUnico, ...doPosto, ...doJogador, ...daRe, ...daVida, ...doMapa, ...daCalcada, ...dosPassos, ...daPintura, ...doTranco };
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const [nome = 'geral', largura = '1440', altura = '900', proporcao = '1'] = process.argv.slice(2);
@@ -91,7 +92,8 @@ setTimeout(() => {
 try {
   navegador = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', ...(process.env.IMONT_SEM_LIMITE ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])] });
   const pagina = await navegador.newPage({ viewport: { width: Number(largura), height: Number(altura) }, deviceScaleFactor: Number(proporcao) });
-  pagina.on('console', (m) => ['error', 'warning'].includes(m.type()) && erros.push(`${m.type()}: ${m.text()}`));
+  // a mesa de som montada antes do clique espera calada: o aviso disso não é erro
+  pagina.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/AudioContext was not allowed to start/.test(m.text()) && erros.push(`${m.type()}: ${m.text()}`));
   pagina.on('pageerror', (e) => erros.push(`exceção: ${e.message}`));
   pagina.on('response', (r) => r.status() >= 400 && !r.url().endsWith('favicon.ico') && erros.push(`${r.status()} ${r.url()}`));
   // anota o relógio e a CPU de cada quadro desde a abertura, por fora do jogo

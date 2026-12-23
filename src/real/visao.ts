@@ -1,5 +1,6 @@
 import type { PerspectiveCamera } from 'three';
 import type { Predio } from './formato';
+import { alturaPredio } from './predios';
 
 type P2 = readonly [x: number, z: number];
 
@@ -15,25 +16,29 @@ const CORPO = 0.4;
 /** A parede a menos disto do ponto não conta: é a que está atrás dele, e o contorno pode avançar um palmo na calçada. */
 const ENCOSTADO = 1;
 const TRECHO = 45;
+/** Do chão até os olhos de quem joga, quando não há câmera, e até o alto de quem não pode ser visto. */
+const [OLHOS, CABECA] = [2.2, 1.8];
 
 /** O que quem joga pode estar vendo da cidade: carro e gente só surgem e somem onde ela diz que não se vê. */
 export class Visao {
   private x = 0;
   private z = 0;
+  private y = OLHOS;
   private rumo = 0;
   private meia = 1;
 
-  constructor(private readonly predios: (x: number, z: number, raio: number) => readonly Predio[]) {}
+  /** `chao` é a altura do chão: do alto de um morro se vê a rua de baixo por cima das casas. */
+  constructor(private readonly predios: (x: number, z: number, raio: number) => readonly Predio[], private readonly chao: (x: number, z: number) => number) {}
 
   /** Uma vez por quadro. */
   olhar(camera: PerspectiveCamera): void {
     const m = camera.matrixWorld.elements;
-    this.apontar(m[12]!, m[14]!, Math.atan2(-m[8]!, -m[10]!), Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect));
+    this.apontar(m[12]!, m[14]!, Math.atan2(-m[8]!, -m[10]!), Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), m[13]!);
   }
 
-  /** `meia` é metade da abertura, em radianos. */
-  apontar(x: number, z: number, rumo: number, meia: number): void {
-    Object.assign(this, { x, z, rumo, meia });
+  /** `meia` é metade da abertura, em radianos; `y`, a altura dos olhos. */
+  apontar(x: number, z: number, rumo: number, meia: number, y = this.chao(x, z) + OLHOS): void {
+    Object.assign(this, { x, y, z, rumo, meia });
   }
 
   escondido = (x: number, z: number): boolean => {
@@ -45,22 +50,26 @@ export class Visao {
     return (giro > this.meia + FOLGA && longe > DE_COSTAS) || [-CORPO, CORPO].every((l) => this.tapado(x + (dz / longe) * l, z - (dx / longe) * l));
   };
 
-  /** Há uma parede entre quem joga e este ponto? */
+  /** Há uma parede entre quem joga e este ponto, mais alta do que a linha de vista? */
   private tapado(x: number, z: number): boolean {
     const longe = Math.hypot(x - this.x, z - this.z);
     const [ux, uz] = [(x - this.x) / longe, (z - this.z) / longe];
-    // a linha de vista cruza esta parede? `ao` é quanto se anda por ela até o canto, e `de` quanto o canto fica para o lado
-    const cruza = ([ax, az]: P2, [bx, bz]: P2): boolean => {
+    let alvo: number | null = null;
+    // a linha de vista passa por cima deste topo, a `s` metros daqui?
+    const porCima = (s: number, topo: number): boolean => this.y + (((alvo ??= this.chao(x, z) + CABECA) - this.y) * s) / longe > topo;
+    // a linha de vista para nesta parede? `ao` é quanto se anda por ela até o canto, e `de` quanto o canto fica para o lado
+    const para = ([ax, az]: P2, [bx, bz]: P2, topo: number): boolean => {
       const [deA, deB] = [(ax - this.x) * uz - (az - this.z) * ux, (bx - this.x) * uz - (bz - this.z) * ux];
       if (deA > 0 === deB > 0) return false;
       const [aoA, aoB] = [(ax - this.x) * ux + (az - this.z) * uz, (bx - this.x) * ux + (bz - this.z) * uz];
       const s = aoA + ((aoB - aoA) * deA) / (deA - deB);
-      return s > 0 && s < longe - ENCOSTADO;
+      return s > 0 && s < longe - ENCOSTADO && !porCima(s, topo);
     };
     for (let a = 0; a < longe; a += TRECHO) {
       const m = (a + Math.min(longe, a + TRECHO)) / 2;
       const perto = this.predios(this.x + ux * m, this.z + uz * m, TRECHO / 2 + 12);
-      if (perto.some(({ contorno: c }) => c.some((p, i) => cruza(p, c[(i + 1) % c.length]!)))) return true;
+      // um terreno baldio só tem o muro da frente: não tapa nada
+      if (perto.some((q) => q.uso !== 'terreno' && q.contorno.some((p, i) => para(p, q.contorno[(i + 1) % q.contorno.length]!, q.yFrente + alturaPredio(q))))) return true;
     }
     return false;
   }

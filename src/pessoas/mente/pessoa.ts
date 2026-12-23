@@ -3,6 +3,7 @@ import { type V3, limitar } from '../../fisica/matematica';
 import { type NomeGesto, type Objeto, gesto } from '../anim/gestos';
 import { menorAngulo } from '../anim/passos';
 import type { Aparencia } from '../aparencia';
+import type { Assento } from '../assento';
 import { type Ocasiao, frase } from '../falas';
 import { type Vizinho, desviar } from './desvio';
 import { type Forma2, distancia } from './plano';
@@ -79,6 +80,10 @@ export class Pessoa implements Vizinho {
    * passando pela porta ou sentada, e `fora` não está à vista de ninguém.
    */
   guia: 'mente' | 'cena' | 'carro' | 'fora' = 'mente';
+  /** O banco em que está sentada, ou se sentando. */
+  assento: Assento | null = null;
+  /** Altura do chão do lugar em que está, onde o chão visto de cima pode ser um telhado. */
+  piso: number | null = null;
   /** Anda no asfalto, ao lado de um carro parado: quem dirige tem de vê-la. */
   naPista = false;
   /** Para onde olha: x, altura acima do chão dali, z. */
@@ -147,7 +152,7 @@ export class Pessoa implements Vizinho {
 
   /** Aparece noutro lugar de uma vez, sem nada do que estava fazendo. */
   largar(x: number, z: number, rumo: number): void {
-    Object.assign(this, { x, z, rumo, vx: 0, vz: 0, trajeto: null, parada: null, destino: null, olhar: null, gesto: null, fala: null, distraida: false });
+    Object.assign(this, { x, z, rumo, vx: 0, vz: 0, trajeto: null, parada: null, destino: null, olhar: null, gesto: null, fala: null, distraida: false, assento: null, piso: null });
     this.naPista = false;
     this.gestoAte = this.esperando = this.empacada = 0;
     this.broncaEm = Infinity;
@@ -212,8 +217,23 @@ export class Pessoa implements Vizinho {
 
   /** Olha para este carro por um tempo, sem parar o que está fazendo. */
   reparar({ forma }: CarroVisto, segundos: number): void {
-    this.olhar = [forma.x, 0.9, forma.z];
+    this.fitar([forma.x, 0.9, forma.z], segundos);
+  }
+
+  /** Olha para um ponto (a altura é a partir do chão dali) por um tempo. */
+  fitar(onde: V3, segundos: number): void {
+    this.olhar = onde;
     this.olhouAte = this.relogio + segundos;
+  }
+
+  /** Uma batida ali perto: quem passa para um pouco e olha, se não está no meio da rua. */
+  espiar(x: number, z: number, segundos: number): void {
+    if (this.caida || this.guia !== 'mente' || !this.trajeto || this.parada || this.esperando || this.gesticulando) return;
+    if (this.trajeto.trecho(this.s).travessia || this.trajeto.trecho(this.s + 1).travessia) return;
+    this.distraida = false;
+    this.ficar(segundos, null, Math.atan2(x - this.x, z - this.z));
+    this.fazer('olharCarro');
+    this.fitar([x, 0.8, z], segundos);
   }
 
   /** Está caída. Enquanto se levanta, outra pancada derruba de novo. */
@@ -240,7 +260,7 @@ export class Pessoa implements Vizinho {
     this.caida = g;
     this.pancadas++;
     this.vulneravel = false;
-    this.trajeto = this.parada = this.destino = this.olhar = this.liberada = null;
+    this.trajeto = this.parada = this.destino = this.olhar = this.liberada = this.assento = null;
     this.gesto = this.fala = null;
     this.gestoAte = this.esperando = this.empacada = 0;
     this.broncaEm = Infinity;

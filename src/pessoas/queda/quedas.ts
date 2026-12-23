@@ -2,6 +2,7 @@ import type { Mundo } from '../../fisica/mundo';
 import type { V3 } from '../../fisica/matematica';
 import type { Animador } from '../anim/animador';
 import type { Chao } from '../anim/passos';
+import { chaoSob } from '../assento';
 import { frase } from '../falas';
 import type { Multidao } from '../mente/multidao';
 import type { Pessoa } from '../mente/pessoa';
@@ -56,7 +57,8 @@ export class Quedas {
     if (!c) this.casos.set(p, (c = { tombo: null, pancada: 0, perdidos: new Perdidos(a.esqueleto), sacolas: { ...p.sacolas } }));
     if (!c.tombo || c.pancada !== p.pancadas) {
       c.tombo?.destruir();
-      const { multidao, chao } = this;
+      const { multidao } = this;
+      const chao: Chao = (x, z) => chaoSob(this.chao, p.piso, x, z);
       const rua: Rua = {
         mundo, chao,
         get carros() {
@@ -77,7 +79,7 @@ export class Quedas {
     if (dePe) {
       tombo.destruir();
       c.tombo = null;
-      a.colocar({ x: p.x, y: this.chao(p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 });
+      a.colocar({ x: p.x, y: chaoSob(this.chao, p.piso, p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 });
       const perdeu = (['chineloE', 'chineloD'] as const).some((n) => c.perdidos.perdeu(n));
       p.levantar(this.multidao, perdeu && p.sorte() < 0.5 ? 'descalca' : c.perdidos.perdeu('sacolaE') && p.sorte() < 0.6 ? 'sacola' : 'atropelada');
     }
