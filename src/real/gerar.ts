@@ -3,6 +3,7 @@ import { type Malha, Tecelao } from './malha';
 import { tecerCruzamento } from './cruzamentos';
 import { tecerArvore, tecerMobiliario, tecerSemaforos } from './mobiliario';
 import { type MalhaCrua, construirPredios } from './fachadas';
+import { type Parado, carrosParados } from './parados';
 import { tecerColisao } from './predios';
 import { Chao, eixosDe, tecerTerreno } from './terreno';
 import { tecerVia } from './vias';
@@ -19,6 +20,8 @@ export interface BlocoGerado {
   malhas: Malha[];
   /** Os prédios na versão de ver de longe, com as construções do cenário. */
   predios: MalhaCrua[];
+  /** Carros estacionados nas ruas do bloco, em coordenadas da cidade. */
+  parados: Parado[];
 }
 
 /** O terreno desta vizinhança: é uma função só das ruas em volta e do morro, então emenda de bloco a bloco. */
@@ -48,7 +51,7 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
     for (const p of bloco.predios) tecerColisao(t, p, chao.altura);
     bloco.arvores.forEach(([x, z], k) => tecerArvore(t, x, chao.altura(x, z), z, (i * 7717 + j * 911 + k) >>> 0));
   }
-  return { i, j, x0, z0, malhas: t.malhas(), predios: bloco ? construirPredios(bloco.predios, chao, x0, z0, true).malhas : [] };
+  return { i, j, x0, z0, malhas: t.malhas(), predios: bloco ? construirPredios(bloco.predios, chao, x0, z0, true).malhas : [], parados: bloco ? bloco.vias.flatMap(carrosParados) : [] };
 }
 
 /** Os prédios do bloco com tudo: janelas, grades, muros e quintais. É pesado, então só se pede para o que está perto. */

@@ -112,7 +112,8 @@ export class ConsultaCidade {
   /** Altura do chão: o asfalto com os defeitos dele, a calçada, ou o terreno fora da rua. Nos cruzamentos vale a altura do eixo. */
   altura(x: number, z: number): number {
     const r = this.ruaPerto(x, z);
-    const naPeca = r !== null && r.s > r.via.estacoes[0]!.s && r.s < r.via.estacoes.at(-1)!.s;
+    // vale também em cima da estação da ponta: ali duas peças respondem igual
+    const naPeca = r !== null && (r.distancia > r.via.g - SARJETA || (r.s >= r.via.estacoes[0]!.s && r.s <= r.via.estacoes.at(-1)!.s));
     if (r && naPeca && r.distancia <= r.via.g - SARJETA) {
       let pista = this.pistas.get(r.via);
       if (!pista) this.pistas.set(r.via, (pista = new Pista(r.via)));

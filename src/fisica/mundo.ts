@@ -123,6 +123,21 @@ export class Mundo {
     return corpo;
   }
 
+  /** Põe um obstáculo depois de o mundo já estar rodando (carro parado de um bloco que carregou). Devolve a senha para tirar. */
+  porObjeto(o: Objeto): number {
+    this.criarObjeto(o, -1);
+    return [...this.objetos.keys()].at(-1)!;
+  }
+
+  /** Tira um obstáculo posto por `porObjeto`. */
+  tirarObjeto(senha: number): void {
+    if (!this.objetos.delete(senha)) return;
+    const id = new this.J.BodyID(senha);
+    this.corpos.RemoveBody(id);
+    this.corpos.DestroyBody(id);
+    this.J.destroy(id);
+  }
+
   /** Tira do mundo um corpo posto por `porMalha` e devolve a memória dele. */
   tirar(corpo: JoltModulo.Body): void {
     const id = corpo.GetID();

@@ -124,13 +124,13 @@ export function tecerTerreno(t: Tecelao, chao: Chao, x0: number, z0: number, lad
     for (let i = 0; i <= n; i++) {
       const [x, z] = [x0 + i * passo, z0 + j * passo];
       const { y, borda } = chao.medir(x, z);
-      // perto da rua, chão batido; longe, mato. Um ruído largo e um fino quebram a cor chapada
-      const mato = suave((borda - 1) / 9);
+      // no centro, o que sobra entre a calçada e a fachada é pátio cimentado; no bairro é quintal, e longe da rua é mato
+      const mato = Math.hypot(x, z) < 800 ? suave((borda - 6) / 8) : 1;
       const r = ruido(x * 0.07, z * 0.07) * 0.6 + ruido(x * 0.6, z * 0.6) * 0.4;
       const cor: [number, number, number] = [
-        0.5 + (0.3 - 0.5) * mato + (r - 0.5) * 0.1,
-        0.47 + (0.4 - 0.47) * mato + (r - 0.5) * 0.12,
-        0.42 + (0.2 - 0.42) * mato + (r - 0.5) * 0.06,
+        0.66 + (0.3 - 0.66) * mato + (r - 0.5) * 0.1,
+        0.64 + (0.4 - 0.64) * mato + (r - 0.5) * 0.12,
+        0.6 + (0.2 - 0.6) * mato + (r - 0.5) * 0.06,
       ];
       ids[j * (n + 1) + i] = t.ponto('grama', [x, y, z], undefined, cor);
       fundo[j * (n + 1) + i] = borda < -0.6 ? 1 : 0;
