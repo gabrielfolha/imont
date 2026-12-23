@@ -20,4 +20,5 @@ export const ficha: FichaCarro = {
   pesoDianteiro: 0.62,
   diametroGiro: 10,
   voltasVolante: 4,
+  semAbs: true,
 };

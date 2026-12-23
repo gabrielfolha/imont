@@ -63,7 +63,7 @@ export class Passeio {
     const a = this.ajustes;
     const v = this.carro.velocidade;
     const decisao = this.cambio.passo(c, v, PASSO);
-    const pes = this.pedais.passo(decisao, c.analogico, c.meioPe, a, PASSO);
+    const pes = this.pedais.passo(decisao, c.analogico, c.meioPe, a, PASSO, v);
     this.carro.ajustes = { acelerador: a.forcaAcelerador, freio: a.forcaFreio, marchaLenta: a.marchaLenta, suspensao: a.suspensao };
     this.carro.pedais = { marcha: decisao.marcha, ...pes, freioMao: c.freioMao, volante: c.volante };
     this.carro.aplicarForcas(PASSO);
