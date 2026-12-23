@@ -44,6 +44,9 @@ function toldo(m: Malha, x0: number, x1: number, y: number, r: Sorte): void {
   m.com({ classe: 'miudo' }, () => { for (const x of [x0 + 0.02, x1 - 0.02]) m.tubo([x, baixo, 0.02], [x, baixo, frente], 0.014, ZINCO, 5); });
 }
 
+/** A porta de aço quase no plano da parede: é ali que o carro encosta. */
+const RECUO_PORTA = 0.05;
+
 /** Comércio no alinhamento da calçada: portas de enrolar, marquise e moradia ou sala em cima. */
 export function loja(c: Canteiro, contornoSolto?: readonly Ponto[], andaresFixos?: number): void {
   const { m, r, p, largura: L } = c;
@@ -60,7 +63,7 @@ export function loja(c: Canteiro, contornoSolto?: readonly Ponto[], andaresFixos
   m.marcar('loja');
   m.com({ solo: c.quintal }, () => {
     const vitrine = (n: number, x: number, l: number): Vao => ({
-      x0: x - l / 2, x1: x + l / 2, y0: piso, y1: piso + 2.62, recuo: 0.16,
+      x0: x - l / 2, x1: x + l / 2, y0: piso, y1: piso + 2.62, recuo: RECUO_PORTA,
       desenhar: n === 0 && chance(r, 0.6)
         ? (q, v) => {
           // loja aberta: vidro de fora a fora e porta no meio

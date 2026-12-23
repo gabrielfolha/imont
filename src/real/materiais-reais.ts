@@ -1,5 +1,6 @@
-import { CanvasTexture, Color, DoubleSide, ImageLoader, type Material, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2 } from 'three';
+import { CanvasTexture, Color, DoubleSide, type Material, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture, Vector2 } from 'three';
 import { CAMADA, type Camada, LADRILHOS } from '../cenario/camadas';
+import { PROVISORIO, imagem, pintada } from '../cenario/texturas';
 import type { NomeMalha } from './malha';
 
 /** A superfície fotografada que cada malha usa, das mesmas imagens da rua de bairro. */
@@ -22,16 +23,28 @@ function pintar(lado: number, desenho: (c: CanvasRenderingContext2D) => void, co
   return t;
 }
 
-/** Cor e relevo de uma superfície, em texturas soltas: aqui cada malha tem um material só. */
-async function fotografar(c: Camada, outras: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}): Promise<MeshStandardMaterial> {
-  const carregar = new TextureLoader().setPath(`${import.meta.env.BASE_URL}texturas/`);
-  const [map, normalMap] = await Promise.all([carregar.loadAsync(`c-${c}.webp`), carregar.loadAsync(`n-${c}.webp`)]);
-  for (const t of [map, normalMap]) {
-    t.wrapS = t.wrapT = RepeatWrapping;
-    t.anisotropy = 8;
-  }
-  map.colorSpace = SRGBColorSpace;
-  return new MeshStandardMaterial({ map, normalMap, normalScale: new Vector2(0.8, 0.8), roughness: 0.92, ...outras });
+/** Uma foto que se repete. Começa num tom liso e vira a imagem quando ela chega: a rua não espera por ela. */
+function foto(nome: string, tom: string, cor: boolean): Texture {
+  const t = new Texture(pintada(4, tom));
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.anisotropy = 8;
+  t.flipY = false;
+  if (cor) t.colorSpace = SRGBColorSpace;
+  t.needsUpdate = true;
+  imagem(nome).then((img) => {
+    // a placa reserva o tamanho na primeira imagem: a de verdade é maior que a provisória
+    t.dispose();
+    t.image = img;
+    t.needsUpdate = true;
+  }, console.warn);
+  return t;
+}
+
+/** Cor e relevo de uma superfície. Quem usa a mesma foto divide a mesma textura. */
+function fotografar(c: Camada, prontas: Map<Camada, { map: Texture; normalMap: Texture }>, outras: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}): MeshStandardMaterial {
+  let par = prontas.get(c);
+  if (!par) prontas.set(c, (par = { map: foto(`c-${c}`, PROVISORIO[CAMADA[c]]!, true), normalMap: foto(`n-${c}`, 'rgb(128,128,225)', false) }));
+  return new MeshStandardMaterial({ ...par, normalScale: new Vector2(0.8, 0.8), roughness: 0.92, ...outras });
 }
 
 /** Um módulo de fachada de 3 m por 3 m: parede clara com uma janela. A tinta vem da cor do vértice. */
@@ -54,21 +67,28 @@ const fachada = () => pintar(256, (c) => {
   c.fillRect(66, 178, 124, 7);
 });
 
-/** O galho de folha larga de folhas.webp, que é o primeiro da imagem. */
-async function galho(): Promise<CanvasTexture> {
-  const folhas = await new ImageLoader().loadAsync(`${import.meta.env.BASE_URL}texturas/folhas.webp`);
-  return pintar(512, (c) => c.drawImage(folhas, 0, 0, 512, 512, 0, 0, 512, 512));
+/** O galho de folha larga de folhas.webp, que é o primeiro da imagem. Até ela chegar, a copa não aparece. */
+function galho(): CanvasTexture {
+  const t = pintar(512, () => undefined);
+  t.flipY = false;
+  imagem('folhas').then((img) => {
+    (t.image as HTMLCanvasElement).getContext('2d')!.drawImage(img, 0, img.height - 512, 512, 512, 0, 0, 512, 512);
+    img.close();
+    t.needsUpdate = true;
+  }, console.warn);
+  return t;
 }
 
-/** Liga cada nome de malha ao material que desenha. */
-export async function criarMateriaisReais(): Promise<Record<NomeMalha, Material>> {
+/** Liga cada nome de malha ao material que desenha. As fotos começam a baixar aqui e entram conforme chegam. */
+export function criarMateriaisReais(): Record<NomeMalha, Material> {
   const noChao = (nivel: number) => ({ polygonOffset: true, polygonOffsetFactor: -nivel, polygonOffsetUnits: -nivel });
   // a cor da árvore vem no vértice, já esverdeada: aqui ela só volta ao claro, porque a foto da folha também é verde
-  const copa = new MeshStandardMaterial({ map: await galho(), color: new Color(1.6, 1.15, 1.8), vertexColors: true, side: DoubleSide, alphaTest: 0.42, roughness: 0.8 });
+  const copa = new MeshStandardMaterial({ map: galho(), color: new Color(1.6, 1.15, 1.8), vertexColors: true, side: DoubleSide, alphaTest: 0.42, roughness: 0.8 });
   const proprios: Partial<Record<NomeMalha, ConstructorParameters<typeof MeshStandardMaterial>[0]>> = {
     sarjeta: { color: '#a19c92' }, guia: { color: '#dedbd0' }, saia: { color: '#c9c6bd' }, grama: { vertexColors: true }, telhado: { vertexColors: true }, laje: { vertexColors: true }, remendo: noChao(1),
   };
-  const fotos = Object.fromEntries(await Promise.all(Object.entries(FOTO).map(async ([n, c]) => [n, await fotografar(c, proprios[n as NomeMalha])]))) as Record<NomeMalha, Material>;
+  const prontas = new Map<Camada, { map: Texture; normalMap: Texture }>();
+  const fotos = Object.fromEntries(Object.entries(FOTO).map(([n, c]) => [n, fotografar(c, prontas, proprios[n as NomeMalha])])) as unknown as Record<NomeMalha, Material>;
   return {
     ...fotos,
     tintaBranca: new MeshStandardMaterial({ color: '#f7f6f0', roughness: 0.8, ...noChao(2) }),

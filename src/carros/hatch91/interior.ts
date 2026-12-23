@@ -28,6 +28,7 @@ export function painelVivo(): PainelVivo {
   return criarPonteiros(m, [
     { centro: em(210, 130), raio, ler: (l) => l.velocidade / 200 },
     { centro: em(558, 130), raio, ler: (l) => l.rpm / 7000 },
+    { centro: em(384, 186), raio: (52 / 256) * QUADRO.altura, ler: (l) => l.combustivel ?? 0.75 },
   ]);
 }
 

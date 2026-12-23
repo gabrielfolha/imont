@@ -1,17 +1,27 @@
 import { type V3, rumoDe } from '../../fisica/matematica';
 import type { CarroDaRua } from '../../fisica/frota';
 import { mapaDe } from '../../lugares/mapas';
+import { type Frente, NA_PITANGUEIRA, ehRestaurante } from '../../lugares/restaurante/frente';
 import type { Mapa } from '../../mapa/mapa';
 import type { Vaga } from '../../mapa/missoes';
 import { type Lugar3D, NO_LUGAR, levar, levarArea, levarPose, trazer } from '../../mapa/pedaco';
 import type { Pose } from '../../mapa/vaga';
+import type { Territorio } from '../palco';
+
+/** O chão em volta e o lote assentado nele: a rua de desenho ou a cidade. */
+export type Solo = Pick<Territorio, 'pecas' | 'altura' | 'rodavel'>;
 
 /**
  * Onde o restaurante está assentado. O turno inteiro pensa nas coordenadas do restaurante, esteja ele onde e virado como
  * estiver; é só por aqui que se passa delas para as do mundo e de volta.
  */
-export class Sitio {
-  constructor(readonly mapa: Mapa = mapaDe('restaurante'), readonly lugar: Lugar3D = NO_LUGAR) {}
+export class Sitio<M extends Solo = Solo> {
+  /** A calçada e a rua diante da porta. */
+  readonly frente: Frente;
+
+  constructor(readonly mapa: M, readonly lugar: Lugar3D = NO_LUGAR) {
+    this.frente = mapa.pecas.map((p) => p.pedaco).find(ehRestaurante)?.frente ?? NA_PITANGUEIRA;
+  }
 
   /** Do restaurante para o mundo. */
   levar<T extends Pose>(p: T): T {
@@ -54,5 +64,5 @@ export class Sitio {
 }
 
 /** O restaurante no lugar em que foi desenhado: é nele que se fazem as contas de quem passa por onde. */
-let desenho: Sitio | null = null;
-export const noDesenho = (): Sitio => (desenho ??= new Sitio());
+let desenho: Sitio<Mapa> | null = null;
+export const noDesenho = (): Sitio<Mapa> => (desenho ??= new Sitio(mapaDe('restaurante')));

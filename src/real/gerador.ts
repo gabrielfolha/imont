@@ -1,5 +1,5 @@
 import type { PecaCrua } from '../marcos/bloco';
-import type { Indice } from './formato';
+import { type Indice, chaveBloco } from './formato';
 import type { MalhaCrua } from './fachadas';
 import type { BlocoGerado } from './gerar';
 import type { PlantaBloco } from './planta';
@@ -25,6 +25,7 @@ export class Gerador {
   /** Cada pedido leva uma senha e a resposta volta com ela: o obreiro pode terminar fora de ordem. */
   private readonly espera = new Map<number, (r: unknown) => void>();
   private senha = 0;
+  private readonly adiantados = new Map<string, Promise<Resposta>>();
 
   constructor(indice: Indice, base: string) {
     this.obreiro = new Worker(new URL('./gerador.worker.ts', import.meta.url), { type: 'module' });
@@ -35,7 +36,22 @@ export class Gerador {
     this.obreiro.postMessage({ tipo: 'abrir', indice, base } satisfies Pedido);
   }
 
+  /** Começa já os blocos em volta de um ponto, do mais perto para o mais longe, antes de haver tela ou física para eles. */
+  adiantar(x: number, z: number, lado: number): void {
+    const [ci, cj] = [Math.floor(x / lado), Math.floor(z / lado)];
+    const volta = [-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => [a, b] as const)).sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
+    for (const [a, b] of volta) this.adiantados.set(chaveBloco(ci + a, cj + b), this.pedir(ci + a, cj + b));
+  }
+
   gerar(i: number, j: number): Promise<Resposta> {
+    const k = chaveBloco(i, j);
+    const pronto = this.adiantados.get(k);
+    // cada bloco adiantado serve uma vez: os vetores dele passam a ser de quem pediu
+    this.adiantados.delete(k);
+    return pronto ?? this.pedir(i, j);
+  }
+
+  private pedir(i: number, j: number): Promise<Resposta> {
     return new Promise((ok) => {
       this.espera.set(++this.senha, ok as (r: unknown) => void);
       this.obreiro.postMessage({ tipo: 'gerar', i, j, senha: this.senha } satisfies Pedido);

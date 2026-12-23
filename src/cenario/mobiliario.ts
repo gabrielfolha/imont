@@ -56,7 +56,7 @@ function placaDe(texto: TextoPlaca, nome: string): MeshStandardMaterial {
 }
 
 export function criarPlacas(b: Montador, m: Materiais, rua: PedacoRua): void {
-  for (const p of rua.config.placas) {
+  for (const p of rua.config.placas) b.peca('placa', p.x, p.z, () => {
     const y = rua.altura(p.x, p.z);
     b.por(m.metalClaro, new CylinderGeometry(0.028, 0.028, 2.75, 10), p.x, y + 1.375, p.z);
     const [l, a] = TAMANHO[p.texto];
@@ -64,5 +64,5 @@ export function criarPlacas(b: Montador, m: Materiais, rua: PedacoRua): void {
     // virada para quem sobe a rua
     b.por(placaDe(p.texto, rua.config.nome), g, p.x, y + 2.42, p.z - 0.032, ENFEITE, new Euler(0, Math.PI, 0));
     b.caixa(m.metalClaro, p.x - l / 2, p.x + l / 2, y + 2.42 - a / 2, y + 2.42 + a / 2, p.z - 0.031, p.z - 0.026, 1, ENFEITE);
-  }
+  });
 }

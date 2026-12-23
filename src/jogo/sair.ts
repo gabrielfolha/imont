@@ -50,7 +50,7 @@ export const rodasNoChao = ({ ficha: f, x, z, rumo }: Parado): Ponto[] => {
  */
 export function consegueSair(carro: Parado, emVolta: readonly (readonly Ponto[])[], pisos: Pisos): boolean {
   const { ficha } = carro;
-  const corpo = contorno(ficha).map(([x, z]): Ponto => [x + Math.sign(x) * DEDO, z + Math.sign(z) * DEDO]);
+  const corpo = contorno(ficha, DEDO);
   const tamanho = Math.max(...corpo.map(([x, z]) => Math.hypot(x, z)));
   const perto = emVolta.filter((o) => o.some(([x, z]) => Math.hypot(x - carro.x, z - carro.z) < SAIU + tamanho + 6));
   const caixas = perto.map((pontos) => {

@@ -3,6 +3,8 @@
 export const POR_TOQUE = 3;
 export const POR_CORREDOR = 2;
 export const LONGE_DA_GUIA = 1;
+/** Litros que o cliente não estranha, reais por litro a menos e até onde ele desconta. */
+export const GASOLINA = { folga: 3, porLitro: 1, maximo: 6 } as const;
 
 export interface Servico {
   base: number;
@@ -13,7 +15,12 @@ export interface Servico {
   corredor: boolean;
   /** Entregou longe da calçada. */
   longe: boolean;
+  /** Litros a menos do que o carro tinha quando ele o deixou. */
+  sumiu?: number;
 }
+
+/** O que o cliente desconta da gasolina que sumiu, em reais inteiros. */
+export const daGasolina = (litros: number): number => (litros <= GASOLINA.folga ? 0 : Math.min(GASOLINA.maximo, Math.max(1, Math.round((litros - GASOLINA.folga) * GASOLINA.porLitro))));
 
 export interface Conta {
   valor: number;
@@ -29,6 +36,8 @@ export function gorjeta(s: Servico): Conta {
   if (s.toques) linhas.push([s.toques === 1 ? 'Um raspão' : `${s.toques} raspões`, -POR_TOQUE * s.toques]);
   if (s.corredor) linhas.push(['Corredor fechado', -POR_CORREDOR]);
   if (s.longe) linhas.push(['Longe da calçada', -LONGE_DA_GUIA]);
+  const gasolina = daGasolina(s.sumiu ?? 0);
+  if (gasolina) linhas.push(['Gasolina a menos', -gasolina]);
   return { linhas, valor: Math.max(0, linhas.reduce((t, l) => t + l[1], 0)) };
 }
 

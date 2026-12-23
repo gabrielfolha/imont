@@ -112,9 +112,9 @@ const DESENHOS: Record<NomeCoisa, Desenho> = {
     const cor = acabamento('liso', '#d8641c', { aspereza: 0.5, sujeira: 0.45 });
     m.tubo([0, 0, 0], [0, 0.03, 0], 0.14, FERRO, 12, 0.14, true);
     m.tubo([0, 0, 0], [0, 1.72, 0], 0.045, FERRO, 10);
-    m.caixa(-0.1, 0.1, 1.36, 1.72, -0.14, -0.03, acabamento('liso', '#24508c', { aspereza: 0.55 }));
+    m.caixa(-0.1, 0.1, 1.41, 1.72, -0.14, -0.03, acabamento('liso', '#24508c', { aspereza: 0.55 }));
     m.calado(() => {
-      m.caixa(-0.08, -0.03, 1.4, 1.63, -0.19, -0.14, acabamento('liso', '#1b1c1e'));
+      m.caixa(-0.08, -0.03, 1.43, 1.65, -0.19, -0.14, acabamento('liso', '#1b1c1e'));
       m.caixa(0.0, 0.08, 1.44, 1.56, -0.145, -0.135, ZINCO, 'ft');
       // a concha de fibra, aberta para a calçada
       casca(m, [[0.3, 1.42], [0.36, 1.55], [0.39, 1.75], [0.375, 1.98], [0.31, 2.18], [0.19, 2.33], [0.08, 2.4], [0.001, 2.42]], -1.95, 1.95, cor, { ...cor, tinta: [0.86, 0.8, 0.7] });
@@ -203,6 +203,12 @@ const DESENHOS: Record<NomeCoisa, Desenho> = {
       m.tubo([0.2, 0.92, -0.5], [1.05, 1.2, 0.35], 0.04, RIPA, 4);
     });
   },
+  grade(m) {
+    const amarelo = acabamento('liso', '#e3a915', { aspereza: 0.6, sujeira: 0.4 });
+    for (const x of [-0.68, 0.68]) m.tubo([x, 0, 0], [x, 1, 0], 0.026, amarelo, 8, 0.026, true);
+    for (const y of [0.18, 0.97]) m.tubo([-0.68, y, 0], [0.68, y, 0], 0.02, amarelo, 7);
+    for (let k = 1; k < 10; k++) m.tubo([-0.68 + k * 0.136, 0.18, 0], [-0.68 + k * 0.136, 0.97, 0], 0.009, amarelo, 5);
+  },
   entulho(m, r) {
     monte(m, 0, 0, 0.82, 0.5, AREIA, r);
     m.calado(() => {
@@ -224,5 +230,5 @@ export function criarCoisas(m: Malha, rua: PedacoRua): void {
 /** Uma coisa só, com o pé em `q`: o x dela é o comprido e o z a frente. */
 export function desenharCoisa(m: Malha, nome: NomeCoisa, q: Required<Quadro>): void {
   m.marcar(nome);
-  m.em(q, () => m.com({ solo: 0, semente: Math.abs(q.x * 3.1 + q.z * 1.7) % 1 }, () => DESENHOS[nome](m, sorteio(Math.round(q.x * 100 + q.z * 737) >>> 0))));
+  m.em(q, () => m.peca(nome, 0, 0, () => m.com({ solo: 0, semente: Math.abs(q.x * 3.1 + q.z * 1.7) % 1 }, () => DESENHOS[nome](m, sorteio(Math.round(q.x * 100 + q.z * 737) >>> 0)))));
 }

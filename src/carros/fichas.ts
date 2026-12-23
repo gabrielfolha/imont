@@ -1,3 +1,5 @@
+import { lataria as latariaHatch } from './hatch91/lataria';
+import { lataria as latariaLumiar } from './lumiar4/lataria';
 import { suspensoes } from './suspensoes';
 import type { FichaCarro } from './tipos';
 
@@ -14,11 +16,14 @@ export const hatch91: FichaCarro = {
   bitolaTraseira: 1.37,
   raioRoda: 0.288,
   larguraPneu: 0.175,
+  espelho: [0.876, 0.952, 0.4],
+  lataria: latariaHatch,
   vaoLivre: 0.14,
   angulos: [18, 24],
   suspensao: suspensoes.popular,
   calibragem: [28, 28],
   massa: 945,
+  tanque: 50,
   alturaCG: 0.52,
   pesoDianteiro: 0.61,
   tracao: 'dianteira',
@@ -49,9 +54,12 @@ export const lumiar4: FichaCarro = {
   bitolaTraseira: 1.51,
   raioRoda: 0.316,
   larguraPneu: 0.205,
+  espelho: [0.888, 1.045, 0.5],
+  lataria: latariaLumiar,
   vaoLivre: 0.13,
   suspensao: suspensoes.passeio,
   massa: 1275,
+  tanque: 45,
   alturaCG: 0.54,
   pesoDianteiro: 0.62,
   tracao: 'dianteira',

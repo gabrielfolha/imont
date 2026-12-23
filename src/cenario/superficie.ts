@@ -28,7 +28,7 @@ vCamada = camada;
 vCor = vec4(pow(cor.rgb, vec3(2.2)), cor.a);
 vGasto = gasto;
 vPeca = uv;
-vNormalMapa = normal;
+vNormalMapa = mat3(modelMatrix) * normal;
 `;
 const FRAGMENTO_PARS = /* glsl */ `
 precision highp sampler2DArray;

@@ -32,7 +32,7 @@ export interface AlvoPe {
 /** Jeito de andar de cada um. */
 export interface Jeito {
   passada: number;
-  /** Distância entre os pés em relação ao quadril. */
+  /** Distância entre os pés em relação ao quadril, parado. Andando eles quase se alinham. */
   base: number;
   /** Ponta do pé para fora, em radianos. */
   aberto: number;
@@ -67,6 +67,8 @@ export class Passos {
   /** 0 parado, 1 andando ou correndo. */
   andar = 0;
   corrida = 0;
+  /** Parado, em que perna está o peso: 1 na esquerda, -1 na direita. A outra descansa um pouco à frente. */
+  peso = 0;
   private emMarcha = false;
 
   constructor(private readonly m: Medidas, private readonly jeito: Jeito, private readonly chao: Chao) {
@@ -89,8 +91,11 @@ export class Passos {
 
   private casa(i: number, x: number, z: number, rumo: number): { x: number; z: number; rumo: number } {
     const s = i === 0 ? 1 : -1;
-    const l = s * this.m.bacia * this.jeito.base;
-    return { x: x + Math.cos(rumo) * l, z: z - Math.sin(rumo) * l, rumo: rumo + s * this.jeito.aberto };
+    const { bacia, k } = this.m;
+    const folga = (1 - this.andar) * degrau(0.35, 0.9, -s * this.peso);
+    const l = s * (bacia * this.jeito.base * mistura(1, 0.5, this.andar) + 0.022 * k * folga);
+    const f = 0.075 * k * folga;
+    return { x: x + Math.cos(rumo) * l + Math.sin(rumo) * f, z: z - Math.sin(rumo) * l + Math.cos(rumo) * f, rumo: rumo + s * (this.jeito.aberto * mistura(1, 0.7, this.andar) + 0.14 * folga) };
   }
 
   atualizar(dt: number, x: number, z: number, rumo: number, vx: number, vz: number): void {
@@ -186,8 +191,10 @@ export class Passos {
     const c = this.casa(i, x, z, rumo);
     const outro = this.pes[1 - i]!;
     const torto = Math.abs(menorAngulo(c.rumo - p.rumo));
+    // a perna sem peso se ajeita com qualquer passinho
+    const leve = (i === 0 ? -1 : 1) * this.peso > 0.8;
     const fora = Math.hypot(c.x - p.x, c.z - p.z);
-    if (!p.noAr && !outro.noAr && (fora > 0.085 * this.m.k || torto > 0.42)) this.soltar(p);
+    if (!p.noAr && !outro.noAr && (fora > (leve ? 0.045 : 0.085) * this.m.k || torto > 0.42)) this.soltar(p);
     let altura = 0;
     if (p.noAr) {
       const u = Math.min(1, p.u + dt / 0.34);

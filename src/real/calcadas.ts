@@ -17,7 +17,7 @@ import type { Pista } from './vias';
 import { type ArvoreDeQuintal, type Fecho, desenharFecho, planejarVazios } from './vazios';
 
 /*
- * O que fica em pé na calçada: árvore, poste com a fiação, lixeira, orelhão, banco, ponto de ônibus, banca. E, na linha
+ * O que fica em pé na calçada: árvore, poste com a fiação, lixeira, orelhão, banco, banca. E, na linha
  * dela, os muros dos terrenos sem prédio (vazios.ts).
  * Os dados abertos não têm nada disso, então é tudo por regra, sorteado pela semente do trecho de rua: o mesmo lugar
  * sai igual toda vez e em qualquer bloco que o gere. Tudo cabe na faixa junto à guia, fora das entradas de carro.
@@ -62,7 +62,7 @@ function ateFrente(p: Predio, x: number, z: number): number {
 }
 
 /** Metade do comprido de cada coisa, mais a folga até a vizinha. */
-const MEIA: Partial<Record<NomeCoisa, number>> = { lixeira: 0.6, orelhao: 0.6, banco: 1, ponto: 2, banca: 1.6, saco: 0.5 };
+const MEIA: Partial<Record<NomeCoisa, number>> = { lixeira: 0.6, orelhao: 0.6, banco: 1, banca: 1.6, saco: 0.5 };
 
 /** O que vai nas calçadas de `bloco`. `vizinhos` são os blocos em volta que existem, com ele próprio, `chao` é o terreno deles e `lado` o tamanho do bloco, como em `gerarBloco`. */
 export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao: Pick<Chao, 'medir'>, lado: number): PlanoCalcadas {
@@ -108,7 +108,7 @@ function naVaga(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, k: 
   const aqui = t.pe(s, lado, 0.7);
   if (!t.solto(aqui)) return;
   const fiacao = t.ladoDaFiacao(s) === lado;
-  const cabe = (nome: NomeCoisa, onde = s) => t.livre(onde, lado, MEIA[nome]!, nome === 'ponto' || nome === 'banca' ? 12 : 5) && (!fiacao || postes.every((p) => Math.abs(p.s - onde) > MEIA[nome]! + 0.35));
+  const cabe = (nome: NomeCoisa, onde = s) => t.livre(onde, lado, MEIA[nome]!, nome === 'banca' ? 12 : 5) && (!fiacao || postes.every((p) => Math.abs(p.s - onde) > MEIA[nome]! + 0.35));
   /** `vira`: de frente para as casas em vez da pista. */
   const por = (nome: NomeCoisa, dentro: number, onde = s, vira = false) => {
     const pe = t.pe(onde, lado, dentro);
@@ -120,9 +120,8 @@ function naVaga(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, k: 
   const comercio = perto.p !== null && COMERCIO.has(perto.p.uso);
   const larga = via.tipo === 'avenida' || via.tipo === 'coletora';
 
-  // um ponto de ônibus a cada 260 m e uma banca a cada 330 m, só onde sobra passagem atrás
+  // uma banca a cada 330 m, só onde sobra passagem atrás; o ponto de ônibus é do trânsito (transito/ponto-da-rua.ts)
   const vez = semente(via.trecho, lado) % 40;
-  if (larga && k % 40 === vez && calcada >= 2.2 && cabe('ponto')) return por('ponto', 0.72);
   if (larga && comercio && (k + 13) % 50 === vez && calcada >= 2.8 && cabe('banca')) return por('banca', 0.7);
   if (qual < 0.13) {
     if (!cabe('lixeira')) return;

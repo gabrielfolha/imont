@@ -7,6 +7,8 @@ export interface AcertoDeContas {
   toques: number;
   /** Quanta paciência tinha sobrado, de 1 a 0. */
   paciencia: number;
+  /** O ponteiro do tanque voltou mais baixo. */
+  gasolina?: boolean;
 }
 
 /** Quem recebe os clientes na calçada. O plantão diz o que acontece; aqui estão as pessoas que fazem acontecer. */

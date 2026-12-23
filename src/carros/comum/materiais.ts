@@ -62,6 +62,14 @@ const TINTAS = {
   couro: ['#6b4a33', 0.62, 0],
   couroLado: ['#1f2023', 0.6, 0],
   escama: ['#8d9194', 0.38, 0.75],
+  forroEscuro: ['#625b54', 0.96, 0],
+  metalEscovado: ['#c6c3be', 0.32, 0.82],
+  metalFosco: ['#4a4540', 0.38, 0.55],
+  plasticoFosco: ['#292725', 0.84, 0],
+  caramelo: ['#704a30', 0.54, 0],
+  carameloFundo: ['#24150c', 0.8, 0],
+  cortina: ['#a9a296', 0.98, 0],
+  painelGrafite: ['#2f2b28', 0.74, 0],
 } as const satisfies Record<string, readonly [string, number, number]>;
 
 export type Tinta = keyof typeof TINTAS;
@@ -191,20 +199,39 @@ export function materialPlaca(texto: string): MeshStandardMaterial {
 }
 
 /** Atlas de 1024 x 512 pintado por `pintar`. Sem navegador (testes), um ponto cinza. */
-export function criarAtlas(pintar: (g: CanvasRenderingContext2D) => void): Texture {
+export function criarAtlas(pintar: (g: CanvasRenderingContext2D) => void, altura = 512): Texture {
   if (typeof document === 'undefined') return textura(new Uint8Array([120, 120, 120, 255]), 1, 1, true);
+  return folha(altura, 1, '#101112', true, pintar);
+}
+
+/** Folha de 1024 x `altura` guardada com a escala dada. */
+function folha(altura: number, escala: number, fundo: string, srgb: boolean, pintar: (g: CanvasRenderingContext2D) => void): Texture {
   const tela = document.createElement('canvas');
-  tela.width = 1024;
-  tela.height = 512;
+  tela.width = 1024 * escala;
+  tela.height = altura * escala;
   const g = tela.getContext('2d')!;
-  g.fillStyle = '#101112';
-  g.fillRect(0, 0, 1024, 512);
+  g.scale(escala, escala);
+  g.fillStyle = fundo;
+  g.fillRect(0, 0, 1024, altura);
   pintar(g);
   const t = new CanvasTexture(tela);
-  t.colorSpace = SRGBColorSpace;
+  if (srgb) t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
   return t;
 }
+
+/** Atlas com acabamento: além da cor, a aspereza com o metal e o que acende sozinho. */
+export interface AtlasCompleto {
+  cor: Texture;
+  acabamento?: Texture;
+  luz?: Texture;
+}
+type Pintor = (g: CanvasRenderingContext2D) => void;
+export const criarAtlasCompleto = (altura: number, p: { cor: Pintor; acabamento: Pintor; luz: Pintor }): AtlasCompleto => {
+  const cor = criarAtlas(p.cor, altura);
+  if (typeof document === 'undefined') return { cor };
+  return { cor, acabamento: folha(altura, 0.5, 'rgb(255,140,0)', false, p.acabamento), luz: folha(altura, 0.5, '#000000', true, p.luz) };
+};
 
 const atlas = (texto: string) => criarAtlas((g) => pintarAtlas(g, texto));
 
@@ -260,7 +287,7 @@ function pintarAtlas(g: CanvasRenderingContext2D, texto: string) {
   mostrador(210, oy + 130, 112, 20, [0, 40, 80, 120, 160, 200], null);
   mostrador(558, oy + 130, 112, 14, [0, 1, 2, 3, 4, 5, 6, 7], null, 0.86);
   mostrador(384, oy + 74, 52, 8, ['F', 'Q'], 0.45, 0.86);
-  mostrador(384, oy + 186, 52, 8, ['R', 'C'], 0.62);
+  mostrador(384, oy + 186, 52, 8, ['R', 'C'], null);
   g.font = '500 15px "Helvetica Neue", Arial, sans-serif';
   g.fillStyle = '#9aa09c';
   g.fillText('km/h', 210, oy + 196);
@@ -379,7 +406,17 @@ export function aplicarAcabamento(m: MeshPhysicalMaterial, a: Acabamento) {
 }
 
 /** Papel, plástico impresso e telas apagadas: tudo num atlas só. */
-export const materialAtlas = (map: Texture) => new MeshStandardMaterial({ name: 'placas', map, roughness: 0.55, metalness: 0 });
+export function materialAtlas(a: Texture | AtlasCompleto) {
+  if (!('cor' in a)) return new MeshStandardMaterial({ name: 'placas', map: a, roughness: 0.55, metalness: 0 });
+  const m = new MeshStandardMaterial({ name: 'placas', map: a.cor, roughness: 0.55, metalness: 0 });
+  if (a.acabamento) Object.assign(m, { roughnessMap: a.acabamento, metalnessMap: a.acabamento, roughness: 1, metalness: 1 });
+  if (a.luz) {
+    m.emissive.set('#ffffff');
+    m.emissiveMap = a.luz;
+    m.emissiveIntensity = 0.7;
+  }
+  return m;
+}
 
 export function materiaisLuz(corSeta = '#d9720f') {
   const c = materiaisComuns();

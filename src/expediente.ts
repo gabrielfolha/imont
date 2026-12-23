@@ -3,9 +3,9 @@ import { Parede } from './cenario/parede';
 import type { CarroDaRua } from './fisica/frota';
 import type { V3 } from './fisica/matematica';
 import type { Palco } from './jogo/palco';
-import type { Partida } from './jogo/partida';
 import type { TurnoEscalado } from './jogo/turno/escala';
 import { pertoDoQuadro } from './jogo/turno/lugar';
+import type { MundoDoTurno } from './jogo/turno/mundo';
 import { type Destino, type NoMapa, Plantao, type Plateia, RECADO } from './jogo/turno/plantao';
 import type { Rotulo } from './jogo/turno/rotulo';
 import type { Sitio } from './jogo/turno/sitio';
@@ -16,16 +16,14 @@ import { PainelTurno, reais } from './tela/painel-turno';
 import { QuadroDeChaves } from './tela/quadro-chaves';
 
 /** Os carros que já estão no estacionamento ou na rua em frente e não são do turno, vistos do restaurante. */
-const jaLa = ({ frota }: Partida, sitio: Sitio): Pose[] => frota.carros.map((c) => sitio.poseDe(c)).filter(({ x, z }) => Math.hypot(x, z) < 60);
+const jaLa = ({ frota }: MundoDoTurno, sitio: Sitio): Pose[] => frota.carros.map((c) => sitio.poseDe(c)).filter(({ x, z }) => Math.hypot(x, z) < 60);
 
 /** Quanto dura na tela o que se passou antes de o cliente chamar, em segundos. */
 const PASSOU = 3.2;
-/** Um minuto de atraso no relógio do jogo, em segundos da paciência do cliente. */
-const POR_MINUTO = 2;
 
 /** O que o expediente precisa do jogo. */
 export interface Casa extends Calcada {
-  readonly partida: Partida;
+  readonly partida: MundoDoTurno;
   /** Onde o manobrista está, se está de pé na rua. */
   readonly andando: Pose | null;
   /** Troca de mapa no escuro e chama `pronto` com o mundo novo montado, ainda sem ninguém ver. */
@@ -74,10 +72,8 @@ export class Expediente implements Plateia {
     return this.plantao.noMapa;
   }
 
-  /** `atraso`, em minutos do jogo: quem já estava na porta esperou por ele. */
-  comecar(atraso = 0): void {
+  comecar(): void {
     const { plantao, turno, casa } = this;
-    if (turno.pedido.tipo === 'buscar') turno.relogio = Math.min(turno.pedido.calma, atraso * POR_MINUTO);
     if (this.naCidade) return casa.noEscuro(() => plantao.abrir(casa.partida));
     casa.abrir(turno.cliente.ficha.id, plantao.palco, () => plantao.comecar(casa.partida));
   }

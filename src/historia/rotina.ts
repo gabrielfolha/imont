@@ -1,0 +1,165 @@
+import { mexerDinheiro, mexerRelacao } from './caderno';
+import { type Aviso, type Dia, type ResultadoDoTurno, acabarTurno, andar, comecarTurno, dormir, hora, horarioDe, largarTurno } from './dia';
+import { falar } from './falas';
+import type { CidadeDaHistoria } from './lugares';
+import type { Motor } from './motor';
+import type { Pose } from '../mapa/vaga';
+import { hora as noRelogio } from '../tela/relogio-dia';
+import type { Trabalho } from './trabalho';
+import type { Lugar } from './tipos';
+
+/** O que o dia pede ao jogo. Quem tem o personagem, os carros e a tela implementa. */
+export interface JogoDoDia {
+  /** Onde ele está a pé, livre para fazer alguma coisa; nulo ao volante ou no meio de uma cena. */
+  readonly andando: { x: number; z: number } | null;
+  /** Metros até o carro mais perto em que ele pode entrar. */
+  readonly ateUmCarro: number;
+  /** O carro dele, esteja ele dentro ou não. */
+  readonly meuCarro: Pose;
+  /** Traz o carro dele para cá. Falso se o lugar está ocupado. */
+  levarCarro(onde: Pose): boolean;
+  /** Ele aparece de pé aqui. */
+  porDePe(onde: Pose): void;
+  /** Cobre a tela, troca o que for preciso no escuro e descobre. */
+  noEscuro(texto: string, trocar: () => void): void;
+  /** O resumo do turno, na hora de ir embora. */
+  cartao(titulo: string, texto: string, nota: number, saldo: number): void;
+}
+
+/** De quão perto se alcança o portão, em metros. */
+const NO_PORTAO = 1.3;
+/** Dormiu com o carro mais longe que isto: alguém busca. */
+const LONGE = 90;
+/** Quem acabou de acordar não tem sono, em minutos do jogo. */
+const DESPERTO = 40;
+
+interface Aqui {
+  dica: string;
+  longe: number;
+  fazer(): void;
+}
+
+/** De que lado da calçada fica a rua, para quem sai de casa olhar para o carro. */
+export const olhandoOCarro = (casa: Lugar): number => Math.atan2(casa.x - casa.porta.x, casa.z - casa.porta.z);
+
+/** O dia dentro do jogo: o relógio anda, o patrão chama, e o F a pé trabalha, dorme e muda de casa. Nada disto é obrigatório. */
+export class Rotina {
+  private aqui: Aqui | null = null;
+  private olhar = 0;
+
+  constructor(private readonly jogo: JogoDoDia, private readonly motor: Motor, private readonly cidade: CidadeDaHistoria, private readonly trabalho: Trabalho) {
+    trabalho.aoAcabar = (r) => this.saiuDoTurno(r);
+  }
+
+  /** Quem fechou a página no meio do turno ainda o tem por fazer. Chame depois de o trabalho entregar o que tinha. */
+  abrir(): void {
+    largarTurno(this.dia);
+  }
+
+  get dia(): Dia {
+    return this.motor.caderno.dia;
+  }
+
+  get casa(): Lugar {
+    return this.motor.caderno.casa!;
+  }
+
+  /** "Segunda, 10:24", como no relógio da tela. */
+  get relogio(): string {
+    return `${horarioDe(this.dia.n).nome}, ${noRelogio(this.dia.minuto)}`;
+  }
+
+  /** Uma linha para quem pergunta ao celular o que há para hoje. */
+  get agenda(): string {
+    const { dia } = this;
+    const { turno } = horarioDe(dia.n);
+    if (!turno) return 'Folga. O Panela Torta não abre aos domingos.';
+    if (dia.turno === 'feito') return 'Turno feito. O resto do dia é seu.';
+    return dia.minuto < turno.entra ? `Turno às ${hora(turno.entra)} no Panela Torta.` : 'O turno no Panela Torta espera por você.';
+  }
+
+  passo(dt: number): void {
+    for (const a of andar(this.dia, dt)) this.avisar(a);
+    if ((this.olhar -= dt) > 0) return;
+    this.olhar = 0.12;
+    this.aqui = this.procurar();
+  }
+
+  /** O que a tecla F faz aqui, a pé, se o portão ou o quadro de chaves está mais perto que o carro. */
+  get dica(): string | null {
+    return this.aqui?.dica ?? null;
+  }
+
+  /** Tecla F. Devolve se cuidou dela. */
+  agir(): boolean {
+    this.aqui = this.procurar();
+    const { aqui } = this;
+    this.aqui = null;
+    aqui?.fazer();
+    return aqui !== null;
+  }
+
+  private procurar(): Aqui | null {
+    const p = this.jogo.andando;
+    if (!p) return null;
+    const { dia, casa } = this;
+    if (dia.turno === 'antes' && this.trabalho.pertoDoQuadro(p.x, p.z)) return { dica: 'começar o turno', longe: 0, fazer: () => this.trabalhar() };
+    const ate = (l: Lugar) => Math.hypot(l.porta.x - p.x, l.porta.z - p.z);
+    const perto = (l: Lugar): boolean => ate(l) < Math.min(NO_PORTAO, this.jogo.ateUmCarro);
+    if (perto(casa)) return dia.minuto - horarioDe(dia.n).acorda > DESPERTO ? { dica: 'dormir', longe: ate(casa), fazer: () => this.dormir() } : null;
+    const outra = this.cidade.moradiasPerto(p.x, p.z, NO_PORTAO).filter(perto).sort((a, b) => ate(a) - ate(b))[0];
+    return outra ? { dica: 'morar aqui', longe: ate(outra), fazer: () => this.mudar(outra) } : null;
+  }
+
+  private dizer(de: string, chave: string): void {
+    const { motor, dia } = this;
+    const { turno } = horarioDe(dia.n);
+    const texto = falar(chave, motor.caderno.usadas).replace('{hora}', turno ? `às ${hora(turno.entra)}` : '').replace(/^às/, 'Às');
+    motor.contar(de, texto);
+  }
+
+  private avisar(a: Aviso): void {
+    const { n, faltas } = this.dia;
+    if (a === 'chama') this.dizer('ivo', n === 1 ? 'ivo.primeiro' : 'ivo.chama');
+    // de quem anda faltando ele já não espera pontualidade
+    else if (faltas === 0) this.dizer('ivo', 'ivo.atrasou');
+  }
+
+  private trabalhar(): void {
+    const p = comecarTurno(this.dia);
+    if (!p) return;
+    // o combinado com os outros espera: dá para retomar depois
+    this.motor.largar();
+    this.motor.ouvintes.mudou();
+    this.trabalho.comecar(p);
+  }
+
+  private saiuDoTurno(r: ResultadoDoTurno): void {
+    const c = this.motor.caderno;
+    const a = acabarTurno(this.dia, r);
+    mexerDinheiro(c, a.gorjeta, 'Gorjetas do turno');
+    mexerDinheiro(c, a.diaria, 'Diária do Panela Torta');
+    mexerRelacao(c, 'ivo', a.ivo);
+    this.jogo.cartao('Fim do turno', `Seu Ivo: “${falar(a.fala, c.usadas)}”`, r.estrelas, a.gorjeta + a.diaria);
+    this.motor.ouvintes.mudou();
+  }
+
+  private dormir(): void {
+    const { motor, jogo } = this;
+    motor.largar();
+    const comenta = dormir(this.dia);
+    jogo.noEscuro(this.relogio, () => {
+      const { casa } = this;
+      const { x, z } = jogo.meuCarro;
+      if (Math.hypot(x - casa.x, z - casa.z) > LONGE && jogo.levarCarro(casa)) this.dizer('nanda', 'casa.carro');
+      jogo.porDePe({ ...casa.porta, rumo: olhandoOCarro(casa) });
+      if (comenta) this.dizer('ivo', 'ivo.faltou');
+      motor.ouvintes.mudou();
+    });
+  }
+
+  private mudar(casa: Lugar): void {
+    this.motor.morarEm(casa);
+    this.dizer('nanda', 'casa.nova');
+  }
+}

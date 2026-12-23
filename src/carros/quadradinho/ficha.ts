@@ -1,5 +1,6 @@
 import { conjuntos } from '../conjuntos';
 import type { FichaCarro } from '../tipos';
+import { lataria } from './lataria';
 
 export const ficha: FichaCarro = {
   ...conjuntos.quadradinho,
@@ -14,8 +15,10 @@ export const ficha: FichaCarro = {
   bitolaTraseira: 1.357,
   raioRoda: 0.281,
   larguraPneu: 0.145,
+  espelho: [0.838, 1.035, 0.452],
+  lataria,
   vaoLivre: 0.146,
-  massa: 825,
+  massa: 825, tanque: 41,
   alturaCG: 0.54,
   pesoDianteiro: 0.62,
   diametroGiro: 10,

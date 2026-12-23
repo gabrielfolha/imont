@@ -130,5 +130,5 @@ export class Estacionados {
   }
 }
 
-/** Freio de mão, marcha e volante, para saber se alguém mexeu. */
-const jeito = ({ carro: { pedais: p } }: CarroDaRua): string => `${p.freioMao} ${p.marcha} ${p.volante.toFixed(3)}`;
+/** Freio de mão, marcha, volante e retrovisores, para saber se alguém mexeu. */
+const jeito = ({ carro: { pedais: p, espelhos } }: CarroDaRua): string => `${p.freioMao} ${p.marcha} ${p.volante.toFixed(3)} ${espelhos.join()}`;

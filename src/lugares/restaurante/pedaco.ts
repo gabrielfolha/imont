@@ -2,11 +2,10 @@ import type { Passeio, PontoDoLugar } from '../../cidade/tipos';
 import type { V3 } from '../../fisica/matematica';
 import { Corpos } from '../../mapa/corpos';
 import { type MalhaFaixa, Tecido, cortar } from '../../mapa/malha';
-import type { Pedaco } from '../../mapa/pedaco';
 import { subidaSuave } from '../../mapa/perfilRua';
 import { type Area, type TipoArea, retangulo } from '../../mapa/planta';
 import { cantos } from '../../mapa/vaga';
-import { calcadaDoRestaurante as calcada } from '../morro';
+import { type Frente, NA_PITANGUEIRA, type Restaurante } from './frente';
 import { ANDAR, DEPOSITO, ESCADA, LOTE, PILAR, PILARES, PORTA, PORTOES, POSTES_ALTOS, QUADRO, RAMPA, SALAO } from './medidas';
 import { BARRA, BATE_RODAS, MOVEIS, TUBOS, alturaDaBarra, encostaNaBarra } from './moveis';
 import { VAGAS } from './vagas';
@@ -37,7 +36,7 @@ export const LAJES: readonly (readonly [x0: number, x1: number, z0: number, z1: 
   [LOTE.x0, RAMPA.x1, RAMPA.z0 - 0.2, LOTE.z1],
 ];
 
-function corpos(): Corpos {
+function corpos({ calcada }: Frente): Corpos {
   const c = new Corpos(() => 0);
   const e = LOTE.parede;
   const topo = ANDAR.y + ANDAR.mureta;
@@ -124,7 +123,7 @@ function planta(): Area[] {
 const ponto = (id: string, tipo: PontoDoLugar['tipo'], x: number, z: number, rumo: number, y = 0): PontoDoLugar => ({ id: `restaurante:${id}`, tipo, x, y, z, rumo });
 
 /** Caminhos do manobrista: da porta aos dois portões, pelos corredores, e pela escada ao andar de cima. */
-function passeios(): Passeio[] {
+function passeios({ calcada }: Frente): Passeio[] {
   const p = (id: string, largura: number, pontos: V3[], ligaInicio: string[], ligaFim: string[]): Passeio => ({
     id: `restaurante:${id}`, largura, pontos, ligaInicio: ligaInicio.map((s) => `restaurante:${s}`), ligaFim: ligaFim.map((s) => `restaurante:${s}`), garagens: [],
   });
@@ -142,16 +141,19 @@ function passeios(): Passeio[] {
   ];
 }
 
-export function criarRestaurante(): Pedaco {
+/** O lote inteiro. `frente` é a calçada e a rua que ele tem diante da porta. */
+export function criarRestaurante(frente: Frente = NA_PITANGUEIRA): Restaurante {
   const { entrada, saida } = PORTOES;
+  const { calcada } = frente;
   return {
     id: 'restaurante',
+    frente,
     area: { x0: LOTE.x0, x1: LOTE.x1, z0: LOTE.z0, z1: LOTE.z1 },
     altura,
     rodavel: (x, z, y) => !encostaNaBarra(x, z, noAlto(x, z, y)),
     piso: () => 'concreto',
     malhas,
-    fixos: corpos().lista,
+    fixos: corpos(frente).lista,
     planta: planta(),
     entradas: [
       { id: 'restaurante:entrada', x: (entrada.x0 + entrada.x1) / 2, y: 0, z: 0, rumo: Math.PI, largura: entrada.x1 - entrada.x0 },
@@ -164,7 +166,7 @@ export function criarRestaurante(): Pedaco {
       ponto('escada', 'escada', (ESCADA.x0 + ESCADA.x1) / 2, ESCADA.z0 - 0.4, 0),
       ponto('escadaAlto', 'escada', (ESCADA.x0 + ESCADA.x1) / 2, 11, 0, ANDAR.y),
     ],
-    passeios: passeios(),
+    passeios: passeios(frente),
     lampadas: [
       ...TUBOS.filter((t) => !t.pisca).map(({ x, z }): V3 => [x, 2.25, z]), [-1, 4.9, 27.4],
       [9.9, 3.2, 3.5], [-12.8, 3.2, 3.5], [PORTA.x, 2.6, -1.2],

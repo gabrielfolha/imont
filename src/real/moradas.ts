@@ -124,7 +124,7 @@ export function edificioDe(p: Predio, chao: Chao): Edificio | null {
 
 /** O que se ergue neste contorno com o desenho e a física do mesmo plano. Nulo quando fica com o desenho genérico. */
 export const obraDe = (p: Predio, chao: Chao, viz: Vizinhanca): Obra | null => moradaDe(p, chao, viz) ?? edificioDe(p, chao);
-export type Obra = Pick<Morada, 'solidos' | 'pisos' | 'carros' | 'desenhar'>;
+export type Obra = Pick<Morada, 'solidos' | 'pisos' | 'carros' | 'porta' | 'desenhar'>;
 
 /** Paredes, muros, pilares e piso de garagem como a física os sente: exatamente onde são desenhados. */
 export function tecerObra(t: Tecelao, m: Obra): void {

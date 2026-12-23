@@ -21,7 +21,7 @@ export const escalaDe = (id: string): TurnoEscalado => TURNOS.find((t) => t.id =
 export const MAO = { ...NADA, freioMao: 1 };
 
 /** O restaurante e a rua da frente assentados noutro ponto do mundo, em qualquer rumo e altura. */
-export function assentado(lugar: Lugar3D): Sitio {
+export function assentado(lugar: Lugar3D): Sitio<Mapa> {
   const { mapa } = noDesenho();
   const pecas = mapa.pecas.map(({ pedaco, lugar: l }) => {
     const [x, y, z] = levar(lugar, [l.x, l.y, l.z]);
@@ -31,7 +31,7 @@ export function assentado(lugar: Lugar3D): Sitio {
 }
 
 /** O mundo antes de qualquer turno: o restaurante neste lugar, e ele a pé, com o carro dele parado em `meu`. */
-export async function semTurno(garagem: readonly FichaCarro[], sitio: Sitio, meu: Pose): Promise<Partida> {
+export async function semTurno(garagem: readonly FichaCarro[], sitio: Sitio<Mapa>, meu: Pose): Promise<Partida> {
   const ficha = garagem[0]!;
   const lugar = sitio.levar(centrado({ ...meu, largura: 2.4, comprimento: 4.8 }, ficha));
   const missao = { id: 'rua', nome: '', instrucao: '', entrada: 'livre', referencia: '', inicio: lugar, vaga: sitio.area({ x0: -5, x1: 5, z0: -6, z1: 0 }), rumo: 0, guia: null, tempoBom: 0, manobrasBoas: 99 } as const;

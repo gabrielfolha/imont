@@ -1,5 +1,7 @@
 import type { Partida } from '../jogo/partida';
 import type { LeituraSensor } from '../jogo/sensor';
+import type { Impacto } from '../quebra/quebra';
+import { type Pancada, tocarPancada } from './pancadas';
 import type { Saida } from './vozes';
 
 /** Bipe do sensor: notas (Hz) da frente e de trás, duração (s) e com quanta antecedência é marcado no relógio do som. */
@@ -20,6 +22,10 @@ export class Som {
   private proximoAbs = 0;
   /** O que o bipe está fazendo: só o que muda vira ordem nova no relógio do som. */
   private bipando: 'nada' | 'batidas' | 'continuo' = 'nada';
+  /** Hora das últimas batidas. */
+  private pancadas: number[] = [];
+  /** Segura o volume quando várias batidas caem juntas. */
+  private teto: DynamicsCompressorNode | null = null;
   ligado = true;
 
   iniciar(): void {
@@ -87,7 +93,7 @@ export class Som {
     const carga = p.pedais.acelerador.valor;
     for (const { o, razao } of this.osc) o.frequency.setTargetAtTime((rpm / 30) * razao, t, 0.03);
     this.filtroMotor.frequency.setTargetAtTime((dentro ? 260 : 420) + rpm * 0.12 + carga * 700, t, 0.05);
-    this.ganhoMotor.gain.setTargetAtTime(!p.dirigindo ? 0 : 0.05 + carga * 0.06 + (rpm / 6000) * 0.05, t, 0.06);
+    this.ganhoMotor.gain.setTargetAtTime(!p.dirigindo || !p.carro.ligado ? 0 : 0.05 + carga * 0.06 + (rpm / 6000) * 0.05, t, 0.06);
     const { uso, guia } = p.pneus;
     const v = Math.abs(p.carro.velocidade);
     // com o ABS o pneu só reclama baixinho; travado, canta
@@ -140,6 +146,29 @@ export class Som {
     this.estalo(puxou ? 0.2 : 0.11, 210, 1.2, 1.1, 0.07);
   }
 
+  /** Mensagem no celular: ele treme no bolso e dá duas notas baixas. */
+  celular(): void {
+    const c = this.ctx;
+    if (!c || !this.ligado) return;
+    [[0, 740, 0.05], [0.11, 988, 0.05], [0, 92, 0.12], [0.16, 92, 0.12]].forEach(([espera, f, ganho]) => {
+      const [t, o, g] = [c.currentTime + espera!, c.createOscillator(), c.createGain()];
+      o.type = f! < 200 ? 'triangle' : 'sine';
+      o.frequency.value = f!;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(ganho!, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 0.14);
+      o.connect(g).connect(this.geral);
+      o.start(t);
+      o.stop(t + 0.16);
+    });
+  }
+
+  /** Retrovisor de fora: a mola do pé solta e a concha bate no fim do curso. Abrindo, vai com a mão, mais devagar. */
+  retrovisor(dobrou: boolean, volume: number): void {
+    this.estalo(0, dobrou ? 1500 : 1100, 2.2, 0.9 * volume, 0.03);
+    this.estalo(dobrou ? 0.05 : 0.34, 420, 1.4, 1.1 * volume, 0.06);
+  }
+
   /** Um pedacinho de ruído filtrado, daqui a `espera` segundos. */
   private estalo(espera: number, frequencia: number, q: number, ganho: number, duracao: number): void {
     const c = this.ctx;
@@ -164,31 +193,32 @@ export class Som {
     if (this.ctx && this.ligado && volume > 0.02) tocar({ c: this.ctx, destino: this.geral, ruido: this.ruido, volume, lado });
   }
 
+  /** A mesa de som, para quem mantém sons contínuos; nula antes do primeiro clique. */
+  get saida(): Saida | null {
+    return this.ctx && { c: this.ctx, destino: this.geral, ruido: this.ruido, volume: 1, lado: 0 };
+  }
+
+  /** Lata contra lata, entre dois carros. */
   batida(velocidade: number): void {
+    this.pancada({ nome: 'carro', materia: 'lataria', efeito: 'aguenta', velocidade, energia: 0, lataria: false }, 0);
+  }
+
+  /** Batida em qualquer coisa da rua, com o som do que ela é feita, a `distancia` metros do ouvido. */
+  impacto(i: Impacto, distancia: number): void {
+    this.pancada({ nome: i.objeto.nome, materia: i.materia, efeito: i.efeito, velocidade: i.velocidade, energia: i.energia, lataria: i.quem !== null }, distancia);
+  }
+
+  /** No máximo algumas por vez, para uma pilha caindo não virar chiado. */
+  private pancada(p: Pancada, distancia: number): void {
     const c = this.ctx;
     if (!c || !this.ligado) return;
-    const forca = Math.min(1, 0.25 + velocidade / 3);
-    const t = c.currentTime;
-    const f = c.createBufferSource();
-    f.buffer = this.ruido;
-    const filtro = c.createBiquadFilter();
-    filtro.type = 'lowpass';
-    filtro.frequency.setValueAtTime(900 + forca * 2200, t);
-    filtro.frequency.exponentialRampToValueAtTime(140, t + 0.16);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.55 * forca, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-    f.connect(filtro).connect(g).connect(this.geral);
-    f.start(t, Math.random());
-    f.stop(t + 0.3);
-    const o = c.createOscillator();
-    const go = c.createGain();
-    o.frequency.setValueAtTime(110, t);
-    o.frequency.exponentialRampToValueAtTime(48, t + 0.14);
-    go.gain.setValueAtTime(0.5 * forca, t);
-    go.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
-    o.connect(go).connect(this.geral);
-    o.start(t);
-    o.stop(t + 0.22);
+    this.pancadas = this.pancadas.filter((t) => c.currentTime - t < 0.1);
+    if (this.pancadas.length >= 5) return;
+    this.pancadas.push(c.currentTime);
+    if (!this.teto) {
+      this.teto = new DynamicsCompressorNode(c, { threshold: -12, knee: 8, ratio: 10, attack: 0.002, release: 0.12 });
+      this.teto.connect(this.geral);
+    }
+    tocarPancada({ c, saida: this.teto, ruido: this.ruido }, p, distancia);
   }
 }

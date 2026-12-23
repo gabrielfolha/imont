@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { carros, hatch91 } from '../src/carros';
+import { hatch91 } from '../src/carros';
+import { catalogo } from '../src/garagem/catalogo';
 import { CARAS } from '../src/jogo/turno/clientela';
 import { turnoSorteado } from '../src/jogo/turno/sorteado';
 import { Turno } from '../src/jogo/turno/turno';
@@ -46,7 +47,7 @@ describe('os turnos por regra, depois dos cinco primeiros', () => {
   });
 
   it.each(DIAS.slice(0, Number(process.env.IMONT_DIAS ?? 6)))('no dia %i o planejador resolve todos os pedidos', (n) => {
-    const t = new Turno(doDia(n), carros.map((c) => c.ficha));
+    const t = new Turno(doDia(n), catalogo.map((c) => c.ficha));
     console.log(`dia ${n} (${t.escala.nome}): ${t.escala.pedidos.length} pedidos em ${provar(t)} viagens`);
   });
 });

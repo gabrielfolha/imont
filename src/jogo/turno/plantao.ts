@@ -3,10 +3,11 @@ import type { V3 } from '../../fisica/matematica';
 import type { Objeto } from '../../mapa/objetos';
 import { type Pose, cantos } from '../../mapa/vaga';
 import type { Palco } from '../palco';
-import { DO_JOGADOR, type Juiz, type Partida } from '../partida';
+import { DO_JOGADOR } from '../partida';
 import { CORES } from './escala';
 import { type CarroDoTurno, comoObjeto } from './frota';
-import { EMBARQUE, ENTRADA, NO_QUADRO, PATIO, PORTA_DA_CASA, dentroDo, noAlto, ondeEsta, vagasLivres } from './lugar';
+import { ENTRADA, NO_QUADRO, PATIO, PORTA_DA_CASA, dentroDo, embarque, noAlto, ondeEsta, vagasLivres } from './lugar';
+import type { MundoDoTurno, OuvinteDoTurno } from './mundo';
 import { NaHora, type Porta } from './porta';
 import { naFrenteDe } from './presos';
 import { type Rotulo, doDono, lugarEmPalavras } from './rotulo';
@@ -74,10 +75,10 @@ const NINGUEM: Plateia = { aoPedir: () => undefined, aoAcontecer: () => undefine
  * O turno jogado num mundo só, a pé e de carro. O cliente chega dirigindo, desce e dá a chave. O manobrista anda até o
  * carro, qualquer um, dirige e desce, e o serviço termina quando ele desce. Nada recomeça entre um carro e outro:
  * quem chega entra no mapa e quem recebe o carro vai embora com ele. O `Turno` diz o que o cliente quer e quanto paga; aqui
- * se liga isso aos carros da `Partida` e às pessoas da `Porta`. Não sabe de tela.
+ * se liga isso aos carros do mundo e às pessoas da `Porta`. Não sabe de tela.
  */
-export class Plantao implements Juiz {
-  partida!: Partida;
+export class Plantao implements OuvinteDoTurno {
+  partida!: MundoDoTurno;
   plateia: Plateia = NINGUEM;
   private readonly porPlaca: Map<string, CarroDoTurno>;
   /** O carro que ele procurou no quadro e em que ainda não entrou. */
@@ -95,8 +96,8 @@ export class Plantao implements Juiz {
   private espera = Infinity;
   private fechado = false;
   private vista = -1;
-  /** Como a partida estava antes de `abrir`. */
-  private antes: Pick<Partida, 'juiz' | 'dele' | 'missao'> | null = null;
+  /** Como o mundo estava antes de `abrir`. */
+  private antes: Pick<MundoDoTurno, 'juiz' | 'dele' | 'missao'> | null = null;
   /** Onde ele estava, no restaurante, quando o turno começou. */
   private daqui: Pose | null = null;
   /** As vagas sem carro. */
@@ -117,7 +118,7 @@ export class Plantao implements Juiz {
     return { ...turno.palco(cliente), carro: { cor: cliente.cor.cor, placa: cliente.placa, dono: { tipo: 'cliente', id: cliente.id } }, aPe: sitio.levar(posto) };
   }
 
-  comecar(p: Partida): void {
+  comecar(p: MundoDoTurno): void {
     this.partida = p;
     this.vaivem = new VaiVem(this.turno, this.porta, p);
     p.juiz = this;
@@ -127,7 +128,7 @@ export class Plantao implements Juiz {
   }
 
   /** Começa num mundo que já está andando, com ele a pé: os carros do turno chegam todos de uma vez, sem ninguém ver. */
-  abrir(p: Partida): void {
+  abrir(p: MundoDoTurno): void {
     const { carros, sitio, cliente } = this.turno;
     for (const c of carros) if (c.pose) p.chegar(comoObjeto(c, sitio));
     this.antes = { juiz: p.juiz, dele: p.dele, missao: p.missao };
@@ -215,7 +216,10 @@ export class Plantao implements Juiz {
     if (!p || turno.resolvido) return null;
     if (p.dirigindo) {
       if (this.de(p.dele) !== cliente) return null;
-      if (pedido.tipo === 'buscar') return { que: 'vaga', onde: sitio.levar({ x: (EMBARQUE.x0 + EMBARQUE.x1) / 2, z: EMBARQUE.z1 - 1.6, rumo: 0 }) };
+      if (pedido.tipo === 'buscar') {
+        const { x0, x1, z1 } = embarque(sitio.frente);
+        return { que: 'vaga', onde: sitio.levar({ x: (x0 + x1) / 2, z: z1 - 1.6, rumo: 0 }) };
+      }
       const { x, z } = sitio.poseDe(p.dele);
       // do portão para dentro, quem escolhe a vaga é ele
       return dentroDo(PATIO, x, z) ? null : { que: 'vaga', onde: sitio.levar(ENTRADA) };
@@ -236,24 +240,25 @@ export class Plantao implements Juiz {
 
   get noMapa(): NoMapa {
     const { sitio, pedido } = this.turno;
-    const { x0, x1, z0, z1 } = pedido.tipo === 'guardar' ? PATIO : EMBARQUE;
+    const { x0, x1, z0, z1 } = pedido.tipo === 'guardar' ? PATIO : embarque(sitio.frente);
     const area = ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as const).map((p) => sitio.ponto(p));
     return { destino: this.destino, area, livres: this.livres, marcas: this.marcas };
   }
 
-  passo(p: Partida, dt: number): void {
+  passo(p: MundoDoTurno, dt: number): void {
     const { turno } = this;
     const antes = turno.atual;
     turno.atual = p.dirigindo ? this.de(p.dele) : null;
     if (turno.atual && turno.atual !== antes) {
       this.sentou = turno.sitio.poseDe(p.dele);
       this.procurado = null;
+      turno.atual.recebido ??= p.dele.carro.tanque;
       turno.valendo = true;
     }
     turno.passo(p, dt);
   }
 
-  ficou(p: Partida, desceu: boolean): void {
+  ficou(p: MundoDoTurno, desceu: boolean): void {
     const { turno } = this;
     if (desceu) {
       this.olhar();
@@ -352,7 +357,7 @@ export class Plantao implements Juiz {
     if (f.tipo === 'entregou') {
       this.entregue = p.dele;
       this.espera = PRAZO;
-      this.porta.entregar(p.dele, { valor: f.conta.valor, toques: f.toques, paciencia: f.paciencia });
+      this.porta.entregar(p.dele, { valor: f.conta.valor, toques: f.toques, paciencia: f.paciencia, gasolina: f.gasolina });
     }
     this.plateia.aoAcontecer(f);
   }

@@ -114,12 +114,16 @@ export function criarSol(cena: Scene): Sol {
   luz.shadow.radius = 2.2;
   cena.add(luz, luz.target);
   cena.add(new HemisphereLight('#bcd3ee', '#8f8678', 0.6));
-  const direita = new Vector3().crossVectors(new Vector3(0, 1, 0), DIRECAO_SOL).normalize();
-  const cima = new Vector3().crossVectors(DIRECAO_SOL, direita).normalize();
+  const alto = new Vector3(0, 1, 0);
+  const direita = new Vector3();
+  const cima = new Vector3();
   const passo = LADO_SOMBRA / MAPA;
   return {
     luz,
     seguir(alvo) {
+      // o sol anda: quem tem relógio muda a direção dele
+      direita.crossVectors(alto, DIRECAO_SOL).normalize();
+      cima.crossVectors(DIRECAO_SOL, direita).normalize();
       const a = Math.round(alvo.dot(direita) / passo) * passo;
       const b = Math.round(alvo.dot(cima) / passo) * passo;
       const d = Math.round(alvo.dot(DIRECAO_SOL));

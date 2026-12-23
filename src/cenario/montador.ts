@@ -2,7 +2,7 @@ import { BoxGeometry, type BufferGeometry, Euler, Group, Material, Matrix4, Mesh
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Lugar3D } from '../mapa/pedaco';
 import type { Acabamento } from './camadas';
-import { Malha, type MateriaisMalha } from './malha';
+import { Malha, type MateriaisMalha, Partilha } from './malha';
 
 interface Opcoes {
   sombra?: boolean;
@@ -31,7 +31,7 @@ export class Montador {
     this.malha = new Malha(registrar);
   }
 
-  private lotes = new Map<string, { material: Material; op: Opcoes; partes: BufferGeometry[] }>();
+  private lotes = new Map<string, { material: Material; op: Opcoes; partes: BufferGeometry[]; vertices: number; partilha: Partilha }>();
   private lugar: Matrix4 | null = null;
 
   /** Monta nas coordenadas de uma peça do mapa: o que se põe aqui dentro já cai no lugar dela. Uma dentro da outra, somam. */
@@ -41,6 +41,11 @@ export class Montador {
     this.lugar = antes ? antes.clone().multiply(aqui) : aqui;
     this.malha.em({ x: l.x, y: l.y, z: l.z, dx: Math.cos(l.rumo), dz: -Math.sin(l.rumo) }, montar);
     this.lugar = antes;
+  }
+
+  /** Tudo que `desenhar` puser é do objeto do mapa com esse nome, que fica em (x, z) nas coordenadas da peça. */
+  peca(nome: string, x: number, z: number, desenhar: () => void): void {
+    this.malha.peca(nome, x, z, desenhar);
   }
 
   por(material: Material | Acabamento, geometria: BufferGeometry, x = 0, y = 0, z = 0, op: Opcoes = {}, giro?: Euler): void {
@@ -56,7 +61,10 @@ export class Montador {
     const trecho = [(caixa.min.x + caixa.max.x) / 2, (caixa.min.z + caixa.max.z) / 2].map((v) => Math.floor(v / TRECHO)).join();
     const chave = `${material.uuid}|${op.sombra ?? true}|${op.recebe ?? true}|${trecho}`;
     let l = this.lotes.get(chave);
-    if (!l) this.lotes.set(chave, (l = { material, op, partes: [] }));
+    if (!l) this.lotes.set(chave, (l = { material, op, partes: [], vertices: 0, partilha: new Partilha() }));
+    const n = g.attributes.position!.count;
+    l.partilha.dar(this.malha.dono, l.vertices, n);
+    l.vertices += n;
     l.partes.push(g);
   }
 
@@ -73,6 +81,7 @@ export class Montador {
       m.receiveShadow = l.op.recebe ?? true;
       m.renderOrder = l.op.ordem ?? 0;
       m.matrixAutoUpdate = false;
+      l.partilha.entregar(m);
       grupo.add(m);
     }
     this.lotes.clear();

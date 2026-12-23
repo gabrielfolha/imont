@@ -1,4 +1,5 @@
 import { type Quat, cruz, deEixos, unitario } from '../fisica/matematica';
+import { pontoDaRua } from '../transito/ponto-da-rua';
 import type { PecaVia } from './formato';
 import { Pista } from './vias';
 
@@ -23,6 +24,8 @@ export interface Parado {
   cor: string;
 }
 
+/** Dois carros parados com os meios mais perto que isto, em metros, são de ruas que se encontram numa esquina torta: um deles não cabe. */
+export const COLADOS = 4.4;
 /** Comprimento de cada vaga ao longo da guia e largura que o carro parado toma da pista. */
 export const VAGA = { comprimento: 5.8, largura: 2.1 } as const;
 /**
@@ -72,12 +75,41 @@ export function ladosComVaga(via: PecaVia): (1 | -1)[] {
   return lados;
 }
 
-/** Os carros parados desta peça de rua: longe de esquina, de faixa de pedestre, de entrada de garagem e de lombada. */
-export function carrosParados(via: PecaVia): Parado[] {
+/** Um lugar de parar junto à guia, com carro ou sem. */
+export interface Vaga {
+  /** O mesmo do carro que o mapa deixa nela. */
+  id: number;
+  via: PecaVia;
+  /** Metro do trecho em que fica o meio dela. */
+  s: number;
+  lado: 1 | -1;
+  /** 1: o carro olha para onde as estações andam. */
+  sentido: 1 | -1;
+  parado: Parado | null;
+}
+
+/** Um carro assentado no asfalto junto à guia: `u` é o lado, a partir do meio da rua, e `torto` quanto ele ficou de través. */
+function pousar(p: Pista, s: number, u: number, lado: 1 | -1, sentido: 1 | -1, torto: number): Pick<Parado, 'x' | 'y' | 'z' | 'rot'> {
+  const [a, b] = [p.em(s - 1.3 * sentido, u - torto * 1.3 * lado), p.em(s + 1.3 * sentido, u + torto * 1.3 * lado)];
+  const frente = unitario([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+  const q = p.quadro(s);
+  const paraEsquerda = unitario([q.nx * sentido, ((p.alto(s, u + 0.8) - p.alto(s, u - 0.8)) / 1.6) * sentido, q.nz * sentido]);
+  const cima = unitario(cruz(frente, paraEsquerda));
+  const [x, y, z] = p.em(s, u);
+  return { x, y, z, rot: deEixos(cruz(cima, frente), cima, frente) };
+}
+
+/** Onde fica um carro desta largura bem estacionado nesta vaga. */
+export const naVaga = (v: Vaga, largura: number, p = new Pista(v.via)): Pick<Parado, 'x' | 'y' | 'z' | 'rot'> =>
+  pousar(p, v.s, v.lado * (v.via.g - largura / 2 - 0.22), v.lado, v.sentido, 0);
+
+/** As vagas desta peça de rua, cheias e vazias: longe de esquina, de faixa de pedestre, de entrada de garagem, de lombada e do ponto de ônibus. */
+export function vagasDaRua(via: PecaVia): Vaga[] {
   const cheio = ocupacao(via);
   if (cheio === 0) return [];
   const p = new Pista(via);
-  const saida: Parado[] = [];
+  const saida: Vaga[] = [];
+  const ponto = pontoDaRua(via);
   const longeDaPonta = (ponta: PecaVia['pontas'][number]) => (!ponta.cruzamento ? 0 : ponta.faixaPedestre ? 9 : 5) + VAGA.comprimento / 2;
   const [ini, fim] = [p.s0 + longeDaPonta(via.pontas[0]), p.s1 - longeDaPonta(via.pontas[1])];
   for (const lado of ladosComVaga(via)) {
@@ -87,30 +119,29 @@ export function carrosParados(via: PecaVia): Parado[] {
       const meio = (k + 0.5) * VAGA.comprimento;
       // a vaga é da peça em que cai o meio dela
       if (meio < p.s0 || meio < ini || meio > fim) continue;
-      if (sorte(via.trecho, k, lado) > cheio) continue;
       if (via.livres.some((l) => l.lado === lado && meio > l.s0 - 2.4 && meio < l.s1 + 2.4)) continue;
       if (via.rebaixos.some((r) => r.lado === lado && Math.abs(r.s - meio) < r.largura / 2 + 0.6 + 2.3)) continue;
+      if (ponto && lado < 0 && meio > ponto.de - 2.4 && meio < ponto.ate + 2.4) continue;
       if (via.defeitos.some((d) => (d.tipo === 'lombada' || d.tipo === 'valeta') && Math.abs(d.s - meio) < 4.5)) continue;
+      const id = ((via.trecho * 4096 + (k & 2047)) * 2 + (lado > 0 ? 1 : 0)) >>> 0;
+      // mão dupla: do lado esquerdo o carro olha para trás
+      const vaga: Vaga = { id, via, s: meio, lado, sentido: via.maoUnica || lado < 0 ? 1 : -1, parado: null };
+      saida.push(vaga);
+      if (sorte(via.trecho, k, lado) > cheio) continue;
       const acaso = (n: number) => sorte(via.trecho * 31 + n, k, lado);
       const s = meio + (acaso(1) - 0.5) * 0.5;
-      // de 15 a 45 cm da guia
       // nunca o mesmo modelo entre quatro vizinhos: se saiu um dos três últimos, sorteia de novo
       let carro = modeloPor(acaso(4));
       for (let vez = 6; fila.includes(carro.id) && vez < 16; vez++) carro = modeloPor(acaso(vez));
       fila.push(carro.id);
       if (fila.length > 3) fila.shift();
+      // de 15 a 45 cm da guia, um grau e meio de torto para cada lado
       const u = lado * (via.g - carro.largura / 2 - 0.15 - acaso(2) * 0.3);
-      // mão dupla: do lado esquerdo o carro olha para trás; um grau e meio de torto para cada lado
-      const sentido = via.maoUnica || lado < 0 ? 1 : -1;
-      const torto = (acaso(3) - 0.5) * 0.05;
-      const [a, b] = [p.em(s - 1.3 * sentido, u - torto * 1.3 * lado), p.em(s + 1.3 * sentido, u + torto * 1.3 * lado)];
-      const frente = unitario([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
-      const q = p.quadro(s);
-      const paraEsquerda = unitario([q.nx * sentido, ((p.alto(s, u + 0.8) - p.alto(s, u - 0.8)) / 1.6) * sentido, q.nz * sentido]);
-      const cima = unitario(cruz(frente, paraEsquerda));
-      const [x, y, z] = p.em(s, u);
-      saida.push({ id: ((via.trecho * 4096 + (k & 2047)) * 2 + (lado > 0 ? 1 : 0)) >>> 0, x, y, z, rot: deEixos(cruz(cima, frente), cima, frente), modelo: acaso(4), ficha: carro.id, cor: CORES[Math.floor(acaso(5) * CORES.length)]! });
+      vaga.parado = { id, ...pousar(p, s, u, lado, vaga.sentido, (acaso(3) - 0.5) * 0.05), modelo: acaso(4), ficha: carro.id, cor: CORES[Math.floor(acaso(5) * CORES.length)]! };
     }
   }
   return saida;
 }
+
+/** Os carros que o mapa deixa parados nesta peça de rua. */
+export const carrosParados = (via: PecaVia): Parado[] => vagasDaRua(via).flatMap((v) => v.parado ?? []);

@@ -107,6 +107,11 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .abs svg { display: block; width: 34px; height: 24px; color: rgba(255, 255, 255, 0.2); }
 .abs.acesa svg { color: #ffb020; filter: drop-shadow(0 0 5px rgba(255, 176, 32, 0.6)); }
 .abs.agindo svg { animation: piscar 0.24s steps(2, jump-none) infinite; }
+/* reserva e pneu murcho, embaixo do ABS */
+.luzes { align-self: flex-start; display: grid; justify-items: center; gap: 4px; }
+.luzes > div:last-child { display: flex; gap: 4px; }
+.espia svg { display: block; width: 18px; height: 18px; color: rgba(255, 255, 255, 0.2); }
+.espia.acesa svg { color: #ffb020; filter: drop-shadow(0 0 5px rgba(255, 176, 32, 0.6)); }
 @keyframes piscar { from { opacity: 1; } to { opacity: 0.15; } }
 .reduzida { display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--apagado); }
 .reduzida b { display: grid; place-items: center; width: 23px; height: 25px; border: 1px solid var(--linha); border-radius: 5px; font-size: 14px; color: #77756f; }
@@ -161,7 +166,7 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .aviso.bom { color: var(--verde); }
 
 .cobertura { position: fixed; inset: 0; display: grid; overflow: auto; }
-.menu { width: min(540px, 100%); min-height: 100%; padding: 22px 36px; background: rgba(17, 20, 22, 0.93); align-content: center; display: grid; gap: 14px; }
+.menu { width: min(540px, 100%); min-height: 100%; padding: 22px 36px; background: rgba(17, 20, 22, 0.93); align-content: safe center; display: grid; gap: 14px; }
 .menu h1 { margin: 0; font-size: 50px; line-height: 1; font-weight: 750; letter-spacing: -0.045em; }
 .menu .sub { margin: 6px 0 0; color: var(--apagado); }
 .botao { padding: 12px 20px; border: 0; border-radius: 8px; background: var(--amarelo); color: #17140c; font-weight: 700; }
@@ -169,6 +174,8 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .botao.leve { background: rgba(255, 255, 255, 0.11); color: var(--texto); }
 .botao.leve:hover { background: rgba(255, 255, 255, 0.19); }
 .fila { display: flex; gap: 10px; flex-wrap: wrap; }
+/* em janela baixa o painel rola, e os botões de sair dele ficam à vista */
+.rodape { position: sticky; bottom: 0; margin-bottom: -12px; padding: 12px 0; background: linear-gradient(transparent, #14181a 10px); }
 .escolha { border: 0; margin: 0; padding: 0; }
 .escolha legend { padding: 0; margin-bottom: 6px; font-size: 13px; color: var(--apagado); }
 .escolha .fila { gap: 6px; }

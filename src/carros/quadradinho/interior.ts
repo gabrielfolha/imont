@@ -4,7 +4,7 @@ import { almofada, difusor, preencher } from '../comum/cabine';
 import type { SecaoAlmofada } from '../comum/cabine';
 import { Curva } from '../comum/curva';
 import { presoEm } from '../comum/lataria';
-import { arredondar, faixa, fundo, linhas, misturar, misturar3, normalDe, normalizar, retArredondado, soma, suave } from '../comum/malha';
+import { arredondar, faixa, fundo, limitar, linhas, misturar, misturar3, normalDe, normalizar, retArredondado, soma, suave } from '../comum/malha';
 import type { Malha, P2, P3 } from '../comum/malha';
 import { T } from '../comum/materiais';
 import type { PainelVivo } from '../comum/montagem';
@@ -13,7 +13,7 @@ import type { Pecas } from '../comum/pecas';
 import { criarPonteiros } from '../comum/ponteiros';
 import { vaoD, vaoQ, vaoT, vaoVidroTras } from './carroceria';
 import { CINTURA, corpo, lado, noLado, parabrisa, sDeZ, tampa, teto, zColunaA, zColunaC, S_FIM, Z_FIM_TETO } from './forma';
-import { BOTOES, CLIMA, QUADRO, VELOCIMETRO } from './mostradores';
+import { BOTOES, CLIMA, QUADRO, TANQUE, VELOCIMETRO, VOLTA_DO_TANQUE } from './mostradores';
 
 export const X_MOTORISTA = 0.335;
 export const EIXO_VOLANTE: P3 = [X_MOTORISTA, 0.905, 0.295];
@@ -27,8 +27,11 @@ export function painelVivo(): PainelVivo {
   const { centro, largura, altura, giro } = MOSTRADOR;
   const m = new Matrix4().makeRotationFromEuler(new Euler(...giro)).setPosition(...(centro as [number, number, number]));
   m.multiply(new Matrix4().makeTranslation(0, 0, 0.0014));
-  const [x, y, r] = VELOCIMETRO;
-  return criarPonteiros(m, [{ centro: [(x / 768 - 0.5) * largura, (0.5 - y / 256) * altura], raio: (r / 256) * altura, ler: (l) => l.velocidade / 200 }]);
+  const em = ([x, y, r]: readonly [number, number, number]) => ({ centro: [(x / 768 - 0.5) * largura, (0.5 - y / 256) * altura] as P2, raio: (r / 256) * altura });
+  return criarPonteiros(m, [
+    { ...em(VELOCIMETRO), ler: (l) => l.velocidade / 200 },
+    { ...em(TANQUE), ler: (l) => l.combustivel ?? 0.75, angulo: (k) => VOLTA_DO_TANQUE * (2 * limitar(k) - 1) },
+  ]);
 }
 
 export function construirInterior(p: Pecas, completo: boolean) {

@@ -1,10 +1,10 @@
 import type { CarroDaRua } from '../../fisica/frota';
 import type { V3 } from '../../fisica/matematica';
 import type { Pose } from '../../mapa/vaga';
-import type { Partida } from '../partida';
 import { Chofer } from './chofer';
 import { comoObjeto } from './frota';
 import { chegada } from './lugar';
+import type { MundoDoTurno } from './mundo';
 import type { Porta } from './porta';
 import { daRuaAte, ruaAfora } from './rua';
 import type { Turno } from './turno';
@@ -17,7 +17,7 @@ export class VaiVem {
   private vindo: { chofer: Chofer; carro: CarroDaRua } | null = null;
   private saindo: { chofer: Chofer | null; carro: CarroDaRua } | null = null;
 
-  constructor(private readonly turno: Turno, private readonly porta: Porta, private readonly partida: Partida) {}
+  constructor(private readonly turno: Turno, private readonly porta: Porta, private readonly partida: MundoDoTurno) {}
 
   /** O carro que já vai embora com o dono. */
   get indo(): CarroDaRua | null {
@@ -30,7 +30,8 @@ export class VaiVem {
   }
 
   private lugares(menos: CarroDaRua | null = null): Pose[] {
-    return this.partida.frota.carros.filter((c) => c !== menos).map((c) => this.turno.sitio.poseDe(c));
+    const { partida: { frota, naRua = [] }, turno: { sitio } } = this;
+    return [...frota.carros.filter((c) => c !== menos).map((c) => sitio.poseDe(c)), ...naRua.map((p) => sitio.trazer(p))];
   }
 
   /** O próximo chega de carro, e começaria bem na frente de quem está olhando? */
@@ -38,7 +39,7 @@ export class VaiVem {
     const { proximo, sitio } = this.turno;
     if (proximo?.tipo !== 'guardar') return false;
     const todos = this.lugares();
-    const { de } = daRuaAte(sitio, chegada(this.turno.carro(proximo.carro).ficha, todos), todos);
+    const { de } = daRuaAte(sitio, chegada(this.turno.carro(proximo.carro).ficha, todos, sitio.frente), todos);
     return aVista(sitio.noChao(de, 0.5));
   }
 
@@ -50,7 +51,7 @@ export class VaiVem {
     carro.carro.colocar(pos, rot);
     partida.frota.saltar(carro);
     cliente.pose = de;
-    this.vindo = { carro, chofer: new Chofer(carro, sitio.levar(ate), partida.frota) };
+    this.vindo = { carro, chofer: new Chofer(carro, sitio.levar(ate), partida) };
     // com ele a pé, o carro que chega já vem com portas e com o dono dentro
     if (partida.dirigindo) return;
     partida.escolher(carro);
@@ -59,9 +60,9 @@ export class VaiVem {
 
   /** O dono está ao volante: sai pela rua, se o caminho dela está livre. */
   levar(carro: CarroDaRua): void {
-    const { turno: { sitio }, partida: { frota } } = this;
-    const ate = ruaAfora(sitio, sitio.poseDe(carro));
-    this.saindo = { carro, chofer: ate && new Chofer(carro, sitio.levar(ate), frota) };
+    const { turno: { sitio }, partida } = this;
+    const ate = ruaAfora(sitio, sitio.poseDe(carro), partida.frota.carros.filter((c) => c !== carro).map((c) => sitio.poseDe(c)));
+    this.saindo = { carro, chofer: ate && new Chofer(carro, sitio.levar(ate), partida) };
   }
 
   /** Um quadro. `pes` é onde o manobrista está, se está a pé. */

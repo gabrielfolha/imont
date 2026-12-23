@@ -1,5 +1,6 @@
 import './menu-unico.css';
 import type { Opcoes } from '../jogo/ajustes';
+import { CREDITO_CORPO } from '../pessoas/creditos';
 import { botao, el } from './dom';
 import { gruposDeOpcoes } from './opcoes';
 import { reais } from './painel-turno';
@@ -40,7 +41,7 @@ export class MenuUnico {
   constructor(opcoes: Opcoes, creditos: readonly string[], private readonly acoes: AcoesDoMenu) {
     const g = (this.grupos = gruposDeOpcoes(opcoes, () => acoes.opcoesMudaram()));
     const ir = (nome: string, p: Pagina) => botao(nome, () => this.virar(p), 'botao leve');
-    const voltar = () => el('div', { class: 'fila' }, ir('Voltar', 'inicio'));
+    const voltar = () => el('div', { class: 'fila rodape' }, ir('Voltar', 'inicio'));
     this.jogar = botao('Jogar', () => acoes.jogar());
     this.zero = botao('Começar a vida do zero', () => this.pedirZero(), 'botao leve');
     this.paginas = {
@@ -51,14 +52,14 @@ export class MenuUnico {
         el('p', { class: 'creditos' }, 'Mapa da cidade: © colaboradores do OpenStreetMap.'),
       ),
       ajustes: el('div', { class: 'pagina' },
-        el('h2', {}, 'Ajustes'), g.cambio.raiz, g.comandos.raiz, g.pedais.raiz, g.ajuda.raiz, g.som.raiz,
+        el('h2', {}, 'Ajustes'), g.cambio.raiz, g.comandos.raiz, g.pedais.raiz, g.cameraRe.raiz, g.ajuda.raiz, g.som.raiz,
         el('p', { class: 'creditos' }, 'Dirigindo, a tecla T abre o ajuste fino do volante, dos pedais e da câmera.'),
-        el('div', { class: 'fila' }, ir('Voltar', 'inicio'), this.zero),
+        el('div', { class: 'fila rodape' }, ir('Voltar', 'inicio'), this.zero),
       ),
       creditos: el('div', { class: 'pagina' },
         el('h2', {}, 'Créditos'),
         el('p', {}, 'A cidade foi montada com dados abertos. Prédios, comércios e gente são inventados.'),
-        el('ul', {}, ...creditos.map((c) => el('li', {}, c))),
+        el('ul', {}, ...[...creditos, CREDITO_CORPO].map((c) => el('li', {}, c))),
         el('p', {}, el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Texturas, programas e licenças')),
         voltar(),
       ),

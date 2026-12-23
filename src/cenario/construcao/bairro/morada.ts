@@ -62,6 +62,8 @@ export interface Morada {
   /** Piso de cimento por cima do terreno, em quadros de quatro cantos: é nele que a roda pisa. */
   pisos: P3[][];
   carros: Guardado[];
+  /** Onde fica, na calçada, quem chega a pé ao portão. */
+  porta: readonly [x: number, z: number];
   desenhar(m: Malha): void;
 }
 
@@ -851,5 +853,9 @@ export function planejar(l: Lote): Morada | null {
       });
     }
   }));
-  return { tipo, modelo: mo, solidos, pisos, carros, desenhar };
+  // no portão de gente; sem fecho, em frente à porta. Sempre um passo para fora da divisa
+  const gente = frentes[0]?.gente;
+  const px = gente ? (gente[0] + gente[1]) / 2 + pa[0] : partes[0]!.casa.entrada.x;
+  const porta = mapa(px, (quintal ? naLinha(px) + 0.2 : Math.max(0, borda(px, 0))) + 0.6);
+  return { tipo, modelo: mo, solidos, pisos, carros, porta, desenhar };
 }

@@ -1,8 +1,11 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RepeatWrapping, SRGBColorSpace, Texture, Vector3, type WebGLRenderer } from 'three';
-import { CAMADAS } from './camadas';
+import { CAMADAS, type Camada } from './camadas';
 
 /** Tom de cada camada até a imagem chegar, na ordem delas. */
-const PROVISORIO = ['#eee', '#ddd', '#777a6c', '#a8573a', '#74442f', '#b0afa4', '#cfcdc0', '#7c4a36', '#767271', '#cacaca', '#666', '#565650', '#7d7667', '#6b645d', '#7f7a70', '#78736a', '#77777a', '#62635f', '#66605a', '#797832', '#624534', '#5c574d', '#5e574c', '#c8c8c8'];
+export const PROVISORIO = ['#eee', '#ddd', '#777a6c', '#a8573a', '#74442f', '#b0afa4', '#cfcdc0', '#7c4a36', '#767271', '#cacaca', '#666', '#565650', '#7d7667', '#6b645d', '#7f7a70', '#78736a', '#77777a', '#62635f', '#66605a', '#797832', '#624534', '#5c574d', '#5e574c', '#c8c8c8'];
+
+/** O que mais se vê do volante no começo vem na frente da fila, e as folhas logo depois: sem a imagem não há copa. */
+const ANTES: readonly Camada[] = ['asfalto', 'asfaltoVelho', 'petitPave', 'cimentado', 'reboco'];
 
 const LADO_COR = 1024;
 const LADO_NORMAL = 512;
@@ -17,11 +20,25 @@ export interface Texturas {
   folhas: Texture;
 }
 
-async function imagem(nome: string): Promise<ImageBitmap> {
+/** O que está baixando ou acabou de chegar: na cidade, a mesma foto serve ao chão e às construções, e vem uma vez só. */
+const vindo = new Map<string, Promise<Blob>>();
+
+async function baixar(nome: string): Promise<Blob> {
   // o carro e o resto do jogo passam na frente
   const r = await fetch(`${import.meta.env.BASE_URL}texturas/${nome}.webp`, { priority: 'low' });
   if (!r.ok) throw new Error(`textura ${nome}: ${r.status}`);
-  return createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  return r.blob();
+}
+
+/** Uma foto da pasta de texturas, já de cabeça para baixo como a placa quer. */
+export async function imagem(nome: string): Promise<ImageBitmap> {
+  let foto = vindo.get(nome);
+  if (!foto) {
+    vindo.set(nome, (foto = baixar(nome)));
+    const esquecer = () => setTimeout(() => vindo.delete(nome), 3000);
+    foto.then(esquecer, esquecer);
+  }
+  return createImageBitmap(await foto, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 }
 
 function pilha(lado: number, srgb: boolean): DataArrayTexture {
@@ -39,7 +56,7 @@ function pilha(lado: number, srgb: boolean): DataArrayTexture {
   return t;
 }
 
-const pintada = (lado: number, tom: string): ImageBitmap => {
+export const pintada = (lado: number, tom: string): ImageBitmap => {
   const c = new OffscreenCanvas(lado, lado);
   const g = c.getContext('2d')!;
   g.fillStyle = tom;
@@ -58,8 +75,9 @@ const solta = (srgb: boolean): Texture => {
 /**
  * Baixa tudo em paralelo e espera no máximo `paciencia` segundos, o bastante para quem já visitou o jogo ou tem
  * internet rápida. Nas outras vezes o jogo abre com cores lisas e as imagens entram conforme chegam. `avisar` recebe quanto já chegou, de 0 a 1.
+ * `enquanto` é o que dá para fazer durante a espera, com as pilhas ainda vazias.
  */
-export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number) => void, paciencia = 0.6): Promise<Texturas> {
+export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number) => void, paciencia = 0.6, enquanto?: (t: Texturas) => Promise<void>): Promise<Texturas> {
   const cores = pilha(LADO_COR, true);
   const normais = pilha(LADO_NORMAL, false);
   const manchas = solta(false);
@@ -106,19 +124,23 @@ export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number)
     t.image = img;
     t.needsUpdate = true;
   };
+  const camada = (n: Camada) => chegar(`c-${n}`, (img) => reduzir(cores, CAMADAS.indexOf(n), img));
   const todas = Promise.all([
-    ...CAMADAS.map((n, i) => chegar(`c-${n}`, (img) => reduzir(cores, i, img))),
-    ...CAMADAS.map((n, i) => chegar(`n-${n}`, (img) => reduzir(normais, i, img))),
-    chegar('manchas', simples(manchas)),
+    ...ANTES.map(camada),
     chegar('folhas', simples(folhas)),
+    ...CAMADAS.filter((n) => !ANTES.includes(n)).map(camada),
+    chegar('manchas', simples(manchas)),
+    ...CAMADAS.map((n, i) => chegar(`n-${n}`, (img) => reduzir(normais, i, img))),
   ]);
-  await Promise.race([todas, new Promise((ok) => setTimeout(ok, paciencia * 1000))]);
+  const limite = new Promise((ok) => setTimeout(ok, paciencia * 1000));
+  await enquanto?.({ cores, normais, manchas, folhas });
+  await Promise.race([todas, limite]);
   if (faltam.size) {
     CAMADAS.forEach((n, i) => {
       if (faltam.has(`c-${n}`)) por(cores, i, pintada(LADO_COR, PROVISORIO[i]!));
       if (faltam.has(`n-${n}`)) por(normais, i, pintada(LADO_NORMAL, 'rgb(128,128,225)'));
     });
-    for (const [n, t, tom] of [['manchas', manchas, 'rgb(0,0,128)'], ['folhas', folhas, 'rgba(62,92,38,0.6)']] as const) if (faltam.has(n)) simples(t)(pintada(16, tom));
+    for (const [n, t, tom] of [['manchas', manchas, 'rgb(0,0,128)'], ['folhas', folhas, 'rgba(62,92,38,0)']] as const) if (faltam.has(n)) simples(t)(pintada(16, tom));
     abriu = true;
     for (const t of [cores, normais]) {
       t.mipmapsAutoUpdate = true;

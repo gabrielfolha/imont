@@ -118,3 +118,27 @@ export async function placaQuedas({ pagina, foto }) {
     }
   }
 }
+
+/** Quanto custa por quadro ter três pessoas caindo ao mesmo tempo, perto da câmera. */
+export async function custoQueda({ pagina }) {
+  await pagina.evaluate(() => { window.__imont.comandar({ freioMao: 1 }); window.__imont.missao(0); });
+  await pagina.waitForTimeout(2500);
+  for (const sim of [false, true, false, true]) {
+    await pagina.evaluate((v) => {
+      clearInterval(window.__cair);
+      if (!v) return;
+      const { gente, cameras } = window.__imont.jogo;
+      const cair = () => {
+        const { x, z } = cameras.camera.position;
+        const perto = [...gente.multidao.pessoas].filter((p) => p.guia !== 'fora').sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, 3);
+        for (const p of perto) p.derrubar({ vx: 0, vz: 9, nx: 0, nz: 1, forca: 9 }, gente.multidao);
+      };
+      cair();
+      window.__cair = setInterval(cair, 2500);
+    }, sim);
+    await pagina.waitForTimeout(3800);
+    const { fps, cpuMs, gpuMs } = await pagina.evaluate(() => window.__imont.estado);
+    console.log(sim ? 'caindo ' : 'andando', { fps: Math.round(fps), cpuMs: +cpuMs.toFixed(2), gpuMs: +gpuMs.toFixed(2) });
+  }
+  await pagina.evaluate(() => clearInterval(window.__cair));
+}

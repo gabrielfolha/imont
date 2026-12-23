@@ -1,10 +1,12 @@
+import { vagaDe } from '../../lugares/restaurante/vagas';
+
 /** Um carro em palavras, para o quadro, o painel e a tecla de entrar dizerem todos a mesma coisa. */
 export interface Rotulo {
   /** "Hatch 91 bege". */
   carro: string;
   /** "do Seu Osvaldo". */
   doDono: string;
-  /** "vaga 19". */
+  /** "vaga B 19". */
   lugar: string;
   /** A tinta. */
   cor: string;
@@ -24,5 +26,8 @@ export function doDono(dono: string): string {
   return `${HOMEM.test(dono) ? 'do' : 'da'} ${dono}`;
 }
 
+/** Como está pintada no chão: "B 19". Vazio para quem não está em vaga. */
+export const nomeDaVaga = (onde: string): string => (/^\d+$/.test(onde) ? vagaDe(onde).nome : '');
+
 /** O que `ondeEsta` diz, em palavras. */
-export const lugarEmPalavras = (onde: string): string => (/^\d+$/.test(onde) ? `vaga ${onde}` : onde === 'rua' ? 'na rua' : 'fora de vaga');
+export const lugarEmPalavras = (onde: string): string => (/^\d+$/.test(onde) ? `vaga ${nomeDaVaga(onde)}` : onde === 'rua' ? 'na rua' : 'fora de vaga');

@@ -4,6 +4,7 @@
  */
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
+import { espelhoDaPorta } from '../carros/comum/espelhos';
 
 export type LadoCarro = 'E' | 'D';
 
@@ -335,7 +336,7 @@ export function portasDe(m: ModeloCarro, f: FichaCarro): Portas | null {
     const alto = Math.min(k.folha, m.olhoMotorista.y - 0.27);
     grupo.add(espessura(k, s, -0.004, alto));
     m.grupo.add(espessura(k, s, 0.006, alto));
-    grupo.add(m.retrovisores[lado === 'E' ? 'esquerdo' : 'direito']);
+    grupo.add(espelhoDaPorta(m, lado === 'E' ? 'esquerdo' : 'direito'));
     m.grupo.add(grupo);
     return {
       lado, grupo, abertura: 0, macaneta: Math.min(alto - 0.06, f.altura * 0.56),

@@ -3,6 +3,7 @@ export * from './roteiros-gente.mjs';
 export * from './roteiros-queda.mjs';
 export * from './roteiros-cliente.mjs';
 export * from './roteiros-junta.mjs';
+export * from './roteiros-quebra.mjs';
 export * from './roteiros-frota.mjs';
 export * from './roteiros-turno.mjs';
 
@@ -814,6 +815,16 @@ export async function passadas({ pagina }) {
         return c === c2 ? [] : [`${o.name || o.type}:${c - c2}/${t - t2}k`];
       });
       saida.push(`${nome}: ${c} chamadas, ${t} mil triângulos | ${partes.join(' ')}`);
+      // as peças do carro que mais pesam nesta passada
+      const pecas = [];
+      jogo.modelo.grupo.traverse((o) => {
+        if (!o.isMesh || !o.visible || !(o.geometry.index ?? o.geometry.attributes.position)) return;
+        o.visible = false;
+        const [, t2] = medir();
+        o.visible = true;
+        if (t - t2 > 1) pecas.push([t - t2, `${o.name || o.material.name || o.parent.name}:${t - t2}k`]);
+      });
+      saida.push(`   carro: ${pecas.sort((x, y) => y[0] - x[0]).map((p) => p[1]).join(' ')}`);
     };
     const { espelhos, cameras } = jogo;
     for (const [i, n] of ['esquerdo', 'interno', 'direito'].entries()) passada(`espelho ${n}`, false, () => { espelhos.vez = i; espelhos.desenhar(r, cena, jogo.modelo, 1); });

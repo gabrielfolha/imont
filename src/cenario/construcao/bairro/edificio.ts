@@ -38,6 +38,8 @@ export interface Edificio {
   solidos: Caixote[];
   pisos: P3[][];
   carros: Guardado[];
+  /** Onde fica, na calçada, quem chega a pé à entrada. */
+  porta: readonly [x: number, z: number];
   desenhar(m: Malha): void;
 }
 
@@ -624,6 +626,7 @@ export function planejarEdificio(l: LoteDePredio): Edificio | null {
       solidos: p.solidos.map((s) => ({ contorno: noMapa(s.volta), base: s.base, topo: s.topo })),
       pisos: p.pisos.flatMap((k) => k.quadros.map((n) => n.map(([x, y, z]): P3 => { const [u, w] = mapa(x, z); return [u, y, w]; }))),
       carros: p.carros.map((k): Guardado => { const eixo = (z: number): P3 => { const [u, w] = mapa(k.x, z); return [u, ctx.assente(k.x, z), w]; }; return { tras: eixo(k.z + 1.25), frente: eixo(k.z - 1.25), semente: k.semente }; }),
+      porta: mapa(c / 2, Math.max(0, borda(c / 2, 0)) + 0.6),
       desenhar: (m) => m.em(q, () => m.com({ semente: (mo.parede * 18 + mo.acabado) / 324 }, () => {
         p.desenhar(m);
         m.com({ classe: m.simples ? 'longe' : 'chao' }, () => { for (const k of p.pisos) for (const n of k.quadros) m.face(n, k.a); });

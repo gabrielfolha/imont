@@ -1,6 +1,6 @@
 import type { CarroDaRua } from './fisica/frota';
 import { CARAS } from './jogo/turno/clientela';
-import { FACHADA } from './jogo/turno/lugar';
+import { fachada } from './jogo/turno/lugar';
 import type { AcertoDeContas, Porta } from './jogo/turno/porta';
 import type { Turno } from './jogo/turno/turno';
 import type { Pose } from './mapa/vaga';
@@ -37,7 +37,7 @@ export class Recepcao implements Porta, Ato {
 
   constructor(private readonly turno: Turno, private readonly calcada: Calcada) {
     const { sitio } = turno;
-    const { dentro, fora, espera, rumo } = FACHADA;
+    const { dentro, fora, espera, rumo } = fachada(sitio.frente);
     this.fachada = { dentro: sitio.ponto(dentro), fora: sitio.ponto(fora), espera: sitio.ponto(espera), rumo: rumo + sitio.lugar.rumo };
   }
 

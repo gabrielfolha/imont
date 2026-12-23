@@ -12,6 +12,7 @@ import {
   alturaCapo, arcoVidro, baseVidro, beiraParabrisa, beiraTeto, calha, capo, corpo, deFrente, deTras, lado, meioFriso, noLado, parabrisa, peTrilho, perfilLado, tDeY, teto, wTeto, xCapo,
   yEmendaCapo, yFrenteCapo, yFriso, zCapo, zFundoCapo,
 } from './forma';
+import { noTeto, vaosTeto } from './teto';
 
 export const ARCO_D: Arco = { mapa: corpo, achar: lado, eixo: EIXO_D, y0: Y_ARCO, raio: RAIO_ARCO.d, anel: ANEL_ARCO, salto: 0.005, de: -21, ate: 199 };
 export const ARCO_T: Arco = { ...ARCO_D, eixo: EIXO_T, raio: RAIO_ARCO.t, de: -21, ate: 197 };
@@ -272,7 +273,19 @@ function construirTeto({ paleta: m, vidro }: Pecas) {
   const as = linhas(LADOS, LADOS.map((a) => -a));
   m.tinta(T.vidroTeto);
   const normal = (i: number, j: number) => normalDe(teto, as[j]!, Math.min(0.999, ws[i]!));
-  m.grade(ws.map((w) => as.map((a) => teto.p(a, w))), { fora: [0, 1, 0], limiar: 180, normal });
+  if (m.leve) m.grade(ws.map((w) => as.map((a) => teto.p(a, w))), { fora: [0, 1, 0], limiar: 180, normal });
+  else {
+    // três janelas de vidro escuro no preto, nos mesmos vãos que se veem de dentro
+    const vaos = vaosTeto(0.004).map((c) => c.map(noTeto));
+    m.painel(teto, [...as.map((a): P2 => [a, 0]), ...ws.slice(1, -1).map((w): P2 => [1, w]), ...[...as].reverse().map((a): P2 => [a, W_TAMPA]), ...ws.slice(1, -1).reverse().map((w): P2 => [-1, w])], { us: as, vs: ws.slice(1, -1), furos: vaos });
+    vidro.corVertice(0.012, 0.014, 0.017, 0.62);
+    for (const c of vaos) {
+      m.beirada(teto, c, [[0, 0], [0.0004, 0.005]], { paraDentro: true });
+      vidro.painel(teto, c, { us: as, vs: ws, prof: 0.0006 });
+    }
+    vidro.corVertice(0.01, 0.014, 0.014, 0.4);
+    m.tinta(T.vidroTeto);
+  }
   // o último pedaço é a metade de cima do vidro de trás: transparente, com a moldura pintada
   const vao = vaoAlto();
   const vs = faixa(W_TAMPA, 1, 4);

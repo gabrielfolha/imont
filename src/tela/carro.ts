@@ -1,4 +1,5 @@
 import type { ModeloCarro } from '../carros';
+import { dobrarEspelhos } from '../carros/comum/espelhos';
 import type { FotoCarro } from '../fisica/carro';
 import type { Partida } from '../jogo/partida';
 import { contatoDe } from './contato';
@@ -19,6 +20,7 @@ export function posicionar(m: ModeloCarro, f: FotoCarro, volante: number): void 
     roda.rotation.set(r.giro, r.esterco, 0, 'YXZ');
   });
   m.volante.rotation.z = -volante;
+  dobrarEspelhos(m, f.espelhos);
   const y = (i: number) => f.rodas[i]!.centro[1];
   contatoDe(m.grupo)?.assentar([y(0), y(1), y(2), y(3)]);
   m.grupo.updateMatrixWorld(true);
@@ -41,5 +43,6 @@ export function acenderLuzes(m: ModeloCarro, p: Partida, dt: number): void {
 
 /** Ponteiros e marcha do painel de dentro do carro, nos carros que têm painel vivo. */
 export function moverPainel(m: ModeloCarro, p: Partida): void {
-  m.definirPainel?.({ velocidade: Math.abs(p.carro.velocidade) * 3.6, rpm: p.dirigindo ? p.carro.trem.rpm : 0, marcha: p.cambio.marcha });
+  const { carro } = p;
+  m.definirPainel?.({ velocidade: Math.abs(carro.velocidade) * 3.6, rpm: p.dirigindo && carro.ligado ? carro.trem.rpm : 0, marcha: p.cambio.marcha, combustivel: carro.nivel });
 }

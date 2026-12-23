@@ -1,4 +1,6 @@
-import { type Forma2, distancia } from './plano';
+import type { FichaCarro } from '../../carros';
+import type { V3 } from '../../fisica/matematica';
+import { type Forma2, distancia, formaDoCarro } from './plano';
 import type { Travessia } from './rede';
 
 /** Um carro que se mexe (ou pode se mexer), como quem está a pé o vê. */
@@ -7,6 +9,9 @@ export interface CarroVisto {
   vx: number;
   vz: number;
 }
+
+/** Um carro da física, visto por quem anda na rua. */
+export const carroNaRua = (f: FichaCarro, [x, , z]: V3, rumo: number, v: number): CarroVisto => ({ forma: formaDoCarro(f, x, z, rumo), vx: Math.sin(rumo) * v, vz: Math.cos(rumo) * v });
 
 export const velocidade = (c: CarroVisto): number => Math.hypot(c.vx, c.vz);
 
@@ -47,6 +52,10 @@ function beiras(f: Forma2 & { tipo: 'caixa' }): [number, number][] {
   for (const q of [-1, -0.5, 0, 0.5, 1]) for (const l of [-1, 0, 1]) saida.push([f.x + s * f.hz * q + c * f.hx * l, f.z + c * f.hz * q - s * f.hx * l]);
   return saida;
 }
+
+/** Dois carros a menos de `folga` metros um do outro? */
+export const encostados = (a: Forma2 & { tipo: 'caixa' }, b: Forma2, folga = 0.25): boolean =>
+  beiras(a).some(([x, z]) => distancia(b, x, z).d < folga) || (b.tipo === 'caixa' && beiras(b).some(([x, z]) => distancia(a, x, z).d < folga));
 
 export const emCima = (c: CarroVisto, area: Forma2, t = 0): boolean => beiras(c.forma).some(([x, z]) => distancia(area, x + c.vx * t, z + c.vz * t).d < 0);
 
