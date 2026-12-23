@@ -3,8 +3,8 @@ import { encostados } from '../pessoas/mente/transito-perto';
 import type { Cruzamento, PecaVia, TipoVia } from '../real/formato';
 import { VAGA, ladosCheios, naVaga, ocupacao, vagasDaRua } from '../real/parados';
 import { type Servico, ateOFim } from '../vida/servicos';
-import { type No, type Rua, tecerBairro } from './bairro';
-import type { P2 } from './linha';
+import { MEIA_VOLTA, type No, type Rua, tecerBairro } from './bairro';
+import { type P2, anguloEntre } from './linha';
 import { type Caixa, retornar } from './manobra';
 import { pontoDaRua } from './ponto-da-rua';
 import type { Passeio, RedeAPe } from '../pessoas/mente/rede';
@@ -84,6 +84,7 @@ export function* tecerBairroReal(mapa: MapaDaCidade, janela?: Janela): Servico<B
       // os faróis de uma rua abrem um depois do outro, no passo de quem vem andando
       ...(c.semaforo && { farol: { verde: 13, pes: 8, atraso: (c.x + c.z) / 9 } }),
       ...(c.tipo === 2 && { roda: { ilha: c.ilha!, raio: c.raio! } }),
+      ...(c.largo && { largo: true }),
     };
   });
   const meio = new Map(nos.map((n) => [n.id, n]));
@@ -256,8 +257,8 @@ function* volta(vias: ReadonlyMap<string, Via>, pontos: ReadonlyMap<string, numb
     const [p] = fila.splice(k, 1) as [Passo];
     for (const passagem of vias.get(p.id)!.depois) {
       const q = vias.get(passagem)!;
-      // um ônibus não dá a volta no fim da rua
-      if (!q.passa) continue;
+      // um ônibus não dá a volta no fim da rua, nem de uma pista da avenida para a outra
+      if (!q.passa || Math.abs(anguloEntre(q.linha.em(0).rumo, q.linha.em(q.linha.total).rumo)) > MEIA_VOLTA) continue;
       const prox = q.depois[0]!;
       const { livre } = vias.get(prox)!;
       if (livre && livre.esquerda + livre.direita < ONIBUS_PASSA) continue;
