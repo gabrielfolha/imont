@@ -4,7 +4,7 @@ import {
 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
 import { limitar } from '../fisica/matematica';
-import { sombraDeContato } from './contato';
+import { contatoDe } from './contato';
 
 const FUNDO = '#202427';
 /** Sem ninguém mexendo o carro gira devagar, rad/s. */
@@ -36,7 +36,6 @@ export class Estudio {
   readonly cena = new Scene();
   readonly camera = new PerspectiveCamera(30, 1, 0.1, 60);
   private readonly aro: Mesh;
-  private contato: Mesh | null = null;
   private modelo: ModeloCarro | null = null;
   private raio = 2.4;
   private giro = 0.7;
@@ -80,19 +79,16 @@ export class Estudio {
       g.rotation.set(0, vira, 0, 'YXZ');
     });
     modelo.volante.rotation.z = -1.9;
-    this.contato = sombraDeContato(ficha);
-    this.cena.add(grupo, this.contato);
+    const r = ficha.raioRoda;
+    contatoDe(grupo)?.assentar([r, r, r, r]);
+    this.cena.add(grupo);
     this.raio = Math.hypot(ficha.comprimento, ficha.largura) / 2;
     this.aro.scale.setScalar(this.raio + 0.5);
   }
 
   liberar(): void {
     if (this.modelo) this.cena.remove(this.modelo.grupo);
-    if (this.contato) {
-      this.cena.remove(this.contato);
-      this.contato.geometry.dispose();
-    }
-    this.modelo = this.contato = null;
+    this.modelo = null;
   }
 
   arrastar(dx: number, dy: number): void {
@@ -114,7 +110,6 @@ export class Estudio {
     this.rapidez += (SOZINHO - this.rapidez) * (1 - Math.exp(-dt / 0.5));
     if (this.solto > 0.05) this.giro += this.rapidez * dt;
     if (modelo) modelo.grupo.rotation.y = this.giro;
-    if (this.contato) this.contato.rotation.y = this.giro;
     const livre = Math.max(200, largura - ocupado);
     const meio = Math.tan((camera.fov * Math.PI) / 360);
     // cabe em pé e deitado, no espaço que sobra ao lado do painel

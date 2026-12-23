@@ -1,0 +1,13 @@
+.menu.unico { width: min(420px, 100%); padding: 28px 40px; }
+.unico .pagina { display: grid; gap: 18px; }
+.unico h2 { margin: 0; font-size: 30px; line-height: 1.1; letter-spacing: -0.03em; }
+.unico p { margin: 0; }
+.unico .agora { display: grid; gap: 10px; padding: 14px 0; border-block: 1px solid var(--linha); }
+.unico .espera { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.unico nav { display: grid; gap: 8px; }
+.unico nav .botao { padding: 13px 18px; text-align: left; font-size: 16px; }
+.unico nav .botao:first-child { padding: 16px 18px; font-size: 19px; }
+.unico .escolha button { padding: 8px 10px; }
+.unico ul { margin: 0; padding-left: 18px; color: #cfccc4; font-size: 14px; }
+.unico li + li { margin-top: 6px; }
+.unico a { color: var(--amarelo); }

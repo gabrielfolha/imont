@@ -1,5 +1,5 @@
 /* Modo cidade: o painel do carro é o das missões; some o quadro da missão e entram o nome da rua e o crédito do mapa. */
-.hud.real :is(.missao, .instrucao, .marcador, .pneus) { display: none; }
+.hud.real :is(.missao:not(.turno), .instrucao, .marcador, .pneus) { display: none; }
 .ruaAtual { position: absolute; left: 20px; bottom: 222px; max-width: 236px; padding: 6px 12px; border-radius: 8px; background: var(--fundo); font-size: 14px; font-weight: 600; }
 .ruaAtual small { display: block; font-size: 11px; font-weight: 500; color: var(--apagado); }
 .dentro .ruaAtual { bottom: 182px; }

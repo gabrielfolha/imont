@@ -1,0 +1,49 @@
+/*
+ * O lugar de cada coisa por cima da rua. O meio da tela é da rua: nada mora ali.
+ *   alto, à esquerda    o pedido do turno
+ *   alto, no meio       os espelhos, desenhados pela placa de vídeo
+ *   alto, à direita     as teclas e, embaixo do espelho, as mensagens que chegam
+ *   baixo, à esquerda   o mapa pequeno; em cima dele, a hora e o dinheiro e, mais em cima, o nome da rua
+ *   baixo, no meio      os instrumentos; em cima deles, em pilha: a tecla F, o aviso e a fala de quem está perto
+ *   baixo, à direita    o sensor; com o celular na mão, o celular, e o sensor vai para o lado dele
+ * Quem desenha uma destas coisas cuida da cara dela; onde ela fica e quanto pode crescer é aqui.
+ */
+.hud {
+  --celular: 316px;
+  /* onde começa a pilha do meio e onde ela se centra */
+  --pe: 208px;
+  --meio: 50%;
+  --dica: 0px;
+  --recado: 0px;
+  /* até onde vai o espelho da direita: a conta é a de retrovisores.ts */
+  --topo: calc(36px + clamp(66px, 17.2vw - 101px, 146px));
+}
+.hud.dentro { --pe: 122px; --topo: calc(36px + min(260px, 13.6vw, 26.2vh - 18px)); }
+.hud.semEspelhos { --topo: 62px; }
+.hud.aPe { --pe: 64px; }
+.hud:not(.dentro):has(.dicaTecla.visivel) { --dica: 50px; }
+.hud:has(.aviso.visivel) { --recado: 44px; }
+
+.hud :is(.dicaTecla, .aviso, .legenda) { left: var(--meio); }
+.hud .dicaTecla { bottom: var(--pe); }
+.hud .aviso { bottom: calc(var(--pe) + var(--dica)); }
+.hud .legenda { position: absolute; bottom: calc(var(--pe) + var(--dica) + var(--recado) + 6px); max-width: min(560px, calc(100% - 620px)); }
+/* de dentro do carro o para-brisa é mais baixo: a tecla sobe para o céu */
+.hud.dentro .dicaTecla { top: 74px; bottom: auto; }
+
+.relogioDia { position: absolute; left: 20px; bottom: 222px; width: 236px; display: flex; justify-content: space-between; gap: 10px; padding: 5px 12px; border-radius: 8px; background: var(--fundo); font-size: 14px; }
+.relogioDia b { font-weight: 680; }
+.hud.dentro .relogioDia { bottom: 182px; width: 190px; }
+.hud:has(.relogioDia:not([hidden])) .ruaAtual { bottom: 260px; }
+.hud.dentro:has(.relogioDia:not([hidden])) .ruaAtual { bottom: 220px; }
+/* na cidade, a pé, o mapa é o do celular */
+.hud.real.aPe .relogioDia { bottom: 20px; }
+.hud.real.aPe:has(.relogioDia:not([hidden])) .ruaAtual { bottom: 58px; }
+
+.hud .bilhetes { position: absolute; right: 20px; top: var(--topo); width: 300px; }
+.hud .celular { position: fixed; right: 20px; bottom: 20px; width: var(--celular); height: min(660px, calc(100% - 20px - var(--topo))); }
+.comCelular :is(.bilhetes, .sensor, .pneus) { right: calc(var(--celular) + 32px); }
+.comCelular .creditoMapa { right: calc(var(--celular) + 32px); }
+.comCelular.dentro .painelCarro { right: calc(var(--celular) + 32px); }
+/* sem largura para os dois, os instrumentos se centram no que sobra entre o mapa e o celular */
+@media (max-width: 1420px) { .hud.comCelular:not(.dentro) { --meio: calc(50% - 40px); } .hud:not(.dentro) .painelCarro { left: var(--meio); } }
