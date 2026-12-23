@@ -5,7 +5,7 @@ import { type CarroDoTurno, carrosDaRua, comoObjeto } from '../src/jogo/turno/fr
 import { em, metros } from '../src/jogo/turno/caminho';
 import { lugarNaFaixa } from '../src/jogo/turno/faixa';
 import { PATIO, SAIDA, chegada, dentroDo, pelaRampa } from '../src/jogo/turno/lugar';
-import { ateAFaixa, nascente } from '../src/jogo/turno/rua';
+import { ateAFaixa, nascentes } from '../src/jogo/turno/rua';
 import { type Sitio, noDesenho } from '../src/jogo/turno/sitio';
 import type { MundoDoTurno } from '../src/jogo/turno/mundo';
 import type { Pedido, Turno } from '../src/jogo/turno/turno';
@@ -147,7 +147,7 @@ export function trazer(t: Turno, c: CarroDoTurno, folga?: number): Trecho[] {
 function naEntrega(t: Turno, { ficha }: CarroDoTurno): Pose | null {
   const { sitio } = t;
   const parados = t.carros.flatMap((c) => (c.pose ? [{ ficha: c.ficha, pose: c.pose }] : []));
-  const lugar = lugarNaFaixa(ateAFaixa(sitio, nascente(sitio)), ficha, parados, 0, sitio.frente);
+  const lugar = lugarNaFaixa(ateAFaixa(sitio, nascentes(sitio)[0]!), ficha, parados, 0, sitio.frente);
   if (!lugar) return null;
   const s = metros(lugar.caminho);
   const { x, z, rumo } = em(lugar.caminho, s, s.at(-1)!);
