@@ -284,3 +284,15 @@ export async function painel({ pagina, foto }) {
   await foto('painel-andando');
   console.log((await estado(pagina)).velocidade * 3.6);
 }
+
+/** Minimapa e instrumentos nas três missões e nas câmeras. */
+export async function instrumentos({ pagina, foto }) {
+  const lances = [[0, 1, 'atras'], [0, 12, 'atras'], [0, 21, 'motorista'], [1, 14, 'atras'], [2, 4, 'motorista'], [2, 25, 'atras']];
+  for (const [i, [missao, s, camera]] of lances.entries()) {
+    await ligarPiloto(pagina, missao);
+    await simular(pagina, s);
+    await pagina.evaluate((c) => window.__imont.camera(c), camera);
+    await pagina.waitForTimeout(700);
+    await foto(`instrumentos-${i + 1}`);
+  }
+}
