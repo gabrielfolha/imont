@@ -230,6 +230,8 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .turno .numeros { margin-top: 7px; justify-content: space-between; }
 .turno .depois { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--linha); color: #cfccc4; font-size: 13px; }
 .turno .depois:empty { display: none; }
+.turno .conselho { margin-top: 5px; color: var(--amarelo); font-weight: 650; }
+.turno .conselho:empty { display: none; }
 .turno h2 { text-wrap: balance; }
 .chaveiro { display: inline-flex; align-items: center; gap: 7px; padding: 3px 9px 3px 5px; border-radius: 5px; background: #f1ede1; color: #1c1b18; font-size: 13px; font-weight: 720; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
 .chaveiro i { width: 13px; height: 13px; border-radius: 50%; background: var(--cor); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
@@ -239,9 +241,9 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .animo i[data-humor='medio'] { background: var(--amarelo); }
 .animo i[data-humor='ruim'] { background: var(--vermelho); }
 .bolso { position: relative; }
-.entrou { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 4px; background: #7fc48a; color: #10240f; font-style: normal; font-weight: 800; white-space: nowrap; animation: entrou 1.5s cubic-bezier(0.5, 0, 0.7, 1) both; }
+.bolso .entrou { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 4px; background: #7fc48a; color: #10240f; font-style: normal; font-weight: 800; white-space: nowrap; animation: entrou 1.5s cubic-bezier(0.5, 0, 0.7, 1) both; }
 @keyframes entrou { 0% { transform: translate(min(34vw, 460px), 26vh) scale(0.6); opacity: 0; } 14%, 40% { transform: translate(min(34vw, 460px), 22vh) scale(1.7) rotate(-4deg); opacity: 1; } 92% { transform: translate(48px, 0) scale(0.8); opacity: 1; } 100% { transform: translate(48px, 0) scale(0.6); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .entrou { animation: none; display: none; } }
+@media (prefers-reduced-motion: reduce) { .bolso .entrou { animation: none; display: none; } }
 .emTurno .aviso { max-width: min(620px, calc(100% - 40px)); text-align: center; font-size: 16px; }
 
 .cortina { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; background: #0d0f11; opacity: 0; pointer-events: none; transition: opacity 0.17s; }

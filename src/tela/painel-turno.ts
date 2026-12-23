@@ -1,3 +1,4 @@
+import { CUIDADOS } from '../jogo/turno/cuidado';
 import type { CarroDoTurno } from '../jogo/turno/frota';
 import type { Plantao } from '../jogo/turno/plantao';
 import { porExtenso } from '../jogo/turno/rotulo';
@@ -21,21 +22,32 @@ function emPalavras({ tipo, visita: { dono, fase } }: Pedido): string {
 
 /** O que o cliente está fazendo, ou o que disse. */
 function detalhe({ tipo, visita: v }: Pedido): string {
-  if (tipo === 'guardar') return 'Está na faixa de entrega. Escolha a vaga.';
+  if (tipo === 'guardar') return v.jantar.entra ? `"${v.jantar.entra}"` : 'Está na faixa de entrega. Escolha a vaga.';
   return v.fase === 'conta' ? `Na porta em ${Math.max(5, Math.ceil((CONTA - v.ha) / 5) * 5)} s` : `"${v.jantar.pede}"`;
 }
 
-/** Os outros que precisam de alguma coisa e, se não há nenhum, como anda a noite. */
+/** O que fazer com este carro, em poucas palavras: o cuidado que o dono pediu, se ainda não foi por água abaixo. */
+function conselho({ tipo, visita: { jantar: { cuidado }, descuido } }: Pedido): string {
+  if (cuidado && !descuido && (tipo === 'guardar' || cuidado === 'macio')) return CUIDADOS[cuidado].como;
+  return tipo === 'guardar' ? 'Escolha a vaga' : '';
+}
+
+/** Os outros que precisam de alguma coisa. */
 function outros(t: Turno): string {
   const resto = t.pedidos.filter((p) => p.visita !== t.pedido?.visita);
-  if (!resto.length) return t.pedido ? t.movimento : '';
+  if (!resto.length) return '';
   return `Também: ${resto.map(({ tipo, visita: { dono, fase } }) => `${dono} (${tipo === 'guardar' ? 'na faixa' : fase === 'conta' ? 'na conta' : 'na porta'})`).join(', ')}`;
 }
+
+/** O que se vê do portão: quantos carros há no pátio, todos eles, e quantas vagas sobram. */
+export const contagem = ({ noPatio, livres }: Pick<Plantao, 'noPatio' | 'livres'>): string =>
+  `${noPatio.length} ${noPatio.length === 1 ? 'carro' : 'carros'} no pátio, ${livres.length ? `${livres.length} ${livres.length === 1 ? 'vaga livre' : 'vagas livres'}` : 'nenhuma vaga livre'}`;
 
 /** No canto da tela: do que cuidar agora, quem está na frente do carro, a paciência de quem espera, quem vem depois e quanto já entrou no bolso. */
 export class PainelTurno {
   private readonly titulo = el('h2');
   private readonly quem = el('p');
+  private readonly conselho = el('p', { class: 'conselho' });
   private readonly chave = el('div');
   /** Quem não deixa o carro pedido sair. */
   private readonly presos = el('div');
@@ -45,26 +57,32 @@ export class PainelTurno {
   private readonly bolso = el('b');
   private readonly caixa = el('span', { class: 'bolso' }, 'Gorjetas ', this.bolso);
   private readonly depois = el('p', { class: 'depois' });
+  private readonly patio = el('p', { class: 'depois' });
   readonly raiz = el('div', { class: 'missao turno' },
-    this.titulo, this.quem, this.chave, this.presos, this.espera,
+    this.titulo, this.quem, this.conselho, this.chave, this.presos, this.espera,
     el('div', { class: 'numeros' }, this.caixa, el('span', {}, el('kbd', {}, 'B'), ' chaves')),
-    this.depois);
+    this.depois, this.patio);
   private antes = '';
 
-  atualizar({ turno: t, presos, rotulo }: Pick<Plantao, 'turno' | 'presos' | 'rotulo'>): void {
+  atualizar({ turno: t, presos, rotulo, adiantar, noPatio, livres }: Pick<Plantao, 'turno' | 'presos' | 'rotulo' | 'adiantar' | 'noPatio' | 'livres'>): void {
     const { pedido } = t;
+    // na calmaria dá para abrir caminho para quem vai pedir o carro daqui a pouco
+    const folga = pedido ? null : adiantar;
     const naPorta = pedido?.visita.fase === 'naPorta';
     const p = pedido ? t.paciencia(pedido.visita) : 1;
-    const naFrente = presos.map((c) => rotulo(c));
-    const titulo = pedido ? emPalavras(pedido) : 'Tudo em ordem';
-    const quem = pedido ? detalhe(pedido) : t.movimento || 'Ninguém precisa de nada agora';
+    const naFrente = (folga?.presos ?? presos).map((c) => rotulo(c));
+    const titulo = pedido ? emPalavras(pedido) : folga ? 'Dá tempo de adiantar' : 'Tudo em ordem';
+    const quem = pedido ? detalhe(pedido) : folga ? `${folga.visita.dono} ainda está à mesa, e o carro está preso.` : t.movimento || 'Ninguém pediu o carro ainda';
+    const faca = pedido ? conselho(pedido) : '';
+    const patio = contagem({ noPatio, livres });
     const depois = outros(t);
-    const agora = [...naFrente.map(porExtenso), t.escala.id, pedido?.visita.id, titulo, quem, Math.round(p * 100), t.ganho, depois].join('|');
+    const agora = [...naFrente.map(porExtenso), t.escala.id, pedido?.visita.id, titulo, quem, faca, Math.round(p * 100), t.ganho, depois, patio].join('|');
     if (agora === this.antes) return;
     this.antes = agora;
     this.titulo.textContent = titulo;
     this.quem.textContent = quem;
-    this.chave.replaceChildren(...(pedido ? [chaveiro(pedido.visita.carro)] : []));
+    this.conselho.textContent = faca;
+    this.chave.replaceChildren(...(pedido ?? folga ? [chaveiro((pedido ?? folga)!.visita.carro)] : []));
     this.presos.replaceChildren(...naFrente.map((r) => el('p', { class: 'prende' }, tinta(r.cor), el('span', {}, 'Na frente dele: ', el('b', {}, porExtenso(r))))));
     this.espera.hidden = !naPorta;
     this.barra.style.setProperty('--resta', p.toFixed(2));
@@ -72,6 +90,7 @@ export class PainelTurno {
     this.humor.textContent = humorDe(p);
     this.bolso.textContent = reais(t.ganho);
     this.depois.textContent = depois;
+    this.patio.textContent = patio;
   }
 
   /** O dinheiro sai do meio da tela, onde está o cliente, e cai no bolso. */
