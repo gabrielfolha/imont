@@ -81,8 +81,9 @@ const CONFERIR = 3;
 const COM_MOTORISTA = 0.4;
 /** Tirou o carro: a raiva passa nesta velocidade, então andar um palmo não zera a conta. */
 const PASSAR = 2;
-/** Outro carro a mais que isto (m) não pode estar preso por este. */
+/** Outro carro a mais que isto (m) não pode estar preso por este, e o que está além de `EM_VOLTA` não muda a conta. */
 const VIZINHO = 9;
+const EM_VOLTA = 22;
 
 interface Achado {
   motivo: Motivo;
@@ -120,7 +121,8 @@ export class Incomodo {
   private relogio = 0;
   private sobra = 0;
 
-  constructor(private readonly frota: Frota, private readonly fixos: readonly Objeto[], private readonly lugar: Vizinhanca) {}
+  /** `fixosPerto` é o que não sai do lugar em volta de um ponto. */
+  constructor(private readonly frota: Frota, private readonly fixosPerto: (x: number, z: number, raio: number) => readonly Objeto[], readonly lugar: Vizinhanca) {}
 
   /** Os casos que ainda atrapalham alguém, do pior para o melhor. */
   get abertos(): Queixa[] {
@@ -208,8 +210,8 @@ export class Incomodo {
     for (const b of bocas) {
       if (b.dono.id !== c.identidade.dono.id && tapa(b, corpo)) saida.push({ motivo: 'garagem', quem: b.dono, onde: [b.x, b.z] });
     }
-    const outros = this.frota.carros.filter((o) => o !== c);
-    const fixos = this.fixos.map(contornoDe);
+    const outros = this.frota.carros.filter((o) => o !== c && Math.hypot(o.objeto.pos[0] - eu.x, o.objeto.pos[2] - eu.z) < EM_VOLTA);
+    const fixos = this.fixosPerto(eu.x, eu.z, EM_VOLTA).map(contornoDe);
     const contornos = new Map(outros.map((o) => [o, contornoDe(o.objeto)]));
     for (const o of outros) {
       if (o.carro.ocupado || o.identidade.dono.id === c.identidade.dono.id) continue;

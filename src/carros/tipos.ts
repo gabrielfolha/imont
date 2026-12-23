@@ -100,6 +100,8 @@ export interface FichaCarro {
   tracao: Tracao;
   motor: Motor;
   transmissao: Transmissao;
+  /** Carro antigo: pisando fundo a roda trava, canta e o volante para de obedecer. Sem isso, tem ABS. */
+  semAbs?: true;
   /** Cx vezes a área frontal, em m². */
   arrasto: number;
   /** Diâmetro de giro entre guias, em metros, como nas fichas técnicas. */

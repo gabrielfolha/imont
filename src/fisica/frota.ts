@@ -50,6 +50,18 @@ interface NaRua extends CarroDaRua {
 export interface NovoCarro extends Partial<Parada> {
   dono?: Dono;
   retrovisores?: V3[];
+  /** De que número saem a placa, o dono e o jeito que o carro foi deixado. Sem isto, é a ordem de chegada. */
+  documento?: number;
+  /** Já esteve no mundo: volta como estava, com a lataria e o lugar de onde saiu. */
+  volta?: Volta;
+}
+
+/** Tudo de um carro que saiu do mundo e pode voltar. */
+export interface Volta {
+  estado: EstadoCarro;
+  batidas: readonly Batida[];
+  /** Onde o mapa o pôs da primeira vez. */
+  posto: V3;
 }
 
 /** Abaixo disto (m/s ou rad/s) por este tempo, o carro dorme. */
@@ -106,15 +118,18 @@ export class Frota {
     const carro = new Carro(this.mundo, ficha, o.pos, o.rot, novo.retrovisores, objeto);
     if (this.piso) carro.pisoEm = this.piso;
     const naLadeira = Math.abs(girar(o.rot, [0, 0, 1])[1]) > 0.04;
-    const parou = { ...comoParou(indice, ficha, naLadeira, this.semente), ...novo };
+    const documento = novo.documento ?? indice;
+    const parou = { ...comoParou(documento, ficha, naLadeira, this.semente), ...novo };
     // quem já tem documento chega com ele
     const { placa, dono = novo.dono } = o.forma;
-    const identidade = { ...identificar(indice, o, this.semente), ...(placa && { placa }), ...(dono && { dono }) };
+    const identidade = { ...identificar(documento, o, this.semente), ...(placa && { placa }), ...(dono && { dono }) };
     carro.ocupado = false;
     carro.pedais = { marcha: parou.marcha, acelerador: 0, freio: 0, freioMao: parou.freioMao, volante: 0 };
+    const { volta } = novo;
+    if (volta) carro.repor(volta.estado);
     const foto = carro.foto();
     const c: NaRua = {
-      indice, carro, objeto, identidade, cabo: parou.cabo, batidas: [], quieto: 0, antes: foto, agora: foto, origem: carro.guardar(), posto: o.pos,
+      indice, carro, objeto, identidade, cabo: parou.cabo, batidas: volta ? structuredClone([...volta.batidas]) : [], quieto: 0, antes: foto, agora: foto, origem: carro.guardar(), posto: volta?.posto ?? o.pos,
     };
     this.lista.push(c);
     this.porObjeto.set(objeto, c);

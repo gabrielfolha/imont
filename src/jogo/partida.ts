@@ -144,7 +144,7 @@ export class Partida {
     this.fixos = [...soltos.filter((o) => o.forma.tipo !== 'carro'), ...mapa.fixos];
     this.mundo = new Mundo(J, mapa.malhas(), [...this.fixos]);
     this.frota = new Frota(this.mundo, soltos, 1, mapa.piso);
-    this.incomodo = mapa.id === 'jabuticabas' ? new Incomodo(this.frota, mapa.fixos, vizinhancaDaRua(this.missoes)) : null;
+    this.incomodo = mapa.id === 'jabuticabas' ? new Incomodo(this.frota, (x, z, raio) => mapa.fixosPerto(x, z, raio), vizinhancaDaRua(this.missoes)) : null;
     const { x, z, rumo, y } = this.missao.inicio;
     const { cor, placa, dono } = palco.carro ?? { cor: COR_DO_JOGADOR, dono: DO_JOGADOR };
     const objeto: ObjetoCarro = { nome: 'carro', forma: { tipo: 'carro', ficha, cor, dono, ...(placa && { placa }) }, ...assentar(ficha, x, z, rumo, (a, b) => mapa.altura(a, b, y)) };
@@ -364,7 +364,7 @@ export class Partida {
   private dirigir(c: ComandoCompleto, terminou: boolean, v: number): void {
     const a = this.ajustes;
     const decisao = this.cambio.passo(terminou ? { ...c, frente: 0, tras: 0, freioMao: 1 } : c, v, PASSO);
-    const pes = this.pedais.passo(terminou ? { acelerador: 0, freio: 0.5 } : decisao, c.analogico, c.meioPe, a, PASSO);
+    const pes = this.pedais.passo(terminou ? { acelerador: 0, freio: 0.5 } : decisao, c.analogico, c.meioPe, a, PASSO, v);
     this.carro.ajustes = { acelerador: a.forcaAcelerador, freio: a.forcaFreio, marchaLenta: a.marchaLenta, suspensao: a.suspensao };
     if (this.peNoFreio) pes.freio = this.pedais.freio.valor = PE_NO_FREIO;
     this.carro.pedais = { marcha: decisao.marcha, ...pes, freioMao: terminou ? 1 : c.freioMao, volante: c.volante };

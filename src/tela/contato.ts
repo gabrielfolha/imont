@@ -1,9 +1,17 @@
-import { DataTexture, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, RGBAFormat } from 'three';
+import { DataTexture, LinearFilter, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, RGBAFormat } from 'three';
 import type { FichaCarro } from '../carros';
+
+type Medidas = Pick<FichaCarro, 'largura' | 'comprimento' | 'entreEixos' | 'balancoDianteiro' | 'raioRoda' | 'bitolaDianteira'>;
 
 /** Quanto a mancha passa da lataria, em metros. */
 const BEIRA = 0.22;
 const [L, C] = [64, 128];
+const NOME = 'contato';
+/** Quanto a mancha fica acima do chão, em metros. */
+const ALTURA = 0.012;
+const UNIDADE = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+/** A origem do carro é o meio do entre-eixos, e não o meio da lataria. */
+const meioDaLataria = (f: Medidas): number => f.entreEixos / 2 + f.balancoDianteiro - f.comprimento / 2;
 
 let material: MeshBasicMaterial | null = null;
 
@@ -26,16 +34,25 @@ function mancha(): MeshBasicMaterial {
   const t = new DataTexture(pontos, L, C, RGBAFormat);
   t.magFilter = t.minFilter = LinearFilter;
   t.needsUpdate = true;
-  return (material = new MeshBasicMaterial({ map: t, transparent: true, opacity: 0.62, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  return (material = new MeshBasicMaterial({ name: NOME, map: t, transparent: true, opacity: 0.8, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 }
 
-/** A sombra que todo carro tem embaixo, mesmo onde o sol não bate. Vai deitada no chão do carro, no lugar e no giro dele. */
-export function sombraDeContato(f: Pick<FichaCarro, 'largura' | 'comprimento' | 'entreEixos' | 'balancoDianteiro'>): Mesh {
-  const g = new PlaneGeometry(f.largura + 2 * BEIRA, f.comprimento + 2 * BEIRA).rotateX(-Math.PI / 2);
-  // a origem do carro é o meio do entre-eixos, e não o meio da lataria
-  g.translate(0, 0.012, f.entreEixos / 2 + f.balancoDianteiro - f.comprimento / 2);
-  const m = new Mesh(g, mancha());
-  m.name = 'contato';
-  m.renderOrder = 1;
-  return m;
+/** A sombra que todo carro tem embaixo, mesmo onde o sol não bate. Vai deitada no chão, filha do carro. */
+export class SombraDeContato extends Mesh {
+  constructor(private readonly f: Medidas) {
+    super(UNIDADE.clone().scale(f.largura + 2 * BEIRA, 1, f.comprimento + 2 * BEIRA).translate(0, ALTURA, meioDaLataria(f)), mancha());
+    this.name = NOME;
+    this.renderOrder = 1;
+  }
+
+  /** Encosta a sombra onde os pneus tocam: a lataria inclina na suspensão, o chão não. `y` é a altura do centro das rodas no carro: dianteiras esquerda e direita, traseiras esquerda e direita. */
+  assentar(y: readonly [number, number, number, number]): void {
+    const { raioRoda, entreEixos, bitolaDianteira } = this.f;
+    const [de, dd, te, td] = y;
+    this.position.y = (de + dd + te + td) / 4 - raioRoda;
+    this.rotation.x = -Math.atan((de + dd - te - td) / 2 / entreEixos);
+    this.rotation.z = Math.atan((de + te - dd - td) / 2 / bitolaDianteira);
+  }
 }
+
+export const contatoDe = (grupo: Object3D): SombraDeContato | undefined => grupo.getObjectByName(NOME) as SombraDeContato | undefined;

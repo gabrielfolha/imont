@@ -1,4 +1,5 @@
 import type { FichaCarro } from '../carros';
+import { catalogo } from '../garagem/catalogo';
 import { mapaDe } from '../lugares/mapas';
 import type { V3 } from '../fisica/matematica';
 import type { Mundo } from '../fisica/mundo';
@@ -7,6 +8,7 @@ import type { MalhaFaixa } from '../mapa/malha';
 import type { Mapa } from '../mapa/mapa';
 import { type Missao, criarMissoes } from '../mapa/missoes';
 import type { Objeto } from '../mapa/objetos';
+import { moradores } from '../mapa/moradores';
 import { estacionados } from '../mapa/obstaculos';
 import type { Peca } from '../mapa/pedaco';
 import type { Piso } from '../mapa/pisos';
@@ -95,5 +97,6 @@ export interface Palco {
 export function escola(f: FichaCarro): Palco {
   const mapa = mapaDe('jabuticabas');
   const missoes = criarMissoes(f);
-  return { mapa, missoes, soltos: estacionados(missoes, mapa.altura) };
+  const ficha = (id: string) => catalogo.find((c) => c.id === id)?.ficha;
+  return { mapa, missoes, soltos: [...estacionados(missoes, mapa.altura), ...moradores(mapa.altura, ficha)] };
 }

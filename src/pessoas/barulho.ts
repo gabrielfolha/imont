@@ -44,15 +44,11 @@ export class Barulho {
     }
   }
 
-  private tocar(p: Pessoa, volume: number, f: (s: Saida) => void): void {
-    this.de(p.x, p.z, volume, f);
-  }
-
-  /** Um som que sai deste ponto da rua. */
-  de(x: number, z: number, volume: number, f: (s: Saida) => void): void {
+  /** Um som que sai deste ponto da rua, na altura da câmera. */
+  tocar(p: { x: number; z: number }, volume: number, f: (s: Saida) => void): void {
     const { camera } = this;
     if (!camera) return;
-    const onde: V3 = [x, camera.position.y, z];
+    const onde: V3 = [p.x, camera.position.y, p.z];
     this.v.set(...onde).sub(camera.position);
     const longe = this.v.length();
     const lado = longe > 0.5 ? this.v.dot(this.direita.setFromMatrixColumn(camera.matrixWorld, 0)) / longe : 0;

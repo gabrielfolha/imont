@@ -3,6 +3,7 @@ import {
   RepeatWrapping, Scene, Shape, ShapeGeometry, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import type { ModeloCarro } from '../carros';
+import { limitar } from '../fisica/matematica';
 import type { Aquecimento } from './aquecer';
 
 interface Espelho {
@@ -22,10 +23,9 @@ const NA_TELA = [
 ] as const;
 
 /**
- * Na câmera do motorista: largura do quadro (parte da tela, com teto em pontos), onde ele começa (o esquerdo, abaixo do
- * quadro da missão) e até que altura da tela pode descer sem cobrir o para-brisa.
+ * Na câmera do motorista: largura do quadro (parte da tela, com teto em pontos), onde ele começa e entre que alturas da tela acaba, para não cobrir o espelho de dentro nem o para-brisa.
  */
-const NO_CANTO = { parte: 0.22, teto: 420, altoDireito: 18, altoEsquerdo: 92, margem: 20, fim: 0.262 };
+const NO_CANTO = { parte: 0.22, teto: 420, alto: 18, margem: 20, fim: [0.19, 0.262] } as const;
 /** Na ré o espelho direito baixa este tanto (radianos), para mostrar a roda e a guia, e leva este tempo (s). */
 const TOMBO = 0.2;
 const TEMPO_TOMBO = 0.35;
@@ -147,9 +147,10 @@ export class Retrovisores {
 
   /**
    * Mostra os espelhos por cima da imagem: os três no alto (câmeras de fora) ou só os de fora, nos cantos de cima
-   * (câmera do motorista). `direita` é o que já está ocupado na borda direita, em pontos.
+   * (câmera do motorista). `direita` é o que já está ocupado na borda direita e `esquerda` onde o canto de cima desse
+   * lado fica livre, em pontos; `livre`, a parte da altura da tela acima do espelho de dentro.
    */
-  desenharNaTela(r: WebGLRenderer, largura: number, altura: number, quais: Quais, direita = 0): void {
+  desenharNaTela(r: WebGLRenderer, largura: number, altura: number, quais: Quais, direita = 0, livre = 0.25, esquerda = 92): void {
     const c = this.cameraTela;
     c.left = -largura / 2;
     c.right = largura / 2;
@@ -161,7 +162,7 @@ export class Retrovisores {
     // cabem entre o quadro da missão e a borda, em qualquer largura
     const escala = Math.max(0.45, Math.min(1, (largura / 2 - 294) / 424));
     const { l, a } = NA_TELA[2];
-    const canto = Math.min(NO_CANTO.teto / l, (largura * NO_CANTO.parte) / l, (altura * NO_CANTO.fim - NO_CANTO.altoDireito) / a);
+    const canto = Math.min(NO_CANTO.teto / l, (largura * NO_CANTO.parte) / l, (altura * limitar(livre, ...NO_CANTO.fim) - NO_CANTO.alto) / a);
     this.paineis.forEach((p, i) => {
       const q = NA_TELA[i]!;
       p.visible = quais === 'tres' || i === 2 || (quais === 'dois' && i === 0);
@@ -169,7 +170,7 @@ export class Retrovisores {
       p.scale.setScalar(s);
       if (quais === 'tres') return void p.position.set(q.x * s, altura / 2 - 18 - (q.a / 2) * s, 0);
       const x = largura / 2 - NO_CANTO.margem - (q.l / 2) * s;
-      p.position.set(i === 2 ? x - direita : -x, altura / 2 - (i === 2 ? NO_CANTO.altoDireito : NO_CANTO.altoEsquerdo) - (q.a / 2) * s, 0);
+      p.position.set(i === 2 ? x - direita : -x, altura / 2 - (i === 2 ? NO_CANTO.alto : esquerda) - (q.a / 2) * s, 0);
     });
     const limpar = r.autoClear;
     r.autoClear = false;

@@ -78,6 +78,10 @@ describe('carros sem ninguém na tela', () => {
       const roda = p.foto(c).rodas[0]!.centro;
       const noMundo = new Vector3(...roda).applyQuaternion(new Quaternion(...c.objeto.rot)).add(new Vector3(...c.objeto.pos));
       expect(new Vector3().setFromMatrixPosition(de!.lugar).distanceTo(noMundo)).toBeLessThan(0.2);
+      // a mancha de contato fica no chão, e não na lataria que a suspensão levanta
+      const contato = new Vector3().setFromMatrixPosition(pecas.find((x) => x.nome === 'contato')!.lugar);
+      const [x, y, z] = c.objeto.pos;
+      expect(Math.abs(contato.y - p.mundo.alturaAbaixo(x, y + 0.25, z, 1)!)).toBeLessThan(0.05);
     }
   });
 
