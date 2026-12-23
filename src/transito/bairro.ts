@@ -163,7 +163,10 @@ class Construtor {
       const id = nomeDaVia(rua, volta, faixa);
       const [esquerda, aDireita] = rua.maoUnica ? [nomeDaVia(rua, false, faixa + 1), nomeDaVia(rua, false, faixa - 1)] : [nomeDaVia(rua, !volta), null];
       const guia = rua.pista / 2 - direita;
-      this.vias.set(id, { id, linha, largura, guia, calcada: doLado(rua.calcada, volta ? 1 : -1), limite: rua.limite ?? RUA_COMUM, depois: [], faixas, aoLado: { esquerda, direita: faixa > 0 ? aDireita : null, mesmoSentido: !!rua.maoUnica } });
+      const parado = (lado: 1 | -1) => (doLado(rua.vagas, lado) ? CARRO_NA_GUIA : 0);
+      const ultima = !!rua.maoUnica && faixa === quantasFaixas(rua) - 1;
+      const livre = { direita: faixa ? Infinity : guia - parado(volta ? 1 : -1), esquerda: ultima ? rua.pista / 2 + direita - parado(1) : Infinity };
+      this.vias.set(id, { id, linha, largura, guia, livre, calcada: doLado(rua.calcada, volta ? 1 : -1), limite: rua.limite ?? RUA_COMUM, depois: [], faixas, aoLado: { esquerda, direita: faixa > 0 ? aDireita : null, mesmoSentido: !!rua.maoUnica } });
     }
   }
 
@@ -326,6 +329,9 @@ class Construtor {
     });
   }
 }
+
+/** Até onde vai, a partir da guia, um carro parado um pouco torto, em metros. */
+const CARRO_NA_GUIA = 2.35;
 
 const nomeDaVia = (r: Rua, volta: boolean, faixa = 0): string => `${r.id}:${volta ? 'volta' : 'ida'}${faixa ? faixa + 1 : ''}`;
 
