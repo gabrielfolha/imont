@@ -1,6 +1,6 @@
 import type { FichaCarro } from '../src/carros';
 import { CAMADA, type Jolt } from '../src/fisica/jolt';
-import { limitar } from '../src/fisica/matematica';
+import { limitar, rumoDe } from '../src/fisica/matematica';
 import { catalogo } from '../src/garagem/catalogo';
 import type { CidadeDaHistoria } from '../src/historia/lugares';
 import { type Tocada, trilho } from '../src/historia/ensaio';
@@ -13,13 +13,63 @@ import { VolanteTeclado } from '../src/jogo/volante';
 import { FISICA, type Malha } from '../src/real/malha';
 import { ChaoEmBlocos } from '../src/real/chao-blocos';
 import { criarPisoEm } from '../src/real/minimapa-real';
-import { plantaDe } from '../src/real/planta';
+import { type PlantaBloco, plantaDe } from '../src/real/planta';
 import { Passeio } from '../src/real/passeio';
 import { objetosDe } from '../src/real/soltas';
 import { NADA } from './apoio';
-import { CENTRO, emVolta, gerar, lerCidade } from './apoio-real';
+import { CENTRO, cidadeSobPedido, emVolta, gerar, lerCidade } from './apoio-real';
 
 const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Põe um bloco na física: chão, guia, parede, o que cai e os carros parados. Devolve como tirá-lo. */
+function porBloco(p: Passeio, pneus: ChaoEmBlocos, c: ReturnType<typeof lerCidade>, k: string, ficha: FichaCarro): () => void {
+  const [i, j] = k.split('_').map(Number) as [number, number];
+  const b = gerar(c, i, j);
+  const [chao, solido] = [b.malhas.filter((m) => FISICA[m.nome] === 'chao'), b.malhas.filter((m) => FISICA[m.nome] === 'obstaculo')];
+  pneus.por(k, chao, b.x0, b.z0);
+  const por = (lista: Malha[], camada: number, atrito: number) => lista.map((m) => p.mundo.porMalha(Float32Array.from(m.posicoes), Uint32Array.from(m.indices), [b.x0, 0, b.z0], camada, atrito));
+  const corpos = [...por(chao, CAMADA.chao, 0.6), ...por(solido, CAMADA.obstaculo, 0.3)];
+  // árvore, poste, placa e lixeira: no jogo só os de perto têm corpo; aqui, todos
+  const soltos = [...b.soltas.coisas, ...b.soltas.placas.map((q) => ({ nome: 'placa' as const, ...q }))].flatMap((s) => objetosDe(s));
+  for (const o of soltos) p.mundo.por(o);
+  p.estacionados.por(k, b.parados.map((o) => ({ id: o.id, pos: [o.x, o.y, o.z], rot: o.rot, cor: o.cor, ficha: catalogo.find((m) => m.id === o.ficha)?.ficha ?? ficha })));
+  return () => {
+    p.estacionados.tirar(k);
+    pneus.tirar(k);
+    for (const o of soltos) p.mundo.tirarObjeto(o);
+    for (const corpo of corpos) p.mundo.tirar(corpo);
+  };
+}
+
+/** A cidade toda na física, com os blocos entrando e saindo em volta de quem anda, como no jogo. */
+export function cidadeQueAnda(J: Jolt, ficha: FichaCarro): { rua: Passeio; seguir(x: number, z: number): void } {
+  const c = cidadeSobPedido();
+  const p = new Passeio(J, ficha, { ...AJUSTES_PADRAO }, 'automatico');
+  const pneus = new ChaoEmBlocos();
+  p.mundo.chao = pneus;
+  const postos = new Map<string, { planta: PlantaBloco; tirar(): void }>();
+  const plantas = function* () {
+    for (const { planta } of postos.values()) yield planta;
+  };
+  const piso = criarPisoEm(plantas);
+  p.pisoEm = piso.pisoEm;
+  let em = '';
+  return { rua: p, seguir(x, z) {
+    const [i, j] = [Math.floor(x / c.indice.lado), Math.floor(z / c.indice.lado)];
+    if (em === `${i}_${j}`) return;
+    em = `${i}_${j}`;
+    for (const [k, { tirar }] of postos) {
+      const [a, b] = k.split('_').map(Number) as [number, number];
+      if (Math.max(Math.abs(a - i), Math.abs(b - j)) > 2 && postos.delete(k)) tirar();
+    }
+    for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) {
+      const k = `${a}_${b}`;
+      c.emVoltaDe(a, b);
+      if (!postos.has(k) && c.blocos.has(k)) postos.set(k, { planta: plantaDe(c.blocos.get(k)!), tirar: porBloco(p, pneus, c, k, ficha) });
+    }
+    piso.limpar();
+  } };
+}
 
 /**
  * Um recorte da cidade gravada na física de verdade, inteiro ou só os blocos em volta de um ponto: o mesmo chão, guia, poste e
@@ -30,16 +80,8 @@ export function cidadeSolida(J: Jolt, ficha: FichaCarro, perto?: { x: number; z:
   const p = new Passeio(J, ficha, { ...AJUSTES_PADRAO }, 'automatico');
   const pneus = new ChaoEmBlocos();
   p.mundo.chao = pneus;
-  const plantas = c.indice.blocos.map((k) => ({ k, i: Number(k.split('_')[0]), j: Number(k.split('_')[1]) })).map(({ k, i, j }) => {
-    const b = gerar(c, i, j);
-    const [chao, solido] = [b.malhas.filter((m) => FISICA[m.nome] === 'chao'), b.malhas.filter((m) => FISICA[m.nome] === 'obstaculo')];
-    pneus.por(k, chao, b.x0, b.z0);
-    const por = (lista: Malha[], camada: number, atrito: number) => lista.forEach((m) => p.mundo.porMalha(Float32Array.from(m.posicoes), Uint32Array.from(m.indices), [b.x0, 0, b.z0], camada, atrito));
-    por(chao, CAMADA.chao, 0.6);
-    por(solido, CAMADA.obstaculo, 0.3);
-    // árvore, poste, placa e lixeira: no jogo só os de perto têm corpo; aqui, todos
-    for (const s of [...b.soltas.coisas, ...b.soltas.placas.map((q) => ({ nome: 'placa' as const, ...q }))]) for (const o of objetosDe(s)) p.mundo.por(o);
-    p.estacionados.por(k, b.parados.map((o) => ({ id: o.id, pos: [o.x, o.y, o.z], rot: o.rot, cor: o.cor, ficha: catalogo.find((m) => m.id === o.ficha)?.ficha ?? ficha })));
+  const plantas = c.indice.blocos.map((k) => {
+    porBloco(p, pneus, c, k, ficha);
     return plantaDe(c.blocos.get(k)!);
   });
   p.pisoEm = criarPisoEm(() => plantas).pisoEm;
@@ -53,15 +95,18 @@ export type Mao = 'dosada' | 'teclado';
 export class PilotoDaRua {
   /** O pior que se sentiu, para conferir os limites das coisas e dos passageiros. */
   readonly pior = { curva: 0, freada: 0, arrancada: 0, pulo: 0, desvio: 0 };
+  /** Onde o carro sentiu mais do que uma direção calma faz sentir: aponta a guia, o buraco ou a batida. */
+  readonly trancos: string[] = [];
+  private sentiu = -9;
   private readonly volante: VolanteTeclado;
 
-  constructor(readonly passeio: Passeio, readonly mundo: MundoFisico, readonly motor: Motor, readonly cidade: CidadeDaHistoria, readonly tocada: Tocada, readonly mao: Mao = 'dosada') {
+  constructor(readonly passeio: Passeio, readonly mundo: MundoFisico, readonly motor: Motor, readonly cidade: CidadeDaHistoria, readonly tocada: Tocada, readonly mao: Mao = 'dosada', private readonly seguir: (x: number, z: number) => void = () => undefined) {
     this.volante = new VolanteTeclado(passeio.carro.geometria.volanteMaximo);
   }
 
   get aqui(): Pose {
-    const l = this.mundo.ler(1 / 60);
-    return { x: l.x, z: l.z, rumo: l.rumo };
+    const { pos, rot } = this.passeio.foto();
+    return { x: pos[0], z: pos[2], rumo: rumoDe(rot) };
   }
 
   private anotar(): void {
@@ -71,6 +116,11 @@ export class PilotoDaRua {
     p.freada = Math.max(p.freada, s.freada);
     p.arrancada = Math.max(p.arrancada, -s.freada);
     p.pulo = Math.max(p.pulo, s.pulo);
+    const { passeio, cidade } = this;
+    if (passeio.tempo - this.sentiu < 1 || (Math.abs(s.freada) < 5 && Math.abs(s.curva) < 3.4 && s.pulo < 6)) return;
+    this.sentiu = passeio.tempo;
+    const { x, z } = this.aqui;
+    this.trancos.push(`${cidade.ruas.nome(cidade.naRua({ x, z }).peca)} (${x.toFixed(0)}, ${z.toFixed(0)}) a ${(passeio.carro.velocidade * 3.6).toFixed(0)} km/h: freada ${s.freada.toFixed(1)}, curva ${s.curva.toFixed(1)}, pulo ${s.pulo.toFixed(1)}`);
   }
 
   /** Um passo da física com o carro mirando a velocidade `alvo` e o ponto `mira`. */
@@ -92,7 +142,7 @@ export class PilotoDaRua {
     this.anotar();
   }
 
-  /** Vai até o lugar e para. Falso se ficou preso no caminho ou se `muda` avisou. */
+  /** Vai até o lugar e para. Falso se ficou preso no caminho ou se `muda` avisou: aí ele para na boa, sem sair da faixa. */
   ir(l: Pose, muda: () => boolean = () => false): boolean {
     const t = trilho(this.cidade, this.aqui, l, this.tocada);
     if (!t) return false;
@@ -100,12 +150,14 @@ export class PilotoDaRua {
     const total = pontos.at(-1)!.m;
     let k = 0;
     let preso = 0;
+    /** A que velocidade ainda pode andar quem já decidiu parar. */
+    let parando = Infinity;
     while (preso < 12) {
-      if (muda()) {
-        while (Math.abs(this.passeio.carro.velocidade) > 0.05) this.passo(0, 0);
-        return false;
-      }
+      if (parando === Infinity && muda()) parando = Math.abs(this.passeio.carro.velocidade);
+      parando = Math.max(0, parando - (this.tocada.freia * 4) / 240);
+      if (parando === 0 && Math.abs(this.passeio.carro.velocidade) < 0.05) return false;
       const { x, z, rumo } = this.aqui;
+      this.seguir(x, z);
       const d = (i: number) => Math.hypot(pontos[i]!.x - x, pontos[i]!.z - z);
       while (k < pontos.length - 1 && d(k + 1) <= d(k)) k++;
       this.pior.desvio = Math.max(this.pior.desvio, d(k));
@@ -118,7 +170,7 @@ export class PilotoDaRua {
       const mira = pontos[n]!;
       const dist = Math.max(1, Math.hypot(mira.x - x, mira.z - z));
       const alfa = volta(Math.atan2(mira.x - x, mira.z - z) - rumo);
-      const alvo = Math.max(0.8, Math.min(limite[Math.min(limite.length - 1, k + 1)]!, Math.sqrt(2 * this.tocada.freia * Math.max(0.05, falta - 0.6))));
+      const alvo = Math.min(parando, Math.max(0.8, Math.min(limite[Math.min(limite.length - 1, k + 1)]!, Math.sqrt(2 * this.tocada.freia * Math.max(0.05, falta - 0.6)))));
       for (let i = 0; i < 4; i++) this.passo(alvo, (2 * Math.sin(alfa)) / dist);
       preso = Math.abs(v) < 0.2 ? preso + 4 / 240 : 0;
     }
@@ -136,7 +188,7 @@ export class PilotoDaRua {
   }
 
   /** Leva a missão até o fim sem sair do carro: destino, espera e respostas. */
-  jogar(id: string, responde: (opcoes: readonly { id: string }[]) => string, segundos = 600): Fim | null {
+  jogar(id: string, responde: (opcoes: readonly { id: string }[]) => string, segundos = 1500): Fim | null {
     const { motor } = this;
     let fim: Fim | null = null;
     motor.ouvintes = { falou: () => undefined, recado: () => undefined, acabou: (f) => void (fim = f), mudou: () => undefined };
