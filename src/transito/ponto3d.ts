@@ -1,7 +1,9 @@
 import { BoxGeometry, type BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Fatia, Peca } from '../cenario/malha';
 import { emVolta } from '../fisica/matematica';
 import { type NomeObjeto, type Objeto, SEM_GIRO } from '../mapa/objetos';
+import { FIRME } from '../quebra/reacoes';
 import type { Servico } from '../vida/servicos';
 import type { RedeViaria, Via } from './rede';
 
@@ -120,14 +122,13 @@ class Pecas {
   }
 }
 
-function placa(no: Lugar, firmes: Objeto[]): Pecas {
+function placa(no: Lugar): { p: Pecas; objeto: Objeto } {
   const l = no(-0.35, 0.42);
   const p = new Pecas(l.m);
   p.ferro(new CylinderGeometry(0.035, 0.04, 2.75, 10).translate(0, 1.375, 0));
   p.viga(-0.02, 2.42, 0, 0.56, 0.58, 0.03);
   p.cartazes(0.52, 0.54, 0, [-0.02, 2.42, 0], 0.018);
-  firmes.push({ nome: 'placa', forma: { tipo: 'cilindro', raio: 0.05, altura: 2.75 }, pos: [l.x, l.y + 1.375, l.z], rot: SEM_GIRO });
-  return p;
+  return { p, objeto: { nome: 'placa', forma: { tipo: 'cilindro', raio: 0.05, altura: 2.75 }, pos: [l.x, l.y + 1.375, l.z], rot: SEM_GIRO } };
 }
 
 /** Y para cima, X para a rua e Z contra o sentido dela. */
@@ -150,17 +151,30 @@ function abrigo(no: Lugar, firmes: Objeto[]): Pecas {
   // banco de ripas
   for (const x of [-0.12, 0, 0.12]) p.viga(atras + 0.34 + x, 0.46, -0.35, 0.09, 0.035, 2.2, '#8a5a34');
   for (const z of [-1.3, 0.6]) p.viga(atras + 0.34, 0.22, z, 0.28, 0.44, 0.05);
-  firmes.push(caixa('banco', no(ABRIGO.atras + 0.35, ABRIGO.guia + F / 2 - 0.34), [0.4, 0.48, 2.2]));
+  firmes.push({ ...caixa('banco', no(ABRIGO.atras + 0.35, ABRIGO.guia + F / 2 - 0.34), [0.4, 0.48, 2.2]), reacao: FIRME });
   // a caixa do cartaz fecha a ponta de trás
   p.viga(0.0, 1.25, -L / 2 + 0.06, 0.98, 1.72, 0.1);
   p.cartazes(0.84, 1.5, 1, [0, 1.25, -L / 2 + 0.06], 0.056);
-  firmes.push(caixa('propaganda', no(ABRIGO.atras + L / 2 - 0.06, ABRIGO.guia), [0.98, 1.72, 0.1], 0.39));
+  firmes.push({ ...caixa('propaganda', no(ABRIGO.atras + L / 2 - 0.06, ABRIGO.guia), [0.98, 1.72, 0.1], 0.39), reacao: FIRME });
   return p;
+}
+
+/** O que um carro derruba, com o corpo e o trecho das malhas dele. */
+export interface Derrubavel {
+  objeto: Objeto;
+  peca: Peca;
+}
+
+/** Quem cuida do que se derruba: fica sabendo do que entra na rua e do que sai, pelo nome do lugar. */
+export interface Canteiro {
+  plantar(nome: string, prontas: readonly Derrubavel[]): void;
+  saiu(nome: string): void;
 }
 
 interface Ponto {
   malhas: Mesh[];
   firmes: Objeto[];
+  placa: Derrubavel;
 }
 
 /** As placas dos pontos de ônibus em volta de quem joga, e um abrigo onde a calçada deixa. */
@@ -173,7 +187,15 @@ export class PontosNaRua {
     vidros: new MeshStandardMaterial({ color: '#9fb7b4', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.28 }),
   };
 
+  private canteiro: Canteiro | null = null;
+
   constructor(private readonly altura: (x: number, z: number) => number) {}
+
+  /** A placa cai: quem lhe dá corpo é `canteiro`, avisado das que já estão de pé e das que entrarem e saírem. */
+  usarCanteiro(canteiro: Canteiro): void {
+    this.canteiro = canteiro;
+    for (const [nome, { placa }] of this.todos) canteiro.plantar(`ponto ${nome}`, [placa]);
+  }
 
   /** Ergue os que faltam e tira os que não são desta rede, um de cada vez. */
   *trocar(rede: RedeViaria): Servico {
@@ -187,19 +209,26 @@ export class PontosNaRua {
       const ponto = this.erguer(via, s);
       this.todos.set(nome, ponto);
       this.grupo.add(...ponto.malhas);
+      this.canteiro?.plantar(`ponto ${nome}`, [ponto.placa]);
       yield;
     }
     for (const [nome, { malhas }] of this.todos) {
       if (ficam.has(nome)) continue;
       this.todos.delete(nome);
+      this.canteiro?.saiu(`ponto ${nome}`);
       this.grupo.remove(...malhas);
       for (const m of malhas) m.geometry.dispose();
     }
   }
 
-  /** O que segura um carro. */
+  /** O que segura um carro: o abrigo. */
   get firmes(): Objeto[] {
     return [...this.todos.values()].flatMap((p) => p.firmes);
+  }
+
+  /** O que ele derruba, e de que quem anda também desvia. */
+  get placas(): Objeto[] {
+    return [...this.todos.values()].map((p) => p.placa.objeto);
   }
 
   private erguer(via: Via, s: number): Ponto {
@@ -209,7 +238,9 @@ export class PontosNaRua {
       const y = this.altura(p.x, p.z);
       return { ...p, y, m: new Matrix4().makeRotationY(p.rumo).setPosition(p.x, y, p.z) };
     };
-    const partes = [placa(no, firmes), ...(via.calcada >= CABE_ABRIGO ? [abrigo(no, firmes)] : [])];
+    const { p: daPlaca, objeto } = placa(no);
+    const partes = [daPlaca, ...(via.calcada >= CABE_ABRIGO ? [abrigo(no, firmes)] : [])];
+    const fatias: Fatia[] = [];
     // cada ponto é um conjunto: o que está fora do quadro nem se desenha
     const malhas = (['ferros', 'papeis', 'vidros'] as const).flatMap((k) => {
       const l = partes.flatMap((p) => p[k]);
@@ -217,8 +248,11 @@ export class PontosNaRua {
       const malha = new Mesh(mergeGeometries(l), this.materiais[k]);
       malha.castShadow = k === 'ferros';
       malha.receiveShadow = true;
+      // a placa vem primeiro em cada malha
+      const total = daPlaca[k].reduce((soma, g) => soma + g.index!.count, 0);
+      if (total > 0) fatias.push({ malha, inicio: 0, total });
       return [malha];
     });
-    return { malhas, firmes };
+    return { malhas, firmes, placa: { objeto, peca: { nome: 'placa', x: objeto.pos[0], z: objeto.pos[2], dx: 1, dz: 0, fatias } } };
   }
 }

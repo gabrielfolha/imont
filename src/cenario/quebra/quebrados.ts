@@ -1,11 +1,10 @@
 import { BoxGeometry, type BufferGeometry, CylinderGeometry, Group, type Material, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { type V3, girar, juntar, limitar, soma, somaVezes, sub, vezes } from '../../fisica/matematica';
-import { medidasDaArvore } from '../../mapa/arvores';
-import type { EspecieArvore } from '../../mapa/configRua';
+import { type EspeciePlantada, medidasDaArvore } from '../../mapa/arvores';
 import type { Objeto } from '../../mapa/objetos';
 import { type Impacto, type Mexido, type Quebra, foraDePrumo, giroDoTombo, peDe, poseEntre, velocidadeDe } from '../../quebra/quebra';
 import { type Reacao, energiaParaSoltar, plantadaEm, reacaoDe } from '../../quebra/reacoes';
-import type { Alvenaria, Peca } from '../malha';
+import type { Alvenaria, Fatia, Peca } from '../malha';
 import { desenhar } from '../pintura';
 import type { Vao } from '../rua/fiacao';
 import { sorteio } from '../ruido';
@@ -26,7 +25,7 @@ const PE_TORTO = 0.6;
 
 const VERDES = ['#3d6529', '#4b7a30', '#5c8b3a', '#739a45'];
 /** Cor do que cai da copa, quando não é só folha verde. */
-const FLORES: Partial<Record<EspecieArvore, string[]>> = { ipe: ['#f2b705', '#ffcf2b', '#e59d04'], extremosa: [...VERDES, '#c9447e', '#d9679a'] };
+const FLORES: Partial<Record<EspeciePlantada, string[]>> = { ipe: ['#f2b705', '#ffcf2b', '#e59d04'], extremosa: [...VERDES, '#c9447e', '#d9679a'] };
 /** Onde fica a lâmpada no braço do poste, nas medidas de quem o desenha. */
 const LAMPADA = { x: -1.74, y: 6.545, l: 0.44, c: 0.16 } as const;
 const PO: Partial<Record<Reacao['materia'], string>> = { concreto: '#bdb6aa', reboco: '#cdc2b0', barro: '#b98263', madeira: '#968e83', plastico: '#a9a69e', metal: '#a9a69e' };
@@ -56,7 +55,8 @@ interface Vivo {
   reacao: Reacao;
   pe: V3;
   peca: Peca;
-  guardados: Guardado[];
+  /** O que estava em cada trecho de malha de onde ela saiu. */
+  guardados: Map<Fatia, Guardado>;
   grupo: Group;
   malhas: Mesh[];
   /** A placa antes de entortar, para dobrar sempre a partir dela. */
@@ -71,6 +71,9 @@ interface Vivo {
   luz: { material: MeshStandardMaterial; pisca: number } | null;
   /** Ficou com marca: não volta mais para o grupo. */
   marcado: boolean;
+  /** Com que pose já está desenhado o que parou: enquanto ela não muda, não há o que fazer. */
+  parada: Mexido['agora'] | null;
+  longe: boolean;
 }
 
 /** Distância de um ponto ao trecho de alvenaria, vista de cima. */
@@ -84,6 +87,8 @@ const coresDaFolha = (o: Objeto): string[] => FLORES[plantadaEm(o).especie] ?? V
 const chave = (nome: string, x: number, z: number) => `${nome}|${Math.floor(x)}|${Math.floor(z)}`;
 /** Poste de rua, com fiação: o de iluminação é de ferro e entorta como as placas. */
 const deConcreto = (v: Vivo) => v.objeto.nome === 'poste' && v.reacao.materia === 'concreto';
+const esconderTodas = (fatias: readonly Fatia[]) => new Map(fatias.map((f) => [f, esconder(f)]));
+const devolverTodas = (guardados: ReadonlyMap<Fatia, Guardado>) => guardados.forEach((g, f) => devolver(f, g));
 const perto = (a: { x: number; z: number }, x: number, z: number) => Math.hypot(a.x - x, a.z - z) < 0.35;
 
 /** Um metro e pouco de poste, aberto em volta: concreto lascado no meio, onde o carro pegou, e trincas dando a volta. */
@@ -155,7 +160,8 @@ export class Quebrados {
   readonly grupo = new Group();
   private readonly pecas = new Map<string, Peca[]>();
   private readonly vivos = new Map<Objeto, Vivo>();
-  private readonly fios = new Map<Vao, { solto: FiosSoltos; guardados: Guardado[] }>();
+  private readonly daPeca = new Map<Peca, Vivo>();
+  private readonly fios = new Map<Vao, { solto: FiosSoltos; guardados: Map<Fatia, Guardado> }>();
   private readonly voando: Particulas;
   private readonly marcas = new Marcas();
   private readonly trinca: MeshStandardMaterial;
@@ -204,6 +210,28 @@ export class Quebrados {
     for (const vao of [...this.fios.keys()]) if (semVaos.has(vao)) this.juntarFios(vao);
   }
 
+  /** Esta peça está fora do grupo: caída, torta ou ainda balançando. */
+  tem(peca: Peca): boolean {
+    return this.daPeca.has(peca) || [...this.fios.keys()].some((v) => v.peca === peca);
+  }
+
+  /** As malhas grandes em que a peça aparece mudaram: outra versão do pedaço entrou ou saiu. Fora do grupo, ela some também das novas. */
+  redesenhou(peca: Peca, fatias: readonly Fatia[]): void {
+    peca.fatias = fatias;
+    const fora = this.daPeca.get(peca) ?? [...this.fios].find(([v]) => v.peca === peca)?.[1];
+    if (fora) fora.guardados = new Map(fatias.map((f) => [f, fora.guardados.get(f) ?? esconder(f)]));
+  }
+
+  /** Longe de quem joga, o que está caído nem é desenhado. */
+  mostrar(peca: Peca, sim: boolean): void {
+    const v = this.daPeca.get(peca);
+    if (!v || v.longe !== sim) return;
+    v.longe = !sim;
+    v.parada = null;
+    v.grupo.visible = sim;
+    if (v.toco) v.toco.visible = sim;
+  }
+
   /** O mapa inteiro saiu. */
   largarTudo(): void {
     this.reporTudo();
@@ -247,6 +275,19 @@ export class Quebrados {
       this.voando.limpar();
       this.marcas.limpar();
     }
+  }
+
+  /** Faz uma vez as contas de uma queda, com um desenho qualquer: a primeira de verdade já as acha prontas. */
+  ensaiarQueda(fatias: readonly Fatia[], fios: Vao['fios']): void {
+    for (const f of fatias) {
+      const g = extrair(f, [0, 0, 0]);
+      const { cima } = cortar(g, 0.4);
+      vincar(g, [0.1, 0.3]);
+      if (cima && g.attributes.position!.count < 600) amassar(cima, [0, 0.5, 0], [0, 0, 1], { fundo: 0.1, borda: 0 }, 0.4);
+    }
+    const solto = new FiosSoltos({ postes: [{ x: 0, z: 0 }, null], fios, peca: { nome: 'fio', x: 0, z: 0, dx: 1, dz: 0, fatias: [] } }, this.fio, this.chao);
+    for (let k = 0; k < 20; k++) solto.avancar(1 / 60, (lado, p) => (lado ? somaVezes(p, [0, -0.2, 0.3], k) : p));
+    solto.destruir();
   }
 
   // ---- batidas
@@ -433,10 +474,11 @@ export class Quebrados {
     const peca = this.achar(objeto.nome, pe[0], pe[2]);
     if (!peca) return null;
     // coisa com mais de um corpo, como a caçamba, tem um desenho só
-    for (const v of this.vivos.values()) if (v.peca === peca) return v;
+    const dela = this.daPeca.get(peca);
+    if (dela) return dela;
     const grupo = new Group();
     grupo.position.set(...pe);
-    const malhas = peca.fatias.map((f) => {
+    const malhas = (peca.refazer?.() ?? peca.fatias).map((f) => {
       const malha = new Mesh(extrair(f, pe), f.malha.material);
       malha.castShadow = f.malha.castShadow;
       malha.receiveShadow = f.malha.receiveShadow;
@@ -444,14 +486,15 @@ export class Quebrados {
     });
     grupo.add(...malhas);
     this.grupo.add(grupo);
-    const v: Vivo = { objeto, reacao, pe, peca, guardados: peca.fatias.map(esconder), grupo, malhas, retas: null, curva: 0, dobrada: null, tombo: [0, 0], balanco: null, toco: null, luz: null, marcado: false };
+    const v: Vivo = { objeto, reacao, pe, peca, guardados: esconderTodas(peca.fatias), grupo, malhas, retas: null, curva: 0, dobrada: null, tombo: [0, 0], balanco: null, toco: null, luz: null, marcado: false, parada: null, longe: false };
     this.vivos.set(objeto, v);
+    this.daPeca.set(peca, v);
     return v;
   }
 
   /** Devolve a peça ao grupo, inteira. */
   private juntar(v: Vivo): void {
-    v.peca.fatias.forEach((f, i) => devolver(f, v.guardados[i]!));
+    devolverTodas(v.guardados);
     for (const g of [v.grupo, v.toco]) {
       g?.traverse((o) => (o as Mesh).geometry?.dispose());
       g?.removeFromParent();
@@ -459,6 +502,7 @@ export class Quebrados {
     v.retas?.forEach((g) => g.dispose());
     v.luz?.material.dispose();
     this.vivos.delete(v.objeto);
+    this.daPeca.delete(v.peca);
   }
 
   private tirarFios(vao: Vao): void {
@@ -466,12 +510,12 @@ export class Quebrados {
     if (ja) return ja.solto.acordar();
     const solto = new FiosSoltos(vao, this.fio, this.chao);
     this.grupo.add(solto.malha);
-    this.fios.set(vao, { solto, guardados: vao.peca.fatias.map(esconder) });
+    this.fios.set(vao, { solto, guardados: esconderTodas(vao.peca.fatias) });
   }
 
   private juntarFios(vao: Vao): void {
     const f = this.fios.get(vao)!;
-    vao.peca.fatias.forEach((x, i) => devolver(x, f.guardados[i]!));
+    devolverTodas(f.guardados);
     f.solto.destruir();
     this.fios.delete(vao);
   }
@@ -489,7 +533,13 @@ export class Quebrados {
     const m = this.quebra?.mexidos.get(v.objeto);
     if (v.luz) this.piscar(v.luz);
     if (m?.sumiu) return void (v.grupo.visible = false);
-    if (m?.solto) return this.levar(v, m, dt, entre);
+    if (m?.solto) {
+      if (v.longe || (m.parado && v.parada === m.agora)) return;
+      this.levar(v, m, dt, entre);
+      // a placa ainda enrola o pé um pouco depois de parar
+      v.parada = m.parado && (v.reacao.jeito !== 'entorta' || v.curva >= PE_TORTO) ? m.agora : null;
+      return;
+    }
     // a inclinação chega aos poucos, em vez de saltar de um quadro para o outro
     const k = 1 - Math.exp(-dt * 22);
     const alvo = m?.tombo ?? [0, 0];

@@ -3,6 +3,7 @@ import { type Indice, chaveBloco } from './formato';
 import type { MalhaCrua } from './fachadas';
 import type { BlocoGerado } from './gerar';
 import type { PlantaBloco } from './planta';
+import type { PecasCruas } from './soltas';
 
 export type Pedido = { tipo: 'abrir'; indice: Indice; base: string } | { tipo: 'gerar' | 'detalhar'; i: number; j: number; senha: number };
 export interface Resposta extends BlocoGerado {
@@ -14,6 +15,7 @@ export interface Resposta extends BlocoGerado {
 /** Os prédios de um bloco com todos os detalhes. */
 export interface Detalhe {
   malhas: MalhaCrua[];
+  pecas: PecasCruas;
   comercio: PecaCrua[];
   falhas: number;
   ms: number;
