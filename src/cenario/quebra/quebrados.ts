@@ -1,5 +1,5 @@
 import { BoxGeometry, type BufferGeometry, CylinderGeometry, Group, type Material, Mesh, MeshStandardMaterial, type Object3D } from 'three';
-import { type V3, girar, juntar, limitar, soma, somaVezes, sub, vezes } from '../../fisica/matematica';
+import { type V3, girar, juntar, limitar, soma, somaVezes, sub, tamanho, vezes } from '../../fisica/matematica';
 import { type EspeciePlantada, medidasDaArvore } from '../../mapa/arvores';
 import type { Objeto } from '../../mapa/objetos';
 import { type Impacto, type Mexido, type Quebra, type Rombo, foraDePrumo, giroDoTombo, peDe, poseEntre, velocidadeDe } from '../../quebra/quebra';
@@ -55,6 +55,8 @@ interface Vivo {
   objeto: Objeto;
   reacao: Reacao;
   pe: V3;
+  /** A posição do objeto quando `pe` foi medido. */
+  em: V3;
   peca: Peca;
   /** O que estava em cada trecho de malha de onde ela saiu. */
   guardados: Map<Fatia, Guardado>;
@@ -70,6 +72,8 @@ interface Vivo {
   balanco: Balanco | null;
   toco: Group | null;
   luz: { material: MeshStandardMaterial; pisca: number } | null;
+  /** Até onde a folha de um portão estufou, e para que lado: caída, é nessa barriga que ela se apoia. */
+  barriga: V3;
   /** Ficou com marca: não volta mais para o grupo. */
   marcado: boolean;
   /** Com que pose já está desenhado o que parou: enquanto ela não muda, não há o que fazer. */
@@ -88,8 +92,10 @@ const coresDaFolha = (o: Objeto): string[] => FLORES[plantadaEm(o).especie] ?? V
 const chave = (nome: string, x: number, z: number) => `${nome}|${Math.floor(x)}|${Math.floor(z)}`;
 /** Poste de rua, com fiação: o de iluminação é de ferro e entorta como as placas. */
 const deConcreto = (v: Vivo) => v.objeto.nome === 'poste' && v.reacao.materia === 'concreto';
+/** Folha de portão, de chapa ou de barras. */
+const eFolha = (o: Objeto, r: Reacao) => o.nome === 'portao' || (o.nome === 'grade' && r.jeito === 'tomba');
 /** Afunda onde o carro pegou, mesmo sem sair do lugar. */
-const eChapa = (o: Objeto, r: Reacao) => r.jeito === 'amassa' || o.nome === 'portao';
+const eChapa = (o: Objeto, r: Reacao) => r.jeito === 'amassa' || eFolha(o, r);
 const esconderTodas = (fatias: readonly Fatia[]) => new Map(fatias.map((f) => [f, esconder(f)]));
 const devolverTodas = (guardados: ReadonlyMap<Fatia, Guardado>) => guardados.forEach((g, f) => devolver(f, g));
 const perto = (a: { x: number; z: number }, x: number, z: number) => Math.hypot(a.x - x, a.z - z) < 0.35;
@@ -162,6 +168,8 @@ function texturaDeTrincas() {
 export class Quebrados {
   readonly grupo = new Group();
   private readonly pecas = new Map<string, Peca[]>();
+  /** O desenho do que anda sozinho: não se acha pelo lugar. */
+  private readonly donos = new Map<Objeto, Peca>();
   private readonly vivos = new Map<Objeto, Vivo>();
   private readonly daPeca = new Map<Peca, Vivo>();
   private readonly fios = new Map<Vao, { solto: FiosSoltos; guardados: Map<Fatia, Guardado> }>();
@@ -199,6 +207,11 @@ export class Quebrados {
       if (lista) lista.push(p);
       else this.pecas.set(k, [p]);
     }
+  }
+
+  /** `peca` é o desenho deste objeto, que não fica sempre no mesmo lugar. */
+  registrarDono(objeto: Objeto, peca: Peca): void {
+    this.donos.set(objeto, peca);
   }
 
   /** O pedaço do mapa saiu: esquece as peças dele, com o que delas estava caído. */
@@ -244,6 +257,7 @@ export class Quebrados {
   largarTudo(): void {
     this.reporTudo();
     this.pecas.clear();
+    this.donos.clear();
     this.vaos = this.alvenarias = [];
   }
 
@@ -407,14 +421,16 @@ export class Quebrados {
     if (v.malhas.reduce((s, m) => s + m.geometry.attributes.position!.count, 0) > MAXIMO_DE_VERTICES) return;
     const forca = Math.min(1, i.velocidade / 9);
     const { nome } = v.objeto;
+    const folha = eFolha(v.objeto, v.reacao);
     // chapa grossa de caçamba quase não cede; a de portão vinca, afunda e só na batida que o arranca fica dobrada no meio
-    const fundo = nome === 'portao' ? { solta: 0.16 + 0.2 * forca, cede: 0.05 + 0.12 * forca }[i.efeito as string] ?? 0.022 : nome === 'cacamba' ? 0.02 + 0.06 * forca : 0.08 + 0.22 * forca;
+    const fundo = folha ? { solta: 0.1 + 0.14 * forca, cede: 0.05 + 0.12 * forca }[i.efeito as string] ?? 0.022 : nome === 'cacamba' ? 0.02 + 0.06 * forca : 0.08 + 0.22 * forca;
     v.malhas = v.malhas.map((malha) => {
-      const nova = amassar(malha.geometry, onde, i.direcao, { fundo, borda: nome === 'portao' ? 0.02 + 0.07 * forca : 0 }, 0.3 + 0.35 * forca);
+      const nova = amassar(malha.geometry, onde, i.direcao, { fundo, borda: folha ? 0.02 + 0.07 * forca : 0 }, 0.3 + 0.35 * forca);
       malha.geometry.dispose();
       malha.geometry = nova;
       return malha;
     });
+    if (folha && fundo > tamanho(v.barriga)) v.barriga = vezes(i.direcao, fundo);
     v.marcado = true;
   }
 
@@ -507,7 +523,7 @@ export class Quebrados {
     const ja = this.vivos.get(objeto);
     if (ja) return ja;
     const pe = peDe(objeto);
-    const peca = this.achar(objeto.nome, pe[0], pe[2]);
+    const peca = this.donos.get(objeto) ?? this.achar(objeto.nome, pe[0], pe[2]);
     if (!peca) return null;
     // coisa com mais de um corpo, como a caçamba, tem um desenho só
     const dela = this.daPeca.get(peca);
@@ -522,7 +538,7 @@ export class Quebrados {
     });
     grupo.add(...malhas);
     this.grupo.add(grupo);
-    const v: Vivo = { objeto, reacao, pe, peca, guardados: esconderTodas(peca.fatias), grupo, malhas, retas: null, curva: 0, dobrada: null, tombo: [0, 0], balanco: null, toco: null, luz: null, marcado: false, parada: null, longe: false };
+    const v: Vivo = { objeto, reacao, pe, em: objeto.pos, peca, guardados: esconderTodas(peca.fatias), grupo, malhas, retas: null, curva: 0, dobrada: null, tombo: [0, 0], balanco: null, toco: null, luz: null, barriga: [0, 0, 0], marcado: false, parada: null, longe: false };
     this.vivos.set(objeto, v);
     this.daPeca.set(peca, v);
     return v;
@@ -583,6 +599,10 @@ export class Quebrados {
       v.parada = m.parado && (v.reacao.jeito !== 'entorta' || v.curva >= PE_TORTO) ? m.agora : null;
       return;
     }
+    if (v.em !== v.objeto.pos) {
+      [v.pe, v.em] = [peDe(v.objeto), v.objeto.pos];
+      v.grupo.position.set(...v.pe);
+    }
     // a inclinação chega aos poucos, em vez de saltar de um quadro para o outro
     const k = 1 - Math.exp(-dt * 22);
     const alvo = m?.tombo ?? [0, 0];
@@ -609,7 +629,8 @@ export class Quebrados {
 
   private levar(v: Vivo, m: Mexido, dt: number, entre: number): void {
     const { pos, rot } = poseEntre(m, entre);
-    v.grupo.position.set(...pos);
+    const giro = juntar(rot, giroDoTombo(m.tombo));
+    v.grupo.position.set(pos[0], pos[1] + Math.max(0, -girar(giro, v.barriga)[1]), pos[2]);
     if (v.reacao.jeito === 'entorta') {
       // o pé enrola enquanto a placa voa; o resto segue o corpo da física
       v.curva = Math.min(PE_TORTO, v.curva + dt * 6);
@@ -619,7 +640,7 @@ export class Quebrados {
       const mais = Math.max(0, v.curva - t);
       this.entortar(v, [x + para[0] * mais, z + para[1] * mais]);
       v.grupo.quaternion.set(...juntar(rot, giroDoTombo([-para[0] * mais, -para[1] * mais])));
-    } else v.grupo.quaternion.set(...juntar(rot, giroDoTombo(m.tombo)));
+    } else v.grupo.quaternion.set(...giro);
     if (v.objeto.nome === 'arvore' && !m.parado && dt > 0) this.pingarFolhas(v, m, dt);
   }
 

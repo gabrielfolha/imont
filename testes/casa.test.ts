@@ -118,6 +118,83 @@ describe('portão da casa do personagem', () => {
   });
 });
 
+describe('batida no portão da casa', () => {
+  /** Lança o carro no portão fechado, da rua para dentro ou de dentro para a rua. */
+  const bater = async (kmh: number, deDentro = false) => {
+    e = await EnsaioDeCasa.abrir(hatch91);
+    const batidas: string[] = [];
+    e.passeio.quebra.ouvir((i) => {
+      if (i.quem && i.efeito !== 'baque') batidas.push(`${i.objeto.nome} a ${(i.velocidade * 3.6).toFixed(0)} km/h: ${i.efeito}`);
+    });
+    e.lancar(NO_PORTAO, deDentro ? 3.4 : -2.9, kmh, deDentro ? Math.PI : 0);
+    e.rodar(0.6, () => void (e.passeio.cambio.marcha = 'N'));
+    console.log(`${kmh} km/h${deDentro ? ' de dentro' : ''}: ${batidas.join('; ')}; carro em v ${e.carro.v.toFixed(1)} a ${(e.passeio.carro.velocidade * 3.6).toFixed(0)} km/h`);
+    return e.casa.folhaDoPortao;
+  };
+  const mexido = () => e.passeio.quebra.mexidos.get(e.casa.folhaDoPortao.objeto);
+
+  it('a 27 km/h ele sai do trilho e cai, de um lado ou do outro, e o carro sente', async () => {
+    for (const deDentro of [false, true]) {
+      const folha = await bater(27, deDentro);
+      expect(folha.caida).toBe(true);
+      expect(e.passeio.carro.velocidade * 3.6).toBeLessThan(22);
+      e.rodar(3);
+      expect(Math.abs(mexido()!.agora.rot[3])).toBeLessThan(0.9);
+      e.fim();
+    }
+  });
+
+  it('caído, não abre nem fecha, e quem está a pé passa; no dia seguinte está inteiro e fecha o vão', async () => {
+    const folha = await bater(30);
+    e.rodar(2);
+    e.estacionar(NO_PORTAO, -9);
+    e.rodar(0.5);
+    const { portao } = e.casa;
+    e.casa.apertar();
+    expect(portao.quer).toBeNull();
+    e.descer(NO_PORTAO, -1.2);
+    e.casa.passo(QUADRO, e.morador());
+    expect(e.casa.dica ?? '').not.toContain('portão');
+    e.casa.amanhecer([]);
+    expect([folha.caida, mexido() === undefined, portao.x]).toEqual([false, true, 0]);
+    expect(e.empurrar(NO_PORTAO, -2, 0, 0).v).toBeLessThan(0.1);
+    e.casa.passo(QUADRO, e.morador());
+    expect(e.casa.dica).toBe('abrir o portão');
+  });
+
+  it('a 13 km/h só amassa e entorta: continua correndo, leva a marca junto e amanhece novo', async () => {
+    const folha = await bater(13);
+    expect(folha.caida).toBe(false);
+    const { cedido } = mexido()!;
+    expect(cedido).toBeGreaterThan(0);
+    e.estacionar(NO_PORTAO, -9);
+    e.rodar(0.5);
+    const { portao } = e.casa;
+    portao.mandar('abrir');
+    portaoParado();
+    expect(portao.x).toBe(portao.vao);
+    expect(mexido()!.cedido).toBe(cedido);
+    // a física e a conta do portão andam juntas
+    const c = e.passeio.mundo.corpoDe(folha.objeto)!.GetPosition();
+    const [u] = trazer(e.casa.lugar, c.GetX(), c.GetZ());
+    expect(u).toBeCloseTo(portao.meio, 3);
+    e.casa.amanhecer([]);
+    expect(mexido() === undefined).toBe(true);
+    expect(portao.x).toBe(portao.vao);
+  });
+
+  it('com um carro no vão, ele amanhece aberto', async () => {
+    const folha = await bater(30);
+    e.estacionar(NO_PORTAO, 0.2);
+    e.rodar(0.5);
+    e.casa.amanhecer(e.morador().carros());
+    expect([folha.caida, e.casa.portao.x]).toEqual([false, e.casa.portao.vao]);
+    e.toques = 0;
+    e.rodar(1);
+    expect(e.carro.v).toBeCloseTo(0.2, 0);
+  });
+});
+
 it('cabe na garagem coberta todo carro do jogo, com espaço para abrir a porta de quem dirige', () => {
   const largo = GARAGEM[2] - GARAGEM[0];
   // o teto da sacada também cobre a frente dela

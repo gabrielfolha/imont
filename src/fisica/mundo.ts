@@ -281,6 +281,18 @@ export class Mundo {
     return this.porPedacos(dono, [como])[0]!;
   }
 
+  /** Leva para `pos` o corpo de um objeto que anda sozinho, como a folha de um portão de correr, e o deixa a prumo. */
+  mudar(o: Objeto, pos: V3): void {
+    o.pos = pos;
+    const corpo = this.corpoDe(o);
+    if (!corpo) return;
+    const { J } = this;
+    const [v, q] = [new J.RVec3(...pos), new J.Quat(...o.rot)];
+    this.corpos.SetPositionAndRotation(corpo.GetID(), v, q, J.EActivation_DontActivate);
+    J.destroy(v);
+    J.destroy(q);
+  }
+
   /** O que restou de um objeto, em quantos pedaços for, no lugar do corpo que ele tivesse: cada um continua sendo ele. */
   porPedacos(dono: Objeto, pedacos: readonly Objeto[]): JoltModulo.Body[] {
     this.tirarObjeto(dono);

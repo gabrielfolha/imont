@@ -16,6 +16,8 @@ export interface CasaPorDentro {
   readonly acorda: Pose;
   /** Onde o carro amanhece quando alguém teve de buscá-lo. */
   readonly vaga: Pose;
+  /** Um dia novo: o que se quebrou nela aparece consertado. */
+  amanhecer(): void;
 }
 
 /** O que o dia pede ao jogo. Quem tem o personagem, os carros e a tela implementa. */
@@ -181,6 +183,7 @@ export class Rotina {
       if (noMeio) this.trabalho.largar();
       const { x, z } = jogo.meuCarro;
       if (Math.hypot(x - casa.x, z - casa.z) > LONGE && [...(interior ? [interior.vaga] : []), ...this.lugaresNaFrente()].some((l) => jogo.levarCarro(l))) this.dizer('nanda', 'casa.carro');
+      jogo.interior?.amanhecer();
       jogo.porDePe(interior?.acorda ?? { ...casa.porta, rumo: olhandoOCarro(casa) });
       if (comenta) this.dizer('ivo', comenta);
       motor.ouvintes.mudou();

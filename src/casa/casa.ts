@@ -3,18 +3,19 @@ import { descartarGeometrias } from '../cenario/carros';
 import type { Lampadas } from '../cenario/luzes';
 import { Malha, type MateriaisMalha } from '../cenario/malha';
 import { ChaoDosPneus } from '../fisica/chao-pneu';
-import { CAMADA, type JoltModulo } from '../fisica/jolt';
+import { CAMADA } from '../fisica/jolt';
 import type { V3 } from '../fisica/matematica';
 import type { Mundo } from '../fisica/mundo';
 import type { Objeto } from '../mapa/objetos';
 import { type Lugar3D, levar, levarMalha, levarObjeto, trazer } from '../mapa/pedaco';
 import type { Pose } from '../mapa/vaga';
 import { type Forma2, distancia, vistoDeCima } from '../pessoas/mente/plano';
-import { FIRME } from '../quebra/reacoes';
+import type { Quebra } from '../quebra/quebra';
 import { Claridade, Vidro, salaEm } from './claridade';
-import { Desenho, LANTERNA, desenharFolha, desenharPortao } from './desenho';
+import { Desenho, LANTERNA, desenharFolha } from './desenho';
+import { FolhaDoPortao } from './folha-do-portao';
 import type { Comodo, Planta } from './formato';
-import { type Obra, TRILHO, aoLongo, construir, motorDoPortao } from './obra';
+import { type Obra, TRILHO, construir, motorDoPortao } from './obra';
 import { Portao } from './portao';
 import { Porta, portaPerto } from './portas';
 import type { SomDeCasa, SonsDaCasa } from './sons';
@@ -93,8 +94,7 @@ export class Casa {
   private readonly longe: Group;
   private interior: { passos: Generator<void>; grupos: Group[]; malhas: { m: Malha; de: MateriaisMalha }[] } | null = null;
   private readonly folhas: { porta: Porta; grupo: Object3D; deFora: boolean }[];
-  private readonly folhaDoPortao = new Group();
-  private readonly corpoDoPortao: { corpo: JoltModulo.Body; y: number };
+  readonly folhaDoPortao: FolhaDoPortao;
   private readonly luzes: readonly Luz[];
   /** As lanternas da frente, que acendem quando escurece. */
   private readonly lanternas: readonly { p: V3; vidro: Mesh }[];
@@ -114,7 +114,7 @@ export class Casa {
   private agora: Agora | null = null;
   sons: SonsDaCasa | null = null;
 
-  constructor(readonly planta: Planta, readonly lugar: Lugar3D, private readonly cena: Scene, private readonly mundo: Mundo, private readonly unicos: MateriaisMalha, private readonly lampadas: Lampadas | null) {
+  constructor(readonly planta: Planta, readonly lugar: Lugar3D, private readonly cena: Scene, private readonly mundo: Mundo, quebra: Quebra, private readonly unicos: MateriaisMalha, private readonly lampadas: Lampadas | null) {
     const obra = (this.obra = construir(planta));
     const { posicoes, indices } = obra.chao;
     const malha = levarMalha(lugar, { nome: 'piso', posicoes: [...posicoes], uvs: [], indices: [...indices] });
@@ -127,7 +127,7 @@ export class Casa {
     this.estorvos = this.paredes.filter((o) => o.pos[1] - lugar.y < 2).map(vistoDeCima);
 
     this.portao = new Portao(planta.portao);
-    this.corpoDoPortao = this.porPortao();
+    this.folhaDoPortao = new FolhaDoPortao(planta, this.portao, lugar, quebra, unicos);
     const { de, ate } = planta.portao;
     const pontos: [number, number][] = [];
     for (let u = de - 0.1; u < ate + 0.1; u += 0.3) for (const v of [-0.3, -0.05, 0.2, 0.45, 0.7]) pontos.push([u, v]);
@@ -141,7 +141,7 @@ export class Casa {
     this.desenho = new Desenho(planta, { fora, abrigo, foraVidro, longe });
     this.noLote([fora, abrigo, foraVidro, longe], () => this.desenho.casca());
     this.longe = this.montar(longe, unicos);
-    this.raiz.add(this.montar(fora, unicos), this.montar(abrigo, this.claridade.materiais), this.montar(foraVidro, { ...unicos, longe: this.vidros.sacada.material }), this.longe, this.folhaDoPortao);
+    this.raiz.add(this.montar(fora, unicos), this.montar(abrigo, this.claridade.materiais), this.montar(foraVidro, { ...unicos, longe: this.vidros.sacada.material }), this.longe, this.folhaDoPortao.grupo);
     this.folhas = this.portas.map((porta) => this.montarFolha(porta));
     this.luzes = this.montarLuzes();
     this.lanternas = this.montarLanternas();
@@ -276,20 +276,6 @@ export class Casa {
     grupo.updateMatrixWorld(true);
   }
 
-  /** A folha do portão, com o corpo que anda junto com ela. */
-  private porPortao(): Casa['corpoDoPortao'] {
-    const { portao: p, planta } = this;
-    const m = new Malha();
-    desenharPortao(m, planta, p.folha, p.vao, p.sentido < 0 ? 1 : -1);
-    const g = m.montar(this.unicos);
-    if (p.sentido > 0) g.rotation.y = Math.PI;
-    this.folhaDoPortao.add(g);
-    this.folhaDoPortao.position.set(p.ponta, 0, TRILHO);
-    // por entre as barras a câmera passa; a chapa tapa
-    const o = aoLongo(planta.portao.desenho === 'chapa' ? 'portao' : 'grade', true, p.meio - p.folha / 2, p.meio + p.folha / 2, 0.04, planta.portao.alto, TRILHO - 0.03, TRILHO + 0.03, true);
-    return { corpo: this.mundo.por(this.noMundo({ ...o, reacao: FIRME })), y: o.pos[1] };
-  }
-
   /** As placas acesas do teto. Todas nascem com a casa, apagadas, para a placa de vídeo já conhecer o material delas. */
   private montarLuzes(): Casa['luzes'] {
     const [plano, acesa] = [new PlaneGeometry(0.26, 0.26).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: '#fff3dc' })];
@@ -371,7 +357,8 @@ export class Casa {
     const longe = Math.hypot(x - this.lugar.x, z - this.lugar.z);
     this.agora = longe < DESMONTA ? this.procurar(quem) : null;
     this.abrirEFechar(dt, pe);
-    if (this.portao.x > 0 || this.portao.quer) this.correrPortao(dt, quem);
+    if (this.folhaDoPortao.caida) this.pararPortao();
+    else if (this.portao.x > 0 || this.portao.quer) this.correrPortao(dt, quem);
     this.iluminar(dt, pe);
     this.claridade.acostumar(!!pe && this.entreParedes(pe), dt);
     this.sombrear(quem.carro);
@@ -418,17 +405,19 @@ export class Casa {
     if (p.x === antes) return void this.sons?.portao(0, [lugar.x, 0, lugar.z]);
     const m = motorDoPortao(p.planta);
     this.sons?.portao(Math.min(1, Math.abs(p.v) / 0.7), levar(lugar, [m.x0, 0, m.z0]));
-    this.porOPortao();
+    this.folhaDoPortao.seguir();
   }
 
-  /** O desenho e o corpo do portão vão para onde a conta dele diz. */
-  private porOPortao(): void {
-    const { portao: p, corpoDoPortao: { corpo, y }, mundo: { J, corpos } } = this;
-    this.folhaDoPortao.position.x = p.ponta + p.sentido * p.x;
-    this.folhaDoPortao.updateMatrixWorld(true);
-    const v = new J.RVec3(...levar(this.lugar, [p.meio, y, TRILHO]));
-    corpos.SetPosition(corpo.GetID(), v, J.EActivation_DontActivate);
-    J.destroy(v);
+  /** Fora do trilho, o motor desarma. */
+  private pararPortao(): void {
+    if (!this.portao.quer) return;
+    this.portao.parar();
+    this.sons?.portao(0, [this.lugar.x, 0, this.lugar.z]);
+  }
+
+  /** Um dia novo: quem tinha batido no portão o encontra consertado. `carros` são os que estão por perto. */
+  amanhecer(carros: readonly Forma2[]): void {
+    this.folhaDoPortao.consertar(this.carroNoVao(carros));
   }
 
   private vaoTomado({ pe, carros }: Morador): boolean {
@@ -437,7 +426,11 @@ export class Casa {
       const [u, v] = trazer(lugar, pe[0], pe[2]);
       if (u > de - 0.3 && u < ate + 0.3 && v > -0.35 && v < 0.8) return true;
     }
-    return carros().some((c) => this.noVao.some(([x, z]) => distancia(c, x, z).d < 0.06));
+    return this.carroNoVao(carros());
+  }
+
+  private carroNoVao(carros: readonly Forma2[]): boolean {
+    return carros.some((c) => this.noVao.some(([x, z]) => distancia(c, x, z).d < 0.06));
   }
 
   private noTrilho(pe: V3 | null): boolean {
@@ -472,7 +465,8 @@ export class Casa {
     const { portao, lugar } = this;
     const { pe } = quem;
     const doPortao = (): Agora => ({ dica: portao.abriria ? 'abrir o portão' : 'fechar o portão', fazer: () => this.apertar() });
-    if (!pe) return portao.abriria && this.vemDeCarro(quem) ? doPortao() : null;
+    const { caida } = this.folhaDoPortao;
+    if (!pe) return !caida && portao.abriria && this.vemDeCarro(quem) ? doPortao() : null;
     const [u, v] = trazer(lugar, pe[0], pe[2]);
     const y = pe[1] - lugar.y;
     if (!this.dentro(pe[0], pe[2], 4) || y > 8) return null;
@@ -480,7 +474,7 @@ export class Casa {
     const perto = portaPerto(this.portas, u, y, v, olha);
     const { de, ate } = portao.planta;
     const [du, dv] = [Math.max(de - u, 0, u - ate), TRILHO - v];
-    const noPortao = y < 1.5 && Math.hypot(du, dv) < A_PE;
+    const noPortao = !caida && y < 1.5 && Math.hypot(du, dv) < A_PE;
     // olhando para ele, de um lado ou do outro do muro
     const paraEle = Math.cos(olha) * Math.sign(dv || 1);
     if (perto && !(noPortao && Math.abs(dv) < perto.longe && paraEle > 0.6) && !(quem.carroNaMao && perto.longe > 1.05)) {
@@ -500,6 +494,7 @@ export class Casa {
 
   /** O controle do portão. */
   apertar(): void {
+    if (this.folhaDoPortao.caida) return;
     this.portao.ouvir = (s) => this.som(s === 'liga' ? 'rele' : 'batente', [this.portao.ponta, 1, TRILHO]);
     this.portao.apertar();
   }

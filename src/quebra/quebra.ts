@@ -69,6 +69,7 @@ export interface Mexido {
 export const foiAbaixo = (m: Mexido | undefined): boolean => !!m && (m.solto !== null || m.sumiu || m.rombos.length > 0);
 
 interface Interno extends Mexido {
+  pe: V3;
   readonly rombos: Rombo[];
   /** O que continua em pé de um muro furado. */
   emPe: Objeto[] | null;
@@ -182,7 +183,7 @@ export class Quebra {
   private readonly rotacao: JoltModulo.Quat;
 
   /** `chao` dá a altura do piso, no andar de `y`; onde não há nenhum, menos infinito. */
-  constructor(private readonly mundo: Mundo, private readonly chao: (x: number, z: number, y?: number) => number) {
+  constructor(readonly mundo: Mundo, private readonly chao: (x: number, z: number, y?: number) => number) {
     const { J } = mundo;
     this.vetor = new J.Vec3(0, 0, 0);
     this.lugar = new J.RVec3(0, 0, 0);
@@ -239,12 +240,24 @@ export class Quebra {
 
   /** Põe estes de volta no lugar, inteiros. Quem ninguém tirou de lá continua como está. */
   consertar(objetos: readonly Objeto[]): void {
-    const saidos = objetos.filter((o) => this.mexidos.has(o));
-    for (const o of saidos) {
+    for (const o of objetos) {
+      if (!this.mexidos.has(o)) continue;
       this.esquecer(o);
       this.mundo.por(o);
     }
-    for (const fn of this.aoRepor) fn(saidos);
+    // o que só levou uma marca nunca saiu do lugar, e também volta a ser novo
+    for (const fn of this.aoRepor) fn(objetos);
+  }
+
+  /** Leva para `pos` uma coisa que anda sozinha, como a folha de um portão de correr. O que a batida fez nela vai junto; só o tombo se desfaz, que o trilho a endireita. */
+  mudar(o: Objeto, pos: V3): void {
+    const m = this.mexidos.get(o) as Interno | undefined;
+    if (m?.solto) return;
+    this.mundo.mudar(o, pos);
+    if (!m) return;
+    m.pe = peDe(o);
+    m.tombo = [0, 0];
+    m.antes = m.agora = m.ancora = { pos: m.pe, rot: SEM_GIRO };
   }
 
   /** Larga um objeto do jeito que está, porque o pedaço do mapa em que ele ficava saiu de perto. */

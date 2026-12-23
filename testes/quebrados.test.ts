@@ -188,6 +188,27 @@ describe('o desenho do que quebra', () => {
     for (const [x, copias] of antes) expect(x.fatias.map(copiar)).toEqual(copias);
   });
 
+  it('o portão caído se apoia na parte que estufou: nada dele fica enterrado', () => {
+    const o = bater('portao', 28, 1);
+    andar(3.5);
+    const m = p.quebra.mexidos.get(o)!;
+    expect(m.solto !== null).toBe(true);
+    q.atualizar(DT, 1);
+    const { malhas } = (q as unknown as { vivos: Map<Objeto, { malhas: Mesh[] }> }).vivos.get(o)!;
+    const v = new Vector3();
+    let fundo = Infinity;
+    for (const malha of malhas) {
+      malha.updateWorldMatrix(true, false);
+      const pos = malha.geometry.attributes.position as BufferAttribute;
+      for (let i = 0; i < pos.count; i += 7) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(malha.matrixWorld);
+        fundo = Math.min(fundo, v.y - (p.mundo.alturaAbaixo(v.x, v.y + 0.6, v.z) ?? v.y));
+      }
+    }
+    console.log(`o ponto mais baixo do portão caído fica a ${(fundo * 100).toFixed(0)} cm do chão`);
+    expect(fundo).toBeGreaterThan(-0.09);
+  });
+
   it.each([
     ['poste', 45, 0], ['poste', 95, 1], ['arvore', 30, 1], ['arvore', 70, 0], ['placa', 12, 0], ['placa', 40, 0], ['lixeira', 30, 0], ['cone', 20, 0], ['cavalete', 20, 0], ['saco', 15, 0], ['propaganda', 20, 0], ['cacamba', 40, 0], ['orelhao', 25, 0], ['banco', 25, 0], ['grade', 30, 0], ['portao', 25, 1], ['muro', 30, 2], ['muro', 55, 4],
   ] as const)('%s a %i km/h: tudo o que aparece tem lugar certo e nada some no chão', (nome, kmh, qual) => {
