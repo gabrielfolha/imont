@@ -61,7 +61,7 @@ export function tecerOlhos(o: Obra): void {
 
 /** Por dentro da boca: escuro, com os dentes de cima. */
 export function tecerBoca(o: Obra): void {
-  const { t, m, nivel } = o;
+  const { t, a, m, nivel } = o;
   if (nivel > 1) return;
   // o lábio de cima desta pessoa, no meio da boca
   let [perto, onde] = [1, 0];
@@ -74,7 +74,8 @@ export function tecerBoca(o: Obra): void {
   const [, y, z] = m.pos.subarray(onde * 3, onde * 3 + 3) as unknown as V3;
   const k = o.e.escala;
   const fila = (dy: number, dz: number, osso: number, n: V3, largo = 0.026) => [-1, -0.6, 0, 0.6, 1].map((x) => t.pontoPronto([x * largo * k, y + dy * k, z + (dz - x * x * 0.012) * k], n, [osso], [255], 0, NADA, 1, 0, 1));
-  t.vestir({ cor: '#2a0f0e', aspereza: 0.6 });
+  // de meia distância a malha deixa a boca entreaberta: ali o fundo é quase da cor do lábio, e ela parece fechada
+  t.vestir({ cor: nivel > 0 ? `#${new Color(a.pele).multiply(new Color('#b0706a')).getHexString()}` : '#2a0f0e', aspereza: 0.6 });
   const f: V3 = [0, 0, 1];
   t.coser(fila(-0.012, -0.0065, O.boca, f), fila(0.006, -0.0065, O.cabeca, f), false);
   if (nivel > 0) return;

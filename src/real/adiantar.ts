@@ -17,14 +17,17 @@ export interface Adiantado {
 
 /**
  * Baixa de uma vez tudo o que a abertura da cidade usa, junto com a física: pedidos um depois do outro, cada arquivo
- * esperava o anterior chegar. As fotos ficam de fora: vêm por último e não seguram nem o menu nem o carro.
+ * esperava o anterior chegar. `historia` traz de onde a vida do personagem continua; sem ela, o carro
+ * nasce no centro. As fotos ficam de fora: vêm por último e não seguram nem o menu nem o carro.
  */
 export async function adiantar(base: string, historia: Promise<typeof import('../historia/comeco')> | null): Promise<Adiantado> {
-  // entrar em qualquer carro da rua pede o modelo inteiro dele à mão, e o trânsito usa a versão leve de todos
-  const frota = Promise.all([aquecerFrota(), ...catalogo.map((c) => carregarCarro(c.id).catch(() => null))]);
-  const indice = (await (await fetch(`${base}indice.json`)).json()) as Indice;
-  const gerador = new Gerador(indice, base);
-  const dia = await historia;
+  // primeiro o que tem conta para fazer depois de chegar: o índice, o relevo e quem levanta os blocos
+  const buscar = (arquivo: string) => fetch(`${base}${arquivo}`, { priority: 'high' });
+  const vemIndice = buscar('indice.json').then((r) => r.json() as Promise<Indice>);
+  const relevo = buscar('relevo.bin').then((r) => r.arrayBuffer());
+  relevo.catch(() => undefined);
+  const gerador = new Gerador(base, vemIndice);
+  const [indice, dia] = await Promise.all([vemIndice, historia]);
   // ?cidade&x=..&z=..&rumo=.. começa em outro ponto (para testar)
   const consulta = new URLSearchParams(location.search);
   const pedido = (de: { x: number; z: number; rumo?: number }) => {
@@ -33,7 +36,10 @@ export async function adiantar(base: string, historia: Promise<typeof import('..
   };
   const perto = pedido(dia?.pertoDeOnde(indice) ?? indice.partida);
   gerador.adiantar(perto.x, perto.z, indice.lado);
-  const mapas = await carregarCidade(base, perto, indice);
+  const vemCidade = carregarCidade(base, perto, { indice, relevo });
+  // entrar em qualquer carro da rua pede o modelo inteiro dele à mão, e o trânsito usa a versão leve de todos
+  const frota = Promise.all([aquecerFrota(), ...catalogo.map((c) => carregarCarro(c.id).catch(() => null))]);
+  const mapas = await vemCidade;
   const { restaurante } = mapas.lotes;
   // o restaurante é medido pela rua em frente, que pode estar longe de onde ele acorda
   if (restaurante) await mapas.garantir(restaurante.x, restaurante.z);

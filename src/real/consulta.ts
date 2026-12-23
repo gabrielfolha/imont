@@ -279,9 +279,9 @@ export function dentroDoContorno(x: number, z: number, c: readonly (readonly [nu
  * Baixa o índice e o relevo e devolve a consulta com a janela de blocos em volta de `onde` (ou do ponto de partida).
  * Depois é `cidade.seguir(x, z)` para a janela andar. A abertura não cresce com o tamanho da cidade.
  */
-export async function carregarCidade(base: string, onde?: { x: number; z: number; raio?: number }, lido?: Indice): Promise<ConsultaCidade> {
-  const indice = lido ?? ((await (await fetch(`${base}indice.json`)).json()) as Indice);
-  const relevo = new Relevo(indice.relevo, await (await fetch(`${base}relevo.bin`)).arrayBuffer());
+export async function carregarCidade(base: string, onde?: { x: number; z: number; raio?: number }, lido?: { indice: Indice; relevo: Promise<ArrayBuffer> }): Promise<ConsultaCidade> {
+  const indice = lido?.indice ?? ((await (await fetch(`${base}indice.json`)).json()) as Indice);
+  const relevo = new Relevo(indice.relevo, await (lido?.relevo ?? (await fetch(`${base}relevo.bin`)).arrayBuffer()));
   const cidade = new ConsultaCidade(indice, relevo);
   cidade.base = base;
   if (onde?.raio) cidade.raio = onde.raio;
