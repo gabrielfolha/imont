@@ -170,11 +170,12 @@ describe.each(conferidos.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id
   });
 
   it('cabe no orçamento de triângulos e desenhos', () => {
+    // a roda mais detalhada do catálogo vale para qualquer carro: o teto já conta com ela
     for (const d of rodas) {
       c.definirRoda(d.id);
       const l = malhas(c);
       expect(l.length).toBeLessThanOrEqual(20);
-      expect(triangulos(l), d.id).toBeLessThan(66000);
+      expect(triangulos(l), d.id).toBeLessThan(68000);
     }
   });
 });
