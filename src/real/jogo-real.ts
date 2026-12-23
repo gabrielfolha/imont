@@ -374,6 +374,7 @@ export class JogoReal {
     // o painel, o som e as luzes só leem o que o passeio tem em comum com uma missão
     const comoMissao = p as unknown as Partida;
     posicionar(this.modelo, foto, volante);
+    this.luz.seguir(this.modelo.grupo, p.ficha.comprimento);
     acenderLuzes(this.modelo, comoMissao, dt);
     this.som.atualizar(comoMissao, jogando, this.cameras.nome === 'motorista' && !fora);
     if (!desenhar) return;

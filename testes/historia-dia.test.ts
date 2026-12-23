@@ -4,7 +4,7 @@ import { emCasa } from '../src/historia/comeco';
 import { Correio } from '../src/historia/correio';
 import { DIARIA, type Dia, PRONTOS, RITMO, type ResultadoDoTurno, SEMANA, acabarTurno, andar, comecarTurno, diaNovo, dormir, hora, horarioDe, largarTurno, limparDia, livre, turnoDeHoje } from '../src/historia/dia';
 import { FALAS } from '../src/historia/falas';
-import { luzDe } from '../src/historia/luz';
+import { farolDe, luzDe } from '../src/historia/luz';
 import { Motor } from '../src/historia/motor';
 import { type JogoDoDia, Rotina } from '../src/historia/rotina';
 import type { MundoDaHistoria } from '../src/historia/tipos';
@@ -59,6 +59,12 @@ describe('a luz', () => {
     for (let m = 960; m < 1290; m += 30) expect(forca(m + 30), hora(m)).toBeLessThan(forca(m));
     for (let m = 600; m < 1620; m++) expect(Math.abs(forca(m + 1) - forca(m)), hora(m)).toBeLessThan(0.02);
     expect(luzDe(1290).ceu.b).toBeGreaterThan(luzDe(1290).ceu.r);
+  });
+
+  it('o farol só acende quando escurece', () => {
+    expect([600, 960].map((m) => farolDe(luzDe(m)))).toEqual([0, 0]);
+    expect(farolDe(luzDe(1140))).toBeGreaterThan(0.5);
+    expect(farolDe(luzDe(1380))).toBe(1);
   });
 });
 
