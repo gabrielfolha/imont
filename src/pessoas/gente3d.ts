@@ -16,6 +16,8 @@ import { sumico } from './sumir';
 
 /** Longe da câmera a animação roda de vez em quando: [até quantos metros, a cada quantos quadros]. */
 const RITMOS = [[16, 1], [32, 2], [60, 3], [Infinity, 6]] as const;
+/** Mais devagar que isto, em m/s, a pessoa está parada. */
+const PARADA = 0.05;
 /** A partir daqui a sombra é um borrão que ninguém nota. */
 const SOMBRA_ATE = 42;
 
@@ -26,6 +28,8 @@ interface Desenhada {
   c: Corpo;
   /** Tempo acumulado desde a última pose calculada. */
   dt: number;
+  /** Acabou de aparecer: a pose que tem na malha não é a dali. */
+  nova: boolean;
   centro: V3;
   porta: PelaPorta | null;
   /** Sentada num banco no último quadro, e quanto as mãos descansam nas pernas, de 0 a 1. */
@@ -40,6 +44,8 @@ export class Gente {
   readonly quedas: Quedas;
   private readonly todas: Desenhada[] = [];
   private quadro = 0;
+  /** Segundos que passam só para quem está parado, com o jogo num menu. */
+  private espera = 0;
 
   constructor(readonly multidao: Multidao, private readonly chao: Chao) {
     this.quedas = new Quedas(multidao, chao);
@@ -56,7 +62,7 @@ export class Gente {
       const c = { x: p.x, y: this.chao(p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 };
       animador.colocar(c);
       this.grupo.add(corpo.malha);
-      this.todas.push({ p, corpo, animador, c, dt: 0, centro: [p.x, c.y + 0.9, p.z], porta: null, sentada: false, maos: 1 });
+      this.todas.push({ p, corpo, animador, c, dt: 0, nova: true, centro: [p.x, c.y + 0.9, p.z], porta: null, sentada: false, maos: 1 });
     }
   }
 
@@ -78,6 +84,11 @@ export class Gente {
     }
   }
 
+  /** O jogo está parado num menu, mas a rua se vê: no próximo quadro, quem está de pé ou sentado nela respira por `dt` segundos. */
+  esperar(dt: number): void {
+    this.espera = dt;
+  }
+
   /** `olho` é a câmera principal: os espelhos usam o mesmo detalhe. */
   atualizar(dt: number, olho: Vector3): void {
     this.quadro++;
@@ -94,11 +105,13 @@ export class Gente {
       c.y = p.assento?.piso ?? this.sob(p, c.x, c.z);
       c.vx = p.vx;
       c.vz = p.vz;
-      d.dt += dt;
+      const parada = Math.hypot(p.vx, p.vz) < PARADA && d.animador.passos.andar < PARADA;
+      d.animador.soRespira = dt === 0;
+      d.dt += dt || (parada ? this.espera : 0);
       const longe = Math.hypot(c.x - olho.x, c.y + 1 - olho.y, c.z - olho.z);
       this.detalhar(d, longe);
       const cada = RITMOS.find(([ate]) => longe < ate)![1];
-      if ((this.quadro + i) % cada === 0 || this.quedas.perdeuAlgo(p)) this.posar(d, olho);
+      if ((this.quadro + i) % cada === 0 || d.nova || this.quedas.perdeuAlgo(p)) this.posar(d, olho);
       else d.corpo.arrastar(c.x - d.centro[0], c.y + 0.9 - d.centro[1], c.z - d.centro[2]);
     });
   }
@@ -116,6 +129,8 @@ export class Gente {
   /** Saiu do carro ou apareceu noutro lugar: os pés vão para o chão dali. */
   plantar(p: Pessoa): void {
     const d = this.todas.find((q) => q.p === p)!;
+    if (!d.corpo.malha.visible) d.animador.cortar();
+    d.nova = true;
     Object.assign(p.antes, { x: p.x, z: p.z, rumo: p.rumo });
     Object.assign(d.c, { x: p.x, y: this.sob(p, p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 });
     d.animador.colocar(d.c);
@@ -200,6 +215,7 @@ export class Gente {
     d.centro = [c.x, c.y + 0.9, c.z];
     this.mostrar(d, d.dt, olho);
     d.dt = 0;
+    d.nova = false;
   }
 
   destruir(): void {
