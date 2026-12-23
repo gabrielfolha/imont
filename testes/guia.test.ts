@@ -42,7 +42,8 @@ describe('guia quando o jogador erra', () => {
     const { vaga } = p.missao;
     const f = p.carro.foto();
     const a = 0.17;
-    p.carro.colocar([vaga.x0 + 1.2, f.pos[1], (vaga.z0 + vaga.z1) / 2 + 0.95], [0, Math.sin(a / 2), 0, Math.cos(a / 2)]);
+    // mais à frente que isto o bico entra no carro vizinho, e a batida gira os dois
+    p.carro.colocar([vaga.x0 + 1.2, f.pos[1], (vaga.z0 + vaga.z1) / 2 + 0.55], [0, Math.sin(a / 2), 0, Math.cos(a / 2)]);
     for (let t = 0; t < 0.1; t += DT) p.avancar(DT, () => NADA);
     expect(`${p.instrucao.texto} ${p.instrucao.nota}`).toMatch(/\d+ cm para o meio-fio.*Torto \d+°/);
     p.destruir();
