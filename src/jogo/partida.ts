@@ -144,7 +144,7 @@ export class Partida {
     this.fixos = [...soltos.filter((o) => o.forma.tipo !== 'carro'), ...mapa.fixos];
     this.mundo = new Mundo(J, mapa.malhas(), [...this.fixos]);
     this.frota = new Frota(this.mundo, soltos, 1, mapa.piso);
-    this.incomodo = mapa.id === 'jabuticabas' ? new Incomodo(this.frota, mapa.fixos, vizinhancaDaRua(this.missoes)) : null;
+    this.incomodo = mapa.id === 'jabuticabas' ? new Incomodo(this.frota, (x, z, raio) => mapa.fixosPerto(x, z, raio), vizinhancaDaRua(this.missoes)) : null;
     const { x, z, rumo, y } = this.missao.inicio;
     const { cor, placa, dono } = palco.carro ?? { cor: COR_DO_JOGADOR, dono: DO_JOGADOR };
     const objeto: ObjetoCarro = { nome: 'carro', forma: { tipo: 'carro', ficha, cor, dono, ...(placa && { placa }) }, ...assentar(ficha, x, z, rumo, (a, b) => mapa.altura(a, b, y)) };

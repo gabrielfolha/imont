@@ -22,12 +22,14 @@ import { meioDaVaga } from './jogo/via';
 import type { Vaga } from './mapa/missoes';
 import type { Mapa } from './mapa/mapa';
 import { alturaChao, olharAndar, usarMapa } from './mapa/terreno';
+import { buzina } from './som/buzina';
 import { Som } from './som/som';
 import { APe } from './pessoas/a-pe';
 import { Barulho } from './pessoas/barulho';
-import { Elenco } from './pessoas/elenco';
+import { Elenco, type Ponto, Vizinhos } from './pessoas/elenco';
 import { Gente } from './pessoas/gente3d';
 import { formaDoCarro } from './pessoas/mente/plano';
+import { ruaDasQueixas } from './pessoas/queixas';
 import { estorvosDe, povoarMapa } from './pessoas/rua';
 import { aquecer } from './tela/aquecer';
 import { Cameras, type Manobrando, type NomeCamera } from './tela/cameras';
@@ -204,13 +206,6 @@ export class Jogo {
       const { objeto } = b.partida.dele;
       if (i.quem !== objeto && i.em !== objeto) this.som.batida(i.velocidade / (1 + this.cameras.camera.position.distanceTo(this.alvo.fromArray(i.onde)) / 8));
     };
-    const { incomodo } = b.partida;
-    if (incomodo) {
-      incomodo.aoReclamar = (q) => {
-        const recado = recadoDe(q);
-        if (recado) this.hud.avisar(recado, 'ruim', 3);
-      };
-    }
     b.partida.frota.aoSoltarFreio = () => this.hud.avisar('A pancada soltou o freio de mão do outro carro', 'ruim');
     this.ligar(b);
     b.mostrarVaga();
@@ -223,6 +218,24 @@ export class Jogo {
     this.cameras.ficha = b.ficha;
     this.hud.porMapas(b.minimapa, b.pneus);
     this.usarAjuda(b);
+  }
+
+  /** Quem mora na rua reclama em pessoa. O texto na tela é só para quem não está vendo. */
+  private chamarVizinhos(): void {
+    const { incomodo } = this.partida;
+    if (!incomodo) return;
+    const aPe = (): Ponto | null => {
+      const { x, z } = this.aPe.quem.andante;
+      return this.aPe.fora ? [x, z] : null;
+    };
+    const rua = ruaDasQueixas(incomodo.lugar, aPe, (x, z, brava) => this.barulho.tocar({ x, z }, 1, (s) => buzina(s, brava)));
+    const vizinhos = this.elenco.encenar(new Vizinhos(this.elenco, this.gente.multidao, rua));
+    incomodo.aoReclamar = (q) => {
+      vizinhos.reclamar(q);
+      const recado = recadoDe(q);
+      if (recado && !this.aVista([q.onde[0], 1, q.onde[1]])) this.hud.avisar(recado, 'ruim', 3);
+    };
+    incomodo.aoSossegar = (q) => vizinhos.sossegar(q);
   }
 
   /** Senta o jogador neste carro de uma vez, sem andar até a porta. A missão continua. */
@@ -332,6 +345,7 @@ export class Jogo {
     this.partida.comecar(indice);
     this.aPe.zerar();
     this.bordo.mostrarVaga();
+    this.chamarVizinhos();
   }
 
   /** Sai de um carro e senta noutro: o personagem vai junto. */
@@ -367,6 +381,7 @@ export class Jogo {
     this.partida.comecar(aula!);
     this.elenco.zerar();
     this.aoComeco();
+    this.chamarVizinhos();
     this.gente.quedas.acabar();
     this.continuar();
     if (!apresentar || this.entrada.imposto) return void this.ensinar();
