@@ -53,9 +53,12 @@ function beiras(f: Forma2 & { tipo: 'caixa' }): [number, number][] {
   return saida;
 }
 
+/** Do meio da forma até o ponto mais longe dela. */
+const alcance = (f: Forma2): number => (f.tipo === 'circulo' ? f.r : Math.hypot(f.hx, f.hz));
+
 /** Dois carros a menos de `folga` metros um do outro? */
 export const encostados = (a: Forma2 & { tipo: 'caixa' }, b: Forma2, folga = 0.25): boolean =>
-  beiras(a).some(([x, z]) => distancia(b, x, z).d < folga) || (b.tipo === 'caixa' && beiras(b).some(([x, z]) => distancia(a, x, z).d < folga));
+  Math.hypot(a.x - b.x, a.z - b.z) < alcance(a) + alcance(b) + folga && (beiras(a).some(([x, z]) => distancia(b, x, z).d < folga) || (b.tipo === 'caixa' && beiras(b).some(([x, z]) => distancia(a, x, z).d < folga)));
 
 export const emCima = (c: CarroVisto, area: Forma2, t = 0): boolean => beiras(c.forma).some(([x, z]) => distancia(area, x + c.vx * t, z + c.vz * t).d < 0);
 
@@ -70,13 +73,18 @@ export function vezDeAtravessar(t: Travessia, tempo: number, carros: readonly Ca
   let emCimaDela: CarroVisto | null = null;
   for (const c of carros) {
     const v = velocidade(c);
-    if (Math.hypot(c.forma.x - area.x, c.forma.z - area.z) > 12 + v * tempo) continue;
+    const [dx, dz] = [area.x - c.forma.x, area.z - c.forma.z];
+    const longe = Math.hypot(dx, dz);
+    const toca = alcance(area) + alcance(c.forma);
+    if (longe > 12 + v * tempo) continue;
     if (v < 0.35) {
-      if (emCima(c, area)) emCimaDela = c;
+      if (longe < toca && emCima(c, area)) emCimaDela = c;
       continue;
     }
-    const ate = v < 2.2 ? 2.5 : tempo;
-    for (let q = 0; q <= ate; q += 0.25) if (emCima(c, area, q)) return { vez: 'carro', carro: c };
+    // só nos instantes em que ele passa perto dela é que vale medir direito
+    const [quando, falta] = [(dx * c.vx + dz * c.vz) / (v * v), toca / v];
+    const ate = Math.min(v < 2.2 ? 2.5 : tempo, quando + falta);
+    for (let q = Math.max(0, Math.floor((quando - falta) * 4) / 4); q <= ate; q += 0.25) if (emCima(c, area, q)) return { vez: 'carro', carro: c };
   }
   return emCimaDela ? { vez: 'parado em cima', carro: emCimaDela } : { vez: 'livre', carro: null };
 }

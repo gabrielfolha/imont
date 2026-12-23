@@ -9,7 +9,6 @@ import { avaliarParada } from './parada';
 import { type Reparo, animoNovo, estrelas, viajar } from './passageiro';
 import { type Sentido, Sentidos } from './sentidos';
 import type { Servido } from '../cuidado';
-import { litrosPara } from './tanque';
 import type { Acontecimento, Condicao, Efeito, Final, Leitura, Lugar, Missao, MundoDaHistoria, Parada, PessoaDaMissao } from './tipos';
 
 /** De quão longe a pessoa vem a pé até o carro parado, e de quão longe ela aceita descer. */
@@ -484,7 +483,7 @@ export class Motor {
     else if ('dinheiro' in e) this.pagar(e.dinheiro, e.por);
     else if ('paga' in e) this.acertarCorrida(a, m, e.de);
     else if ('tanque' in e) this.mundo.porTanque(e.tanque);
-    else if ('tanquePara' in e) this.mundo.porTanque(litrosPara(this.viagem(a.lugares[e.tanquePara]!).metros) * e.folga);
+    else if ('tanquePara' in e) this.mundo.porTanquePara(this.viagem(a.lugares[e.tanquePara]!).metros * e.folga);
     else if ('pneu' in e) this.mundo.porPressao(e.pneu, e.em);
     else if ('peso' in e) this.mundo.porPeso(e.peso);
     else if ('sujeira' in e) {

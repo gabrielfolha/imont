@@ -399,7 +399,7 @@ export class Carro implements Movel {
     const { marcha, acelerador, freio } = this.pedais;
     const omega = ((de + dd) * dianteiro + (te + td) * traseiro) / 2;
     const { torque, inercia } = this.trem.passo({ marcha, acelerador, freio, omega, velocidade: this.velocidade, ajustes: this.ajustes, dt });
-    this.tanque = Math.max(0, this.tanque - gasto(this.trem.queima, dt));
+    this.tanque = Math.max(0, this.tanque - gasto(this.trem.queima, dt, this.ficha));
     this.frearQuemPatina(apoios, dt);
     this.soltarQuemTrava(apoios, dt);
 

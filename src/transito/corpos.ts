@@ -217,7 +217,7 @@ export class Corpos implements NoPasso {
     const v = ponto(v3(carro.corpo.GetLinearVelocity()), girar(c.de.rot, [0, 0, 1]));
     for (const r of carro.rodas) r.omega = v / carro.ficha.raioRoda;
     carro.ocupado = true;
-    carro.pedais = { marcha: 'N', acelerador: 0, freio: m.freando ? 0.5 : 0, freioMao: 0, volante: limitar(c.de.esterco / 0.6, -1, 1) };
+    carro.pedais = { marcha: 'N', acelerador: 0, freio: m.freando ? 0.5 : 0, freioMao: m.vazio ? 1 : 0, volante: limitar(c.de.esterco / 0.6, -1, 1) };
     c.agora = c.antes = carro.foto();
     Object.assign(c, { solto: true, desde: 0, parado: 0, tenta: 0, volta: null });
     this.transito.soltar(m, this.onde(c));
@@ -257,11 +257,13 @@ export class Corpos implements NoPasso {
     const onde = (m.solto = this.onde(c));
     c.desde += dt;
     c.parado = carro.agito < 0.06 ? c.parado + dt : 0;
-    Object.assign(m, { v: Math.hypot(onde.vx, onde.vz), a: 0, freando: c.desde > REAGE.em });
+    Object.assign(m, { v: Math.hypot(onde.vx, onde.vz), a: 0, freando: !m.vazio && c.desde > REAGE.em });
     if (longe > LARGA.sempre || ((longe > LARGA.cedo || c.desde > LARGA.demora) && this.escondido(onde.x, onde.z))) {
       this.largar(m);
       return transito.recolher(m);
     }
+    // sem ninguém dentro, fica como a batida o deixou até o levarem
+    if (m.vazio) return;
     if (c.desde > REAGE.em) carro.pedais = { ...carro.pedais, freio: REAGE.freio, freioMao: c.parado > 0.4 ? 1 : 0 };
     if (longe < OUVE && c.desde > 5 && this.sorte() < dt / 9) this.aoReclamar(m, 'batida', 0);
     if (c.desde < PASMO.total || c.parado < PASMO.parado || (c.tenta -= dt) > 0) return;

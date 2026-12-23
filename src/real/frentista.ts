@@ -10,8 +10,6 @@ import type { Vizinho } from '../pessoas/mente/desvio';
 /** Só existe com o jogador a esta distância da bomba, em metros, e some um pouco depois. */
 const PERTO = 60;
 const LONGE = 75;
-/** As duas bombas da mesma ilha estão a menos que isto uma da outra (m). */
-const MESMA_ILHA = 4;
 /** Onde ele espera: atrás da ilha, fora da faixa dos carros. */
 const [NA_ILHA, ATRAS] = [1.7, 3.4];
 /** Atendendo, fica ao lado da lataria. */
@@ -24,12 +22,9 @@ interface Ponto {
   z: number;
 }
 
-/** De um ponto da bomba, para que lado fica a ilha, e o lugar em que o frentista espera. */
-export function postoDele(p: Parada, paradas: readonly Parada[]): { ilha: Ponto; espera: Ponto } {
-  const outra = paradas.find((q) => q !== p && q.tipo === 'abastecer' && Math.hypot(q.x - p.x, q.z - p.z) < MESMA_ILHA);
-  const d = outra ? Math.hypot(outra.x - p.x, outra.z - p.z) : 1;
-  // sem o par, vale a esquerda de quem para
-  const ilha = outra ? { x: (outra.x - p.x) / d, z: (outra.z - p.z) / d } : { x: Math.cos(p.rumo), z: -Math.sin(p.rumo) };
+/** De um ponto da bomba, para que lado fica a ilha, que é sempre a esquerda de quem para, e o lugar em que o frentista espera. */
+export function postoDele(p: Parada): { ilha: Ponto; espera: Ponto } {
+  const ilha = { x: Math.cos(p.rumo), z: -Math.sin(p.rumo) };
   return { ilha, espera: { x: p.x + ilha.x * NA_ILHA - Math.sin(p.rumo) * ATRAS, z: p.z + ilha.z * NA_ILHA - Math.cos(p.rumo) * ATRAS } };
 }
 
@@ -93,10 +88,10 @@ export class Atendimento {
     if (!this.quem) {
       const perto = bombas.filter((p) => longe(p) < PERTO).sort((a, b) => longe(a) - longe(b))[0];
       if (!perto) return;
-      this.quem = new Frentista(this.cena, this.carro(), perto, postoDele(perto, bombas).espera);
+      this.quem = new Frentista(this.cena, this.carro(), perto, postoDele(perto).espera);
     }
     const { quem } = this;
-    this.quem.viver(dt, naBomba ? aoLado(naBomba, postoDele(naBomba, bombas).ilha, carro) : quem.espera, olha, falando, jogador ? [jogador] : []);
+    this.quem.viver(dt, naBomba ? aoLado(naBomba, postoDele(naBomba).ilha, carro) : quem.espera, olha, falando, jogador ? [jogador] : []);
   }
 
   desenhar(dt: number): void {

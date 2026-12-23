@@ -81,7 +81,7 @@ export class BarulhoDoTransito {
     while (this.motores.length < VOZES) this.motores.push(ligar(s));
     const t = s.c.currentTime;
     const perto = this.transito.motoristas
-      .filter((m) => this.transito.naRua(m))
+      .filter((m) => this.transito.naRua(m) && !m.vazio)
       .map((m) => ({ m, o: this.ouvido.de(m.pose.x, m.pose.z)! }))
       .sort((a, b) => b.o.volume - a.o.volume)
       .slice(0, VOZES);

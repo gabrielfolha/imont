@@ -261,6 +261,8 @@ export interface MundoDaHistoria {
   porPressao(roda: RodaNome | 'todos', relacao: number): void;
   /** Litros no tanque do carro do personagem. */
   porTanque(litros: number): void;
+  /** O mesmo, com a conta feita em metros: só o que dá para andar isso. */
+  porTanquePara(metros: number): void;
   /** Quilos a mais no carro. */
   porPeso(kg: number): void;
   porCarro(id: string, carro: CarroDaMissao, onde: { x: number; z: number; rumo: number }): void;
@@ -268,4 +270,4 @@ export interface MundoDaHistoria {
 }
 
 /** Mundo que aceita tudo e não faz nada, para testes e para peças que ainda não existem. */
-export const MUNDO_VAZIO: MundoDaHistoria = { porPressao: () => undefined, porPeso: () => undefined, porTanque: () => undefined, porCarro: () => undefined, tirarCarro: () => undefined };
+export const MUNDO_VAZIO: MundoDaHistoria = { porPressao: () => undefined, porPeso: () => undefined, porTanque: () => undefined, porTanquePara: () => undefined, porCarro: () => undefined, tirarCarro: () => undefined };

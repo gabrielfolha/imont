@@ -295,23 +295,43 @@ export class Malha {
     const base = b.n;
     const aspereza = Math.min(63, Math.round(a.aspereza * 32)) | (a.metal ? 128 : 0) | (o.girar ? 64 : 0);
     const aperto = o.aperto ?? 1;
+    const { pos, nor, uv: uvs, camada, cor, gasto } = b;
+    const [cima, baixo, falha] = [CAMADA[a.camada], CAMADA[a.baixo], a.falha * 255];
+    // número a número: uma lista nova por canto pesava na conta de cada bloco
     pontos.forEach((p, i) => {
       const k = b.n++;
+      const [k2, k3, k4] = [k * 2, k * 3, k * 4];
       const [x, z] = this.noMapa(p[0], p[2]);
-      b.pos.set([x, p[1] + q.y, z], k * 3);
+      pos[k3] = x;
+      pos[k3 + 1] = p[1] + q.y;
+      pos[k3 + 2] = z;
       const n = o.normais?.[i];
       const [ax, ay, az] = n ? [n[0] * q.dx - n[2] * q.dz, n[1], n[0] * q.dz + n[2] * q.dx] : [mx, ny, mz];
-      b.nor.set([ax * 127, ay * 127, az * 127, 0], k * 4);
+      nor[k4] = ax * 127;
+      nor[k4 + 1] = ay * 127;
+      nor[k4 + 2] = az * 127;
+      nor[k4 + 3] = 0;
       const uv = o.uvs?.[i];
       const u = uv ? uv[0] : (x * tx + z * tz) * aperto;
       const v = uv ? uv[1] : (deitada ? -z * Math.sign(ny) : x * bx + p[1] * by + z * bz) * aperto;
-      if (o.girar) b.uv.set([v, -u], k * 2);
-      else b.uv.set([u, v], k * 2);
-      b.camada.set([CAMADA[a.camada], CAMADA[a.baixo], a.falha * 255, aspereza], k * 4);
-      b.cor.set([a.tinta[0] * 255, a.tinta[1] * 255, a.tinta[2] * 255, this.luz * (a.luz ?? 1) * (o.luzes?.[i] ?? 1) * 255], k * 4);
+      uvs[k2] = o.girar ? v : u;
+      uvs[k2 + 1] = o.girar ? -u : v;
+      camada[k4] = cima;
+      camada[k4 + 1] = baixo;
+      camada[k4 + 2] = falha;
+      camada[k4 + 3] = aspereza;
+      cor[k4] = a.tinta[0] * 255;
+      cor[k4 + 1] = a.tinta[1] * 255;
+      cor[k4 + 2] = a.tinta[2] * 255;
+      cor[k4 + 3] = this.luz * (a.luz ?? 1) * (o.luzes?.[i] ?? 1) * 255;
       const d = o.dados?.[i];
-      if (d) b.gasto.set(d, k * 4);
-      else b.gasto.set([ny > 0.6 ? LISO_LONGE : p[1] - this.solo, o.topo === undefined ? LISO_LONGE : o.topo - p[1], a.sujeira, this.semente], k * 4);
+      if (d) gasto.set(d, k4);
+      else {
+        gasto[k4] = ny > 0.6 ? LISO_LONGE : p[1] - this.solo;
+        gasto[k4 + 1] = o.topo === undefined ? LISO_LONGE : o.topo - p[1];
+        gasto[k4 + 2] = a.sujeira;
+        gasto[k4 + 3] = this.semente;
+      }
     });
     b.partilha.dar(this.dono, b.idx.length, (pontos.length - 2) * 3);
     for (let i = 1; i + 1 < pontos.length; i++) {
