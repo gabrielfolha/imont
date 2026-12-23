@@ -6,7 +6,7 @@ import { subidaSuave } from '../../mapa/perfilRua';
 import { type Area, type TipoArea, retangulo } from '../../mapa/planta';
 import { cantos } from '../../mapa/vaga';
 import { type Frente, NA_PITANGUEIRA, type Restaurante } from './frente';
-import { ANDAR, DEPOSITO, ESCADA, LOTE, PILAR, PILARES, PORTA, PORTOES, POSTES_ALTOS, QUADRO, RAMPA, SALAO } from './medidas';
+import { ANDAR, DEPOSITO, ESCADA, FAIXA, LOTE, PILAR, PILARES, PORTA, PORTOES, POSTES_ALTOS, QUADRO, RAMPA, SALAO } from './medidas';
 import { BARRA, BATE_RODAS, MOVEIS, TUBOS, alturaDaBarra, encostaNaBarra } from './moveis';
 import { VAGAS } from './vagas';
 
@@ -118,6 +118,11 @@ function planta(): Area[] {
   por('rua', RAMPA.x1, RAMPA.x0, RAMPA.z0, RAMPA.z1);
   for (const [x0, x1, z0, z1] of LAJES) por('piso', x0, x1, z0, z1, ANDAR.y);
   por('rua', RAMPA.x1, RAMPA.boca, RAMPA.z0, RAMPA.z1, ANDAR.y);
+  const { portao: [xa, za], fim: [xb, zb], largura } = FAIXA;
+  for (const s of [-1, 1]) {
+    const [a, b] = [xa + (s * largura) / 2, xb + (s * largura) / 2];
+    areas.push({ tipo: 'amarela', y: 0, pontos: [[a - 0.06, za], [a + 0.06, za], [b + 0.06, zb + 1.9], [b - 0.06, zb + 1.9]] });
+  }
   return [...areas, ...PLANTA_VAGAS];
 }
 

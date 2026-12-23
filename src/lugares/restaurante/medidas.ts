@@ -15,6 +15,12 @@ export const PORTOES = {
   saida: { x0: -14.6, x1: -10.9 },
 } as const;
 
+/** Faixa em que o cliente larga o carro: do portão de entrada para dentro, ao longo do salão, um pouco inclinada para ele. */
+export const FAIXA = { portao: [9.45, 0], fim: [8.06, 12.7], largura: 2.3 } as const;
+
+/** Porta de lado do salão, que dá para a faixa: por ela entra quem largou o carro. */
+export const PORTA_DO_PATIO = { z: 9.025, largura: 0.95 } as const;
+
 /** Andar de cima, a céu aberto. A laje começa atrás do salão. */
 export const ANDAR = { y: 2.75, laje: 0.3, z0: 10.3, mureta: 0.95 } as const;
 

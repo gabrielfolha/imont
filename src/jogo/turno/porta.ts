@@ -1,5 +1,5 @@
 import type { CarroDaRua } from '../../fisica/frota';
-import type { Pose } from '../../mapa/vaga';
+import type { Visita } from './visita';
 
 /** Como o serviço foi, para o dono decidir o que diz e quanto paga. */
 export interface AcertoDeContas {
@@ -11,51 +11,55 @@ export interface AcertoDeContas {
   gasolina?: boolean;
 }
 
-/** Quem recebe os clientes na calçada. O plantão diz o que acontece; aqui estão as pessoas que fazem acontecer. */
+/** Quem recebe os clientes. O plantão diz o que acontece; aqui estão as pessoas que fazem acontecer, várias ao mesmo tempo. */
 export interface Porta {
-  aoDarChave: () => void;
-  aoPagar: () => void;
+  /** O cliente largou a chave, na mão do manobrista ou no contato: o carro é com ele. */
+  aoDarChave: (v: Visita) => void;
+  aoPagar: (v: Visita) => void;
   /** O dono está ao volante, pronto para ir. */
-  aoPartir: () => void;
-  /** O cliente da vez está passando pela porta do carro, ou indo até ela. */
+  aoPartir: (v: Visita) => void;
+  /** Alguém está passando pela porta de um carro, ou indo até ela. */
   readonly passando: boolean;
-  /** Onde está quem ainda tem a chave, em coordenadas do mundo. */
-  readonly onde: Pose | null;
+  /** Este já está de pé na calçada, esperando o carro. */
+  pronto(v: Visita): boolean;
   /** O cliente vem dirigindo este carro. */
-  vir(carro: CarroDaRua): void;
-  /** Parou na frente da casa e desce com a chave ou, sem carro, sai do restaurante e espera. */
-  atender(carro: CarroDaRua | null): void;
-  /** O carro está na calçada, com o manobrista ainda dentro. */
-  chamar(): void;
+  vir(v: Visita, carro: CarroDaRua): void;
+  /** Parou na faixa de entrega: desce, larga a chave e entra. */
+  chegar(v: Visita, carro: CarroDaRua): void;
+  /** Pagou a conta: sai do restaurante, diz o que quer e espera na calçada. */
+  sair(v: Visita): void;
+  /** O carro dele está na frente da porta, com o manobrista ainda dentro. */
+  chamar(v: Visita): void;
   /** O dono acerta com o manobrista e entra no carro. */
-  entregar(carro: CarroDaRua, a: AcertoDeContas): void;
-  /** Alguma coisa segurou o dono na calçada: está pago, e ele está ao volante. */
-  apressar(): void;
+  entregar(v: Visita, carro: CarroDaRua, a: AcertoDeContas): void;
+  /** Alguma coisa segurou alguém: passa-se logo ao fim do que ele estava fazendo, seja largar a chave ou pegar o carro de volta. */
+  apressar(v: Visita): void;
   /** O dono foi embora, com carro e tudo. */
-  despedir(): void;
+  despedir(v: Visita): void;
   zerar(): void;
 }
 
 /** Sem ninguém em cena: a chave e o dinheiro trocam de mão na hora. */
 export class NaHora implements Porta {
-  aoDarChave: () => void = () => undefined;
-  aoPagar: () => void = () => undefined;
-  aoPartir: () => void = () => undefined;
+  aoDarChave: (v: Visita) => void = () => undefined;
+  aoPagar: (v: Visita) => void = () => undefined;
+  aoPartir: (v: Visita) => void = () => undefined;
   readonly passando = false;
-  readonly onde = null;
 
+  pronto(): boolean {
+    return true;
+  }
   vir(): void {}
-  atender(carro: CarroDaRua | null): void {
-    if (carro) this.aoDarChave();
+  chegar(v: Visita): void {
+    this.aoDarChave(v);
   }
+  sair(): void {}
   chamar(): void {}
-  entregar(): void {
-    this.apressar();
+  entregar(v: Visita): void {
+    this.aoPagar(v);
+    this.aoPartir(v);
   }
-  apressar(): void {
-    this.aoPagar();
-    this.aoPartir();
-  }
+  apressar(): void {}
   despedir(): void {}
   zerar(): void {}
 }
