@@ -5,8 +5,7 @@ import { CAMADA } from '../fisica/jolt';
 import { type Quat, type V3, rumoDe } from '../fisica/matematica';
 import { assentar } from '../mapa/objetos';
 import { type Forma2, distancia, formaDoCarro } from '../pessoas/mente/plano';
-import type { Passeio } from '../real/passeio';
-import type { CarrosDaMissao, Pose } from './mundo-fisico';
+import type { AoVolante, CarrosDaMissao, Pose } from './mundo-fisico';
 import type { CarroDaMissao } from './tipos';
 
 /** Um carro sem ninguém dentro: um corpo parado na física e uma versão leve na tela. */
@@ -37,7 +36,7 @@ export class CarrosParados implements CarrosDaMissao {
   /** O carro em que o jogador está não é mais de missão nenhuma. */
   private emprestado = false;
 
-  constructor(private readonly passeio: Passeio, private readonly fichaDe: (id: string | undefined) => FichaCarro) {}
+  constructor(private readonly passeio: AoVolante, private readonly fichaDe: (id: string | undefined) => FichaCarro) {}
 
   get onde(): Readonly<Record<string, Pose>> {
     const saida: Record<string, Pose> = {};

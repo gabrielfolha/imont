@@ -17,7 +17,7 @@ import { livre } from './dia';
 import { GenteDaHistoria } from './gente';
 import { CidadeDaHistoria } from './lugares';
 import { Motor } from './motor';
-import { MundoFisico, type Pose } from './mundo-fisico';
+import { type AoVolante, MundoFisico, type Pose } from './mundo-fisico';
 import { Placas } from './placas';
 import { type JogoDoDia, Rotina } from './rotina';
 import { Ruas } from './ruas';
@@ -29,7 +29,7 @@ const ALCANCE = 2.4;
 const [GUARDAR, REFAZER_ROTA] = [5, 1.5];
 
 /** O que a história usa de quem roda a cidade. */
-export type JogoDaHistoria = Pick<JogoReal, 'passeio' | 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'multidao' | 'minimapa' | 'pinturaDe' | 'trocarDeCarro' | 'soltarPonteiro' | 'noEscuro' | 'luz'>;
+export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'multidao' | 'minimapa' | 'pinturaDe' | 'trocarDeCarro' | 'soltarPonteiro' | 'noEscuro' | 'luz'>;
 
 /** A história dentro da cidade: junta o motor, os convites, a gente, os carros e o celular, e conversa com o jogo por um lugar só. */
 export class Historia {

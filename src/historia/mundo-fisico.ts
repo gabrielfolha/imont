@@ -9,6 +9,9 @@ export interface Pose {
   rumo: number;
 }
 
+/** O carro em que se está e o mundo dele. Quem roda o jogo entrega isto: hoje é o `Passeio`. */
+export type AoVolante = Pick<Passeio, 'mundo' | 'carro' | 'ficha' | 'ajustes' | 'cambio' | 'aoPassar' | 'foto' | 'colocar' | 'assumir'>;
+
 /**
  * Os carros que uma missão põe na rua. O substituto de hoje é `CarrosParados` (caixas que trocam de lugar com o carro do jogador);
  * a frota do ramo mundo entra por aqui: `por` vira `frota.por`, e `onde` lê o objeto dela.
@@ -62,7 +65,7 @@ export class MundoFisico implements MundoDaHistoria {
   /** Pressão do carro do jogador, guardada enquanto ele dirige o de outro. */
   private readonly doMeu: [number, number, number, number] = [1, 1, 1, 1];
 
-  constructor(private readonly passeio: Passeio, private readonly l: Ligacoes) {
+  constructor(private readonly passeio: AoVolante, private readonly l: Ligacoes) {
     this.carros = l.carros ?? SEM_CARROS;
     this.normais = passeio.ajustes;
     passeio.aoPassar = (dt) => this.passo(dt);
