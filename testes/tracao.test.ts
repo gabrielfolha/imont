@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type FichaCarro, hatch91 } from '../src/carros';
+import { geometriaDirecao } from '../src/fisica/direcao';
 import type { Jolt } from '../src/fisica/jolt';
 import { rumoDe } from '../src/fisica/matematica';
 import { Ensaio, jolt, planoInclinado } from './apoio';
@@ -57,8 +58,11 @@ describe('tração', () => {
       return (total * 180) / Math.PI / metros;
     };
     const [d, t] = [virou(hatch91), virou(traseira)];
-    console.log(`arrancada virada: dianteira ${d.toFixed(1)} graus/m, traseira ${t.toFixed(1)} graus/m`);
-    expect(t).toBeGreaterThan(d * 1.1);
+    // quanto o carro viraria por metro se os pneus não escorregassem nada
+    const ideal = (Math.tan(0.7 * geometriaDirecao(hatch91).estercoMaximo) / hatch91.entreEixos) * (180 / Math.PI);
+    console.log(`arrancada virada: dianteira ${d.toFixed(1)}, sem escorregar ${ideal.toFixed(1)}, traseira ${t.toFixed(1)} graus/m`);
+    expect(d).toBeLessThan(ideal * 0.97);
+    expect(t).toBeGreaterThan(ideal);
   });
 });
 
