@@ -65,19 +65,31 @@ function dentroDaBarra(b: BateRodas, x: number, z: number): [grossura: number, c
   const [atraves, ao] = Math.abs(Math.sin(b.rumo)) > 0.7 ? [dx, dz] : [dz, dx];
   return [BARRA.grossura - atraves, BARRA.comprimento - ao];
 }
-const porAndar = [false, true].map((alto) => BATE_RODAS.filter((b) => b.y > 1 === alto));
+/** Com o eixo da roda a esta distância da barra, o pneu já está encostando nela. */
+const RODA = 0.2;
+/** As barras de cada andar por quadrado de chão, para quem pergunta o piso milhões de vezes não olhar todas. */
+const QUADRADO = 2;
+const chave = (x: number, z: number): number => Math.floor(x / QUADRADO) * 1000 + Math.floor(z / QUADRADO);
+const porAndar = [false, true].map((alto) => {
+  const grade = new Map<number, BateRodas[]>();
+  const m = BARRA.comprimento + RODA;
+  for (const b of BATE_RODAS) {
+    if (b.y > 1 !== alto) continue;
+    for (const k of new Set([-m, 0, m].flatMap((dx) => [-m, 0, m].map((dz) => chave(b.x + dx, b.z + dz))))) grade.set(k, [...(grade.get(k) ?? []), b]);
+  }
+  return grade;
+});
+const perto = (x: number, z: number, noAlto: boolean): readonly BateRodas[] => porAndar[Number(noAlto)]!.get(chave(x, z)) ?? [];
 /** Quanto a barra levanta o piso neste ponto. */
 export function alturaDaBarra(x: number, z: number, noAlto: boolean): number {
-  for (const b of porAndar[Number(noAlto)]!) {
+  for (const b of perto(x, z, noAlto)) {
     const [g, c] = dentroDaBarra(b, x, z);
     if (g > 0 && c > 0) return BARRA.alto * Math.min(1, g / BARRA.face, c / BARRA.face);
   }
   return 0;
 }
-/** Com o eixo da roda aqui, o pneu já está encostando na barra. */
-const RODA = 0.2;
 export const encostaNaBarra = (x: number, z: number, noAlto: boolean): boolean =>
-  porAndar[Number(noAlto)]!.some((b) => dentroDaBarra(b, x, z).every((d, i) => d > (i === 0 ? -RODA : 0)));
+  perto(x, z, noAlto).some((b) => dentroDaBarra(b, x, z).every((d, i) => d > (i === 0 ? -RODA : 0)));
 
 /** Lâmpadas tubulares do térreo, pelo meio. `deLado`: o tubo corre ao longo de X. */
 export interface Tubo {
