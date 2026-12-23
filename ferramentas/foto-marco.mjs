@@ -60,7 +60,7 @@ try {
     if (!nomes.length) continue;
     if (cena.marcos) cena.relevo = relevo(cena.centro);
     if ('longe' in op) cena.longe = true;
-    const info = await pag.evaluate(([c]) => window[c.marcos ? 'marco' : 'erguer'](c), [cena]);
+    const info = await pag.evaluate(([c]) => window[c.blocos ? 'blocos' : c.marcos ? 'marco' : 'erguer'](c), [cena]);
     console.log(info.map?.((i) => JSON.stringify(i)).join('\n') ?? JSON.stringify(info));
     for (const nome of nomes) {
       await pag.evaluate((f) => window.foto(f), cena.fotos[nome]);

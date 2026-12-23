@@ -79,7 +79,7 @@ export function forrarAneis(o: Obrado, pol: Pol, c: Ponto, aneis: readonly Anel[
   });
 }
 
-const GRAMA = acabamento('grama', '#ffffff', { baixo: 'terra', falha: 0.12 });
+const GRAMA = acabamento('grama', '#ffffff');
 const GUIA = acabamento('concreto', '#cfccc2', { sujeira: 0.4 });
 
 /** Canteiro de grama com a guia em volta. */

@@ -43,6 +43,7 @@ const AZUL = acabamento('liso', '#2a5fae', { aspereza: 0.8, sujeira: 0.4 });
 const AZUL_PAREDE = acabamento('reboco', '#2c62ae', { sujeira: 0.45, falha: 0.12, baixo: 'mofo' });
 const BRANCA = acabamento('reboco', '#e6e5df', { sujeira: 0.45 });
 const FERRO = acabamento('liso', '#dfe2e2', { aspereza: 0.55, sujeira: 0.3 });
+const FORRO = acabamento('fibrocimento', '#ffffff', { aspereza: 0.9 });
 const CHAPA = acabamento('fibrocimento', '#c7cdd0', { aspereza: 0.6, baixo: 'mofo', falha: 0.15 });
 
 function erguer(o: Obrado): void {
@@ -124,7 +125,7 @@ function telhado(o: Obrado): void {
   for (let k = 0; k < n; k++) {
     const [a, b] = [curva(k / n), curva((k + 1) / n)];
     m.face([[-1, b[1], b[0]], [L + 1, b[1], b[0]], [L + 1, a[1], a[0]], [-1, a[1], a[0]]], CHAPA, { girar: true });
-    m.com({ luz: 0.6 }, () => m.face([[L + 1, b[1] - 0.08, b[0]], [-1, b[1] - 0.08, b[0]], [-1, a[1] - 0.08, a[0]], [L + 1, a[1] - 0.08, a[0]]], CHAPA, { girar: true }));
+    m.face([[L + 1, b[1] - 0.08, b[0]], [-1, b[1] - 0.08, b[0]], [-1, a[1] - 0.08, a[0]], [L + 1, a[1] - 0.08, a[0]]], FORRO, { girar: true });
   }
   const ponta = curva(1);
   m.caixa(-1, L + 1, ponta[1] - 0.35, ponta[1] + 0.12, ponta[0] - 0.05, ponta[0] + 0.05, AZUL, 'ftbed');
@@ -152,7 +153,7 @@ function campo(o: Obrado): void {
   const y = NIVEL + 0.03;
   const faixas = 14;
   m.com({ classe: 'chao', solo: -99 }, () => {
-    m.piso(x0 - 3, x1 + 3, y - 0.015, 0, z1 + 3, acabamento('terra', '#ffffff', { baixo: 'grama', falha: 0.55 }));
+    m.piso(x0 - 3, x1 + 3, y - 0.015, 0, z1 + 3, acabamento('grama', '#ffffff'));
     for (let i = 0; i < faixas; i++) m.piso(x0 + ((x1 - x0) * i) / faixas, x0 + ((x1 - x0) * (i + 1)) / faixas, y, z0, z1, acabamento('grama', i % 2 ? '#8fbf6a' : '#a9d480', { sujeira: 0 }));
   });
   const cal = acabamento('liso', '#e6e8e2', { aspereza: 1.1 });

@@ -1,8 +1,9 @@
 /*
  * Comércios por tipo e pontos conhecidos da cidade.
- * Quem junta: 1) usa `chaoComMarcos` no lugar da altura do mapa, no chão, na física e aqui; 2) não ergue prédio com o meio
- * dentro de algum `ocupa`, nem pinta grama ou calçada dentro de `pisos`; 3) ergue numa `Malha` e num `Colados`
- * e monta os dois; 4) dá à física `paredes` e `solidos`; 5) chama `anoitecer` dos materiais quando escurece.
+ * Quem gera a cidade por blocos usa src/marcos/bloco.ts, que já aplica os passos abaixo. À mão: 1) use `chaoComMarcos` no lugar
+ * da altura do mapa, no chão, na física e aqui; 2) não erga prédio com o meio dentro de algum `ocupa`, nem pinte grama ou
+ * calçada dentro de `pisos`; 3) erga numa `Malha` e num `Colados` e monte os dois; 4) dê à física `paredes` e `solidos`;
+ * 5) chame `anoitecer` dos materiais quando escurecer.
  */
 import type { Malha } from '../cenario/malha';
 import type { Colados } from './colados';
@@ -57,8 +58,10 @@ export type { Chao, Marco, Obrado } from './conhecidos/marco';
 /** Pontos conhecidos da cidade, cada um no seu lugar do mapa. */
 export const MARCOS: readonly Marco[] = [praca, matriz, prefeitura, rodoviaria, parque, estadio];
 
+const ACERTOS = MARCOS.filter((k) => k.relevo);
+/** Altura do terreno corrigida pelos pontos conhecidos: margem de lago, campo plano. Longe deles devolve a mesma. */
+export const acertoDosMarcos = (x: number, z: number, altura: number): number =>
+  ACERTOS.reduce((h, k) => (Math.hypot(x - k.centro[0], z - k.centro[1]) < k.raio ? k.relevo!(x, z, h) : h), altura);
+
 /** Terreno do mapa com os acertos que os pontos conhecidos pedem. Use em tudo: chão, física e `erguer`. */
-export const chaoComMarcos = (base: Chao): Chao => {
-  const acertos = MARCOS.filter((k) => k.relevo);
-  return (x, z) => acertos.reduce((h, k) => (Math.hypot(x - k.centro[0], z - k.centro[1]) < k.raio ? k.relevo!(x, z, h) : h), base(x, z));
-};
+export const chaoComMarcos = (base: Chao): Chao => (x, z) => acertoDosMarcos(x, z, base(x, z));

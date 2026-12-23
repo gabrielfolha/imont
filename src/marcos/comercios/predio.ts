@@ -34,7 +34,8 @@ export function torre(o: Obra, t: Torre): number {
   const { m, r, contorno, L } = o;
   const topo = t.y0 + t.andares * t.pe;
   const esquadria = escolher(r, [ALUMINIO, PRETO, BRANCO, acabamento('liso', '#5a4634', { aspereza: 0.5, metal: true })]);
-  const n = Math.max(1, Math.round(L / (t.fachada === 'sacadas' ? 4 : 3.3)));
+  // prédio grande tem vão maior, para o número de janelas não passar do que se vê
+  const n = Math.max(1, Math.min(Math.round(L / (t.fachada === 'sacadas' ? 4 : 3.3)), Math.ceil(50 / t.andares)));
   const passo = L / n;
   const vaos: Vao[] = [];
   const h = entre(r, 0.8, 1.2);
@@ -56,13 +57,15 @@ export function torre(o: Obra, t: Torre): number {
     }
   }
   const base = Math.min(...contorno.map(([a, b]) => o.chao(a, b))) - 0.5;
+  const cabem = contorno.map((a, i) => { const b = contorno[(i + 1) % contorno.length]!; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return i === 0 || l < 3 ? 0 : Math.min(6, Math.max(1, Math.floor(l / 3.6))); });
+  const aperto = Math.min(1, 96 / (t.andares * cabem.reduce((s, k) => s + k, 0) || 1));
   const frente = t.fachada === 'faixas' || t.fachada === 'grelha' ? t.detalhe : t.parede;
   contorno.forEach((a, i) => {
     m.entre(a, contorno[(i + 1) % contorno.length]!, (l) => {
       if (i === 0) return parede(m, 0, l, t.y0, topo + h, vaos, frente, topo + h);
       m.placa(0, l, base, topo + h, 0, t.parede, { topo: topo + h });
-      if (l < 3 || m.simples) return;
-      const k = Math.min(6, Math.max(1, Math.floor(l / 3.6)));
+      const k = Math.round(cabem[i]! * aperto);
+      if (!k || m.simples) return;
       for (let q = 0; q < t.andares; q++) {
         const y = t.y0 + q * t.pe;
         for (let j = 0; j < k; j++) {
@@ -199,14 +202,14 @@ export function edificio(o: Obra, k: PlanoPredio): void {
     }
     if (k.terreo !== 'lojas') {
       // jardineira e janelas altas onde não há loja
-      const n = Math.floor((q - p) / 2.6);
+      const n = Math.min(8, Math.floor((q - p) / 2.6));
       for (let i = 0; i < n; i++) {
         const x = p + ((q - p) * (i + 0.5)) / n;
         vaos.push({ x0: x - 0.8, x1: x + 0.8, y0: alto + 1.3, y1: alto + 2.5, recuo: 0.14, desenhar: (mm, v) => { janelaAlta(o, ALUMINIO, 2, GRANITO)(mm, v); grade(mm, v.x0, v.x1, v.y0, v.y1, -0.03, PRETO, 0.13); } });
       }
       continue;
     }
-    const n = Math.max(1, Math.round((q - p) / 4.6));
+    const n = Math.max(1, Math.min(10, Math.round((q - p) / 4.6)));
     for (let i = 0; i < n; i++) {
       const [x0, x1] = [p + ((q - p) * i) / n, p + ((q - p) * (i + 1)) / n];
       const [e, d] = [o.chao(x0 + 0.3), o.chao(x1 - 0.3)];

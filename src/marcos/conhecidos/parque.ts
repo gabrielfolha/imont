@@ -16,8 +16,15 @@ import { banco, lixeira } from './mobilia';
  */
 const CIMA: readonly Ponto[] = [[-969.9, -2973.8], [-972.4, -2974], [-974.2, -2973.2], [-980.9, -2961.3], [-990.5, -2934.6], [-994.7, -2928.9], [-999.7, -2925.8], [-1021.7, -2916.8], [-1053.9, -2905.3], [-1056.1, -2902.8], [-1057, -2899.1], [-1056.7, -2894.3], [-1051.9, -2880.1], [-1039.7, -2856], [-1033.8, -2847.6], [-1028.6, -2841.4], [-1023.6, -2838.5], [-1014.3, -2838.2], [-1004.1, -2836.6], [-999.5, -2836.9], [-993, -2838.7], [-989.4, -2842.3], [-987.1, -2846.6], [-988.5, -2851.9], [-1009.1, -2873.3], [-1009.8, -2875.9], [-1009.3, -2880.2], [-1004, -2888.8], [-996.6, -2897.2], [-960.6, -2928.7], [-943.8, -2946], [-942.4, -2949.3], [-943, -2952.2], [-950.7, -2958.7]];
 const BAIXO: readonly Ponto[] = [[-969, -2844.9], [-964.5, -2843.7], [-941.3, -2829.2], [-937.1, -2825.3], [-917.2, -2800.4], [-909.4, -2796.7], [-903.5, -2795.6], [-897.4, -2795.7], [-893.6, -2796.7], [-891.6, -2797.8], [-887, -2808.4], [-882.8, -2827.5], [-879.7, -2849.2], [-880.4, -2871.3], [-883.6, -2890.3], [-885.5, -2892.6], [-887.9, -2894.3], [-893.4, -2895.8], [-905.6, -2894.3], [-910.5, -2892.2], [-912.5, -2890.4], [-914.7, -2879.6], [-918.9, -2879], [-923.5, -2879.9], [-973.2, -2860.6]];
+/** Tira a quina do contorno: a margem e a pista fazem curva, não esquina. */
+const amaciar = (p: readonly Ponto[], corte: number): Ponto[] => p.flatMap((a, i) => {
+  const b = p[(i + 1) % p.length]!;
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const t = Math.min(0.28, corte / l);
+  return [t, 1 - t].map((k): Ponto => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]);
+});
 /** Contorno e nível da água, em metros do relevo do mapa. */
-const LAGOS = [{ pol: CIMA, agua: 52.7, jato: [-1020.8, -2897.6] }, { pol: BAIXO, agua: 46.7, jato: [-921.5, -2844.6] }] as const;
+const LAGOS = [{ pol: amaciar(amaciar(CIMA, 6), 2), agua: 52.7, jato: [-1020.8, -2897.6] }, { pol: amaciar(amaciar(BAIXO, 6), 2), agua: 46.7, jato: [-921.5, -2844.6] }] as const;
 const MARGEM = 0.42;
 const DECKS: readonly (readonly Ponto[])[] = [
   [[-973.2, -2873.2], [-968.7, -2861.8], [-947.1, -2870.3], [-951.6, -2881.7]],
@@ -36,7 +43,7 @@ const P0: Ponto = [-1113.07, -3000.97];
 const PD = { dx: 0.5709, dz: 0.821 };
 
 const AGUA = acabamento('liso', '#3d5648', { aspereza: 0.09 });
-const GRAMA = acabamento('terra', '#ffffff', { baixo: 'grama', falha: 0.8 });
+const GRAMA = acabamento('grama', '#ffffff');
 const PISTA = acabamento('asfaltoVelho', '#8f8f90', { sujeira: 0.2 });
 const RIPA = acabamento('madeira', '#8a6242', { sujeira: 0.4 });
 const ESPUMA = acabamento('liso', '#e3ecee', { aspereza: 0.4 });

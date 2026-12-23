@@ -37,6 +37,18 @@ export const RECEITAS = {
       },
     },
   ],
+  cidade: [
+    {
+      blocos: true, perto: ['0_0', '0_-1', '-1_0'], sombra: 130,
+      fotos: {
+        'cidade-praca-alto': { mapa: true, de: [55, 55, 165], para: [165, 2, 80], fov: 55 },
+        'cidade-rua': { mapa: true, de: [126, 1.6, 126], para: [80, 3, 40], fov: 62 },
+        'cidade-matriz': { mapa: true, de: [120, 1.7, 112], para: [185, 9, 105], fov: 62 },
+        'cidade-alto': { mapa: true, de: [-90, 60, 120], para: [20, 2, -20], fov: 55 },
+        'cidade-sul': { mapa: true, de: [190, 40, 210], para: [150, 2, 90], fov: 55 },
+      },
+    },
+  ],
   posto: [
     {
       lista: [{ tipo: 'posto', semente: 1, largura: 26, fundo: 20, recuo: 3 }],
