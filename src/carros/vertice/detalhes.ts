@@ -278,7 +278,7 @@ function choquePreto(p: Pecas, completo: boolean) {
   m.tinta(T.vazio, 0.2);
   m.painel(corpo, [[S_FIM, tr(0.4565)], [s1, tr(0.4565)], [s1 - 0.004, tr(0.5015)], [S_FIM, tr(0.5015)]], { us, vs: [], prof: -0.0013 });
   m.tinta(T.plasticoGasto, 0.95);
-  const passo = 0.036;
+  const passo = 0.039;
   const [y0, y1] = [0.4575, 0.5005];
   const fio = (a: P2, b: P2) => {
     const w = 0.0021;
@@ -404,6 +404,8 @@ export function espelhoExterno(p: Pecas, l: 1 | -1, pose: PoseEspelho) {
   m.tinta(T.plastico);
   m.com(espelho, () => {
     const pe = noLado(0.86, 0.955);
+    // sapata que assenta o pé no triângulo
+    if (completo) m.painel(corpo, arredondar([[0.985, 0.914, 0.008], [0.834, 0.928, 0.006], [0.834, 0.998, 0.006], [0.872, 1.0, 0.02], [0.955, 0.958, 0.02]].map(([z, y, q]) => [...lado(z!, y!), q!]), 0, 1), { us: [], vs: [], prof: -0.004, borda: [[0, 0], [0.002, 0.0015], [0.0025, 0.006]] });
     const topo: P3 = [x - L * 0.36, c[1] - A * 0.3, c[2] + 0.06];
     m.loft(
       ([[-0.15, 0.13, 0.062], [0.25, 0.115, 0.055], [0.6, 0.095, 0.05], [1, 0.08, 0.05]] as const).filter((_, i) => completo || i === 0 || i === 3).map(([k, d, e]) => {
@@ -466,7 +468,7 @@ function fundoDoCarro(m: Malha, completo: boolean) {
   const cx = (c: P3, t: P3, r = 0, rot?: [number, number, number]) => m.caixa(c, t, r, rot);
   m.tinta(T.vazio, 0.25);
   cx([0, 0.215, -0.02], [1.5, 0.03, 1.8]);
-  cx([0, 0.285, -1.5], [1.0, 0.03, 0.88]);
+  cx([0, 0.305, -1.5], [1.0, 0.03, 0.88]);
   cx([0, 0.225, 1.5], [0.86, 0.03, 1.16]);
   // fecho escuro atrás dos para-choques
   m.tinta(T.vazio, 0.1);
@@ -489,11 +491,12 @@ function fundoDoCarro(m: Malha, completo: boolean) {
   cx([0.02, 0.225, -0.9], [0.86, 0.1, 0.3], 0.03);
   // escapamento: cano, silencioso atravessado e ponteira curta virada para baixo, à direita
   m.tinta(T.metalEscapamento, 0.5);
-  m.tubo([[-0.1, 0.2, 1.05], [-0.14, 0.176, 0.6], [-0.14, 0.176, -0.7], [-0.3, 0.21, -0.96], [-0.34, 0.31, -1.2], [-0.36, 0.28, -1.6]], 0.021, 8);
-  m.com(new Matrix4().makeRotationFromEuler(new Euler(0, 0, Math.PI / 2)).setPosition(-0.2, 0.31, -1.9), () => {
+  m.tubo([[-0.1, 0.2, 1.05], [-0.14, 0.176, 0.6], [-0.14, 0.176, -0.7], [-0.3, 0.21, -0.96], [-0.34, 0.31, -1.2], [-0.36, 0.29, -1.6]], 0.021, 8);
+  m.tinta(T.metalEscapamento, 0.28);
+  m.com(new Matrix4().makeRotationFromEuler(new Euler(0, 0, Math.PI / 2)).setPosition(-0.2, 0.325, -1.9), () => {
     m.loft([[0.05, -0.2], [0.07, -0.19], [0.072, 0.19], [0.05, 0.2]].map(([r, y]) => faixa(0, 1, 14).slice(0, 14).map((k): P3 => [r! * 0.8 * Math.cos(k * 6.2832), y!, r! * Math.sin(k * 6.2832)])), 40);
   });
-  m.tubo([[-0.39, 0.305, -1.9], [-0.5, 0.28, -2.08], [-0.508, 0.245, -2.16]], 0.022, 10);
+  m.tubo([[-0.39, 0.32, -1.9], [-0.47, 0.303, -2.02], [-0.505, 0.27, -2.11]], 0.021, 9, { tampa: true });
 }
 
 /** Usado para fechar vãos com cantos macios em outras peças. */
