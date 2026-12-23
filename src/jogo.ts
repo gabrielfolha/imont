@@ -22,7 +22,7 @@ import { meioDaVaga } from './jogo/via';
 import type { Vaga } from './mapa/missoes';
 import type { Mapa } from './mapa/mapa';
 import { alturaChao, olharAndar, usarMapa } from './mapa/terreno';
-import { buzina } from './som/buzina';
+import { TOQUE, buzina } from './som/rua';
 import { Som } from './som/som';
 import { APe } from './pessoas/a-pe';
 import { Barulho } from './pessoas/barulho';
@@ -228,7 +228,7 @@ export class Jogo {
       const { x, z } = this.aPe.quem.andante;
       return this.aPe.fora ? [x, z] : null;
     };
-    const rua = ruaDasQueixas(incomodo.lugar, aPe, (x, z, brava) => this.barulho.tocar({ x, z }, 1, (s) => buzina(s, brava)));
+    const rua = ruaDasQueixas(incomodo.lugar, aPe, (x, z, brava) => this.barulho.tocar({ x, z }, 1, (s) => buzina(s, { tom: 405, toques: brava ? TOQUE.insistente : TOQUE.leve })));
     const vizinhos = this.elenco.encenar(new Vizinhos(this.elenco, this.gente.multidao, rua));
     incomodo.aoReclamar = (q) => {
       vizinhos.reclamar(q);
