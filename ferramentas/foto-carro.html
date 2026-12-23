@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8" />
+<title>Estúdio de foto dos carros</title>
+<style>html,body{margin:0;background:#888;overflow:hidden}canvas{display:block}</style>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import * as carros from '/src/carros/index.ts';
+
+const q = new URLSearchParams(location.search);
+const [L, A] = [innerWidth, innerHeight];
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(L, A);
+r.setPixelRatio(1);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+r.toneMappingExposure = 0.95;
+r.shadowMap.enabled = true;
+r.shadowMap.type = THREE.PCFShadowMap;
+document.body.append(r.domElement);
+const cena = new THREE.Scene();
+cena.background = new THREE.Color('#b9bfc4');
+
+// ambiente: estúdio do RoomEnvironment, ou céu com horizonte para ver a luz correr na lataria
+const pm = new THREE.PMREMGenerator(r);
+function ceu() {
+  const s = new THREE.Scene();
+  const g = new THREE.SphereGeometry(50, 48, 24);
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec3 d;void main(){vec3 n=normalize(d);
+      vec3 c=mix(vec3(.95,.97,1.),vec3(.28,.48,.85),smoothstep(0.,.75,n.y))*1.15;
+      vec3 chao=mix(vec3(.30,.29,.27),vec3(.13,.13,.13),smoothstep(0.,-.5,n.y));
+      float predio=step(n.y,.09+.05*sin(floor(atan(n.x,n.z)*9.)*7.3)+.04*sin(floor(atan(n.x,n.z)*23.)*3.1));
+      c=mix(c,vec3(.33,.31,.29),predio);
+      c=mix(chao,c,smoothstep(-.01,.01,n.y));
+      c+=vec3(9.,8.4,7.4)*smoothstep(.992,.998,dot(n,normalize(vec3(.55,.75,.45))));
+      gl_FragColor=vec4(c,1.);}`,
+  });
+  s.add(new THREE.Mesh(g, m));
+  return s;
+}
+const ambientes = { estudio: pm.fromScene(new RoomEnvironment(), 0.03).texture, rua: pm.fromScene(ceu(), 0.004, 0.1, 100).texture };
+const chao = new THREE.Mesh(new THREE.CircleGeometry(30, 64), new THREE.MeshStandardMaterial({ color: '#7e8182', roughness: 0.95 }));
+chao.rotation.x = -Math.PI / 2;
+chao.receiveShadow = true;
+cena.add(chao);
+const sol = new THREE.DirectionalLight('#fff4e2', 2.6);
+sol.position.set(4.2, 6, 3.6);
+sol.castShadow = true;
+sol.shadow.mapSize.set(4096, 4096);
+Object.assign(sol.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 16 });
+sol.shadow.bias = -0.0004;
+sol.shadow.normalBias = 0.012;
+cena.add(sol);
+
+let carro = null;
+let ficha = null;
+window.info = null;
+window.trocar = (id, o = {}) => {
+  if (carro) cena.remove(carro.grupo);
+  const item = carros.carros?.find((c) => c.ficha.id === id) ?? { ficha: carros.hatch91, criar: carros.criarHatch91 };
+  ficha = item.ficha;
+  const criar = o.parado ? carros[o.parado] : item.criar;
+  const t = performance.now();
+  carro = criar(ficha);
+  const ms = performance.now() - t;
+  if (o.cor) carro.definirCor(o.cor, o.acabamento);
+  if (o.roda) carro.definirRoda(o.roda);
+  cena.add(carro.grupo);
+  let tri = 0;
+  let desenhos = 0;
+  const partes = {};
+  carro.grupo.traverse((m) => {
+    if (!m.isMesh || !m.visible) return;
+    const n = m.geometry.index.count / 3;
+    tri += n;
+    desenhos++;
+    partes[m.name || m.parent.name] = n;
+  });
+  window.info = { id, tri, desenhos, ms: Math.round(ms), partes };
+  return window.info;
+};
+
+const cam = new THREE.PerspectiveCamera(30, L / A, 0.05, 100);
+const orto = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
+window.foto = (f) => {
+  cena.environment = ambientes[f.ambiente ?? 'rua'];
+  cena.environmentIntensity = f.intensidade ?? 1;
+  carro.rodas.de.rotation.y = carro.rodas.dd.rotation.y = f.esterco ?? 0;
+  carro.volante.rotation.z = f.volante ?? 0;
+  const l = carro.luzes;
+  for (const k of Object.keys(l)) l[k].emissiveIntensity = f.acesas?.includes(k) ? 2.5 : 0;
+  let c = cam;
+  const V = (a) => new THREE.Vector3(...a);
+  if (f.orto) {
+    c = orto;
+    const h = f.orto;
+    Object.assign(orto, { left: (-h * L) / A, right: (h * L) / A, top: h, bottom: -h });
+  } else cam.fov = f.fov ?? 30;
+  const olho = f.motorista ? carro.olhoMotorista.clone() : V(f.de);
+  if (f.motorista && f.de) olho.add(V(f.de));
+  c.up.set(0, 1, 0);
+  if (f.cima) c.up.set(0, 0, 1);
+  c.position.copy(olho);
+  c.lookAt(f.motorista ? olho.clone().add(V(f.para)) : V(f.para));
+  c.updateProjectionMatrix();
+  r.render(cena, c);
+};
+/** Renderiza os três espelhos por reflexão de verdade, para conferir o que o motorista vê. */
+window.espelhos = (f) => {
+  const alvo = [];
+  for (const m of Object.values(carro.retrovisores)) {
+    m.updateWorldMatrix(true, false);
+    const p = new THREE.Vector3().setFromMatrixPosition(m.matrixWorld);
+    const n = new THREE.Vector3(0, 0, 1).transformDirection(m.matrixWorld);
+    const olho = carro.olhoMotorista.clone();
+    const d = p.clone().sub(olho).normalize();
+    const v = d.clone().reflect(n);
+    const c = new THREE.PerspectiveCamera(f?.fov ?? 24, m.geometry.boundingBox ? 1 : 2, 0.05, 100);
+    m.geometry.computeBoundingBox();
+    const b = m.geometry.boundingBox.getSize(new THREE.Vector3());
+    c.aspect = b.x / b.y;
+    c.position.copy(p).addScaledVector(n, 0.02);
+    c.lookAt(c.position.clone().add(v));
+    c.updateProjectionMatrix();
+    const rt = new THREE.WebGLRenderTarget(512, Math.round(512 / c.aspect), { samples: 4, colorSpace: THREE.SRGBColorSpace });
+    m.visible = false;
+    r.setRenderTarget(rt);
+    r.render(cena, c);
+    r.setRenderTarget(null);
+    m.visible = true;
+    // espelho inverte esquerda e direita
+    rt.texture.wrapS = THREE.RepeatWrapping;
+    rt.texture.repeat.x = -1;
+    rt.texture.offset.x = 1;
+    alvo.push([m, m.material, rt]);
+  }
+  for (const [m, , rt] of alvo) m.material = new THREE.MeshBasicMaterial({ map: rt.texture, toneMapped: false });
+  window.foto(f);
+  for (const [m, mat] of alvo) m.material = mat;
+};
+window.pronto = true;
+</script>
+</html>

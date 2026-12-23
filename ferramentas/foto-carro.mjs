@@ -1,0 +1,68 @@
+/**
+ * Tira fotos de um carro para conferência.
+ * Uso: node ferramentas/foto-carro.mjs <id> [--cor=#hex] [--acabamento=x] [--roda=id] [--so=nome,nome] [--sufixo=x] [--parado=criarX]
+ * Sai em ferramentas/saida/<id>-<foto>.jpg. Abre servidor e navegador próprios e fecha os dois no fim.
+ */
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+
+const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
+const saida = join(raiz, 'ferramentas/saida');
+mkdirSync(saida, { recursive: true });
+const id = process.argv[2] ?? 'hatch91';
+const op = Object.fromEntries(process.argv.slice(3).map((a) => a.replace(/^--/, '').split('=')));
+
+const FOTOS = {
+  frente34: { de: [3.3, 1.45, 5.2], para: [0.05, 0.62, 0.35], fov: 32 },
+  tras34: { de: [3.5, 1.6, -5.0], para: [0.05, 0.62, -0.3], fov: 32 },
+  lateral: { de: [12, 0.72, 0.05], para: [0, 0.72, 0.05], orto: 1.2 },
+  frente: { de: [0, 0.95, 9.5], para: [0, 0.68, 0], fov: 14 },
+  traseira: { de: [0, 0.95, -9.5], para: [0, 0.68, 0], fov: 14 },
+  cima: { de: [0, 12, 0.05], para: [0, 0, 0.05], orto: 1.25, cima: false },
+  motorista: { motorista: true, para: [0, -0.13, 1], fov: 70, espelhos: true },
+  motoristaEsq: { motorista: true, para: [0.75, -0.2, 1], fov: 50, espelhos: true },
+  motoristaDir: { motorista: true, para: [-1.1, -0.12, 0.75], fov: 60, espelhos: true },
+  motoristaTras: { motorista: true, para: [-0.55, -0.12, -1], fov: 75 },
+  roda: { de: [2.2, 0.62, 2.0], para: [0.75, 0.32, 1.18], fov: 26 },
+  rodaT: { de: [2.3, 0.62, -0.6], para: [0.75, 0.34, -1.25], fov: 28 },
+  farol: { de: [1.25, 0.95, 3.1], para: [0.5, 0.62, 1.8], fov: 24 },
+  lanterna: { de: [1.35, 1.0, -3.1], para: [0.55, 0.68, -1.7], fov: 26 },
+  baixa: { de: [2.6, 0.5, 4.2], para: [0.1, 0.55, 0.5], fov: 34 },
+  esterco: { de: [2.6, 0.75, 3.6], para: [0.5, 0.42, 1.0], fov: 26, esterco: 0.698 },
+  estercoFrente: { de: [0.9, 0.35, 5], para: [0.3, 0.42, 1.0], fov: 20, esterco: 0.698 },
+  janela: { de: [2.1, 1.45, 0.9], para: [0.1, 0.85, -0.1], fov: 34 },
+  painel: { de: [0.0, 1.17, -0.62], para: [0.14, 0.78, 0.5], fov: 62 },
+  vidroTras: { de: [0.9, 1.9, -3.4], para: [0, 0.95, -1.4], fov: 28 },
+  teto: { de: [2.6, 2.6, 1.8], para: [0.1, 1.0, 0], fov: 30 },
+  cantoVidro: { motorista: true, para: [0.62, 0.16, 0.42], fov: 22 },
+  luzes: { de: [2.6, 1.2, -4.4], para: [0.2, 0.7, -1.4], fov: 26, acesas: ['freio', 're', 'setaEsquerda', 'setaDireita', 'farol'], ambiente: 'estudio', intensidade: 0.35 },
+  luzesFrente: { de: [2.2, 1.0, 4.6], para: [0.2, 0.62, 1.5], fov: 26, acesas: ['farol', 'setaEsquerda', 'setaDireita'], ambiente: 'estudio', intensidade: 0.35 },
+};
+
+const vite = await createServer({ root: raiz, configFile: false, logLevel: 'error', cacheDir: join(saida, '.vite'), server: { port: Number(op.porta ?? 5198), strictPort: true, hmr: false, watch: null } });
+let nav;
+try {
+  await vite.listen();
+  nav = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const pag = await nav.newPage({ viewport: { width: Number(op.l ?? 1280), height: Number(op.a ?? 720) } });
+  pag.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log('[pagina]', m.text().slice(0, 600)));
+  pag.on('pageerror', (e) => console.log('[erro]', String(e.stack ?? e).slice(0, 1500)));
+  await pag.goto(`http://localhost:${op.porta ?? 5198}/ferramentas/foto-carro.html`);
+  await pag.waitForFunction('window.pronto', undefined, { timeout: 45000 });
+  const info = await pag.evaluate(([i, o]) => window.trocar(i, o), [id, { cor: op.cor, acabamento: op.acabamento, roda: op.roda, parado: op.parado }]);
+  console.log(JSON.stringify(info));
+  const quais = op.so ? op.so.split(',') : Object.keys(FOTOS);
+  for (const nome of quais) {
+    const f = { ...FOTOS[nome] };
+    if (op.ambiente) f.ambiente ??= op.ambiente;
+    await pag.evaluate((g) => (g.espelhos ? window.espelhos(g) : window.foto(g)), f);
+    await pag.screenshot({ path: join(saida, `${id}-${nome}${op.sufixo ?? ''}.jpg`), type: 'jpeg', quality: 88 });
+  }
+} finally {
+  await nav?.close();
+  await vite.close();
+}
+process.exit(0);

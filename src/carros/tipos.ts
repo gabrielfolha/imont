@@ -35,9 +35,9 @@ export interface FichaCarro {
 
 export interface ModeloCarro {
   grupo: Group;
-  /** Cada roda gira em X (rolagem) e em Y (esterço). Pivô no centro da roda. */
+  /** Cada roda gira em X (rolagem) e em Y (esterço), com ordem de Euler 'YXZ'. Pivô no centro da roda. */
   rodas: { de: Group; dd: Group; te: Group; td: Group };
-  /** Gira no próprio eixo Z local. */
+  /** Gira no próprio eixo Z local (+Z entra na coluna): positivo vira para a direita. */
   volante: Group;
   /** Planos do espelho, com UV de 0 a 1, prontos para receber a textura renderizada. */
   retrovisores: { esquerdo: Mesh; direito: Mesh; interno: Mesh };
@@ -50,7 +50,18 @@ export interface ModeloCarro {
   };
   /** Posição dos olhos do motorista, no espaço do modelo. */
   olhoMotorista: Vector3;
-  definirCor(cor: string): void;
+  /** Muda só a pintura desta unidade. Sem acabamento, usa o de fábrica do carro. */
+  definirCor(cor: string, acabamento?: Acabamento): void;
+  /** Troca as quatro rodas por uma do catálogo (src/carros/rodas). O pneu mantém o raio da ficha. */
+  definirRoda(id: string): void;
 }
 
+export type Acabamento = 'solido' | 'metalico' | 'fosco';
+
 export type FabricaCarro = (ficha: FichaCarro) => ModeloCarro;
+
+/** Um carro da garagem. */
+export interface ItemGaragem {
+  ficha: FichaCarro;
+  criar: FabricaCarro;
+}

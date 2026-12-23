@@ -62,5 +62,6 @@ export const criarCarroProvisorio: FabricaCarro = (f) => {
     },
     olhoMotorista: new Vector3(0.36, 1.12, -0.02),
     definirCor: (c) => void pintura.color.set(c),
+    definirRoda: () => undefined,
   };
 };

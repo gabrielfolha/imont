@@ -1,0 +1,174 @@
+/** Junta as malhas prontas num ModeloCarro. A geometria é uma só para todos os carros iguais. */
+import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, ShapeUtils, Vector2, Vector3 } from 'three';
+import type { Material } from 'three';
+import { geometriaRoda } from '../rodas';
+import type { Acabamento, FichaCarro, ModeloCarro } from '../tipos';
+import { aplicarAcabamento, materiaisComuns, materiaisLuz, materialEspelho, materialPintura } from './materiais';
+import { retArredondado } from './malha';
+import type { Malha, P2, P3 } from './malha';
+import { base } from './pecas';
+import type { Pecas } from './pecas';
+
+/** Espelho: centro, para onde olha e tamanho do vidro. */
+export interface PoseEspelho {
+  centro: P3;
+  normal: P3;
+  largura: number;
+  altura: number;
+  raio: number;
+}
+
+export interface Projeto {
+  pecas: Pecas;
+  volante: Malha | null;
+  eixoVolante: P3;
+  inclinacaoVolante: number;
+  espelhos: { esquerdo: PoseEspelho; direito: PoseEspelho; interno: PoseEspelho };
+  olho: P3;
+  cor: string;
+  acabamento: Acabamento;
+  roda: string;
+  /** Leva as medidas de projeto para as da ficha. */
+  ajuste?: (p: P3) => P3;
+}
+
+interface Pronto {
+  projeto: Projeto;
+  corpo: Partial<Record<keyof Pecas, BufferGeometry>>;
+  volante: BufferGeometry | null;
+}
+const cache = new Map<string, Pronto>();
+
+function preparar(chave: string, criar: () => Projeto): Pronto {
+  let p = cache.get(chave);
+  if (!p) {
+    const projeto = criar();
+    const corpo: Pronto['corpo'] = {};
+    for (const [k, m] of Object.entries(projeto.pecas) as [keyof Pecas, Malha][]) if (m.triangulos) corpo[k] = m.geometria(projeto.ajuste);
+    p = { projeto, corpo, volante: projeto.volante?.geometria() ?? null };
+    cache.set(chave, p);
+  }
+  return p;
+}
+
+/** Normal que faz o motorista ver para trás: bissetriz entre o olho e a direção da estrada. */
+export function apontarEspelho(centro: P3, olho: P3, abertura: number, queda: number): P3 {
+  const e = new Vector3(olho[0] - centro[0], olho[1] - centro[1], olho[2] - centro[2]).normalize();
+  const n = new Vector3(abertura, -queda, -1).normalize().add(e).normalize();
+  return [n.x, n.y, n.z];
+}
+
+/** Plano do espelho com cantos redondos e UV de 0 a 1 na caixa dele. */
+function planoEspelho(l: number, a: number, r: number): BufferGeometry {
+  const c: P2[] = retArredondado(l, a, r, 5);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(c.flatMap(([x, y]) => [x, y, 0])), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(c.flatMap(() => [0, 0, 1])), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(c.flatMap(([x, y]) => [x / l + 0.5, y / a + 0.5])), 2));
+  g.setIndex(ShapeUtils.triangulateShape(c.map(([x, y]) => new Vector2(x, y)), []).flat());
+  return g;
+}
+
+/**
+ * `parado`: carro de cenário. Volante e espelhos já vêm assados na malha,
+ * e os grupos do contrato existem mas ficam vazios ou invisíveis.
+ */
+export function montar(ficha: FichaCarro, chave: string, criar: () => Projeto, parado = false): ModeloCarro {
+  const { projeto, corpo, volante } = preparar(chave, criar);
+  const comuns = materiaisComuns();
+  const luzes = materiaisLuz();
+  const pintura = materialPintura();
+  const materiais: Record<keyof Pecas, Material> = {
+    pintura,
+    paleta: comuns.paleta,
+    vidro: comuns.vidro,
+    placas: comuns.mostradores,
+    freio: luzes.freio,
+    re: luzes.re,
+    farol: luzes.farol,
+    setaEsquerda: luzes.setaEsquerda,
+    setaDireita: luzes.setaDireita,
+  };
+  const grupo = new Group();
+  grupo.name = ficha.id;
+  for (const k of Object.keys(corpo) as (keyof Pecas)[]) {
+    const o = new Mesh(corpo[k]!, materiais[k]);
+    o.name = k;
+    o.castShadow = k === 'pintura' || k === 'paleta';
+    o.receiveShadow = k !== 'vidro';
+    if (k === 'vidro') o.renderOrder = 2;
+    grupo.add(o);
+  }
+
+  const malhasRoda: Mesh[] = [];
+  let roda = projeto.roda;
+  const criarRoda = (nome: string, x: number, z: number) => {
+    const g = new Group();
+    g.name = nome;
+    // esterço por fora, rolagem por dentro: rotation.y vira a roda e rotation.x rola
+    g.rotation.order = 'YXZ';
+    g.position.set(x, ficha.raioRoda, z);
+    const o = new Mesh(geometriaRoda(roda, ficha.raioRoda, ficha.larguraPneu, parado), comuns.paleta);
+    o.castShadow = o.receiveShadow = true;
+    if (x < 0) o.rotation.y = Math.PI;
+    malhasRoda.push(o);
+    g.add(o);
+    grupo.add(g);
+    return g;
+  };
+  const zd = ficha.entreEixos / 2;
+  const rodas = {
+    de: criarRoda('de', ficha.bitolaDianteira / 2, zd),
+    dd: criarRoda('dd', -ficha.bitolaDianteira / 2, zd),
+    te: criarRoda('te', ficha.bitolaTraseira / 2, -zd),
+    td: criarRoda('td', -ficha.bitolaTraseira / 2, -zd),
+  };
+
+  const gVolante = new Group();
+  gVolante.name = 'volante';
+  gVolante.position.set(...(projeto.eixoVolante as [number, number, number]));
+  gVolante.rotation.x = projeto.inclinacaoVolante;
+  if (volante && !parado) {
+    const o = new Mesh(volante, comuns.paleta);
+    o.castShadow = o.receiveShadow = true;
+    gVolante.add(o);
+  }
+  grupo.add(gVolante);
+
+  const espelho = (nome: string, p: PoseEspelho) => {
+    const o = new Mesh(planoEspelho(p.largura, p.altura, p.raio), materialEspelho());
+    o.name = nome;
+    const m: Matrix4 = base(p.centro, p.normal);
+    o.quaternion.setFromRotationMatrix(m);
+    o.position.set(p.centro[0], p.centro[1], p.centro[2]);
+    o.visible = !parado;
+    grupo.add(o);
+    return o;
+  };
+  const retrovisores = {
+    esquerdo: espelho('retrovisorEsquerdo', projeto.espelhos.esquerdo),
+    direito: espelho('retrovisorDireito', projeto.espelhos.direito),
+    interno: espelho('retrovisorInterno', projeto.espelhos.interno),
+  };
+
+  const definirCor = (cor: string, acabamento: Acabamento = projeto.acabamento) => {
+    pintura.color.set(cor);
+    aplicarAcabamento(pintura, acabamento);
+  };
+  definirCor(projeto.cor);
+
+  return {
+    grupo,
+    rodas,
+    volante: gVolante,
+    retrovisores,
+    luzes,
+    olhoMotorista: new Vector3(...(projeto.olho as [number, number, number])),
+    definirCor,
+    definirRoda(id) {
+      const g = geometriaRoda(id, ficha.raioRoda, ficha.larguraPneu, parado);
+      roda = id;
+      for (const o of malhasRoda) o.geometry = g;
+    },
+  };
+}
