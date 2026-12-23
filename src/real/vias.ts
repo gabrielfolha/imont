@@ -2,7 +2,7 @@ import { alturaDefeito, cortesDefeito } from './defeitos';
 import type { Defeito, PecaVia, Predio } from './formato';
 import type { P3, Tecelao } from './malha';
 import { RAMPA_REBAIXO, SARJETA, type Quadro, altoDe, coroa, foraDe, noQuadro, quadroDe } from './perfil';
-import { type Dono, donosDaCalcada, sortear, temCanteiro } from './pisos-calcada';
+import { type Dono, donosDaCalcada, marcaDoPiso, sortear, temCanteiro } from './pisos-calcada';
 
 const entre = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -213,7 +213,7 @@ function calcar(t: Tecelao, p: Pista, lado: 1 | -1, donos: readonly Dono[], ss: 
   for (const d of donos) {
     const ks = ss.flatMap((s, k) => (s >= d.s0 - 0.04 && s <= d.s1 + 0.04 ? [k] : []));
     // linhas[3] é o fundo da guia, linhas[4] o meio da calçada e linhas[5] a divisa
-    const fileira = (q: number, quais: readonly number[]) => quais.map((k) => t.ponto('calcada', linhas[q]![k]!, [ss[k]!, fora[q + 2]! - via.g], [d.piso, d.semente, fora[7]! - fora[q + 2]!]));
+    const fileira = (q: number, quais: readonly number[]) => quais.map((k) => t.ponto('calcada', linhas[q]![k]!, [ss[k]!, fora[q + 2]! - via.g], [marcaDoPiso(d), d.semente, fora[7]! - fora[q + 2]!]));
     const faixa = (q: number, quais: readonly number[]) => t.costurar('calcada', fileira(q, quais), quais, fileira(q + 1, quais), quais);
     faixa(4, ks);
     // há quem cimente a grama, e na entrada de carro ela nunca fica
