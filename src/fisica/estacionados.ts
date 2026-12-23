@@ -50,6 +50,8 @@ export class Estacionados {
   private readonly presentes = new Map<number, Presente>();
   /** Os que saíram do lugar valem para sempre, com ou sem o bloco de origem por perto. */
   private readonly mexidos = new Map<number, Volta & { de: Estacionado }>();
+  /** O dono veio buscar: não estão mais aqui até alguém os devolver. */
+  private readonly levados = new Set<number>();
 
   /** `firme` diz se já há chão na física neste ponto. */
   constructor(private readonly rua: Garagista, private readonly firme: (x: number, z: number) => boolean = () => true) {}
@@ -64,12 +66,35 @@ export class Estacionados {
     return this.presentes.get(id)?.carro ?? null;
   }
 
+  /** Alguém tirou este carro do lugar ou mexeu nele, agora ou antes. */
+  mexeram(id: number): boolean {
+    const p = this.presentes.get(id);
+    return this.mexidos.has(id) || (p !== undefined && (p.carro === this.rua.dele || this.mudou(p)));
+  }
+
+  /** O dono leva este carro embora. Devolve falso se alguém já mexeu nele. */
+  levar(id: number): boolean {
+    if (this.mexeram(id)) return false;
+    const p = this.presentes.get(id);
+    this.levados.add(id);
+    this.presentes.delete(id);
+    if (p) this.rua.tirar(p.carro);
+    this.aoVirar(id, null);
+    return true;
+  }
+
+  /** O carro levado está de novo na vaga dele. */
+  devolver(id: number): void {
+    if (!this.levados.delete(id)) return;
+    for (const lista of this.blocos.values()) for (const e of lista) if (e.id === id) this.aoVirar(id, e);
+  }
+
   /** Chegou um bloco. O chão dele já precisa estar na física. */
   por(chave: string, carros: readonly Estacionado[]): void {
     this.blocos.set(chave, carros);
     for (const { id } of carros) {
       const m = this.mexidos.get(id);
-      if (this.presentes.has(id)) this.aoVirar(id, null);
+      if (this.presentes.has(id) || this.levados.has(id)) this.aoVirar(id, null);
       else if (m) this.aoVirar(id, m.estado);
     }
   }
@@ -98,7 +123,7 @@ export class Estacionados {
       const d = Math.hypot(cx - x, cz - z);
       if (d < ENTRA && !this.presentes.has(de.id) && this.firme(cx, cz)) perto.push({ d, de });
     };
-    for (const lista of this.blocos.values()) for (const e of lista) if (!this.mexidos.has(e.id)) olhar(e, e.pos);
+    for (const lista of this.blocos.values()) for (const e of lista) if (!this.mexidos.has(e.id) && !this.levados.has(e.id)) olhar(e, e.pos);
     for (const m of this.mexidos.values()) olhar(m.de, m.estado.pos);
     perto.sort((a, b) => a.d - b.d);
     for (const { de } of perto.slice(0, POR_VEZ)) this.trazer(de);
