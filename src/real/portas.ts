@@ -30,7 +30,7 @@ export function portasDoComercio(feitos: readonly { predio: Predio; tipo: TipoCo
 
 /** O portão das construções do bairro, que já vem do plano delas, na calçada. */
 export function portaDaObra(p: Predio, porta: readonly [number, number]): Porta | null {
-  if (p.uso === 'edicula') return null;
+  if (p.uso === 'edicula' || p.uso === 'terreno') return null;
   const { nx, nz } = frenteDe(p);
   return { x: porta[0], z: porta[1], rumo: Math.atan2(nx, nz), tipo: p.uso === 'predio' ? 'predio' : p.uso === 'galpao' ? 'loja' : 'casa' };
 }

@@ -60,10 +60,11 @@ export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[
   const [contas, pedidos, lotou]: [string[], string[], string[]] = [[], [], []];
   const buzinas: { id: string; bravo: boolean }[] = [];
   const piscaram: string[] = [];
+  const perguntaram: string[] = [];
   const pagos: number[] = [];
   let olhando = false;
   plantao.plateia = {
-    aoAcontecer: (f) => fatos.push(f), aoAcabar: (f) => fim.push(f), aoPedir: (v) => (v.fase === 'conta' ? contas : pedidos).push(v.id),
+    aoPerguntar: (v) => perguntaram.push(v.id), aoAcontecer: (f) => fatos.push(f), aoAcabar: (f) => fim.push(f), aoPedir: (v) => (v.fase === 'conta' ? contas : pedidos).push(v.id),
     aoLotar: (v) => lotou.push(v.id), aoBuzinar: (c, bravo) => buzinas.push({ id: plantao.de(c)!.id, bravo }), aoGanhar: (v) => pagos.push(v), aoDestravar: (c) => piscaram.push(plantao.de(c)!.id),
   };
   if (em) plantao.abrir(p);
@@ -87,7 +88,7 @@ export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[
     return s;
   };
   return {
-    plantao, p, t, fatos, fim, contas, pedidos, lotou, buzinas, piscaram, pagos, passar,
+    plantao, p, t, fatos, fim, contas, pedidos, lotou, buzinas, piscaram, perguntaram, pagos, passar,
     olhar: (sim: boolean) => (olhando = sim),
     /** Passa o tempo com ele a pé em `pes`, ou sem mexer em nada no carro, até `ate` ou acabarem os segundos. Devolve quantos passaram. */
     esperar,

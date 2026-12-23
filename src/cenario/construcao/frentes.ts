@@ -20,8 +20,8 @@ export interface Frente {
   portao: TipoPortao;
   /** Altura da parte cheia. Sem ela, é sorteada na medida do tipo. */
   altura?: number;
-  /** De que lado fica o padrão de luz. Sem ele, é sorteado. */
-  padrao?: 'esquerda' | 'direita';
+  /** De que lado fica o padrão de luz. Sem ele, é sorteado; nulo é trecho sem padrão. */
+  padrao?: 'esquerda' | 'direita' | null;
 }
 
 /** Lado do pilar em que o portão se prende. */
@@ -90,7 +90,7 @@ export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): { topo: number
   }
   // o padrão de luz fica num pilar próprio; o sorteio sai sempre, para não mudar o que vem depois dele
   const sorteado = chance(r, 0.5) ? 'esquerda' : 'direita';
-  const xp = lugarDoPadrao(f.largura, vaos, f.padrao ?? sorteado);
+  const xp = f.padrao === null ? null : lugarDoPadrao(f.largura, vaos, f.padrao ?? sorteado);
   let padrao: readonly [number, number] | undefined;
   if (xp !== null) {
     const y = f.chao(xp);

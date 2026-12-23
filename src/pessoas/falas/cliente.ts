@@ -43,7 +43,7 @@ export const CLIENTE = {
   ],
   /** O manobrista entrou no carro sem pegar a chave da mão. */
   jaEntrou: [
-    'Já foi entrando? Gostei da atitude.', 'A chave tava na ignição mesmo.', 'Eita, que pressa! Vai com calma.', 'Nem um boa-noite antes?',
+    'Já foi entrando? Gostei da atitude.', 'A chave tava na ignição mesmo.', 'Eita, que pressa! Vai com calma.', 'Nem um oi antes?',
     'Tá bom. Vou ali jantar, então.', 'Esse aí não perde tempo.', 'Opa! Você é o manobrista, né? Né?', 'Eficiente. Meio assustador, mas eficiente.',
     'Eu ia falar da embreagem, mas tá.', 'Pegou gosto pelo meu banco, hein?', 'Colete é crachá, vou confiar.', 'Pelo menos arruma o tapetinho.',
     'Já sentou, então já é seu.', 'A chave reserva serve pra isso.', 'Menino ligeiro!', 'Podia ter deixado eu tirar o casaco.',
@@ -56,7 +56,7 @@ export const CLIENTE = {
   ],
   /** Pediu o carro agora há pouco: ainda de bom humor. */
   espera: [
-    'Sem pressa. Eu falei, mas não é verdade.', 'Noite boa pra esperar. Um pouquinho.', 'Ele vem com o ar já ligado?', 'Comi demais. Vou esperar de pé.',
+    'Sem pressa. Eu falei, mas não é verdade.', 'Tempo bom pra esperar. Um pouquinho.', 'Ele vem com o ar já ligado?', 'Comi demais. Vou esperar de pé.',
     'Que pudim, meu amigo. Que pudim.', 'Aproveito e faço a digestão.', 'Deixa eu achar o papelzinho…', 'É o que tem quatro rodas.',
     'Pode vir sem buzinar, viu?', 'Tava ótimo. Repeti o que pude.', 'Vou contando carro enquanto isso.', 'Tô só respirando. E arrotando baixinho.',
     'A lua tá bonita. Ou é o poste?', 'Se vier com música, melhor ainda.', 'O garçom me chamou pelo nome!', 'Trouxe quentinha. Não conta pra ninguém.',
@@ -102,7 +102,7 @@ export const CLIENTE = {
     'Quer ficar com ele? São 46 parcelas.', 'Tá quentinho aí, eu sei.', 'Um passinho pra fora, por favor.', 'Vai dormir aí? Tem travesseiro atrás.',
     'Eu bato palma se você sair.', 'Olha, eu pago a gorjeta aqui fora.', 'Perdeu alguma coisa aí dentro?', 'Troca de motorista, minha gente!',
     'Esqueceu como abre?', 'Trava de segurança é pra criança.', 'Posso? É só pra ir embora.', 'Tá fazendo o test drive ainda?',
-    'Esse banco vicia, eu te entendo.', 'A noite foi ótima, mas eu preciso ir.', 'Solta o cinto e vem ser feliz.', 'Vamos dividir? Você empurra.',
+    'Esse banco vicia, eu te entendo.', 'A comida foi ótima, mas eu preciso ir.', 'Solta o cinto e vem ser feliz.', 'Vamos dividir? Você empurra.',
     'Achei que o carro vinha vazio.', 'Vim buscar o carro, não o conjunto.', 'Sai devagar pra não acordar ele.', 'Tá lindo aí. Agora desce.',
     'Já ajeitou meu retrovisor, aposto.', 'Se quiser, buzino por você.', 'Não precisa segurar pra mim, não.', 'A calçada é logo ali, ó.',
   ],
@@ -122,7 +122,7 @@ export const CLIENTE = {
   /** Chegou inteiro, mas depois da hora. */
   demorou: [
     'Achei que você tinha vendido o carro.', 'Obrigado. Já ia criar raiz.', 'Chegou! Eu já tava dando nome pros pombos.', 'Olha ele! Lembra de mim?',
-    'Veio inteiro. Já é alguma coisa.', 'Bom dia! Ah, ainda é noite?', 'Foi por onde, pela praia?', 'Pensei em fazer cartaz de procurado.',
+    'Veio inteiro. Já é alguma coisa.', 'Feliz ano novo! Ah, ainda é hoje?', 'Foi por onde, pela praia?', 'Pensei em fazer cartaz de procurado.',
     'Ufa! Achei que ia herdar a calçada.', 'O próximo cliente é de amanhã, né?', 'Antes tarde do que de táxi.', 'Tava bom o passeio?',
     'Ele emagreceu ou é impressão?', 'Deu pra ler o jornal. De ontem.', 'Eu já tava me apresentando pros vizinhos.', 'Que saudade! Do carro, viu?',
     'Tá aqui um pouquinho. Um pouquinho.', 'A gorjeta encolheu com o sereno.', 'Bem na hora! Da outra semana.', 'Quase saí com o carro do lado.',
@@ -135,7 +135,7 @@ export const CLIENTE = {
   /** Voltou inteiro, com gasolina a menos no tanque. */
   gasolina: [
     'O ponteiro desceu. Você também devia ter descido.', 'Meu tanque emagreceu. Qual é a dieta?', 'Tinha meio tanque. Tinha.', 'Foi estacionar onde, no litoral?',
-    'Ele bebeu ou foi você?', 'O ponteiro tá deitado. Cansou do quê?', 'Deu uma voltinha, né? Pode falar.', 'Gasolina evapora assim, de noite?',
+    'Ele bebeu ou foi você?', 'O ponteiro tá deitado. Cansou do quê?', 'Deu uma voltinha, né? Pode falar.', 'Gasolina evapora assim, na sombra?',
     'A luzinha acendeu. Romântico, mas não pedi.', 'Isso aqui era vaga ou era rodovia?', 'Vou descontar em litros, tá?', 'O tanque voltou com sede.',
     'Conheceu a cidade toda no meu carro?', 'O cheiro de aventura eu até perdoo.', 'Eu enchi ontem. Ontem!', 'Sumiu gasolina, apareceu areia no tapete.',
     'Dava pra ir e voltar da minha sogra.', 'O hodômetro é fofoqueiro, viu?', 'Levou ele pra jantar também?', 'Da próxima, deixa um bilhete e vinte reais.',

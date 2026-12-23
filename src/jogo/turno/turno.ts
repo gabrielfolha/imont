@@ -243,6 +243,15 @@ export class Turno {
     if (v.fase === 'chegando') v.mudar('jantando');
   }
 
+  /** O dono foi mandado para uma vaga e estacionou ele mesmo. Fora de vaga ou da faixa, o carro ainda é serviço. */
+  sozinho(v: Visita): void {
+    const { carro } = v;
+    const vaga = carro.pose && vagaEm(carro.ficha, carro.pose);
+    if (!vaga) return;
+    v.guardado = v.sozinho = true;
+    this.aoAcontecer({ tipo: 'guardou', texto: `${v.dono} parou na ${vaga.nome}. Sem a sua ajuda, e vai contar para todo mundo.` });
+  }
+
   /** O manobrista desceu do carro em que estava, e ele fica aqui. */
   ficou(p: Pick<MundoDoTurno, 'dele'>): void {
     const { atual, sitio: { frente } } = this;
@@ -292,7 +301,7 @@ export class Turno {
     const sumiu = (carro.recebido ?? tanque) - tanque;
     const sobrou = this.paciencia(v);
     const longe = !!carro.pose && daGuia(carro.ficha, carro.pose, this.sitio.frente) > LONGE;
-    const conta = gorjeta({ base, paciencia: sobrou, toques: this.cobrados.get(v.id) ?? 0, corredor: this.noCaminho.has(v.id), longe, sumiu, naRua: v.naRua, ...(v.jantar.cuidado && { cuidado: v.jantar.cuidado, descuido: v.descuido }) });
+    const conta = gorjeta({ base, paciencia: sobrou, toques: this.cobrados.get(v.id) ?? 0, corredor: this.noCaminho.has(v.id), longe, sumiu, naRua: v.naRua, sozinho: v.sozinho, ...(v.jantar.cuidado && { cuidado: v.jantar.cuidado, descuido: v.descuido }) });
     this.aReceber.set(v, conta.valor);
     this.servicos.push({ dono: v.dono, conta });
     v.mudar('acertando');

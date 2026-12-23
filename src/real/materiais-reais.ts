@@ -7,8 +7,7 @@ import type { NomeMalha } from './malha';
 
 /** A superfície fotografada que cada malha usa, das mesmas imagens da rua de bairro. */
 const FOTO: Partial<Record<NomeMalha, Camada>> = {
-  asfalto: 'asfalto', paralelepipedo: 'paralelepipedo', bloquete: 'bloquete', terra: 'terra', sarjeta: 'concreto', guia: 'concreto',
-  saia: 'concreto', remendo: 'asfaltoVelho', telhado: 'telha', laje: 'concreto',
+  paralelepipedo: 'paralelepipedo', bloquete: 'bloquete', sarjeta: 'concreto', guia: 'concreto', saia: 'concreto', telhado: 'telha', laje: 'concreto',
 };
 
 /** Metros por repetição da textura de cada material; 0 é textura que já vem na medida (0 a 1). */
@@ -101,6 +100,17 @@ const falhas = () => pintar(256, (c) => {
   c.putImageData(quadro, 0, 0);
 }, false);
 
+/** A tampa de ferro vem na mesma malha, escura e com a textura de 0 a 1: aro, xadrez de relevo gasto no meio e ferrugem. */
+const TAMPA = /* glsl */ `
+if (vColor.r < 0.035 && resta > 0.99) {
+  vec2 q = vAlphaMapUv / 0.4 - 0.5;
+  float r = length(q) * 2.0;
+  vec2 x = abs(fract(vec2(q.x + q.y, q.x - q.y) * 9.0) - 0.5);
+  float alto = r > 0.94 ? 0.9 : r > 0.86 ? 0.15 : step(0.16, min(x.x, x.y));
+  float gasto = texture2D(alphaMap, vAlphaMapUv * 1.7).g;
+  diffuseColor.rgb = mix(mix(vec3(0.055, 0.050, 0.047), vec3(0.15, 0.14, 0.135), alto), vec3(0.13, 0.075, 0.045), 0.55 * gasto) * (0.8 + 0.4 * gasto);
+}`;
+
 /** A tinta do chão. A quarta conta da cor do vértice é quanto resta dela: de perto ela falha em placas; de longe, desbota. */
 function tintaDoChao(chao: ConstructorParameters<typeof MeshStandardMaterial>[0]): MeshStandardMaterial {
   const alphaMap = falhas();
@@ -111,7 +121,8 @@ function tintaDoChao(chao: ConstructorParameters<typeof MeshStandardMaterial>[0]
 float resta = diffuseColor.a;
 vec2 passo = fwidth(vAlphaMapUv);
 float emPlacas = clamp((texture2D(alphaMap, vAlphaMapUv).g - 1.0 + resta * 1.1) * 5.0 + 0.5, 0.0, 1.0);
-diffuseColor.a = mix(emPlacas, resta, clamp(max(passo.x, passo.y) * 24.0, 0.0, 1.0));` });
+diffuseColor.a = mix(emPlacas, resta, clamp(max(passo.x, passo.y) * 24.0, 0.0, 1.0));
+${TAMPA}` });
   };
   m.customProgramCacheKey = () => 'tinta do chão';
   return m;
@@ -119,21 +130,22 @@ diffuseColor.a = mix(emPlacas, resta, clamp(max(passo.x, passo.y) * 24.0, 0.0, 1
 
 /**
  * Liga cada nome de malha ao material que desenha. As fotos começam a baixar aqui e entram conforme chegam.
- * A calçada e a grama saem lisas: quem tem as texturas em camadas troca pelos materiais delas (material-calcada.ts e material-terreno.ts).
+ * Asfalto, calçada, terra e grama saem lisos: quem tem as texturas em camadas troca pelos materiais delas (chao-vestido.ts).
  */
 export function criarMateriaisReais(): Record<NomeMalha, Material> {
   const noChao = (nivel: number) => ({ polygonOffset: true, polygonOffsetFactor: -nivel, polygonOffsetUnits: -nivel });
   // a cor da árvore vem no vértice, já esverdeada: aqui ela só volta ao claro, porque a foto da folha também é verde
   const copa = new MeshStandardMaterial({ map: galho(), color: new Color(1.6, 1.15, 1.8), vertexColors: true, side: DoubleSide, alphaTest: 0.42, roughness: 0.8 });
   const proprios: Partial<Record<NomeMalha, ConstructorParameters<typeof MeshStandardMaterial>[0]>> = {
-    sarjeta: { color: '#b0aea8' }, guia: { color: '#dedbd0' }, saia: { color: '#c9c6bd' }, telhado: { vertexColors: true }, laje: { vertexColors: true }, remendo: noChao(1),
-    // o tom de cada quarteirão vem no vértice
-    asfalto: { vertexColors: true },
+    sarjeta: { color: '#b0aea8' }, guia: { color: '#dedbd0' }, saia: { color: '#c9c6bd' }, telhado: { vertexColors: true }, laje: { vertexColors: true },
   };
   const prontas = new Map<Camada, { map: Texture; normalMap: Texture }>();
   const fotos = Object.fromEntries(Object.entries(FOTO).map(([n, c]) => [n, fotografar(c, prontas, proprios[n as NomeMalha])])) as unknown as Record<NomeMalha, Material>;
   return {
     ...fotos,
+    asfalto: new MeshStandardMaterial({ color: '#6d6b69', roughness: 0.93 }),
+    remendo: new MeshStandardMaterial({ color: '#58585b', roughness: 0.93, ...noChao(1) }),
+    terra: new MeshStandardMaterial({ color: '#764831', roughness: 0.96 }),
     calcada: new MeshStandardMaterial({ color: '#8b8880', roughness: 0.95 }),
     grama: new MeshStandardMaterial({ color: '#5e7147', roughness: 0.96 }),
     canteiro: new MeshStandardMaterial({ color: '#5e7147', roughness: 0.96 }),

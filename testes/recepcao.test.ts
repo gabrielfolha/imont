@@ -58,7 +58,7 @@ async function porta(id: string, f: FichaCarro, cliente: string) {
   const { x, z, rumo } = turno.posto;
   quem.porEm(x, z, rumo, 1.2);
   const piscaram: string[] = [];
-  plantao.plateia = { aoPedir: () => undefined, aoLotar: () => undefined, aoBuzinar: () => undefined, aoAcontecer: () => undefined, aoGanhar: () => undefined, aoAcabar: () => undefined, aoDestravar: (c) => piscaram.push(plantao.de(c)!.id) };
+  plantao.plateia = { aoPedir: () => undefined, aoLotar: () => undefined, aoPerguntar: () => undefined, aoBuzinar: () => undefined, aoAcontecer: () => undefined, aoGanhar: () => undefined, aoAcabar: () => undefined, aoDestravar: (c) => piscaram.push(plantao.de(c)!.id) };
   plantao.comecar(p);
   const v = turno.visita(cliente);
   const estado = (): Estado | 'ninguem' => recepcao.estado(v) ?? 'ninguem';
