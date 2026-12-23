@@ -156,11 +156,17 @@ export class Expediente implements Plateia {
     const [aqui, rumo] = [sitio.trazer(andando), mira - sitio.lugar.rumo];
     const olha = (p: { x: number; z: number }, folga: number) => ((m) => m.adiante > 0 && m.lado < folga)(naMira(aqui, rumo, p));
     const aceno = this.plantao.aceno(andando, mira);
-    if (carro && (aceno?.gesto !== 'apontar' || olha(sitio.poseDe(carro), NO_CARRO))) return null;
+    if (carro && (!aceno || this.quer(carro, aceno) || olha(sitio.poseDe(carro), NO_CARRO))) return null;
     if (aceno?.gesto === 'apontar') this.apontada = { que: 'vaga', onde: aceno.onde };
     const noQuadro = pertoDoQuadro(aqui.x, aqui.z);
     if (aceno && !(noQuadro && aceno.gesto !== 'apontar' && olha({ x: QUADRO.x, z: 0 }, NA_PLACA))) return { dica: aceno.dica, fazer: () => this.acenar(aceno) };
     return noQuadro ? { dica: 'ver as chaves', fazer: () => this.alternarChaves() } : null;
+  }
+
+  /** Este carro ao alcance da mão é o próprio serviço. Um qualquer, estacionado ali do lado, não cala o braço de quem recebe. */
+  private quer(carro: CarroDaRua, { gesto }: Aceno): boolean {
+    const c = this.plantao.de(carro);
+    return gesto !== 'apontar' && !!c && this.turno.pedidos.some((p) => p.visita.carro === c);
   }
 
   /** O braço diz, e quem está ao volante obedece. */

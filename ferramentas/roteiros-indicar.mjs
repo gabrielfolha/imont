@@ -3,13 +3,17 @@ import { comecarNaCidade, passar, receber } from './roteiros-turno.mjs';
 
 const dica = (pagina) => pagina.evaluate(() => { const { jogo } = window.__imont; return jogo.expediente?.tecla(null)?.dica ?? ''; });
 
-/** Espera a dica do F começar assim, com o jogo correndo. */
+/** Espera a dica do F começar assim, com o jogo correndo: `segundos` são os do jogo, e tela parada não conta. */
 async function esperar(pagina, comeco, segundos) {
-  for (let t = 0; t < segundos; t += 0.5) {
-    if ((await dica(pagina)).startsWith(comeco)) return;
-    await passar(pagina, 0.5);
+  const vistas = new Set();
+  for (let [t, vez] = [0, 0]; t < segundos && vez < segundos * 6; vez++) {
+    const agora = await dica(pagina);
+    if (agora.startsWith(comeco)) return;
+    vistas.add(agora);
+    t += await passar(pagina, 0.25);
   }
-  throw new Error(`o F nunca disse "${comeco}": ficou "${await dica(pagina)}"`);
+  const onde = await pagina.evaluate(() => { const { jogo } = window.__imont; const { turno: t, plantao } = jogo.expediente; return JSON.stringify({ tela: jogo.tela, tempo: t.tempo, ocupado: jogo.aPe.quem.ocupado, modo: jogo.aPe.quem.modo, rumo: jogo.aPe.camera.rumo - t.sitio.lugar.rumo, visitas: t.visitas.map((v) => { const c = plantao.carro(v.carro); return [v.id, v.fase, c && t.sitio.poseDe(c)]; }) }); });
+  throw new Error(`o F nunca disse "${comeco}": disse ${JSON.stringify([...vistas])}; ${onde}`);
 }
 
 export async function indicar({ pagina, foto }) {
