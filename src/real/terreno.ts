@@ -28,6 +28,15 @@ export function eixosDe(blocos: readonly Bloco[]): Eixo[] {
       }
     }
     for (const c of b.cruzamentos) {
+      if (c.tipo === 2 && c.raio !== undefined) {
+        // a praça redonda da rotatória: um anel de eixos a meio raio cobre o disco inteiro, com a calçada em volta
+        const calcada = Math.max(...c.bracos.flatMap((q) => q.calcada));
+        const [meio, fora] = [c.raio / 2, c.raio / 2 + (calcada > 0 ? calcada : 0.6) + 0.3];
+        for (let k = 0; k < 12; k++) {
+          const [a0, a1] = [(k / 12) * Math.PI * 2, ((k + 1) / 12) * Math.PI * 2];
+          saida.push({ ax: c.x + Math.sin(a0) * meio, ay: c.y, az: c.z + Math.cos(a0) * meio, bx: c.x + Math.sin(a1) * meio, by: c.y, bz: c.z + Math.cos(a1) * meio, raioE: fora, raioD: fora, bordaE: alturaBorda(calcada), bordaD: alturaBorda(calcada) });
+        }
+      }
       for (const q of c.bracos) {
         // do meio para a estação do braço; a esquerda de quem sai é a esquerda das estações só quando a peça sai
         const [cE, cD] = q.sai ? q.calcada : [q.calcada[1], q.calcada[0]];
