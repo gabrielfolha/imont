@@ -160,7 +160,10 @@ export class Chao {
       } else if (borda <= 0) {
         teto = Math.min(teto, y - 0.3);
         if (borda < -0.6 && !(e.cortaA && ao < 0) && !(e.cortaB && ao > 1)) fundo = true;
-      } else if (borda < BERMA) teto = Math.min(teto, topo);
+      // junto à rua o terreno fica na altura da beira dela, e dali pode subir até 60% para alcançar a rua vizinha que
+      // passa mais alta: sem isto, entre duas ruas coladas em alturas diferentes mandava a mais baixa e a mais alta
+      // ficava com a saia da calçada à mostra, como uma barreira
+      } else if (borda < BERMA) teto = Math.min(teto, topo + borda * 0.6);
       const peso = 1 / (Math.max(borda, 0) ** 2 + 0.25);
       pesos += peso;
       soma += peso * topo;
