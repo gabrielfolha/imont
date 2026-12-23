@@ -1,4 +1,5 @@
 import type { FichaCarro } from './carros';
+import type { Pose } from './mapa/vaga';
 import type { Palco } from './jogo/palco';
 import type { Partida } from './jogo/partida';
 import type { TurnoEscalado } from './jogo/turno/escala';
@@ -13,6 +14,8 @@ const RECADO = 3.4;
 /** O que o expediente precisa do jogo. */
 export interface Casa {
   readonly partida: Partida;
+  /** Onde o manobrista está, se já desceu do carro. */
+  readonly andando: Pose | null;
   /** Põe o jogador ao volante deste carro. */
   embarcar(c: CarroDoTurno, palco: Palco, turno: Turno): void;
   /** Troca de cena no escuro, com uma linha de texto. */
@@ -58,7 +61,7 @@ export class Expediente {
   private seguir(): void {
     const { turno, casa } = this;
     if (turno.acabou) return casa.fechou(turno.fechamento);
-    turno.largar(casa.partida);
+    turno.largar(casa.partida, casa.andando);
     turno.chamar();
     if (turno.pedido.tipo === 'guardar') this.ir(turno.cliente.id);
     else this.abrirChaves();
@@ -72,7 +75,7 @@ export class Expediente {
     this.espera = RECADO;
   }
 
-  /** Tecla B. */
+  /** Tecla B ou, a pé ao lado do quadro, F. */
   alternarChaves(): void {
     if (this.espera > 0) return;
     if (!this.quadro.aberto) this.abrirChaves();
@@ -99,7 +102,7 @@ export class Expediente {
         this.fecharChaves();
         return casa.avisar(impede, 'ruim', 2.6);
       }
-      turno.largar(casa.partida);
+      turno.largar(casa.partida, casa.andando);
     }
     this.quadro.fechar();
     this.ir(id);

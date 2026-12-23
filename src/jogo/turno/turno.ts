@@ -170,10 +170,11 @@ export class Turno implements Juiz {
     return this.portaAbre(p) ? null : PORTA_PRESA;
   }
 
-  /** Guarda onde o carro ficou e põe o manobrista a pé ao lado dele. */
-  largar(p: Partida): void {
+  /** Guarda onde o carro ficou. O manobrista está a pé: em `pes`, se já andou por aí, ou ao lado do carro. */
+  largar(p: Partida, pes: Pose | null = null): void {
     if (!this.atual) return;
-    this.atual.pose = this.pes = poseDe(p);
+    this.atual.pose = poseDe(p);
+    this.pes = pes ?? this.atual.pose;
     this.atual = null;
     this.toquesAntes += this.toquesVistos;
     this.toquesVistos = 0;

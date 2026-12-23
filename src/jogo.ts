@@ -17,6 +17,7 @@ import { type Palco, escola } from './jogo/palco';
 import { PASSO, type Partida } from './jogo/partida';
 import { Progresso } from './jogo/progresso';
 import type { TurnoEscalado } from './jogo/turno/escala';
+import { pertoDoQuadro } from './jogo/turno/lugar';
 import { meioDaVaga } from './jogo/via';
 import type { Vaga } from './mapa/missoes';
 import type { Mapa } from './mapa/mapa';
@@ -331,6 +332,10 @@ export class Jogo {
     get partida() {
       return jogo.partida;
     },
+    get andando() {
+      const { x, z } = jogo.aPe.quem.andante;
+      return jogo.aPe.fora ? { x, z, y: jogo.aPe.quem.pe[1], rumo: 0 } : null;
+    },
     embarcar(c, palco, turno) {
       jogo.trocarBordo(c.ficha.id, palco, c.cor.cor);
       jogo.partida.juiz = turno;
@@ -388,6 +393,22 @@ export class Jogo {
     this.entrada.ativo = true;
     (document.activeElement as HTMLElement | null)?.blur();
     if ((this.entrada.peloTrackpad || this.aPe.fora) && !this.entrada.imposto) void this.entrada.prender();
+  }
+
+  /** A pé, ao lado do quadro de chaves do restaurante: ali o F pega a chave de outro carro. */
+  private get noQuadro(): boolean {
+    if (!this.expediente || this.aPe.quem.modo !== 'aPe') return false;
+    const { x, z } = this.aPe.quem.andante;
+    return pertoDoQuadro(x, z);
+  }
+
+  /** Tecla F: abre a porta. Quem desce deixa o automático em P e o manual com o freio de mão puxado. */
+  private descerDoCarro(): void {
+    const desceu = !this.aPe.fora && this.aPe.quem.podeDescer;
+    this.aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
+    if (!desceu) return;
+    this.partida.cambio.estacionar();
+    if (this.partida.cambio.modo === 'manual') this.entrada.puxarFreio();
   }
 
   /** Desceu ou sentou ao volante: muda o que as teclas e o ponteiro fazem. */
@@ -450,7 +471,7 @@ export class Jogo {
     if (a === 'chaves' && (this.tela === 'jogando' || this.tela === 'chaves')) return this.expediente?.alternarChaves();
     if (a === 'seguir') return this.seguir();
     if (this.tela !== 'jogando') return;
-    if (a === 'porta') return this.aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
+    if (a === 'porta') return this.noQuadro ? this.expediente!.alternarChaves() : this.descerDoCarro();
     if (a === 'recomecar') return this.jogar(this.fase, false);
     // a pé, as teclas do carro não fazem nada
     if (this.aPe.fora) return;
@@ -572,7 +593,8 @@ export class Jogo {
     const p = this.partida;
     const { camera } = this.cameras;
     if (this.tela === 'jogando' || this.tela === 'resultado') {
-      p.avancar(dt, () => (this.aPe.fora ? this.entrada.largado() : this.entrada.comando(p.carro.velocidade, PASSO)));
+      p.avancar(dt, () => (this.aPe.fora ? this.entrada.largado() : this.aPe.quem.pedais(this.entrada.comando(p.carro.velocidade, PASSO))));
+      if (this.aPe.parouParaDescer) this.descerDoCarro();
       this.aPe.passo(dt, this.entrada.andar());
       if (this.tela === 'jogando' && !this.aPe.fora && this.opcoes.pedais === 'carro') this.licaoRe.olhar(p, dt);
       if (this.tela === 'jogando' && p.resultado) this.terminou();
@@ -597,7 +619,7 @@ export class Jogo {
     this.gente.atualizar(this.tela === 'pausado' ? 0 : dt, camera.position);
     this.acenderVaga(dt);
     this.hud.atualizar(p, volante, this.entrada.pe);
-    this.hud.dica.mostrar(this.tela === 'jogando' ? this.aPe.dica : null);
+    this.hud.dica.mostrar(this.tela !== 'jogando' ? null : this.noQuadro ? 'pegar uma chave' : this.aPe.dica);
     if (this.tela !== 'menu') {
       const { bordo, opcoes } = this;
       const arredores = bordo.medir(foto);
