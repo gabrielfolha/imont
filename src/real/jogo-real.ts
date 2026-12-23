@@ -22,6 +22,7 @@ import { LuzDoDia } from '../historia/luz';
 import { RestauranteNaCidade } from '../lugares/restaurante/na-cidade';
 import type { Pose } from '../mapa/vaga';
 import { topo } from '../historia/topo';
+import { CREDITO_CORPO } from '../pessoas/creditos';
 import { carroNaRua } from '../pessoas/mente/transito-perto';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from '../jogo/ajustes';
 import { type Acao, Entrada } from '../jogo/entrada';
@@ -303,7 +304,7 @@ export class JogoReal {
     const raiz = el('div', { class: 'cobertura', hidden: '' }, el('div', { class: 'menu' },
       el('header', {}, el('h1', {}, 'Pausa'), el('p', { class: 'sub' }, 'Pato Branco (PR), com as ruas e os morros dos mapas abertos. O celular fica no Tab. Tudo fica salvo neste navegador.')),
       el('div', { class: 'fila' }, botao('Continuar', () => this.pausar(false)), botao('Ver as teclas', () => this.trocarPausa(), 'botao leve'), botao('Menu inicial', () => location.assign(location.pathname), 'botao leve')),
-      el('p', { class: 'creditos' }, ...this.indice.creditos.flatMap((c) => [c, el('br')]), el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Créditos completos')),
+      el('p', { class: 'creditos' }, ...[...this.indice.creditos, CREDITO_CORPO].flatMap((c) => [c, el('br')]), el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Créditos completos')),
     ));
     return raiz;
   }

@@ -1,0 +1,3 @@
+corpo.bin: corpo base do MakeHuman (http://www.makehumancommunity.org/), dados CC0 1.0, reduzidos e adaptados para o
+iMont por ferramentas/corpo/preparar.mjs. Nenhum código do MakeHuman é usado.
+pregas.bin: dobras e tecidos calculados pelo próprio jogo, em ferramentas/corpo/roupas.mjs.
