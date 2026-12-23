@@ -30,7 +30,7 @@ const NO_CARRO = 0.9;
 const [GUARDAR, REFAZER_ROTA] = [5, 1.5];
 
 /** O que a história usa de quem roda a cidade. */
-export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia' | 'cuidado' | 'consulta' | 'turno'>;
+export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia' | 'cuidado' | 'consulta' | 'turno' | 'casa'>;
 
 /** A história dentro da cidade: junta o motor, os convites, a gente, os carros e o celular, e conversa com o jogo por um lugar só. */
 export class Historia {
@@ -140,6 +140,9 @@ export class Historia {
     get ateUmCarro() {
       const { quem } = h.jogo.aPe;
       return h.jogo.passeio.frota.perto(quem.x, quem.z, NO_CARRO) ? 0 : quem.ateOCarro;
+    },
+    get interior() {
+      return h.jogo.casa?.interior ?? null;
     },
     get meuCarro() {
       return h.parados.meu;
