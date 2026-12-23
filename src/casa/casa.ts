@@ -387,7 +387,8 @@ export class Casa {
     for (const f of this.folhas) f.grupo.visible = f.deFora || this.montada;
     const [u, v] = trazer(this.lugar, olho[0], olho[2]);
     const deDentro = this.atrasDoVidro[salaEm(this.planta, u, olho[1] - this.lugar.y, v)] ?? false;
-    for (const vidro of Object.values(this.vidros)) vidro.olhar(deDentro);
+    const escuro = this.cena.environmentIntensity < ESCURO;
+    for (const vidro of Object.values(this.vidros)) vidro.olhar(deDentro || escuro);
   }
 
   private som(qual: SomDeCasa, onde: V3): void {
