@@ -34,7 +34,11 @@ body:has(.ajustes:not([hidden])) .dentro .painelCarro { right: 344px; }
 .minimapa canvas { position: static; width: 236px; height: 190px; }
 .dentro .minimapa { transform: scale(0.8); transform-origin: left bottom; }
 .olhando .minimapa { opacity: 0; }
-@media (max-width: 1000px) { .minimapa { transform: scale(0.72); transform-origin: left bottom; } }
+.pneus { position: absolute; right: 20px; bottom: 20px; width: 188px; height: 236px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 3px rgba(17, 20, 22, 0.86); transform-origin: right bottom; }
+.pneus canvas { position: static; width: 188px; height: 236px; }
+.dentro .pneus { bottom: 126px; transform: scale(0.92); }
+body:has(.ajustes:not([hidden])) .pneus { right: 344px; }
+@media (max-width: 1000px) { .minimapa, .pneus { transform: scale(0.72); transform-origin: left bottom; } .pneus { transform-origin: right bottom; } }
 .volante { display: grid; justify-items: center; gap: 1px; width: 66px; }
 .volante svg { width: 54px; height: 54px; }
 .volante span { font-size: 12px; color: var(--apagado); }

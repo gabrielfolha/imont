@@ -1,4 +1,4 @@
-import { hatch91 } from '../carros';
+import { type FichaCarro, hatch91, lumiar4 } from '../carros';
 import { pontas } from '../fisica/forma';
 import type { Missao } from './missoes';
 import { type NomeObjeto, type Objeto, SEM_GIRO, assentar } from './objetos';
@@ -88,22 +88,24 @@ for (const p of PLACAS) cilindro('placa', p.x, p.z, 0.03, 2.3);
 /** O que nunca sai do lugar: muros, paredes, pilares, postes, árvores, placas e lixeiras. */
 export const FIXOS: readonly Objeto[] = objetos;
 
-const X_ESTACIONADO = RUA.meiaLargura - 0.2 - (hatch91.bitolaTraseira + hatch91.larguraPneu) / 2;
+/** Pneus a 20 cm da guia. */
+const xEstacionado = (f: FichaCarro) => RUA.meiaLargura - 0.2 - (f.bitolaTraseira + f.larguraPneu) / 2;
 
 /** Carros parados: os que fecham as vagas acompanham o tamanho delas; os outros dão vida à rua. */
 export function estacionados(missoes: readonly Missao[]): Objeto[] {
   const saida: Objeto[] = [];
-  const carro = (x: number, z: number, rumo: number, cor: string) => {
-    const { pos, rot } = assentar(hatch91, x, z, rumo);
-    saida.push({ nome: 'carro', forma: { tipo: 'carro', ficha: hatch91, cor }, pos, rot });
+  const carro = (x: number, z: number, rumo: number, cor: string, ficha = hatch91) => {
+    const { pos, rot } = assentar(ficha, x, z, rumo);
+    saida.push({ nome: 'carro', forma: { tipo: 'carro', ficha, cor }, pos, rot });
   };
   const { frente, traseira } = pontas(hatch91);
+  const [X_ESTACIONADO, X_LUMIAR] = [xEstacionado(hatch91), xEstacionado(lumiar4)];
   const [baliza, , ladeira] = missoes.map((m) => m.vaga) as [Missao['vaga'], Missao['vaga'], Missao['vaga']];
   carro(-X_ESTACIONADO, baliza.z0 - frente, 0, '#b79a63');
   carro(-X_ESTACIONADO - 0.03, baliza.z1 - traseira, 0, '#e4e1d8');
   carro(-X_ESTACIONADO + 0.04, baliza.z1 - traseira + 5.1, 0, '#23466b');
   carro(X_ESTACIONADO, 8.4, Math.PI, '#4d5a4a');
-  carro(X_ESTACIONADO, -4.6, Math.PI, '#c9c9c4');
+  carro(X_LUMIAR, -4.8, Math.PI, '#b4b8ba', lumiar4);
   carro(-X_ESTACIONADO, ladeira.z0 - frente - 0.4, 0, '#8a8f94');
   carro(X_ESTACIONADO, 47, Math.PI, '#94302a');
   // vizinho de vaga na garagem

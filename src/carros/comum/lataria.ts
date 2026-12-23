@@ -47,7 +47,7 @@ export function vidroCom(p: Pecas, mapa: Mapa, vao: readonly P2[], us: number[],
   p.paleta.beirada(
     mapa,
     vao,
-    [[-0.004, 0.0005], [-0.003, -0.0016], [0.002, -0.0022], [o.largura * 0.55, 0.002], [o.largura, prof - 0.001], [o.largura + 0.001, prof + 0.004]],
+    [[-0.004, 0.0005], [-0.0022, -0.0019], [o.largura * 0.42, -0.0012], [o.largura, prof - 0.001], [o.largura + 0.001, prof + 0.004]],
     { paraDentro: true, escurecer: false },
   );
   p.vidro.painel(mapa, deslocar(vao, -(o.largura - 0.002)), { us, vs, prof });
@@ -76,10 +76,11 @@ export const linhaArco = (a: Pick<Arco, 'achar' | 'eixo' | 'y0'>, raio: number, 
 /** Anel do arco de roda: alarga o para-lama e dobra a chapa para dentro da caixa. */
 export function anelArco(m: Malha, a: Arco) {
   const fora = a.raio + a.anel;
-  const raios = [1, 0.8, 0.6, 0.42, 0.24, 0.06, 0].map((k) => a.raio + a.anel * k);
-  const n = a.n ?? 34;
-  const linha = raios.map((r) =>
-    linhaArco(a, r, a.de, a.ate, n).map(([s, t]) => fundo(a.mapa, s, t, -a.salto * suave((fora - r) / (a.anel * 0.8)))),
+  // a primeira fileira entra um pouco por baixo da chapa: as duas malhas não têm os mesmos vértices
+  const raios = [1.045, 0.8, 0.6, 0.42, 0.24, 0.06, 0].map((k) => a.raio + a.anel * k);
+  const n = a.n ?? (m.leve ? 16 : 28);
+  const linha = raios.map((r, i) =>
+    linhaArco(a, r, a.de, a.ate, n).map(([s, t]) => fundo(a.mapa, s, t, i ? -a.salto * suave((fora - r) / (a.anel * 0.8)) : 0.0004)),
   );
   const borda = linha[linha.length - 1]!;
   const vira = (dx: number, dr: number) =>
@@ -124,10 +125,13 @@ export function braco(m: Malha, eixo: P3, linha: P3[], n: P3) {
   m.tubo(linha.map((q) => soma(q, n, 0.0085)), 0.0026, 4);
 }
 
-/** Caixa de roda por dentro do para-lama. */
-export function caixaDeRoda(m: Malha, o: { eixo: number; y0: number; raio: number; xFora: number; xDentro: number }) {
+/** Caixa de roda por dentro do para-lama. `chapa` dá o X da lataria em (z, y), para a caixa nunca passar dela. */
+export function caixaDeRoda(m: Malha, o: { eixo: number; y0: number; raio: number; xFora: number; xDentro: number; chapa?: (z: number, y: number) => number }) {
   const secao = (x: number, raio: number) =>
-    faixa(-20, 200, 20).map((g): P3 => [x, o.y0 + raio * Math.sin((g * Math.PI) / 180), o.eixo + raio * Math.cos((g * Math.PI) / 180)]);
+    faixa(-20, 200, m.leve ? 10 : 16).map((g): P3 => {
+      const [y, z] = [o.y0 + raio * Math.sin((g * Math.PI) / 180), o.eixo + raio * Math.cos((g * Math.PI) / 180)];
+      return [o.chapa ? Math.min(x, o.chapa(z, y) - 0.014) : x, y, z];
+    });
   m.tinta(T.vazio, 0.16);
   m.grade(
     [secao(o.xFora, o.raio), secao(misturar(o.xFora, o.xDentro, 0.3), o.raio), secao(o.xDentro + 0.02, o.raio), secao(o.xDentro, o.raio - 0.02), secao(o.xDentro - 0.001, 0.02)],

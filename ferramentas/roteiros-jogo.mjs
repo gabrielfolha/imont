@@ -144,8 +144,8 @@ export async function teclas({ pagina, foto }) {
   await pagina.mouse.move(700, 400);
   await pagina.mouse.move(820, 400, { steps: 6 });
   console.log('dedo para a direita', await e());
-  await t.press('KeyE');
-  console.log('E sobe     ', await e());
+  await t.press('ShiftLeft');
+  console.log('Shift sobe ', await e());
   console.log('W manual   ', await segurar('KeyW', 1800));
   await t.press('ShiftLeft');
   console.log('Shift sobe ', await e());
@@ -299,4 +299,34 @@ export async function instrumentos({ pagina, foto }) {
     await pagina.waitForTimeout(700);
     await foto(`instrumentos-${i + 1}`);
   }
+}
+
+/** Câmera da roda: indo para a frente, de ré ao lado do carro parado e chegando na guia. */
+export async function roda({ pagina, foto }) {
+  await ligarPiloto(pagina, 0);
+  await pagina.evaluate(() => window.__imont.camera('roda'));
+  for (const [i, s] of [6, 8, 8, 5].entries()) {
+    await simular(pagina, s);
+    await pagina.waitForTimeout(700);
+    await foto(`roda-${i + 1}`);
+  }
+}
+
+/** O carro da vez por fora, por dentro, de cima e na garagem; depois troca de carro no meio da missão. */
+export async function carro({ pagina, foto }) {
+  await pagina.evaluate(() => { window.__imont.comandar({}); window.__imont.missao(0); });
+  for (const c of ['atras', 'motorista', 'roda', 'cima']) {
+    await pagina.evaluate((n) => window.__imont.camera(n), c);
+    await pagina.waitForTimeout(600);
+    await foto(`carro-${c}`);
+  }
+  const t = await pagina.evaluate(() => {
+    const vezes = ['hatch91', 'lumiar4', 'hatch91'].map((id) => { const a = performance.now(); window.__imont.carro(id); return Math.round(performance.now() - a); });
+    window.__imont.missao(0);
+    window.__imont.camera('motorista');
+    return vezes;
+  });
+  console.log('trocar de carro, ms:', t.join(', '), 'agora', await pagina.evaluate(() => window.__imont.jogo.bordo.ficha.id));
+  await pagina.waitForTimeout(700);
+  await foto('carro-trocado');
 }

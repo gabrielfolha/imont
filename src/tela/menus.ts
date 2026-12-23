@@ -10,7 +10,7 @@ const TECLAS: [string[], string][] = [
   [['Alt'], 'segurar: meio pé no pedal'],
   [['Espaço'], 'freio de mão; dentro da vaga, termina a missão'],
   [['R'], 'engatar a ré; de novo, volta para a frente'],
-  [['E', 'Q'], 'no manual: subir e descer marcha (ou Shift e Ctrl)'],
+  [['Shift', 'Ctrl'], 'no manual: subir e descer marcha'],
   [['Z', 'X', 'V'], 'olhar para a esquerda, direita e para trás'],
   [['C'], 'trocar de câmera; arraste o mouse para olhar em volta'],
   [['F'], 'mostrar ou esconder os espelhos na tela'],
@@ -53,11 +53,11 @@ export class Menu {
     this.retomar = botao('Continuar', () => acoes.continuar());
     this.missoes = escolha('Missão', missoes.map((m, i) => ({ valor: String(i), nome: m.nome, nota: m.instrucao })), () => String(this.missao), (v) => (this.missao = Number(v)));
     this.raiz.append(el('div', { class: 'menu' },
-      el('header', {}, el('h1', {}, 'iMont'), el('p', { class: 'sub' }, 'Estacione um hatch de 1991 numa rua de bairro.')),
+      el('header', {}, el('h1', {}, 'iMont'), el('p', { class: 'sub' }, 'Estacione de verdade numa rua de bairro brasileira.')),
       this.missoes.raiz,
       escolha('Câmbio', [
         { valor: 'automatico', nome: 'Automático', nota: 'W anda para a frente, S freia. Parado, solte e aperte S de novo para a ré.' },
-        { valor: 'manual', nome: 'Manual', nota: 'W é acelerador e S é freio. Suba marcha com E e desça com Q. A embreagem é automática.' },
+        { valor: 'manual', nome: 'Manual', nota: 'W é acelerador e S é freio. Shift sobe a marcha e Ctrl desce. A embreagem é automática.' },
       ], () => opcoes.cambio, (v) => { opcoes.cambio = v; salvar(); }).raiz,
       escolha('Volante', [
         { valor: 'teclado', nome: 'Teclado', nota: 'A e D giram. O volante fica onde está com o carro parado.' },

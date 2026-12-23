@@ -83,6 +83,10 @@ export class Retrovisores {
     for (const e of this.espelhos) e.vidro.visible = true;
   }
 
+  destruir(): void {
+    for (const e of this.espelhos) e.alvo.dispose();
+  }
+
   private criarPaineis(): void {
     this.espelhos.forEach((e, i) => {
       const { l, a } = NA_TELA[i]!;

@@ -5,15 +5,17 @@ import { VolanteTeclado, volantePorDedo } from './volante';
 /** Coisas que acontecem uma vez a cada toque de tecla. */
 export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir';
 
-const ACOES: Record<string, Acao> = {
+/** A tecla E fica livre: é de entrar e sair do carro. */
+export const ACOES: Readonly<Record<string, Acao>> = {
   KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyF: 'espelhos', Enter: 'seguir',
-  KeyE: 'subir', KeyQ: 'descer', ShiftLeft: 'subir', ShiftRight: 'subir', ControlLeft: 'descer', ControlRight: 'descer',
+  ShiftLeft: 'subir', ShiftRight: 'subir', ControlLeft: 'descer', ControlRight: 'descer',
 };
 
 /** Teclado e trackpad. Guarda o ângulo do volante e devolve o comando do instante. */
 export class Entrada {
   private readonly teclas = new Set<string>();
-  readonly volante: VolanteTeclado;
+  volante = new VolanteTeclado(1);
+  private maximo = 1;
   /** Comando imposto por teste automático, chamado a cada passo da física; nulo = jogador de verdade. */
   imposto: (() => Partial<ComandoCompleto>) | null = null;
   ativo = false;
@@ -22,8 +24,7 @@ export class Entrada {
   aoArrastar: (dx: number, dy: number) => void = () => undefined;
   private arrastando = false;
 
-  constructor(private readonly alvo: HTMLElement, private readonly maximo: number, public ajustes: Ajustes, public opcoes: Opcoes) {
-    this.volante = new VolanteTeclado(maximo);
+  constructor(private readonly alvo: HTMLElement, public ajustes: Ajustes, public opcoes: Opcoes) {
     addEventListener('keydown', (e) => this.apertar(e));
     addEventListener('keyup', (e) => {
       this.teclas.delete(e.code);
@@ -41,6 +42,12 @@ export class Entrada {
       // Esc solta o ponteiro: vira pausa
       if (!this.preso && this.ativo && this.opcoes.direcao === 'trackpad') this.aoAgir('pausar');
     });
+  }
+
+  /** Cada carro tem o seu curso de volante, em radianos do centro ao batente. */
+  usarVolante(maximo: number): void {
+    this.maximo = maximo;
+    this.volante = new VolanteTeclado(maximo);
   }
 
   get preso(): boolean {

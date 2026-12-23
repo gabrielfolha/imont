@@ -1,5 +1,5 @@
 import { Box3, PerspectiveCamera, Quaternion, Ray, Vector3 } from 'three';
-import type { ModeloCarro } from '../carros';
+import type { FichaCarro, ModeloCarro } from '../carros';
 import { limitar } from '../fisica/matematica';
 import { FIXOS, PREDIO } from '../mapa/obstaculos';
 import { inclinacaoRua } from '../mapa/rua';
@@ -7,16 +7,25 @@ import { alturaChao } from '../mapa/terreno';
 import type { Ajustes } from '../jogo/ajustes';
 import type { Via } from '../jogo/via';
 
-export type NomeCamera = 'atras' | 'motorista' | 'cima' | 'vitrine' | 'apresentacao';
+export type NomeCamera = 'atras' | 'motorista' | 'roda' | 'cima' | 'vitrine' | 'apresentacao';
 /** A câmera de cima só mostra o que está até esta altura (m) acima do chão do carro. */
 const CORTE_CIMA = 2.55;
-const ORDEM: NomeCamera[] = ['atras', 'motorista', 'cima'];
+const ORDEM: NomeCamera[] = ['atras', 'motorista', 'roda', 'cima'];
 
 /** Lados para onde o motorista olha com as teclas. */
 export interface Olhar {
   esquerda: boolean;
   direita: boolean;
   tras: boolean;
+}
+
+/** O que a câmera da roda precisa saber da manobra. */
+export interface Manobrando {
+  re: boolean;
+  /** Lado que interessa: 1 é o esquerdo, 0 tanto faz. */
+  lado: number;
+  /** Espaço livre desse lado, em metros. */
+  vao: number;
 }
 
 /** Caixas que a câmera não atravessa. Todas alinhadas ao mapa. */
@@ -33,12 +42,17 @@ PAREDES.push(new Box3(new Vector3(PREDIO.x0, tetoGaragem - 0.35, PREDIO.z0), new
 const OLHANDO = 1.7;
 const VOANDO = 1.5;
 
+/** Carro em que as distâncias dos ajustes foram medidas. */
+const PADRAO = { comprimento: 3.81, altura: 1.35 };
+
 const suavizar = (dt: number, tempo: number) => 1 - Math.exp(-dt / tempo);
 const menorAngulo = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Cameras {
   readonly camera = new PerspectiveCamera(55, 1, 0.05, 600);
   nome: NomeCamera = 'vitrine';
+  /** O carro da vez: as câmeras de fora recuam e sobem com o tamanho dele. */
+  ficha: Pick<FichaCarro, 'comprimento' | 'altura'> = PADRAO;
   /** Giro livre somado pelo arrasto. */
   private giro = 0;
   private altura = 0;
@@ -49,6 +63,7 @@ export class Cameras {
   private lado = 1;
   private viradaLado = 0;
   private relogio = 0;
+  private readonly roda = { lado: -1, re: false, afastada: 0.6, trocou: 0 };
   private readonly centro = new Vector3();
   private pronta = false;
   private cena: { alvo: Vector3; de: Vector3; destino: NomeCamera; t: number } | null = null;
@@ -95,30 +110,31 @@ export class Cameras {
     if (this.nome === 'motorista') this.giro = limitar(this.giro, -2.7, 2.7);
   }
 
-  atualizar(modelo: ModeloCarro, velocidade: number, olhar: Olhar, a: Ajustes, dt: number): void {
+  atualizar(modelo: ModeloCarro, velocidade: number, olhar: Olhar, a: Ajustes, m: Manobrando, dt: number): void {
     this.relogio += dt;
     // andando para a frente o olhar livre volta devagar para o centro
     if (this.nome !== 'vitrine' && velocidade > 1.5) {
       this.giro *= 1 - suavizar(dt, 1.6);
       this.altura *= 1 - suavizar(dt, 1.6);
     }
-    if (this.cena) this.voar(this.cena, modelo, olhar, a, dt);
-    else this.enquadrar(this.nome, modelo, olhar, a, dt);
+    if (this.cena) this.voar(this.cena, modelo, olhar, a, m, dt);
+    else this.enquadrar(this.nome, modelo, olhar, a, m, dt);
     this.pronta = true;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }
 
-  private enquadrar(nome: NomeCamera, modelo: ModeloCarro, olhar: Olhar, a: Ajustes, dt: number): void {
+  private enquadrar(nome: NomeCamera, modelo: ModeloCarro, olhar: Olhar, a: Ajustes, m: Manobrando, dt: number): void {
     const g = modelo.grupo;
     if (nome === 'motorista') this.dentro(modelo, olhar, dt);
     else if (nome === 'cima') this.deCima(g.position, dt);
+    else if (nome === 'roda') this.naRoda(modelo, m, dt);
     else this.deFora(g.position, g.quaternion, olhar, a, dt);
   }
 
-  private voar(c: NonNullable<Cameras['cena']>, modelo: ModeloCarro, olhar: Olhar, a: Ajustes, dt: number): void {
+  private voar(c: NonNullable<Cameras['cena']>, modelo: ModeloCarro, olhar: Olhar, a: Ajustes, m: Manobrando, dt: number): void {
     c.t += dt;
-    this.enquadrar(c.destino, modelo, olhar, a, dt);
+    this.enquadrar(c.destino, modelo, olhar, a, m, dt);
     const k = limitar((c.t - OLHANDO) / VOANDO, 0, 1);
     const s = k * k * (3 - 2 * k);
     const { camera } = this;
@@ -147,6 +163,29 @@ export class Cameras {
     this.lente(66, 0.045);
   }
 
+  /** Do lado de fora, na altura do retrovisor: a roda de trás na ré, a da frente indo para a frente. */
+  private naRoda(modelo: ModeloCarro, m: Manobrando, dt: number): void {
+    const { roda } = this;
+    const lado = m.lado || roda.lado;
+    // troca de lado no corte, e não a toda hora
+    if ((lado !== roda.lado || m.re !== roda.re) && (!this.pronta || this.relogio - roda.trocou > 0.9)) {
+      Object.assign(roda, { lado, re: m.re, trocou: this.relogio });
+      this.pronta = false;
+    }
+    const { de, dd, te, td } = modelo.rodas;
+    const alvo = (roda.re ? (roda.lado > 0 ? te : td) : roda.lado > 0 ? de : dd).position;
+    const [s, frente] = [roda.lado, roda.re ? -1 : 1];
+    // apertado entre dois carros, a câmera encosta na porta
+    const afastada = limitar(m.vao - 0.12, 0.2, 0.62);
+    roda.afastada = this.pronta ? roda.afastada + (afastada - roda.afastada) * suavizar(dt, 0.25) : afastada;
+    const { grupo } = modelo;
+    this.camera.position.copy(grupo.localToWorld(new Vector3(alvo.x + s * (0.12 + roda.afastada), 1.28, alvo.z - frente * 1.62)));
+    this.camera.up.set(0, 1, 0).applyQuaternion(grupo.quaternion);
+    this.camera.lookAt(grupo.localToWorld(new Vector3(alvo.x + s * 0.2, 0.1, alvo.z + frente * 0.22)));
+    this.camera.up.set(0, 1, 0);
+    this.lente(62, 0.05);
+  }
+
   private deCima(pos: Vector3, dt: number): void {
     const t = this.pronta ? suavizar(dt, 0.25) : 1;
     this.centro.lerp(pos, t);
@@ -170,9 +209,10 @@ export class Cameras {
     this.olharY = this.pronta ? this.olharY + (espia - this.olharY) * suavizar(dt, 0.14) : espia;
     this.viradaLado += ((this.lado > 0 ? 0 : Math.PI) - this.viradaLado) * (this.pronta ? suavizar(dt, 0.35) : 1);
     const angulo = this.rumo + Math.PI + this.giro + this.olharY + this.viradaLado + (vitrine ? Math.PI + 0.55 + Math.sin(this.relogio * 0.16) * 0.2 : 0);
-    const alvo = pos.clone().add(new Vector3(0, 0.95, 0));
-    const dist = vitrine ? 5.4 : a.distanciaCamera;
-    const alto = vitrine ? 0.75 : limitar(a.alturaCamera - 0.95 + this.altura * 4, -0.5, 7);
+    const [maisLongo, maisAlto] = [this.ficha.comprimento - PADRAO.comprimento, this.ficha.altura - PADRAO.altura];
+    const alvo = pos.clone().add(new Vector3(0, 0.95 + maisAlto * 0.6, 0));
+    const dist = (vitrine ? 5.4 : a.distanciaCamera) + maisLongo * 0.8;
+    const alto = vitrine ? 0.75 : limitar(a.alturaCamera + maisAlto - 0.95 + this.altura * 4, -0.5, 7);
     const direcao = new Vector3(Math.sin(angulo) * dist, alto, Math.cos(angulo) * dist);
     const cheia = direcao.length();
     direcao.normalize();

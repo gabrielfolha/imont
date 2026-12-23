@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ROTACAO, forcaManual } from '../src/fisica/trem';
 import { AJUSTES_PADRAO, limparAjustes } from '../src/jogo/ajustes';
 import { Cambio } from '../src/jogo/cambio';
+import { ACOES } from '../src/jogo/entrada';
 import { VolanteTeclado, volantePorDedo } from '../src/jogo/volante';
 import { DT, Ensaio, jolt, planoInclinado } from './apoio';
 
@@ -9,6 +10,11 @@ const TREM = { acelerador: 1, freio: 1, marchaLenta: 6 };
 const nada = { frente: 0, tras: 0, volante: 0, freioMao: 0 };
 
 describe('câmbio manual', () => {
+  it('Shift sobe, Ctrl desce; E e Q ficam livres para outras coisas', () => {
+    expect([ACOES.ShiftLeft, ACOES.ShiftRight, ACOES.ControlLeft, ACOES.ControlRight]).toEqual(['subir', 'subir', 'descer', 'descer']);
+    expect([ACOES.KeyE, ACOES.KeyQ]).toEqual([undefined, undefined]);
+  });
+
   it('sobe e desce em sequência, passando pelo N, sem pular marcha', () => {
     const c = new Cambio('manual');
     expect(c.marcha).toBe('N');

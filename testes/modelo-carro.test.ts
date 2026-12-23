@@ -1,7 +1,7 @@
 import { Box3, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
 import type { BufferGeometry, Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
-import { carros, criarHatch91Estacionado, hatch91, rodas } from '../src/carros';
+import { carros, criarHatch91Estacionado, criarLumiar4Estacionado, hatch91, lumiar4, rodas } from '../src/carros';
 import type { ModeloCarro } from '../src/carros';
 
 const malhas = (c: ModeloCarro) => {
@@ -34,12 +34,13 @@ describe.each(carros.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { 
     const lata = new Box3().setFromObject(nome(c, 'pintura'));
     const tudo = lata.clone();
     for (const n of ['freio', 'farol', 'placas', 'setaEsquerda', 'setaDireita']) tudo.expandByObject(nome(c, n));
-    // para-choques e frisos ficam na paleta, junto dos espelhos externos: mede só o que está abaixo da cintura
+    // os espelhos externos não contam na largura: mede só o que está abaixo da cintura
+    const larga = new Box3().setFromPoints(amostras(nome(c, 'pintura')).filter((p) => p.y < 0.85));
     const abaixo = new Box3().setFromPoints(amostras(nome(c, 'paleta')).filter((p) => p.y < 0.8));
     const z1 = Math.max(tudo.max.z, abaixo.max.z);
     const z0 = Math.min(tudo.min.z, abaixo.min.z);
-    const x1 = Math.max(lata.max.x, abaixo.max.x);
-    const x0 = Math.min(lata.min.x, abaixo.min.x);
+    const x1 = Math.max(larga.max.x, abaixo.max.x);
+    const x0 = Math.min(larga.min.x, abaixo.min.x);
     expect(Math.abs(z1 - z0 - ficha.comprimento)).toBeLessThan(0.02);
     expect(Math.abs(z1 - (ficha.entreEixos / 2 + ficha.balancoDianteiro))).toBeLessThan(0.02);
     expect(Math.abs(x1 - x0 - ficha.largura)).toBeLessThan(0.02);
@@ -166,9 +167,12 @@ describe.each(carros.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { 
   });
 });
 
-describe('versão estacionada', () => {
+describe.each([
+  ['hatch91', criarHatch91Estacionado, hatch91],
+  ['lumiar4', criarLumiar4Estacionado, lumiar4],
+] as const)('versão estacionada %s', (_id, criar, ficha) => {
   it('é mais leve e mantém o contrato', () => {
-    const c = criarHatch91Estacionado(hatch91);
+    const c = criar(ficha);
     const l = malhas(c);
     expect(l.length).toBeLessThanOrEqual(14);
     expect(triangulos(l)).toBeLessThan(43000);

@@ -21,8 +21,8 @@ export interface Pano {
 }
 
 /** Almofada em loft: laterais lisas e miolo em gomos, levemente estufado. */
-export function almofada(m: Malha, secoes: SecaoAlmofada[], miolo: number, gomos: number, ao: number, pano: Pano) {
-  const n = m.leve ? 14 : 22;
+export function almofada(m: Malha, secoes: SecaoAlmofada[], miolo: number, gomos: number, ao: number, pano: Pano, voltas = secoes[1]!.l < 0.3 ? 14 : 20) {
+  const n = m.leve ? 12 : voltas;
   if (m.leve) gomos = Math.min(gomos, 3);
   const forma = (s: SecaoAlmofada): P3[] =>
     faixa(0, 1, n).slice(0, n).map((k) => {
