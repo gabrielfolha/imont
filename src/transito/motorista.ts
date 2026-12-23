@@ -1,4 +1,5 @@
 import type { NaLinha } from './linha';
+import type { LinhaDeOnibus } from './onibus';
 import type { RedeViaria, Via } from './rede';
 
 /** Medidas de quem anda na rua, em metros. */
@@ -73,7 +74,8 @@ export class Motorista {
   /** Pisca para que lado: 1 esquerda, -1 direita. */
   seta: -1 | 0 | 1 = 0;
   freando = false;
-  alerta = false;
+  /** Só o ônibus tem linha: as paradas dele, e quanto as portas estão abertas. */
+  linha: LinhaDeOnibus | null = null;
 
   constructor(readonly id: number, readonly veiculo: Veiculo, readonly jeito: Jeito, private readonly rede: RedeViaria, private readonly escolher: (depois: readonly string[]) => string) {}
 
@@ -93,8 +95,11 @@ export class Motorista {
     for (;;) {
       const { via, ini } = rota.at(-1)!;
       const fim = ini + via.linha.total;
-      if (fim > this.s + OLHA || via.depois.length === 0) break;
-      rota.push({ via: this.rede.vias.get(this.escolher(via.depois))!, ini: fim });
+      // o plano acaba sempre numa rua em que dá para parar
+      if ((fim > this.s + OLHA && !via.passa && via.linha.total > this.veiculo.comprimento + 5) || via.depois.length === 0) break;
+      // não dá outra volta na mesma praça se há por onde sair dela
+      const novas = via.depois.filter((d) => !rota.some((t) => t.via.id === d));
+      rota.push({ via: this.rede.vias.get(this.escolher(novas.length ? novas : via.depois))!, ini: fim });
     }
     while (rota.length > 1 && rota[1]!.ini < this.s - this.veiculo.comprimento - 3) this.passes.delete(rota.shift()!);
   }

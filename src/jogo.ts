@@ -11,7 +11,7 @@ import { lerVisuais } from './garagem/visual';
 import type { Jolt } from './fisica/jolt';
 import { type V3, rumoDe } from './fisica/matematica';
 import type { Encaixe } from './jogo/avaliacao';
-import { lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
+import { gravar, ler, lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
 import { type Acao, Entrada } from './jogo/entrada';
 import { FASES } from './jogo/fases';
 import { type Palco, escola } from './jogo/palco';
@@ -27,6 +27,7 @@ import { Som } from './som/som';
 import { APe } from './pessoas/a-pe';
 import { Barulho } from './pessoas/barulho';
 import { Elenco, type Ponto, Vizinhos } from './pessoas/elenco';
+import { baralho } from './pessoas/falas';
 import { Gente } from './pessoas/gente3d';
 import { formaDoCarro } from './pessoas/mente/plano';
 import { ruaDasQueixas } from './pessoas/queixas';
@@ -138,6 +139,7 @@ export class Jogo {
   private constructor(private readonly J: Jolt, private readonly app: HTMLElement, readonly video: Video, readonly cenario: Cenario) {
     this.entrada = new Entrada(this.video.r.domElement, this.ajustes, this.opcoes);
     this.bordo = this.embarcar(this.opcoes.carro);
+    baralho.lembrar({ ler: () => ler('imont.falas'), gravar: (d) => gravar('imont.falas', d) });
     this.aPe = new APe(cenario.cena, this.gente.multidao, (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
     this.aPe.assumir(this.bordo);
     this.aPe.aoTrocar = (fora) => this.trocarDeLugar(fora);

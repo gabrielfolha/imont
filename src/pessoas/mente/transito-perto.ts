@@ -1,4 +1,6 @@
-import { type Forma2, distancia } from './plano';
+import type { FichaCarro } from '../../carros';
+import type { V3 } from '../../fisica/matematica';
+import { type Forma2, distancia, formaDoCarro } from './plano';
 import type { Travessia } from './rede';
 
 /** Um carro que se mexe (ou pode se mexer), como quem está a pé o vê. */
@@ -7,6 +9,9 @@ export interface CarroVisto {
   vx: number;
   vz: number;
 }
+
+/** Um carro da física, visto por quem anda na rua. */
+export const carroNaRua = (f: FichaCarro, [x, , z]: V3, rumo: number, v: number): CarroVisto => ({ forma: formaDoCarro(f, x, z, rumo), vx: Math.sin(rumo) * v, vz: Math.cos(rumo) * v });
 
 export const velocidade = (c: CarroVisto): number => Math.hypot(c.vx, c.vz);
 
