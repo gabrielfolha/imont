@@ -23,7 +23,7 @@ import { CARAS, type ModeloDaRua, TransitoNaTela, quemDirige } from '../transito
 import { Firmes } from '../transito/firmes';
 import { modelosDaRua, onibusDaRua } from '../transito/modelos';
 import type { Passageiros } from '../transito/passageiros';
-import { PontosNaRua } from '../transito/ponto3d';
+import { type Canteiro, PontosNaRua } from '../transito/ponto3d';
 import { Queixas } from '../transito/queixas';
 import { SemaforosNaRua } from '../transito/semaforo3d';
 import { Transito } from '../transito/transito';
@@ -88,7 +88,7 @@ export class Vida {
   readonly gente: Gente;
   readonly elenco: Elenco;
   readonly visao: Visao;
-  /** O que nunca sai do caminho de quem anda: abrigos dos pontos e postes de farol. */
+  /** O que nunca sai do caminho de quem anda: pontos de ônibus e postes de farol. */
   fixos: readonly Forma2[] = [];
   /** De onde e com que ruas da cidade se fez o bairro de agora. */
   private feito: { x: number; z: number; vias: ConsultaCidade['vias'] };
@@ -165,7 +165,7 @@ export class Vida {
     const { bairro: b, transito, naTela, elenco, gente, visao: { escondido } } = this;
     yield* this.farois.trocar(b.postes, b.farois);
     yield* this.pontos.trocar(b);
-    this.fixos = this.solidos().map(vistoDeCima);
+    this.fixos = this.parados();
     gente.multidao.trocarEstorvos(new Estorvos(this.fixos));
     // a mesma mistura dos carros parados: dali saem os que vão embora
     const frota = new Map(modelos.map((q) => [q.ficha.id, q]));
@@ -198,6 +198,9 @@ export class Vida {
   /** O que da rua segura um carro. */
   private solidos = () => [...this.farois.firmes, ...this.pontos.firmes];
 
+  /** De que desvia quem anda: disso e das placas dos pontos, que um carro derruba. */
+  private parados = () => [...this.solidos(), ...this.pontos.placas].map(vistoDeCima);
+
   /** O térreo de quem tem mais de um piso, onde o primeiro chão visto de cima não serve. */
   terreo: (x: number, z: number) => number | null = () => null;
 
@@ -215,6 +218,11 @@ export class Vida {
     this.corpos = this.naTela.corpos = corpos;
     this.firmes = new Firmes(mundo, this.solidos());
     this.pancadas = new Pancadas(mundo, this.som);
+  }
+
+  /** Quem dá corpo e queda ao que da vida se derruba: as placas dos pontos de ônibus. */
+  usarCanteiro(canteiro: Canteiro): void {
+    this.pontos.usarCanteiro(canteiro);
   }
 
   /** As portas por onde se entra e os carros que o mapa deixou parados, para quem estaciona ali. */
@@ -247,9 +255,8 @@ export class Vida {
     this.convivio.trocarRede(b.aPe.travessias);
     multidao.trocarRede(caminhos);
     this.passageiros!.rede = b;
-    const solidos = this.solidos();
-    this.fixos = solidos.map(vistoDeCima);
-    this.firmes?.trocar(solidos);
+    this.fixos = this.parados();
+    this.firmes?.trocar(this.solidos());
     this.feito = { x, z, vias };
     this.refazendo = false;
   }

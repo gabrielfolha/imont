@@ -43,4 +43,4 @@ ambientCG (https://ambientcg.com), CC0
   folhas            Leaf Set 029               https://ambientcg.com/view?id=LeafSet029
 
 Geradas por código, sem imagem de terceiros
-  liso, tijolo, petitPave, pedraIrregular, pastilha e a nuvem de manchas
+  liso, tijolo, petitPave, pedraIrregular, pastilha, ladrilho e a nuvem de manchas

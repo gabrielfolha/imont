@@ -30,6 +30,8 @@ export interface JogoDoDia {
 const NO_PORTAO = 1.3;
 /** Dormiu com o carro mais longe que isto: alguém busca. */
 const LONGE = 90;
+/** Metros ao longo da rua, a partir do portão, em que se tenta deixar o carro quando a frente está tomada. */
+const OUTRAS_VAGAS = [6.5, -6.5, 13, -13, 20, -20];
 /** Quem acabou de acordar não tem sono, em minutos do jogo. */
 const DESPERTO = 40;
 
@@ -150,15 +152,23 @@ export class Rotina {
   private dormir(): void {
     const { motor, jogo } = this;
     motor.largar();
+    const noMeio = this.dia.turno === 'dentro';
     const comenta = dormir(this.dia);
     jogo.noEscuro(this.relogio, () => {
       const { casa } = this;
+      if (noMeio) this.trabalho.largar();
       const { x, z } = jogo.meuCarro;
-      if (Math.hypot(x - casa.x, z - casa.z) > LONGE && jogo.levarCarro(casa)) this.dizer('nanda', 'casa.carro');
+      if (Math.hypot(x - casa.x, z - casa.z) > LONGE && this.lugaresNaFrente().some((l) => jogo.levarCarro(l))) this.dizer('nanda', 'casa.carro');
       jogo.porDePe({ ...casa.porta, rumo: olhandoOCarro(casa) });
-      if (comenta) this.dizer('ivo', 'ivo.faltou');
+      if (comenta) this.dizer('ivo', comenta);
       motor.ouvintes.mudou();
     });
+  }
+
+  /** Onde o carro dele pode amanhecer: em frente ao portão ou, com outro carro ali, um pouco para lá ou para cá na mesma rua. */
+  private lugaresNaFrente(): Pose[] {
+    const { casa, cidade } = this;
+    return [casa, ...OUTRAS_VAGAS.flatMap((m) => cidade.junto(casa.x + Math.sin(casa.rumo) * m, casa.z + Math.cos(casa.rumo) * m, 8) ?? [])];
   }
 
   private mudar(casa: Lugar): void {

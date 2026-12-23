@@ -55,6 +55,9 @@ const parada = (materia: Materia, jeito: Jeito, forca: number): Reacao => ({
   materia, jeito, forca, massa: 0, base: 'construcao', curso: Infinity, cede: 1, balanca: 1, inclina: 0, toco: 0, quica: 0, corpo: [], fica: true,
 });
 
+/** Coisa de ferro que não sai do lugar: para quem tem nome de coisa que cai, mas o desenho é de outro e não sabe cair. */
+export const FIRME: Reacao = parada('metal', 'marca', 60_000);
+
 /** Coisa leve só apoiada: qualquer toque leva. */
 const leve = (o: Objeto, materia: Materia, massa: number, quica: number, corpo?: readonly Parte[]): Reacao => ({
   materia, massa, base: 'apoiada', forca: 0.6 * massa * G, curso: 0.03, jeito: 'voa', cede: 1, balanca: 1, inclina: 0, toco: 0, quica, corpo: corpo ?? [corpoDe(o)], fica: false,

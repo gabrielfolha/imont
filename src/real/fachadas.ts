@@ -4,7 +4,9 @@ import { CLASSES, type Classe } from '../cenario/camadas';
 import { type Terreno, type Uso, construir } from '../cenario/construcao';
 import { Malha as MalhaCenario, type MateriaisMalha } from '../cenario/malha';
 import type { Predio, UsoPredio } from './formato';
-import { type Porta, portaDaCasa } from './portas';
+import { type Vizinhanca, obraDe } from './moradas';
+import { type Porta, portaDaCasa, portaDaObra } from './portas';
+import { type PecasCruas, recolher } from './soltas';
 import type { Chao } from './terreno';
 
 /*
@@ -78,17 +80,25 @@ const ETIQUETAS = Object.fromEntries(CLASSES.map((c) => {
 })) as MateriaisMalha;
 
 /**
- * Constrói todos os prédios de um bloco e devolve as malhas em vetores, com as posições relativas a (x0, z0).
- * `simples` é a versão para ver de longe e `mais` desenha o resto do bloco nas mesmas malhas. Um contorno que a construção não aguenta fica sem prédio, e a conta diz quantos.
+ * Constrói todos os prédios de um bloco e devolve as malhas em vetores, com as posições relativas a (x0, z0), o canto do bloco de lado `lado`.
+ * `simples` é a versão para ver de longe e `mais` desenha o resto do bloco nas mesmas malhas: `pecas` diz que trecho delas é de cada coisa que ele desenhou solta. Um contorno que a construção não aguenta fica sem prédio, e a conta diz quantos.
  */
-export function construirPredios(predios: readonly Predio[], chao: Chao, x0: number, z0: number, simples: boolean, mais: (m: MalhaCenario) => void = () => undefined): { malhas: MalhaCrua[]; falhas: number; portas: Porta[] } {
-  const m = new MalhaCenario();
+export function construirPredios(predios: readonly Predio[], chao: Chao, x0: number, z0: number, lado: number, simples: boolean, viz: Vizinhanca, mais: (m: MalhaCenario) => void = () => undefined): { malhas: MalhaCrua[]; falhas: number; portas: Porta[]; pecas: PecasCruas } {
+  const m = new MalhaCenario(false, lado);
   let falhas = 0;
+  let construidas = 0;
   const portas: Porta[] = [];
   m.em({ x: -x0, z: -z0, dx: 1, dz: 0 }, () => {
     m.com({ simples }, () => {
       for (const p of predios) {
         try {
+          const obra = obraDe(p, chao, viz);
+          if (obra) {
+            obra.desenhar(m);
+            const porta = portaDaObra(p, obra.porta);
+            if (porta) portas.push(porta);
+            continue;
+          }
           const t = terrenoDe(p, chao);
           // a construção trabalha em coordenadas da cidade; a base acima desconta o canto do bloco
           const porta = portaDaCasa(p, construir(m, t), t.frente);
@@ -97,18 +107,23 @@ export function construirPredios(predios: readonly Predio[], chao: Chao, x0: num
           falhas++;
         }
       }
+      construidas = m.derrubaveis.length;
       mais(m);
     });
   });
   const malhas: MalhaCrua[] = [];
+  const montadas: unknown[] = [];
   m.montar(ETIQUETAS).traverse((o) => {
     const malha = o as unknown as { isMesh?: boolean; geometry: { attributes: Record<string, BufferAttribute>; index: BufferAttribute }; material: Material };
     if (!malha.isMesh) return;
+    montadas.push(o);
     malhas.push({
       classe: malha.material.name as Classe,
       atributos: Object.entries(malha.geometry.attributes).map(([nome, a]) => ({ nome, vetor: a.array as Float32Array, tamanho: a.itemSize, normalizado: a.normalized })),
       indices: malha.geometry.index.array as Uint16Array,
     });
   });
-  return { malhas, falhas, portas };
+  // portão é do muro, que não se solta
+  const soltas = m.derrubaveis.slice(construidas).filter((p) => p.nome !== 'portao');
+  return { malhas, falhas, portas, pecas: { coisas: recolher(soltas, montadas), vaos: recolher(m.vaos.map((v) => v.peca), montadas) } };
 }

@@ -184,12 +184,12 @@ export function acabarTurno(d: Dia, r: ResultadoDoTurno): Acerto {
   return { diaria: DIARIA, gorjeta: Math.round(r.gorjeta), ivo: Math.round(r.humor * 6) + 1, fala };
 }
 
-/** Dorme e acorda no dia seguinte. Quem não foi trabalhar não ganhou, e é só isso. Verdadeiro se o patrão comenta: só na primeira de faltas seguidas. */
-export function dormir(d: Dia): boolean {
-  const faltou = d.turno === 'antes';
-  if (faltou) d.faltas++;
+/** Dorme e acorda no dia seguinte. Quem não foi trabalhar, ou largou no meio, não ganhou, e é só isso. Devolve o que o patrão comenta: da falta, só na primeira seguida. */
+export function dormir(d: Dia): 'ivo.faltou' | 'ivo.largou' | null {
+  const { turno } = d;
+  if (turno === 'antes') d.faltas++;
   Object.assign(d, amanhecer(d.n + 1));
-  return faltou && d.faltas === 1;
+  return turno === 'dentro' ? 'ivo.largou' : turno === 'antes' && d.faltas === 1 ? 'ivo.faltou' : null;
 }
 
 const TURNOS_DO_DIA: readonly Dia['turno'][] = ['antes', 'dentro', 'feito', 'folga'];

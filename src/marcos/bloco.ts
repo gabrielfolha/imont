@@ -4,7 +4,7 @@ import { areaDe } from '../cenario/construcao/paredes';
 import { Malha, type MateriaisMalha } from '../cenario/malha';
 import type { Predio } from '../real/formato';
 import { Colados, type MateriaisColados } from './colados';
-import type { Chao, Marco } from './conhecidos/marco';
+import type { Chao, Marco, PontoDeGente } from './conhecidos/marco';
 import { MARCOS, erguerComercio } from './index';
 import type { Erguido, Lugar, Ponto, Solido, TipoComercio } from './tipos';
 
@@ -106,20 +106,23 @@ function colher(m: Malha, x: Colados, x0: number, z0: number): PecaCrua[] {
 
 /** Trecho em que as peças da mesma classe viram uma só: cada peça é uma chamada à placa de vídeo, e triângulo sobra. */
 const QUADRA = 100;
+/** O miúdo some de longe pedaço a pedaço: o trecho dele é menor. */
+const QUADRINHA = 50;
 
-/** Junta as peças de mesma classe por quadra. O miúdo fica como veio, que ele some de longe pedaço a pedaço. */
+/** Junta as peças de mesma classe por quadra. */
 function juntar(pecas: readonly PecaCrua[]): PecaCrua[] {
   const grupos = new Map<string, PecaCrua[]>();
-  pecas.forEach((p, i) => {
+  for (const p of pecas) {
     const v = p.atributos.find((a) => a.nome === 'position')!.vetor;
     let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
     for (let k = 0; k < v.length; k += 3) {
       [x0, x1] = [Math.min(x0, v[k]!), Math.max(x1, v[k]!)];
       [z0, z1] = [Math.min(z0, v[k + 2]!), Math.max(z1, v[k + 2]!)];
     }
-    const chave = p.alcance ? `solta${i}` : [p.classe, p.sombra, p.ordem, Math.floor((x0 + x1) / 2 / QUADRA), Math.floor((z0 + z1) / 2 / QUADRA), p.atributos.map((a) => a.nome)].join();
+    const l = p.alcance ? QUADRINHA : QUADRA;
+    const chave = [p.classe, p.sombra, p.ordem, Math.floor((x0 + x1) / 2 / l), Math.floor((z0 + z1) / 2 / l), p.atributos.map((a) => a.nome)].join();
     (grupos.get(chave) ?? grupos.set(chave, []).get(chave)!).push(p);
-  });
+  }
   return [...grupos.values()].map((g): PecaCrua => {
     const [um] = g as [PecaCrua, ...PecaCrua[]];
     if (g.length === 1) return um;
@@ -140,8 +143,20 @@ function juntar(pecas: readonly PecaCrua[]): PecaCrua[] {
       for (const i of p.indices) indices[k++] = i + base;
       base += vertices[q]!;
     });
-    return { ...um, atributos, indices };
+    // o alcance é medido do meio do trecho: um trecho maior precisa de mais, para a beirada dele não sumir perto do carro
+    const alcance = um.alcance && Math.max(...g.map((p) => p.alcance - raioDe(p.atributos[0]!.vetor))) + raioDe(atributos[0]!.vetor);
+    return { ...um, atributos, indices, alcance };
   });
+}
+
+/** Metade da diagonal do que a peça ocupa. */
+function raioDe(posicoes: ArrayLike<number>): number {
+  const [min, max] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  for (let i = 0; i < posicoes.length; i++) {
+    min[i % 3] = Math.min(min[i % 3]!, posicoes[i]!);
+    max[i % 3] = Math.max(max[i % 3]!, posicoes[i]!);
+  }
+  return Math.hypot(...max.map((v, k) => v - min[k]!)) / 2;
 }
 
 /** Os vetores que podem ser soltos ao atravessar, sem cópia. */
@@ -191,6 +206,8 @@ export interface MarcosDoBloco {
   paredes: Prisma[];
   /** Só na versão de perto: some ao chão da física. */
   chao: ChaoFisico;
+  /** Bancos, degraus e cantos em que cabe gente, nas coordenadas da cidade. Só na versão de perto. */
+  gente: PontoDeGente[];
 }
 
 const ALTURA_PAREDE = 9;
@@ -204,16 +221,17 @@ export function erguerMarcos(i: number, j: number, tamanho: number, chao: Chao, 
   m.simples = simples;
   const solidos: Solido[] = [];
   const paredes: Prisma[] = [];
+  const gente: PontoDeGente[] = [];
   const visto = chaoVisto(chao);
   for (const k of doBloco(i, j, tamanho)) {
-    k.erguer({ m, x, chao: visto, solidos, terra: (a, b) => !k.pisos.some((p) => dentro(p, a, b)) });
+    k.erguer({ m, x, chao: visto, solidos, gente, terra: (a, b) => !k.pisos.some((p) => dentro(p, a, b)) });
     for (const contorno of k.paredes) {
       const alturas = contorno.map(([a, b]) => chao(a, b));
       paredes.push({ contorno, base: Math.min(...alturas) - 0.5, topo: Math.max(...alturas) + ALTURA_PAREDE });
     }
   }
   const pecas = colher(m, x, i * tamanho, j * tamanho);
-  return { pecas, solidos, paredes, chao: simples ? { posicoes: new Float32Array(), indices: new Uint32Array() } : chaoDasPecas(pecas) };
+  return { pecas, solidos, paredes, gente, chao: simples ? { posicoes: new Float32Array(), indices: new Uint32Array() } : chaoDasPecas(pecas) };
 }
 
 /** Sempre a mesma escolha para a mesma semente; os pesos imitam uma rua de comércio de cidade do interior. */

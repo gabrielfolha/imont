@@ -223,7 +223,7 @@ function bananeira(m: Malha, e: number, r: Sorte): void {
 export function bola(m: Malha, x: number, y: number, z: number, altura: number, r: Sorte): void {
   const l = altura * entre(r, 0.42, 0.6);
   const g = r() * Math.PI;
-  const tom = misturarCor([0.8, 0.9, 0.72], [1.15, 1.12, 0.78], r());
+  const tom = misturarCor([0.6, 0.72, 0.56], [0.95, 0.98, 0.66], r());
   for (let k = 0; k < 3; k++) {
     const a = g + (k * Math.PI) / 3;
     carta(m, k ? 'trepadeira' : 'miuda', { pe: [x, y - altura * 0.08, z], eixo: [0, altura, 0], lado: [Math.cos(a) * l, 0, Math.sin(a) * l], normal: [-Math.sin(a) * 0.3, 0.55, Math.cos(a) * 0.3], normalPonta: [0, 1, 0], tom, luz: 0.8, vento: 0 });

@@ -45,7 +45,7 @@ export const modeloPor = (acaso: number) => {
   return FROTA_DA_RUA.find((m) => (resto -= m.peso) < 0) ?? FROTA_DA_RUA[0]!;
 };
 /** Cores de carro como se vê na rua: branco, prata, preto e cinza são quatro em cada cinco. */
-const CORES = [
+export const CORES = [
   '#e9e8e4', '#e9e8e4', '#e9e8e4', '#e9e8e4', '#e9e8e4', '#e9e8e4', '#b9bcc0', '#b9bcc0', '#b9bcc0', '#b9bcc0', '#1b1c1e', '#1b1c1e', '#1b1c1e',
   '#5b5f66', '#5b5f66', '#5b5f66', '#8c1f1c', '#8c1f1c', '#23466b', '#7a2a2a', '#c9b48f', '#2e5d57',
 ];

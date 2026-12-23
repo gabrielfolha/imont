@@ -34,7 +34,9 @@ export interface Peca {
   /** Direção do x de quem o desenhou, com tamanho 1. */
   dx: number;
   dz: number;
-  fatias: Fatia[];
+  fatias: readonly Fatia[];
+  /** Desenha de novo só esta peça, igual: para quando os números da malha grande já foram para a placa de vídeo e saíram da memória. */
+  refazer?: () => readonly Fatia[];
 }
 
 /** Quem é dono de cada trecho de uma malha que ainda está sendo montada. */
@@ -50,7 +52,7 @@ export class Partilha {
   }
 
   entregar(malha: Mesh): void {
-    for (const { peca, inicio, total } of this.trechos) peca.fatias.push({ malha, inicio, total });
+    for (const { peca, inicio, total } of this.trechos) (peca.fatias as Fatia[]).push({ malha, inicio, total });
   }
 }
 
@@ -64,11 +66,16 @@ export interface Alvenaria {
 const SOMBRA: Record<Classe, readonly [faz: boolean, recebe: boolean]> = {
   grosso: [true, true], miudo: [false, true], chao: [false, true], tinta: [false, true], longe: [false, false], vidro: [false, true], escrito: [false, true], folha: [true, true], folhaBaixa: [true, true], mato: [false, true], caidas: [false, true], folhaLonge: [false, false],
 };
-/** Até onde o miúdo e o capim aparecem, a partir do meio do trecho. */
-const ALCANCE: Partial<Record<Classe, number>> = { miudo: 48, mato: 42, escrito: 75 };
+/** Até onde o miúdo, o capim e o letreiro aparecem, a partir da beira do pedaço. */
+const ALCANCE: Partial<Record<Classe, number>> = { miudo: 26, mato: 20, escrito: 36 };
 /** Lado do pedaço de chão que vira uma malha só: o que está fora da vista não é desenhado. */
 const TRECHO: Record<Classe, number> = { grosso: 32, miudo: 32, escrito: 60, chao: 52, tinta: 52, longe: 240, vidro: 32, folha: 40, folhaBaixa: 40, mato: 32, caidas: 52, folhaLonge: 240 };
 
+/**
+ * Em quantas partes de cada lado se corta um bloco da cidade. Cada parte é uma chamada à placa de vídeo, e um bloco visto
+ * de perto tem dezenas de casas: menos partes, e nenhuma sobra na divisa.
+ */
+const PARTES: Record<Classe, number> = { grosso: 4, miudo: 5, escrito: 2, chao: 2, tinta: 2, longe: 1, vidro: 3, folha: 3, folhaBaixa: 2, mato: 4, caidas: 1, folhaLonge: 1 };
 /** Camada do que só quem olha direto vê: num espelho o capim não se nota, e lá ele sairia mais duas vezes por quadro. */
 export const SO_DIRETO = 1;
 
@@ -81,12 +88,12 @@ export function montarClasse(classe: Classe, geometria: BufferGeometry, m: Mater
   const alcance = ALCANCE[classe];
   if (!alcance) return malha;
   geometria.computeBoundingSphere();
-  const { center } = geometria.boundingSphere!;
+  const { center, radius } = geometria.boundingSphere!;
   const lod = new LOD();
   lod.position.copy(center);
   malha.position.copy(center).negate();
   malha.updateMatrix();
-  return lod.addLevel(malha, 0).addLevel(new Group(), alcance);
+  return lod.addLevel(malha, 0).addLevel(new Group(), alcance + radius);
 }
 
 /** Vértices que crescem conforme se desenha. */
@@ -176,7 +183,19 @@ export class Malha {
   readonly alvenarias: Alvenaria[] = [];
   dono: Peca | null = null;
 
-  constructor(private registrar = false) {}
+  /** `bloco` é o lado do bloco da cidade que se desenha, com o canto na origem do mapa: aí os pedaços são os de `PARTES`. */
+  constructor(private registrar = false, private readonly bloco = 0) {}
+
+  private trecho(classe: Classe, x: number, z: number): string {
+    const { bloco } = this;
+    if (!bloco) {
+      const lado = this.simples ? TRECHO.longe : TRECHO[classe];
+      return `${classe}|${Math.floor(x / lado)}|${Math.floor(z / lado)}`;
+    }
+    const n = this.simples ? 1 : PARTES[classe];
+    const parte = (v: number) => Math.min(n - 1, Math.max(0, Math.floor((v / bloco) * n)));
+    return `${classe}|${parte(x)}|${parte(z)}`;
+  }
 
   /** Desenha dentro de outra base, dada na atual. */
   em(q: Quadro, desenhar: () => void): void {
@@ -287,8 +306,7 @@ export class Malha {
     const cx = pontos.reduce((s, p) => s + p[0], 0) / pontos.length;
     const cz = pontos.reduce((s, p) => s + p[2], 0) / pontos.length;
     const [wx, wz] = this.noMapa(cx, cz);
-    const lado = this.simples ? TRECHO.longe : TRECHO[classe];
-    const chave = `${classe}|${Math.floor(wx / lado)}|${Math.floor(wz / lado)}`;
+    const chave = this.trecho(classe, wx, wz);
     let b = this.baldes.get(chave);
     if (!b) this.baldes.set(chave, (b = new Balde()));
     b.abrir(pontos.length);

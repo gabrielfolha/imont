@@ -1,8 +1,9 @@
 import { MARCOS } from '../marcos';
-import { type ChaoFisico, type PecaCrua, chaoDasPecas, erguerComercios, erguerMarcos } from '../marcos/bloco';
+import { type ChaoFisico, type PecaCrua, chaoDasPecas, erguerComercios, erguerMarcos, naVagaDeMarco } from '../marcos/bloco';
 import type { Parada, Solido } from '../marcos/tipos';
 import type { Bloco, Predio } from './formato';
 import type { P3, Tecelao } from './malha';
+import { edificioDe } from './moradas';
 import { type Porta, portasDoComercio } from './portas';
 import type { Chao } from './terreno';
 
@@ -63,10 +64,18 @@ export interface Comercio {
 
 const bordaDe = (chao: Chao) => (x: number, z: number) => chao.medir(x, z).borda;
 
+/** Separa os prédios de moradia e os galpões, que são do bairro, dos que viram comércio. */
+function repartir(bloco: Bloco | undefined, chao: Chao): { doBairro: Predio[]; daRua: Predio[] } {
+  const [doBairro, daRua]: [Predio[], Predio[]] = [[], []];
+  for (const p of bloco?.predios ?? []) (!naVagaDeMarco(p) && edificioDe(p, chao) ? doBairro : daRua).push(p);
+  return { doBairro, daRua };
+}
+
 /** Versão de ver de perto: só desenho. */
 export function comercioDePerto(i: number, j: number, lado: number, bloco: Bloco | undefined, chao: Chao): Comercio {
-  const c = erguerComercios(bloco?.predios ?? [], i * lado, j * lado, chao.altura, bordaDe(chao), false);
-  return { pecas: [...erguerMarcos(i, j, lado, chao.altura, false).pecas, ...c.pecas], resto: c.resto };
+  const { doBairro, daRua } = repartir(bloco, chao);
+  const c = erguerComercios(daRua, i * lado, j * lado, chao.altura, bordaDe(chao), false);
+  return { pecas: [...erguerMarcos(i, j, lado, chao.altura, false).pecas, ...c.pecas], resto: [...c.resto, ...doBairro] };
 }
 
 /** Versão de ver de longe, e tudo o que é sólido vai para `t`. Devolve também os prédios em que não se entra, as portas e onde se abastece e calibra. */
@@ -76,12 +85,14 @@ export function comercioDeLonge(t: Tecelao, i: number, j: number, lado: number, 
   const inteiro = erguerMarcos(i, j, lado, chao.altura, false);
   tecerPiso(t, inteiro.chao, x0, z0);
   for (const q of inteiro.paredes) tecerMuro(t, q.contorno, q.base, q.topo);
-  const c = erguerComercios(bloco?.predios ?? [], x0, z0, chao.altura, bordaDe(chao), true);
+  const { doBairro, daRua } = repartir(bloco, chao);
+  const c = erguerComercios(daRua, x0, z0, chao.altura, bordaDe(chao), true);
+  const resto = [...c.resto, ...doBairro];
   // na beira da calçada a terra mergulha, e só o piso do pátio segura as rodas
   tecerPiso(t, chaoDasPecas(c.pecas), x0, z0);
   for (const s of [...inteiro.solidos, ...c.feitos.flatMap((f) => f.solidos)]) tecerSolido(t, s);
   const pecas = inteiro.pecas.length ? erguerMarcos(i, j, lado, chao.altura, true).pecas : [];
-  return { pecas: [...pecas, ...c.pecas], resto: c.resto, fechados: [...c.resto, ...c.feitos.filter((f) => f.fechado).map((f) => f.predio)],
+  return { pecas: [...pecas, ...c.pecas], resto, fechados: [...resto, ...c.feitos.filter((f) => f.fechado).map((f) => f.predio)],
     portas: portasDoComercio(c.feitos),
     paradas: c.feitos.flatMap((f) => f.paradas),
   };

@@ -10,6 +10,7 @@ const v = new Vector3();
 export function extrair({ malha, inicio, total }: Fatia, [px, py, pz]: readonly [number, number, number]): BufferGeometry {
   const { geometry: g, matrixWorld } = malha;
   const giro = new Matrix3().getNormalMatrix(matrixWorld);
+  const numeros = Uint32Array.from({ length: total }, (_, i) => (g.index ? g.index.getX(inicio + i) : inicio + i));
   const nova = new BufferGeometry();
   for (const [nome, a] of Object.entries(g.attributes) as [string, BufferAttribute | InterleavedBufferAttribute][]) {
     // a normal sai em ponto flutuante, mesmo que na malha grande ela venha espremida em bytes: a peça ainda vai ser torcida
@@ -17,8 +18,13 @@ export function extrair({ malha, inicio, total }: Fatia, [px, py, pz]: readonly 
     const n = normal ? 3 : a.itemSize;
     const Tipo = (normal ? Float32Array : a.array.constructor) as new (n: number) => Float32Array;
     const copia = new BufferAttribute(new Tipo(total * n), n, a.normalized && !normal);
+    if (!normal && nome !== 'position' && a instanceof BufferAttribute) {
+      for (let i = 0; i < total; i++) for (let k = 0; k < n; k++) copia.array[i * n + k] = a.array[numeros[i]! * n + k]!;
+      nova.setAttribute(nome, copia);
+      continue;
+    }
     for (let i = 0; i < total; i++) {
-      const de = g.index ? g.index.getX(inicio + i) : inicio + i;
+      const de = numeros[i]!;
       if (nome === 'position') {
         v.fromBufferAttribute(a, de).applyMatrix4(matrixWorld);
         copia.setXYZ(i, v.x - px, v.y - py, v.z - pz);

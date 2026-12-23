@@ -2,19 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { hatch91 as ficha } from '../src/carros';
 import type { FotoCarro } from '../src/fisica/carro';
 import { geometriaDirecao } from '../src/fisica/direcao';
-import { pontas } from '../src/fisica/forma';
+import { meiaLargura, pontas } from '../src/fisica/forma';
 import { Sonda } from '../src/jogo/arredores';
 import { type Objeto, SEM_GIRO } from '../src/mapa/objetos';
 import { RUA } from '../src/mapa/rua';
 import { mapaDe } from '../src/lugares/mapas';
 
 const { frente, traseira } = pontas(ficha);
+/** O mais largo que a lataria tem de frente para um muro de 1 m no meio do carro. */
+const lado = Math.max(...[-0.5, 0, 0.5].map((z) => meiaLargura(ficha, z)));
 const caixa = (x: number, z: number, mx = 0.5, mz = 0.5): Objeto => ({ nome: 'muro', forma: { tipo: 'caixa', meia: [mx, 1, mz] }, pos: [x, 1, z], rot: SEM_GIRO });
 const em = (x: number, z: number, rumo = 0) => ({ pos: [x, 0, z], rot: [0, Math.sin(rumo / 2), 0, Math.cos(rumo / 2)], rodas: [] }) as unknown as FotoCarro;
 
 describe('sonda: o espaço em volta do carro', () => {
   it('mede o vão de cada lado, também com o carro virado', () => {
-    const s = new Sonda([caixa(0, frente + 1.2 + 0.5), caixa(0, traseira - 0.4 - 0.5), caixa(ficha.largura / 2 + 0.25 + 0.5, 0)], ficha, () => 0);
+    const s = new Sonda([caixa(0, frente + 1.2 + 0.5), caixa(0, traseira - 0.4 - 0.5), caixa(lado + 0.25 + 0.5, 0)], ficha, () => 0);
     const a = s.medir(em(0, 0));
     expect(a.vaos.frente!.distancia).toBeCloseTo(1.2, 3);
     expect(a.vaos.tras!.distancia).toBeCloseTo(0.4, 3);
