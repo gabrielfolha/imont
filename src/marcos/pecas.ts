@@ -37,6 +37,13 @@ export const TINTA_BRANCA = acabamento('liso', '#cfccc2', { aspereza: 1.2, baixo
 export const LUZ = '#fff6df';
 const JUNTA = acabamento('liso', '#3a3c3d', { aspereza: 0.8 });
 
+/** A primeira cor que se lê em cima do fundo; sem nenhuma, grafite ou creme. Tijolo e madeira contam como fundo médio. */
+export function legivel(fundo: Acabamento, ...cores: readonly string[]): string {
+  const luz = (c: Cor) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+  const f = luz(fundo.tinta) * (['tijolinho', 'pedra', 'madeira'].includes(fundo.camada) ? 0.45 : 0.9);
+  return [...cores, '#2c2d2f', '#f2efe6'].find((c) => Math.abs(luz(cor(c)) - f) > 0.36) ?? (f > 0.5 ? '#2c2d2f' : '#f2efe6');
+}
+
 /** Escreve centrado num retângulo, com o maior corpo que cabe. Devolve onde ficou. */
 export function escrever(o: Pick<Obra, 'm' | 'x'>, texto: string, x0: number, x1: number, y0: number, y1: number, z: number, c: string, e: { icone?: Icone; brilho?: number; relevo?: number; lado?: 'meio' | 'esquerda'; corIcone?: string; /** Quanto a placa deita para trás a cada metro que sobe. */ deita?: number } = {}): readonly [number, number] {
   const t = recorteTexto(texto);
@@ -283,13 +290,14 @@ export function vagasNaFrente(o: Obra, x0: number, x1: number, porta: readonly [
   const z0 = recuo - comprimento;
   const [a, b] = [porta[0] - 0.3, porta[1] + 0.3];
   let n = 0;
+  const total = Math.max(0, Math.floor((a - x0 - 0.1) / 2.4)) + Math.max(0, Math.floor((x1 - 0.1 - b) / 2.4));
   const lado = (p: number, q: number) => {
     const k = Math.floor((q - p) / 2.4);
     if (k < 1) return;
     const l = Math.min(2.7, (q - p) / k);
     for (let i = 0; i < k; i++) {
       const [e, d] = [p + l * i, p + l * (i + 1)];
-      const reservada = n === 0;
+      const reservada = n === 0 && total > 2;
       if (i === 0) faixa(o, e, z0, e, recuo, 0.1, TINTA_BRANCA);
       faixa(o, d, z0, d, recuo, 0.1, TINTA_BRANCA);
       const meio = (e + d) / 2;

@@ -6,7 +6,7 @@ import type { Interior } from '../interiores';
 import type { Aviso, Icone } from '../nomes';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BRANCO, type Obra, PRETO, bandeira, escrever, fachadaDeVidro, janelaAlta, marquise, mesaDeBar, painel, portaDeAco, subida, toldo, vagasNaFrente,
+  ACM, ALUMINIO, BRANCO, type Obra, PRETO, bandeira, escrever, fachadaDeVidro, janelaAlta, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, toldo, vagasNaFrente,
 } from '../pecas';
 
 /** Jeitos de frente que se vê na cidade: caixa de chapa, parede pintada com toldo, marquise de concreto e moldura saltada. */
@@ -92,7 +92,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
   const y0 = piso + vidroAlto + (modo === 'marquise' ? 0.36 : 0.1);
   const y1 = y0 + letreiroH;
   const brilho = chance(r, 0.7) ? 0.9 : 0.25;
-  const texto = (x0: number, x1: number, a: number, b: number, z: number, relevo: number) => escrever(o, o.nome, x0, x1, a, b, z, letra, { icone: e.icone, brilho, relevo });
+  const texto = (x0: number, x1: number, a: number, b: number, z: number, relevo: number, c: string = letra) => escrever(o, o.nome, x0, x1, a, b, z, c, { icone: e.icone, brilho, relevo });
   if (modo === 'chapa') {
     painel(o, -0.04, L + 0.04, y0, y1, 0, 0.32, chapa);
     m.caixa(-0.04, L + 0.04, y0 - 0.07, y0, 0, 0.34, ACM(detalhe), 'fedb');
@@ -104,7 +104,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
     texto(0.7, L - 0.7, y0 + letreiroH * 0.16, y1 - letreiroH * 0.16, s + 0.005, 0.06);
   } else if (modo === 'marquise') {
     marquise(o, 0, L, y0 - 0.3, Math.min(1.5, 1 + o.recuo), 0.16, CONCRETO);
-    texto(0.4, Math.min(L - 0.3, 0.4 + letreiroH * 11), y0 + letreiroH * 0.12, y1 - letreiroH * 0.2, 0.01, 0.06);
+    texto(0.4, Math.min(L - 0.3, 0.4 + letreiroH * 11), y0 + letreiroH * 0.12, y1 - letreiroH * 0.2, 0.01, 0.06, legivel(parede, letra, fundo, detalhe));
   } else {
     const larg = Math.min(L - 0.6, Math.max(4, L * 0.75));
     const xe = (L - larg) / 2;

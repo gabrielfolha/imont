@@ -9,14 +9,14 @@ import type { Interior } from '../interiores';
 import { type Aviso, type Icone, NOMES } from '../nomes';
 import { marcarPorta, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BRANCO, type Obra, PRETO, bandeira, escrever, fachadaDeVidro, janelaAlta, luminaria, marquise, painel, portaDeAco, subida, vagasNaFrente, vidroRaso,
+  ACM, ALUMINIO, BRANCO, type Obra, PRETO, bandeira, escrever, fachadaDeVidro, janelaAlta, luminaria, legivel, marquise, painel, portaDeAco, subida, vagasNaFrente, vidroRaso,
 } from '../pecas';
 
 /** Feitios de fachada acima do térreo. */
 export type Fachada = 'faixas' | 'grelha' | 'sacadas' | 'vidro' | 'janelas';
 
 const PASTILHAS = ['#7d8f96', '#b9a37e', '#8c5a48', '#c9c6ba', '#5f7a74', '#a9b2b0', '#b08a5e'] as const;
-const PAREDES = ['#d5cfbf', '#c6c7c2', '#cdbfa2', '#dbd9d0', '#b8bdbb', '#c2ae95'] as const;
+const PAREDES = ['#d5cfbf', '#c6c7c2', '#cdbfa2', '#dbd9d0', '#b8bdbb', '#c2ae95', '#9fb0b8', '#a9b8a4', '#c08a68', '#8f9a9c', '#e6e1d3', '#a8765e'] as const;
 
 interface Torre {
   /** Laje em cima do térreo. */
@@ -98,6 +98,11 @@ export function torre(o: Obra, t: Torre): number {
       }
     }
   }
+  if (t.fachada === 'janelas' && n > 2) {
+    // colunas salientes de outra cor entre as janelas, de alto a baixo
+    const quais = escolher(r, [[1, n - 1], Array.from({ length: n - 1 }, (_, i) => i + 1), [1], []]);
+    for (const i of new Set(quais)) m.caixa(passo * i - 0.22, passo * i + 0.22, t.y0, topo + h, 0, 0.14, t.detalhe, 'fedb', { topo: topo + h });
+  }
   if (t.ar !== false && !m.simples && (t.fachada === 'janelas' || t.fachada === 'faixas')) {
     // aparelho de ar um aqui outro ali, como em todo prédio velho
     for (let a = 0; a < t.andares; a++) if (chance(r, 0.45)) arCondicionado(m, passo * Math.floor(r() * n) + 0.08, t.y0 + a * t.pe + 0.28, t.fachada === 'faixas' ? 0.02 : 0);
@@ -164,7 +169,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
   const cor = reboco(escolher(r, PAREDES), 0.3 + o.c.idade * 0.4);
   const detalhe: Acabamento = fachada === 'faixas' || fachada === 'grelha' ? acabamento('pastilha', escolher(r, PASTILHAS), { sujeira: 0.35 }) : fachada === 'vidro' ? ACM(escolher(r, ['#5d666c', '#c9ccca', '#8c5a3a', '#2f4a5c'])) : reboco(escolher(r, ['#a86f4f', '#8d9488', '#7f8b93', '#b98a5e', '#6f7f8a']), 0.45);
   const base = Math.min(...o.contorno.map(([a, b]) => o.chao(a, b))) - 0.5;
-  const pedra = acabamento('liso', escolher(r, ['#4e4a47', '#8a8178', '#a59a8a']), { aspereza: 0.5, sujeira: 0.3 });
+  const pedra = escolher(r, [acabamento('liso', '#4a4845', { aspereza: 0.45, sujeira: 0.3 }), acabamento('liso', '#8a8178', { aspereza: 0.5, sujeira: 0.3 }), acabamento('tijolinho', '#ffffff', { sujeira: 0.3 }), acabamento('pastilha', escolher(r, PASTILHAS), { sujeira: 0.3 }), acabamento('pedra', '#b7b0a4', { sujeira: 0.35 })]);
 
   // porta do prédio na ponta alta da ladeira
   const sobe = o.chao(L) - o.chao(0);
@@ -227,7 +232,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
   if (!corrida) cinta(m, o.contorno, y1 - 0.1, y1 + 0.05, 0.05, CONCRETO, [0]);
 
   // nome do prédio em cima da porta, com o número
-  escrever(o, o.nome, hall[0] + 0.15, hall[1] - 0.15, pisoHall + 2.75, pisoHall + (corrida ? 3.15 : 2.95), 0.02, corrida ? '#3a3c3e' : '#e9e4d8', { relevo: 0.03 });
+  escrever(o, o.nome, hall[0] + 0.15, hall[1] - 0.15, pisoHall + 2.75, pisoHall + (corrida ? 3.15 : 2.95), 0.02, corrida ? legivel(cor, '#3a3c3e') : legivel(pedra, '#e9e4d8'), { relevo: 0.03 });
   subida(o, porta[0], porta[1], pisoHall);
   marcarPorta(o, (porta[0] + porta[1]) / 2);
   luminaria(o, (hall[0] + hall[1]) / 2, pisoHall + 2.69, -0.25, 0.25);
@@ -247,7 +252,8 @@ export function edificio(o: Obra, k: PlanoPredio): void {
   if (k.letreiro) {
     const [fundo, letra] = escolher(r, k.letreiro);
     const topo = y1 + (andares - 1) * 2.95;
-    if (fachada === 'vidro' || fachada === 'grelha' || k.icone === 'cama') escrever(o, o.nome, 0.5, L - 0.5, topo + 0.1, topo + 0.85, fachada === 'grelha' ? 0.44 : 0.37, letra === '#ffffff' ? '#f2efe6' : letra, { relevo: 0.08, brilho: 1 });
+    const atras = fachada === 'vidro' ? detalhe : fachada === 'grelha' ? CONCRETO : cor;
+    if (fachada === 'vidro' || fachada === 'grelha' || k.icone === 'cama') escrever(o, o.nome, 0.5, L - 0.5, topo + 0.1, topo + 0.85, fachada === 'grelha' ? 0.44 : fachada === 'vidro' ? 0.37 : 0.16, legivel(atras, letra, fundo), { relevo: 0.08, brilho: 1 });
     if (k.icone) bandeira(o, hall[0] > L / 2 ? 0.4 : L - 0.4, y1 + 0.5, 0, ACM(fundo), k.icone, letra, 1.2);
     if (k.aviso) escrever(o, k.aviso, hall[0], hall[1], pisoHall + 3.0, pisoHall + 3.14, 1.505, '#f0ede2');
   }

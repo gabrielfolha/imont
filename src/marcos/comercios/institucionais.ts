@@ -8,7 +8,7 @@ import { cruz, disco, janelaArco } from '../conhecidos/arcos';
 import { recorteIcone } from '../letras';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BRANCO, type Obra, anotarSolido, escrever, fachadaDeVidro, janelaAlta, marquise, noChao, painel, piso as chaoDe, portaDeAco, retanguloDentro, subida, vagasNaFrente, vidroRaso,
+  ACM, ALUMINIO, BRANCO, type Obra, anotarSolido, escrever, fachadaDeVidro, janelaAlta, legivel, marquise, noChao, painel, piso as chaoDe, portaDeAco, retanguloDentro, subida, vagasNaFrente, vidroRaso,
 } from '../pecas';
 
 const PATIO = acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.35, sujeira: 0.3 });
@@ -95,8 +95,14 @@ export function escola(o: Obra): void {
   m.caixa(porta[1] + 0.05, e1, baixo - 0.3, alto, 0, 0.6, ACM(segunda, 0.3), 'fed', { topo: alto });
   painel(o, porta[0] - 0.05, porta[1] + 0.05, piso + 2.6, alto, 0, 0.6, ACM(segunda, 0.3), 'fb', 1.5);
   m.piso(e0, e1, alto, 0, 0.6, CONCRETO);
-  const lx0 = Math.max(0.3, porta[0] - 4);
-  escrever(o, o.nome, lx0, Math.min(L - 0.3, porta[1] + 4), piso + 2.75, piso + 3.3, 0.66, forte === '#2a6ab0' ? '#1f3f78' : '#2a2c2e', { relevo: 0.03 });
+  // nome na faixa entre a última janela e o alto da parede, no lado que tem mais espaço
+  const [n0, n1] = e0 > L - e1 ? [0.4, e0 - 0.3] : [e1 + 0.3, L - 0.4];
+  const placaL = Math.min(n1 - n0, 13);
+  if (placaL > 3) {
+    const nx = e0 > L - e1 ? n1 - placaL : n0;
+    painel(o, nx, nx + placaL, topo - 0.5, topo + 0.62, 0, 0.14, ACM(forte, 0.25), 'fedcb', 2.2);
+    escrever(o, o.nome, nx + 0.3, nx + placaL - 0.3, topo - 0.36, topo + 0.48, 0.145, legivel(ACM(forte), '#f4f1e8'), { relevo: 0.03 });
+  } else escrever(o, o.nome, e0 + 0.15, e1 - 0.15, piso + 2.85, piso + 3.5, 0.62, legivel(ACM(segunda), '#f4f1e8'));
   o.x.letra(m, recorteIcone('lapis'), (porta[0] + porta[1]) / 2 - 0.6, (porta[0] + porta[1]) / 2 + 0.6, topo - 0.4, topo + 0.8, 0.61, [0.96, 0.95, 0.9], 0.2);
   marquise(o, e0, e1, piso + 2.62, 1.8, 0.14, CONCRETO);
   subida(o, porta[0], porta[1], piso);
@@ -157,14 +163,16 @@ export function ginasio(o: Obra): void {
       const x = Math.min(l - 0.2, Math.max(0.2, (l * k) / n));
       if (i === 0 && x > porta[0] - 0.4 && x < porta[1] + 0.4) continue;
       m.caixa(x - 0.2, x + 0.2, baixo - 0.4, topo, 0, 0.28, CONCRETO, 'fed', { topo });
-      if (k === n || m.simples || (i === 0 && l < 12)) continue;
+      if (k === n || m.simples || (i === 0 && (l < 12 || !cheio))) continue;
       const [p, q] = [x + 0.5, (l * (k + 1)) / n - 0.5];
       m.caixa(p, q, topo - 1.7, topo - 0.7, 0, 0.05, ACM('#8e969a', 0.4), 'fedcb');
       m.com({ classe: 'miudo' }, () => { for (let h = 0; h < 5; h++) m.placa(p + 0.05, q - 0.05, topo - 1.62 + h * 0.19, topo - 1.55 + h * 0.19, 0.055, ACM('#3f4548')); });
     }
   }));
   marquise(o, porta[0] - 1.2, porta[1] + 1.2, piso + 2.95, 2, 0.2, ACM(forte, 0.3));
-  escrever(o, o.nome, Math.max(0.6, L / 2 - 7), Math.min(L - 0.6, L / 2 + 7), topo - 1.55, topo - 0.45, 0.3, forte, { icone: 'bola', relevo: 0.06 });
+  const cor = cheio ? legivel(ACM(forte), '#f4f1e8') : forte;
+  const [ny0, ny1] = cheio ? [topo + 0.35, topo + Math.min(4.5, (x1 - x0) * 0.16) * 0.62] : [topo - 1.55, topo - 0.45];
+  escrever(o, o.nome, L * 0.2, L * 0.8, ny0, ny1, cheio ? z1 + 0.02 : 0.3, cor, { icone: 'bola', relevo: 0.08, brilho: 0.5 });
   subida(o, porta[0], porta[1], piso);
   marcarPorta(o, (porta[0] + porta[1]) / 2, 1.4);
   vagasNaFrente(o, 0, L, porta, acabamento('asfaltoVelho', '#ffffff'));
@@ -297,7 +305,8 @@ export function hospital(o: Obra): void {
     o.x.letra(m, recorteIcone('cruz'), (f0 + f1) / 2 - lado / 2, (f0 + f1) / 2 + lado / 2, topo - lado * 0.6, topo + lado * 0.4, 0.36, [0.97, 0.97, 0.95], 1);
   }
   marquise(o, porta[0] - 1.4, porta[1] + 1.4, piso + 3.0, Math.min(3.5, 1.4 + o.recuo * 0.4), 0.3, ACM(forte));
-  escrever(o, o.nome, Math.max(0.6, (f0 + f1) / 2 - 7), Math.min(L - 0.6, (f0 + f1) / 2 + 7), piso + 3.42, piso + 4.2, 0.4, o.andares > 1 ? '#ffffff' : forte, { relevo: 0.08, brilho: 0.9 });
+  if (o.andares > 1) escrever(o, o.nome, f0 + 0.25, f1 - 0.25, piso + 3.75, piso + 4.6, 0.36, '#ffffff', { relevo: 0.05, brilho: 0.9 });
+  else escrever(o, o.nome, Math.max(0.6, (f0 + f1) / 2 - 7), Math.min(L - 0.6, (f0 + f1) / 2 + 7), piso + 3.42, piso + 4.2, 0.12, forte, { relevo: 0.08, brilho: 0.9 });
   subida(o, porta[0], porta[1], piso);
   marcarPorta(o, (porta[0] + porta[1]) / 2, 1.2);
   if (temPS) {
