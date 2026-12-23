@@ -48,7 +48,9 @@ export class DiarioDeRua {
       this.rastro.push(m.fase === 'rodando' ? `${carro.velocidade.toFixed(1)} quer ${alvo.toFixed(1)}${livre < 20 ? ` (${metros.toFixed(1)} m)` : ''}` : `${carro.velocidade.toFixed(1)} ${m.fase}`);
       if (this.rastro.length > 7) this.rastro.shift();
     }
-    const [e, r] = [mundo.encostos[0], mundo.raspoes[0]];
+    // com a lataria e o fundo encostando juntos, quem conta é o ponto mais alto
+    const alto = <T extends { onde: V3 }>(v: readonly T[]): T | undefined => [...v].sort((a, b) => b.onde[1] - a.onde[1])[0];
+    const [e, r] = [alto(mundo.encostos), alto(mundo.raspoes)];
     if (e || r) this.ultimo = this.descrever((e ?? r)!.onde, e?.objeto ?? null);
     const { toques } = historia!.mundo;
     if (toques > this.contados) {
