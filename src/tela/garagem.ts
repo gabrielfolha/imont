@@ -81,6 +81,8 @@ export class Garagem {
   }
 
   sair(): void {
+    // Esc de novo enquanto o carro escolhido ainda está chegando na rua
+    if (this.raiz.hidden) return;
     // ainda baixando outro carro: vale o que está no prato
     this.pedido++;
     const id = this.montado?.ficha.id ?? '';

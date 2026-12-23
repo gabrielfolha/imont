@@ -26,6 +26,17 @@ export async function mundoUnico({ pagina, foto }) {
   await clicar(pagina, process.env.CARRO ?? 'Trilha Norte');
   await pagina.waitForTimeout(2500);
   await foto('unico-garagem');
+  // o prato gira sozinho: confere pela altura da câmera e pela distância, que só o ponteiro muda
+  const prato = () => pagina.evaluate(() => { const { altura, zoom } = window.__imont.jogo.porCima.garagem.estudio; return { altura, zoom }; });
+  const parado = await prato();
+  await pagina.mouse.move(900, 350);
+  await pagina.mouse.down();
+  await pagina.mouse.move(700, 450, { steps: 5 });
+  await pagina.mouse.up();
+  await pagina.mouse.wheel(0, -200);
+  await pagina.waitForTimeout(300);
+  const mexido = await prato();
+  console.log('ponteiro   ', mexido.altura === parado.altura ? 'NÃO GIRA' : 'gira o carro', mexido.zoom === parado.zoom ? 'NÃO APROXIMA' : 'e aproxima');
   await clicar(pagina, 'Pronto');
   await pagina.waitForTimeout(1200);
   console.log('garagem    ', JSON.stringify(await menu(pagina)));
