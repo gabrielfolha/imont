@@ -15,8 +15,9 @@ import { transformWithOxc } from 'vite';
 import * as daCidade from './roteiros-cidade.mjs';
 import * as dasMissoes from './roteiros-jogo.mjs';
 import * as doMundoUnico from './roteiros-unico.mjs';
+import * as daVida from './roteiros-vida.mjs';
 
-const roteiros = { ...dasMissoes, ...daCidade, ...doMundoUnico };
+const roteiros = { ...dasMissoes, ...daCidade, ...doMundoUnico, ...daVida };
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const [nome = 'geral', largura = '1440', altura = '900', proporcao = '1'] = process.argv.slice(2);

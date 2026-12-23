@@ -160,9 +160,14 @@ export class Passeio implements NaTela {
     this.tempo += PASSO;
   }
 
+  /** Quanto do último passo da física já deve aparecer na tela, de 0 a 1. */
+  get entrePassos(): number {
+    return this.sobra / PASSO;
+  }
+
   /** Estado para desenhar agora, entre os dois últimos passos. */
   foto(c: CarroDaRua = this.dele): FotoCarro {
-    return this.frota.foto(c, this.sobra / PASSO);
+    return this.frota.foto(c, this.entrePassos);
   }
 
   /** Acelerando com o freio de mão puxado. */

@@ -164,6 +164,11 @@ export class Som {
     if (this.ctx && this.ligado && volume > 0.02) tocar({ c: this.ctx, destino: this.geral, ruido: this.ruido, volume, lado });
   }
 
+  /** A mesa de som, para quem mantém sons contínuos; nula antes do primeiro clique. */
+  get saida(): Saida | null {
+    return this.ctx && { c: this.ctx, destino: this.geral, ruido: this.ruido, volume: 1, lado: 0 };
+  }
+
   batida(velocidade: number): void {
     const c = this.ctx;
     if (!c || !this.ligado) return;

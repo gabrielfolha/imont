@@ -1,4 +1,5 @@
 import type { Pe } from '../cenario/rua/postes';
+import { type PontoDaRua, pontoDaRua } from '../transito/ponto-da-rua';
 import type { Bloco, PecaVia } from './formato';
 import { ALTURA_CALCADA, RAMPA_REBAIXO, type Quadro, altoDe, foraDe } from './perfil';
 import { Pista } from './vias';
@@ -68,12 +69,14 @@ type ComReserva = PecaVia & { livres?: readonly { s0: number; s1: number; lado: 
 export class Trecho {
   readonly pecas: { pista: Pista; bloco: Bloco }[] = [];
   private lista: { s: number; pe: Pe; ordem: number }[] | null = null;
+  private paradas: PontoDaRua[] | null = null;
 
   constructor(readonly id: number, private readonly asfalto: Asfalto) {}
 
   juntar(via: PecaVia, bloco: Bloco): void {
     this.pecas.push({ pista: new Pista(via), bloco });
     this.pecas.sort((a, b) => a.pista.s0 - b.pista.s0);
+    this.paradas = null;
   }
 
   /** A peça em que `s` cai: a última que já começou. */
@@ -92,11 +95,17 @@ export class Trecho {
     return this.pecas.flatMap(({ pista }) => ((pista.via as ComReserva).livres ?? []).filter((q) => q.lado === lado));
   }
 
-  /** Longe `folga` da rampa de qualquer guia rebaixada, `esquina` do cruzamento e fora das frentes reservadas. */
+  /** Onde o ônibus encosta: o trânsito põe ali a placa e o abrigo, e a guia fica livre. */
+  private pontos(): readonly PontoDaRua[] {
+    return (this.paradas ??= this.pecas.flatMap(({ pista }) => pontoDaRua(pista.via) ?? []));
+  }
+
+  /** Longe `folga` da rampa de qualquer guia rebaixada, `esquina` do cruzamento fora das frentes reservadas e do ponto de ônibus. */
   livre(s: number, lado: 1 | -1, folga: number, esquina: number): boolean {
     if (!this.peca(s) || this.reservas(lado).some((q) => s > q.s0 - folga - 0.5 && s < q.s1 + folga + 0.5)) return false;
     const [a, b] = [this.pecas[0]!.pista, this.pecas.at(-1)!.pista];
     if (s < a.s0 + (a.via.pontas[0].cruzamento ? esquina : 0) || s > b.s1 - (b.via.pontas[1].cruzamento ? esquina : 0)) return false;
+    if (lado < 0 && this.pontos().some((q) => s > q.de - folga && s < q.ate + folga)) return false;
     return this.pecas.every(({ pista }) => pista.via.rebaixos.every((r) => r.lado !== lado || Math.abs(s - r.s) > r.largura / 2 + RAMPA_REBAIXO + folga));
   }
 

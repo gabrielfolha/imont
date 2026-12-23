@@ -39,6 +39,14 @@ export async function gestos({ pagina, foto }) {
   }
 }
 
+/** O gesto de tirar foto, de lado e de frente. */
+export async function tirarFoto({ pagina, foto }) {
+  await no(pagina, 'tira', { quem: 3, gesto: 'foto', tempos: [0.5, 1.2, 2.2, 3.8], vista: [2.6, 1.4, 2.6], fov: 32 });
+  await foto('gesto-foto-1');
+  await no(pagina, 'tira', { quem: 11, gesto: 'foto', tempos: [0.5, 1.2, 2.2, 3.8], vista: [-3.6, 1.4, -0.6], fov: 32 });
+  await foto('gesto-foto-2');
+}
+
 /** Costas das regatas de perto: a estampa não pode apertar no meio. */
 export async function costas({ pagina, foto }) {
   const lisa = { cima: 'regata', estampa: 'listras', baixo: 'bermuda', corBaixo: '#5b6673', estampaBaixo: 'lisa' };

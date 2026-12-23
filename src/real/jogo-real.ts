@@ -11,6 +11,7 @@ import { carregarCarro, carroDe } from '../garagem/catalogo';
 import { montarCarro, vestir } from '../garagem/modelos';
 import { type Visual, lerVisuais } from '../garagem/visual';
 import { type V3, rumoDe } from '../fisica/matematica';
+import { type CarroVisto, carroNaRua } from '../pessoas/mente/transito-perto';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from '../jogo/ajustes';
 import { type Acao, Entrada } from '../jogo/entrada';
 import type { Onde } from '../jogo/onde';
@@ -35,6 +36,7 @@ import { APe } from '../pessoas/a-pe';
 import { Multidao } from '../pessoas/mente/multidao';
 import { Estorvos } from '../pessoas/mente/plano';
 import { Cidade } from './cidade';
+import { carregarCidade } from './consulta';
 import type { Indice } from './formato';
 import { Gerador } from './gerador';
 import { criarMateriaisReais } from './materiais-reais';
@@ -42,6 +44,7 @@ import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { aquecerFrota } from './frota-parada';
 import { FROTA_DA_RUA } from './parados';
 import { Passeio } from './passeio';
+import { Vida } from './vida';
 
 type Tela = 'jogando' | 'pausado';
 
@@ -94,6 +97,8 @@ export class JogoReal {
   private readonly alvoDoSol = new Vector3();
   /** Carros cujo modelo inteiro já foi montado por alguém ter chegado perto. */
   private readonly montados = new Set<string>();
+  /** Trânsito, ônibus, faróis e gente a pé. */
+  vida: Vida | null = null;
   private ultimo = 0;
   private relogioRua = 0;
 
@@ -140,6 +145,11 @@ export class JogoReal {
     passeio.colocar(x, z, rumo, onde ? onde.y + 1 : undefined);
     await avisar(0.8, 'Aquecendo a placa de vídeo');
     const jogo = new JogoReal(app, video, cena, sol, cidade, passeio, modelo, espelhos, indice);
+    jogo.vida = await Vida.abrir(await carregarCidade(base), jogo.som);
+    jogo.vida.usarMundo(passeio.mundo, (x, z) => passeio.pisoEm(x, z));
+    cena.add(jogo.vida.grupo);
+    // quem anda a pé divide a calçada com a gente da cidade
+    jogo.aPe.multidao = jogo.vida.gente.multidao;
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await jogo.aquecer(avisar);
     jogo.abertura = performance.now();
@@ -310,6 +320,12 @@ export class JogoReal {
     this.cameras.trocar('atras');
   }
 
+  /** Os carros parados que uma batida empurrou, para o trânsito e a gente desviarem deles. */
+  private foraDoLugar(): CarroVisto[] {
+    const { frota, dele } = this.passeio;
+    return frota.carros.filter((c) => c !== dele && frota.andou(c) > 0.3).map((c) => carroNaRua(c.carro.ficha, c.objeto.pos, rumoDe(c.objeto.rot), c.carro.velocidade));
+  }
+
   /** Um quadro. `dt` vem de fora para os testes poderem andar mais rápido que o relógio. */
   quadro(dt: number, desenhar = true): void {
     if (desenhar && this.porCima?.quadro(dt)) return;
@@ -325,6 +341,12 @@ export class JogoReal {
     const [x, z] = this.aPe.quem.modo === 'aPe' ? [this.aPe.quem.andante.x, this.aPe.quem.andante.z] : [foto.pos[0], foto.pos[2]];
     this.cidade.atualizar(x, z);
     p.estacionados.seguir(x, z);
+    if (this.tela === 'jogando' && this.vida) {
+      const a = this.aPe.quem.modo === 'aPe' ? this.aPe.quem.andante : null;
+      const carro = carroNaRua(p.ficha, foto.pos, rumoDe(foto.rot), p.carro.velocidade);
+      // a pé, o carro largado é mais um parado na rua
+      this.vida.passo(dt, { x, z, carros: a ? [] : [carro], outros: a ? [carro, ...this.foraDoLugar()] : this.foraDoLugar(), aPe: a && { x: a.x, z: a.z, vx: a.vx, vz: a.vz } });
+    }
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
     // o painel, o som e as luzes só leem o que o passeio tem em comum com uma missão
     const comoMissao = p as unknown as Partida;
@@ -350,6 +372,7 @@ export class JogoReal {
         setTimeout(() => montarCarro(carroDe(id)), 0);
       }
     }
+    this.vida?.desenhar(this.tela === 'jogando' ? dt : 0, camera, p.entrePassos);
     this.hud.dica.mostrar(this.tela !== 'jogando' ? null : this.aPe.dica);
     const dentro = dosOlhos && !this.aPe.fora;
     this.hud.atualizar(comoMissao, volante, this.entrada.pe, dentro);
@@ -369,6 +392,7 @@ export class JogoReal {
     this.hud.raiz.classList.toggle('olhando', olhar.esquerda || olhar.direita || olhar.tras);
     const { r, largura, altura } = this.video;
     this.cameras.usarTela(largura, altura, this.aPe.fora);
+    if (this.vida) this.hud.baloes.atualizar(this.vida.falantes(), camera, largura, altura);
     r.info.reset();
     // a sombra acompanha quem joga, no carro ou a pé
     this.sol.seguir(this.aPe.fora ? this.alvoDoSol.set(x, this.aPe.quem.pe[1], z) : this.modelo.grupo.position);
