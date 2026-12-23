@@ -73,7 +73,7 @@ function lote(b: Montador, m: Materiais, l: Lote, i: number, r: () => number): v
 
   // portão de garagem nas guias rebaixadas, portãozinho nas outras casas
   const porta = m.liso(PORTAS[i % PORTAS.length]!, 0.55, 0.25);
-  if (l.portao !== undefined) portaoDeRipas(cx, porta, muro, chaoBaixo, l.portao, 2.9, 2.0);
+  if (l.portao !== undefined) b.peca('portao', l.lado * (muro - 0.0275), l.portao, () => portaoDeRipas(cx, porta, muro, chaoBaixo, l.portao!, 2.9, 2.0));
   if (!naLadeira) portaoDeRipas(cx, porta, muro, chaoBaixo, l.portao !== undefined ? l.z0 + 0.9 : (l.z0 + l.z1) / 2 + (r() - 0.5) * 2, 0.95, 1.95);
 
   // lanças de ferro no alto de alguns muros; primavera em outros

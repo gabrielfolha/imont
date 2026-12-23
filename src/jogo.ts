@@ -11,8 +11,10 @@ import { type Acao, Entrada } from './jogo/entrada';
 import { PASSO, type Partida } from './jogo/partida';
 import { meioDaVaga } from './jogo/via';
 import type { Vaga } from './mapa/missoes';
+import type { Objeto } from './mapa/objetos';
 import { FIXOS } from './mapa/obstaculos';
 import { alturaChao } from './mapa/terreno';
+import { COMO_SE_CHAMA } from './quebra/reacoes';
 import { Som } from './som/som';
 import { Gente } from './pessoas/gente3d';
 import { formaDoCarro } from './pessoas/mente/plano';
@@ -57,6 +59,8 @@ export class Jogo {
   private relogio = 0;
   /** A parada obrigatória já foi cumprida no quadro anterior. */
   private podeSair = false;
+  /** O que a gente da rua já sabe que está no caminho. */
+  private contornados: readonly Objeto[] = [];
   private readonly painel: HTMLElement;
   private cartao: HTMLElement | null = null;
   private ultimo = 0;
@@ -117,10 +121,10 @@ export class Jogo {
   /** Põe na rua o carro com esse id e liga nele tudo que não depende da medida do carro. */
   private embarcar(id: string): Bordo {
     const b = new Bordo(this.J, this.cenario, this.fundo, id, this.ajustes, this.opcoes.cambio);
-    b.partida.aoBater = (e) => {
-      this.som.batida(e.velocidade);
-      this.hud.avisar(`Encostou: ${e.nome}`, 'ruim');
-    };
+    const { quebra } = b.partida;
+    b.partida.aoBater = (e) => this.hud.avisar(`${quebra.mexidos.get(e.indice)?.solto ? 'Derrubou' : 'Encostou'}: ${COMO_SE_CHAMA[e.nome] ?? e.nome}`, 'ruim');
+    quebra.ouvir((i) => this.som.impacto(i, this.cameras.camera.position.distanceTo(this.alvo.set(...i.onde))));
+    this.cenario.quebrados.ligar(quebra);
     b.partida.aoRecusar = (l) => this.hud.avisar(l.onde === 'longe' ? 'O lugar combinado é mais perto da marca no mapa' : 'Aqui o carro atrapalha a passagem', 'ruim', 2.4);
     b.partida.aoFreioDeMao = (puxou) => this.som.freioDeMao(puxou);
     b.partida.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
@@ -143,9 +147,9 @@ export class Jogo {
   /** Troca o carro que se dirige, na mesma missão, que recomeça com as vagas na medida dele. */
   trocarCarro(id: string): void {
     const { indice } = this.partida;
+    this.cenario.quebrados.desligar();
     this.bordo.sair();
     this.bordo = this.embarcar(id);
-    this.gente.multidao.trocarEstorvos(estorvosDe(this.partida.obstaculos));
     this.opcoes.carro = this.bordo.ficha.id;
     salvarOpcoes(this.opcoes);
     this.partida.comecar(indice);
@@ -161,7 +165,9 @@ export class Jogo {
     };
     const { cena } = this.cenario;
     const passadas = [{ cena, camera: this.cameras.camera, alvo: null }, ...this.espelhos.passadas(cena)];
+    this.cenario.quebrados.ensaiar(true);
     await aquecer({ r: this.video.r, passadas, quadros: [vista('atras'), vista('motorista'), vista('cima'), vista('vitrine')] }, avisar);
+    this.cenario.quebrados.ensaiar(false);
     this.cameras.trocar(nome);
   }
 
@@ -333,6 +339,7 @@ export class Jogo {
     const rumo = rumoDe(rot);
     const v = this.partida.carro.velocidade;
     const { multidao } = this.gente;
+    if (this.contornados !== this.partida.presentes) multidao.trocarEstorvos(estorvosDe((this.contornados = this.partida.presentes)));
     multidao.foco = { x: pos[0], z: pos[2], raio: 38 };
     multidao.avancar(dt, [{ forma: formaDoCarro(this.bordo.ficha, pos[0], pos[2], rumo), vx: Math.sin(rumo) * v, vz: Math.cos(rumo) * v }]);
   }
@@ -357,6 +364,7 @@ export class Jogo {
     }
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
     const foto = p.foto();
+    this.cenario.quebrados.atualizar(this.tela === 'pausado' ? 0 : dt, p.entrePassos);
     posicionar(this.modelo, foto, volante);
     acenderLuzes(this.modelo, p, dt);
     if (this.tela !== 'pausado') this.viver(dt, foto);

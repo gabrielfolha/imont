@@ -79,7 +79,7 @@ export function dentroDe(p: Ponto, poligono: readonly Ponto[]): boolean {
 
 /** Mede o espaço em volta do carro e prevê para onde ele vai. Só geometria: não olha para a física nem para a tela. */
 export class Sonda {
-  private readonly tudo: { objeto: Objeto; pontos: Ponto[]; meio: Ponto; raio: number }[];
+  private tudo!: { objeto: Objeto; pontos: Ponto[]; meio: Ponto; raio: number }[];
   private readonly carro: Ponto[];
   private readonly frente: number;
   private readonly traseira: number;
@@ -87,14 +87,19 @@ export class Sonda {
 
   /** `chao` dá a altura do piso em cada ponto do mapa: é por ela que a sonda acha a guia. */
   constructor(objetos: readonly Objeto[], private readonly ficha: FichaCarro, private readonly chao: (x: number, z: number) => number) {
+    this.trocarObjetos(objetos);
+    this.carro = contorno(ficha);
+    ({ frente: this.frente, traseira: this.traseira } = pontas(ficha));
+    this.estercoMaximo = geometriaDirecao(ficha).estercoMaximo;
+  }
+
+  /** O que há em volta mudou: algo caiu, saiu do lugar ou voltou. */
+  trocarObjetos(objetos: readonly Objeto[]): void {
     this.tudo = objetos.map((objeto) => {
       const pontos = contornoDe(objeto);
       const meio: Ponto = [objeto.pos[0], objeto.pos[2]];
       return { objeto, pontos, meio, raio: Math.max(...pontos.map(([x, z]) => Math.hypot(x - meio[0], z - meio[1]))) };
     });
-    this.carro = contorno(ficha);
-    ({ frente: this.frente, traseira: this.traseira } = pontas(ficha));
-    this.estercoMaximo = geometriaDirecao(ficha).estercoMaximo;
   }
 
   medir(foto: FotoCarro): Arredores {

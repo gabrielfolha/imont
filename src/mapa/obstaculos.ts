@@ -1,6 +1,8 @@
 import { type FichaCarro, hatch91, lumiar4 } from '../carros';
 import { pontas } from '../fisica/forma';
+import { raioDoTronco } from './arvores';
 import type { Missao } from './missoes';
+import { MIUDEZAS, objetoDaMiudeza } from './miudezas';
 import { type NomeObjeto, type Objeto, SEM_GIRO, assentar } from './objetos';
 import { GARAGEM, RUA } from './rua';
 import { alturaChao } from './terreno';
@@ -31,14 +33,15 @@ export const PILARES = { meia: 0.17, pontos: [[-12.0, GARAGEM.z + 1.52], [-12.0,
 export const POSTES: { x: number; z: number }[] = [
   { x: 5.05, z: -36 }, { x: 5.05, z: -10 }, { x: 5.05, z: 15 }, { x: 5.05, z: 39 }, { x: 5.05, z: 63 }, { x: 5.05, z: 87 },
 ];
-export const ARVORES: { x: number; z: number; porte: number; flor: 'amarela' | 'verde' }[] = [
-  { x: -5.35, z: 1.6, porte: 1, flor: 'verde' },
+/** `nova` é muda de rua, de tronco fino: quebra com batida de carro. */
+export const ARVORES: { x: number; z: number; porte: number; flor: 'amarela' | 'verde'; nova?: boolean }[] = [
+  { x: -5.35, z: 1.6, porte: 1, flor: 'verde', nova: true },
   { x: -5.35, z: 17.6, porte: 1.12, flor: 'amarela' },
-  { x: 5.4, z: 4.5, porte: 0.95, flor: 'verde' },
+  { x: 5.4, z: 4.5, porte: 1.15, flor: 'verde', nova: true },
   { x: 5.4, z: -20, porte: 1.05, flor: 'amarela' },
   { x: -5.35, z: -30, porte: 1.05, flor: 'verde' },
-  { x: 5.4, z: 28, porte: 0.9, flor: 'verde' },
-  { x: -5.35, z: 53.5, porte: 0.95, flor: 'verde' },
+  { x: 5.4, z: 28, porte: 1.1, flor: 'verde', nova: true },
+  { x: -5.35, z: 53.5, porte: 1.05, flor: 'verde', nova: true },
   { x: 5.4, z: 74, porte: 1.1, flor: 'amarela' },
 ];
 export const PLACAS: { x: number; z: number; texto: 'vaga' | 'rua' }[] = [
@@ -78,14 +81,15 @@ caixa('parede', PREDIO.x0, PREDIO.x1, PREDIO.z1 - PREDIO.parede, PREDIO.z1, teto
 for (const [x, z] of PILARES.pontos) caixa('pilar', x - PILARES.meia, x + PILARES.meia, z - PILARES.meia, z + PILARES.meia, teto, piso - 0.2);
 
 for (const p of POSTES) cilindro('poste', p.x, p.z, 0.15, 7.6);
-for (const a of ARVORES) cilindro('arvore', a.x, a.z, 0.14 * a.porte, 2.6);
+for (const a of ARVORES) cilindro('arvore', a.x, a.z, raioDoTronco(a.porte, a.nova), a.nova ? 2.2 : 2.6);
 for (const l of LIXEIRAS) {
   const y = alturaChao(l.x, l.z);
   caixa('lixeira', l.x - LIXEIRA.fundo / 2, l.x + LIXEIRA.fundo / 2, l.z - LIXEIRA.largura / 2, l.z + LIXEIRA.largura / 2, LIXEIRA.altura, y);
 }
 for (const p of PLACAS) cilindro('placa', p.x, p.z, 0.03, 2.3);
+objetos.push(...MIUDEZAS.map(objetoDaMiudeza));
 
-/** O que nunca sai do lugar: muros, paredes, pilares, postes, árvores, placas e lixeiras. */
+/** O que não é carro: muros, paredes, pilares, postes, árvores, placas, lixeiras e miudezas. */
 export const FIXOS: readonly Objeto[] = objetos;
 
 /** Pneus a 20 cm da guia. */

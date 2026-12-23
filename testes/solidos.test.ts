@@ -6,6 +6,7 @@ import { criarPredio } from '../src/cenario/predio';
 import { FIXOS, PREDIO } from '../src/mapa/obstaculos';
 import { RUA } from '../src/mapa/rua';
 import { alturaChao } from '../src/mapa/terreno';
+import { reacaoDe } from '../src/quebra/reacoes';
 
 type Ponto = readonly [number, number, number];
 
@@ -100,7 +101,15 @@ describe('tudo que se vê é sólido', () => {
     expect(fantasmas.map((o) => `${o.nome} ${onde(o.pos)}`)).toEqual([]);
   });
 
-  it.each(['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede'])('sem a colisão de %s o teste acusa', (nome) => {
+  it('tudo que se solta sabe onde está desenhado', () => {
+    const { derrubaveis } = montarRua(materiais);
+    const soltos = FIXOS.filter((o) => reacaoDe(o).curso < Infinity || o.nome === 'portao');
+    expect(soltos.length).toBeGreaterThan(30);
+    const perdidos = soltos.filter((o) => !derrubaveis.some((p) => p.nome === o.nome && p.fatias.length > 0 && Math.hypot(p.x - o.pos[0], p.z - o.pos[2]) < 0.05));
+    expect(perdidos.map((o) => `${o.nome} ${onde(o.pos)}`)).toEqual([]);
+  });
+
+  it.each(['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede', 'cone', 'cavalete', 'saco', 'vaso', 'orelhao', 'banco', 'grade'])('sem a colisão de %s o teste acusa', (nome) => {
     const resto = FIXOS.filter((o) => o.nome !== nome);
     expect(solidos.flat().some((p) => !temCorpo(p, resto))).toBe(true);
   });

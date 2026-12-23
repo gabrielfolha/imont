@@ -7,6 +7,7 @@ import { type Missao, criarMissoes } from '../mapa/missoes';
 import { type Objeto, assentar } from '../mapa/objetos';
 import { criarObstaculos } from '../mapa/obstaculos';
 import { alturaChao, gerarTerreno } from '../mapa/terreno';
+import { Quebra } from '../quebra/quebra';
 import type { Ajustes } from './ajustes';
 import { Sonda } from './arredores';
 import { ANGULO_ACEITO, type Encaixe, type Resultado, medir, pontuar } from './avaliacao';
@@ -62,7 +63,12 @@ export class Partida {
   aoFreioDeMao: (puxou: boolean) => void = () => undefined;
   /** Mede o que há em volta do carro. */
   readonly sonda: Sonda;
+  /** O que o carro derruba. Ouça as batidas por aqui. */
+  readonly quebra: Quebra;
+  /** Os obstáculos como estão agora: sem o que voou, com o que ficou caído. */
+  presentes: readonly Objeto[];
   private readonly mundo: Mundo;
+  private versaoDaRua = 0;
   private readonly contato = new Map<number, number>();
   private relogio = 0;
   private sobra = 0;
@@ -85,9 +91,10 @@ export class Partida {
     this.missoes = criarMissoes(ficha);
     this.missao = this.missoes[0]!;
     this.manobra = planejar(this.missao, ficha);
-    this.obstaculos = criarObstaculos(this.missoes);
+    this.obstaculos = this.presentes = criarObstaculos(this.missoes);
     this.sonda = new Sonda(this.obstaculos, ficha, alturaChao);
     this.mundo = new Mundo(J, gerarTerreno(), [...this.obstaculos]);
+    this.quebra = new Quebra(this.mundo, (i) => this.obstaculos[i], alturaChao);
     this.carro = new Carro(this.mundo, ficha, [0, 1, 0], [0, 0, 0, 1], retrovisores);
     this.cambio = new Cambio(modo, ficha.transmissao);
     this.antes = this.agora = this.carro.foto();
@@ -98,6 +105,8 @@ export class Partida {
     this.indice = indice;
     this.missao = this.missoes[indice]!;
     this.manobra = planejar(this.missao, this.ficha);
+    this.quebra.repor();
+    this.olharRua();
     const { x, z, rumo } = this.missao.inicio;
     const { pos, rot } = assentar(this.ficha, x, z, rumo);
     this.carro.colocar(pos, rot);
@@ -143,6 +152,8 @@ export class Partida {
     if (mao !== this.maoPuxada) this.aoFreioDeMao((this.maoPuxada = mao));
     this.carro.aplicarForcas(PASSO);
     this.mundo.passo(PASSO);
+    this.quebra.passo(PASSO);
+    if (this.quebra.versao !== this.versaoDaRua) this.olharRua();
     this.antes = this.agora;
     this.agora = this.carro.foto();
     this.relogio += PASSO;
@@ -156,6 +167,14 @@ export class Partida {
     this.conferirSeta();
     this.conferirParada(v);
     this.conferirFim(v, c);
+  }
+
+  /** Refaz a lista do que está no caminho quando alguma coisa cai ou volta ao lugar. */
+  private olharRua(): void {
+    if (this.versaoDaRua === this.quebra.versao) return;
+    this.versaoDaRua = this.quebra.versao;
+    this.presentes = this.obstaculos.flatMap((o, i) => this.quebra.resta(o, i));
+    this.sonda.trocarObjetos(this.presentes);
   }
 
   private contarToques(): void {
@@ -229,7 +248,7 @@ export class Partida {
     if (!chegou || Math.abs(v) >= 0.05 || this.recusou || !(puxou || (this.certo && !mexeu))) return void (this.fim = 0);
     this.fim += PASSO / (puxou ? TEMPO_FREIO_MAO : TEMPO_LARGADO);
     if (this.fim < 1) return;
-    const lugar = avaliarLugar(this.agora, this.ficha, this.missao, this.encaixe, this.obstaculos, this.sonda);
+    const lugar = avaliarLugar(this.agora, this.ficha, this.missao, this.encaixe, this.presentes, this.sonda);
     if (lugar.vale) return void (this.resultado = this.pontuar(lugar));
     this.recusou = true;
     // no meio da ladeira o freio de mão é parte da missão, não o fim dela
@@ -264,9 +283,14 @@ export class Partida {
     return this.manobra.via.ver(pos[0], pos[2], rumoDe(rot));
   }
 
+  /** Quanto do último passo já se vê, de 0 a 1: tudo que anda é desenhado entre os dois últimos. */
+  get entrePassos(): number {
+    return this.sobra / PASSO;
+  }
+
   /** Estado para desenhar agora, entre os dois últimos passos. */
   foto(): FotoCarro {
-    return misturarFotos(this.antes, this.agora, this.sobra / PASSO);
+    return misturarFotos(this.antes, this.agora, this.entrePassos);
   }
 
   /** Maior escorregamento entre as rodas e se alguma raspa na guia, para o som. */
@@ -276,6 +300,7 @@ export class Partida {
   }
 
   destruir(): void {
+    this.quebra.destruir();
     this.mundo.destruir();
   }
 }

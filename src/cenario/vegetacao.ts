@@ -1,4 +1,5 @@
 import { type BufferAttribute, CylinderGeometry, Euler, type Material, Matrix4, PlaneGeometry, Vector3 } from 'three';
+import { medidasDaArvore, raioDoTronco } from '../mapa/arvores';
 import { ARVORES } from '../mapa/obstaculos';
 import { alturaChao } from '../mapa/terreno';
 import type { Materiais } from './materiais';
@@ -30,26 +31,33 @@ function copa(b: Montador, mats: Material[], centro: Vector3, raio: number, n: n
 
 export function criarArvores(b: Montador, m: Materiais): void {
   const r = sorteio(99);
-  for (const a of ARVORES) {
+  for (const a of ARVORES) b.peca('arvore', a.x, a.z, () => {
     const y = alturaChao(a.x, a.z);
     const e = a.porte;
     const ipe = a.flor === 'amarela';
     const tronco = ipe ? m.troncoIpe : m.tronco;
-    b.por(tronco, new CylinderGeometry(0.1 * e, 0.15 * e, 2.7 * e, 9), a.x, y + 1.35 * e, a.z);
-    for (let k = 0; k < 5; k++) {
-      const ang = (k / 5) * Math.PI * 2 + r();
-      const g = new CylinderGeometry(0.03 * e, 0.075 * e, 1.7 * e, 6);
-      g.translate(0, 0.85 * e, 0);
-      b.por(tronco, g, a.x, y + 2.5 * e, a.z, FOLHA, new Euler(Math.cos(ang) * 0.75, 0, Math.sin(ang) * 0.75));
-    }
     const mats = ipe ? [m.folhaIpe] : [m.folhaVerde, m.folhaVerde, m.folhaClara];
-    const centro = new Vector3(a.x, y + 4.15 * e, a.z);
-    copa(b, mats, centro, 1.75 * e, 95, r);
+    const { raio, tronco: alto, copa: meio, raioCopa } = medidasDaArvore(raioDoTronco(e, a.nova));
+    const centro = new Vector3(a.x, y + meio, a.z);
+    b.por(tronco, new CylinderGeometry(raio * 0.71, raio * 1.07, alto, a.nova ? 8 : 9), a.x, y + alto / 2, a.z);
+    for (let k = 0; k < (a.nova ? 4 : 5); k++) {
+      const ang = (k / (a.nova ? 4 : 5)) * Math.PI * 2 + r();
+      const l = raioCopa * 0.97;
+      const g = new CylinderGeometry(raio * 0.21, raio * 0.54, l, 6);
+      g.translate(0, l / 2, 0);
+      b.por(tronco, g, a.x, y + alto * 0.93, a.z, FOLHA, new Euler(Math.cos(ang) * 0.75, 0, Math.sin(ang) * 0.75));
+    }
+    if (a.nova) {
+      copa(b, mats, centro, raioCopa, 46, r);
+      copa(b, mats, centro.clone().add(new Vector3(0, raioCopa * 0.5, 0)), raioCopa * 0.7, 20, r);
+      return;
+    }
+    copa(b, mats, centro, raioCopa, 95, r);
     for (let k = 0; k < 3; k++) {
       const ang = (k / 3) * Math.PI * 2 + 0.6;
       copa(b, mats, centro.clone().add(new Vector3(Math.cos(ang) * 1.15 * e, (r() - 0.35) * 0.9, Math.sin(ang) * 1.15 * e)), 1.05 * e, 38, r);
     }
-  }
+  });
 }
 
 /** Primavera ou trepadeira caindo por cima do muro. */

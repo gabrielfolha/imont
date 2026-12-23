@@ -1,6 +1,21 @@
 import { BoxGeometry, type BufferGeometry, Euler, Group, type Material, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+/** Um trecho de uma malha compartilhada, contado em vértices desenhados. */
+export interface Fatia {
+  malha: Mesh;
+  inicio: number;
+  total: number;
+}
+
+/** O que foi desenhado de um objeto do mapa: por aqui dá para tirar só ele do meio dos outros. */
+export interface Peca {
+  nome: string;
+  x: number;
+  z: number;
+  fatias: Fatia[];
+}
+
 interface Opcoes {
   sombra?: boolean;
   recebe?: boolean;
@@ -12,9 +27,19 @@ interface Opcoes {
 export class Montador {
   /** Tudo que foi desenhado, guardado só quando um teste vai conferir contra a física. */
   readonly pecas: { solido: boolean; geometria: BufferGeometry }[] = [];
+  /** Os objetos que podem sair do lugar. Só ficam prontos depois de `montar`. */
+  readonly derrubaveis: Peca[] = [];
   constructor(private readonly registrar = false) {}
 
-  private lotes = new Map<string, { material: Material; op: Opcoes; partes: BufferGeometry[] }>();
+  private lotes = new Map<string, { material: Material; op: Opcoes; partes: BufferGeometry[]; donos: (Peca | null)[] }>();
+  private dono: Peca | null = null;
+
+  /** Tudo que `desenhar` puser é do objeto do mapa com esse nome nesse lugar. */
+  peca(nome: string, x: number, z: number, desenhar: () => void): void {
+    this.derrubaveis.push((this.dono = { nome, x, z, fatias: [] }));
+    desenhar();
+    this.dono = null;
+  }
 
   por(material: Material, geometria: BufferGeometry, x = 0, y = 0, z = 0, op: Opcoes = {}, giro?: Euler): void {
     const g = geometria.index ? geometria.toNonIndexed() : geometria.clone();
@@ -26,8 +51,9 @@ export class Montador {
     const trecho = Math.floor((caixa.min.z + caixa.max.z) / 2 / 26);
     const chave = `${material.uuid}|${op.sombra ?? true}|${op.recebe ?? true}|${trecho}`;
     let l = this.lotes.get(chave);
-    if (!l) this.lotes.set(chave, (l = { material, op, partes: [] }));
+    if (!l) this.lotes.set(chave, (l = { material, op, partes: [], donos: [] }));
     l.partes.push(g);
+    l.donos.push(this.dono);
   }
 
   /** Caixa entre dois cantos, com a textura em metros divididos por `ladrilho`. */
@@ -43,9 +69,23 @@ export class Montador {
       m.receiveShadow = l.op.recebe ?? true;
       m.matrixAutoUpdate = false;
       grupo.add(m);
+      this.repartir(m, l.partes, l.donos);
     }
     this.lotes.clear();
     return grupo;
+  }
+
+  /** Conta a cada dono que trecho da malha é dele, juntando os vizinhos. */
+  private repartir(malha: Mesh, partes: readonly BufferGeometry[], donos: readonly (Peca | null)[]): void {
+    let inicio = 0;
+    partes.forEach((p, i) => {
+      const total = p.attributes.position!.count;
+      const fatias = donos[i]?.fatias;
+      const ultima = fatias?.at(-1);
+      if (ultima?.malha === malha && ultima.inicio + ultima.total === inicio) ultima.total += total;
+      else fatias?.push({ malha, inicio, total });
+      inicio += total;
+    });
   }
 }
 

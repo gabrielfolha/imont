@@ -1,5 +1,7 @@
 import type { Partida } from '../jogo/partida';
 import type { LeituraSensor } from '../jogo/sensor';
+import type { Impacto } from '../quebra/quebra';
+import { tocarPancada } from './pancadas';
 
 /** Bipe do sensor: notas (Hz) da frente e de trás, duração (s) e com quanta antecedência é marcado no relógio do som. */
 const BIPE = { frente: 1240, tras: 820, duracao: 0.05, antes: 0.05 };
@@ -18,6 +20,10 @@ export class Som {
   private proximoBipe = 0;
   /** O que o bipe está fazendo: só o que muda vira ordem nova no relógio do som. */
   private bipando: 'nada' | 'batidas' | 'continuo' = 'nada';
+  /** Hora das últimas batidas. */
+  private pancadas: number[] = [];
+  /** Segura o volume quando várias batidas caem juntas. */
+  private teto: DynamicsCompressorNode | null = null;
   ligado = true;
 
   iniciar(): void {
@@ -151,31 +157,17 @@ export class Som {
     f.stop(t + duracao + 0.01);
   }
 
-  batida(velocidade: number): void {
+  /** Batida em qualquer coisa da rua, com o som do que ela é feita. No máximo algumas por vez, para uma pilha caindo não virar chiado. */
+  impacto(i: Impacto, distancia: number): void {
     const c = this.ctx;
     if (!c || !this.ligado) return;
-    const forca = Math.min(1, 0.25 + velocidade / 3);
-    const t = c.currentTime;
-    const f = c.createBufferSource();
-    f.buffer = this.ruido;
-    const filtro = c.createBiquadFilter();
-    filtro.type = 'lowpass';
-    filtro.frequency.setValueAtTime(900 + forca * 2200, t);
-    filtro.frequency.exponentialRampToValueAtTime(140, t + 0.16);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.55 * forca, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-    f.connect(filtro).connect(g).connect(this.geral);
-    f.start(t, Math.random());
-    f.stop(t + 0.3);
-    const o = c.createOscillator();
-    const go = c.createGain();
-    o.frequency.setValueAtTime(110, t);
-    o.frequency.exponentialRampToValueAtTime(48, t + 0.14);
-    go.gain.setValueAtTime(0.5 * forca, t);
-    go.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
-    o.connect(go).connect(this.geral);
-    o.start(t);
-    o.stop(t + 0.22);
+    this.pancadas = this.pancadas.filter((t) => c.currentTime - t < 0.1);
+    if (this.pancadas.length >= 5) return;
+    this.pancadas.push(c.currentTime);
+    if (!this.teto) {
+      this.teto = new DynamicsCompressorNode(c, { threshold: -12, knee: 8, ratio: 10, attack: 0.002, release: 0.12 });
+      this.teto.connect(this.geral);
+    }
+    tocarPancada({ c, saida: this.teto, ruido: this.ruido }, i, distancia);
   }
 }

@@ -1,8 +1,11 @@
 import type { FichaCarro } from '../carros';
 import { type Quat, type V3, cruz, deEixos, soma, sub, unitario, vezes } from '../fisica/matematica';
+import type { Reacao } from '../quebra/reacoes';
 import { alturaChao } from './terreno';
 
-export type NomeObjeto = 'carro' | 'muro' | 'poste' | 'arvore' | 'placa' | 'pilar' | 'lixeira' | 'parede';
+export type NomeObjeto =
+  | 'carro' | 'muro' | 'poste' | 'arvore' | 'placa' | 'pilar' | 'lixeira' | 'parede'
+  | 'cone' | 'cavalete' | 'saco' | 'vaso' | 'orelhao' | 'banco' | 'grade' | 'portao';
 
 export type FormaObjeto =
   | { tipo: 'caixa'; meia: V3 }
@@ -15,6 +18,8 @@ export interface Objeto {
   forma: FormaObjeto;
   pos: V3;
   rot: Quat;
+  /** Como reage a uma batida, quando não é o que o nome dele já diz (ver `quebra/reacoes`). */
+  reacao?: Reacao;
 }
 
 export const SEM_GIRO: Quat = [0, 0, 0, 1];
