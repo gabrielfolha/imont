@@ -8,6 +8,7 @@ import { carregarCarro } from '../garagem/catalogo';
 import { montarCarro, vestir } from '../garagem/modelos';
 import { lerVisuais } from '../garagem/visual';
 import { rumoDe } from '../fisica/matematica';
+import { carroNaRua } from '../pessoas/mente/transito-perto';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from '../jogo/ajustes';
 import { type Acao, Entrada } from '../jogo/entrada';
 import { type ComandoCompleto, PASSO, type Partida } from '../jogo/partida';
@@ -23,11 +24,13 @@ import { Retrovisores } from '../tela/retrovisores';
 import { Rodizio } from '../tela/rodizio';
 import { Video } from '../tela/video';
 import { Cidade } from './cidade';
+import { carregarCidade } from './consulta';
 import type { Indice } from './formato';
 import { Gerador } from './gerador';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Passeio } from './passeio';
+import { Vida } from './vida';
 
 type Tela = 'jogando' | 'pausado';
 
@@ -48,6 +51,8 @@ export class JogoReal {
   private readonly pausa: HTMLElement;
   private nomeRua = '';
   private readonly rodizio = new Rodizio();
+  /** Trânsito, ônibus, faróis e gente a pé. */
+  vida: Vida | null = null;
   private ultimo = 0;
   private relogioRua = 0;
 
@@ -84,6 +89,9 @@ export class JogoReal {
     passeio.colocar(x, z, rumo);
     await avisar(0.8, 'Aquecendo a placa de vídeo');
     const jogo = new JogoReal(app, video, cena, sol, cidade, passeio, modelo, espelhos, indice);
+    jogo.vida = await Vida.abrir(await carregarCidade(base), jogo.som);
+    jogo.vida.usarMundo(passeio.mundo);
+    cena.add(jogo.vida.grupo);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await jogo.aquecer(avisar);
     jogo.abertura = performance.now();
@@ -187,6 +195,8 @@ export class JogoReal {
     const foto = p.foto();
     const [x, , z] = foto.pos;
     this.cidade.atualizar(x, z);
+    const carro = carroNaRua(p.ficha, foto.pos, rumoDe(foto.rot), p.carro.velocidade);
+    if (this.tela === 'jogando') this.vida?.passo(dt, { x, z, carros: [carro], aPe: null });
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
     // o painel, o som e as luzes só leem o que o passeio tem em comum com uma missão
     const comoMissao = p as unknown as Partida;
@@ -199,6 +209,7 @@ export class JogoReal {
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     const { camera } = this.cameras;
     this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
+    this.vida?.desenhar(this.tela === 'jogando' ? dt : 0, camera);
     this.hud.atualizar(comoMissao, volante, this.entrada.pe);
     const rumo = rumoDe(foto.rot);
     this.minimapa.atualizar(this.cidade.plantas(), x, z, rumo, p.carro.velocidade, dt);
@@ -219,6 +230,7 @@ export class JogoReal {
     camera.aspect = largura / altura;
     if (camera.view) camera.clearViewOffset();
     camera.updateProjectionMatrix();
+    if (this.vida) this.hud.baloes.atualizar(this.vida.falantes(), camera, largura, altura);
     r.info.reset();
     this.sol.seguir(this.modelo.grupo.position);
     const vez = this.rodizio.vez(p.carro.velocidade);
