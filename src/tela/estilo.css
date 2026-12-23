@@ -290,3 +290,5 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .carregando .barra i { display: block; height: 100%; background: var(--amarelo); transform: scaleX(0); transform-origin: left; transition: transform 0.35s ease-out; }
 .carregando p { margin: 12px 0 0; font-size: 14px; }
 .carregando .erro { color: var(--texto); font-size: 15px; }
+.menu .creditos { margin: 0; font-size: 12px; line-height: 1.5; color: var(--apagado); }
+.menu .creditos a { color: inherit; }
