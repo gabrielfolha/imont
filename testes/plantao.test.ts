@@ -353,6 +353,29 @@ describe('o turno num mundo só, a pé e de carro', () => {
 });
 
 describe('o turno que começa num mundo que já está andando', () => {
+  it.each([-27, -16, -2, 14])('com o carro dele parado na guia do restaurante, a %i m do meio da fachada, os clientes entram do mesmo jeito', async (x) => {
+    const sitio = assentado({ x: 0, y: 0, z: 0, rumo: 0 });
+    const p = await semTurno(GARAGEM, sitio, { x, z: -sitio.frente.guia - 1.2, rumo: Math.PI / 2 });
+    const antes = { ...p.dele.objeto };
+    const meu = p.dele;
+    const { plantao, t, esperar } = await montar(escalaDe('primeiro-cliente'), GARAGEM, sitio, p);
+    const v = t.visita('marlene');
+    esperar(60, undefined, () => v.chaveNaCasa);
+    expect([v.fase, naFaixa(sitio.poseDe(plantao.carro(v.carro)!))]).toEqual(['jantando', true]);
+    expect(Math.hypot(meu.objeto.pos[0] - antes.pos[0], meu.objeto.pos[2] - antes.pos[2])).toBeLessThan(0.05);
+  });
+
+  it('com o carro dele na boca do portão, o cliente espera na guia, e a buzina diz por quê', async () => {
+    const sitio = assentado({ x: 0, y: 0, z: 0, rumo: 0 });
+    const p = await semTurno(GARAGEM, sitio, { x: 9.5, z: -sitio.frente.guia - 1.2, rumo: Math.PI / 2 });
+    const { plantao, t, esperar } = await montar(escalaDe('primeiro-cliente'), GARAGEM, sitio, p);
+    const porque: boolean[] = [];
+    plantao.plateia.aoBuzinar = (_c, _bravo, fechado) => porque.push(fechado);
+    const v = t.visita('marlene');
+    esperar(60, undefined, () => porque.length > 0);
+    expect([v.fase, porque[0]]).toEqual(['chegando', true]);
+  });
+
   it('os carros chegam todos de uma vez, ninguém para em cima do carro dele, e no fim só sobra o que era dele', async () => {
     const sitio = assentado({ x: 412.6, y: 11.8, z: -233.1, rumo: 0.71 });
     // largou o próprio carro na vaga em que o da Dra. Célia costuma ficar

@@ -22,6 +22,7 @@ const jaLa = ({ frota }: MundoDoTurno, sitio: Sitio): Pose[] => frota.carros.map
 
 /** Quanto dura na tela o aviso de que um cliente mudou de ideia, em segundos. */
 const PASSOU = 3.2;
+const NA_PASSAGEM = 'tem carro parado no caminho do portão';
 
 /** O que o expediente precisa do jogo. */
 export interface Casa extends Calcada {
@@ -138,12 +139,13 @@ export class Expediente implements Plateia {
     else if (fase === 'naPorta') this.casa.avisar(`${dono} já está na porta`, '', PASSOU);
   }
 
-  aoLotar({ dono }: Visita): void {
-    this.casa.avisar(`A faixa encheu: ${dono} espera na rua`, '', PASSOU);
+  aoLotar({ dono }: Visita, fechado: boolean): void {
+    this.casa.avisar(fechado ? `${dono} não consegue entrar: ${NA_PASSAGEM}` : `A faixa encheu: ${dono} espera na rua`, '', PASSOU);
   }
 
-  aoBuzinar(c: CarroDaRua, bravo: boolean): void {
+  aoBuzinar(c: CarroDaRua, bravo: boolean, fechado: boolean): void {
     this.casa.buzinar(c, bravo);
+    if (fechado) this.casa.avisar(`Ninguém entra: ${NA_PASSAGEM}`, 'ruim', PASSOU);
   }
 
   aoAcontecer(f: Fato): void {

@@ -40,8 +40,9 @@ export async function semTurno(garagem: readonly FichaCarro[], sitio: Sitio<Mapa
 }
 
 /** Ninguém vem vindo, vai saindo nem está acertando as contas: dá para o relógio pular. */
-export function nadaAnda({ turno: t, carro }: Pick<Plantao, 'turno' | 'carro'>): boolean {
-  return !t.porVir.length && !t.visitas.some((v) => v.fase === 'chegando' || v.fase === 'acertando' || (v.fase === 'foi' && carro(v.carro)));
+export function nadaAnda(plantao: Pick<Plantao, 'turno' | 'carro'>): boolean {
+  const { turno: t } = plantao;
+  return !t.porVir.length && !t.visitas.some((v) => v.fase === 'chegando' || v.fase === 'acertando' || (v.fase === 'foi' && plantao.carro(v.carro)));
 }
 
 /** Um turno no mundo dele, sem tela nem gente, com o manobrista a pé, e tudo que ele contou. Com `em`, começa num mundo que já está andando. */
