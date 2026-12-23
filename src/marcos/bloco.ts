@@ -4,7 +4,7 @@ import { areaDe } from '../cenario/construcao/paredes';
 import { Malha, type MateriaisMalha } from '../cenario/malha';
 import type { Predio } from '../real/formato';
 import { Colados, type MateriaisColados } from './colados';
-import type { Chao, Marco } from './conhecidos/marco';
+import type { Chao, Marco, PontoDeGente } from './conhecidos/marco';
 import { MARCOS, erguerComercio } from './index';
 import type { Erguido, Lugar, Ponto, Solido, TipoComercio } from './tipos';
 
@@ -191,6 +191,8 @@ export interface MarcosDoBloco {
   paredes: Prisma[];
   /** Só na versão de perto: some ao chão da física. */
   chao: ChaoFisico;
+  /** Bancos, degraus e cantos em que cabe gente, nas coordenadas da cidade. Só na versão de perto. */
+  gente: PontoDeGente[];
 }
 
 const ALTURA_PAREDE = 9;
@@ -204,16 +206,17 @@ export function erguerMarcos(i: number, j: number, tamanho: number, chao: Chao, 
   m.simples = simples;
   const solidos: Solido[] = [];
   const paredes: Prisma[] = [];
+  const gente: PontoDeGente[] = [];
   const visto = chaoVisto(chao);
   for (const k of doBloco(i, j, tamanho)) {
-    k.erguer({ m, x, chao: visto, solidos, terra: (a, b) => !k.pisos.some((p) => dentro(p, a, b)) });
+    k.erguer({ m, x, chao: visto, solidos, gente, terra: (a, b) => !k.pisos.some((p) => dentro(p, a, b)) });
     for (const contorno of k.paredes) {
       const alturas = contorno.map(([a, b]) => chao(a, b));
       paredes.push({ contorno, base: Math.min(...alturas) - 0.5, topo: Math.max(...alturas) + ALTURA_PAREDE });
     }
   }
   const pecas = colher(m, x, i * tamanho, j * tamanho);
-  return { pecas, solidos, paredes, chao: simples ? { posicoes: new Float32Array(), indices: new Uint32Array() } : chaoDasPecas(pecas) };
+  return { pecas, solidos, paredes, gente, chao: simples ? { posicoes: new Float32Array(), indices: new Uint32Array() } : chaoDasPecas(pecas) };
 }
 
 /** Sempre a mesma escolha para a mesma semente; os pesos imitam uma rua de comércio de cidade do interior. */

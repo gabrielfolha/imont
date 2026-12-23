@@ -9,6 +9,16 @@ Forma e cores dos pontos conhecidos: modelados à mão, em código, só olhando 
 BY-SA) da Wikimedia Commons e da galeria pública do legislativo da cidade. Nenhuma foto, textura ou modelo foi copiado
 para o jogo. Nada vem de Street View, Google Earth ou Google Maps.
 
+Fotos consultadas, todas sob CC BY-SA 4.0 ou licença livre equivalente:
+  Praça central: https://www.patobranco.pr.leg.br/institucional/fotos/praca-central-de-pato-branco
+  Terminal rodoviário: https://www.patobranco.pr.leg.br/institucional/fotos/terminal-rodoviario-de-pato-branco
+  Matriz: https://commons.wikimedia.org/wiki/File:Igreja_em_Pato_Branco-PR_01.jpg
+  Estádio: https://commons.wikimedia.org/wiki/File:Est%C3%A1dio_Os_Pioneiros.jpg
+  Centro visto do alto: https://commons.wikimedia.org/wiki/File:Pato_Branco_-_Centro.jpg
+  Parque: a categoria do parque estadual da cidade no Wikimedia Commons
+
+Sem foto livre da fachada: a prefeitura. O contorno é do mapa; a fachada é palpite de época.
+
 Comércios: formas geradas por regra. Todos os nomes de comércio são inventados.
 
 Texturas de parede, telha, piso e madeira: as de public/texturas, com o crédito em public/texturas/CREDITOS.txt.
