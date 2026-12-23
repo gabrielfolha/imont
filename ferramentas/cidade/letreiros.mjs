@@ -21,7 +21,7 @@ const SANTOS = new Set(['SAO', 'SANTA', 'SANTO', 'SAN', 'DOM', 'NOSSA']);
 const SOBRA = new Set('EIEF LTDA ME EPP EIRELI MEI CNPJ SA MATRIZ FILIAL ESTABELECIMENTO EMPRESA'.split(' '));
 const PARECE_MARCA = /TEC|MAQ|FARMA|PATO|DUCK|^SUL|SUL$|LAVA|CELL|CAR$|MEC$|AGRO|AUTO|ELETRO|INFO|FLEX|LUX$|PLAST|GRAF|MIX|NET$|SOFT|SPORT|FIT$|^BIO|COOP|^UNI|VET$|DOG|FRIO|OESTE|NORTE$|HIDRO|FISIO|ODONTO|CRED|INOX|METAL|CONSTRU|SAT$|SOLAR|DIESEL|PNEU|BURG|SUSHI|LANCH|PIZZA|MODA|HAIR|BIJU|\d/;
 
-const RESERVADO = /\b(PSICO\w*|PSCICO\w*|PSIQ\w*|PSICAN\w*|CAPS|SAUDE MENTAL|TERAPEUTICA|DEPENDENTES?|ALCOOLIC[AO]S|NARCOTIC[AO]S|REABILITACAO|CRAS|CREAS|ASSIST\w* SOCIAL|ACAO SOCIAL|CENTRO SOCIAL|SERVICO SOCIAL|PROMOCAO SOCIAL|SECRETARIA D[AE] FAMILIA|ABRIGO|ALBERGUE|CASA LAR|LAR D[EOA]S?|ASILO|IDOSOS?|ACOLHIMENTO|ACOLHER|CASA DE PASSAGEM|ORFANATO|DELEGACIA|POLICIA|PRESIDIO|CADEIA|PENITENCIARIA|DETENCAO|CENSE|DEPEN|CONSELHO TUTELAR|MATERNIDADE|HIV|AIDS|DEFIC\w+|APAE|CASA DE APOIO|REINTEGRACAO|SEGURANCA PUBLICA|PERICIA|SOS VIDA|CANCER|FUNDA\w*BEM|FILANTROPIC[AO]|BENEFICENTE|CEMITERIO D?A? ?FAMILIA|CENTRAL DE OBITOS|CANDOMBLE|UMBANDA|TERREIRO)\b/;
+const RESERVADO = /\b(PSICO\w*|PSCICO\w*|PSIQ\w*|PSICAN\w*|CAPS|SAUDE MENTAL|TERAPEUT\w*|DEPENDENTES?|ALCOOLIC[AO]S|NARCOTIC[AO]S|REABILITACAO|CRAS|CREAS|ASSIST\w* SOCIAL|ACAO SOCIAL|CENTRO SOCIAL|SERVICO SOCIAL|PROMOCAO SOCIAL|SECRETARIA D[AE] FAMILIA|ABRIGO|ALBERGUE|CASA LAR|LAR D[EOA]S?|ASILO|IDOSOS?|ACOLH\w*|CONVIVENCIA|CASA DE PASSAGEM|ORFANATO|DELEGACIA|POLICIA|PRESIDIO|CADEIA|PENITENCIARIA|DETENCAO|CENSE|DEPEN|CONSELHO TUTELAR|MATERNIDADE|HIV|AIDS|DEFIC\w+|APAE|CASA DE APOIO|REINTEGRACAO|SEGURANCA PUBLICA|PERICIA|SOS VIDA|CANCER|FUNDA\w*BEM|FILANTROPIC[AO]|BENEFICENTE|CEMITERIO D?A? ?FAMILIA|CENTRAL DE OBITOS|CANDOMBLE|UMBANDA|TERREIRO)\b/;
 const VAGO = /\b(VAG[AO]S?|VAZI[AO]S?|DESOCUPAD[AO]S?|DESATIVAD[AO]S?|FECHAD[AO]S?|INATIV[AO]S?|ALUGA(R|M|SE)?|ABANDONAD[AO]S?|SEM USO|COMITE ELEITORAL)\b/;
 const SEM_NOME = /^NAO TEM$|\b(MORAVA|DATA BASE|MENSALISTA)\b|\b(SEM|NAO TEM) (NOME|NONE|IDENTIFICACAO|DENOMINACAO|PLACA|LETREIRO)\b|\bNAO (IDENTIFICADO|INFORMADO)\b/;
 /** Lavoura e criação: não há loja nenhuma ali. */
@@ -101,6 +101,19 @@ function encurtar(p) {
   return p;
 }
 
+const DE_IGREJA = /\b(IGREJA|CAPELA|PAROQUIA\w*|CATEDRAL|MATRIZ|TEMPLO|CONGREGACAO|ASSEMBLEIA|MINISTERIO|MISSAO|COMUNIDADE|SANTUARIO|EVANG\w*|BATISTA|ESPIRITA|LUTERANA|SALAO DO REINO|SEMINARIO|MITRA|DIOCESE|JESUS|CRISTO)\b/;
+const DE_GENTE_GRANDE = /\b(UNIVERSI\w*|FACULDADE\w*|UNI(?!AO\b|DADE|DOS?\b|DAS?\b)[A-Z]{3,}|UTFPR|IFPR|CEEBJA|SENAC|SENAI|SENAT|PROFISSIONAL|PROFISSIONALIZANTE|TECNIC[AO]S?)\b/;
+/** Escola de criança, da creche ao colégio, não leva nome: só o que ela é. `null` se não for uma. */
+function deCrianca(n, tipo) {
+  if (/\bCMEI\b/.test(n)) return 'CMEI';
+  if (/\b(CRECHE|BERCARIO)\b/.test(n)) return 'Creche';
+  if (/\b(ESCOLA|EDUCACAO|ENSINO|RECREACAO|ESCOLINHA)\b.*\b(INFANTIL|KIDS|MATERNAL|INFANCIA)\b|\b(INFANTIL|KIDS|MATERNAL)\b.*\b(ESCOLA|EDUCACAO|ENSINO)\b/.test(n)) return /\b(LINGUAS|IDIOMAS|INGLES)\b/.test(n) ? 'Escola de Línguas' : 'Escola Infantil';
+  if (tipo !== 'escola' || DE_GENTE_GRANDE.test(n)) return null;
+  if (/\bINFANTIL\b/.test(n)) return 'Escola Infantil';
+  const rede = /\bMUNICIPAL\b/.test(n) ? ' Municipal' : /\bESTADUAL\b/.test(n) ? ' Estadual' : '';
+  return `${/\bCOLEGIO\b/.test(n) ? 'Colégio' : 'Escola'}${rede}`;
+}
+
 /** Palavra que distingue um lugar do outro: nem ramo, nem partícula. */
 export const marcante = (p) => p.length > 2 && !GENERICAS.has(p) && !MIUDAS.has(p) && !['PATO', 'BRANCO', 'SAO', 'SANTA', 'SANTO', 'DEUS'].includes(p);
 
@@ -111,9 +124,14 @@ export const marcante = (p) => p.length > 2 && !GENERICAS.has(p) && !MIUDAS.has(
  *  'vago'   sala fechada; 'comum' prédio sem letreiro; 'nada' não há comércio ali.
  */
 export function letreiro(nome, tipo, religioso = false) {
-  const p = corrigir(nome).split(' ').filter((q) => q && !SOBRA.has(q));
+  // GABRIEL sozinho sai a pedido do dono do jogo
+  const p = corrigir(nome).split(' ').filter((q, i, l) => q && !SOBRA.has(q) && (q !== 'GABRIEL' || l[i - 1] === 'SAO'));
   const n = p.join(' ');
   if (RESERVADO.test(n)) return { situacao: 'comum', texto: '' };
+  const crianca = deCrianca(n, tipo);
+  if (crianca !== null) return { situacao: 'ramo', texto: crianca };
+  // casa religiosa sem palavra de igreja pode ser abrigo ou retiro
+  if (tipo === 'igreja' && !DE_IGREJA.test(n)) return { situacao: 'ramo', texto: '' };
   if (ROCA.test(n) && ['loja', 'galpao', 'nada', 'agropecuaria'].includes(tipo)) return { situacao: 'nada', texto: '' };
   if (SEM_NOME.test(n)) return tipo === 'loja' || tipo === 'escritorio' ? { situacao: 'vago', texto: '' } : { situacao: 'ramo', texto: '' };
   // "o antigo mercado tal" é como o vizinho chama, e não o que está escrito

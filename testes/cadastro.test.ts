@@ -41,8 +41,15 @@ describe('o que vai escrito na fachada', () => {
       expect(texto, cru).not.toMatch(/fulano|beltrano|maria|silva|jo[aã]o|ana|souza|jos[eé]|pereira/i);
     }
   });
+  it('escola de criança fica só com o que ela é', () => {
+    expect(de(4, 'CMEI NUVEM DE TESTE')).toMatchObject({ situacao: 'ramo', texto: 'CMEI' });
+    expect(de(4, 'CRECHE MUNICIPAL NUVEM').texto).toBe('Creche');
+    expect(de(4, 'ESCOLA INFANTIL NUVEM').texto).toBe('Escola Infantil');
+    expect(de(4, 'ESCOLA MUNICIPAL NUVEM').texto).toBe('Escola Municipal');
+    expect(de(4, 'COLEGIO NUVEM').texto).toBe('Colégio');
+  });
   it('o que não se expõe vira prédio comum, a sala vazia se aluga e a lavoura não é loja', () => {
-    for (const cru of ['CLINICA DE PSICOLOGIA VIVER', 'ABRIGO MUNICIPAL', 'DELEGACIA DE POLICIA']) expect(['comum', 'nada'], cru).toContain(de(6, cru).situacao);
+    for (const cru of ['CLINICA DE PSICOLOGIA VIVER', 'ABRIGO MUNICIPAL', 'DELEGACIA DE POLICIA', 'CONSELHO TUTELAR', 'PRESIDIO', 'SECRETARIA DE ASSISTENCIA SOCIAL', 'CAPS NUVEM', 'CENTRO DE CONVIVENCIA DO IDOSO', 'ESPACO TERAPEUTICO NUVEM']) expect(['comum', 'nada'], cru).toContain(de(6, cru).situacao);
     expect(de(6, 'SALA VAGA').situacao).toBe('vago');
     for (const cru of ['SOJA', 'AVIARIO', 'LEITE']) expect(de(6, cru).situacao).toBe('nada');
   });
