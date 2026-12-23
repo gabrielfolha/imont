@@ -842,8 +842,12 @@ for (const no of nos.values()) {
       // (as bordas passam por onde cada rua acaba: no nó, ou, no cruzamento largo, no lugar dela)
       const c = cruzar(bi.ex + bi.dz * bi.fora.e, bi.ez - bi.dx * bi.fora.e, bi.dx, bi.dz, bj.ex - bj.dz * bj.fora.d, bj.ez + bj.dx * bj.fora.d, bj.dx, bj.dz);
       if (!c) return;
-      bi.quer = Math.max(bi.quer, (c[0] - bi.ex) * bi.dx + (c[1] - bi.ez) * bi.dz + 0.6);
-      bj.quer = Math.max(bj.quer, (c[0] - bj.ex) * bj.dx + (c[1] - bj.ez) * bj.dz + 0.6);
+      // a boca fica uns metros antes do canto de fora da calçada: é esse recuo que dá o raio da esquina. Com 60 cm a
+      // guia dobrava em 2,5 m de raio e o carro que fechava a curva encalhava na quina; com 3 m ela dobra em uns 5 m,
+      // como esquina de rua de verdade. Rua de serviço e beco continuam com o canto curto.
+      const folga = bi.t.par.tipo === 'servico' || bj.t.par.tipo === 'servico' ? 0.6 : 3;
+      bi.quer = Math.max(bi.quer, (c[0] - bi.ex) * bi.dx + (c[1] - bi.ez) * bi.dz + folga);
+      bj.quer = Math.max(bj.quer, (c[0] - bj.ex) * bj.dx + (c[1] - bj.ez) * bj.dz + folga);
     });
   }
   if (no.largo) {
