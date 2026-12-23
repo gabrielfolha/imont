@@ -9,7 +9,7 @@
  *   ruas.vias[t]       o ÍNDICE é o `trecho` das peças (PecaVia.trecho) e dos braços (Braco.trecho) dos blocos
  *     a, b             nós das pontas: o sentido de a para b é o das estações dos blocos (e o da mão única)
  *     nome, tipo       'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico'; terra: piso de terra
- *     maoUnica, faixas (por sentido), g (do eixo à guia), calcada [esquerda, direita]
+ *     maoUnica, faixas (da via inteira: nos dois sentidos quando é mão dupla), g (do eixo à guia), calcada [esquerda, direita]
  *     rotatoria        pista de rotatória: mão única, anti-horária, quem entra dá a preferência
  *     canteiro         pista de avenida com canteiro central (a outra pista é outra via, de mão contrária)
  *     vagas            lados da guia em que se para: 1 esquerda, -1 direita (a mesma regra de `ladosComVaga`)

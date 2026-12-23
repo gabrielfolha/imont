@@ -1331,7 +1331,7 @@ if (process.env.IMONT_DIAG) {
 //     a, b  nós das pontas; as estações dos blocos correm de a para b
 //     n     índice do nome; k tipo: 0 rodovia, 1 avenida, 2 coletora, 3 rua, 4 serviço; t 1 piso de terra
 //     m     1 mão única de a para b; r 1 pista de rotatória (mão única, anti-horária); c 1 pista de avenida com canteiro
-//     f     faixas por sentido; g meia largura da pista; cal [esquerda, direita] largura das calçadas
+//     f     faixas da via inteira (nos dois sentidos, quando é mão dupla); g meia largura da pista; cal [esquerda, direita] largura das calçadas
 //     v     vagas na guia: 1 à esquerda, 2 à direita de quem vai de a para b, 3 nas duas
 //     pa, pb  1 quando quem CHEGA àquela ponta dá a preferência (pare, dê a preferência ou entrada de rotatória)
 //     fa, fb  1 quando há faixa de pedestre naquela ponta; ba, bb distância do nó até a boca da rua (a estação da ponta)
