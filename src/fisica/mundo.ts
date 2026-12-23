@@ -66,7 +66,7 @@ export class Mundo {
     this.sistema = this.jolt.GetPhysicsSystem();
     this.corpos = this.sistema.GetBodyInterface();
     if (terreno.length > 0) this.criarChao(terreno);
-    for (const o of objetos) this.criarObjeto(o);
+    for (const o of objetos) this.porObjeto(o);
     this.sistema.OptimizeBroadPhase();
     this.ouvinte = this.ouvirContatos();
     this.sistema.SetContactListener(this.ouvinte);
@@ -209,7 +209,8 @@ export class Mundo {
     v.forEach((x) => J.destroy(x));
   }
 
-  private criarObjeto(o: Objeto): void {
+  /** Põe no mundo uma coisa que nunca sai do lugar. */
+  porObjeto(o: Objeto): void {
     const J = this.J;
     let forma: JoltModulo.Shape;
     if (o.forma.tipo === 'caixa') {

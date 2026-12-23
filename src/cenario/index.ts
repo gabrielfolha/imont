@@ -1,9 +1,11 @@
 import { FogExp2, type Group, type Material, Scene, type WebGLRenderer } from 'three';
+import { ehRestaurante } from '../lugares/restaurante/frente';
+import { LOTE } from '../lugares/restaurante/medidas';
 import type { Mapa } from '../mapa/mapa';
 import { ehRua } from '../mapa/pedacoRua';
 import type { Avisar } from '../tela/carregando';
 import { descartarGeometrias } from './carros';
-import { criarCasas, criarFechos } from './casas';
+import { criarCasas, criarFechos, criarFundos } from './casas';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from './ceu';
 import { criarCalcadas, criarChao, pintarRua } from './chao';
 import { criarHorizonte } from './horizonte';
@@ -71,12 +73,15 @@ export function montarMapa(m: Materiais, unicos: MateriaisMalha, mapa: Mapa, reg
         pintarRua(b, m, pedaco);
       }
       if (pedaco.id === 'jabuticabas') criarPredio(b.malha, alto.malha);
-      if (pedaco.id === 'restaurante') criarRestaurante(b, m);
+      if (!ehRestaurante(pedaco)) return;
+      criarRestaurante(b, m, pedaco.frente);
+      // na cidade, quem mora atrás já está lá
+      if (mapa.pecas.length > 1) criarFundos(b, LOTE);
     };
     b.em(lugar, () => alto.em(lugar, montar));
   }
   criarFechos(b.malha, mapa);
-  criarChao(b, m, mapa);
+  criarChao(b, mapa);
   const partes = () => [...b.malha.partes, ...alto.malha.partes].filter((p) => !/^(pista|calcada|quintal)/.test(p.nome)).map(({ geometria }) => ({ geometria, solido: true }));
   return { grupo: b.montar(unicos), alto: alto.montar(unicos), pecas: [...b.pecas, ...alto.pecas, ...partes()] };
 }

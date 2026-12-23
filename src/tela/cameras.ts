@@ -3,6 +3,7 @@ import type { FichaCarro, ModeloCarro } from '../carros';
 import { limitar, rumoDe } from '../fisica/matematica';
 import type { Mapa } from '../mapa/mapa';
 import { alturaChao } from '../mapa/terreno';
+import { type Lugar3D, NO_LUGAR, trazer } from '../mapa/pedaco';
 import type { Ajustes } from '../jogo/ajustes';
 import type { Via } from '../jogo/via';
 import { QUEDA, assentar } from './olho';
@@ -30,13 +31,15 @@ export interface Manobrando {
   vao: number;
 }
 
-/** Caixas que a câmera não atravessa, alinhadas aos eixos do mapa. */
-function paredesDe(mapa: Mapa): Box3[] {
+/** Caixas que a câmera não atravessa, alinhadas aos eixos do lugar em que foram desenhadas. */
+function paredesDe(mapa: Mapa, lugar: Lugar3D): Box3[] {
   return mapa.fixos.flatMap((o) => {
     if (o.forma.tipo !== 'caixa' || !['muro', 'parede', 'pilar', 'laje', 'mureta'].includes(o.nome)) return [];
     const [a, b, c] = o.forma.meia;
-    const [x, y, z] = o.pos;
-    const [s, k] = [Math.abs(Math.sin(rumoDe(o.rot))), Math.abs(Math.cos(rumoDe(o.rot)))];
+    const [x, z] = trazer(lugar, o.pos[0], o.pos[2]);
+    const y = o.pos[1];
+    const giro = rumoDe(o.rot) - lugar.rumo;
+    const [s, k] = [Math.abs(Math.sin(giro)), Math.abs(Math.cos(giro))];
     const [mx, mz] = [a * k + c * s, a * s + c * k];
     // por cima de um muro baixo a câmera passa; do teto ela guarda distância
     const lados = o.nome === 'pilar' ? 0.45 : 0.18;
@@ -88,10 +91,13 @@ export class Cameras {
   chao: (x: number, z: number) => number = alturaChao;
   inclinacao = (x: number, z: number): number => Math.hypot(this.chao(x + 1, z) - this.chao(x - 1, z), this.chao(x, z + 1) - this.chao(x, z - 1)) / 2;
   paredes: readonly Box3[] = [];
+  /** Onde as paredes estão assentadas: o raio da câmera é lido nas coordenadas de lá. */
+  private lugar: Lugar3D = NO_LUGAR;
 
-  /** Passa a respeitar as paredes deste mapa. */
-  usarMapa(mapa: Mapa): void {
-    this.paredes = paredesDe(mapa);
+  /** Passa a respeitar as paredes deste mapa. `lugar` é onde ele está, se foi assentado com outro rumo. */
+  usarMapa(mapa: Mapa, lugar: Lugar3D = NO_LUGAR): void {
+    this.paredes = paredesDe(mapa, lugar);
+    this.lugar = lugar;
   }
 
   /** Mostra a vaga e voa até a câmera em que se vai jogar. Vaga coberta é vista de baixo, da rua pelo portão. */
@@ -299,12 +305,15 @@ export class Cameras {
   }
 
   private livre(de: Vector3, direcao: Vector3, ate: number): number {
-    const raio = new Ray(de, direcao);
+    const { lugar } = this;
+    const [x, z] = trazer(lugar, de.x, de.z);
+    const daqui = new Vector3(x, de.y, z);
+    const raio = new Ray(daqui, direcao.clone().applyAxisAngle(CIMA, -lugar.rumo));
     const ponto = new Vector3();
     let menor = ate;
     for (const b of this.paredes) {
-      if (b.containsPoint(de)) continue;
-      if (raio.intersectBox(b, ponto)) menor = Math.min(menor, ponto.distanceTo(de));
+      if (b.containsPoint(daqui)) continue;
+      if (raio.intersectBox(b, ponto)) menor = Math.min(menor, ponto.distanceTo(daqui));
     }
     return Math.max(0.6, menor);
   }

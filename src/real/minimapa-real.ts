@@ -5,14 +5,19 @@ import { emPisoDeMarco } from '../marcos/bloco';
 import type { Parada } from '../marcos/tipos';
 import { noMapa } from '../jogo/arredores';
 import { el } from '../tela/dom';
+import type { CarroDaRua } from '../fisica/frota';
 import { COR, Quadrinho, tracar } from '../tela/fundo';
+import { Pena } from '../tela/pena';
 import { vidro } from '../tela/minimapa';
+import type { LoteNoMapa } from './lote-no-mapa';
 import type { PlantaBloco, ViaNaPlanta } from './planta';
 
 const [LARGURA, ALTURA] = [236, 190];
 const [CX, CY] = [LARGURA / 2, ALTURA * 0.62];
 /** Pontos de tela por metro: devagar vê-se de perto, depressa vê-se longe. */
 const [PERTO, LONGE] = [3.2, 1.25];
+/** Entre os carros do estacionamento, cada palmo conta. */
+const NO_LOTE = 7.6;
 /** Meio lado da placa do posto, em pontos, e a distância (m) em que duas bombas são do mesmo posto. */
 const PLACA = 9;
 const MESMO_POSTO = 30;
@@ -106,6 +111,7 @@ export function porMarca(g: CanvasRenderingContext2D, tipo: Marca['tipo'], x: nu
 /** Mapa que gira com o carro, desenhado das mesmas ruas e prédios que estão na cena. */
 export class MinimapaReal {
   private readonly q = new Quadrinho(LARGURA, ALTURA);
+  private readonly pena = new Pena(this.q, CX, CY);
   readonly raiz = el('div', { class: 'minimapa', 'aria-hidden': 'true' }, this.q.tela);
   private readonly carro: [number, number][];
   private readonly vidro: [number, number][];
@@ -116,19 +122,24 @@ export class MinimapaReal {
   /** O caminho até o destino e quanto falta dele, por escrito. */
   rota: readonly { x: number; z: number }[] = [];
   falta = '';
+  /** O estacionamento do restaurante, visto de cima. */
+  lote: LoteNoMapa | null = null;
 
   constructor(ficha: FichaCarro) {
     this.carro = contorno(ficha);
     this.vidro = vidro(ficha);
   }
 
-  /** (x, z) é quem joga, no carro ou a pé; a pé, `parado` é onde ficou o carro. `reserva`: o tanque está no fim, e o posto fora do mapa aparece na beira, para o lado dele. */
-  atualizar(plantas: Iterable<PlantaBloco>, x: number, z: number, rumo: number, velocidade: number, dt: number, parado?: { x: number; z: number; rumo: number }, paradas: Iterable<Parada> = [], reserva = false): void {
-    const querida = PERTO + (LONGE - PERTO) * Math.min(1, Math.abs(velocidade) / 14);
+  /** (x, z) é quem joga, no carro ou a pé; a pé, `parado` é onde ficou o carro. `y` é a altura de quem joga e `dele`, o carro da vez. `reserva`: o tanque está no fim, e o posto fora do mapa aparece na beira, para o lado dele. */
+  atualizar(plantas: Iterable<PlantaBloco>, x: number, z: number, rumo: number, velocidade: number, dt: number, parado?: { x: number; z: number; rumo: number }, paradas: Iterable<Parada> = [], reserva = false, y = 0, dele: CarroDaRua | null = null): void {
+    const { lote, pena } = this;
+    const noLote = !!lote && !!dele && lote.dentro(x, z);
+    const querida = noLote ? NO_LOTE : PERTO + (LONGE - PERTO) * Math.min(1, Math.abs(velocidade) / 14);
     this.escala += (querida - this.escala) * (1 - Math.exp(-dt / 0.8));
     // um quadro sim, um não: o mapa não precisa de mais
     if (this.vez++ % 2) return;
     const { g } = this.q;
+    pena.escala = this.escala;
     this.q.limpar();
     this.q.noCarro(CX, CY, this.escala, x, z, rumo);
     const alcance = Math.hypot(LARGURA, ALTURA) / this.escala;
@@ -158,6 +169,7 @@ export class MinimapaReal {
         }
       }
     }
+    if (noLote) lote.porBaixo(g, pena, x, y, z, dele);
     this.riscarRota(alcance, x, z);
     this.marcarPostos(paradas, reserva);
     this.q.noCarro(CX, CY, this.escala, x, z, rumo);
@@ -170,6 +182,7 @@ export class MinimapaReal {
       g.fill();
       g.stroke();
     }
+    lote?.porCima(g, pena, x, y, z, rumo, parado ? null : dele);
     this.q.naTela();
     if (parado) {
       g.beginPath();

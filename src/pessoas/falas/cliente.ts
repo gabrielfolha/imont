@@ -118,6 +118,19 @@ export const CLIENTE = {
     'Já ia pedir música no rádio pra ele.', 'Valeu! Tô com sono, mas valeu.', 'Da próxima eu janto do lado do carro.', 'Finalmente! Digo… obrigado.',
     'Vou descontar o café que tomei.', 'Meu joelho agradece. O esquerdo não.', 'Te perdoo porque comi bem.', 'Achou? Tava difícil, né?',
   ],
+  /** Voltou inteiro, com gasolina a menos no tanque. */
+  gasolina: [
+    'O ponteiro desceu. Você também devia ter descido.', 'Meu tanque emagreceu. Qual é a dieta?', 'Tinha meio tanque. Tinha.', 'Foi estacionar onde, no litoral?',
+    'Ele bebeu ou foi você?', 'O ponteiro tá deitado. Cansou do quê?', 'Deu uma voltinha, né? Pode falar.', 'Gasolina evapora assim, de noite?',
+    'A luzinha acendeu. Romântico, mas não pedi.', 'Isso aqui era vaga ou era rodovia?', 'Vou descontar em litros, tá?', 'O tanque voltou com sede.',
+    'Conheceu a cidade toda no meu carro?', 'O cheiro de aventura eu até perdoo.', 'Eu enchi ontem. Ontem!', 'Sumiu gasolina, apareceu areia no tapete.',
+    'Dava pra ir e voltar da minha sogra.', 'O hodômetro é fofoqueiro, viu?', 'Levou ele pra jantar também?', 'Da próxima, deixa um bilhete e vinte reais.',
+    'Eu guardo a nota do posto, sabia?', 'Tá leve, ele. Leve demais.', 'O ponteiro olhou pra mim e chorou.', 'Rodou mais hoje que a semana inteira.',
+    'Era pra guardar o carro, não esvaziar.', 'Vou ter que ir pra casa na banguela.', 'Quantos quilômetros tem essa garagem?', 'Pelo menos passeou bonito?',
+    'Ele tá ofegante. Olha só.', 'Combustível é meu ponto fraco. E o dele.', 'Voltei a pé uma vez. Não quero repetir.', 'Gastou mais que eu na sobremesa.',
+    'Tem posto dentro do estacionamento? Devia.', 'Faltou só o cartão-postal.', 'O tanque tá igual à minha carteira.', 'Eu deixei a chave, não a mesada.',
+    'Você acelera com os dois pés?', 'Foi buscar o carro ou o combustível?', 'Essa conta eu sei fazer de cabeça.', 'Sobrou um golinho. Obrigado pelo golinho.',
+  ],
   /** Voltou com um risco ou uma batida. */
   raspou: [
     'Esse risco é novo ou é decoração?', 'Meu carro voltou com mais enfeite, é isso?', 'Ele foi sozinho? Porque parece.', 'Isso aí não sai com cuspe, não.',
