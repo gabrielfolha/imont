@@ -8,12 +8,24 @@ import { hora as noRelogio } from '../tela/relogio-dia';
 import type { Trabalho } from './trabalho';
 import type { Lugar } from './tipos';
 
+/** A casa em que se entra: quem mora nela dorme na cama, e não no portão. */
+export interface CasaPorDentro {
+  /** Ele está ao lado da cama, olhando para ela. */
+  readonly naCama: boolean;
+  /** Onde se acorda. */
+  readonly acorda: Pose;
+  /** Onde o carro amanhece quando alguém teve de buscá-lo. */
+  readonly vaga: Pose;
+}
+
 /** O que o dia pede ao jogo. Quem tem o personagem, os carros e a tela implementa. */
 export interface JogoDoDia {
   /** Onde ele está a pé, livre para fazer alguma coisa; nulo ao volante ou no meio de uma cena. */
   readonly andando: { x: number; z: number } | null;
   /** Metros até o carro mais perto em que ele pode entrar. */
   readonly ateUmCarro: number;
+  /** A primeira casa por dentro, se este mapa a tem. */
+  readonly interior?: CasaPorDentro | null;
   /** O carro dele, esteja ele dentro ou não. */
   readonly meuCarro: Pose;
   /** Traz o carro dele para cá. Falso se o lugar está ocupado. */
@@ -70,6 +82,11 @@ export class Rotina {
     return this.motor.caderno.casa!;
   }
 
+  /** A casa por dentro, se é nela que ele mora. */
+  private get interior(): CasaPorDentro | null {
+    return this.motor.caderno.mudou ? null : (this.jogo.interior ?? null);
+  }
+
   /** "Segunda, 10:24", como no relógio da tela. */
   get relogio(): string {
     return `${horarioDe(this.dia.n).nome}, ${noRelogio(this.dia.minuto)}`;
@@ -108,11 +125,13 @@ export class Rotina {
   private procurar(): Aqui | null {
     const p = this.jogo.andando;
     if (!p) return null;
-    const { dia, casa } = this;
+    const { dia, casa, interior } = this;
+    const comSono = dia.minuto - horarioDe(dia.n).acorda > DESPERTO;
+    if (interior?.naCama) return comSono ? { dica: 'dormir', longe: 0, fazer: () => this.dormir() } : null;
     if (dia.turno === 'antes' && this.trabalho.pertoDoQuadro(p.x, p.z)) return { dica: 'começar o turno', longe: 0, fazer: () => this.trabalhar() };
     const ate = (l: Lugar) => Math.hypot(l.porta.x - p.x, l.porta.z - p.z);
     const perto = (l: Lugar): boolean => ate(l) < Math.min(NO_PORTAO, this.jogo.ateUmCarro);
-    if (perto(casa)) return dia.minuto - horarioDe(dia.n).acorda > DESPERTO ? { dica: 'dormir', longe: ate(casa), fazer: () => this.dormir() } : null;
+    if (perto(casa)) return comSono && !interior ? { dica: 'dormir', longe: ate(casa), fazer: () => this.dormir() } : null;
     if (ate(casa) < DA_PORTA) return null;
     // o lote em que ele começou é reservado, e não está entre os prédios
     const outra = [...this.cidade.moradiasPerto(p.x, p.z, NO_PORTAO), this.primeira].filter(perto).sort((a, b) => ate(a) - ate(b))[0];
@@ -158,11 +177,11 @@ export class Rotina {
     const noMeio = this.dia.turno === 'dentro';
     const comenta = dormir(this.dia);
     jogo.noEscuro(this.relogio, () => {
-      const { casa } = this;
+      const { casa, interior } = this;
       if (noMeio) this.trabalho.largar();
       const { x, z } = jogo.meuCarro;
-      if (Math.hypot(x - casa.x, z - casa.z) > LONGE && this.lugaresNaFrente().some((l) => jogo.levarCarro(l))) this.dizer('nanda', 'casa.carro');
-      jogo.porDePe({ ...casa.porta, rumo: olhandoOCarro(casa) });
+      if (Math.hypot(x - casa.x, z - casa.z) > LONGE && [...(interior ? [interior.vaga] : []), ...this.lugaresNaFrente()].some((l) => jogo.levarCarro(l))) this.dizer('nanda', 'casa.carro');
+      jogo.porDePe(interior?.acorda ?? { ...casa.porta, rumo: olhandoOCarro(casa) });
       if (comenta) this.dizer('ivo', comenta);
       motor.ouvintes.mudou();
     });

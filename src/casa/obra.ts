@@ -52,7 +52,7 @@ export interface Obra {
   /** Onde se pisa: pátio, pisos, lajes e escada. */
   chao: { posicoes: Float32Array; indices: Uint32Array };
   folhas: readonly Folha[];
-  camas: readonly { x: number; y: number; z: number; /** Onde se fica de pé ao lado dela, e para onde se olha. */ pe: { x: number; z: number; rumo: number } }[];
+  camas: readonly { x: number; y: number; z: number; /** Meia largura em x e em z. */ hx: number; hz: number; /** Onde se fica de pé ao lado dela, e para onde se olha. */ pe: { x: number; z: number; rumo: number } }[];
   /** Cada lâmpada do teto, com o nome do cômodo dela. */
   lampadas: readonly { nome: string; p: V3; aberto: boolean }[];
 }
@@ -232,7 +232,11 @@ export function construir(planta: Planta): Obra {
     for (const r of andar.lajes ?? []) chapa.ret(r, andar.y, andar.laje ?? 0.15);
     for (const m of andar.moveis) {
       corpos.push(...corpoDoMovel(m, andar));
-      if (m.tipo.startsWith('cama')) camas.push({ x: m.x, y: andar.y, z: m.z, pe: aoLadoDaCama(m, andar) });
+      if (m.tipo.startsWith('cama')) {
+        const { l, f } = dimensoes(m);
+        const [hx, hz] = (m.giro ?? 0) % 2 ? [f / 2, l / 2] : [l / 2, f / 2];
+        camas.push({ x: m.x, y: andar.y, z: m.z, hx, hz, pe: aoLadoDaCama(m, andar) });
+      }
     }
     for (const c of andar.comodos) if (c.lampada) lampadas.push({ nome: c.nome, p: [c.lampada[0], andar.y + andar.pe - 0.16, c.lampada[1]], aberto: !!c.aberto });
   }

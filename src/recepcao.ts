@@ -5,7 +5,7 @@ import type { MundoDoTurno } from './jogo/turno/mundo';
 import type { AcertoDeContas, Porta } from './jogo/turno/porta';
 import type { Turno } from './jogo/turno/turno';
 import type { Visita } from './jogo/turno/visita';
-import type { Aparencia } from './pessoas/aparencia';
+import { type Aparencia, sortearCliente } from './pessoas/aparencia';
 import { type Atendente, type Ato, Cliente, type Elenco, type Estado, type Fachada } from './pessoas/elenco';
 import { CarroFantasma } from './pessoas/elenco/fantasma';
 import type { CarroComPortas } from './pessoas/pela-porta';
@@ -19,11 +19,8 @@ export interface Calcada {
   comPortas(c: CarroDaRua): CarroComPortas;
 }
 
-const cara = (id: string): Aparencia => {
-  const a = CARAS[id];
-  if (!a) throw new Error(`O cliente ${id} não tem cara`);
-  return a;
-};
+/** Freguês tem cara conhecida; quem está numa mesa qualquer tem a que o carro dele sortear, sempre a mesma. */
+const cara = (id: string): Aparencia => CARAS[id] ?? sortearCliente([...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 100_003, 7));
 
 /** Depois de tantos segundos tentando sair do carro ou dar a chave, ela fica no contato, e ele aparece lá dentro. */
 const PRAZO = 45;

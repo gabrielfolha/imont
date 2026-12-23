@@ -21,7 +21,7 @@ const CASOS = {
 const palco = () => {
   const { jogo } = window.__imont;
   const { aPe, vida } = jogo;
-  const q = window.__cal.calcada(true, 16) ?? window.__cal.calcada(true) ?? window.__cal.calcada(false);
+  const q = window.__cal.trecho(16);
   const rumo = Math.atan2(q.ux, q.uz);
   vida.gente.grupo.visible = false;
   aPe.multidao = { pessoas: [], outros: [], parados: () => [] };
@@ -98,8 +98,8 @@ export const passosVirando = ({ pagina }) => filmar(pagina, ['freando', 'virando
 export async function passosPerto({ pagina, foto }) {
   await comecarNaCalcada(pagina);
   await pagina.evaluate(() => {
-    const { calcada, olhar } = window.__cal;
-    const q = (window.__trecho = calcada(true) ?? calcada(false));
+    const { olhar } = window.__cal;
+    const q = (window.__trecho = window.__cal.trecho());
     window.__imont.jogo.video.r.domElement.dataset.mundo = '';
     document.head.append(Object.assign(document.createElement('style'), { textContent: 'body *{visibility:hidden!important}body [data-mundo]{visibility:visible!important}' }));
     olhar([q.c[0], 1.55, q.c[1]], [q.c[0] + q.ux * 6, 1.35, q.c[1] + q.uz * 6], 56);
@@ -117,5 +117,42 @@ export async function passosPerto({ pagina, foto }) {
     }, longe);
     await andarParado(pagina, 0.3);
     await foto(`passos-perto-${Math.round(longe * 100)}`);
+  }
+}
+
+/** A câmera do jogo com o personagem de costas para uma parede, cada vez mais perto, e com parede do lado direito. */
+export async function passosApertado({ pagina, foto }) {
+  await comecarNaCalcada(pagina);
+  const achou = await pagina.evaluate(() => {
+    const { jogo } = window.__imont;
+    const { mundo } = jogo.passeio;
+    const { chao } = window.__cal;
+    jogo.vida.gente.grupo.visible = false;
+    const [cx, cz] = [jogo.aPe.quem.x, jogo.aPe.quem.z];
+    const parede = (x, z, r) => mundo.livre([x, chao(x, z) + 1.4, z], [Math.sin(r), 0, Math.cos(r)], 6);
+    // uma parede lisa: a mesma distância um metro para cada lado
+    for (let d = 1; d < 40; d += 0.7) for (let a = 0; a < 6.28; a += 0.3) {
+      const [x, z] = [cx + Math.sin(a) * d, cz + Math.cos(a) * d];
+      for (let r = 0; r < 6.28; r += Math.PI / 16) {
+        const l = [0, 1, -1].map((s) => parede(x + Math.cos(r) * s, z - Math.sin(r) * s, r));
+        if (l[0] > 1.2 && l[0] < 4 && l.every((q) => Math.abs(q - l[0]) < 0.04)) return void (window.__parede = { x, z, r, longe: l[0] }) ?? true;
+      }
+    }
+    return false;
+  });
+  if (!achou) throw new Error('não achei parede lisa por perto');
+  for (const [nome, longe, vira] of [['costas-150', 1.5, 0], ['costas-80', 0.8, 0], ['costas-50', 0.5, 0], ['lado', 0.35, Math.PI / 2]]) {
+    await pagina.evaluate(([d, v]) => {
+      const { aPe } = window.__imont.jogo;
+      const { x, z, r, longe: l } = window.__parede;
+      const [px, pz] = [x + Math.sin(r) * (l - d), z + Math.cos(r) * (l - d)];
+      // de costas para a parede, ou andando com ela à direita
+      const rumo = r + Math.PI - v;
+      aPe.comecar({ x: px, z: pz, rumo }, window.__cal.chao(px, pz));
+      aPe.quem.porEm(px, pz, rumo, window.__cal.chao(px, pz) + 1);
+      aPe.camera.comecar(rumo);
+    }, [longe, vira]);
+    await andarParado(pagina, 1.6);
+    await foto(`passos-apertado-${nome}`);
   }
 }

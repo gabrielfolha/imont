@@ -2,6 +2,7 @@ import type { Scene } from 'three';
 import type { Lampadas } from '../cenario/luzes';
 import type { MateriaisMalha } from '../cenario/malha';
 import { rumoDe } from '../fisica/matematica';
+import type { CasaPorDentro } from '../historia/rotina';
 import { formaDoCarro } from '../pessoas/mente/plano';
 import type { JogoReal } from '../real/jogo-real';
 import type { LoteReservado } from '../real/formato';
@@ -56,6 +57,20 @@ export class CasaNoJogo {
       carros: () => frota.carros.flatMap(({ carro: { ficha }, objeto: o }) => (Math.hypot(o.pos[0] - lugar.x, o.pos[2] - lugar.z) < POR_PERTO ? [formaDoCarro(ficha, o.pos[0], o.pos[2], rumoDe(o.rot))] : [])),
     };
   }
+
+  /** O que o dia precisa saber dela: onde se dorme, onde se acorda e onde o carro amanhece. */
+  readonly interior: CasaPorDentro = ((c: CasaNoJogo) => ({
+    get naCama() {
+      const { morador } = c;
+      return !!morador?.pe && c.casa.naCama(morador.pe, morador.olha);
+    },
+    get acorda() {
+      return c.casa.aoAcordar!;
+    },
+    get vaga() {
+      return c.casa.vaga;
+    },
+  }))(this);
 
   /** O chão do térreo no lote; nulo fora dele. */
   terreo = (x: number, z: number): number | null => this.casa.terreo(x, z);

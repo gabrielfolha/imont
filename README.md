@@ -41,7 +41,7 @@ Os créditos e as licenças estão em `public/CREDITOS.txt`.
 - `src/fisica/tanque.ts` diz quanto o motor gasta. `CHEIO` é o ritmo: quantos segundos dura um tanque de quem dirige sem pressa, uns três dias de jogo.
 - `src/cuidado.ts` liga tanque, pneus e bolso à tela, igual em qualquer mapa: quem chama só entrega o que está em `Rua`.
 - `src/jogo/posto.ts` tem preços, libras, vazamento e falas; `src/jogo/posses.ts` guarda o que sobrou na parte `posses` da gaveta.
-- O posto e o mercado da história são inventados: `src/real/lotes-inventados.ts` ergue cada um num lote vago, que já era por regra.
+- O posto e o mercado da história são inventados: `ferramentas/cidade/preparar.mjs` reserva o lote de cada um (`indice.lotes`) e põe o prédio nele.
 
 ## Mundo único (em construção)
 

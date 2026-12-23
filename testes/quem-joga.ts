@@ -1,4 +1,5 @@
 import { rumoDe } from '../src/fisica/matematica';
+import { levar } from '../src/mapa/pedaco';
 import type { Objeto } from '../src/mapa/objetos';
 import type { JogoReal } from '../src/real/jogo-real';
 import { Andador, type Calcada } from './andador';
@@ -73,6 +74,34 @@ export function andar(jogo: JogoReal, alvo: { x: number; z: number }): Andador {
     return c;
   };
   return a;
+}
+
+/**
+ * Anda em linha reta por estes pontos do lote da casa do personagem, e abre com a tecla o que estiver fechado na frente.
+ * No último, para e olha para `olhar`.
+ */
+export function andarEmCasa(jogo: JogoReal, pontos: readonly (readonly [u: number, v: number])[], olhar: readonly [u: number, v: number]): { falta: number; metros: number } {
+  const { aPe: { quem, camera }, passeio } = jogo;
+  const { casa } = jogo;
+  const { lugar } = casa!.casa;
+  const ate = ([u, v]: readonly [number, number]) => {
+    const [x, , z] = levar(lugar, [u, 0, v]);
+    return { longe: Math.hypot(x - quem.x, z - quem.z), rumo: Math.atan2(x - quem.x, z - quem.z) };
+  };
+  const conta = { falta: Infinity, metros: 0 };
+  let [k, tempo] = [0, passeio.tempo];
+  jogo.entrada.andar = () => {
+    conta.metros += quem.rapidez * Math.min(0.1, passeio.tempo - tempo);
+    tempo = passeio.tempo;
+    if (k < pontos.length && ate(pontos[k]!).longe < 0.22) k++;
+    const chegou = k === pontos.length;
+    const { longe, rumo } = ate(chegou ? olhar : pontos[k]!);
+    conta.falta = chegou ? 0 : longe;
+    camera.rumo = rumo;
+    if (casa!.dica?.startsWith('abrir')) casa!.agir();
+    return { frente: chegou ? 0 : 1, lado: 0, correr: false };
+  };
+  return conta;
 }
 
 /** As teclas e o volante voltam para o jogador. */

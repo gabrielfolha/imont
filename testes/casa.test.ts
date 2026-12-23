@@ -8,6 +8,7 @@ import { assentar } from '../src/casa/assentar';
 import { ESPERA } from '../src/casa/portao';
 import { sobrado } from '../src/casa/sobrado';
 import { catalogo } from '../src/garagem/catalogo';
+import { levar, trazer } from '../src/mapa/pedaco';
 import { EnsaioDeCasa, QUADRO } from './apoio-casa';
 
 const planta = assentar(sobrado);
@@ -21,6 +22,8 @@ const major = catalogo.find((c) => c.id === 'major')!.ficha;
 
 /** Da garagem para a sala, a cozinha, a escada em U, o corredor, o quarto da frente e a sacada. */
 const DA_GARAGEM_PARA_CIMA = [[-0.55, 6.5], [-0.55, 8.02], [1.33, 8.02], [1.33, 11.3], [0.65, 11.9], [0.5, 13], [-0.3, 13.8], [-2.9, 13.8], [-2.9, 12.65], [-0.2, 12.65], [0.9, 12.9], [0.9, 7.6], [2.3, 7.6], [2.3, 6.25]] as const;
+/** Do lado da cama para o corredor, a escada, a cozinha, a sala, a garagem e a porta do motorista. */
+const DA_CAMA_AO_CARRO = [[0.9, 9], [0.9, 12.6], [-0.4, 12.65], [-2.9, 12.65], [-2.9, 13.8], [-0.4, 13.8], [0.1, 12.8], [-0.7, 12.4], [-0.7, 11.4], [NA_GARAGEM, 11.4], [-3.05, 11.2], [-3.05, 8.8]] as const;
 
 let e: EnsaioDeCasa;
 afterEach(() => e?.fim());
@@ -136,6 +139,34 @@ describe('a pé na casa', () => {
     expect(levou === null).toBe(false);
     expect(e.pe.y).toBeCloseTo(2.8, 1);
     expect(e.casa.comodoEm(e.morador().pe!)?.nome).toBe('sacada');
+  });
+
+  it('acorda ao lado da cama, desce e chega à porta do carro na garagem em menos de 20 segundos', async () => {
+    e = await EnsaioDeCasa.abrir(hatch91);
+    const { casa } = e;
+    const lote = (p: { x: number; z: number }) => trazer(casa.lugar, p.x, p.z);
+    // o carro amanhece na garagem, de frente para a rua
+    const [cu, cv] = lote(casa.vaga);
+    e.estacionar(cu, cv, Math.PI);
+    e.rodar(1.5);
+    expect(e.toques).toBe(0);
+    expect(casa.comodoEm(levar(casa.lugar, [e.carro.u, 0.5, e.carro.v]))?.nome).toBe('garagem');
+    const acorda = casa.aoAcordar!;
+    const [u, v] = lote(acorda);
+    const y = acorda.y! - casa.lugar.y;
+    e.descer(u, v, y);
+    expect(casa.comodoEm(e.morador().pe!)?.nome).toBe('quarto da frente');
+    // de frente para a cama se deita; de costas, ou no andar de baixo, não
+    const naCama = Math.PI + acorda.rumo - casa.lugar.rumo;
+    const olhares = Array.from({ length: 16 }, (_, k) => casa.naCama(e.morador().pe!, casa.lugar.rumo + naCama + (k * Math.PI) / 8));
+    expect(olhares.some(Boolean)).toBe(true);
+    expect(olhares.every(Boolean)).toBe(false);
+    for (let k = 0; k < 16; k++) expect(casa.naCama(e.noMapa(u, v), (k * Math.PI) / 8)).toBe(false);
+    const levou = e.andar(DA_CAMA_AO_CARRO);
+    console.log(`da cama à porta do carro: ${levou?.toFixed(1)} s`);
+    expect(levou).not.toBeNull();
+    expect(levou!).toBeLessThan(20);
+    expect(e.pe.y).toBeLessThan(0.3);
   });
 
   it('nenhuma parede deixa passar: empurrado para todo lado, ninguém sai do cômodo nem do lote', async () => {
