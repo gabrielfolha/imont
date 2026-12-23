@@ -16,6 +16,9 @@ export type Olhar = 'rua' | 'lado' | 'fundo';
 /** Até esta distância da calçada, um lado voltado para ela é fachada de esquina, se não houver outro lote no meio. */
 const PERTO_DA_RUA = 8;
 
+/** O que sai da parede fica pelo menos a isto do chão, para o carro passar por baixo. */
+export const PASSA_CARRO = 2.3;
+
 /** Quantos andares tem o vizinho que cobre um ponto: 0 é terreno vazio e -1 é não haver lote nenhum. */
 export type Vizinho = (x: number, z: number) => number;
 
@@ -175,7 +178,7 @@ function penduricalhos(m: Malha, e: Empena, r: () => number): void {
   }
   // ou não há janela nenhuma, ou elas vêm em prumada: a do banheiro de um apartamento encostada na do vizinho, com o cano no meio
   const jeito = escolher(r, e.pisos.length > ALTA ? (['cega', 'cega', 'banheiros', 'banheiros', 'servico'] as const) : (['cega', 'banheiros', 'banheiros', 'servico', 'solta'] as const));
-  const noAlto = (k: number): boolean => k > 2;
+  const noAlto = (k: number): boolean => k > 0;
   if (jeito !== 'cega') for (let k = l > 14 && jeito !== 'solta' ? 2 : 1; k > 0; k--) {
     const par = l > 5;
     const x = vaga(par ? 2 : 1.05);

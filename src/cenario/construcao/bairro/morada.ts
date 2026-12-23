@@ -1,6 +1,6 @@
 import { type Acabamento, acabamento } from '../../camadas';
 import type { Malha, P3 } from '../../malha';
-import { type EspeciePlantada, raioDoTronco } from '../../../mapa/arvores';
+import { ESPECIES, type EspeciePlantada, raioDoTronco } from '../../../mapa/arvores';
 import { plantar } from '../../plantas/arvores';
 import { capim, cercaViva, moita } from '../../plantas/jardim';
 import { sorteio } from '../../ruido';
@@ -129,6 +129,11 @@ interface Abertas {
 }
 
 const TELHADOS_DE_TELHA: ReadonlySet<Tipo> = new Set(['antiga', 'madeira', 'garagem', 'meia', 'telhado', 'mista']);
+/** Beiral mais perto do chão que isto pega no carro. */
+const LIVRE = 1.6;
+/** Janela mais perto do chão que isto é vidro na altura do para-choque: no barranco não se abre uma. */
+const PEITORIL = 0.8;
+const juntos = (a: Rente, b: Rente): Rente => ({ frente: !!(a.frente || b.frente), fundo: !!(a.fundo || b.fundo), esquerda: !!(a.esquerda || b.esquerda), direita: !!(a.direita || b.direita) });
 const LARGURA_GARAGEM = 3.0;
 const FUNDURA_GARAGEM = 5.1;
 
@@ -171,6 +176,12 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
   const inteira = teto.caixa;
   /** Os lados de um corpo da casa que estão na divisa. */
   const naDivisa = (q: Ret): Rente => ({ esquerda: !!rente.esquerda && q.x0 < inteira.x0 + 0.03, direita: !!rente.direita && q.x1 > inteira.x1 - 0.03, fundo: !!rente.fundo && q.z0 < inteira.z0 + 0.03 });
+  /** Os lados em que o telhado de beirada na altura `y` passaria pela altura do carro: ali o terreno sobe pela parede, e ele acaba nela. */
+  const enterrado = (q: Ret, y: number, sai: number): Rente => {
+    const sobe = (x0: number, z0: number, x1: number, z1: number): boolean => [0, 0.25, 0.5, 0.75, 1].some((t) => chao(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t) > y - LIVRE);
+    const [a, b, c, e] = [q.x0 - sai, q.x1 + sai, q.z0 - sai, q.z1 + sai];
+    return { esquerda: sobe(a, c, a, e), direita: sobe(b, c, b, e), fundo: sobe(a, c, b, c), frente: sobe(a, e, b, e) };
+  };
   const deDivisa = (q: Lado): boolean => q.olha !== 'rua' && !!naDivisa({ x0: q.a[0], x1: q.a[0], z0: q.a[1], z1: q.a[1] })[q.olha];
   const r = sorteio(x.semente * 7919 + 13);
   const d = sorteio(x.semente * 131 + 7);
@@ -335,10 +346,15 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
   /** Portas e janelas de uma parede, num andar de piso `y`. */
   const abrirLado = (q: Lado, y: number, andar: number, peAndar: number, s: Sorte): Abertas => {
     const o: Abertas = { vaos: [], chapadas: [] };
+    const livre = (cx: number, y0: number): boolean => andar > 0 || chao(q.a[0] + ((q.b[0] - q.a[0]) * cx) / q.l, q.a[1] + ((q.b[1] - q.a[1]) * cx) / q.l) < y0 - PEITORIL;
     const jan = (cx: number, l: number, a = estilo.a, peitoril = 1.0): void => {
-      const w = Math.min(l, q.l - 0.5);
+      const deTabua = andar > 0 && emCima === tabua.parede;
+      const feitio = deTabua ? 'madeira' : estilo.tipo;
+      // as folhas de madeira abrem contra a parede, cada uma com meia janela: têm de caber antes da quina
+      const w = Math.min(l, q.l - 0.5, feitio === 'madeira' && !estilo.vitro ? Math.min(cx, q.l - cx) - 0.02 : Infinity);
       if (w < 0.5) return;
-      o.vaos.push({ x0: cx - w / 2, x1: cx + w / 2, y0: y + peitoril, y1: Math.min(y + peitoril + a, y + peAndar - 0.35), recuo: 0.11, desenhar: tipo === 'obra' ? buraco : estilo.vitro ? vitro(p, s) : janela(andar > 0 && emCima === tabua.parede ? tabua : p, s, andar > 0 && emCima === tabua.parede ? 'madeira' : estilo.tipo, { grade: estilo.grade && andar === 0, fechada: chance(s, 0.12) }) });
+      const v: Vao = { x0: cx - w / 2, x1: cx + w / 2, y0: y + peitoril, y1: Math.min(y + peitoril + a, y + peAndar - 0.35), recuo: 0.11, desenhar: tipo === 'obra' ? buraco : estilo.vitro ? vitro(p, s) : janela(deTabua ? tabua : p, s, feitio, { grade: estilo.grade && andar === 0, fechada: chance(s, 0.12) }) };
+      if (livre(cx - w / 2, v.y0) && livre(cx + w / 2, v.y0)) o.vaos.push(v);
     };
     const por = (cx: number, l = 0.95): void => void o.vaos.push({ x0: cx - l / 2, x1: cx + l / 2, y0: y + 0.02, y1: y + 2.14, recuo: 0.08, desenhar: porta(p, s) });
     if (q.olha === 'rua' && !q.noVao && (q.principal || q.l > 2)) {
@@ -383,6 +399,7 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
       if ((i + andar) % 3 === 1) o.chapadas.push({ x: cx, l: 0.65, y: y + 1.55, a: 0.55, banheiro: true });
       else if (chance(s, 0.85)) o.chapadas.push({ x: cx, l: entre(s, 1.0, 1.5), y: y + 1.0, a: 1.1 });
     }
+    o.chapadas = o.chapadas.filter((c) => livre(c.x - c.l / 2, c.y) && livre(c.x + c.l / 2, c.y));
     return o;
   };
 
@@ -414,7 +431,7 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
       m.entre(q.a, q.b, (l) => {
         const solo = Math.min(chao(q.a[0], q.a[1]), chao(q.b[0], q.b[1]));
         m.com({ solo }, () => {
-          if (m.simples && andar === 0) m.placa(0, l, fundo, y, 0, a);
+          if (andar === 0 && (m.simples || deDivisa(q))) m.placa(0, l, fundo, y, 0, a);
           parede(m, 0, l, y, y + h, o.vaos, a, y + h);
           for (const c of o.chapadas) {
             if (tipo === 'obra') m.placa(c.x - c.l / 2, c.x + c.l / 2, c.y, c.y + c.a, 0.01, ESCURO);
@@ -490,8 +507,8 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
         fecho(sacada.x0 + 0.02, sacada.x1 - 0.02, sacada.z1 - 0.02);
         const fa = frontal(alto0.contornos())!;
         for (const [px, solta] of [[sacada.x0, sacada.x0 < fa.x0 + 0.05], [sacada.x1, sacada.x1 > fa.x1 - 0.05]] as const) if (solta) {
-          m.em({ x: px + (px === sacada.x0 ? 0.02 : -0.02), z: sacada.z0, dx: 0, dz: 1 }, () => fecho(0, 1.2, px === sacada.x0 ? 0.03 : 0));
-          coluna(m, px + (px === sacada.x0 ? 0.13 : -0.13), sacada.z1 - 0.13, y, y + peAlto, colunas === 'pedra' ? 'quadrada' : colunas, p);
+          m.em({ x: px + (px === sacada.x0 ? 0.02 : -0.02), z: sacada.z0, dx: 0, dz: 1 }, () => fecho(0, 1.2, px === sacada.x0 ? 0.03 : 0.12));
+          coluna(m, px + (px === sacada.x0 ? 0.15 : -0.15), sacada.z1 - 0.15, y, y + peAlto, colunas === 'pedra' ? 'quadrada' : colunas, p);
         }
         m.com({ luz: 0.6 }, () => m.piso(sacada.x0, sacada.x1, y + peAlto - 0.02, sacada.z0, sacada.z1, p.detalhe, true));
         m.caixa(sacada.x0, sacada.x1, y + peAlto - 0.22, y + peAlto, sacada.z1 - 0.15, sacada.z1, p.parede, 'ftb');
@@ -506,16 +523,18 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
     const eCasaDeTabua = tipo === 'madeira' || tipo === 'mista';
     const empena = x.andares > 1 && emCima ? emCima : p.parede;
     let cume = topo;
+    const rentes = cobertos.map((q) => juntos(naDivisa(q), enterrado(q, topo, telhado.beiral)));
+    const semAba = rentes.some((q) => Object.values(q).some(Boolean));
     if (deTelha) {
       cobertos.forEach((q, i) => {
         const deComprido = q.x1 - q.x0 > q.z1 - q.z0;
-        if (deQuatro) cume = Math.max(cume, quatroAguas(m, retangulo(q.x0, q.x1, q.z0, q.z1), topo, telhado));
+        if (deQuatro && !semAba) cume = Math.max(cume, quatroAguas(m, retangulo(q.x0, q.x1, q.z0, q.z1), topo, telhado));
         else {
-          const eixo = i > 0 ? (deComprido ? 'x' : 'z') : cobertos.length > 1 ? (deComprido ? 'x' : 'z') : temDivisa ? 'x' : eCasaDeTabua ? (deitada && deComprido ? 'x' : 'z') : deitada ? 'x' : 'z';
-          const colado = naDivisa(q);
+          const eixo = i > 0 ? (deComprido ? 'x' : 'z') : cobertos.length > 1 ? (deComprido ? 'x' : 'z') : semAba ? 'x' : eCasaDeTabua ? (deitada && deComprido ? 'x' : 'z') : deitada ? 'x' : 'z';
+          const colado = rentes[i]!;
           const c = duasAguas(m, q.x0, q.x1, q.z0, q.z1, topo, telhado, eixo, empena, colado);
           cume = Math.max(cume, c);
-          if (eCasaDeTabua && !m.simples && Math.abs(q.z1 - f.z) < 0.1) {
+          if (eCasaDeTabua && !m.simples && !colado.frente && Math.abs(q.z1 - f.z) < 0.1) {
             const [e0, e1] = [colado.esquerda ? 0 : 1, colado.direita ? 0 : 1];
             const [bx0, bx1, yb, zf] = [q.x0 - telhado.beiral * e0, q.x1 + telhado.beiral * e1, topo + 0.12, q.z1 + Math.min(0.45, telhado.beiral) + 0.012];
             if (eixo === 'z') {
@@ -529,10 +548,10 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
         }
       });
     } else if (deFibro) {
-      for (const q of cobertos) {
+      for (const [i, q] of cobertos.entries()) {
         const sobe = (q.z1 - q.z0) * 0.11;
         paredesTortas(m, q, topo, topo, sobe, deLado, 'frente');
-        umaAgua(m, q, topo, sobe, Math.max(0.12, beiral), FIBROCIMENTO, 'frente', naDivisa(q));
+        umaAgua(m, q, topo, sobe, Math.max(0.12, beiral), FIBROCIMENTO, 'frente', rentes[i]!);
       }
       cume = topo + 0.8;
     } else if (tipo === 'obra') {
@@ -583,16 +602,18 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
       const yb = piso + q.alto;
       const c = retangulo(q.r.x0, q.r.x1, q.r.z0, q.r.z1);
       const colado = naDivisa(q.r);
+      const rente0 = juntos(colado, enterrado(q.r, yb, 0.35));
+      const alto = ([x0, z0]: Ponto, [x1, z1]: Ponto): number => chao((x0 + x1) / 2, (z0 + z1) / 2);
       const cega = (i: number): boolean => !!(i === 1 ? colado.direita : i === 2 ? colado.fundo : i === 3 && colado.esquerda);
       c.forEach((a, i) => m.entre(a, c[(i + 1) % 4]!, (l) => m.com({ solo: Math.min(chao(...a), chao(...c[(i + 1) % 4]!)) }, () => {
         m.placa(0, l, fundo, yb, 0, q.a, { topo: yb });
-        if (i !== 0 || q.r.z1 < f.z - 0.3) if (l > 1.8 && !cega(i)) janelaChapada(m, l / 2 - 0.5, l / 2 + 0.5, piso + 1.05, piso + 1.95, q.madeira ? tabua : p, q.madeira ? 'madeira' : 'basculante', s);
+        if (i !== 0 || q.r.z1 < f.z - 0.3) if (l > 1.8 && !cega(i) && alto(a, c[(i + 1) % 4]!) < piso + 1.05 - PEITORIL) janelaChapada(m, l / 2 - 0.5, l / 2 + 0.5, piso + 1.05, piso + 1.95, q.madeira ? tabua : p, q.madeira ? 'madeira' : 'basculante', s);
         if (q.madeira && !m.simples) mataJunta(m, l, piso, yb, [{ x0: l / 2 - 0.55, x1: l / 2 + 0.55, y0: piso + 1, y1: piso + 2 }], q.a, false);
       })));
-      if (q.telhado === 'telha') duasAguas(m, q.r.x0, q.r.x1, q.r.z0, q.r.z1, yb, { ...telhado, telha: TELHA_VELHA, beiral: 0.35, calha: undefined }, q.r.x1 - q.r.x0 > q.r.z1 - q.r.z0 ? 'x' : 'z', q.a, colado);
+      if (q.telhado === 'telha') duasAguas(m, q.r.x0, q.r.x1, q.r.z0, q.r.z1, yb, { ...telhado, telha: TELHA_VELHA, beiral: 0.35, calha: undefined }, q.r.x1 - q.r.x0 > q.r.z1 - q.r.z0 ? 'x' : 'z', q.a, rente0);
       else if (q.telhado === 'fibro') {
         paredesTortas(m, q.r, yb, yb, 0.22, q.a);
-        umaAgua(m, q.r, yb, 0.22, 0.25, FIBROCIMENTO, 'frente', colado);
+        umaAgua(m, q.r, yb, 0.22, 0.25, FIBROCIMENTO, 'frente', rente0);
       } else {
         cobertura(m, c, yb + 0.02, CONCRETO, 0);
         if (!m.simples) for (const [i, a] of c.entries()) if (!cega(i)) m.entre(a, c[(i + 1) % 4]!, (l) => m.caixa(-0.06, l + 0.06, yb - 0.1, yb + 0.03, 0, 0.06, CONCRETO, 'fedcb'));
@@ -607,7 +628,7 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
     if (deTelha) {
       if (sorteCoisas[2]! < (tipo === 'madeira' ? 0.75 : 0.42)) chamine(m, q.x0 + (q.x1 - q.x0) * 0.22, topo, cume + 0.35, q.z0 + Math.min(2, fundura * 0.2), s);
       if (sorteCoisas[3]! < 0.5) antena(m, mx + (q.x1 - q.x0) * 0.2, emCimaDaTelha(mx + (q.x1 - q.x0) * 0.2), mz, s);
-      if (sorteCoisas[4]! < 0.13 + mo.epoca * 0.15 && q.x1 - q.x0 > 7.5 && (deQuatro || (deitada && !eCasaDeTabua && cobertos.length === 1)) && !sacada) placasSolares(m, mx - 1.5, topo + 0.15 + (0.9 + telhado.beiral) * caimento, q.z1 - 0.9, 3, 1, caimento);
+      if (sorteCoisas[4]! < 0.13 + mo.epoca * 0.15 && q.x1 - q.x0 > 7.5 && ((deQuatro && !semAba) || (deitada && !eCasaDeTabua && cobertos.length === 1)) && !sacada) placasSolares(m, mx - 1.5, topo + 0.15 + (0.9 + telhado.beiral) * caimento, q.z1 - 0.9, 3, 1, caimento);
       else if (sorteCoisas[4]! > 0.86 && idade > 0.25) {
         torre(m, mx, q.z0 + 1.6, topo - 0.4, cume + 0.2, CIMENTO_VELHO);
         caixaDagua(m, mx, cume + 0.3, q.z0 + 1.6, s);
@@ -619,7 +640,11 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
       const limites = [[rente.esquerda ? inteira.x0 + 0.02 : -Infinity, rente.direita ? inteira.x1 - 0.02 : Infinity], [-Infinity, Infinity], [rente.fundo ? inteira.z0 + 0.02 : -Infinity, Infinity]] as const;
       const deCa = (v: number, eixo: number): number => Math.min(limites[eixo]![1], Math.max(limites[eixo]![0], v));
       m.com({ classe: 'miudo' }, () => {
-        for (const c of alto0.contornos()) for (const [px, pz] of c) for (const [dx, dz] of [[-0.06, -0.06], [0.06, -0.06], [-0.06, 0.06], [0.06, 0.06]] as const) m.tubo([px + dx, topo, pz + dz].map(deCa) as unknown as P3, [px + dx * entre(s, 0.6, 2.2), topo + entre(s, 0.7, 1.0), pz + dz * entre(s, 0.6, 2.2)].map(deCa) as unknown as P3, 0.008, ferrugem, 3);
+        for (const c of alto0.contornos()) for (const [px, pz] of c) {
+          // onde o barranco sobe até a laje o ferro fica na altura do carro: ali ele não abre para fora do pilar
+          const abre = chao(px, pz) > topo - LIVRE ? 1 : 2.2;
+          for (const [dx, dz] of [[-0.06, -0.06], [0.06, -0.06], [-0.06, 0.06], [0.06, 0.06]] as const) m.tubo([px + dx, topo, pz + dz].map(deCa) as unknown as P3, [px + dx * entre(s, 0.6, abre), topo + entre(s, 0.7, 1.0), pz + dz * entre(s, 0.6, abre)].map(deCa) as unknown as P3, 0.008, ferrugem, 3);
+        }
       });
       // pilar e viga à mostra na frente
       m.entre([f.x0, f.z], [f.x1, f.z], (l) => {
@@ -678,12 +703,14 @@ interface Quintal {
   carro?: readonly [number, number] | undefined;
   gente?: readonly [number, number] | undefined;
   linha: Linha;
+  /** As pontas da linha que são divisa colada. */
+  coladas: Rente;
   /** Da linha até a parede da casa. */
   espaco: number;
   chao(x: number, z: number): number;
 }
 
-function planejarTrecos({ f, tipo, epoca, carro, gente, linha, espaco, chao }: Quintal, r: Sorte): Trecos {
+function planejarTrecos({ f, tipo, epoca, carro, gente, linha, coladas, espaco, chao }: Quintal, r: Sorte): Trecos {
   const w = linha.l;
   const alt = (x: number, z = -0.2): number => chao(...linha.em(x, z));
   const livre = (x: number, folga: number): boolean => ![carro, gente].some((v) => v && x + folga > v[0] && x - folga < v[1]) && x > folga && x < w - folga;
@@ -707,9 +734,12 @@ function planejarTrecos({ f, tipo, epoca, carro, gente, linha, espaco, chao }: Q
     if (x !== undefined) t.monte = { forma: planejarMonte(x, -espaco * 0.4, 0.9, 0.5, alt, r), a: chance(r, 0.6) ? AREIA : BRITA };
   }
   if (tipo !== 'obra' && espaco > 3.6 && chance(r, 0.3)) {
-    const x = [w * 0.18, w * 0.82, w * 0.5].find((q) => livre(q, 0.8));
     const especie = escolher<EspeciePlantada>(r, ['extremosa', 'jeriva', 'ligustro', 'ipe', 'extremosa', 'araucaria']);
-    if (x !== undefined) t.arvore = { especie, porte: especie === 'araucaria' ? 0.6 : entre(r, 0.65, 0.85), pe: [x, alt(x, -espaco * 0.5), -espaco * 0.5] };
+    const porte = especie === 'araucaria' ? 0.6 : entre(r, 0.65, 0.85);
+    // na divisa colada nem o galho passa para o vizinho
+    const copa = ESPECIES[especie].copa * porte * 1.25;
+    const x = [w * 0.18, w * 0.82, w * 0.5].find((q) => livre(q, 0.8));
+    if (x !== undefined && (!coladas.esquerda || x > copa) && (!coladas.direita || w - x > copa)) t.arvore = { especie, porte, pe: [x, alt(x, -espaco * 0.5), -espaco * 0.5] };
   }
   return t;
 }
@@ -854,7 +884,7 @@ export function planejar(l: Lote): Morada | null {
       const linha = linhaDe([x0, naLinha(x0)], [x1, naLinha(x1)]);
       const mover = (v?: readonly [number, number]) => v && ([v[0] + pa[0] - x0, v[1] + pa[0] - x0] as const);
       // sorteio à parte: o que fica solto não muda o resto do lote
-      const trecos = planejarTrecos({ f: f0, tipo, epoca: mo.epoca, carro: mover(carro), gente: mover(gente), linha, espaco, chao }, sorteio(sem + 101));
+      const trecos = planejarTrecos({ f: f0, tipo, epoca: mo.epoca, carro: mover(carro), gente: mover(gente), linha, coladas: { esquerda: !!divisa.esquerda && x0 === pa[0], direita: !!divisa.direita && x1 === pb[0] }, espaco, chao }, sorteio(sem + 101));
       const cercado = f0 === 'aberta' || f0 === 'tapume' ? undefined : cercar(linha, planejarFrente({
         tipo: f0, largura: linha.l, chao: (x) => chao(...linha.em(x, -0.2)), quintal: -Infinity, altura: h, ...(carro && { carro: mover(carro)! }), ...(gente && { gente: mover(gente)! }), portao, padrao: chance(sorteio(sem + 307), 0.5) ? 'esquerda' : 'direita',
       }, casa.p, sorteio(sem)));

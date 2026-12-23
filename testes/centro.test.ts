@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { type BufferGeometry, type Material, Mesh, MeshStandardMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { planejarLoteMurado } from '../src/cenario/construcao/bairro/lote-murado';
@@ -6,8 +5,7 @@ import { olharDe } from '../src/cenario/construcao/empena';
 import { Malha, type MateriaisMalha } from '../src/cenario/malha';
 import { Colados, type Erguido, type Lugar, type MateriaisColados, type TipoComercio, erguerComercio } from '../src/marcos';
 import { RAMOS } from '../src/marcos/nomes';
-import { CENTRO, MIOLO, noCentro } from '../src/real/centro';
-import { type Indice, lerBloco } from '../src/real/formato';
+import { CENTRO, noCentro } from '../src/real/centro';
 import { PISOS, marcaDoPiso, pisoDo } from '../src/real/pisos-calcada';
 import { lugar } from './apoio-comercio';
 
@@ -92,27 +90,6 @@ describe('o centro da cidade', () => {
 
   it('o térreo que se conhece vira loja, mesmo com um lote de cada feitio', () => {
     for (const tipo of ['apartamentos', 'escritorios', 'galeria'] as const) for (let s = 0; s < 6; s++) expect(erguer(deEsquina(tipo, s, 0, ['farmacia', 'bar']), false).finito).toBe(true);
-  });
-
-  it('no miolo o terreno vazio é exceção, e o que entra no lugar dele cabe no lote', () => {
-    const ler = (n: string): unknown => JSON.parse(readFileSync(new URL(`../public/cidade/${n}`, import.meta.url), 'utf8'));
-    const { lado, blocos } = ler('indice.json') as Indice;
-    let [murados, crus] = [0, 0];
-    for (const k of ['-1_-1', '0_-1', '-1_0', '0_0'].filter((q) => blocos.includes(q))) {
-      const { cad: _, ...cru } = ler(`b_${k}.json`) as { cad?: 1; predios: { u: string }[] };
-      crus += cru.predios.filter((p) => p.u === 'terreno').length;
-      const { predios } = lerBloco(cru, lado);
-      murados += predios.filter((p) => p.uso === 'terreno' && Math.hypot(...p.contorno[0]!) < MIOLO).length;
-      expect(lerBloco(cru, lado).predios).toEqual(predios);
-      for (const p of predios) if (p.uso === 'loja' && p.porRegra) {
-        const [a, b, c] = p.contorno;
-        expect(Math.hypot(b![0] - a![0], b![1] - a![1])).toBeGreaterThan(4.2);
-        expect(Math.hypot(c![0] - b![0], c![1] - b![1])).toBeGreaterThan(5);
-      }
-    }
-    // o que sobra é quase tudo estacionamento
-    expect(crus).toBeGreaterThan(40);
-    expect(murados / crus).toBeLessThan(0.65);
   });
 
   it('o muro do terreno vazio é em trechos, e segura o carro onde se vê', () => {

@@ -157,7 +157,7 @@ export function guardaCorpoVidro(m: Malha, x0: number, x1: number, y: number, z:
   m.caixa(x0, x1, y + 0.98, y + 1.03, z - 0.035, z + 0.02, INOX, 'ftcb');
   m.com({ classe: 'miudo' }, () => {
     const n = Math.max(1, Math.round((x1 - x0) / 1.2));
-    for (let i = 0; i <= n; i++) m.caixa(x0 + ((x1 - x0 - 0.04) * i) / n, x0 + ((x1 - x0 - 0.04) * i) / n + 0.04, y, y + 0.98, z - 0.03, z + 0.01, INOX, 'fed');
+    for (let i = 0; i <= n; i++) m.caixa(x0 + ((x1 - x0 - 0.04) * i) / n, x0 + ((x1 - x0 - 0.04) * i) / n + 0.04, y, y + 0.98, z - 0.03, z + 0.01, INOX, 'f');
   });
 }
 

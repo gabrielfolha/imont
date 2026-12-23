@@ -1,7 +1,7 @@
 import { Mesh, Scene } from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Bordo } from '../src/bordo';
-import { type ModeloCarro, carros, hatch91 } from '../src/carros';
+import { type ItemGaragem, type ModeloCarro, carros, hatch91 } from '../src/carros';
 import { CORPO_A_PE, Caminhante } from '../src/fisica/caminhante';
 import type { Jolt } from '../src/fisica/jolt';
 import type { V3 } from '../src/fisica/matematica';
@@ -20,6 +20,9 @@ import { type Porta, portasDe } from '../src/pessoas/portas';
 import { NADA, jolt, novaPartida, planoInclinado } from './apoio';
 
 const DT = 1 / 60;
+/** Todos os modelos da garagem, não só os dois que vêm no pacote principal. */
+const outros = import.meta.glob<ItemGaragem>(['../src/carros/*/index.ts', '!../src/carros/{rodas,onibus,longe}/index.ts']);
+const todos: readonly ItemGaragem[] = [...carros, ...(await Promise.all(Object.values(outros).map((baixar) => baixar())))];
 let J: Jolt;
 beforeAll(async () => {
   J = await jolt();
@@ -244,12 +247,15 @@ describe('espaço das portas', () => {
     }
   });
 
-  it.each(carros.map((c) => [c.ficha.id, c] as const))('%s: as duas portas abrem e o corpo passa sem saltos', (_id, { ficha, criar }) => {
+  it.each(todos.map((c) => [c.ficha.id, c] as const))('%s: as duas portas abrem e o corpo passa sem saltos', (_id, { ficha, criar }) => {
     const modelo = criar(ficha);
     const portas = portasDe(modelo, ficha);
     expect(portas).not.toBeNull();
-    // a pintura abre junto: sem ela, a porta aberta é uma chapa preta
-    for (const q of [portas!.E, portas!.D]) expect(lataDaPorta(q)).toBeGreaterThan(0.45);
+    // a pintura e o vidro abrem juntos: sem eles, a porta aberta é uma chapa preta, ou a pessoa atravessa a janela
+    for (const q of [portas!.E, portas!.D]) {
+      expect(lataDaPorta(q)).toBeGreaterThan(0.45);
+      expect(q.grupo.children.map((o) => o.name)).toContain('vidro');
+    }
     const c = medirCabine(modelo, ficha, portas!.E);
     expect(c.lata).toBeGreaterThan(ficha.largura * 0.4);
     expect(c.dobradica.z - c.tras).toBeGreaterThan(0.7);

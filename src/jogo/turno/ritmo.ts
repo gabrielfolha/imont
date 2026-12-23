@@ -35,11 +35,11 @@ export class Ritmo {
 
   /** Um passo do relógio. Devolve a mesa que vai pedir a conta agora, se for a vez de uma. */
   passo(dt: number): Visita | null {
-    const { turno, folga } = this;
+    const { turno } = this;
     const { visitas, atual, tempo } = turno;
     if (atual || turno.pedidos.length || visitas.some((v) => v.fase === 'chegando' || v.fase === 'acertando' || v.fase === 'naPorta')) this.folga = 0;
     else this.folga += dt;
-    if (folga < CALMARIA) return null;
+    if (this.folga < CALMARIA) return null;
     const chegam = visitas.filter((v) => v.fase === 'porVir').map((v) => v.jantar.chega! - tempo - this.adianto);
     if (chegam.length) {
       const falta = Math.min(...chegam);

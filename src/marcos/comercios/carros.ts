@@ -6,7 +6,7 @@ import { recorteIcone } from '../letras';
 import type { Aviso } from '../nomes';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BORRACHA, BRANCO, type Obra, PRETO, anotarSolido, bandeira, embasamento, escrever, fachadaDeVidro, marquise, noChao, painel, portaDeAco, rumoDe, subida, vagasNaFrente,
+  ACM, ALUMINIO, BORRACHA, BRANCO, type Obra, PRETO, anotarSolido, bandeira, coresDoLetreiro, embasamento, escrever, fachadaDeVidro, marquise, noChao, painel, pontas, portaDeAco, rumoDe, subida, vagasNaFrente,
 } from '../pecas';
 
 const OLEO = acabamento('cimentadoVelho', '#ffffff', { sujeira: 0.5, baixo: 'asfaltoVelho', falha: 0.14 });
@@ -151,7 +151,7 @@ export function borracharia(o: Obra): void {
 /** Revenda de carros: salão de vidro alto numa moldura, pátio com vagas, bandeirinhas e totem. */
 export function concessionaria(o: Obra): void {
   const { m, r, L } = o;
-  const [fundo, letra, detalhe] = escolher(r, [['#23272a', '#ffffff', '#c8321f'], ['#1f3f78', '#ffffff', '#e6e4dc'], ['#e8e6df', '#b3261f', '#b3261f'], ['#c23a22', '#ffffff', '#23272a']] as const);
+  const [fundo, letra, detalhe] = coresDoLetreiro(o, [['#23272a', '#ffffff', '#c8321f'], ['#1f3f78', '#ffffff', '#e6e4dc'], ['#e8e6df', '#b3261f', '#b3261f'], ['#c23a22', '#ffffff', '#23272a']]);
   const { piso, porta, baixo } = nivelar(o, 0.5, L - 0.5, 2.2, escolher(r, [0.5, 0.2, 0.8]), 1);
   const alto = o.andares > 1 ? 3.4 : 3.8;
   const s = 0.7;
@@ -164,9 +164,9 @@ export function concessionaria(o: Obra): void {
   });
   const y0 = piso + alto;
   const y1 = o.andares > 1 ? y0 + 1.15 : topo + 1.5;
-  painel(o, -0.05, L + 0.05, y0, y1, 0, s, ACM(fundo), 'fedcb', 1.8);
-  m.caixa(-0.05, L + 0.05, y0 - 0.12, y0, 0, s + 0.02, ACM(detalhe), 'fedb');
-  for (const [a, b] of [[-0.05, 0.4], [L - 0.4, L + 0.05]] as const) {
+  painel(o, ...pontas(o, 0.05), y0, y1, 0, s, ACM(fundo), 'fedcb', 1.8);
+  m.caixa(...pontas(o, 0.05), y0 - 0.12, y0, 0, s + 0.02, ACM(detalhe), 'fedb');
+  for (const [a, b] of [[pontas(o, 0.05)[0], 0.4], [L - 0.4, pontas(o, 0.05)[1]]] as const) {
     m.caixa(a, b, baixo - 0.3, y0 - 0.12, 0, s, ACM(fundo), 'fed');
     anotarSolido(o, a, b, baixo - 0.3, y0 - 0.12, 0, s);
   }

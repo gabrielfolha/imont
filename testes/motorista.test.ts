@@ -143,15 +143,18 @@ describe('quem dirige sozinho pela cidade', () => {
     const { peca, tamanho, de, em, rumo } = ruaComum();
     const s = tamanho - 7;
     const parado = em(s, cidade.ruas.faixa(peca, 1));
-    let manobras = -1;
+    // sair de junto de um carro parado já pede uma manobra: o que não pode é outra depois de chegar na fila
+    let [chegou, voltas] = [-1, -1];
     const r = viajar(p, de, trabalho, 16, (m) => {
-      if (m.conta.segundos > 60) {
-        if (manobras < 0) manobras = m.conta.manobras;
+      if (chegou < 0 && Math.hypot(m.aqui.x - parado.x, m.aqui.z - parado.z) < 20) chegou = m.conta.manobras;
+      if (m.conta.segundos > 75) {
+        if (voltas < 0) voltas = m.conta.manobras - chegou;
         return [];
       }
       return deMentira(parado.x, parado.z, rumo(s), 0);
     });
-    expect(manobras).toBe(0);
+    expect(chegou).toBeGreaterThanOrEqual(0);
+    expect(voltas).toBe(0);
     expect(r.m.fase, r.m.porque).toBe('encostado');
     expect(r.batidas).toBe(0);
     p.destruir();
@@ -161,17 +164,24 @@ describe('quem dirige sozinho pela cidade', () => {
     const p = cidadeSolida(J, hatch91, undefined, RECORTE);
     const { peca, de, em, rumo } = ruaComum();
     const fora = cidade.ruas.faixa(peca, 1);
-    let [s, v, menor, quando]: [number, number, number, number] = [26, 0, Infinity, -1];
+    let [s, v, menor, quando, desde, manobras]: [number, number, number, number, number, number] = [0, 0, Infinity, -1, -1, 0];
     let ultimo: Vivo[] = [];
     const r = viajar(p, de, trabalho, 16, (m) => {
       const agora = Math.floor(m.conta.segundos * 60);
-      if (agora === quando || m.conta.segundos > 40) return m.conta.segundos > 40 ? [] : ultimo;
+      if (desde < 0) {
+        // o da frente só entra na cena quando ele já anda na rua, que sair de junto de um carro parado leva um tempo
+        s = cidade.naRua(m.aqui).s + 14;
+        if (m.fase !== 'rodando' || s < 38) return [];
+        [desde, manobras] = [agora, m.conta.manobras];
+      }
+      if (agora === quando || agora - desde > 40 * 60) return agora === quando ? ultimo : [];
       quando = agora;
-      // arranca, vai a 30 km/h, crava no meio da rua e fica parado ali
-      v = s < 62 ? Math.min(8.3, v + 2 / 60) : Math.max(0, v - 6 / 60);
+      // acelera até 30 km/h por cinco segundos, crava no meio da rua e fica parado ali
+      v = agora - desde < 5 * 60 ? Math.min(8.3, Math.max(v, 5) + 2 / 60) : Math.max(0, v - 6 / 60);
       s += v / 60;
       const c = em(s, fora);
-      menor = Math.min(menor, Math.hypot(m.aqui.x - c.x, m.aqui.z - c.z));
+      // depois de esperar bastante ele dá a volta, e aí passa mesmo ao lado
+      if (m.conta.manobras === manobras) menor = Math.min(menor, Math.hypot(m.aqui.x - c.x, m.aqui.z - c.z));
       return (ultimo = deMentira(c.x, c.z, rumo(s), v));
     });
     // os dois têm menos de quatro metros e meio
