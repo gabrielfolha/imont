@@ -78,13 +78,37 @@ export class Transito {
   aPe: (travessia: string) => 'ninguém' | 'espera' | 'passa' = () => 'ninguém';
   readonly ouvintes = new Set<(e: EventoTransito) => void>();
 
-  constructor(readonly rede: RedeViaria, semente = 1) {
+  constructor(public rede: RedeViaria, semente = 1) {
     this.sorte = sorteio(semente);
     this.entradas = new Entradas(rede, this.sorte, {
       livre: (via, de, ate) => !this.quem(via).some((o) => o.tras < ate && o.frente > de),
       sozinho: (x, z, raio) => !this.estorvos.some((e) => distancia(e.forma, x, z).d < raio),
     });
     this.fora = this.entradas.fora;
+  }
+
+  /** A cidade em volta de quem joga é outra. Quem está numa rua que continua nem percebe; os das que ficaram para trás saem. */
+  trocarRede(rede: RedeViaria, linhas: readonly (readonly string[])[] = []): void {
+    const antes = this.rede;
+    this.rede = rede;
+    this.entradas.trocarRede(rede);
+    for (const m of this.motoristas) {
+      m.linha?.trocar(linhas, rede);
+      const segue = m.trocarRede(rede);
+      if (!this.naRua(m) || m.solto) continue;
+      if (!segue) {
+        this.entradas.fora.add(m);
+        continue;
+      }
+      // o que estava medido em metros da rua antiga: ela pode começar agora noutro ponto
+      const andou = (id: string): number => {
+        const [a, b] = [antes.vias.get(id)?.linha, rede.vias.get(id)?.linha];
+        if (!a || !b) return NaN;
+        return Math.abs(a.total - b.total) < 1e-3 ? 0 : b.achar(m.pose.x, m.pose.z).s - a.achar(m.pose.x, m.pose.z).s;
+      };
+      m.ocupa = m.ocupa.map((o) => ({ via: o.via, de: o.de + andou(o.via), ate: o.ate + andou(o.via) })).filter((o) => !Number.isNaN(o.de));
+      if (m.chegada && andou(m.chegada.via) !== 0) this.desistir(m);
+    }
   }
 
   private jeito(): Jeito {
@@ -165,6 +189,8 @@ export class Transito {
     let melhor: { t: Trecho; s: number; longe: number } | null = null;
     for (const t of m.rota) {
       if (t.ini > m.s + 25) break;
+      // ficou parado numa rua que não está mais na rede
+      if (this.rede.vias.get(t.via.id) !== t.via) continue;
       const { s, longe } = t.via.linha.achar(frente[0], frente[1]);
       if (longe < (melhor?.longe ?? VOLTA.longe) && Math.abs(anguloEntre(t.via.linha.em(s).rumo, rumo)) < VOLTA.torto) melhor = { t, s: s + balanco, longe };
     }
@@ -304,8 +330,8 @@ export class Transito {
     const c = caixaNoEixo(m.veiculo, m.manobra!.em());
     const [s, k] = [Math.sin(c.rumo), Math.cos(c.rumo)];
     return m.ocupa.every(({ via }) => {
-      const { linha } = this.rede.vias.get(via)!;
-      return [1, -1].every((f) => [1, -1].every((l) => Math.abs(linha.achar(c.x + s * c.hz * f + k * c.hx * l, c.z + k * c.hz * f - s * c.hx * l).lado) > 1.05));
+      const linha = this.rede.vias.get(via)?.linha;
+      return !linha || [1, -1].every((f) => [1, -1].every((l) => Math.abs(linha.achar(c.x + s * c.hz * f + k * c.hx * l, c.z + k * c.hz * f - s * c.hx * l).lado) > 1.05));
     });
   }
 
@@ -410,6 +436,8 @@ export class Transito {
 
   /** Dá para tomar este pedaço da rua por `tempo` segundos sem atrapalhar quem vem? Depois de esperar muito, basta que dê para ele frear. */
   brecha(m: Motorista, via: string, de: number, ate: number, tempo: number, esperou: number): boolean {
+    const linha = this.rede.vias.get(via)?.linha;
+    if (!linha) return true;
     if (this.quem(via).some((o) => o.m !== m && o.tras < ate + 0.8 && o.frente > de - 1.2)) return false;
     for (const o of this.motoristas) {
       if (o === m || !this.dirige(o) || o.manobra) continue;
@@ -419,7 +447,7 @@ export class Transito {
       if (esperou > 10 && falta > o.paraEm + 5) continue;
       return false;
     }
-    const meio = this.rede.vias.get(via)!.linha.em((de + ate) / 2);
+    const meio = linha.em((de + ate) / 2);
     return !this.estorvos.some((e) => {
       const [dx, dz] = [meio.x - e.forma.x, meio.z - e.forma.z];
       const longe = Math.hypot(dx, dz) || 1;

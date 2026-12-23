@@ -36,7 +36,7 @@ export class Multidao implements EmVolta {
   readonly eventos: EventoGente[] = [];
   /** Quem quer saber na hora: o som, a missão. */
   readonly ouvintes = new Set<(e: EventoGente) => void>();
-  readonly caminhos: Caminhos;
+  caminhos: Caminhos;
   /** Perto daqui é que a vida acontece (o jogador); nulo espalha pela rede toda. */
   foco: { x: number; z: number; raio: number } | null = null;
   /** Só na cidade: a gente acompanha o foco, sem ninguém ver a mudança. */
@@ -61,6 +61,13 @@ export class Multidao implements EmVolta {
   acompanharFoco(escondido: Arredor['escondido'], aoMudar: Arredor['aoMudar']): Arredor {
     this.arredor = Object.assign(new Arredor(this.caminhos, this.sorte), { escondido, aoMudar });
     return this.arredor;
+  }
+
+  /** A gente passa a andar por esta rede. Quem está a caminho segue o que já ia seguindo. */
+  trocarRede(caminhos: Caminhos): void {
+    this.caminhos = caminhos;
+    this.curiosos.trocarRede(caminhos.rede);
+    this.arredor?.trocarRede(caminhos);
   }
 
   /** Os carros parados mudaram de lugar. */
@@ -146,6 +153,10 @@ export class Multidao implements EmVolta {
       const o = u < 0.4 ? 'celular' : u < 0.52 ? 'bracos' : u < 0.64 ? 'cintura' : null;
       p.ficar(4 + p.sorte() * 11, o, p.rumo + (p.sorte() - 0.5) * 2.4);
       if (!o) p.fazer(p.sorte() < 0.5 ? 'relogio' : 'cocar');
+      return false;
+    }
+    if (!this.caminhos.rede.passeios.length) {
+      p.ficar(5);
       return false;
     }
     p.destino = this.lugar(p);
