@@ -17,6 +17,7 @@ import type { Onde } from '../jogo/onde';
 import { type ComandoCompleto, PASSO, type Partida } from '../jogo/partida';
 import { Som } from '../som/som';
 import { aquecer } from '../tela/aquecer';
+import { CameraRe, queremCameraRe } from '../tela/camera-re';
 import { Cameras, type NomeCamera } from '../tela/cameras';
 import type { Avisar } from '../tela/carregando';
 import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
@@ -79,6 +80,7 @@ export class JogoReal {
   private readonly pausa: HTMLElement;
   private nomeRua = '';
   private readonly rodizio = new Rodizio();
+  readonly cameraRe = new CameraRe();
   private ultimo = 0;
   private relogioRua = 0;
 
@@ -147,7 +149,8 @@ export class JogoReal {
     this.hud.usarAjuda('normal');
     this.hud.porMapas(this.minimapa);
     this.hud.painel.usarCarro(passeio.ficha.id, modelo);
-    this.hud.raiz.append(this.relogio.raiz, this.rua, el('div', { class: 'creditoMapa' }, '© colaboradores do OpenStreetMap · Microsoft · Copernicus'));
+    this.cameraRe.usarCarro(modelo, passeio.ficha);
+    this.hud.raiz.append(this.cameraRe.raiz, this.relogio.raiz, this.rua, el('div', { class: 'creditoMapa' }, '© colaboradores do OpenStreetMap · Microsoft · Copernicus'));
     this.hud.raiz.hidden = false;
     this.pausa = this.criarPausa();
     this.app.append(this.hud.raiz, this.pausa);
@@ -191,6 +194,7 @@ export class JogoReal {
     this.minimapa = new MinimapaReal(ficha);
     this.hud.porMapas(this.minimapa);
     this.hud.painel.usarCarro(ficha.id, this.modelo);
+    this.cameraRe.usarCarro(this.modelo, ficha);
     this.cameras.ficha = ficha;
     this.cameras.zerar();
   }
@@ -274,13 +278,16 @@ export class JogoReal {
     this.cameras.usarTela(largura, altura);
     r.info.reset();
     this.sol.seguir(this.modelo.grupo.position);
-    const vez = this.rodizio.vez(p.carro.velocidade);
+    const re = this.cameraRe.ligar(this.tela === 'jogando' && p.cambio.marcha === 'R' && queremCameraRe(this.opcoes));
+    const vez = this.rodizio.vez(p.carro.velocidade, re);
     r.shadowMap.needsUpdate = vez.sombra;
+    this.cameraRe.filmar(r, this.cena, this.modelo, vez.re);
     const naTela = this.tela === 'jogando' ? espelhosNaTela(this.opcoes, dentro) : null;
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
     if (naTela || dentro) this.espelhos.desenhar(r, this.cena, this.modelo, vez.espelhos);
     r.render(this.cena, camera);
     if (naTela) this.espelhos.desenharNaTela(r, largura, altura, naTela, this.porCima?.tapado ?? 0, this.cameras.acimaDoEspelho, this.hud.livreEsquerda);
+    this.cameraRe.mostrar(r, largura, altura, foto);
   }
 
   iniciar(): void {

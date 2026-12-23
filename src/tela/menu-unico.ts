@@ -51,7 +51,7 @@ export class MenuUnico {
         el('p', { class: 'creditos' }, 'Mapa da cidade: © colaboradores do OpenStreetMap.'),
       ),
       ajustes: el('div', { class: 'pagina' },
-        el('h2', {}, 'Ajustes'), g.cambio.raiz, g.comandos.raiz, g.pedais.raiz, g.ajuda.raiz, g.som.raiz,
+        el('h2', {}, 'Ajustes'), g.cambio.raiz, g.comandos.raiz, g.pedais.raiz, g.cameraRe.raiz, g.ajuda.raiz, g.som.raiz,
         el('p', { class: 'creditos' }, 'Dirigindo, a tecla T abre o ajuste fino do volante, dos pedais e da câmera.'),
         el('div', { class: 'fila rodape' }, ir('Voltar', 'inicio'), this.zero),
       ),

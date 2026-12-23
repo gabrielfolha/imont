@@ -32,6 +32,7 @@ import { formaDoCarro } from './pessoas/mente/plano';
 import { ruaDasQueixas } from './pessoas/queixas';
 import { estorvosDe, povoarMapa } from './pessoas/rua';
 import { aquecer } from './tela/aquecer';
+import { CameraRe, queremCameraRe } from './tela/camera-re';
 import { Cameras, type Manobrando, type NomeCamera } from './tela/cameras';
 import { type Avisar, respirar } from './tela/carregando';
 import { fixarCeu } from './tela/ceu';
@@ -74,6 +75,7 @@ export class Jogo {
   readonly cameras = new Cameras();
   readonly entrada: Entrada;
   readonly medidor: Medidor;
+  readonly cameraRe = new CameraRe();
   readonly rodizio = new Rodizio();
   readonly som = new Som();
   readonly hud = new Hud();
@@ -157,6 +159,7 @@ export class Jogo {
       opcoesMudaram: () => this.partida.trocarCambio(this.opcoes.cambio),
     });
     this.mostrarCarro();
+    this.hud.raiz.append(this.cameraRe.raiz);
     this.painel = painelAjustes(this.ajustes, this.opcoes, () => this.usarAjuda());
     this.app.append(this.hud.raiz, this.menu.raiz, this.painel, this.teclas.raiz, this.cortina.raiz);
     this.som.ligado = this.opcoes.som;
@@ -216,6 +219,7 @@ export class Jogo {
   private ligar(b: Bordo): void {
     this.entrada.usarVolante(b.partida.carro.geometria.volanteMaximo);
     this.cameras.ficha = b.ficha;
+    this.cameraRe.usarCarro(b.modelo, b.ficha);
     this.hud.porMapas(b.minimapa, b.pneus);
     this.hud.painel.usarCarro(b.ficha.id, b.modelo);
     this.usarAjuda(b);
@@ -763,10 +767,12 @@ export class Jogo {
     const quemAnda = this.aPe.fora ? this.aPe.quem.corpo.malha.getWorldPosition(this.alvo) : this.modelo.grupo.position;
     this.cenario.sol.seguir(quemAnda);
     this.cenario.lampadas.seguir(quemAnda);
-    const vez = this.rodizio.vez(Math.max(this.aPe.fora ? this.aPe.quem.andante.rapidez : 0, ...p.frota.acordados.map((c) => Math.abs(c.carro.velocidade))));
+    const re = this.cameraRe.ligar(this.tela === 'jogando' && !this.aPe.fora && p.cambio.marcha === 'R' && queremCameraRe(this.opcoes));
+    const vez = this.rodizio.vez(Math.max(this.aPe.fora ? this.aPe.quem.andante.rapidez : 0, ...p.frota.acordados.map((c) => Math.abs(c.carro.velocidade))), re);
     r.shadowMap.needsUpdate = vez.sombra;
     const naTela = this.tela === 'jogando' && !this.aPe.fora ? espelhosNaTela(this.opcoes, dentro) : null;
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
+    this.cameraRe.filmar(r, this.cenario.cena, this.modelo, vez.re);
     this.espelhos.tombar(p.cambio.marcha === 'R', dt);
     if (naTela || dentro) this.espelhos.desenhar(r, this.cenario.cena, this.modelo, vez.espelhos);
     this.cenario.telhados.visible = !cima;
@@ -775,6 +781,7 @@ export class Jogo {
     this.cenario.telhados.visible = true;
     this.cenario.mostrarFolhas(true);
     if (naTela) this.espelhos.desenharNaTela(r, largura, altura, naTela, this.painel.hidden ? 0 : LARGURA_AJUSTES, this.cameras.acimaDoEspelho, this.hud.livreEsquerda);
+    this.cameraRe.mostrar(r, largura, altura, foto);
   }
 
   iniciar(): void {
