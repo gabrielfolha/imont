@@ -26,6 +26,14 @@ export async function mundoUnico({ pagina, foto }) {
   await clicar(pagina, process.env.CARRO ?? 'Trilha Norte');
   await pagina.waitForTimeout(2500);
   await foto('unico-garagem');
+  const girar = () => pagina.evaluate(() => { const e = window.__imont.jogo.porCima.garagem.estudio; return Object.values(e).filter((v) => typeof v === 'number').map((n) => n.toFixed(2)).join(); });
+  const antes = await girar();
+  await pagina.mouse.move(900, 350);
+  await pagina.mouse.down();
+  await pagina.mouse.move(700, 350, { steps: 5 });
+  await pagina.mouse.up();
+  await pagina.waitForTimeout(500);
+  console.log('arrastar   ', antes === (await girar()) ? 'NÃO GIROU' : 'girou o carro');
   await clicar(pagina, 'Pronto');
   await pagina.waitForTimeout(1200);
   console.log('garagem    ', JSON.stringify(await menu(pagina)));
