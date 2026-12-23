@@ -10,11 +10,11 @@ const plano = async (ficha = lumiar4) => new Ensaio(await jolt(), planoInclinado
 
 describe('consumo', () => {
   it('uns vinte minutos de cidade gastam perto de meio tanque, e parado ligado também gasta', () => {
-    const cidade = gasto(9000, 20 * 60) / capacidadeDe(lumiar4);
+    const cidade = gasto(9000, 20 * 60, lumiar4) / capacidadeDe(lumiar4);
     expect(cidade).toBeGreaterThan(0.3);
     expect(cidade).toBeLessThan(0.65);
-    expect(gasto(0, 60)).toBeGreaterThan(0.05);
-    expect(gasto(-5000, 60)).toBe(gasto(0, 60));
+    expect(gasto(0, 60, lumiar4)).toBeGreaterThan(0.05);
+    expect(gasto(-5000, 60, lumiar4)).toBe(gasto(0, 60, lumiar4));
   });
 
   it('todo carro tem tanque de tamanho plausível, e o dos outros vem sempre com o mesmo tanto', () => {
@@ -42,7 +42,7 @@ describe('consumo', () => {
     const porMetro = async (rampa: number) => {
       const s = Ensaio.naLadeira(await jolt(), rampa, lumiar4, 900);
       const [litros, z] = [s.carro.tanque, s.carro.foto().pos[2]];
-      s.rodar(12, { marcha: 'D', acelerador: 0.45, freio: 0, freioMao: 0 });
+      s.rodar(12, { marcha: 'D', acelerador: 0.7, freio: 0, freioMao: 0 });
       const r = (litros - s.carro.tanque) / (s.carro.foto().pos[2] - z);
       s.mundo.destruir();
       return r;

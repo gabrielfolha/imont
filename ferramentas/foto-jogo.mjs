@@ -76,6 +76,7 @@ const servidor = createServer(async (req, res) => {
 await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
 let navegador;
 let codigo = 0;
+const erros = [];
 // um roteiro preso não segura o navegador, nem a trava dos outros
 const LIMITE = Number(process.env.IMONT_LIMITE ?? 180);
 setTimeout(() => {
@@ -86,7 +87,6 @@ setTimeout(() => {
 try {
   navegador = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', ...(process.env.IMONT_SEM_LIMITE ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])] });
   const pagina = await navegador.newPage({ viewport: { width: Number(largura), height: Number(altura) }, deviceScaleFactor: Number(proporcao) });
-  const erros = [];
   pagina.on('console', (m) => ['error', 'warning'].includes(m.type()) && erros.push(`${m.type()}: ${m.text()}`));
   pagina.on('pageerror', (e) => erros.push(`exceção: ${e.message}`));
   pagina.on('response', (r) => r.status() >= 400 && !r.url().endsWith('favicon.ico') && erros.push(`${r.status()} ${r.url()}`));
@@ -128,6 +128,7 @@ try {
   if (erros.length) codigo = 1;
 } catch (e) {
   console.error(e);
+  if (erros.length) console.error(`CONSOLE:\n${[...new Set(erros)].join('\n')}`);
   codigo = 1;
 } finally {
   await navegador?.close();

@@ -244,12 +244,13 @@ export class Cuidado {
     const { carro } = this.rua;
     const posto = maisPerto([...this.rua.paradas()].filter((p) => p.tipo === 'abastecer'), this.noMapa);
     const minutos = posto ? Math.max(1, Math.round(posto.distancia / PASSO_A_PE)) : 0;
+    const pendura = (preco: number) => (this.posses.dinheiro < preco ? '. O que faltar fica fiado' : '');
     const saidas: (Saida | null)[] = [
       posto && {
-        nome: 'Buscar um galão no posto', detalhe: `${Math.round(posto.distancia / 10) * 10} m daqui, a pé. ${GALAO.litros} litros por ${dinheiro(GALAO.preco)}`,
+        nome: 'Buscar um galão no posto', detalhe: `${Math.round(posto.distancia / 10) * 10} m daqui, a pé. ${GALAO.litros} litros por ${dinheiro(GALAO.preco)}${pendura(GALAO.preco)}`,
         fazer: () => this.trazer(GALAO, `${minutos} ${minutos === 1 ? 'minuto' : 'minutos'} de caminhada, ida e volta. O galão pesa mais na volta.`),
       },
-      { nome: 'Chamar um motoboy', detalhe: `Ele traz ${MOTOBOY.litros} litros por ${dinheiro(MOTOBOY.preco)}`, fazer: () => this.trazer(MOTOBOY, 'O motoboy chegou rindo. Trouxe o galão e uma história parecida.') },
+      { nome: 'Chamar um motoboy', detalhe: `Ele traz ${MOTOBOY.litros} litros por ${dinheiro(MOTOBOY.preco)}${pendura(MOTOBOY.preco)}`, fazer: () => this.trazer(MOTOBOY, 'O motoboy chegou rindo. Trouxe o galão e uma história parecida.') },
       carro.empurrado
         ? { nome: 'Parar de empurrar', detalhe: 'Volta para dentro e pensa na vida', fazer: () => this.empurrar(false) }
         : { nome: 'Empurrar', detalhe: 'W empurra, A e D viram, S segura. Na subida forte não vai', fazer: () => this.empurrar(true) },
