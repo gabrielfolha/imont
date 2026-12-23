@@ -1,15 +1,31 @@
+import './chaves.css';
+import type { CarroDaRua } from '../fisica/frota';
+import { pontas } from '../fisica/forma';
 import type { CarroDoTurno } from '../jogo/turno/frota';
+import { noAlto } from '../jogo/turno/lugar';
 import type { Plantao } from '../jogo/turno/plantao';
+import { type Rotulo, lugarEmPalavras, porExtenso } from '../jogo/turno/rotulo';
+import { ANDAR, LOTE, PORTA, PORTOES, RAMPA, SALAO } from '../lugares/restaurante/medidas';
 import { VAGAS } from '../lugares/restaurante/vagas';
-import { botao, el } from './dom';
+import { botao, el, tinta } from './dom';
 
 const SETAS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+/** O que cada planta mostra em Z: o térreo com um pedaço da rua, e o andar de cima. */
+const ANDARES = [{ nome: 'Andar de cima', alto: true, z0: ANDAR.z0, z1: LOTE.z1 - 3.4 }, { nome: 'Térreo', alto: false, z0: -4.6, z1: LOTE.z1 }] as const;
 
-/** Quadro de chaves: um gancho por vaga, com a chave de quem está nela. Gancho vazio é vaga vazia. */
+interface Caixa { x: number; z: number; largura: number; fundo: number }
+const entre = (x0: number, x1: number, z0: number, z1: number): Caixa => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, largura: x1 - x0, fundo: z1 - z0 });
+
+/**
+ * O quadro de chaves é a planta do estacionamento vista de quem está na calçada, de frente para o prédio: cada chave
+ * fica pendurada onde o carro está, e a do carro pedido e as de quem o prende saltam aos olhos. É só para olhar:
+ * escolher uma chave faz o marcador apontar para o carro dela.
+ */
 export class QuadroDeChaves {
   readonly raiz = el('div', { class: 'cobertura', hidden: '' });
+  private readonly detalhe = el('footer');
 
-  constructor(private readonly plantao: Plantao, private readonly aoPegar: (id: string) => void, private readonly aoFechar: () => void) {
+  constructor(private readonly plantao: Plantao, private readonly aoProcurar: (id: string) => void, private readonly aoFechar: () => void) {
     this.raiz.addEventListener('keydown', (e) => this.mover(e));
     // clicar fora do quadro volta para a rua
     this.raiz.addEventListener('click', (e) => e.target === this.raiz && this.aoFechar());
@@ -19,43 +35,80 @@ export class QuadroDeChaves {
     return !this.raiz.hidden;
   }
 
-  /** `aoAlcance`: ele está ao lado do quadro e pode pegar uma chave. De longe, só lê onde está cada carro. */
-  abrir(aoAlcance: boolean): void {
-    const { turno } = this.plantao;
-    const { pedido, cliente } = turno;
-    const nos = new Map(turno.carros.filter((c) => c.pose).map((c) => [turno.onde(c), c]));
-    const andar = (nome: string, alto: boolean) => el('section', {}, el('h3', {}, nome), el('div', { class: 'ganchos' },
-      ...VAGAS.filter((v) => ((v.vaga.y ?? 0) > 1) === alto).map((v) => this.gancho(v.id, nos.get(v.id), aoAlcance))));
-    const soltos = turno.carros.filter((c) => c.pose && !/^\d+$/.test(turno.onde(c)));
+  abrir(): void {
+    const { cliente } = this.plantao.turno;
     this.raiz.replaceChildren(el('section', { class: 'chaves', role: 'dialog', 'aria-label': 'Quadro de chaves' },
-      el('header', {},
-        el('div', {}, el('h2', {}, 'Quadro de chaves'), el('p', {}, el('b', {}, pedido.tipo === 'guardar' ? 'Guardar: ' : 'Trazer até a porta: '), turno.resumo)),
-        botao('Voltar', this.aoFechar, 'botao leve')),
-      andar('Térreo', false),
-      andar('Andar de cima', true),
-      soltos.length > 0 && el('section', {}, el('h3', {}, 'Fora de vaga'), el('div', { class: 'ganchos' }, ...soltos.map((c) => this.gancho(turno.onde(c), c, aoAlcance)))),
-      el('footer', {}, aoAlcance ? 'Pegue uma chave: clique, ou setas e Enter. Gancho vazio é vaga livre.' : 'As chaves ficam na parede, ao lado da porta do restaurante. Gancho vazio é vaga livre.'),
+      el('header', {}, el('h2', {}, 'Chaves'), el('div', { class: 'deQuem' }, ...this.importantes()), botao('Voltar', this.aoFechar, 'botao leve')),
+      ...ANDARES.map((a) => this.planta(a)),
+      this.detalhe,
     ));
     this.raiz.hidden = false;
-    const primeira = this.raiz.querySelector<HTMLElement>(`[data-carro='${cliente.id}']:not(:disabled)`) ?? this.raiz.querySelector<HTMLElement>('.chave:not(:disabled)');
-    (primeira ?? this.raiz.querySelector<HTMLElement>('.botao'))?.focus();
+    this.detalhe.replaceChildren();
+    (this.raiz.querySelector<HTMLElement>(`[data-carro='${cliente.id}']`) ?? this.raiz.querySelector<HTMLElement>('.chave'))?.focus();
   }
 
   fechar(): void {
     this.raiz.hidden = true;
   }
 
-  private gancho(lugar: string, c: CarroDoTurno | undefined, aoAlcance: boolean): HTMLElement {
-    const numero = el('b', {}, lugar);
-    if (!c) return el('div', { class: 'chave vazia' }, numero);
-    const b = el('button', { type: 'button', class: 'chave', 'data-carro': c.id, style: `--cor: ${c.cor.cor}`, 'aria-label': `${lugar}: ${c.ficha.nome} ${c.cor.nome}, ${c.dono}` },
-      numero, el('i'), el('span', {}, c.ficha.nome), el('small', {}, c.dono));
-    const { turno, naMao } = this.plantao;
-    b.classList.toggle('pedida', c === turno.cliente && !turno.resolvido);
-    b.classList.toggle('minha', naMao.has(c));
-    b.disabled = !aoAlcance || naMao.has(c);
-    b.addEventListener('click', () => this.aoPegar(c.id));
+  /** O carro pedido e, junto dele, quem está na frente. */
+  private importantes(): HTMLElement[] {
+    const { turno, presos } = this.plantao;
+    const { cliente, pedido, resolvido } = turno;
+    const c = resolvido ? null : this.plantao.carro(cliente);
+    if (!c) return [el('p', {}, 'Ninguém esperando agora')];
+    const linha = (papel: 'pedido' | 'prende', antes: string, r: Rotulo) => el('p', { class: papel }, tinta(r.cor), el('span', {}, antes, el('b', {}, porExtenso(r))));
+    const oPedido = this.plantao.rotulo(c);
+    return [
+      linha('pedido', pedido.tipo === 'buscar' ? `${cliente.dono} quer: ` : `${cliente.dono} deixou: `, oPedido),
+      ...presos.map((p) => linha('prende', `Na frente do ${oPedido.carro} ${oPedido.doDono}: `, this.plantao.rotulo(p))),
+    ];
+  }
+
+  private planta({ nome, alto, z0, z1 }: (typeof ANDARES)[number]): HTMLElement {
+    const { turno } = this.plantao;
+    const por = (e: HTMLElement, c: Caixa): HTMLElement => {
+      e.style.cssText += `; left: ${(((LOTE.x1 - c.x - c.largura / 2) / (LOTE.x1 - LOTE.x0)) * 100).toFixed(2)}%; width: ${((c.largura / (LOTE.x1 - LOTE.x0)) * 100).toFixed(2)}%; top: calc(${(z1 - c.z - c.fundo / 2).toFixed(2)} * var(--m)); height: calc(${c.fundo.toFixed(2)} * var(--m))`;
+      return e;
+    };
+    const parte = (classe: string, texto: string, c: Caixa) => por(el('div', { class: classe }, texto), c);
+    const aqui = turno.carros.filter((c) => c.pose && noAlto(c.pose.y) === alto && c.pose.z > z0 && Math.abs(c.pose.x) < LOTE.x1);
+    const ocupadas = new Set(aqui.map((c) => turno.onde(c)));
+    const vagas = VAGAS.filter((v) => noAlto(v.vaga.y) === alto && !ocupadas.has(v.id)).map(({ id, vaga }) => {
+      const deLado = Math.abs(Math.sin(vaga.rumo)) > 0.7;
+      return parte('gancho', id, { x: vaga.x, z: vaga.z, largura: deLado ? vaga.comprimento : vaga.largura, fundo: deLado ? vaga.largura : vaga.comprimento });
+    });
+    const lugar = alto ? [parte('rampa', '', entre(RAMPA.x1, RAMPA.boca, z1 - 0.7, z1))] : [
+      parte('salao', 'Panela Torta', entre(SALAO.x0, SALAO.x1, SALAO.z0, SALAO.z1)),
+      parte('rampa', 'Rampa', entre(RAMPA.x1, RAMPA.boca, RAMPA.z0, RAMPA.z1)),
+      parte('ruaDaPlanta', '', entre(LOTE.x0, LOTE.x1, z0, 0)),
+      parte('portao', 'Entrada', entre(PORTOES.entrada.x0, PORTOES.entrada.x1, -1.6, 0)), parte('portao', 'Saída', entre(PORTOES.saida.x0, PORTOES.saida.x1, -1.6, 0)),
+      parte('portao', 'Porta', entre(PORTA.x - 1.6, PORTA.x + 1.6, -1.6, 0)),
+    ];
+    return el('section', {}, el('h3', {}, nome),
+      el('div', { class: 'planta', style: `height: calc(${(z1 - z0).toFixed(2)} * var(--m))` }, ...lugar, ...vagas, ...aqui.map((c) => por(this.chave(c), emCima(c)))));
+  }
+
+  private chave(c: CarroDoTurno): HTMLElement {
+    const onde = this.plantao.turno.onde(c);
+    const deitada = Math.abs(Math.sin(c.pose!.rumo)) > 0.7;
+    const b = el('button', { type: 'button', class: 'chave', 'data-carro': c.id, style: `--cor: ${c.cor.cor}`, 'aria-label': `${lugarEmPalavras(onde)}: ${c.ficha.nome} ${c.cor.nome}, ${c.dono}` },
+      el('b', {}, /^\d+$/.test(onde) ? onde : ''),
+      // na vaga de lado só cabem o número e a cor: o resto aparece embaixo do quadro
+      ...(deitada ? [] : [el('span', {}, c.ficha.nome), el('span', {}, c.dono)]));
+    const real = this.plantao.carro(c);
+    const papel = real && this.plantao.rotulo(real).papel;
+    if (papel) b.classList.add(papel);
+    b.addEventListener('focus', () => real && this.contar(real));
+    b.addEventListener('pointerenter', () => b.focus());
+    b.addEventListener('click', () => this.aoProcurar(c.id));
     return b;
+  }
+
+  /** Embaixo do quadro: de quem é a chave em foco. */
+  private contar(c: CarroDaRua): void {
+    const r = this.plantao.rotulo(c);
+    this.detalhe.replaceChildren(tinta(r.cor), el('b', {}, porExtenso(r)), el('span', { class: 'teclas' }, el('kbd', {}, 'Enter'), ' mostrar onde está'));
   }
 
   /** As setas andam pelo quadro como os olhos: para a chave mais perto daquele lado. */
@@ -67,11 +120,22 @@ export class QuadroDeChaves {
     const meio = (o: Element) => { const r = o.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] as const; };
     const [x, y] = meio(de);
     let [melhor, menor] = [null as HTMLElement | null, Infinity];
-    for (const o of this.raiz.querySelectorAll<HTMLElement>('.chave:not(.vazia):not(:disabled)')) {
+    for (const o of this.raiz.querySelectorAll<HTMLElement>('.chave')) {
       const [a, b] = meio(o);
       const [frente, lado] = [(a - x) * seta[0] + (b - y) * seta[1], Math.abs((a - x) * seta[1] + (b - y) * seta[0])];
       if (frente > 4 && frente + lado * 3 < menor) [melhor, menor] = [o, frente + lado * 3];
     }
     melhor?.focus();
   }
+}
+
+/** O carro visto de cima, reto: na planta ninguém fica torto. */
+function emCima({ ficha, pose }: CarroDoTurno): Caixa {
+  const { x, z, rumo } = pose!;
+  const { frente, traseira } = pontas(ficha);
+  const d = (frente + traseira) / 2;
+  const deLado = Math.abs(Math.sin(rumo)) > 0.7;
+  // um pouco maior que o carro, para caber a etiqueta
+  const [comprimento, largura] = [Math.max(4.6, ficha.comprimento), 2.24];
+  return { x: x + Math.sin(rumo) * d, z: z + Math.cos(rumo) * d, largura: deLado ? comprimento : largura, fundo: deLado ? largura : comprimento };
 }

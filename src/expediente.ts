@@ -5,7 +5,8 @@ import type { Palco } from './jogo/palco';
 import type { Partida } from './jogo/partida';
 import type { TurnoEscalado } from './jogo/turno/escala';
 import { pertoDoQuadro } from './jogo/turno/lugar';
-import { type Destino, Plantao, RECADO } from './jogo/turno/plantao';
+import { type Destino, type Marca, Plantao, RECADO } from './jogo/turno/plantao';
+import type { Rotulo } from './jogo/turno/rotulo';
 import { type Fato, type Fechamento, Turno } from './jogo/turno/turno';
 import type { Pose } from './mapa/vaga';
 import { PainelTurno, reais } from './tela/painel-turno';
@@ -37,7 +38,7 @@ export class Expediente {
 
   constructor(escala: TurnoEscalado, garagem: readonly FichaCarro[], private readonly casa: Casa) {
     this.plantao = new Plantao(new Turno(escala, garagem));
-    this.quadro = new QuadroDeChaves(this.plantao, (id) => this.pegar(id), () => this.fecharChaves());
+    this.quadro = new QuadroDeChaves(this.plantao, (id) => this.procurar(id), () => this.fecharChaves());
     this.plantao.aoAcontecer = (f) => this.aconteceu(f);
     this.plantao.aoPedir = () => this.anunciar();
     this.plantao.aoAcabar = (f) => casa.fechou(f);
@@ -52,25 +53,29 @@ export class Expediente {
     return this.plantao.destino;
   }
 
-  /** Começa a pé, ao lado do quadro. Se é para buscar um carro, com ele já aberto. */
+  /** Os carros que importam agora, para o mapa do canto. */
+  get marcas(): readonly Marca[] {
+    return this.plantao.marcas;
+  }
+
+  /** De quem é este carro, qual é e onde está. */
+  rotulo(c: CarroDaRua): Rotulo {
+    return this.plantao.rotulo(c);
+  }
+
+  /** Começa a pé, na frente do restaurante, com o cliente pedindo. */
   comecar(): void {
     const { plantao, turno, casa } = this;
     casa.abrir(turno.cliente.ficha.id, plantao.palco, () => {
       plantao.comecar(casa.partida);
       this.anunciar();
-      if (turno.pedido.tipo === 'buscar') this.abrirChaves();
     });
   }
 
   /** Um quadro com o jogo andando. */
   avancar(dt: number): void {
     this.plantao.avancar(dt, this.casa.andando, this.casa.aVista);
-    this.painel.atualizar(this.turno);
-  }
-
-  /** De quem é este carro, se é de cliente ou tem chave no quadro. */
-  dono(c: CarroDaRua): string | null {
-    return this.plantao.de(c)?.dono ?? null;
+    this.painel.atualizar(this.plantao);
   }
 
   /** O carro que ele deveria pegar agora. */
@@ -83,21 +88,20 @@ export class Expediente {
     return this.plantao.barra(c);
   }
 
-  /** De pé ao lado do quadro: dali se alcançam as chaves. */
+  /** De pé ao lado do quadro. */
   get noQuadro(): boolean {
     const { andando } = this.casa;
     return !!andando && pertoDoQuadro(andando.x, andando.z);
   }
 
-  /** Tecla B, de qualquer lugar, ou F ao lado do quadro. De longe só dá para ler. */
+  /** Tecla B, de qualquer lugar, ou F ao lado do quadro. É uma ajuda: diz de quem é cada carro e onde ele está. */
   alternarChaves(): void {
     if (this.quadro.aberto) this.fecharChaves();
     else this.abrirChaves();
   }
 
   private abrirChaves(): void {
-    this.painel.atualizar(this.turno);
-    this.quadro.abrir(this.noQuadro);
+    this.quadro.abrir();
     this.casa.chaves(true);
   }
 
@@ -107,8 +111,8 @@ export class Expediente {
     this.casa.chaves(false);
   }
 
-  private pegar(id: string): void {
-    this.plantao.pegar(id);
+  private procurar(id: string): void {
+    this.plantao.procurar(id);
     this.fecharChaves();
   }
 
