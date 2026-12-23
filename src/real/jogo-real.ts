@@ -2,7 +2,10 @@ import './estilo-real.css';
 import { FogExp2, Scene, Vector3 } from 'three';
 import type { ModeloCarro } from '../carros';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from '../cenario/ceu';
+import { materiaisDaMalha } from '../cenario';
 import { criarMateriais } from '../cenario/materiais';
+import { criarMestre } from '../cenario/superficie';
+import { carregarTexturas } from '../cenario/texturas';
 import type { Jolt } from '../fisica/jolt';
 import { carregarCarro } from '../garagem/catalogo';
 import { montarCarro, vestir } from '../garagem/modelos';
@@ -61,6 +64,8 @@ export class JogoReal {
     cena.environmentIntensity = 0.75;
     await avisar(0.1, 'Pintando o asfalto e os muros');
     const materiais = await criarMateriaisReais(criarMateriais());
+    // as construções usam o material de camadas do cenário, o mesmo das casas da rua de bairro
+    const unicos = materiaisDaMalha(criarMestre(await carregarTexturas(video.r, () => undefined)));
     cena.add(criarCeu());
     const sol = criarSol(cena);
     await avisar(0.45, 'Montando o carro');
@@ -74,7 +79,7 @@ export class JogoReal {
     const pontos = [modelo.retrovisores.esquerdo, modelo.retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray());
     const passeio = new Passeio(J, item.ficha, lerAjustes(), opcoes.cambio, pontos);
     await avisar(0.55, 'Levantando a cidade');
-    const cidade = new Cidade(indice, new Gerador(indice, base), materiais, passeio.mundo);
+    const cidade = new Cidade(indice, new Gerador(indice, base), materiais, unicos, passeio.mundo);
     cena.add(cidade.grupo, modelo.grupo);
     // ?cidade&x=..&z=..&rumo=.. começa em outro ponto (para testar)
     const consulta = new URLSearchParams(location.search);

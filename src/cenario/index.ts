@@ -34,7 +34,7 @@ export interface Cenario {
 }
 
 /** Um material só para quase tudo; o que é colado no chão ganha folga para não brigar com ele. */
-function materiaisDaMalha(mestre: MeshStandardMaterial): MateriaisMalha {
+export function materiaisDaMalha(mestre: MeshStandardMaterial): MateriaisMalha {
   const tinta = mestre.clone();
   tinta.onBeforeCompile = mestre.onBeforeCompile;
   tinta.customProgramCacheKey = mestre.customProgramCacheKey;

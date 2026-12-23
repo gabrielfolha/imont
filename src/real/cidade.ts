@@ -1,8 +1,10 @@
-import { BufferAttribute, BufferGeometry, Group, type Material, Mesh } from 'three';
+import { BufferAttribute, BufferGeometry, Group, LOD, type Material, Mesh } from 'three';
+import type { MateriaisMalha } from '../cenario/malha';
 import { CAMADA, type JoltModulo } from '../fisica/jolt';
 import type { Mundo } from '../fisica/mundo';
 import { ChaoEmBlocos } from './chao-blocos';
 import { type Indice, chaveBloco } from './formato';
+import type { MalhaCrua } from './fachadas';
 import type { Gerador, Resposta } from './gerador';
 import { FISICA, type Malha, type NomeMalha } from './malha';
 import { FAZ_SOMBRA, ladrilho } from './materiais-reais';
@@ -20,11 +22,51 @@ interface Carregado {
   planta: PlantaBloco | null;
   /** O chão deste bloco já está inteiro na física. */
   firme: boolean;
+  /** Prédios de ver de longe e, quando o carro está perto, os completos. */
+  longe: Group | null;
+  perto: Group | null;
+  detalhe: 'nao' | 'pedido' | 'pronto';
 }
 
 /** Até quantos blocos de distância se desenha e até quantos há chão sólido. */
 const VER = 2;
 const PISAR = 1;
+/** A que distância do bloco (m) os prédios ganham os detalhes, e a partir de qual os perdem. */
+const DETALHAR = 90;
+const SIMPLIFICAR = 150;
+/** Até onde aparecem grades, molduras e canos. */
+const ALCANCE_MIUDO = 48;
+const FAZ = new Set(['grosso', 'folha', 'folhaBaixa']);
+
+/** Monta na tela as malhas do cenário que vieram do obreiro. */
+function montarCruas(malhas: readonly MalhaCrua[], unicos: MateriaisMalha): Group {
+  const grupo = new Group();
+  for (const m of malhas) {
+    const g = new BufferGeometry();
+    for (const a of m.atributos) g.setAttribute(a.nome, new BufferAttribute(a.vetor, a.tamanho, a.normalizado));
+    g.setIndex(new BufferAttribute(m.indices, 1));
+    const malha = new Mesh(g, unicos[m.classe]);
+    malha.castShadow = FAZ.has(m.classe);
+    malha.receiveShadow = m.classe !== 'longe';
+    if (m.classe === 'decalque') malha.renderOrder = 1;
+    if (m.classe !== 'miudo') {
+      grupo.add(malha);
+      continue;
+    }
+    // o miúdo some ao longe, medido do meio do pedaço dele
+    g.computeBoundingSphere();
+    const lod = new LOD();
+    lod.position.copy(g.boundingSphere!.center);
+    malha.position.copy(lod.position).negate();
+    lod.addLevel(malha, 0).addLevel(new Group(), ALCANCE_MIUDO);
+    grupo.add(lod);
+  }
+  return grupo;
+}
+
+function descartar(g: Group): void {
+  g.traverse((o) => (o as Mesh).geometry?.dispose());
+}
 
 /** Junta as malhas de uma lista numa só, para virar um único corpo na física. */
 function juntar(malhas: readonly Malha[]): { posicoes: Float32Array; indices: Uint32Array } {
@@ -49,14 +91,15 @@ export class Cidade {
   private readonly blocos = new Map<string, Carregado>();
   private readonly tarefas: (() => void)[] = [];
   private pedidos = 0;
+  private detalhando = false;
   /** Chamado quando um bloco entra ou sai. */
   aoMudar: () => void = () => undefined;
   /** O chão dos pneus: os mesmos triângulos que vão para o Jolt e para a tela. */
   private readonly pneus = new ChaoEmBlocos();
   /** Medidas do carregamento, para o relatório de desempenho. */
-  readonly medidas = { gerados: 0, msGerar: 0, msMaior: 0, msPor: 0, msPorMaior: 0, triangulos: 0 };
+  readonly medidas = { gerados: 0, msGerar: 0, msMaior: 0, msPor: 0, msPorMaior: 0, triangulos: 0, msDetalhar: 0, msDetalharMaior: 0, falhas: 0 };
 
-  constructor(private readonly indice: Indice, private readonly gerador: Gerador, private readonly materiais: Record<NomeMalha, Material>, private readonly mundo: Mundo) {
+  constructor(private readonly indice: Indice, private readonly gerador: Gerador, private readonly materiais: Record<NomeMalha, Material>, private readonly unicos: MateriaisMalha, private readonly mundo: Mundo) {
     this.grupo.matrixAutoUpdate = false;
     mundo.chao = this.pneus;
   }
@@ -98,6 +141,7 @@ export class Cidade {
         b.fisica = this.separar(b.resposta.malhas);
       }
     }
+    this.detalhar(x, z);
     const tarefa = this.tarefas.shift();
     if (tarefa) {
       const antes = performance.now();
@@ -105,6 +149,45 @@ export class Cidade {
       const ms = performance.now() - antes;
       this.medidas.msPor += ms;
       this.medidas.msPorMaior = Math.max(this.medidas.msPorMaior, ms);
+    }
+  }
+
+  /** Prédios completos só perto do carro: pede ao obreiro quando o bloco chega perto e devolve a memória quando se afasta. */
+  private detalhar(x: number, z: number): void {
+    const L = this.indice.lado;
+    for (const b of this.blocos.values()) {
+      if (!b.longe || !b.grupo) continue;
+      const d = Math.hypot(Math.max(b.i * L - x, 0, x - (b.i + 1) * L), Math.max(b.j * L - z, 0, z - (b.j + 1) * L));
+      if (b.detalhe === 'nao' && d < DETALHAR && !this.detalhando) {
+        b.detalhe = 'pedido';
+        this.detalhando = true;
+        void this.gerador.detalhar(b.i, b.j).then((r) => {
+          this.detalhando = false;
+          this.medidas.msDetalhar += r.ms;
+          this.medidas.msDetalharMaior = Math.max(this.medidas.msDetalharMaior, r.ms);
+          this.medidas.falhas += r.falhas;
+          // monta aos poucos, escondido, e só troca quando estiver inteiro: são mais de cem malhas por bloco
+          const perto = new Group();
+          perto.visible = false;
+          const vale = () => this.blocos.get(chaveBloco(b.i, b.j)) === b && b.grupo !== null && b.longe !== null;
+          for (let k = 0; k < r.malhas.length; k += 24) this.tarefas.push(() => vale() && perto.add(...montarCruas(r.malhas.slice(k, k + 24), this.unicos).children));
+          this.tarefas.push(() => {
+            if (!vale()) return void descartar(perto);
+            b.perto = perto;
+            b.grupo!.add(perto);
+            perto.updateMatrixWorld(true);
+            perto.visible = true;
+            b.longe!.visible = false;
+            b.detalhe = 'pronto';
+          });
+        });
+      } else if (b.detalhe === 'pronto' && d > SIMPLIFICAR && b.perto) {
+        b.grupo.remove(b.perto);
+        descartar(b.perto);
+        b.perto = null;
+        b.longe.visible = true;
+        b.detalhe = 'nao';
+      }
     }
   }
 
@@ -121,7 +204,7 @@ export class Cidade {
   }
 
   private pedir(i: number, j: number): void {
-    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null, firme: false };
+    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null, firme: false, longe: null, perto: null, detalhe: 'nao' };
     this.blocos.set(chaveBloco(i, j), b);
     this.pedidos++;
     void this.gerador.gerar(i, j).then((r) => {
@@ -150,6 +233,7 @@ export class Cidade {
     grupo.updateMatrix();
     grupo.matrixAutoUpdate = false;
     for (const m of r.malhas) {
+      if (m.nome === 'colisao') continue;
       const g = new BufferGeometry();
       g.setAttribute('position', new BufferAttribute(m.posicoes, 3));
       g.setAttribute('normal', new BufferAttribute(m.normais, 3));
@@ -165,6 +249,8 @@ export class Cidade {
       grupo.add(malha);
       this.medidas.triangulos += m.indices.length / 3;
     }
+    b.longe = montarCruas(r.predios, this.unicos);
+    grupo.add(b.longe);
     grupo.updateMatrixWorld(true);
     b.grupo = grupo;
     this.grupo.add(grupo);
@@ -187,11 +273,8 @@ export class Cidade {
     this.pneus.tirar(chaveBloco(b.i, b.j));
     if (!b.grupo) return;
     this.grupo.remove(b.grupo);
-    for (const o of b.grupo.children) {
-      const malha = o as Mesh;
-      this.medidas.triangulos -= (malha.geometry.index?.count ?? 0) / 3;
-      malha.geometry.dispose();
-    }
+    for (const o of b.grupo.children) if ((o as Mesh).isMesh) this.medidas.triangulos -= ((o as Mesh).geometry.index?.count ?? 0) / 3;
+    descartar(b.grupo);
   }
 
   /** As plantas dos blocos carregados, para o minimapa e o nome da rua. */
