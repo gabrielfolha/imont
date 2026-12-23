@@ -239,18 +239,24 @@ export class PlanoDaPaisagem {
   readonly aneis = ANEIS.map(([celula, meia], k) => criarAnel(celula, meia, k > 0 ? ANEIS[k - 1]![1] : 0));
   private readonly lado: number;
 
-  constructor(private readonly relevo: Pick<Relevo, 'altura'>, indice: Indice, dados: ArrayBuffer) {
+  constructor(private readonly relevo: Pick<Relevo, 'altura'>, indice: Indice, private readonly dados: ArrayBuffer) {
     const { x0, z0, passo, nx, nz } = indice.relevo;
     this.limites = { x0, z0, x1: x0 + (nx - 1) * passo, z1: z0 + (nz - 1) * passo };
     this.largo = Math.ceil(((nx - 1) * passo) / QUADRO);
     this.lado = indice.lado;
     const n = new DataView(dados).getUint32(0, true);
-    const v = new DataView(dados, 4, n * 8);
     this.ocupado = new Uint8Array(dados, 4 + n * 8);
     this.casas = new Lista(n);
     this.altos = new Lista(n);
+  }
+
+  /** Lê os prédios, de três em três mil: ler tudo de uma vez trava um quadro. É a primeira coisa a fazer com o plano. */
+  *ler(): Generator<void> {
+    const n = new DataView(this.dados).getUint32(0, true);
+    const v = new DataView(this.dados, 4, n * 8);
     let q: Quadra | null = null;
     for (let k = 0; k < n * 8; k += 8) {
+      if (k % 24000 === 0) yield;
       const [x, z] = [v.getInt16(k, true) / 5, v.getInt16(k + 2, true) / 5];
       const [w, d, rumo, jeito] = [v.getUint8(k + 4) / 2, v.getUint8(k + 5) / 2, (v.getUint8(k + 6) / 256) * Math.PI, v.getUint8(k + 7)];
       const [i, j] = [Math.floor(x / this.lado), Math.floor(z / this.lado)];
@@ -563,7 +569,7 @@ export class Paisagem {
     mapa.anisotropy = 8;
     await respiro();
     const plano = new PlanoDaPaisagem(new Relevo(indice.relevo, relevo), indice, dados);
-    await respiro();
+    for (const _ of plano.ler()) await respiro();
     return new Paisagem(plano, mapa, indice.lado);
   }
 
