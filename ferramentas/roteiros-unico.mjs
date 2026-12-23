@@ -13,6 +13,7 @@ export async function mundoUnico({ pagina, foto }) {
   await foto('unico-menu');
   await clicar(pagina, 'Ajustes');
   await foto('unico-ajustes');
+  console.log('ajustes    ', await pagina.evaluate(() => { const c = document.querySelector('.menu.unico'), t = c.querySelector('.pagina:not([hidden]) h2').getBoundingClientRect(); return `título em ${Math.round(t.top)}, painel de ${c.offsetHeight} numa janela de ${innerHeight}, rolagem ${c.parentElement.scrollTop}`; }));
   await pagina.keyboard.press('Escape');
   await clicar(pagina, 'Créditos');
   await foto('unico-creditos');
@@ -25,6 +26,17 @@ export async function mundoUnico({ pagina, foto }) {
   await clicar(pagina, process.env.CARRO ?? 'Trilha Norte');
   await pagina.waitForTimeout(2500);
   await foto('unico-garagem');
+  // o prato gira sozinho: confere pela altura da câmera e pela distância, que só o ponteiro muda
+  const prato = () => pagina.evaluate(() => { const { altura, zoom } = window.__imont.jogo.porCima.garagem.estudio; return { altura, zoom }; });
+  const parado = await prato();
+  await pagina.mouse.move(900, 350);
+  await pagina.mouse.down();
+  await pagina.mouse.move(700, 450, { steps: 5 });
+  await pagina.mouse.up();
+  await pagina.mouse.wheel(0, -200);
+  await pagina.waitForTimeout(300);
+  const mexido = await prato();
+  console.log('ponteiro   ', mexido.altura === parado.altura ? 'NÃO GIRA' : 'gira o carro', mexido.zoom === parado.zoom ? 'NÃO APROXIMA' : 'e aproxima');
   await clicar(pagina, 'Pronto');
   await pagina.waitForTimeout(1200);
   console.log('garagem    ', JSON.stringify(await menu(pagina)));
@@ -77,7 +89,7 @@ const porPecas = (pagina) => pagina.evaluate(() => {
   const papel = 'background: rgba(17,20,22,0.92); border-radius: 13px; padding: 11px 13px; font-size: 14px;';
   jogo.hud.raiz.append(
     peca('bilhetes', `<div style="${papel}"><b>Irmã</b><br>Acabei as compras. Consegue passar aqui no mercado?</div>`),
-    peca('legenda', `<div style="${papel} text-align: center"><b>Cliente</b><br>Moço, cuidado com a roda, que eu ralei ontem.</div>`),
+    peca('legenda', `<div style="${papel} text-align: center; translate: -50%"><b>Cliente</b><br>Moço, cuidado com a roda, que eu ralei ontem.</div>`),
     peca('celular', '<b>19:40</b><div style="height: 214px; margin: 8px 0; border-radius: 18px; background: #39423c"></div><b>Agora</b><br>Guardar o carro da cliente<br>Mercado, 640 m', 'display: none; background: #14181a; border-radius: 30px; padding: 11px; border: 1px solid #444'));
 });
 

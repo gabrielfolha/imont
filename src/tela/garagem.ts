@@ -59,8 +59,8 @@ export class Garagem {
       this.carros.raiz, this.resumo,
       el('fieldset', { class: 'escolha' }, el('legend', {}, 'Cor'), el('div', { class: 'cores' }, ...this.botoesCor, el('label', { class: 'cor livre', title: 'Outra cor' }, this.livre)), this.nomeCor),
       ...this.partes.map((p) => p.raiz),
-      el('div', { class: 'fila' }, pronto, fabrica),
       el('small', { class: 'dica' }, 'Arraste o carro para girar. Role para chegar perto.'),
+      el('div', { class: 'fila rodape' }, pronto, fabrica),
     );
   }
 
@@ -81,6 +81,8 @@ export class Garagem {
   }
 
   sair(): void {
+    // Esc de novo enquanto o carro escolhido ainda está chegando na rua
+    if (this.raiz.hidden) return;
     // ainda baixando outro carro: vale o que está no prato
     this.pedido++;
     const id = this.montado?.ficha.id ?? '';
