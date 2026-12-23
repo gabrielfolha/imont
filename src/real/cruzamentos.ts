@@ -176,29 +176,40 @@ function esquinaRedonda(c: Cruzamento, raio: number, bi: Chegada, bj: Chegada, a
   return null;
 }
 
-/** Quando a concordância não cabe (a rua chega muito de lado): a linha vai da boca ao círculo e volta numa curva só. */
-function esquinaNoCirculo(c: Cruzamento, raio: number, bi: Chegada, bj: Chegada, abre: number): P3[][] {
+/**
+ * Quando a concordância não cabe (a rua chega muito de lado): cada linha segue a reta da rua até encontrar o círculo
+ * e roda nele até a reta da outra rua. Nulo se as duas retas se encontram antes do círculo.
+ */
+function esquinaNoCirculo(c: Cruzamento, raio: number, bi: Chegada, bj: Chegada, abre: number): P3[][] | null {
   const [A, B] = [bi.esquerda, bj.direita];
-  const passos = Math.max(8, Math.ceil(abre / 0.14));
+  const da: Par = [-bi.dx, -bi.dz];
+  const db: Par = [-bj.dx, -bj.dz];
+  /** Onde a reta que sai de `p` na direção `d` encontra o círculo de raio `r`; se passa por fora, o ponto mais perto dele. */
+  const encontro = (p: P3, d: Par, r: number): number => {
+    const [wx, wz] = [p[0] - c.x, p[2] - c.z];
+    const meio = wx * d[0] + wz * d[1];
+    const resto = meio * meio - (wx * wx + wz * wz) + r * r;
+    const t = resto >= 0 ? -meio - Math.sqrt(resto) : -meio;
+    return Math.atan2(wx + d[0] * Math.max(0, t), wz + d[1] * Math.max(0, t));
+  };
   const curvas: P3[][] = [];
+  let passos = 0;
   for (let k = 1; k <= 8; k++) {
     const [a, b] = [A[k]!, B[k]!];
-    const [ra, rb] = [Math.hypot(a[0] - c.x, a[2] - c.z), Math.hypot(b[0] - c.x, b[2] - c.z)];
     const fora = (lado: P3[]) => Math.hypot(lado[k]![0] - lado[2]![0], lado[k]![2] - lado[2]![2]) * (k < 2 ? -1 : 1);
-    const ta = angulo(a[0], a[2], c);
-    let vao = angulo(b[0], b[2], c) - ta;
-    while (vao <= 0) vao += Math.PI * 2;
-    if (vao > abre + Math.PI) vao -= Math.PI * 2;
-    const curva: P3[] = [];
+    const [oa, ob] = [fora(A), fora(B)];
+    const [ta, tb] = [encontro(a, da, raio + oa), encontro(b, db, raio + ob)];
+    const vao = abre - giro(ta - angulo(A[2]![0], A[2]![2], c)) + giro(tb - angulo(B[2]![0], B[2]![2], c));
+    // todas as linhas com a mesma contagem: a da guia (a segunda) decide
+    if (k === 1) passos = Math.max(3, Math.ceil(Math.max(vao, 0.1) / 0.16));
+    if (vao < 0.02) return null;
+    const curva: P3[] = [a];
     for (let n = 0; n <= passos; n++) {
       const f = n / passos;
-      const alvo = Math.min(Math.max(raio + fora(A) + (fora(B) - fora(A)) * f, 0.3), Math.max(ra, rb));
-      const reto = ra + (rb - ra) * f;
-      // entra no círculo aos poucos e fica nele até a outra rua
-      const w = Math.min(1, (1 - Math.cos(Math.PI * Math.min(1, f * 3))) / 2, (1 - Math.cos(Math.PI * Math.min(1, (1 - f) * 3))) / 2);
-      const [r, ang] = [reto + (alvo - reto) * w, ta + vao * f];
-      curva.push(n === 0 ? a : n === passos ? b : [c.x + Math.sin(ang) * r, a[1] + (b[1] - a[1]) * f, c.z + Math.cos(ang) * r]);
+      const [ang, r] = [ta + vao * f, raio + oa + (ob - oa) * f];
+      curva.push([c.x + Math.sin(ang) * r, a[1] + (b[1] - a[1]) * ((n + 1) / (passos + 2)), c.z + Math.cos(ang) * r]);
     }
+    curva.push(b);
     curvas.push(curva);
   }
   return curvas;
@@ -233,7 +244,7 @@ function nariz(c: Cruzamento, bi: Chegada, bj: Chegada, raio: number): P3[][] {
 }
 
 /** Os braços em ordem e, para cada um, as oito linhas da esquina até o braço seguinte (da linha 1, a beira do asfalto, à 8). */
-function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cantos: { curvas: P3[][]; redondo: boolean }[] } {
+export function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cantos: { curvas: P3[][]; redondo: boolean; modo: string }[] } {
   // na rotatória as ruas chegam de lado: a ordem em volta é a da posição da boca, não a da direção
   const redonda = c.tipo === 2 && c.raio !== undefined;
   const volta = (b: Chegada) => angulo(b.braco.estacao.x, b.braco.estacao.z, c);
@@ -247,8 +258,10 @@ function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cantos: { c
     if (redonda) {
       // duas ruas coladas (as bocas se cruzam, e a volta daria o círculo inteiro): nariz
       const coladas = bi !== bj && (abre > Math.PI * 2 - 0.7 || abre < 0.12);
-      if (coladas) return { curvas: nariz(c, bi, bj, c.raio!), redondo: false };
-      return { curvas: esquinaRedonda(c, c.raio!, bi, bj, abre) ?? esquinaNoCirculo(c, c.raio!, bi, bj, abre), redondo: true };
+      if (coladas) return { curvas: nariz(c, bi, bj, c.raio!), redondo: false, modo: `coladas ${abre.toFixed(2)}` };
+      const suave = esquinaRedonda(c, c.raio!, bi, bj, abre);
+      const arco = suave ?? esquinaNoCirculo(c, c.raio!, bi, bj, abre);
+      return arco ? { curvas: arco, redondo: true, modo: suave ? 'concordancia' : 'circulo' } : { curvas: nariz(c, bi, bj, c.raio!), redondo: false, modo: `nariz ${abre.toFixed(2)}` };
     }
     const pontas = [1, 2, 3, 4, 5, 6, 7].map((k) => quina(A[k]!, [bi.dx, bi.dz], B[k]!, [bj.dx, bj.dz]));
     const dobra = pontas.every((q) => q !== null);
@@ -256,7 +269,7 @@ function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cantos: { c
     let entre = bj.rumo - bi.rumo;
     while (entre <= 0) entre += Math.PI * 2;
     const cruzadas = (B[7]![0] - A[7]![0]) * bi.dz - (B[7]![2] - A[7]![2]) * bi.dx < 0.05;
-    if (!dobra && bi !== bj && entre < 1 && cruzadas) return { curvas: nariz(c, bi, bj, 0), redondo: false };
+    if (!dobra && bi !== bj && entre < 1 && cruzadas) return { curvas: nariz(c, bi, bj, 0), redondo: false, modo: 'nariz' };
     const curvas: P3[][] = [];
     for (let k = 1; k <= 8; k++) {
       const [a, b] = [A[k]!, B[k]!];
@@ -274,7 +287,7 @@ function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cantos: { c
       }
       curvas.push(curva);
     }
-    return { curvas, redondo: false };
+    return { curvas, redondo: false, modo: 'quina' };
   });
   return { redonda, bs, cantos };
 }

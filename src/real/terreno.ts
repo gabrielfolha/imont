@@ -1,4 +1,4 @@
-import { contornoDeFora } from './cruzamentos';
+import { alturaNoCruzamento, contornoDeFora } from './cruzamentos';
 import { MARCOS, acertoDosMarcos } from '../marcos';
 import { emPisoDeMarco } from '../marcos/bloco';
 import type { Bloco, LoteReservado } from './formato';
@@ -56,12 +56,20 @@ export function eixosDe(blocos: readonly Bloco[]): Eixo[] {
     for (const c of b.cruzamentos) {
       const praca: Praca = { pts: contornoDeFora(c) };
       if (c.tipo === 2 && c.raio !== undefined) {
-        // a praça redonda da rotatória: um anel de eixos a meio raio cobre o disco inteiro, com a calçada em volta
+        // a praça redonda da rotatória: um anel de eixos a meio raio cobre o asfalto, e outro, no meio da calçada de
+        // fora, dá ao terreno a altura certa da beira (a praça acompanha a ladeira das ruas que chegam)
         const calcada = Math.max(...c.bracos.flatMap((q) => q.calcada));
-        const [meio, fora] = [c.raio / 2, c.raio / 2 + (calcada > 0 ? calcada : 0.6) + 0.3];
-        for (let k = 0; k < 12; k++) {
-          const [a0, a1] = [(k / 12) * Math.PI * 2, ((k + 1) / 12) * Math.PI * 2];
-          saida.push({ ax: c.x + Math.sin(a0) * meio, ay: c.y, az: c.z + Math.cos(a0) * meio, bx: c.x + Math.sin(a1) * meio, by: c.y, bz: c.z + Math.cos(a1) * meio, raioE: fora, raioD: fora, bordaE: alturaBorda(calcada), bordaD: alturaBorda(calcada), praca });
+        const faixa = calcada > 0 ? calcada : 0.6;
+        const aneis: [raio: number, meia: number][] = [[c.raio / 2, c.raio / 2 + 0.2], [c.raio + faixa / 2, faixa / 2 + 0.15]];
+        for (const [raio, meia] of aneis) {
+          const pts = Array.from({ length: 17 }, (_, k): [number, number, number] => {
+            const [x, z] = [c.x + Math.sin((k / 16) * Math.PI * 2) * raio, c.z + Math.cos((k / 16) * Math.PI * 2) * raio];
+            return [x, alturaNoCruzamento(c, x, z), z];
+          });
+          for (let k = 0; k < 16; k++) {
+            const [p, q] = [pts[k]!, pts[k + 1]!];
+            saida.push({ ax: p[0], ay: p[1], az: p[2], bx: q[0], by: q[1], bz: q[2], raioE: meia, raioD: meia, bordaE: alturaBorda(calcada), bordaD: alturaBorda(calcada), praca });
+          }
         }
       }
       for (const q of c.bracos) {
@@ -130,7 +138,9 @@ export class Chao {
       const borda = Math.hypot(x - px, z - pz) - (esquerda ? e.raioE : e.raioD);
       if (borda >= BERMA + TALUDE) continue;
       const y = e.ay + (e.by - e.ay) * f;
-      const topo = y + (esquerda ? e.bordaE : e.bordaD) - FOLGA;
+      // em volta de um cruzamento a altura é só aproximada (a esquina acompanha duas ruas): o terreno fica um palmo
+      // mais baixo, escondido pela saia da calçada, para nunca morder a beira dela
+      const topo = y + (esquerda ? e.bordaE : e.bordaD) - FOLGA - (e.praca ? 0.14 : 0);
       if (borda <= 0 && e.praca) {
         // no cruzamento o que manda é o contorno do que ele desenha: fora dele fica o chão, um palmo abaixo, para não abrir buraco nem furar o asfalto
         if (e.praca !== praca) [praca, naBeira] = [e.praca, naPraca(e.praca, x, z)];
