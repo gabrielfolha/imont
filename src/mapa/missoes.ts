@@ -57,8 +57,8 @@ export const MISSOES: Missao[] = [
   },
   {
     id: 'garagem',
-    nome: 'Garagem do prédio',
-    instrucao: 'Entre de ré pelo portão, à direita. Cuidado com o pilar.',
+    nome: 'Garagem',
+    instrucao: 'Entre de ré pelo portão do prédio, à direita. Cuidado com o pilar.',
     inicio: { x: -1.3, z: -21.5, rumo: 0 },
     vaga: { x0: -17.0, x1: -12.35, z0: GARAGEM.z - 1.28, z1: GARAGEM.z + 1.28 },
     rumo: Math.PI / 2,

@@ -1,0 +1,197 @@
+import { hatch91 } from '../carros';
+import { Carro, type FotoCarro, misturarFotos } from '../fisica/carro';
+import type { Jolt } from '../fisica/jolt';
+import type { V3 } from '../fisica/matematica';
+import { type Encosto, Mundo } from '../fisica/mundo';
+import { MISSOES, type Missao } from '../mapa/missoes';
+import { assentar } from '../mapa/objetos';
+import { OBSTACULOS } from '../mapa/obstaculos';
+import { gerarTerreno } from '../mapa/terreno';
+import type { Ajustes } from './ajustes';
+import { ANGULO_ACEITO, type Encaixe, type Resultado, medir, pontuar } from './avaliacao';
+import { Cambio, type Comando, type ModoCambio } from './cambio';
+import { Pedais } from './pedais';
+
+export const PASSO = 1 / 240;
+/** Certo na vaga: o freio de mão termina logo; largar tudo também termina, só que com calma para quem ainda vai acertar. */
+const TEMPO_FREIO_MAO = 0.5;
+const TEMPO_LARGADO = 3.5;
+/** Encostar de novo no mesmo objeto só conta outro toque depois de desgrudar por este tempo. */
+const TEMPO_DESGRUDAR = 0.7;
+
+export interface ComandoCompleto extends Comando {
+  /** Pedais vindos de algo analógico: vão direto, sem encher aos poucos. */
+  analogico: boolean;
+  meioPe: boolean;
+}
+
+/** Uma missão em andamento: física, câmbio, pedais, contagem de toques e avaliação. Não sabe de tela. */
+export class Partida {
+  readonly carro: Carro;
+  readonly pedais = new Pedais();
+  cambio: Cambio;
+  missao: Missao = MISSOES[0]!;
+  indice = 0;
+  tempo = 0;
+  toques = 0;
+  manobras = 0;
+  encaixe!: Encaixe;
+  resultado: Resultado | null = null;
+  /** Progresso da parada obrigatória da ladeira, de 0 a 1; nulo se a missão não tem. */
+  parada: number | null = null;
+  recuo: number | null = null;
+  aoBater: (e: Encosto) => void = () => undefined;
+  private readonly mundo: Mundo;
+  private readonly contato = new Map<number, number>();
+  private relogio = 0;
+  private sobra = 0;
+  private comecou = false;
+  private fim = 0;
+  private volanteAntes = 0;
+  private sentido = 0;
+  private andou = 0;
+  private zMaisAlto = 0;
+  private antes: FotoCarro;
+  private agora: FotoCarro;
+
+  constructor(J: Jolt, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
+    this.mundo = new Mundo(J, gerarTerreno(), OBSTACULOS);
+    this.carro = new Carro(this.mundo, hatch91, [0, 1, 0], [0, 0, 0, 1], retrovisores);
+    this.cambio = new Cambio(modo);
+    this.antes = this.agora = this.carro.foto();
+    this.comecar(0);
+  }
+
+  comecar(indice: number): void {
+    this.indice = indice;
+    this.missao = MISSOES[indice]!;
+    const { x, z, rumo } = this.missao.inicio;
+    const { pos, rot } = assentar(hatch91, x, z, rumo);
+    this.carro.colocar(pos, rot);
+    this.cambio.zerar();
+    this.pedais.zerar();
+    this.tempo = this.toques = this.manobras = this.fim = this.sentido = this.andou = this.sobra = 0;
+    this.comecou = false;
+    this.resultado = null;
+    this.parada = this.missao.parada ? 0 : null;
+    this.recuo = null;
+    this.contato.clear();
+    this.antes = this.agora = this.carro.foto();
+    this.medirVaga();
+  }
+
+  trocarCambio(modo: ModoCambio): void {
+    if (this.cambio.modo !== modo) this.cambio = new Cambio(modo);
+  }
+
+  /** Avança o tempo real `dt`, em passos fixos. */
+  avancar(dt: number, comando: () => ComandoCompleto): void {
+    this.sobra += Math.min(dt, 0.1);
+    while (this.sobra >= PASSO) {
+      this.sobra -= PASSO;
+      this.passo(comando());
+    }
+  }
+
+  private passo(c: ComandoCompleto): void {
+    const a = this.ajustes;
+    const terminou = this.resultado !== null;
+    const v = this.carro.velocidade;
+    const decisao = this.cambio.passo(terminou ? { ...c, frente: 0, tras: 0, freioMao: 1 } : c, v, PASSO);
+    const pes = this.pedais.passo(terminou ? { acelerador: 0, freio: 0.5 } : decisao, c.analogico, c.meioPe, a, PASSO);
+    this.carro.ajustes = { acelerador: a.forcaAcelerador, freio: a.forcaFreio, marchaLenta: a.marchaLenta, suspensao: a.suspensao };
+    this.carro.pedais = { marcha: decisao.marcha, ...pes, freioMao: terminou ? 1 : c.freioMao, volante: c.volante };
+    this.carro.aplicarForcas(PASSO);
+    this.mundo.passo(PASSO);
+    this.antes = this.agora;
+    this.agora = this.carro.foto();
+    this.relogio += PASSO;
+    this.contarToques();
+    if (terminou) return;
+    this.comecou ||= c.frente > 0.05 || c.tras > 0.05 || Math.abs(v) > 0.1;
+    if (this.comecou) this.tempo += PASSO;
+    this.contarManobras(v);
+    this.medirVaga();
+    this.conferirParada(v);
+    this.conferirFim(v, c);
+  }
+
+  private contarToques(): void {
+    for (const e of this.mundo.encostos) {
+      const ultimo = this.contato.get(e.indice) ?? -Infinity;
+      this.contato.set(e.indice, this.relogio);
+      if (this.relogio - ultimo < TEMPO_DESGRUDAR || this.resultado) continue;
+      this.toques++;
+      this.aoBater(e);
+    }
+  }
+
+  /** Uma manobra é cada vez que o carro muda de sentido e anda pelo menos 10 cm. */
+  private contarManobras(v: number): void {
+    const s = Math.sign(v);
+    if (Math.abs(v) < 0.05) return;
+    if (s !== this.sentido) {
+      this.andou += Math.abs(v) * PASSO;
+      if (this.andou > 0.1) {
+        if (this.sentido !== 0) this.manobras++;
+        this.sentido = s;
+        this.andou = 0;
+      }
+    } else this.andou = 0;
+  }
+
+  private medirVaga(): void {
+    this.encaixe = medir(this.agora, hatch91, this.missao.vaga, this.missao.rumo, this.missao.guia !== null);
+  }
+
+  private conferirParada(v: number): void {
+    const p = this.missao.parada;
+    if (!p || this.parada === null) return;
+    const z = this.agora.pos[2];
+    if (this.parada < 1) {
+      const naFaixa = medir(this.agora, hatch91, p.vaga, 0, false).dentro;
+      this.parada = naFaixa && Math.abs(v) < 0.05 ? Math.min(1, this.parada + PASSO / p.segundos) : 0;
+      if (this.parada === 1) {
+        this.zMaisAlto = z;
+        this.recuo = 0;
+      }
+    } else if (z < p.vaga.z1 + 4) {
+      this.zMaisAlto = Math.max(this.zMaisAlto, z);
+      this.recuo = Math.max(this.recuo ?? 0, (this.zMaisAlto - z) * 100);
+    }
+  }
+
+  private conferirFim(v: number, c: ComandoCompleto): void {
+    const mexeu = c.frente > 0.05 || c.tras > 0.05 || Math.abs(c.volante - this.volanteAntes) > 1e-5;
+    this.volanteAntes = c.volante;
+    const puxou = c.freioMao > 0.5;
+    if (!this.certo || Math.abs(v) >= 0.05 || (mexeu && !puxou)) this.fim = 0;
+    else this.fim += PASSO / (puxou ? TEMPO_FREIO_MAO : TEMPO_LARGADO);
+    if (this.fim >= 1) this.resultado = pontuar(this.missao, this.encaixe, this.tempo, this.toques, this.manobras, this.recuo);
+  }
+
+  /** O carro está certo na vaga (falta só ficar parado). */
+  get certo(): boolean {
+    return this.encaixe.dentro && this.encaixe.angulo <= ANGULO_ACEITO && (this.parada === null || this.parada === 1);
+  }
+
+  /** Quanto já passou da espera para concluir, de 0 a 1. */
+  get confirmacao(): number {
+    return Math.min(1, this.fim);
+  }
+
+  /** Estado para desenhar agora, entre os dois últimos passos. */
+  foto(): FotoCarro {
+    return misturarFotos(this.antes, this.agora, this.sobra / PASSO);
+  }
+
+  /** Maior escorregamento entre as rodas e se alguma raspa na guia, para o som. */
+  get pneus(): { uso: number; guia: boolean } {
+    const r = this.carro.rodas;
+    return { uso: Math.max(...r.map((x) => (x.uso > 0.97 ? Math.min(1, Math.abs(x.omega * hatch91.raioRoda - this.carro.velocidade) / 2) : 0))), guia: r.some((x) => x.naGuia) };
+  }
+
+  destruir(): void {
+    this.mundo.destruir();
+  }
+}

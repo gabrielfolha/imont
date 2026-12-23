@@ -50,9 +50,14 @@ export const PLACAS: { x: number; z: number; texto: 'vaga' | 'rua' }[] = [
   { x: -4.95, z: 59.2, texto: 'vaga' },
   { x: 4.95, z: 31.5, texto: 'rua' },
 ];
+/** Lixeiras de calçada, de ferro, com pé. */
+export const LIXEIRAS: { x: number; z: number }[] = [
+  { x: -5.2, z: -5.6 }, { x: 5.2, z: 11.5 }, { x: 5.2, z: 35 }, { x: -5.2, z: 44 },
+];
+export const LIXEIRA = { largura: 0.7, fundo: 0.42, altura: 1.05 } as const;
 
 // carros da rua: dois que fecham a baliza e outros para dar vida
-carro(-X_ESTACIONADO, zComFrenteEm(VAGA_BALIZA.z0), 0, '#7d1f22');
+carro(-X_ESTACIONADO, zComFrenteEm(VAGA_BALIZA.z0), 0, '#b79a63');
 carro(-X_ESTACIONADO - 0.03, zComTraseiraEm(VAGA_BALIZA.z1), 0, '#d9d4c5');
 carro(-X_ESTACIONADO + 0.04, zComTraseiraEm(VAGA_BALIZA.z1) + 5.1, 0, '#23466b');
 carro(X_ESTACIONADO, 8.4, Math.PI, '#4d5a4a');
@@ -89,6 +94,10 @@ for (const [x, z] of PILARES.pontos) caixa('pilar', x - PILARES.meia, x + PILARE
 
 for (const p of POSTES) cilindro('poste', p.x, p.z, 0.15, 7.6);
 for (const a of ARVORES) cilindro('arvore', a.x, a.z, 0.14 * a.porte, 2.6);
+for (const l of LIXEIRAS) {
+  const y = alturaChao(l.x, l.z);
+  caixa('lixeira', l.x - LIXEIRA.fundo / 2, l.x + LIXEIRA.fundo / 2, l.z - LIXEIRA.largura / 2, l.z + LIXEIRA.largura / 2, LIXEIRA.altura, y);
+}
 for (const p of PLACAS) cilindro('placa', p.x, p.z, 0.03, 2.3);
 
 /** Tudo em que se pode bater. A ordem é a identidade do objeto. */

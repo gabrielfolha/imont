@@ -2,7 +2,7 @@ import type { FichaCarro } from '../carros';
 import { type Quat, type V3, cruz, deEixos, soma, sub, unitario, vezes } from '../fisica/matematica';
 import { alturaChao } from './terreno';
 
-export type NomeObjeto = 'carro' | 'muro' | 'poste' | 'arvore' | 'placa' | 'pilar' | 'portao' | 'parede';
+export type NomeObjeto = 'carro' | 'muro' | 'poste' | 'arvore' | 'placa' | 'pilar' | 'lixeira' | 'parede';
 
 export type FormaObjeto =
   | { tipo: 'caixa'; meia: V3 }

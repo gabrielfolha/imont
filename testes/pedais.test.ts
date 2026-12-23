@@ -18,7 +18,7 @@ describe('pedal no teclado', () => {
     expect(pisar(new Pedais(), 1, 1)).toBeCloseTo(1, 2);
   });
 
-  it('Shift segura o pedal no meio curso, mesmo se já estava no fundo', () => {
+  it('meio pé segura o pedal no meio curso, mesmo se já estava no fundo', () => {
     const p = new Pedais();
     expect(pisar(p, 1, 3, true)).toBe(0.5);
     pisar(p, 1, 2);
@@ -32,7 +32,7 @@ describe('pedal no teclado', () => {
     expect(pisar(p, 0, 0.25)).toBe(0);
   });
 
-  it('gatilho do controle vai direto', () => {
+  it('comando analógico vai direto', () => {
     expect(pisar(new Pedais(), 0.37, DT, false, true)).toBeCloseTo(0.37, 6);
   });
 });
