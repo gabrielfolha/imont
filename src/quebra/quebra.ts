@@ -480,12 +480,12 @@ export class Quebra {
     this.versao++;
   }
 
-  /** Quem está encostado só em carro que dormiu dorme junto: acordado, ele o acordaria no passo seguinte. */
+  /** Quem está quase parado e encostado só em carro que dormiu dorme junto: acordado, ele o acordaria no passo seguinte. */
   private adormecer(): void {
     for (const m of this.noCarro) {
       const { solto: corpo, em } = m;
       m.em = [];
-      if (corpo?.IsActive() && m.calma > TEMPO_PARADO && quaseParado(corpo) && em.every((c) => !c.IsActive())) this.mundo.corpos.DeactivateBody(corpo.GetID());
+      if (corpo?.IsActive() && quaseParado(corpo) && em.every((c) => !c.IsActive())) this.mundo.corpos.DeactivateBody(corpo.GetID());
     }
     this.noCarro.clear();
   }
