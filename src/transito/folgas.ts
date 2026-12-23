@@ -9,7 +9,7 @@ import type { RedeViaria, Via } from './rede';
 
 /** Dois carros desta largura se cruzam com `ENTRE` metros de meio a meio. */
 const COMUM = 1.8;
-const ENTRE = COMUM + 0.12;
+const ENTRE = COMUM + 0.2;
 /** Indo para o lado, a lataria fica para trás do caminho dos eixos e a traseira abre para o outro lado: quanto mais de espaço isso pede, por metro para o lado a cada metro. */
 const ATRASO = 0.3;
 /** Metros antes e depois de um aperto em que a traseira de quem encosta, ou a frente de quem sai, ainda sobra para o meio. */
@@ -17,7 +17,7 @@ const TRASEIRA = 0.6;
 /** Um vão mais curto que isto, em metros, não serve para esperar: o carro não cabe inteiro nele. */
 const VAO = 6.2;
 /** O que está parado vale um pouco antes e um pouco depois dele: o carro dobra em volta, não em cima. */
-const BORDA = 0.8;
+const BORDA = 1;
 /** Como se vai para o lado: até quantos metros a cada metro andado, e quanto isso muda por metro, que é o volante. */
 interface Vira {
   reta: number;
@@ -31,8 +31,8 @@ const JUSTO = 0.9;
 const FOLGA = 0.22;
 /** Com menos sobra que isto, em metros, somando os dois lados, não se tenta. */
 const NAO_CABE = 0.16;
-/** Quanto se anda conforme a sobra: de 12 a 17 km/h entre os retrovisores. */
-const DEVAGAR = [[0.6, 3.4], [1.25, 4.8]] as const;
+/** Quanto se anda conforme a sobra: de 15 a 19 km/h entre os retrovisores. */
+const DEVAGAR = [[0.6, 4.3], [1.25, 5.2]] as const;
 /** Chegando para o lado, não mais que isto, em m/s de lado, e em m/s² na curva. */
 const [DE_LADO, NA_CURVA] = [1.6, 2];
 /** De quanto em quanto tempo se olha de novo quem está parado numa rua, em segundos. */
