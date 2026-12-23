@@ -2,6 +2,7 @@ import { type Acabamento, acabamento } from '../camadas';
 import type { Malha } from '../malha';
 import { type TipoPortao, portao } from './aberturas';
 import { interfone, medidor } from './miudezas';
+import { type Velhice, desenharVelhice } from './muro-velho';
 import { CONCRETO, FIO, type Paleta, type Sorte, TIJOLO, ZINCO, chance, entre } from './paleta';
 import { sorteio } from '../ruido';
 
@@ -21,8 +22,8 @@ export interface Frente {
   portao: TipoPortao;
   /** Altura da parte cheia. Sem ela, é sorteada na medida do tipo. */
   altura?: number;
-  /** De que lado fica o padrão de luz. Sem ele, é sorteado. */
-  padrao?: 'esquerda' | 'direita';
+  /** De que lado fica o padrão de luz. Sem ele, é sorteado; nulo é trecho sem padrão. */
+  padrao?: 'esquerda' | 'direita' | null;
 }
 
 /** Lado do pilar em que o portão se prende. */
@@ -59,7 +60,7 @@ export interface TrechoDeFecho {
   /** Altura do chão ali, de onde a umidade sobe. */
   solo: number;
   feito:
-    | { parte: 'corrida'; pe: number; topo: number; grade: number; eletrica: boolean; interfone?: number; semente: number }
+    | { parte: 'corrida'; pe: number; topo: number; grade: number; eletrica: boolean; interfone?: number; semente: number; chao: readonly [number, number]; velhice?: Velhice }
     | { parte: 'portao'; tipo: TipoPortao; de: number; topo: number }
     | { parte: 'pilar'; topo: number }
     | { parte: 'padrao'; x: number; topo: number };
@@ -117,7 +118,7 @@ export function planejarFrente(f: Frente, p: Fechado['cores'], r: Sorte): Fechad
       trechos.push({
         nome: 'muro', x0, x1, y0: baixo - 0.4, y1: pe + topoFrente(f.tipo, h), z0: cerca ? -0.08 : -ESPESSURA, z1: 0, ...(!cerca && { cheio: topo }), solo: (c0 + c1) / 2,
         feito: {
-          parte: 'corrida', pe, topo, grade: pe + alto, eletrica: f.tipo === 'muroAlto' && (partes === 1 || i % 2 === 0), semente: cerca ? Math.floor(r() * 1e9) : 0,
+          parte: 'corrida', pe, topo, grade: pe + alto, eletrica: f.tipo === 'muroAlto' && (partes === 1 || i % 2 === 0), semente: cerca ? Math.floor(r() * 1e9) : 0, chao: [c0, c1],
           ...(interfone + 0.22 > x0 && interfone + 0.22 <= x1 && { interfone }),
         },
       });
@@ -141,7 +142,7 @@ export function planejarFrente(f: Frente, p: Fechado['cores'], r: Sorte): Fechad
   }
   // o padrão de luz fica num pilar próprio; o sorteio sai sempre, para não mudar o que vem depois dele
   const sorteado = chance(r, 0.5) ? 'esquerda' : 'direita';
-  const xp = lugarDoPadrao(f.largura, vaos, f.padrao ?? sorteado);
+  const xp = f.padrao === null ? null : lugarDoPadrao(f.largura, vaos, f.padrao ?? sorteado);
   let padrao: readonly [number, number] | undefined;
   if (xp !== null) {
     const y = f.chao(xp);
@@ -178,7 +179,10 @@ export function desenharTrecho(m: Malha, f: Fechado, t: TrechoDeFecho): void {
   const { cores: p, tipo } = f;
   const cerca = tipo === 'cerca';
   m.com({ solo }, () => {
-    if (feito.parte === 'corrida') return corrida(m, f, t, feito);
+    if (feito.parte === 'corrida') {
+      corrida(m, f, t, feito);
+      return feito.velhice && m.calado(() => desenharVelhice(m, t, feito, feito.velhice!, tipo === 'tijolo'));
+    }
     if (feito.parte === 'portao') {
       m.marcar('portao');
       m.alvenaria(x0, x1, -Infinity);

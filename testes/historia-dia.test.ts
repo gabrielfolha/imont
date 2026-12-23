@@ -23,18 +23,17 @@ const trabalhar = (d: Dia) => {
 };
 
 describe('o relógio', () => {
-  it('ir, trabalhar e voltar leva uns 25 minutos, com o turno de 8 a 10 e dez para atravessar a cidade', () => {
+  // quem dirige com calma leva uns oito minutos para ir e nove para voltar, com sinal e fila; o turno dura de doze a quinze
+  it('a ida e a volta juntas comem menos de duas horas do dia, e o turno cabe no horário dele', () => {
+    expect((8 + 9) * 60 * RITMO.rua).toBeLessThan(120);
     SEMANA.forEach(({ acorda, turno }, i) => {
       if (!turno) return;
       const d: Dia = { ...diaNovo(), n: i + 1, minuto: acorda };
-      const ida = segundosAte(d, turno.entra) / 60;
-      const servico = (turno.sai - turno.entra) / RITMO / 60;
-      expect(ida).toBeGreaterThan(9.99);
-      expect(servico).toBeGreaterThanOrEqual(8);
-      expect(servico).toBeLessThanOrEqual(10);
-      // a volta leva o mesmo que a ida sem folga nenhuma
-      expect(ida + servico + 6).toBeGreaterThan(20);
-      expect(ida + servico + 6).toBeLessThan(25.01);
+      // dá para tomar café, errar o caminho e ainda chegar na hora
+      expect(segundosAte(d, turno.entra) / 60).toBeGreaterThan(14);
+      const servico = (turno.sai - turno.entra) / RITMO.turno / 60;
+      expect(servico).toBeGreaterThan(12);
+      expect(servico).toBeLessThan(15);
       // aos pedaços ou de uma vez, chega na mesma hora
       const aos = { ...d, avisos: [] as Dia['avisos'] };
       for (let t = 0; t < 700; t++) andar(aos, 1);
@@ -340,7 +339,9 @@ describe('a rotina na cidade', () => {
 
   it('com lotes reservados pelo preparo, a casa e o restaurante são neles', () => {
     const blocos = [...lerCidade().blocos.values()];
-    const [aqui, ali] = [cidade.moradiasPerto(0, 0, 300)[3]!, cidade.moradiasPerto(0, 0, 300).at(-5)!];
+    // em esquina de raio grande a guia livre mais próxima pode ficar longe do portão
+    const boas = cidade.moradiasPerto(0, 0, 300).filter((l) => Math.hypot(l.x - l.porta.x, l.z - l.porta.z) < 15);
+    const [aqui, ali] = [boas[3]!, boas.at(-5)!];
     const lote = (l: Lugar) => ({ ...l.porta, rumo: olhandoOCarro(l) + Math.PI });
     const c = new CidadeDaHistoria({ vias: blocos.flatMap((b) => b.vias), cruzamentos: blocos.flatMap((b) => b.cruzamentos), predios: blocos.flatMap((b) => b.predios), prediosPerto: () => [], lotes: { casa: lote(aqui), restaurante: lote(ali) } });
     for (const [l, de] of [[c.casa(), aqui], [c.marco('restaurante'), ali]] as const) {

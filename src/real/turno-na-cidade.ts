@@ -91,6 +91,9 @@ export class TurnoNaCidade implements Trabalho {
         const { modo, andante } = jogo.aPe.quem;
         return modo === 'aPe' ? { x: andante.x, z: andante.z, y: andante.corpo.y, rumo: andante.rumo } : null;
       },
+      get mira() {
+        return jogo.aPe.camera.rumo;
+      },
       get elenco() {
         return jogo.vida!.elenco;
       },

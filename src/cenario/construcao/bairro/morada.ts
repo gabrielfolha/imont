@@ -4,7 +4,7 @@ import { type EspeciePlantada, raioDoTronco } from '../../../mapa/arvores';
 import { plantar } from '../../plantas/arvores';
 import { capim, cercaViva, moita } from '../../plantas/jardim';
 import { sorteio } from '../../ruido';
-import { type TipoPortao, enrolar, janela, porta, portao } from '../aberturas';
+import { enrolar, janela, porta, portao } from '../aberturas';
 import { type Cercado, type Fechado, type TipoFrente, desenharFrente, planejarFrente, topoFrente } from '../frentes';
 import { antena, arCondicionado, caixaDagua, chamine, descida, guardaCorpo, interfone, placasSolares, varal, vaso } from '../miudezas';
 import { CIMENTO_VELHO, CONCRETO, FIBROCIMENTO, MADEIRA_CRUA, type Sorte, TIJOLO, chance, entre, escolher, sortearIdade } from '../paleta';
@@ -623,17 +623,17 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
   return { solidos, pisos, apoios, carros, p, idade, garagem: tipoVao === 'garagem' ? { x: (vao!.x0 + vao!.x1) / 2, z: vao!.z1, larga: vao!.x1 - vao!.x0 > 5 } : null, entrada: { x: portaX, z: f.z + Math.max(0, Math.ceil((piso - chaoPorta) / 0.18) - 1) * 0.3 }, frente: f, piso, desenhar };
 }
 
-type Fechamento = TipoFrente | 'aberta' | 'tapume';
+export type Fechamento = TipoFrente | 'aberta' | 'tapume';
 
 /** A linha da frente de um lote: x ao longo dela, da esquerda para a direita de quem olha da rua, e z para a rua. */
-interface Linha {
+export interface Linha {
   comeco: Ponto;
   fim: Ponto;
   l: number;
   /** Um ponto dela no quadro da casa. */
   em(x: number, z: number): Ponto;
 }
-const linhaDe = (comeco: Ponto, fim: Ponto): Linha => {
+export const linhaDe = (comeco: Ponto, fim: Ponto): Linha => {
   const l = Math.hypot(fim[0] - comeco[0], fim[1] - comeco[1]);
   const [dx, dz] = [(fim[0] - comeco[0]) / l, (fim[1] - comeco[1]) / l];
   return { comeco, fim, l, em: (x, z) => [comeco[0] + x * dx - z * dz, comeco[1] + x * dz + z * dx] };
@@ -714,7 +714,7 @@ function escolherFrente(tipo: Tipo, epoca: number, r: Sorte): Fechamento {
 
 const ALTURA_FRENTE: Record<Fechamento, readonly [number, number]> = { gradeBaixa: [0.35, 0.8], muroAlto: [1.85, 2.35], pedra: [0.5, 0.9], cerca: [0.12, 0.12], mureta: [0.75, 1.05], tijolo: [1.8, 2.2], aberta: [0, 0], tapume: [2.1, 2.1] };
 /** O tapume é uma parede só, no quadro da linha, e não se solta. */
-function corposDoTapume(h: number, linha: Linha, chao: Quintal['chao']): Caixa[] {
+export function corposDoTapume(h: number, linha: Linha, chao: Quintal['chao']): Caixa[] {
   const alt = (x: number): number => chao(...linha.em(x, -0.2));
   const n = Math.max(1, Math.round(linha.l / 2.5));
   return Array.from({ length: n }, (_, i): Caixa => {

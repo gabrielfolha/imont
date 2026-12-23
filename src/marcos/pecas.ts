@@ -1,13 +1,14 @@
 import { type Acabamento, type Cor, acabamento, cor, misturarCor } from '../cenario/camadas';
 import { enrolar, vidro } from '../cenario/construcao/aberturas';
 import type { Canteiro } from '../cenario/construcao/corpo';
+import type { Olhar } from '../cenario/construcao/empena';
 import { CONCRETO, type Sorte, chance, entre, escolher } from '../cenario/construcao/paleta';
 import { type Ponto, type Vao, areaDe } from '../cenario/construcao/paredes';
 import type { Malha, P3 } from '../cenario/malha';
 import type { Colados } from './colados';
 import { INTERIORES, type Interior } from './interiores';
 import { type Recorte, recorteIcone, recorteTexto } from './letras';
-import type { Icone } from './nomes';
+import type { Icone, TipoComercio } from './nomes';
 import type { Erguido } from './tipos';
 
 /** Tudo que se sabe da obra. Base local: x ao longo da frente, z para a rua, y a altura do mapa. */
@@ -28,6 +29,12 @@ export interface Obra {
   livre: number;
   nome: string;
   feito: Erguido;
+  /** Para onde dá cada lado do contorno; o primeiro é a frente. */
+  olhares: readonly Olhar[];
+  /** O mesmo sorteio para o lado `i` na versão de longe e na de perto. */
+  sorteLado(i: number): Sorte;
+  terreo: readonly TipoComercio[];
+  centro: boolean;
 }
 
 export const ACM = (c: string | Cor, sujeira = 0.12): Acabamento => acabamento('liso', c, { aspereza: 0.5, sujeira });

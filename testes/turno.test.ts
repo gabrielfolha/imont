@@ -36,7 +36,9 @@ function jogarNela(escala: TurnoEscalado, cena: Awaited<ReturnType<typeof abrir>
     const antes = p.tempo;
     cena.dirigir(trechos, pensar);
     console.log(`${escala.id}: ${c.dono}, ${contarManobras(trechos)} manobras, ${comprimento(trechos).toFixed(0)} m, ${(p.tempo - antes).toFixed(0)} s, toques ${batidas.join(' ') || 0}, ${fatos.at(-1)?.tipo} em ${t.onde(c)}`);
-    expect([fatos.at(-1)?.tipo, batidas]).toEqual([preso || porta ? 'largou' : 'guardou', []]);
+    // o dono deste já está na porta, e não gosta de ver o carro dele indo para outra vaga
+    const quer = preso && t.visitaDe(c)?.fase === 'naPorta' ? 'recusou' : preso || porta ? 'largou' : 'guardou';
+    expect([fatos.at(-1)?.tipo, batidas]).toEqual([quer, []]);
   };
   for (;;) {
     cena.passar(900, () => !!proximo(t) || fim.length > 0);

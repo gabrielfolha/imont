@@ -1,5 +1,5 @@
 import type { JoltModulo } from '../fisica/jolt';
-import { type Quat, type V3, cruz, deEixos, emVolta, girar, juntar, limitar, misturarQuat, ponto, soma, somaVezes, sub, tamanho, unitario, vezes } from '../fisica/matematica';
+import { type Quat, type V3, cruz, deEixos, emVolta, girar, juntar, limitar, misturarQuat, noLugar, ponto, soma, somaVezes, sub, tamanho, unitario, vezes } from '../fisica/matematica';
 import { type Movel, type Mundo, numeroDe } from '../fisica/mundo';
 import { type Objeto, SEM_GIRO } from '../mapa/objetos';
 import { type Buraco, aparar, atravessa, planejarBuraco } from './buraco';
@@ -76,8 +76,9 @@ interface Interno extends Mexido {
   /** Enquanto cai em pé, para que lado vai. */
   queda: { eixo: V3; desde: number; embalo: number } | null;
   soltoEm: number;
-  /** Há quanto tempo quase não se mexe, em s. */
+  /** Há quanto tempo não sai de `ancora`, em s. */
   calma: number;
+  ancora: Pose;
   /** Antes desta hora outro baque dele não conta. */
   silencio: number;
   empurradoPor: { quem: JoltModulo.Body; hora: number } | null;
@@ -111,8 +112,11 @@ const MAXIMO_LEVES = 64;
 /** Inclinação, em rad, em que a casca arrebenta e o tronco cai solto. */
 const ARREBENTA = 1.15;
 const TEMPO_DE_QUEDA = 4;
-/** Encostado no carro ele nunca dorme na física: mais lento que isto, em m/s, por este tempo, em s, já conta como parado. */
-const QUASE_PARADO = 0.03;
+/**
+ * Em cima do carro ele treme com as molas e nunca dorme na física. O que vale é quanto saiu do lugar: menos que
+ * isto, em metros e em rad, por este tempo, em s, já conta como parado.
+ */
+const NO_LUGAR = { anda: 0.01, gira: 0.02 };
 const TEMPO_PARADO = 0.5;
 /** Tijolo de oito furos: meio comprimento, meia altura e meia largura; e quanto pesa o metro cúbico de parede rebocada. */
 const TIJOLO: V3 = [0.145, 0.095, 0.07];
@@ -129,8 +133,6 @@ const plano = (v: V3): V3 => {
 };
 const lerV3 = (v: { GetX(): number; GetY(): number; GetZ(): number }): V3 => [v.GetX(), v.GetY(), v.GetZ()];
 const lerQuat = (q: JoltModulo.Quat): Quat => [q.GetX(), q.GetY(), q.GetZ(), q.GetW()];
-
-const quaseParado = (c: JoltModulo.Body): boolean => tamanho(lerV3(c.GetLinearVelocity())) < QUASE_PARADO && tamanho(lerV3(c.GetAngularVelocity())) < QUASE_PARADO * 3;
 
 /** Onde o objeto toca o chão. */
 export function peDe(o: Objeto): V3 {
@@ -288,7 +290,7 @@ export class Quebra {
           const outro = this.mundo.movelDe(c);
           if (outro && outro !== movel) this.mundo.juntos.push([outro, movel]);
         }
-        if (!quaseParado(solto.solto!)) this.mundo.inquietos.add(movel);
+        if (!solto.parado) this.mundo.inquietos.add(movel);
         solto.em.push(corpo);
         this.noCarro.add(solto);
       }
@@ -432,7 +434,7 @@ export class Quebra {
 
   private novo(objeto: Objeto, reacao: Reacao, pe: V3): Interno {
     const pose: Pose = { pos: pe, rot: SEM_GIRO };
-    return { objeto, reacao, pe, cedido: 0, tombo: [0, 0], solto: null, antes: pose, agora: pose, parado: true, sumiu: false, rombos: [], emPe: null, laco: null, queda: null, soltoEm: 0, calma: 0, silencio: 0, empurradoPor: null, em: [] };
+    return { objeto, reacao, pe, cedido: 0, tombo: [0, 0], solto: null, antes: pose, agora: pose, parado: true, sumiu: false, rombos: [], emPe: null, laco: null, queda: null, soltoEm: 0, calma: 0, ancora: pose, silencio: 0, empurradoPor: null, em: [] };
   }
 
   /** Cai para longe de quem bateu, puxado para o rumo em que ele vinha. */
@@ -601,7 +603,8 @@ export class Quebra {
       }
       const piso = this.chao(x, z, Math.max(m.pe[1] + 0.3, y));
       if (y < piso - 0.02) this.resgatar(m, corpo, piso - y);
-      m.calma = quaseParado(corpo) ? m.calma + this.dt : 0;
+      if (noLugar(m.ancora, m.agora, NO_LUGAR)) m.calma += this.dt;
+      else [m.ancora, m.calma] = [m.agora, 0];
       if (!corpo.IsActive() || m.calma > TEMPO_PARADO) {
         m.parado = pararam = true;
         m.antes = m.agora;
@@ -613,12 +616,12 @@ export class Quebra {
     this.versao++;
   }
 
-  /** Quem está quase parado e encostado só em carro que dormiu dorme junto: acordado, ele o acordaria no passo seguinte. */
+  /** Quem parou encostado só em carro que dormiu dorme junto: acordado, ele o acordaria no passo seguinte. */
   private adormecer(): void {
     for (const m of this.noCarro) {
       const { solto: corpo, em } = m;
       m.em = [];
-      if (corpo?.IsActive() && quaseParado(corpo) && em.every((c) => !c.IsActive())) this.mundo.corpos.DeactivateBody(corpo.GetID());
+      if (m.parado && corpo?.IsActive() && em.every((c) => !c.IsActive())) this.mundo.corpos.DeactivateBody(corpo.GetID());
     }
     this.noCarro.clear();
   }

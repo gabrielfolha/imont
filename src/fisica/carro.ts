@@ -84,6 +84,8 @@ interface Roda {
   naGuia: boolean;
   /** A banda está em cima de um degrau: daqui ela termina de subir, mesmo que a roda vire. */
   subindo: boolean;
+  /** Há quanto ela força contra uma quina com o pé no acelerador, sem sair do lugar, de 0 a 1. */
+  insiste: number;
   /** Quanto a roda está enterrada no chão mole, em metros, e quanto ela já cavou, de 0 a 1. */
   afundada: number;
   cavado: number;
@@ -106,7 +108,7 @@ interface Roda {
 }
 
 /** O que muda numa roda de um passo para o outro. */
-const DA_RODA = ['subida', 'velocidade', 'omega', 'giro', 'estica', 'esterco', 'carga', 'afundada', 'cavado', 'amassado', 'subindo'] as const;
+const DA_RODA = ['subida', 'velocidade', 'omega', 'giro', 'estica', 'esterco', 'carga', 'afundada', 'cavado', 'amassado', 'subindo', 'insiste'] as const;
 
 /** Tudo que é preciso para deixar um carro exatamente como ele estava. */
 export interface EstadoCarro {
@@ -165,11 +167,12 @@ const PRENDE = { amortecimento: 0.6, ate: 0.05 } as const;
 const FLANCO = 0.5;
 const RIGIDEZ_ARO = 700_000;
 /**
- * Quina de guia ou de buraco, na banda: o pneu amassa em volta dela, então cede mais que no chão e a
- * borracha morde. É isto que faz a roda subir 13 cm quase parada. Sem pé no acelerador e devagar, ela
- * `para` ali: o amortecimento a mais, em N por m/s.
+ * Quina de guia ou de buraco, na banda: o pneu amassa em volta dela, então cede mais que no chão e a borracha `morde`.
+ * É isto que faz a roda subir 13 cm quase parada. Sem pé no acelerador e devagar ela `para` ali, freada por esta parte
+ * da carga. Já encostada, sem embalo, faltaria força a quase todo carro de passeio: com o pé embaixo e o carro mais
+ * lento que `parada`, em m/s, o empurrão `dobra` para cima ao longo de `demora` segundos, até a roda vencer.
  */
-const QUINA = { cede: 0.4, morde: 0.7, para: 4000 } as const;
+const QUINA = { cede: 0.4, morde: 0.7, para: 0.25, dobra: 1.3, parada: 0.2, demora: 0.4 } as const;
 /** A lateral do pneu na guia: cede até o aro, que quase não cede, mata o embalo sem quicar e esfrega. */
 const LATERAL = { borracha: 0.025, aro: 700_000, teto: 4, amortece: 24_000, esfrega: 0.25 } as const;
 /** Correndo, a roda precisa chegar mais de frente para subir: seno do ângulo de 50 km/h em diante. */
@@ -354,7 +357,7 @@ export class Carro implements Movel {
       medida: { raio, meiaLargura: f.larguraPneu / 2 },
       mola: massa * w * w,
       amortecedor: 2 * suspensao.amortecimento * massa * w,
-      subida: 0, velocidade: 0, omega: 0, giro: 0, estica: [0, 0, 0], esterco: 0, carga: cargaNominal, uso: 0, naGuia: false, subindo: false,
+      subida: 0, velocidade: 0, omega: 0, giro: 0, estica: [0, 0, 0], esterco: 0, carga: cargaNominal, uso: 0, naGuia: false, subindo: false, insiste: 0,
       afundada: 0, cavado: 0, freioTracao: 0, alivioAbs: 0, freioEstavel: 0, forca: 0, curso: 0, amassado: 0, arrasta: 0, empurra: 0,
     };
   }
@@ -678,9 +681,13 @@ export class Carro implements Movel {
     repartir(contatos);
     const forcas: Apoio['forcas'] = [];
     const banda: Apoio['banda'] = [];
-    let [empurra, morde] = [0, 0];
+    let [empurra, morde, prende] = [0, 0, 0];
     // quem chega na quina só na marcha lenta para nela, como no bate-rodas; para subir, pisa
-    const para = QUINA.para * limitar(2 - Math.abs(this.velocidade) / 1.5, 0, 1) * limitar(1 - 10 * this.pedais.acelerador, 0, 1);
+    const devagar = limitar(2 - Math.abs(this.velocidade) / 1.5, 0, 1);
+    const para = QUINA.para * devagar * limitar(1 - 10 * this.pedais.acelerador, 0, 1);
+    // presa na quina com o pé embaixo, a cada instante ela agarra mais, até passar
+    const dobra = QUINA.dobra * r.insiste * devagar * limitar((this.pedais.acelerador - 0.1) / 0.3, 0, 1);
+    let forcando = false;
     r.naGuia = false;
     for (const c of contatos) {
       if (c.profundidade < 1e-7) continue;
@@ -696,14 +703,19 @@ export class Carro implements Movel {
         continue;
       }
       const quina = limitar((0.93 - c.normal[1]) / 0.2, 0, 1);
-      const carga = (1 - QUINA.cede * quina) * this.cargaNoPonto(r, c, pressao, ponto(vel, c.normal), para * quina);
+      const carga = (1 - QUINA.cede * quina) * this.cargaNoPonto(r, c, pressao, ponto(vel, c.normal));
       if (carga === 0) continue;
       morde += QUINA.morde * quina * carga;
-      forcas.push({ forca: vezes(c.normal, carga), onde: c.onde });
-      if (Math.abs(ponto(c.normal, eixo)) < 0.6) banda.push({ carga, normal: c.normal, onde: c.onde, vel });
+      prende += para * quina * carga;
+      const naBanda = Math.abs(ponto(c.normal, eixo)) < 0.6;
+      const normal = naBanda && quina * dobra > 0 ? unitario(somaVezes(c.normal, [0, 1, 0], dobra * quina)) : c.normal;
+      forcando ||= naBanda && quina > 0 && this.pedais.acelerador > 0.1;
+      forcas.push({ forca: vezes(normal, carga), onde: c.onde });
+      if (naBanda) banda.push({ carga, normal, onde: c.onde, vel });
       else r.naGuia = true;
       if (c.normal[1] < 0.9) r.naGuia = true;
     }
+    r.insiste = limitar(r.insiste + (!forcando ? -1 : Math.abs(this.velocidade) < QUINA.parada ? 1 : 0) * (dt / QUINA.demora), 0, 1);
     const carga = banda.reduce((s, c) => s + c.carga, 0);
     let normal: V3 = [0, 0, 0];
     for (const c of banda) normal = somaVezes(normal, c.normal, c.carga);
@@ -749,14 +761,14 @@ export class Carro implements Movel {
         firme: firmeza * parte,
         perde: this.ocupado && !r.dianteira && !this.ficha.freioEletrico && this.pedais.freioMao > 0.5 ? PERDE.naAlavanca : PERDE.solto,
       },
-      freada: this.pisar(r, carga, rolagem),
+      freada: this.pisar(r, carga, rolagem + (carga > 0 ? prende / carga : 0)),
     };
   }
 
-  private cargaNoPonto(r: Roda, c: ContatoPneu, pressao: EfeitoPressao, velNormal: number, para: number): number {
+  private cargaNoPonto(r: Roda, c: ContatoPneu, pressao: EfeitoPressao, velNormal: number): number {
     const mola = RIGIDEZ_PNEU_VERTICAL * pressao.dureza * c.profundidade;
     const aro = RIGIDEZ_ARO * Math.max(0, c.profundidade - FLANCO * this.ficha.larguraPneu);
-    return Math.max(0, r.porte * (mola + aro - (AMORT_PNEU_VERTICAL + para) * velNormal));
+    return Math.max(0, r.porte * (mola + aro - AMORT_PNEU_VERTICAL * velNormal));
   }
 
   /** A lateral do pneu espremida contra a guia, em newtons. */

@@ -1,6 +1,7 @@
 import type { Braco, Cruzamento } from './formato';
 import type { NomeMalha, P3, Tecelao } from './malha';
-import { altoDe, foraDe, noQuadro, quadroDe } from './perfil';
+import { marcaDoMiolo } from './idade-asfalto';
+import { ACOSTAMENTO_DE_TERRA, DOBRADO, NA_SAIA, altoDe, foraDe, noQuadro, quadroDe } from './perfil';
 import { marcaDoPiso, pisoDo } from './pisos-calcada';
 
 /** Um braço visto de dentro do cruzamento: direção para fora e as linhas do corte dos dois lados. */
@@ -367,6 +368,8 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
   if (bs.length === 0) return;
   // a praça da rotatória é de asfalto se alguma rua que chega for
   const piso = redonda && bs.some((b) => b.braco.piso === 'asfalto') ? 'asfalto' : (bs.find((b) => b.braco.tipo !== 'servico') ?? bs[0]!).braco.piso;
+  const maior = bs.reduce((a, b) => (b.braco.piso === piso && (a.braco.piso !== piso || b.braco.g > a.braco.g) ? b : a)).braco;
+  const cor = piso === 'asfalto' ? marcaDoMiolo(maior) : undefined;
   const plano = planoDoMeio(c.x, c.z, bs.map((b) => b.esquerda[0]!));
   const meio: P3 = [c.x, plano[0], c.z];
   /** Contorno do asfalto, em volta, para a esquerda; nos pontos de um braço, a rampa com que a rua continua. */
@@ -384,7 +387,12 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
     // a esquina veste a calçada do braço mais importante dos dois
     const dono = (bi.guiaEsquerda && bi.braco.g >= bj.braco.g) || !bj.guiaDireita ? bi.braco : bj.braco;
     const nomes: NomeMalha[] = comGuia ? ['sarjeta', 'guia', 'guia', 'guia'] : rente ? [piso, piso, piso, piso, piso, piso] : [piso, 'terra', 'terra', 'terra', 'terra', 'terra'];
-    nomes.forEach((n, k) => t.fita(n, curvas[k]!, curvas[k + 1]!));
+    // o metro de cada ponto ao longo do pé da guia: as juntas e a sujeira seguem a curva
+    const metros = curvas[1]!.reduce<number[]>((s, p, k, l) => [...s, k ? s[k - 1]! + Math.hypot(p[0] - l[k - 1]![0], p[2] - l[k - 1]![2]) : i * 37], []);
+    nomes.forEach((n, k) => {
+      if (comGuia) t.fita(n, curvas[k]!, curvas[k + 1]!, undefined, undefined, (q, m) => [metros[m]!, DOBRADO[k + q + 1]!]);
+      else t.fita(n, curvas[k]!, curvas[k + 1]!, undefined, n === 'terra' ? [ACOSTAMENTO_DE_TERRA[k + 1]!, ACOSTAMENTO_DE_TERRA[k + 2]!] : n === 'asfalto' ? cor : undefined);
+    });
     // entre as duas pistas de uma avenida (duas mãos únicas, cada uma com a beirada estreita do canteiro) a ponta é
     // canteiro: grama até a guia, não cimento
     const beirada = (b: Chegada, esquerdaDeFora: boolean) => b.braco.calcada[(esquerdaDeFora === b.braco.sai ? 1 : -1) > 0 ? 0 : 1];
@@ -406,7 +414,7 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
       }
     }
     const m = curvas[6]![curvas[6]!.length >> 1]!;
-    t.fita('saia', curvas[6]!, curvas[7]!, [m[0] - c.x, 0, m[2] - c.z]);
+    t.fita('saia', curvas[6]!, curvas[7]!, [m[0] - c.x, 0, m[2] - c.z], undefined, (q, k) => [metros[k]!, NA_SAIA * (comGuia ? 1 : 2) + q]);
     if (redondo) setas.push(contorno.length + (curvas[0]!.length >> 1) - 1);
     contorno.push(...curvas[0]!.slice(1, -1));
     for (let k = 2; k < curvas[0]!.length; k++) rampas.push(null);
@@ -417,17 +425,17 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
   {
     const fora = cantos.flatMap((q) => q.curvas[6]!);
     const baixo = Math.min(meio[1], ...fora.map((p) => p[1])) - 0.5;
-    const fundo = t.ponto('saia', [c.x, baixo, c.z]);
-    const ids = fora.map((p) => t.ponto('saia', [p[0], baixo, p[2]]));
+    const fundo = t.ponto('saia', [c.x, baixo, c.z], [0, NA_SAIA]);
+    const ids = fora.map((p) => t.ponto('saia', [p[0], baixo, p[2]], [0, NA_SAIA]));
     for (let k = 0; k < ids.length; k++) t.tri('saia', fundo, ids[k]!, ids[(k + 1) % ids.length]!);
   }
 
   // do meio para a beira em voltas: sai do meio na inclinação do plano e chega em cada braço na inclinação da rua.
   // Sem isso o asfalto teria bicos, e quem atravessa em frente levaria um tranco.
-  const centro = t.ponto(piso, meio);
+  const centro = t.ponto(piso, meio, undefined, cor);
   const voltas = Array.from({ length: VOLTAS }, (_, v) => contorno.map((p, k) => {
-    if (v === VOLTAS - 1) return t.ponto(piso, p);
-    return t.ponto(piso, noRaio(meio, plano, p, rampas[k]!, (v + 1) / VOLTAS));
+    if (v === VOLTAS - 1) return t.ponto(piso, p, undefined, cor);
+    return t.ponto(piso, noRaio(meio, plano, p, rampas[k]!, (v + 1) / VOLTAS), undefined, cor);
   }));
   const n = contorno.length;
   if (redonda && c.ilha !== undefined) {
@@ -439,8 +447,9 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
       return [q[0], q[1] + alto, q[2]];
     });
     const [pe, face, topo, dentro] = [roda(ilha, -0.03), roda(ilha - 0.02, 0.15), roda(ilha - 0.16, 0.16), roda(ilha * 0.55, 0.34)];
-    t.fita('guia', pe, face, [0, 1, 0]);
-    t.fita('guia', face, topo);
+    const volta = (d0: number, d1: number) => (q: 0 | 1, k: number): [number, number] => [(k / n) * Math.PI * 2 * ilha, q ? d1 : d0];
+    t.fita('guia', pe, face, [0, 1, 0], undefined, volta(0, 0.15));
+    t.fita('guia', face, topo, undefined, undefined, volta(0.15, 0.29));
     t.fita('canteiro', topo, dentro);
     const cume = t.ponto('canteiro', [c.x, meio[1] + 0.42, c.z]);
     const ids = dentro.map((p) => t.ponto('canteiro', p));
@@ -463,10 +472,10 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
         for (let i = 0; i <= 5; i++) {
           const a = giro0 + (i / 5) * Math.PI * 2;
           const r = raio * (0.8 + sorte(k, 6 + (i % 5)) * 0.4);
-          base.push(t.ponto('guia', [px + Math.sin(a) * r, chao, pz + Math.cos(a) * r]));
-          cima.push(t.ponto('guia', [px + Math.sin(a) * r * 0.65, chao + alto, pz + Math.cos(a) * r * 0.65]));
+          base.push(t.ponto('guia', [px + Math.sin(a) * r, chao, pz + Math.cos(a) * r], [k + i / 12, 0.06]));
+          cima.push(t.ponto('guia', [px + Math.sin(a) * r * 0.65, chao + alto, pz + Math.cos(a) * r * 0.65], [k + i / 12, 0.2]));
         }
-        const cimo = t.ponto('guia', [px, chao + alto * 1.08, pz]);
+        const cimo = t.ponto('guia', [px, chao + alto * 1.08, pz], [k + 0.2, 0.24]);
         for (let i = 0; i < 5; i++) {
           const a = giro0 + ((i + 0.5) / 5) * Math.PI * 2;
           const fora: P3 = [Math.sin(a), 0.3, Math.cos(a)];

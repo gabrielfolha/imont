@@ -75,3 +75,7 @@ export const rumoDe = (q: Quat): number => {
   const f = girar(q, [0, 0, 1]);
   return Math.atan2(f[0], f[2]);
 };
+
+/** Se de uma pose à outra não andou nem girou mais que isto, em metros e em rad. */
+export const noLugar = (a: { pos: V3; rot: Quat }, b: { pos: V3; rot: Quat }, { anda, gira }: { anda: number; gira: number }): boolean =>
+  tamanho(sub(a.pos, b.pos)) < anda && 2 * Math.acos(Math.min(1, Math.abs(a.rot.reduce((s, v, i) => s + v * b.rot[i]!, 0)))) < gira;

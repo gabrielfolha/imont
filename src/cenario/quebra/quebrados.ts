@@ -2,7 +2,7 @@ import { BoxGeometry, type BufferGeometry, CylinderGeometry, Group, type Materia
 import { type V3, girar, juntar, limitar, soma, somaVezes, sub, vezes } from '../../fisica/matematica';
 import { type EspeciePlantada, medidasDaArvore } from '../../mapa/arvores';
 import type { Objeto } from '../../mapa/objetos';
-import { type Impacto, type Mexido, type Quebra, foraDePrumo, giroDoTombo, peDe, poseEntre, velocidadeDe } from '../../quebra/quebra';
+import { type Impacto, type Mexido, type Quebra, type Rombo, foraDePrumo, giroDoTombo, peDe, poseEntre, velocidadeDe } from '../../quebra/quebra';
 import { type Reacao, energiaParaSoltar, plantadaEm, reacaoDe } from '../../quebra/reacoes';
 import type { Alvenaria, Fatia, Peca } from '../malha';
 import { desenhar } from '../pintura';

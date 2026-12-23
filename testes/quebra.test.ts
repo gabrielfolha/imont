@@ -474,7 +474,8 @@ describe('com outros carros na rua', () => {
       if (c.quebra.mexidos.size) Object.assign(c.vem.carro.pedais, { freio: 1, freioMao: 1 });
       c.frota.passo(DT);
       c.quebra.passo(DT);
-      if (t > 1 && c.frota.acordados.length === 0) dormiu = t;
+      // os carros podem dormir enquanto ela ainda cai: vale quando ela também parou
+      if (t > 1 && c.frota.acordados.length === 0 && !c.quebra.mexidos.get(c.alvo)!.solto!.IsActive()) dormiu = t;
     }
     console.log(`todos dormindo em ${dormiu.toFixed(1)} s`);
     expect(dormiu).toBeLessThan(14);

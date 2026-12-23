@@ -113,6 +113,7 @@ describe('o que se derruba nas ruas da cidade', () => {
     const livre = (s: number) => [-1.2, -0.3, 0.6].every((u) => p.mundo.livre([x - dz * -s * 0.6 + dx * u, y + 0.7, z + dx * -s * 0.6 + dz * u], [dz * s, 0, -dx * s], 6, new Set()) > 5.9);
     return livre(1) ? 1 : livre(-1) ? -1 : null;
   };
+  const nosNoveBlocos = () => [...Array(3).keys()].flatMap((i) => [...Array(3).keys()].flatMap((j) => coisas(`${BI - 1 + i}_${BJ - 1 + j}`)));
   const alturaEm = (x: number, z: number) => p.mundo.alturaAbaixo(x, 600, z, 800) ?? NaN;
   /**
    * O que atrapalha, nos 6 m antes da coisa, quem chega nela pelo lado `s`; nulo se nada. O poste leva quase toda a força
@@ -139,6 +140,12 @@ describe('o que se derruba nas ruas da cidade', () => {
       const reta = p.mundo.livre([de[0], de[1] + h, de[2]], [(ate[0] - de[0]) / l, (ate[1] - de[1]) / l, (ate[2] - de[2]) / l], l, new Set());
       if (reta < l - 0.05) return `obstáculo a ${(reta + 0.6).toFixed(1)} m, ${h} m do chão`;
     }
+    // o tronco de uma muda tem 3 cm e passa entre um raio e outro
+    const antes = nosNoveBlocos().find(({ peca: o }) => {
+      const [longe, u] = [(x - o.x) * ax + (z - o.z) * az, (o.x - x) * dx + (o.z - z) * dz];
+      return longe > 0.1 && longe < 6.6 && u > -1.5 && u < 0.9;
+    });
+    if (antes) return `${antes.peca.nome} antes dela`;
     // o que já caiu não aparece para `livre`; a árvore deitada tem uns 6 m
     const caido = [...p.quebra.mexidos.values()].find((m) => m.solto && Math.hypot(m.agora.pos[0] - x + ax * 3.3, m.agora.pos[2] - z + az * 3.3) < 10);
     return caido ? `${caido.objeto.nome} no chão` : null;
@@ -201,7 +208,7 @@ describe('o que se derruba nas ruas da cidade', () => {
   });
 
   it.each([['arvore', 45], ['poste', 95], ['lixeira', 30], ['placa', 40], ['orelhao', 40], ['banco', 40], ['saco', 20]] as const)('%s a %i km/h cai, some do meio das outras e não afunda', async (nome, kmh) => {
-    const todas = [...Array(3).keys()].flatMap((i) => [...Array(3).keys()].flatMap((j) => coisas(`${BI - 1 + i}_${BJ - 1 + j}`)));
+    const todas = nosNoveBlocos();
     // árvore de porte pequeno: a grande não cai com um carro leve
     const candidatas = todas.filter((o) => o.peca.nome === nome && !solto(o)).sort((a, b) => {
       const raio = (o: Coisa) => { const f = o.objetos[0]!.forma; return nome === 'arvore' && f.tipo === 'cilindro' ? f.raio * 1000 : 0; };
@@ -214,7 +221,7 @@ describe('o que se derruba nas ruas da cidade', () => {
       await cidade.esperar(o.peca.x, o.peca.z);
       rua.seguir(o.peca.x, o.peca.z);
       const livre = ladoLivre(o);
-      const porque = [1, -1].map((s) => (nome === 'poste' ? estorvo(o, s) : livre === s ? null : 'sem caminho'));
+      const porque = [1, -1].map((s) => (nome === 'poste' || nome === 'arvore' ? estorvo(o, s) : livre === s ? null : 'sem caminho'));
       if (porque.includes(null)) {
         [c, lado] = [o, porque[0] === null ? 1 : -1];
         break;
@@ -240,7 +247,7 @@ describe('o que se derruba nas ruas da cidade', () => {
       maior = Math.max(maior, performance.now() - antes);
     }
     parar();
-    const conta = `${nome}${forma.tipo === 'cilindro' ? ` de ${(forma.raio * 200).toFixed(0)} cm de grossura` : ''} a ${(x - X).toFixed(0)}, ${(z - Z).toFixed(0)} m do meio do bloco, ${deFora.length} antes dela sem caminho${nome === 'poste' ? ` (${deFora.slice(0, 6).join('; ')})` : ''}; chegava a ${chegando.toFixed(0)} km/h; ${toques.join(', ') || 'o carro não encostou em nada'}`;
+    const conta = `${nome}${forma.tipo === 'cilindro' ? ` de ${(forma.raio * 200).toFixed(0)} cm de grossura` : ''} a ${(x - X).toFixed(0)}, ${(z - Z).toFixed(0)} m do meio do bloco, ${deFora.length} antes dela sem caminho${nome === 'poste' || nome === 'arvore' ? ` (${deFora.slice(0, 6).join('; ')})` : ''}; chegava a ${chegando.toFixed(0)} km/h; ${toques.join(', ') || 'o carro não encostou em nada'}`;
     console.log(conta);
     expect(solto(c), conta).toBe(true);
     expect(pontos([...c.trechos.longe, ...c.trechos.perto])).toBeLessThanOrEqual(c.trechos.longe.length + c.trechos.perto.length);
@@ -254,13 +261,15 @@ describe('o que se derruba nas ruas da cidade', () => {
   }, 60_000);
 
   it('outro carro da rua também derruba', () => {
+    let lado = 0;
     const c = coisas().filter((o) => o.peca.nome === 'lixeira' && !solto(o)).find((o) => {
       rua.seguir(o.peca.x, o.peca.z);
-      return ladoLivre(o);
+      lado = [1, -1].find((s) => estorvo(o, s) === null) ?? 0;
+      return lado;
     })!;
     const { x, z } = c.peca;
     const outro = p.chegar({ nome: 'carro', forma: { tipo: 'carro', ficha: hatch91, cor: '#c0392b' }, pos: [x, 400, z], rot: [0, 0, 0, 1] });
-    lancar(outro, c, 30);
+    lancar(outro, c, 30, lado);
     let quem = 0;
     const parar = p.quebra.ouvir((i) => void (c.objetos.includes(i.objeto) && i.quem === outro.objeto && quem++));
     rodar(2, x, z);

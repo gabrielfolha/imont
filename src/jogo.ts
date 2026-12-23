@@ -5,7 +5,7 @@ import { criarCenario, type Cenario } from './cenario';
 import { adiantarMolde, adiantaveis } from './cenario/carros';
 import { Pisca } from './cenario/pisca';
 import { Cuidado, type Rua } from './cuidado';
-import { type Casa, Expediente } from './expediente';
+import { type Casa, Expediente, type Tecla } from './expediente';
 import type { FotoCarro } from './fisica/carro';
 import type { CarroDaRua } from './fisica/frota';
 import { baixado, carregarCarro, carroDe, catalogo } from './garagem/catalogo';
@@ -520,6 +520,9 @@ export class Jogo {
       const { modo, andante } = jogo.aPe.quem;
       return modo === 'aPe' ? { x: andante.x, z: andante.z, y: andante.corpo.y, rumo: andante.rumo } : null;
     },
+    get mira() {
+      return jogo.aPe.camera.rumo;
+    },
     get elenco() {
       return jogo.elenco;
     },
@@ -650,16 +653,17 @@ export class Jogo {
     void this.entrada.retomar();
   }
 
-  /** A pé, ao lado do quadro de chaves do restaurante, ali o F mostra o quadro; com um carro ao alcance, entra. */
-  private get noQuadro(): boolean {
-    return !!this.expediente?.noQuadro && !this.aPe.podeEntrar;
+  /** No turno, a pé, o F também chama quem vem chegando, aponta uma vaga ou mostra o quadro de chaves. */
+  private get doTurno(): Tecla | null {
+    return this.expediente?.tecla(this.aPe.podeEntrar ? this.aPe.alvo : null) ?? null;
   }
 
   /** O que o F faz agora. No turno, com um carro ao alcance, diz também de quem ele é. */
   private darDica(): void {
     const { alvo, dica, quem } = this.aPe;
     if (this.tela !== 'jogando') return this.hud.dica.mostrar(null);
-    if (this.noQuadro) return this.hud.dica.mostrar('ver as chaves');
+    const { doTurno } = this;
+    if (doTurno) return this.hud.dica.mostrar(doTurno.dica);
     if (this.cuidado.dica) return this.hud.dica.mostrar(this.cuidado.dica);
     this.hud.dica.mostrar(dica, (quem.modo === 'aPe' && alvo && this.expediente?.rotulo(alvo)) || null);
   }
@@ -753,7 +757,10 @@ export class Jogo {
     if (a === 'chaves' && this.tela === 'jogando') return this.expediente?.alternarChaves();
     if (a === 'seguir') return this.seguir();
     if (this.tela !== 'jogando') return;
-    if (a === 'porta') return this.noQuadro ? this.expediente!.alternarChaves() : this.descerDoCarro();
+    if (a === 'porta') {
+      const { doTurno } = this;
+      return doTurno ? doTurno.fazer() : this.descerDoCarro();
+    }
     if (a === 'recomecar') return this.jogar(this.fase, false);
     // a pé, as teclas do carro não fazem nada
     if (this.aPe.fora) return;

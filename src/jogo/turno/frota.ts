@@ -1,4 +1,5 @@
 import type { FichaCarro } from '../../carros';
+import { retrovisoresPadrao } from '../../fisica/forma';
 import { VAGAS, type VagaMarcada, centrado, vagaDe } from '../../lugares/restaurante/vagas';
 import { PITANGUEIRA } from '../../lugares/pitangueira';
 import type { ObjetoCarro } from '../../fisica/frota';
@@ -47,11 +48,15 @@ const placaDoFregues = (id: string): string | null => {
 /** O carro que a história pede ou, se ele não está na garagem, o primeiro dela. */
 const daGaragem = (garagem: readonly FichaCarro[], id: string): FichaCarro => garagem.find((f) => f.id === id) ?? garagem[0]!;
 
-/** Ninguém estaciona igualzinho: uns centímetros e um ou dois graus. O fundo do carro fica sempre antes da parede. */
-function maisOuMenos({ vaga }: VagaMarcada, f: FichaCarro, r: () => number): Pose {
+/** Entre o carro parado e a parede do fundo, ou a do lado nas balizas, em metros: menos que isto ninguém sai sem raspar. */
+const DA_PAREDE = 0.15;
+/** Ninguém estaciona igualzinho: uns centímetros e um ou dois graus, sem encostar na parede. */
+function maisOuMenos({ vaga, paralela }: VagaMarcada, f: FichaCarro, r: () => number): Pose {
   const p = centrado(vaga, f);
-  const lado = (r() - 0.5) * 0.12;
-  const frente = Math.max((r() - 0.5) * 0.12, (f.comprimento - vaga.comprimento) / 2 + 0.05);
+  const espelho = Math.max(...retrovisoresPadrao(f).map(([x]) => Math.abs(x))) + 0.07;
+  // nas balizas a parede é a da esquerda
+  const lado = Math.min((r() - 0.5) * 0.12, paralela ? vaga.largura / 2 - espelho - DA_PAREDE : Infinity);
+  const frente = Math.max((r() - 0.5) * 0.12, (f.comprimento - vaga.comprimento) / 2 + DA_PAREDE);
   const [s, c] = [Math.sin(p.rumo), Math.cos(p.rumo)];
   return { ...p, x: p.x + s * frente + c * lado, z: p.z + c * frente - s * lado, rumo: p.rumo + (r() - 0.5) * 0.035 };
 }
