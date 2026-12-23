@@ -30,6 +30,8 @@ export interface Feitio {
   raizes?: number;
   /** Quanto cai em volta e o quê. */
   chao?: 'folha' | 'flor';
+  /** Quanto os ramos pendem para o chão. */
+  pende?: number;
 }
 
 const PARDA = acabamento('casca', '#a08d7a');
@@ -52,6 +54,12 @@ export const OLIVEIRA: Feitio = {
 };
 export const IPE: Feitio = { ...COPUDA, alto: 8.5, copa: 3.3, gomo: 4.2, pe: 0.19, forquilha: 2.7, cartas: 80, ramo: 1.35, raizes: 0, chao: 'flor', folhas: [['ipe', 1]], tons: ['#ffffff', '#fff0c8'].map(cor) };
 
+/** Aroeira-salsa: tronco curto e torto, copa desmanchada de ramos finos que pendem. */
+export const AROEIRA: Feitio = {
+  alto: 7.6, copa: 3.7, gomo: 5.6, pe: 0.26, forquilha: 1.9, pernadas: 6, cartas: 150, ramo: 1.5, raizes: 3, chao: 'folha', pende: 1.5,
+  folhas: [['samambaia', 1]], tons: ['#c9d3a2', '#b8c58f', '#d6dcb4', '#a9b883'].map(cor), casca: PARDA,
+};
+
 /** Uma árvore no chão do marco, com o tronco sólido. `alto` muda o tamanho todo. */
 export function arvore(o: Obrado, x: number, z: number, f: Feitio, semente: number, escala = 1, y = o.chao(x, z)): void {
   const { m } = o;
@@ -72,7 +80,7 @@ export function arvore(o: Obrado, x: number, z: number, f: Feitio, semente: numb
     const sorte = r();
     let soma = 0;
     const qual = (f.folhas.find(([, q]) => (soma += q) >= sorte) ?? f.folhas[0]!)[0];
-    const eixo = unir([para[0] + entre(r, -0.6, 0.6), para[1] + entre(r, -0.55, 0.35), para[2] + entre(r, -0.6, 0.6)]);
+    const eixo = unir([para[0] + entre(r, -0.6, 0.6), para[1] + entre(r, -0.55, 0.35) - (f.pende ?? 0), para[2] + entre(r, -0.6, 0.6)]);
     const u = unir(cruzar(eixo, Math.abs(eixo[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]));
     const w = cruzar(eixo, u);
     const g = r() * Math.PI;

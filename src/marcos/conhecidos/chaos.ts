@@ -99,8 +99,8 @@ export function forrarAneis(o: Obrado, pol: Pol, c: Ponto, aneis: readonly Anel[
   });
 }
 
-/** A grama das praças é aparada e molhada: um pouco mais verde do que a do mato. */
-export const GRAMA = acabamento('grama', '#cfe6b8');
+/** Grama aparada: no mesmo tom do chão da cidade em volta, um pouco mais viva. */
+export const GRAMA = acabamento('grama', '#a9c08e');
 const GUIA = acabamento('concreto', '#cfccc2', { sujeira: 0.4 });
 
 /** Canteiro de grama com a guia em volta. */
