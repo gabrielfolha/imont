@@ -16,13 +16,15 @@ import type { Visita } from './visita';
 const DE_PERTO = 14;
 /** O carro que chega espera até isto (s) para não aparecer do nada na frente de quem olha. */
 const SEM_OLHAR = 6;
-/** Só aparece mais um com a rua livre por estes metros. */
+/** Só aparece mais um com quem anda na rua a mais que isto (m). Dos parados cuida a `nascente`. */
 const LONGE_DO_OUTRO = 13;
 /** Do fim do caminho, os metros em que ele já está no lote, devagar. */
 const DO_PORTAO = FIM_DA_FAIXA + 6;
 /** Encostado na guia, chama com um toquinho; dali em diante, de tempos em tempos, cada vez mais bravo. */
 const CHAMA = 12;
 const DE_NOVO = 25;
+/** Mais perto que isto (m) da curva do portão, já não dá para trocar de linha. */
+const TROCA_DE_LINHA = 14;
 /** Quanto espera na rua antes de reclamar de verdade, em segundos. */
 export const RECLAMA = 75;
 /** Por onde o manobrista sai com um carro para levar à porta: enquanto ele está ali, quem chega espera na guia. */
@@ -53,9 +55,12 @@ export class VaiVem {
   private olhou = 0;
   /** Há quanto tempo o próximo espera para aparecer sem ninguém ver. */
   private escondido = 0;
-  aoBuzinar: (v: Visita, carro: CarroDaRua, bravo: boolean) => void = () => undefined;
-  /** A faixa encheu, e este vai esperar na rua. */
-  aoEsperar: (v: Visita) => void = () => undefined;
+  /** Há lugar na faixa, mas um carro parado não deixa chegar até ela. */
+  private fechado = false;
+  /** Com `fechado`, o que o segura é um carro parado na passagem. */
+  aoBuzinar: (v: Visita, carro: CarroDaRua, bravo: boolean, fechado: boolean) => void = () => undefined;
+  /** Este vai esperar na rua: a faixa encheu ou, com `fechado`, há um carro na passagem. */
+  aoEsperar: (v: Visita, fechado: boolean) => void = () => undefined;
 
   constructor(private readonly turno: Turno, private readonly porta: Porta, private readonly partida: MundoDoTurno) {}
 
@@ -97,7 +102,7 @@ export class VaiVem {
     const { turno: { sitio } } = this;
     const reservado = Math.max(0, ...this.vindo.filter((o) => o !== menos && o.para === 'faixa').map((o) => o.ocupa));
     const parados = this.parados.map((c) => ({ ficha: c.carro.ficha, pose: sitio.poseDe(c) }));
-    return lugarNaFaixa(ateAFaixa(sitio, de), ficha, parados, reservado, sitio.frente);
+    return lugarNaFaixa(ateAFaixa(sitio, de, parados.map((p) => p.pose)), ficha, parados, reservado, sitio.frente);
   }
 
   /** O manobrista vem trazendo um carro pelo portão de saída. */
@@ -139,8 +144,8 @@ export class VaiVem {
     const { ficha } = v.carro;
     const de = nascente(sitio, this.parados.map((c) => sitio.poseDe(c)));
     const meio = de[0] + ficha.entreEixos / 2;
-    const lugares = [...partida.frota.carros.map((c) => sitio.poseDe(c)), ...(partida.naRua ?? []).map((p) => sitio.trazer(p))];
-    if (lugares.some((p) => Math.abs(p.z - de[1]) < 1.95 && Math.abs(p.x - meio) < LONGE_DO_OUTRO)) return;
+    const andando = [...this.vindo.map((o) => o.carro), ...this.indo, ...(partida.dirigindo ? [partida.dele] : [])];
+    if ([...andando.map((c) => sitio.poseDe(c)), ...(partida.naRua ?? []).map((p) => sitio.trazer(p))].some((p) => Math.abs(p.z - de[1]) < 1.95 && Math.abs(p.x - meio) < LONGE_DO_OUTRO)) return;
     const naFrente = this.vindo.filter((o) => o.para === 'guia');
     const direto = naFrente.length ? null : this.naFaixa(ficha, de);
     const guia = this.lugarNaGuia(ficha, de);
@@ -156,7 +161,7 @@ export class VaiVem {
     // com ele a pé, o carro que chega já vem com as portas de verdade
     if (pes && !this.porta.passando) partida.escolher(carro);
     this.porta.vir(v, carro);
-    if (!direto) this.aoEsperar(v);
+    if (!direto) this.aoEsperar(v, this.fechado);
   }
 
   /** O primeiro lugar livre na guia atrás de quem já espera, para quem vem daqui. */
@@ -199,29 +204,37 @@ export class VaiVem {
     const { naRua, cruzando } = this;
     for (const o of this.vindo) {
       const { ficha } = o.carro.carro;
-      if (o.para === 'faixa' && !o.chofer.parou && o.chofer.falta > DO_PORTAO + 4 && (cruzando || o.chofer.barrado(naRua))) {
-        const { x, z } = this.eixo(o.carro);
-        const g = this.lugarNaGuia(ficha, [x, z], o);
-        if (!g) continue;
-        Object.assign(o, { para: 'guia', naGuia: g.x, ocupa: 0 });
-        o.chofer.seguir(this.noMundo(g.caminho), 0);
-        this.aoEsperar(o.v);
+      if (o.para !== 'faixa' || o.chofer.parou || o.chofer.falta < DO_PORTAO + 4) continue;
+      const barrado = o.chofer.barrado(naRua);
+      if (!cruzando && !barrado) continue;
+      const { x, z } = this.eixo(o.carro);
+      const outro = !cruzando && o.chofer.falta > DO_PORTAO + TROCA_DE_LINHA ? this.naFaixa(ficha, [x, z], o) : null;
+      if (outro && !caminhoBarrado(this.noMundo(outro.caminho), ficha, naRua)) {
+        o.chofer.seguir(this.noMundo(outro.caminho), DO_PORTAO);
+        continue;
       }
+      const g = this.lugarNaGuia(ficha, [x, z], o);
+      if (!g) continue;
+      Object.assign(o, { para: 'guia', naGuia: g.x, ocupa: 0 });
+      o.chofer.seguir(this.noMundo(g.caminho), 0);
+      // atrás de um carro que está saindo pelo portão é só um instante, e ninguém precisa saber
+      if (barrado) this.aoEsperar(o.v, (this.fechado = true));
     }
     const primeiro = this.vindo.find((o) => o.para === 'guia');
-    if (!primeiro?.chofer.parou || cruzando) return;
+    if (!primeiro) return void (this.fechado = false);
+    if (!primeiro.chofer.parou || cruzando) return;
     const { ficha } = primeiro.carro.carro;
     const { x, z } = this.eixo(primeiro.carro);
     const lugar = this.naFaixa(ficha, [x, z], primeiro);
-    if (!lugar) return;
-    const caminho = this.noMundo(lugar.caminho);
-    if (caminhoBarrado(caminho, ficha, naRua)) return;
+    const caminho = lugar && this.noMundo(lugar.caminho);
+    this.fechado = !!caminho && caminhoBarrado(caminho, ficha, naRua);
+    if (!lugar || !caminho || this.fechado) return;
     Object.assign(primeiro, { para: 'faixa', ocupa: lugar.ocupa, buzinou: 0 });
     primeiro.chofer.seguir(caminho, DO_PORTAO);
   }
 
   private buzinar(o: Vindo): void {
-    this.aoBuzinar(o.v, o.carro, o.buzinou > 0);
+    this.aoBuzinar(o.v, o.carro, o.buzinou > 0, this.fechado);
     o.buzinou++;
   }
 

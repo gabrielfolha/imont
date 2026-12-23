@@ -16,10 +16,10 @@ describe('andar como gente', () => {
 
   it('a passada e a cadência são as de quem anda a 1,3 m/s', () => {
     const ciclo = (pousos.at(-1)!.t - pousos[0]!.t) / (pousos.length - 1);
-    expect(2 / ciclo).toBeGreaterThan(1.7);
-    expect(2 / ciclo).toBeLessThan(2);
-    expect(1.3 * ciclo).toBeGreaterThan(1.3);
-    expect(1.3 * ciclo).toBeLessThan(1.55);
+    expect(2 / ciclo).toBeGreaterThan(1.85);
+    expect(2 / ciclo).toBeLessThan(2.1);
+    expect(1.3 * ciclo).toBeGreaterThan(1.22);
+    expect(1.3 * ciclo).toBeLessThan(1.42);
   });
   it('o joelho dobra uns 60° no ar e uns 20° no apoio, e já sai do chão dobrado', () => {
     const noAr = faixa(l.filter((q) => !q.pes.E.noChao).map((q) => q.pes.E.joelho));
@@ -69,7 +69,14 @@ describe('o pé não escorrega', () => {
     expect(m.escorregou.length).toBeGreaterThan(2);
     expect(m.escorregou.reduce((a, x) => a + x, 0) / m.escorregou.length).toBeLessThan(0.025);
     expect(Math.max(...m.escorregou)).toBeLessThan(0.03);
-    expect(Math.max(...m.quadros.map((q) => q.tranco))).toBeLessThan(150);
+    expect(Math.max(...m.quadros.map((q) => q.tranco))).toBeLessThan(110);
+  });
+  it('parar em qualquer ponto do passo não faz o corpo pular', () => {
+    for (let n = 0; n < 8; n++) {
+      const para = 1.6 + n * 0.07;
+      const l = depois(andar((t) => ({ frente: t < para ? 1 : 0 }), para + 1.4), para);
+      expect(Math.max(...l.map((q) => q.tranco))).toBeLessThan(45);
+    }
   });
   it('parado, os pés ficam onde estão e o corpo respira', () => {
     const l = andar(() => ({}), 6).quadros;

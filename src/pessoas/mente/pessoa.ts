@@ -13,7 +13,7 @@ import { type CarroVisto, aproximar, velocidade, vezDeAtravessar } from './trans
 /** O que quem está na rua percebe em volta neste instante. */
 export interface EmVolta {
   carros: readonly CarroVisto[];
-  parados(x: number, z: number, raio: number, saida: Forma2[]): Forma2[];
+  parados(x: number, z: number, raio: number, saida: Forma2[], rente?: boolean): Forma2[];
   pessoas: readonly Pessoa[];
   /** Quem anda por ali sem ser da multidão: o jogador a pé. */
   outros: readonly Vizinho[];
@@ -481,7 +481,7 @@ export class Pessoa implements Vizinho {
     const t = this.trajeto;
     return desviar({
       x: this.x, z: this.z, raio: this.raio, querX: alvo.vx, querZ: alvo.vz, vx: this.quer.vx, vz: this.quer.vz, perigo, aflicao: Math.min(1, this.empacada / 2.5),
-      parados: m.parados(this.x, this.z, 5, this.perto), vizinhos, carros,
+      parados: m.parados(this.x, this.z, 5, this.perto, true), vizinhos, carros,
       fora: (x, z) => {
         if (!t) return 0;
         const s = t.andado(x, z, this.s);
@@ -523,7 +523,7 @@ export class Pessoa implements Vizinho {
       }
     }
     // parede, poste e carro parado têm a última palavra
-    for (const f of m.parados(this.x, this.z, 1.5, this.perto)) {
+    for (const f of m.parados(this.x, this.z, 1.5, this.perto, true)) {
       const p = distancia(f, this.x, this.z);
       if (p.d < this.raio) this.empurrar(p.nx * (this.raio - p.d), p.nz * (this.raio - p.d));
     }

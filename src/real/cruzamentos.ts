@@ -1,7 +1,7 @@
 import type { Braco, Cruzamento } from './formato';
 import type { NomeMalha, P3, Tecelao } from './malha';
 import { altoDe, foraDe, noQuadro, quadroDe } from './perfil';
-import { pisoDo } from './pisos-calcada';
+import { marcaDoPiso, pisoDo } from './pisos-calcada';
 
 /** Um braço visto de dentro do cruzamento: direção para fora e as linhas do corte dos dois lados. */
 interface Chegada {
@@ -385,13 +385,20 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
     const dono = (bi.guiaEsquerda && bi.braco.g >= bj.braco.g) || !bj.guiaDireita ? bi.braco : bj.braco;
     const nomes: NomeMalha[] = comGuia ? ['sarjeta', 'guia', 'guia', 'guia'] : rente ? [piso, piso, piso, piso, piso, piso] : [piso, 'terra', 'terra', 'terra', 'terra', 'terra'];
     nomes.forEach((n, k) => t.fita(n, curvas[k]!, curvas[k + 1]!));
-    if (comGuia) {
+    // entre as duas pistas de uma avenida (duas mãos únicas, cada uma com a beirada estreita do canteiro) a ponta é
+    // canteiro: grama até a guia, não cimento
+    const beirada = (b: Chegada, esquerdaDeFora: boolean) => b.braco.calcada[(esquerdaDeFora === b.braco.sai ? 1 : -1) > 0 ? 0 : 1];
+    const canteiro = comGuia && bi !== bj && bi.braco.maoUnica && bj.braco.maoUnica && bi.braco.sai !== bj.braco.sai && beirada(bi, true) <= 1.2 && beirada(bj, false) <= 1.2;
+    if (canteiro) {
+      t.fita('canteiro', curvas[4]!, curvas[5]!);
+      t.fita('canteiro', curvas[5]!, curvas[6]!);
+    } else if (comGuia) {
       // o piso da esquina é de um dono só, assentado no rumo da rua principal
-      const { piso: qual, semente } = pisoDo(dono.tipo, dono.nome, c.x, c.z, Math.imul(c.no + 1, 4099) + i);
+      const chao = pisoDo(dono.tipo, dono.nome, c.x, c.z, Math.imul(c.no + 1, 4099) + i, dono.trecho * 2);
       const de = bs.find((b) => b.braco === dono)!;
       const calcada = Math.max(...dono.calcada);
       const fora = foraDe(dono.g, calcada);
-      const fileira = (k: number) => curvas[k]!.map((p) => t.ponto('calcada', p, [(p[0] - c.x) * de.dx + (p[2] - c.z) * de.dz, (p[0] - c.x) * de.dz - (p[2] - c.z) * de.dx], [qual, semente, fora[7]! - fora[k + 1]!]));
+      const fileira = (k: number) => curvas[k]!.map((p) => t.ponto('calcada', p, [(p[0] - c.x) * de.dx + (p[2] - c.z) * de.dz, (p[0] - c.x) * de.dz - (p[2] - c.z) * de.dx], [marcaDoPiso(chao), chao.semente, fora[7]! - fora[k + 1]!]));
       for (const k of [4, 5]) {
         const [a, b] = [fileira(k), fileira(k + 1)];
         const ordem = a.map((_, q) => q);

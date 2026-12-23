@@ -34,7 +34,7 @@ function deCor<T>(lado: number, responder: (x: number, z: number) => T): (x: num
 
 /** O lote sem rumo nem altura, com a calçada e a rua que há diante dele: na cidade elas não são as do desenho. */
 const lotes = new WeakMap<Sitio, Viagem['mapa']>();
-function semRumo(sitio: Sitio): Viagem['mapa'] {
+export function semRumo(sitio: Sitio): Viagem['mapa'] {
   if (sitio.frente === NA_PITANGUEIRA) return noDesenho().mapa;
   let m = lotes.get(sitio);
   if (!m) {

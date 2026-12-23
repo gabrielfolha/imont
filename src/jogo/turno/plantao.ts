@@ -57,15 +57,15 @@ type Ponto = [x: number, z: number];
 export interface Plateia {
   /** Um cliente pediu a conta, ou já apareceu na porta: a fase dele diz qual. */
   aoPedir(v: Visita): void;
-  /** A faixa encheu, e este vai esperar encostado na guia. */
-  aoLotar(v: Visita): void;
+  /** Este vai esperar encostado na guia: a faixa encheu ou, com `fechado`, um carro parado não deixa entrar. */
+  aoLotar(v: Visita, fechado: boolean): void;
   aoAcontecer(f: Fato): void;
   /** Dinheiro no bolso, ou zero. */
   aoGanhar(valor: number): void;
   /** O controle deste carro foi apertado: o alarme responde. */
   aoDestravar(c: CarroDaRua): void;
-  /** Um cliente que espera na rua chamou. */
-  aoBuzinar(c: CarroDaRua, bravo: boolean): void;
+  /** Um cliente que espera na rua chamou; com `fechado`, porque um carro parado não o deixa entrar. */
+  aoBuzinar(c: CarroDaRua, bravo: boolean, fechado: boolean): void;
   aoAcabar(f: Fechamento): void;
 }
 
@@ -121,8 +121,8 @@ export class Plantao implements OuvinteDoTurno {
   comecar(p: MundoDoTurno): void {
     this.partida = p;
     this.vaivem = new VaiVem(this.turno, this.porta, p);
-    this.vaivem.aoBuzinar = (_, c, bravo) => this.plateia.aoBuzinar(c, bravo);
-    this.vaivem.aoEsperar = (v) => this.plateia.aoLotar(v);
+    this.vaivem.aoBuzinar = (_, c, bravo, fechado) => this.plateia.aoBuzinar(c, bravo, fechado);
+    this.vaivem.aoEsperar = (v, fechado) => this.plateia.aoLotar(v, fechado);
     p.juiz = this;
     this.olhar();
     this.presos = this.quemPrende();

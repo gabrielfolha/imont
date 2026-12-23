@@ -80,7 +80,8 @@ export function montarFrota(t: TurnoEscalado, garagem: readonly FichaCarro[], ja
   const r = sorteio(t.semente);
   const donos = [...DONOS].map((d) => ({ d, k: r() })).sort((a, b) => a.k - b.k).map(({ d }) => d);
   const cheias = VAGAS.filter((v) => !tomadas.has(v.id));
-  const patio = new Patio(garagem, frota.length + cheias.length, r, frota);
+  // cópia: a frota cresce aqui embaixo, e só o carro de cliente é que ninguém pode repetir
+  const patio = new Patio(garagem, frota.length + cheias.length, r, [...frota]);
   /** Quem está em cada vaga, para o vizinho ser outro. */
   const naVaga = new Map(frota.flatMap(({ ficha }, i) => (lugares[i] ? [[lugares[i], ficha] as const] : [])));
   cheias.forEach((v, i) => {
