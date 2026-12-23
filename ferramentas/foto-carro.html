@@ -92,7 +92,7 @@ window.foto = (f) => {
   carro.volante.rotation.z = f.volante ?? 0;
   carro.definirPainel?.(f.painel ?? { velocidade: 40, rpm: 2200, marcha: '2' });
   const l = carro.luzes;
-  for (const k of Object.keys(l)) l[k].emissiveIntensity = f.acesas?.includes(k) ? 2.5 : 0;
+  for (const k of Object.keys(l)) l[k].emissiveIntensity = f.acesas?.includes(k) ? (k === 'freio' ? 1.9 : 2.5) : 0;
   let c = cam;
   const V = (a) => new THREE.Vector3(...a);
   if (f.orto) {
@@ -103,7 +103,7 @@ window.foto = (f) => {
   const olho = f.motorista ? carro.olhoMotorista.clone() : V(f.de);
   if (f.motorista && f.de) olho.add(V(f.de));
   c.up.set(0, 1, 0);
-  if (f.cima) c.up.set(0, 0, 1);
+  if (f.cima) c.up.set(-1, 0, 0);
   c.position.copy(olho);
   c.lookAt(f.motorista ? olho.clone().add(V(f.para)) : V(f.para));
   c.updateProjectionMatrix();
