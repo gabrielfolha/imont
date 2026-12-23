@@ -1,4 +1,4 @@
-import { AJUSTES_PADRAO, type Ajustes, CONTROLES, type Opcoes, salvarAjustes, salvarOpcoes } from '../jogo/ajustes';
+import { AJUSTES_PADRAO, type Ajuda, type Ajustes, CONTROLES, type Opcoes, salvarAjustes, salvarOpcoes } from '../jogo/ajustes';
 import { PONTOS_SETA, type Resultado } from '../jogo/avaliacao';
 import type { Missao } from '../mapa/missoes';
 import { botao, el, svg } from './dom';
@@ -8,14 +8,14 @@ const TECLAS: [string[], string][] = [
   [['W', 'S'], 'acelerar e frear (ou setas)'],
   [['A', 'D'], 'volante'],
   [['Alt'], 'segurar: meio pé no pedal'],
-  [['Espaço'], 'freio de mão; dentro da vaga, termina a missão'],
+  [['Espaço'], 'freio de mão; com o carro estacionado, termina a missão'],
   [['Q'], 'nos pedais do trackpad: tirar o pé (um clique também)'],
   [['R'], 'engatar a ré; de novo, volta para a frente'],
   [['Shift', 'Ctrl'], 'no manual: subir e descer marcha'],
   [[',', '.', 'P'], 'seta para a esquerda, para a direita e pisca-alerta'],
   [['Z', 'X', 'V'], 'olhar para a esquerda, direita e para trás'],
   [['C'], 'trocar de câmera (de fora, motorista, roda, de cima); arraste para olhar em volta'],
-  [['F'], 'mostrar ou esconder os espelhos na tela'],
+  [['F'], 'espelhos na tela; dentro do carro: o direito, os dois ou nenhum'],
   [['Backspace'], 'recomeçar'],
   [['M', 'T', 'Esc'], 'som, ajustes, menu'],
 ];
@@ -97,17 +97,25 @@ const estrela = (cheia: boolean) => {
   return s;
 };
 
+const caprichos = (r: Resultado): [string, string][] => [
+  ...(r.encaixe.guia !== null && r.lugar.onde === 'marcada' ? [['Distância da guia', `${virgula(r.encaixe.guia)} cm`] as [string, string]] : []),
+  ...(r.lugar.onde === 'marcada' ? [['Ângulo', `${virgula(r.encaixe.angulo, 1)}°`] as [string, string]] : []),
+  ...(r.recuo !== null ? [['Recuo na ladeira', `${virgula(r.recuo)} cm`] as [string, string]] : []),
+  ['Manobras', String(r.manobras)],
+];
+
 const virgula = (n: number, casas = 0) => n.toFixed(casas).replace('.', ',');
 
-export function cartaoResultado(r: Resultado, nome: string, deNovo: () => void, proxima: (() => void) | null): HTMLElement {
+/** `medidas`: mostra também os centímetros e graus de quem quer capricho. */
+export function cartaoResultado(r: Resultado, nome: string, medidas: boolean, deNovo: () => void, proxima: (() => void) | null): HTMLElement {
   const linhas: [string, string][] = [
     ['Tempo', segundos(r.tempo)],
     ['Toques', String(r.toques)],
-    ...(r.encaixe.guia !== null ? [['Distância da guia', `${virgula(r.encaixe.guia)} cm`] as [string, string]] : []),
-    ['Ângulo', `${virgula(r.encaixe.angulo, 1)}°`],
-    ['Manobras', String(r.manobras)],
+    ['Lugar', r.lugar.onde === 'marcada' ? 'na vaga marcada' : `outra vaga, a ${Math.round(r.lugar.distancia)} m`],
+    ['Passagem dos outros', !r.lugar.calcada ? 'fechou a calçada' : r.lugar.passagem === 'livre' ? 'livre' : 'apertada'],
+    ...(r.parou !== null ? [['Faixa amarela', r.parou ? 'parou' : 'passou direto'] as [string, string]] : []),
     ...(r.seta !== null ? [['Seta', r.seta ? 'usou' : `esqueceu, menos ${PONTOS_SETA} pontos`] as [string, string]] : []),
-    ...(r.recuo !== null ? [['Recuo na ladeira', `${virgula(r.recuo)} cm`] as [string, string]] : []),
+    ...(medidas ? caprichos(r) : []),
   ];
   const estrelas = el('div', { class: 'estrelas', role: 'img', 'aria-label': `${r.estrelas} de 3 estrelas` }, ...[1, 2, 3].map((n) => estrela(n <= r.estrelas)));
   const botoes = [botao('Tentar de novo', deNovo, 'botao leve'), proxima && botao('Próxima', proxima)];
@@ -115,13 +123,13 @@ export function cartaoResultado(r: Resultado, nome: string, deNovo: () => void, 
     el('h2', {}, `${nome}: estacionado`),
     el('div', { class: 'placar' }, estrelas, el('div', { class: 'nota' }, el('b', {}, String(r.nota)), ' de 100')),
     el('dl', { class: 'medidas' }, ...linhas.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
-    r.dica ? el('p', { class: 'dica' }, `Para melhorar: ${r.dica}.`) : el('p', { class: 'dica' }, 'Vaga perfeita.'),
+    r.dica ? el('p', { class: 'dica' }, `Para melhorar: ${r.dica}.`) : el('p', { class: 'dica' }, 'Perfeito.'),
     el('div', { class: 'fila' }, ...botoes),
   ));
 }
 
 /** Painel da tecla T: mexe na hora, salva e copia em JSON. */
-export function painelAjustes(ajustes: Ajustes, mudou: () => void): HTMLElement {
+export function painelAjustes(ajustes: Ajustes, opcoes: Opcoes, mudou: () => void): HTMLElement {
   const atualizar: (() => void)[] = [];
   const linhas = CONTROLES.map((c) => {
     const saida = c.liga ? null : el('output');
@@ -155,6 +163,11 @@ export function painelAjustes(ajustes: Ajustes, mudou: () => void): HTMLElement 
     }
     setTimeout(() => (copiar.textContent = 'Copiar ajustes'), 1600);
   });
+  const ajuda = escolha<Ajuda>('Ajuda na tela', [
+    { valor: 'nenhuma', nome: 'Nenhuma', nota: 'Só o painel do carro. Valem os seus olhos e os espelhos.' },
+    { valor: 'normal', nome: 'Normal', nota: 'O lugar no minimapa e o sensor de estacionamento. O resto é com você.' },
+    { valor: 'completa', nome: 'Completa', nota: 'Passo a passo da manobra, com medidas, planta dos pneus e trajeto.' },
+  ], () => opcoes.ajuda, (v) => { opcoes.ajuda = v; salvarOpcoes(opcoes); mudou(); });
   const padrao = botao('Voltar ao padrão', () => {
     Object.assign(ajustes, AJUSTES_PADRAO);
     atualizar.forEach((f) => f());
@@ -162,5 +175,5 @@ export function painelAjustes(ajustes: Ajustes, mudou: () => void): HTMLElement 
     mudou();
   }, 'botao leve');
   return el('aside', { class: 'ajustes', hidden: '', 'aria-label': 'Ajustes' },
-    el('h2', {}, 'Ajustes'), el('p', {}, 'Mexa dirigindo. Tudo fica salvo neste navegador.'), ...linhas, el('div', { class: 'fila' }, copiar, padrao));
+    el('h2', {}, 'Ajustes'), el('p', {}, 'Mexa dirigindo. Tudo fica salvo neste navegador.'), ajuda.raiz, ...linhas, el('div', { class: 'fila' }, copiar, padrao));
 }

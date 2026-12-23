@@ -11,7 +11,10 @@ const DESENHO: Record<Icone, string> = {
   mao: 'M7 26 L23 9 M20 6 L26 12 M4 28 H14',
 };
 
-/** A etapa do momento, grande e no alto: o que fazer, quanto falta e em que passo está. */
+/** Quanto o objetivo fica na tela no começo, em milissegundos. */
+const LER = 6000;
+
+/** No alto da tela: a etapa do momento, com o que fazer e quanto falta, ou só o objetivo, no começo. */
 export class QuadroInstrucao {
   private readonly texto = el('strong');
   private readonly nota = el('span');
@@ -19,9 +22,26 @@ export class QuadroInstrucao {
   private readonly icone = el('div', { class: 'icone' });
   readonly raiz = el('div', { class: 'instrucao', role: 'status' }, this.icone, el('div', {}, this.texto, this.nota, this.passos));
   private antes: Partial<Instrucao> = {};
+  private ate = 0;
+
+  /** A missão começou: conta o tempo de ler o objetivo e mostra a primeira etapa como novidade. */
+  reiniciar(): void {
+    this.antes = {};
+    this.ate = performance.now() + LER;
+  }
+
+  /** Uma linha com o objetivo, que some depois de lida. */
+  mostrarObjetivo(texto: string): void {
+    this.raiz.classList.add('objetivoSo');
+    this.raiz.classList.toggle('lida', performance.now() > this.ate);
+    if (this.antes.texto === texto) return;
+    this.antes = { texto };
+    this.texto.textContent = texto;
+  }
 
   mostrar(i: Instrucao, certo: boolean): void {
     const a = this.antes;
+    this.raiz.classList.remove('objetivoSo', 'lida');
     if (a.texto !== i.texto) this.texto.textContent = i.texto;
     if (a.nota !== i.nota) this.nota.textContent = i.nota;
     if (a.icone !== i.icone) this.icone.replaceChildren(svg('0 0 32 32', traco(DESENHO[i.icone])));

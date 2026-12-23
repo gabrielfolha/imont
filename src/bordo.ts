@@ -2,12 +2,14 @@ import { type Object3D, Vector3 } from 'three';
 import { type FichaCarro, type ItemGaragem, type ModeloCarro, carros } from './carros';
 import type { Cenario } from './cenario';
 import { PareAqui, VagaNoChao } from './cenario/vaga';
+import type { FotoCarro } from './fisica/carro';
 import { pontas } from './fisica/forma';
 import type { Jolt } from './fisica/jolt';
 import type { Ajustes, Opcoes } from './jogo/ajustes';
+import type { Arredores } from './jogo/arredores';
 import { planejar } from './jogo/manobra';
 import { Partida } from './jogo/partida';
-import { alturaChao } from './mapa/terreno';
+import { SensorEstacionamento } from './jogo/sensor';
 import type { Fundo } from './tela/fundo';
 import { Minimapa } from './tela/minimapa';
 import { VisaoPneus } from './tela/pneus';
@@ -43,7 +45,11 @@ export class Bordo {
   readonly espelhos: Retrovisores;
   readonly minimapa: Minimapa;
   readonly pneus: VisaoPneus;
+  readonly sensor: SensorEstacionamento;
   readonly vagas: VagaDesenhada[];
+  /** O espaço em volta do carro na última medida. */
+  arredores: Arredores | null = null;
+  private vez = 0;
   private readonly pecas: Object3D[];
 
   constructor(J: Jolt, private readonly cenario: Cenario, fundo: Fundo, id: string, ajustes: Ajustes, cambio: Opcoes['cambio']) {
@@ -59,7 +65,8 @@ export class Bordo {
     const pontos = [retrovisores.esquerdo, retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray());
     this.partida = new Partida(J, ficha, ajustes, cambio, pontos);
     this.minimapa = new Minimapa(fundo, this.partida.obstaculos, ficha);
-    this.pneus = new VisaoPneus(fundo, this.partida, ficha, alturaChao);
+    this.pneus = new VisaoPneus(fundo, this.partida.sonda, ficha);
+    this.sensor = new SensorEstacionamento(ficha);
     const { frente, traseira } = pontas(ficha);
     this.vagas = this.partida.missoes.map((m) => {
       const { via, pare } = planejar(m, ficha);
@@ -73,6 +80,12 @@ export class Bordo {
     this.pecas = [grupo, ...this.vagas.flatMap((v) => [v.vaga.grupo, v.pare.grupo, ...(v.parada ? [v.parada.grupo] : [])])];
     cenario.cena.add(...this.pecas);
     cenario.estacionar(this.partida.obstaculos);
+  }
+
+  /** Mede o espaço em volta. Meia taxa de quadros basta para os olhos e poupa conta. */
+  medir(foto: FotoCarro): Arredores {
+    if (this.vez++ % 2 === 0 || !this.arredores) this.arredores = this.partida.sonda.medir(foto);
+    return this.arredores;
   }
 
   /** Mostra só a vaga da missão em curso. */

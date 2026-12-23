@@ -1,8 +1,10 @@
+import type { Ajuda } from '../jogo/ajustes';
 import type { Partida } from '../jogo/partida';
 import { ROTACAO } from '../fisica/trem';
 import { el, svg } from './dom';
 import { QuadroInstrucao } from './instrucao';
 import { Marcador } from './marcador';
+import { PainelSensor } from './sensor';
 import { ZonaDedo } from './zona-dedo';
 
 const MARCHAS = { automatico: ['P', 'R', 'N', 'D'], manual: ['R', 'N', '1', '2', '3', '4', '5'] } as const;
@@ -13,6 +15,7 @@ export const segundos = (s: number): string => `${Math.floor(s / 60)}:${String(M
 export class Hud {
   readonly raiz = el('div', { class: 'hud', hidden: '' });
   readonly marcador = new Marcador();
+  readonly sensor = new PainelSensor();
   private readonly quadro = new QuadroInstrucao();
   private readonly titulo = el('h2');
   private readonly objetivo = el('div', { class: 'objetivo' });
@@ -39,6 +42,7 @@ export class Hud {
   private readonly rpmTexto = el('span');
   private readonly giro = el('div', { class: 'giro' }, this.rpm, this.rpmTexto);
   private readonly aviso = el('div', { class: 'aviso', role: 'status' });
+  private ajuda: Ajuda = 'normal';
   private modo = '';
   private avisoAte = 0;
   private medirEm = 0;
@@ -51,6 +55,7 @@ export class Hud {
       this.marcador.raiz,
       this.quadro.raiz,
       this.objetivo,
+      this.sensor.raiz,
       el('div', { class: 'missao' }, this.titulo,
         el('div', { class: 'numeros' }, el('span', {}, 'Tempo ', this.tempo), el('span', {}, 'Toques ', this.toques))),
       el('div', { class: 'cantoDireito' }, el('kbd', {}, 'T'), ' ajustes  ', el('kbd', {}, 'C'), ' câmera  ', el('kbd', {}, 'Esc'), ' menu'),
@@ -69,6 +74,17 @@ export class Hud {
   porMapas(...mapas: { raiz: HTMLElement }[]): void {
     this.raiz.querySelectorAll('.minimapa, .pneus').forEach((e) => e.remove());
     this.raiz.append(...mapas.map((m) => m.raiz));
+  }
+
+  /** O que fica por cima da imagem. O estilo esconde o resto pelo atributo. */
+  usarAjuda(a: Ajuda): void {
+    this.ajuda = this.raiz.dataset.ajuda = a;
+    this.quadro.reiniciar();
+  }
+
+  /** A missão começou ou recomeçou. */
+  reiniciar(): void {
+    this.quadro.reiniciar();
   }
 
   private texto(e: HTMLElement, t: string): void {
@@ -92,7 +108,8 @@ export class Hud {
   /** `pe` é o dedo na zona dos pedais, quando eles estão no trackpad. */
   atualizar(p: Partida, volanteRad: number, pe: { posicao: number; zona: number } | null): void {
     this.texto(this.titulo, p.missao.nome);
-    this.quadro.mostrar(p.instrucao, p.certo);
+    if (this.ajuda === 'completa') this.quadro.mostrar(p.instrucao, p.certo);
+    else this.quadro.mostrarObjetivo(p.missao.instrucao);
     this.texto(this.tempo, segundos(p.tempo));
     this.texto(this.toques, String(p.toques));
     this.texto(this.velocidade, String(Math.round(Math.abs(p.carro.velocidade) * 3.6)));
