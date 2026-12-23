@@ -33,16 +33,15 @@ function escolher(c: Corte, redemoinho: V3): Mecha[] {
   const ordem = c.r.mapa.map((q, i) => ({ q, i, x: r() })).sort((a, b) => a.x - b.x);
   for (const { q, i } of ordem) {
     const { p } = q;
-    if (ate[i]! < 0.004 || l.length >= 120) continue;
-    const beirada = ate[i]! < 0.02;
-    // dos lados e na nuca o corte é rente: mecha solta só do alto para a franja
-    const lado = Math.atan2(Math.abs(p[0]), p[2] - 0.045) > 0.75;
-    if (lado && ate[i]! < 0.03) continue;
+    if (ate[i]! < 0.022 || l.length >= 120) continue;
+    const beirada = ate[i]! < 0.034;
+    // dos lados e na nuca o corte é rente: mecha solta só no alto
+    if (Math.abs(p[0]) > 0.05 || p[2] < -0.02) continue;
     const perto = beirada ? 0.0095 : 0.019;
     if (l.some((m) => { const o = c.r.mapa[m.i]!.p; return Math.hypot(o[0] - p[0], o[1] - p[1], o[2] - p[2]) < perto; })) continue;
     // do redemoinho para fora, com um pouco de queda
     const d = norma([p[0] - redemoinho[0], p[1] - redemoinho[1] - 0.03, p[2] - redemoinho[2]]);
-    l.push({ i, desce: d, longa: Math.min((beirada ? 0.02 : 0.034) * (0.7 + 0.6 * r()), lado ? ate[i]! - 0.008 : 1), larga: 0.0026 + 0.0028 * r(), sobe: (beirada ? 0.0012 : 0.0034) * (0.3 + r()), torta: (r() - 0.5) * 0.5 });
+    l.push({ i, desce: d, longa: Math.min((beirada ? 0.02 : 0.034) * (0.7 + 0.6 * r()), ate[i]! - 0.008), larga: 0.0026 + 0.0028 * r(), sobe: (beirada ? 0.0012 : 0.0034) * (0.3 + r()), torta: (r() - 0.5) * 0.5 });
   }
   escolhidas.set(c, l);
   return l;
@@ -97,10 +96,11 @@ export function tecerSolto(o: Obra, roupa: Casca, fim: number, folga: number): v
     const lado = (c / n) * 2 - 1;
     const frente = Math.abs(lado) ** 4;
     // as pontas não acabam todas na mesma altura
-    const y = mistura(0.85, fim + ondas(c) * 0.006 + (longo ? 0.03 * frente : -0.012 * frente), q);
+    const y = mistura(0.868, fim + ondas(c) * 0.006 + (longo ? 0.03 * frente : -0.012 * frente), q);
     // o comprido passa por trás dos ombros e cai nas costas
     const ang = Math.PI + (Math.PI - g0) * lado * (longo ? mistura(1, 0.75, degrau(0.745, 0.665, y)) : 1);
-    const r0 = topo(ang) + folga * k * degrau(0, 0.12, q + 0.03);
+    // nasce por baixo do cabelo de cima e engrossa aos poucos, sem beirada à mostra
+    const r0 = topo(ang) + (folga * degrau(0.868, 0.79, y) - 0.011 * degrau(0.84, 0.868, y)) * k;
     const r1 = Math.max(r0, orelhas(ang) + 0.004 * k);
     let r = mistura(r0, r1, degrau(0.835, 0.79, y));
     r *= longo ? mistura(1, 0.93, degrau(0.76, 0.66, y)) : mistura(1, 0.9, degrau(0.745, fim, y));
@@ -119,7 +119,7 @@ export function tecerSolto(o: Obra, roupa: Casca, fim: number, folga: number): v
     return [['cabeca', 1 - s], ['pescoco', s * 0.35], ['peito', s * 0.65]];
   };
   const tecer = (dentro: boolean) => {
-    t.sombra = dentro ? () => 0.45 : ([, y]) => mistura(0.72, 1, degrau(altura(o, fim), altura(o, 0.82), y));
+    t.sombra = dentro ? () => 0.8 : ([, y]) => mistura(0.72, 1, degrau(altura(o, fim), altura(o, 0.82), y));
     const pontos = linhas.map((l, f) => l.map((p, c) => {
       const lado = Math.abs((c / n) * 2 - 1);
       const s = dentro ? 0.95 : 1;

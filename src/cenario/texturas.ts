@@ -16,6 +16,8 @@ export interface Texturas {
   cores: DataArrayTexture;
   normais: DataArrayTexture;
   manchas: Texture;
+  /** Trinca fina, trinca comprida e óleo (ferramentas/assar-marcas.mjs). Chega por último: sem ela só falta o desgaste. */
+  marcas: Texture;
   /** Galhos, flores e capim recortados. */
   folhas: Texture;
 }
@@ -101,8 +103,12 @@ export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number)
   const cores = pilha(LADO_COR, true);
   const normais = pilha(LADO_NORMAL, false);
   const manchas = solta(false);
+  const marcas = solta(false);
   const folhas = solta(true);
   folhas.anisotropy = 2;
+  // rente ao chão, sem isto a mancha do gramado e a trinca do asfalto borram em listra
+  manchas.anisotropy = 2;
+  marcas.anisotropy = 4;
   for (const t of [cores, normais]) {
     r.initTexture(t);
     t.mipmapsAutoUpdate = false;
@@ -115,7 +121,7 @@ export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number)
   };
   let abriu = false;
   let prontas = 0;
-  const total = CAMADAS.length * 2 + 2;
+  const total = CAMADAS.length * 2 + 3;
   const faltam = new Set<string>();
   const ultima = new Map<DataArrayTexture, number>();
   /** As versões reduzidas saem de uma vez, quando todas as camadas daquela pilha chegaram, ou de tempo em tempo depois da abertura. */
@@ -151,16 +157,17 @@ export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number)
     ...CAMADAS.filter((n) => !ANTES.includes(n)).map(camada),
     chegar('manchas', simples(manchas)),
     ...CAMADAS.map((n, i) => chegar(`n-${n}`, (img) => reduzir(normais, i, img))),
+    chegar('marcas', simples(marcas)),
   ]);
   const limite = new Promise((ok) => setTimeout(ok, paciencia * 1000));
-  await enquanto?.({ cores, normais, manchas, folhas });
+  await enquanto?.({ cores, normais, manchas, marcas, folhas });
   await Promise.race([todas, limite]);
   if (faltam.size) {
     const semImagem = (p: 'c' | 'n') => CAMADAS.flatMap((n, i) => (faltam.has(`${p}-${n}`) ? [i] : []));
     tingir(r, cores, semImagem('c'), (i) => new Color(PROVISORIO[i]).toArray());
     tingir(r, normais, semImagem('n'), () => [128 / 255, 128 / 255, 225 / 255]);
-    for (const [n, t, tom] of [['manchas', manchas, 'rgb(0,0,128)'], ['folhas', folhas, 'rgba(62,92,38,0)']] as const) if (faltam.has(n)) simples(t)(pintada(16, tom));
+    for (const [n, t, tom] of [['manchas', manchas, 'rgb(0,0,128)'], ['marcas', marcas, 'rgb(0,0,0)'], ['folhas', folhas, 'rgba(62,92,38,0)']] as const) if (faltam.has(n)) simples(t)(pintada(16, tom));
     abriu = true;
   }
-  return { cores, normais, manchas, folhas };
+  return { cores, normais, manchas, marcas, folhas };
 }

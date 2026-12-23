@@ -4,12 +4,14 @@ import type { Missao } from '../../mapa/missoes';
 import type { Pose } from '../../mapa/vaga';
 import type { Palco } from '../palco';
 import { corredorLivre } from './corredor';
+import { CUIDADOS, noSol } from './cuidado';
 import type { TurnoEscalado } from './escala';
 import { naFaixa } from './faixa';
 import { type CarroDoTurno, carrosDaRua, comoObjeto, montarFrota } from './frota';
 import { type Conta, daGasolina, estrelasDoTurno, gorjeta, paciencia } from './gorjeta';
 import { NO_QUADRO, PATIO, RECEBENDO, daGuia, inteiroNoPatio, naRampa, noEmbarque, ondeEsta, vagaEm } from './lugar';
 import type { MundoDoTurno } from './mundo';
+import { Ritmo } from './ritmo';
 import { nomeDaVaga } from './rotulo';
 import { type Sitio, noDesenho } from './sitio';
 import { CONTA, OUTROS_ANTES, Visita } from './visita';
@@ -26,6 +28,8 @@ export type Fato =
   /** O carro está na porta, e o dono vai pagar. `toques` são os raspões no carro dele. */
   | { tipo: 'entregou'; visita: Visita; conta: Conta; toques: number; paciencia: number; /** Voltou com o tanque mais vazio do que ele deixou. */ gasolina: boolean }
   | { tipo: 'largou'; texto: string }
+  /** O cliente tinha pedido um cuidado, e não foi desta vez. */
+  | { tipo: 'descuidou'; texto: string }
   | { tipo: 'recusou'; texto: string };
 
 /** O que há para fazer: guardar um carro que ficou na faixa ou levar um até o dono. */
@@ -52,7 +56,12 @@ export interface Fechamento {
  */
 export class Turno {
   readonly carros: readonly CarroDoTurno[];
-  readonly visitas: readonly Visita[];
+  /** Os fregueses da escala e, no fim da lista, as mesas que o ritmo do turno chamou. */
+  get visitas(): readonly Visita[] {
+    return this.todas;
+  }
+  private readonly todas: Visita[];
+  private readonly ritmo = new Ritmo(this);
   /** O carro em que o manobrista está; nulo é a pé. */
   atual: CarroDoTurno | null = null;
   /** De quem ele disse que ia cuidar, no quadro de chaves. */
@@ -80,7 +89,7 @@ export class Turno {
   /** `jaLa` são os lugares, no restaurante, dos carros que já estavam ali ou na rua em frente e não são do turno. */
   constructor(readonly escala: TurnoEscalado, readonly garagem: readonly FichaCarro[], readonly sitio: Sitio = noDesenho(), jaLa: readonly Pose[] = []) {
     this.carros = montarFrota(escala, garagem, jaLa);
-    this.visitas = escala.jantares.map((j) => new Visita(j, this.carro(j.carro)));
+    this.todas = escala.jantares.map((j) => new Visita(j, this.carro(j.carro)));
   }
 
   get acabou(): boolean {
@@ -89,7 +98,7 @@ export class Turno {
 
   /** Quem já devia estar chegando, na ordem. */
   get porVir(): readonly Visita[] {
-    return this.visitas.filter((v) => v.fase === 'porVir' && v.jantar.chega! <= this.tempo).sort((a, b) => a.jantar.chega! - b.jantar.chega!);
+    return this.visitas.filter((v) => v.fase === 'porVir' && v.jantar.chega! <= this.tempo + this.ritmo.adianto).sort((a, b) => a.jantar.chega! - b.jantar.chega!);
   }
 
   /** O que há para fazer, com o mais urgente na frente: com fila na rua, é tirar carro da faixa; sem ela, é quem espera na porta. */
@@ -177,6 +186,8 @@ export class Turno {
   /** Um passo da física. */
   passo(p: Pick<MundoDoTurno, 'toques'>, dt: number): void {
     this.tempo += dt;
+    const mesa = this.ritmo.passo(dt);
+    if (mesa) this.todas.push(mesa);
     for (const v of this.visitas) this.passar(v, dt);
     const novos = p.toques - (this.vistos ?? p.toques);
     this.vistos = p.toques;
@@ -210,6 +221,18 @@ export class Turno {
     this.raspoes.set(id, (this.raspoes.get(id) ?? 0) + n);
   }
 
+  /** O que ia no banco de trás do carro em que ele está virou. O dono pediu cuidado, e vai saber. */
+  sacudiu(): void {
+    const v = this.atual && this.visitaDe(this.atual);
+    if (v?.jantar.cuidado === 'macio') this.descuidou(v);
+  }
+
+  private descuidou(v: Visita): void {
+    if (v.descuido) return;
+    v.descuido = true;
+    this.aoAcontecer({ tipo: 'descuidou', texto: CUIDADOS[v.jantar.cuidado!].ai });
+  }
+
   /** O cliente apareceu na rua, ao volante. */
   chegou(v: Visita): void {
     v.mudar('chegando');
@@ -218,6 +241,15 @@ export class Turno {
   /** Largou a chave: daqui para a frente o carro é com o manobrista, e o jantar começa a contar. */
   largouAChave(v: Visita): void {
     if (v.fase === 'chegando') v.mudar('jantando');
+  }
+
+  /** O dono foi mandado para uma vaga e estacionou ele mesmo. Fora de vaga ou da faixa, o carro ainda é serviço. */
+  sozinho(v: Visita): void {
+    const { carro } = v;
+    const vaga = carro.pose && vagaEm(carro.ficha, carro.pose);
+    if (!vaga) return;
+    v.guardado = v.sozinho = true;
+    this.aoAcontecer({ tipo: 'guardou', texto: `${v.dono} parou na ${vaga.nome}. Sem a sua ajuda, e vai contar para todo mundo.` });
   }
 
   /** O manobrista desceu do carro em que estava, e ele fica aqui. */
@@ -245,6 +277,7 @@ export class Turno {
     v!.guardado = true;
     if (this.escolhida === v) this.escolhida = null;
     this.aoAcontecer({ tipo: 'guardou', texto: this.comentario(atual, fechado) });
+    if (v!.jantar.cuidado === 'coberto' && noSol(pose)) this.descuidou(v!);
   }
 
   /** Está parado onde o dono entra nele? */
@@ -268,7 +301,7 @@ export class Turno {
     const sumiu = (carro.recebido ?? tanque) - tanque;
     const sobrou = this.paciencia(v);
     const longe = !!carro.pose && daGuia(carro.ficha, carro.pose, this.sitio.frente) > LONGE;
-    const conta = gorjeta({ base, paciencia: sobrou, toques: this.cobrados.get(v.id) ?? 0, corredor: this.noCaminho.has(v.id), longe, sumiu, naRua: v.naRua });
+    const conta = gorjeta({ base, paciencia: sobrou, toques: this.cobrados.get(v.id) ?? 0, corredor: this.noCaminho.has(v.id), longe, sumiu, naRua: v.naRua, sozinho: v.sozinho, ...(v.jantar.cuidado && { cuidado: v.jantar.cuidado, descuido: v.descuido }), ...(v.jantar.pista === 'rapido' && { comPressa: v.ha }) });
     this.aReceber.set(v, conta.valor);
     this.servicos.push({ dono: v.dono, conta });
     v.mudar('acertando');
@@ -320,7 +353,7 @@ export class Turno {
   }
 
   get fechamento(): Fechamento {
-    const possivel = this.escala.jantares.reduce((s, { base }) => s + base, 0);
+    const possivel = this.visitas.reduce((s, { jantar: { base } }) => s + base, 0);
     return { id: this.escala.id, ganho: this.ganho, possivel, estrelas: estrelasDoTurno(this.ganho, possivel), tempo: this.tempo, toques: this.toques, servicos: this.servicos };
   }
 }

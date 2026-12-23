@@ -1,4 +1,4 @@
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, type Scene } from 'three';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene } from 'three';
 import { descartarGeometrias } from '../cenario/carros';
 import type { Lampadas } from '../cenario/luzes';
 import { Malha, type MateriaisMalha } from '../cenario/malha';
@@ -8,9 +8,11 @@ import type { V3 } from '../fisica/matematica';
 import type { Mundo } from '../fisica/mundo';
 import type { Objeto } from '../mapa/objetos';
 import { type Lugar3D, levar, levarMalha, levarObjeto, trazer } from '../mapa/pedaco';
+import type { Pose } from '../mapa/vaga';
 import { type Forma2, distancia, vistoDeCima } from '../pessoas/mente/plano';
 import { FIRME } from '../quebra/reacoes';
-import { Desenho, desenharFolha, desenharPortao } from './desenho';
+import { Claridade, Vidro, salaEm } from './claridade';
+import { Desenho, LANTERNA, desenharFolha, desenharPortao } from './desenho';
 import type { Comodo, Planta } from './formato';
 import { type Obra, TRILHO, aoLongo, construir, motorDoPortao } from './obra';
 import { Portao } from './portao';
@@ -27,10 +29,18 @@ const [DX, DZ] = [16, 2];
 const [A_PE, DO_CARRO] = [2.4, 13];
 /** Devagar: a mais que isto (m/s) quem passa na rua não está chegando em casa. */
 const CHEGANDO = 6;
+/** De quão perto se deita na cama, em metros. */
+const NA_CAMA = 0.75;
 /** A luz do cômodo fica acesa por mais tanto tempo depois que se sai dele, em segundos. */
 const APAGA = 12;
 /** Uma lâmpada de casa é bem mais fraca que a de um estacionamento. */
 const LAMPADA = { forca: 5.5, alcance: 7 };
+/** A lanterna do muro alcança a calçada e o pátio. */
+const DO_MURO = { forca: 7, alcance: 8 };
+/** Com a luz do céu mais fraca que isto, já se acende a da casa. */
+const ESCURO = 0.52;
+/** Quanto a lâmpada leva para chegar ao brilho dela, em segundos. */
+const ACENDE = 0.12;
 
 /** Quem joga, visto pela casa: onde pisa e para onde olha, ou o carro que dirige. */
 export interface Morador {
@@ -52,8 +62,18 @@ interface Agora {
   fazer(): void;
 }
 
-/** O vidro das janelas para quem está perto: vê-se através dele. */
-const criarVidroClaro = (): MeshStandardMaterial => new MeshStandardMaterial({ color: '#a9bfc2', transparent: true, opacity: 0.2, roughness: 0.05, side: DoubleSide, depthWrite: false, envMapIntensity: 1.6 });
+interface Luz {
+  comodo: Comodo;
+  /** O número do cômodo. */
+  sala: number;
+  /** Onde ela está, no mapa. */
+  p: V3;
+  placa: Mesh;
+  /** Até quando fica acesa por quem passou por ali. */
+  ate: number;
+  /** De 0 a 1. */
+  brilho: number;
+}
 
 /**
  * A casa do personagem no lote dela: o chão, as paredes, o portão, as portas e a luz. Na física ela existe sempre, para um carro
@@ -75,8 +95,18 @@ export class Casa {
   private readonly folhas: { porta: Porta; grupo: Object3D; deFora: boolean }[];
   private readonly folhaDoPortao = new Group();
   private readonly corpoDoPortao: { corpo: JoltModulo.Body; y: number };
-  private readonly luzes: { nome: string; p: V3; placa: Mesh; ate: number }[];
+  private readonly luzes: readonly Luz[];
+  /** As lanternas da frente, que acendem quando escurece. */
+  private readonly lanternas: readonly { p: V3; vidro: Mesh }[];
+  /** O que tem teto em cima recebe a luz do cômodo, e não a do céu. */
+  readonly claridade: Claridade;
+  private readonly vidros = {
+    janela: new Vidro({ opaco: 0.42, brilho: 0.16 }, { opaco: 0.05, brilho: 0.02 }, '#16262e'),
+    sacada: new Vidro({ opaco: 0.36, brilho: 0.14 }, { opaco: 0.16, brilho: 0.05 }, '#8fb9c4'),
+  };
   private readonly deVidro: MateriaisMalha;
+  /** De dentro deste cômodo se olha para fora pelo vidro? */
+  private readonly atrasDoVidro: readonly boolean[];
   private readonly desenho: Desenho;
   /** Pontos do vão do portão, no mapa: um carro em cima de qualquer um deles não deixa fechar. */
   private readonly noVao: readonly (readonly [number, number])[];
@@ -84,7 +114,7 @@ export class Casa {
   private agora: Agora | null = null;
   sons: SonsDaCasa | null = null;
 
-  constructor(readonly planta: Planta, readonly lugar: Lugar3D, cena: Scene, private readonly mundo: Mundo, private readonly unicos: MateriaisMalha, private readonly lampadas: Lampadas | null) {
+  constructor(readonly planta: Planta, readonly lugar: Lugar3D, private readonly cena: Scene, private readonly mundo: Mundo, private readonly unicos: MateriaisMalha, private readonly lampadas: Lampadas | null) {
     const obra = (this.obra = construir(planta));
     const { posicoes, indices } = obra.chao;
     const malha = levarMalha(lugar, { nome: 'piso', posicoes: [...posicoes], uvs: [], indices: [...indices] });
@@ -104,20 +134,24 @@ export class Casa {
     this.noVao = pontos.map(([u, v]) => this.noMapa(u, v));
     this.portas = obra.folhas.map((f) => new Porta(f, obra.corpos));
 
-    this.deVidro = { ...unicos, longe: criarVidroClaro() };
-    const [fora, foraVidro, longe] = [new Malha(), this.vidro(), new Malha()];
-    this.desenho = new Desenho(planta, { fora, foraVidro, longe });
-    this.noLote([fora, foraVidro, longe], () => this.desenho.casca());
+    this.claridade = new Claridade(planta, unicos);
+    this.deVidro = { ...unicos, longe: this.vidros.janela.material };
+    this.atrasDoVidro = planta.andares.flatMap((a) => a.comodos.map((c) => !c.aberto || a.y > 1));
+    const [fora, abrigo, foraVidro, longe] = [new Malha(), new Malha(), this.vidro(), new Malha()];
+    this.desenho = new Desenho(planta, { fora, abrigo, foraVidro, longe });
+    this.noLote([fora, abrigo, foraVidro, longe], () => this.desenho.casca());
     this.longe = this.montar(longe, unicos);
-    this.raiz.add(this.montar(fora, unicos), this.montar(foraVidro, this.deVidro), this.longe, this.folhaDoPortao);
+    this.raiz.add(this.montar(fora, unicos), this.montar(abrigo, this.claridade.materiais), this.montar(foraVidro, { ...unicos, longe: this.vidros.sacada.material }), this.longe, this.folhaDoPortao);
     this.folhas = this.portas.map((porta) => this.montarFolha(porta));
     this.luzes = this.montarLuzes();
+    this.lanternas = this.montarLanternas();
     this.raiz.position.set(lugar.x, lugar.y, lugar.z);
     this.raiz.rotation.y = lugar.rumo;
     this.raiz.name = 'casa';
     // de longe os vãos das portas dão para o nada: elas nascem fechadas, e assim ficam até alguém chegar
     for (const p of this.portas) mundo.por(this.noMundo(p.corpo));
     this.raiz.updateMatrixWorld(true);
+    this.claridade.paraLote.value.copy(this.raiz.matrixWorld).invert();
     cena.add(this.raiz);
   }
 
@@ -156,6 +190,34 @@ export class Casa {
     return !!c && !c.aberto;
   }
 
+  /** Ao lado da cama dele, sem estar de costas para ela. A primeira da planta é a dele. */
+  naCama([x, y, z]: V3, olha: number): boolean {
+    const cama = this.obra.camas[0];
+    if (!cama || Math.abs(y - this.lugar.y - cama.y) > 0.6) return false;
+    const [u, v] = trazer(this.lugar, x, z);
+    const [du, dv] = [cama.x - u, cama.z - v];
+    const longe = Math.hypot(Math.max(0, Math.abs(du) - cama.hx), Math.max(0, Math.abs(dv) - cama.hz));
+    const r = olha - this.lugar.rumo;
+    return longe < NA_CAMA && Math.sin(r) * du + Math.cos(r) * dv > -0.35 * Math.hypot(du, dv);
+  }
+
+  /** De pé ao lado da cama. */
+  get aoAcordar(): Pose | null {
+    const cama = this.obra.camas[0];
+    return cama ? this.pose(cama.pe.x, cama.pe.z, cama.pe.rumo, cama.y) : null;
+  }
+
+  /** O meio da garagem, com o carro de frente para a rua. */
+  get vaga(): Pose {
+    const [x0, z0, x1, z1] = this.planta.andares[0]!.comodos.find((c) => c.nome === 'garagem')!.area;
+    return this.pose((x0 + x1) / 2, (z0 + z1) / 2 - 0.4, Math.PI, 0);
+  }
+
+  private pose(u: number, v: number, rumo: number, y: number): Pose {
+    const [x, py, z] = levar(this.lugar, [u, y, v]);
+    return { x, y: py, z, rumo: this.lugar.rumo + rumo };
+  }
+
   private noMapa(u: number, v: number): [number, number] {
     const [x, , z] = levar(this.lugar, [u, 0, v]);
     return [x, z];
@@ -189,11 +251,14 @@ export class Casa {
   private montarFolha(porta: Porta): { porta: Porta; grupo: Object3D; deFora: boolean } {
     const { folha } = porta;
     const [m, v] = [new Malha(), this.vidro()];
-    desenharFolha(m, v, this.planta, folha);
-    const grupo = new Group();
-    grupo.add(m.montar(this.unicos), v.montar(this.deVidro));
     const { emX, meio, s0, s1, y } = folha;
     const s = (s0 + s1) / 2;
+    // o z da folha fechada, no lote
+    const { giro } = porta.pose;
+    const lado = (d: number) => salaEm(this.planta, (emX ? s : meio) + Math.sin(giro) * d, y + 1, (emX ? meio : s) + Math.cos(giro) * d);
+    desenharFolha(m, v, this.planta, folha, [lado(0.3), lado(-0.3)]);
+    const grupo = new Group();
+    grupo.add(m.montar(this.claridade.materiais), v.montar(this.deVidro));
     const deFora = [-0.3, 0.3].some((d) => {
       const c = this.comodoEm(levar(this.lugar, emX ? [s, y, meio + d] : [meio + d, y, s]));
       return !c || !!c.aberto;
@@ -227,13 +292,26 @@ export class Casa {
 
   /** As placas acesas do teto. Todas nascem com a casa, apagadas, para a placa de vídeo já conhecer o material delas. */
   private montarLuzes(): Casa['luzes'] {
-    const [plano, acesa] = [new PlaneGeometry(0.31, 0.31).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: '#fff3dc' })];
-    return this.obra.lampadas.map(({ nome, p }) => {
+    const [plano, acesa] = [new PlaneGeometry(0.26, 0.26).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: '#fff3dc' })];
+    const comodos = this.planta.andares.flatMap((a) => a.comodos);
+    return this.obra.lampadas.map(({ p, sala }) => {
       const placa = new Mesh(plano, acesa);
-      placa.position.set(p[0], p[1] + 0.11, p[2]);
+      placa.position.set(p[0], p[1] + 0.146, p[2]);
       placa.visible = false;
       this.raiz.add(placa);
-      return { nome, p: levar(this.lugar, p), placa, ate: 0 };
+      this.claridade.lampadas.value[sala]!.set(...p, 0);
+      return { comodo: comodos[sala]!, sala, p: levar(this.lugar, p), placa, ate: 0, brilho: 0 };
+    });
+  }
+
+  private montarLanternas(): Casa['lanternas'] {
+    const [vidro, acesa] = [new BoxGeometry(0.104, LANTERNA - 0.024, 0.104), new MeshBasicMaterial({ color: '#ffe6b8' })];
+    return this.planta.lanternas.map(([x, y, z]) => {
+      const m = new Mesh(vidro, acesa);
+      m.position.set(x, y + 0.01 + LANTERNA / 2, z);
+      m.visible = false;
+      this.raiz.add(m);
+      return { p: levar(this.lugar, [x, y + LANTERNA / 2, z]), vidro: m };
     });
   }
 
@@ -241,7 +319,7 @@ export class Casa {
   private abrirPorDentro(): void {
     const [perto, dentro, dentroVidro] = [new Malha(), new Malha(), this.vidro()];
     const passos = this.desenho.passos({ perto, dentro, dentroVidro });
-    this.interior = { passos, grupos: [], malhas: [{ m: perto, de: this.unicos }, { m: dentro, de: this.unicos }, { m: dentroVidro, de: this.deVidro }] };
+    this.interior = { passos, grupos: [], malhas: [{ m: perto, de: this.unicos }, { m: dentro, de: this.claridade.materiais }, { m: dentroVidro, de: this.deVidro }] };
   }
 
   /** Um pouco por quadro, até acabar. `limite` em milissegundos. */
@@ -294,17 +372,23 @@ export class Casa {
     this.agora = longe < DESMONTA ? this.procurar(quem) : null;
     this.abrirEFechar(dt, pe);
     if (this.portao.x > 0 || this.portao.quer) this.correrPortao(dt, quem);
-    this.iluminar(pe);
+    this.iluminar(dt, pe);
+    this.claridade.acostumar(!!pe && this.entreParedes(pe), dt);
+    this.sombrear(quem.carro);
   }
 
-  /** Um quadro na tela, com o jogo andando ou parado. */
-  desenhar(x: number, z: number): void {
+  /** Um quadro na tela, com o jogo andando ou parado. `x` e `z` são de quem joga, e `olho` é a câmera. */
+  desenhar(x: number, z: number, olho: V3 = [x, this.lugar.y - 9, z]): void {
     const d = Math.hypot(x - this.lugar.x, z - this.lugar.z);
     this.raiz.visible = d < VER;
     if (d > DESMONTA) this.fecharPorDentro();
     else if (d < MONTA && !this.interior) this.abrirPorDentro();
     this.montarMais();
     for (const f of this.folhas) f.grupo.visible = f.deFora || this.montada;
+    const [u, v] = trazer(this.lugar, olho[0], olho[2]);
+    const deDentro = this.atrasDoVidro[salaEm(this.planta, u, olho[1] - this.lugar.y, v)] ?? false;
+    const escuro = this.cena.environmentIntensity < ESCURO;
+    for (const vidro of Object.values(this.vidros)) vidro.olhar(deDentro || escuro);
   }
 
   private som(qual: SomDeCasa, onde: V3): void {
@@ -433,16 +517,35 @@ export class Casa {
     return a !== null;
   }
 
-  /** A luz do cômodo acende quando se entra e apaga um pouco depois que se sai. */
-  private iluminar(pe: V3 | null): void {
+  /**
+   * A luz do cômodo acende quando se entra e apaga um pouco depois que se sai; de dia, só onde não há janela. De noite, a
+   * garagem, a sacada e a sala ficam acesas à espera de quem chega.
+   */
+  private iluminar(dt: number, pe: V3 | null): void {
     const aqui = pe && this.comodoEm(pe);
+    const escuro = this.cena.environmentIntensity < ESCURO;
+    const { claridade } = this;
     for (const l of this.luzes) {
-      const acende = !!aqui && aqui.nome === l.nome;
-      if (acende) l.ate = this.relogio + APAGA;
-      const acesa = this.relogio < l.ate;
-      if (acesa !== l.placa.visible && acende) this.sons?.tocar('luz', l.p);
-      l.placa.visible = acesa;
+      const antes = this.relogio < l.ate || l.brilho > 0;
+      if (aqui?.nome === l.comodo.nome && (escuro || !claridade.temJanela(l.sala))) {
+        l.ate = this.relogio + APAGA;
+        if (!antes) this.sons?.tocar('luz', l.p);
+      }
+      const acesa = this.relogio < l.ate || (escuro && !!l.comodo.acesa);
+      l.brilho = Math.min(1, Math.max(0, l.brilho + (acesa ? dt : -dt) / ACENDE));
+      l.placa.visible = l.brilho > 0;
+      claridade.lampadas.value[l.sala]!.w = l.brilho;
     }
-    if (this.lampadas) this.lampadas.acesas = this.luzes.filter((l) => l.placa.visible).map(({ p }) => ({ p, ...LAMPADA }));
+    for (const l of this.lanternas) l.vidro.visible = escuro;
+    if (this.lampadas) this.lampadas.acesas = [...this.luzes.filter((l) => l.brilho > 0).map(({ p, brilho }) => ({ p, forca: LAMPADA.forca * brilho, alcance: LAMPADA.alcance })), ...(escuro ? this.lanternas.map(({ p }) => ({ p, ...DO_MURO })) : [])];
+  }
+
+  /** O carro guardado escurece o chão debaixo dele. */
+  private sombrear({ x, z, rumo }: Morador['carro']): void {
+    const [u, v] = trazer(this.lugar, x, z);
+    const r = rumo - this.lugar.rumo;
+    const [s, c] = [Math.abs(Math.sin(r)), Math.abs(Math.cos(r))];
+    if (this.dentro(x, z)) this.claridade.carro.value.set(u, v, 0.78 * c + 2 * s, 0.78 * s + 2 * c);
+    else this.claridade.carro.value.set(0, -500, 0, 0);
   }
 }

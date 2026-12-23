@@ -148,7 +148,7 @@ export class TransitoNaTela {
     p.pos.set(...pos);
     p.rot.set(...rot);
     p.esterco = esterco;
-    p.giro = (m.s + m.rodou + m.v * this.transito.resto) / this.fichas.get(m)!.raioRoda;
+    p.giro = (m.s + m.rodou + m.anda * this.transito.resto) / this.fichas.get(m)!.raioRoda;
     p.rodas = foto?.rodas ?? null;
   }
 
@@ -178,9 +178,9 @@ export class TransitoNaTela {
     const noite = relogio.noite.value;
     ir('freio', ligado ? (m.freando && !m.naVaga ? 1 : 0.16 + 0.26 * noite) : 0);
     ir('re', ligado && m.manobra?.re && !m.naVaga ? 1 : 0);
-    ir('farol', ligado ? 0.3 + 2.4 * noite : 0);
-    ir('setaEsquerda', (m.seta > 0 || m.alerta) && pisca ? 1 : 0);
-    ir('setaDireita', (m.seta < 0 || m.alerta) && pisca ? 1 : 0);
+    ir('farol', !ligado ? 0 : 2.4 * noite + (this.transito.tempo < m.lampejo && (m.lampejo - this.transito.tempo) % 0.36 < 0.2 ? 1 : 0.3));
+    ir('setaEsquerda', (m.seta > 0 || m.alerta || m.aguarda) && pisca ? 1 : 0);
+    ir('setaDireita', (m.seta < 0 || m.alerta || m.aguarda) && pisca ? 1 : 0);
     return luz;
   }
 }

@@ -1,6 +1,6 @@
 import './menu-unico.css';
 import type { Opcoes } from '../jogo/ajustes';
-import { CREDITO_CORPO } from '../pessoas/creditos';
+import { CREDITOS_PESSOAS } from '../pessoas/creditos';
 import type { Marcas } from '../real/marcas';
 import { botao, el } from './dom';
 import { LugaresMarcados } from './lugares-marcados';
@@ -66,7 +66,7 @@ export class MenuUnico {
       creditos: el('div', { class: 'pagina' },
         el('h2', {}, 'Créditos'),
         el('p', {}, 'A cidade foi montada com dados abertos. Prédios, comércios e gente são inventados.'),
-        el('ul', {}, ...[...creditos, CREDITO_CORPO].map((c) => el('li', {}, c))),
+        el('ul', {}, ...[...creditos, ...CREDITOS_PESSOAS].map((c) => el('li', {}, c))),
         el('p', {}, el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Texturas, programas e licenças')),
         voltar(),
       ),

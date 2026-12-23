@@ -54,19 +54,23 @@ function panela(c: Tela, x: number, y: number, r: number): void {
   }
 }
 
-/** Quantas vagas há em cada andar, em luz verde; nulo é o letreiro apagado. */
+/** Quantas vagas livres há em cada andar, em luz verde; nulo é o letreiro apagado. Com zero ele diz LOTADO: um zero sozinho parece que não há carro nenhum. */
 export function vagas(c: Tela, n: { embaixo: number; emCima: number } | null): void {
   fundo(c, '#15191b');
   c.textBaseline = 'middle';
-  ([['TÉRREO', n?.embaixo, 26], ['EM CIMA', n?.emCima, 270]] as const).forEach(([nome, quantas, x]) => {
-    c.textAlign = 'left';
+  c.textAlign = 'left';
+  c.fillStyle = '#d9d4c6';
+  c.font = '700 27px system-ui, sans-serif';
+  c.fillText('VAGAS', 18, 48);
+  c.fillText('LIVRES', 18, 82);
+  ([['TÉRREO', n?.embaixo, 218], ['EM CIMA', n?.emCima, 412]] as const).forEach(([nome, quantas, x]) => {
+    c.textAlign = 'center';
     c.fillStyle = '#d9d4c6';
-    c.font = '700 30px system-ui, sans-serif';
-    c.fillText(nome, x, 66);
-    c.textAlign = 'right';
+    c.font = '700 21px system-ui, sans-serif';
+    c.fillText(nome, x, 24);
     c.fillStyle = quantas === undefined ? '#2b3234' : quantas ? '#5dea86' : '#ff6a4d';
-    c.font = '800 78px ui-monospace, Menlo, monospace';
-    c.fillText(quantas === undefined ? '--' : String(quantas), x + 222, 68);
+    c.font = quantas === 0 ? '800 38px system-ui, sans-serif' : '800 74px ui-monospace, Menlo, monospace';
+    c.fillText(quantas === undefined ? '--' : quantas ? String(quantas) : 'LOTADO', x, 82);
   });
 }
 

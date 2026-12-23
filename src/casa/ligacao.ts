@@ -2,6 +2,7 @@ import type { Scene } from 'three';
 import type { Lampadas } from '../cenario/luzes';
 import type { MateriaisMalha } from '../cenario/malha';
 import { rumoDe } from '../fisica/matematica';
+import type { CasaPorDentro } from '../historia/rotina';
 import { formaDoCarro } from '../pessoas/mente/plano';
 import type { JogoReal } from '../real/jogo-real';
 import type { LoteReservado } from '../real/formato';
@@ -57,6 +58,20 @@ export class CasaNoJogo {
     };
   }
 
+  /** O que o dia precisa saber dela: onde se dorme, onde se acorda e onde o carro amanhece. */
+  readonly interior: CasaPorDentro = ((c: CasaNoJogo) => ({
+    get naCama() {
+      const { morador } = c;
+      return !!morador?.pe && c.casa.naCama(morador.pe, morador.olha);
+    },
+    get acorda() {
+      return c.casa.aoAcordar!;
+    },
+    get vaga() {
+      return c.casa.vaga;
+    },
+  }))(this);
+
   /** O chão do térreo no lote; nulo fora dele. */
   terreo = (x: number, z: number): number | null => this.casa.terreo(x, z);
 
@@ -72,7 +87,7 @@ export class CasaNoJogo {
     const { position: p, matrixWorld: { elements: e } } = this.jogo!.cameras.camera;
     // a câmera olha para o -z dela
     this.casa.sons?.ouvir(p.x, p.z, Math.atan2(-e[8]!, -e[10]!));
-    this.casa.desenhar(x, z);
+    this.casa.desenhar(x, z, [p.x, p.y, p.z]);
   }
 
   /** O que a tecla F faz aqui. */

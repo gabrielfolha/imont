@@ -9,6 +9,33 @@ import { criarRestaurante } from './pedaco';
 export interface EmVolta {
   altura(x: number, z: number): number;
   ruaPerto(x: number, z: number): { onde: 'pista' | 'calcada' | 'fora' } | null;
+  readonly cruzamentos?: readonly Esquina[];
+}
+
+/** Um cruzamento: o meio dele e a boca de cada rua, com a meia largura do asfalto. */
+interface Esquina {
+  x: number;
+  z: number;
+  bracos: readonly { g: number; estacao: { x: number; z: number; rumo: number } }[];
+}
+
+/** Do meio de um cruzamento às bocas dele, no máximo, em metros. */
+const CRUZAMENTO = 26;
+/** Duas bocas são da mesma rua, que segue em frente, se uma está virada para a outra a menos disto (rad). */
+const EM_FRENTE = 0.5;
+
+/** Este ponto está no asfalto de um cruzamento, no caminho reto de uma boca à outra da mesma rua? */
+export function noCruzamento({ x, z, bracos }: Esquina, px: number, pz: number): boolean {
+  if (Math.hypot(px - x, pz - z) > CRUZAMENTO) return false;
+  return bracos.some((a, i) => bracos.slice(i + 1).some((b) => {
+    const [dx, dz] = [b.estacao.x - a.estacao.x, b.estacao.z - a.estacao.z];
+    const [longe, rumo] = [Math.hypot(dx, dz), Math.atan2(dx, dz)];
+    if (![a, b].every((q) => Math.abs(Math.sin(q.estacao.rumo - rumo)) < EM_FRENTE)) return false;
+    const [ux, uz] = [dx / longe, dz / longe];
+    const [ao, lado] = [(px - a.estacao.x) * ux + (pz - a.estacao.z) * uz, Math.abs((px - a.estacao.x) * uz - (pz - a.estacao.z) * ux)];
+    // a peça de rua acaba na boca: um palmo de folga emenda as duas
+    return ao > -0.3 && ao < longe + 0.3 && lado < a.g + ((b.g - a.g) * ao) / longe;
+  }));
 }
 
 /** De quanto em quanto se lê a calçada ao longo da fachada, em metros. */
@@ -69,6 +96,6 @@ export class RestauranteNaCidade implements Pick<Territorio, 'pecas' | 'altura' 
     if (this.dentro(x, z)) return this.mapa.rodavel(x, z, y);
     const [lx, lz] = trazer(this.lugar, x, z);
     if (lz < 0 && lz > -this.frente.guia - NA_GUIA && Object.values(PORTOES).some((p) => lx > p.x0 && lx < p.x1)) return true;
-    return this.cidade.ruaPerto(x, z)?.onde === 'pista';
+    return this.cidade.ruaPerto(x, z)?.onde === 'pista' || !!this.cidade.cruzamentos?.some((c) => noCruzamento(c, x, z));
   };
 }

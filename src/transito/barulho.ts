@@ -43,8 +43,8 @@ export class BarulhoDoTransito {
   constructor(private readonly transito: Transito, private readonly som: Som) {
     transito.ouvintes.add(({ tipo, quem }) => {
       const tom = quem.linha ? 262 : 330 + ((quem.id * 53) % 9) * 14;
-      const toques = tipo === 'susto' || tipo === 'batida' ? TOQUE.bravo : tipo === 'esbarrão' ? TOQUE.leve : quem.preso > quem.jeito.paciencia * 2.5 ? TOQUE.insistente : TOQUE.leve;
-      this.tocar(quem, 0.55, (s) => buzina(s, { tom, toques }));
+      const toques = tipo === 'susto' || tipo === 'batida' ? TOQUE.bravo : tipo === 'esbarrão' || tipo === 'obrigado' ? TOQUE.leve : quem.preso > quem.jeito.paciencia * 2.5 ? TOQUE.insistente : TOQUE.leve;
+      this.tocar(quem, tipo === 'obrigado' ? 0.35 : 0.55, (s) => buzina(s, { tom, toques }));
     });
   }
 

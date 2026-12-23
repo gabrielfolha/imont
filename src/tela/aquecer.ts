@@ -1,4 +1,4 @@
-import type { Camera, Object3D, Scene, WebGLRenderTarget, WebGLRenderer } from 'three';
+import { BackSide, type Camera, DoubleSide, FrontSide, type Light, type Material, type Mesh, MeshDepthMaterial, type Object3D, type Scene, type Side, WebGLRenderTarget, type WebGLRenderer } from 'three';
 import { type Avisar, respirar } from './carregando';
 import { umaDeCada } from './estreia';
 
@@ -29,6 +29,34 @@ async function esperarPlaca(gl: WebGL2RenderingContext, limite = 8000): Promise<
   gl.deleteSync(cerca);
 }
 
+/** O lado da malha que faz sombra, como o Three.js escolhe. */
+const LADO_DA_SOMBRA: Record<Side, Side> = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
+let mapaDeSombra: WebGLRenderTarget | null = null;
+
+/**
+ * Na passada da sombra cada malha é pintada com outro material, que `compile` não conhece: sem isto o shader dele seria
+ * montado no meio de um quadro. Os daqui são iguais aos que o Three.js faz, e por isso ele reaproveita os programas.
+ */
+function compilarSombra(r: WebGLRenderer, malha: Object3D, cena: Scene, camera: Camera): void {
+  const m = malha as Mesh;
+  if (!m.castShadow || !m.isMesh || m.customDepthMaterial) return;
+  const material = [m.material].flat().map((de) => {
+    const { map, alphaMap, alphaToCoverage, alphaTest, shadowSide, side, wireframe } = de as Material & Pick<MeshDepthMaterial, 'map' | 'alphaMap' | 'wireframe'>;
+    return new MeshDepthMaterial({ map: map ?? null, alphaMap: alphaMap ?? null, alphaTest: alphaToCoverage ? 0.5 : alphaTest, side: shadowSide ?? LADO_DA_SOMBRA[side], wireframe: wireframe ?? false });
+  });
+  let luz: Light | null = null;
+  cena.traverseVisible((o) => (o as Light).isLight && o.castShadow && (luz ??= o as Light));
+  if (!luz) return;
+  // a mesma malha com outra roupa; a sombra é pintada sem neblina
+  const vulto = Object.create(m, { material: { value: material.length === 1 ? material[0] : material }, children: { value: [] } }) as Mesh;
+  const { fog } = cena;
+  cena.fog = null;
+  r.setRenderTarget((mapaDeSombra ??= new WebGLRenderTarget(1, 1)));
+  r.compile(vulto, camera, cena);
+  r.setRenderTarget(null);
+  cena.fog = fog;
+}
+
 /** Compila todos os shaders em paralelo e desenha um quadro de cada câmera antes de mostrar a rua. */
 export async function aquecer({ r, passadas, so, quadros }: Aquecimento, avisar: Avisar): Promise<void> {
   let desde = performance.now();
@@ -46,6 +74,11 @@ export async function aquecer({ r, passadas, so, quadros }: Aquecimento, avisar:
       if (novas) await cansou();
     }
     await cansou(true);
+  }
+  const [tela] = passadas;
+  for (const o of (tela && novas) ?? []) {
+    compilarSombra(r, o, tela!.cena, tela!.camera);
+    await cansou();
   }
   // compilação em paralelo: conta quantos já ficaram prontos sem parar a página
   const programas = r.info.programs ?? [];

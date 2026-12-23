@@ -1,5 +1,5 @@
 import { SphereGeometry } from 'three';
-import { COISAS, type NomeCoisa, rumoDaCoisa } from '../../mapa/coisas';
+import { COISAS, type Feitio, type NomeCoisa, rumoDaCoisa } from '../../mapa/coisas';
 import type { PedacoRua } from '../../mapa/pedacoRua';
 import { type Acabamento, acabamento } from '../camadas';
 import { CONCRETO, type Sorte, TIJOLO, ZINCO, chance, entre, escolher } from '../construcao/paleta';
@@ -65,7 +65,9 @@ function tijolos(m: Malha, x: number, z: number, raio: number, n: number, y: num
   }
 }
 
-type Desenho = (m: Malha, r: Sorte) => void;
+type Desenho = (m: Malha, r: Sorte, f: Feitio) => void;
+
+const plastico = (tom: string): Acabamento => acabamento('liso', tom, { aspereza: 0.55, sujeira: 0.2 });
 
 const DESENHOS: Record<NomeCoisa, Desenho> = {
   lixeira(m, r) {
@@ -119,6 +121,36 @@ const DESENHOS: Record<NomeCoisa, Desenho> = {
       // a concha de fibra, aberta para a calçada
       casca(m, [[0.3, 1.42], [0.36, 1.55], [0.39, 1.75], [0.375, 1.98], [0.31, 2.18], [0.19, 2.33], [0.08, 2.4], [0.001, 2.42]], -1.95, 1.95, cor, { ...cor, tinta: [0.86, 0.8, 0.7] });
     });
+  },
+  mesa(m, _, { tom = '#e6e2d8' }) {
+    const a = plastico(tom);
+    m.caixa(-0.36, 0.36, 0.7, 0.74, -0.36, 0.36, a);
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) m.tubo([x * 0.33, 0, z * 0.33], [x * 0.28, 0.7, z * 0.28], 0.018, a, 4);
+  },
+  cadeira(m, _, { tom = '#e6e2d8' }) {
+    const a = plastico(tom);
+    m.caixa(-0.2, 0.2, 0.41, 0.45, -0.2, 0.2, a);
+    m.caixa(-0.2, 0.2, 0.45, 0.84, 0.18, 0.21, a);
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) m.caixa(x * 0.18 - 0.015, x * 0.18 + 0.015, 0, 0.41, z * 0.18 - 0.015, z * 0.18 + 0.015, a, 'fted');
+  },
+  bandeirola(m, _, { tom = '#c8321f' }) {
+    // base de borracha, mastro curvo e a lona em pé, com uma tarja clara
+    m.caixa(-0.2, 0.2, 0, 0.05, -0.2, 0.2, acabamento('liso', '#26272a'), 'ftedc');
+    m.tubo([0, 0.05, 0], [0, 2.1, 0], 0.014, FERRO, 5);
+    const [lona, tarja] = [plastico(tom), CLARO];
+    const pano = (vela: readonly (readonly [number, number])[], a: Acabamento, z: number) => {
+      m.face(vela.map(([x, y]): P3 => [x, y, z]), a);
+      m.face(vela.map(([x, y]): P3 => [x, y, -z]).reverse(), a);
+    };
+    pano([[0, 0.45], [0.5, 0.6], [0.54, 1.7], [0.46, 2.1], [0.26, 2.36], [0, 2.42]], lona, 0.012);
+    pano([[0.06, 1.0], [0.44, 1.06], [0.46, 1.5], [0.06, 1.44]], tarja, 0.014);
+  },
+  corrente(m, _, { tom = '#d8a91f', medida = 0, sobe = 0 }) {
+    m.tubo([0, -0.05, 0], [0, 0.85, 0], 0.055, plastico(tom), 6, 0.055, true);
+    if (!medida) return;
+    // a barriga da corrente até o poste seguinte
+    const c = (t: number): P3 => [medida * t, sobe * t + 0.78 - Math.sin(Math.PI * t) * 0.24, 0];
+    for (let k = 0; k < 5; k++) m.tubo(c(k / 5), c((k + 1) / 5), 0.018, k % 2 ? CLARO : plastico('#e0b01e'), 4);
   },
   banco(m) {
     for (const x of [-0.55, 0.55]) {
@@ -228,7 +260,7 @@ export function criarCoisas(m: Malha, rua: PedacoRua): void {
 }
 
 /** Uma coisa só, com o pé em `q`: o x dela é o comprido e o z a frente. */
-export function desenharCoisa(m: Malha, nome: NomeCoisa, q: Required<Quadro>): void {
+export function desenharCoisa(m: Malha, nome: NomeCoisa, q: Required<Quadro> & Feitio): void {
   m.marcar(nome);
-  m.em(q, () => m.peca(nome, 0, 0, () => m.com({ solo: 0, semente: Math.abs(q.x * 3.1 + q.z * 1.7) % 1 }, () => DESENHOS[nome](m, sorteio(Math.round(q.x * 100 + q.z * 737) >>> 0)))));
+  m.em(q, () => m.peca(nome, 0, 0, () => m.com({ solo: 0, semente: Math.abs(q.x * 3.1 + q.z * 1.7) % 1 }, () => DESENHOS[nome](m, sorteio(Math.round(q.x * 100 + q.z * 737) >>> 0), q))));
 }

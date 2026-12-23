@@ -7,14 +7,14 @@ import type { CarroDaRua } from '../src/fisica/frota';
 import { rumoDe } from '../src/fisica/matematica';
 import { naFaixa } from '../src/jogo/turno/faixa';
 import { TURNOS, type TurnoEscalado } from '../src/jogo/turno/escala';
-import { NO_QUADRO, chegada } from '../src/jogo/turno/lugar';
+import { NO_QUADRO, PATIO, chegada, dentroDo } from '../src/jogo/turno/lugar';
 import { Plantao } from '../src/jogo/turno/plantao';
 import { porExtenso } from '../src/jogo/turno/rotulo';
 import { Turno } from '../src/jogo/turno/turno';
 import { RECLAMA } from '../src/jogo/turno/vaivem';
 import { CONTA, JANTAR_MINIMO } from '../src/jogo/turno/visita';
 import { PORTA } from '../src/lugares/restaurante/medidas';
-import { centrado, vagaDe } from '../src/lugares/restaurante/vagas';
+import { VAGAS, centrado, vagaDe } from '../src/lugares/restaurante/vagas';
 import { APe } from '../src/pessoas/a-pe';
 import { PARADO } from '../src/pessoas/andante';
 import type { Multidao } from '../src/pessoas/mente/multidao';
@@ -134,7 +134,8 @@ describe('o turno num mundo só, a pé e de carro', () => {
 
   it('com a faixa cheia, o próximo espera encostado na guia, de pisca-alerta, e entra quando ela esvazia', async () => {
     const cheio = juntos(escalaDe('sexta-a-noite'), 11);
-    const { p, plantao, t, fatos, lotou, buzinas, esperar, entrar, levar } = await montar(cheio, GARAGEM);
+    const cena = await montar(cheio, GARAGEM);
+    const { p, plantao, t, lotou, buzinas, esperar, entrar, levar } = cena;
     const parada = vigiarARua(plantao);
     const naFila = () => t.visitas.filter((v) => v.fase === 'chegando' && v.naRua > 0);
     esperar(90, NO_QUADRO, () => (parada.olhar(), t.temFila));
@@ -161,7 +162,7 @@ describe('o turno num mundo só, a pé e de carro', () => {
       entrar(t.pedidos[0]!.visita.id);
       levar(naVaga(vagas.pop()!, p.ficha));
       p.largar();
-      expect(fatos.at(-1)!.tipo).toBe('guardou');
+      expect(cena.deu).toBe('guardou');
     }
     const levou = esperar(40, NO_QUADRO, () => (parada.olhar(), primeiro!.chaveNaCasa));
     console.log(`entrou em ${levou.toFixed(0)} s`);
@@ -172,6 +173,7 @@ describe('o turno num mundo só, a pé e de carro', () => {
 
   it('ninguém pede o carro de volta antes de jantar, nem antes de outros chegarem', async () => {
     const { p, t, contas, pedidos, passar } = await abrir('sexta-a-noite');
+    const escalados = [...t.visitas];
     const chave = new Map<string, number>();
     const chegadas: string[] = [];
     const pediu = new Map<string, { depois: number; outros: number }>();
@@ -190,10 +192,10 @@ describe('o turno num mundo só, a pé e de carro', () => {
         }
       }
       for (const id of contas) if (!pediu.has(id)) pediu.set(id, { depois: t.tempo - chave.get(id)!, outros: chegadas.length - 1 - chegadas.indexOf(id) });
-      return pedidos.length === t.visitas.length;
+      return escalados.every((v) => pedidos.includes(v.id));
     });
     console.log([...pediu].map(([id, { depois, outros }]) => `${id} ${depois.toFixed(0)} s, ${outros} depois dele`).join('; '));
-    expect(pediu.size).toBe(t.visitas.length);
+    expect(escalados.every((v) => pediu.has(v.id))).toBe(true);
     for (const [id, { depois, outros }] of pediu) {
       if (!chegadas.includes(id)) continue;
       expect(depois, id).toBeGreaterThanOrEqual(JANTAR_MINIMO);
@@ -278,6 +280,37 @@ describe('o turno num mundo só, a pé e de carro', () => {
     p.destruir();
   });
 
+  it('todo carro parado no pátio conta, no painel e no quadro de chaves, e as vagas livres batem com o que se vê', async () => {
+    const { p, plantao, t, chave, entrar, levar, esperar } = await abrir('casa-cheia');
+    esperar(0.1);
+    const parados = () => p.frota.carros.filter((c) => {
+      const { x, z } = t.sitio.poseDe(c);
+      return dentroDo(PATIO, x, z);
+    });
+    const vagas = () => VAGAS.filter(({ vaga }) => !parados().some((c) => {
+      const q = t.sitio.poseDe(c);
+      return Math.hypot(q.x - vaga.x, q.z - vaga.z) < 2 && Math.abs((q.y ?? 0) - (vaga.y ?? 0)) < 1.5;
+    }));
+    expect(parados().length).toBeGreaterThan(25);
+    expect(new Set(plantao.noPatio)).toEqual(new Set(parados()));
+    expect(plantao.livres).toHaveLength(vagas().length);
+    // cada um deles tem dono e tem chave no quadro
+    for (const c of parados()) {
+      const dele = plantao.de(c);
+      expect(dele?.dono, c.identidade.placa).toBeTruthy();
+      expect(plantao.pendurada(dele!), dele!.dono).toBe(true);
+    }
+    const [antes, livres] = [plantao.noPatio.length, plantao.livres.length];
+    const primeiro = t.visitas.find((v) => v.jantar.chega !== null)!;
+    chave(primeiro.id);
+    entrar(primeiro.id);
+    levar(naVaga(t.escala.vazias[0]!, p.ficha));
+    p.largar();
+    esperar(0.1);
+    expect([plantao.noPatio.length - antes, livres - plantao.livres.length]).toEqual([1, 1]);
+    p.destruir();
+  });
+
   it('puxar o freio não termina, descer termina, e a chave volta ao quadro', async () => {
     const { p, plantao, t, fatos, pedidos, contas, chave, entrar, levar, esperar, passar } = await abrir('primeiro-cliente');
     chave('marlene');
@@ -292,7 +325,9 @@ describe('o turno num mundo só, a pé e de carro', () => {
     // da conta à porta, dá tempo de se organizar
     passar(400, () => contas.includes('osvaldo'));
     const conta = t.tempo;
-    expect(t.pedido).toMatchObject({ tipo: 'buscar', visita: { id: 'osvaldo', fase: 'conta' } });
+    // com outro cliente chegando na mesma hora, é o do quadro que manda
+    expect(t.pedidoDe(t.visita('osvaldo'))).toMatchObject({ tipo: 'buscar', visita: { fase: 'conta' } });
+    plantao.procurar('osvaldo');
     expect(plantao.destino).toMatchObject({ que: 'carro' });
     passar(100, () => pedidos.includes('osvaldo'));
     expect(t.tempo - conta).toBeGreaterThan(CONTA - 2);

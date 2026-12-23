@@ -10,8 +10,9 @@ import { apagaEm } from '../noite/horarios';
 import { sorteDoLugar } from '../noite/poste-aceso';
 import type { Colados } from './colados';
 import { borracharia, concessionaria, oficina } from './comercios/carros';
+import { DO_CADASTRO, obra, vago } from './comercios/cadastro';
 import { escola, ginasio, hospital, igreja } from './comercios/institucionais';
-import { ESTILOS, lojaDeRua } from './comercios/lojas';
+import { ESTILOS, type EstiloLoja, lojaDeRua } from './comercios/lojas';
 import { mercado } from './comercios/mercado';
 import { posto } from './comercios/posto';
 import { PREDIOS, edificio } from './comercios/predio';
@@ -37,7 +38,7 @@ export { Colados, type MateriaisColados } from './colados';
 export { type MateriaisMarcos, criarMateriaisMarcos } from './materiais';
 export { TIPOS } from './nomes';
 export { tipoDoMapa } from './ramo';
-export type { Erguido, Lugar, Parada, Solido, TipoComercio, VagaFrente } from './tipos';
+export type { CoisaLeve, Erguido, Lugar, Parada, Solido, TipoComercio, VagaFrente } from './tipos';
 
 const FABRICAS = {
   posto,
@@ -51,7 +52,9 @@ const FABRICAS = {
   hospital,
   estacionamento,
   outdoor,
-  ...Object.fromEntries(Object.entries(ESTILOS).map(([k, e]) => [k, (o: Obra) => lojaDeRua(o, e)])),
+  vago,
+  obra,
+  ...Object.fromEntries(Object.entries<EstiloLoja>({ ...ESTILOS, ...DO_CADASTRO }).map(([k, e]) => [k, (o: Obra) => lojaDeRua(o, e)])),
   ...Object.fromEntries(Object.entries(PREDIOS).map(([k, p]) => [k, (o: Obra) => edificio(o, p)])),
 } as Record<TipoComercio, (o: Obra) => void>;
 

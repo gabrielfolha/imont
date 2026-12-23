@@ -86,11 +86,32 @@ function pintar(relevo, amostra) {
   return { cor, nr };
 }
 
+/** Tira da foto a mancha maior que um palmo, que é o que denuncia o ladrilho quando se vê vinte deles juntos: cada ponto é dividido pela média do pedaço dele. */
+function nivelar(cor, quanto, n = 14) {
+  const soma = new Float64Array(n * n * 3), quantos = new Float64Array(n * n), geral = [0, 0, 0];
+  for (let y = 0; y < LADO; y++) for (let x = 0; x < LADO; x++) {
+    const c = Math.floor((y * n) / LADO) * n + Math.floor((x * n) / LADO), i = (y * LADO + x) * 3;
+    quantos[c]++;
+    for (let k = 0; k < 3; k++) { soma[c * 3 + k] += cor[i + k]; geral[k] += cor[i + k] / (LADO * LADO); }
+  }
+  const saida = Buffer.alloc(cor.length);
+  for (let y = 0; y < LADO; y++) for (let x = 0; x < LADO; x++) {
+    const [u, v] = [(x / LADO) * n - 0.5 + n, (y / LADO) * n - 0.5 + n], [a, b] = [Math.floor(u), Math.floor(v)], i = (y * LADO + x) * 3;
+    const em = (p, q, k) => { const c = (q % n) * n + (p % n); return soma[c * 3 + k] / quantos[c]; };
+    for (let k = 0; k < 3; k++) {
+      const ali = mistura(mistura(em(a, b, k), em(a + 1, b, k), u - a), mistura(em(a, b + 1, k), em(a + 1, b + 1, k), u - a), v - b);
+      saida[i + k] = Math.min(255, cor[i + k] * mistura(1, geral[k] / ali, quanto));
+    }
+  }
+  return saida;
+}
+
 /** Junta os mapas de uma textura baixada. `claro` leva a média a esse tom e `cinza` tira a cor, para a tinta vir do jogo. */
-function juntar(pasta, { claro, cinza = 0, ao = 0.7, contraste = 1, tinta = [1, 1, 1], forca = 1 } = {}) {
+function juntar(pasta, { claro, cinza = 0, ao = 0.7, contraste = 1, tinta = [1, 1, 1], forca = 1, nivela = 0 } = {}) {
   const nomes = readdirSync(pasta);
   const achar = (re) => join(pasta, nomes.find((n) => re.test(n)));
-  const cor = Buffer.from(ler(achar(/Diffuse|_Color/)));
+  const foto = Buffer.from(ler(achar(/Diffuse|_Color/)));
+  const cor = nivela ? nivelar(foto, nivela) : foto;
   const oc = nomes.some((n) => /^AO|Occlusion/.test(n)) ? ler(achar(/^AO|Occlusion/)) : null;
   let soma = 0;
   for (let i = 0; i < cor.length; i++) soma += cor[i];
@@ -200,7 +221,8 @@ const CAMADAS = {
   petitPave,
   paralelepipedo: ph('cobblestone_floor_08', { claro: 0.44, cinza: 0.3 }),
   pedraIrregular,
-  grama: ph('grass_ground', { claro: 0.47, contraste: 1.0, tinta: [0.96, 1.08, 0.72] }),
+  // folha de gramado de beira de rua, com verde e palha misturados; por igual, para as manchas virem do material
+  grama: acg('Grass004', { nivela: 0.9, claro: 0.45, contraste: 1.1, tinta: [1, 0.93, 0.9] }),
   terra: ph('red_laterite_soil_stones', { claro: 0.39, cinza: 0.32, tinta: [1.02, 1, 0.92] }),
   pedra: ph('stone_wall_05', { claro: 0.4, cinza: 0.2 }),
   casca: ph('bark_brown_02', { claro: 0.42, cinza: 0.35 }),
@@ -211,7 +233,8 @@ const CAMADAS = {
 for (const [nome, fazer] of Object.entries(CAMADAS)) {
   if (so.length && !so.includes(nome)) continue;
   const { cor, nr } = fazer();
-  gravar(`c-${nome}`, cor, LADO, LADO, 3, 80);
+  // a folha do gramado é toda miúda: na qualidade das outras pesaria o dobro
+  gravar(`c-${nome}`, cor, LADO, LADO, 3, nome === 'grama' ? 58 : 80);
   gravar(`n-${nome}`, nr, LADO / 2, LADO / 2, 3, 92);
   console.log(nome);
 }

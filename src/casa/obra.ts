@@ -1,7 +1,7 @@
 import { type Quat, type V3, emVolta } from '../fisica/matematica';
 import { type NomeObjeto, type Objeto, SEM_GIRO } from '../mapa/objetos';
 import { FIRME } from '../quebra/reacoes';
-import type { Andar, Escada, Movel, Parede, Planta, Ret, Rumo, Vao } from './formato';
+import type { Andar, Comodo, Escada, Movel, Parede, Planta, Ret, Rumo, Vao } from './formato';
 import { MOVEIS } from './moveis';
 
 /** Tudo aqui está nas coordenadas do lote, com a planta já assentada por `assentar`. */
@@ -52,9 +52,9 @@ export interface Obra {
   /** Onde se pisa: pátio, pisos, lajes e escada. */
   chao: { posicoes: Float32Array; indices: Uint32Array };
   folhas: readonly Folha[];
-  camas: readonly { x: number; y: number; z: number; /** Onde se fica de pé ao lado dela, e para onde se olha. */ pe: { x: number; z: number; rumo: number } }[];
+  camas: readonly { x: number; y: number; z: number; /** Meia largura em x e em z. */ hx: number; hz: number; /** Onde se fica de pé ao lado dela, e para onde se olha. */ pe: { x: number; z: number; rumo: number } }[];
   /** Cada lâmpada do teto, com o nome do cômodo dela. */
-  lampadas: readonly { nome: string; p: V3; aberto: boolean }[];
+  lampadas: readonly { nome: string; p: V3; aberto: boolean; /** O número do cômodo, como em `numerar`. */ sala: number }[];
 }
 
 /** Do pé dos muros para baixo, em metros: a calçada e o vizinho podem ser mais baixos que o pátio. */
@@ -204,6 +204,9 @@ function corpoDoMovel(m: Movel, andar: Andar): Objeto[] {
   return [caixa(corpo === 'alto' ? 'parede' : 'banco', m.x - hx, base, m.z - hz, m.x + hx, base + a, m.z + hz, true)];
 }
 
+/** O número de cada cômodo, na ordem da planta. */
+export const numerar = (planta: Planta): Map<Comodo, number> => new Map(planta.andares.flatMap((a) => a.comodos).map((c, i) => [c, i]));
+
 const ehPorta = (v: Vao): boolean => v.tipo === 'porta' || v.tipo === 'correr';
 
 export function construir(planta: Planta): Obra {
@@ -211,6 +214,7 @@ export function construir(planta: Planta): Obra {
   const folhas: Folha[] = [];
   const camas: Obra['camas'][number][] = [];
   const lampadas: Obra['lampadas'][number][] = [];
+  const numeros = numerar(planta);
   const chapa = new Chapa();
   const { frente, fundo } = planta.lote;
   // o pátio inteiro é um plano só: o pneu e o pé não acham emenda
@@ -232,9 +236,13 @@ export function construir(planta: Planta): Obra {
     for (const r of andar.lajes ?? []) chapa.ret(r, andar.y, andar.laje ?? 0.15);
     for (const m of andar.moveis) {
       corpos.push(...corpoDoMovel(m, andar));
-      if (m.tipo.startsWith('cama')) camas.push({ x: m.x, y: andar.y, z: m.z, pe: aoLadoDaCama(m, andar) });
+      if (m.tipo.startsWith('cama')) {
+        const { l, f } = dimensoes(m);
+        const [hx, hz] = (m.giro ?? 0) % 2 ? [f / 2, l / 2] : [l / 2, f / 2];
+        camas.push({ x: m.x, y: andar.y, z: m.z, hx, hz, pe: aoLadoDaCama(m, andar) });
+      }
     }
-    for (const c of andar.comodos) if (c.lampada) lampadas.push({ nome: c.nome, p: [c.lampada[0], andar.y + andar.pe - 0.16, c.lampada[1]], aberto: !!c.aberto });
+    for (const c of andar.comodos) if (c.lampada) lampadas.push({ nome: c.nome, p: [c.lampada[0], andar.y + andar.pe - 0.16, c.lampada[1]], aberto: !!c.aberto, sala: numeros.get(c)! });
   }
   for (const e of planta.escadas) {
     if (!e.degraus) {

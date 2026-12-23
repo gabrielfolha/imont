@@ -1,4 +1,4 @@
-import { Scene } from 'three';
+import { Mesh, Scene } from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Bordo } from '../src/bordo';
 import { type ModeloCarro, carros, hatch91 } from '../src/carros';
@@ -16,7 +16,7 @@ import { criarEsqueleto } from '../src/pessoas/esqueleto';
 import { Manobrista } from '../src/pessoas/manobrista';
 import { type Forma2, distancia, formaDoCarro } from '../src/pessoas/mente/plano';
 import { darAVolta, noMapa, vaoDaPorta } from '../src/pessoas/mente/vao';
-import { portasDe } from '../src/pessoas/portas';
+import { type Porta, portasDe } from '../src/pessoas/portas';
 import { NADA, jolt, novaPartida, planoInclinado } from './apoio';
 
 const DT = 1 / 60;
@@ -138,6 +138,17 @@ describe('descer e voltar para o carro', () => {
     expect(avisos.join()).toMatch(/outro lado/);
   });
 
+  it('o carro que ele acabou de escolher, ainda na lista dos parados da rua, abre a porta do mesmo jeito', () => {
+    por(0, 12, 0, [{ ...formaDoCarro(p.ficha, 0, 12, 0), alturas: [0, p.ficha.altura] }]);
+    const [x, z] = noMapa({ x: 0, z: 12, rumo: 0 }, p.ficha.largura / 2 + 0.6, -0.4);
+    m.porEm(x, z, 0);
+    m.entrar();
+    expect(m.modo).toBe('indo');
+    passar(9, () => m.modo === 'dentro');
+    expect(m.modo).toBe('dentro');
+    expect(avisos).toEqual([]);
+  });
+
   it('espremido por todos os lados, sai pela janela para onde dá para andar e volta do mesmo jeito', () => {
     const [l, f] = [p.ficha.largura + 0.3, p.ficha.comprimento + 0.3];
     // parede atrás, carro na frente e dos dois lados: o vão entre eles não leva a lugar nenhum
@@ -203,6 +214,21 @@ describe('descer e voltar para o carro', () => {
   });
 });
 
+/** Metros quadrados de lata que esta porta leva com ela, vista de lado. */
+function lataDaPorta({ grupo, lado }: Porta): number {
+  let area = 0;
+  for (const o of grupo.children) {
+    if (!(o instanceof Mesh) || o.name !== 'pintura') continue;
+    const [p, idx] = [o.geometry.attributes.position!, o.geometry.index!];
+    for (let i = 0; i < idx.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [p.getY(idx.getX(i + k)), p.getZ(idx.getX(i + k))]) as [[number, number], [number, number], [number, number]];
+      const x = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      area += Math.max(0, lado === 'E' ? x : -x) / 2;
+    }
+  }
+  return area;
+}
+
 describe('espaço das portas', () => {
   it('a volta no carro nunca o atravessa', () => {
     const f = formaDoCarro(hatch91, 3, -2, 0.7) as Forma2 & { tipo: 'caixa' };
@@ -222,6 +248,8 @@ describe('espaço das portas', () => {
     const modelo = criar(ficha);
     const portas = portasDe(modelo, ficha);
     expect(portas).not.toBeNull();
+    // a pintura abre junto: sem ela, a porta aberta é uma chapa preta
+    for (const q of [portas!.E, portas!.D]) expect(lataDaPorta(q)).toBeGreaterThan(0.45);
     const c = medirCabine(modelo, ficha, portas!.E);
     expect(c.lata).toBeGreaterThan(ficha.largura * 0.4);
     expect(c.dobradica.z - c.tras).toBeGreaterThan(0.7);

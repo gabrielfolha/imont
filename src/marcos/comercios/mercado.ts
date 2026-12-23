@@ -28,7 +28,10 @@ export function mercado(o: Obra): void {
     vaos.push({ x0: c - 1.6, x1: c + 1.6, y0: y, y1: y + 3.4, recuo: 0.15, desenhar: portaDeAco(o, '#9aa0a2') });
   }
   m.marcar('mercado');
-  const topo = levantarCasco(o, { piso, pe, terreo: parede, parede, vaosTerreo: vaos, platibanda: 1.5, telhado: 'zinco', janelasDoLado: false });
+  const topo = levantarCasco(o, {
+    piso, pe, terreo: parede, parede, vaosTerreo: vaos, platibanda: 1.5, telhado: 'zinco', janelasDoLado: false,
+    esquina: { interior: 'mercado', marca: [fundo, letra, detalhe], vidro: 3, letreiro: 1.3, texto: o.nome, fechada: true },
+  });
   // testeira de chapa com a parte da entrada mais alta
   const [t0, t1] = [piso + altoVidro + 0.35, topo + 1.5];
   painel(o, -0.05, L + 0.05, t0 + 0.55, t1 - 0.4, 0, 0.35, ACM(fundo), 'fedcb', 1.6);

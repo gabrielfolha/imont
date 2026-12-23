@@ -16,6 +16,9 @@ export interface Telhado {
   soFrente?: boolean;
 }
 
+/** Lados em que o telhado acaba rente à parede, porque ali é divisa com o vizinho. */
+export type Rente = Partial<Record<'frente' | 'fundo' | 'esquerda' | 'direita', boolean>>;
+
 const TESTEIRA = 0.15;
 const comprimento = (a: P3, b: P3) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 
@@ -108,35 +111,37 @@ export function quatroAguas(m: Malha, contorno: readonly Ponto[], y: number, t: 
 }
 
 /** Duas águas num retângulo, com a cumeeira ao longo de x (`deitada`) ou de z, e os triângulos de parede nas pontas. */
-export function duasAguas(m: Malha, x0: number, x1: number, z0: number, z1: number, y: number, t: Telhado, cumeeira: 'x' | 'z', oitao: Acabamento): number {
+export function duasAguas(m: Malha, x0: number, x1: number, z0: number, z1: number, y: number, t: Telhado, cumeeira: 'x' | 'z', oitao: Acabamento, rente: Rente = {}): number {
   if (cumeeira === 'z') {
     // gira a base um quarto de volta e desenha igual
     let cume = 0;
-    m.em({ x: 0, z: 0, dx: 0, dz: -1 }, () => { cume = duasAguas(m, -z1, -z0, x0, x1, y, t, 'x', oitao); });
+    m.em({ x: 0, z: 0, dx: 0, dz: -1 }, () => { cume = duasAguas(m, -z1, -z0, x0, x1, y, t, 'x', oitao, { esquerda: rente.frente, direita: rente.fundo, fundo: rente.esquerda, frente: rente.direita } as Rente); });
     return cume;
   }
   const [zm, meia] = [(z0 + z1) / 2, (z1 - z0) / 2];
   const base = y + TESTEIRA;
   const aba = Math.min(0.45, t.beiral);
-  const [a, b] = [x0 - aba, x1 + aba];
-  const [f, r] = [z1 + t.beiral, z0 - t.beiral];
+  const [a, b] = [x0 - (rente.esquerda ? 0 : aba), x1 + (rente.direita ? 0 : aba)];
+  const [f, r] = [z1 + (rente.frente ? 0 : t.beiral), z0 - (rente.fundo ? 0 : t.beiral)];
   const alto = base + (meia + t.beiral) * t.caimento;
   const naParede = base + t.beiral * t.caimento;
-  m.face([[a, base, f], [b, base, f], [b, alto, zm], [a, alto, zm]], t.telha);
-  m.face([[b, base, r], [a, base, r], [a, alto, zm], [b, alto, zm]], t.telha);
+  // onde não há aba, a água já começa na altura da parede
+  const [bf, br] = [rente.frente ? naParede : base, rente.fundo ? naParede : base];
+  m.face([[a, bf, f], [b, bf, f], [b, alto, zm], [a, alto, zm]], t.telha);
+  m.face([[b, br, r], [a, br, r], [a, alto, zm], [b, alto, zm]], t.telha);
   // por baixo da telha
   if (!m.simples) m.com({ luz: m.luz * 0.5 }, () => {
     const h = 0.09;
-    m.face([[b, base - h, f], [a, base - h, f], [a, alto - h, zm], [b, alto - h, zm]], t.forro);
-    m.face([[a, base - h, r], [b, base - h, r], [b, alto - h, zm], [a, alto - h, zm]], t.forro);
+    m.face([[b, bf - h, f], [a, bf - h, f], [a, alto - h, zm], [b, alto - h, zm]], t.forro);
+    m.face([[a, br - h, r], [b, br - h, r], [b, alto - h, zm], [a, alto - h, zm]], t.forro);
   });
   capa(m, [a, alto, zm], [b, alto, zm], t.telha);
   // as duas beiras retas e as quatro tábuas inclinadas das pontas
-  beira(m, [a, f], [b, f], y, t);
-  beira(m, [b, r], [a, r], y, t);
-  for (const [x, s] of [[a, -1], [b, 1]] as const) {
+  beira(m, [a, f], [b, f], bf - TESTEIRA, t);
+  beira(m, [b, r], [a, r], br - TESTEIRA, t);
+  for (const [x, s] of [[a - (rente.esquerda ? 0.01 : 0), -1], [b + (rente.direita ? 0.01 : 0), 1]] as const) {
     for (const [de, ate] of [[f, zm], [zm, r]] as const) {
-      const [y0, y1] = de === f ? [base, alto] : [alto, base];
+      const [y0, y1] = de === f ? [bf, alto] : [alto, br];
       const h = 0.17;
       const pts: P3[] = [[x, y0 - h, de], [x, y1 - h, ate], [x, y1 + 0.02, ate], [x, y0 + 0.02, de]];
       m.face(s > 0 ? pts : pts.reverse(), t.beirada);

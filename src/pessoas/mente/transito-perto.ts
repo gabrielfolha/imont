@@ -8,6 +8,8 @@ export interface CarroVisto {
   forma: Forma2 & { tipo: 'caixa' };
   vx: number;
   vz: number;
+  /** Alguém para o trânsito ali com a mão: ninguém dá a volta nem vai embora, espera. */
+  segura?: true;
 }
 
 /** Um carro da física, visto por quem anda na rua. */

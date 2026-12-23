@@ -4,6 +4,8 @@ import { AVISOS, ICONES, type Icone, NOMES } from './nomes';
 /*
  * Uma folha só com todos os letreiros: o recorte de cada texto sai de uma conta, sem medir letra nenhuma,
  * então quem monta a cidade fora da tela (worker) acha o mesmo lugar que quem pinta a folha.
+ * O texto curto que o jogo já conhece tem um quadro inteiro; o resto (nome de comércio de verdade, que vem com a cidade, e nome
+ * comprido) se compõe com as letras avulsas do fim da folha.
  */
 
 /** Retângulo na folha, de 0 a 1, e a proporção largura/altura. */
@@ -36,7 +38,31 @@ interface Celula {
   l: number;
 }
 
+/** Mais comprido que isto, o texto é composto letra a letra: na folha ele ocuparia meia linha. */
+const INTEIRO = 24;
+
+// Letra avulsa: a largura (milésimos do corpo) vem desta tabela, igual para quem monta e para quem pinta. A fonte do computador
+// pode ser outra: a pintura estica cada letra até a largura daqui.
+const CARACTERES = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,&-\'/!+:ºª';
+const AVULSAS = [
+  { fonte: 0, vao: 333, l: '778 778 778 833 722 667 833 833 389 667 833 667 944 833 833 722 833 778 722 722 833 778 1000 778 778 722 667 667 667 667 667 389 667 667 333 333 667 333 1000 667 667 667 667 444 611 444 667 611 944 667 611 556 667 667 667 667 667 667 667 667 667 667 333 333 889 333 278 278 333 660 333 400 400' },
+  { fonte: 1, vao: 301, l: '633 596 612 643 570 583 671 683 278 532 617 552 745 667 703 586 709 610 511 612 678 622 884 602 613 560 532 581 511 580 574 370 501 592 298 366 547 295 859 590 565 582 582 427 430 396 590 527 784 552 533 527 585 585 585 585 585 585 585 585 585 585 367 367 706 367 229 390 367 585 367 450 450' },
+  { fonte: 2, vao: 254, l: '757 757 723 830 722 687 810 912 464 604 831 691 1032 845 824 701 824 795 649 684 800 767 1128 812 729 669 664 634 537 653 565 398 602 677 380 372 652 357 1020 684 624 655 638 518 505 403 673 589 873 593 598 531 710 710 710 710 710 710 710 710 710 710 328 328 881 379 260 469 380 680 380 480 480' },
+].map(({ fonte, vao, l }) => {
+  const larguras = new Map(l.split(' ').map((n, i) => [CARACTERES[i]!, Number(n) / 1000]));
+  larguras.set(' ', vao / 1000);
+  // o acento não muda a largura da letra
+  for (const c of 'ÁÀÂÃÉÊÍÓÔÕÚÜÇáàâãéêíóôõúüç') larguras.set(c, larguras.get(c.normalize('NFD')[0]!)!);
+  return { fonte, larguras };
+});
+/** Corpo das letras avulsas e, em partes dele, quanto a folha guarda acima e abaixo da linha. O acento da maiúscula cabe em cima. */
+const CORPO = 45;
+const [ACIMA, ABAIXO] = [0.96, 0.24];
+/** Sobra dos lados de cada letra, para a perna que passa da largura dela. */
+const FOLGA = 4;
+
 const celulas = new Map<string, Celula>();
+const avulsas = new Map<string, { x: number; y: number; l: number }>();
 const icones = new Map<Icone, { x: number; y: number }>();
 {
   // cada texto vai para a primeira linha em que cabe, do mais comprido para o mais curto
@@ -51,19 +77,62 @@ const icones = new Map<Icone, { x: number; y: number }>();
   // nome de prédio é escrito pequeno em cima da porta: letra simples; o pincel e a serifa ficam para as lojas
   const PREDIAIS = new Set<string>([...NOMES.escritorios, ...NOMES.apartamentos, ...NOMES.galeria, ...NOMES.hospital, ...NOMES.clinica, ...NOMES.escola, ...NOMES.igreja]);
   const nomes = [...new Set(Object.values(NOMES).flat())];
-  const textos = [...nomes.map((texto, i) => ({ texto, fonte: PREDIAIS.has(texto) ? 1 : i % 4 })), ...AVISOS.map((texto) => ({ texto, fonte: texto === 'Parque do Alvorecer' ? 3 : 1 }))]
+  const textos = [...nomes.map((texto, i) => ({ texto, fonte: PREDIAIS.has(texto) ? 1 : i % 4 })).filter((t) => t.texto.length <= INTEIRO), ...AVISOS.map((texto) => ({ texto, fonte: texto === 'Parque do Alvorecer' ? 3 : 1 }))]
     .map((t) => ({ ...t, l: Math.round(t.texto.length * ALTO * LARGURAS[t.fonte]! + ALTO * 0.35) }));
   for (const t of textos.sort((a, b) => b.l - a.l)) celulas.set(t.texto, { ...t, ...por(t.l) });
   for (const i of ICONES) icones.set(i, por(ALTO));
+  AVULSAS.forEach(({ larguras }, f) => { for (const [c, k] of larguras) if (c !== ' ') avulsas.set(`${f}${c}`, { l: k, ...por(Math.ceil(k * CORPO) + FOLGA * 2) }); });
   if (VAO + linhas.length * (ALTO + VAO) > COMPRIDO) throw new Error(`folha de letreiros cheia: ${linhas.length} linhas`);
 }
 
 const recorte = (x: number, y: number, l: number): Recorte => ({ u0: x / LARGO, u1: (x + l) / LARGO, v0: 1 - (y + ALTO) / COMPRIDO, v1: 1 - y / COMPRIDO, razao: l / ALTO });
 
-export function recorteTexto(texto: string): Recorte {
+/** Um texto pronto para escrever: os pedaços da folha, com o lugar de cada um em alturas do texto, e a largura total. */
+export interface Letreiro {
+  razao: number;
+  pedacos: readonly { r: Recorte; x0: number; x1: number }[];
+}
+
+const COM_PERNA = /[gjpqyQÇç,]/;
+const COM_ACENTO = /[ÁÀÂÃÉÊÍÓÔÕÚÜ]/;
+const compostos = new Map<string, Letreiro>();
+
+function compor(texto: string): Letreiro {
+  // a letra de cada casa é sempre a mesma
+  let semente = 7;
+  for (const c of texto) semente = (Math.imul(semente, 31) + c.charCodeAt(0)) >>> 0;
+  const f = ((semente ^ (semente >>> 9)) >>> 0) % AVULSAS.length;
+  const { larguras } = AVULSAS[f]!;
+  // só a faixa que o texto usa: sem acento em cima nem perna embaixo a letra enche a placa
+  const sobe = COM_ACENTO.test(texto) ? ACIMA : 0.78;
+  const desce = COM_PERNA.test(texto) ? ABAIXO : 0.03;
+  const alto = sobe + desce;
+  const folga = FOLGA / CORPO / alto;
+  const pedacos: Letreiro['pedacos'][number][] = [];
+  let x = 0;
+  for (const c of texto) {
+    const l = (larguras.get(c) ?? larguras.get(' ')!) / alto;
+    const q = avulsas.get(`${f}${c}`);
+    if (q) {
+      const [topo, base] = [q.y + (ACIMA - sobe) * CORPO, q.y + (ACIMA + desce) * CORPO];
+      pedacos.push({ x0: x - folga, x1: x + l + folga, r: { u0: q.x / LARGO, u1: (q.x + q.l * CORPO + FOLGA * 2) / LARGO, v0: 1 - base / COMPRIDO, v1: 1 - topo / COMPRIDO, razao: l + folga * 2 } });
+    }
+    x += l;
+  }
+  return { razao: Math.max(0.2, x), pedacos };
+}
+
+/** O texto inteiro da folha, se ele tem um quadro lá; senão, composto com as letras avulsas. Caractere que a folha não tem vira espaço. */
+export function letreiroDe(texto: string): Letreiro {
+  let l = compostos.get(texto);
+  if (l) return l;
   const c = celulas.get(texto);
-  if (!c) throw new Error(`letreiro sem lugar na folha: ${texto}`);
-  return recorte(c.x, c.y, c.l);
+  if (c) {
+    const r = recorte(c.x, c.y, c.l);
+    l = { razao: r.razao, pedacos: [{ r, x0: 0, x1: r.razao }] };
+  } else l = compor(texto);
+  compostos.set(texto, l);
+  return l;
 }
 export function recorteIcone(i: Icone): Recorte {
   const c = icones.get(i)!;
@@ -98,6 +167,21 @@ export function pintarLetras(): CanvasTexture {
     g.fillText(c.texto, -largura / 2, 0);
     g.restore();
   }
+  AVULSAS.forEach(({ fonte, larguras }, f) => {
+    g.font = FONTES[fonte]!.replace('$', String(CORPO));
+    for (const [c, k] of larguras) {
+      const q = avulsas.get(`${f}${c}`);
+      if (!q) continue;
+      g.save();
+      g.beginPath();
+      g.rect(q.x, q.y, q.l * CORPO + FOLGA * 2, ALTO);
+      g.clip();
+      g.translate(q.x + FOLGA, q.y + ACIMA * CORPO);
+      g.scale((k * CORPO) / g.measureText(c).width, 1);
+      g.fillText(c, 0, 0);
+      g.restore();
+    }
+  });
   for (const [i, { x, y }] of icones) {
     g.save();
     g.translate(x, y);

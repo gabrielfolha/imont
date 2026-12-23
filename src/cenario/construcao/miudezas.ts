@@ -22,7 +22,12 @@ export function caixaDagua(m: Malha, x: number, y: number, z: number, r: Sorte):
 }
 
 /** Condensadora de ar-condicionado na mão-francesa, com a mangueira escorrendo na parede. */
-export function arCondicionado(m: Malha, x: number, y: number, z = 0): void {
+export function arCondicionado(m: Malha, x: number, y: number, z = 0, noAlto = false): void {
+  if (noAlto) {
+    // do quarto andar para cima só se veem a caixa e a boca da hélice
+    m.caixa(x, x + 0.78, y, y + 0.54, z + 0.1, z + 0.38, BRANCO, 'fedb');
+    return m.com({ classe: 'miudo' }, () => m.placa(x + 0.09, x + 0.49, y + 0.07, y + 0.47, z + 0.385, ESCURO));
+  }
   m.caixa(x, x + 0.78, y, y + 0.54, z + 0.1, z + 0.38, BRANCO);
   m.com({ classe: 'miudo' }, () => {
     const c: P3 = [x + 0.29, y + 0.27, z + 0.385];

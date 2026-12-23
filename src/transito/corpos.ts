@@ -25,8 +25,12 @@ const ACERTA = 0.5;
 const PESADO = 6000;
 /** Segundos até o pé achar o freio, e com que força. */
 const REAGE = { em: 0.28, freio: 0.85 };
-/** Segundos parado, no mínimo, antes de pensar em seguir viagem. */
-const PASMO = { parado: 2.5, total: 6 };
+/** Segundos parado, no mínimo, antes de pensar em seguir viagem. Se continuam a empurrá-lo, passado `basta` tenta assim mesmo. */
+const PASMO = { parado: 2.5, total: 6, basta: 9 };
+/** Segundos em que quem voltou a andar não para de novo por um empurrãozinho. */
+const SEGUE = 6;
+/** Quem encosta nele de leve só o faz parar para reclamar de tantos em tantos segundos. */
+const PARA_DE_NOVO = 20;
 /** Segundos em que o carro que volta a andar assenta no chão do caminho. */
 const ASSENTA = 0.8;
 /** Daqui para lá ninguém ouve a reclamação. */
@@ -53,6 +57,8 @@ interface Corpo {
   tenta: number;
   /** Até que segundo do trânsito já reclamou do que tinha para reclamar. */
   calado: number;
+  /** Até que segundo um toque de leve não o para. */
+  segue: number;
   /** De onde ele saiu ao voltar a andar, enquanto assenta. */
   volta: { foto: FotoCarro; t: number } | null;
 }
@@ -129,7 +135,7 @@ export class Corpos implements NoPasso {
     if (this.piso) carro.pisoEm = this.piso;
     mundo.corpos.SetGravityFactor(carro.corpo.GetID(), 0);
     const foto = carro.foto();
-    const c: Corpo = { m, carro, solto: false, de, ate: de, t: 0, vel: [0, 0, 0], giro: [0, 0, 0], semToque: 9, antes: foto, agora: foto, desde: 0, parado: 0, tenta: 0, calado: 0, volta: null };
+    const c: Corpo = { m, carro, solto: false, de, ate: de, t: 0, vel: [0, 0, 0], giro: [0, 0, 0], semToque: 9, antes: foto, agora: foto, desde: 0, parado: 0, tenta: 0, calado: 0, segue: 0, volta: null };
     this.todos.set(m, c);
     return c;
   }
@@ -200,6 +206,11 @@ export class Corpos implements NoPasso {
       }
       c.semToque = tocados.has(carro) ? 0 : c.semToque + h;
       if (c.semToque > 0) continue;
+      // está saindo de perto de quem encostou: não vira estátua outra vez
+      if (this.transito.tempo < c.segue && (batida?.velocidade ?? 0) < TRANCO * 3) {
+        if (batida) this.esbarrar(c, batida.velocidade, false);
+        continue;
+      }
       const tranco = tamanho(sub(v3(carro.corpo.GetLinearVelocity()), c.vel)) + tamanho(sub(v3(carro.corpo.GetAngularVelocity()), c.giro));
       const forca = batida?.velocidade ?? tranco;
       const saiu = tamanho(sub(v3(carro.corpo.GetPosition()), entre(c.de.pos, c.ate.pos, c.t / PASSO_RUA))) > EMPURRADO;
@@ -226,7 +237,7 @@ export class Corpos implements NoPasso {
   }
 
   private baterDeNovo(c: Corpo, forca: number): void {
-    c.desde = c.parado = 0;
+    [c.desde, c.parado] = [Math.min(c.desde, PASMO.total / 2), 0];
     this.transito.avisar({ tipo: 'batida', quem: c.m, forca });
     this.aoReclamar(c.m, 'batida', 0.7);
   }
@@ -238,7 +249,8 @@ export class Corpos implements NoPasso {
     // quem fica encostado não reclama a cada passo
     if (tempo < c.calado) return;
     c.calado = tempo + (forte ? 5 : 3);
-    m.espera = Math.max(m.espera, forte ? 7 : 2.5);
+    if (forte || tempo > c.segue) m.espera = Math.max(m.espera, forte ? 7 : 2.5);
+    c.segue = Math.max(c.segue, tempo + (forte ? 0 : PARA_DE_NOVO));
     this.transito.avisar({ tipo: forte ? 'batida' : 'esbarrão', quem: m, forca });
     this.aoReclamar(m, forte ? 'batida' : 'esbarrao', 0.6);
   }
@@ -266,7 +278,7 @@ export class Corpos implements NoPasso {
     if (m.vazio) return;
     if (c.desde > REAGE.em) carro.pedais = { ...carro.pedais, freio: REAGE.freio, freioMao: c.parado > 0.4 ? 1 : 0 };
     if (longe < OUVE && c.desde > 5 && this.sorte() < dt / 9) this.aoReclamar(m, 'batida', 0);
-    if (c.desde < PASMO.total || c.parado < PASMO.parado || (c.tenta -= dt) > 0) return;
+    if (c.desde < PASMO.total || (c.parado < PASMO.parado && c.desde < PASMO.basta) || m.v > 0.6 || (c.tenta -= dt) > 0) return;
     c.tenta = 0.5;
     const { pos, rot } = c.agora;
     if (girar(rot, [0, 1, 0])[1] < 0.9) return;
@@ -279,6 +291,7 @@ export class Corpos implements NoPasso {
     this.mundo.corpos.SetGravityFactor(carro.corpo.GetID(), 0);
     c.solto = false;
     c.volta = { foto: c.agora, t: 0 };
+    c.segue = transito.tempo + SEGUE;
     this.preparar(c, 0);
   }
 

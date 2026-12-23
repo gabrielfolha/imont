@@ -95,6 +95,11 @@ export class Convivio {
     return (this.fluxo.get(faixa)?.carrosAte ?? 0) > this.transito.tempo;
   }
 
+  private fechada(faixa: string): boolean {
+    const no = this.farolDe.get(faixa);
+    return no !== undefined && this.transito.rede.farois.get(no)!.pe(faixa, this.transito.tempo).cor === 'vermelho';
+  }
+
   private emQueFaixa(p: Pessoa): [string, NaFaixa] | null {
     const t = p.trajeto;
     if (!t || p.caida) {
@@ -102,10 +107,12 @@ export class Convivio {
       return null;
     }
     const aqui = t.trecho(p.s);
-    if (aqui.travessia && p.esperando === 0) return [aqui.travessia.id, 'passa'];
+    // na volta da esquina o trecho já é o da faixa, mas ele ainda está na calçada
+    if (aqui.travessia && p.esperando === 0 && p.s >= aqui.s0) return [aqui.travessia.id, 'passa'];
     const w = aqui.travessia ? aqui : t.proximaTravessia(p.s);
     if (!w || w.s0 - p.s > 0.9) return null;
-    if (p.esperando === 0) return w.s0 - p.s < 0.5 ? [w.travessia!.id, 'passa'] : null;
+    // quem chega com o boneco fechado vai parar na beira: não segura ninguém
+    if (p.esperando === 0) return w.s0 - p.s < 0.5 && !this.fechada(w.travessia!.id) ? [w.travessia!.id, 'passa'] : null;
     // com farol, a vez de cada um é dele: ninguém para no verde por quem espera
     return this.farolDe.has(w.travessia!.id) || this.dosCarros(w.travessia!.id) ? null : [w.travessia!.id, 'espera'];
   }

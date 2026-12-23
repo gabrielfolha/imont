@@ -26,6 +26,8 @@ export interface Via {
   passa?: Passagem;
   /** Faixas de pedestre que ela cruza: onde parar antes e onde a faixa acaba. */
   faixas: readonly { travessia: string; s: number; fim: number }[];
+  /** Entradas de garagem, posto e estacionamento que dão nela: o meio e meia largura, em metros. Ninguém para na frente delas numa fila. */
+  bocas?: readonly { s: number; meia: number }[];
 }
 
 /** Metro da faixa além do qual ninguém entra nela nem sai de uma vaga: o fim, ou onde se dá a volta. */

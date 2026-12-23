@@ -118,6 +118,8 @@ export class Vida {
   visitas!: Visitas;
   /** O que cada um que anda na calçada foi fazer. */
   readonly missoes: Missoes;
+  /** Alguém parou o trânsito aqui. */
+  risco: { x: number; z: number; rumo: number; hx: number; hz: number } | null = null;
   /** Minutos desde a meia-noite, no relógio do jogo: de noite a rua esvazia. */
   minutos = TARDE;
   private contou = Infinity;
@@ -178,6 +180,7 @@ export class Vida {
     this.elenco = new Elenco(this.gente);
     this.transito = new Transito(bairro, 31);
     this.transito.entradas.escondido = this.visao.escondido;
+    this.transito.entradas.foraDaTela = this.visao.foraDaTela;
     this.naTela = new TransitoNaTela(this.transito, this.chao);
     this.queixas = new Queixas(this.transito, sorteio(77));
     this.transito.ouvintes.add(({ tipo, quem: { pose: { x, z } } }) => {
@@ -203,7 +206,7 @@ export class Vida {
       naTela.por(frota.get(modeloPor((i * 0.618034) % 1).id) ?? modelos[i % modelos.length]!);
       yield;
     }
-    const modelo = onibusDaRua();
+    const modelo = yield* onibusDaRua();
     yield;
     const onibus = naTela.porOnibus(modelo, b.linhas);
     yield;
@@ -384,7 +387,8 @@ export class Vida {
     this.lotar(dt, eu);
     if (!this.comecou || this.semLugar.length) this.comecar(eu);
     this.acompanhar(eu);
-    this.convivio.avancar(dt, eu.carros, eu.aPe, eu.outros);
+    const { risco } = this;
+    this.convivio.avancar(dt, eu.carros, eu.aPe, risco ? [...(eu.outros ?? []), { forma: { tipo: 'caixa', ...risco }, vx: 0, vz: 0, segura: true }] : eu.outros);
     this.visitar(dt, eu);
     this.corpos?.seguir(eu.x, eu.z, dt);
     this.firmes?.seguir(eu.x, eu.z);

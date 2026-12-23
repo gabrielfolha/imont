@@ -24,18 +24,21 @@ async function jogar(escala: TurnoEscalado, garagem: readonly FichaCarro[], siti
 }
 
 function jogarNela(escala: TurnoEscalado, cena: Awaited<ReturnType<typeof abrir>>): Turno {
-  const { p, t, fatos, fim, plantao } = cena;
+  const { p, t, fim, plantao } = cena;
   const batidas: string[] = [];
   p.aoBater = (e) => batidas.push(`${e.nome} em ${t.sitio.trazer({ x: p.foto().pos[0], z: p.foto().pos[2], rumo: 0 }).x.toFixed(1)}`);
   /** Com `preso`, só tira este carro da frente do outro. */
   const mover = (id: string, porta: boolean, preso: string | null = null) => {
     const c = t.carro(id);
     cena.entrar(id);
-    const trechos = porta ? trazer(t, c) : guardar(t, c, undefined, preso ? t.carro(preso) : null);
+    const pensar = () => (porta ? trazer(t, c) : guardar(t, c, undefined, preso ? t.carro(preso) : null));
+    const trechos = pensar();
     const antes = p.tempo;
-    cena.dirigir(trechos);
-    console.log(`${escala.id}: ${c.dono}, ${contarManobras(trechos)} manobras, ${comprimento(trechos).toFixed(0)} m, ${(p.tempo - antes).toFixed(0)} s, toques ${batidas.join(' ') || 0}, ${fatos.at(-1)?.tipo} em ${t.onde(c)}`);
-    expect([fatos.at(-1)?.tipo, batidas]).toEqual([preso || porta ? 'largou' : 'guardou', []]);
+    cena.dirigir(trechos, pensar);
+    console.log(`${escala.id}: ${c.dono}, ${contarManobras(trechos)} manobras, ${comprimento(trechos).toFixed(0)} m, ${(p.tempo - antes).toFixed(0)} s, toques ${batidas.join(' ') || 0}, ${cena.deu} em ${t.onde(c)}`);
+    // o dono deste já está na porta, e não gosta de ver o carro dele indo para outra vaga
+    const quer = preso && t.visitaDe(c)?.fase === 'naPorta' ? 'recusou' : preso || porta ? 'largou' : 'guardou';
+    expect([cena.deu, batidas]).toEqual([quer, []]);
   };
   for (;;) {
     cena.passar(900, () => !!proximo(t) || fim.length > 0);
@@ -73,6 +76,27 @@ describe.each(carros.map((c) => [c.ficha.id, c.ficha] as const))('com %s, o plan
 describe('com os carros de todo dia, um de cada tipo', () => {
   const garagem = catalogo.map((c) => c.ficha);
   it.each(TURNOS.map((t) => [t.id, t] as const))('%s', async (_n, escala) => conferir(await jogar(escala, garagem), 'a garagem inteira'));
+});
+
+describe('com os carros mais altos', () => {
+  it.each(['cerrado', 'major'])('%s sobe a rampa, estaciona em cima e desce, sem raspar o teto na viga da boca', async (modelo) => {
+    const cheia = escalaDe('casa-cheia');
+    // o térreo cheio e um cliente só, para ninguém chegar no pé da rampa enquanto ele desce
+    const nonato = cheia.carros.filter((c) => c.id === 'nonato').map((c) => ({ ...c, modelo }));
+    const cena = await abrir({ ...cheia, carros: nonato, jantares: cheia.jantares.filter((j) => j.carro === 'nonato') }, catalogo.map((c) => c.ficha));
+    const { p, t } = cena;
+    const batidas: string[] = [];
+    p.aoBater = (e) => batidas.push(e.nome);
+    cena.chave('nonato');
+    const c = t.carro('nonato');
+    cena.entrar(c.id);
+    cena.dirigir(guardar(t, c), () => guardar(t, c));
+    expect([cena.deu, Number(t.onde(c)) > 100, batidas]).toEqual(['guardou', true, []]);
+    cena.entrar(c.id);
+    cena.dirigir(trazer(t, c), () => trazer(t, c));
+    expect([t.naPorta(c), batidas]).toEqual([true, []]);
+    p.destruir();
+  });
 });
 
 /** Quarteirões inventados: rumo qualquer, longe da origem e noutra cota. */

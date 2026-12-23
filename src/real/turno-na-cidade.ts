@@ -5,7 +5,7 @@ import { carregarCarro, catalogo } from '../garagem/catalogo';
 import type { PedidoDeTurno, ResultadoDoTurno } from '../historia/dia';
 import { type Trabalho, type TurnoEmCurso, resultadoDe } from '../historia/trabalho';
 import type { TurnoEscalado } from '../jogo/turno/escala';
-import { PORTA_DA_CASA, pertoDoQuadro } from '../jogo/turno/lugar';
+import { PATIO, PORTA_DA_CASA, dentroDo, pertoDoQuadro } from '../jogo/turno/lugar';
 import { Sitio } from '../jogo/turno/sitio';
 import { turnoDoDia } from '../jogo/turno/sorteado';
 import type { Fechamento } from '../jogo/turno/turno';
@@ -20,6 +20,8 @@ export type JogoDoTurno = Pick<JogoReal, 'passeio' | 'cidade' | 'vida' | 'aPe' |
 
 /** De quanto em quanto tempo se vê se os carros largados pela cidade ainda têm chão, em segundos. */
 const CONFERIR = 0.5;
+/** Metros de calçada e de rua, em volta do lote, em que ele ainda está no serviço. */
+const NA_FRENTE = 9;
 
 /**
  * O turno no restaurante de verdade, dentro da cidade: ele pega no trabalho a pé, no quadro de chaves, o estacionamento
@@ -50,7 +52,13 @@ export class TurnoNaCidade implements Trabalho {
   get emCurso(): TurnoEmCurso | null {
     const e = this.expediente;
     // com a cortina ainda fechando, os carros do turno não existem
-    return e?.plantao.partida ? { dono: () => null, esperado: e.esperado, barra: (c) => e.barra(c) } : null;
+    return e?.plantao.partida ? { dono: () => null, esperado: e.esperado, barra: (c) => e.barra(c), emCasa: (x, z) => this.emCasa(x, z) } : null;
+  }
+
+  /** Do muro do fundo à pista da frente: o que ele para aqui é do serviço. */
+  private emCasa(x: number, z: number): boolean {
+    const p = this.sitio.trazer({ x, z, rumo: 0 });
+    return dentroDo(PATIO, p.x, p.z, NA_FRENTE);
   }
 
   pertoDoQuadro(x: number, z: number): boolean {
@@ -83,6 +91,9 @@ export class TurnoNaCidade implements Trabalho {
         const { modo, andante } = jogo.aPe.quem;
         return modo === 'aPe' ? { x: andante.x, z: andante.z, y: andante.corpo.y, rumo: andante.rumo } : null;
       },
+      get mira() {
+        return jogo.aPe.camera.rumo;
+      },
       get elenco() {
         return jogo.vida!.elenco;
       },
@@ -102,6 +113,7 @@ export class TurnoNaCidade implements Trabalho {
         jogo.vida!.barulho.tocar({ x: pos[0], z: pos[2] }, 1, alarme);
       },
       sinalizar: (quem) => lote.pisca.sinalizar(quem),
+      segurarRua: (risco) => void (jogo.vida!.risco = risco),
       buzinar({ indice, objeto: { pos } }, bravo) {
         jogo.vida!.barulho.tocar({ x: pos[0], z: pos[2] }, 1, (s) => buzina(s, { tom: 370 + (indice % 4) * 28, toques: bravo ? TOQUE.insistente : TOQUE.leve }));
       },

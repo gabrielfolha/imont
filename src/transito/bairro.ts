@@ -64,6 +64,8 @@ const RAIO_DA_ESQUINA = 2.6;
 /** Da boca da rua até a faixa, largura da faixa, e da faixa até a linha de retenção. */
 const ATE_FAIXA = 0.7;
 const FAIXA = 3;
+/** O passo de quem anda devagar, em m/s. */
+const DEVAGAR_A_PE = 0.95;
 const RETEM = 1.1;
 /** Metros de rua livre que pedem faixa de pedestre nas pontas. */
 const COM_FAIXA = 11;
@@ -302,7 +304,10 @@ class Construtor {
       const par = i < 0 ? [a] : [a, ...restam.splice(i, 1)];
       fases.push({ verdes: par.map(grupo), pes: [], verde });
     }
-    fases.push({ verdes: [], pes: bracos.filter((b) => this.temFaixa(n.id, b.rua)).map((b) => `faixa:${b.rua.id}:${n.id}`), verde: pes });
+    const comFaixa = bracos.filter((b) => this.temFaixa(n.id, b.rua));
+    // numa rua larga o boneco fica aberto mais tempo: quem anda devagar também tem de caber nele
+    const larga = Math.max(0, ...comFaixa.map((b) => b.rua.pista + 1.1));
+    fases.push({ verdes: [], pes: comFaixa.map((b) => `faixa:${b.rua.id}:${n.id}`), verde: Math.max(pes, larga / DEVAGAR_A_PE + 1.5) });
     for (const b of bracos) {
       const l = this.meios.get(b.rua.id)!;
       const d = b.corte + ATE_FAIXA - 0.35;

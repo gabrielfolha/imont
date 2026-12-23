@@ -2,7 +2,8 @@ import { Bone, BufferGeometry, Float32BufferAttribute, Matrix4, type MeshStandar
 import type { V3 } from '../fisica/matematica';
 import type { Armacao } from './anim/pose';
 import type { Aparencia } from './aparencia';
-import { tecerPessoa } from './corpo';
+import type { Servico } from '../vida/servicos';
+import { tecerAosPoucos, tecerPessoa } from './corpo';
 import { dadosDoCorpo } from './corpo/dados';
 import { type Esqueleto, O, TOTAL_OSSOS } from './esqueleto';
 import { criarMaterialPessoa } from './material';
@@ -35,6 +36,14 @@ let livre = 0;
 /** Uma malha por quadro: quem chega junto não engasga o jogo. */
 const podeTecer = (): boolean => performance.now() > livre;
 
+/** Milissegundos de costura por quadro, e quanto se espera até o quadro seguinte. */
+const COSTURA = 4;
+const OUTRO_QUADRO = 8;
+/** Parada este tempo, em ms, a costura de quem se afastou dá lugar à de outro. */
+const LARGADA = 300;
+/** A malha que está sendo tecida aos poucos: uma por vez na rua inteira. */
+let costura: { de: Corpo3D; n: number; passos: Servico<BufferGeometry | null>; mexida: number } | null = null;
+
 /** Uma pessoa desenhada. A malha de cada nível só é tecida quando alguém chega perto o bastante para vê-la. */
 export class Corpo3D {
   readonly malha: SkinnedMesh;
@@ -64,9 +73,23 @@ export class Corpo3D {
 
   /** Tece agora a malha que vai ser pedida daqui a pouco, se a vez estiver livre. */
   adiantar(n: number): void {
-    if (this.geometrias[n] || !podeTecer()) return;
-    this.preparar(n);
-    livre = performance.now() + 50;
+    if (this.nivel === this.quer) this.tecer(n);
+  }
+
+  private tecer(n: number): void {
+    if (this.geometrias[n] || !podeTecer() || !dadosDoCorpo()) return;
+    const agora = performance.now();
+    if (costura?.de !== this || costura.n !== n) {
+      if (costura && costura.de !== this && agora - costura.mexida < LARGADA) return;
+      costura = { de: this, n, passos: tecerAosPoucos(this.aparencia, this.esqueleto, n), mexida: agora };
+    }
+    let r;
+    do r = costura.passos.next(); while (!r.done && performance.now() - agora < COSTURA);
+    costura.mexida = performance.now();
+    livre = costura.mexida + OUTRO_QUADRO;
+    if (!r.done) return;
+    costura = null;
+    if (r.value) this.geometrias[n] = r.value;
   }
 
   /** Troca para a malha pedida, assim que o corpo tiver chegado e for a vez dela. Até lá vale a que houver. */
@@ -74,9 +97,11 @@ export class Corpo3D {
     if (this.nivel === this.quer) return;
     if (!this.geometrias[this.quer]) {
       if (!podeTecer()) return;
-      this.preparar(this.quer);
+      // quem já tem alguma malha espera a outra com ela no corpo
+      if (this.nivel >= 0) this.tecer(this.quer);
+      else this.preparar(this.quer);
       if (!this.geometrias[this.quer]) return;
-      livre = performance.now() + 12;
+      if (this.nivel < 0) livre = performance.now() + 12;
     }
     this.nivel = this.quer;
     this.malha.geometry = this.geometrias[this.nivel]!;

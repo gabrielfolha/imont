@@ -1,4 +1,5 @@
 import { type Edificio, planejarEdificio } from '../cenario/construcao/bairro/edificio';
+import { planejarLoteMurado } from '../cenario/construcao/bairro/lote-murado';
 import { type Morada, planejar } from '../cenario/construcao/bairro/morada';
 import { areaDe } from '../cenario/construcao/paredes';
 import type { P3 as Ponto3 } from '../cenario/malha';
@@ -24,15 +25,15 @@ const CELULA = 24;
 /** O que há em volta de um bloco: os contornos de todos os prédios e onde a guia é rebaixada. */
 export class Vizinhanca {
   private readonly predios = new Map<string, Predio[]>();
+  private readonly terrenos = new Map<string, Predio[]>();
   private readonly guias = new Map<string, [number, number][]>();
 
   constructor(blocos: readonly Bloco[]) {
     const por = <T>(m: Map<string, T[]>, i: number, j: number, v: T) => void (m.get(`${i},${j}`) ?? m.set(`${i},${j}`, []).get(`${i},${j}`)!).push(v);
     for (const b of blocos) {
       for (const p of b.predios) {
-        if (p.uso === 'terreno') continue;
         const [xs, zs] = [p.contorno.map((q) => q[0]), p.contorno.map((q) => q[1])];
-        for (let j = Math.floor(Math.min(...zs) / CELULA); j <= Math.floor(Math.max(...zs) / CELULA); j++) for (let i = Math.floor(Math.min(...xs) / CELULA); i <= Math.floor(Math.max(...xs) / CELULA); i++) por(this.predios, i, j, p);
+        for (let j = Math.floor(Math.min(...zs) / CELULA); j <= Math.floor(Math.max(...zs) / CELULA); j++) for (let i = Math.floor(Math.min(...xs) / CELULA); i <= Math.floor(Math.max(...xs) / CELULA); i++) por(p.uso === 'terreno' ? this.terrenos : this.predios, i, j, p);
       }
       for (const v of b.vias) {
         if (!v.rebaixos.length) continue;
@@ -47,9 +48,8 @@ export class Vizinhanca {
     }
   }
 
-  /** Há um prédio, que não seja `menos`, em cima deste ponto. */
-  ocupado(x: number, z: number, menos: Predio): boolean {
-    return (this.predios.get(`${Math.floor(x / CELULA)},${Math.floor(z / CELULA)}`) ?? []).some((p) => {
+  private dono(lotes: ReadonlyMap<string, readonly Predio[]>, x: number, z: number, menos: Predio): Predio | undefined {
+    return lotes.get(`${Math.floor(x / CELULA)},${Math.floor(z / CELULA)}`)?.find((p) => {
       if (p === menos) return false;
       const c = p.contorno;
       let sim = false;
@@ -60,6 +60,14 @@ export class Vizinhanca {
       return sim;
     });
   }
+
+  /** Há um prédio, que não seja `menos`, em cima deste ponto. */
+  ocupado(x: number, z: number, menos: Predio): boolean {
+    return this.dono(this.predios, x, z, menos) !== undefined;
+  }
+
+  /** Quantos andares tem o lote que cobre este ponto, que não seja `menos`: 0 é terreno vazio e -1 é não haver nenhum. */
+  andares = (x: number, z: number, menos: Predio): number => this.dono(this.predios, x, z, menos)?.andares ?? (this.dono(this.terrenos, x, z, menos) ? 0 : -1);
 
   entradasPerto(x: number, z: number): [number, number][] {
     const [i, j] = [Math.floor(x / CELULA), Math.floor(z / CELULA)];
@@ -97,12 +105,27 @@ const assenteDe = (chao: Chao): Assente => {
   return a;
 };
 
+/** Mais perto que isto do vizinho, a parede é de divisa: ali não cabe beiral nem abre janela. */
+const COLADA = 0.15;
+/** Os lados que o preparo da cidade já marcou e os que dá para ver encostados em outra construção. */
+export function divisasDe(p: Predio, viz: Vizinhanca): number[] {
+  const marcados = (p as { divisas?: readonly number[] }).divisas ?? [];
+  return p.contorno.flatMap(([ax, az], k) => {
+    if (marcados.includes(k)) return [k];
+    const [bx, bz] = p.contorno[(k + 1) % p.contorno.length]!;
+    const l = Math.hypot(bx - ax, bz - az);
+    if (k === p.frente || l < 2) return [];
+    const encosta = [0.25, 0.5, 0.75].filter((t) => viz.ocupado(ax + (bx - ax) * t - ((bz - az) / l) * COLADA, az + (bz - az) * t + ((bx - ax) / l) * COLADA, p));
+    return encosta.length > 1 ? [k] : [];
+  });
+}
+
 /** A casa deste contorno, ou nulo quando ele não é casa ou não tem quinas retas (aí fica com o desenho genérico). */
 export function moradaDe(p: Predio, chao: Chao, viz: Vizinhanca): Morada | null {
   if (!eMorada(p)) return null;
   const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
   return planejar({
-    contorno: p.contorno, frente: p.frente, andares: Math.max(1, p.andares), semente: p.semente, edicula: p.uso === 'edicula',
+    contorno: p.contorno, frente: p.frente, andares: Math.max(1, p.andares), semente: p.semente, edicula: p.uso === 'edicula', divisas: divisasDe(p, viz),
     chao: chao.altura, assente: assenteDe(chao).altura, borda: (x, z) => chao.medir(x, z).borda, ocupado: (x, z) => viz.ocupado(x, z, p), entradas: viz.entradasPerto((a[0] + b[0]) / 2, (a[1] + b[1]) / 2),
   });
 }
@@ -111,7 +134,7 @@ export function moradaDe(p: Predio, chao: Chao, viz: Vizinhanca): Morada | null 
 const COLADO = 2.2;
 /** Prédio que é das lojas do térreo para cima: quem o ergue é src/marcos/comercios/predio.ts. */
 function temLoja(p: Predio, comercio: string | null, chao: Chao): boolean {
-  if ((p as { terreo?: readonly unknown[] }).terreo?.length) return true;
+  if (p.terreo) return p.terreo.length > 0;
   const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
   const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   // sem saber o que há embaixo, seis em cada dez no centro têm loja; o resto é garagem e portaria
@@ -120,7 +143,7 @@ function temLoja(p: Predio, comercio: string | null, chao: Chao): boolean {
 
 const feitos = new WeakMap<Predio, { chao: Chao; e: Edificio | null }>();
 /** Moradia de três andares ou mais e galpão grande: o que não é comércio (src/marcos/comercios) nem casa. */
-export function edificioDe(p: Predio, chao: Chao): Edificio | null {
+export function edificioDe(p: Predio, chao: Chao, viz?: Vizinhanca): Edificio | null {
   if (p.uso !== 'predio' && p.uso !== 'galpao') return null;
   const pronto = feitos.get(p);
   if (pronto?.chao === chao) return pronto.e;
@@ -129,13 +152,21 @@ export function edificioDe(p: Predio, chao: Chao): Edificio | null {
   const e = meu && !(p.uso === 'predio' && temLoja(p, comercio, chao)) ? planejarEdificio({
     contorno: p.contorno, frente: p.frente, andares: p.andares, semente: p.semente, uso: p.uso === 'galpao' ? 'galpao' : 'moradia',
     chao: chao.altura, assente: assenteDe(chao).altura, borda: (x, z) => chao.medir(x, z).borda,
+    ...(viz && { vizinho: (x: number, z: number) => viz.andares(x, z, p) }),
   }) : null;
   feitos.set(p, { chao, e });
   return e;
 }
 
+/** O muro em volta de um terreno vazio. */
+function loteMuradoDe(p: Predio, chao: Chao, viz: Vizinhanca): Obra | null {
+  if (p.uso !== 'terreno') return null;
+  const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
+  return planejarLoteMurado({ contorno: p.contorno, frente: p.frente, semente: p.semente, chao: chao.altura, entradas: viz.entradasPerto((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) });
+}
+
 /** O que se ergue neste contorno com o desenho e a física do mesmo plano. Nulo quando fica com o desenho genérico. */
-export const obraDe = (p: Predio, chao: Chao, viz: Vizinhanca): Obra | null => moradaDe(p, chao, viz) ?? edificioDe(p, chao);
+export const obraDe = (p: Predio, chao: Chao, viz: Vizinhanca): Obra | null => moradaDe(p, chao, viz) ?? edificioDe(p, chao, viz) ?? loteMuradoDe(p, chao, viz);
 export type Obra = Pick<Morada, 'solidos' | 'pisos' | 'carros' | 'porta' | 'desenhar'>;
 
 /** Paredes, muros, pilares e piso de garagem como a física os sente: exatamente onde são desenhados. */
