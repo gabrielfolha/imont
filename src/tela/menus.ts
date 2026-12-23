@@ -2,7 +2,7 @@ import { AJUSTES_PADRAO, type Ajustes, CONTROLES, type Opcoes, salvarAjustes } f
 import { PONTOS_SETA, type Resultado } from '../jogo/avaliacao';
 import type { Fase } from '../jogo/fases';
 import type { Progresso } from '../jogo/progresso';
-import { CREDITO_CORPO } from '../pessoas/creditos';
+import { CREDITOS_PESSOAS } from '../pessoas/creditos';
 import { botaoCopiar } from './copiar';
 import { botao, el } from './dom';
 import { estrelas } from './estrelas';
@@ -38,7 +38,7 @@ export class Menu {
       el('div', { class: 'carroDaVez' }, this.tinta, el('span', {}, 'Carro ', this.carro), botao('Abrir garagem', () => acoes.garagem(), 'botao leve')),
       cambio.raiz, comandos.raiz,
       el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.fase)), botao('Ver as teclas', () => acoes.teclas(), 'botao leve'), botao('Cidade (experimental)', () => location.assign('?cidade'), 'botao leve')),
-      el('p', { class: 'creditos' }, `Mapa da cidade: © colaboradores do OpenStreetMap. ${CREDITO_CORPO}. `, el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Créditos')),
+      el('p', { class: 'creditos' }, `Mapa da cidade: © colaboradores do OpenStreetMap. ${CREDITOS_PESSOAS.join('. ')}. `, el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Créditos')),
     ));
     this.mostrar(false);
   }
