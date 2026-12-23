@@ -140,6 +140,11 @@ export class Entrada {
     return { frente: 0, tras: 0, volante: this.volante.angulo / this.maximo, freioMao: 1, analogico: true, meioPe: false };
   }
 
+  /** Deixa a alavanca do freio de mão puxada, como quem vai descer. */
+  puxarFreio(): void {
+    this.freioDeMao.puxado = true;
+  }
+
   /** Chamado uma vez por passo da física. */
   comando(velocidade: number, dt: number): ComandoCompleto {
     if (this.imposto) return { frente: 0, tras: 0, volante: 0, freioMao: 0, analogico: true, meioPe: false, ...this.imposto() };

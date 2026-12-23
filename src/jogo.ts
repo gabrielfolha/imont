@@ -315,6 +315,15 @@ export class Jogo {
   }
 
   /** Desceu ou sentou ao volante: muda o que as teclas e o ponteiro fazem. */
+  /** Tecla F: abre a porta. Quem desce deixa o automático em P e o manual com o freio de mão puxado. */
+  private descerDoCarro(): void {
+    const desceu = !this.aPe.fora && this.aPe.quem.podeDescer;
+    this.aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
+    if (!desceu) return;
+    this.partida.cambio.estacionar();
+    if (this.partida.cambio.modo === 'manual') this.entrada.puxarFreio();
+  }
+
   private trocarDeLugar(fora: boolean): void {
     this.entrada.aPe = fora;
     this.hud.raiz.classList.toggle('aPe', fora);
@@ -367,7 +376,7 @@ export class Jogo {
     if (this.tela === 'resultado' && a === 'recomecar') return this.jogar(this.partida.indice, false);
     if (a === 'seguir') return this.seguir();
     if (this.tela !== 'jogando') return;
-    if (a === 'porta') return this.aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
+    if (a === 'porta') return this.descerDoCarro();
     if (a === 'recomecar') return this.jogar(this.partida.indice, false);
     // a pé, as teclas do carro não fazem nada
     if (this.aPe.fora) return;
@@ -486,7 +495,8 @@ export class Jogo {
     const p = this.partida;
     const { camera } = this.cameras;
     if (this.tela === 'jogando' || this.tela === 'resultado') {
-      p.avancar(dt, () => (this.aPe.fora ? this.entrada.largado() : this.entrada.comando(p.carro.velocidade, PASSO)));
+      p.avancar(dt, () => (this.aPe.fora ? this.entrada.largado() : this.aPe.quem.pedais(this.entrada.comando(p.carro.velocidade, PASSO))));
+      if (this.aPe.parouParaDescer) this.descerDoCarro();
       this.aPe.passo(dt, this.entrada.andar());
       if (this.tela === 'jogando' && !this.aPe.fora && this.opcoes.pedais === 'carro') this.licaoRe.olhar(p, dt);
       if (this.tela === 'jogando' && p.resultado) this.terminou();

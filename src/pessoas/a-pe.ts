@@ -40,7 +40,12 @@ export class APe {
   /** O que a tecla F faz agora, se faz alguma coisa. */
   get dica(): string | null {
     if (this.quem.modo === 'aPe') return this.quem.pertoDoCarro ? 'entrar no carro' : null;
-    return this.quem.modo === 'dentro' && this.quem.podeDescer ? 'descer do carro' : null;
+    return this.quem.modo === 'dentro' && Math.abs(this.bordo.partida.carro.velocidade) <= 0.25 ? 'descer do carro' : null;
+  }
+
+  /** Ele pediu para descer andando e o carro acabou de parar. */
+  get parouParaDescer(): boolean {
+    return this.quem.querDescer && this.quem.podeDescer;
   }
 
   /** A tecla de entrar e sair. `dosOlhos` é a câmera do motorista: dali a passagem é um corte. */
