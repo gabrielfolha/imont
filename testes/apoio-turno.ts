@@ -75,7 +75,8 @@ export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[
     chave(id: string): void {
       const antes = piscaram.length;
       esperar(30, NO_QUADRO, () => piscaram.length > antes);
-      if (piscaram.at(-1) !== id) throw new Error(`a chave de ${id} não veio`);
+      if (piscaram.length === antes) throw new Error(`a chave de ${id} não veio: ninguém chegou em 30 s`);
+      if (piscaram.at(-1) !== id) throw new Error(`esperava a chave de ${id}, e veio a de ${piscaram.at(-1)}`);
     },
     /** Entra no carro, se nada barra. */
     entrar(id: string): CarroDaRua {
