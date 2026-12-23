@@ -20,12 +20,21 @@ export interface Ajustes {
   alturaCamera: number;
 }
 
+/**
+ * Completa: passo a passo da manobra, medidas, planta dos pneus, placa na vaga e trajeto.
+ * Normal: o objetivo no começo, a marca no minimapa e o sensor de estacionamento.
+ * Nenhuma: só o painel do carro.
+ */
+export type Ajuda = 'completa' | 'normal' | 'nenhuma';
+
 export interface Opcoes {
   cambio: 'automatico' | 'manual';
   /** Tudo no teclado, o volante no trackpad ou o volante e os pedais no trackpad. */
   direcao: 'teclado' | 'trackpad' | 'pedais';
   som: boolean;
   espelhosNaTela: boolean;
+  /** Quanto o jogo ajuda por cima da imagem. */
+  ajuda: Ajuda;
   /** Id do carro escolhido; vazio é o primeiro da garagem. */
   carro: string;
 }
@@ -59,7 +68,7 @@ export const AJUSTES_PADRAO: Ajustes = {
   alturaCamera: 2.3,
 };
 
-export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true, carro: '' };
+export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true, ajuda: 'normal', carro: '' };
 
 export const CONTROLES: Controle[] = [
   { chave: 'giroVolante', nome: 'Rapidez do volante', min: 300, max: 2000, passo: 20, unidade: '°/s' },
@@ -116,6 +125,7 @@ export function lerOpcoes(): Opcoes {
     direcao: b.direcao === 'trackpad' || b.direcao === 'pedais' ? b.direcao : 'teclado',
     som: b.som !== false,
     espelhosNaTela: b.espelhosNaTela !== false,
+    ajuda: b.ajuda === 'completa' || b.ajuda === 'nenhuma' ? b.ajuda : 'normal',
     carro: typeof b.carro === 'string' ? b.carro : '',
   };
 }

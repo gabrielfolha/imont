@@ -84,6 +84,15 @@ body:has(.ajustes:not([hidden])) .pneus { right: 344px; }
 @keyframes chegar { from { transform: translate(-50%, -10px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .instrucao.nova { animation: none; } }
 
+.instrucao { transition: opacity 0.5s; }
+.instrucao.lida { opacity: 0; }
+.instrucao.objetivoSo { padding: 10px 20px; }
+.instrucao.objetivoSo :is(.icone, span, .passos) { display: none; }
+.instrucao.objetivoSo strong { font-size: 17px; }
+/* ajuda na tela: a completa mostra tudo; as outras tiram peças */
+[data-ajuda='normal'] :is(.pneus, .marcador) { display: none; }
+[data-ajuda='nenhuma'] :is(.pneus, .marcador, .minimapa, .instrucao, .missao, .cantoDireito) { display: none; }
+
 .marcador { position: absolute; left: 0; top: 0; width: 0; height: 0; color: var(--amarelo); }
 .marcador .placa { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 4px; border-radius: 9px; background: rgba(17, 20, 22, 0.88); white-space: nowrap; }
 .marcador b { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 6px; background: var(--amarelo); color: #17140c; font-size: 18px; font-weight: 800; }
@@ -135,6 +144,9 @@ body:has(.ajustes:not([hidden])) .pneus { right: 344px; }
 .cartao .dica { margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); font-size: 14px; }
 
 .ajustes { position: fixed; right: 16px; top: 16px; bottom: 16px; width: 312px; padding: 18px; border-radius: 12px; background: rgba(17, 20, 22, 0.94); overflow: auto; }
+.ajustes .escolha { margin-bottom: 14px; }
+.ajustes .escolha legend { color: var(--texto); font-size: 14px; }
+.ajustes .escolha button { padding: 7px 4px; font-size: 14px; }
 .ajustes h2 { margin: 0 0 2px; font-size: 18px; }
 .ajustes > p { margin: 0 0 12px; color: var(--apagado); font-size: 13px; }
 .ajustes label { display: grid; grid-template-columns: 1fr auto; font-size: 14px; margin-bottom: 9px; }

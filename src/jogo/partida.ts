@@ -6,17 +6,19 @@ import { type Encosto, Mundo } from '../fisica/mundo';
 import { type Missao, criarMissoes } from '../mapa/missoes';
 import { type Objeto, assentar } from '../mapa/objetos';
 import { criarObstaculos } from '../mapa/obstaculos';
-import { gerarTerreno } from '../mapa/terreno';
+import { alturaChao, gerarTerreno } from '../mapa/terreno';
 import type { Ajustes } from './ajustes';
+import { Sonda } from './arredores';
 import { ANGULO_ACEITO, type Encaixe, type Resultado, medir, pontuar } from './avaliacao';
 import { Cambio, type Comando, type ModoCambio } from './cambio';
 import { type Instrucao, instruir } from './guia';
+import { type Lugar, avaliarLugar } from './lugar';
 import { type Manobra, planejar } from './manobra';
 import { Pedais } from './pedais';
 import { type LadoSeta, Setas } from './setas';
 
 export const PASSO = 1 / 240;
-/** Certo na vaga: o freio de mão termina logo; largar tudo também termina, só que com calma para quem ainda vai acertar. */
+/** Puxar o freio de mão é dizer "fica aqui". Certo na vaga marcada, largar tudo também termina, com calma para quem ainda vai acertar. */
 const TEMPO_FREIO_MAO = 0.5;
 const TEMPO_LARGADO = 3.5;
 /** Encostar de novo no mesmo objeto só conta outro toque depois de desgrudar por este tempo. */
@@ -54,12 +56,18 @@ export class Partida {
   /** Deu seta para o lado da vaga antes de entrar nela; nulo nas missões que não pedem. */
   sinalizou: boolean | null = null;
   aoBater: (e: Encosto) => void = () => undefined;
+  /** Puxou o freio de mão onde não dá para deixar o carro. */
+  aoRecusar: (l: Lugar) => void = () => undefined;
+  /** Mede o que há em volta do carro. */
+  readonly sonda: Sonda;
   private readonly mundo: Mundo;
   private readonly contato = new Map<number, number>();
   private relogio = 0;
   private sobra = 0;
   private comecou = false;
   private fim = 0;
+  /** Já disse que ali não dá, neste puxão do freio de mão. */
+  private recusou = false;
   private volanteAntes = 0;
   /** Os pedais vêm do trackpad. */
   private pes = false;
@@ -75,6 +83,7 @@ export class Partida {
     this.missao = this.missoes[0]!;
     this.manobra = planejar(this.missao, ficha);
     this.obstaculos = criarObstaculos(this.missoes);
+    this.sonda = new Sonda(this.obstaculos, ficha, alturaChao);
     this.mundo = new Mundo(J, gerarTerreno(), [...this.obstaculos]);
     this.carro = new Carro(this.mundo, ficha, [0, 1, 0], [0, 0, 0, 1], retrovisores);
     this.cambio = new Cambio(modo);
@@ -95,7 +104,7 @@ export class Partida {
     this.sinalizou = this.ladoDaSeta ? false : null;
     this.comSeta = 0;
     this.tempo = this.toques = this.manobras = this.fim = this.sentido = this.andou = this.sobra = 0;
-    this.comecou = false;
+    this.comecou = this.recusou = false;
     this.resultado = null;
     this.parada = this.missao.parada ? 0 : null;
     this.recuo = null;
@@ -209,9 +218,21 @@ export class Partida {
     const mexeu = c.frente > 0.05 || c.tras > 0.05 || Math.abs(c.volante - this.volanteAntes) > 1e-5;
     this.volanteAntes = c.volante;
     const puxou = c.freioMao > 0.5;
-    if (!this.certo || Math.abs(v) >= 0.05 || (mexeu && !puxou)) this.fim = 0;
-    else this.fim += PASSO / (puxou ? TEMPO_FREIO_MAO : TEMPO_LARGADO);
-    if (this.fim >= 1) this.resultado = pontuar(this.missao, this.encaixe, this.tempo, this.toques, this.manobras, this.recuo, this.sinalizou);
+    if (!puxou) this.recusou = false;
+    const chegou = this.comecou || this.encaixe.dentro;
+    if (!chegou || Math.abs(v) >= 0.05 || this.recusou || !(puxou || (this.certo && !mexeu))) return void (this.fim = 0);
+    this.fim += PASSO / (puxou ? TEMPO_FREIO_MAO : TEMPO_LARGADO);
+    if (this.fim < 1) return;
+    const lugar = avaliarLugar(this.agora, this.ficha, this.missao, this.encaixe, this.obstaculos, this.sonda);
+    if (lugar.vale) return void (this.resultado = this.pontuar(lugar));
+    this.recusou = true;
+    // no meio da ladeira o freio de mão é parte da missão, não o fim dela
+    if (this.parada === null || this.parada === 1) this.aoRecusar(lugar);
+  }
+
+  private pontuar(lugar: Lugar): Resultado {
+    const { encaixe, tempo, toques, manobras, recuo, parada, sinalizou } = this;
+    return pontuar(this.missao, { encaixe, lugar, tempo, toques, manobras, recuo, parou: parada === null ? null : parada === 1, seta: lugar.onde === 'marcada' ? sinalizou : null });
   }
 
   /** O carro está certo na vaga (falta só ficar parado). */
@@ -230,11 +251,6 @@ export class Partida {
   get visao(): { x: number; z: number; rumo: number } {
     const { pos, rot } = this.agora;
     return this.manobra.via.ver(pos[0], pos[2], rumoDe(rot));
-  }
-
-  /** Quanto já passou da espera para concluir, de 0 a 1. */
-  get confirmacao(): number {
-    return Math.min(1, this.fim);
   }
 
   /** Estado para desenhar agora, entre os dois últimos passos. */

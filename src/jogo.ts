@@ -3,6 +3,7 @@ import { Bordo } from './bordo';
 import type { ModeloCarro } from './carros';
 import { criarCenario, type Cenario } from './cenario';
 import type { Jolt } from './fisica/jolt';
+import type { Encaixe } from './jogo/avaliacao';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
 import { type Acao, Entrada } from './jogo/entrada';
 import { PASSO, type Partida } from './jogo/partida';
@@ -41,6 +42,8 @@ export class Jogo {
   private readonly fundo: Fundo;
   private readonly alvo = new Vector3();
   private relogio = 0;
+  /** A parada obrigatória já foi cumprida no quadro anterior. */
+  private podeSair = false;
   private readonly painel: HTMLElement;
   private cartao: HTMLElement | null = null;
   private ultimo = 0;
@@ -69,7 +72,7 @@ export class Jogo {
       continuar: () => this.continuar(),
       opcoesMudaram: () => this.partida.trocarCambio(this.opcoes.cambio),
     });
-    this.painel = painelAjustes(this.ajustes, () => undefined);
+    this.painel = painelAjustes(this.ajustes, this.opcoes, () => this.usarAjuda());
     this.app.append(this.hud.raiz, this.menu.raiz, this.painel);
     this.som.ligado = this.opcoes.som;
     for (const tipo of ['keydown', 'pointerdown']) addEventListener(tipo, () => this.tela === 'apresentando' && this.comecar());
@@ -101,12 +104,22 @@ export class Jogo {
       this.som.batida(e.velocidade);
       this.hud.avisar(`Encostou: ${e.nome}`, 'ruim');
     };
+    b.partida.aoRecusar = (l) => this.hud.avisar(l.onde === 'longe' ? 'O lugar combinado é mais perto da marca no mapa' : 'Aqui o carro atrapalha a passagem', 'ruim', 2.4);
     b.partida.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
     this.entrada.usarVolante(b.partida.carro.geometria.volanteMaximo);
     this.cameras.ficha = b.ficha;
     this.hud.porMapas(b.minimapa, b.pneus);
+    this.usarAjuda(b);
     b.mostrarVaga();
     return b;
+  }
+
+  /** Leva a "Ajuda na tela" dos ajustes para quem mostra alguma coisa. */
+  private usarAjuda(b = this.bordo): void {
+    const { ajuda } = this.opcoes;
+    b.minimapa.trajeto = ajuda === 'completa';
+    for (const { vaga, parada } of b.vagas) for (const v of [vaga, parada]) v?.soTinta(ajuda !== 'completa');
+    this.hud.usarAjuda(ajuda);
   }
 
   /** Troca o carro que se dirige, na mesma missão, que recomeça com as vagas na medida dele. */
@@ -138,6 +151,7 @@ export class Jogo {
     this.partida.trocarCambio(this.opcoes.cambio);
     this.partida.comecar(indice);
     this.entrada.zerar();
+    this.hud.reiniciar();
     this.bordo.mostrarVaga();
     this.cameras.encerrarApresentacao();
     if (this.cameras.nome === 'vitrine') this.cameras.trocar('atras');
@@ -154,6 +168,7 @@ export class Jogo {
   private comecar(): void {
     this.cameras.encerrarApresentacao();
     this.hud.apresentar(null);
+    this.hud.reiniciar();
     this.tela = 'jogando';
   }
 
@@ -238,7 +253,7 @@ export class Jogo {
     this.entrada.soltar();
     this.painel.hidden = true;
     const i = this.partida.indice;
-    this.cartao = cartaoResultado(r, this.partida.missao.nome, () => this.jogar(i, false), i + 1 < this.partida.missoes.length ? () => this.jogar(i + 1) : null);
+    this.cartao = cartaoResultado(r, this.partida.missao.nome, this.opcoes.ajuda === 'completa', () => this.jogar(i, false), i + 1 < this.partida.missoes.length ? () => this.jogar(i + 1) : null);
     this.app.append(this.cartao);
   }
 
@@ -246,21 +261,31 @@ export class Jogo {
   private acenderVaga(dt: number): void {
     const p = this.partida;
     const { vaga, parada, pare } = this.bordo.vagas[p.indice]!;
-    const chegou = p.encaixe.perto && (p.parada === null || p.parada === 1);
-    vaga.acender(p.certo ? 'certo' : chegou ? 'dentro' : 'vazia', chegou ? p.encaixe : undefined);
+    const guiar = this.opcoes.ajuda === 'completa';
+    const chegou = guiar && p.encaixe.perto && (p.parada === null || p.parada === 1);
+    vaga.acender(!guiar ? 'vazia' : p.certo ? 'certo' : chegou ? 'dentro' : 'vazia', chegou ? this.linhasDaVaga() : undefined);
     if (parada && p.parada !== null) parada.acender(p.parada === 1 ? 'certo' : p.parada > 0 ? 'dentro' : 'vazia');
+    if (parada && !guiar && p.parada === 1 && !this.podeSair) this.hud.avisar('Pode subir', 'bom', 2);
+    this.podeSair = p.parada === 1;
     this.relogio += dt;
     pare.pulsar(this.relogio);
-    pare.grupo.visible = this.tela === 'jogando' && p.instrucao.total - p.instrucao.etapa === 3;
+    pare.grupo.visible = guiar && this.tela === 'jogando' && p.instrucao.total - p.instrucao.etapa === 3;
     if (this.tela !== 'jogando') return;
     if (this.entrada.peloTrackpad && !this.entrada.preso && !this.entrada.imposto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
+  }
+
+  /** As sobras do carro na ordem das linhas pintadas, que não mudam se ele entrou ao contrário. */
+  private linhasDaVaga(): Encaixe {
+    const { encaixe: e } = this.partida;
+    const { frente, tras, esquerda, direita } = e.sobra;
+    return e.invertido ? { ...e, sobra: { frente: tras, tras: frente, esquerda: direita, direita: esquerda } } : e;
   }
 
   /** Que lado interessa ver de perto: o que está apertado ou, com folga dos dois, para onde o volante leva. */
   private manobrando(): Manobrando {
     const { cambio, carro } = this.partida;
     const { volante } = carro.pedais;
-    const a = this.bordo.pneus.arredores;
+    const a = this.bordo.arredores;
     const perto = (l: 'esquerda' | 'direita') => Math.min(a?.vaos[l]?.distancia ?? 9, a?.guia[l] ?? 9);
     const [e, d] = [perto('esquerda'), perto('direita')];
     const lado = Math.min(e, d) < 0.9 && Math.abs(e - d) > 0.1 ? (e < d ? 1 : -1) : Math.abs(volante) > 0.15 ? Math.sign(volante) : 0;
@@ -299,8 +324,10 @@ export class Jogo {
     this.acenderVaga(dt);
     this.hud.atualizar(p, volante, this.entrada.pe);
     if (this.tela !== 'menu') {
-      this.bordo.minimapa.atualizar(p, foto, dt);
-      this.bordo.pneus.atualizar(p, foto, p.carro.pedais.volante);
+      const { bordo, opcoes } = this;
+      const arredores = bordo.medir(foto);
+      if (opcoes.ajuda !== 'nenhuma') bordo.minimapa.atualizar(p, foto, dt);
+      if (opcoes.ajuda === 'completa') bordo.pneus.atualizar(p, foto, arredores, p.carro.pedais.volante);
     }
     this.hud.raiz.classList.toggle('dentro', this.cameras.nome === 'motorista');
     this.hud.raiz.classList.toggle('olhando', olhar.esquerda || olhar.direita || olhar.tras);

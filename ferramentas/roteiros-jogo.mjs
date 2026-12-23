@@ -404,3 +404,29 @@ export async function pedais({ pagina, foto }) {
   await pagina.waitForTimeout(200);
   await foto('pedais-ajustes');
 }
+
+/** Escolhe a "Ajuda na tela" pelo painel, como o jogador. */
+const ajudar = async (pagina, nome) => {
+  await pagina.keyboard.press('KeyT');
+  await pagina.locator('.ajustes').getByRole('button', { name: nome, exact: true }).click();
+  await pagina.keyboard.press('KeyT');
+};
+
+/** As três ajudas na mesma cena, e o carro largado em outra vaga. */
+export async function ajuda({ pagina, foto }) {
+  await ligarPiloto(pagina, 0);
+  await pagina.waitForTimeout(600);
+  await foto('ajuda-normal-inicio');
+  await simular(pagina, 13);
+  await pagina.waitForTimeout(6200);
+  await foto('ajuda-normal');
+  await pagina.keyboard.press('KeyT');
+  await pagina.waitForTimeout(150);
+  await foto('ajuda-painel');
+  await pagina.keyboard.press('KeyT');
+  for (const n of ['Nenhuma', 'Completa']) {
+    await ajudar(pagina, n);
+    await pagina.waitForTimeout(700);
+    await foto(`ajuda-${n.toLowerCase()}`);
+  }
+}

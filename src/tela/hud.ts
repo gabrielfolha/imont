@@ -1,3 +1,4 @@
+import type { Ajuda } from '../jogo/ajustes';
 import type { Partida } from '../jogo/partida';
 import { ROTACAO } from '../fisica/trem';
 import { el, svg } from './dom';
@@ -39,6 +40,7 @@ export class Hud {
   private readonly rpmTexto = el('span');
   private readonly giro = el('div', { class: 'giro' }, this.rpm, this.rpmTexto);
   private readonly aviso = el('div', { class: 'aviso', role: 'status' });
+  private ajuda: Ajuda = 'normal';
   private modo = '';
   private avisoAte = 0;
   private medirEm = 0;
@@ -71,6 +73,17 @@ export class Hud {
     this.raiz.append(...mapas.map((m) => m.raiz));
   }
 
+  /** O que fica por cima da imagem. O estilo esconde o resto pelo atributo. */
+  usarAjuda(a: Ajuda): void {
+    this.ajuda = this.raiz.dataset.ajuda = a;
+    this.quadro.reiniciar();
+  }
+
+  /** A missão começou ou recomeçou. */
+  reiniciar(): void {
+    this.quadro.reiniciar();
+  }
+
   private texto(e: HTMLElement, t: string): void {
     if (this.escrito.get(e) === t) return;
     this.escrito.set(e, t);
@@ -92,7 +105,8 @@ export class Hud {
   /** `pe` é o dedo na zona dos pedais, quando eles estão no trackpad. */
   atualizar(p: Partida, volanteRad: number, pe: { posicao: number; zona: number } | null): void {
     this.texto(this.titulo, p.missao.nome);
-    this.quadro.mostrar(p.instrucao, p.certo);
+    if (this.ajuda === 'completa') this.quadro.mostrar(p.instrucao, p.certo);
+    else this.quadro.mostrarObjetivo(p.missao.instrucao);
     this.texto(this.tempo, segundos(p.tempo));
     this.texto(this.toques, String(p.toques));
     this.texto(this.velocidade, String(Math.round(Math.abs(p.carro.velocidade) * 3.6)));
