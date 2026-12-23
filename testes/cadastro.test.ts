@@ -178,8 +178,8 @@ describe('recortar um contorno', () => {
 describe('a cor do letreiro', () => {
   const verde = ['#1d7a4f', '#ffffff', '#e8ece9'] as const;
   const luz = (c: string) => [1, 3, 5].reduce((s, i) => s + parseInt(c.slice(i, i + 2), 16), 0) / 3;
-  it('banco, posto e operadora com nome de verdade ficam em grafite com letra clara, sem desenho', () => {
-    for (const tipo of ['banco', 'posto', 'loterica', 'celulares'] as const) for (const sorte of [0, 0.5, 0.99]) {
+  it('banco, posto, operadora e hospital com nome de verdade ficam em grafite com letra clara, sem desenho', () => {
+    for (const tipo of ['banco', 'posto', 'loterica', 'celulares', 'hospital'] as const) for (const sorte of [0, 0.5, 0.99]) {
       const [fundo, letra] = marcaDe(tipo, 'Zumbalaia', verde, sorte);
       expect(luz(fundo)).toBeLessThan(80);
       expect(luz(letra)).toBeGreaterThan(200);
@@ -187,7 +187,7 @@ describe('a cor do letreiro', () => {
     }
   });
   it('ramo de rede com nome de verdade só tira de cor neutra; o inventado e a palavra do ramo ficam com a sorteada', () => {
-    for (const tipo of ['farmacia', 'mercado', 'moveis', 'otica'] as const) for (let k = 0; k < 10; k++) expect(NEUTRAS).toContain(marcaDe(tipo, 'Zumbalaia', verde, k / 10));
+    for (const tipo of ['farmacia', 'mercado', 'moveis', 'otica', 'escola'] as const) for (let k = 0; k < 10; k++) expect(NEUTRAS).toContain(marcaDe(tipo, 'Zumbalaia', verde, k / 10));
     expect(marcaDe('banco', undefined, verde, 0)).toBe(verde);
     expect(marcaDe('farmacia', RAMOS.farmacia, verde, 0)).toBe(verde);
     expect(semDesenho('banco', undefined)).toBe(false);
