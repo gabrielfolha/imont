@@ -225,27 +225,6 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .paciencia i[data-humor='ruim'] { background: var(--vermelho); }
 .emTurno .aviso { max-width: min(620px, calc(100% - 40px)); text-align: center; font-size: 16px; }
 
-.chaves { place-self: center; width: min(980px, calc(100% - 32px)); padding: 20px 24px 16px; border-radius: 14px; background: rgba(17, 20, 22, 0.96); }
-.cobertura:has(> .chaves) { background: rgba(10, 12, 13, 0.55); }
-.chaves header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.chaves h2 { margin: 0; font-size: 22px; }
-.chaves header p { margin: 2px 0 0; font-size: 15px; }
-.chaves header .botao { flex: none; }
-.chaves h3 { margin: 14px 0 6px; font-size: 13px; font-weight: 600; color: var(--apagado); }
-.chaves footer { margin-top: 14px; font-size: 13px; color: var(--apagado); }
-.ganchos { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
-.chave { position: relative; display: grid; align-content: start; min-height: 62px; padding: 6px 6px 6px 17px; border: 1px solid transparent; border-radius: 7px; background: rgba(255, 255, 255, 0.085); text-align: left; line-height: 1.25; overflow: hidden; }
-.chave b { font-size: 16px; font-weight: 720; }
-.chave i { position: absolute; left: 0; top: 0; bottom: 0; width: 9px; background: var(--cor); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.3); }
-.chave span, .chave small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chave small { color: var(--apagado); }
-.chave:hover:not(:disabled) { background: rgba(255, 255, 255, 0.17); }
-.chave.vazia { border: 1px dashed var(--linha); background: none; color: var(--apagado); }
-.chave.pedida { border-color: var(--amarelo); background: rgba(244, 178, 35, 0.17); }
-.chave.minha { opacity: 0.55; cursor: default; }
-.chave.minha small { font-size: 0; }
-.chave.minha small::after { content: 'com você'; font-size: 12px; }
-
 .cortina { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; background: #0d0f11; opacity: 0; pointer-events: none; transition: opacity 0.17s; }
 .cortina.fechada { opacity: 1; pointer-events: auto; }
 .cortina p { font-size: 20px; }

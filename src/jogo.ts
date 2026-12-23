@@ -496,9 +496,17 @@ export class Jogo {
     if ((this.entrada.peloTrackpad || this.aPe.fora) && !this.entrada.imposto) void this.entrada.prender();
   }
 
-  /** A pé, ao lado do quadro de chaves do restaurante, ali o F pega uma chave; com um carro dele ao alcance, entra. */
+  /** A pé, ao lado do quadro de chaves do restaurante, ali o F mostra o quadro; com um carro ao alcance, entra. */
   private get noQuadro(): boolean {
     return !!this.expediente?.noQuadro && !this.aPe.podeEntrar;
+  }
+
+  /** O que o F faz agora. No turno, com um carro ao alcance, diz também de quem ele é. */
+  private darDica(): void {
+    const { alvo, dica, quem } = this.aPe;
+    if (this.tela !== 'jogando') return this.hud.dica.mostrar(null);
+    if (this.noQuadro) return this.hud.dica.mostrar('ver as chaves');
+    this.hud.dica.mostrar(dica, (quem.modo === 'aPe' && alvo && this.expediente?.rotulo(alvo)) || null);
   }
 
   /** A câmera está virada para lá. Parede no meio do caminho não conta. */
@@ -736,14 +744,14 @@ export class Jogo {
     this.acenderVaga(dt);
     const dentro = dosOlhos && !this.aPe.fora;
     this.hud.atualizar(p, volante, this.entrada.pe, dentro);
-    this.hud.dica.mostrar(this.tela !== 'jogando' ? null : this.noQuadro ? 'pegar uma chave' : this.aPe.dica);
+    this.darDica();
     if (this.tela !== 'menu') {
       const { bordo, opcoes } = this;
       const arredores = bordo.medir(foto);
       if (opcoes.ajuda !== 'nenhuma') {
         const { fora, camera: olho, quem } = this.aPe;
         const [x, y, z] = quem.pe;
-        bordo.minimapa.atualizar(p, foto, dt, fora ? { x, y, z, rumo: olho.rumo } : null, this.expediente ? this.expediente.destino : undefined);
+        bordo.minimapa.atualizar(p, foto, dt, fora ? { x, y, z, rumo: olho.rumo } : null, this.expediente ? this.expediente.destino : undefined, this.expediente?.marcas);
       }
       if (opcoes.ajuda === 'completa') bordo.pneus.atualizar(p, foto, arredores, p.carro.pedais.volante);
       const leitura = bordo.sensor.atualizar(arredores, p.carro.velocidade, p.cambio.marcha, p.carro.pedais.freioMao > 0.5, dt);

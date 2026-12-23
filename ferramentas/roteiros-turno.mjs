@@ -14,7 +14,7 @@ const lendo = (pagina) => pagina.evaluate(() => {
   const { jogo, estado } = window.__imont;
   const { turno: t, plantao } = jogo.expediente ?? {};
   return {
-    tela: estado.tela, modo: jogo.aPe.quem.modo, pedido: t?.pedido.tipo, cliente: t?.cliente.id, atual: t?.atual?.id, chaves: [...(plantao?.naMao ?? [])].map((c) => c.id), destino: plantao?.destino?.que,
+    tela: estado.tela, modo: jogo.aPe.quem.modo, pedido: t?.pedido.tipo, cliente: t?.cliente.id, atual: t?.atual?.id, presos: plantao?.presos.map((c) => plantao.rotulo(c).carro), destino: plantao?.destino?.que,
     ganho: t?.ganho, tempo: Math.round(t?.tempo ?? 0), carros: jogo.partida.frota.carros.length, x: +estado.x.toFixed(1), z: +estado.z.toFixed(1), aviso: document.querySelector('.aviso.visivel')?.textContent, dica: document.querySelector('.dicaTecla.visivel span')?.textContent,
   };
 });
@@ -66,26 +66,12 @@ export async function novato({ pagina, foto }) {
     await pagina.waitForTimeout(2600);
     await tirar('comeco');
     for (let vez = 0; vez < 12; vez++) {
-      let l = await lendo(pagina);
+      const l = await lendo(pagina);
       if (l.tela === 'resultado') break;
       // o que falta tirar da frente, se é para buscar
       const mexer = l.pedido === 'buscar' ? await pagina.evaluate(() => { const { turno } = window.__imont.jogo.expediente; const de = turno.atual; const r = window.__rota.naFrente(turno); turno.atual = de; return r; }) : [];
       const outro = mexer.length > 0;
       const quem = outro ? mexer[0] : l.cliente;
-      if (!l.chaves.includes(quem)) {
-        if (l.tela !== 'chaves') {
-          await pagina.evaluate(() => { const { quem: q, camera } = window.__imont.jogo.aPe; q.porEm(1.9, -1.3, 0, 1.3); camera.comecar(0); });
-          await pagina.waitForTimeout(500);
-          await tirar('no-quadro');
-          await tecla(pagina, 'KeyF');
-          await pagina.waitForTimeout(300);
-        }
-        await tirar('chaves');
-        await pagina.locator(`[data-carro='${quem}']`).focus();
-        await tecla(pagina, 'Enter');
-        await pagina.waitForTimeout(500);
-        await tirar('com-a-chave');
-      }
       await chegarPerto(pagina, quem);
       await pagina.waitForTimeout(700);
       await tirar('ao-lado');
