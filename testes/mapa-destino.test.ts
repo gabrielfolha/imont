@@ -4,6 +4,7 @@ import { ACOES } from '../src/jogo/entrada';
 import { escreverMetros, quantoFalta } from '../src/jogo/falta';
 import { sorteio } from '../src/mapa/sorteio';
 import { MARCOS } from '../src/marcos';
+import { type Disco, espalhar } from '../src/tela/mapa-cheio/discos';
 import { Ocupados, emendar, escolherNomes } from '../src/tela/mapa-cheio/nomes';
 import { ESCALAS, Vista } from '../src/tela/mapa-cheio/vista';
 import { cidadeDaHistoria } from './apoio-historia';
@@ -22,6 +23,26 @@ function pares(n: number): [{ x: number; z: number }, { x: number; z: number }][
   };
   return Array.from({ length: n }, () => [um(), um()]);
 }
+
+describe('os discos do mapa', () => {
+  const d = (x: number, y: number, raio: number): Disco => ({ x, y, raio });
+  const seCobrem = (l: readonly Disco[]) => l.some((a, i) => l.some((b, k) => k > i && Math.hypot(a.x - b.x, a.y - b.y) < a.raio + b.raio));
+
+  it('o carro parado na porta do trabalho aparece ao lado dele, e o primeiro não sai do lugar', () => {
+    const [eu, trabalho, carro, longe] = espalhar([d(10, 10, 13), d(200, 100, 13), d(203, 96, 11), d(400, 300, 11)]);
+    expect([eu, trabalho, longe]).toEqual([d(10, 10, 13), d(200, 100, 13), d(400, 300, 11)]);
+    expect(seCobrem([trabalho!, carro!])).toBe(false);
+    // para o lado em que já estava, e sem ir longe
+    expect(carro!.x > 203 && carro!.y < 96).toBe(true);
+    expect(Math.hypot(carro!.x - 203, carro!.y - 96)).toBeLessThan(26);
+  });
+
+  it('seis no mesmo ponto e vizinhos em volta não se cobrem', () => {
+    const l = espalhar([d(0, 0, 13), d(0, 0, 13), d(0, 0, 13), d(0, 0, 11), d(0, 0, 11), d(0, 0, 9), d(30, 0, 9), d(0, 31, 9)]);
+    expect(seCobrem(l)).toBe(false);
+    expect(Math.max(...l.map(({ x, y }) => Math.hypot(x, y)))).toBeLessThan(80);
+  });
+});
 
 describe('a vista do mapa', () => {
   const v = new Vista();

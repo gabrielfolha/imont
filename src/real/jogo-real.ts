@@ -615,7 +615,7 @@ export class JogoReal {
     if (jogando && !fora) this.licaoOlhar.olhar(this.entrada, !this.hud.avisando, dt);
     this.relogio.mostrar(this.dia);
     this.darDica(jogando);
-    if (jogando && fora && !this.hud.avisando && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto) this.hud.avisar(CLIQUE_PARA_OLHAR, '', 0.2);
+    if (jogando && fora && !this.hud.avisando && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto && !this.porCima?.tapado) this.hud.avisar(CLIQUE_PARA_OLHAR, '', 0.2);
     const carro = { x: foto.pos[0], z: foto.pos[2], rumo: rumoDe(foto.rot) };
     if (this.loteNoMapa) this.loteNoMapa.turno = this.expediente?.noMapa ?? null;
     this.minimapa.atualizar(this.cidade.plantas(), x, z, fora ? aPe.camera.rumo : carro.rumo, fora ? 0 : p.carro.velocidade, dt, fora ? carro : undefined, this.cidade.paradas(), p.carro.nivel < RESERVA, fora ? aPe.quem.pe[1] : foto.pos[1], p.dele);

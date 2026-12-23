@@ -159,7 +159,7 @@ export class MapaCheio {
       this.velho = true;
       return;
     }
-    const sobre = lugarEm(this.dados.lugares, this.vista, e.clientX, e.clientY);
+    const sobre = lugarEm(this.dados.lugares, this.vista, this.dados.jogador, e.clientX, e.clientY);
     this.tela.style.cursor = sobre ? 'pointer' : '';
     if (sobre === this.sobre) return;
     this.sobre = sobre;
@@ -168,8 +168,8 @@ export class MapaCheio {
 
   private clicar(px: number, py: number): void {
     this.tela.style.cursor = '';
-    const { marcado, lugares } = this.dados;
-    const l = lugarEm(lugares, this.vista, px, py);
+    const { marcado, lugares, jogador: eu } = this.dados;
+    const l = lugarEm(lugares, this.vista, eu, px, py);
     if (l) return this.escolher(l);
     // em cima do alfinete, o clique tira o destino
     if (marcado) {
@@ -243,7 +243,7 @@ export class MapaCheio {
       const [x, y] = vista.naTela(dados.marcado);
       ocupados.cabe(x, y - 20, 0, 22);
     }
-    pintarLugares(g, dados.lugares, vista, this.sobre, ocupados);
+    pintarLugares(g, dados.lugares, vista, dados.jogador, this.sobre, ocupados);
     this.ruas(ocupados);
     if (dados.marcado) alfinete(g, ...vista.naTela(dados.marcado));
     jogador(g, jx, jy, dados.jogador.rumo, dados.aPe);

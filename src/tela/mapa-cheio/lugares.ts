@@ -1,4 +1,5 @@
 import { COR } from '../fundo';
+import { type Disco, espalhar } from './discos';
 import type { Ocupados } from './nomes';
 import type { PontoDoMapa, Vista } from './vista';
 
@@ -29,16 +30,30 @@ const ORDEM: readonly Especie[] = ['chamou', 'trabalho', 'casa', 'carro', 'posto
 /** O clique vale até isto da beira do disco, em pontos. */
 const DEDO = 6;
 
-const aparece = (l: LugarNoMapa, vista: Vista) => vista.escala >= ESPECIES[l.especie].desde;
+/** O jogador, em pontos: nenhum disco fica debaixo dele. */
+const DELE = 13;
+/** Longe do seu lugar mais que isto, em pontos, o disco ganha um traço até ele. */
+const SAIU = 4;
+
+/** Os que aparecem agora, do mais importante para o menos, com o disco de cada um. Os grandes não se cobrem; o pontinho de um comércio não sai do lugar. */
+function naTela(lugares: readonly LugarNoMapa[], vista: Vista, jogador: PontoDoMapa): { l: LugarNoMapa; d: Disco }[] {
+  const { x0, x1, z0, z1 } = vista.janela(20);
+  const vistos = lugares.filter((l) => vista.escala >= ESPECIES[l.especie].desde && l.x > x0 && l.x < x1 && l.z > z0 && l.z < z1).sort((a, b) => ORDEM.indexOf(a.especie) - ORDEM.indexOf(b.especie));
+  const disco = (p: PontoDoMapa, raio: number): Disco => {
+    const [x, y] = vista.naTela(p);
+    return { x, y, raio };
+  };
+  const grandes = vistos.filter((l) => l.especie !== 'comercio');
+  const [, ...postos] = espalhar([disco(jogador, DELE), ...grandes.map((l) => disco(l, ESPECIES[l.especie].raio))]);
+  return vistos.map((l, i) => ({ l, d: postos[i] ?? disco(l, ESPECIES[l.especie].raio) }));
+}
 
 /** O lugar debaixo do ponteiro. */
-export function lugarEm(lugares: readonly LugarNoMapa[], vista: Vista, px: number, py: number): LugarNoMapa | null {
+export function lugarEm(lugares: readonly LugarNoMapa[], vista: Vista, jogador: PontoDoMapa, px: number, py: number): LugarNoMapa | null {
   let melhor: LugarNoMapa | null = null;
   let menor = 0;
-  for (const l of lugares) {
-    if (!aparece(l, vista)) continue;
-    const [x, y] = vista.naTela(l);
-    const sobra = Math.hypot(x - px, y - py) - ESPECIES[l.especie].raio - DEDO;
+  for (const { l, d: { x, y, raio } } of naTela(lugares, vista, jogador)) {
+    const sobra = Math.hypot(x - px, y - py) - raio - DEDO;
     if (sobra < menor) [melhor, menor] = [l, sobra];
   }
   return melhor;
@@ -54,42 +69,54 @@ export function escrever(g: CanvasRenderingContext2D, texto: string, x: number, 
 }
 
 /** Desenha os discos e os nomes que cabem. `sobre` é o que está debaixo do ponteiro: o nome dele sempre aparece. */
-export function pintarLugares(g: CanvasRenderingContext2D, lugares: readonly LugarNoMapa[], vista: Vista, sobre: LugarNoMapa | null, ocupados: Ocupados): void {
-  const { x0, x1, z0, z1 } = vista.janela(20);
-  const vistos = lugares.filter((l) => aparece(l, vista) && l.x > x0 && l.x < x1 && l.z > z0 && l.z < z1).sort((a, b) => ORDEM.indexOf(b.especie) - ORDEM.indexOf(a.especie));
-  for (const l of vistos) {
-    const { raio, cor, tracos } = ESPECIES[l.especie];
-    const [x, y] = vista.naTela(l);
-    g.save();
-    g.translate(x, y);
-    g.beginPath();
-    g.arc(0, 0, raio + (l === sobre ? 1.5 : 0), 0, Math.PI * 2);
-    g.fillStyle = cor;
-    g.fill();
-    g.lineWidth = 1.5;
-    g.strokeStyle = COR.contorno;
-    g.stroke();
-    if (tracos) {
-      g.lineWidth = 1.7;
-      g.lineCap = g.lineJoin = 'round';
-      g.strokeStyle = '#15181a';
-      g.stroke(new Path2D(tracos));
-    }
-    g.restore();
-    ocupados.cabe(x, y, 0, raio * 2);
+export function pintarLugares(g: CanvasRenderingContext2D, lugares: readonly LugarNoMapa[], vista: Vista, eu: PontoDoMapa, sobre: LugarNoMapa | null, ocupados: Ocupados): void {
+  const vistos = naTela(lugares, vista, eu);
+  // o mais importante por cima
+  for (const { l, d } of [...vistos].reverse()) {
+    pintarDisco(g, l, d, vista.naTela(l), l === sobre);
+    ocupados.cabe(d.x, d.y, 0, d.raio * 2);
   }
   g.font = '620 13px system-ui, sans-serif';
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  for (const l of vistos.reverse()) {
-    const { raio, tinta, nome } = ESPECIES[l.especie];
+  for (const { l, d: { x, y, raio } } of vistos) {
+    const { tinta, nome } = ESPECIES[l.especie];
     if (vista.escala < nome && l !== sobre) continue;
-    const [x, y] = vista.naTela(l);
     const largo = g.measureText(l.nome).width;
     const direita = ocupados.cabe(x + raio + 20 + largo / 2, y, 0, Math.max(1, largo - 24));
     if (!direita && l !== sobre && !ocupados.cabe(x - raio - 20 - largo / 2, y, 0, Math.max(1, largo - 24))) continue;
     escrever(g, l.nome, direita || l === sobre ? x + raio + 6 : x - raio - 6 - largo, y, tinta);
   }
+}
+
+function pintarDisco(g: CanvasRenderingContext2D, { especie }: LugarNoMapa, { x, y, raio }: Disco, [lx, ly]: [number, number], maior: boolean): void {
+  const { cor, tracos } = ESPECIES[especie];
+  g.save();
+  g.lineCap = g.lineJoin = 'round';
+  if (Math.hypot(lx - x, ly - y) > SAIU) {
+    g.beginPath();
+    g.moveTo(lx, ly);
+    g.lineTo(x, y);
+    for (const [tinta, largura] of [[COR.contorno, 5], [cor, 2]] as const) {
+      g.strokeStyle = tinta;
+      g.lineWidth = largura;
+      g.stroke();
+    }
+  }
+  g.translate(x, y);
+  g.beginPath();
+  g.arc(0, 0, raio + (maior ? 1.5 : 0), 0, Math.PI * 2);
+  g.fillStyle = cor;
+  g.fill();
+  g.lineWidth = 1.5;
+  g.strokeStyle = COR.contorno;
+  g.stroke();
+  if (tracos) {
+    g.lineWidth = 1.7;
+    g.strokeStyle = '#15181a';
+    g.stroke(new Path2D(tracos));
+  }
+  g.restore();
 }
 
 /** O alfinete do destino, com a ponta no lugar. */

@@ -123,11 +123,11 @@ export class MundoUnico implements PorCima {
     return true;
   }
 
-  /** Aberto por cima do jogo andando, a setinha é do painel. No trackpad o dedo continua no volante. */
+  /** Aberto por cima do jogo andando, a setinha é do painel, e o volante no trackpad fica como estava até ele fechar. */
   private verPainel(sim: boolean): void {
     this.painel.hidden = !sim;
     const { tela, entrada } = this.jogo;
-    if (tela !== 'jogando' || entrada.peloTrackpad) return;
+    if (tela !== 'jogando') return;
     if (sim) entrada.soltar();
     else void entrada.retomar();
   }
