@@ -1,0 +1,206 @@
+// Roteiros de foto e medição do jogo. Cada um recebe a página já aberta no menu.
+
+const estado = (pagina) => pagina.evaluate(() => {
+  const { x, z, rumo, velocidade, marcha, freio, acelerador, toques, tempo, tela, encaixe, resultado } = window.__imont.estado;
+  return { x, z, rumo, velocidade, marcha, freio, acelerador, toques, tempo, tela, encaixe, resultado };
+});
+
+/** Liga o piloto automático numa missão, usando os mesmos comandos do jogador. */
+export const ligarPiloto = (pagina, missao, roteiro) => pagina.evaluate(([m, r]) => {
+  const t = window.__imont;
+  const P = window.__piloto;
+  const criar = { baliza: (p) => P.baliza(p, t.raioMinimo), garagem: (p) => P.garagem(p, t.raioMinimo, -14, -14.95) }[r];
+  const piloto = new P.Piloto(criar, 1 / 240);
+  t.comandar(() => piloto.comando(t.estado));
+  t.missao(m);
+}, [missao, roteiro]);
+
+const simular = (pagina, s) => pagina.evaluate((x) => window.__imont.simular(x), s);
+
+export async function geral({ pagina, foto }) {
+  await foto('menu');
+  await pagina.evaluate(() => { window.__imont.comandar({}); window.__imont.missao(0); });
+  await pagina.waitForTimeout(700);
+  await foto('atras');
+  for (const c of ['motorista', 'cima']) {
+    await pagina.evaluate((n) => window.__imont.camera(n), c);
+    await pagina.waitForTimeout(500);
+    await foto(c);
+  }
+  console.log(await estado(pagina));
+}
+
+/** Baliza inteira, do menu ao resultado, com o jogo desenhando em tempo real. */
+export async function baliza({ pagina, foto }) {
+  await ligarPiloto(pagina, 0, 'baliza');
+  const quando = [[9, 'baliza-1'], [16, 'baliza-2'], [22, 'baliza-3'], [30, 'baliza-4']];
+  const cameras = ['atras', 'atras', 'motorista', 'cima'];
+  for (const [i, [t, nome]] of quando.entries()) {
+    await pagina.evaluate((c) => window.__imont.camera(c), cameras[i]);
+    await pagina.waitForFunction((s) => window.__imont.estado.tempo > s, t, { timeout: 60_000 });
+    await foto(nome);
+    console.log(t, JSON.stringify(await estado(pagina)));
+  }
+  await pagina.evaluate(() => window.__imont.camera('atras'));
+  await pagina.waitForFunction(() => window.__imont.estado.tela === 'resultado', null, { timeout: 60_000 });
+  await pagina.waitForTimeout(400);
+  await foto('resultado');
+  const { fps, cpuMs, gpuMs, escala, desenhos, triangulos } = await pagina.evaluate(() => window.__imont.estado);
+  console.log(JSON.stringify((await estado(pagina)).resultado), { fps, cpuMs, gpuMs, escala, desenhos, triangulos });
+}
+
+/** Garagem e ladeira do começo ao fim, em tempo acelerado, com fotos no caminho. */
+export async function outras({ pagina, foto }) {
+  await ligarPiloto(pagina, 1, 'garagem');
+  for (const [s, c, nome] of [[14, 'atras', 'garagem-1'], [9, 'motorista', 'garagem-2'], [6, 'atras', 'garagem-3']]) {
+    await pagina.evaluate((x) => window.__imont.camera(x), c);
+    await simular(pagina, s);
+    await pagina.waitForTimeout(900);
+    await foto(nome);
+    console.log(JSON.stringify(await estado(pagina)));
+  }
+  await pagina.evaluate(() => window.__imont.camera('atras'));
+  await simular(pagina, 40);
+  await pagina.waitForTimeout(500);
+  await foto('garagem-fim');
+  console.log(JSON.stringify((await estado(pagina)).resultado));
+
+  // ladeira: sobe até a faixa, segura 3 s, arranca com freio de mão e encosta
+  await pagina.evaluate(() => {
+    const t = window.__imont;
+    let fase = 0;
+    let espera = 0;
+    let piloto;
+    const P = window.__piloto;
+    t.comandar(() => {
+      const e = t.estado;
+      const guiar = (x) => Math.max(-0.8, Math.min(0.8, ((x - e.x) * 0.35 - e.rumo) * 2));
+      const ate = (z, vmax) => {
+        const falta = z - e.z;
+        const alvo = Math.min(vmax, Math.sqrt(Math.max(0, falta) * 1.2));
+        return e.velocidade < alvo ? { frente: 0.55, tras: 0 } : { frente: 0, tras: 0.25 };
+      };
+      if (espera < 0.05 && fase === 0) { espera += 1 / 240; return {}; }
+      if (fase === 0) {
+        if (e.z > 48.5) fase = 1;
+        return { ...ate(48.75, 4), volante: guiar(-1.35) };
+      }
+      if (fase === 1) {
+        espera += 1 / 240;
+        if (espera > 5) { fase = 2; espera = 0; }
+        return { tras: 0.7, volante: 0 };
+      }
+      if (fase === 2) {
+        espera += 1 / 240;
+        if (espera > 0.6) fase = 3;
+        return { frente: 0.55, freioMao: 1, volante: 0 };
+      }
+      piloto ??= new P.Piloto(function* (p) {
+        yield { frente: 0, tras: 0, volante: 0, freioMao: 0 };
+        yield* p.seguirLinha(-1.15, 67.6);
+        yield* p.arco(-1, -1, 0.68, t.raioMinimo);
+        yield* p.reto(-1, 1.25);
+        yield* p.arco(-1, 1, 0.01, t.raioMinimo);
+        yield* p.virar(0);
+        for (;;) yield { frente: 0, tras: 0, volante: 0, freioMao: 1 };
+      }, 1 / 240);
+      const c = piloto.comando(e);
+      // na subida o pé precisa vencer o peso
+      return { ...c, frente: c.frente > 0.05 ? c.frente + (e.marcha === 'R' ? 0.22 : 0.46) : c.frente };
+    });
+    t.missao(2);
+  });
+  await simular(pagina, 9);
+  await pagina.waitForTimeout(900);
+  await foto('ladeira-1');
+  console.log(JSON.stringify(await estado(pagina)));
+  await simular(pagina, 5);
+  await pagina.evaluate(() => window.__imont.camera('motorista'));
+  await pagina.waitForTimeout(700);
+  await foto('ladeira-2');
+  await pagina.evaluate(() => window.__imont.camera('atras'));
+  await simular(pagina, 80);
+  await pagina.waitForTimeout(700);
+  await foto('ladeira-fim');
+  console.log(JSON.stringify(await estado(pagina)));
+}
+
+/** O caminho do jogador: cliques e teclas de verdade, sem comando imposto. */
+export async function teclas({ pagina, foto }) {
+  const t = pagina.keyboard;
+  const e = () => pagina.evaluate(() => {
+    const { velocidade, marcha, freio, acelerador, volante, toques, tela } = window.__imont.estado;
+    return JSON.stringify({ v: +(velocidade * 3.6).toFixed(2), marcha, freio: +freio.toFixed(2), acelerador: +acelerador.toFixed(2), volante: +volante.toFixed(3), toques, tela });
+  });
+  const segurar = async (tecla, ms) => { await t.down(tecla); await pagina.waitForTimeout(ms); const r = await e(); await t.up(tecla); return r; };
+  await pagina.getByRole('button', { name: 'Jogar' }).click();
+  await pagina.waitForTimeout(300);
+  console.log('W 1 s      ', await segurar('KeyW', 1000));
+  console.log('S 0,25 s   ', await segurar('KeyS', 250));
+  console.log('S 1,2 s    ', await segurar('KeyS', 1200));
+  await pagina.waitForTimeout(300);
+  await t.down('AltLeft');
+  console.log('Alt+S 1,5 s', await segurar('KeyS', 1500));
+  await t.up('AltLeft');
+  console.log('A 0,8 s    ', await segurar('KeyA', 800));
+  await pagina.waitForTimeout(600);
+  console.log('volante solto, parado', await e());
+  await t.press('KeyR');
+  console.log('R          ', await e());
+  console.log('S em ré    ', await segurar('KeyS', 700));
+  await t.press('Backspace');
+  await pagina.waitForTimeout(200);
+  console.log('Backspace  ', await e());
+  for (const [tecla, nome] of [['KeyZ', 'esquerda'], ['KeyX', 'direita'], ['KeyV', 'tras']]) {
+    await pagina.evaluate(() => window.__imont.camera('motorista'));
+    await t.down(tecla);
+    await pagina.waitForTimeout(700);
+    await foto(`olhar-${nome}`);
+    await t.up(tecla);
+  }
+  await t.press('KeyT');
+  await pagina.waitForTimeout(200);
+  await foto('ajustes');
+  await pagina.locator('.ajustes input').first().fill('600');
+  await pagina.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await pagina.getByRole('button', { name: 'Copiar ajustes' }).click();
+  await pagina.waitForTimeout(200);
+  console.log('copiado    ', (await pagina.evaluate(() => navigator.clipboard.readText())).replace(/\s+/g, ' '));
+  console.log('salvo      ', await pagina.evaluate(() => localStorage.getItem('imont.ajustes')));
+  await pagina.getByRole('button', { name: 'Voltar ao padrão' }).click();
+  await t.press('KeyT');
+  await t.press('Escape');
+  console.log('Esc        ', await e());
+  await pagina.getByRole('button', { name: 'Manual' }).click();
+  await pagina.getByRole('button', { name: 'Trackpad' }).click();
+  await pagina.getByRole('button', { name: 'Jogar' }).click();
+  await pagina.waitForTimeout(500);
+  console.log('ponteiro preso', await pagina.evaluate(() => document.pointerLockElement?.tagName ?? 'não'));
+  await pagina.mouse.move(700, 400);
+  await pagina.mouse.move(820, 400, { steps: 6 });
+  console.log('dedo para a direita', await e());
+  await t.press('KeyE');
+  console.log('E sobe     ', await e());
+  console.log('W manual   ', await segurar('KeyW', 1800));
+  await t.press('ShiftLeft');
+  console.log('Shift sobe ', await e());
+  await foto('manual');
+  await t.press('ControlLeft');
+  console.log('Ctrl desce ', await e());
+}
+
+/** Milissegundos de CPU e GPU por quadro, com e sem os espelhos. */
+export async function medir({ pagina }) {
+  await pagina.evaluate(() => { const t = window.__imont; t.jogo.video.automatica = false; t.comandar({}); t.missao(0); });
+  const ler = async (nome, espelhos, camera) => {
+    await pagina.evaluate(([n, c]) => { const t = window.__imont; t.camera(c); t.jogo.espelhos.porQuadro = n; t.jogo.opcoes.espelhosNaTela = n > 0; }, [espelhos, camera]);
+    await pagina.waitForTimeout(3500);
+    const { fps, cpuMs, gpuMs, escala, desenhos, triangulos } = await pagina.evaluate(() => window.__imont.estado);
+    console.log(nome.padEnd(28), `fps ${fps.toFixed(1)}  cpu ${cpuMs.toFixed(2)} ms  gpu ${gpuMs?.toFixed(2)} ms  escala ${escala}  desenhos ${desenhos}  triângulos ${triangulos}`);
+  };
+  for (const c of ['atras', 'motorista', 'cima']) {
+    await ler(`${c}, 2 espelhos por quadro`, 2, c);
+    await ler(`${c}, 3 espelhos por quadro`, 3, c);
+    await ler(`${c}, sem espelhos`, 0, c);
+  }
+}
