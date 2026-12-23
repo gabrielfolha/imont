@@ -101,11 +101,17 @@ export class PerfilRua {
     return this.rebaixada(lado, z).r;
   }
 
+  /** Onde começa cada patamar da calçada em degraus, até o fim do último. */
+  private espelhos({ z0, z1, passo }: NonNullable<FormaRua['degraus']>): number[] {
+    const n = Math.max(1, Math.round((z1 - z0) / passo));
+    return Array.from({ length: n + 1 }, (_, i) => z0 + ((z1 - z0) * i) / n);
+  }
+
   /** Altura do patamar da calçada em z; sem degraus, é a da própria rua. */
   private patamar(z: number): number {
     const { degraus: d, alturaEm } = this.f;
     if (!d || z <= d.z0 || z >= d.z1) return alturaEm(z);
-    const n = Math.max(1, Math.round((d.z1 - d.z0) / d.passo));
+    const n = this.espelhos(d).length - 1;
     const passo = (d.z1 - d.z0) / n;
     const i = Math.min(n - 1, Math.floor((z - d.z0) / passo));
     const meio = (k: number) => alturaEm(d.z0 + (Math.min(n, Math.max(-1, k)) + 0.5) * passo);
@@ -134,8 +140,8 @@ export class PerfilRua {
 
   /** A calçada onde a guia é rebaixada, até o nível do lote. */
   private rampa(rua: number, guia: GuiaRebaixada, d: number): number {
-    if (d <= 0.024) return rua + 0.018 + ((d - 0.012) / 0.012) * 0.008;
-    if (d <= LARGURA_GUIA) return rua + 0.026 + ((d - 0.024) / (LARGURA_GUIA - 0.024)) * 0.01;
+    // chanfrada: um degrau de 2 cm bastava para prender o pneu que entra enviesado
+    if (d <= LARGURA_GUIA) return rua + (0.036 * d) / LARGURA_GUIA;
     const fim = guia.nivel === undefined ? 1.5 : this.f.calcada;
     return misturar(rua + 0.036, guia.nivel ?? rua + ALTURA_CALCADA, Math.min(1, (d - LARGURA_GUIA) / (fim - LARGURA_GUIA)));
   }
@@ -148,9 +154,9 @@ export class PerfilRua {
     return y;
   }
 
-  /** O pneu anda na pista e atravessa a calçada só onde a guia é rebaixada. */
+  /** O pneu anda na pista e atravessa a calçada só onde a guia é rebaixada por inteiro: na subida dela ele raspa. */
   rodavel(x: number, z: number): boolean {
-    return Math.abs(x) < this.f.meiaLargura - 0.005 || this.rebaixo(x >= 0 ? 'esquerdo' : 'direito', z) > 0.7;
+    return Math.abs(x) < this.f.meiaLargura - 0.005 || this.rebaixo(x >= 0 ? 'esquerdo' : 'direito', z) > 0.97;
   }
 
   encosta(lado: LadoRua, z: number): boolean {
@@ -166,7 +172,7 @@ export class PerfilRua {
     for (const c of rebaixos) for (const s of [-1, 1]) [c.largura / 2, c.largura / 2 + TRANSICAO].forEach((d) => por(c.z + s * d));
     for (const e of encostos) [e.z0, e.z1].forEach(por);
     for (const r of relevos) cortesRelevo(r).zs.forEach(por);
-    if (degraus) for (const z of cortar(degraus.z0, degraus.z1, degraus.passo)) [z, z + ESPELHO].forEach(por);
+    if (degraus) for (const z of this.espelhos(degraus)) [z, z + ESPELHO].forEach(por);
     return [...zs].sort((a, b) => a - b);
   }
 

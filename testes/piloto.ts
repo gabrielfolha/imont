@@ -182,11 +182,14 @@ export function* seguir(p: Piloto, inicio: { x: number; z: number; rumo: number 
       return { feito: andado, rumo: de.rumo + giro, lado: (1 - Math.hypot(dx, dz)) / curva };
     };
     const total = Math.abs(metros);
-    yield* p.virar(volanteDe(curva), inclinado);
-    yield* p.andar(s, (v) => total - onde(v).feito, 1, (v) => {
-      const o = onde(v);
-      return volanteDe(curva - 0.45 * o.lado - s * 1.1 * volta(v.rumo - o.rumo));
-    }, inclinado);
+    // um acerto de poucos centímetros ninguém faz: some no trecho seguinte
+    if (total > 0.05) {
+      yield* p.virar(volanteDe(curva), inclinado);
+      yield* p.andar(s, (v) => total - onde(v).feito, 1, (v) => {
+        const o = onde(v);
+        return volanteDe(curva - 0.45 * o.lado - s * 1.1 * volta(v.rumo - o.rumo));
+      }, inclinado);
+    }
     if (reto) [x, z] = [de.x + sx * metros, de.z + cx * metros];
     else {
       rumo = de.rumo + curva * metros;
