@@ -100,8 +100,37 @@ const pintada = (g: BufferGeometry, cor: string): BufferGeometry => {
   return g;
 };
 
-/** Os faróis de todos os cruzamentos: postes numa malha, luzes noutra. */
+/** Daqui para lá não se desenha o farol, em metros. */
+const LONGE = 190;
+
+/** Os faróis de todos os cruzamentos. Só os de perto dos olhos são desenhados. */
 export class SemaforosNaRua {
+  readonly grupo = new Group();
+  private readonly todos: { x: number; z: number; f: FaroisDoCruzamento }[] = [];
+
+  constructor(postes: readonly PosteDeFarol[], farois: ReadonlyMap<string, Semaforo>, altura: (x: number, z: number) => number) {
+    const [luz, ferro] = [materialDasLuzes(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 })];
+    for (const [no, farol] of farois) {
+      const daqui = postes.filter((p) => p.cruzamento === no);
+      if (!daqui.length) continue;
+      const f = new FaroisDoCruzamento(daqui, farol, altura, luz, ferro);
+      this.todos.push({ x: daqui[0]!.direita[0], z: daqui[0]!.direita[1], f });
+      this.grupo.add(f.grupo);
+    }
+    this.atualizar(0);
+  }
+
+  /** Acende o que está aceso neste instante do trânsito. */
+  atualizar(t: number, olho?: { x: number; z: number }): void {
+    for (const { x, z, f } of this.todos) {
+      f.grupo.visible = !olho || Math.hypot(x - olho.x, z - olho.z) < LONGE;
+      if (f.grupo.visible) f.atualizar(t);
+    }
+  }
+}
+
+/** Os faróis de um cruzamento: postes numa malha, luzes noutra. */
+class FaroisDoCruzamento {
   readonly grupo = new Group();
   private readonly luzes: Luz[] = [];
   private readonly acesas: InstancedMesh;
@@ -109,27 +138,22 @@ export class SemaforosNaRua {
   private readonly partes: BufferGeometry[] = [];
   private readonly lugares: Matrix4[] = [];
 
-  constructor(postes: readonly PosteDeFarol[], private readonly farois: ReadonlyMap<string, Semaforo>, private readonly altura: (x: number, z: number) => number) {
+  constructor(postes: readonly PosteDeFarol[], private readonly farol: Semaforo, private readonly altura: (x: number, z: number) => number, luz: MeshBasicMaterial, ferro: MeshStandardMaterial) {
     for (const p of postes) this.erguer(p);
     const quadrado = new PlaneGeometry(1, 1);
     this.quadros = new InstancedBufferAttribute(new Float32Array(this.lugares.length), 1);
     quadrado.setAttribute('quadro', this.quadros);
-    this.acesas = new InstancedMesh(quadrado, materialDasLuzes(), this.lugares.length);
+    this.acesas = new InstancedMesh(quadrado, luz, this.lugares.length);
     this.lugares.forEach((m, i) => {
       this.acesas.setMatrixAt(i, m);
       this.acesas.setColorAt(i, CORES.apagada);
     });
-    this.acesas.frustumCulled = false;
-    if (this.partes.length) {
-      const ferro = new Mesh(mergeGeometries(this.partes), new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 }));
-      ferro.castShadow = ferro.receiveShadow = true;
-      this.grupo.add(ferro);
-    }
-    this.grupo.add(this.acesas);
-    this.atualizar(0);
+    this.acesas.computeBoundingSphere();
+    const malha = new Mesh(mergeGeometries(this.partes), ferro);
+    malha.castShadow = malha.receiveShadow = true;
+    this.grupo.add(malha, this.acesas);
   }
 
-  /** Acende o que está aceso neste instante do trânsito. */
   atualizar(t: number): void {
     for (const l of this.luzes) {
       const { cor, quadro } = l.mostra(t);
@@ -140,7 +164,7 @@ export class SemaforosNaRua {
   }
 
   private erguer(p: PosteDeFarol): void {
-    const farol = this.farois.get(p.cruzamento)!;
+    const { farol } = this;
     const atravessa = Math.atan2(p.esquerda[0] - p.direita[0], p.esquerda[1] - p.direita[1]);
     // o poste de quem chega de carro também leva o boneco; do outro lado da rua, um poste só para ele
     this.poste(p.direita, p.grupo ? POSTE.alto : PE.altura + 0.55);

@@ -163,7 +163,7 @@ class Construtor {
       const id = nomeDaVia(rua, volta, faixa);
       const [esquerda, aDireita] = rua.maoUnica ? [nomeDaVia(rua, false, faixa + 1), nomeDaVia(rua, false, faixa - 1)] : [nomeDaVia(rua, !volta), null];
       const guia = rua.pista / 2 - direita;
-      this.vias.set(id, { id, linha, largura, guia, limite: rua.limite ?? RUA_COMUM, depois: [], faixas, aoLado: { esquerda, direita: faixa > 0 ? aDireita : null, mesmoSentido: !!rua.maoUnica } });
+      this.vias.set(id, { id, linha, largura, guia, calcada: doLado(rua.calcada, volta ? 1 : -1), limite: rua.limite ?? RUA_COMUM, depois: [], faixas, aoLado: { esquerda, direita: faixa > 0 ? aDireita : null, mesmoSentido: !!rua.maoUnica } });
     }
   }
 
@@ -191,7 +191,7 @@ class Construtor {
           const saida = this.vias.get(nomeDaVia(para.rua, !para.comeca, nova))!;
           const id = `${n.id}:${entrada.id}>${saida.id}`;
           const linha = new Linha(curva(entrada.linha.em(entrada.linha.total), saida.linha.em(0)));
-          novas.push({ via: { id, linha, largura: 3, guia: 9, limite: Math.min(entrada.limite, saida.limite), depois: [saida.id], faixas: [] }, de, entra: entrada.id, vira, saida: saida.id });
+          novas.push({ via: { id, linha, largura: 3, guia: 9, calcada: 0, limite: Math.min(entrada.limite, saida.limite), depois: [saida.id], faixas: [] }, de, entra: entrada.id, vira, saida: saida.id });
           depois.push(id);
         }
         this.vias.set(entrada.id, { ...entrada, depois });

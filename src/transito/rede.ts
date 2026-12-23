@@ -9,6 +9,8 @@ export interface Via {
   largura: number;
   /** Do meio dela até a guia da direita. */
   guia: number;
+  /** Largura da calçada da direita. */
+  calcada: number;
   /** As vias do lado, na mesma rua. */
   aoLado?: { esquerda: string | null; direita: string | null; mesmoSentido: boolean };
   /** Velocidade de quem tem a pista livre, m/s. */

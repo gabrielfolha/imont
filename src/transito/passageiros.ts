@@ -32,32 +32,47 @@ export class Passageiros implements Ato {
   /** Os que estão sentados. Vai pendurado no ônibus. */
   readonly sentados = new Group();
   private readonly todos: Usuario[] = [];
-  private readonly pontos: readonly string[];
+  private pontos: readonly string[] = [];
+  /** A volta que o ônibus fazia quando os lugares foram dados. */
+  private volta: readonly string[] | null = null;
   private readonly sorte: () => number;
   private parou: string | null = null;
 
-  constructor(elenco: Elenco, private readonly onibus: Motorista, private readonly rede: RedeViaria, private readonly chao: (x: number, z: number) => number, quantos = 6, semente = 60) {
+  /** `escondido` diz onde dá para alguém surgir no ponto sem ninguém ver. */
+  constructor(elenco: Elenco, private readonly onibus: Motorista, private readonly rede: RedeViaria, private readonly chao: (x: number, z: number) => number, private readonly escondido: (x: number, z: number) => boolean = () => true, quantos = 6, semente = 60) {
     this.sorte = sorteio(semente);
-    this.pontos = onibus.linha!.vias.filter((v) => rede.pontos?.has(v));
     for (let i = 0; i < quantos; i++) {
       const cara: Aparencia = sortearAparencia(semente + i * 7);
-      const u: Usuario = { quem: elenco.criar(`passageiro-${semente}-${i}`, cara), onde: i % 3 === 2 ? 'dentro' : 'ponto', via: this.pontos[i % this.pontos.length]!, banco: i, vez: Math.floor(i / this.pontos.length) };
-      const banco = new Mesh<BufferGeometry>(noBanco(BANCOS[i % BANCOS.length]!, cara), materialPessoa());
-      banco.visible = u.onde === 'dentro';
-      this.sentados.add(banco);
-      this.todos.push(u);
-      if (u.onde === 'ponto') {
-        const [x, z] = this.lugar(u);
-        u.quem.aparecer(x, z, this.praRua(u.via));
-        this.esperar(u);
-      }
+      this.todos.push({ quem: elenco.criar(`passageiro-${semente}-${i}`, cara), onde: 'dentro', via: '', banco: i, vez: 0 });
+      this.sentados.add(new Mesh<BufferGeometry>(noBanco(BANCOS[i % BANCOS.length]!, cara), materialPessoa()));
     }
+    this.distribuir();
     onibus.linha!.segura = () => this.todos.some((u) => u.onde !== 'rua' && !u.quem.livre && this.parou === u.via);
   }
 
   zerar(): void {}
 
+  /** O ônibus vai fazer outra volta: uns já estão dentro dele, os outros esperam nos pontos dela. */
+  private distribuir(): void {
+    const { vias } = this.onibus.linha!;
+    this.volta = vias;
+    this.parou = null;
+    this.pontos = vias.filter((v) => this.rede.pontos?.has(v));
+    this.todos.forEach((u, i) => {
+      u.quem.parar().sumir();
+      u.via = this.pontos[i % this.pontos.length]!;
+      u.vez = Math.floor(i / this.pontos.length);
+      const [x, z] = this.lugar(u);
+      u.onde = i % 3 === 2 || !this.escondido(x, z) ? 'dentro' : 'ponto';
+      this.sentados.children[u.banco]!.visible = u.onde === 'dentro';
+      if (u.onde === 'dentro') return;
+      u.quem.aparecer(x, z, this.praRua(u.via));
+      this.esperar(u);
+    });
+  }
+
   passo(dt: number): void {
+    if (this.onibus.linha!.vias !== this.volta) this.distribuir();
     for (const u of this.todos) u.quem.passo(dt);
     const linha = this.onibus.linha!;
     const aqui = linha.aberto ? this.onibus.trecho(this.onibus.s).via.id : null;
