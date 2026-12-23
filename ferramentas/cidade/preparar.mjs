@@ -134,7 +134,9 @@ function parametros(tags) {
   const supostas = c.tipo === 'servico' ? 1 : mao && c.tipo === 'rua' ? 1 : 2;
   const faixas = limitar(Number(tags.lanes) || supostas, 1, 4);
   let largura;
-  if (c.tipo === 'rodovia') largura = faixas * 3.5 + 1;
+  // rodovia: faixas de 3,6 m e acostamento asfaltado, de 2,5 m de cada lado na pista simples; na alça e na pista de
+  // mão única, 1,6 m à direita e 0,6 m à esquerda (as mesmas medidas que o jogo usa para pintar a linha de bordo)
+  if (c.tipo === 'rodovia') largura = faixas * 3.6 + (mao ? 2.2 : 5);
   else if (c.tipo === 'servico') largura = tags.service === 'alley' || tags.service === 'driveway' ? 3.2 : 4.5;
   else if (rotatoria) largura = 6.5;
   else {
