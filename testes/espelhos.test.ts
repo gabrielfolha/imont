@@ -1,7 +1,7 @@
 import { Box3, Matrix4, type Mesh, type PerspectiveCamera, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type FichaCarro, hatch91, lumiar4 } from '../src/carros';
-import { DOBRADO, dobrarEspelhos } from '../src/carros/comum/espelhos';
+import { DOBRADO, anguloDobrado, dobrarEspelhos } from '../src/carros/comum/espelhos';
 import { CarrosNaRua } from '../src/cenario/carros';
 import { type CarroDaRua, type Dobrou, Frota, type ObjetoCarro } from '../src/fisica/frota';
 import { retrovisoresDe } from '../src/fisica/forma';
@@ -80,7 +80,7 @@ describe('retrovisor que dobra', () => {
 
   it.each([
     ['poste, de frente', () => [poste(x + 0.12, 5)], 15, 1],
-    ['poste, de ré', () => [poste(x + 0.12, -5)], -8, -1],
+    ['poste, de ré', () => [poste(x + 0.12, -2)], -8, -1],
     ['muro comprido', () => [muro(x + 0.1, 10)], 15, 1],
     ['poste a 50 km/h', () => [poste(x + 0.12, 8)], 50, 1],
   ] as const)('passando 5 cm em cima de %s, o espelho dobra e o carro segue igual', (_, fixos, kmh, para) => {
@@ -94,7 +94,7 @@ describe('retrovisor que dobra', () => {
     expect((Math.abs(r.rumo - livre.rumo) * 180) / Math.PI).toBeLessThan(0.5);
     // não é batida: nem toque na nota, nem marca na lataria
     expect([p.toques, p.impactos, c.batidas.length, p.dobras.length]).toEqual([0, 0, 0, 1]);
-    expect(p.frota.foto(c).espelhos[0]).toBeCloseTo(para * DOBRADO, 5);
+    expect(p.frota.foto(c).espelhos[0]).toBeCloseTo(anguloDobrado(para), 5);
     p.fim();
   });
 
@@ -111,7 +111,7 @@ describe('retrovisor que dobra', () => {
     expect([c.carro.espelhos, parado.carro.espelhos]).toEqual([[1, 0], [0, -1]]);
     expect(parado.carro.dormindo).toBe(true);
     expect(distancia(parado.objeto.pos, antes)).toBe(0);
-    expect(p.frota.foto(parado).espelhos[1]).toBeCloseTo(-DOBRADO, 5);
+    expect(p.frota.foto(parado).espelhos[1]).toBeCloseTo(-DOBRADO.frente, 5);
     expect(Math.abs(r.velocidade / livre.velocidade - 1)).toBeLessThan(0.02);
     expect((Math.abs(r.rumo - livre.rumo) * 180) / Math.PI).toBeLessThan(0.5);
     expect([p.toques, p.impactos]).toEqual([0, 0]);
@@ -142,7 +142,7 @@ describe('retrovisor que dobra', () => {
     // dobrado, não esbarra outra vez
     expect(p.frota.esbarrar(gx, gz - 0.2, 0.25, 1.2, 0) === null).toBe(true);
     p.rodar(3);
-    expect([c.carro.dormindo, p.frota.foto(c).espelhos[0]]).toEqual([true, -DOBRADO]);
+    expect([c.carro.dormindo, p.frota.foto(c).espelhos[0]]).toEqual([true, -DOBRADO.frente]);
     p.fim();
   });
 
@@ -155,7 +155,7 @@ describe('retrovisor que dobra', () => {
     const { objeto } = c;
     p.frota.tirar(c);
     const volta = p.frota.por(objeto, { volta: { estado, batidas: [], posto: objeto.pos } });
-    expect(p.frota.foto(volta).espelhos).toEqual([0, DOBRADO]);
+    expect(p.frota.foto(volta).espelhos).toEqual([0, DOBRADO.tras]);
     expect(p.frota.abrirEspelhos(volta)).toBe(true);
     expect(p.frota.abrirEspelhos(volta)).toBe(false);
     p.rodar(0.6);
@@ -215,10 +215,10 @@ describe('o espelho na tela', () => {
       expect(e.fora).toBeGreaterThan(vidro.x + 0.05);
       expect(e.dentro).toBeGreaterThan(vidro.x - 0.2);
     }
-    for (const a of [DOBRADO, -DOBRADO]) {
+    for (const a of [DOBRADO.tras, -DOBRADO.frente]) {
       medir(a).forEach((e, i) => {
         expect(aberto[i]!.fora - e.fora).toBeGreaterThan(0.02);
-        expect(aberto[i]!.dentro - e.dentro).toBeLessThan(0.04);
+        expect(aberto[i]!.dentro - e.dentro).toBeLessThan(0.01);
       });
     }
     medir(0);
@@ -269,7 +269,7 @@ describe('o espelho na tela', () => {
     };
     const [e, , d] = olhar(0) as [Vector3, Vector3, Vector3];
     expect([e.z, d.z].every((z) => z < -0.97)).toBe(true);
-    const [e2, dentro, d2] = olhar(DOBRADO) as [Vector3, Vector3, Vector3];
+    const [e2, dentro, d2] = olhar(DOBRADO.tras) as [Vector3, Vector3, Vector3];
     expect(e2.x).toBeLessThan(-0.7);
     expect(d2.x).toBeGreaterThan(0.7);
     expect(dentro.z).toBeLessThan(-0.97);
