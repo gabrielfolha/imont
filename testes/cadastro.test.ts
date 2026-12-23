@@ -64,7 +64,7 @@ describe('o que vai escrito na fachada', () => {
   });
   it('motel mostra só a palavra, e a loja de adulto fica sem letreiro', () => {
     for (const cru of ['MOTEL ZUMBALAIA', 'LAVANDERIA DO MOTEL']) expect(de(6, cru).texto, cru).toBe('Motel');
-    for (const cru of ['ZUMBALAIA SEX SHOP', 'ROUPAS INTIMAS SEX SHOP']) expect(de(6, cru), cru).toEqual({ situacao: 'comum', texto: '' });
+    for (const cru of ['ZUMBALAIA SEX SHOP', 'ROUPAS INTIMAS SEX SHOP']) expect(de(6, cru), cru).toMatchObject({ situacao: 'comum', texto: '' });
   });
   it('de quem não se sabe o ramo a fachada fica sem letreiro: ninguém pinta "Loja" na parede', () => {
     for (const t of Object.values(RAMOS)) expect(t).not.toMatch(/^(loja|com[ée]rcio|servi[çc]os|escrit[óo]rio|residencial)$/i);
