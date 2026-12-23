@@ -3,14 +3,12 @@ import type { FichaCarro, Lataria } from '../../src/carros/tipos';
 import { type Casco, type P2, type P3, ateContorno, camadas, contornoConvexo, enxugar, fatia } from './geometria';
 import type { Vistas } from './malha';
 
-/** Um pedaço do carro: de que altura a que altura, de onde a onde no comprimento e de quanto a quanto do meio para os lados. */
+/** Um pedaço do carro: de que altura a que altura e de onde a onde no comprimento. */
 interface Celula {
   y0: number;
   y1: number;
   z0: number;
   z1: number;
-  x0: number;
-  x1: number;
 }
 interface Peca {
   c: Celula;
@@ -29,18 +27,15 @@ interface Ponta {
 const SOBRA = 0.011;
 const ALTURAS = [0.16, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.35];
 const FIM = 99;
-/** A placa sai uns 2 cm do para-choque e leva o casco dela. */
-const CORTES_X = [0.13, 0.17, 0.205, 0.25, 0.34, 0.48];
 const CORTES_Y = [0.3, 0.36, 0.42, 0.48, 0.54, 0.6, 0.66, 0.72, 0.78, 0.84, 0.9];
 /** Erro que se perdoa, em metros, e quanto um corte a mais tem de melhorar para valer o casco. */
 const PERDOA = 0.006;
 const VALE = 0.012;
 const MAXIMO = 28;
 /** O que ainda se aceita na faixa toda: daí para cima cada milímetro custa muito. */
-const LIMITE = 0.012;
+const LIMITE = 0.01;
 
-const cabe = ({ y0, y1, z0, z1, x0, x1 }: Celula, [x, y, z]: P3) =>
-  y >= y0 - SOBRA && y <= y1 + SOBRA && z >= z0 - SOBRA && z <= z1 + SOBRA && Math.abs(x) >= x0 && Math.abs(x) <= x1 + 0.002;
+const cabe = ({ y0, y1, z0, z1 }: Celula, [, y, z]: P3) => y >= y0 - SOBRA && y <= y1 + SOBRA && z >= z0 - SOBRA && z <= z1 + SOBRA;
 const chapa = (p: P3[]) => [0, 1, 2].some((e) => Math.max(...p.map((q) => q[e]!)) - Math.min(...p.map((q) => q[e]!)) < 0.05);
 
 class Escultor {
@@ -48,12 +43,15 @@ class Escultor {
   erro = 0;
   private readonly faixas: (readonly [number, number])[];
   private readonly pontas: Ponta[];
-  /** Um ponto por casinha de 3 cm: chega para escolher os cortes. */
+  /** Um ponto por casinha de 3 cm de lado, mais curta ao longo do carro, onde o para-lama começa de repente: chega para escolher os cortes. */
   private readonly poucos: P3[];
   private readonly feitas = new Map<string, Peca | null>();
   private readonly z: [number, number];
 
-  constructor(private readonly pontos: P3[], vistas: Vistas, private readonly f: FichaCarro) {
+  /** Os que já vêm prontos, em cada faixa. */
+  private readonly prontos: { faixas: P2[][]; z: readonly [number, number] }[];
+
+  constructor(private readonly pontos: P3[], vistas: Vistas, private readonly f: FichaCarro, prontos: readonly Casco[]) {
     const ys = [...ALTURAS.filter((y) => y < f.altura - 0.25), f.altura + 0.02];
     this.faixas = ys.slice(1).map((y, i) => [ys[i]!, y]);
     this.faixas.push([0.2, 1]);
@@ -63,9 +61,10 @@ class Escultor {
     const peso = (y: number, z: number) => (y < 0.75 ? 1 : y < 0.95 ? 0.5 : 0.04) * (y < 2 * f.raioRoda && Math.abs(Math.abs(z) - eixo) < f.raioRoda + 0.1 ? 0.25 : 1);
     const toda = this.faixas.length - 1;
     this.pontas = this.faixas.flatMap(([a, b], faixa) => vistas.silhueta(a, b).filter((_, i) => i % 2 === 0).map(([x, z]) => ({ x, z, faixa, peso: faixa === toda ? 40 : peso(a, z) })));
+    this.prontos = prontos.map((c) => ({ faixas: this.faixas.map(([a, b]) => fatia(c, a, b)), z: [Math.min(...c.pontos.map((p) => p[2])) - 0.25, Math.max(...c.pontos.map((p) => p[2])) + 0.25] }));
     const casas = new Map<string, P3>();
     for (const p of pontos) {
-      const k = `${Math.round(p[0] / 0.03)} ${Math.round(p[1] / 0.02)} ${Math.round(p[2] / 0.03)}`;
+      const k = `${Math.round(p[0] / 0.03)} ${Math.round(p[1] / 0.02)} ${Math.round(p[2] / 0.012)}`;
       const o = casas.get(k);
       if (!o || Math.abs(p[0]) + Math.abs(p[2]) > Math.abs(o[0]) + Math.abs(o[2])) casas.set(k, p);
     }
@@ -74,7 +73,7 @@ class Escultor {
   }
 
   private fazer(c: Celula, fino = false): Peca | null {
-    const k = [c.y0, c.y1, c.z0, c.z1, c.x0, c.x1].map((v) => v.toFixed(3)).join() + fino;
+    const k = [c.y0, c.y1, c.z0, c.z1].map((v) => v.toFixed(3)).join() + fino;
     let p = this.feitas.get(k);
     if (p !== undefined) return p;
     p = null;
@@ -93,10 +92,11 @@ class Escultor {
     for (const { x, z, faixa, peso } of this.pontas) {
       let m = Infinity;
       for (const p of pecas) if (z > p.c.z0 - 0.25 && z < p.c.z1 + 0.25) m = Math.min(m, ateContorno(p.faixas[faixa]!, x, z));
+      for (const p of this.prontos) if (z > p.z[0] && z < p.z[1]) m = Math.min(m, ateContorno(p.faixas[faixa]!, x, z));
       m = Math.abs(m);
       if (m <= PERDOA || m > 0.3) continue;
       soma += (m - PERDOA) ** 2 * peso;
-      if (m > LIMITE && faixa === this.faixas.length - 1) soma += (m - LIMITE) ** 2 * 1500;
+      if (m > LIMITE && faixa === this.faixas.length - 1) soma += (m - LIMITE) ** 2 * 3000;
     }
     return soma;
   }
@@ -106,14 +106,27 @@ class Escultor {
     this.erro = erro;
   }
 
+  /** No ônibus a caixa de roda passa de 1 m de altura e aparece como um buraco do lado: de onde a onde ele vai. */
+  private vaoDaRoda(eixo: number): [number, number] | null {
+    const lado = this.pontas.filter((p) => p.faixa === this.faixas.length - 1 && p.x > 0 && Math.abs(p.z - eixo) < this.f.raioRoda + 0.4);
+    const fundo = Math.max(...lado.map((p) => p.x)) - 0.04;
+    const largura = (z: number) => Math.max(...lado.filter((p) => Math.abs(p.z - z) < 0.03).map((p) => p.x));
+    if (largura(eixo) > fundo) return null;
+    let [a, b] = [eixo, eixo];
+    while (largura(a) < fundo) a -= 0.01;
+    while (largura(b) < fundo) b += 0.01;
+    return [a, b];
+  }
+
   /** Três andares de cinco fatias (ponta, roda, meio, roda e ponta) e a cabine. */
   private comecar(): void {
     const { entreEixos, raioRoda, altura } = this.f;
     const [e, r] = [entreEixos / 2, raioRoda];
-    const z = [-FIM, -e - r - 0.05, -e + r + 0.05, e - r - 0.05, e + r + 0.05, FIM];
+    const roda = (eixo: number) => this.vaoDaRoda(eixo) ?? [eixo - r - 0.05, eixo + r + 0.05];
+    const z = [-FIM, ...roda(-e), ...roda(e), FIM];
     const y = [0, Math.min(0.5, 2 * r - 0.12), 2 * r, Math.min(altura * 0.7, 1.15)];
-    const pecas = y.slice(1).flatMap((y1, a) => z.slice(1).map((z1, i) => this.fazer({ y0: y[a]!, y1, z0: z[i]!, z1, x0: 0, x1: FIM })));
-    const certas = [...pecas, this.fazer({ y0: y[3]!, y1: FIM, z0: -FIM, z1: FIM, x0: 0, x1: FIM })].filter((p) => p !== null);
+    const pecas = y.slice(1).flatMap((y1, a) => z.slice(1).map((z1, i) => this.fazer({ y0: y[a]!, y1, z0: z[i]!, z1 })));
+    const certas = [...pecas, this.fazer({ y0: y[3]!, y1: FIM, z0: -FIM, z1: FIM })].filter((p) => p !== null);
     this.trocar(certas, this.medir(certas));
   }
 
@@ -141,9 +154,8 @@ class Escultor {
     for (;;) {
       let melhor: { pecas: Peca[]; erro: number } | null = null;
       for (const a of this.pecas) for (const b of this.pecas) {
-        const largas = a.c.x0 === b.c.x0 && a.c.x1 === b.c.x1;
-        const lado = largas && a.c.y0 === b.c.y0 && a.c.y1 === b.c.y1 && a.c.z1 === b.c.z0;
-        const cima = largas && a.c.z0 === b.c.z0 && a.c.z1 === b.c.z1 && a.c.y1 === b.c.y0;
+        const lado = a.c.y0 === b.c.y0 && a.c.y1 === b.c.y1 && a.c.z1 === b.c.z0;
+        const cima = a.c.z0 === b.c.z0 && a.c.z1 === b.c.z1 && a.c.y1 === b.c.y0;
         const uma = lado || cima ? this.fazer({ ...a.c, z1: b.c.z1, y1: b.c.y1 }) : null;
         if (!uma) continue;
         const pecas = [...this.pecas.filter((p) => p !== a && p !== b), uma];
@@ -156,8 +168,8 @@ class Escultor {
   }
 
   /** Corta a peça em que um corte mais ajuda, enquanto valer um casco a mais. */
-  private cortar(): void {
-    while (this.pecas.length < MAXIMO) {
+  private cortar(maximo: number): void {
+    while (this.pecas.length < maximo) {
       let melhor: { pecas: Peca[]; erro: number } | null = null;
       for (const p of this.pecas) {
         const { c } = p;
@@ -166,7 +178,6 @@ class Escultor {
         const pares = [
           ...CORTES_Y.filter((y) => y > c.y0 + 0.09 && y < c.y1 - 0.09).map((y) => [{ ...c, y1: y }, { ...c, y0: y }] as const),
           ...Array.from({ length: n - 1 }, (_, i) => a + ((b - a) * (i + 1)) / n).map((z) => [{ ...c, z1: z }, { ...c, z0: z }] as const),
-          ...(Math.max(-c.z0, c.z1) < FIM || c.x0 > 0 || c.x1 < FIM ? [] : CORTES_X).map((x) => [{ ...c, x1: x }, { ...c, x0: x }] as const),
         ];
         const outras = this.pecas.filter((o) => o !== p);
         for (const [um, dois] of pares) {
@@ -187,8 +198,10 @@ class Escultor {
     this.deslizar([0.08, 0.04]);
     this.juntar();
     this.deslizar([0.06, 0.03]);
-    this.cortar();
-    this.deslizar([0.05, 0.025, 0.012]);
+    this.cortar(MAXIMO - 4);
+    this.deslizar([0.05, 0.025, 0.012, 0.006]);
+    this.cortar(MAXIMO);
+    this.deslizar([0.05, 0.025, 0.012, 0.006]);
     return this.pecas.map((p) => (this.fazer(p.c, true) ?? p).casco);
   }
 }
@@ -209,10 +222,27 @@ function meioContorno(pontos: readonly P3[]): number[] {
   }
 }
 
+/**
+ * A placa e a moldura dela saem uns centímetros do para-choque: sozinhas num casco, o resto da frente fica rente à lataria.
+ * Devolve os pontos dela, com outros um pouco para dentro do carro, ou nulo se ela não sai.
+ */
+function daPlaca(placa: readonly P3[], pontos: readonly P3[]): { dela: Set<P3>; casco: Casco } | null {
+  if (!placa.length) return null;
+  const s = Math.sign(placa[0]![2]);
+  const [baixo, alto, meia, fundo] = [Math.min(...placa.map((p) => p[1])) - 0.03, Math.max(...placa.map((p) => p[1])) + 0.03, Math.max(...placa.map((p) => p[0])) + 0.012, Math.min(...placa.map((p) => p[2] * s))];
+  const naAltura = pontos.filter((p) => p[1] > baixo && p[1] < alto && p[2] * s > fundo - 0.12);
+  const doLado = naAltura.filter(([x]) => Math.abs(x) > meia && Math.abs(x) < meia + 0.08).map((p) => p[2] * s);
+  const dela = naAltura.filter((p) => Math.abs(p[0]) <= meia && p[2] * s > fundo - 0.015);
+  if (Math.max(...dela.map((p) => p[2] * s)) - Math.max(...doLado) < 0.006) return null;
+  const todos = [...dela, ...placa];
+  return { dela: new Set(dela), casco: enxugar(camadas([...todos, ...todos.map(([x, y, z]): P3 => [x, y, z - s * 0.08])], 0.02), 0.002, 24) };
+}
+
 /** A forma da lataria de um carro, pronta para gravar. */
-export function esculpir(vistas: Vistas, ficha: FichaCarro): Lataria {
+export function esculpir(vistas: Vistas, ficha: FichaCarro, placas: readonly P3[]): Lataria {
   const pontos = vistas.pontos();
-  const cascos = new Escultor(pontos, vistas, ficha).esculpir();
+  const soltas = [1, -1].map((s) => daPlaca(placas.filter((p) => p[2] * s > 0), pontos)).filter((p) => p !== null);
+  const cascos = [...new Escultor(pontos.filter((p) => !soltas.some((q) => q.dela.has(p))), vistas, ficha, soltas.map((q) => q.casco)).esculpir(), ...soltas.map((q) => q.casco)];
   return {
     cascos: cascos.map((c) => c.pontos.filter((p) => p[0] >= 0).sort((a, b) => a[1] - b[1] || a[2] - b[2]).flatMap((p) => p.map(mm))),
     contorno: meioContorno(cascos.flatMap((c) => c.pontos)),
