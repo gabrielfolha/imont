@@ -154,7 +154,6 @@ export function tecerVia(t: Tecelao, via: PecaVia): void {
 
   const beira = via.calcada.map((c) => c > 0) as [boolean, boolean];
   for (const lado of [1, -1] as const) {
-    const calcada = via.calcada[lado > 0 ? 0 : 1];
     const linha = (k: number, lista: number[]): P3[] => lista.map((s) => {
       const { fora, alto } = p.perfil(s, lado);
       // a saia desce a partir de onde a borda estiver
