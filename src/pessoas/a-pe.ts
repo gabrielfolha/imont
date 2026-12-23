@@ -44,9 +44,7 @@ export class APe {
     if (quem.modo === 'dentro') quem.sair();
     else if (quem.modo === 'aPe') return quem.entrar();
     if (!quem.fora || this.foraAntes) return;
-    // sai olhando para onde o carro aponta
-    const f = new Vector3(0, 0, 1).applyQuaternion(this.bordo.modelo.grupo.quaternion);
-    this.camera.comecar(Math.atan2(f.x, f.z));
+    this.camera.comecar(quem.naPorta!.rumo);
     if (!dosOlhos) this.voar(camera);
   }
 
@@ -82,7 +80,9 @@ export class APe {
     const { mundo } = this.bordo.partida;
     const livre: Livre = (de, direcao, ate) => mundo.livre(de, direcao, ate);
     const { vx, vz } = this.quem.andante;
-    this.camera.atualizar(camera, this.quem.pe, this.quem.modo === 'aPe' ? { vx, vz } : { vx: 0, vz: 0 }, livre, dt);
+    const { naPorta } = this.quem;
+    if (naPorta) this.camera.virarPara(naPorta.rumo, dt);
+    this.camera.atualizar(camera, naPorta?.pe ?? this.quem.pe, this.quem.modo === 'aPe' ? { vx, vz } : { vx: 0, vz: 0 }, livre, dt);
     return true;
   }
 

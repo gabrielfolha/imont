@@ -163,7 +163,11 @@ function trocandoDeBanco(cena: Cena, u: number): Encaixe {
   };
 }
 
-export const sentar = (cena: Cena): Encaixe => entrando(cena, 1).corpo;
+/** Sentado no banco da esquerda ou no da direita. */
+export const sentar = (cena: Cena, banco: LadoCarro = 'E'): Encaixe => {
+  const i = entrando(cena, 1);
+  return (banco === 'E' ? i : espelhar(i)).corpo;
+};
 
 /** Entrar ou sair de um carro, do começo ao fim. Só faz conta: quem desenha e quem abre a porta é de fora. */
 export class Embarque {

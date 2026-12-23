@@ -3,7 +3,7 @@ import { sorteio } from '../../cenario/ruido';
 import type { Aparencia } from '../aparencia';
 import { degrau, mistura } from '../corpo/tecelao';
 import { type Esqueleto, O, type Osso } from '../esqueleto';
-import { DO_BRACO, type Extras, type Gesto, type NomeGesto, gesto, porBraco } from './gestos';
+import { DO_BRACO, type Extras, type Gesto, type NomeGesto, type Objeto, gesto, porBraco } from './gestos';
 import { dobrar, inverso } from './ik';
 import { type Chao, Passos, menorAngulo } from './passos';
 import { Armacao, Pose, deRumo, giro } from './pose';
@@ -54,6 +54,7 @@ export interface Encaixe {
 interface Gesticulando {
   nome: NomeGesto;
   g: Gesto;
+  objeto: Objeto | undefined;
   t: number;
   forca: number;
   saindo: boolean;
@@ -85,6 +86,8 @@ export class Animador {
   private soltoHa = 1;
   /** Sacola em cada mão, de 0 a 1. */
   readonly sacolas = { E: 0, D: 0 };
+  /** Ponto do mundo aonde a mão direita vai, e com que firmeza: a chave que passa de uma mão para a outra. */
+  mao: { p: V3; forca: number } | null = null;
   /** Ponto do mundo para onde a pessoa olha, ou nulo. */
   olhar: V3 | null = null;
   /** -1 bravo, 0 comum, 1 contente. */
@@ -104,12 +107,12 @@ export class Animador {
     this.armacao = new Armacao(esqueleto);
   }
 
-  /** Começa um gesto; o anterior sai aos poucos. */
-  fazer(nome: NomeGesto | null): void {
+  /** Começa um gesto; o anterior sai aos poucos. `objeto` troca o que aparece na mão. */
+  fazer(nome: NomeGesto | null, objeto?: Objeto): void {
     const atual = this.gestos.find((g) => !g.saindo);
     if (atual && atual.nome === nome) return;
     for (const g of this.gestos) g.saindo = true;
-    if (nome) this.gestos.push({ nome, g: gesto(nome), t: 0, forca: 0, saindo: false });
+    if (nome) this.gestos.push({ nome, g: gesto(nome), objeto: objeto ?? gesto(nome).objeto, t: 0, forca: 0, saindo: false });
   }
 
   get fazendo(): NomeGesto | null {
@@ -185,6 +188,7 @@ export class Animador {
     this.gesticular(dt, x);
     this.cabeca(dt, c, x);
     this.pernas(dt, c);
+    if (this.mao && this.mao.forca > 0.01) this.alcancar('D', this.mao.p, this.mao.forca, c);
   }
 
   /** Quadril, tronco e braços do andar, da corrida e do parado, misturados pela velocidade. */
@@ -249,7 +253,8 @@ export class Animador {
       const w = degrau(0, 1, g.forca);
       for (const l of g.g.bracos) pose.rumo(deGesto, w, DO_BRACO[l]);
       for (const n of Object.keys(e) as (keyof Extras)[]) x[n] += e[n] * w;
-      if (g.g.objeto) pose.esticar(g.g.objeto, w > 0.35 ? 1 : 0);
+      const u = Math.min(1, g.t / g.g.dura);
+      if (g.objeto) pose.esticar(g.objeto, w > 0.35 && (g.g.segura?.(u) ?? true) ? 1 : 0);
     }
     if (x.curva) {
       pose.somar('cintura', giro(x.curva * 0.5));

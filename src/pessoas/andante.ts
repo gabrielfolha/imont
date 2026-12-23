@@ -96,6 +96,16 @@ export class Andante implements Vizinho {
     if (Math.hypot(this.visto.vx, this.visto.vz) > 0.25 && quer > 0.1) this.virar(dt, Math.atan2(this.v.vx, this.v.vz), 11);
   }
 
+  /** Já está virado para lá. */
+  deFrente(rumo: number, folga = 0.15): boolean {
+    return Math.abs(menorAngulo(rumo - this.rumo)) < folga;
+  }
+
+  /** Fica no lugar, com o corpo sujeito ao chão e a quem encosta nele. */
+  esperar(dt: number, gente: readonly Vizinho[]): void {
+    this.andar(dt, 0, 0, gente);
+  }
+
   virar(dt: number, rumo: number, rapidez = 6): void {
     const falta = menorAngulo(rumo - this.rumo);
     this.rumo = menorAngulo(this.rumo + limitar(falta * Math.min(1, dt * 12), -rapidez * dt, rapidez * dt));

@@ -3,7 +3,8 @@
 .dicaTecla kbd { padding: 6px 9px; border-color: transparent; background: var(--amarelo); color: #17140c; font-size: 14px; }
 /* o aviso fica em cima da dica, sem brigar por lugar */
 .hud:has(.dicaTecla.visivel) .aviso { bottom: 172px; }
-.dentro .dicaTecla { bottom: 40px; }
+.dentro .dicaTecla { top: 74px; bottom: auto; }
+.dentro:has(.dicaTecla.visivel) .aviso { bottom: 122px; }
 /* a pé, o que é do carro sai da tela */
 .hud.aPe :is(.painelCarro, .pneus, .sensor, .instrucao, .marcador, .objetivo) { display: none; }
 .hud.aPe .dicaTecla { bottom: 64px; }

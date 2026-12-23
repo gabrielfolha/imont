@@ -29,8 +29,8 @@ export function maosNoVolante(m: ModeloCarro): Encaixe['maos'] {
     volante.rotation.z = segura;
     volante.updateMatrix();
     ponto.set(Math.cos(angulo) * r, Math.sin(angulo) * r, 0).applyMatrix4(volante.matrix);
-    // o punho fica atrás e um pouco abaixo de onde os dedos fecham
-    return [ponto.x + Math.sign(Math.cos(angulo)) * 0.012, ponto.y - 0.035, ponto.z - 0.078];
+    // o punho fica do lado de fora do aro, atrás e um pouco abaixo de onde os dedos fecham
+    return [ponto.x + Math.sign(Math.cos(angulo)) * 0.04, ponto.y - 0.045, ponto.z - 0.075];
   };
   const maos = { E: { p: punho(0.3), forca: 1 }, D: { p: punho(Math.PI - 0.3), forca: 1 } };
   volante.rotation.z = giro;

@@ -19,6 +19,9 @@ export class CameraAPe {
   private parada = 9;
   private lente = 56;
   private y: number | null = null;
+  /** O ponto em volta do qual ela gira; anda atrás do pé e não dá salto quando ele troca de lugar. */
+  private x = Infinity;
+  private z = Infinity;
 
   /** Começa atrás de quem olha para este rumo. */
   comecar(rumo: number): void {
@@ -27,6 +30,12 @@ export class CameraAPe {
     this.distancia = DISTANCIA;
     this.parada = 9;
     this.y = null;
+    this.x = this.z = Infinity;
+  }
+
+  /** Leva o olhar para este rumo sem pressa, se o jogador não estiver mexendo nele. */
+  virarPara(rumo: number, dt: number): void {
+    if (this.parada > 0.6) this.rumo = menorAngulo(this.rumo + menorAngulo(rumo - this.rumo) * suavizar(dt, 0.45));
   }
 
   arrastar(dx: number, dy: number): void {
@@ -52,9 +61,13 @@ export class CameraAPe {
     }
     // degrau e guia não sacodem a imagem
     this.y = this.y === null || Math.abs(this.y - pe[1]) > 1.2 ? pe[1] : this.y + (pe[1] - this.y) * suavizar(dt, 0.09);
+    const [longe, perto] = [Math.hypot(pe[0] - this.x, pe[2] - this.z), v * dt * 1.5 + 0.02];
+    const u = !(longe < 3) || longe <= perto ? 1 : Math.max(perto / longe, suavizar(dt, 0.12));
+    this.x = u === 1 ? pe[0] : this.x + (pe[0] - this.x) * u;
+    this.z = u === 1 ? pe[2] : this.z + (pe[2] - this.z) * u;
     const [s, c] = [Math.sin(this.rumo), Math.cos(this.rumo)];
     const [sa, ca] = [Math.sin(this.altura), Math.cos(this.altura)];
-    const cabeca: V3 = [pe[0], this.y + PIVO, pe[2]];
+    const cabeca: V3 = [this.x, this.y + PIVO, this.z];
     const direita: V3 = [-c, 0, s];
     const ombro = Math.max(0, livre(cabeca, direita, OMBRO + 0.2) - 0.2);
     const de: V3 = [cabeca[0] + direita[0] * ombro, cabeca[1], cabeca[2] + direita[2] * ombro];
