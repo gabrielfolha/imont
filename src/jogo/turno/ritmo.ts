@@ -1,5 +1,6 @@
 import type { CarroDoTurno } from './frota';
 import { ENQUANTO_ISSO } from './fregueses';
+import { VAGA } from '../../lugares/restaurante/medidas';
 import { vagaDe } from '../../lugares/restaurante/vagas';
 import { vagaEm } from './lugar';
 import type { Turno } from './turno';
@@ -55,13 +56,13 @@ export class Ritmo {
     return new Visita({ carro: c.id, chega: null, janta: 0, passou: ENQUANTO_ISSO[(turno.escala.semente + n * 3) % ENQUANTO_ISSO.length]!, pede: PEDEM[(turno.escala.semente + n * 5) % PEDEM.length]!, base: BASE, calma: CALMA, limite: LIMITE }, c);
   }
 
-  /** Um carro do pátio que sai sem mexer em mais nenhum, alternando os andares. */
+  /** Um carro do pátio que sai sem mexer em mais nenhum, alternando os andares. A caminhonete, maior que a vaga, fica quieta no canto dela. */
   private umaMesa(): CarroDoTurno | null {
     const { carros, visitas, escala: { semente } } = this.turno;
     const ocupadas = new Set(carros.flatMap((c) => (c.pose && vagaEm(c.ficha, c.pose)?.id) || []));
     const presa = (id: string) => [...ocupadas].some((o) => vagaDe(o).prende.includes(id));
     const mesas = carros.flatMap((c) => {
-      const vaga = c.pose && /^Mesa/.test(c.dono) && !visitas.some((v) => v.carro === c) ? vagaEm(c.ficha, c.pose) : null;
+      const vaga = c.pose && c.ficha.comprimento <= VAGA.comprimento && /^Mesa/.test(c.dono) && !visitas.some((v) => v.carro === c) ? vagaEm(c.ficha, c.pose) : null;
       return vaga && !vaga.paralela && !presa(vaga.id) ? [{ c, alto: Number(vaga.id) > 100 }] : [];
     });
     const andar = mesas.filter(({ alto }) => alto === (this.chamadas % 2 === 1));
