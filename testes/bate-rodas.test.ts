@@ -20,7 +20,8 @@ describe('bate-rodas', () => {
   it('o pneu sente a mesma barra que o mapa mede', () => {
     for (const { x, z, y } of BATE_RODAS) {
       expect(mapa.altura(x, z, y)).toBeCloseTo(y + BARRA.alto, 6);
-      const topo = mapa.malhas().flatMap((m) => m.posicoes.flatMap((h, i) => (i % 3 === 1 && Math.hypot(m.posicoes[i - 1]! - x, m.posicoes[i + 1]! - z) < 1 && Math.abs(h - y) < 0.5 ? [h] : [])));
+      // a rampa passa a 80 cm das barras do fundo, atrás da parede, e é outra malha
+      const topo = mapa.malhas().filter((m) => m.nome === 'liso').flatMap((m) => m.posicoes.flatMap((h, i) => (i % 3 === 1 && Math.hypot(m.posicoes[i - 1]! - x, m.posicoes[i + 1]! - z) < 1 && Math.abs(h - y) < 0.5 ? [h] : [])));
       expect(Math.max(...topo)).toBeCloseTo(y + BARRA.alto, 6);
     }
   });
