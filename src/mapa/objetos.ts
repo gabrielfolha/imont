@@ -8,7 +8,7 @@ export type NomeObjeto =
 export type FormaObjeto =
   | { tipo: 'caixa'; meia: V3 }
   | { tipo: 'cilindro'; raio: number; altura: number }
-  | { tipo: 'carro'; ficha: FichaCarro; cor: string };
+  | { tipo: 'carro'; ficha: FichaCarro; cor: string; placa?: string };
 
 /** Coisa parada em que o carro pode bater. `pos` é o centro (caixa, cilindro) ou o chão (carro). */
 export interface Objeto {

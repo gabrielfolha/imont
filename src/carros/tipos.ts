@@ -129,6 +129,8 @@ export interface ModeloCarro {
   definirCor(cor: string, acabamento?: Acabamento): void;
   /** Troca as quatro rodas por uma do catálogo (src/carros/rodas). O pneu mantém o raio da ficha. */
   definirRoda(id: string): void;
+  /** Escreve a placa desta unidade, na frente e atrás. Sem isso, fica a de demonstração do modelo. */
+  definirPlaca?(texto: string): void;
   /** Leva a leitura do momento para o painel do carro. Só existe em carro com painel vivo (não no estacionado). */
   definirPainel?(leitura: LeituraPainel): void;
 }
