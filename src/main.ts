@@ -10,11 +10,15 @@ const abertura = new Carregando(app);
 
 try {
   await abertura.avisar(0.05, 'Ligando a física');
-  const jolt = await carregarJolt();
   const consulta = new URLSearchParams(location.search);
   // enquanto o restaurante não está dentro da cidade, o turno do dia acontece no mapa dele
   const noTurno = consulta.has('turno');
-  if (!noTurno && (MUNDO_UNICO || consulta.has('cidade'))) {
+  const naCidade = !noTurno && (MUNDO_UNICO || consulta.has('cidade'));
+  // enquanto a física baixa o processador está livre: os carros da rua são montados ali
+  let baixando = true;
+  const fisica = carregarJolt().finally(() => (baixando = false));
+  const [jolt] = await Promise.all([fisica, naCidade ? null : Jogo.adiantar(() => baixando)]);
+  if (naCidade) {
     // a cidade real é um modo à parte, carregado só quando pedido: as missões não mudam
     const { JogoReal, portaDaCidade } = await import('./real/jogo-real');
     const cidade = await JogoReal.abrir(jolt, app, abertura.avisar, MUNDO_UNICO ? await (await import('./historia/comeco')).ondeComecar() : null);

@@ -1,5 +1,6 @@
 import { Box3, PerspectiveCamera, Quaternion, Ray, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
+import { SO_DIRETO } from '../cenario/malha';
 import { limitar, rumoDe } from '../fisica/matematica';
 import type { Mapa } from '../mapa/mapa';
 import { alturaChao } from '../mapa/terreno';
@@ -86,6 +87,10 @@ export class Cameras {
   /** Na câmera do motorista, parte da altura da tela que o espelho de dentro deixa livre em cima. */
   acimaDoEspelho = 0.25;
   private pronta = false;
+
+  constructor() {
+    this.camera.layers.enable(SO_DIRETO);
+  }
   private cena: { alvo: Vector3; de: Vector3; destino: NomeCamera; t: number } | null = null;
   /** O mapa em que a câmera anda: altura do chão, inclinação da rua e caixas que ela não atravessa. O padrão é a rua de bairro. */
   chao: (x: number, z: number) => number = alturaChao;
