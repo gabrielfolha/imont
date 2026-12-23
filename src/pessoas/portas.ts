@@ -73,46 +73,53 @@ function separar(g: BufferGeometry): Peca[] {
 const deLado = (c: Peca, s: number) => ({ x0: s > 0 ? c.min[0] : -c.max[0], x1: s > 0 ? c.max[0] : -c.min[0], y0: c.min[1], y1: c.max[1], z0: c.min[2], z1: c.max[2] });
 
 const FATIA = 0.03;
-/** Contorno da folha por altura: de onde até onde ela vai e em que `x` está a lata. */
+/** Contorno da folha por altura: de onde até onde ela vai e em que `x` está a lata. Entre uma altura medida e a outra, a beira é reta. */
 class Contorno {
-  private readonly fatias: { z0: number; z1: number; x: number }[] = [];
+  private readonly niveis: { z0: number; z1: number; x: number }[] = [];
+  private readonly passo: number;
   readonly y0: number;
   readonly y1: number;
   readonly z0: number;
   readonly z1: number;
 
-  /** `folha` é até onde vai a lata da porta: sem moldura de janela, só o vidro passa daí. */
-  constructor(pontos: readonly [x: number, y: number, z: number][], readonly folha: number) {
+  /** `peca` é a lata da porta e `folha`, até onde ela vai: sem moldura de janela, só o vidro passa daí. */
+  constructor(pontos: readonly [x: number, y: number, z: number][], readonly peca: Peca, readonly folha: number) {
     this.y0 = Math.min(...pontos.map((p) => p[1]));
     this.y1 = Math.max(...pontos.map((p) => p[1]));
     this.z0 = Math.min(...pontos.map((p) => p[2]));
     this.z1 = Math.max(...pontos.map((p) => p[2]));
-    // cada aresta dos triângulos marca todas as fatias que cruza
+    const n = Math.max(1, Math.ceil((this.y1 - this.y0) / FATIA));
+    this.passo = (this.y1 - this.y0) / n;
+    // onde cada aresta dos triângulos cruza cada altura
     for (let i = 0; i < pontos.length; i++) {
       const [a, b] = [pontos[i]!, pontos[i % 3 === 2 ? i - 2 : i + 1]!];
-      const n = Math.max(1, Math.ceil(Math.abs(b[1] - a[1]) / (FATIA * 0.4)));
-      for (let k = 0; k < n; k++) this.marcar(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, a[2] + ((b[2] - a[2]) * k) / n);
+      const [baixo, alto] = a[1] < b[1] ? [a, b] : [b, a];
+      for (let k = Math.max(0, Math.floor((baixo[1] - this.y0) / this.passo)); k <= n; k++) {
+        const y = Math.min(this.y1 - 1e-4, Math.max(this.y0 + 1e-4, this.y0 + k * this.passo));
+        if (y > alto[1]) break;
+        if (y < baixo[1]) continue;
+        const t = (y - baixo[1]) / (alto[1] - baixo[1] || 1);
+        const [x, z] = [baixo[0] + (alto[0] - baixo[0]) * t, baixo[2] + (alto[2] - baixo[2]) * t];
+        const f = (this.niveis[k] ??= { z0: 9, z1: -9, x: 0 });
+        f.z0 = Math.min(f.z0, z);
+        f.z1 = Math.max(f.z1, z);
+        f.x = Math.max(f.x, x);
+      }
     }
   }
 
-  private marcar(x: number, y: number, z: number): void {
-    const f = (this.fatias[this.n(y)] ??= { z0: 9, z1: -9, x: 0 });
-    f.z0 = Math.min(f.z0, z);
-    f.z1 = Math.max(f.z1, z);
-    f.x = Math.max(f.x, x);
-  }
-
-  private n(y: number): number {
-    return Math.max(0, Math.floor((y - this.y0) / FATIA));
+  private medido(k: number, para: 1 | -1): number | null {
+    for (let i = k; i >= 0 && i < this.niveis.length; i += para) if (this.niveis[i]) return i;
+    return null;
   }
 
   em(y: number): { z0: number; z1: number; x: number } {
-    const i = this.n(Math.min(y, this.y1));
-    for (let d = 0; d < 40; d++) {
-      const f = this.fatias[i - d] ?? this.fatias[i + d];
-      if (f) return f;
-    }
-    return { z0: 0, z1: 0, x: 0 };
+    const k = Math.min(this.niveis.length - 1, Math.max(0, (y - this.y0) / this.passo));
+    const de = this.medido(Math.floor(k), -1) ?? this.medido(Math.floor(k), 1);
+    if (de === null) return { z0: 0, z1: 0, x: 0 };
+    const ate = this.medido(Math.ceil(k), 1) ?? de;
+    const [a, b, t] = [this.niveis[de]!, this.niveis[ate]!, ate > de ? Math.min(1, Math.max(0, (k - de) / (ate - de))) : 0];
+    return { z0: a.z0 + (b.z0 - a.z0) * t, z1: a.z1 + (b.z1 - a.z1) * t, x: a.x + (b.x - a.x) * t };
   }
 
   /** Está na folha da porta (ou na moldura da janela, se ela faz parte da folha). */
@@ -149,7 +156,7 @@ function acharContorno(m: ModeloCarro, pecas: Map<Mesh, Peca[]>, s: number): Con
       if (v.x0 > 0.3 && v.y1 > o.y - 0.1 && meio > l.z0 && meio < l.z1) pontos.push(...pontosDe(vidro.geometry, c, s));
     }
   }
-  return new Contorno(pontos, l.y1);
+  return new Contorno(pontos, folha, l.y1);
 }
 
 /** Triângulos olhados, e pedaços cortados, entre uma pausa e outra. */
@@ -234,6 +241,11 @@ function* daPorta(g: BufferGeometry, pecas: Peca[], k: Contorno, s: number, d: D
     const f = k.em(y);
     const meio = (l.z0 + l.z1) / 2;
     const inteira = () => c.tris.forEach((t) => quais.add(t));
+    // a própria lata, por mais que a moldura da janela tombe para dentro do carro
+    if (c === k.peca) {
+      inteira();
+      continue;
+    }
     // o que sai para fora da lata naquele trecho é o espelho e a maçaneta
     if (l.x1 > f.x + 0.012 && l.x0 > f.x - 0.09 && y > k.y0 + 0.2 && l.z0 > f.z0 && meio < f.z1 + 0.28 && l.z1 - l.z0 < 0.4) {
       inteira();

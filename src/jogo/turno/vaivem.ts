@@ -6,6 +6,7 @@ import type { VagaMarcada } from '../../lugares/restaurante/vagas';
 import { type Aceno, vagaNaMira } from './aceno';
 import type { Ponto } from './caminho';
 import { Chofer, caminhoBarrado } from './chofer';
+import { Encalhados, contornoDaPose } from './encalhados';
 import { FIM_DA_FAIXA, lugarNaFaixa, naFaixa } from './faixa';
 import { comoObjeto } from './frota';
 import { Indicado } from './indicado';
@@ -13,7 +14,7 @@ import { dentroDo, vagasLivres } from './lugar';
 import type { MundoDoTurno } from './mundo';
 import { cabeNaVaga } from './patio';
 import type { Porta } from './porta';
-import { ateAFaixa, naGuia, nascente, ruaAfora, saindo } from './rua';
+import { ateAFaixa, naGuia, nascentes, ruaAfora, saindo } from './rua';
 import type { Turno } from './turno';
 import type { Visita } from './visita';
 
@@ -21,8 +22,8 @@ import type { Visita } from './visita';
 const DE_PERTO = 14;
 /** O carro que chega espera até isto (s) para não aparecer do nada na frente de quem olha. */
 const SEM_OLHAR = 6;
-/** Só aparece mais um com quem anda na rua a mais que isto (m). Dos parados cuida a `nascente`. */
-const LONGE_DO_OUTRO = 13;
+/** Do eixo de trás de quem aparece ao meio do cliente que vai na frente, no mínimo, em metros. */
+const ATRAS_DELE = 9;
 /** Do fim do caminho, os metros em que ele já está no lote, devagar. */
 const DO_PORTAO = FIM_DA_FAIXA + 6;
 /** Encostado na guia, chama com um toquinho; dali em diante, de tempos em tempos, cada vez mais bravo. */
@@ -76,6 +77,9 @@ export class VaiVem {
   /** O primeiro que perguntou onde larga o carro. */
   private primeiro: Visita | null = null;
   private olhou = 0;
+  private readonly transito = new Encalhados();
+  /** O que segura o próximo cliente, que já devia ter aparecido na rua. */
+  segura: 'rua tomada' | 'faixa cheia' | 'à vista' | null = null;
   /** Há quanto tempo o próximo espera para aparecer sem ninguém ver. */
   private escondido = 0;
   /** Há lugar na faixa, mas um carro parado não deixa chegar até ela. */
@@ -105,6 +109,16 @@ export class VaiVem {
     ];
   }
 
+  /** Quem está parado na faixa, olhando para o manobrista, sem saber onde larga o carro. */
+  get pergunta(): Visita | null {
+    return this.vindo.find((o) => o.olha > 0 && !o.aqui && !o.vaga)?.v ?? null;
+  }
+
+  /** A vaga que o manobrista apontou para este, enquanto ele ainda está ao volante. */
+  vagaDe(v: Visita): string | null {
+    return this.vindo.find((o) => o.v === v)?.vaga?.nome ?? null;
+  }
+
   private noMundo(c: readonly Ponto[]): Ponto[] {
     return c.map((p) => this.turno.sitio.ponto(p));
   }
@@ -127,7 +141,12 @@ export class VaiVem {
     const { turno: { sitio } } = this;
     const reservado = Math.max(0, ...this.vindo.filter((o) => o !== menos && o.para === 'faixa').map((o) => o.ocupa));
     const parados = this.parados.map((c) => ({ ficha: c.carro.ficha, pose: sitio.poseDe(c) }));
-    return lugarNaFaixa(ateAFaixa(sitio, de, parados.map((p) => p.pose)), ficha, parados, reservado, sitio.frente);
+    return lugarNaFaixa(ateAFaixa(sitio, de, [...parados.map((p) => p.pose), ...this.encalhados]), ficha, parados, reservado, sitio.frente);
+  }
+
+  /** Os carros do trânsito que não saem do lugar, no restaurante. */
+  private get encalhados(): Pose[] {
+    return this.transito.parados.map((p) => this.turno.sitio.trazer(p));
   }
 
   /** O manobrista vem trazendo um carro para a rua, por um portão ou pelo outro. */
@@ -150,10 +169,11 @@ export class VaiVem {
   /** Quem está parado na rua ou na boca do portão. Os da faixa não contam: o lugar de quem chega já é atrás deles. */
   private get naRua(): (readonly [number, number])[][] {
     const { sitio } = this.turno;
-    return [...this.parados, ...this.indo].filter((c) => {
+    const daFrota = [...this.parados, ...this.indo].filter((c) => {
       const p = sitio.poseDe(c);
       return p.z < 4 && !naFaixa(p);
     }).map((c) => contornoDe(c.objeto));
+    return [...daFrota, ...this.transito.parados.map(contornoDaPose)];
   }
 
   /** Um quadro. `pes` é onde o manobrista está, se está a pé. */
@@ -163,6 +183,7 @@ export class VaiVem {
     if (olha) {
       // quem procura o carro que chega o acha onde ele está, e não onde apareceu na rua
       for (const { v, carro } of this.vindo) v.carro.pose = this.turno.sitio.poseDe(carro);
+      this.transito.olhar(this.olhou, this.partida.naRua ?? []);
       this.nascer(this.olhou, pes, aVista);
       this.desviar();
       this.olhou = 0;
@@ -176,19 +197,24 @@ export class VaiVem {
     const { turno, partida } = this;
     const { sitio } = turno;
     const [v] = turno.porVir;
+    this.segura = null;
     if (!v) return void (this.escondido = 0);
     const { ficha } = v.carro;
-    const de = nascente(sitio, this.parados.map((c) => sitio.poseDe(c)));
-    const meio = de[0] + ficha.entreEixos / 2;
-    const andando = [...this.vindo.map((o) => o.carro), ...this.indo, ...(partida.dirigindo ? [partida.dele] : [])];
-    if ([...andando.map((c) => sitio.poseDe(c)), ...(partida.naRua ?? []).map((p) => sitio.trazer(p))].some((p) => Math.abs(p.z - de[1]) < 1.95 && Math.abs(p.x - meio) < LONGE_DO_OUTRO)) return;
+    const andando = [...this.vindo.map((o) => o.carro), ...this.indo, ...(partida.dirigindo ? [partida.dele] : [])].map((c) => sitio.poseDe(c));
+    // nunca na frente de quem ainda vem pela rua: o lugar dele na faixa é antes
+    const ultimo = Math.min(Infinity, ...this.vindo.map((o) => sitio.poseDe(o.carro)).filter((p) => p.z < 0).map((p) => p.x)) - ATRAS_DELE;
+    const lugares = nascentes(sitio, [...this.parados.map((c) => sitio.poseDe(c)), ...this.encalhados], [...andando, ...this.transito.andando.map((p) => sitio.trazer(p))]).filter(([x]) => x < ultimo);
+    if (!lugares.length) return void (this.segura = 'rua tomada');
+    const meioDe = ([x, z]: Ponto): Pose => ({ x: x + ficha.entreEixos / 2, z, rumo: Math.PI / 2 });
+    // de onde ninguém olha; sem lugar assim, depois de um tempo, do mais longe
+    const de = lugares.find((l) => !aVista(sitio.noChao(meioDe(l), 0.5))) ?? lugares[0]!;
     const naFrente = this.vindo.filter((o) => o.para === 'guia');
     const direto = naFrente.length || this.ocupada ? null : this.naFaixa(ficha, de);
     const guia = this.lugarNaGuia(ficha, de);
-    if (!direto && !guia) return;
-    if (aVista(sitio.noChao({ x: meio, z: de[1], rumo: 0 }, 0.5)) && (this.escondido += dt) < SEM_OLHAR) return;
+    if (!direto && !guia) return void (this.segura = 'faixa cheia');
+    if (aVista(sitio.noChao(meioDe(de), 0.5)) && (this.escondido += dt) < SEM_OLHAR) return void (this.segura = 'à vista');
     this.escondido = 0;
-    v.carro.pose = { x: meio, z: de[1], rumo: Math.PI / 2 };
+    v.carro.pose = meioDe(de);
     const carro = partida.chegar(comoObjeto(v.carro, sitio));
     const chofer = new Chofer(carro, this.noMundo((direto ?? guia)!.caminho), direto ? DO_PORTAO : 0, partida);
     const novo: Vindo = { v, carro, chofer, para: direto ? 'faixa' : 'guia', ocupa: direto?.ocupa ?? 0, naGuia: guia?.x ?? 0, buzinou: 0, vaga: null, sozinho: null, chamado: false, aqui: false, olha: 0 };
@@ -200,9 +226,10 @@ export class VaiVem {
     if (!direto && !this.ocupada) this.aoEsperar(v, this.fechado);
   }
 
-  /** O primeiro lugar livre na guia atrás de quem já espera, para quem vem daqui. */
+  /** O primeiro lugar livre na guia atrás de quem já espera, para quem vem daqui. Onde há trânsito ninguém para na rua: quem não cabe na faixa dá mais uma volta no quarteirão. */
   private lugarNaGuia(ficha: CarroDaRua['carro']['ficha'], de: Ponto, menos: Vindo | null = null) {
-    const { turno: { sitio } } = this;
+    const { turno: { sitio }, partida } = this;
+    if (partida.naRua) return null;
     const ultimo = Math.min(Infinity, ...this.vindo.filter((o) => o !== menos && o.para === 'guia').map((o) => o.naGuia));
     const parados = this.parados.map((c) => sitio.poseDe(c));
     const encostado = -sitio.frente.guia - 1.2;

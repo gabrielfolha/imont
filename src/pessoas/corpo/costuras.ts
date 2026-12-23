@@ -227,18 +227,23 @@ const RESTO: Partial<Record<Peca, (c: Caneta, f: Folha, volta: number, longo: nu
   fios(_c, f) {
     const r = sorte(41);
     // cada mecha ocupa uns poucos pontos, tem seu tom e acaba num lugar diferente
+    const [h, tom, fim] = [new Float32Array(LARGO), new Float32Array(LARGO), new Float32Array(LARGO)];
     for (let x = 0; x < LARGO;) {
       const w = Math.min(LARGO - x, 2 + Math.floor(r() * 5));
-      const [tom, fim, alto, onda] = [mistura(0.62, 1.3, r()), r(), 0.0002 + r() * 0.0005, r() * 6];
-      for (let k = 0; k < w; k++) for (let y = 0; y < ALTO; y++) {
+      const [claro, acaba, alto] = [mistura(0.62, 1.3, r()), r(), 0.0002 + r() * 0.0005];
+      for (let k = 0; k < w; k++, x++) {
         const q = Math.sin(((k + 0.5) / w) * Math.PI);
-        const a = (x + k + Math.round(Math.sin(y * 0.045 + onda) * 1.6) + LARGO) % LARGO;
-        const i = y * LARGO + a;
-        f.h[i] = alto * q;
-        f.tom[i] = tom * mistura(0.72, 1.06, q);
-        f.mascara[i] = Math.min(1, 0.08 + fim * 0.9);
+        h[x] = alto * q;
+        tom[x] = claro * mistura(0.72, 1.06, q);
+        fim[x] = Math.min(1, 0.08 + acaba * 0.9);
       }
-      x += w;
+    }
+    // o fio ondula sem degrau: entre um ponto e outro da textura ele é misturado
+    for (let y = 0, i = 0; y < ALTO; y++) for (let x = 0; x < LARGO; x++, i++) {
+      const s = x + LARGO + Math.sin(y * 0.045 + Math.sin((x / LARGO) * Math.PI * 6) * 2) * 1.6;
+      const [a, q] = [Math.floor(s), s % 1];
+      const em = (l: Float32Array) => mistura(l[a % LARGO]!, l[(a + 1) % LARGO]!, q);
+      [f.h[i], f.tom[i], f.mascara[i]] = [em(h), em(tom), em(fim)];
     }
   },
   cachos(_c, f) {

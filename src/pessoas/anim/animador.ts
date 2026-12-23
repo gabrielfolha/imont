@@ -298,7 +298,7 @@ export class Animador {
     // parado, ninguém é estátua: o corpo oscila um centímetro em cima dos pés
     const [balancaX, balancaZ] = [Math.sin(t * 0.83) + 0.5 * Math.sin(t * 1.37), Math.sin(t * 0.61 + 2) + 0.5 * Math.sin(t * 1.13)].map((q) => q * 0.0045 * (1 - a));
 
-    p.mover('quadril', (g[C.lugar]! * mistura(mexe, ginga, 0.5) + 0.042 * descanso + balancaX! + 0.12 * this.tombado) * k, 0, (g[C.lugar + 2]! * gira + balancaZ!) * k);
+    p.mover('quadril', (g[C.lugar]! * mistura(mexe, ginga, 0.5) + 0.042 * descanso + balancaX! + 0.12 * this.tombado) * k + s.fora.x * cr - s.fora.z * sr, 0, (g[C.lugar + 2]! * gira + balancaZ!) * k + s.fora.x * sr + s.fora.z * cr);
     p.por('quadril', giro(this.inclinado * 0.42 + g[C.quadril]! * mexe, g[C.quadril + 1]! * gira - 0.06 * descanso, g[C.quadril + 2]! * ginga + 0.085 * descanso - this.tombado * 0.4));
     p.por('cintura', giro(this.inclinado * 0.33 + g[C.cintura]! * mexe + f.curvado * 0.4 - 0.035 * (1 - a), g[C.cintura + 1]! * gira + 0.03 * descanso, g[C.cintura + 2]! * ginga - 0.075 * descanso - this.tombado * 0.35));
     p.por('peito', giro(this.inclinado * 0.25 + g[C.peito]! * mexe + f.curvado * 0.75 + respira * 0.011 - 0.045 * (1 - a), g[C.peito + 1]! * gira + 0.03 * descanso, g[C.peito + 2]! * mexe - 0.045 * descanso - this.tombado * 0.25));
@@ -420,7 +420,8 @@ export class Animador {
     const testa = x.testa + this.humor * 0.5;
     p.por('palpebra', giro(Math.max(fecha * PISCA, this.palpebra + 0.06 * Math.max(0, -testa) + Math.max(0, baixa) * 0.3) - Math.max(0, testa) * 0.12));
     p.mover('sobrancelha', 0, testa * 0.0062 * cabeca, 0);
-    p.por('boca', giro(Math.min(1, x.boca) * 0.2));
+    // o corpo em repouso vem com os lábios entreabertos: aqui eles se encostam
+    p.por('boca', giro(Math.min(1, x.boca) * 0.22 - 0.022));
   }
 
   /** Quanto a bacia está abaixo da altura de quem estica as pernas, em metros de quem tem 1,70 m. O passo curto baixa menos. */

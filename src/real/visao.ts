@@ -8,6 +8,8 @@ type P2 = readonly [x: number, z: number];
 const LONGE = 175;
 /** Fora do quadro ainda há o espelho e a virada da câmera: até aqui, conta como visto. */
 const DE_COSTAS = 48;
+/** Quem está parado há muito tempo some mais de perto: só o espelho o via, e ele não se mexia. */
+const NO_ESPELHO = 20;
 /** De perto ninguém surge, nem atrás de um muro. */
 const PERTO = 24;
 const FOLGA = 0.2;
@@ -46,9 +48,21 @@ export class Visao {
     const longe = Math.hypot(dx, dz);
     if (longe > LONGE) return true;
     if (longe < PERTO) return false;
-    const giro = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - this.rumo), Math.cos(Math.atan2(dx, dz) - this.rumo)));
-    return (giro > this.meia + FOLGA && longe > DE_COSTAS) || [-CORPO, CORPO].every((l) => this.tapado(x + (dz / longe) * l, z - (dx / longe) * l));
+    return (this.giro(dx, dz) > this.meia + FOLGA && longe > DE_COSTAS) || [-CORPO, CORPO].every((l) => this.tapado(x + (dz / longe) * l, z - (dx / longe) * l));
   };
+
+  /** Está fora do quadro, ainda que no espelho, ou atrás de uma parede? */
+  foraDaTela = (x: number, z: number): boolean => {
+    const [dx, dz] = [x - this.x, z - this.z];
+    const longe = Math.hypot(dx, dz);
+    return longe > NO_ESPELHO && (this.giro(dx, dz) > this.meia + FOLGA || this.escondido(x, z));
+  };
+
+  /** Quanto a câmera teria de virar para olhar nesta direção, em radianos. */
+  private giro(dx: number, dz: number): number {
+    const a = Math.atan2(dx, dz) - this.rumo;
+    return Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+  }
 
   /** Há uma parede entre quem joga e este ponto, mais alta do que a linha de vista? */
   private tapado(x: number, z: number): boolean {

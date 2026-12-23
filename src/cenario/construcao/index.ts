@@ -23,6 +23,12 @@ export interface Terreno {
   chao(a: number): number;
   uso: Uso;
   semente: number;
+  /** Lados do contorno (o lado k vai de contorno[k] a contorno[k + 1]) que são parede de divisa: sem janela e sem beiral. */
+  colados?: readonly number[];
+  /** Até onde vai o muro da esquerda, da frente para dentro; sem isto, até o fundo. */
+  muroAte?: number;
+  /** Começo e fim do muro do fundo, quando a divisa torta não deixa ele ir de ponta a ponta. */
+  noFundo?: readonly [number, number];
   /** Contorno da construção, em qualquer sentido. Sem ele, a casa se ajeita sozinha num terreno de `fundo` metros. */
   contorno?: readonly Ponto[];
   fundo?: number;
@@ -94,7 +100,7 @@ export function construir(m: Malha, t: Terreno): Implantacao {
           const k = padrao[0] / largura;
           l.padrao = [p[0] + (q[0] - p[0]) * k, padrao[1], p[1] + (q[1] - p[1]) * k];
         }
-        terreno(m, c, fundo, t.uso, r);
+        terreno(m, c, fundo, t.uso, r, t.muroAte, t.noFundo);
         if (!t.contorno) plantarTerreno(c, t.uso, tipo, topo, fundo, t.semente);
       }
       if (contorno && t.fundacao !== undefined && t.fundacao < quintal - 0.35) {
@@ -102,14 +108,14 @@ export function construir(m: Malha, t: Terreno): Implantacao {
         m.marcar('base');
         m.com({ solo }, () => volume(m, arrumar(contorno), solo - 0.4, quintal - 0.3, { ...paleta.detalhe, sujeira: 0.8 }));
       }
-      if (contorno && t.uso !== 'loja' && t.uso !== 'predio') generica(c, contorno, t.andares ?? 1, !t.rente && (t.uso === 'casa' || t.uso === 'madeira'));
+      if (contorno && t.uso !== 'loja' && t.uso !== 'predio') generica(c, contorno, t.andares ?? 1, !t.rente && (t.uso === 'casa' || t.uso === 'madeira'), t.colados);
       else if (t.uso === 'casa') terrea(c);
       else if (t.uso === 'madeira') deMadeira(c);
       else if (t.uso === 'sobrado') sobrado(c);
       else if (t.uso === 'obra') obra(c);
       else if (t.uso === 'loja') {
         // na ladeira a loja fica no nível de cima e o embasamento aparece embaixo
-        loja(c, contorno, t.andares);
+        loja(c, contorno, t.andares, t.colados);
         if (alto - baixo > 0.1) embasar(c, baixo);
       } else if (t.uso === 'predio') predio(c, contorno, t.andares);
     });
@@ -126,7 +132,7 @@ function tipoDeFrente(uso: Uso, r: Sorte): TipoFrente {
 }
 
 /** Quintal, rampa do carro, caminho até a porta e os muros de divisa. */
-function terreno(m: Malha, c: Canteiro, fundo: number, uso: Uso, r: Sorte): void {
+function terreno(m: Malha, c: Canteiro, fundo: number, uso: Uso, r: Sorte, muroAte = fundo, [e, d] = [0, c.largura] as readonly [number, number]): void {
   const { largura: L, quintal: y } = c;
   const gramado: Acabamento = uso === 'muro' || uso === 'obra'
     ? acabamento('terra', '#ffffff', { baixo: 'grama', falha: uso === 'muro' ? 0.75 : 0.3 })
@@ -144,16 +150,21 @@ function terreno(m: Malha, c: Canteiro, fundo: number, uso: Uso, r: Sorte): void
       x = v[1];
     }
     faixas.push([x, L, gramado]);
-    for (const [a, b, q] of faixas) if (b - a > 0.01) m.piso(a, b, y + (q === duro ? 0.012 : 0), -fundo, z0, q);
+    // com a divisa torta o quintal afina ou não até o muro do fundo
+    const la = (v: number): number => Math.min(d, Math.max(e, v));
+    for (const [a, b, q] of faixas) {
+      const h = y + (q === duro ? 0.012 : 0);
+      if (b - a > 0.01) m.face([[a, h, z0], [b, h, z0], [la(b), h, -fundo], [la(a), h, -fundo]], q);
+    }
   });
   // divisas: muro de tijolo ou reboco cru, mais alto do fundo para trás
   const h = entre(r, 1.7, 2.1);
   const crua = chance(r, 0.35) ? TIJOLO : acabamento('reboco', '#b3ada0', { sujeira: 0.8, baixo: 'mofo', falha: 0.35 });
   const divisa = c.idade < NOVA ? { ...c.p.detalhe, sujeira: 0.25 } : crua;
   m.com({ solo: y }, () => {
-    m.caixa(-0.07, 0.07, y - 1.4, y + h, -fundo, -0.02, divisa, 'fedc', { topo: y + h });
-    m.caixa(-0.1, 0.1, y + h, y + h + 0.04, -fundo, -0.02, CONCRETO, 'fedcb');
-    m.caixa(0, L, y - 1.4, y + h, -fundo - 0.14, -fundo, divisa, 'ftc', { topo: y + h });
+    m.caixa(-0.07, 0.07, y - 1.4, y + h, -muroAte, -0.02, divisa, 'fedct', { topo: y + h });
+    m.caixa(-0.1, 0.1, y + h, y + h + 0.04, -muroAte, -0.02, CONCRETO, 'fedcb');
+    m.caixa(e, d, y - 1.4, y + h, -fundo - 0.14, -fundo, divisa, 'ftc', { topo: y + h });
   });
 }
 

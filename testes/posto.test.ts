@@ -165,11 +165,11 @@ describe('posto na cidade', () => {
       return alto;
     };
     for (const p of g.paradas) {
-      for (const [ao, lado] of [[1.3, 0.74], [1.3, -0.74], [-1.3, 0.74], [-1.3, -0.74]] as const) {
-        const [s, k] = [Math.sin(p.rumo), Math.cos(p.rumo)];
-        const h = altura(p.x + s * ao + k * lado - g.x0, p.z + k * ao - s * lado - g.z0);
-        expect(Math.abs(h - p.y), `${p.tipo} ${ao} ${lado}`).toBeLessThan(0.08);
-      }
+      const [s, k] = [Math.sin(p.rumo), Math.cos(p.rumo)];
+      // o pátio de verdade fica na ladeira: cada roda na sua altura, e o meio do carro onde a parada diz
+      const rodas = ([[1.3, 0.74], [1.3, -0.74], [-1.3, 0.74], [-1.3, -0.74]] as const).map(([ao, lado]) => altura(p.x + s * ao + k * lado - g.x0, p.z + k * ao - s * lado - g.z0) - p.y);
+      expect(Math.abs(rodas.reduce((a, h) => a + h, 0) / 4), p.tipo).toBeLessThan(0.08);
+      expect(Math.max(...rodas) - Math.min(...rodas), p.tipo).toBeLessThan(0.6);
     }
   }
 

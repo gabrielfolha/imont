@@ -72,8 +72,10 @@ export function pintar(p: Peca, saida: Uint8Array): void {
   const n = LARGO * ALTO;
   const f: Folha = { h: new Float32Array(n), tom: new Float32Array(n).fill(1), mascara: new Float32Array(n) };
   ampliar(p, f.h);
+  // o jeans é grosso: dobra mais raso que o pano solto que foi simulado
+  if (p === 'jeans') for (let i = 0; i < n; i++) f.h[i]! *= 0.6;
   // no fundo da prega chega menos luz
-  if (p !== 'pele' && p !== 'fios' && p !== 'cachos') for (let i = 0; i < n; i++) f.tom[i] = 1 + Math.max(-0.3, Math.min(0.1, f.h[i]! * 26));
+  if (p !== 'pele' && p !== 'fios' && p !== 'cachos') for (let i = 0; i < n; i++) f.tom[i] = 1 + Math.max(-0.15, Math.min(0.07, f.h[i]! * 14));
   bordar(p, f);
   const [cu, cv] = [(2 * TAMANHO[p][0]) / LARGO, (2 * TAMANHO[p][1]) / ALTO];
   const base = PECAS.indexOf(p) * n * 4;

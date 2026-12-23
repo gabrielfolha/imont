@@ -297,6 +297,9 @@ export function tipoDoPredio(p: Pick<Predio, 'uso' | 'andares' | 'semente' | 'co
   }
 }
 
+/** Quantos andares tem o lote que cobre um ponto, que não seja `menos`: 0 é terreno vazio e -1 é não haver nenhum. */
+export type AndaresDoVizinho = (x: number, z: number, menos: Predio) => number;
+
 /** O que toda calçada do centro tem de largura. Só o primeiro metro, junto da parede, é das lojas. */
 const CALCADA = 2;
 
@@ -304,7 +307,7 @@ const CALCADA = 2;
  * O lugar de um prédio do mapa. `borda` dá a distância até a beira de fora da calçada (`Chao.medir(x, z).borda`):
  * é dela que sai o espaço livre na frente, onde cabem pátio e vagas.
  */
-export function lugarDoPredio(p: Predio, tipo: TipoComercio, chao: Chao, borda?: Chao): Lugar {
+export function lugarDoPredio(p: Predio, tipo: TipoComercio, chao: Chao, borda?: Chao, vizinho?: AndaresDoVizinho): Lugar {
   const c = p.contorno;
   const [a, b] = [c[p.frente]!, c[(p.frente + 1) % c.length]!];
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -316,8 +319,9 @@ export function lugarDoPredio(p: Predio, tipo: TipoComercio, chao: Chao, borda?:
   return {
     tipo, contorno: c, frente: [a, b], andares: p.andares, semente: p.semente, recuo, calcada: CALCADA,
     // do prédio conhecido se sabe se há loja embaixo; dos outros, no centro, supõe-se que sim
-    centro: !p.comercio && noCentro(a[0], a[1]), ...(p.nome !== undefined && { nome: p.nome }), ...(p.terreo && { terreo: p.terreo }),
+    centro: !p.comercio && noCentro(a[0], a[1]), ...(p.nome !== undefined && { nome: p.nome }), ...(p.terreo && { terreo: p.terreo }), ...(p.divisas && { divisas: p.divisas }),
     ...(borda && { borda: (s: number, d = 0) => borda(a[0] + ux * s - uz * d, a[1] + uz * s + ux * d) }),
+    ...(vizinho && { vizinho: (s: number, d = 0) => vizinho(a[0] + ux * s - uz * d, a[1] + uz * s + ux * d, p) }),
     chao: (s, d = 0) => {
       const f = Math.min(d, limite);
       return chao(a[0] + ux * s - uz * f, a[1] + uz * s + ux * f) + 0.04;
@@ -358,7 +362,7 @@ export interface ComerciosDoBloco {
 }
 
 /** Os comércios de um bloco. Já deixa de fora o que está no lugar de um marco. */
-export function erguerComercios(predios: readonly Predio[], x0: number, z0: number, chao: Chao, borda: Chao | undefined, simples: boolean): ComerciosDoBloco {
+export function erguerComercios(predios: readonly Predio[], x0: number, z0: number, chao: Chao, borda: Chao | undefined, simples: boolean, vizinho?: AndaresDoVizinho): ComerciosDoBloco {
   const [m, x] = [new Malha(), new Colados()];
   m.simples = simples;
   const visto = chaoVisto(chao);
@@ -367,7 +371,7 @@ export function erguerComercios(predios: readonly Predio[], x0: number, z0: numb
   for (const p of predios) {
     if (naVagaDeMarco(p)) continue;
     const tipo = tipoDoPredio(p);
-    if (tipo) feitos.push({ ...erguerComercio(m, x, lugarDoPredio(p, tipo, visto, borda)), predio: p });
+    if (tipo) feitos.push({ ...erguerComercio(m, x, lugarDoPredio(p, tipo, visto, borda, vizinho)), predio: p });
     else resto.push(p);
   }
   return { pecas: colher(m, x, x0, z0, simples), feitos, resto };

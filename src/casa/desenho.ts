@@ -272,7 +272,9 @@ export class Desenho {
     m.piso(x0, x1, y1, 0, g, a, true);
     m.face([[x0, y0, g], [x0, y0, 0], [x0, y1, 0], [x0, y1, g]], a);
     m.face([[x1, y0, 0], [x1, y0, g], [x1, y1, g], [x1, y1, 0]], a);
-    if (v.base) m.piso(x0 - (rua ? 0.04 : 0), x1 + (rua ? 0.04 : 0), y0 + (rua ? 0.012 : 0), 0, g + (rua ? 0.03 : 0), rua ? acabar(planta, 'rodape') : a);
+    // na rua o peitoril é uma pedra que sai da parede; ela desce um pouco no vão para não sobrar fresta debaixo
+    if (v.base && rua) m.caixa(x0 - 0.04, x1 + 0.04, y0 - 0.014, y0 + 0.012, 0, g + 0.03, acabar(planta, 'rodape'), 'fcbed');
+    else if (v.base) m.piso(x0, x1, y0, 0, g, a);
     if (v.tipo === 'vazio') return;
     if (v.tipo === 'porta') {
       // batente e guarnição da cor da folha
@@ -488,24 +490,33 @@ export class Desenho {
     });
   }
 
-  private quintal({ area: [x0, z0, x1, z1], tinta }: Chao): void {
+  /** O chão do lote para um dedo antes da divisa: rente à face do muro, a beirada dele aparecia como um risco claro. */
+  private recuado([x0, z0, x1, z1]: Ret): Ret {
+    const [meia, fundo] = [this.planta.lote.frente / 2 - 0.02, this.planta.lote.fundo - 0.02];
+    return [Math.max(x0, -meia), Math.max(z0, 0.02), Math.min(x1, meia), Math.min(z1, fundo)];
+  }
+
+  private quintal({ area, tinta }: Chao): void {
     const { planta, t: { fora } } = this;
+    const [x0, z0, x1, z1] = this.recuado(area);
     fora.com({ classe: 'chao' }, () => fora.piso(x0, x1, 0, z0, z1, acabar(planta, tinta)));
   }
 
   /** Blocos soltos em espinha de peixe, cada um de um tom, por cima do piso liso. */
-  private *blocos({ area: [x0, z0, x1, z1], tinta }: Chao): Generator<void> {
+  private *blocos({ area, tinta }: Chao): Generator<void> {
     const { camada, relevo } = this.planta.tintas[tinta]!;
     if (relevo?.tipo !== 'espinha') return;
+    const [x0, z0, x1, z1] = this.recuado(area);
     const { bloco: w, junta, tons } = relevo;
     const { perto } = this.t;
-    perto.piso(x0, x1, 0.002, z0, z1, acabamento(camada, junta, { classe: 'tinta' }));
+    // `chao`, e não `tinta`: a tinta do chão é puxada para a frente na conta da profundidade, e aparecia através da mureta
+    perto.piso(x0, x1, 0.003, z0, z1, acabamento(camada, junta, { classe: 'chao' }));
     const r = sorteio(918);
-    const cores = tons.map((c) => acabamento(camada, c, { classe: 'tinta' }));
+    const cores = tons.map((c) => acabamento(camada, c, { classe: 'chao' }));
     const por = (a: number, b: number, l: number, f: number) => {
       const [p0, p1, q0, q1] = [Math.max(x0, a * w + FRESTA), Math.min(x1, (a + l) * w - FRESTA), Math.max(z0, b * w + FRESTA), Math.min(z1, (b + f) * w - FRESTA)];
       const a0 = cores[Math.floor(r() * cores.length)]!;
-      if (p1 - p0 > 0.01 && q1 - q0 > 0.01) perto.piso(p0, p1, 0.004, q0, q1, a0);
+      if (p1 - p0 > 0.01 && q1 - q0 > 0.01) perto.piso(p0, p1, 0.006, q0, q1, a0);
     };
     // a cada volta, um deitado e um em pé; a fileira seguinte começa um bloco para o lado
     for (let k = Math.floor(z0 / w) - 3; k <= Math.ceil(z1 / w); k++) {

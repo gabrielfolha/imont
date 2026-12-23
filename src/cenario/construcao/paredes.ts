@@ -94,6 +94,20 @@ export function arrumar(contorno: readonly Ponto[]): Ponto[] {
   return area(limpo) > 0 ? limpo.reverse() : limpo;
 }
 
+/** O lado `a`-`b` está em cima do lado `p`-`q`, em qualquer sentido. */
+function colinear(p: Ponto, q: Ponto, a: Ponto, b: Ponto): boolean {
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+  return [a, b].every(([x, z]) => {
+    const [dx, dz] = [x - p[0], z - p[1]];
+    const s = (dx * (q[0] - p[0]) + dz * (q[1] - p[1])) / l;
+    return Math.abs(dz * (q[0] - p[0]) - dx * (q[1] - p[1])) / l < 0.03 && s > -0.1 && s < l + 0.1;
+  });
+}
+
+/** Onde foram parar, no contorno já arrumado, os lados `quais` do contorno solto. */
+export const ladosEm = (solto: readonly Ponto[], quais: readonly number[], contorno: readonly Ponto[]): Set<number> =>
+  new Set(quais.length ? contorno.flatMap((a, i) => (quais.some((k) => colinear(solto[k]!, solto[(k + 1) % solto.length]!, a, contorno[(i + 1) % contorno.length]!)) ? [i] : [])) : []);
+
 export const areaDe = (c: readonly Ponto[]): number => Math.abs(area(c));
 
 /** Todas as quinas para fora? Só assim o telhado de água em cada lado fecha sozinho. */

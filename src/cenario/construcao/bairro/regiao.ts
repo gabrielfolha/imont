@@ -1,5 +1,6 @@
 import type { Quadro } from '../../malha';
 import { type Ponto, arrumar, crescer } from '../paredes';
+import type { Rente } from '../telhados';
 
 /** Retângulo no quadro da frente: x ao longo dela, z1 do lado da rua e z0 no fundo. */
 export interface Ret {
@@ -145,13 +146,18 @@ export class Regiao {
     return voltas;
   }
 
-  /** Paredes recuadas `d` metros para dentro. Nulo quando algum pedaço some ou vira do avesso. */
-  encolher(d: number): Regiao | null {
+  /** Paredes recuadas `d` metros para dentro, menos as dos lados `rente`. Nulo quando algum pedaço some ou vira do avesso. */
+  encolher(d: number, rente: Rente = {}): Regiao | null {
     const voltas = this.contornos();
     if (voltas.length !== 1) return null;
     const c = voltas[0]!;
     if (c.some((p, i) => Math.hypot(p[0] - c[(i + 1) % c.length]![0], p[1] - c[(i + 1) % c.length]![1]) < 2 * d + 0.35)) return null;
-    return Regiao.de(arrumar(crescer(c, -d)));
+    const k = this.caixa;
+    const pouco = 1e-6;
+    return Regiao.de(arrumar(crescer(c, -d).map(([x, z], i): Ponto => {
+      const [cx, cz] = c[i]!;
+      return [rente.esquerda && cx < k.x0 + pouco ? k.x0 : rente.direita && cx > k.x1 - pouco ? k.x1 : x, rente.fundo && cz < k.z0 + pouco ? k.z0 : rente.frente && cz > k.z1 - pouco ? k.z1 : z];
+    })));
   }
 
   /** Os corpos do prédio: retângulos inteiros que juntos cobrem tudo, do maior para o menor. Eles se cruzam nas quinas de dentro. */

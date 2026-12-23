@@ -179,6 +179,7 @@ export class Vida {
     this.elenco = new Elenco(this.gente);
     this.transito = new Transito(bairro, 31);
     this.transito.entradas.escondido = this.visao.escondido;
+    this.transito.entradas.foraDaTela = this.visao.foraDaTela;
     this.naTela = new TransitoNaTela(this.transito, this.chao);
     this.queixas = new Queixas(this.transito, sorteio(77));
     this.transito.ouvintes.add(({ tipo, quem: { pose: { x, z } } }) => {
@@ -386,7 +387,7 @@ export class Vida {
     if (!this.comecou || this.semLugar.length) this.comecar(eu);
     this.acompanhar(eu);
     const { risco } = this;
-    this.convivio.avancar(dt, eu.carros, eu.aPe, risco ? [...(eu.outros ?? []), { forma: { tipo: 'caixa', ...risco }, vx: 0, vz: 0 }] : eu.outros);
+    this.convivio.avancar(dt, eu.carros, eu.aPe, risco ? [...(eu.outros ?? []), { forma: { tipo: 'caixa', ...risco }, vx: 0, vz: 0, segura: true }] : eu.outros);
     this.visitar(dt, eu);
     this.corpos?.seguir(eu.x, eu.z, dt);
     this.firmes?.seguir(eu.x, eu.z);

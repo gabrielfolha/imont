@@ -1,6 +1,6 @@
 // A casa do personagem: fachada, portão, garagem e tudo o que há dentro. Abrir com IMONT_CONSULTA='?mundo' e IMONT_LIMITE=400.
 // Todo ponto é dito nas coordenadas do lote (u para a esquerda de quem olha da rua, v para o fundo, y para cima do pátio), e nada
-// aqui imprime onde ele fica. Para experimentar a luz de dentro sem mexer no código: IMONT_FORCA=1.05,3.2,0.62,3.5 (a de todo canto, a
+// aqui imprime onde ele fica. Para experimentar a luz de dentro sem mexer no código: IMONT_FORCA=1.6,7,0.62,5.5 (a de todo canto, a
 // das janelas, a da lâmpada e o reflexo no piso).
 
 const DIA = 10 * 60 + 30;
@@ -34,6 +34,7 @@ const VISTAS = {
     'casa-quarto-do-lado': { de: [-0.2, CIMA + 1.6, 11.5], para: [-2.4, CIMA + 0.9, 7.2], pe: [-0.6, CIMA, 11] },
     'casa-quarto-dos-fundos': { de: [1.1, CIMA + 1.6, 14.8], para: [-2.4, CIMA + 0.8, 16.8], pe: [0.6, CIMA, 15] },
     'casa-banheiro': { de: [2.4, CIMA + 1.6, 13.6], para: [2.6, CIMA + 0.9, 17], pe: [2.2, CIMA, 14] },
+    'casa-louca': { de: [2.15, CIMA + 1.55, 13.5], para: [3.1, CIMA + 0.55, 15], pe: [2.2, CIMA, 16] },
     'casa-sacada': { de: [2.9, CIMA + 1.6, 6.6], para: [-2.5, CIMA + 0.6, -6], pe: [2.4, CIMA, 6.3] },
   },
 };
@@ -200,6 +201,11 @@ export async function casaDormir({ pagina, foto }) {
     window.__casa.soltar();
   }, [22 * 60, NA_GARAGEM]);
   await pagina.waitForFunction(() => window.__casa.casa.montada, null, { timeout: 20_000 });
+  // a câmera do jogo no cômodo mais apertado, e depois no quarto
+  await na(pagina, () => window.__casa.pe([2.3, 2.8, 14.6], 0));
+  await pagina.waitForTimeout(1200);
+  await foto('casa-dormir-0');
+  await na(pagina, () => window.__casa.pe([0.9, 2.8, 9], Math.PI / 2));
   await pagina.waitForTimeout(1200);
   console.log('ao lado da cama ', JSON.stringify(await estado()));
   await foto('casa-dormir-1');

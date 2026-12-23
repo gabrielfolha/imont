@@ -18,10 +18,10 @@ const PANO = /* glsl */ `
     if ((riscos & 64) != 0) d = min(d, quadro(p, vec2(0.0), vec2(0.05, 0.0145)));
     return dentroDe(d);
   }
-  /** Desenho pequeno no peito, sem marca: sol, serra, a palavra OLA ou um losango do lado esquerdo. */
+  /** Desenho pequeno no peito, sem marca: lua com estrelas, serra, a palavra OLA ou um losango do lado esquerdo. */
   float noPeito(vec2 p, int qual) {
     vec2 c = p - vec2(0.0, 0.2);
-    if (qual == 0) return dentroDe(length(c) - 0.052) * (1.0 - step(0.004, c.y) * dentroDe(abs(fract(c.y / 0.013) - 0.5) * 0.013 - 0.0022));
+    if (qual == 0) return max(dentroDe(max(length(c) - 0.05, 0.043 - length(c - vec2(0.021, -0.011)))), max(dentroDe(length(c - vec2(0.018, -0.016)) - 0.0065), dentroDe(length(c - vec2(0.036, 0.008)) - 0.004)));
     if (qual == 1) {
       float serra = max(min(abs(c.x + 0.022) * 1.15 - c.y - 0.036, abs(c.x - 0.03) * 1.3 - c.y - 0.012), c.y - 0.028);
       return max(dentroDe(max(serra, abs(c.x) - 0.075)), dentroDe(abs(length(c + vec2(-0.045, 0.034)) - 0.0115) - 0.002)) * (1.0 - dentroDe(abs(c.y - 0.016) - 0.0016));
@@ -52,8 +52,9 @@ const PANO = /* glsl */ `
       return mix(base, flor, petala * mix(0.55, 1.0, longe));
     }
     if (tipo == 4.0) {
-      float t = sin((p.x + p.y) * 1700.0) * 0.5 + 0.5; float m = sin(p.x * 31.0) * sin(p.y * 17.0);
-      return base * (1.0 + (t - 0.5) * 0.28 * longe + m * 0.07);
+      // a sarja some antes de cada fio ficar menor que um ponto da tela, senão vira desenho de onda na calça
+      float s = (p.x + p.y) * 1700.0;
+      return base * (1.0 + sin(s) * 0.14 * clamp(1.5 - fwidth(s) * 0.9, 0.0, 1.0) + sin(p.x * 31.0) * sin(p.y * 17.0) * 0.04);
     }
     if (tipo == 5.0) return mix(base, outra, smoothstep(0.004, 0.0, abs(abs(p.y - 0.29) - 0.018) - 0.012));
     // duas faixas no peito e na manga, e duas na canela
@@ -92,9 +93,10 @@ const COR_DE_PERTO = /* glsl */ `
   float tipo = floor(vPano.x + 0.5);
   vec4 prega = texture2D(pregas, vDobra.xy);
   bool ehPele = tipo == 8.0, ehFio = tipo == 7.0;
-  // fio de cabelo acaba em fio, não em linha; a beirada de cada fio cobre só parte do pixel, senão vira degrau
+  // fio de cabelo acaba em fio, não em linha; a beirada de cada fio cobre só parte do pixel, senão vira degrau.
+  // no cheio do cabelo o vão entre os fios é escuro, não é furo: por ele se veria o céu
   float sobra = vDobra.z * 1.02 + 0.0001 - prega.a;
-  float cobre = ehFio ? clamp(sobra / max(fwidth(sobra), 0.0001) + 0.5, 0.0, 1.0) : 1.0;
+  float cobre = ehFio ? clamp(sobra / max(fwidth(sobra), 0.0001) + 0.5 + smoothstep(0.9, 0.99, vDobra.z), 0.0, 1.0) : 1.0;
   if (cobre <= 0.0) discard;
   diffuseColor.a = cobre;
   float tomDoPano = vDobra.z > 0.0 ? prega.b * 2.0 : 1.0;
@@ -158,6 +160,6 @@ export function criarMaterialPessoa(perto: boolean): MeshStandardMaterial {
       .replace('#include <normal_fragment_maps>', perto ? NORMAL_DE_PERTO : '')
       .replace('#include <opaque_fragment>', CONTORNO);
   };
-  m.customProgramCacheKey = () => (perto ? 'pessoa-perto-5' : 'pessoa-longe-4');
+  m.customProgramCacheKey = () => (perto ? 'pessoa-perto-7' : 'pessoa-longe-5');
   return m;
 }

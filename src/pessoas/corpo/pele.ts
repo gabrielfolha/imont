@@ -4,7 +4,7 @@ import type { Aparencia } from '../aparencia';
 import { curta, linhasDeCima } from './camisa';
 import { linhasDeBaixo, temSaia } from './calca';
 import { ehBraco, ehPerna } from './casca';
-import { cortado, raizDoCabelo, raspado } from './cabelo';
+import { cortado, porBaixo, raizDoCabelo, raspado } from './cabelo';
 import { degrau } from './contas';
 import { M, P, cruzar, esc, normaisDe, sub, unir } from './molde';
 import { type Obra, cortar, costurar } from './obra';
@@ -57,7 +57,7 @@ interface Marcas {
 const marcadas = new WeakMap<Recorte, Marcas>();
 
 /** Onde a pele muda de cor, no mapa do corpo. Igual para todo mundo, então só se calcula uma vez. */
-function marcas(o: Obra, r: Recorte): Marcas {
+function marcas(r: Recorte, rente: boolean): Marcas {
   let m = marcadas.get(r);
   if (m) return m;
   const n = r.n;
@@ -86,9 +86,9 @@ function marcas(o: Obra, r: Recorte): Marcas {
       const topo = x > 0.03 ? 0.7345 + 0.042 * degrau(0.034, 0.066, x) : 0.7185 + 0.013 * degrau(0.016, 0.03, x);
       const fundo = 0.672 + 0.03 * degrau(0.03, 0.065, x);
       const atras = degrau(0.045, 0.058, z);
-      m.barba[i] = degrau(-0.004, 0.006, topo - y) * degrau(-0.01, 0.012, y - fundo) * atras;
+      m.barba[i] = degrau(-0.004, 0.006, topo - y) * degrau(-0.01, 0.012, y - fundo) * atras * (1 - degrau(0.0725, 0.0755, x) * degrau(0.738, 0.746, y));
       m.bigode[i] = z > 0.09 ? degrau(-0.002, 0.002, Math.min(y - alto + 0.0006, 0.7545 - y, 0.034 - x + Math.max(0, 0.748 - y) * 0.2)) : 0;
-      m.couro[i] = raizDoCabelo(p);
+      m.couro[i] = raizDoCabelo(p, rente);
       const olho = Math.hypot(x - M.globo[0], (y - M.globo[1]) * 1.35, z - M.globo[2]);
       m.olheira[i] = morro(Math.hypot(x - 0.026, (y - 0.7925) * 1.8), 0.013) * frente;
       m.cilio[i] = degrau(0.0158, 0.0148, olho) * degrau(M.globo[1] - 0.002, M.globo[1] + 0.001, y);
@@ -122,10 +122,10 @@ export function tecerPele(o: Obra): void {
   const comVolume = a.cabelo !== 'careca' && a.cabelo !== 'raspado';
   const corte = cortar(o, nome, () => ({
     cabe: () => true,
-    cortes: [(q) => 0.012 - escondida(q), ...(comVolume ? [(q: PontoDoMapa) => (q.parte === P.cabeca ? 0.045 + (rente ? raspado(q.p) : 0) - raizDoCabelo(q.p) : 1)] : [])],
+    cortes: [(q) => 0.012 - escondida(q), ...(comVolume ? [(q: PontoDoMapa) => (q.parte === P.cabeca ? porBaixo(q.p) + (rente ? raspado(q.p) : 0) - raizDoCabelo(q.p, rente) : 1)] : [])],
     pano: (q) => naPele(q),
   }));
-  const g = marcas(o, corte.r);
+  const g = marcas(corte.r, rente);
   const homem = a.silhueta === 'm';
   const pele = new Color(a.pele);
   const claro = pele.r * 0.3 + pele.g * 0.59 + pele.b * 0.11;
@@ -138,8 +138,8 @@ export function tecerPele(o: Obra): void {
   const meia = new Color(a.calcado === 'tenis' ? '#d9d6cf' : '#1c1d21');
   const comMeia = a.calcado !== 'chinelo' && (a.calcado === 'bota' || a.baixo === 'calca');
   const c = new Color();
-  const barba = { nenhuma: 0.13, rala: 0.85, cheia: 1, bigode: 0.2 }[a.barba];
-  const bigode = a.barba === 'nenhuma' ? 0.13 : a.barba === 'rala' ? 0.8 : 1;
+  const barba = { nenhuma: 0.13, rala: 0.85, cheia: 2, bigode: 0.2 }[a.barba];
+  const bigode = a.barba === 'nenhuma' ? 0.13 : a.barba === 'rala' ? 0.8 : 1.6;
   const couro = a.cabelo === 'raspado' ? 1 : a.cabelo === 'careca' ? 0.22 : 0.8;
   t.vestir({ cor: a.pele, cor2: a.corCabelo, estampa: 'pele', aspereza: 0.58 }).medir('pele');
   costurar(o, corte, m, {
@@ -161,7 +161,7 @@ export function tecerPele(o: Obra): void {
     quanto(i) {
       const fios = homem ? Math.max(g.barba[i]! * barba, g.bigode[i]! * bigode) : 0;
       // no corte de máquina a pele aparece mais perto da raiz e some onde o cabelo ganha volume
-      if (rente) return Math.max(fios, 0.92 * degrau(-0.003, 0.005 + 0.95 * raspado(corte.r.mapa[i]!.p), g.couro[i]!));
+      if (rente) return Math.max(fios, 2.2 * degrau(-0.004, 0.009 + 0.95 * raspado(corte.r.mapa[i]!.p), g.couro[i]!) ** 1.6);
       // debaixo do cabelo puxado o couro escurece aos poucos, para não aparecer pele entre os fios
       if (puxado) return 2.4 * degrau(-0.004, 0.02, g.couro[i]!);
       return Math.max(fios, couro * degrau(a.cabelo === 'careca' ? 0.045 : -0.004, a.cabelo === 'careca' ? 0.02 : 0.006, g.couro[i]!) * (a.cabelo === 'careca' ? degrau(0, 0.008, g.couro[i]!) * degrau(0.87, 0.85, corte.r.mapa[i]!.p[1]) : 1));
@@ -175,7 +175,8 @@ const BARBA: readonly Linha[] = [
     if (parte !== P.cabeca && y < 0.6) return -1;
     const x = Math.abs(px);
     const topo = x > 0.03 ? 0.7345 + 0.042 * degrau(0.034, 0.066, x) : 0.7185 + 0.013 * degrau(0.016, 0.03, x);
-    return Math.min(topo - y, y - 0.674 - 0.03 * degrau(0.03, 0.065, x), (z - 0.05) * 0.8);
+    // o lóbulo da orelha fica de fora
+    return Math.min(topo - y, y - 0.674 - 0.03 * degrau(0.03, 0.065, x), (z - 0.05) * 0.8, Math.max(0.0745 - x, 0.742 - y));
   },
   ({ p: [px, y, z], parte }) => {
     if (parte !== P.cabeca || z < 0.08) return -1;
@@ -189,12 +190,12 @@ const BARBA: readonly Linha[] = [
 export function tecerBarba(o: Obra): void {
   const { t, a, m, nivel, e } = o;
   if (nivel > 1 || a.silhueta === 'f') return;
-  t.vestir({ cor: a.corCabelo, estampa: 'fios', aspereza: 0.65 }).medir('fios');
+  t.vestir({ cor: a.corCabelo, estampa: 'fios', aspereza: 0.8 }).medir('fios');
   BARBA.forEach((linha, q) => {
     if (q === 0 ? a.barba !== 'cheia' : a.barba !== 'cheia' && a.barba !== 'bigode') return;
-    const corte = cortar(o, `barba-${q}`, () => ({ cabe: (p) => p === P.cabeca || p === P.tronco, cortes: [linha], fino: 1, pano: ({ p }) => ['fios', Math.atan2(p[0], p[2] - 0.03) * 0.55, 0.1 + (0.78 - p[1]) * 4] }));
+    const corte = cortar(o, `barba-${q}`, () => ({ cabe: (p) => p === P.cabeca || p === P.tronco, cortes: [linha], fino: q, pano: ({ p }) => ['fios', Math.atan2(p[0], p[2] - 0.03) * 0.55, 0.1 + (0.78 - p[1]) * 4] }));
     const ate = corte.r.ate[0]!;
-    const alto = q === 0 ? (i: number) => 0.0005 + 0.0065 * degrau(0, 0.016, ate[i]!) * (1 + 0.25 * Math.sin(corte.r.mapa[i]!.p[0] * 420)) : (i: number) => 0.0005 + 0.0038 * degrau(0, 0.006, ate[i]!);
-    costurar(o, corte, m, { extra: (i) => alto(i) * e.escala, quanto: (i) => 0.12 + 0.9 * degrau(0, q === 0 ? 0.011 : 0.004, ate[i]!), luz: (_i, luz) => 0.5 + 0.5 * luz, beira: 1 });
+    const alto = q === 0 ? (i: number) => 0.0005 + 0.0045 * degrau(0, 0.018, ate[i]!) * (1 + 0.25 * Math.sin(corte.r.mapa[i]!.p[0] * 420)) : (i: number) => 0.0005 + 0.0026 * degrau(0, 0.006, ate[i]!);
+    costurar(o, corte, m, { extra: (i) => alto(i) * e.escala, quanto: (i) => 0.12 + 0.9 * degrau(0, q === 0 ? 0.0065 : 0.0035, ate[i]!), luz: (_i, luz) => 0.5 + 0.5 * luz, beira: 1 });
   });
 }

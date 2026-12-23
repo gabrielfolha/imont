@@ -4,7 +4,7 @@ import { LETREIROS, escreverLetreiro } from '../rua/escritos';
 import { type Canteiro, cinta, cobrir, janelasComuns, levantar, sortearJanelas, vaoJanela, vaoPorta } from './corpo';
 import { antena, arCondicionado, caixaDagua } from './miudezas';
 import { CONCRETO, FIBROCIMENTO, GRANITO, PVC, type Sorte, ZINCO, chance, entre, escolher } from './paleta';
-import { type Ponto, type Vao, arrumar, retangulo, volume } from './paredes';
+import { type Ponto, type Vao, arrumar, ladosEm, retangulo, volume } from './paredes';
 import { FORRO, cobertura, platibanda } from './telhados';
 import type { Malha } from '../malha';
 import { sorteio } from '../ruido';
@@ -50,14 +50,16 @@ const PENUMBRA = acabamento('liso', '#2a2622', { aspereza: 1 });
 const RECUO_PORTA = 0.05;
 
 /** Comércio no alinhamento da calçada: portas de enrolar, marquise e moradia ou sala em cima. */
-export function loja(c: Canteiro, contornoSolto?: readonly Ponto[], andaresFixos?: number): void {
+export function loja(c: Canteiro, contornoSolto?: readonly Ponto[], andaresFixos?: number, colados: readonly number[] = []): void {
   const { m, r, p, largura: L } = c;
   const contorno = arrumar(contornoSolto ?? retangulo(0.01, L - 0.01, -entre(r, 10, 11.5), -0.005));
   const andares = andaresFixos ?? (chance(r, 0.68) ? 2 : 1);
+  const cegos = ladosEm(contornoSolto ?? contorno, colados, contorno);
   const e = { ...sortearJanelas(r), tipo: 'correr' as const };
   const piso = c.quintal + 0.06;
   const terreo = 3.35;
   const naRua = (lado: number) => {
+    if (cegos.has(lado)) return false;
     const [a, b] = [contorno[lado]!, contorno[(lado + 1) % contorno.length]!];
     return b[0] - a[0] > 2 && Math.abs(b[1] - a[1]) < (b[0] - a[0]) * 0.8;
   };
@@ -77,6 +79,7 @@ export function loja(c: Canteiro, contornoSolto?: readonly Ponto[], andaresFixos
     const meio = levantar(c, {
       contorno, piso, andares: 1, pe: terreo,
       vaos: (lado, pano) => {
+        if (cegos.has(lado)) return [];
         if (!naRua(lado)) return janelasComuns(c, e, pano).slice(0, 2);
         const l = pano.comprimento;
         const subida = andares > 1 && l > 6;
@@ -102,6 +105,7 @@ export function loja(c: Canteiro, contornoSolto?: readonly Ponto[], andaresFixos
       topo = levantar(c, {
         contorno, piso: meio + 0.05, andares: andares - 1, pe: 2.85, base: 0.05,
         vaos: (lado, pano) => {
+          if (cegos.has(lado)) return [];
           if (!naRua(lado)) return janelasComuns(c, e, { ...pano, andar: pano.andar + 1 });
           const n = Math.max(2, Math.round(pano.comprimento / 2.9));
           return Array.from({ length: n }, (_, i) => vaoJanela(c, e, (pano.comprimento * (i + 0.5)) / n, pano.piso, { l: Math.min(1.9, pano.comprimento / n - 0.6) }));
@@ -112,7 +116,7 @@ export function loja(c: Canteiro, contornoSolto?: readonly Ponto[], andaresFixos
       if (chance(r, 0.8)) arCondicionado(m, Math.min(...xs) + entre(r, 0.1, 0.4), meio + 0.45, zar);
       if (chance(r, 0.5)) arCondicionado(m, Math.max(...xs) - 1.1, meio + 0.3, zar);
     }
-    const cume = cobrir(c, contorno, topo, false);
+    const cume = cobrir(c, contorno, topo, false, cegos);
     const cx = contorno.reduce((s, q) => s + q[0], 0) / contorno.length;
     const cz = contorno.reduce((s, q) => s + q[1], 0) / contorno.length;
     if (chance(r, 0.6)) caixaDagua(m, cx + 1, cume - 0.35, cz, r);
@@ -188,9 +192,13 @@ export function predio(c: Canteiro, contornoSolto?: readonly Ponto[], andaresFix
 }
 
 /** Contorno solto, sem lote conhecido: o volume certo no lugar certo, com cara do uso dado. */
-export function generica(c: Canteiro, contornoSolto: readonly Ponto[], andares: number, deTelha: boolean): void {
+export function generica(c: Canteiro, contornoSolto: readonly Ponto[], andares: number, telhaPedida: boolean, colados: readonly number[] = []): void {
   const { m, r } = c;
   const contorno = arrumar(contornoSolto);
+  // a parede de divisa não abre janela, e o telhado com beiral por cima do vizinho dá lugar à platibanda
+  const deTelha = telhaPedida && !colados.length;
+  const cegos = ladosEm(contornoSolto, colados, contorno);
+  const livres = contorno.flatMap((_, i) => (cegos.has(i) ? [] : [i]));
   const e = sortearJanelas(r);
   const piso = c.quintal + 0.2;
   let porta = -1;
@@ -200,22 +208,22 @@ export function generica(c: Canteiro, contornoSolto: readonly Ponto[], andares: 
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     // o lado mais virado para a rua e mais perto dela ganha a porta
     const nota = ((b[0] - a[0]) / l) * 6 + (a[1] + b[1]) / 2 + Math.min(l, 6) * 0.3;
-    if (l > 2.2 && nota > melhor) [melhor, porta] = [nota, i];
+    if (l > 2.2 && nota > melhor && !cegos.has(i)) [melhor, porta] = [nota, i];
   });
   m.marcar('casa');
   m.com({ solo: c.quintal }, () => {
     const topo = levantar(c, {
       contorno, piso, andares,
       vaos: (lado, pano) => {
-        const comuns = janelasComuns(c, e, pano);
+        const comuns = cegos.has(lado) ? [] : janelasComuns(c, e, pano);
         if (lado !== porta || pano.andar > 0) return comuns;
         const x = pano.comprimento / 2;
         return [vaoPorta(c, x, piso), ...comuns.filter((v) => v.x1 < x - 0.6 || v.x0 > x + 0.6)];
       },
     });
-    for (let k = 1; k < andares; k++) cinta(m, contorno, piso + k * 2.75 - 0.05, piso + k * 2.75 + 0.05, 0.025, c.p.detalhe);
-    cinta(m, contorno, c.quintal - 0.3, piso + 0.2, 0.02, c.p.detalhe);
-    const cume = cobrir(c, contorno, topo, deTelha);
+    for (let k = 1; k < andares; k++) cinta(m, contorno, piso + k * 2.75 - 0.05, piso + k * 2.75 + 0.05, 0.025, c.p.detalhe, livres);
+    cinta(m, contorno, c.quintal - 0.3, piso + 0.2, 0.02, c.p.detalhe, livres);
+    const cume = cobrir(c, contorno, topo, deTelha, cegos);
     if (chance(r, 0.4)) {
       const q = contorno[0]!;
       const meio = contorno.reduce((s, v): Ponto => [s[0] + v[0] / contorno.length, s[1] + v[1] / contorno.length], [0, 0] as Ponto);

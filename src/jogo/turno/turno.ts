@@ -301,7 +301,7 @@ export class Turno {
     const sumiu = (carro.recebido ?? tanque) - tanque;
     const sobrou = this.paciencia(v);
     const longe = !!carro.pose && daGuia(carro.ficha, carro.pose, this.sitio.frente) > LONGE;
-    const conta = gorjeta({ base, paciencia: sobrou, toques: this.cobrados.get(v.id) ?? 0, corredor: this.noCaminho.has(v.id), longe, sumiu, naRua: v.naRua, sozinho: v.sozinho, ...(v.jantar.cuidado && { cuidado: v.jantar.cuidado, descuido: v.descuido }) });
+    const conta = gorjeta({ base, paciencia: sobrou, toques: this.cobrados.get(v.id) ?? 0, corredor: this.noCaminho.has(v.id), longe, sumiu, naRua: v.naRua, sozinho: v.sozinho, ...(v.jantar.cuidado && { cuidado: v.jantar.cuidado, descuido: v.descuido }), ...(v.jantar.pista === 'rapido' && { comPressa: v.ha }) });
     this.aReceber.set(v, conta.valor);
     this.servicos.push({ dono: v.dono, conta });
     v.mudar('acertando');

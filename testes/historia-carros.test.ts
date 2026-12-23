@@ -122,7 +122,8 @@ describe('os carros da história na frota da rua', () => {
 
   it('o carro do jogador tem sempre a mesma placa, também depois de trocado na garagem', () => {
     const minha = () => rua.frota.carros.find((x) => x.identidade.dono.id === 'jogador')!.identidade.placa;
-    const placa = minha();
+    const placa = 'IMT 2011';
+    expect(minha()).toBe(placa);
     rua.trocarCarro(lumiar4);
     expect([minha(), parados.aoVolante]).toEqual([placa, 'meu']);
     // foi longe num carro da rua e voltou: é o mesmo carro
