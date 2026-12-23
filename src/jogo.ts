@@ -35,6 +35,7 @@ import { Fundo } from './tela/fundo';
 import { plantaDaRua } from './tela/planta';
 import type { Retrovisores } from './tela/retrovisores';
 import { Rodizio } from './tela/rodizio';
+import { TelaTeclas } from './tela/teclado';
 import { Video } from './tela/video';
 
 /** Pontos que o painel de ajustes ocupa na borda direita. */
@@ -58,6 +59,9 @@ export class Jogo {
   readonly hud = new Hud();
   private readonly licaoRe = new LicaoRe((t, s) => this.hud.avisar(t, '', s));
   readonly menu: Menu;
+  private readonly teclas = new TelaTeclas(() => this.verTeclas(false));
+  /** A tela de teclas parou o jogo: fechar volta a jogar. */
+  private teclasPausaram = false;
   private garagem: Garagem | null = null;
   /** Quem anda pela calçada. */
   readonly gente: Gente;
@@ -101,11 +105,12 @@ export class Jogo {
       jogar: (i) => this.jogar(i),
       continuar: () => this.continuar(),
       garagem: () => this.abrirGaragem(),
+      teclas: () => this.verTeclas(true),
       opcoesMudaram: () => this.partida.trocarCambio(this.opcoes.cambio),
     });
     this.mostrarCarro();
     this.painel = painelAjustes(this.ajustes, this.opcoes, () => this.usarAjuda());
-    this.app.append(this.hud.raiz, this.menu.raiz, this.painel);
+    this.app.append(this.hud.raiz, this.menu.raiz, this.painel, this.teclas.raiz);
     this.som.ligado = this.opcoes.som;
     for (const tipo of ['keydown', 'pointerdown']) addEventListener(tipo, () => this.tela === 'apresentando' && this.comecar());
     addEventListener('beforeunload', (e) => {
@@ -285,11 +290,23 @@ export class Jogo {
     this.menu.mostrar(true);
   }
 
+  /** Abre por cima de onde se está; no meio do jogo, pausa e depois continua. */
+  private verTeclas(sim: boolean): void {
+    if (sim) {
+      this.teclasPausaram = this.tela === 'jogando';
+      this.pausar();
+    } else if (this.teclasPausaram) this.continuar();
+    this.teclas.mostrar(sim);
+  }
+
   private agir(a: Acao): void {
+    // Esc com o ponteiro preso também chega como pausa, logo depois de abrir
+    if (this.teclas.aberta) return void ((a === 'teclas' || a === 'seguir' || (a === 'pausar' && performance.now() - this.pausouEm > 250)) && this.verTeclas(false));
     if (this.tela === 'garagem') return void ((a === 'pausar' || a === 'seguir') && this.garagem!.sair());
     // a tecla que pula a apresentação não faz mais nada, a não ser ligar e desligar o som
     if (this.tela === 'apresentando' && a !== 'som') return;
     if (a === 'ajustes') return void (this.painel.hidden = !this.painel.hidden);
+    if (a === 'teclas') return this.verTeclas(true);
     if (a === 'pausar') {
       if (!this.painel.hidden) this.painel.hidden = true;
       // Esc com o ponteiro preso pode chegar duas vezes: soltou o ponteiro e apertou a tecla
@@ -310,7 +327,6 @@ export class Jogo {
     if (a === 'setaEsquerda') setas.alternar('esquerda');
     else if (a === 'setaDireita') setas.alternar('direita');
     else if (a === 'alerta') setas.alternarAlerta();
-    else if (a === 'tirarPe') this.entrada.tirarPe();
     else if (a === 'camera') this.cameras.proxima();
     else if (a === 'recomecar') this.jogar(this.partida.indice, false);
     else if (a === 'espelhos') {
@@ -330,7 +346,7 @@ export class Jogo {
     }
   }
 
-  /** Tecla F. De fora, mostra ou esconde os três; dentro do carro, só o direito, os dois de fora ou nenhum. */
+  /** Tecla G. De fora, mostra ou esconde os três; dentro do carro, só o direito, os dois de fora ou nenhum. */
   private trocarEspelhos(): void {
     const o = this.opcoes;
     if (this.cameras.nome !== 'motorista') o.espelhosNaTela = !o.espelhosNaTela;

@@ -11,9 +11,9 @@ import { DT, Ensaio, NADA, jolt, novaPartida, planoInclinado } from './apoio';
 const caixa = lumiar4.transmissao;
 
 describe('câmbio manual', () => {
-  it('Shift sobe, Ctrl desce; E fica livre para entrar e sair do carro', () => {
+  it('Shift sobe, Ctrl desce; setas no Q e no E; F fica livre para entrar e sair do carro', () => {
     expect([ACOES.ShiftLeft, ACOES.ShiftRight, ACOES.ControlLeft, ACOES.ControlRight]).toEqual(['subir', 'subir', 'descer', 'descer']);
-    expect(ACOES.KeyE).toBeUndefined();
+    expect([ACOES.KeyQ, ACOES.KeyE, ACOES.KeyF]).toEqual(['setaEsquerda', 'setaDireita', undefined]);
   });
 
   it('sobe e desce em sequência, passando pelo N, sem pular marcha', () => {

@@ -30,7 +30,7 @@ export interface Ajustes {
 export type Ajuda = 'completa' | 'normal' | 'nenhuma';
 
 export type EspelhosDentro = 'direito' | 'dois' | 'nenhum';
-/** Ordem da tecla F dentro do carro. */
+/** Ordem da tecla G dentro do carro. */
 export const ESPELHOS_DENTRO: readonly EspelhosDentro[] = ['direito', 'dois', 'nenhum'];
 
 export interface Opcoes {

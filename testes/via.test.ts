@@ -48,7 +48,7 @@ function relato(base: Missao, quartos: number, espelhar: boolean): { i: Instruca
   return saida;
 }
 
-const trocarLados = (t: string) => t.replace(/direita|esquerda/g, (p) => (p === 'direita' ? 'esquerda' : 'direita')).replace(/Segure ([AD])/, (_, k: string) => `Segure ${k === 'A' ? 'D' : 'A'}`).replace('ponto (.)', 'vírgula (,)');
+const trocarLados = (t: string) => t.replace(/direita|esquerda/g, (p) => (p === 'direita' ? 'esquerda' : 'direita')).replace(/Segure ([AD])/, (_, k: string) => `Segure ${k === 'A' ? 'D' : 'A'}`).replace('seta: tecla E', 'seta: tecla Q');
 
 describe('guia, manobra e avaliação em outras ruas', () => {
   const missoes = criarMissoes(ficha);

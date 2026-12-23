@@ -5,29 +5,11 @@ import { botao, el, svg } from './dom';
 import { escolha } from './escolha';
 import { segundos } from './hud';
 
-const TECLAS: [string[], string][] = [
-  [['W', 'S'], 'acelerador e freio, também de ré (ou setas)'],
-  [['A', 'D'], 'volante'],
-  [['Alt'], 'segurar: meio pé no pedal'],
-  [['Espaço'], 'freio de mão: um toque puxa, outro solta; estacionado, termina a missão'],
-  [['Q'], 'nos pedais do trackpad: tirar o pé (um clique também)'],
-  [['R'], 'engatar a ré; de novo, volta para a frente'],
-  [['Shift', 'Ctrl'], 'no manual: subir e descer marcha'],
-  [['L'], 'reduzida, parado, nas picapes que têm'],
-  [[',', '.', 'P'], 'seta para a esquerda, para a direita e pisca-alerta'],
-  [['Z', 'X', 'V'], 'olhar para a esquerda, direita e para trás'],
-  [['C'], 'trocar de câmera (de fora, motorista, roda, de cima); arraste para olhar em volta'],
-  [['F'], 'espelhos na tela; dentro do carro: o direito, os dois ou nenhum'],
-  [['Backspace'], 'recomeçar'],
-  [['M', 'T', 'Esc'], 'som, ajustes, menu'],
-];
-
-const teclado = () => el('dl', { class: 'teclas' }, ...TECLAS.flatMap(([ks, t]) => [el('dt', {}, ...ks.map((k) => el('kbd', {}, k))), el('dd', {}, t)]));
-
 export interface AcoesMenu {
   jogar(missao: number): void;
   continuar(): void;
   garagem(): void;
+  teclas(): void;
   opcoesMudaram(): void;
 }
 
@@ -58,10 +40,9 @@ export class Menu {
       escolha('Comandos', [
         { valor: 'teclado', nome: 'Teclado', nota: 'A e D giram. O volante fica onde está com o carro parado.' },
         { valor: 'trackpad', nome: 'Volante no trackpad', nota: 'Clique na rua para prender o ponteiro e deslize o dedo para girar. O volante fica onde o dedo parou. W e S nos pedais. Esc solta.' },
-        { valor: 'pedais', nome: 'Volante e pedais no trackpad', nota: 'Deslize para os lados para girar, para a frente para acelerar e para trás para frear. Tudo fica onde o dedo parou. Um clique ou Q tira o pé na hora. R engata a ré.' },
+        { valor: 'pedais', nome: 'Volante e pedais no trackpad', nota: 'Deslize para os lados para girar, para a frente para acelerar e para trás para frear. Tudo fica onde o dedo parou. Um clique tira o pé na hora. R engata a ré.' },
       ], () => opcoes.direcao, (v) => { opcoes.direcao = v; salvar(); }).raiz,
-      el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.missao))),
-      el('details', {}, el('summary', {}, 'Teclas'), teclado()),
+      el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.missao)), botao('Ver as teclas', () => acoes.teclas(), 'botao leve')),
     ));
     this.mostrar(false);
   }

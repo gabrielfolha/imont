@@ -351,7 +351,7 @@ export async function carro({ pagina, foto }) {
 export async function setas({ pagina, foto }) {
   await ligarPiloto(pagina, 0);
   const acesa = () => pagina.waitForFunction(() => window.__imont.jogo.partida.setas.acesa);
-  await pagina.keyboard.press('Period');
+  await pagina.keyboard.press('KeyE');
   await acesa();
   await pagina.waitForTimeout(120);
   await foto('seta-direita');
@@ -387,7 +387,7 @@ export async function pedais({ pagina, foto }) {
   await pagina.keyboard.press('KeyL');
   await pagina.waitForTimeout(300);
   await pagina.mouse.move(x, y);
-  await pagina.keyboard.press('KeyQ');
+  await pagina.mouse.down(); await pagina.mouse.up();
   console.log('preso', await pagina.evaluate(() => document.pointerLockElement?.tagName ?? 'não'));
   await deslizar(0, -90);
   console.log(await ler('90 pontos para a frente'));
@@ -412,7 +412,7 @@ export async function pedais({ pagina, foto }) {
   await pagina.evaluate(() => window.__imont.camera('motorista'));
   await pagina.waitForTimeout(500);
   await foto('pedais-dentro');
-  await pagina.keyboard.press('KeyQ');
+  await pagina.mouse.down(); await pagina.mouse.up();
   await pagina.keyboard.press('KeyT');
   await pagina.waitForTimeout(200);
   await foto('pedais-ajustes');
@@ -491,7 +491,7 @@ export async function espelhoDireito({ pagina, foto }) {
   await simular(pagina, 22.2);
   await pagina.waitForTimeout(1100);
   await foto('direito-re');
-  await pagina.keyboard.press('KeyF');
+  await pagina.keyboard.press('KeyG');
   await pagina.waitForTimeout(200);
   await foto('direito-dois');
   await pagina.keyboard.press('KeyT');
@@ -609,4 +609,33 @@ export async function garagem({ pagina, foto }) {
   await pagina.waitForTimeout(600);
   await foto('box-5');
   console.log(await pagina.evaluate(() => JSON.stringify([localStorage.getItem('imont.garagem'), JSON.parse(localStorage.getItem('imont.opcoes')).carro])));
+}
+
+/** Tela de teclas pelo menu e no meio do jogo, onde ela pausa e devolve. */
+export async function teclado({ pagina, foto }) {
+  const agora = () => pagina.evaluate(() => [window.__imont.jogo.tela, document.querySelector('.cobertura.escura').hidden ? 'fechada' : 'aberta'].join(' '));
+  const t = pagina.keyboard;
+  await foto('menu');
+  await pagina.getByRole('button', { name: 'Ver as teclas' }).click();
+  await pagina.waitForTimeout(200);
+  await foto('teclado');
+  console.log('menu, botão      ', await agora());
+  await t.press('Escape');
+  console.log('Esc              ', await agora());
+  await pagina.getByRole('button', { name: 'Jogar' }).click();
+  await pagina.waitForTimeout(300);
+  await t.press('KeyL');
+  await pagina.waitForTimeout(300);
+  await t.press('KeyH');
+  console.log('jogando, H       ', await agora());
+  await pagina.waitForTimeout(300);
+  await t.press('KeyH');
+  console.log('H de novo        ', await agora());
+  await t.press('KeyQ');
+  console.log('Q                ', await pagina.evaluate(() => window.__imont.jogo.partida.setas.lado));
+  await pagina.waitForFunction(() => window.__imont.jogo.partida.setas.acesa);
+  await pagina.waitForTimeout(100);
+  await foto('seta-q');
+  await t.press('KeyE');
+  console.log('E                ', await pagina.evaluate(() => window.__imont.jogo.partida.setas.lado));
 }
