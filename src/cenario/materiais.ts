@@ -39,7 +39,7 @@ export function criarMateriais() {
     pastilha: (cor: string) => acabamento('pastilha', cor, { sujeira: 0.4 }),
     /** Cor lisa: ferro pintado, plástico, metal. */
     liso: (cor: string, aspereza = 0.7, metal = 0) => acabamento('liso', cor, { aspereza: aspereza * 1.15, metal: metal > 0.7 }),
-    tinta: (cor: string) => acabamento('liso', cor, { baixo: 'asfalto', falha: 0.45, aspereza: 0.9, classe: 'tinta' }),
+    tinta: (cor: string) => acabamento('liso', cor, { baixo: 'asfalto', falha: 0.34, aspereza: 0.9, classe: 'tinta' }),
     cimento: acabamento('concreto', '#c9c6bd', { sujeira: 0.5, baixo: 'mofo', falha: 0.2 }),
     piso: acabamento('cimentado', '#d8d4cb', { baixo: 'cimentadoVelho', falha: 0.3 }),
     /** Piso de estacionamento a céu aberto e o de baixo da laje. */

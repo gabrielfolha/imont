@@ -169,14 +169,14 @@ export function criarCalcada(m: Malha, l: LoteMontado, r: Sorte, cortesZ: readon
   const piso = l.uso === 'muro' || l.uso === 'obra'
     ? escolher(r, [acabamento('terra', '#ffffff', { baixo: 'grama', falha: 0.6 }), acabamento('cimentadoVelho', '#ffffff', { baixo: 'terra', falha: 0.55 })])
     : escolher(r, [
-      acabamento('petitPave', '#ffffff', { baixo: 'terra', falha: idade * 0.3 }), acabamento('petitPave', '#ffffff', { baixo: 'cimentado', falha: idade * 0.35 }),
-      acabamento('lajota', '#ffffff', { baixo: 'terra', falha: idade * 0.34 }), acabamento('lajota', '#ffffff', { baixo: 'grama', falha: idade * 0.3 }),
-      acabamento('bloquete', '#ffffff', { baixo: 'grama', falha: idade * 0.3 }), acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.5 }),
-      acabamento('cimentadoVelho', '#ffffff', { baixo: 'grama', falha: 0.2 + idade * 0.25 }),
+      acabamento('petitPave', '#ffffff', { baixo: 'terra', falha: idade * 0.2 }), acabamento('petitPave', '#ffffff', { baixo: 'cimentado', falha: idade * 0.35 }),
+      acabamento('lajota', '#ffffff', { baixo: 'terra', falha: idade * 0.24 }), acabamento('lajota', '#ffffff', { baixo: 'grama', falha: idade * 0.12 }),
+      acabamento('bloquete', '#ffffff', { baixo: 'grama', falha: idade * 0.12 }), acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.5 }),
+      acabamento('cimentadoVelho', '#ffffff', { baixo: 'grama', falha: 0.06 + idade * 0.1 }),
     ]);
-  const grama = acabamento('grama', '#ffffff', { baixo: 'terra', falha: entre(r, 0.1, 0.45) });
+  const grama = acabamento('grama', '#ffffff', { baixo: 'terra', falha: entre(r, 0.05, 0.3) });
   const cimento = acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.5 });
-  const temGrama = l.uso !== 'loja' && chance(r, 0.62);
+  const temGrama = l.uso !== 'loja' && chance(r, 0.3);
   const canteiro = entre(r, 0.75, 1.05);
   const xs = (a: number, b: number) => emOrdem([a, ...[guia + 1.36].filter((v) => v > a + 0.02 && v < b - 0.02), b], s);
   const portoes = [l.carro, l.gente].filter((v) => v !== undefined).map(([a, b]) => [l.zDe(a), l.zDe(b)].sort((p, q) => p - q) as [number, number]).sort((a, b) => a[0] - b[0]);
@@ -199,7 +199,7 @@ export function criarCalcada(m: Malha, l: LoteMontado, r: Sorte, cortesZ: readon
   trecho(z, l.lote.z1, false);
   // terra e mato que o vento junta no pé do muro
   m.com({ classe: 'tinta' }, () => {
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < (l.uso === 'muro' || l.uso === 'obra' ? 3 : 1); k++) {
       const zc = entre(r, l.lote.z0 + 0.8, l.lote.z1 - 0.8);
       if (portoes.some(([a, b]) => zc > a - 0.5 && zc < b + 0.5)) continue;
       mancha(m, altura, s * (muro - 0.13), zc, 0.24, entre(r, 0.5, 1.4), chance(r, 0.6) ? acabamento('terra') : grama, r, 2.4);
@@ -233,8 +233,8 @@ export function criarCalcadas(m: Malha, rua: PedacoRua, lotes: readonly LoteMont
 export function pintarRua(b: Montador, m: Materiais, rua: PedacoRua): void {
   const { config: c, altura } = rua;
   const por = (g: BufferGeometry, mat: Material | Acabamento) => b.por(mat, g, 0, 0, 0, NO_CHAO);
-  const amarela = m.tinta('#d9a521');
-  const branca = m.tinta('#dcdcd6');
+  const amarela = m.tinta('#f0b429');
+  const branca = m.tinta('#f7f6f0');
   const faixa = (x0: number, x1: number, z0: number, z1: number, mat: Acabamento, passo = 0.5) => por(deitado(Math.min(x0, x1), Math.max(x0, x1), z0, z1, 0.008, 1.7, altura, passo), mat);
   const meia = c.meiaLargura;
   c.relevos.forEach((r, i) => {

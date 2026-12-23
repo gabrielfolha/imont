@@ -6,7 +6,7 @@ import { deMadeira, obra, sobrado, terrea } from './casas';
 import { generica, loja, predio } from './comercio';
 import type { Canteiro } from './corpo';
 import { type TipoFrente, fechar } from './frentes';
-import { CONCRETO, type Sorte, TIJOLO, chance, entre, escolher, sortearPaleta } from './paleta';
+import { CONCRETO, type Sorte, NOVA, TIJOLO, chance, entre, escolher, sortearIdade, sortearPaleta } from './paleta';
 import type { Ponto } from './paredes';
 
 export type Uso = 'casa' | 'madeira' | 'sobrado' | 'obra' | 'loja' | 'predio' | 'muro';
@@ -52,7 +52,7 @@ export function construir(m: Malha, t: Terreno): Implantacao {
   const fundo = t.fundo ?? 16;
   const amostras = [0.02, 0.25, 0.5, 0.75, 0.98].map((k) => t.chao(largura * k));
   const [baixo, alto] = [Math.min(...amostras), Math.max(...amostras)];
-  const idade = t.uso === 'obra' ? 0.7 : r() ** 1.3;
+  const idade = t.uso === 'obra' ? 0.7 : sortearIdade(r);
   const paleta = sortearPaleta(r, idade, t.uso === 'madeira' ? 'madeira' : 'alvenaria');
   const comMuro = !t.semFrente && t.uso !== 'loja';
 
@@ -112,7 +112,7 @@ function terreno(m: Malha, c: Canteiro, fundo: number, uso: Uso, r: Sorte): void
   const { largura: L, quintal: y } = c;
   const gramado: Acabamento = uso === 'muro' || uso === 'obra'
     ? acabamento('terra', '#ffffff', { baixo: 'grama', falha: uso === 'muro' ? 0.75 : 0.3 })
-    : acabamento('grama', '#ffffff', { baixo: 'terra', falha: entre(r, 0.08, 0.4) });
+    : acabamento('grama', '#ffffff', { baixo: 'terra', falha: entre(r, 0.08, 0.4) * (c.idade < NOVA ? 0.3 : 1) });
   const duro = escolher(r, [acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.45 }), acabamento('bloquete', '#ffffff'), acabamento('lajota', '#ffffff'), acabamento('petitPave', '#ffffff')]);
   const z0 = -0.17;
   m.marcar('quintal');
@@ -130,7 +130,8 @@ function terreno(m: Malha, c: Canteiro, fundo: number, uso: Uso, r: Sorte): void
   });
   // divisas: muro de tijolo ou reboco cru, mais alto do fundo para trás
   const h = entre(r, 1.7, 2.1);
-  const divisa = chance(r, 0.35) ? TIJOLO : acabamento('reboco', '#b3ada0', { sujeira: 0.9, baixo: 'mofo', falha: 0.4 });
+  const crua = chance(r, 0.35) ? TIJOLO : acabamento('reboco', '#b3ada0', { sujeira: 0.8, baixo: 'mofo', falha: 0.35 });
+  const divisa = c.idade < NOVA ? { ...c.p.detalhe, sujeira: 0.25 } : crua;
   m.com({ solo: y }, () => {
     m.caixa(-0.07, 0.07, y - 1.4, y + h, -fundo, -0.02, divisa, 'fedc', { topo: y + h });
     m.caixa(-0.1, 0.1, y + h, y + h + 0.04, -fundo, -0.02, CONCRETO, 'fedcb');
