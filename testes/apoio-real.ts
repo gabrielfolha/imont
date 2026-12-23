@@ -31,6 +31,19 @@ export function lerCidade(recorte = CENTRO): { indice: Indice; relevo: Relevo; b
   return { indice, relevo, blocos };
 }
 
+/** A cidade toda, com cada bloco lido só quando alguém passa perto dele. */
+export function cidadeSobPedido(): ReturnType<typeof lerCidade> & { emVoltaDe(i: number, j: number): void } {
+  const c = lerCidade({ i0: 0, j0: 0, i1: -1, j1: -1 });
+  const { blocos } = JSON.parse(readFileSync(`${pasta}indice.json`, 'utf8')) as Indice;
+  const existe = new Set(blocos);
+  return { ...c, emVoltaDe(i, j) {
+    for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) {
+      const k = `${a}_${b}`;
+      if (existe.has(k) && !c.blocos.has(k)) c.blocos.set(k, lerBloco(JSON.parse(readFileSync(`${pasta}b_${k}.json`, 'utf8')), c.indice.lado));
+    }
+  } };
+}
+
 /** Gera um bloco com os vizinhos que existem, como o jogo faz. */
 export function gerar(c: ReturnType<typeof lerCidade>, i: number, j: number): BlocoGerado {
   const vizinhos: Bloco[] = [];
