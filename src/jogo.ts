@@ -21,10 +21,10 @@ import { pertoDoQuadro } from './jogo/turno/lugar';
 import { meioDaVaga } from './jogo/via';
 import type { Vaga } from './mapa/missoes';
 import type { Mapa } from './mapa/mapa';
-import type { Objeto } from './mapa/objetos';
 import { alturaChao, olharAndar, usarMapa } from './mapa/terreno';
 import { Som } from './som/som';
 import { APe } from './pessoas/a-pe';
+import { Barulho } from './pessoas/barulho';
 import { Gente } from './pessoas/gente3d';
 import { formaDoCarro } from './pessoas/mente/plano';
 import { estorvosDe, povoarMapa } from './pessoas/rua';
@@ -87,6 +87,7 @@ export class Jogo {
   /** O chão de cada mapa visto de cima, desenhado na primeira visita. */
   private readonly fundos = new Map<Mapa, Fundo>();
   private povoado: Mapa | null = null;
+  private barulho!: Barulho;
   private readonly alvo = new Vector3();
   private relogio = 0;
   /** A parada obrigatória já foi cumprida no quadro anterior. */
@@ -156,7 +157,7 @@ export class Jogo {
   /** Põe na rua o carro com esse id e liga nele tudo que não depende da medida do carro. */
   private embarcar(id: string, palco: Palco = escola(carroDe(id).ficha), cor?: string): Bordo {
     const b = new Bordo(this.J, this.cenario, this.irPara(palco.mapa), id, palco, this.ajustes, this.opcoes.cambio, cor && 'cliente');
-    this.povoar(palco.mapa, b.partida.obstaculos);
+    this.povoar(b.partida);
     b.partida.aoBater = (e) => {
       this.som.batida(e.velocidade);
       this.hud.avisar(`Encostou: ${e.nome}`, 'ruim');
@@ -184,14 +185,18 @@ export class Jogo {
   }
 
   /** A gente é de cada mapa; no mesmo mapa, só fica sabendo que os carros parados mudaram. */
-  private povoar(mapa: Mapa, obstaculos: readonly Objeto[]): void {
-    if (this.povoado === mapa) return this.gente.multidao.trocarEstorvos(estorvosDe(obstaculos));
-    this.gente?.destruir();
-    this.gente = new Gente(povoarMapa(mapa, obstaculos), alturaChao);
-    this.gente.tecer();
-    this.cenario.cena.add(this.gente.grupo);
-    this.povoado = mapa;
-    if (this.aPe) this.aPe.multidao = this.gente.multidao;
+  private povoar({ palco: { mapa }, obstaculos, mundo }: Partida): void {
+    if (this.povoado === mapa) this.gente.multidao.trocarEstorvos(estorvosDe(obstaculos));
+    else {
+      this.gente?.destruir();
+      this.gente = new Gente(povoarMapa(mapa, obstaculos), alturaChao);
+      this.gente.tecer();
+      this.barulho = new Barulho(this.gente, this.som);
+      this.cenario.cena.add(this.gente.grupo);
+      this.povoado = mapa;
+      if (this.aPe) this.aPe.multidao = this.gente.multidao;
+    }
+    this.gente.quedas.trocarMundo(mundo);
   }
 
   /** Leva a "Ajuda na tela" dos ajustes para quem mostra alguma coisa. */
@@ -265,6 +270,7 @@ export class Jogo {
   /** Sai de um carro e senta noutro: o personagem vai junto. */
   private trocarBordo(...novo: Parameters<Jogo['embarcar']>): void {
     this.aPe.quem.largar();
+    this.gente.quedas.trocarMundo(null);
     this.bordo.sair();
     this.bordo = this.embarcar(...novo);
     this.aPe.assumir(this.bordo);
@@ -293,6 +299,7 @@ export class Jogo {
     this.partida.trocarCambio(this.opcoes.cambio);
     this.partida.comecar(aula!);
     this.aoVolante();
+    this.gente.quedas.acabar();
     this.continuar();
     if (!apresentar || this.entrada.imposto) return void this.ensinar();
     const { missao } = this.partida;
@@ -642,6 +649,8 @@ export class Jogo {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     this.marcar();
+    this.barulho.atualizar(camera);
+    this.hud.baloes.atualizar(this.gente.falantes(), camera, largura, altura);
     r.info.reset();
     const quemAnda = this.aPe.fora ? this.aPe.quem.corpo.malha.getWorldPosition(this.alvo) : this.modelo.grupo.position;
     this.cenario.sol.seguir(quemAnda);

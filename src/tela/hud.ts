@@ -1,5 +1,7 @@
 import type { Ajuda } from '../jogo/ajustes';
 import type { Partida } from '../jogo/partida';
+import './baloes.css';
+import { Baloes } from './baloes';
 import { DicaTecla } from './dica-tecla';
 import { el, svg } from './dom';
 import { QuadroInstrucao } from './instrucao';
@@ -15,6 +17,7 @@ export class Hud {
   readonly marcador = new Marcador();
   readonly sensor = new PainelSensor();
   readonly dica = new DicaTecla();
+  readonly baloes = new Baloes();
   private readonly quadro = new QuadroInstrucao();
   private readonly titulo = el('h2');
   private readonly objetivo = el('div', { class: 'objetivo' });
@@ -58,6 +61,7 @@ export class Hud {
     this.acelerador.style.setProperty('--cor', 'var(--verde)');
     this.freio.style.setProperty('--cor', 'var(--vermelho)');
     this.raiz.append(
+      this.baloes.raiz,
       this.marcador.raiz,
       this.quadro.raiz,
       this.objetivo,

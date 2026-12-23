@@ -1,11 +1,14 @@
 import { Group, type Vector3 } from 'three';
 import type { V3 } from '../fisica/matematica';
+import type { Falante } from '../tela/baloes';
 import { Animador, type Corpo } from './anim/animador';
 import { type Chao, menorAngulo } from './anim/passos';
 import { Corpo3D, NIVEIS } from './corpo3d';
 import { criarEsqueleto } from './esqueleto';
 import { type Multidao, PASSO_GENTE } from './mente/multidao';
 import type { Pessoa } from './mente/pessoa';
+import { PelaPorta } from './pela-porta';
+import { Quedas } from './queda/quedas';
 
 /** Longe da câmera a animação roda de vez em quando: [até quantos metros, a cada quantos quadros]. */
 const RITMOS = [[16, 1], [32, 2], [60, 3], [Infinity, 6]] as const;
@@ -20,15 +23,19 @@ interface Desenhada {
   /** Tempo acumulado desde a última pose calculada. */
   dt: number;
   centro: V3;
+  porta: PelaPorta | null;
 }
 
 /** Desenha a multidão: cada pessoa na sua malha, com o detalhe e o ritmo de animação que a distância pede. */
 export class Gente {
   readonly grupo = new Group();
+  /** Quem foi derrubado, enquanto não volta a andar. */
+  readonly quedas: Quedas;
   private readonly todas: Desenhada[] = [];
   private quadro = 0;
 
   constructor(readonly multidao: Multidao, private readonly chao: Chao) {
+    this.quedas = new Quedas(multidao, chao);
     this.acompanhar();
   }
 
@@ -41,7 +48,7 @@ export class Gente {
       const c = { x: p.x, y: this.chao(p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 };
       animador.colocar(c);
       this.grupo.add(corpo.malha);
-      this.todas.push({ p, corpo, animador, c, dt: 0, centro: [p.x, c.y + 0.9, p.z] });
+      this.todas.push({ p, corpo, animador, c, dt: 0, centro: [p.x, c.y + 0.9, p.z], porta: null });
     }
   }
 
@@ -56,6 +63,10 @@ export class Gente {
     const u = this.multidao.resto / PASSO_GENTE;
     this.todas.forEach((d, i) => {
       const { p, c } = d;
+      d.corpo.malha.visible = p.guia !== 'fora';
+      if (p.guia === 'fora') return;
+      if (p.caida) return this.derrubada(d, dt, olho);
+      if (p.guia === 'carro') return this.noCarro(d, dt, olho);
       c.x = p.antes.x + (p.x - p.antes.x) * u;
       c.z = p.antes.z + (p.z - p.antes.z) * u;
       c.rumo = p.antes.rumo + menorAngulo(p.rumo - p.antes.rumo) * u;
@@ -66,8 +77,50 @@ export class Gente {
       const longe = Math.hypot(c.x - olho.x, c.y + 1 - olho.y, c.z - olho.z);
       this.detalhar(d, longe);
       const cada = RITMOS.find(([ate]) => longe < ate)![1];
-      if ((this.quadro + i) % cada === 0) this.posar(d);
+      if ((this.quadro + i) % cada === 0 || this.quedas.perdeuAlgo(p)) this.posar(d, olho);
       else d.corpo.arrastar(c.x - d.centro[0], c.y + 0.9 - d.centro[1], c.z - d.centro[2]);
+    });
+  }
+
+  animadorDe(p: Pessoa): Animador | null {
+    return this.todas.find((d) => d.p === p)?.animador ?? null;
+  }
+
+  /** O que leva esta pessoa pela porta de um carro. */
+  portaDe(p: Pessoa): PelaPorta {
+    const d = this.todas.find((q) => q.p === p)!;
+    return (d.porta ??= new PelaPorta(d.animador, d.corpo, (x, z) => this.chao(x, z)));
+  }
+
+  /** Saiu do carro ou apareceu noutro lugar: os pés vão para o chão dali. */
+  plantar(p: Pessoa): void {
+    const d = this.todas.find((q) => q.p === p)!;
+    Object.assign(p.antes, { x: p.x, z: p.z, rumo: p.rumo });
+    Object.assign(d.c, { x: p.x, y: this.chao(p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 });
+    d.animador.colocar(d.c);
+    d.dt = 0;
+  }
+
+  /** Passando pela porta ou sentada: o corpo é do carro. */
+  private noCarro(d: Desenhada, dt: number, olho: Vector3): void {
+    const { p, animador: a } = d;
+    a.fazer(p.gesto, p.objeto);
+    a.humor = p.humor;
+    a.olhar = null;
+    const { pos } = d.porta!.carro.foto();
+    d.porta!.posar(dt + d.dt);
+    d.dt = 0;
+    d.centro = [pos[0], pos[1] + 0.9, pos[2]];
+    this.detalhar(d, Math.hypot(pos[0] - olho.x, pos[1] - olho.y, pos[2] - olho.z));
+  }
+
+  /** Quem está com balão ou estrelinhas em cima da cabeça agora. */
+  falantes(): Falante[] {
+    return this.todas.flatMap(({ p, animador, porta }): Falante[] => {
+      const zonza = this.quedas.tomboDe(p)?.zonza ?? false;
+      if ((!p.fala && !zonza && p.paciencia === null) || p.guia === 'fora') return [];
+      const [x, y, z] = p.guia === 'carro' ? porta!.cabeca : animador.armacao.onde('cabeca');
+      return [{ onde: [x, y + 0.26, z], texto: p.fala?.texto ?? null, bravo: p.humor < -0.3, zonza, paciencia: p.paciencia }];
     });
   }
 
@@ -80,20 +133,45 @@ export class Gente {
     corpo.malha.castShadow = longe < SOMBRA_ATE;
   }
 
-  private posar(d: Desenhada): void {
+  /** O corpo é da queda, em todo quadro, até ela devolver a pessoa de pé. */
+  private derrubada(d: Desenhada, dt: number, olho: Vector3): void {
     const { p, c, animador: a } = d;
-    a.fazer(p.gesto);
+    a.humor = p.humor;
+    a.sacolas.E = p.sacolas.E;
+    a.sacolas.D = p.sacolas.D;
+    a.olhar = null;
+    if (!this.quedas.passo(p, a, dt + d.dt)) {
+      Object.assign(c, { x: p.x, y: this.chao(p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 });
+      a.atualizar(0, c);
+    }
+    d.dt = 0;
+    d.centro = a.armacao.onde('quadril');
+    this.detalhar(d, Math.hypot(d.centro[0] - olho.x, d.centro[1] - olho.y, d.centro[2] - olho.z));
+    this.mostrar(d, dt, olho);
+  }
+
+  private mostrar(d: Desenhada, dt: number, olho: Vector3): void {
+    const longe = this.quedas.coisas(d.p, d.animador, dt, [olho.x, olho.y, olho.z], d.centro);
+    d.corpo.malha.boundingSphere!.radius = 1.25 + longe;
+    d.corpo.mostrar(d.animador.armacao, d.centro);
+  }
+
+  private posar(d: Desenhada, olho: Vector3): void {
+    const { p, c, animador: a } = d;
+    a.fazer(p.gesto, p.objeto);
     a.humor = p.humor;
     a.sacolas.E = p.sacolas.E;
     a.sacolas.D = p.sacolas.D;
     a.olhar = p.olhar ? [p.olhar[0], this.chao(p.olhar[0], p.olhar[2]) + p.olhar[1], p.olhar[2]] : null;
+    a.manca = p.manca;
     a.atualizar(d.dt, c);
-    d.dt = 0;
     d.centro = [c.x, c.y + 0.9, c.z];
-    d.corpo.mostrar(a.armacao, d.centro);
+    this.mostrar(d, d.dt, olho);
+    d.dt = 0;
   }
 
   destruir(): void {
+    this.quedas.acabar();
     for (const d of this.todas) d.corpo.destruir();
     this.grupo.removeFromParent();
   }

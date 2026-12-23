@@ -12,7 +12,7 @@ export const ESTAMPAS = ['lisa', 'listras', 'xadrez', 'flores', 'jeans', 'faixa'
 export type Estampa = (typeof ESTAMPAS)[number];
 
 export interface Aparencia {
-  /** Metros, só adultos: de 1,50 a 1,95. */
+  /** Metros, só adultos: de 1,55 a 1,95. */
   altura: number;
   silhueta: Silhueta;
   /** -1 bem magro, 0 comum, 1 bem gordo. */
@@ -82,18 +82,19 @@ export function sortearAparencia(semente: number): Aparencia {
   const corBaixo = vestido ? corCima : um<string>(baixo === 'calca' ? CALCAS : BERMUDAS);
   const chapeu = chance(m ? 0.24 : 0.06) ? (idade === 'idoso' && chance(0.6) ? 'palha' : 'bone') : 'nenhum';
   return {
-    altura: (m ? 1.63 : 1.52) + r() * (m ? 0.24 : 0.2) - (idade === 'idoso' ? 0.02 : 0),
+    altura: (m ? 1.67 : 1.58) + r() * (m ? 0.23 : 0.18) - (idade === 'idoso' ? 0.02 : 0),
     silhueta,
     peso: Math.max(-0.8, Math.min(1, (r() + r() + r()) * 0.9 - 1.15 + (idade === 'jovem' ? -0.15 : 0.12))),
     idade, pele, cabelo, corCabelo,
-    barba: m && chance(0.42) ? um<Barba>(['cheia', 'bigode', 'rala']) : 'nenhuma',
+    barba: m && chance(idade === 'jovem' ? 0.8 : 0.45) ? um<Barba>(['cheia', 'bigode', 'rala']) : 'nenhuma',
     cima, corCima, corDetalhe: um(VIVAS.filter((c) => c !== corCima)), estampa,
     baixo, corBaixo, estampaBaixo: vestido ? estampa : JEANS.includes(corBaixo) ? 'jeans' : 'lisa',
     calcado, corCalcado: calcado === 'chinelo' ? um(['#2b6fc2', '#f4f1e8', '#1d1e21', '#d8453a', '#2f9e63', '#f0b429']) : calcado === 'tenis' ? um(['#f4f1e8', '#2a2d33', '#d8453a', '#5b6673']) : um(['#3a261a', '#17181a']),
     oculos: chance(idade === 'idoso' ? 0.5 : 0.14) ? 'grau' : chance(0.08) ? 'sol' : 'nenhum',
     chapeu, corChapeu: chapeu === 'palha' ? '#d9bd7c' : um(VIVAS),
     ...SEM_EXTRAS,
-    mochila: chance(0.17) ? um(['#2a2d33', '#d8453a', '#2b6fc2', '#5d6b4a']) : null,
+    // de mochila e calça comprida ninguém passa por estudante de escola
+    mochila: chance(0.24) && baixo === 'calca' ? um(['#2a2d33', '#3b4351', '#7c4a3a', '#5d6b4a']) : null,
     bolsa: !m && chance(0.45) ? um(['#7c4a3a', '#1d1e21', '#c98f4e', '#a3352c']) : null,
     sacola: um(['#f4f1e8', '#e9d9a8', '#8fbf4d', '#f0b429']),
   };

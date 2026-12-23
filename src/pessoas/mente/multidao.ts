@@ -30,6 +30,8 @@ export class Multidao implements EmVolta {
   outros: readonly Vizinho[] = [];
   /** O que aconteceu desde a última vez que alguém leu. */
   readonly eventos: EventoGente[] = [];
+  /** Quem quer saber na hora: o som, a missão. */
+  readonly ouvintes = new Set<(e: EventoGente) => void>();
   readonly caminhos: Caminhos;
   /** Perto daqui é que a vida acontece (o jogador); nulo espalha pela rede toda. */
   foco: { x: number; z: number; raio: number } | null = null;
@@ -55,8 +57,12 @@ export class Multidao implements EmVolta {
   }
 
   avisar(tipo: TipoEvento, quem: Pessoa, carro?: CarroVisto): void {
-    this.eventos.push({ tipo, quem, ...(carro ? { carro } : {}) });
+    const e: EventoGente = { tipo, quem, ...(carro ? { carro } : {}) };
+    this.eventos.push(e);
+    for (const f of this.ouvintes) f(e);
     if (this.eventos.length > 40) this.eventos.shift();
+    if (tipo !== 'atropelado') return;
+    for (const p of this.pessoas) if (p !== quem && Math.hypot(p.x - quem.x, p.z - quem.z) < 15) p.espantar(quem.x, quem.z);
   }
 
   /** Põe alguém na rua. Com `rotina`, vive sozinho; sem ela, só obedece. */
@@ -110,7 +116,7 @@ export class Multidao implements EmVolta {
   }
 
   private rotina(p: Pessoa): void {
-    if (p.parada || (p.trajeto && p.empacada < 8)) return;
+    if (p.caida || p.parada || (p.trajeto && p.empacada < 8)) return;
     const chegou = !p.trajeto && p.destino;
     if (chegou && p.sorte() < 0.7) {
       p.destino = null;
