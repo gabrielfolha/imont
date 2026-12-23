@@ -3,6 +3,7 @@ export * from './roteiros-gente.mjs';
 export * from './roteiros-queda.mjs';
 export * from './roteiros-cliente.mjs';
 export * from './roteiros-junta.mjs';
+export * from './roteiros-turno.mjs';
 
 const estado = (pagina) => pagina.evaluate(() => {
   const { x, z, rumo, velocidade, marcha, freio, acelerador, toques, tempo, tela, encaixe, resultado } = window.__imont.estado;
