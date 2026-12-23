@@ -218,7 +218,9 @@ const lancarNaCidade = (pagina, nome, { kmh, camera, mira, fov }) => pagina.eval
     jogo.indoPara = { x, z };
     await cidade.esperar(x, z);
     const y = chao(x, z);
-    const livre = (s) => [-1.2, -0.3, 0.6].every((u) => p.mundo.livre([x + dz * s * 0.6 + dx * u, y + 0.7, z - dx * s * 0.6 + dz * u], [dz * s, 0, -dx * s], 9, new Set()) > 8.9);
+    // de 20 em 20 cm: por entre três raios passava um tronco, e o carro parava nele
+    const larguras = Array.from({ length: 12 }, (_, i) => -1.4 + i * 0.2);
+    const livre = (s) => larguras.every((u) => p.mundo.livre([x + dz * s * 0.6 + dx * u, y + 0.7, z - dx * s * 0.6 + dz * u], [dz * s, 0, -dx * s], 9, new Set()) > 8.9);
     const s = !deFrente && livre(1) ? 1 : livre(-1) ? -1 : 0;
     if (!s) continue;
     // espera o desenho de perto do bloco, que é o que se vê ao dirigir
