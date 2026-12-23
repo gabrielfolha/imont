@@ -1,0 +1,60 @@
+name: Navegador
+on:
+  push:
+    branches: ['nav-*']
+permissions:
+  contents: read
+concurrency:
+  group: nav-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.14.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vite build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 1
+  roteiro:
+    needs: montar
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{"nome": "mapaBusca", "consulta": "?mundo", "l": "1440", "a": "900", "p": "1", "limite": "400", "extra": "IMONT_NADA=1"}]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.14.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: env ${{ matrix.extra }} node ferramentas/foto-jogo.mjs ${{ matrix.nome }} ${{ matrix.l }} ${{ matrix.a }} ${{ matrix.p }}
+        env:
+          IMONT_CONSULTA: ${{ matrix.consulta }}
+          IMONT_LIMITE: ${{ matrix.limite }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotos-${{ matrix.nome }}
+          path: ferramentas/saida
+          retention-days: 2
