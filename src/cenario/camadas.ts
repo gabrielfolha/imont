@@ -16,6 +16,12 @@ export type Cor = readonly [r: number, g: number, b: number];
 /** De '#rrggbb' para 0..1, ainda em sRGB. */
 export const cor = (h: string): Cor => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as unknown as Cor;
 
+/**
+ * grosso: paredes, telhados e o que se vê de longe, com sombra. miudo: grade, moldura e cano, some ao longe.
+ * chao: recebe sombra e não faz; tinta é o que fica colado em cima dele. longe: morros e casas do fundo, fora da sombra.
+ */
+export type Classe = 'grosso' | 'miudo' | 'chao' | 'tinta' | 'longe' | 'vidro' | 'folha' | 'folhaBaixa' | 'decalque';
+
 /** Como uma face é acabada: a superfície, a tinta por cima e o quanto o tempo passou. */
 export interface Acabamento {
   camada: Camada;
@@ -29,6 +35,10 @@ export interface Acabamento {
   /** Multiplica a aspereza: menos de 1 brilha. */
   aspereza: number;
   metal: boolean;
+  /** Quanto da luz do céu chega, para o que fica dentro de garagem. */
+  luz?: number;
+  /** Onde se desenha, quando não é a classe em uso. */
+  classe?: Classe;
 }
 
 const BRANCO: Cor = [1, 1, 1];

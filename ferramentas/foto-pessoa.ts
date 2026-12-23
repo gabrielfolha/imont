@@ -2,6 +2,7 @@
 import {
   ACESFilmicToneMapping, CanvasTexture, CircleGeometry, Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, RepeatWrapping, SRGBColorSpace, Scene, Vector3, WebGLRenderer,
 } from 'three';
+import { type ModeloCarro, carros } from '../src/carros';
 import { COR_NEBLINA, criarAmbiente, criarSol } from '../src/cenario/ceu';
 import * as aparencias from '../src/pessoas/aparencia';
 import { type Aparencia, UNIFORMES, sortearAparencia, sortearCliente } from '../src/pessoas/aparencia';
@@ -10,6 +11,8 @@ import { criarEsqueleto } from '../src/pessoas/esqueleto';
 import { Animador } from '../src/pessoas/anim/animador';
 import type { NomeGesto } from '../src/pessoas/anim/gestos';
 import { Armacao, Pose, deRumo, giro } from '../src/pessoas/anim/pose';
+import { ABERTURA, Embarque, medirCabine, quemEmbarca } from '../src/pessoas/embarque';
+import { abrir, portasDe } from '../src/pessoas/portas';
 
 const r = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 r.setSize(innerWidth, innerHeight);
@@ -52,6 +55,7 @@ const aparenciaDe = (q: Quem): Aparencia => {
   return aparencias.aparencia(q);
 };
 let corpos: Corpo3D[] = [];
+let carro: ModeloCarro | null = null;
 
 const estudio = {
   cena, camera, r, corpos: () => corpos,
@@ -134,6 +138,65 @@ const estudio = {
     });
     r.setScissorTest(false);
     r.setViewport(0, 0, innerWidth, innerHeight);
+  },
+  /** Entrar ou sair do carro em vários instantes (de 0 a 1), com a câmera parada. */
+  embarcar(o: { id: string; quem: Quem; lado?: 'E' | 'D'; sentido?: 'entrar' | 'sair'; folga?: number; abre?: number; instantes: number[]; de: [number, number, number]; para: [number, number, number]; fov?: number; colunas?: number }) {
+    estudio.carro(o.id, 0);
+    const item = carros.find((c) => c.ficha.id === o.id)!;
+    const portas = portasDe(carro!, item.ficha)!;
+    const a = aparenciaDe(o.quem);
+    const e = criarEsqueleto(a);
+    const corpo = new Corpo3D(a, e, 0);
+    corpos = [corpo];
+    cena.add(corpo.malha);
+    const an = new Animador(e, a, 5, () => 0);
+    const lado = o.lado ?? 'E';
+    const b = new Embarque(o.sentido ?? 'entrar', lado, { c: medirCabine(carro!, item.ficha, portas.E), ...quemEmbarca(e), fora: 0, folga: o.folga ?? 2, abre: o.abre ?? ABERTURA });
+    const colunas = o.colunas ?? 4;
+    const linhas = Math.ceil(o.instantes.length / colunas);
+    const [w, h] = [innerWidth / colunas, innerHeight / linhas];
+    r.setScissorTest(true);
+    let t = 0;
+    o.instantes.forEach((u, i) => {
+      while (t < u * b.total) {
+        t += 1 / 60;
+        b.avancar(1 / 60);
+        an.encaixar(1 / 60, b.agora.corpo);
+      }
+      const { corpo: c, porta } = b.agora;
+      an.encaixar(1 / 60, c);
+      abrir(portas[lado], porta);
+      corpo.mostrar(an.armacao, c.quadril);
+      camera.fov = o.fov ?? 40;
+      camera.aspect = w / h;
+      camera.position.set(...o.de);
+      camera.lookAt(...o.para);
+      camera.updateProjectionMatrix();
+      const [vx, vy] = [(i % colunas) * w, innerHeight - (Math.floor(i / colunas) + 1) * h];
+      r.setViewport(vx, vy, w, h);
+      r.setScissor(vx, vy, w, h);
+      r.render(cena, camera);
+    });
+    r.setScissorTest(false);
+    r.setViewport(0, 0, innerWidth, innerHeight);
+  },
+  /** Um carro da garagem na origem, com as portas nesta abertura. */
+  carro(id: string, aberturaE: number, aberturaD = 0) {
+    corpos.forEach((c) => (cena.remove(c.malha), c.destruir()));
+    corpos = [];
+    if (carro) cena.remove(carro.grupo);
+    const item = carros.find((c) => c.ficha.id === id)!;
+    carro = item.criar(item.ficha);
+    carro.grupo.traverse((o) => (o.castShadow = true));
+    const t = performance.now();
+    const portas = portasDe(carro, item.ficha);
+    const ms = Math.round(performance.now() - t);
+    if (portas) {
+      abrir(portas.E, aberturaE);
+      abrir(portas.D, aberturaD);
+    }
+    cena.add(carro.grupo);
+    return { ms, eixo: portas?.E.eixo, ponta: portas?.E.ponta, macaneta: portas?.E.macaneta };
   },
   foto(de: [number, number, number], para: [number, number, number], fov = 30) {
     camera.fov = fov;

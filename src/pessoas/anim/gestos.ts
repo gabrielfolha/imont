@@ -43,6 +43,10 @@ export interface Extras {
   testa: number;
 }
 
+export type Objeto = 'celular' | 'chave' | 'nota';
+/** Instante, de 0 a 1, em que a coisa passa da mão de quem entrega para a de quem recebe. */
+export const PASSA = 0.52;
+
 export interface Gesto {
   /** Segundos; infinito fica até outro gesto. */
   dura: number;
@@ -51,7 +55,9 @@ export interface Gesto {
   /** `t` em segundos desde o começo, `u` de 0 a 1 se o gesto acaba. */
   fazer(p: Pose, t: number, u: number, x: Extras): void;
   /** Objeto na mão direita. */
-  objeto?: 'celular' | 'chave' | 'nota';
+  objeto?: Objeto;
+  /** Em que parte do gesto o objeto está nesta mão; sem isto, sempre. */
+  segura?(u: number): boolean;
 }
 
 const AMBOS: readonly Lado[] = ['E', 'D'];
@@ -203,6 +209,7 @@ const GESTOS: Record<NomeGesto, Gesto> = {
   },
   entregar: {
     dura: 1.7, bracos: ['D'], objeto: 'chave',
+    segura: (u) => u < PASSA,
     fazer(p, _t, u, x) {
       const s = monte(u, 0.35, 0.7);
       porBraco(p, 'D', { frente: mistura(0.1, 1.02, s), abre: 0.12, torce: -0.15 * s, cotovelo: mistura(0.2, 0.62, s), supina: 0.15 * s, punho: 0.1, fecha: 0.7 });
@@ -214,6 +221,7 @@ const GESTOS: Record<NomeGesto, Gesto> = {
   },
   receber: {
     dura: 1.7, bracos: ['D'],
+    segura: (u) => u >= PASSA,
     fazer(p, _t, u, x) {
       const s = monte(u, 0.3, 0.72);
       const pega = degrau(0.45, 0.6, u);

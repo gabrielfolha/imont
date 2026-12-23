@@ -1,5 +1,7 @@
 import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Group, LOD, type Material, Mesh, type Object3D } from 'three';
-import { type Acabamento, CAMADA } from './camadas';
+import { type Acabamento, CAMADA, type Classe } from './camadas';
+
+export type { Classe };
 
 export type P3 = readonly [x: number, y: number, z: number];
 
@@ -7,16 +9,12 @@ export type P3 = readonly [x: number, y: number, z: number];
 export interface Quadro {
   x: number;
   z: number;
+  /** Quanto a base sobe. */
+  y?: number;
   /** Direção do x daqui no mapa, com tamanho 1. */
   dx: number;
   dz: number;
 }
-
-/**
- * grosso: paredes, telhados e o que se vê de longe, com sombra. miudo: grade, moldura e cano, some ao longe.
- * chao: recebe sombra e não faz; tinta é o que fica colado em cima dele. longe: morros e casas do fundo, fora da sombra.
- */
-export type Classe = 'grosso' | 'miudo' | 'chao' | 'tinta' | 'longe' | 'vidro' | 'folha' | 'folhaBaixa' | 'decalque';
 
 export type MateriaisMalha = Record<Classe, Material>;
 
@@ -91,7 +89,7 @@ const LISO_LONGE = 99;
  */
 export class Malha {
   private readonly baldes = new Map<string, Balde>();
-  private q: Quadro = { x: 0, z: 0, dx: 1, dz: 0 };
+  private q: Required<Quadro> = { x: 0, y: 0, z: 0, dx: 1, dz: 0 };
   /** Altura do chão ao pé do que está sendo desenhado: dali sobe a umidade e o respingo de terra. */
   solo = -LISO_LONGE;
   /** Quanto da luz do céu chega: 1 ao ar livre, perto de 0 dentro de um cômodo. */
@@ -105,13 +103,13 @@ export class Malha {
   readonly partes: { nome: string; geometria: BufferGeometry }[] = [];
   private parte: { nome: string; pontos: number[] } | null = null;
 
-  constructor(private readonly registrar = false) {}
+  constructor(private registrar = false) {}
 
   /** Desenha dentro de outra base, dada na atual. */
   em(q: Quadro, desenhar: () => void): void {
     const antes = this.q;
     const [x, z] = this.noMapa(q.x, q.z);
-    this.q = { x, z, dx: antes.dx * q.dx - antes.dz * q.dz, dz: antes.dz * q.dx + antes.dx * q.dz };
+    this.q = { x, y: antes.y + (q.y ?? 0), z, dx: antes.dx * q.dx - antes.dz * q.dz, dz: antes.dz * q.dx + antes.dx * q.dz };
     desenhar();
     this.q = antes;
   }
@@ -134,6 +132,14 @@ export class Malha {
     this.parte = { nome, pontos: [] };
   }
 
+  /** Desenha sem guardar para os testes: quem chama guarda do jeito dele. */
+  calado(desenhar: () => void): void {
+    const { registrar } = this;
+    this.registrar = false;
+    desenhar();
+    this.registrar = registrar;
+  }
+
   private fecharParte(): void {
     if (this.parte?.pontos.length) this.partes.push({ nome: this.parte.nome, geometria: new BufferGeometry().setAttribute('position', new Float32BufferAttribute(this.parte.pontos, 3)) });
     this.parte = null;
@@ -150,7 +156,8 @@ export class Malha {
   face(pontos: readonly P3[], a: Acabamento, o: OpcoesFace = {}): void {
     const { q } = this;
     if (this.simples && this.classe === 'miudo') return;
-    const classe = this.simples && this.classe === 'grosso' ? 'longe' : this.classe;
+    const pedida = a.classe ?? this.classe;
+    const classe = this.simples && pedida === 'grosso' ? 'longe' : pedida;
     const p0 = pontos[0]!;
     let [nx, ny, nz] = [0, 0, 0];
     // Newell: aguenta ponto repetido e quase alinhado
@@ -185,7 +192,7 @@ export class Malha {
     pontos.forEach((p, i) => {
       const k = b.n++;
       const [x, z] = this.noMapa(p[0], p[2]);
-      b.pos.set([x, p[1], z], k * 3);
+      b.pos.set([x, p[1] + q.y, z], k * 3);
       const n = o.normais?.[i];
       const [ax, ay, az] = n ? [n[0] * q.dx - n[2] * q.dz, n[1], n[0] * q.dz + n[2] * q.dx] : [mx, ny, mz];
       b.nor.set([ax * 127, ay * 127, az * 127, 0], k * 4);
@@ -195,7 +202,7 @@ export class Malha {
       if (o.girar) b.uv.set([v, -u], k * 2);
       else b.uv.set([u, v], k * 2);
       b.camada.set([CAMADA[a.camada], CAMADA[a.baixo], a.falha * 255, aspereza], k * 4);
-      b.cor.set([a.tinta[0] * 255, a.tinta[1] * 255, a.tinta[2] * 255, this.luz * 255], k * 4);
+      b.cor.set([a.tinta[0] * 255, a.tinta[1] * 255, a.tinta[2] * 255, this.luz * (a.luz ?? 1) * 255], k * 4);
       const d = o.dados?.[i];
       if (d) b.gasto.set(d, k * 4);
       else b.gasto.set([ny > 0.6 ? LISO_LONGE : p[1] - this.solo, o.topo === undefined ? LISO_LONGE : o.topo - p[1], a.sujeira, this.semente], k * 4);
@@ -205,9 +212,20 @@ export class Malha {
       if (this.registrar) {
         for (const p of [p0, pontos[i]!, pontos[i + 1]!]) {
           const [x, z] = this.noMapa(p[0], p[2]);
-          (this.parte ??= { nome: '', pontos: [] }).pontos.push(x, p[1], z);
+          (this.parte ??= { nome: '', pontos: [] }).pontos.push(x, p[1] + q.y, z);
         }
       }
+    }
+  }
+
+  /** Os triângulos de uma geometria pronta, já na base local. As normais dela valem; a textura se encaixa em metros. */
+  geometria(g: BufferGeometry, a: Acabamento): void {
+    const [p, n, i] = [g.attributes.position!, g.attributes.normal, g.index];
+    const ler = (v: typeof p, k: number): P3 => [v.getX(k), v.getY(k), v.getZ(k)];
+    for (let t = 0; t + 2 < (i?.count ?? p.count); t += 3) {
+      const [u, v, w] = [0, 1, 2].map((k) => i?.getX(t + k) ?? t + k) as [number, number, number];
+      const [pu, pv, pw] = [ler(p, u), ler(p, v), ler(p, w)];
+      this.face([pu, pv, pw], a, n ? { normais: [ler(n, u), ler(n, v), ler(n, w)] } : {});
     }
   }
 

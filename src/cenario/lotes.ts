@@ -1,18 +1,9 @@
+import type { Lote } from '../mapa/configRua';
 import type { Malha } from './malha';
 import { type Implantacao, type Uso, construir } from './construcao';
 import { fechar } from './construcao/frentes';
 import { escolher, sortearPaleta } from './construcao/paleta';
 import { sorteio } from './ruido';
-
-/** Terreno de frente para uma rua reta ao longo de z, como a rua descreve. */
-export interface Lote {
-  lado: 'esquerdo' | 'direito';
-  z0: number;
-  z1: number;
-  tipo: 'casa' | 'loja' | 'muro';
-  /** Meio do portão de garagem, se tiver. */
-  portao?: number;
-}
 
 export interface LinhaDaRua {
   /** Do eixo da rua até a linha dos muros. */
@@ -61,9 +52,8 @@ export function construirLotes(m: Malha, lotes: readonly Lote[], rua: LinhaDaRua
   });
 }
 
-/** Muro que fecha uma rua sem saída, de frente para quem vem por ela. */
-export function construirFecho(m: Malha, x0: number, x1: number, z: number, viradoPara: 1 | -1, chao: number, semente: number): void {
+/** Muro que fecha uma rua sem saída, de `a` para `b` da esquerda para a direita de quem olha para ele. */
+export function construirFecho(m: Malha, a: readonly [number, number], b: readonly [number, number], chao: number, semente: number): void {
   const r = sorteio(semente);
-  const [a, b] = viradoPara > 0 ? [x0, x1] : [x1, x0];
-  m.entre([a, z], [b, z], (largura) => fechar(m, { tipo: 'tijolo', largura, chao: () => chao, quintal: chao, portao: 'chapa' }, sortearPaleta(r, 0.8), r));
+  m.entre(a, b, (largura) => fechar(m, { tipo: 'tijolo', largura, chao: () => chao, quintal: chao, portao: 'chapa' }, sortearPaleta(r, 0.8), r));
 }

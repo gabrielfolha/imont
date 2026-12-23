@@ -1,32 +1,50 @@
-import { RUA } from '../mapa/rua';
-import { PREDIO } from '../mapa/obstaculos';
-import { alturaChao } from '../mapa/terreno';
-import { type Lote, type LoteMontado, construirFecho, construirLotes } from './lotes';
+import { rumoDe } from '../fisica/matematica';
+import type { Mapa } from '../mapa/mapa';
+import type { Lugar3D } from '../mapa/pedaco';
+import type { PedacoRua } from '../mapa/pedacoRua';
+import { construir } from './construcao';
+import { type LoteMontado, construirFecho, construirLotes } from './lotes';
 import type { Malha } from './malha';
+import type { Montador } from './montador';
+import { sorteio } from './ruido';
 
-/** Fatia os dois lados da rua em terrenos, desviando do prédio. Na ladeira cada casa cobre dois patamares do muro. */
-function lotesDaRua(): Lote[] {
-  const saida: Lote[] = [];
-  const fatiar = (lado: Lote['lado'], a: number, b: number, passo: number, tipos: string, portoes: number[] = []) => {
-    const n = Math.max(1, Math.round((b - a) / passo));
-    for (let i = 0; i < n; i++) {
-      const z0 = a + ((b - a) * i) / n;
-      const z1 = a + ((b - a) * (i + 1)) / n;
-      saida.push({ lado, z0, z1, tipo: tipos[i] === 'l' ? 'loja' : tipos[i] === 'm' ? 'muro' : 'casa', portao: portoes.find((p) => p > z0 + 1.4 && p < z1 - 1.4) });
+/** Os terrenos da rua, nas coordenadas dela: muro na frente e casa recuada atrás. */
+export const criarCasas = (m: Malha, { config, perfil }: PedacoRua): LoteMontado[] =>
+  construirLotes(m, config.lotes, { muro: perfil.muro, altura: (x, z) => perfil.altura(x, z), semente: config.semente });
+
+/** Muros que fecham as ruas que não levam a lugar nenhum, de frente para quem vem por elas. Já vêm em coordenadas do mapa. */
+export function criarFechos(m: Malha, mapa: Mapa): void {
+  const { x0, x1, z0, z1 } = mapa.limites;
+  mapa.fechos.forEach(({ forma, rot, pos: [x, , z] }, i) => {
+    if (forma.tipo !== 'caixa') return;
+    const [a, c] = Math.abs(Math.sin(rumoDe(rot))) > 0.5 ? [forma.meia[2], forma.meia[0]] : [forma.meia[0], forma.meia[2]];
+    if (a > c) {
+      const s = Math.sign((z0 + z1) / 2 - z);
+      construirFecho(m, [x - s * a, z + s * c], [x + s * a, z + s * c], mapa.altura(x + a * 0.9, z), 1235 + i);
+    } else {
+      const s = Math.sign((x0 + x1) / 2 - x);
+      construirFecho(m, [x + s * a, z + s * c], [x + s * a, z - s * c], mapa.altura(x, z + c * 0.9), 1235 + i);
     }
-  };
-  const l = RUA.ladeira.inicio;
-  fatiar('esquerdo', RUA.zInicio, l, 9.2, 'ccccclccc', [-27, 21]);
-  fatiar('direito', RUA.zInicio, PREDIO.z0, 9.2, 'ccc');
-  fatiar('direito', PREDIO.z1, l, 8.6, 'clccl');
-  fatiar('esquerdo', l, RUA.zFim, 10, 'cmccccc');
-  fatiar('direito', l, RUA.zFim, 10, 'cccmccc');
-  return saida;
+  });
 }
 
-export function criarCasas(m: Malha): LoteMontado[] {
-  const lotes = construirLotes(m, lotesDaRua(), { muro: RUA.linhaMuro, altura: alturaChao, semente: 1234 });
-  // muros que fecham as pontas da rua
-  for (const [z, virado] of [[RUA.zInicio + 2.3, 1], [RUA.zFim - 3, -1]] as const) construirFecho(m, -RUA.linhaMuro, RUA.linhaMuro, z, virado, alturaChao(7, z), 1235);
-  return lotes;
+/** Casas dos vizinhos em volta de um terreno que vai até o miolo da quadra: só se veem de longe, por cima do muro. */
+export function criarFundos(b: Montador, l: { x0: number; x1: number; z0: number; z1: number }): void {
+  const r = sorteio(171);
+  const { malha: m } = b;
+  const fila = (lugar: Lugar3D, ate: number) => b.em(lugar, () => m.com({ simples: true }, () => {
+    const n = Math.round(ate / 9);
+    for (let k = 0; k < n; k++) {
+      const [z0, z1] = [((k + 0.06) * ate) / n, ((k + 0.94) * ate) / n];
+      const [x0, x1] = [1.6 + r() * 1.5, 8.5 + r() * 2];
+      construir(m, {
+        frente: [[x0, z0], [x0, z1]], contorno: [[x0, z0], [x0, z1], [x1, z1], [x1, z0]], chao: () => 0,
+        uso: 'casa', andares: r() < 0.55 ? 1 : 2, semente: Math.floor(r() * 9999), semFrente: true,
+      });
+    }
+  }));
+  // atrás e, dos lados, só para lá das casas que dão para a rua
+  fila({ x: l.x1 + 9, y: 0, z: l.z1, rumo: -Math.PI / 2 }, l.x1 - l.x0 + 18);
+  fila({ x: l.x1, y: 0, z: l.z0 + 12, rumo: 0 }, l.z1 - l.z0 - 12);
+  fila({ x: l.x0, y: 0, z: l.z1, rumo: Math.PI }, l.z1 - l.z0 - 12);
 }

@@ -1,7 +1,6 @@
-import { PointLight } from 'three';
-import { PILARES, PREDIO } from '../mapa/obstaculos';
-import { GARAGEM } from '../mapa/rua';
-import { alturaChao } from '../mapa/terreno';
+import { PILARES } from '../lugares/jabuticabas';
+import { ALTURA_CALCADA } from '../mapa/perfilRua';
+import { GARAGEM, PREDIO } from '../mapa/rua';
 import { acabamento } from './camadas';
 import { janela } from './construcao/aberturas';
 import { type Canteiro, cinta, levantar, sortearJanelas, vaoJanela } from './construcao/corpo';
@@ -16,9 +15,9 @@ import { sorteio } from './ruido';
 const LUZ_DENTRO = 0.26;
 
 /** Prédio baixo sobre a garagem da missão. O `alto` some na câmera de cima, para enxergar o carro lá dentro. */
-export function criarPredio(terreo: Malha, alto: Malha): PointLight {
+export function criarPredio(terreo: Malha, alto: Malha): void {
   const p = PREDIO;
-  const y = alturaChao(-10, GARAGEM.z);
+  const y = ALTURA_CALCADA;
   const teto = y + p.andar;
   const vao = GARAGEM.abertura / 2;
   const L = p.z1 - p.z0;
@@ -103,8 +102,4 @@ export function criarPredio(terreo: Malha, alto: Malha): PointLight {
     caixaDagua(m, 5.8, topo + 0.5, -7.2, r);
     antena(m, 9, topo + 0.4, -5, r);
   }));
-
-  const luz = new PointLight('#ffe9c4', 26, 13, 1.7);
-  luz.position.set(-13.2, teto - 0.4, GARAGEM.z - 0.6);
-  return luz;
 }
