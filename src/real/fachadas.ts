@@ -21,7 +21,7 @@ export interface MalhaCrua {
 
 const USO: Record<UsoPredio, Uso> = {
   casa: 'casa', sobrado: 'casa', edicula: 'casa', comercio: 'loja', loja: 'loja', farmacia: 'loja', restaurante: 'loja', banco: 'loja', mercado: 'loja', posto: 'loja',
-  predio: 'predio', hotel: 'predio', escritorio: 'predio', saude: 'predio', galpao: 'sobrado', esporte: 'sobrado', escola: 'sobrado', igreja: 'sobrado', publico: 'sobrado',
+  predio: 'predio', hotel: 'predio', escritorio: 'predio', saude: 'predio', galpao: 'sobrado', esporte: 'sobrado', escola: 'sobrado', igreja: 'sobrado', publico: 'sobrado', terreno: 'muro',
 };
 
 /** Do contorno do mapa para o terreno que a construção entende. */
@@ -48,6 +48,11 @@ export function terrenoDe(p: Predio, chao: Chao): Terreno {
       fundo = Math.max(...c.map((q) => -((q[0] - frente[0][0]) * nx + (q[1] - frente[0][1]) * nz))) + 1.5;
     }
   }
+  // terreno murado: a frente é a do lote, o fundo é o dele e não há casa dentro
+  if (p.uso === 'terreno') {
+    semFrente = false;
+    fundo = Math.max(...c.map((q) => -((q[0] - a[0]) * nx + (q[1] - a[1]) * nz)));
+  }
   const [f0, f1] = frente;
   const comprimento = Math.hypot(f1[0] - f0[0], f1[1] - f0[1]) || 1;
   return {
@@ -56,7 +61,8 @@ export function terrenoDe(p: Predio, chao: Chao): Terreno {
     chao: (d) => chao.altura(f0[0] + ((f1[0] - f0[0]) * d) / comprimento - nx * 0.25, f0[1] + ((f1[1] - f0[1]) * d) / comprimento - nz * 0.25) + 0.04,
     uso,
     semente: p.semente,
-    contorno: c,
+    // em rua inclinada o chão do prédio é um só: a fundação desce até o ponto mais baixo do terreno em volta
+    ...(p.uso !== 'terreno' && { contorno: c, fundacao: Math.min(...c.map(([x, z]) => chao.altura(x, z))) }),
     andares: p.andares,
     semFrente,
     ...(fundo !== undefined && { fundo }),

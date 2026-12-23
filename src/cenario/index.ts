@@ -76,19 +76,30 @@ export function montarMapa(m: Materiais, unicos: MateriaisMalha, mapa: Mapa, reg
     b.em(lugar, () => alto.em(lugar, montar));
   }
   criarFechos(b.malha, mapa);
-  criarChao(b, m, mapa);
+  criarChao(b, mapa);
   const partes = () => [...b.malha.partes, ...alto.malha.partes].filter((p) => !/^(pista|calcada|quintal)/.test(p.nome)).map(({ geometria }) => ({ geometria, solido: true }));
   return { grupo: b.montar(unicos), alto: alto.montar(unicos), pecas: [...b.pecas, ...alto.pecas, ...partes()] };
 }
 
-export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Cenario> {
+/** `primeiro` é o mapa da abertura: ele é montado enquanto as texturas baixam, e `aoMontar` já pode mandar compilar. */
+export async function criarCenario(r: WebGLRenderer, avisar: Avisar, primeiro: Mapa, aoMontar: (c: Cenario) => void): Promise<Cenario> {
   const cena = new Scene();
   acompanhar(cena);
   cena.fog = new FogExp2(COR_NEBLINA, 0.0036);
   cena.environment = criarAmbiente(r);
   cena.environmentIntensity = 0.75;
-  const texturas = await carregarTexturas(r, (p) => void avisar(p * 0.8, 'Pintando o asfalto e os muros'));
-  await avisar(0.85, 'Montando as casas');
+  let cenario!: Cenario;
+  await carregarTexturas(r, (p) => void avisar(p * 0.8, 'Pintando o asfalto e os muros'), undefined, async (texturas) => {
+    await avisar(0.1, 'Montando as casas');
+    cenario = montarCenario(cena, texturas);
+    cenario.vestir(primeiro);
+    await avisar(0.2, 'Pintando o asfalto e os muros');
+    aoMontar(cenario);
+  });
+  return cenario;
+}
+
+function montarCenario(cena: Scene, texturas: Texturas): Cenario {
   const m = criarMateriais();
   const unicos = materiaisDaMalha(texturas);
   const lampadas = new Lampadas();

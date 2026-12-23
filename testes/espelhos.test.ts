@@ -255,8 +255,8 @@ describe('o espelho na tela', () => {
   });
 
   it('dobrado para trás, o espelho da tela olha para a própria porta', async () => {
-    const { modelo } = montarCarro(await carregarCarro('lumiar4'));
-    const espelhos = new Retrovisores(modelo);
+    const { modelo, ficha } = montarCarro(await carregarCarro('lumiar4'));
+    const espelhos = new Retrovisores(modelo, ficha);
     const vistas: Vector3[] = [];
     const r = { setRenderTarget: () => undefined, render: (_: unknown, c: PerspectiveCamera) => vistas.push(c.getWorldDirection(new Vector3())) } as never;
     const olhar = (a: number) => {

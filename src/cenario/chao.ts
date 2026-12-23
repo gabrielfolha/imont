@@ -9,7 +9,7 @@ import { type Acabamento, acabamento } from './camadas';
 import { type Sorte, chance, entre, escolher } from './construcao/paleta';
 import type { LoteMontado } from './lotes';
 import type { Malha, P3 } from './malha';
-import { type Materiais, sombrio } from './materiais';
+import type { Materiais } from './materiais';
 import type { Montador } from './montador';
 import { sorteio } from './ruido';
 
@@ -23,8 +23,8 @@ const SARJETA = acabamento('concreto', '#a19c92', { baixo: 'cimentadoVelho', fal
 /** Cal branca comida pelo tempo, com o concreto e a terra aparecendo. */
 const GUIA = acabamento('concreto', '#dedbd0', { baixo: 'cimentadoVelho', falha: 0.62 });
 
-/** De que é cada faixa do chão. Calçada e quintal ficam de fora: cada terreno faz o seu. */
-const pisosDe = (m: Materiais): Partial<Record<NomeFaixa, Acabamento>> => ({ asfalto: PISTA, sarjeta: SARJETA, guia: GUIA, liso: m.patio, coberto: sombrio(m.piso) });
+/** De que é cada faixa do chão. Calçada, quintal e estacionamento ficam de fora: cada lote faz o seu. */
+const PISOS: Partial<Record<NomeFaixa, Acabamento>> = { asfalto: PISTA, sarjeta: SARJETA, guia: GUIA };
 
 /** Lençol com vértice em cada cruzamento das linhas pedidas, na altura do chão. UV em metros divididos por `ladrilho`. */
 export function tapete(xs: readonly number[], zs: readonly number[], folga: number, ladrilho: number, altura: Altura): BufferGeometry {
@@ -98,15 +98,12 @@ function remendo(r: Extract<Relevo, { tipo: 'remendo' }>, semente: number, altur
   return g;
 }
 
-/** Pista, guia e pisos de garagem: a mesma malha que a física usa, em coordenadas do mapa. */
-export function criarChao(b: Montador, m: Materiais, mapa: Mapa): void {
-  const { malha } = b;
-  const pisos = pisosDe(m);
+/** Pista e guia: a mesma malha que a física usa, em coordenadas do mapa. */
+export function criarChao({ malha }: Montador, mapa: Mapa): void {
   for (const f of mapa.malhas()) {
-    const a = pisos[f.nome];
-    const g = geometria(f.posicoes, f.uvs, f.indices);
-    if (f.nome === 'rampa') b.por(m.ranhurado(), escalar(g, 1 / 1.2), 0, 0, 0, NO_CHAO);
+    const a = PISOS[f.nome];
     if (!a) continue;
+    const g = geometria(f.posicoes, f.uvs, f.indices);
     const n = g.attributes.normal!;
     const no = (i: number): P3 => [f.posicoes[i * 3]!, f.posicoes[i * 3 + 1]!, f.posicoes[i * 3 + 2]!];
     malha.marcar(`pista ${f.nome}`);
@@ -119,12 +116,6 @@ export function criarChao(b: Montador, m: Materiais, mapa: Mapa): void {
       }
     });
   }
-}
-
-function escalar(g: BufferGeometry, k: number): BufferGeometry {
-  const uv = g.attributes.uv!;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * k, uv.getY(i) * k);
-  return g;
 }
 
 /** Quanto o chão inclina ali: sem isto a ladeira sairia em facetas. */
@@ -263,12 +254,12 @@ export function pintarRua(b: Montador, m: Materiais, rua: PedacoRua): void {
 }
 
 /** Seta de 2,6 m pintada no chão, apontando para +Z (ou -Z). */
-export function setaNoChao(x: number, z: number, sentido: 1 | -1, altura: Altura, deLado = false): BufferGeometry {
+export function setaNoChao(x: number, z: number, sentido: 1 | -1, altura: Altura): BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
   const pontos = [[0.09, -1.3], [-0.09, -1.3], [0.09, 0.1], [-0.09, 0.1], [0.34, 0.1], [-0.34, 0.1], [0, 1.3]] as const;
   for (const [a, d] of pontos) {
-    const [px, pz] = deLado ? [x + d * sentido, z - a * sentido] : [x + a * sentido, z + d * sentido];
+    const [px, pz] = [x + a * sentido, z + d * sentido];
     pos.push(px, altura(px, pz) + 0.008, pz);
     uv.push(px / 1.7, pz / 1.7);
   }

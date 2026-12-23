@@ -4,7 +4,7 @@ import { contorno, pontas } from '../fisica/forma';
 import { type V3, limitar, rumoDe } from '../fisica/matematica';
 import { contornoDe, noMapa } from '../jogo/arredores';
 import type { Partida } from '../jogo/partida';
-import type { Destino } from '../jogo/turno/plantao';
+import type { NoMapa } from '../jogo/turno/plantao';
 import { type Ponto, cantosDaVaga, meioDaVaga } from '../jogo/via';
 import type { Objeto } from '../mapa/objetos';
 import type { Pose } from '../mapa/vaga';
@@ -24,6 +24,9 @@ export function vidro(f: FichaCarro): Ponto[] {
   return [[m * 0.82, frente - 1.05], [-m * 0.82, frente - 1.05], [-m * 0.68, frente - 1.75], [m * 0.68, frente - 1.75]];
 }
 
+/** O carro que o cliente pediu e quem está na frente dele. */
+const DESTAQUE = { pedido: COR.amarelo, prende: COR.vermelho } as const;
+
 /** Mapa que gira com o carro: o alto do quadro é sempre a frente dele. */
 export class Minimapa {
   private readonly q = new Quadrinho(LARGURA, ALTURA);
@@ -42,17 +45,18 @@ export class Minimapa {
     this.vidro = vidro(ficha);
   }
 
-  /** `pes` é quem está a pé, que toma o meio do mapa. `destino` é para onde o turno manda; sem turno, é a vaga da missão. */
-  atualizar(p: Partida, foto: FotoCarro, dt: number, pes: (Pose & { y: number }) | null = null, destino?: Destino | null): void {
+  /** `pes` é quem está a pé, que toma o meio do mapa. `turno` é o do manobrista; sem ele, mostra a vaga da missão. */
+  atualizar(p: Partida, foto: FotoCarro, dt: number, pes: (Pose & { y: number }) | null = null, turno?: NoMapa): void {
+    const destino = turno?.destino;
     const { x, y, z, rumo } = pes ?? { x: foto.pos[0], y: foto.pos[1], z: foto.pos[2], rumo: rumoDe(foto.rot) };
     const naFaixa = p.missao.parada && p.parada !== null && p.parada < 1;
     const daMissao = meioDaVaga(naFaixa ? p.missao.parada!.vaga : p.missao.vaga);
-    const alvo: Ponto | null = destino === undefined ? (pes ? null : daMissao) : destino && [destino.onde.x, destino.onde.z];
+    const alvo: Ponto | null = !turno ? (pes ? null : daMissao) : destino ? [destino.onde.x, destino.onde.z] : null;
     const longe = alvo ? limitar((Math.hypot(alvo[0] - x, alvo[1] - z) - 7) / 16, 0, 1) : pes ? 0.4 : 1;
     const querida = PERTO + (LONGE - PERTO) * longe;
     this.escala = dt > 0 ? this.escala + (querida - this.escala) * (1 - Math.exp(-dt / 0.5)) : querida;
     const etapa = this.trajeto ? p.instrucao.total - p.instrucao.etapa : 0;
-    const agora = [p.frota.versao, this.trajeto, p.indice, etapa, p.certo, naFaixa, pes !== null, alvo?.map((v) => v.toFixed(1)), devicePixelRatio, x.toFixed(2), y.toFixed(1), z.toFixed(2), rumo.toFixed(3), this.escala.toFixed(2)].join();
+    const agora = [p.frota.versao, this.trajeto, p.indice, etapa, p.certo, naFaixa, pes !== null, turno?.livres.length, turno?.marcas.map(({ objeto: { pos }, papel }) => `${papel}${pos[0].toFixed(1)}${pos[2].toFixed(1)}`), alvo?.map((v) => v.toFixed(1)), devicePixelRatio, x.toFixed(2), y.toFixed(1), z.toFixed(2), rumo.toFixed(3), this.escala.toFixed(2)].join();
     if (agora === this.antes) return;
     this.antes = agora;
     this.q.limpar();
@@ -60,7 +64,10 @@ export class Minimapa {
     this.fundo.pintar(this.q.g, y);
     if (naFaixa) this.alvo(cantosDaVaga(p.missao.parada!.vaga), COR.amarelo, 0.35);
     const livre = p.missao.entrada === 'livre';
-    this.alvo(cantosDaVaga(p.missao.vaga), p.certo && !livre ? COR.verde : COR.amarelo, naFaixa || livre ? 0.12 : 0.35);
+    if (turno) {
+      this.alvo(turno.area, COR.amarelo, 0.12);
+      for (const v of turno.livres) if (Math.abs(v.y - y) < 1.4) this.alvo(v.cantos, COR.verde, 0.3);
+    } else this.alvo(cantosDaVaga(p.missao.vaga), p.certo && !livre ? COR.verde : COR.amarelo, naFaixa || livre ? 0.12 : 0.35);
     if (this.trajeto && !pes) this.caminho(p, x, z, etapa, daMissao);
     for (const o of p.obstaculos) if (o.forma.tipo === 'carro' && this.fundo.noAndar(o, y)) this.forma(this.contorno(o), o.forma.cor);
     const { pos, rot } = foto;
@@ -72,6 +79,9 @@ export class Minimapa {
       this.forma(noMapa(this.carro, x, z, rumo), COR.claro);
       this.forma(noMapa(this.vidro, x, z, rumo), COR.fundo);
     }
+    const parados = (turno?.marcas ?? []).filter(({ objeto }) => pes || objeto !== p.dele.objeto);
+    for (const { objeto, papel } of parados) if (this.fundo.noAndar(objeto, y)) this.destacar(contornoDe(objeto), DESTAQUE[papel]);
+    for (const { objeto: { pos }, papel } of parados) if (papel === 'prende') this.placa([pos[0], pos[2]], x, z, rumo, '!', DESTAQUE.prende);
     if (alvo && (destino || !p.encaixe.perto)) this.placa(alvo, x, z, rumo, destino?.que === 'carro' ? '' : 'P');
   }
 
@@ -101,7 +111,16 @@ export class Minimapa {
     g.stroke();
   }
 
-  private alvo(cantos: Ponto[], cor: string, cheio: number): void {
+  private destacar(pontos: Ponto[], cor: string): void {
+    const { g } = this.q;
+    tracar(g, pontos);
+    g.lineJoin = 'round';
+    g.lineWidth = 3 / this.escala;
+    g.strokeStyle = cor;
+    g.stroke();
+  }
+
+  private alvo(cantos: readonly Ponto[], cor: string, cheio: number): void {
     const { g } = this.q;
     tracar(g, cantos);
     g.globalAlpha = cheio;
@@ -136,7 +155,7 @@ export class Minimapa {
   }
 
   /** O "P" em cima da vaga, ou um ponto em cima do que se vai buscar; se ela não cabe no quadro, encosta na borda do lado certo. */
-  private placa([ax, az]: Ponto, x: number, z: number, rumo: number, letra: string): void {
+  private placa([ax, az]: Ponto, x: number, z: number, rumo: number, letra: string, cor: string = COR.amarelo): void {
     const { g } = this.q;
     const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
     const [dx, dz] = [ax - x, az - z];
@@ -145,7 +164,7 @@ export class Minimapa {
     const py = -(dx * s + dz * c) * this.escala;
     const k = Math.min(1, (LARGURA / 2 - margem) / Math.max(1e-6, Math.abs(px)), (py < 0 ? CY - margem : ALTURA - CY - margem) / Math.max(1e-6, Math.abs(py)));
     this.q.naTela(px * k + CX, py * k + CY);
-    g.fillStyle = COR.amarelo;
+    g.fillStyle = cor;
     g.strokeStyle = 'rgba(17, 20, 22, 0.8)';
     g.lineWidth = 2;
     g.beginPath();

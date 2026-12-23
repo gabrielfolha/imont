@@ -22,6 +22,8 @@ export interface Obra {
   chao(a: number, d?: number): number;
   andares: number;
   recuo: number;
+  /** Metros sem carro na frente: o recuo mais a calçada. */
+  livre: number;
   nome: string;
   feito: Erguido;
 }
@@ -240,25 +242,33 @@ export function anotarSolido(o: Obra, x0: number, x1: number, y0: number, y1: nu
   o.feito.solidos.push({ x, y: (y0 + y1) / 2, z, rumo: rumoDe(o.m, 0, 1), meia: [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2] });
 }
 
-/** Piso que acompanha o terreno. */
-export function piso(o: Obra, x0: number, x1: number, z0: number, z1: number, a: Acabamento, alto = 0.012, passo = 3): void {
+/** Placa de cimento, em metros. */
+const PLACA = 3;
+
+/** Piso que acompanha o terreno: miúdo o bastante para a dobra da terra não passar por cima dele. */
+export function piso(o: Obra, x0: number, x1: number, z0: number, z1: number, a: Acabamento, alto = 0.015): void {
+  const passo = o.m.simples ? 3 : 1;
   const [nx, nz] = [Math.max(1, Math.ceil((x1 - x0) / passo)), Math.max(1, Math.ceil((z1 - z0) / passo))];
   // piso de cimento é feito de placas: cada uma envelheceu de um jeito e poucas foram trocadas
   const placas = a.camada === 'cimentado' || a.camada === 'cimentadoVelho';
   const { semente } = o.m;
   const inteira = { ...a, falha: 0 };
+  // cada ponta serve a seis triângulos: a altura se mede uma vez só
+  const nos = Array.from({ length: (nx + 1) * (nz + 1) }, (_, k): P3 => {
+    const [x, z] = [x0 + ((x1 - x0) * Math.floor(k / (nz + 1))) / nx, z0 + ((z1 - z0) * (k % (nz + 1))) / nz];
+    return [x, o.chao(x, z) + alto, z];
+  });
   o.m.com({ classe: 'chao', solo: -99 }, () => {
     for (let i = 0; i < nx; i++) {
       for (let j = 0; j < nz; j++) {
-        const sorte = placas ? Math.abs(Math.sin((i * 12.9898 + j * 78.233 + semente * 37.7) * 1.7) * 43758.5453) % 1 : 0;
+        const [pi, pj] = [Math.floor(((x1 - x0) * i) / nx / PLACA + 0.01), Math.floor(((z1 - z0) * j) / nz / PLACA + 0.01)];
+        const sorte = placas ? Math.abs(Math.sin((pi * 12.9898 + pj * 78.233 + semente * 37.7) * 1.7) * 43758.5453) % 1 : 0;
         if (placas) o.m.semente = semente + sorte * 5;
         const f = sorte > 0.55 ? inteira : a;
-        const [a0, a1] = [x0 + ((x1 - x0) * i) / nx, x0 + ((x1 - x0) * (i + 1)) / nx];
-        const [b0, b1] = [z0 + ((z1 - z0) * j) / nz, z0 + ((z1 - z0) * (j + 1)) / nz];
-        const p = (x: number, z: number): P3 => [x, o.chao(x, z) + alto, z];
+        const no = (p: number, q: number) => nos[(i + p) * (nz + 1) + j + q]!;
         // dois triângulos: o terreno pode torcer
-        o.m.face([p(a0, b1), p(a1, b1), p(a1, b0)], f);
-        o.m.face([p(a0, b1), p(a1, b0), p(a0, b0)], f);
+        o.m.face([no(0, 1), no(1, 1), no(1, 0)], f);
+        o.m.face([no(0, 1), no(1, 0), no(0, 0)], f);
       }
     }
   });
@@ -323,6 +333,24 @@ export function vagasNaFrente(o: Obra, x0: number, x1: number, porta: readonly [
 }
 
 /** Mesa de plástico com quatro cadeiras. */
+/** Bandeira de vento: mastro curvo com a lona em pé, na cor da casa. */
+export function bandeiraDeVento(o: Obra, x: number, z: number, fundo: string, icone: Icone, letra: string): void {
+  const { m } = o;
+  const y = o.chao(x, z) + 0.01;
+  const lona = ACM(fundo, 0.2);
+  m.com({ classe: 'miudo' }, () => {
+    m.caixa(x - 0.2, x + 0.2, y, y + 0.05, z - 0.2, z + 0.2, PRETO, 'ftedc');
+    m.tubo([x - 0.24, y + 0.05, z], [x - 0.24, y + 2.1, z], 0.014, ALUMINIO, 5);
+    // a ponta de cima dobra como uma vela
+    const vela: [number, number][] = [[-0.24, 0.45], [0.26, 0.6], [0.3, 1.7], [0.22, 2.1], [0.02, 2.36], [-0.24, 2.42]];
+    m.face(vela.map(([a, h]) => [x + a, y + h, z + 0.012]), lona);
+    m.face(vela.map(([a, h]): [number, number, number] => [x + a, y + h, z - 0.012]).reverse(), lona);
+  });
+  const icon = recorteIcone(icone);
+  const claro = cor(letra);
+  o.x.letra(m, icon, x - 0.18, x + 0.22, y + 1.2, y + 1.6, z + 0.02, claro, 0.1);
+}
+
 export function mesaDeBar(o: Obra, x: number, y: number, z: number, tom: string): void {
   const { m } = o;
   const a = acabamento('liso', tom, { aspereza: 0.55, sujeira: 0.2 });

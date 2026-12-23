@@ -3,9 +3,9 @@
  *   alto, à esquerda    o pedido do turno
  *   alto, no meio       os espelhos, desenhados pela placa de vídeo
  *   alto, à direita     as teclas e, embaixo do espelho, as mensagens que chegam
- *   baixo, à esquerda   o mapa pequeno; em cima dele, a hora e o dinheiro e, mais em cima, o nome da rua
+ *   baixo, à esquerda   o mapa pequeno e, embaixo dele, o crédito; em cima, a hora e o dinheiro e, mais em cima, o nome da rua
  *   baixo, no meio      os instrumentos; em cima deles, em pilha: a tecla F, o aviso e a fala de quem está perto
- *   baixo, à direita    o sensor; com o celular na mão, o celular, e o sensor vai para o lado dele
+ *   baixo, à direita    o sensor e, em cima dele, com a ré engatada, a câmera de ré; com o celular na mão, o celular, e os dois vão para o lado dele
  * Quem desenha uma destas coisas cuida da cara dela; onde ela fica e quanto pode crescer é aqui.
  */
 .hud {
@@ -21,6 +21,10 @@
 .hud.dentro { --pe: 122px; --topo: calc(36px + min(260px, 13.6vw, 26.2vh - 18px)); }
 .hud.semEspelhos { --topo: 62px; }
 .hud.aPe { --pe: 64px; }
+/* de ré os espelhos de fora crescem, e o da direita passa por cima do canto das teclas */
+.hud.re:not(.dentro, .semEspelhos, .aPe) { --topo: calc(36px + 1.4 * clamp(66px, 17.2vw - 101px, 146px)); }
+.hud.re:not(.dentro, .semEspelhos, .aPe) .cantoDireito { opacity: 0; }
+.hud.re:not(.dentro, .semEspelhos, .aPe) .instrucao { top: var(--topo); }
 .hud:not(.dentro):has(.dicaTecla.visivel) { --dica: 50px; }
 .hud:has(.aviso.visivel) { --recado: 44px; }
 
@@ -36,14 +40,33 @@
 .hud.dentro .relogioDia { bottom: 182px; width: 190px; }
 .hud:has(.relogioDia:not([hidden])) .ruaAtual { bottom: 260px; }
 .hud.dentro:has(.relogioDia:not([hidden])) .ruaAtual { bottom: 220px; }
+/* o crédito do mapa cabe na fresta embaixo do mapa pequeno, longe dos instrumentos */
+.hud .creditoMapa { left: 20px; right: auto; bottom: 3px; }
 /* na cidade, a pé, o mapa é o do celular */
 .hud.real.aPe .relogioDia { bottom: 20px; }
 .hud.real.aPe:has(.relogioDia:not([hidden])) .ruaAtual { bottom: 58px; }
 
 .hud .bilhetes { position: absolute; right: 20px; top: var(--topo); width: 300px; }
+/* ao volante, embaixo do espelho de dentro */
+.hud.dentro .bilhetes { top: max(var(--topo), 43%); }
 .hud .celular { position: fixed; right: 20px; bottom: 20px; width: var(--celular); height: min(660px, calc(100% - 20px - var(--topo))); }
+.hud .cameraRe { position: absolute; right: 20px; bottom: 162px; width: 262px; }
+.hud.dentro .cameraRe { bottom: 268px; }
+/* na ajuda completa a planta dos pneus toma o lugar do sensor: a câmera fica em cima dela ou, ao volante, ao lado */
+.hud[data-ajuda='completa'] .cameraRe { bottom: 268px; }
+.hud.dentro[data-ajuda='completa'] .cameraRe { bottom: 126px; right: 206px; }
+body:has(.ajustes:not([hidden])) .hud .cameraRe { right: 344px; }
+body:has(.ajustes:not([hidden])) .hud.dentro .dicaTecla { left: calc(50% - 60px); }
+body:has(.ajustes:not([hidden])) .hud.dentro[data-ajuda='completa'] .cameraRe { right: 530px; }
+/* as mensagens que chegam dão lugar a ela */
+.hud:has(.cameraRe.ligada) .bilhetes { right: 296px; }
 .comCelular :is(.bilhetes, .sensor, .pneus) { right: calc(var(--celular) + 32px); }
-.comCelular .creditoMapa { right: calc(var(--celular) + 32px); }
 .comCelular.dentro .painelCarro { right: calc(var(--celular) + 32px); }
+.hud.comCelular .cameraRe { right: calc(var(--celular) + 32px); }
+.hud.comCelular:has(.cameraRe.ligada) .bilhetes { right: calc(var(--celular) + 308px); }
+/* de fora, com o celular na mão, a câmera encolhe e sobe para cima dos instrumentos, e a fala acaba antes dela */
+.hud.comCelular:not(.dentro) .cameraRe { bottom: 210px; width: 200px; }
+.hud.comCelular:not(.dentro):has(.cameraRe.ligada) .bilhetes { right: calc(var(--celular) + 32px); }
+.hud.comCelular:not(.dentro):has(.cameraRe.ligada) .legenda { max-width: calc(200% - 2 * var(--meio) - 2 * var(--celular) - 480px); }
 /* sem largura para os dois, os instrumentos se centram no que sobra entre o mapa e o celular */
-@media (max-width: 1420px) { .hud.comCelular:not(.dentro) { --meio: calc(50% - 40px); } .hud:not(.dentro) .painelCarro { left: var(--meio); } }
+@media (max-width: 1420px) { .hud.comCelular:not(.dentro) { --meio: calc(50% - 86px); } .hud:not(.dentro) .painelCarro { left: var(--meio); } }

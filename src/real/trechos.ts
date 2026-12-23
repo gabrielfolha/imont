@@ -1,6 +1,6 @@
 import type { Pe } from '../cenario/rua/postes';
 import type { Bloco, PecaVia } from './formato';
-import { RAMPA_REBAIXO, type Quadro, altoDe, foraDe } from './perfil';
+import { ALTURA_CALCADA, RAMPA_REBAIXO, type Quadro, altoDe, foraDe } from './perfil';
 import { Pista } from './vias';
 
 /** Distância entre postes. */
@@ -24,29 +24,45 @@ function altoDaCalcada(g: number, calcada: number, fora: number): number {
   return ys[i]! + ((ys[i + 1]! - ys[i]!) * (fora - xs[i]!)) / (xs[i + 1]! - xs[i]!);
 }
 
+interface Pedaco {
+  trecho: number;
+  g: number;
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  l2: number;
+}
+
 /** O asfalto de todas as ruas em volta, em pedaços retos. */
 class Asfalto {
-  private readonly pedacos: { trecho: number; g: number; x: number; z: number; dx: number; dz: number; l2: number }[] = [];
+  private readonly pedacos: Pedaco[] = [];
 
   constructor(vias: readonly PecaVia[]) {
     for (const v of vias) for (let i = 1; i < v.estacoes.length; i++) {
       const [a, b] = [v.estacoes[i - 1]!, v.estacoes[i]!];
       const [dx, dz] = [b.x - a.x, b.z - a.z];
-      this.pedacos.push({ trecho: v.trecho, g: v.g, x: a.x, z: a.z, dx, dz, l2: dx * dx + dz * dz || 1 });
+      this.pedacos.push({ trecho: v.trecho, g: v.g, x: a.x, y: a.y, z: a.z, dx, dy: b.y - a.y, dz, l2: dx * dx + dz * dz || 1 });
     }
   }
 
-  /** Quanto falta deste ponto até a guia da rua mais perto, fora a `trecho`: na avenida de duas pistas a calçada de uma cai na outra. */
-  ate({ x, z }: Pe, trecho: number): number {
-    let perto = Infinity;
+  /** A rua mais perto deste ponto, fora a `trecho`: quanto falta até a guia dela (na avenida de duas pistas a calçada de uma cai na outra), a altura do eixo ali e quanto ela corre de través, de 0 (paralela à frente das casas) a 1. */
+  ate({ x, z, dx, dz }: Pe, trecho: number): { falta: number; trecho: number; y: number; traves: number } {
+    let perto = { falta: Infinity, trecho: -1, y: 0, traves: 1 };
     for (const p of this.pedacos) {
       if (p.trecho === trecho) continue;
       const f = Math.min(1, Math.max(0, ((x - p.x) * p.dx + (z - p.z) * p.dz) / p.l2));
-      perto = Math.min(perto, Math.hypot(x - p.x - p.dx * f, z - p.z - p.dz * f) - p.g);
+      const falta = Math.hypot(x - p.x - p.dx * f, z - p.z - p.dz * f) - p.g;
+      if (falta < perto.falta) perto = { falta, trecho: p.trecho, y: p.y + p.dy * f, traves: Math.abs(p.dx * dx + p.dz * dz) / Math.sqrt(p.l2) };
     }
     return perto;
   }
 }
+
+/** Uma peça com a frente de um lote reservado, em que quem põe portão, muro e calçada é a construção dele. */
+type ComReserva = PecaVia & { livres?: readonly { s0: number; s1: number; lado: 1 | -1 }[] };
 
 /** Um trecho de rua, de cruzamento a cruzamento, com as peças dele que se conhecem daqui. */
 export class Trecho {
@@ -71,9 +87,14 @@ export class Trecho {
     return this.peca(s)?.pista.via.calcada[lado > 0 ? 0 : 1] ?? 0;
   }
 
-  /** Longe `folga` da rampa de qualquer guia rebaixada e `esquina` do cruzamento. */
+  /** As frentes de lote reservado deste lado. */
+  reservas(lado: 1 | -1): { s0: number; s1: number }[] {
+    return this.pecas.flatMap(({ pista }) => ((pista.via as ComReserva).livres ?? []).filter((q) => q.lado === lado));
+  }
+
+  /** Longe `folga` da rampa de qualquer guia rebaixada, `esquina` do cruzamento e fora das frentes reservadas. */
   livre(s: number, lado: 1 | -1, folga: number, esquina: number): boolean {
-    if (!this.peca(s)) return false;
+    if (!this.peca(s) || this.reservas(lado).some((q) => s > q.s0 - folga - 0.5 && s < q.s1 + folga + 0.5)) return false;
     const [a, b] = [this.pecas[0]!.pista, this.pecas.at(-1)!.pista];
     if (s < a.s0 + (a.via.pontas[0].cruzamento ? esquina : 0) || s > b.s1 - (b.via.pontas[1].cruzamento ? esquina : 0)) return false;
     return this.pecas.every(({ pista }) => pista.via.rebaixos.every((r) => r.lado !== lado || Math.abs(s - r.s) > r.largura / 2 + RAMPA_REBAIXO + folga));
@@ -81,7 +102,15 @@ export class Trecho {
 
   /** Se cabe alguém ali sem invadir a pista de outra rua. */
   solto(pe: Pe): boolean {
-    return this.asfalto.ate(pe, this.id) > 0.55;
+    return this.asfalto.ate(pe, this.id).falta > 0.55;
+  }
+
+  /** O canteiro entre esta pista e a outra da mesma avenida: a largura de guia a guia e a altura da beirada de lá. Só a de número menor responde, para não contar duas vezes. */
+  canteiroCentral(s: number, lado: 1 | -1): { largura: number; y: number } | null {
+    const calcada = this.calcada(s, lado);
+    if (calcada < 0.3 || calcada > 1.2) return null;
+    const { falta, trecho, y, traves } = this.asfalto.ate(this.pe(s, lado, calcada), this.id);
+    return falta > 0 && falta < 4 && traves < 0.2 && this.id < trecho ? { largura: calcada + falta, y: y + ALTURA_CALCADA } : null;
   }
 
   /** O pé de alguma coisa a `dentro` metros da guia, com (dx, dz) para as casas. */
@@ -101,15 +130,17 @@ export class Trecho {
     return this.calcada(s, lado) >= 1 ? lado : (-lado as 1 | -1);
   }
 
-  /** Os postes conhecidos, em ordem. Perto de entrada de garagem, o poste anda até sair da frente dela. */
+  /** Os postes conhecidos, em ordem. Perto de entrada de garagem ou de frente reservada, o poste anda até sair dela. */
   postes(): readonly { s: number; pe: Pe; ordem: number }[] {
     if (this.lista) return this.lista;
     const lista: { s: number; pe: Pe; ordem: number }[] = [];
     const [ini, fim] = [this.pecas[0]!.pista.s0, this.pecas.at(-1)!.pista.s1];
     const por = (meio: number, ordem: number) => {
-      for (const d of [0, -1.5, 1.5, -3, 3, -4.5, 4.5, -6, 6]) {
+      for (let k = 0; k < 25; k++) {
+        const d = Math.ceil(k / 2) * (k % 2 ? -1.5 : 1.5);
         const s = meio + d;
-        if (!this.peca(s)) continue;
+        // só anda muito para fugir de uma frente larga, e nunca encosta no poste de trás
+        if (!this.peca(s) || (Math.abs(d) > 6 && s - (lista.at(-1)?.s ?? -Infinity) < 12)) continue;
         const lado = this.ladoDaFiacao(s);
         if (this.calcada(s, lado) < 1 || !this.livre(s, lado, 0.3, 3.5)) continue;
         const pe = this.pe(s, lado, 0.4);

@@ -1,9 +1,10 @@
-import { type BufferGeometry, Color, Euler, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, type BufferGeometry, Color, Euler, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type FabricaCarro, type FichaCarro, type ModeloCarro, criarHatch91Estacionado, criarLumiar4Estacionado } from '../carros';
 import { Dobradica, cortar, soltarEspelhos } from '../carros/comum/espelhos';
 import type { FotoCarro } from '../fisica/carro';
 import type { CarroDaRua } from '../fisica/frota';
-import { baixado, carregarCarro } from '../garagem/catalogo';
+import { baixado, carregarCarro, catalogo } from '../garagem/catalogo';
 import type { Visual } from '../garagem/visual';
 import { posicionar } from '../tela/carro';
 import { SombraDeContato } from '../tela/contato';
@@ -22,18 +23,23 @@ function fabricaLeve(id: string): FabricaCarro | null {
 interface Parte {
   geometria: BufferGeometry;
   material: Material | Material[];
-  /** Que roda leva esta peça (de, dd, te, td), ou -1 se ela é da carroceria. */
-  roda: number;
+  /** Onde ela aparece no carro: uma vez na carroceria, ou uma em cada roda. */
+  lugares: Lugar[];
   /** De que retrovisor de fora ela é (0 o esquerdo, 1 o direito), ou -1. */
   espelho: number;
-  /** O lugar dela na roda ou no carro. */
-  lugar: Matrix4;
   /** Recebe a cor do carro. */
   pintada: boolean;
   /** São as placas do carro: cada um escreve a sua. */
   placa: boolean;
   /** A mancha de contato no chão, que acompanha os pneus e não a lataria. */
   sombra: SombraDeContato | null;
+}
+
+interface Lugar {
+  /** Que roda leva esta peça (de, dd, te, td), ou -1 se ela é da carroceria. */
+  roda: number;
+  /** O lugar dela na roda ou no carro. */
+  lugar: Matrix4;
 }
 
 const COR_TESTE = '#12a4b6';
@@ -47,6 +53,43 @@ interface Molde {
 }
 /** Ficam prontos para o próximo mapa. */
 const moldes = new Map<string, Molde>();
+
+const LANTERNAS = ['freio', 're', 'setaEsquerda', 'setaDireita'];
+/** Uma lente só para todos os modelos: a cor vem de cada ponto da malha. */
+const lentes = new Map<string, MeshStandardMaterial>();
+
+/** Carro sem ninguém tem as luzes apagadas: freio, ré e setas são o mesmo plástico em outra cor, e viram uma peça. */
+function juntarLanternas(lista: Parte[]): void {
+  const grupos = new Map<string, Parte[]>();
+  for (const p of lista) {
+    const m = p.material;
+    if (!(m instanceof MeshStandardMaterial) || !LANTERNAS.includes(m.name) || m.emissiveIntensity > 0) continue;
+    const chave = [m.normalMap?.uuid, m.roughness, m.metalness].join();
+    grupos.set(chave, [...(grupos.get(chave) ?? []), p]);
+  }
+  for (const [chave, partes] of grupos) {
+    if (partes.length < 2) continue;
+    const pecas = partes.map((p) => {
+      const g = p.geometria.clone().applyMatrix4(p.lugares[0]!.lugar);
+      const { color } = p.material as MeshStandardMaterial;
+      const cores = new Float32Array(g.attributes.position!.count * 3);
+      for (let i = 0; i < cores.length; i += 3) color.toArray(cores, i);
+      return g.setAttribute('color', new BufferAttribute(cores, 3));
+    });
+    const geometria = mergeGeometries(pecas) as BufferGeometry | null;
+    if (!geometria) continue;
+    let material = lentes.get(chave);
+    if (!material) {
+      material = (partes[0]!.material as MeshStandardMaterial).clone();
+      material.name = 'lanternas';
+      material.color.set('#ffffff');
+      material.vertexColors = true;
+      lentes.set(chave, material);
+    }
+    lista.splice(lista.indexOf(partes[0]!), 1, { ...partes[0]!, geometria, material, lugares: [{ roda: -1, lugar: new Matrix4() }] });
+    for (const p of partes.slice(1)) lista.splice(lista.indexOf(p), 1);
+  }
+}
 
 function moldeDe(ficha: FichaCarro, criar: FabricaCarro): Molde {
   let molde = moldes.get(ficha.id);
@@ -70,10 +113,16 @@ function moldeDe(ficha: FichaCarro, criar: FabricaCarro): Molde {
     let pai: Object3D | null = o;
     while (pai && !rodas.includes(pai)) pai = pai.parent;
     const lugar = pai ? pai.matrixWorld.clone().invert().multiply(o.matrixWorld) : o.matrixWorld.clone();
-    lista.push({ geometria: o.geometry as BufferGeometry, material, roda: pai ? rodas.indexOf(pai) : -1, espelho: vidros.indexOf(o), lugar, pintada, placa: o.name === 'placa', sombra: null });
+    const roda = pai ? rodas.indexOf(pai) : -1;
+    const geometria = o.geometry as BufferGeometry;
+    // as quatro rodas são a mesma malha: saem num desenho só
+    const igual = roda < 0 ? undefined : lista.find((p) => p.geometria === geometria && p.material === material);
+    if (igual) igual.lugares.push({ roda, lugar });
+    else lista.push({ geometria, material, lugares: [{ roda, lugar }], espelho: vidros.indexOf(o), pintada, placa: o.name === 'placa', sombra: null });
   });
+  juntarLanternas(lista);
   const sombra = new SombraDeContato(ficha);
-  lista.push({ geometria: sombra.geometry as BufferGeometry, material: sombra.material as Material, roda: -1, espelho: -1, lugar: sombra.matrix, pintada: false, placa: false, sombra });
+  lista.push({ geometria: sombra.geometry as BufferGeometry, material: sombra.material as Material, lugares: [{ roda: -1, lugar: sombra.matrix }], espelho: -1, pintada: false, placa: false, sombra });
   // a cor de cada carro vem por cima do branco
   for (const m of pintadas) m.color.set('#ffffff');
   moldes.set(ficha.id, (molde = { partes: lista, soltas: null, vidros, pes: [new Dobradica(1, esquerdo), new Dobradica(-1, direito)] }));
@@ -87,7 +136,8 @@ function soltasDe(ficha: FichaCarro): Parte[] {
   if (soltas) return soltas;
   const centros = [vidros[0].position, vidros[1].position] as const;
   return (moldes.get(ficha.id)!.soltas = partes.flatMap((p) => {
-    const inteira = p.roda >= 0 || p.espelho >= 0 || p.placa || p.sombra || !p.geometria.index || !p.lugar.equals(PARADA);
+    const { roda, lugar } = p.lugares[0]!;
+    const inteira = roda >= 0 || p.espelho >= 0 || p.placa || p.sombra || !p.geometria.index || !lugar.equals(PARADA);
     const c = inteira ? null : cortar(p.geometria, centros, ficha.largura);
     if (!c) return [p];
     return [{ ...p, geometria: c.resto }, ...c.conchas.flatMap((k, i): Parte[] => {
@@ -98,15 +148,24 @@ function soltasDe(ficha: FichaCarro): Parte[] {
   }));
 }
 
+/** Os que já vêm com o jogo. */
+export const adiantaveis: readonly string[] = Object.keys(PRONTOS);
+/** Desmonta um carro já baixado antes de alguém o ver. */
+export function adiantarMolde(id: string): void {
+  const [c, criar] = [catalogo.find((x) => x.id === id), fabricaLeve(id)];
+  if (c && criar) moldeDe(c.ficha, criar);
+}
+
 /** Lado do quadrado em que carros vizinhos são desenhados juntos: o que está fora da vista não custa nada. */
-const VIZINHANCA = 18;
+const VIZINHANCA = 36;
 const MEIO_ANDAR = 2.5;
+const SEM_SOMBRA = ['farol', 'lanternas', ...LANTERNAS];
 /** Lugares de uma turma aberta por quem chega depois: os próximos entram nela. */
 const RESERVA = 6;
 /** Quadros entre uma leva de placas novas e a outra, para quem vai chegando aos poucos. */
 const ESPERA_PLACAS = 20;
 
-/** Carros iguais e vizinhos: uma malha por peça, com uma cópia para cada um. */
+/** Carros iguais e vizinhos: uma malha por peça, com uma cópia para cada um (quatro, nas rodas). */
 interface Turma {
   /** Modelo e quadrado do mapa. Os de retrovisor dobrado ficam numa turma à parte no mesmo quadrado. */
   chave: string;
@@ -163,12 +222,12 @@ export class CarrosNaRua {
     const copia = this.copias.get(c);
     if (!copia) return null;
     return [
-      ...copia.turma.pecas.map(({ parte, malha }) => {
-        const [lugar, cor] = [new Matrix4(), parte.pintada ? new Color() : null];
-        malha.getMatrixAt(copia.vez, lugar);
-        if (cor) malha.getColorAt(copia.vez, cor);
-        return { nome: malha.name, roda: parte.roda, lugar, cor };
-      }),
+      ...copia.turma.pecas.flatMap(({ parte: { lugares, pintada }, malha }) => lugares.map(({ roda }, k) => {
+        const [lugar, cor, i] = [new Matrix4(), pintada ? new Color() : null, copia.vez * lugares.length + k];
+        malha.getMatrixAt(i, lugar);
+        if (cor) malha.getColorAt(i, cor);
+        return { nome: malha.name, roda, lugar, cor };
+      })),
       ...copia.placas.map((p) => ({ nome: `placa ${p.texto}`, roda: -1, lugar: p.lugar.clone(), cor: null })),
     ];
   }
@@ -196,17 +255,17 @@ export class CarrosNaRua {
     const { copias, pecas } = turma;
     const ultima = copias.pop()!;
     const [m, cor] = [new Matrix4(), new Color()];
-    for (const { malha } of pecas) {
-      malha.count = copias.length;
-      if (ultima.vez !== vez) {
-        malha.getMatrixAt(ultima.vez, m);
-        malha.setMatrixAt(vez, m);
+    for (const { parte, malha } of pecas) {
+      const n = parte.lugares.length;
+      malha.count = copias.length * n;
+      for (let k = 0; ultima.vez !== vez && k < n; k++) {
+        malha.getMatrixAt(ultima.vez * n + k, m);
+        malha.setMatrixAt(vez * n + k, m);
         malha.instanceMatrix.needsUpdate = true;
-        if (malha.instanceColor) {
-          malha.getColorAt(ultima.vez, cor);
-          malha.setColorAt(vez, cor);
-          malha.instanceColor.needsUpdate = true;
-        }
+        if (!malha.instanceColor) continue;
+        malha.getColorAt(ultima.vez * n + k, cor);
+        malha.setColorAt(vez * n + k, cor);
+        malha.instanceColor.needsUpdate = true;
       }
       if (copias.length > 0) malha.computeBoundingSphere();
       else {
@@ -315,18 +374,21 @@ export class CarrosNaRua {
     const { turma, vez } = copia;
     turma.copias.push(copia);
     for (const { parte, malha } of turma.pecas) {
-      malha.count = turma.copias.length;
+      const n = parte.lugares.length;
+      malha.count = turma.copias.length * n;
       if (!parte.pintada) continue;
-      malha.setColorAt(vez, new Color(c.identidade.cor));
+      for (let k = 0; k < n; k++) malha.setColorAt(vez * n + k, new Color(c.identidade.cor));
       malha.instanceColor!.needsUpdate = true;
     }
   }
 
   private abrirTurma(chave: string, dobrada: boolean, molde: readonly Parte[], cabem: number): Turma {
     const pecas = molde.filter((p) => !p.placa).map((parte) => {
-      const malha = new InstancedMesh(parte.geometria, parte.material, cabem);
+      const malha = new InstancedMesh(parte.geometria, parte.material, cabem * parte.lugares.length);
       if (!Array.isArray(parte.material)) malha.name = parte.material.name;
-      malha.castShadow = malha.receiveShadow = !parte.sombra;
+      malha.receiveShadow = !parte.sombra;
+      // farol e lanterna ficam dentro do contorno da lataria: a sombra é a mesma sem eles
+      malha.castShadow = !parte.sombra && !SEM_SOMBRA.includes(malha.name);
       if (parte.sombra) malha.renderOrder = parte.sombra.renderOrder;
       this.grupo.add(malha);
       return { parte, malha };
@@ -365,13 +427,14 @@ export class CarrosNaRua {
     for (const { parte, malha } of turma.pecas) {
       parte.sombra?.assentar([y(0), y(1), y(2), y(3)]);
       parte.sombra?.updateMatrix();
-      malha.setMatrixAt(vez, m.multiplyMatrices(rodas[parte.roda] ?? espelhos[parte.espelho] ?? carro, parte.lugar));
+      const { lugares, espelho } = parte;
+      lugares.forEach(({ roda, lugar }, k) => malha.setMatrixAt(vez * lugares.length + k, m.multiplyMatrices(rodas[roda] ?? espelhos[espelho] ?? carro, lugar)));
       malha.instanceMatrix.needsUpdate = true;
       malha.computeBoundingSphere();
     }
     const molde = partes.filter((p) => p.placa);
     placas.forEach((p, i) => {
-      p.lugar.multiplyMatrices(carro, molde[i]!.lugar);
+      p.lugar.multiplyMatrices(carro, molde[i]!.lugares[0]!.lugar);
       const de = this.placas?.de.get(p);
       if (de !== undefined) moverPlaca(this.placas!.malha, de, p);
     });

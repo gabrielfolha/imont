@@ -2,7 +2,8 @@ import {
   type BufferAttribute, Color, HalfFloatType, LinearFilter, type Mesh, MeshBasicMaterial, Mesh as Malha, MeshPhysicalMaterial, OrthographicCamera, PerspectiveCamera,
   RepeatWrapping, Scene, Shape, ShapeGeometry, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
-import type { ModeloCarro } from '../carros';
+import type { FichaCarro, ModeloCarro } from '../carros';
+import { pontas } from '../fisica/forma';
 import { limitar } from '../fisica/matematica';
 import type { Aquecimento } from './aquecer';
 
@@ -15,19 +16,36 @@ interface Espelho {
   direcao: Vector3;
 }
 
-/** Quadro do espelho na tela, em pontos: largura, altura e distância do centro. Os da câmera do motorista ficam nos cantos. */
+/**
+ * Quadro do espelho na tela, em pontos: largura, altura e quanto cresce na ré. O de dentro encolhe para os de fora
+ * caberem. Os da câmera do motorista ficam nos cantos e não mudam.
+ */
 const NA_TELA = [
-  { l: 236, a: 146, x: -302 },
-  { l: 330, a: 88, x: 0 },
-  { l: 236, a: 146, x: 302 },
+  { l: 236, a: 146, re: 1.4 },
+  { l: 330, a: 88, re: 0.72 },
+  { l: 236, a: 146, re: 1.4 },
 ] as const;
+/** Entre um quadro e outro, e do meio da tela até a beira esquerda dos três, em pontos. */
+const [VAO, MEIO_DOS_TRES] = [19, 420];
+
+/**
+ * Quanto cada espelho mostra de lado a lado, em graus. O do motorista é plano: mostra pouco, e o que está atrás aparece
+ * quase do tamanho que tem. O do passageiro é convexo: mostra mais, e tudo fica um pouco menor e parece mais longe.
+ */
+const LARGURAS = { motorista: 21, dentro: 32, passageiro: 30 };
+/** Onde a quina de trás do próprio carro aparece nos de fora: a esta parte da largura, contando da beira de dentro. */
+const LATARIA = 0.19;
+/** Quanto os de fora olham para baixo, e o de dentro (tangentes). */
+const [ABAIXO, ABAIXO_DENTRO] = [0.058, 0.045];
+/** Pontos por unidade de tangente da vista principal: o espelho troca as construções pela versão simples na proporção. */
+const VISTA = 860;
 
 /**
  * Na câmera do motorista: largura do quadro (parte da tela, com teto em pontos), onde ele começa e entre que alturas da tela acaba, para não cobrir o espelho de dentro nem o para-brisa.
  */
 const NO_CANTO = { parte: 0.22, teto: 420, alto: 18, margem: 20, fim: [0.19, 0.262] } as const;
-/** Na ré o espelho direito baixa este tanto (radianos), para mostrar a roda e a guia, e leva este tempo (s). */
-const TOMBO = 0.2;
+/** Na ré o espelho direito baixa este tanto (radianos), para mostrar a roda e a guia sem perder quem está logo atrás, e leva este tempo (s). */
+const TOMBO = 0.16;
 const TEMPO_TOMBO = 0.35;
 
 /** A câmera fica na beira de fora do espelho (m): do meio dele, a porta esconderia a roda de trás. */
@@ -56,14 +74,16 @@ export class Retrovisores {
   private vez = 0;
   private tombo = 0;
 
-  constructor(modelo: ModeloCarro) {
+  constructor(modelo: ModeloCarro, ficha: FichaCarro) {
     const { esquerdo, interno, direito } = modelo.retrovisores;
-    const criar = (vidro: Mesh, direcao: Vector3, larguraGraus: number, l: number, a: number): Espelho => {
+    const criar = (vidro: Mesh, direcao: Vector3, larguraGraus: number, larguraNaTela: number, l: number, a: number): Espelho => {
       const alvo = new WebGLRenderTarget(l, a, { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, samples: 4 });
       alvo.texture.wrapS = RepeatWrapping;
       alvo.texture.repeat.x = -1;
       const alturaGraus = (2 * Math.atan(Math.tan((larguraGraus * Math.PI) / 360) * (a / l)) * 180) / Math.PI;
       const camera = new PerspectiveCamera(alturaGraus, l / a, 0.04, 220);
+      // depois de pronta a projeção, isto só vale para a distância em que as construções mudam de versão
+      camera.zoom = Math.min(1, larguraNaTela / 2 / Math.tan((larguraGraus * Math.PI) / 360) / VISTA);
       vidro.updateMatrix();
       endireitarUV(vidro);
       vidro.material = new MeshBasicMaterial({ map: alvo.texture, fog: false });
@@ -71,11 +91,19 @@ export class Retrovisores {
       centro.x += Math.sign(direcao.x) * BEIRA;
       return { vidro, camera, alvo, direcao: direcao.normalize(), centro };
     };
-    // os de fora mostram a lateral do carro e o chão perto da roda, como se regula para baliza
+    const quina = pontas(ficha).traseira + 0.28;
+    /** Regula um espelho de fora como numa oficina: a lataria aparece numa beirada só, que é a referência de distância. */
+    const regular = (vidro: Mesh, lado: 1 | -1, graus: number) => {
+      const { x, z } = vidro.position;
+      const ateQuina = Math.atan2(Math.abs(x) + BEIRA - ficha.largura / 2, z - quina);
+      const daBeira = Math.atan((1 - 2 * LATARIA) * Math.tan((graus * Math.PI) / 360));
+      return new Vector3(lado * Math.tan(Math.max(0.004, daBeira - ateQuina)), -ABAIXO, -1);
+    };
+    const { motorista, dentro, passageiro } = LARGURAS;
     this.espelhos = [
-      criar(esquerdo, new Vector3(0.12, -0.105, -1), 36, 472, 292),
-      criar(interno, new Vector3(0, -0.045, -1), 46, 660, 176),
-      criar(direito, new Vector3(-0.12, -0.105, -1), 36, 472, 292),
+      criar(esquerdo, regular(esquerdo, 1, motorista), motorista, NA_TELA[0].l, 590, 365),
+      criar(interno, new Vector3(0, -ABAIXO_DENTRO, -1), dentro, NA_TELA[1].l, 660, 176),
+      criar(direito, regular(direito, -1, passageiro), passageiro, NA_TELA[2].l, 590, 365),
     ];
     this.criarPaineis();
     modelo.grupo.traverse((o) => {
@@ -163,15 +191,24 @@ export class Retrovisores {
     // cabem entre o quadro da missão e a borda, em qualquer largura
     const escala = Math.max(0.45, Math.min(1, (largura / 2 - 294) / 424));
     const { l, a } = NA_TELA[2];
+    const cresceu = this.tombo / TOMBO;
+    const tamanhos = NA_TELA.map((q) => escala * (1 + (q.re - 1) * cresceu));
+    // de ré os três se juntam a partir da beira esquerda, e quem cresce avança para a direita
+    let x = -MEIO_DOS_TRES * escala;
+    const meios = NA_TELA.map((q, i) => {
+      const meio = x + (q.l * tamanhos[i]!) / 2;
+      x += q.l * tamanhos[i]! + VAO * escala;
+      return meio;
+    });
     const canto = Math.min(NO_CANTO.teto / l, (largura * NO_CANTO.parte) / l, (altura * limitar(livre, ...NO_CANTO.fim) - NO_CANTO.alto) / a);
     this.paineis.forEach((p, i) => {
       const q = NA_TELA[i]!;
       p.visible = quais === 'tres' || i === 2 || (quais === 'dois' && i === 0);
-      const s = quais === 'tres' ? escala : canto;
+      const s = quais === 'tres' ? tamanhos[i]! : canto;
       p.scale.setScalar(s);
-      if (quais === 'tres') return void p.position.set(q.x * s, altura / 2 - 18 - (q.a / 2) * s, 0);
-      const x = largura / 2 - NO_CANTO.margem - (q.l / 2) * s;
-      p.position.set(i === 2 ? x - direita : -x, altura / 2 - (i === 2 ? NO_CANTO.alto : esquerda) - (q.a / 2) * s, 0);
+      if (quais === 'tres') return void p.position.set(meios[i]!, altura / 2 - 18 - (q.a / 2) * s, 0);
+      const beira = largura / 2 - NO_CANTO.margem - (q.l / 2) * s;
+      p.position.set(i === 2 ? beira - direita : -beira, altura / 2 - (i === 2 ? NO_CANTO.alto : esquerda) - (q.a / 2) * s, 0);
     });
     const limpar = r.autoClear;
     r.autoClear = false;

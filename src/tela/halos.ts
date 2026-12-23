@@ -10,6 +10,9 @@ const FOLGA = { y: 0.06, z: 0.15 };
 
 let mancha: CanvasTexture | undefined;
 
+/** Um clarão redondo, o mesmo para todas as lâmpadas. */
+export const manchaDeLuz = (): CanvasTexture => (mancha ??= texturaMancha());
+
 function texturaMancha(): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -27,11 +30,10 @@ export class Halos {
   private readonly pares: { luz: MeshStandardMaterial; brilho: SpriteMaterial }[] = [];
 
   constructor(modelo: ModeloCarro, private readonly cheio: number) {
-    mancha ??= texturaMancha();
     for (const luz of [modelo.luzes.setaEsquerda, modelo.luzes.setaDireita]) {
       // âmbar mais fechado que o da lente: aceso forte, o tom do filme puxa para o amarelo
       luz.emissive.set('#ff5200');
-      const brilho = new SpriteMaterial({ map: mancha, color: '#ff6a08', blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false });
+      const brilho = new SpriteMaterial({ map: manchaDeLuz(), color: '#ff6a08', blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false });
       for (const c of centros(modelo, luz)) {
         const s = new Sprite(brilho);
         s.position.set(c.x * 0.97, c.y + FOLGA.y, c.z + Math.sign(c.z) * FOLGA.z);

@@ -2,6 +2,8 @@
 export const TIPOS = [
   'posto', 'mercado', 'padaria', 'farmacia', 'restaurante', 'lanchonete', 'banco', 'oficina', 'borracharia', 'roupa', 'moveis', 'concessionaria',
   'escola', 'ginasio', 'igreja', 'clinica', 'hospital', 'hotel', 'escritorios', 'apartamentos', 'galeria',
+  'salao', 'papelaria', 'celulares', 'otica', 'loterica', 'bar', 'petshop', 'agropecuaria', 'materiais', 'academia',
+  'estacionamento', 'outdoor',
 ] as const;
 export type TipoComercio = (typeof TIPOS)[number];
 
@@ -27,6 +29,19 @@ export const NOMES: Record<TipoComercio, readonly string[]> = {
   escritorios: ['Edifício Cafezinho', 'Centro Empresarial Segunda-Feira', 'Edifício Reunião Rápida', 'Edifício Ponto Batido', 'Centro Comercial Já Volto'],
   apartamentos: ['Residencial Vizinho de Cima', 'Edifício Elevador Social', 'Residencial Vista pro Muro', 'Edifício Interfone Mudo', 'Residencial Síndico Bravo', 'Edifício Sol da Tarde', 'Residencial Churrasqueira Reservada'],
   galeria: ['Galeria Atalho', 'Edifício Sobreloja', 'Galeria Passa por Dentro', 'Edifício Marquise', 'Galeria Volto em Cinco Minutos', 'Edifício Caixa de Correio', 'Edifício Dona da Esquina'],
+  salao: ['Barbearia Só as Pontinhas', 'Salão Cortou Demais', 'Barbearia Risco Torto', 'Salão Escova no Vento', 'Barbearia Nuca Fria'],
+  papelaria: ['Papelaria Caneta Emprestada', 'Papelaria É pra Amanhã', 'Livraria Só o Resumo', 'Papelaria Cola Seca'],
+  celulares: ['Celulares Tela Trincada', 'Eletrônicos Um por Cento', 'Celulares Sem Sinal', 'Assistência Caiu na Água'],
+  otica: ['Ótica Letra Miúda', 'Ótica Braço Curto', 'Relojoaria Cinco Atrasado', 'Ótica Cadê Meus Óculos'],
+  loterica: ['Lotérica Quase Acertei', 'Lotérica Bolão da Firma', 'Lotérica Agora Vai', 'Lotérica Por um Número'],
+  bar: ['Bar Só uma Saideira', 'Boteco Mesa Bamba', 'Bar Fiado Só Amanhã', 'Boteco Conta Dividida', 'Bar Truco Roubado'],
+  petshop: ['Pet Shop Rabo Abanando', 'Banho e Tosa Fugiu Molhado', 'Pet Shop Latido Alto', 'Pet Shop Gato Desconfiado'],
+  agropecuaria: ['Agropecuária Galo Atrasado', 'Agropecuária Porteira Aberta', 'Agropecuária Vaca Fujona', 'Selaria Cavalo Teimoso'],
+  materiais: ['Materiais Faltou Cimento', 'Tintas Só uma Demão', 'Ferragens Prego Torto', 'Materiais Obra Sem Fim', 'Construção Puxadinho'],
+  academia: ['Academia Começo na Segunda', 'Academia Só Mais Uma Série', 'Academia Braço Dolorido', 'Academia Esteira Vazia'],
+  estacionamento: ['Cabe Mais Um Park', 'Cinco Minutinhos Park', 'Deixa a Chave Park', 'Vaga do Primo Park', 'Vira Tudo Park'],
+  // propaganda pintada no muro: nomes das lojas daqui de cima
+  outdoor: ['Móveis Falta um Parafuso', 'Farmácia Vai Passar', 'Supermercado Carrinho Torto', 'Celulares Tela Trincada', 'Materiais Obra Sem Fim', 'Academia Começo na Segunda', 'Ótica Letra Miúda', 'Banho e Tosa Fugiu Molhado'],
 };
 
 /** Letreiros miúdos, que se repetem. */
@@ -36,11 +51,14 @@ export const AVISOS = [
   'CAIXA ELETRÔNICO', 'FREIOS', 'SUSPENSÃO', 'INJEÇÃO', 'ALINHAMENTO E BALANCEAMENTO', 'PNEUS', 'CLIENTES', 'EMERGÊNCIA', 'RECEPÇÃO', 'GARAGEM', 'ALUGA-SE', 'CARGA E DESCARGA', 'HORTIFRUTI', 'AÇOUGUE',
   'EMBARQUE', 'DESEMBARQUE', 'TÁXI', '1', '2', '3', '4', '5', '6', '7', '8',
   'EM 10X SEM JUROS', 'COMPRO, VENDO E TROCO', 'SEMINOVOS', 'CELULARES', 'CABELEIREIRO', 'ÓTICA', 'PAPELARIA', 'SORVETES', 'HOTEL', 'BUZINE',
+  'CORTE E BARBA', 'XEROX E IMPRESSÃO', 'CONSERTO NA HORA', 'LENTES NA HORA', 'JOGOS E BOLÕES', 'PAGUE SUAS CONTAS AQUI', 'CERVEJA GELADA', 'SINUCA', 'BANHO E TOSA', 'RAÇÃO A GRANEL', 'CIMENTO, CAL E AREIA', 'TINTAS', 'MATRÍCULA GRÁTIS',
+  'ESTACIONAMENTO', '1ª HORA 8,00', 'DÊ RÉ ATÉ ENCOSTAR', 'DEIXE A CHAVE', 'SÓ MAIS UM POUQUINHO', 'VOCÊ PASSOU DA ENTRADA', 'VIRE NA PRÓXIMA', 'LOGO ALI NA FRENTE',
   // obras públicas
   'PREFEITURA MUNICIPAL DE PATO BRANCO', 'Parque do Alvorecer', 'TERMINAL RODOVIÁRIO', 'ESTÁDIO OS PIONEIROS',
 ] as const;
 export type Aviso = (typeof AVISOS)[number];
 
 /** Desenhos brancos que acompanham o nome. */
-export const ICONES = ['pao', 'xicara', 'carrinho', 'cruz', 'cabide', 'sofa', 'chave', 'pneu', 'garfo', 'lanche', 'bomba', 'cifrao', 'carro', 'cama', 'coracao', 'dente', 'lapis', 'bola', 'livro', 'peixe', 'cadeirante', 'seta'] as const;
+export const ICONES = ['pao', 'xicara', 'carrinho', 'cruz', 'cabide', 'sofa', 'chave', 'pneu', 'garfo', 'lanche', 'bomba', 'cifrao', 'carro', 'cama', 'coracao', 'dente', 'lapis', 'bola', 'livro', 'peixe', 'cadeirante', 'seta',
+  'tesoura', 'celular', 'halter', 'copo', 'trevo', 'martelo', 'pata', 'oculos', 'espiga'] as const;
 export type Icone = (typeof ICONES)[number];

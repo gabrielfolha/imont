@@ -26,11 +26,15 @@ const ALCANCE: Partial<Record<Classe, number>> = { miudo: 48, mato: 42, escrito:
 /** Lado do pedaço de chão que vira uma malha só: o que está fora da vista não é desenhado. */
 const TRECHO: Record<Classe, number> = { grosso: 32, miudo: 32, escrito: 60, chao: 52, tinta: 52, longe: 240, vidro: 32, folha: 40, folhaBaixa: 40, mato: 32, caidas: 52, folhaLonge: 240 };
 
+/** Camada do que só quem olha direto vê: num espelho o capim não se nota, e lá ele sairia mais duas vezes por quadro. */
+export const SO_DIRETO = 1;
+
 /** Põe o material e a sombra da classe numa geometria pronta; o que é miúdo some ao longe, medido do meio dela. */
 export function montarClasse(classe: Classe, geometria: BufferGeometry, m: MateriaisMalha): Object3D {
   const malha = new Mesh(geometria, m[classe]);
   [malha.castShadow, malha.receiveShadow] = SOMBRA[classe];
   malha.matrixAutoUpdate = false;
+  if (classe === 'mato') malha.layers.set(SO_DIRETO);
   const alcance = ALCANCE[classe];
   if (!alcance) return malha;
   geometria.computeBoundingSphere();

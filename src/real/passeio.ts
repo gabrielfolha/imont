@@ -36,8 +36,8 @@ export class Passeio implements NaTela {
   readonly setas = new Setas();
   cambio: Cambio;
   readonly missao = { nome: 'Cidade', instrucao: 'Dirija à vontade.' };
-  /** Aqui o jogador está sempre ao volante. */
-  readonly dirigindo = true;
+  /** Há alguém ao volante. Falso com o jogador a pé. */
+  dirigindo = true;
   tempo = 0;
   toques = 0;
   private sobra = 0;
@@ -98,6 +98,42 @@ export class Passeio implements NaTela {
     c.carro.ocupado = true;
     this.mundo.dirigido = c.carro;
     return c;
+  }
+
+  /** O jogador desce: o carro fica como foi deixado, sem pé em pedal nenhum. */
+  largar(): void {
+    if (!this.dirigindo) return;
+    const { carro } = this;
+    carro.pedais = { ...carro.pedais, acelerador: 0, freio: 0 };
+    carro.ocupado = false;
+    carro.trem.zerar();
+    this.pedais.zerar();
+    if (!this.setas.alerta) this.setas.zerar();
+    this.dirigindo = false;
+  }
+
+  /** O carro do jogador passa a ser este, que já está na rua. Ele ainda está a pé: quem senta é `assumir`. */
+  escolher(quem: CarroDaRua): void {
+    this.largar();
+    if (quem === this.dele) return;
+    this.setas.zerar();
+    this.dele = quem;
+    this.ficha = quem.carro.ficha;
+  }
+
+  /** Senta ao volante do carro dele e devolve o volante e o freio de mão como estavam. */
+  assumir(): { volante: number; freioMao: number } {
+    const { carro } = this;
+    const { marcha, volante, freioMao } = carro.pedais;
+    this.dirigindo = true;
+    carro.trem.zerar();
+    carro.ocupado = true;
+    carro.acordar();
+    this.mundo.dirigido = carro;
+    this.cambio = new Cambio(this.cambio.modo, carro.ficha.transmissao);
+    this.cambio.receber(marcha);
+    this.frota.abrirEspelhos(this.dele);
+    return { volante, freioMao };
   }
 
   trocarCambio(modo: ModoCambio): void {

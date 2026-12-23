@@ -13,6 +13,7 @@ export async function mundoUnico({ pagina, foto }) {
   await foto('unico-menu');
   await clicar(pagina, 'Ajustes');
   await foto('unico-ajustes');
+  console.log('ajustes    ', await pagina.evaluate(() => { const c = document.querySelector('.menu.unico'), t = c.querySelector('.pagina:not([hidden]) h2').getBoundingClientRect(); return `título em ${Math.round(t.top)}, painel de ${c.offsetHeight} numa janela de ${innerHeight}, rolagem ${c.parentElement.scrollTop}`; }));
   await pagina.keyboard.press('Escape');
   await clicar(pagina, 'Créditos');
   await foto('unico-creditos');
@@ -25,6 +26,17 @@ export async function mundoUnico({ pagina, foto }) {
   await clicar(pagina, process.env.CARRO ?? 'Trilha Norte');
   await pagina.waitForTimeout(2500);
   await foto('unico-garagem');
+  // o prato gira sozinho: confere pela altura da câmera e pela distância, que só o ponteiro muda
+  const prato = () => pagina.evaluate(() => { const { altura, zoom } = window.__imont.jogo.porCima.garagem.estudio; return { altura, zoom }; });
+  const parado = await prato();
+  await pagina.mouse.move(900, 350);
+  await pagina.mouse.down();
+  await pagina.mouse.move(700, 450, { steps: 5 });
+  await pagina.mouse.up();
+  await pagina.mouse.wheel(0, -200);
+  await pagina.waitForTimeout(300);
+  const mexido = await prato();
+  console.log('ponteiro   ', mexido.altura === parado.altura ? 'NÃO GIRA' : 'gira o carro', mexido.zoom === parado.zoom ? 'NÃO APROXIMA' : 'e aproxima');
   await clicar(pagina, 'Pronto');
   await pagina.waitForTimeout(1200);
   console.log('garagem    ', JSON.stringify(await menu(pagina)));
@@ -77,7 +89,7 @@ const porPecas = (pagina) => pagina.evaluate(() => {
   const papel = 'background: rgba(17,20,22,0.92); border-radius: 13px; padding: 11px 13px; font-size: 14px;';
   jogo.hud.raiz.append(
     peca('bilhetes', `<div style="${papel}"><b>Irmã</b><br>Acabei as compras. Consegue passar aqui no mercado?</div>`),
-    peca('legenda', `<div style="${papel} text-align: center"><b>Cliente</b><br>Moço, cuidado com a roda, que eu ralei ontem.</div>`),
+    peca('legenda', `<div style="${papel} text-align: center; translate: -50%"><b>Cliente</b><br>Moço, cuidado com a roda, que eu ralei ontem.</div>`),
     peca('celular', '<b>19:40</b><div style="height: 214px; margin: 8px 0; border-radius: 18px; background: #39423c"></div><b>Agora</b><br>Guardar o carro da cliente<br>Mercado, 640 m', 'display: none; background: #14181a; border-radius: 30px; padding: 11px; border: 1px solid #444'));
 });
 
@@ -85,7 +97,7 @@ const porPecas = (pagina) => pagina.evaluate(() => {
 const medirLugares = (pagina) => pagina.evaluate(() => {
   const { jogo } = window.__imont;
   const [w, h] = [innerWidth, innerHeight];
-  const nomes = ['.missao.turno', '.cantoDireito', '.minimapa', '.relogioDia', '.ruaAtual', '.quadro', '.maos', '.sensor', '.aviso', '.dicaTecla', '.legenda > div', '.bilhetes > div', '.celular'];
+  const nomes = ['.missao.turno', '.cantoDireito', '.minimapa', '.relogioDia', '.ruaAtual', '.quadro', '.maos', '.sensor', '.cameraRe.ligada', '.aviso', '.dicaTecla', '.legenda > div', '.bilhetes > div', '.celular'];
   const pecas = [];
   for (const n of nomes) {
     const e = document.querySelector(`.hud ${n}`);
@@ -113,11 +125,12 @@ const medirLugares = (pagina) => pagina.evaluate(() => {
   return { tapam, fora, rua: `${Math.round((cobertos / todos) * 100)}%`, pecas: pecas.map(([n, ...r]) => `${n} ${r.map(Math.round).join(',')}`).join(' | ') };
 });
 
-/** O turno, o dia, as mensagens e o celular na tela ao mesmo tempo, de fora e ao volante, com o celular guardado e na mão. */
+/** O turno, o dia, as mensagens e o celular na tela ao mesmo tempo, de fora e ao volante, com o celular guardado e na mão. RE=1 engata a ré. */
 export async function lugares({ pagina, foto }) {
   await pagina.evaluate(() => window.__imont.comandar({}));
   await pagina.keyboard.press('Enter');
   await porPecas(pagina);
+  if (process.env.RE) await pagina.evaluate(() => window.__imont.jogo.passeio.cambio.alternarRe(0));
   const { width, height } = pagina.viewportSize();
   for (const camera of ['atras', 'motorista']) {
     for (const celular of [false, true]) {
@@ -139,7 +152,7 @@ export async function lugares({ pagina, foto }) {
       const { tapam, fora, rua, pecas } = await medirLugares(pagina);
       console.log(`${width}x${height} ${camera}${celular ? ' com o celular' : ''}: do meio da tela, ${rua} coberto; ${tapam.length ? `TAPAM: ${tapam.join('; ')}` : 'nada tapa nada'}${fora.length ? `; FORA DA TELA: ${fora}` : ''}`);
       if (process.env.DETALHE) console.log(pecas);
-      await foto(`lugares-${width}x${height}-${camera}${celular ? '-celular' : ''}`);
+      await foto(`lugares-${process.env.RE ? 're-' : ''}${width}x${height}-${camera}${celular ? '-celular' : ''}`);
     }
   }
 }

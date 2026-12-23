@@ -6,17 +6,19 @@ import { CONCRETO, FIBROCIMENTO, GRANITO, chance, entre, escolher } from '../../
 import { type Vao, parede, retangulo, volume } from '../../cenario/construcao/paredes';
 import { cobertura, platibanda } from '../../cenario/construcao/telhados';
 import type { Interior } from '../interiores';
-import { type Aviso, type Icone, NOMES } from '../nomes';
+import { type Aviso, type Icone, NOMES, type TipoComercio } from '../nomes';
 import { marcarPorta, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BRANCO, type Obra, PRETO, bandeira, escrever, fachadaDeVidro, janelaAlta, luminaria, legivel, marquise, painel, portaDeAco, subida, vagasNaFrente, vidroRaso,
+  ACM, ALUMINIO, BRANCO, type Obra, PRETO, bandeira, bandeiraDeVento, escrever, fachadaDeVidro, janelaAlta, luminaria, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, vagasNaFrente,
 } from '../pecas';
+import { ESTILOS, type EstiloLoja } from './lojas';
 
 /** Feitios de fachada acima do térreo. */
 export type Fachada = 'faixas' | 'grelha' | 'sacadas' | 'vidro' | 'janelas';
 
 const PASTILHAS = ['#7d8f96', '#b9a37e', '#8c5a48', '#c9c6ba', '#5f7a74', '#a9b2b0', '#b08a5e'] as const;
-const PAREDES = ['#d5cfbf', '#c6c7c2', '#cdbfa2', '#dbd9d0', '#b8bdbb', '#c2ae95', '#9fb0b8', '#a9b8a4', '#c08a68', '#8f9a9c', '#e6e1d3', '#a8765e'] as const;
+const PAREDES = ['#eceae2', '#eceae2', '#e6dcc4', '#c9d6dc', '#e2c594', '#d99c76', '#abc4a8', '#b7c8ce', '#e5d08a', '#c08a68', '#9db6c6', '#d3a9a0', '#dbd9d0', '#a8765e'] as const;
+const DETALHES = ['#a8603c', '#5f7f8f', '#7f8b93', '#c08a4a', '#4f6f7f', '#7a9470', '#8f3f34', '#d9b45a'] as const;
 
 interface Torre {
   /** Laje em cima do térreo. */
@@ -57,23 +59,21 @@ export function torre(o: Obra, t: Torre): number {
     }
   }
   const base = Math.min(...contorno.map(([a, b]) => o.chao(a, b))) - 0.5;
-  const cabem = contorno.map((a, i) => { const b = contorno[(i + 1) % contorno.length]!; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return i === 0 || l < 3 ? 0 : Math.min(6, Math.max(1, Math.floor(l / 3.6))); });
-  const aperto = Math.min(1, 96 / (t.andares * cabem.reduce((s, k) => s + k, 0) || 1));
+  // empena sem janela, com anúncio pintado, num dos lados: em cidade do interior sempre tem
+  const lados = contorno.map((a, i) => { const b = contorno[(i + 1) % contorno.length]!; return i === 0 ? 0 : Math.hypot(b[0] - a[0], b[1] - a[1]); });
+  const cega = t.andares >= 3 && chance(r, 0.4) ? escolher(r, [1, contorno.length - 1]) : -1;
+  const [semente, friso] = [r(), chance(r, 0.5)];
+  // faixas de outra cor de alto a baixo nos lados e no fundo: no meio, nas quinas ou nenhuma
+  const banda = t.andares >= 2 ? escolher(r, ['meio', 'quinas', 'quinas', '']) : '';
+  const corBanda = { ...t.detalhe, camada: t.parede.camada };
   const frente = t.fachada === 'faixas' || t.fachada === 'grelha' ? t.detalhe : t.parede;
   contorno.forEach((a, i) => {
     m.entre(a, contorno[(i + 1) % contorno.length]!, (l) => {
       if (i === 0) return parede(m, 0, l, t.y0, topo + h, vaos, frente, topo + h);
       m.placa(0, l, base, topo + h, 0, t.parede, { topo: topo + h });
-      const k = Math.round(cabem[i]! * aperto);
-      if (!k || m.simples) return;
-      for (let q = 0; q < t.andares; q++) {
-        const y = t.y0 + q * t.pe;
-        for (let j = 0; j < k; j++) {
-          const x = (l * (j + 0.5)) / k;
-          const pequena = j % 3 === 1;
-          vidroRaso(m, x - (pequena ? 0.35 : 0.75), x + (pequena ? 0.35 : 0.75), y + (pequena ? 1.6 : 1.05), y + 2.25, esquadria);
-        }
-      }
+      if (i === cega && l > 7 && lados[i]! > 7) return anuncio(o, l, t.y0, topo + h);
+      if (banda && l > 7) for (const [p, q] of banda === 'meio' ? [[l * 0.36, l * 0.64]] : [[0, 1.3], [l - 1.3, l]]) m.placa(p!, q!, t.y0, topo + h, 0.006, corBanda, { topo: topo + h });
+      if (l > 2.6) o.x.janelas(m, 0, l, t.y0, topo, 0.01, Math.max(1, Math.round(l / 3.2)), t.andares, 1, esquadria.tinta, semente + i * 0.31, friso);
     });
   });
 
@@ -125,6 +125,20 @@ export function torre(o: Obra, t: Torre): number {
   return topo + h;
 }
 
+const ANUNCIOS: readonly (readonly [readonly string[], Icone, string, string])[] = [
+  [NOMES.mercado, 'carrinho', '#b8342a', '#f6e9c4'], [NOMES.moveis, 'sofa', '#27528c', '#f4efe0'], [NOMES.farmacia, 'cruz', '#e8e4d8', '#1d7a4f'], [NOMES.padaria, 'pao', '#e0a63a', '#5a2a18'], [NOMES.roupa, 'cabide', '#3c3a42', '#eadfcf'],
+];
+
+/** Propaganda pintada na empena, já gasta de sol, no alto da parede que passa do vizinho. */
+function anuncio(o: Obra, l: number, y0: number, y1: number): void {
+  const [nomes, icone, fundo, letra] = escolher(o.r, ANUNCIOS);
+  const w = Math.min(l - 1.2, 13);
+  const h = Math.min((y1 - y0) * 0.55, w * 0.27);
+  const [x0, y] = [(l - w) / 2, y1 - 1 - h];
+  o.m.placa(x0, x0 + w, y, y + h, 0.015, reboco(fundo, 0.5, 0.2), { topo: y1 });
+  escrever(o, escolher(o.r, nomes), x0 + w * 0.05, x0 + w * 0.95, y + h * 0.12, y + h * 0.88, 0.03, letra, { icone });
+}
+
 /** Vidro de fora a fora com montantes; `inteira` cobre a laje também. */
 function fita(o: Obra, a: Acabamento, folhas: number, inteira = false): NonNullable<Vao['desenhar']> {
   return (m, { x0, x1, y0, y1, recuo }) => {
@@ -138,16 +152,14 @@ function fita(o: Obra, a: Acabamento, folhas: number, inteira = false): NonNulla
   };
 }
 
-const RAMOS: readonly (readonly [Interior, Icone, readonly Aviso[] | readonly string[], readonly (readonly [string, string])[]])[] = [
-  ['roupa', 'cabide', NOMES.roupa, [['#262426', '#f1e6d6'], ['#8a2f4a', '#fbeef0'], ['#efe9df', '#7a2f2a']]],
-  ['papelaria', 'livro', ['PAPELARIA'], [['#24477a', '#ffe27a'], ['#d8402a', '#ffffff']]],
-  ['salao', 'coracao', ['CABELEIREIRO'], [['#5b4a63', '#f6e6ee'], ['#e7d8d4', '#7a3a4a']]],
-  ['lanchonete', 'lanche', NOMES.lanchonete, [['#d8341f', '#ffe08a'], ['#f0b52c', '#8a1f14']]],
-  ['farmacia', 'cruz', NOMES.farmacia, [['#1d7a4f', '#ffffff'], ['#c42d2a', '#ffffff']]],
-  ['conveniencia', 'seta', ['CELULARES', 'ÓTICA'], [['#1f2f3f', '#8fd0e8'], ['#e9ebec', '#1f5fa0']]],
-  ['padaria', 'xicara', NOMES.padaria, [['#4b2b1a', '#f2d9a4'], ['#e3a62f', '#4a2412']]],
-  ['moveis', 'sofa', NOMES.moveis, [['#b3261f', '#ffffff'], ['#5a3a24', '#f3e4c8']]],
-];
+/** Lojas de térreo de prédio, nas cores das lojas de rua e com os nomes que se leem numa testeira estreita. */
+const PALAVRA: Partial<Record<TipoComercio, Aviso>> = { papelaria: 'PAPELARIA', salao: 'CABELEIREIRO', celulares: 'CELULARES', otica: 'ÓTICA' };
+const RAMOS = (['roupa', 'papelaria', 'salao', 'lanchonete', 'farmacia', 'celulares', 'padaria', 'moveis', 'otica', 'loterica', 'petshop', 'bar', 'restaurante', 'clinica'] as const).map((k) => ({
+  ...(ESTILOS[k] as EstiloLoja),
+  nomes: [...[...NOMES[k]].sort((a, b) => a.length - b.length).slice(0, 3), ...(PALAVRA[k] ? [PALAVRA[k]] : [])] as readonly string[],
+}));
+
+const COM_MESA = new Set<Interior>(['bar', 'lanchonete', 'restaurante', 'padaria']);
 
 export interface PlanoPredio {
   fachadas: readonly Fachada[];
@@ -170,7 +182,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
   const [baixo, alto] = [Math.min(...amostras), Math.max(...amostras)];
   const y1 = alto + entre(r, 3.6, 4);
   const cor = reboco(escolher(r, PAREDES), 0.3 + o.c.idade * 0.4);
-  const detalhe: Acabamento = fachada === 'faixas' || fachada === 'grelha' ? acabamento('pastilha', escolher(r, PASTILHAS), { sujeira: 0.35 }) : fachada === 'vidro' ? ACM(escolher(r, ['#5d666c', '#c9ccca', '#8c5a3a', '#2f4a5c'])) : reboco(escolher(r, ['#a86f4f', '#8d9488', '#7f8b93', '#b98a5e', '#6f7f8a']), 0.45);
+  const detalhe: Acabamento = fachada === 'faixas' || fachada === 'grelha' ? acabamento('pastilha', escolher(r, PASTILHAS), { sujeira: 0.35 }) : fachada === 'vidro' ? ACM(escolher(r, ['#5d666c', '#c9ccca', '#8c5a3a', '#2f4a5c'])) : reboco(escolher(r, DETALHES), 0.4);
   const base = Math.min(...o.contorno.map(([a, b]) => o.chao(a, b))) - 0.5;
   const pedra = escolher(r, [acabamento('liso', '#4a4845', { aspereza: 0.45, sujeira: 0.3 }), acabamento('liso', '#8a8178', { aspereza: 0.5, sujeira: 0.3 }), acabamento('tijolinho', '#ffffff', { sujeira: 0.3 }), acabamento('pastilha', escolher(r, PASTILHAS), { sujeira: 0.3 }), acabamento('pedra', '#b7b0a4', { sujeira: 0.35 })]);
 
@@ -184,7 +196,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
   const vaos: Vao[] = [];
   const porta = [(hall[0] + hall[1]) / 2 - 0.85, (hall[0] + hall[1]) / 2 + 0.85] as const;
   vaos.push({ x0: hall[0] + 0.35, x1: hall[1] - 0.35, y0: pisoHall, y1: pisoHall + 2.7, recuo: 0.5, desenhar: fachadaDeVidro(o, { interior: k.interiorHall ?? 'recepcao', sala: [hall[0] + 0.1, hall[1] - 0.1], piso: pisoHall, porta, esquadria: escolher(r, [PRETO, ALUMINIO]) }) });
-  type Unidade = { x0: number; x1: number; piso: number; y1: number; ramo: (typeof RAMOS)[number]; marca: readonly [string, string]; texto: string };
+  type Unidade = { fechada: boolean; porta: readonly [number, number]; x0: number; x1: number; piso: number; y1: number; ramo: (typeof RAMOS)[number]; marca: readonly [string, string, string]; texto: string };
   const lojas: Unidade[] = [];
   const garagens: (readonly [number, number])[] = [];
   const livres = ([[0, hall[0]], [hall[1], L]] as const).filter(([a, b]) => b - a > 2.4);
@@ -214,12 +226,12 @@ export function edificio(o: Obra, k: PlanoPredio): void {
       const [x0, x1] = [p + ((q - p) * i) / n, p + ((q - p) * (i + 1)) / n];
       const [e, d] = [o.chao(x0 + 0.3), o.chao(x1 - 0.3)];
       const ramo = RAMOS[(ramo0 = (ramo0 + 3) % RAMOS.length)]!;
-      const u: Unidade = { x0, x1, piso: Math.max(e, d) + 0.05, y1: y1 - 1.02, ramo, marca: escolher(r, ramo[3]), texto: escolher(r, ramo[2] as readonly string[]) };
+      const u: Unidade = { fechada: i > 0 && chance(r, 0.18), porta: [x0, x1], x0, x1, piso: Math.max(e, d) + 0.05, y1: y1 - 1.02, ramo, marca: escolher(r, ramo.marcas), texto: escolher(r, ramo.nomes) };
       u.y1 = Math.min(u.y1, u.piso + 3);
       const lp = Math.min(1.6, x1 - x0 - 1.2);
       const px = d - e > 0.08 ? x1 - 0.45 - lp : e - d > 0.08 ? x0 + 0.45 : x0 + (x1 - x0 - lp) * escolher(r, [0.2, 0.5, 0.8]);
-      const fechada = i > 0 && chance(r, 0.18);
-      vaos.push({ x0: x0 + 0.22, x1: x1 - 0.22, y0: u.piso, y1: u.y1, recuo: 0.2, desenhar: fechada ? portaDeAco(o) : fachadaDeVidro(o, { interior: ramo[0], sala: [x0 + 0.1, x1 - 0.1], piso: u.piso, porta: [px, px + lp], mureta: chance(r, 0.4) ? 0.45 : 0, acabamentoMureta: pedra, esquadria: escolher(r, [ALUMINIO, PRETO, BRANCO]) }) });
+      u.porta = [px, px + lp];
+      vaos.push({ x0: x0 + 0.22, x1: x1 - 0.22, y0: u.piso, y1: u.y1, recuo: 0.2, desenhar: u.fechada ? portaDeAco(o) : fachadaDeVidro(o, { interior: ramo.interior, sala: [x0 + 0.1, x1 - 0.1], piso: u.piso, porta: [px, px + lp], mureta: chance(r, 0.4) ? 0.45 : 0, acabamentoMureta: pedra, esquadria: escolher(r, [ALUMINIO, PRETO, BRANCO]) }) });
       subida(o, px, px + lp, u.piso);
       lojas.push(u);
     }
@@ -235,7 +247,8 @@ export function edificio(o: Obra, k: PlanoPredio): void {
   if (!corrida) cinta(m, o.contorno, y1 - 0.1, y1 + 0.05, 0.05, CONCRETO, [0]);
 
   // nome do prédio em cima da porta, com o número
-  escrever(o, o.nome, hall[0] + 0.15, hall[1] - 0.15, pisoHall + 2.75, pisoHall + (corrida ? 3.15 : 2.95), 0.02, corrida ? legivel(cor, '#3a3c3e') : legivel(pedra, '#e9e4d8'), { relevo: 0.03 });
+  if (corrida) escrever(o, o.nome, hall[0] + 0.15, hall[1] - 0.15, pisoHall + 2.75, pisoHall + 3.15, 0.02, legivel(cor, '#3a3c3e'), { relevo: 0.03 });
+  else escrever(o, o.nome, Math.max(0.2, hall[0] - 1.2), Math.min(L - 0.2, hall[1] + 1.2), pisoHall + 3.2, Math.min(y1 - 0.14, pisoHall + 3.62), 0.02, legivel(pedra, '#efe9da', '#2f3336'), { relevo: 0.05 });
   subida(o, porta[0], porta[1], pisoHall);
   marcarPorta(o, (porta[0] + porta[1]) / 2);
   luminaria(o, (hall[0] + hall[1]) / 2, pisoHall + 2.69, -0.25, 0.25);
@@ -243,7 +256,13 @@ export function edificio(o: Obra, k: PlanoPredio): void {
   for (const u of lojas) {
     const f = y1 - 0.98;
     painel(o, u.x0 + 0.1, u.x1 - 0.1, f, f + 0.78, 0, 0.12, ACM(u.marca[0]), 'fedcb', 2);
-    escrever(o, u.texto, u.x0 + 0.3, u.x1 - 0.3, f + 0.12, f + 0.66, 0.125, u.marca[1], { icone: u.ramo[1], brilho: chance(r, 0.6) ? 0.8 : 0.1 });
+    escrever(o, u.texto, u.x0 + 0.3, u.x1 - 0.3, f + 0.12, f + 0.66, 0.125, u.marca[1], { icone: u.ramo.icone, brilho: chance(r, 0.6) ? 0.8 : 0.1 });
+    const naRua = !m.simples && !u.fechada && o.livre >= 1.7 && o.recuo < 5;
+    if (naRua && COM_MESA.has(u.ramo.interior) && chance(r, 0.75)) {
+      // mesas encostadas na parede, uma de cada lado da porta se couber
+      const tom = escolher(r, ['#d9b52c', '#c23a2c', '#e6e2d8', '#7a4a2a']);
+      for (const mx of [u.x0 + 1, u.x1 - 1]) if (Math.abs(mx - (u.porta[0] + u.porta[1]) / 2) > 1.6) mesaDeBar(o, mx, o.chao(mx, 0.45) + 0.015, 0.45, tom);
+    } else if (naRua && u.ramo.vento && chance(r, u.ramo.vento * 0.6)) bandeiraDeVento(o, u.porta[0] - 0.5 > u.x0 + 0.3 ? u.porta[0] - 0.5 : u.porta[1] + 0.6, 0.55, u.marca[0], u.ramo.icone, u.marca[1]);
     if (chance(r, 0.22) && !m.simples) escrever(o, escolher(r, ['PROMOÇÃO', 'LIQUIDA TUDO', 'ABERTO'] as const), u.x0 + 0.5, u.x1 - 0.5, u.piso + 1.7, u.piso + 1.95, -0.19, '#f4f1e8', { lado: 'esquerda' });
   }
   for (const [a, b] of garagens) {

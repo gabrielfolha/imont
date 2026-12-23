@@ -1,7 +1,8 @@
-import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, Euler } from 'three';
+import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, Euler, PlaneGeometry } from 'three';
 import { calcadaDoRestaurante as calcada } from '../lugares/morro';
 import { LOTE, PORTA, QUADRO, SALAO } from '../lugares/restaurante/medidas';
 import { criarFundos } from './casas';
+import { NO_CHAO } from './chao';
 import { criarEstacionamento, placa } from './estacionamento';
 import { lonaListrada } from './letreiros';
 import type { Materiais } from './materiais';
@@ -88,6 +89,8 @@ function fachada(b: Montador, m: Materiais): void {
     b.por(m.lampada, new CircleGeometry(0.08, 10), meio + d, 4.62, -0.5, { solido: false, sombra: false }, new Euler(Math.PI / 2, 0, 0));
   }
   placa(b, 'cardapio', -4.15, piso(-4.15) + 1.45, -0.03, 0.72, Math.PI);
+  // tapete da porta até a guia: é aqui que o carro para
+  for (const [cor, l, z, y] of [['#c9b88e', 1.95, 1.98, 0.012], ['#7a2320', 1.7, 1.8, 0.02]] as const) b.por(m.liso(cor, 0.95), tapete(PORTA.x, l, z), 0, y, 0, NO_CHAO);
   // vasos dos lados da porta
   for (const s of [-1, 1]) {
     const x = PORTA.x + s * 1.65;
@@ -95,6 +98,14 @@ function fachada(b: Montador, m: Materiais): void {
     b.caixa(m.parede('#a9603d'), x - 0.27, x + 0.27, y - 0.1, y + 0.6, -0.64, -0.1, 1);
     moita(b.malha, x, y + 0.6, -0.37, 0.34, 0.85, 'larga', r, 14);
   }
+}
+
+/** Um pano retangular na frente de `x`, deitado na calçada em ladeira. */
+function tapete(x: number, largura: number, comprimento: number): PlaneGeometry {
+  const g = new PlaneGeometry(largura, comprimento, 6, 1).rotateX(-Math.PI / 2).translate(x, 0, -0.08 - 0.99);
+  const p = g.attributes.position!;
+  for (let i = 0; i < p.count; i++) p.setY(i, calcada(p.getX(i)));
+  return g;
 }
 
 /** Toldo de lona em água única, com a saia na frente. */

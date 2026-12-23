@@ -423,6 +423,8 @@ export function conchaInterna(m: Malha, pose: PoseEspelho) {
     const anel = (k: number, z: number): P3[] => retArredondado(L * misturar(1, k, 0.25), A * k, 0.028 * k, m.leve ? 1 : 4).map(([a, b]) => [a, b, z]);
     m.grade([anel(0.86, -0.0008), anel(0.9, 0.003), anel(1, 0.001), anel(1, -0.01), anel(0.85, -0.021), anel(0.4, -0.027), anel(0.03, -0.028)], { fechaJ: true, fora: [0, 0, -1], limiar: 55 });
   });
+  // no carro dirigido quem segura o espelho é a língua do console do teto
+  if (!m.leve) return;
   const c = pose.centro;
   const v = parabrisa.p(0, 0.86);
   m.tubo([[c[0], c[1] + 0.005, c[2] + 0.024], [0, v[1] - 0.03, v[2] - 0.016], [0, v[1] - 0.005, v[2] - 0.012]], 0.009, 8);
