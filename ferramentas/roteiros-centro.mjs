@@ -10,10 +10,13 @@ const LUGARES = [
   { nome: 'esquina-tres-andares', x: 340.7, z: 223.2, rumo: -1.697, lado: -1, andares: 3 },
   { nome: 'esquina-terrea', x: -288.6, z: -135.9, rumo: -1.173, lado: -1, andares: 1 },
   { nome: 'torre-garagem', x: 345.4, z: 186, rumo: -1.695, lado: 1, andares: 14 },
-  { nome: 'torre-recuada', x: 456.1, z: -105.2, rumo: -0.022, lado: 1, andares: 12 },
+  { nome: 'dezoito-andares', x: -262, z: -84.8, rumo: -1.204, lado: 1, andares: 18 },
   { nome: 'escritorio-fino', x: 169.2, z: -262.4, rumo: -1.568, lado: 1, andares: 17 },
   { nome: 'galeria', x: -228, z: -56, rumo: 2.081, lado: -1, andares: 12 },
   { nome: 'rua-comercial', x: -13.7, z: 128.2, rumo: -2.671, lado: 1, andares: 3 },
+  { nome: 'lojas-do-miolo', x: 160.7, z: -64.2, rumo: -1.693, lado: 1, andares: 2 },
+  { nome: 'lojas-com-patio', x: -226.2, z: 183.8, rumo: 2.038, lado: 1, andares: 1 },
+  { nome: 'muro-em-trechos', x: -367.7, z: -314.5, rumo: 2.105, lado: 1, andares: 1 },
 ];
 
 /** Põe o carro no meio da rua em frente ao prédio, ao longo dela, e a câmera parada onde se pede. */

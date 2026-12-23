@@ -136,13 +136,17 @@ interface Sacada {
   feitio: 0 | 1 | 2;
 }
 
-/** Quantos andares levam o desenho completo. Dali para cima quem está na rua só vê forma e cor, e sai o mesmo prédio com um quinto das faces. */
-const DE_PERTO = 3;
-/** Com janela demais nas frentes, a parede fica plana, como nos lados, do primeiro número de andares para cima. */
-const PLANO = [[240, 3], [160, 5], [80, 8]] as const;
+/**
+ * Quantos andares levam o desenho completo. Dali para cima quem está na rua só vê forma e cor, e sai o mesmo prédio com um
+ * quinto das faces; e do terceiro número para cima a parede fica plana, como nos lados. Quanto mais janela nas frentes, mais cedo.
+ */
+const FEITIOS = [[240, 2, 2], [90, 2, 4], [60, 3, 8], [0, 3, Infinity]] as const;
 
 /** O feitio de cada andar: 0 é completo, 1 é o do alto e 2 é o de parede plana. `janelas` é o total das frentes. */
-export const feitioDoAndar = (andares: number, janelas: number) => (k: number): 0 | 1 | 2 => (andares <= DE_PERTO + 1 || k < DE_PERTO ? 0 : k >= (PLANO.find(([n]) => janelas > n)?.[1] ?? Infinity) ? 2 : 1);
+export const feitioDoAndar = (andares: number, janelas: number): ((k: number) => 0 | 1 | 2) => {
+  const [, perto, plano] = FEITIOS.find(([n]) => janelas > n) ?? FEITIOS[3];
+  return (k) => (andares <= perto + 1 || k < perto ? 0 : k >= plano ? 2 : 1);
+};
 
 /** Os andares seguidos do mesmo feitio, com a altura da parede deles e de onde a chuva escorre. */
 export function trechosDe({ andares, y0, pe }: { andares: number; y0: number; pe: number }, feitio: (k: number) => 0 | 1 | 2, alto: number): { de: number; ate: number; y0: number; y1: number; topo: number; feitio: 0 | 1 | 2 }[] {
@@ -160,8 +164,13 @@ type Quinas = readonly (readonly [Ponto, Ponto])[];
 function sacada(m: Malha, s: Sacada, laje: Acabamento, guarda: Acabamento, esquadria: Acabamento, r: Sorte): void {
   const { x0, x1, y, pe, sai } = s;
   const h = 1.02;
+  const macica = s.feitio === 2 && (s.guarda === 'alvenaria' || s.guarda === 'meia');
   const lados = `${s.soltos[0] ? 'e' : ''}${s.soltos[1] ? 'd' : ''}`;
-  m.caixa(x0, x1, y - 0.18, y + 0.02, 0, sai, laje, `f${lados}${s.feitio === 2 ? '' : 'c'}b`, { topo: y });
+  // no alto, laje e mureta são uma caixa só, com a laje marcada na frente
+  if (macica) {
+    m.caixa(x0, x1, y - 0.18, y, 0, sai, laje, 'b');
+    if (laje !== guarda) m.placa(x0, x1, y - 0.18, y + 0.02, sai + 0.006, laje, { topo: y });
+  } else m.caixa(x0, x1, y - 0.18, y + 0.02, 0, sai, laje, `f${lados}${s.feitio === 2 ? '' : 'c'}b`, { topo: y });
   const quinas: Quinas = [...(s.soltos[0] ? [[[x0, 0], [x0, sai]] as const] : []), ...(s.soltos[1] ? [[[x1, sai], [x1, 0]] as const] : [])];
   if (s.feitio) return sacadaDoAlto(m, s, lados, quinas, guarda, esquadria, r);
   const contorno: Quinas = [...quinas, [[x0, sai], [x1, sai]]];
@@ -188,9 +197,7 @@ function sacada(m: Malha, s: Sacada, laje: Acabamento, guarda: Acabamento, esqua
   for (const [a, b] of contorno) m.entre(a, b, (l) => {
     const n = Math.max(1, Math.round(l / 0.85));
     for (let i = 0; i < n; i++) vidro(m, (l * i) / n, (l * (i + 1)) / n, baixo, cima, -0.05, r, cortina);
-    m.com({ classe: 'miudo' }, () => {
-      for (let i = 0; i <= n; i++) m.caixa(Math.max(0, (l * i) / n - 0.012), Math.min(l, (l * i) / n + 0.012), baixo, cima, -0.05, -0.025, esquadria, 'fed');
-    });
+    m.com({ classe: 'miudo' }, () => { for (let i = 0; i <= n; i++) m.placa(Math.max(0, (l * i) / n - 0.018), Math.min(l, (l * i) / n + 0.018), baixo, cima, -0.03, esquadria); });
     m.caixa(0, l, cima - 0.05, cima, -0.07, -0.02, esquadria, 'fb');
   });
 }
@@ -202,7 +209,7 @@ function sacadaDoAlto(m: Malha, s: Sacada, lados: string, quinas: Quinas, guarda
   const { x0, x1, y, pe, sai } = s;
   const alto = s.guarda === 'meia' ? 0.5 : 1.02;
   if (s.guarda === 'vidro') guardaCorpoVidro(m, x0, x1, y, sai, x0 * 7 % 2 > 1, true);
-  else m.caixa(x0, x1, y, y + alto, 0, sai, guarda, `f${lados}`, { topo: y + alto });
+  else m.caixa(x0, x1, s.feitio === 2 ? y - 0.18 : y, y + alto, 0, sai, guarda, `f${lados}`, { topo: y + alto });
   if (s.guarda === 'meia') m.com({ classe: 'miudo' }, () => m.placa(x0, x1, y + 0.97, y + 1.02, sai - 0.01, ALUMINIO));
   if (s.guarda !== 'alvenaria') for (const [a, b] of quinas) m.entre(a, b, (l) => m.placa(0, l, y + (s.guarda === 'meia' ? alto : 0.04), y + 0.98, -0.02, GUARDA_DE_LADO));
   if (!s.fechada) return;
