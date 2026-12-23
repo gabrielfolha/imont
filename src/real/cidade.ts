@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, type Material, Mesh } from 'three';
 import { CAMADA, type JoltModulo } from '../fisica/jolt';
 import type { Mundo } from '../fisica/mundo';
+import { ChaoEmBlocos } from './chao-blocos';
 import { type Indice, chaveBloco } from './formato';
 import type { Gerador, Resposta } from './gerador';
 import { FISICA, type Malha, type NomeMalha } from './malha';
@@ -46,11 +47,16 @@ export class Cidade {
   private readonly blocos = new Map<string, Carregado>();
   private readonly tarefas: (() => void)[] = [];
   private pedidos = 0;
+  /** Chamado quando um bloco entra ou sai. */
+  aoMudar: () => void = () => undefined;
+  /** O chão dos pneus: os mesmos triângulos que vão para o Jolt e para a tela. */
+  private readonly pneus = new ChaoEmBlocos();
   /** Medidas do carregamento, para o relatório de desempenho. */
   readonly medidas = { gerados: 0, msGerar: 0, msMaior: 0, msPor: 0, msPorMaior: 0, triangulos: 0 };
 
   constructor(private readonly indice: Indice, private readonly gerador: Gerador, private readonly materiais: Record<NomeMalha, Material>, private readonly mundo: Mundo) {
     this.grupo.matrixAutoUpdate = false;
+    mundo.chao = this.pneus;
   }
 
   private bloco(x: number, z: number): [number, number] {
@@ -73,12 +79,18 @@ export class Cidade {
       if (longe > VER + 1 && b.resposta) {
         this.tirar(b);
         this.blocos.delete(k);
+        this.aoMudar();
       } else if (b.fisica && longe <= PISAR) {
         const { chao, obstaculo } = b.fisica;
         b.fisica = null;
-        this.tarefas.push(() => this.solidificar(b, chao, CAMADA.chao, 0.6), () => this.solidificar(b, obstaculo, CAMADA.obstaculo, 0.3));
+        const [mato, ruas] = [chao.filter((m) => m.nome === 'grama'), chao.filter((m) => m.nome !== 'grama')];
+        this.tarefas.push(
+          () => this.pisar(b, ruas), () => this.pisar(b, mato),
+          () => this.solidificar(b, ruas, CAMADA.chao, 0.6), () => this.solidificar(b, mato, CAMADA.chao, 0.6), () => this.solidificar(b, obstaculo, CAMADA.obstaculo, 0.3),
+        );
       } else if (b.corpos.length > 0 && longe > PISAR + 1 && b.resposta) {
         for (const c of b.corpos) this.mundo.tirar(c);
+        this.pneus.tirar(chaveBloco(b.i, b.j));
         b.corpos = [];
         b.fisica = this.separar(b.resposta.malhas);
       }
@@ -99,7 +111,7 @@ export class Cidade {
     for (;;) {
       this.atualizar(x, z);
       let falta = this.tarefas.length;
-      for (let j = cj - PISAR; j <= cj + PISAR; j++) for (let i = ci - PISAR; i <= ci + PISAR; i++) if (!this.blocos.get(chaveBloco(i, j))?.corpos.length) falta++;
+      for (let j = cj - PISAR; j <= cj + PISAR; j++) for (let i = ci - PISAR; i <= ci + PISAR; i++) if ((this.blocos.get(chaveBloco(i, j))?.corpos.length ?? 0) < 3) falta++;
       if (falta === 0) return;
       await new Promise((r) => setTimeout(r, 4));
     }
@@ -115,6 +127,7 @@ export class Cidade {
       if (this.blocos.get(chaveBloco(i, j)) !== b) return;
       b.resposta = r;
       b.planta = r.planta;
+      this.aoMudar();
       b.fisica = this.separar(r.malhas);
       this.medidas.gerados++;
       this.medidas.msGerar += r.ms;
@@ -160,8 +173,15 @@ export class Cidade {
     b.corpos.push(this.mundo.porMalha(posicoes, indices, [b.resposta.x0, 0, b.resposta.z0], camada, atrito));
   }
 
+  /** Chão dos pneus deste bloco. */
+  private pisar(b: Carregado, malhas: Malha[]): void {
+    if (malhas.length === 0 || !b.resposta || this.blocos.get(chaveBloco(b.i, b.j)) !== b) return;
+    this.pneus.por(chaveBloco(b.i, b.j), malhas, b.resposta.x0, b.resposta.z0);
+  }
+
   private tirar(b: Carregado): void {
     for (const c of b.corpos) this.mundo.tirar(c);
+    this.pneus.tirar(chaveBloco(b.i, b.j));
     if (!b.grupo) return;
     this.grupo.remove(b.grupo);
     for (const o of b.grupo.children) {

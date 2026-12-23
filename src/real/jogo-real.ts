@@ -18,12 +18,13 @@ import { botao, el } from '../tela/dom';
 import { Hud } from '../tela/hud';
 import { Medidor } from '../tela/medidor';
 import { Retrovisores } from '../tela/retrovisores';
+import { Rodizio } from '../tela/rodizio';
 import { Video } from '../tela/video';
 import { Cidade } from './cidade';
 import type { Indice } from './formato';
 import { Gerador } from './gerador';
 import { criarMateriaisReais } from './materiais-reais';
-import { MinimapaReal, ruaEm } from './minimapa-real';
+import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Passeio } from './passeio';
 
 type Tela = 'jogando' | 'pausado';
@@ -44,6 +45,7 @@ export class JogoReal {
   private readonly rua = el('div', { class: 'ruaAtual' });
   private readonly pausa: HTMLElement;
   private nomeRua = '';
+  private readonly rodizio = new Rodizio();
   private ultimo = 0;
   private relogioRua = 0;
 
@@ -96,6 +98,9 @@ export class JogoReal {
     this.entrada.ativo = true;
     this.medidor = new Medidor(video.r.getContext() as WebGL2RenderingContext);
     this.minimapa = new MinimapaReal(passeio.ficha);
+    const pisos = criarPisoEm(() => cidade.plantas());
+    passeio.carro.pisoEm = pisos.pisoEm;
+    cidade.aoMudar = pisos.limpar;
     this.cameras.ficha = passeio.ficha;
     // a câmera pergunta à física onde está o chão; prédio ainda não segura a câmera
     this.cameras.chao = (cx, cz) => passeio.mundo.alturaAbaixo(cx, this.modelo.grupo.position.y + 40, cz, 120) ?? -1e3;
@@ -214,12 +219,13 @@ export class JogoReal {
     camera.updateProjectionMatrix();
     r.info.reset();
     this.sol.seguir(this.modelo.grupo.position);
-    r.shadowMap.needsUpdate = true;
+    const vez = this.rodizio.vez(p.carro.velocidade);
+    r.shadowMap.needsUpdate = vez.sombra;
     const naTela = this.opcoes.espelhosNaTela && this.tela === 'jogando' && !dentro;
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
-    if (naTela || dentro) this.espelhos.desenhar(r, this.cena, this.modelo);
+    if (naTela || dentro) this.espelhos.desenhar(r, this.cena, this.modelo, vez.espelhos);
     r.render(this.cena, camera);
-    if (naTela) this.espelhos.desenharNaTela(r, largura, altura);
+    if (naTela) this.espelhos.desenharNaTela(r, largura, altura, 'tres');
   }
 
   iniciar(): void {

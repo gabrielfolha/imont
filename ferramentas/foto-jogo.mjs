@@ -10,7 +10,10 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { transformWithOxc } from 'vite';
-import * as roteiros from './roteiros-jogo.mjs';
+import * as daCidade from './roteiros-cidade.mjs';
+import * as dasMissoes from './roteiros-jogo.mjs';
+
+const roteiros = { ...dasMissoes, ...daCidade };
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const [nome = 'geral', largura = '1440', altura = '900', proporcao = '1'] = process.argv.slice(2);

@@ -1,4 +1,4 @@
-import type { Bloco } from './formato';
+import type { Bloco, PisoVia } from './formato';
 
 /** Uma rua vista de cima, para o minimapa e para dizer em que rua o carro está. */
 export interface ViaNaPlanta {
@@ -9,6 +9,7 @@ export interface ViaNaPlanta {
   fora: number;
   nome: string;
   maoUnica: boolean;
+  piso: PisoVia;
 }
 
 export interface PlantaBloco {
@@ -18,8 +19,8 @@ export interface PlantaBloco {
 }
 
 export function plantaDe(b: Bloco): PlantaBloco {
-  const vias: ViaNaPlanta[] = b.vias.map((v) => ({ pontos: v.estacoes.flatMap((e) => [e.x, e.z]), g: v.g, fora: v.g + Math.max(...v.calcada), nome: v.nome, maoUnica: v.maoUnica }));
+  const vias: ViaNaPlanta[] = b.vias.map((v) => ({ pontos: v.estacoes.flatMap((e) => [e.x, e.z]), g: v.g, fora: v.g + Math.max(...v.calcada), nome: v.nome, maoUnica: v.maoUnica, piso: v.piso }));
   // o miolo do cruzamento: do meio até a ponta de cada braço
-  for (const c of b.cruzamentos) for (const q of c.bracos) vias.push({ pontos: [c.x, c.z, q.estacao.x, q.estacao.z], g: q.g, fora: q.g + Math.max(...q.calcada), nome: q.nome, maoUnica: false });
+  for (const c of b.cruzamentos) for (const q of c.bracos) vias.push({ pontos: [c.x, c.z, q.estacao.x, q.estacao.z], g: q.g, fora: q.g + Math.max(...q.calcada), nome: q.nome, maoUnica: false, piso: q.piso });
   return { vias, predios: b.predios.map((p) => p.contorno.flat()) };
 }

@@ -29,7 +29,7 @@ export class Passeio {
   constructor(J: Jolt, readonly ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
     this.mundo = new Mundo(J, [], []);
     this.carro = new Carro(this.mundo, ficha, [0, 400, 0], [0, 0, 0, 1], retrovisores);
-    this.cambio = new Cambio(modo);
+    this.cambio = new Cambio(modo, ficha.transmissao);
     this.antes = this.agora = this.carro.foto();
   }
 
@@ -47,7 +47,7 @@ export class Passeio {
   }
 
   trocarCambio(modo: ModoCambio): void {
-    if (this.cambio.modo !== modo) this.cambio = new Cambio(modo);
+    if (this.cambio.modo !== modo) this.cambio = new Cambio(modo, this.ficha.transmissao);
   }
 
   /** Avança o tempo real `dt`, em passos fixos. */

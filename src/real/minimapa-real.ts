@@ -1,4 +1,5 @@
 import type { FichaCarro } from '../carros';
+import type { Piso } from '../fisica/pisos';
 import { contorno } from '../fisica/forma';
 import { noMapa } from '../jogo/arredores';
 import { el } from '../tela/dom';
@@ -28,6 +29,41 @@ export function ruaEm(plantas: Iterable<PlantaBloco>, x: number, z: number): Via
     }
   }
   return melhor;
+}
+
+const PISO_DA_VIA = { asfalto: 'asfaltoGasto', paralelepipedo: 'paralelepipedo', bloquete: 'paralelepipedo', terra: 'terra' } as const satisfies Record<string, Piso>;
+
+/**
+ * Que piso há num ponto: o da rua em cima do asfalto, calçada na faixa dela e grama no resto.
+ * A física pergunta por roda a cada passo, então a resposta fica guardada por quadradinho de meio metro; `limpar` quando os blocos mudam.
+ */
+export function criarPisoEm(plantas: () => Iterable<PlantaBloco>): { pisoEm: (x: number, z: number) => Piso; limpar(): void } {
+  const guardado = new Map<number, Piso>();
+  return {
+    limpar: () => guardado.clear(),
+    pisoEm(x, z) {
+      const k = Math.round(x * 2) * 100003 + Math.round(z * 2);
+      let piso = guardado.get(k);
+      if (!piso) {
+        piso = 'grama';
+        let menor = Infinity;
+        for (const p of plantas()) {
+          for (const v of p.vias) {
+            const q = v.pontos;
+            for (let i = 2; i < q.length; i += 2) {
+              const [ax, az, dx, dz] = [q[i - 2]!, q[i - 1]!, q[i]! - q[i - 2]!, q[i + 1]! - q[i - 1]!];
+              const f = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+              const d = Math.hypot(x - ax - dx * f, z - az - dz * f);
+              if (d < v.g && d - v.g < menor) [piso, menor] = [PISO_DA_VIA[v.piso], d - v.g];
+              else if (d < v.fora && menor === Infinity) piso = 'calcada';
+            }
+          }
+        }
+        guardado.set(k, piso);
+      }
+      return piso;
+    },
+  };
 }
 
 /** Mapa que gira com o carro, desenhado das mesmas ruas e prédios que estão na cena. */
