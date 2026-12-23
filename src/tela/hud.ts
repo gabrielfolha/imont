@@ -64,7 +64,7 @@ export class Hud {
       this.sensor.raiz,
       el('div', { class: 'missao' }, this.titulo,
         el('div', { class: 'numeros' }, el('span', {}, 'Tempo ', this.tempo), el('span', {}, 'Toques ', this.toques))),
-      el('div', { class: 'cantoDireito' }, el('kbd', {}, 'H'), ' teclas  ', el('kbd', {}, 'T'), ' ajustes  ', el('kbd', {}, 'C'), ' câmera  ', el('kbd', {}, 'Esc'), ' menu'),
+      el('div', { class: 'cantoDireito' }, el('kbd', {}, 'H'), ' teclas  ', el('span', {}, el('kbd', {}, 'T'), ' ajustes  ', el('kbd', {}, 'C'), ' câmera  ', el('kbd', {}, 'Esc'), ' menu')),
       this.aviso,
       this.dica.raiz,
       el('div', { class: 'painelCarro' },

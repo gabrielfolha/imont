@@ -115,3 +115,39 @@ export async function elenco({ pagina, foto }) {
     console.log('  ', v.join(', '));
   }
 }
+
+/** O turno do manobrista com as mãos: dirige, desce, anda pelo pátio, volta, abre as chaves e olha as câmeras. */
+export async function pantufa({ pagina, foto }) {
+  const tecla = async (c, ms) => { await pagina.keyboard.down(c); await pagina.waitForTimeout(ms); await pagina.keyboard.up(c); };
+  const fora = () => pagina.evaluate(() => { const { aPe, tela } = window.__imont.jogo; const { x, z } = aPe.quem.andante; return `${tela}, fora: ${aPe.fora}, em ${x.toFixed(1)}, ${z.toFixed(1)}`; });
+  await foto('turno-menu');
+  await pagina.getByRole('button', { name: 'Primeiro cliente' }).click();
+  await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
+  await pagina.waitForTimeout(1500);
+  await foto('turno-inicio');
+  await tecla('KeyW', 900);
+  await tecla('KeyS', 900);
+  await tecla('Space', 130);
+  await pagina.waitForTimeout(400);
+  await pagina.keyboard.press('KeyF');
+  await pagina.waitForTimeout(3200);
+  console.log('desceu:', await fora());
+  await foto('turno-desceu');
+  await tecla('KeyW', 1500);
+  console.log('andou:', await fora());
+  await foto('turno-andou');
+  await tecla('KeyS', 1500);
+  await pagina.keyboard.press('KeyF');
+  await pagina.waitForTimeout(6500);
+  console.log('voltou:', await fora());
+  await pagina.keyboard.press('KeyB');
+  await pagina.waitForTimeout(300);
+  console.log('chaves:', await fora());
+  await foto('turno-chaves');
+  await pagina.keyboard.press('KeyB');
+  for (const c of ['motorista', 'cima', 'atras']) {
+    await pagina.evaluate((n) => window.__imont.camera(n), c);
+    await medir(pagina, `restaurante ${c}`, 2);
+    await foto(`turno-${c}`);
+  }
+}

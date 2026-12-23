@@ -31,6 +31,8 @@ body:has(.ajustes:not([hidden])) .dentro .painelCarro { right: 344px; }
 /* e o canto de cima à direita fica para o espelho */
 .dentro .missao { width: 196px; }
 .dentro .cantoDireito { right: auto; left: 226px; }
+/* ao volante a instrução ocupa o meio: fica só a tecla que mostra as outras */
+.dentro:not(.semEspelhos) .cantoDireito span { display: none; }
 .dentro.semEspelhos .cantoDireito { left: auto; right: 20px; }
 @media (max-width: 1240px) { .dentro:not(.semEspelhos) .cantoDireito { display: none; } }
 .missao { transition: opacity 0.15s; }

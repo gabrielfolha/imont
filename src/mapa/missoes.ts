@@ -58,7 +58,7 @@ export function criarMissoes(f: FichaCarro): Missao[] {
     },
     {
       id: 'garagem',
-      nome: 'Garagem',
+      nome: 'Entrar na garagem',
       instrucao: 'Guarde o carro na garagem do prédio, à direita.',
       entrada: 'reta',
       referencia: 'portão',
