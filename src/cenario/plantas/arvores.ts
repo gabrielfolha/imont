@@ -113,9 +113,11 @@ function copada(m: Malha, j: Jeito, e: number, r: Sorte): void {
         const solta = entre(r, 0.55, 1.05) + v;
         const d2 = unir(mais(mais(vezes(g1.dir, Math.cos(solta)), u, Math.cos(b) * Math.sin(solta)), w, Math.sin(b) * Math.sin(solta)));
         const de = k < 2 ? mais(forquilha, mais(g1.ponta, forquilha, -1), entre(r, 0.55, 0.85)) : g1.ponta;
-        const g2 = galho(m, de, d2, j.copa * e * entre(r, 0.42, 0.68), pe * 0.24, pe * 0.09, j.casca, r, 0.06, 2, 4);
-        tufo(m, copa, g2.ponta, g2.dir, j.ramo * e, j, r);
-        tufo(m, copa, mais(g2.ponta, mais(g2.ponta, de, -1), -0.4), unir([g2.dir[0] + entre(r, -0.9, 0.9), g2.dir[1] + entre(r, -0.3, 0.6), g2.dir[2] + entre(r, -0.9, 0.9)]), j.ramo * e, j, r);
+        // o galho fino só se vê de perto, e a sombra dele some na das folhas
+        const fino = { ponta: de, dir: d2 };
+        m.com({ classe: 'miudo' }, () => Object.assign(fino, galho(m, de, d2, j.copa * e * entre(r, 0.42, 0.68), pe * 0.24, pe * 0.09, j.casca, r, 0.06, 2, 4)));
+        tufo(m, copa, fino.ponta, fino.dir, j.ramo * e, j, r);
+        tufo(m, copa, mais(fino.ponta, mais(fino.ponta, de, -1), -0.4), unir([fino.dir[0] + entre(r, -0.9, 0.9), fino.dir[1] + entre(r, -0.3, 0.6), fino.dir[2] + entre(r, -0.9, 0.9)]), j.ramo * e, j, r);
       }
       tufo(m, copa, g1.ponta, g1.dir, j.ramo * e * 1.1, j, r);
     }

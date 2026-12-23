@@ -1,9 +1,9 @@
 import { SphereGeometry } from 'three';
-import { COISAS, type Coisa, type NomeCoisa, rumoDaCoisa } from '../../mapa/coisas';
+import { COISAS, type NomeCoisa, rumoDaCoisa } from '../../mapa/coisas';
 import type { PedacoRua } from '../../mapa/pedacoRua';
 import { type Acabamento, acabamento } from '../camadas';
 import { CONCRETO, type Sorte, TIJOLO, ZINCO, chance, entre, escolher } from '../construcao/paleta';
-import type { Malha, P3 } from '../malha';
+import type { Malha, P3, Quadro } from '../malha';
 import { sorteio } from '../ruido';
 import { type Escrito, escrever } from './escritos';
 
@@ -68,6 +68,19 @@ function tijolos(m: Malha, x: number, z: number, raio: number, n: number, y: num
 type Desenho = (m: Malha, r: Sorte) => void;
 
 const DESENHOS: Record<NomeCoisa, Desenho> = {
+  lixeira(m, r) {
+    // cesto de ferro em dois pés, com o saco do dia dentro
+    const [l, f] = [0.35, 0.21];
+    for (const x of [-l + 0.12, l - 0.12]) m.tubo([x, 0, 0], [x, 0.52, 0], 0.022, FERRO, 5);
+    m.caixa(-l, l, 0.5, 0.52, -f, f, FERRO, 'ftedb');
+    for (let k = 0; k < 6; k++) {
+      const y = 0.5 + k * 0.105;
+      for (const z of [-f, f - 0.02]) m.caixa(-l, l, y, y + 0.03, z, z + 0.02, FERRO, 'ftc');
+      for (const x of [-l, l - 0.02]) m.caixa(x, x + 0.02, y, y + 0.03, -f, f, FERRO, 'edc');
+    }
+    for (const x of [-l, l - 0.02]) for (const z of [-f, f - 0.02]) m.caixa(x, x + 0.02, 0.5, 1.05, z, z + 0.02, FERRO, 'fted');
+    for (const x of chance(r, 0.6) ? [-0.14, 0.15] : [entre(r, -0.1, 0.1)]) m.em({ x, z: 0, dx: 1, dz: 0 }, () => m.tubo([0, 0.53, 0], [entre(r, -0.03, 0.03), entre(r, 0.86, 1), 0], 0.17, SACO, 9, 0.09, true));
+  },
   cone(m) {
     m.caixa(-0.18, 0.18, 0, 0.035, -0.18, 0.18, acabamento('liso', '#26272a'), 'ftedc');
     const raio = (y: number) => 0.135 - (y / 0.7) * 0.105;
@@ -202,12 +215,14 @@ const DESENHOS: Record<NomeCoisa, Desenho> = {
 
 /** Tudo que se largou na calçada e na beira da pista, com o pé no chão dali. */
 export function criarCoisas(m: Malha, rua: PedacoRua): void {
-  for (const c of rua.config.coisas ?? []) desenharCoisa(m, c, rua.altura(c.x, c.z));
+  for (const c of [...rua.config.lixeiras.map((l) => ({ nome: 'lixeira' as const, ...l, aoLongo: true })), ...(rua.config.coisas ?? [])]) {
+    const [dx, dz] = rumoDaCoisa(c);
+    desenharCoisa(m, c.nome, { x: c.x, y: rua.altura(c.x, c.z), z: c.z, dx, dz });
+  }
 }
 
-export function desenharCoisa(m: Malha, c: Coisa, y: number): void {
-  const [dx, dz] = rumoDaCoisa(c);
-  m.marcar(c.nome);
-  m.em({ x: c.x, y, z: c.z, dx, dz }, () => m.com({ solo: 0, semente: Math.abs(c.x * 3.1 + c.z * 1.7) % 1 }, () => DESENHOS[c.nome](m, sorteio(Math.round(c.x * 100 + c.z * 737) >>> 0))));
+/** Uma coisa só, com o pé em `q`: o x dela é o comprido e o z a frente. */
+export function desenharCoisa(m: Malha, nome: NomeCoisa, q: Required<Quadro>): void {
+  m.marcar(nome);
+  m.em(q, () => m.com({ solo: 0, semente: Math.abs(q.x * 3.1 + q.z * 1.7) % 1 }, () => DESENHOS[nome](m, sorteio(Math.round(q.x * 100 + q.z * 737) >>> 0))));
 }
-

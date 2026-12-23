@@ -1,6 +1,6 @@
 import { CylinderGeometry, Euler, MeshStandardMaterial, PlaneGeometry } from 'three';
 import type { TextoPlaca } from '../mapa/configRua';
-import { LIXEIRA, type PedacoRua } from '../mapa/pedacoRua';
+import type { PedacoRua } from '../mapa/pedacoRua';
 import type { Materiais } from './materiais';
 import type { Montador } from './montador';
 import { desenhar } from './pintura';
@@ -64,24 +64,5 @@ export function criarPlacas(b: Montador, m: Materiais, rua: PedacoRua): void {
     // virada para quem sobe a rua
     b.por(placaDe(p.texto, rua.config.nome), g, p.x, y + 2.42, p.z - 0.032, ENFEITE, new Euler(0, Math.PI, 0));
     b.caixa(m.metalClaro, p.x - l / 2, p.x + l / 2, y + 2.42 - a / 2, y + 2.42 + a / 2, p.z - 0.031, p.z - 0.026, 1, ENFEITE);
-  }
-}
-
-export function criarLixeiras(b: Montador, m: Materiais, rua: PedacoRua): void {
-  const { largura, fundo } = LIXEIRA;
-  for (const l of rua.config.lixeiras) {
-    const y = rua.altura(l.x, l.z);
-    const [x0, x1, z0, z1] = [l.x - fundo / 2, l.x + fundo / 2, l.z - largura / 2, l.z + largura / 2];
-    for (const z of [z0 + 0.12, z1 - 0.12]) b.caixa(m.metalEscuro, l.x - 0.025, l.x + 0.025, y, y + 0.55, z - 0.025, z + 0.025, 1);
-    for (let k = 0; k < 6; k++) {
-      const h = y + 0.5 + k * 0.105;
-      b.caixa(m.metalEscuro, x0, x0 + 0.02, h, h + 0.03, z0, z1, 1);
-      b.caixa(m.metalEscuro, x1 - 0.02, x1, h, h + 0.03, z0, z1, 1);
-      b.caixa(m.metalEscuro, x0, x1, h, h + 0.03, z0, z0 + 0.02, 1);
-      b.caixa(m.metalEscuro, x0, x1, h, h + 0.03, z1 - 0.02, z1, 1);
-    }
-    b.caixa(m.metalEscuro, x0, x1, y + 0.5, y + 0.52, z0, z1, 1);
-    // saco de lixo dentro
-    b.caixa(m.liso('#1c1d1f', 0.35), x0 + 0.05, x1 - 0.05, y + 0.52, y + 0.95, z0 + 0.06, z1 - 0.06, 1);
   }
 }
