@@ -3,6 +3,7 @@ import { levar } from '../src/mapa/pedaco';
 import type { Objeto } from '../src/mapa/objetos';
 import type { JogoReal } from '../src/real/jogo-real';
 import { Andador, type Calcada } from './andador';
+import { DiarioDeRua } from './diario-de-rua';
 import { Motorista, type Rua, type Vivo } from './motorista';
 
 /*
@@ -46,10 +47,14 @@ function ruaDe(jogo: JogoReal): Rua {
 }
 
 /** Vai de carro até perto deste ponto, encosta e puxa o freio de mão. `aoMenos` é a que distância dele parar, no mínimo. */
-export function dirigir(jogo: JogoReal, destino: { x: number; z: number }, aoMenos = 0): Motorista {
+export function dirigir(jogo: JogoReal, destino: { x: number; z: number }, aoMenos = 0): Motorista & { diario: DiarioDeRua } {
   const m = new Motorista(ruaDe(jogo), destino, aoMenos);
-  jogo.entrada.imposto = () => m.comando();
-  return m;
+  const diario = new DiarioDeRua(jogo, m);
+  jogo.entrada.imposto = () => {
+    diario.olhar();
+    return m.comando();
+  };
+  return Object.assign(m, { diario });
 }
 
 /** Anda até este ponto. Quem manda nas teclas é ele até `largar`. */

@@ -70,16 +70,17 @@ export class PainelTurno {
     this.depois, this.patio);
   private antes = '';
 
-  atualizar({ turno: t, presos, rotulo, adiantar, noPatio, livres, fila, pergunta }: Pick<Plantao, 'turno' | 'presos' | 'rotulo' | 'adiantar' | 'noPatio' | 'livres' | 'fila' | 'pergunta'>): void {
+  atualizar({ turno: t, presos, rotulo, adiantar, noPatio, livres, fila, pergunta, vindo }: Pick<Plantao, 'turno' | 'presos' | 'rotulo' | 'adiantar' | 'noPatio' | 'livres' | 'fila' | 'pergunta' | 'vindo'>): void {
     // quem parou na entrada olhando para ele vem antes: é só dizer onde
     const pedido: Pedido | null = pergunta ? { tipo: 'guardar', visita: pergunta } : t.pedido;
-    // na calmaria dá para abrir caminho para quem vai pedir o carro daqui a pouco
-    const folga = pedido ? null : adiantar;
+    // sem pedido, o que interessa é quem vem entrando; e na calmaria dá para abrir caminho para quem vai pedir o carro daqui a pouco
+    const vem = pedido ? null : vindo;
+    const folga = pedido || vem ? null : adiantar;
     const naPorta = pedido?.visita.fase === 'naPorta';
     const p = pedido ? t.paciencia(pedido.visita) : 1;
     const naFrente = (pergunta ? [] : (folga?.presos ?? presos)).map((c) => rotulo(c));
-    const titulo = pergunta ? `Onde ${pergunta.dono} larga o carro?` : pedido ? emPalavras(pedido) : folga ? 'Dá tempo de adiantar' : 'Tudo em ordem';
-    const quem = pedido ? detalhe(pedido) : folga ? `${folga.visita.dono} ainda está à mesa, e o carro está preso.` : t.movimento || 'Ninguém pediu o carro ainda';
+    const titulo = pergunta ? `Onde ${pergunta.dono} larga o carro?` : pedido ? emPalavras(pedido) : vem ? `${vem.visita.dono} está chegando` : folga ? 'Dá tempo de adiantar' : 'Tudo em ordem';
+    const quem = pedido ? detalhe(pedido) : vem ? (vem.vaga ? `Vai sozinho para a vaga ${vem.vaga}` : 'Aponte uma vaga livre ou espere a chave na entrada') : folga ? `${folga.visita.dono} ainda está à mesa, e o carro está preso.` : t.movimento || 'Ninguém pediu o carro ainda';
     const faca = pedido ? conselho(pedido, fila) : '';
     const patio = contagem({ noPatio, livres });
     const depois = outros(t, pedido);

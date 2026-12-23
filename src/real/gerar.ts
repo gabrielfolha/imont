@@ -22,6 +22,7 @@ import { COLADOS, type Parado, ruaDe } from './parados';
 import type { Porta } from './portas';
 import { tecerColisao } from './predios';
 import { Chao, eixosDe, tecerTerreno } from './terreno';
+import type { ArvoreDeQuintal } from './vazios';
 import { tecerVia } from './vias';
 
 /** Passo da grade do terreno, em metros. */
@@ -65,8 +66,9 @@ function calcadasDe(i: number, j: number, bloco: Bloco | undefined, vizinhos: re
   bloco?.arvores.forEach(([x, z], k) => plano.quintal.push({ x, y: chao.altura(x, z), z, especie: ESPECIES[k % ESPECIES.length]!, porte: 0.9 + (k % 5) * 0.08, cheia: true }));
   // o que a loja põe na calçada cai como o resto do que há nela
   for (const { nome, ...lugar } of leves) plano.coisas.push({ nome, lugar });
-  // num lote reservado pode haver casa em que se entra: copa nenhuma chega perto dele
-  return { ...plano, quintal: plano.quintal.filter((a) => chao.ateLote(a.x, a.z) > raioDaCopa(a.especie) * a.porte + 1) };
+  // num lote reservado pode haver casa em que se entra: copa nenhuma chega perto dele, nem a da calçada, que taparia a fachada
+  const longe = (a: Pick<ArvoreDeQuintal, 'x' | 'z' | 'especie' | 'porte'>): boolean => chao.ateLote(a.x, a.z) > raioDaCopa(a.especie) * a.porte + 1;
+  return { ...plano, arvores: plano.arvores.filter(longe), quintal: plano.quintal.filter(longe) };
 }
 const ESPECIES = ['sibipiruna', 'ligustro', 'ipe', 'extremosa'] as const;
 

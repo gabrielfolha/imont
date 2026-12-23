@@ -1,7 +1,7 @@
 import { DoubleSide, Matrix4, MeshStandardMaterial, ShaderChunk, Vector4 } from 'three';
 import { CAMADA } from '../cenario/camadas';
 import type { MateriaisMalha } from '../cenario/malha';
-import { trocar } from '../cenario/superficie';
+import { NORMAL_NO_MAPA, NUVEM, OCLUSAO, trocar } from '../cenario/superficie';
 import type { Comodo, Planta } from './formato';
 import { MOVEIS } from './moveis';
 import { aprontar, dimensoes, numerar } from './obra';
@@ -153,6 +153,9 @@ if (qualA == ${CAMADA.madeira}) {
   if (qualA == ${CAMADA.liso}) peca = vCor.rgb * 0.94;
   peca *= 1.0 + (mix(nuvemLonge.b, nuvemPerto.b, 0.6) - 0.48) * (vNormalMapa.y > 0.9 ? 0.16 : 0.03);
 }
+// daqui em diante a parede parte deste tom: nada da rua escureceu nem clareou
+float resta = 1.0;
+limpa = peca;
 `;
 
 const deLuz = (salas: number, janelas: number, pes: number): string => /* glsl */ `
@@ -231,8 +234,6 @@ const CEU = 'irradiance += getIBLIrradiance( geometryNormal );';
 const SOL = 'getDirectionalLightInfo( directionalLight, directLight );';
 const FACHO = 'getSpotLightInfo( spotLight, geometryPosition, directLight );';
 const PONTOS = '#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )';
-const NUVEM = 'peca *= 0.80 + 0.40 * mix(nuvemLonge.b, nuvemPerto.b, 0.45);';
-const OCLUSAO = 'reflectedLight.indirectDiffuse *= oclusao;\nreflectedLight.indirectSpecular *= oclusao * oclusao;';
 
 /** O texto do material da rua com a luz de dentro de casa no lugar da luz do céu. */
 export function porDentro(fragmento: string, a: Ambientes): string {
@@ -278,7 +279,7 @@ export class Claridade {
       m.onBeforeCompile = (s, r) => {
         de.onBeforeCompile(s, r);
         Object.assign(s.uniforms, { paraLote, lampadas, forca, pupila, carro, salas: { value: a.salas }, alturas: { value: a.alturas }, janelas: { value: a.janelas }, pes: { value: a.pes } });
-        s.vertexShader = trocar(s.vertexShader, { 'void main() {': `${VERTICE_PARS}\nvoid main() {`, 'vNormalMapa = mat3(modelMatrix) * normal;': `vNormalMapa = mat3(modelMatrix) * normal;${VERTICE}` });
+        s.vertexShader = trocar(s.vertexShader, { 'void main() {': `${VERTICE_PARS}\nvoid main() {`, [NORMAL_NO_MAPA]: `${NORMAL_NO_MAPA}${VERTICE}` });
         s.fragmentShader = porDentro(s.fragmentShader, a);
       };
       m.customProgramCacheKey = () => 'casa';
