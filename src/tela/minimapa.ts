@@ -1,7 +1,7 @@
 import type { FichaCarro } from '../carros';
 import type { FotoCarro } from '../fisica/carro';
 import { contorno, pontas } from '../fisica/forma';
-import { limitar, rumoDe } from '../fisica/matematica';
+import { type V3, limitar, rumoDe } from '../fisica/matematica';
 import { contornoDe, noMapa } from '../jogo/arredores';
 import type { Partida } from '../jogo/partida';
 import { type Ponto, cantosDaVaga, meioDaVaga } from '../jogo/via';
@@ -26,7 +26,8 @@ export function vidro(f: FichaCarro): Ponto[] {
 export class Minimapa {
   private readonly q = new Quadrinho(LARGURA, ALTURA);
   readonly raiz = el('div', { class: 'minimapa', 'aria-hidden': 'true' }, this.q.tela);
-  private readonly parados: { pontos: Ponto[]; cor: string }[] = [];
+  /** O contorno de cada carro parado, refeito só quando ele sai do lugar. */
+  private readonly parados = new Map<Objeto, { pos: V3; pontos: Ponto[] }>();
   private readonly carro: Ponto[];
   private readonly vidro: Ponto[];
   /** Desenha o trajeto da manobra. */
@@ -34,8 +35,7 @@ export class Minimapa {
   private escala = PERTO;
   private antes = '';
 
-  constructor(private readonly fundo: Fundo, objetos: readonly Objeto[], ficha: FichaCarro) {
-    for (const o of objetos) if (o.forma.tipo === 'carro') this.parados.push({ pontos: contornoDe(o), cor: o.forma.cor });
+  constructor(private readonly fundo: Fundo, ficha: FichaCarro) {
     this.carro = contorno(ficha);
     this.vidro = vidro(ficha);
   }
@@ -49,7 +49,7 @@ export class Minimapa {
     const querida = PERTO + (LONGE - PERTO) * longe;
     this.escala = dt > 0 ? this.escala + (querida - this.escala) * (1 - Math.exp(-dt / 0.5)) : querida;
     const etapa = this.trajeto ? p.instrucao.total - p.instrucao.etapa : 0;
-    const agora = [this.trajeto, p.indice, etapa, p.certo, naFaixa, devicePixelRatio, x.toFixed(2), z.toFixed(2), rumo.toFixed(3), this.escala.toFixed(2)].join();
+    const agora = [p.frota.versao, this.trajeto, p.indice, etapa, p.certo, naFaixa, devicePixelRatio, x.toFixed(2), z.toFixed(2), rumo.toFixed(3), this.escala.toFixed(2)].join();
     if (agora === this.antes) return;
     this.antes = agora;
     this.q.limpar();
@@ -58,10 +58,18 @@ export class Minimapa {
     if (naFaixa) this.alvo(cantosDaVaga(p.missao.parada!.vaga), COR.amarelo, 0.35);
     this.alvo(cantosDaVaga(p.missao.vaga), p.certo ? COR.verde : COR.amarelo, naFaixa ? 0.12 : 0.35);
     if (this.trajeto) this.caminho(p, x, z, etapa, alvo);
-    for (const o of this.parados) this.forma(o.pontos, o.cor);
+    for (const o of p.obstaculos) if (o.forma.tipo === 'carro') this.forma(this.contorno(o), o.forma.cor);
     this.forma(noMapa(this.carro, x, z, rumo), COR.claro);
     this.forma(noMapa(this.vidro, x, z, rumo), COR.fundo);
     if (!p.encaixe.perto) this.placa(alvo, x, z, rumo);
+  }
+
+  private contorno(o: Objeto): Ponto[] {
+    const antes = this.parados.get(o);
+    if (antes?.pos === o.pos) return antes.pontos;
+    const pontos = contornoDe(o);
+    this.parados.set(o, { pos: o.pos, pontos });
+    return pontos;
   }
 
   private forma(pontos: Ponto[], cor: string): void {

@@ -42,7 +42,7 @@ export class VisaoPneus {
     const [x, , z] = foto.pos;
     const rumo = rumoDe(foto.rot);
     const re = p.cambio.marcha === 'R';
-    const agora = [p.indice, p.certo, re, devicePixelRatio, x.toFixed(3), z.toFixed(3), rumo.toFixed(3), volante.toFixed(3)].join();
+    const agora = [p.frota.versao, p.indice, p.certo, re, devicePixelRatio, x.toFixed(3), z.toFixed(3), rumo.toFixed(3), volante.toFixed(3)].join();
     if (agora === this.antes) return;
     this.antes = agora;
     const { q } = this;

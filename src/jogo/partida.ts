@@ -1,6 +1,7 @@
 import type { FichaCarro } from '../carros';
 import type { Carro, FotoCarro } from '../fisica/carro';
 import { type CarroDaRua, Frota, type ObjetoCarro } from '../fisica/frota';
+import type { Impacto } from '../fisica/impacto';
 import type { Jolt } from '../fisica/jolt';
 import { type V3, rumoDe } from '../fisica/matematica';
 import { type Encosto, Mundo } from '../fisica/mundo';
@@ -13,11 +14,13 @@ import { Sonda } from './arredores';
 import { ANGULO_ACEITO, type Encaixe, type Resultado, medir, pontuar } from './avaliacao';
 import { Cambio, type Comando, type ModoCambio } from './cambio';
 import { type Instrucao, instruir } from './guia';
+import { Incomodo } from './incomodo';
 import { type Lugar, avaliarLugar } from './lugar';
 import { type Manobra, planejar } from './manobra';
 import { Pedais } from './pedais';
 import { type Portas, medirPortas } from './portas';
 import { type LadoSeta, Setas } from './setas';
+import { vizinhancaDaRua } from './vizinhanca';
 
 export const PASSO = 1 / 240;
 /** Só para quem lê a cor na lista de carros: o modelo do jogador tem a pintura dele. */
@@ -54,10 +57,12 @@ export class Partida {
   readonly frota: Frota;
   /** O carro da missão, que é o que conta para o resultado. */
   readonly daMissao: CarroDaRua;
-  /** O carro em que o jogador está ou de onde acabou de descer. */
+  /** O carro em que o jogador está ou, a pé, o último de que desceu ou a que está chegando. */
   dele: CarroDaRua;
   /** Há alguém dirigindo. Falso com o jogador a pé. */
   dirigindo = true;
+  /** O que os vizinhos acham de onde cada carro parou. */
+  readonly incomodo: Incomodo;
   readonly pedais = new Pedais();
   readonly setas = new Setas();
   cambio: Cambio;
@@ -83,8 +88,12 @@ export class Partida {
   aoRecusar: (l: Lugar) => void = () => undefined;
   /** A alavanca do freio de mão subiu (verdadeiro) ou desceu. */
   aoFreioDeMao: (puxou: boolean) => void = () => undefined;
-  /** O jogador passou para outro carro. */
+  /** Mudou o carro que é dele: quem mostra as coisas na medida do carro refaz tudo. */
+  aoTrocar: (c: CarroDaRua) => void = () => undefined;
+  /** Sentou ao volante. */
   aoAssumir: (c: CarroDaRua, comandos: ComandosDeixados) => void = () => undefined;
+  /** Uma batida qualquer, também entre carros sem ninguém: som, lataria e cenário que quebra. */
+  aoImpacto: (i: Impacto) => void = () => undefined;
   /** Mede o que há em volta do carro. */
   sonda!: Sonda;
   readonly mundo: Mundo;
@@ -100,8 +109,9 @@ export class Partida {
   private recusou = false;
   private maoPuxada = false;
   private volanteAntes = 0;
-  /** Os pedais vêm do trackpad. */
-  private pes = false;
+  /** Pedais como em jogo, e pedais no trackpad: a guia fala a tecla certa. */
+  private emJogo = false;
+  private dedo = false;
   private sentido = 0;
   private andou = 0;
   private zMaisAlto = 0;
@@ -113,6 +123,7 @@ export class Partida {
     this.manobra = planejar(this.missao, ficha);
     this.mundo = new Mundo(J, gerarTerreno(), [...FIXOS]);
     this.frota = new Frota(this.mundo, estacionados(this.missoes));
+    this.incomodo = new Incomodo(this.frota, FIXOS, vizinhancaDaRua(this.missoes));
     const { inicio } = this.missao;
     const objeto: ObjetoCarro = { nome: 'carro', forma: { tipo: 'carro', ficha, cor: COR_DO_JOGADOR }, ...assentar(ficha, inicio.x, inicio.z, inicio.rumo) };
     this.daMissao = this.dele = this.frota.por(objeto, { retrovisores, dono: { tipo: 'pessoa', id: 'jogador' } });
@@ -150,13 +161,23 @@ export class Partida {
     carro.ocupado = false;
     carro.trem.zerar();
     this.pedais.zerar();
-    this.setas.zerar();
+    // o pisca-alerta continua com a chave desligada; a seta, não
+    if (!this.setas.alerta) this.setas.zerar();
     this.dirigindo = this.peNoFreio = false;
   }
 
-  /** Senta ao volante deste carro, larga o que dirigia e a missão continua. Devolve os comandos como estavam nele. */
-  assumir(quem: CarroDaRua): ComandosDeixados {
+  /** A pé, vai entrar neste carro. Ele ainda está como o dono deixou. */
+  escolher(quem: CarroDaRua): void {
     this.largar();
+    if (quem === this.dele) return;
+    this.setas.zerar();
+    this.passarPara(quem);
+    this.aoTrocar(quem);
+  }
+
+  /** Senta ao volante deste carro, larga o que dirigia e a missão continua. Devolve os comandos como estavam nele. */
+  assumir(quem: CarroDaRua = this.dele): ComandosDeixados {
+    this.escolher(quem);
     const { carro } = quem;
     const { marcha, volante, freioMao } = carro.pedais;
     this.porAoVolante(quem);
@@ -182,16 +203,22 @@ export class Partida {
   }
 
   private porAoVolante(quem: CarroDaRua): void {
+    this.passarPara(quem);
     const { carro } = quem;
-    this.dele = quem;
     this.dirigindo = true;
-    this.mundo.dirigido = carro;
     carro.trem.zerar();
     carro.ocupado = true;
     carro.acordar();
+  }
+
+  private passarPara(quem: CarroDaRua): void {
+    this.contato.clear();
+    const { carro } = quem;
+    if (quem === this.dele && this.mundo.dirigido === carro) return;
+    this.dele = quem;
+    this.mundo.dirigido = carro;
     this.obstaculos = this.todosMenos(quem);
     this.sonda = new Sonda(this.obstaculos, carro.ficha, alturaChao);
-    this.contato.clear();
   }
 
   comecar(indice: number): void {
@@ -201,6 +228,7 @@ export class Partida {
     this.manobra = planejar(this.missao, ficha);
     const trocou = this.dele !== this.daMissao;
     this.frota.repor();
+    this.incomodo.zerar();
     this.porAoVolante(this.daMissao);
     const { x, z, rumo } = this.missao.inicio;
     const { pos, rot } = assentar(ficha, x, z, rumo);
@@ -219,7 +247,7 @@ export class Partida {
     this.parada = this.missao.parada ? 0 : null;
     this.recuo = null;
     this.medirVaga();
-    if (trocou) this.aoAssumir(this.dele, { volante: 0, freioMao: 0 });
+    if (trocou) this.aoTrocar(this.dele);
   }
 
   trocarCambio(modo: ModoCambio): void {
@@ -236,16 +264,22 @@ export class Partida {
   }
 
   private passo(c: ComandoCompleto): void {
+    this.emJogo = c.emJogo === true;
+    this.dedo = c.analogico;
     const terminou = this.resultado !== null;
     const v = this.carro.velocidade;
     if (this.dirigindo) this.dirigir(this.peNoFreio ? this.esperar(c) : c, terminou, v);
     this.frota.passo(PASSO);
+    for (const i of this.mundo.impactos) this.aoImpacto(i);
     this.relogio += PASSO;
     if (this.dirigindo) this.contarToques();
     this.setas.passo(this.carro.pedais.volante * this.carro.geometria.volanteMaximo, PASSO);
     if (terminou) return;
     this.comecou ||= c.frente > 0.05 || c.tras > 0.05 || Math.abs(v) > 0.1;
-    if (this.comecou) this.tempo += PASSO;
+    if (this.comecou) {
+      this.tempo += PASSO;
+      this.incomodo.passo(PASSO);
+    }
     this.medirVaga();
     // tirando outro carro do caminho, só o tempo e os toques contam
     if (!this.naMissao) return;
@@ -265,7 +299,6 @@ export class Partida {
 
   private dirigir(c: ComandoCompleto, terminou: boolean, v: number): void {
     const a = this.ajustes;
-    this.pes = c.pes === true;
     const decisao = this.cambio.passo(terminou ? { ...c, frente: 0, tras: 0, freioMao: 1 } : c, v, PASSO);
     const pes = this.pedais.passo(terminou ? { acelerador: 0, freio: 0.5 } : decisao, c.analogico, c.meioPe, a, PASSO);
     this.carro.ajustes = { acelerador: a.forcaAcelerador, freio: a.forcaFreio, marchaLenta: a.marchaLenta, suspensao: a.suspensao };
@@ -349,7 +382,10 @@ export class Partida {
     this.fim += PASSO / (puxou ? TEMPO_FREIO_MAO : TEMPO_LARGADO);
     if (this.fim < 1) return;
     const lugar = avaliarLugar(this.agora, this.ficha, this.missao, this.encaixe, this.obstaculos, this.sonda);
-    if (lugar.vale) return void (this.resultado = this.pontuar(lugar));
+    if (lugar.vale) {
+      this.cambio.estacionar();
+      return void (this.resultado = this.pontuar(lugar));
+    }
     this.recusou = true;
     // no meio da ladeira o freio de mão é parte da missão, não o fim dela
     if (this.parada === null || this.parada === 1) this.aoRecusar(lugar);
@@ -375,7 +411,7 @@ export class Partida {
     const { missao, manobra, encaixe, parada, certo, cambio } = this;
     const { ficha } = this.daMissao.carro;
     const faltaSeta = this.sinalizou === false && !this.setas.indica(this.ladoDaSeta!);
-    return instruir({ missao, ficha, manobra, encaixe, parada, certo, faltaSeta, ...this.visao, velocidade: this.carro.velocidade, marcha: cambio.marcha, manual: cambio.modo === 'manual' || this.pes, dedo: this.pes });
+    return instruir({ missao, ficha, manobra, encaixe, parada, certo, faltaSeta, ...this.visao, velocidade: this.carro.velocidade, marcha: cambio.marcha, manual: cambio.modo === 'manual' || !this.emJogo, dedo: this.dedo });
   }
 
   /** O carro da missão nas medidas da via da manobra. */

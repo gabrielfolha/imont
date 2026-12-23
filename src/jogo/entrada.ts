@@ -1,16 +1,15 @@
 import type { Ajustes, Opcoes } from './ajustes';
 import { Dedo } from './dedo';
 import { FreioDeMao } from './freio-mao';
-import type { ComandoCompleto } from './partida';
+import type { ComandoCompleto, ComandosDeixados } from './partida';
 import { VolanteTeclado, volantePorDedo } from './volante';
 
 /** Coisas que acontecem uma vez a cada toque de tecla. */
-export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'tirarPe' | 'reduzida';
+export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'reduzida' | 'teclas' | 'porta';
 
-/** A tecla E fica livre: é de entrar e sair do carro. */
 export const ACOES: Readonly<Record<string, Acao>> = {
-  KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyF: 'espelhos', Enter: 'seguir',
-  Comma: 'setaEsquerda', Period: 'setaDireita', KeyP: 'alerta', KeyQ: 'tirarPe', KeyL: 'reduzida',
+  KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyG: 'espelhos', Enter: 'seguir',
+  KeyQ: 'setaEsquerda', KeyE: 'setaDireita', KeyP: 'alerta', KeyL: 'reduzida', KeyH: 'teclas', KeyF: 'porta',
   ShiftLeft: 'subir', ShiftRight: 'subir', ControlLeft: 'descer', ControlRight: 'descer',
 };
 
@@ -27,6 +26,8 @@ export class Entrada {
   /** Comando imposto por teste automático, chamado a cada passo da física; nulo = jogador de verdade. */
   imposto: (() => Partial<ComandoCompleto>) | null = null;
   ativo = false;
+  /** O jogador está fora do carro: o ponteiro gira a câmera, e as teclas andam. */
+  aPe = false;
   aoAgir: (a: Acao) => void = () => undefined;
   /** Arrastar o ponteiro na tela, para o olhar livre. */
   aoArrastar: (dx: number, dy: number) => void = () => undefined;
@@ -41,7 +42,7 @@ export class Entrada {
     });
     addEventListener('blur', () => this.teclas.clear());
     alvo.addEventListener('pointerdown', () => {
-      if (!this.ativo || !this.peloTrackpad) this.arrastando = true;
+      if (!this.ativo || !(this.peloTrackpad || this.aPe)) this.arrastando = true;
       else if (this.preso) this.dedo.soltar();
       else void this.prender();
     });
@@ -49,7 +50,7 @@ export class Entrada {
     addEventListener('mousemove', (e) => this.mover(e));
     document.addEventListener('pointerlockchange', () => {
       // Esc solta o ponteiro: vira pausa
-      if (!this.preso && this.ativo && this.peloTrackpad) this.aoAgir('pausar');
+      if (!this.preso && this.ativo && (this.peloTrackpad || this.aPe)) this.aoAgir('pausar');
     });
   }
 
@@ -69,7 +70,7 @@ export class Entrada {
     return this.opcoes.direcao === 'pedais' ? { posicao: this.dedo.pe, zona: this.ajustes.zonaNeutra } : null;
   }
 
-  /** Tira o dedo dos pedais: a tecla Q, um clique, a troca de marcha para a ré. */
+  /** Tira o dedo dos pedais: um clique, a troca de marcha para a ré. */
   tirarPe(): void {
     this.dedo.soltar();
   }
@@ -114,6 +115,7 @@ export class Entrada {
   private mover(e: MouseEvent): void {
     if (this.preso && this.ativo) {
       if (Math.abs(e.movementX) > SALTO || Math.abs(e.movementY) > SALTO) return;
+      if (this.aPe) return this.aoArrastar(e.movementX, e.movementY);
       const { inverterPedais, inverterVolante, sensibilidadePedal } = this.ajustes;
       const x = inverterVolante ? -e.movementX : e.movementX;
       const y = inverterPedais ? -e.movementY : e.movementY;
@@ -126,6 +128,18 @@ export class Entrada {
     return codigos.some((c) => this.teclas.has(c));
   }
 
+  /** Teclas de quem está a pé. */
+  andar(): { frente: number; lado: number; correr: boolean } {
+    if (!this.ativo) return { frente: 0, lado: 0, correr: false };
+    const t = (...c: string[]) => Number(this.tecla(...c));
+    return { frente: t('KeyW', 'ArrowUp') - t('KeyS', 'ArrowDown'), lado: t('KeyA', 'ArrowLeft') - t('KeyD', 'ArrowRight'), correr: this.tecla('ShiftLeft', 'ShiftRight') };
+  }
+
+  /** Já fora do banco: ninguém mexe em nada até a física saber que ele desceu. */
+  largado(): ComandoCompleto {
+    return { frente: 0, tras: 0, volante: this.volante.angulo / this.maximo, freioMao: Number(this.freioDeMao.puxado), analogico: true, meioPe: false };
+  }
+
   /** Chamado uma vez por passo da física. */
   comando(velocidade: number, dt: number): ComandoCompleto {
     if (this.imposto) return { frente: 0, tras: 0, volante: 0, freioMao: 0, analogico: true, meioPe: false, ...this.imposto() };
@@ -135,19 +149,27 @@ export class Entrada {
       this.volante.passo(lado, velocidade, { rapidez: this.ajustes.giroVolante, retorno: this.ajustes.voltaVolante }, dt);
     }
     const teclas = { frente: Number(this.tecla('KeyW', 'ArrowUp')), tras: Number(this.tecla('KeyS', 'ArrowDown')) };
-    const pes = this.opcoes.direcao === 'pedais';
     // uma tecla de pedal manda no dedo, e o dedo recomeça do meio
     const pelaTeclaPedal = teclas.frente + teclas.tras > 0;
     if (pelaTeclaPedal) this.dedo.soltar();
-    const peloDedo = pes && !pelaTeclaPedal;
+    const dedo = this.opcoes.direcao === 'pedais';
+    const peloDedo = dedo && !pelaTeclaPedal;
     return {
       ...(peloDedo ? this.dedo.pedais(this.ajustes.zonaNeutra) : teclas),
       freioMao: Number(this.freioDeMao.passo(this.tecla('Space'), velocidade, dt)),
       volante: this.volante.angulo / this.maximo,
       analogico: peloDedo,
-      pes,
+      // com o dedo os pedais são sempre como no carro: ele não solta e aperta, desliza
+      emJogo: this.opcoes.pedais === 'jogo' && !dedo,
       meioPe: this.tecla('AltLeft', 'AltRight'),
     };
+  }
+
+  /** As mãos chegam a comandos que alguém já deixou assim. */
+  receber({ volante, freioMao }: ComandosDeixados): void {
+    this.volante.angulo = volante * this.maximo;
+    this.dedo.soltar();
+    this.freioDeMao.receber(freioMao > 0.5, this.tecla('Space'));
   }
 
   zerar(): void {

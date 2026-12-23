@@ -5,6 +5,7 @@ import { CAMADA, type Jolt, type JoltModulo, criarInterface } from './jolt';
 import { ChaoDosPneus } from './chao-pneu';
 import { formaCarro } from './forma';
 import { type Impacto, VELOCIDADE_DE_BATIDA } from './impacto';
+import { Mira } from './mira';
 import { type Quat, type V3, cruz, ponto, soma, sub, tamanho, vezes } from './matematica';
 
 /** O carro que se dirige encostou em alguma coisa neste passo. */
@@ -23,6 +24,9 @@ export interface Raspao {
   velocidade: number;
   onde: V3;
 }
+
+/** O que a câmera pode deixar passar na frente dela. */
+const FINOS: ReadonlySet<NomeObjeto> = new Set(['poste', 'placa', 'arvore']);
 
 /** Um corpo que se mexe, para a conta das batidas. */
 export interface Movel {
@@ -50,6 +54,7 @@ export class Mundo {
   private readonly moveis = new Map<number, Movel>();
   private readonly formas = new Map<string, JoltModulo.Shape>();
   private readonly ouvinte: JoltModulo.ContactListenerJS;
+  private readonly mira: Mira;
   /** O chão que os pneus sentem; o Jolt cuida da carroceria. */
   readonly chao: ChaoDosPneus;
 
@@ -62,6 +67,7 @@ export class Mundo {
     this.sistema.OptimizeBroadPhase();
     this.ouvinte = this.ouvirContatos();
     this.sistema.SetContactListener(this.ouvinte);
+    this.mira = new Mira(this);
     this.chao = new ChaoDosPneus(terreno);
   }
 
@@ -92,6 +98,14 @@ export class Mundo {
     let f = this.formas.get(ficha.id);
     if (!f) this.formas.set(ficha.id, (f = formaCarro(this.J, ficha)));
     return f;
+  }
+
+  /** Quantos metros dá para ir de um ponto na direção (unitária) sem atravessar nada. Coisa fina, como poste e placa, não conta. */
+  livre(de: V3, direcao: V3, ate: number): number {
+    return this.mira.livre(de, direcao, ate, (id) => {
+      const o = this.objetos.get(id);
+      return !!o && FINOS.has(o.nome);
+    });
   }
 
   corpoEstatico(forma: JoltModulo.Shape, pos: V3, rot: Quat, camada: number, atrito: number): number {
@@ -202,6 +216,7 @@ export class Mundo {
     for (const f of this.formas.values()) f.Release();
     this.J.destroy(this.jolt);
     this.J.destroy(this.ouvinte);
+    this.mira.destruir();
   }
 }
 

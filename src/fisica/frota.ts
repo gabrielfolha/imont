@@ -2,8 +2,9 @@ import type { FichaCarro } from '../carros';
 import { type Dono, type Identidade, type Parada, comoParou, identificar } from '../mapa/identidade';
 import type { Objeto } from '../mapa/objetos';
 import { AMORTECE_GIRO, Carro, type EstadoCarro, type FotoCarro, misturarFotos } from './carro';
-import type { Impacto } from './impacto';
-import { type Quat, type V3, girar, sub, vezes } from './matematica';
+import type { Impacto, Pancada } from './impacto';
+import { pontas } from './forma';
+import { type Quat, type V3, girar, rumoDe, sub, vezes } from './matematica';
 import type { Mundo } from './mundo';
 
 export type ObjetoCarro = Objeto & { forma: { tipo: 'carro'; ficha: FichaCarro; cor: string } };
@@ -41,6 +42,8 @@ interface NaRua extends CarroDaRua {
   agora: FotoCarro;
   /** Como estava no começo. */
   origem: EstadoCarro;
+  /** Onde o puseram da última vez, sem ter ido até lá andando. */
+  posto: V3;
 }
 
 export interface NovoCarro extends Partial<Parada> {
@@ -66,6 +69,8 @@ export class Frota {
   private readonly lista: NaRua[] = [];
   /** Sobe cada vez que algum carro parado se mexe ou muda de estado, para quem desenha saber que mudou. */
   versao = 0;
+  /** Sobe a cada marca nova na lataria de alguém. */
+  versaoDosAmassados = 0;
   /** O tranco soltou o freio de mão de um carro parado. */
   aoSoltarFreio: (c: CarroDaRua) => void = () => undefined;
   private readonly porObjeto = new Map<Objeto, NaRua>();
@@ -102,7 +107,7 @@ export class Frota {
     carro.pedais = { marcha: parou.marcha, acelerador: 0, freio: 0, freioMao: parou.freioMao, volante: 0 };
     const foto = carro.foto();
     const c: NaRua = {
-      indice, carro, objeto, cabo: parou.cabo, batidas: [], quieto: 0, antes: foto, agora: foto, origem: carro.guardar(),
+      indice, carro, objeto, cabo: parou.cabo, batidas: [], quieto: 0, antes: foto, agora: foto, origem: carro.guardar(), posto: o.pos,
       identidade: novo.dono ? { ...identidade, dono: novo.dono } : identidade,
     };
     this.lista.push(c);
@@ -169,7 +174,7 @@ export class Frota {
     for (const [o, direcao] of [[i.em, i.direcao], [i.quem, vezes(i.direcao, -1)]] as const) {
       const c = this.porObjeto.get(o);
       if (!c) continue;
-      if (i.energia >= DEIXA_MARCA) marcar(c, i, direcao);
+      this.amassar(c, { ...i, direcao });
       const { pedais, ocupado, ficha } = c.carro;
       const tranco = i.impulso / ficha.massa;
       if (ocupado || tranco < c.cabo) continue;
@@ -179,6 +184,35 @@ export class Frota {
       this.versao++;
       this.aoSoltarFreio(c);
     }
+  }
+
+  /** O carro mais perto deste ponto, até `alcance` metros da lataria. */
+  perto(x: number, z: number, alcance: number): CarroDaRua | null {
+    let melhor: CarroDaRua | null = null;
+    for (const c of this.lista) {
+      const { pos, rot } = c.objeto;
+      const d = daLataria(c.carro.ficha, x - pos[0], z - pos[2], rumoDe(rot));
+      if (d < alcance) [melhor, alcance] = [c, d];
+    }
+    return melhor;
+  }
+
+  /** Cor nova, para quem mostra os carros no mapa. */
+  pintar(c: CarroDaRua, cor: string): void {
+    if (c.identidade.cor === cor) return;
+    c.identidade.cor = cor;
+    c.objeto.forma = { ...c.objeto.forma, cor };
+    this.versao++;
+  }
+
+  /**
+   * Anota uma pancada na lataria deste carro. As dos carros entre si e nas coisas do mapa já entram sozinhas; esta
+   * porta é para quem trata as suas batidas por fora, como o cenário que quebra.
+   */
+  amassar(c: CarroDaRua, p: Pancada): void {
+    if (p.energia < DEIXA_MARCA) return;
+    marcar(c, p);
+    this.versaoDosAmassados++;
   }
 
   /** Estado para desenhar, `t` do caminho entre os dois últimos passos. */
@@ -193,7 +227,14 @@ export class Frota {
     n.antes = n.agora = n.carro.foto();
     [n.objeto.pos, n.objeto.rot] = [n.agora.pos, n.agora.rot];
     n.quieto = 0;
+    n.posto = n.agora.pos;
     this.versao++;
+  }
+
+  /** Metros, em linha reta, desde onde o mapa ou a missão o pôs. */
+  andou(c: CarroDaRua): number {
+    const { posto, agora } = this.lista[c.indice]!;
+    return Math.hypot(agora.pos[0] - posto[0], agora.pos[2] - posto[2]);
   }
 
   /** Volta todos ao começo: lugar, freio de mão, marcha e lataria. */
@@ -204,22 +245,32 @@ export class Frota {
       c.batidas.length = 0;
       this.saltar(c);
     }
+    this.versaoDosAmassados++;
   }
 }
 
-function marcar(c: CarroDaRua, i: Impacto, direcao: V3): void {
+/** Metros do ponto (a partir do meio do carro) até a caixa da carroceria, vista de cima. */
+function daLataria(f: FichaCarro, dx: number, dz: number, rumo: number): number {
+  const { frente, traseira } = pontas(f);
+  const [s, k] = [Math.sin(rumo), Math.cos(rumo)];
+  const lado = Math.abs(dx * k - dz * s) - f.largura / 2;
+  const longo = dx * s + dz * k;
+  return Math.hypot(Math.max(0, lado), Math.max(0, longo - frente, traseira - longo));
+}
+
+function marcar(c: CarroDaRua, { onde: noMundo, direcao, velocidade, impulso, energia }: Pancada): void {
   const { pos, rot } = c.objeto;
   const inverso: Quat = [-rot[0], -rot[1], -rot[2], rot[3]];
-  const onde = girar(inverso, sub(i.onde, pos));
+  const onde = girar(inverso, sub(noMundo, pos));
   const perto = c.batidas.find((b) => Math.hypot(...sub(b.onde, onde)) < MESMO_LUGAR);
   if (perto) {
-    perto.velocidade = Math.max(perto.velocidade, i.velocidade);
-    perto.impulso += i.impulso;
-    perto.energia += i.energia;
+    perto.velocidade = Math.max(perto.velocidade, velocidade);
+    perto.impulso += impulso;
+    perto.energia += energia;
     perto.vezes++;
     return;
   }
-  c.batidas.push({ onde, direcao: girar(inverso, direcao), velocidade: i.velocidade, impulso: i.impulso, energia: i.energia, vezes: 1 });
+  c.batidas.push({ onde, direcao: girar(inverso, direcao), velocidade, impulso, energia, vezes: 1 });
   if (c.batidas.length <= MAXIMO_DE_BATIDAS) return;
   // fica com as piores
   c.batidas.sort((a, b) => b.energia - a.energia).length = MAXIMO_DE_BATIDAS;

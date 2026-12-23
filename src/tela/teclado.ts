@@ -1,0 +1,53 @@
+import { botao, el } from './dom';
+
+type Grupo = 'dirigir' | 'marcha' | 'sinal' | 'olhar' | 'jogo';
+
+const GRUPOS: Record<Grupo, string> = { dirigir: 'Dirigir', marcha: 'Marchas', sinal: 'Setas', olhar: 'Olhar', jogo: 'Jogo' };
+
+/** Tecla, o que ela faz, o grupo e a largura (1 = uma letra). Sem o quê, é só o desenho da tecla. */
+type Tecla = [letra: string, faz?: string, grupo?: Grupo, largura?: number];
+
+const LINHAS: readonly Tecla[][] = [
+  [['Esc', 'menu', 'jogo'], ['', '', undefined, 7.5], ['Backspace', 'recomeça', 'jogo', 1.5]],
+  [['Q', 'seta esquerda', 'sinal'], ['W', 'acelera', 'dirigir'], ['E', 'seta direita', 'sinal'], ['R', 'ré, e volta', 'marcha'], ['T', 'ajustes', 'jogo'], ['Y'], ['U'], ['I'], ['O'], ['P', 'pisca-alerta', 'sinal']],
+  [['A', 'volante', 'dirigir'], ['S', 'freia', 'dirigir'], ['D', 'volante', 'dirigir'], ['F', 'desce e entra', 'dirigir'], ['G', 'espelhos', 'olhar'], ['H', 'esta tela', 'jogo'], ['J'], ['K'], ['L', 'reduzida', 'marcha'], ['Enter', 'segue', 'jogo']],
+  [['Shift', 'sobe marcha', 'marcha', 1.5], ['Z', 'olha à esquerda', 'olhar'], ['X', 'olha à direita', 'olhar'], ['C', 'câmera', 'olhar'], ['V', 'olha para trás', 'olhar'], ['B'], ['N', 'neutro', 'marcha'], ['M', 'som', 'jogo'], ['', '', undefined, 1.5]],
+  [['Ctrl', 'desce marcha', 'marcha', 1.5], ['Alt', 'segura: meio pé', 'dirigir', 1.5], ['Espaço', 'freio de mão: um toque puxa, outro solta', 'dirigir', 4.5], ['Setas', 'como W, A, S e D', 'dirigir', 2.5]],
+];
+
+const NOTAS = [
+  'W sempre acelera e S sempre freia. Para dar ré, aperte R e acelere.',
+  'Shift, Ctrl e N são do câmbio manual. L é das picapes com reduzida.',
+  'No trackpad, o dedo gira o volante; com os pedais nele, para a frente acelera, para trás freia e um clique tira o pé.',
+  'Para descer, pare, puxe o freio de mão e aperte F. A pé, W, A, S e D andam, Shift corre e o ponteiro olha em volta.',
+  'No carro, arraste a imagem para olhar em volta.',
+];
+
+const tecla = ([letra, faz, grupo, largura = 1]: Tecla) => {
+  const t = el('div', { class: letra ? 'tecla' : 'vao', style: `flex-grow:${largura}`, ...(grupo ? { 'data-grupo': grupo } : {}) }, letra && el('b', {}, letra), faz && el('span', {}, faz));
+  return t;
+};
+
+/** Todas as teclas do jogo num desenho de teclado, por cima de tudo. */
+export class TelaTeclas {
+  readonly raiz: HTMLElement;
+
+  constructor(aoFechar: () => void) {
+    const legenda = Object.entries(GRUPOS).map(([g, nome]) => el('span', { 'data-grupo': g }, nome));
+    this.raiz = el('div', { class: 'cobertura escura', hidden: '', role: 'dialog', 'aria-label': 'Teclas' },
+      el('section', { class: 'teclado' },
+        el('header', {}, el('h2', {}, 'Teclas'), el('div', { class: 'legenda' }, ...legenda)),
+        ...LINHAS.map((l) => el('div', { class: 'linha' }, ...l.map(tecla))),
+        el('ul', {}, ...NOTAS.map((n) => el('li', {}, n))),
+        el('div', { class: 'fila' }, botao('Fechar', aoFechar), el('small', {}, 'H ou Esc também fecha')),
+      ));
+  }
+
+  get aberta(): boolean {
+    return !this.raiz.hidden;
+  }
+
+  mostrar(sim: boolean): void {
+    this.raiz.hidden = !sim;
+  }
+}

@@ -25,6 +25,12 @@ export class FreioDeMao {
     return this.puxado;
   }
 
+  /** A alavanca como ela já estava no carro em que se entrou. */
+  receber(puxado: boolean, teclaApertada: boolean): void {
+    this.zerar(teclaApertada);
+    this.puxado = puxado;
+  }
+
   /** Alavanca embaixo. Uma tecla que já vem apertada de outra tela não conta como toque. */
   zerar(teclaApertada: boolean): void {
     this.puxado = this.puxao = false;

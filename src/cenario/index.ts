@@ -1,8 +1,6 @@
 import { BoxGeometry, CircleGeometry, FogExp2, type Group, Mesh, MeshStandardMaterial, Scene, type WebGLRenderer } from 'three';
 import type { Avisar } from '../tela/carregando';
-import type { Objeto } from '../mapa/objetos';
 import { RUA, alturaRua } from '../mapa/rua';
-import { criarEstacionados } from './carros';
 import { criarCasas } from './casas';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from './ceu';
 import { criarChao } from './chao';
@@ -18,8 +16,6 @@ export interface Cenario {
   sol: Sol;
   /** Partes que atrapalham a câmera de cima. */
   telhados: Group;
-  /** Põe os carros parados da rua no lugar dos que estavam. */
-  estacionar(objetos: readonly Objeto[]): void;
   /** Some da câmera de cima, mas continua fazendo sombra. */
   mostrarFolhas(sim: boolean): void;
 }
@@ -67,13 +63,8 @@ export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Ce
   longe.rotation.x = -Math.PI / 2;
   longe.position.y = -0.6;
   cena.add(longe);
-  let parados: Group | null = null;
   return {
     cena,
-    estacionar(objetos) {
-      if (parados) cena.remove(parados);
-      cena.add((parados = criarEstacionados(objetos)));
-    },
     sol: criarSol(cena),
     telhados: predio.alto,
     mostrarFolhas(sim) {
