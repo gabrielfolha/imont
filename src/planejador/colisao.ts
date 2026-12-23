@@ -6,11 +6,16 @@ import type { Pose } from '../mapa/vaga';
 
 type P2 = readonly [number, number];
 
-/** Sombra de um obstáculo no chão: polígono convexo ou círculo, com as alturas em que ele existe. */
-interface Figura {
+/** Polígono convexo. */
+interface Poligono {
   pontos: P2[];
-  /** Direções a testar na separação, uma por lado. */
+  /** Direções a testar na separação, uma por lado, a do lado mais comprido primeiro: é a que mais separa. */
   eixos: P2[];
+  /** De onde até onde ele vai em cada direção dessas. */
+  faixas: P2[];
+}
+/** Sombra de um obstáculo no chão: polígono convexo ou círculo, com as alturas em que ele existe. */
+interface Figura extends Poligono {
   raio: number;
   cx: number;
   cz: number;
@@ -20,19 +25,28 @@ interface Figura {
   topo: number;
 }
 
-const figura = (pontos: P2[], base: number, topo: number, raio = 0): Figura => {
-  const cx = pontos.reduce((s, p) => s + p[0], 0) / pontos.length;
-  const cz = pontos.reduce((s, p) => s + p[1], 0) / pontos.length;
+function poligono(pontos: P2[]): Poligono {
+  const lados = pontos.length < 3 ? [] : pontos.map((a, i): [dx: number, dz: number, t: number] => {
+    const [dx, dz] = [pontos[(i + 1) % pontos.length]![0] - a[0], pontos[(i + 1) % pontos.length]![1] - a[1]];
+    return [dx, dz, Math.hypot(dx, dz)];
+  });
   const eixos: P2[] = [];
-  for (let i = 0; i < pontos.length && pontos.length > 2; i++) {
-    const [a, b] = [pontos[i]!, pontos[(i + 1) % pontos.length]!];
-    const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
-    const t = Math.hypot(dx, dz);
-    if (t < 1e-6) continue;
+  for (const [dx, dz, t] of lados.sort((a, b) => b[2] - a[2])) {
+    if (t < 1e-6) break;
     const e: P2 = [dz / t, -dx / t];
     if (!eixos.some((v) => Math.abs(v[0] * e[0] + v[1] * e[1]) > 0.99999)) eixos.push(e);
   }
-  return { pontos, eixos, raio, cx, cz, base, topo, alcance: raio + Math.max(...pontos.map((p) => Math.hypot(p[0] - cx, p[1] - cz))) };
+  const faixas = eixos.map(([x, z]): P2 => {
+    const d = pontos.map((p) => p[0] * x + p[1] * z);
+    return [Math.min(...d), Math.max(...d)];
+  });
+  return { pontos, eixos, faixas };
+}
+
+const figura = (pontos: P2[], base: number, topo: number, raio = 0): Figura => {
+  const cx = pontos.reduce((s, p) => s + p[0], 0) / pontos.length;
+  const cz = pontos.reduce((s, p) => s + p[1], 0) / pontos.length;
+  return { ...poligono(pontos), raio, cx, cz, base, topo, alcance: raio + Math.max(...pontos.map((p) => Math.hypot(p[0] - cx, p[1] - cz))) };
 };
 
 const ESPELHO = { x: 0.07, z: 0.045, baixo: 0.9 };
@@ -76,8 +90,8 @@ const SUBIDA_POR_CARRO = 0.55;
  */
 export class Colisao {
   private readonly grade = new Map<number, Figura[]>();
-  private readonly corpo: Map<number, { pontos: P2[]; eixos: P2[] }> = new Map();
-  private readonly espelhos: P2[][];
+  private readonly corpo = new Map<number, Poligono>();
+  private readonly espelhos: Poligono[];
   private readonly pneus: P2[];
   private readonly meio: number;
   private readonly alcance: number;
@@ -92,7 +106,7 @@ export class Colisao {
     const { frente, traseira } = pontas(f);
     this.centro = (frente + traseira) / 2 + this.meio;
     this.alcance = Math.hypot(f.comprimento / 2, f.largura / 2 + 0.17);
-    this.espelhos = retrovisoresPadrao(f).map((e) => caixaEspelho(e[0], e[2] + this.meio));
+    this.espelhos = retrovisoresPadrao(f).map((e) => poligono(caixaEspelho(e[0], e[2] + this.meio)));
     const pneu = (bitola: number, longe: number, z: number): P2[] => [1, -1].map((l) => [l * ((bitola + f.larguraPneu) / 2 + longe), z]);
     this.pneus = [...pneu(f.bitolaTraseira, LONGE_DA_GUIA.tras, 0), ...pneu(f.bitolaDianteira, LONGE_DA_GUIA.frente, f.entreEixos)];
     for (const o of objetos) {
@@ -126,12 +140,9 @@ export class Colisao {
   }
 
   /** Contorno da ficha com `folga` para fora, no referencial do eixo traseiro. */
-  private casco(folga: number): { pontos: P2[]; eixos: P2[] } {
+  private casco(folga: number): Poligono {
     let c = this.corpo.get(folga);
-    if (!c) {
-      const g = figura(contorno(this.ficha, folga).map(([x, z]): P2 => [x, z + this.meio]), 0, 1);
-      this.corpo.set(folga, (c = { pontos: g.pontos, eixos: g.eixos }));
-    }
+    if (!c) this.corpo.set(folga, (c = poligono(contorno(this.ficha, folga).map(([x, z]): P2 => [x, z + this.meio]))));
     return c;
   }
 
@@ -153,10 +164,10 @@ export class Colisao {
     for (const g of perto) {
       if (g.topo < baixo || g.base > alto) continue;
       if (Math.hypot(g.cx - mx, g.cz - mz) > g.alcance + this.alcance + folga) continue;
-      if (encosta(casco.pontos, casco.eixos, p, s, c, g, 0)) return false;
+      if (encosta(casco, p, s, c, g, 0)) return false;
       if (g.topo < (this.andares ? baixo - this.ficha.vaoLivre : this.piso.altura(g.cx, g.cz)) + ESPELHO.baixo) continue;
       // espelho com espelho ou com parede: a folga vai no obstáculo
-      for (const e of this.espelhos) if (encosta(e, EIXOS_CAIXA, p, s, c, g, folga * 0.6)) return false;
+      for (const e of this.espelhos) if (encosta(e, p, s, c, g, folga * 0.6)) return false;
     }
     return true;
   }
@@ -187,9 +198,9 @@ export class Colisao {
       const [dx, dz] = [x - g.cx, z - g.cz];
       if (Math.hypot(dx, dz) > g.alcance + raio) return false;
       if (g.raio > 0) return true;
-      return g.eixos.every((e) => {
-        const o = g.pontos.map((q) => (q[0] - x) * e[0] + (q[1] - z) * e[1]);
-        return Math.min(...o) < raio && Math.max(...o) > -raio;
+      return g.eixos.every((e, i) => {
+        const [o, [de, ate]] = [x * e[0] + z * e[1], g.faixas[i]!];
+        return de - o < raio && ate - o > -raio;
       });
     });
   }
@@ -208,21 +219,15 @@ export class Colisao {
   }
 }
 
-const EIXOS_CAIXA: P2[] = [[1, 0], [0, 1]];
-
 /** Teste do eixo separador entre um polígono do carro (na pose) e um obstáculo do mapa. */
-function encosta(pontos: P2[], eixos: P2[], p: Pose, s: number, c: number, g: Figura, inflar: number): boolean {
+function encosta({ pontos, eixos, faixas }: Poligono, p: Pose, s: number, c: number, g: Figura, inflar: number): boolean {
   const r = g.raio + inflar;
   // eixos do carro: leva o obstáculo para o referencial dele
-  for (const [ex, ez] of eixos) {
-    let [a0, a1, b0, b1] = [Infinity, -Infinity, Infinity, -Infinity];
-    for (const q of pontos) {
-      const d = q[0] * ex + q[1] * ez;
-      if (d < a0) a0 = d;
-      if (d > a1) a1 = d;
-    }
+  for (let i = 0; i < eixos.length; i++) {
+    const [[ex, ez], [a0, a1]] = [eixos[i]!, faixas[i]!];
     const [wx, wz] = [ex * c + ez * s, ez * c - ex * s];
     const o = p.x * wx + p.z * wz;
+    let [b0, b1] = [Infinity, -Infinity];
     for (const q of g.pontos) {
       const d = q[0] * wx + q[1] * wz - o;
       if (d < b0) b0 = d;
@@ -230,8 +235,9 @@ function encosta(pontos: P2[], eixos: P2[], p: Pose, s: number, c: number, g: Fi
     }
     if (b0 - r >= a1 || b1 + r <= a0) return false;
   }
-  const separa = (wx: number, wz: number): boolean => {
-    let [a0, a1, b0, b1] = [Infinity, -Infinity, Infinity, -Infinity];
+  /** Nesta direção do mapa, em que o obstáculo vai de `b0` a `b1`, sobra ar entre os dois? */
+  const separa = (wx: number, wz: number, b0: number, b1: number): boolean => {
+    let [a0, a1] = [Infinity, -Infinity];
     const [lx, lz] = [wx * c - wz * s, wx * s + wz * c];
     const o = p.x * wx + p.z * wz;
     for (const q of pontos) {
@@ -239,14 +245,9 @@ function encosta(pontos: P2[], eixos: P2[], p: Pose, s: number, c: number, g: Fi
       if (d < a0) a0 = d;
       if (d > a1) a1 = d;
     }
-    for (const q of g.pontos) {
-      const d = q[0] * wx + q[1] * wz;
-      if (d < b0) b0 = d;
-      if (d > b1) b1 = d;
-    }
     return b0 - r >= a1 || b1 + r <= a0;
   };
-  for (const e of g.eixos) if (separa(e[0], e[1])) return false;
+  for (let i = 0; i < g.eixos.length; i++) if (separa(g.eixos[i]![0], g.eixos[i]![1], g.faixas[i]![0], g.faixas[i]![1])) return false;
   if (g.raio > 0) {
     // círculo: falta a direção até a ponta mais perto do carro
     let [melhor, dx, dz] = [Infinity, 1, 0];
@@ -256,7 +257,9 @@ function encosta(pontos: P2[], eixos: P2[], p: Pose, s: number, c: number, g: Fi
       if (d < melhor) [melhor, dx, dz] = [d, x, z];
     }
     const t = Math.sqrt(melhor) || 1;
-    if (separa(dx / t, dz / t)) return false;
+    const [x, z] = [dx / t, dz / t];
+    // com raio, a figura é o ponto do meio
+    if (separa(x, z, g.cx * x + g.cz * z, g.cx * x + g.cz * z)) return false;
   }
   return true;
 }
