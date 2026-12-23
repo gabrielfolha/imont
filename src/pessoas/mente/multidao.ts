@@ -9,6 +9,8 @@ import { Caminhos, type Lugar, type RedeAPe } from './rede';
 import type { CarroVisto } from './transito-perto';
 
 export const PASSO_GENTE = 1 / 30;
+/** Quantos escolhem caminho no mesmo passo: a conta é grande, e os outros esperam um instante. */
+const ESCOLHEM = 2;
 
 export interface EventoGente {
   tipo: TipoEvento;
@@ -105,7 +107,8 @@ export class Multidao implements EmVolta {
   private passo(dt: number): void {
     this.tempo += dt;
     if (this.arredor && this.foco) this.arredor.passo([...this.passantes], this.foco);
-    for (const p of this.passantes) this.rotina(p);
+    let escolhem = ESCOLHEM;
+    for (const p of this.passantes) if (escolhem > 0 && this.rotina(p)) escolhem--;
     this.conversar(dt);
     this.curiosos.passo(dt, this.passantes, this.carros);
     for (const p of this.pessoas) p.passo(dt, this);
@@ -132,8 +135,9 @@ export class Multidao implements EmVolta {
     return melhor;
   }
 
-  private rotina(p: Pessoa): void {
-    if (p.caida || p.parada || (p.trajeto && p.empacada < 8)) return;
+  /** Decide o que esta pessoa faz agora, se não está fazendo nada. Devolve se escolheu um caminho. */
+  private rotina(p: Pessoa): boolean {
+    if (p.caida || p.parada || (p.trajeto && p.empacada < 8)) return false;
     const chegou = !p.trajeto && p.destino;
     if (chegou && p.sorte() < 0.7) {
       p.destino = null;
@@ -142,7 +146,7 @@ export class Multidao implements EmVolta {
       const o = u < 0.4 ? 'celular' : u < 0.52 ? 'bracos' : u < 0.64 ? 'cintura' : null;
       p.ficar(4 + p.sorte() * 11, o, p.rumo + (p.sorte() - 0.5) * 2.4);
       if (!o) p.fazer(p.sorte() < 0.5 ? 'relogio' : 'cocar');
-      return;
+      return false;
     }
     p.destino = this.lugar(p);
     // cada um no seu canto da calçada: parado no meio atrapalha quem passa
@@ -151,6 +155,7 @@ export class Multidao implements EmVolta {
     const t = this.caminhos.ir(this.caminhos.achar(p.x, p.z), p.destino);
     if (t) p.seguir(t);
     else p.ficar(3);
+    return true;
   }
 
   /** Conhecidos que se cruzam param para um dedo de prosa. */

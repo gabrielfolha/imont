@@ -124,8 +124,7 @@ describe('o caminho', () => {
     expect(tempos[longe.length >> 1]).toBeLessThan(16);
   });
 
-  // espera o ruas.json com a ponta das ruas no anel: hoje ela cai perto da ilha, e a conta não fecha
-  it.skip('na rotatória, roda em volta da ilha com ela à esquerda, e a volta inteira serve de retorno', () => {
+  it('na rotatória, roda em volta da ilha com ela à esquerda, e a volta inteira serve de retorno', () => {
     let [passagens, retornos] = [0, 0];
     for (const c of ruas.cruzamentos.filter(({ ilha }) => ilha)) {
       for (const a of c.bracos) {

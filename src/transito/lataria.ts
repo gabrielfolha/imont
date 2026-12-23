@@ -25,6 +25,9 @@ export interface Lataria {
   mover(p: Postura): void;
   acender(l: Lanternas): void;
   mostrar(sim: boolean): void;
+  pintar(cor: string): void;
+  /** Mostra ou esconde quem está ao volante. */
+  ocupar(sim: boolean): void;
 }
 
 /** Brilho cheio de cada lâmpada no material dos modelos. */
@@ -53,4 +56,10 @@ export class ModeloSo implements Lataria {
   mostrar(sim: boolean): void {
     this.modelo.grupo.visible = sim;
   }
+
+  pintar(cor: string): void {
+    this.modelo.definirCor(cor, 'solido');
+  }
+
+  ocupar(): void {}
 }

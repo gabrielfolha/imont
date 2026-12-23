@@ -2,9 +2,9 @@ import { Group, Mesh, Quaternion, Vector3 } from 'three';
 import type { FabricaCarro, FichaCarro } from '../carros';
 import { sorteio } from '../cenario/ruido';
 import { ficha as fichaOnibus } from '../carros/onibus/ficha';
-import { UNIFORMES, sortearAparencia } from '../pessoas/aparencia';
+import { type Aparencia, UNIFORMES, sortearAparencia } from '../pessoas/aparencia';
 import { materialPessoa } from '../pessoas/corpo3d';
-import { type V3, girar, soma } from '../fisica/matematica';
+import { type Quat, type V3, girar, soma } from '../fisica/matematica';
 import { vozDe } from '../pessoas/barulho';
 import type { Elenco } from '../pessoas/elenco';
 import { type Lanternas, type Lataria, ModeloSo, type Postura } from './lataria';
@@ -25,13 +25,19 @@ export interface ModeloDaRua {
 
 /** Cores que se veem de verdade na rua: muito branco, prata e preto, e uma ou outra alegre. */
 const CORES = ['#e8e8e4', '#e8e8e4', '#dfe1e2', '#a9adb1', '#a9adb1', '#5c6064', '#16181a', '#16181a', '#8f1d1a', '#27446b', '#6b7a58', '#c9b48c'];
-/** Caras diferentes ao volante de cada modelo. */
-const CARAS = 3;
+/** Caras que se veem ao volante, e quantas delas em cada modelo. */
+export const CARAS = 10;
+const POR_MODELO = 3;
+/** Quem é cada cara. */
+export const quemDirige = (cara: number): Aparencia => sortearAparencia(cara * 13 + 5);
 const PISCA = 0.72;
 
 interface Desenhado {
   m: Motorista;
   lataria: Lataria;
+  /** Outro desenho que aparece no lugar deste por uns instantes. */
+  duble: Lataria | null;
+  cor: string;
   portas: { abrir(fracao: number): void } | null;
   /** Bico que mergulha ao frear e volta balançando. */
   mergulho: { a: number; v: number };
@@ -47,6 +53,7 @@ export class TransitoNaTela {
   readonly fichas = new Map<Motorista, FichaCarro>();
   private readonly sorte: () => number;
   private readonly gente = new Map<string, ReturnType<typeof aoVolante>>();
+  private readonly modelos: string[] = [];
   private readonly p: Postura = { pos: new Vector3(), rot: new Quaternion(), giro: 0, esterco: 0, mergulho: 0, rodas: null };
   /** Os carros que estão na física, quando há física. */
   corpos: Corpos | null = null;
@@ -58,13 +65,15 @@ export class TransitoNaTela {
 
   /** Mais um carro na rua, com alguém dirigindo. */
   por({ ficha, leve }: ModeloDaRua, cor = CORES[Math.floor(this.sorte() * CORES.length)]!): Motorista {
-    const cara = Math.floor(this.sorte() * CARAS);
+    if (!this.modelos.includes(ficha.id)) this.modelos.push(ficha.id);
+    const cara = (this.modelos.indexOf(ficha.id) * POR_MODELO + Math.floor(this.sorte() * POR_MODELO)) % CARAS;
     const chave = `${ficha.id} ${cara}`;
     let geometria = this.gente.get(chave);
-    const quem = sortearAparencia(cara * 13 + 5);
+    const quem = quemDirige(cara);
     if (!geometria) this.gente.set(chave, (geometria = aoVolante(ficha, leve(ficha), quem)));
     const m = this.novo(this.transito.por(veiculoDe(ficha)), this.lote.por(ficha, leve, cor, { geometria, material: materialPessoa() }));
     m.voz = vozDe({ aparencia: quem, id: m.id });
+    m.carro = { ficha: ficha.id, cor, cara };
     return m;
   }
 
@@ -84,7 +93,7 @@ export class TransitoNaTela {
 
   private novo(m: Motorista, lataria: Lataria, portas: Desenhado['portas'] = null): Motorista {
     this.fichas.set(m, lataria.ficha);
-    this.todos.push({ m, lataria, portas, mergulho: { a: 0, v: 0 }, luz: { freio: 0, re: 0, farol: 0, setaEsquerda: 0, setaDireita: 0 } });
+    this.todos.push({ m, lataria, duble: null, cor: '', portas, mergulho: { a: 0, v: 0 }, luz: { freio: 0, re: 0, farol: 0, setaEsquerda: 0, setaDireita: 0 } });
     return m;
   }
 
@@ -92,17 +101,37 @@ export class TransitoNaTela {
   atualizar(dt: number, u = 1): void {
     const { transito, p } = this;
     for (const d of this.todos) {
-      const { m, lataria } = d;
+      const { m } = d;
       const aqui = transito.naRua(m);
-      lataria.mostrar(aqui);
+      d.lataria.mostrar(aqui && !d.duble);
       if (!aqui) continue;
+      const lataria = d.duble ?? d.lataria;
+      if (m.carro && m.carro.cor !== d.cor) d.lataria.pintar((d.cor = m.carro.cor));
+      d.lataria.ocupar(!m.vazio);
       this.postura(m, u);
-      p.giro = (m.s + m.v * transito.resto) / lataria.ficha.raioRoda;
       p.mergulho = this.balancar(d, dt);
       lataria.mover(p);
       lataria.acender(this.luzes(d, dt));
       d.portas?.abrir(m.linha!.portas);
     }
+  }
+
+  /** Este desenho faz as vezes do carro dele; nulo devolve o de sempre. */
+  dublar(m: Motorista, lataria: Lataria | null): void {
+    const d = this.todos.find((q) => q.m === m)!;
+    d.duble?.mostrar(false);
+    d.duble = lataria;
+    if (!lataria) return;
+    lataria.pintar(m.carro!.cor);
+    lataria.mostrar(true);
+    // já no lugar: quem senta nele é desenhado antes dos carros
+    this.postura(m, 1);
+    lataria.mover(this.p);
+  }
+
+  /** O chão embaixo do meio do carro e o giro dele, agora. */
+  onde(m: Motorista): { pos: V3; rot: Quat } {
+    return this.corpos?.foto(m) ?? this.corpos?.emPe(m) ?? emPe(m, m.s + m.v * this.transito.resto, this.altura);
   }
 
   /** Os dois eixos em cima do caminho, ou onde a batida deixou o carro. */
@@ -113,12 +142,13 @@ export class TransitoNaTela {
     p.pos.set(...pos);
     p.rot.set(...rot);
     p.esterco = esterco;
+    p.giro = (m.s + m.rodou + m.v * this.transito.resto) / this.fichas.get(m)!.raioRoda;
     p.rodas = foto?.rodas ?? null;
   }
 
   /** Em cima do banco de quem dirige, no alto do carro. */
   teto(m: Motorista): V3 {
-    const { pos, rot } = this.corpos?.foto(m) ?? this.corpos?.emPe(m) ?? emPe(m, m.s + m.v * this.transito.resto, this.altura);
+    const { pos, rot } = this.onde(m);
     return soma(pos, girar(rot, [0.3, this.fichas.get(m)!.altura - 0.1, 0]));
   }
 
@@ -137,8 +167,11 @@ export class TransitoNaTela {
     // lâmpada de filamento: não acende nem apaga de estalo
     const k = 1 - Math.exp(-dt / 0.03);
     const ir = (o: keyof Lanternas, ate: number) => (luz[o] += (ate - luz[o]) * k);
-    ir('freio', m.freando ? 1 : 0.16);
-    ir('farol', 0.3);
+    // desligado, só o pisca-alerta acende
+    const ligado = !m.vazio;
+    ir('freio', ligado ? (m.freando && !m.naVaga ? 1 : 0.16) : 0);
+    ir('re', ligado && m.manobra?.re && !m.naVaga ? 1 : 0);
+    ir('farol', ligado ? 0.3 : 0);
     ir('setaEsquerda', (m.seta > 0 || m.alerta) && pisca ? 1 : 0);
     ir('setaDireita', (m.seta < 0 || m.alerta) && pisca ? 1 : 0);
     return luz;
