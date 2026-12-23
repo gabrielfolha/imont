@@ -32,10 +32,10 @@ export const desisteDaCorrida = (quem: string): Acontecimento[] => [
   { quando: { e: [{ marca: 'basta' }, { abordo: quem }, { parado: 1.2 }] }, faz: [{ fim: 'desistiu' }] },
 ];
 
-/** Esperar na calçada: primeiro reclama, depois vai embora. */
+/** Esperar na calçada: primeiro reclama, depois vai embora. Quem mora longe tem o tempo da viagem, com folga. */
 export const cansaDeEsperar = (quem: string, reclama: number, embora: number, fim: Efeito): Acontecimento[] => [
-  { quando: { passou: reclama }, faz: [{ de: quem, recado: '@espera.longa' }] },
-  { quando: { passou: embora }, faz: [{ de: quem, recado: '@demora.fim' }, fim] },
+  { quando: { e: [{ passou: reclama }, { atrasou: 1.3 }] }, faz: [{ de: quem, recado: '@espera.longa' }] },
+  { quando: { e: [{ passou: embora }, { atrasou: 2.2 }] }, faz: [{ de: quem, recado: '@demora.fim' }, fim] },
 ];
 
 export interface PedidoCorrida {

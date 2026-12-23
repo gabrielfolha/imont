@@ -14,6 +14,8 @@ import { sorteio } from '../src/mapa/sorteio';
 import { cidadeDaHistoria, missaoDe } from './apoio-historia';
 
 const cidade = cidadeDaHistoria();
+/** O recado chega no tempo livre, a umas quadras do trabalho. */
+const pertoDoTrabalho = cidade.aMetros(cidade.marco('restaurante'), [200, 350], sorteio(3));
 
 /** Responde sempre com a opção de id `id`, quando ela existe. */
 const prefere = (...ids: string[]) => (o: readonly { id: string }[]) => (o.find((v) => ids.includes(v.id)) ?? o[0]!).id;
@@ -57,6 +59,7 @@ const passear: Roteiro = (e) => {
 
 /** Seca no caminho e chega na bomba empurrando, antes do socorro. */
 const empurrar: Roteiro = (e) => {
+  e.motor.responder('aposta');
   e.tanque = 0;
   e.esperar(() => e.motor.ativa?.cena === 'empurrar', 5);
   e.motor.servido({ tipo: 'abastecer', encheu: true });
@@ -65,8 +68,8 @@ const empurrar: Roteiro = (e) => {
   return e.fim;
 };
 
-/** Fica parado na frente de casa. */
-const enrolar: Roteiro = (e) => (e.esperar(() => false, 900), e.fim);
+/** Fica parado onde está. */
+const enrolar: Roteiro = (e) => (e.esperar(() => false, 1500), e.fim);
 
 interface Caso {
   /** Com calma e atenção. */
@@ -107,8 +110,8 @@ const CASOS: Record<string, Caso> = {
   'quebra-cabeca': { bem: { final: 'casou', roteiro: desmontar(16) }, mal: { final: ['bate-bate', 'encostou'], plano: bruta, roteiro: desmontar(16) }, outros: [{ final: 'espalhou', roteiro: desmontar(110) }] },
 };
 
-function jogar(m: Missao, { plano, roteiro = seguir }: { plano?: Plano; roteiro?: Roteiro }): Ensaio {
-  const e = new Ensaio(cidade, missaoDe, plano);
+function jogar(m: Missao, { plano, roteiro = seguir }: { plano?: Plano; roteiro?: Roteiro }, em = pertoDoTrabalho): Ensaio {
+  const e = new Ensaio(cidade, missaoDe, { em, ...plano });
   e.motor.comecar(m.id);
   roteiro(e);
   return e;
@@ -124,6 +127,11 @@ describe.each(MISSOES.map((m) => [m.id, m] as const))('missão %s', (id, m) => {
     console.log(`${id}: ${e.fim!.final.titulo}, ${Math.round(e.tempo)} s, ${Math.round(e.metros)} m, R$ ${e.fim!.saldo}`);
   });
 
+  it('de casa, do outro lado da cidade, também dá', () => {
+    const e = jogar(m, caso.bem, cidade.casa());
+    expect((e.fim ?? e.seguir(900))?.id).toBe(caso.bem.final);
+  });
+
   it('o piloto que erra de propósito termina mal, e a missão acaba assim mesmo', () => {
     const e = jogar(m, caso.mal);
     expect([caso.mal.final].flat()).toContain(e.fim?.id);
@@ -136,12 +144,14 @@ describe.each(MISSOES.map((m) => [m.id, m] as const))('missão %s', (id, m) => {
 
   it('largada no meio e salva, continua de onde estava', () => {
     if (!m.cenas[m.comeca]!.acontece.length) return;
-    const e = new Ensaio(cidade, missaoDe, caso.bem.plano);
+    const e = new Ensaio(cidade, missaoDe, { em: pertoDoTrabalho, ...caso.bem.plano });
     e.motor.comecar(id);
     e.esperar(() => false, 3);
     e.motor.largar();
     const guardado = JSON.parse(JSON.stringify(e.motor.caderno));
-    const depois = new Ensaio(cidade, missaoDe, { ...caso.bem.plano, caderno: guardado });
+    const depois = new Ensaio(cidade, missaoDe, { em: pertoDoTrabalho, ...caso.bem.plano, caderno: guardado });
+    // o carro é o mesmo: tanque e pneus ficam como estavam
+    Object.assign(depois, { tanque: e.tanque, pressao: [...e.pressao] });
     expect(depois.motor.emMissao).toBe(false);
     depois.motor.retomar(id);
     expect(depois.motor.ativa!.missao).toBe(id);

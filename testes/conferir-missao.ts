@@ -74,7 +74,7 @@ export function conferir(m: Missao): string[] {
   for (const f of Object.keys(m.finais)) if (!fins.has(f)) erros.push(`final ${f} nunca acontece`);
   const feitas = new Set(efeitos.flatMap((e) => ('marca' in e ? [e.marca] : 'pergunta' in e ? e.opcoes.map((o) => `escolheu:${o.id}`) : 'espera' in e ? [`entrou:${e.espera}`] : 'desce' in e ? [`desceu:${e.desce}`, `longe:${e.desce}`] : 'paga' in e ? ['estrelas'] : [])));
   for (const a of COMUM.sempre) for (const e of a.faz) if ('marca' in e) feitas.add(e.marca);
-  for (const c of ['abasteceu', 'calibrou', 'escolheu:cheio', 'escolheu:vinte', 'escolheu:certo', 'escolheu:duro']) feitas.add(c);
+  for (const c of ['abasteceu', 'calibrou', 'posto:cheio', 'posto:duro', 'escolheu:duro']) feitas.add(c);
   for (const c of condicoes) {
     if ('carro' in c) (carro(c.carro), lugar('perto' in c ? c.perto : c.longe));
     else if ('perto' in c) lugar(c.perto);

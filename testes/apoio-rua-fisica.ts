@@ -16,7 +16,7 @@ import { criarPisoEm } from '../src/real/minimapa-real';
 import { plantaDe } from '../src/real/planta';
 import { Passeio } from '../src/real/passeio';
 import { NADA } from './apoio';
-import { CENTRO, gerar, lerCidade } from './apoio-real';
+import { CENTRO, emVolta, gerar, lerCidade } from './apoio-real';
 
 const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -24,13 +24,12 @@ const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
  * Um recorte da cidade gravada na física de verdade, inteiro ou só os blocos em volta de um ponto: o mesmo chão, guia, poste e
  * parede do jogo, sem tela. Os carros parados só aparecem para quem chama `estacionados.seguir`, como no jogo.
  */
-export function cidadeSolida(J: Jolt, ficha: FichaCarro, perto?: { x: number; z: number }, recorte = CENTRO): Passeio {
+export function cidadeSolida(J: Jolt, ficha: FichaCarro, perto?: { x: number; z: number }, recorte = perto ? emVolta(perto) : CENTRO): Passeio {
   const c = lerCidade(recorte);
   const p = new Passeio(J, ficha, { ...AJUSTES_PADRAO }, 'automatico');
   const pneus = new ChaoEmBlocos();
   p.mundo.chao = pneus;
-  const lado = c.indice.lado;
-  const plantas = c.indice.blocos.map((k) => ({ k, i: Number(k.split('_')[0]), j: Number(k.split('_')[1]) })).filter(({ i, j }) => !perto || (Math.abs(i - Math.floor(perto.x / lado)) <= 1 && Math.abs(j - Math.floor(perto.z / lado)) <= 1)).map(({ k, i, j }) => {
+  const plantas = c.indice.blocos.map((k) => ({ k, i: Number(k.split('_')[0]), j: Number(k.split('_')[1]) })).map(({ k, i, j }) => {
     const b = gerar(c, i, j);
     const [chao, solido] = [b.malhas.filter((m) => FISICA[m.nome] === 'chao'), b.malhas.filter((m) => FISICA[m.nome] === 'obstaculo')];
     pneus.por(k, chao, b.x0, b.z0);
