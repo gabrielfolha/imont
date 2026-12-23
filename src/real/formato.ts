@@ -244,7 +244,8 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
       for (let k = 0; k < p.p.length; k += 2) contorno.push([(p.p[k]! + ox) / 100, (p.p[k + 1]! + oz) / 100]);
       return {
         contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1, ...(p.dv && { divisas: p.dv }),
-        ...(p.c && { comercio: p.c, nome: p.n ?? letreiroDoRamo(p.c), terreo: (p.t ?? []).map(lojaCrua) }),
+        // prédio de verdade de que não se sabe o ramo fica sem letreiro: nome inventado é só dos lotes por regra
+        ...(p.c ? { comercio: p.c, nome: p.n ?? letreiroDoRamo(p.c), terreo: (p.t ?? []).map(lojaCrua) } : b.cad && p.r !== 1 && { nome: '' }),
       };
     }).filter((p) => !naVagaDeMarco(p)),
     arvores: Array.from({ length: b.arvores.length / 2 }, (_, k): [number, number] => [(b.arvores[k * 2]! + ox) / 100, (b.arvores[k * 2 + 1]! + oz) / 100]).filter(([x, z]) => !emPisoDeMarco(x, z)),
