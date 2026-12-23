@@ -1,6 +1,7 @@
 // Abre o jogo compilado (dist/) numa subpasta, como no GitHub Pages, dirige por script e tira fotos.
 // Uso: node ferramentas/foto-jogo.mjs <roteiro> [largura] [altura] [proporcao]
 //   IMONT_SEM_LIMITE=1 solta o limite de 60 quadros, para medir a folga real
+//   IMONT_FRIO=1 muda um número em cada shader: a placa de vídeo compila tudo de novo, como na primeira visita
 //   roteiros em ferramentas/roteiros-jogo.mjs; fotos em ferramentas/saida/jogo-*.png
 import { createServer } from 'node:http';
 import { mkdir, readFile, rmdir } from 'node:fs/promises';
@@ -50,13 +51,37 @@ try {
   pagina.on('console', (m) => ['error', 'warning'].includes(m.type()) && erros.push(`${m.type()}: ${m.text()}`));
   pagina.on('pageerror', (e) => erros.push(`exceção: ${e.message}`));
   pagina.on('response', (r) => r.status() >= 400 && !r.url().endsWith('favicon.ico') && erros.push(`${r.status()} ${r.url()}`));
+  // anota o relógio e a CPU de cada quadro desde a abertura, por fora do jogo
+  await pagina.addInitScript(() => {
+    const quadros = (window.__quadros = []);
+    const pedir = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => pedir((t) => {
+      const a = performance.now();
+      f(t);
+      const cpu = performance.now() - a;
+      // o Playwright também usa este relógio: um registro por quadro, com a CPU somada
+      const u = quadros.at(-1);
+      if (u?.[0] === t) u[1] += cpu;
+      else quadros.push([t, cpu, window.__imont?.jogo.video.escala]);
+    });
+  });
+  if (process.env.IMONT_FRIO) {
+    await pagina.addInitScript((semente) => {
+      const P = WebGL2RenderingContext.prototype;
+      const original = P.shaderSource;
+      P.shaderSource = function (shader, texto) {
+        const novo = `if (${this.getShaderParameter(shader, this.SHADER_TYPE) === this.FRAGMENT_SHADER ? 'gl_FragCoord.x < -' : 'float(gl_VertexID) < -'}${semente}) return;`;
+        original.call(this, shader, texto.replace(/void main\(\)\s*\{/, (m) => `${m} ${novo}`));
+      };
+    }, (1000 + Math.random() * 9000).toFixed(4));
+  }
   await pagina.goto(`http://127.0.0.1:${servidor.address().port}/imont/`);
   await pagina.waitForFunction(() => window.__imont, null, { timeout: 60_000 });
   const piloto = await transformWithOxc(await readFile(join(raiz, 'testes/piloto.ts'), 'utf8'), 'piloto.ts');
   await pagina.evaluate(async (codigoPiloto) => {
     window.__piloto = await import(URL.createObjectURL(new Blob([codigoPiloto], { type: 'text/javascript' })));
   }, piloto.code);
-  await pagina.waitForTimeout(1200);
+  if (nome !== 'fluidez') await pagina.waitForTimeout(1200);
   console.log('gpu:', await pagina.evaluate(() => window.__imont.estado.gpu));
   const foto = (n) => pagina.screenshot({ path: join(raiz, `ferramentas/saida/jogo-${n}.png`) });
   await roteiros[nome]({ pagina, foto });

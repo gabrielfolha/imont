@@ -1,4 +1,5 @@
 import { BoxGeometry, CircleGeometry, FogExp2, type Group, Mesh, MeshStandardMaterial, Scene, type WebGLRenderer } from 'three';
+import type { Avisar } from '../tela/carregando';
 import { OBSTACULOS } from '../mapa/obstaculos';
 import { RUA, alturaRua } from '../mapa/rua';
 import { criarEstacionados } from './carros';
@@ -49,12 +50,13 @@ export function montarRua(m: Materiais, registrar = false): { grupo: Group; peca
   return { grupo: b.montar(), pecas: b.pecas };
 }
 
-export function criarCenario(r: WebGLRenderer): Cenario {
+export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Cenario> {
   const cena = new Scene();
   cena.fog = new FogExp2(COR_NEBLINA, 0.0052);
   cena.environment = criarAmbiente(r);
   cena.environmentIntensity = 0.75;
-  const m = criarMateriais();
+  const m = await criarMateriais((p) => avisar(p * 0.8, 'Pintando o asfalto e os muros'));
+  await avisar(0.85, 'Montando as casas');
   const rua = montarRua(m);
   const predio = criarPredio(m, cena.environment);
   cena.add(criarCeu(), criarChao(m), rua.grupo, predio.terreo, predio.alto, predio.luz, criarEstacionados(OBSTACULOS));

@@ -3,6 +3,7 @@ import {
   RepeatWrapping, Scene, Shape, ShapeGeometry, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import type { ModeloCarro } from '../carros';
+import type { Aquecimento } from './aquecer';
 
 interface Espelho {
   vidro: Mesh;
@@ -55,6 +56,12 @@ export class Retrovisores {
       criar(direito, new Vector3(-0.12, -0.105, -1), 36, 472, 292),
     ];
     this.criarPaineis();
+  }
+
+  /** O que precisa ser compilado: a rua vista pelo espelho e a moldura na tela. */
+  passadas(cena: Scene): Aquecimento['passadas'] {
+    const { camera, alvo } = this.espelhos[0]!;
+    return [{ cena, camera, alvo }, { cena: this.quadros, camera: this.cameraTela, alvo: null }];
   }
 
   /** Redesenha o próximo espelho da fila. O carro precisa estar com as matrizes em dia. */

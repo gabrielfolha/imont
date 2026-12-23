@@ -92,5 +92,11 @@ body:has(.ajustes:not([hidden])) .dentro .painelCarro { right: 344px; }
 .ajustes input { grid-column: 1 / -1; width: 100%; accent-color: var(--amarelo); }
 .ajustes .fila { margin-top: 12px; }
 .ajustes .botao { padding: 9px 13px; font-size: 14px; }
-.carregando { position: fixed; inset: 0; display: grid; place-items: center; color: var(--apagado); }
-.erro { max-width: 460px; padding: 24px; text-align: center; color: var(--texto); }
+.carregando { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: #14171a; color: var(--apagado); transition: opacity 0.3s; }
+.carregando.sumindo { opacity: 0; pointer-events: none; }
+.carregando > div { width: min(320px, calc(100% - 48px)); }
+.carregando h1 { margin: 0 0 18px; color: var(--texto); font-size: 50px; line-height: 1; font-weight: 750; letter-spacing: -0.045em; }
+.carregando .barra { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.13); overflow: hidden; }
+.carregando .barra i { display: block; height: 100%; background: var(--amarelo); transform: scaleX(0); transform-origin: left; transition: transform 0.35s ease-out; }
+.carregando p { margin: 12px 0 0; font-size: 14px; }
+.carregando .erro { color: var(--texto); font-size: 15px; }

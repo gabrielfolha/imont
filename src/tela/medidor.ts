@@ -1,6 +1,7 @@
-/** Mede quadros por segundo e milissegundos de CPU e GPU por quadro. */
+/** Mede quadros por segundo e milissegundos de CPU e GPU por quadro, em trechos de meio segundo. */
 export class Medidor {
   fps = 60;
+  /** Média de CPU do último trecho. */
   cpuMs = 0;
   /** Nulo se o navegador não mede a GPU. */
   gpuMs: number | null = null;
@@ -8,15 +9,22 @@ export class Medidor {
   private readonly abertas: WebGLQuery[] = [];
   private medindo = false;
   private inicio = 0;
-  private ultimo = 0;
+  private trecho = 0;
+  private quadros = 0;
+  private soma = 0;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') as typeof this.ext;
   }
 
   comecar(agora: number): void {
-    if (this.ultimo > 0) this.fps += (1000 / Math.max(1, agora - this.ultimo) - this.fps) * 0.05;
-    this.ultimo = agora;
+    this.trecho ||= agora;
+    if (agora - this.trecho >= 500 && this.quadros > 0) {
+      this.fps = (this.quadros * 1000) / (agora - this.trecho);
+      this.cpuMs = this.soma / this.quadros;
+      this.trecho = agora;
+      this.quadros = this.soma = 0;
+    }
     this.inicio = performance.now();
     if (this.ext && this.abertas.length < 4) {
       const q = this.gl.createQuery();
@@ -30,7 +38,8 @@ export class Medidor {
 
   terminar(): void {
     const { gl, ext } = this;
-    this.cpuMs += (performance.now() - this.inicio - this.cpuMs) * 0.05;
+    this.quadros++;
+    this.soma += performance.now() - this.inicio;
     if (!ext) return;
     if (this.medindo) gl.endQuery(ext.TIME_ELAPSED_EXT);
     this.medindo = false;

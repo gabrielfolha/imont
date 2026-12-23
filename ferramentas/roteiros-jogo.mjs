@@ -239,8 +239,10 @@ export async function espelhos({ pagina, foto }) {
 }
 
 /** Tempo até poder jogar e nível do som que sai de verdade. */
-export async function abertura({ pagina }) {
-  await pagina.reload();
+export async function abertura({ pagina, foto }) {
+  await pagina.reload({ waitUntil: 'commit' });
+  await pagina.waitForTimeout(700);
+  await foto('abertura');
   await pagina.waitForFunction(() => window.__imont);
   console.log('pronto em', await pagina.evaluate(() => Math.round(performance.now())), 'ms depois de abrir a página');
   await pagina.getByRole('button', { name: 'Jogar' }).click();
@@ -260,4 +262,31 @@ export async function abertura({ pagina }) {
   await pagina.keyboard.up('KeyW');
   await pagina.evaluate(() => window.__imont.jogo.som.batida(1.2));
   console.log(await nivel('batida'));
+}
+
+/** Os primeiros segundos de verdade: do carregamento ao menu e do clique em Jogar à rua. */
+export async function fluidez({ pagina, foto }) {
+  const pronto = await pagina.evaluate(() => performance.now());
+  const resumo = async (rotulo, de, ate) => {
+    await pagina.waitForFunction((t) => performance.now() > t, ate, { timeout: 30_000 });
+    console.log(rotulo.padEnd(26), await pagina.evaluate(([a, b]) => {
+      const q = window.__quadros.filter(([t]) => t >= a && t < b);
+      const passos = q.slice(1).map(([t], i) => t - q[i][0]).sort((x, y) => x - y);
+      const cpu = q.map((x) => x[1]).sort((x, y) => x - y);
+      const em = (l, p) => (l[Math.min(l.length - 1, Math.floor(l.length * p))] ?? 0).toFixed(1);
+      return `fps ${(q.length / ((b - a) / 1000)).toFixed(0)}  passo p95 ${em(passos, 0.95)} pior ${em(passos, 1)} ms  cpu médio ${(cpu.reduce((s, x) => s + x, 0) / cpu.length).toFixed(1)} pior ${em(cpu, 1)} ms  escala ${Math.min(...q.map((x) => x[2] ?? 9)).toFixed(2)}`;
+    }, [de, ate]));
+  };
+  console.log('pronto em', Math.round(pronto), 'ms');
+  console.log('quadros lentos na abertura:', await pagina.evaluate(() => window.__quadros.slice(1).map(([t, c], i) => [Math.round(t), Math.round(t - window.__quadros[i][0]), Math.round(c)]).filter((x) => x[1] > 25 || x[2] > 15).map((x) => x.join('/')).join(' ')) || 'nenhum');
+  for (let s = 0; s < 5; s++) await resumo(`menu, segundo ${s + 1}`, pronto + s * 1000, pronto + (s + 1) * 1000);
+  await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
+  const jogou = await pagina.evaluate(() => performance.now());
+  for (let s = 0; s < 5; s++) await resumo(`jogando, segundo ${s + 1}`, jogou + s * 1000, jogou + (s + 1) * 1000);
+  for (const c of ['motorista', 'cima']) {
+    await pagina.keyboard.press('KeyC');
+    const t = await pagina.evaluate(() => performance.now());
+    await resumo(`câmera ${c}, 1º segundo`, t, t + 1000);
+  }
+  await foto('fluidez');
 }

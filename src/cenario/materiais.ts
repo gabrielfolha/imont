@@ -207,14 +207,28 @@ function janelasLonge(): Texture {
   }, true);
 }
 
-export type Materiais = ReturnType<typeof criarMateriais>;
+export type Materiais = Awaited<ReturnType<typeof criarMateriais>>;
 
-export function criarMateriais() {
+/** Pinta as texturas uma a uma: `pausa` recebe quanto já foi (0 a 1) e deixa a tela respirar entre elas. */
+export async function criarMateriais(pausa: (parte: number) => Promise<void>) {
+  const TOTAL = 9;
+  let feitas = 0;
+  const pintar = async (f: () => Trio): Promise<Trio> => {
+    const t = f();
+    await pausa(++feitas / TOTAL);
+    return t;
+  };
   const doTrio = (t: Trio, relevo = 1, extra: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}) =>
     new MeshStandardMaterial({ ...t, normalScale: new Vector2(relevo, relevo), metalness: 0, ...extra });
-  const paredes = reboco();
-  const pista = asfalto(0.33);
-  const ladrilhoPastilha = pastilha();
+  const paredes = await pintar(reboco);
+  const pista = await pintar(() => asfalto(0.33));
+  const ladrilhoPastilha = await pintar(pastilha);
+  const sarjeta = await pintar(() => concreto(0.5, true));
+  const guia = await pintar(guiaPintada);
+  const pedras = await pintar(pedraPortuguesa);
+  const contrapiso = await pintar(() => concreto(0.42, false));
+  const cimento = await pintar(() => concreto(0.6, false));
+  const barro = await pintar(telha);
   const lisos = new Map<string, MeshStandardMaterial>();
   const liso = (color: string, roughness = 0.7, metalness = 0) => {
     const chave = `${color}|${roughness}|${metalness}`;
@@ -228,12 +242,12 @@ export function criarMateriais() {
   return {
     asfalto: doTrio(pista, 0.5),
     remendo: doTrio(pista, 0.6, { color: '#b3afaa', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-    sarjeta: doTrio(concreto(0.5, true)),
-    guia: doTrio(guiaPintada()),
-    calcada: doTrio(pedraPortuguesa(), 1.1),
-    piso: doTrio(concreto(0.42, false)),
-    cimento: doTrio(concreto(0.6, false)),
-    telha: doTrio(telha(), 1.4),
+    sarjeta: doTrio(sarjeta),
+    guia: doTrio(guia),
+    calcada: doTrio(pedras, 1.1),
+    piso: doTrio(contrapiso),
+    cimento: doTrio(cimento),
+    telha: doTrio(barro, 1.4),
     /** Parede rebocada na cor pedida, reaproveitada. */
     parede(cor: string): MeshStandardMaterial {
       let m = cores.get(cor);

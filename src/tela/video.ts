@@ -1,7 +1,8 @@
 import { ACESFilmicToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer } from 'three';
+import { Resolucao } from './resolucao';
 
 const PROPORCAO_MAXIMA = 2;
-const PROPORCAO_MINIMA = 0.8;
+const teto = () => Math.min(devicePixelRatio, PROPORCAO_MAXIMA);
 
 /** Renderizador, tamanho da tela e resolução automática. */
 export class Video {
@@ -9,8 +10,7 @@ export class Video {
   readonly gpu: string;
   /** Desliga a resolução automática (medição). */
   automatica = true;
-  private proporcao = Math.min(devicePixelRatio, PROPORCAO_MAXIMA);
-  private espera = 3;
+  readonly resolucao = new Resolucao(teto());
   largura = 1;
   altura = 1;
 
@@ -29,37 +29,34 @@ export class Video {
     const gl = r.getContext();
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-    addEventListener('resize', () => this.medir());
+    addEventListener('resize', () => {
+      // levar a janela para outro monitor muda a densidade
+      const cheia = this.resolucao.valor === this.resolucao.teto;
+      this.resolucao.teto = teto();
+      if (cheia || this.resolucao.valor > this.resolucao.teto) this.resolucao.valor = this.resolucao.teto;
+      this.medir();
+    });
     this.medir();
   }
 
   get escala(): number {
-    return this.proporcao;
+    return this.resolucao.valor;
   }
 
   fixarEscala(p: number): void {
-    this.proporcao = p;
+    this.resolucao.valor = p;
     this.medir();
   }
 
   private medir(): void {
     this.largura = innerWidth;
     this.altura = innerHeight;
-    this.r.setPixelRatio(this.proporcao);
+    this.r.setPixelRatio(this.escala);
     this.r.setSize(this.largura, this.altura, false);
   }
 
-  /** Abaixo de 50 quadros por segundo corta resolução; com folga de sobra, devolve aos poucos. */
-  regular(fps: number, dt: number): void {
-    if (!this.automatica) return;
-    this.espera -= dt;
-    if (this.espera > 0) return;
-    this.espera = 2;
-    const teto = Math.min(devicePixelRatio, PROPORCAO_MAXIMA);
-    if (fps < 50 && this.proporcao > PROPORCAO_MINIMA) this.fixarEscala(Math.max(PROPORCAO_MINIMA, this.proporcao * 0.85));
-    else if (fps > 58 && this.proporcao < teto) {
-      this.espera = 8;
-      this.fixarEscala(Math.min(teto, this.proporcao * 1.08));
-    }
+  /** Um quadro desenhado: acerta a resolução se for preciso. */
+  regular(dt: number, gpuMs: number | null): void {
+    if (this.automatica && this.resolucao.quadro(dt, gpuMs)) this.medir();
   }
 }

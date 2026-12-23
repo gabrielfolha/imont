@@ -9,7 +9,9 @@ import { type Acao, Entrada } from './jogo/entrada';
 import { PASSO, Partida } from './jogo/partida';
 import { MISSOES } from './mapa/missoes';
 import { Som } from './som/som';
-import { Cameras } from './tela/cameras';
+import { aquecer } from './tela/aquecer';
+import { Cameras, type NomeCamera } from './tela/cameras';
+import type { Avisar } from './tela/carregando';
 import { acenderLuzes, posicionar } from './tela/carro';
 import { Hud } from './tela/hud';
 import { Medidor } from './tela/medidor';
@@ -24,8 +26,6 @@ export class Jogo {
   readonly ajustes = lerAjustes();
   readonly opcoes = lerOpcoes();
   readonly modelo = criarHatch91(hatch91);
-  readonly video: Video;
-  readonly cenario: Cenario;
   readonly partida: Partida;
   readonly cameras = new Cameras();
   readonly espelhos: Retrovisores;
@@ -41,9 +41,18 @@ export class Jogo {
   private ultimo = 0;
   private pausouEm = 0;
 
-  constructor(J: Jolt, private readonly app: HTMLElement) {
-    this.video = new Video(app);
-    this.cenario = criarCenario(this.video.r);
+  /** Monta tudo por partes, avisando o andamento, e só devolve com os shaders prontos. */
+  static async abrir(J: Jolt, app: HTMLElement, avisar: Avisar): Promise<Jogo> {
+    const trecho = (de: number, ate: number): Avisar => (p, texto) => avisar(de + (ate - de) * p, texto);
+    const video = new Video(app);
+    const cenario = await criarCenario(video.r, trecho(0.1, 0.35));
+    await avisar(0.38, 'Montando o carro');
+    const jogo = new Jogo(J, app, video, cenario);
+    await jogo.aquecer(trecho(0.45, 0.72));
+    return jogo;
+  }
+
+  private constructor(J: Jolt, private readonly app: HTMLElement, readonly video: Video, readonly cenario: Cenario) {
     this.modelo.grupo.traverse((o) => (o.castShadow = true));
     this.espelhos = new Retrovisores(this.modelo);
     this.cenario.cena.add(this.modelo.grupo);
@@ -78,6 +87,19 @@ export class Jogo {
       if (document.hidden && this.tela === 'jogando' && !this.entrada.imposto) this.pausar();
     });
     this.mostrarVaga();
+  }
+
+  /** Compila e desenha uma vez cada câmera, com as vagas acesas, atrás da tela de abertura. */
+  private async aquecer(avisar: Avisar): Promise<void> {
+    const { nome } = this.cameras;
+    const vista = (n: NomeCamera) => () => {
+      this.cameras.trocar(n);
+      this.quadro(0);
+    };
+    const { cena } = this.cenario;
+    const passadas = [{ cena, camera: this.cameras.camera, alvo: null }, ...this.espelhos.passadas(cena)];
+    await aquecer({ r: this.video.r, passadas, quadros: [vista('atras'), vista('motorista'), vista('cima'), vista('vitrine')] }, avisar);
+    this.cameras.trocar(nome);
   }
 
   private pontosDosEspelhos(): V3[] {
@@ -228,13 +250,14 @@ export class Jogo {
   }
 
   iniciar(): void {
+    this.video.resolucao.descansar();
     this.video.r.setAnimationLoop((agora) => {
-      const dt = this.ultimo ? Math.min(0.1, (agora - this.ultimo) / 1000) : 1 / 60;
+      const passou = this.ultimo ? (agora - this.ultimo) / 1000 : 1 / 60;
       this.ultimo = agora;
       this.medidor.comecar(agora);
-      this.quadro(dt);
+      this.quadro(Math.min(0.1, passou));
       this.medidor.terminar();
-      if (!document.hidden) this.video.regular(this.medidor.fps, dt);
+      this.video.regular(passou, this.medidor.gpuMs);
     });
   }
 }
