@@ -38,7 +38,7 @@ import { CameraRe, queremCameraRe } from '../tela/camera-re';
 import { Cameras, type NomeCamera } from '../tela/cameras';
 import { type Avisar, respirar } from '../tela/carregando';
 import { Cortina } from '../tela/cortina';
-import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
+import { acenderLuzes, acenderRua, moverPainel, posicionar } from '../tela/carro';
 import { botao, el } from '../tela/dom';
 import { espelhosNaTela, trocarEspelhos } from '../tela/espelhos-na-tela';
 import { OlhadaEmVolta, estrear } from '../tela/estreia';
@@ -63,6 +63,9 @@ import type { Indice } from './formato';
 import { Lote } from './lote';
 import { LoteNoMapa } from './lote-no-mapa';
 import type { MapaNaCidade } from './mapa-na-cidade';
+import { luzesDaCasa } from '../noite/casa-acesa';
+import { Noite } from '../noite/noite';
+import { luzesDoRestaurante } from '../noite/restaurante-aceso';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { CasaNoJogo } from '../casa/ligacao';
@@ -163,6 +166,7 @@ export class JogoReal {
   static async abrir(fisica: Promise<Jolt>, adiantado: Promise<Adiantado>, app: HTMLElement, avisar: Avisar): Promise<JogoReal> {
     const vindo = Promise.all([fisica, adiantado]);
     const video = new Video(app);
+    Noite.ensinar();
     const cena = new Scene();
     cena.fog = new FogExp2(COR_NEBLINA, 0.0052);
     cena.environment = criarAmbiente(video.r);
@@ -192,18 +196,23 @@ export class JogoReal {
     vestirJuntos(materiais);
     vestirChao(materiais, texturas);
     const colados = criarMateriaisMarcos();
-    luz.aoEscurecer = colados.anoitecer;
     const vistas = new VariasVistas(cena, materiais, unicos);
     const cidade = new Cidade(indice, gerador, materiais, unicos, colados, passeio.mundo);
     if (comeco?.dia) cidade.passarHora(comeco.dia.minutos);
     cidade.entrarNa(cena);
+    const noite = new Noite(cena, cidade, passeio.quebra);
+    luz.aoEscurecer = (quanto) => noite.escurecer(quanto);
     cena.add(modelo.grupo);
     const { restaurante, casa: loteDaCasa } = mapas.lotes;
     // só depois da cidade: o chão do lote entra por cima do dela
     const lote = restaurante ? new Lote(new RestauranteNaCidade(mapas, restaurante), cena, passeio.mundo, unicos) : null;
     // o que se derruba nas calçadas e no lote: perto de quem joga tem corpo, longe é só desenho
-    if (lote) passeio.chaoDe = lote.chaoDe(passeio.chaoDe);
+    if (lote) {
+      passeio.chaoDe = lote.chaoDe(passeio.chaoDe);
+      cidade.lojas.fixas('restaurante', luzesDoRestaurante(lote.casa.lugar, lote.casa.frente));
+    }
     const casa = loteDaCasa ? new CasaNoJogo(loteDaCasa, cena, passeio, unicos, lote?.lampadas ?? null) : null;
+    if (casa) cidade.lojas.fixas('casa', luzesDaCasa(casa.casa.lugar, casa.casa.planta));
     const soltas = (cidade.soltas = new RuaQueQuebra(passeio.mundo, passeio.quebra, unicos, (px, pz) => (lote?.casa.dentro(px, pz) ? lote.casa.mapa.altura(px, pz, passeio.dele.objeto.pos[1] + 0.3) : (casa?.casa.altura(px, pz, passeio.dele.objeto.pos[1]) ?? null))));
     if (lote) soltas.quebrados.registrar(lote.montado);
     cena.add(soltas.quebrados.grupo);
@@ -225,7 +234,7 @@ export class JogoReal {
       }
     }
     await avisar(0.8, 'Aquecendo a placa de vídeo');
-    const jogo = new JogoReal(app, video, cena, vistas, sol, luz, cidade, lote, soltas, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas, casa);
+    const jogo = new JogoReal(app, video, cena, vistas, sol, luz, cidade, lote, soltas, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas, casa, noite);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await fotos;
     // enquanto a placa de vídeo compila, o processador espera: é a hora de abrir a de som
@@ -245,6 +254,8 @@ export class JogoReal {
     readonly consulta: ConsultaCidade,
     /** A casa do personagem, em que se entra. Nula se a cidade não tem o lote dela. */
     readonly casa: CasaNoJogo | null,
+    /** Os postes e as outras luzes da rua. */
+    readonly noite: Noite,
   ) {
     this.meioDia = { sol: sol.luz.intensity, cor: sol.luz.color.clone(), ambiente: cena.environmentIntensity };
     this.entrada = new Entrada(video.r.domElement, this.ajustes, this.opcoes);
@@ -366,6 +377,7 @@ export class JogoReal {
 
   private usarVida(vida: Vida): void {
     this.vida = vida;
+    vida.acender(this.noite.carros);
     const { terreo } = vida;
     vida.terreo = (x, z) => this.lote?.terreo(x, z) ?? this.casa?.terreo(x, z) ?? terreo(x, z);
     vida.usarMundo(this.passeio.mundo, (x, z) => this.passeio.pisoEm(x, z));
@@ -616,6 +628,7 @@ export class JogoReal {
     if (a === 'setaEsquerda') setas.alternar('esquerda');
     else if (a === 'setaDireita') setas.alternar('direita');
     else if (a === 'alerta') setas.alternarAlerta();
+    else if (a === 'luzAlta') this.hud.avisar(this.luz.trocarFacho());
     else if (a === 'camera') this.cameras.proxima();
     else if (a === 'espelhos') this.passeio.frota.abrirEspelhos(this.passeio.dele) || this.hud.avisar(trocarEspelhos(this.opcoes, this.cameras.nome === 'motorista'));
     else if (a === 'recomecar') {
@@ -643,8 +656,10 @@ export class JogoReal {
       this.quadro(0);
     };
     this.soltas.ensaiar(true);
+    this.noite.ensaiar(true);
     await aquecer({ r: this.video.r, passadas: this.passadas(), quadros: [vista('motorista'), vista('cima'), vista('atras')] }, (p, t) => avisar(0.8 + p * 0.2, t));
     this.soltas.ensaiar(false);
+    this.noite.ensaiar(false);
     this.cameras.trocar('atras');
   }
 
@@ -701,6 +716,8 @@ export class JogoReal {
     this.atendimento.desenhar(dt);
     historia?.desenhar(jogando ? dt : 0);
     this.vida?.desenhar(jogando ? dt : 0, camera, p.entrePassos);
+    acenderRua(this.modelo, p.ficha, this.noite.carros);
+    this.noite.quadro(this.video.r, camera, this.dia?.minutos ?? 0);
     // chegando a pé perto de um carro da rua, o modelo inteiro dele é montado antes de a porta abrir
     if (this.aPe.quem.modo === 'aPe') {
       const perto = p.frota.perto(x, z, 6);
@@ -765,6 +782,7 @@ export class JogoReal {
     const [{ Historia }, { MapaNaCidade }] = await Promise.all([import('../historia/ligacao'), import('./mapa-na-cidade')]);
     this.historia = await Historia.abrir(this);
     this.mapa = new MapaNaCidade(this, this.historia);
+    for (const _ of this.noite.aoLonge.espalhar(this.historia.cidade.ruas.pecas.map((q) => q.via))) await respirar();
   }
 
   iniciar(): void {

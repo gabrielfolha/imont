@@ -1,4 +1,6 @@
 import { MeshStandardMaterial, type Scene, ShaderChunk, type WebGLRenderer } from 'three';
+import { JANELAS, JANELA_ACESA } from '../noite/janelas';
+import { relogio } from '../noite/relogio';
 import { CAMADA, LADRILHOS } from './camadas';
 import type { Texturas } from './texturas';
 
@@ -290,6 +292,7 @@ export function criarMestre(t: Texturas): MeshStandardMaterial {
 export function criarVidro(): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ roughness: 0.06, metalness: 0, envMapIntensity: 1.25 });
   m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { minuto: relogio.minuto, noite: relogio.noite });
     s.vertexShader = trocar(s.vertexShader, {
       '#include <common>': `#include <common>\n${VERTICE_PARS}\nvarying vec3 vOlhar;`,
       '#include <begin_vertex>': `${VERTICE}
@@ -300,11 +303,13 @@ export function criarVidro(): MeshStandardMaterial {
     s.fragmentShader = trocar(s.fragmentShader, {
       '#include <common>': /* glsl */ `#include <common>
       flat varying vec4 vCamada; varying vec4 vCor; varying vec4 vGasto; varying vec2 vPeca; varying vec3 vNormalMapa; varying vec3 vOlhar;
+      uniform float minuto, noite;
+      ${JANELA_ACESA}
       float sorte(float n) { return fract(sin(n * 91.345) * 47453.5453); }`,
-      // vGasto: largura, altura, semente da janela, quanto a cortina fecha
+      // vGasto: largura, altura, número da janela inteira e semente da folha, quanto a cortina fecha
       '#include <map_fragment>': /* glsl */ `
       vec2 vao = vGasto.xy;
-      float sem = floor(vGasto.z * 997.0);
+      float sem = floor(fract(vGasto.z) * 997.0);
       vec3 dir = vOlhar / max(vOlhar.z, 0.08);
       vec2 cort = vPeca * vao + dir.xy * 0.14;
       float meia = vao.x * 0.5;
@@ -323,7 +328,17 @@ export function criarVidro(): MeshStandardMaterial {
       vec3 parede = t == sala.z ? vec3(0.20, 0.17, 0.13) : (t == tx ? vec3(0.17, 0.145, 0.11) : (dir.y > 0.0 ? vec3(0.22, 0.20, 0.17) : vec3(0.085, 0.06, 0.042)));
       float fundo = exp(-t * 0.95) * 0.55 + 0.05;
       vec3 quarto = parede * fundo * vCor.rgb;
-      diffuseColor.rgb = mix(quarto, tecido * vCor.rgb, noLado);`,
+      diffuseColor.rgb = mix(quarto, tecido * vCor.rgb, noLado);
+      float numero = floor(vGasto.z) / ${JANELAS.toFixed(1)};
+      float acesa = noite > 0.0 && numero > 0.0 ? noite * janelaAcesa(numero, minuto) : 0.0;`,
+      // a lâmpada fica no teto, no meio do cômodo: clareia o alto das paredes, e a cortina fechada brilha por igual
+      '#include <emissivemap_fragment>': /* glsl */ `if (acesa > 0.0) {
+        vec3 onde = p0.xyx * vec3(1.0, 1.0, 0.0) + dir * t;
+        vec3 ate = vec3(sala.x * 0.5, 2.5, 1.5) - onde;
+        vec3 comodo = parede * (1.1 + 5.5 / (1.0 + dot(ate, ate) * 1.3));
+        vec3 pano = tecido * (1.5 + 0.9 * smoothstep(0.0, 1.0, vPeca.y));
+        totalEmissiveRadiance += acesa * corDaLampada(numero) * mix(comodo, pano, noLado) * vCor.a;
+      }`,
       '#include <lights_physical_fragment>': `#include <lights_physical_fragment>
       material.specularColor = vec3(0.085); material.specularColorBlended = vec3(0.085); material.specularF90 = 1.0;`,
       '#include <aomap_fragment>': 'reflectedLight.indirectSpecular *= mix(0.25, 1.0, vCor.a);',

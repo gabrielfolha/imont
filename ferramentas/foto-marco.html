@@ -17,6 +17,7 @@ import * as emBlocos from '/src/marcos/bloco.ts';
 import { lerBloco } from '/src/real/formato.ts';
 import { chaoDe, gerarBloco } from '/src/real/gerar.ts';
 import { criarMateriaisReais, ladrilho } from '/src/real/materiais-reais.ts';
+import { relogio } from '/src/noite/relogio.ts';
 import { Relevo } from '/src/real/relevo.ts';
 
 const [L, A] = [innerWidth, innerHeight];
@@ -266,7 +267,8 @@ window.foto = (f) => {
   cam.lookAt(V(f.para));
   cam.updateProjectionMatrix();
   sol.seguir(V(f.para));
-  colados.anoitecer(f.noite ?? 0);
+  relogio.noite.value = f.noite ?? 0;
+  relogio.minuto.value = f.noite ? 1200 : 900;
   r.render(cena, cam);
   r.info.reset();
 };
