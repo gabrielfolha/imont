@@ -219,7 +219,7 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .turno .numeros { margin-top: 7px; justify-content: space-between; }
 .turno .depois { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--linha); color: #cfccc4; font-size: 13px; }
 .turno .depois:empty { display: none; }
-.turno .paciencia { position: static; width: auto; height: 6px; margin: 9px 0 3px; border: 0; border-radius: 3px; background: rgba(255, 255, 255, 0.14); box-shadow: none; overflow: hidden; }
+.turno .paciencia { height: 6px; margin: 9px 0 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
 .paciencia i { display: block; height: 100%; width: calc(var(--resta, 1) * 100%); border-radius: 3px; background: var(--verde); }
 .paciencia i[data-humor='medio'] { background: var(--amarelo); }
 .paciencia i[data-humor='ruim'] { background: var(--vermelho); }
