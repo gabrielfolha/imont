@@ -40,6 +40,8 @@ export interface JogoDoDia {
 
 /** De quão perto se alcança o portão, em metros. */
 const NO_PORTAO = 1.3;
+/** Tão perto da própria porta ninguém se muda para a do vizinho: em terreno estreito os dois portões quase se encostam. */
+const DA_PORTA = 4;
 /** Dormiu com o carro mais longe que isto: alguém busca. */
 const LONGE = 90;
 /** Metros ao longo da rua, a partir do portão, em que se tenta deixar o carro quando a frente está tomada. */
@@ -130,6 +132,7 @@ export class Rotina {
     const ate = (l: Lugar) => Math.hypot(l.porta.x - p.x, l.porta.z - p.z);
     const perto = (l: Lugar): boolean => ate(l) < Math.min(NO_PORTAO, this.jogo.ateUmCarro);
     if (perto(casa)) return comSono && !interior ? { dica: 'dormir', longe: ate(casa), fazer: () => this.dormir() } : null;
+    if (ate(casa) < DA_PORTA) return null;
     // o lote em que ele começou é reservado, e não está entre os prédios
     const outra = [...this.cidade.moradiasPerto(p.x, p.z, NO_PORTAO), this.primeira].filter(perto).sort((a, b) => ate(a) - ate(b))[0];
     return outra ? { dica: 'morar aqui', longe: ate(outra), fazer: () => this.mudar(outra) } : null;
