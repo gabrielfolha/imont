@@ -3,6 +3,7 @@ import { hatch91, lumiar4 } from '../src/carros';
 import { capacidadeDe } from '../src/fisica/tanque';
 import { Posses, type Pressoes, calibragemDe, malandro } from '../src/jogo/posses';
 import { Abastecimento, LIBRAS, MURCHO, PRECO_LITRO, calibrar, fala, maisMurcho, maisPerto, ocasiaoDe, paradaDe, todasAsFalas, vazar } from '../src/jogo/posto';
+import type { Bloco, Predio } from '../src/real/formato';
 import { postoDele } from '../src/real/frentista';
 import { gerar, lerCidade } from './apoio-real';
 
@@ -122,13 +123,18 @@ it('o frentista fala curto e não se repete em seguida', () => {
 
 describe('posto na cidade', () => {
   const c = lerCidade();
+  const todos = [...c.blocos.values()].flatMap((b) => b.predios.filter((p) => p.uso === 'posto').map((p) => ({ b, p })));
+  /** O da história é o do lote do índice; os outros são postos de verdade, no endereço deles. */
+  const lote = c.indice.lotes!.posto!;
+  const meioDaFrente = (p: Predio) => { const [u, v] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!]; return [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2] as const; };
+  const naFrente = (p: Predio) => { const [x, z] = meioDaFrente(p); return Math.hypot(x - lote.x, z - lote.z) < 3; };
+  const daHistoria = todos.find(({ p }) => naFrente(p))!;
+  /** As paradas que ficam no terreno deste posto, e não no do vizinho de bloco. */
+  const paradasDe = ({ b, p }: (typeof todos)[number]) => gerar(c, b.i, b.j).paradas.filter((q) => { const [x, z] = meioDaFrente(p); return Math.hypot(q.x - x, q.z - z) < 40; });
 
-  it('há um só, num lote por regra e perto de onde se começa, com bombas e calibrador no plano', () => {
-    const postos = [...c.blocos.values()].flatMap((b) => b.predios.filter((p) => p.uso === 'posto').map((p) => ({ b, p })));
-    expect(postos).toHaveLength(1);
-    const { b, p } = postos[0]!;
-    expect(p.porRegra).toBe(true);
-    const { paradas } = gerar(c, b.i, b.j);
+  it('o da história é um só, num lote por regra e perto de onde se começa, com bombas e calibrador no plano', () => {
+    expect(todos.filter(({ p }) => p.porRegra)).toEqual([daHistoria]);
+    const paradas = paradasDe(daHistoria);
     expect(paradas.filter((q) => q.tipo === 'abastecer').length).toBeGreaterThanOrEqual(2);
     expect(paradas.some((q) => q.tipo === 'calibrar')).toBe(true);
     const ys = paradas.map((q) => q.y);
@@ -138,8 +144,10 @@ describe('posto na cidade', () => {
   });
 
   it('o carro pisa no piso que se vê, e não na terra que mergulha por baixo dele', () => {
-    const b = [...c.blocos.values()].find((q) => q.predios.some((p) => p.uso === 'posto'))!;
-    const g = gerar(c, b.i, b.j);
+    for (const { b } of todos) pisar(gerar(c, b.i, b.j));
+  });
+
+  function pisar(g: ReturnType<typeof gerar>): void {
     const chao = g.malhas.filter((m) => m.nome !== 'colisao');
     const altura = (x: number, z: number): number => {
       let alto = -Infinity;
@@ -163,11 +171,10 @@ describe('posto na cidade', () => {
         expect(Math.abs(h - p.y), `${p.tipo} ${ao} ${lado}`).toBeLessThan(0.08);
       }
     }
-  });
+  }
 
   it('o frentista espera atrás da ilha, fora da faixa dos carros, dos dois lados dela', () => {
-    const b = [...c.blocos.values()].find((q) => q.predios.some((p) => p.uso === 'posto'))!;
-    const bombas = gerar(c, b.i, b.j).paradas.filter((q) => q.tipo === 'abastecer');
+    const bombas = paradasDe(daHistoria).filter((q) => q.tipo === 'abastecer');
     for (const p of bombas) {
       const { ilha, espera } = postoDele(p);
       expect(Math.hypot(ilha.x, ilha.z)).toBeCloseTo(1, 6);
@@ -180,13 +187,13 @@ describe('posto na cidade', () => {
     }
   });
 
-  it('a guia está rebaixada na frente dele, numa entrada e numa saída', () => {
-    const b = [...c.blocos.values()].find((q) => q.predios.some((p) => p.uso === 'posto'))!;
-    const p = b.predios.find((q) => q.uso === 'posto')!;
-    const [u, v] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
-    const [x, z] = [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2];
+  it('onde se abastece a guia está rebaixada na frente, numa entrada e numa saída', () => {
+    for (const { b, p } of todos.filter((q) => paradasDe(q).some((k) => k.tipo === 'abastecer'))) entradas(b, meioDaFrente(p));
+  });
+
+  function entradas(b: Bloco, [x, z]: readonly [number, number]): void {
     const perto = b.vias.flatMap((q) => q.rebaixos.map((r) => ({ r, e: q.estacoes.reduce((m, e) => (Math.abs(e.s - r.s) < Math.abs(m.s - r.s) ? e : m)) })))
       .filter(({ r, e }) => r.largura >= 5.5 && Math.hypot(e.x - x, e.z - z) < 20);
-    expect(new Set(perto.map(({ r }) => r.s.toFixed(1))).size).toBeGreaterThan(1);
-  });
+    expect(new Set(perto.map(({ r }) => r.s.toFixed(1))).size, `posto em ${x.toFixed(0)}, ${z.toFixed(0)}`).toBeGreaterThan(1);
+  }
 });

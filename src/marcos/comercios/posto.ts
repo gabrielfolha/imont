@@ -15,6 +15,10 @@ const MARCAS = [
 const PRECOS: readonly (readonly [Aviso, readonly Aviso[]])[] = [['GASOLINA', ['6,19', '6,05']], ['ADITIVADA', ['6,39']], ['ETANOL', ['4,29', '4,35']], ['DIESEL', ['5,98', '6,05']]];
 const ILHA = 4.4;
 
+/** O carro para nivelado aqui? Posto em terreno que desce fica só de cenário: sem isto a roda sairia do piso. `dx`, `dz`: o rumo do carro. */
+const nivelado = (o: Obra, x: number, z: number, dx: number, dz: number): boolean =>
+  [[1.3, 0.74], [1.3, -0.74], [-1.3, 0.74], [-1.3, -0.74]].every(([ao, lado]) => Math.abs(o.chao(x + dx * ao! - dz * lado!, z + dz * ao! + dx * lado!) - o.chao(x, z)) < 0.07);
+
 /** Posto inteiro no contorno: loja no fundo, cobertura na frente com as ilhas, calibrador e totem na beira da rua. */
 export function posto(o: Obra): void {
   const { m, r } = o;
@@ -108,7 +112,7 @@ function ilha(o: Obra, x: number, z: number, alto: number, marca: (typeof MARCAS
   });
   for (const s of [1, -1]) {
     const [mx, mz] = m.noMapa(x, z + s * (meia + 1.15));
-    o.feito.paradas.push({ tipo: 'abastecer', x: mx, y: o.chao(x, z + s * (meia + 1.15)), z: mz, rumo: rumoDe(m, s, 0) });
+    if (nivelado(o, x, z + s * (meia + 1.15), 1, 0)) o.feito.paradas.push({ tipo: 'abastecer', x: mx, y: o.chao(x, z + s * (meia + 1.15)), z: mz, rumo: rumoDe(m, s, 0) });
     faixa(o, x - ILHA / 2, z + s * (meia + 2.25), x + ILHA / 2, z + s * (meia + 2.25), 0.1, TINTA_BRANCA);
   }
 }
@@ -214,7 +218,7 @@ export function calibrador(o: Obra, x: number, z: number, cor: Acabamento): void
   });
   const px = x - 1.75;
   const [mx, mz] = m.noMapa(px, z);
-  o.feito.paradas.push({ tipo: 'calibrar', x: mx, y: o.chao(px, z), z: mz, rumo: rumoDe(m, 0, 1) });
+  if (nivelado(o, px, z, 0, 1)) o.feito.paradas.push({ tipo: 'calibrar', x: mx, y: o.chao(px, z), z: mz, rumo: rumoDe(m, 0, 1) });
   for (const s of [-1, 1]) faixa(o, px + s * 1.25, z - 2.5, px + s * 1.25, z + 2.5, 0.1, AMARELO);
 }
 
