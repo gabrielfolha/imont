@@ -23,6 +23,8 @@ const MUDOU = 15;
 const TENTA = 3;
 /** Fora do foco por mais do que isto, o carro vai embora assim que ninguém estiver vendo; o dobro, vai de qualquer jeito. */
 const SOBRA = 25;
+/** De quanto em quanto do carro se confere se alguém o vê, em metros. */
+const PALMO = 0.6;
 
 /**
  * Por onde os carros entram e saem da rua. Num bairro fechado, pelas pontas dele. Numa cidade, só há carros em volta
@@ -142,12 +144,13 @@ export class Entradas {
     this.entrar(m, via, s, via.limite * 0.6, aoEntrar);
   }
 
-  /** Ninguém vê o carro, nem a frente nem a traseira? */
+  /** Ninguém vê o carro, de ponta a ponta? Olhar só o meio e os para-choques deixava um ônibus surgir no vão entre dois prédios. */
   private sumido(comprimento: number, em: (atras: number) => { x: number; z: number }): boolean {
-    return [0.5, 0, 1].every((u) => {
-      const { x, z } = em(comprimento * u);
-      return this.escondido(x, z);
-    });
+    for (let s = 0; s < comprimento + PALMO; s += PALMO) {
+      const { x, z } = em(Math.min(s, comprimento));
+      if (!this.escondido(x, z)) return false;
+    }
+    return true;
   }
 
   private sortear(vias: readonly Via[]): Via {
