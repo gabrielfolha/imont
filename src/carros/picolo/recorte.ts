@@ -17,9 +17,19 @@ const distancia = (p: P3, a: P3, b: P3) => {
 
 /** Tira os pontos que não fazem falta: o contorno novo passa a menos de `tol` metros do antigo, medido na chapa. */
 export function enxugar(k: Contorno, mapa: Mapa, tol: number): Contorno {
-  const { c, fixo } = k;
+  // trecho comprido ganha pontos no meio, senão a dobra corta caminho por dentro da curva
+  const c: P2[] = [];
+  const solta: boolean[] = [];
+  k.c.forEach((a, i) => {
+    const b = k.c[(i + 1) % k.c.length]!;
+    const livre = !k.fixo(a, b, i);
+    const partes = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1));
+    for (let j = 0; j < partes; j++) {
+      c.push([misturar(a[0], b[0], j / partes), misturar(a[1], b[1], j / partes)]);
+      solta.push(livre);
+    }
+  });
   const n = c.length;
-  const solta = c.map((a, i) => !fixo(a, c[(i + 1) % n]!, i));
   const p3 = c.map(([s, t]) => mapa.p(s, t));
   const fica = c.map((_, i) => solta[i] !== solta[(i + n - 1) % n]);
   // sem troca de tipo de beirada, ancora nos dois pontos mais distantes
@@ -84,6 +94,6 @@ const DOBRA_LEVE: P2[] = [[0, 0], [0.0022, 0.011]];
 
 /** Chapa com fresta em volta: igual à comum, com a dobra mais barata. */
 export function chapaDe(m: Malha, mapa: Mapa, k: Contorno, us: number[], vs: number[]) {
-  const e = enxugar(k, mapa, m.leve ? 0.002 : 0.0007);
+  const e = enxugar(k, mapa, m.leve ? 0.002 : 0.0011);
   m.painel(mapa, deslocar(e.c, -(FRESTA + 0.0024), e.fixo), { us, vs, parado: e.fixo, borda: m.leve ? DOBRA_LEVE : DOBRA });
 }
