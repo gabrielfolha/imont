@@ -2,6 +2,7 @@ import {
   AddEquation, BufferAttribute, type BufferGeometry, Camera, Color, CustomBlending, DoubleSide, ExternalTexture, HalfFloatType, InstancedBufferGeometry, LinearFilter, Mesh, NoBlending, OneFactor, Scene, ShaderChunk,
   ShaderLib, ShaderMaterial, Vector4, type WebGLRenderer, WebGLRenderTarget,
 } from 'three';
+import { FACHO, farolDoJogador } from './farol';
 
 /*
  * A luz da rua à noite. São uns 400 postes em volta de quem joga, mais os faróis do trânsito e as vitrines: como luzes do
@@ -26,7 +27,7 @@ const deTodos = <T extends object>(o: T): T => Object.assign(o, { clone: () => o
 const textura = deTodos(new ExternalTexture());
 /** x: quanto da noite já chegou; y: quanto da luz da rua se espalha para onde ela não bate; z: a altura zero da janela dos postes; w: a da rente. */
 const liga = deTodos(new Vector4());
-/** Meio da janela no mapa (x, z) e 1 / metros dela: a dos postes em xyz, e em w o 1 / metros da rente. */
+/** Meio da janela no mapa (x, z) e 1 / metros dela. Em w, na dos postes, quanto da luz alta do farol de quem joga está ligada. */
 const janela = deTodos(new Vector4());
 const janelaRente = deTodos(new Vector4());
 /** O que a noite faz com a luz e o reflexo do céu, que foram feitos para o dia. */
@@ -38,7 +39,7 @@ uniform vec4 ntLiga;
 uniform vec4 ntJanela;
 uniform vec4 ntRente;
 uniform vec3 ntCeu;
-`;
+${FACHO}`;
 
 const LUZ = /* glsl */ `
 #if defined( RE_Direct ) && defined( RE_IndirectDiffuse )
@@ -91,12 +92,16 @@ if ( ntLiga.x > 0.0 ) {
 #endif
 `;
 
-/** Lâmpada apagada nem entra na conta: de dia o farol de quem joga não custa. */
-function pouparFarol(trecho: string): string {
+/** O farol de quem joga ganha o desenho dele. Apagado, nem entra na conta: de dia não custa. */
+function desenharFarol(trecho: string): string {
   const inicio = trecho.indexOf('NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )');
   const i = trecho.indexOf('RE_Direct( directLight', inicio);
   if (inicio < 0 || i < 0) throw new Error('shader do farol mudou');
-  return `${trecho.slice(0, i)}if ( directLight.visible ) ${trecho.slice(i)}`;
+  const fim = trecho.indexOf(';', i) + 1;
+  return `${trecho.slice(0, i)}if ( directLight.visible ) {
+			directLight.color *= ntFacho( directLight.direction, spotLight.direction, length( spotLight.position - geometryPosition ), geometryNormal );
+			${trecho.slice(i, fim)}
+		}${trecho.slice(fim)}`;
 }
 
 /** Ensina a todos os materiais que o Three compilar daqui em diante a ler a luz da rua. Chame antes de criar o primeiro. */
@@ -104,7 +109,7 @@ export function ensinarNoite(): void {
   if (ShaderChunk.lights_pars_begin.includes('ntMapa')) return;
   ShaderChunk.lights_pars_begin += PARS;
   ShaderChunk.lights_fragment_maps += LUZ;
-  ShaderChunk.lights_fragment_begin = pouparFarol(ShaderChunk.lights_fragment_begin);
+  ShaderChunk.lights_fragment_begin = desenharFarol(ShaderChunk.lights_fragment_begin);
   const seus = { ntMapa: { value: textura }, ntLiga: { value: liga }, ntJanela: { value: janela }, ntRente: { value: janelaRente }, ntCeu: { value: doCeu } };
   for (const nome of ['physical', 'lambert'] as const) Object.assign(ShaderLib[nome]!.uniforms, seus);
 }
@@ -133,7 +138,7 @@ float quantoAceso() { return aceso.z * clamp( ( minuto - aceso.x ) / aceso.w, 0.
 /** Metros que o quadrado de cada poste cobre: ao longo da rua, e através dela para os dois lados. */
 const ALCANCE = { rua: 27, frente: 24, casas: 13 };
 /** Luz no chão embaixo da lâmpada. */
-const FORCA = 1.5;
+const FORCA = 3.4;
 
 const material = (vertexShader: string, fragmentShader: string, uniforms: ShaderMaterial['uniforms'] = {}) => new ShaderMaterial({ vertexShader, fragmentShader, uniforms, ...SOMA });
 const zerador = () => {
@@ -144,8 +149,8 @@ const zerador = () => {
   return m;
 };
 
-/** O que ilumina rente ao chão, em cada quadrado: o meio e a altura, o comprido e o largo, para onde aponta, a cor e a forma. */
-export const ATRIBUTOS_RENTE = { meio: 3, eixo: 4, brilho: 4 } as const;
+/** O que ilumina rente ao chão, em cada quadrado: o meio, com quanto o chão sobe por metro para a frente; para onde aponta, metade do comprido e do largo; a cor e a forma. */
+export const ATRIBUTOS_RENTE = { meio: 4, eixo: 4, brilho: 4 } as const;
 
 /** A fotografia da luz vista de cima. */
 export class MapaDeLuz {
@@ -187,7 +192,7 @@ export class MapaDeLuz {
       varying float vSodio;
       void main() {
         // a luminária joga a luz ao longo da rua e para a frente; para as casas, pouco. A de sódio é mais redonda
-        vec2 m = vMetros / vec2( mix( 1.75, 1.4, vSodio ), vMetros.y > 0.0 ? 1.25 : 0.72 );
+        vec2 m = vMetros / vec2( mix( 1.42, 1.2, vSodio ), vMetros.y > 0.0 ? 1.2 : 0.75 );
         float d = 1.0 + dot( m, m ) / ${(6.5 * 6.5).toFixed(2)};
         float beira = smoothstep( 1.0, 0.55, abs( vMetros.x ) / ${ALCANCE.rua.toFixed(1)} ) * smoothstep( 1.0, 0.5, vMetros.y > 0.0 ? vMetros.y / ${ALCANCE.frente.toFixed(1)} : -vMetros.y / ${ALCANCE.casas.toFixed(1)} );
         float e = ${FORCA.toFixed(2)} * vForca * beira / ( d * sqrt( d ) );
@@ -206,7 +211,7 @@ export class MapaDeLuz {
   /** Mais luzes rentes ao chão, com os atributos de `ATRIBUTOS_RENTE`. */
   porRente(g: InstancedBufferGeometry): void {
     this.rente.add(this.solto(g, material(/* glsl */ `
-      attribute vec3 meio;
+      attribute vec4 meio;
       attribute vec4 eixo;
       attribute vec4 brilho;
       uniform vec4 janela;
@@ -216,7 +221,7 @@ export class MapaDeLuz {
       void main() {
         vP = position.xy;
         vBrilho = brilho;
-        vAltura = meio.y;
+        vAltura = meio.y + meio.w * position.y * eixo.z;
         vec2 p = meio.xz + eixo.xy * position.y * eixo.z + vec2( eixo.y, -eixo.x ) * position.x * eixo.w;
         gl_Position = dot( brilho.rgb, vec3( 1.0 ) ) > 0.0 ? vec4( ( p - janela.xy ) * janela.z * 2.0, 0.0, 1.0 ) : vec4( 2.0, 2.0, 2.0, 1.0 );
       }`, /* glsl */ `
@@ -251,7 +256,7 @@ export class MapaDeLuz {
     const [cx, cz] = [Math.round(x / PASSO) * PASSO, Math.round(z / PASSO) * PASSO];
     if (cx !== this.centro.x || cz !== this.centro.z) {
       this.centro = { x: cx, z: cz };
-      janela.set(cx, cz, 1 / COBRE.postes, 0);
+      [janela.x, janela.y, janela.z] = [cx, cz, 1 / COBRE.postes];
       liga.z = Math.round(y);
       this.sujo = true;
     }
@@ -259,6 +264,7 @@ export class MapaDeLuz {
     const ponto = COBRE.rente / LADO;
     janelaRente.set(Math.round(x / ponto) * ponto, Math.round(z / ponto) * ponto, 1 / COBRE.rente, 0);
     liga.w = Math.round(y);
+    janela.w = farolDoJogador.alta;
     this.minuto.value = minuto;
     const [antes, limpava] = [r.getRenderTarget(), r.autoClear];
     r.autoClear = false;
