@@ -20,3 +20,14 @@ Os créditos e as licenças estão em `public/CREDITOS.txt`.
 - `src/real/formato.ts` descreve os blocos; `src/real/consulta.ts` responde altura, piso, rua mais perto, sentido e prédios num ponto.
 - Para refazer os blocos: `node ferramentas/cidade/baixar.mjs <pasta>` (uma vez) e
   `node ferramentas/cidade/preparar.mjs <pasta> <i0> <j0> <i1> <j1>`. A pasta das fontes fica fora do repositório.
+
+## Mundo único (em construção)
+
+O jogo vai abrir direto na cidade, sem escolha de fase. A chave está em `src/mundo-unico.ts`, desligada; `?mundo` no endereço liga para olhar.
+
+- `src/unico.ts` põe o menu, a garagem, os ajustes e as teclas por cima da cidade, por um ponto só (`JogoReal.porCima`).
+- `src/jogo/gaveta.ts` guarda tudo que o jogo lembra numa chave só do navegador, em partes. Quem já lê e escreve texto usa `gaveta.comoArmazenamento`.
+  Nada disso pode ir para registro, relatório ou foto: diz onde o jogador está e onde escolheu morar.
+- `JogoReal.dia` recebe o dia, a hora e o dinheiro; a tela mostra em cima do mapa pequeno e no menu.
+- `src/tela/lugares.css` diz onde fica cada coisa por cima da rua e quanto pode crescer.
+- Para conferir: `IMONT_CONSULTA='?mundo' node ferramentas/foto-jogo.mjs mundoUnico` e `lugares`.
