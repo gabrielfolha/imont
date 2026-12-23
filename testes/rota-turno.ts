@@ -2,7 +2,7 @@ import { geometriaDirecao } from '../src/fisica/direcao';
 import type { CarroDaRua } from '../src/fisica/frota';
 import type { Comando } from '../src/jogo/cambio';
 import { type CarroDoTurno, carrosDaRua, comoObjeto } from '../src/jogo/turno/frota';
-import { chegada, pelaRampa } from '../src/jogo/turno/lugar';
+import { PATIO, chegada, dentroDo, pelaRampa } from '../src/jogo/turno/lugar';
 import { type Sitio, noDesenho } from '../src/jogo/turno/sitio';
 import type { MundoDoTurno } from '../src/jogo/turno/mundo';
 import type { Turno } from '../src/jogo/turno/turno';
@@ -17,6 +17,18 @@ import { type Trecho, recuar } from '../src/planejador/plano';
 import { type Parado, type Viagem, ir, quemMexer } from '../src/planejador/vagas';
 import { Piloto, seguir } from './piloto';
 
+/** Pergunta uma vez só por quadradinho de `lado` metros: a cidade procura a rua mais perto a cada resposta, e o planejador pergunta milhões de vezes. */
+function deCor<T>(lado: number, responder: (x: number, z: number) => T): (x: number, z: number) => T {
+  const sabe = new Map<number, T>();
+  return (x, z) => {
+    const [i, j] = [Math.round(x / lado), Math.round(z / lado)];
+    const k = (i + 32768) * 65536 + j + 32768;
+    let r = sabe.get(k);
+    if (r === undefined) sabe.set(k, (r = responder(i * lado, j * lado)));
+    return r;
+  };
+}
+
 /** O lote sem rumo nem altura, com a calçada e a rua que há diante dele: na cidade elas não são as do desenho. */
 const lotes = new WeakMap<Sitio, Viagem['mapa']>();
 function semRumo(sitio: Sitio): Viagem['mapa'] {
@@ -25,7 +37,10 @@ function semRumo(sitio: Sitio): Viagem['mapa'] {
   if (!m) {
     const pedaco = sitio.mapa.pecas.map((p) => p.pedaco).find(ehRestaurante)!;
     const { fixos } = new Mapa('lote', '', [{ pedaco, lugar: NO_LUGAR }]);
-    lotes.set(sitio, (m = { fixos, altura: (x, z, y) => sitio.noChao({ x, z, rumo: 0, ...(y !== undefined && { y }) })[1] - sitio.lugar.y, rodavel: (x, z, y) => sitio.rodavel(x, z, y) }));
+    const altura = (x: number, z: number, y?: number) => sitio.noChao({ x, z, rumo: 0, ...(y !== undefined && { y }) })[1] - sitio.lugar.y;
+    const fora = { altura: deCor(0.25, altura), rodavel: deCor(0.03, (x, z) => sitio.rodavel(x, z)) };
+    const dentro = (x: number, z: number) => dentroDo(PATIO, x, z, 0.3);
+    lotes.set(sitio, (m = { fixos, altura: (x, z, y) => (dentro(x, z) ? altura(x, z, y) : fora.altura(x, z)), rodavel: (x, z, y) => (dentro(x, z) ? sitio.rodavel(x, z, y) : fora.rodavel(x, z)) }));
   }
   return m;
 }
