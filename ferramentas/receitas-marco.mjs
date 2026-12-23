@@ -49,6 +49,24 @@ export const RECEITAS = {
       },
     },
   ],
+  terrenos: [
+    {
+      lista: [
+        { tipo: 'estacionamento', semente: 1, largura: 20, fundo: 10, recuo: 0 },
+        { tipo: 'outdoor', semente: 2, largura: 14, fundo: 10, recuo: 0 },
+        { tipo: 'estacionamento', semente: 4, largura: 14, fundo: 10, recuo: 0 },
+        { tipo: 'outdoor', semente: 5, largura: 8, fundo: 10, recuo: 0 },
+        { tipo: 'estacionamento', semente: 7, largura: 22, fundo: 20, recuo: 0 },
+      ],
+      fotos: {
+        'terrenos-a': { de: [10, 2.2, 15], para: [10, 2, 0], fov: 66 },
+        'terrenos-b': { de: [30, 2.2, 14], para: [34, 2.4, 0], fov: 70 },
+        'terrenos-c': { de: [71, 2.2, 15], para: [70, 2, 0], fov: 66 },
+        'terrenos-alto': { de: [40, 22, 30], para: [40, 0, -6], fov: 75 },
+        'terrenos-perto': { de: [2.5, 1.6, 6], para: [9, 1.5, -6], fov: 60 },
+      },
+    },
+  ],
   posto: [
     {
       lista: [{ tipo: 'posto', semente: 1, largura: 26, fundo: 20, recuo: 3 }],

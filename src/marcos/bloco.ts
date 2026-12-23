@@ -233,6 +233,12 @@ export function tipoDoPredio(p: Pick<Predio, 'uso' | 'andares' | 'semente' | 'co
   const largura = Math.hypot(b[0] - a[0], b[1] - a[1]);
   // estreito ou raso demais para uma frente de loja
   if (largura < 4 || area < 25) return null;
+  // lote vazio murado, que a cidade marca com um uso próprio: uma parte vira estacionamento, outra ganha propaganda
+  if ((p.uso as string) === 'terreno') {
+    const sorte = (Math.imul(p.semente ^ (p.semente >>> 9), 2246822519) >>> 0) / 4294967296;
+    const funda = area / largura > 8.6;
+    return sorte < 0.3 && largura > 9.5 && funda ? 'estacionamento' : sorte > 0.84 ? 'outdoor' : null;
+  }
   const alto = p.andares >= 3;
   const lojas = () => sortear(p.semente, largura >= 9 && area >= 90 && p.andares === 1 ? [...TERREAS, ...LARGAS] : TERREAS);
   switch (p.uso) {
@@ -277,6 +283,30 @@ export function lugarDoPredio(p: Predio, tipo: TipoComercio, chao: Chao, borda?:
   };
 }
 
+/** Lado do quadradinho do terreno da cidade (`PASSO_TERRENO` em src/real/gerar.ts). */
+const GRADE = 2;
+
+/**
+ * O terreno que se vê é uma malha de quadrados cortados ao meio, e na baixada ela passa por cima da altura exata.
+ * Devolve a mais alta das duas, para nenhum pátio ficar com terra atravessando o piso.
+ */
+export function chaoVisto(chao: Chao): Chao {
+  const nos = new Map<number, number>();
+  const no = (i: number, j: number): number => {
+    const k = (i + 50000) * 100003 + j;
+    let h = nos.get(k);
+    if (h === undefined) nos.set(k, (h = chao(i * GRADE, j * GRADE)));
+    return h;
+  };
+  return (x, z) => {
+    const [i, j] = [Math.floor(x / GRADE), Math.floor(z / GRADE)];
+    const [u, v] = [x / GRADE - i, z / GRADE - j];
+    const [b, c] = [no(i + 1, j), no(i, j + 1)];
+    const malha = u + v <= 1 ? no(i, j) * (1 - u - v) + b * u + c * v : no(i + 1, j + 1) * (u + v - 1) + c * (1 - u) + b * (1 - v);
+    return Math.max(chao(x, z), malha);
+  };
+}
+
 export interface ComerciosDoBloco {
   pecas: PecaCrua[];
   /** Um por comércio erguido, nas coordenadas da cidade: nome, porta, vagas, paradas do posto e sólidos soltos. */
@@ -289,12 +319,13 @@ export interface ComerciosDoBloco {
 export function erguerComercios(predios: readonly Predio[], x0: number, z0: number, chao: Chao, borda: Chao | undefined, simples: boolean): ComerciosDoBloco {
   const [m, x] = [new Malha(), new Colados()];
   m.simples = simples;
+  const visto = chaoVisto(chao);
   const feitos: ComerciosDoBloco['feitos'] = [];
   const resto: Predio[] = [];
   for (const p of predios) {
     if (naVagaDeMarco(p)) continue;
     const tipo = tipoDoPredio(p);
-    if (tipo) feitos.push({ ...erguerComercio(m, x, lugarDoPredio(p, tipo, chao, borda)), predio: p });
+    if (tipo) feitos.push({ ...erguerComercio(m, x, lugarDoPredio(p, tipo, visto, borda)), predio: p });
     else resto.push(p);
   }
   return { pecas: colher(m, x, x0, z0), feitos, resto };

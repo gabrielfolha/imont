@@ -23,6 +23,8 @@ const TAMANHOS: Partial<Record<TipoComercio, Tamanho>> = {
   escritorios: { largura: 18, fundo: 20, andares: 8, recuo: 0 },
   apartamentos: { largura: 17, fundo: 22, andares: 10, recuo: 0 },
   galeria: { largura: 20, fundo: 18, andares: 4, recuo: 0 },
+  estacionamento: { largura: 18, fundo: 10, andares: 1, recuo: 0 },
+  outdoor: { largura: 14, fundo: 10, andares: 1, recuo: 0 },
 };
 
 function lugar(tipo: TipoComercio, semente: number, rampa = 0, muda: Partial<Tamanho> = {}): Lugar {
@@ -76,21 +78,30 @@ describe('comércios', () => {
     for (const contorno of [torto, [...torto].reverse()]) expect(numeros(erguer({ ...l, contorno }).gs).every(Number.isFinite)).toBe(true);
   });
 
+  /** Um carro de 4,2 x 1,8 m parado ali não encosta em nada sólido. */
+  const livre = (feito: Erguido, p: { x: number; y: number; z: number; rumo: number }): boolean => feito.solidos.every((q) => [-0.9, 0, 0.9].every((u) => [-2.1, -1, 0, 1, 2.1].every((v) => {
+    const [x, z] = [p.x + u * Math.cos(p.rumo) + v * Math.sin(p.rumo) - q.x, p.z - u * Math.sin(p.rumo) + v * Math.cos(p.rumo) - q.z];
+    const [a, b] = [x * Math.cos(q.rumo) - z * Math.sin(q.rumo), x * Math.sin(q.rumo) + z * Math.cos(q.rumo)];
+    return Math.abs(a) >= q.meia[0] || Math.abs(b) >= q.meia[2] || q.y - q.meia[1] > p.y + 1.8;
+  })));
+
   it('o posto dá onde parar para abastecer e para calibrar, fora de qualquer coisa sólida', () => {
     for (let s = 0; s < 12; s++) for (const largura of [22, 28, 40]) {
       const { feito } = erguer(lugar('posto', s, 0, { largura }));
       expect(feito.fechado).toBe(false);
       expect(feito.paradas.filter((p) => p.tipo === 'abastecer').length).toBeGreaterThanOrEqual(2);
       expect(feito.paradas.filter((p) => p.tipo === 'calibrar').length).toBe(1);
-      for (const p of feito.paradas) for (const q of feito.solidos) {
-        // os quatro cantos de um carro de 4,2 x 1,8 m parado ali
-        for (const u of [-0.9, 0, 0.9]) for (const v of [-2.1, -1, 0, 1, 2.1]) {
-          const [x, z] = [p.x + u * Math.cos(p.rumo) + v * Math.sin(p.rumo) - q.x, p.z - u * Math.sin(p.rumo) + v * Math.cos(p.rumo) - q.z];
-          const [a, b] = [x * Math.cos(q.rumo) - z * Math.sin(q.rumo), x * Math.sin(q.rumo) + z * Math.cos(q.rumo)];
-          const fora = Math.abs(a) >= q.meia[0] || Math.abs(b) >= q.meia[2] || q.y - q.meia[1] > p.y + 1.8;
-          expect(fora, `semente ${s}, ${p.tipo}`).toBe(true);
-        }
-      }
+      for (const p of feito.paradas) expect(livre(feito, p), `semente ${s}, ${p.tipo}`).toBe(true);
+    }
+  });
+
+  it('no estacionamento o carro passa pelo portão e cabe em cada vaga', () => {
+    for (let s = 0; s < 16; s++) for (const [largura, fundo] of [[10, 10], [16, 10], [22, 10], [22, 20]] as const) {
+      const { feito } = erguer(lugar('estacionamento', s, 0, { largura, fundo }));
+      expect(feito.fechado).toBe(false);
+      expect(feito.vagas.length).toBeGreaterThanOrEqual(Math.floor((largura - 0.5) / 2.4));
+      for (const d of [1, 0, -1, -2, -3, -4]) expect(livre(feito, { ...feito.porta, z: feito.porta.z + d, rumo: Math.PI }), `portão, semente ${s}, ${d}`).toBe(true);
+      for (const v of feito.vagas) expect(livre(feito, v), `vaga, semente ${s}, ${largura} m`).toBe(true);
     }
   });
 

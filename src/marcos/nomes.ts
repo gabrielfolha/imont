@@ -3,6 +3,7 @@ export const TIPOS = [
   'posto', 'mercado', 'padaria', 'farmacia', 'restaurante', 'lanchonete', 'banco', 'oficina', 'borracharia', 'roupa', 'moveis', 'concessionaria',
   'escola', 'ginasio', 'igreja', 'clinica', 'hospital', 'hotel', 'escritorios', 'apartamentos', 'galeria',
   'salao', 'papelaria', 'celulares', 'otica', 'loterica', 'bar', 'petshop', 'agropecuaria', 'materiais', 'academia',
+  'estacionamento', 'outdoor',
 ] as const;
 export type TipoComercio = (typeof TIPOS)[number];
 
@@ -38,6 +39,9 @@ export const NOMES: Record<TipoComercio, readonly string[]> = {
   agropecuaria: ['Agropecuária Galo Atrasado', 'Agropecuária Porteira Aberta', 'Agropecuária Vaca Fujona', 'Selaria Cavalo Teimoso'],
   materiais: ['Materiais Faltou Cimento', 'Tintas Só uma Demão', 'Ferragens Prego Torto', 'Materiais Obra Sem Fim', 'Construção Puxadinho'],
   academia: ['Academia Começo na Segunda', 'Academia Só Mais Uma Série', 'Academia Braço Dolorido', 'Academia Esteira Vazia'],
+  estacionamento: ['Cabe Mais Um Park', 'Cinco Minutinhos Park', 'Deixa a Chave Park', 'Vaga do Primo Park', 'Vira Tudo Park'],
+  // propaganda pintada no muro: nomes das lojas daqui de cima
+  outdoor: ['Móveis Falta um Parafuso', 'Farmácia Vai Passar', 'Supermercado Carrinho Torto', 'Celulares Tela Trincada', 'Materiais Obra Sem Fim', 'Academia Começo na Segunda', 'Ótica Letra Miúda', 'Banho e Tosa Fugiu Molhado'],
 };
 
 /** Letreiros miúdos, que se repetem. */
@@ -48,6 +52,7 @@ export const AVISOS = [
   'EMBARQUE', 'DESEMBARQUE', 'TÁXI', '1', '2', '3', '4', '5', '6', '7', '8',
   'EM 10X SEM JUROS', 'COMPRO, VENDO E TROCO', 'SEMINOVOS', 'CELULARES', 'CABELEIREIRO', 'ÓTICA', 'PAPELARIA', 'SORVETES', 'HOTEL', 'BUZINE',
   'CORTE E BARBA', 'XEROX E IMPRESSÃO', 'CONSERTO NA HORA', 'LENTES NA HORA', 'JOGOS E BOLÕES', 'PAGUE SUAS CONTAS AQUI', 'CERVEJA GELADA', 'SINUCA', 'BANHO E TOSA', 'RAÇÃO A GRANEL', 'CIMENTO, CAL E AREIA', 'TINTAS', 'MATRÍCULA GRÁTIS',
+  'ESTACIONAMENTO', '1ª HORA 8,00', 'DÊ RÉ ATÉ ENCOSTAR', 'DEIXE A CHAVE', 'SÓ MAIS UM POUQUINHO', 'VOCÊ PASSOU DA ENTRADA', 'VIRE NA PRÓXIMA', 'LOGO ALI NA FRENTE',
   // obras públicas
   'PREFEITURA MUNICIPAL DE PATO BRANCO', 'Parque do Alvorecer', 'TERMINAL RODOVIÁRIO', 'ESTÁDIO OS PIONEIROS',
 ] as const;

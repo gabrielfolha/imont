@@ -3,7 +3,7 @@ import { type Material, Mesh, MeshStandardMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { MateriaisMalha } from '../src/cenario/malha';
 import { MARCOS, type MateriaisColados, TIPOS, acertoDosMarcos } from '../src/marcos';
-import { emPisoDeMarco, erguerComercios, erguerMarcos, naVagaDeMarco, pendurar, soltarPecas, tipoDoPredio } from '../src/marcos/bloco';
+import { chaoVisto, emPisoDeMarco, erguerComercios, erguerMarcos, naVagaDeMarco, pendurar, soltarPecas, tipoDoPredio } from '../src/marcos/bloco';
 import { type Bloco, type Indice, type Predio, lerBloco } from '../src/real/formato';
 import { chaoDe } from '../src/real/gerar';
 import { Relevo } from '../src/real/relevo';
@@ -115,5 +115,24 @@ describe('marcos e comércios por bloco', () => {
     expect(vistos.size).toBeGreaterThan(14);
     for (const t of vistos) expect(TIPOS).toContain(t);
     for (let semente = 0; semente < 20; semente++) expect(tipoDoPredio(predio({ semente }))).toBe(tipoDoPredio(predio({ semente })));
+  });
+
+  it('o terreno murado vira estacionamento, ganha propaganda ou fica com a cidade', () => {
+    const lote = (semente: number, largura = 18): Predio => predio({ uso: 'terreno' as Predio['uso'], porRegra: true, semente, contorno: [[0, 0], [largura, 0], [largura, -10], [0, -10]] });
+    const conta = (largura: number) => Array.from({ length: 400 }, (_, s) => tipoDoPredio(lote(s * 7919 + 3, largura))).reduce<Record<string, number>>((c, t) => ({ ...c, [String(t)]: (c[String(t)] ?? 0) + 1 }), {});
+    expect(Object.keys(conta(18)).sort()).toEqual(['estacionamento', 'null', 'outdoor']);
+    expect(conta(18)['null']).toBeGreaterThan(150);
+    // estreito não dá manobra
+    expect(conta(8)['estacionamento']).toBeUndefined();
+  });
+
+  it('o piso dos pátios passa por cima da malha do terreno que se vê', () => {
+    const baixada = (x: number, z: number) => ((x - 7) ** 2 + (z + 5) ** 2) * 0.02;
+    const visto = chaoVisto(baixada);
+    for (let x = -4; x < 20; x += 0.7) for (let z = -16; z < 4; z += 0.7) {
+      expect(visto(x, z)).toBeGreaterThanOrEqual(baixada(x, z));
+      expect(visto(x, z)).toBeLessThan(baixada(x, z) + 0.05);
+    }
+    expect(visto(7, -5)).toBeGreaterThan(baixada(7, -5) + 0.01);
   });
 });
