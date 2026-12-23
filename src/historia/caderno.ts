@@ -92,9 +92,6 @@ export interface Caderno {
   recados: Recado[];
   naoLidos: number;
   extrato: { valor: number; por: string }[];
-  /** Litros no carro do jogador e pressão de cada pneu em relação à recomendada. */
-  tanque: number;
-  pressao: [number, number, number, number];
   sujeira: number;
   aplicativo: { corridas: number; estrelas: number };
   /** Falas do banco já usadas, para não repetir. */
@@ -104,8 +101,8 @@ export interface Caderno {
 }
 
 export const cadernoNovo = (): Caderno => ({
-  v: 1, dinheiro: 60, relacoes: {}, feitas: {}, marcas: {}, casa: null, dia: diaNovo(), onde: null, ativa: null, paradas: [], convites: [], recados: [], naoLidos: 0, extrato: [], tanque: 14,
-  pressao: [1, 1, 1, 1], sujeira: 0.2, aplicativo: { corridas: 0, estrelas: 0 }, usadas: {}, geradas: 0,
+  v: 1, dinheiro: 60, relacoes: {}, feitas: {}, marcas: {}, casa: null, dia: diaNovo(), onde: null, ativa: null, paradas: [], convites: [], recados: [], naoLidos: 0, extrato: [],
+  sujeira: 0.2, aplicativo: { corridas: 0, estrelas: 0 }, usadas: {}, geradas: 0,
 });
 
 /** Relação com cada personagem, de 0 a 100. Todo mundo começa no meio. */
@@ -144,10 +141,9 @@ export function limparCaderno(bruto: unknown): Caderno {
   const casa = objeto<unknown>(b.casa);
   const relacoes = objeto<number>(b.relacoes);
   const app = objeto<number>(b.aplicativo);
-  const pressao = lista<number>(b.pressao);
   return {
     v: 1,
-    dinheiro: Math.round(numero(b.dinheiro, novo.dinheiro, -1e6, 1e7)),
+    dinheiro: Math.round(numero(b.dinheiro, novo.dinheiro, -1e6, 1e7) * 100) / 100,
     relacoes: Object.fromEntries(Object.entries(relacoes).map(([k, v]) => [k, numero(v, RELACAO_INICIAL, 0, 100)])),
     feitas: objeto(b.feitas), marcas: objeto(b.marcas),
     casa: typeof casa.x === 'number' && typeof casa.z === 'number' && casa.porta ? (b.casa as Lugar) : null,
@@ -157,8 +153,6 @@ export function limparCaderno(bruto: unknown): Caderno {
     convites: lista<string>(b.convites).filter((c) => typeof c === 'string'),
     recados: lista<Recado>(b.recados).filter((r) => typeof r?.texto === 'string' && typeof r.de === 'string').slice(-RECADOS),
     naoLidos: numero(b.naoLidos, 0, 0, RECADOS), extrato: lista<Caderno['extrato'][number]>(b.extrato).slice(-EXTRATO),
-    tanque: numero(b.tanque, novo.tanque, 0, 60),
-    pressao: [0, 1, 2, 3].map((i) => numero(pressao[i], 1, 0.05, 2)) as Caderno['pressao'],
     sujeira: numero(b.sujeira, 0, 0, 1),
     aplicativo: { corridas: numero(app.corridas, 0, 0), estrelas: numero(app.estrelas, 0, 0) },
     usadas: objeto(b.usadas), geradas: numero(b.geradas, 0, 0),
@@ -174,6 +168,9 @@ export function lerCaderno(guarda: Pick<Storage, 'getItem'> = gaveta.comoArmazen
     return cadernoNovo();
   }
 }
+
+/** Já houve algum dia de história neste navegador. */
+export const temCaderno = (guarda: Pick<Storage, 'getItem'> = gaveta.comoArmazenamento): boolean => guarda.getItem(CHAVE) !== null;
 
 export const salvarCaderno = (c: Caderno, guarda: Pick<Storage, 'setItem'> = gaveta.comoArmazenamento): void => guarda.setItem(CHAVE, JSON.stringify(c));
 

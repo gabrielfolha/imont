@@ -12,25 +12,12 @@ export const COMUM: { lugares: Readonly<Record<string, RegraLugar>>; sempre: rea
       faz: [{ marca: 'semgota' }, { marca: 'secou' }, { de: 'bira', recado: '@bira.seco' }],
       repete: 5,
     },
+    // ele deu o jeito dele antes de o Bira chegar
+    { quando: { e: [{ marca: 'semgota' }, { tanque: { min: 0.1 } }] }, faz: [{ marca: 'semgota', soma: -1 }, { de: 'bira', recado: '@bira.atoa' }], repete: 5 },
     {
-      quando: { e: [{ marca: 'semgota' }, { parado: 12 }] },
+      quando: { e: [{ marca: 'semgota' }, { parado: 40 }] },
       faz: [{ marca: 'semgota', soma: -1 }, { tanque: 10 }, { dinheiro: -40, por: 'Socorro do Bira' }, { diz: 'bira', fala: '@bira.chegou' }],
       repete: 5,
-    },
-    {
-      quando: { e: [{ perto: '_posto', raio: 16 }, { parado: 1.5 }, { volante: 'meu' }, { tanque: { max: 38 } }, { nao: { marca: 'semgota' } }] },
-      faz: [
-        { julga: [{ quando: { tanque: { max: 5 } }, faz: [{ diz: 'frentista', fala: '@posto.seco' }] }] },
-        {
-          pergunta: '@posto.oi', de: 'frentista', prazo: 25, senao: 'nada',
-          opcoes: [
-            { id: 'cheio', texto: 'Completa', faz: [{ abastece: 'cheio' }, { marca: 'abasteceu' }, { diz: 'frentista', fala: '@posto.cheio' }] },
-            { id: 'vinte', texto: 'Põe vinte reais', faz: [{ abastece: 20 }, { marca: 'abasteceu' }, { diz: 'frentista', fala: '@posto.pouco' }] },
-            { id: 'nada', texto: 'Só parei para olhar' },
-          ],
-        },
-      ],
-      repete: 60,
     },
     {
       quando: { e: [{ perto: '_borracharia', raio: 16 }, { parado: 1.5 }, { volante: 'meu' }, { nao: { pneu: 'certo' } }] },

@@ -16,7 +16,7 @@ export const ficha: FichaCarro = {
   raioRoda: 0.515,
   larguraPneu: 0.29,
   vaoLivre: 0.26,
-  massa: 11500,
+  massa: 11500, tanque: 275,
   alturaCG: 1.05,
   pesoDianteiro: 0.37,
   diametroGiro: 24.8,

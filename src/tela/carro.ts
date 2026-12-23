@@ -41,5 +41,6 @@ export function acenderLuzes(m: ModeloCarro, p: Partida, dt: number): void {
 
 /** Ponteiros e marcha do painel de dentro do carro, nos carros que têm painel vivo. */
 export function moverPainel(m: ModeloCarro, p: Partida): void {
-  m.definirPainel?.({ velocidade: Math.abs(p.carro.velocidade) * 3.6, rpm: p.dirigindo ? p.carro.trem.rpm : 0, marcha: p.cambio.marcha });
+  const { carro } = p;
+  m.definirPainel?.({ velocidade: Math.abs(carro.velocidade) * 3.6, rpm: p.dirigindo && carro.ligado ? carro.trem.rpm : 0, marcha: p.cambio.marcha, combustivel: carro.nivel });
 }

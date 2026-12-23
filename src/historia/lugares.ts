@@ -73,7 +73,8 @@ export class CidadeDaHistoria {
         const perto = Math.min(400, ...outros.map((m) => Math.hypot(m.x - f.porta.x, m.z - f.porta.z)));
         const uso = usos.indexOf(p.uso);
         // só o TIPO vem do dado aberto; o lote inventado ganha para não parecer que é o comércio de alguém
-        return (p.porRegra ? 60 : 0) + (uso < 0 ? -80 : 40 - uso * 10) + Math.min(perto, 160) * 0.6 + r() * 60;
+        // onde há bombas de verdade para abastecer, é ali
+        return (tipo === 'posto' && p.uso === 'posto' ? 500 : 0) + (p.porRegra ? 60 : 0) + (uso < 0 ? -80 : 40 - uso * 10) + Math.min(perto, 160) * 0.6 + r() * 60;
       };
       const melhor = frentes.map((v) => ({ v, n: nota(v) })).sort((a, b) => b.n - a.n)[0];
       if (melhor) saida.push({ tipo, nome, x: melhor.v.f.porta.x, z: melhor.v.f.porta.z });

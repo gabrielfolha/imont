@@ -107,6 +107,11 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .abs svg { display: block; width: 34px; height: 24px; color: rgba(255, 255, 255, 0.2); }
 .abs.acesa svg { color: #ffb020; filter: drop-shadow(0 0 5px rgba(255, 176, 32, 0.6)); }
 .abs.agindo svg { animation: piscar 0.24s steps(2, jump-none) infinite; }
+/* reserva e pneu murcho, embaixo do ABS */
+.luzes { align-self: flex-start; display: grid; justify-items: center; gap: 4px; }
+.luzes > div:last-child { display: flex; gap: 4px; }
+.espia svg { display: block; width: 18px; height: 18px; color: rgba(255, 255, 255, 0.2); }
+.espia.acesa svg { color: #ffb020; filter: drop-shadow(0 0 5px rgba(255, 176, 32, 0.6)); }
 @keyframes piscar { from { opacity: 1; } to { opacity: 0.15; } }
 .reduzida { display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--apagado); }
 .reduzida b { display: grid; place-items: center; width: 23px; height: 25px; border: 1px solid var(--linha); border-radius: 5px; font-size: 14px; color: #77756f; }

@@ -157,7 +157,7 @@ function fundoDoQuadro(g: CanvasRenderingContext2D) {
   }
 }
 
-function visorDoMeio(g: CanvasRenderingContext2D, kmh: number, marcha: string) {
+function visorDoMeio(g: CanvasRenderingContext2D, kmh: number, marcha: string, tanque: number) {
   const x = L / 2;
   g.fillStyle = '#0a1118';
   g.fillRect(x - 104, 26, 208, 240);
@@ -167,7 +167,12 @@ function visorDoMeio(g: CanvasRenderingContext2D, kmh: number, marcha: string) {
   g.fillStyle = '#b8c4cc';
   g.font = `500 17px ${FONTE}`;
   g.fillText('18:42      27 °C', x, 42);
-  g.fillText('4H   0 2026 km', x, 244);
+  g.fillText('4H   0 2026 km', x, 237);
+  g.fillText('C', x - 84, 255);
+  for (let i = 0; i < 10; i++) {
+    g.fillStyle = i < tanque ? '#ffb45a' : '#2b2118';
+    g.fillRect(x - 70 + i * 16, 250, 13, 9);
+  }
   g.fillStyle = '#ffffff';
   g.font = `700 84px ${FONTE}`;
   g.fillText(String(kmh), x, 116);
@@ -208,11 +213,12 @@ export function criarQuadro(onde: Matrix4, l: number, a: number): PainelVivo {
       const kmh = Math.round(limitar(Math.abs(leitura.velocidade), 0, 299));
       // o ponteiro anda de meio em meio por cento: menos que isso ninguém vê
       const ks = MOSTRADORES.map((m) => Math.round(limitar(m.ler(leitura)) * 200) / 200);
-      const agora = `${kmh}|${ks.join()}|${leitura.marcha}`;
+      const tanque = Math.ceil(limitar(leitura.combustivel ?? 0.75) * 10);
+      const agora = `${kmh}|${ks.join()}|${leitura.marcha}|${tanque}`;
       if (agora === antes) return;
       antes = agora;
       g.drawImage(fundo, 0, 0);
-      visorDoMeio(g, kmh, leitura.marcha);
+      visorDoMeio(g, kmh, leitura.marcha, tanque);
       MOSTRADORES.forEach(({ x }, i) => {
         const w = angulo(ks[i]!);
         const [c, s] = [Math.cos(w), Math.sin(w)];

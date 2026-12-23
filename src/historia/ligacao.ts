@@ -4,9 +4,9 @@ import { montarCarro } from '../garagem/modelos';
 import { type ConsultaCidade, carregarCidade } from '../real/consulta';
 import type { JogoReal } from '../real/jogo-real';
 import type { Marca } from '../real/minimapa-real';
-import { type Caderno, lerCaderno, salvarCaderno } from './caderno';
+import { type Caderno, lerCaderno, mexerDinheiro, salvarCaderno, temCaderno } from './caderno';
 import { CarrosParados } from './carros-parados';
-import { Bilhete, Legenda, Ponteiro, corDe } from './celular/avisos';
+import { Bilhete, Legenda, corDe } from './celular/avisos';
 import { Celular } from './celular/celular';
 import type { NoMapa } from './celular/mapa';
 import { Correio } from './correio';
@@ -27,7 +27,7 @@ const NO_CARRO = 0.9;
 const [GUARDAR, REFAZER_ROTA] = [5, 1.5];
 
 /** O que a história usa de quem roda a cidade. */
-export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia'>;
+export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia' | 'cuidado'>;
 
 /** A história dentro da cidade: junta o motor, os convites, a gente, os carros e o celular, e conversa com o jogo por um lugar só. */
 export class Historia {
@@ -42,7 +42,6 @@ export class Historia {
   private readonly placas: Placas;
   private readonly legenda = new Legenda();
   private readonly bilhete = new Bilhete();
-  private readonly ponteiro = new Ponteiro();
   private pergunta: object | null = null;
   private rota: NoMapa['rota'] = [];
   private batidas = 0;
@@ -67,7 +66,20 @@ export class Historia {
       pe: () => (jogo.aPe.fora ? jogo.aPe.quem : null),
       passando: () => this.gente.passando(),
     });
-    this.motor = new Motor(lerCaderno(), this.cidade, this.mundo, this.correio.missaoDe);
+    const caderno = lerCaderno();
+    const { cuidado } = jogo;
+    // no primeiro dia ele traz o que já tinha no bolso; daí em diante o dinheiro é um só, o do caderno
+    if (!temCaderno()) caderno.dinheiro = cuidado.posses.dinheiro;
+    cuidado.posses.bolso = {
+      get dinheiro() {
+        return caderno.dinheiro;
+      },
+      set dinheiro(v) {
+        mexerDinheiro(caderno, v - caderno.dinheiro, 'Posto Último Gole');
+      },
+    };
+    cuidado.aoServir = (o) => this.motor.servido(o);
+    this.motor = new Motor(caderno, this.cidade, this.mundo, this.correio.missaoDe);
     const chao = (x: number, z: number) => passeio.mundo.alturaAbaixo(x, 600, z, 800);
     this.gente = new GenteDaHistoria(cena, jogo.bordo, (x, z, raio) => jogo.aPe.multidao.parados(x, z, raio, []), chao);
     this.placas = new Placas(cena, this.cidade, chao);
@@ -87,7 +99,7 @@ export class Historia {
       },
       mudou: () => this.mudou(),
     };
-    jogo.hud.raiz.append(this.ponteiro.raiz, this.legenda.raiz, this.bilhete.raiz, this.celular.raiz);
+    jogo.hud.raiz.append(this.legenda.raiz, this.bilhete.raiz, this.celular.raiz);
     addEventListener('keydown', (e) => this.tecla(e));
     addEventListener('pagehide', () => this.salvar());
     // botão com foco responderia ao Espaço, que é o freio de mão
@@ -199,7 +211,7 @@ export class Historia {
   trocouDeCarro(): void {
     this.gente.assumir(this.jogo.bordo);
     this.mundo.saltou();
-    this.mundo.calibrar();
+    this.mundo.pesar();
     this.medir();
   }
 
@@ -241,10 +253,8 @@ export class Historia {
   desenhar(dt: number): void {
     const { motor, jogo } = this;
     this.gente.desenhar(dt);
-    this.ponteiro.mostrar(motor.caderno.tanque);
     jogo.dia = naTela(motor.caderno.dia, motor.caderno.dinheiro);
     jogo.luz.mostrar(motor.caderno.dia.minuto);
-    this.ponteiro.raiz.hidden = this.parados.aoVolante !== 'meu' || jogo.aPe.fora;
     if (!this.celular.aberto) return;
     const { aqui: jogador, jogo: { aPe: { fora } } } = this;
     const { destinos } = motor;

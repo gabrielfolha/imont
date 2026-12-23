@@ -21,6 +21,13 @@ Os créditos e as licenças estão em `public/CREDITOS.txt`.
 - Para refazer os blocos: `node ferramentas/cidade/baixar.mjs <pasta>` (uma vez) e
   `node ferramentas/cidade/preparar.mjs <pasta> <i0> <j0> <i1> <j1>`. A pasta das fontes fica fora do repositório.
 
+## Tanque, pneus e posto
+
+- `src/fisica/tanque.ts` diz quanto o motor gasta. `SEDE` é o ritmo: quantas vezes o tanque anda mais depressa que na vida.
+- `src/cuidado.ts` liga tanque, pneus e bolso à tela, igual em qualquer mapa: quem chama só entrega o que está em `Rua`.
+- `src/jogo/posto.ts` tem preços, libras, vazamento e falas; `src/jogo/posses.ts` guarda o que sobrou na parte `posses` da gaveta.
+- Os mapas abertos não têm posto neste pedaço da cidade: `src/real/posto-inventado.ts` ergue um num lote que já era por regra.
+
 ## Mundo único (em construção)
 
 O jogo vai abrir direto na cidade, sem escolha de fase. A chave está em `src/mundo-unico.ts`, desligada; `?mundo` no endereço liga para olhar.

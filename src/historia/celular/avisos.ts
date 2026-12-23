@@ -1,8 +1,7 @@
-import { el, svg } from '../../tela/dom';
+import { el } from '../../tela/dom';
 import type { PerguntaAberta } from '../caderno';
 import { ELENCO } from '../elenco';
 import type { Fim } from '../motor';
-import { CAPACIDADE, RESERVA } from '../tanque';
 
 export const corDe = (id: string): string => ELENCO[id]?.cor ?? '#9aa3a8';
 export const rosto = (id: string, nome: string): HTMLElement => el('i', { class: 'rosto', style: `background:${corDe(id)}`, 'aria-hidden': 'true' }, nome.replace(/^(Seu|Dona?|Doutora?|Tio|Tia|Vó) /, '')[0]!.toUpperCase());
@@ -104,19 +103,3 @@ export function respostas(q: PerguntaAberta, responder: (id: string) => void): H
 }
 
 export const dinheiro = (v: number, comSinal = false): string => `${v < 0 ? '−' : comSinal ? '+' : ''}R$ ${Math.abs(Math.round(v))}`;
-
-/** O ponteiro do combustível, enquanto o painel de cada carro não tem o dele. */
-export class Ponteiro {
-  private readonly barra = el('u');
-  readonly raiz = el('div', { class: 'combustivel', role: 'img' }, svg('0 0 24 24', ['path', { d: 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M6.5 6.5h5v4h-5zM14 11h2a2 2 0 0 1 2 2v4a1.6 1.6 0 0 0 3.2 0V9l-3.2-3.2', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }]), el('span', {}, this.barra));
-  private antes = -1;
-
-  mostrar(litros: number): void {
-    const v = Math.round((litros / CAPACIDADE) * 100);
-    if (v === this.antes) return;
-    this.antes = v;
-    this.barra.style.width = `${v}%`;
-    this.raiz.classList.toggle('reserva', litros < RESERVA);
-    this.raiz.setAttribute('aria-label', litros < RESERVA ? 'Combustível na reserva' : `Combustível: ${v}%`);
-  }
-}

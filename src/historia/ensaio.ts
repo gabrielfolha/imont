@@ -2,6 +2,7 @@ import { type Caderno, cadernoNovo } from './caderno';
 import type { CidadeDaHistoria } from './lugares';
 import { type Fim, Motor } from './motor';
 import type { PontoRota } from './ruas';
+import { capacidadeDe, gasto } from '../fisica/tanque';
 import { litrosPara } from './tanque';
 import type { Condicao, Leitura, Lugar, Missao, MundoDaHistoria, RodaNome } from './tipos';
 
@@ -49,6 +50,11 @@ interface Pose { x: number; z: number; rumo: number }
 const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const degrau = (v: number) => v * v * (3 - 2 * v);
 const A_PE = 1.7;
+/** O carro do ensaio: litros que cabem e com quantos ele começa. */
+const CABEM = capacidadeDe({});
+const COMECA_COM = 0.45 * CABEM;
+/** Com uma nota de vinte entram estes litros. */
+const DE_VINTE = 3.2;
 
 export class Ensaio implements MundoDaHistoria {
   readonly motor: Motor;
@@ -63,7 +69,8 @@ export class Ensaio implements MundoDaHistoria {
   pe: { x: number; z: number } | null = null;
   volante = 'meu';
   peso = 0;
-  ligado = true;
+  /** Litros no carro dele. */
+  tanque = COMECA_COM;
   readonly carros: Record<string, Pose> = {};
   private readonly dt: number;
   private readonly abastece: boolean;
@@ -100,8 +107,13 @@ export class Ensaio implements MundoDaHistoria {
     this.peso = kg;
   }
 
-  porMotor(ligado: boolean): void {
-    this.ligado = ligado;
+  porTanque(litros: number): void {
+    this.tanque = litros;
+  }
+
+  /** O dos outros anda sempre. */
+  get ligado(): boolean {
+    return this.volante !== 'meu' || this.tanque > 0;
   }
 
   porCarro(id: string, _carro: unknown, onde: Pose): void {
@@ -124,10 +136,11 @@ export class Ensaio implements MundoDaHistoria {
   private passo(): void {
     const c = this.aqui;
     this.tempo += this.dt;
+    if (this.volante === 'meu' && !this.pe && this.tanque > 0) this.tanque = Math.max(0, this.tanque - gasto(3500 + Math.abs(this.v) * (400 + 1000 * Math.max(0, this.aceleracao)), this.dt));
     const { meu: _, ...carros } = this.carros;
     const l: Leitura = {
       dt: this.dt, x: c.x, y: this.y, z: c.z, rumo: c.rumo, velocidade: this.v, acelerador: this.v > 0.2 ? Math.max(0, Math.min(1, this.aceleracao / 4 + 0.08 + this.v * this.v * 0.0014)) : 0, marcha: this.v < 0 ? 'R' : 'D', freioMao: false,
-      toques: this.toques, pancada: this.pancada, pulo: this.v > 4 ? this.pulo : 0, pe: this.pe, carro: this.volante, carros, pressao: [...this.pressao],
+      toques: this.toques, pancada: this.pancada, pulo: this.v > 4 ? this.pulo : 0, pe: this.pe, carro: this.volante, carros, tanque: this.volante === 'meu' ? this.tanque : COMECA_COM, pressao: [...this.pressao],
     };
     this.motor.passo(l);
   }
@@ -252,9 +265,13 @@ export class Ensaio implements MundoDaHistoria {
       }
       const outro = carroPedido(this.motor.atual?.cenas[a.cena]?.acontece.map((x) => x.quando) ?? []);
       const alvo = this.maisPerto();
-      if (this.abastece && alvo && this.volante === 'meu' && this.motor.caderno.tanque < litrosPara(this.cidade.metros(this.aqui, alvo)) * 1.3 + 0.2) this.abastecer();
+      if (this.abastece && alvo && this.volante === 'meu' && this.tanque < litrosPara(this.cidade.metros(this.aqui, alvo)) * 1.3 + 0.2) this.abastecer();
       if (alvo && Math.hypot(alvo.x - this.aqui.x, alvo.z - this.aqui.z) > 5) {
         if (!this.ir(alvo, mudou) && !mudou()) return null;
+        continue;
+      }
+      if (alvo && feito !== agora && this.naBomba(alvo)) {
+        feito = agora;
         continue;
       }
       if (this.esperar(mudou, 12)) continue;
@@ -276,10 +293,22 @@ export class Ensaio implements MundoDaHistoria {
 
   /** Vai ao posto e completa, como qualquer um faria. */
   private abastecer(): void {
-    const { motor } = this;
-    if (!this.ir(this.cidade.marco('posto'))) return;
-    this.esperar(() => !!motor.ativa?.pergunta, 5);
-    motor.responder('cheio');
+    if (this.ir(this.cidade.marco('posto'))) this.encher(true);
+  }
+
+  /** Se o destino é o posto, põe gasolina: tudo, vinte reais ou nada, conforme quem responde. */
+  private naBomba(l: Lugar): boolean {
+    const posto = this.cidade.marco('posto');
+    if (this.volante !== 'meu' || Math.hypot(l.x - posto.x, l.z - posto.z) > 5) return false;
+    const pedido = this.responde([{ id: 'cheio', texto: 'Completa' }, { id: 'vinte', texto: 'Põe vinte reais' }, { id: 'nada', texto: 'Só parei para olhar' }]);
+    if (pedido !== 'cheio' && pedido !== 'vinte') return false;
+    this.encher(pedido === 'cheio');
+    return true;
+  }
+
+  private encher(tudo: boolean): void {
+    this.tanque = tudo ? CABEM : Math.min(CABEM, this.tanque + DE_VINTE);
+    this.motor.servido({ tipo: 'abastecer', encheu: tudo });
     this.esperar(() => false, 1);
   }
 

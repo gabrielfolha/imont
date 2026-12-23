@@ -310,15 +310,15 @@ describe('assumir e largar', () => {
     const p = novaPartida(await jolt(), hatch91);
     const livre = p.portas();
     expect([livre.E.livre, livre.D.livre]).toEqual([true, true]);
-    // encosta o lado esquerdo no carro bege
+    // encosta o lado direito no carro bege, pela rua: do outro lado há calçada, com orelhão
     const { pos, rot } = p.frota.carros[0]!.objeto;
-    p.carro.colocar([pos[0] - hatch91.largura - 0.3, pos[1], pos[2]], rot);
+    p.carro.colocar([pos[0] + hatch91.largura + 0.3, pos[1], pos[2]], rot);
     p.avancar(DT, () => NADA);
     const presa = p.portas();
     console.log('portas', JSON.stringify(presa));
-    expect([presa.E.livre, presa.D.livre]).toEqual([false, true]);
-    expect(presa.E.folga).toBeCloseTo(0.3, 1);
-    expect(p.portas(p.frota.carros[0]!).D.livre).toBe(false);
+    expect([presa.E.livre, presa.D.livre]).toEqual([true, false]);
+    expect(presa.D.folga).toBeCloseTo(0.3, 1);
+    expect(p.portas(p.frota.carros[0]!).E.livre).toBe(false);
     p.destruir();
   });
 });

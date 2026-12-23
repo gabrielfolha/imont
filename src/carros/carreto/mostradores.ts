@@ -25,16 +25,19 @@ const VEL_MAX = 220;
 const RPM_MAX = 8000;
 const FONTE = '"Helvetica Neue", Arial, sans-serif';
 const angulo = (k: number) => Math.PI * 0.78 + k * Math.PI * 1.44;
+const noPequeno = (k: number) => Math.PI * (1.08 + 0.84 * k);
 
 export const ponteiros = (quadro: Matrix4): PainelVivo => {
   const c = ([x, y]: readonly [number, number]): P2 => [(x - 384) * M, (128 - y) * M];
   return criarPonteiros(quadro, [
     { centro: c(RELOGIO.giros), raio: RELOGIO.r * M, ler: (l) => limitar(l.rpm / RPM_MAX) },
     { centro: c(RELOGIO.velocidade), raio: RELOGIO.r * M, ler: (l) => limitar(Math.abs(l.velocidade) / VEL_MAX) },
+    // o tanque é o marcador pequeno, dentro do velocímetro
+    { centro: c([RELOGIO.velocidade[0], RELOGIO.velocidade[1] + RELOGIO.r * 0.6]), raio: RELOGIO.r * 0.285 * M, ler: (l) => limitar(l.combustivel ?? 0.75), angulo: (k) => -noPequeno(k) },
   ]);
 };
 
-function relogio(g: CanvasRenderingContext2D, [x, y]: readonly [number, number], r: number, rotulos: number[], partes: number, vermelhoDe: number, pequeno: [string, string, number], legenda: string) {
+function relogio(g: CanvasRenderingContext2D, [x, y]: readonly [number, number], r: number, rotulos: number[], partes: number, vermelhoDe: number, pequeno: [string, string, number | null], legenda: string) {
   g.save();
   g.translate(x, y);
   const disco = (k: number, cor: string) => {
@@ -87,12 +90,14 @@ function relogio(g: CanvasRenderingContext2D, [x, y]: readonly [number, number],
   g.beginPath();
   g.arc(0, 0, r * 0.25, Math.PI * 1.08, Math.PI * 1.92);
   g.stroke();
-  const a = Math.PI * (1.08 + 0.84 * pequeno[2]);
-  g.strokeStyle = '#f0582a';
-  g.beginPath();
-  g.moveTo(0, 0);
-  g.lineTo(Math.cos(a) * r * 0.24, Math.sin(a) * r * 0.24);
-  g.stroke();
+  if (pequeno[2] !== null) {
+    const a = noPequeno(pequeno[2]);
+    g.strokeStyle = '#f0582a';
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(Math.cos(a) * r * 0.24, Math.sin(a) * r * 0.24);
+    g.stroke();
+  }
   g.fillStyle = '#eceeea';
   g.font = `600 11px ${FONTE}`;
   g.fillText(pequeno[0], -r * 0.25, 9);
@@ -112,7 +117,7 @@ export const atlasCarreto = () =>
     g.fillStyle = '#17191a';
     g.fillRect(0, 0, 768, 256);
     relogio(g, RELOGIO.giros, RELOGIO.r, [0, 1, 2, 3, 4, 5, 6, 7, 8], 5, 0.8, ['50', '130', 0.5], 'x1000/min');
-    relogio(g, RELOGIO.velocidade, RELOGIO.r, [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220], 4, 2, ['0', '1', 0.7], 'km/h');
+    relogio(g, RELOGIO.velocidade, RELOGIO.r, [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220], 4, 2, ['0', '1', null], 'km/h');
     for (const c of [RELOGIO.giros, RELOGIO.velocidade]) {
       g.fillStyle = '#8d9396';
       g.beginPath();

@@ -16,7 +16,7 @@ const cidade = cidadeDaHistoria();
 const { ruas } = cidade;
 
 const leitura = (l: Partial<Leitura>): Leitura => ({
-  dt: 0.1, x: 0, y: 0, z: 0, rumo: 0, velocidade: 0, acelerador: 0, marcha: 'D', freioMao: false, toques: 0, pancada: 0, pulo: 0, pe: null, carro: 'meu', carros: {}, pressao: [1, 1, 1, 1], ...l,
+  dt: 0.1, x: 0, y: 0, z: 0, rumo: 0, velocidade: 0, acelerador: 0, marcha: 'D', freioMao: false, toques: 0, pancada: 0, pulo: 0, pe: null, carro: 'meu', carros: {}, tanque: 20, pressao: [1, 1, 1, 1], ...l,
 });
 
 describe('malha de ruas', () => {
@@ -176,10 +176,10 @@ describe('motor de missões', () => {
 
   it('sem combustível o carro para, o Bira socorre e o jogo segue', () => {
     const e = new Ensaio(cidade, missaoDe);
-    e.motor.caderno.tanque = 0.15;
+    e.tanque = 0.15;
     const l = cidade.marco('salao');
     e.ir(l);
-    expect(e.motor.caderno.tanque).toBeGreaterThan(5);
+    expect(e.tanque).toBeGreaterThan(5);
     expect(e.motor.caderno.extrato.some((x) => x.por.includes('Bira'))).toBe(true);
     expect(e.ligado).toBe(true);
   });

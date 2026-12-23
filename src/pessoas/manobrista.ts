@@ -16,6 +16,8 @@ const DEVAGAR = 4.2;
 const PARADO = 0.25;
 /** Segundos tentando chegar na porta; passou disso, há algo no caminho. */
 const DEMORA = 5;
+/** Ou este tempo sem sair do lugar: outro carro fecha a passagem. */
+const EMPACOU = 1;
 
 /** O personagem do jogador: dirige sentado ao volante, desce, anda, corre e volta para o carro. */
 export class Manobrista extends Ator implements Atendente {
@@ -109,10 +111,10 @@ export class Manobrista extends Ator implements Atendente {
   }
 
   private irParaAPorta(dt: number, comando: ComandoAPe, gente: readonly Vizinho[]): void {
-    const { ha } = this.caminho!;
+    const { ha, parado } = this.caminho!;
     // mexeu nas teclas: desistiu de entrar
     if (ha > 0.35 && Math.hypot(comando.frente, comando.lado) > 0.5) return this.desistir();
-    if (ha > DEMORA) return this.pelaJanela();
+    if (ha > DEMORA || parado > EMPACOU) return this.pelaJanela();
     this.aproximar(dt, comando.correr, gente);
   }
 

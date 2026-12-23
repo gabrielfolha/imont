@@ -68,6 +68,16 @@ export class Expediente {
     this.painel.atualizar(this.turno);
   }
 
+  /** De quem é este carro, se é de cliente ou tem chave no quadro. */
+  dono(c: CarroDaRua): string | null {
+    return this.plantao.de(c)?.dono ?? null;
+  }
+
+  /** O carro que ele deveria pegar agora. */
+  get esperado(): CarroDaRua | null {
+    return this.plantao.esperado;
+  }
+
   /** O que não deixa ele entrar neste carro. */
   barra(c: CarroDaRua): string | null {
     return this.plantao.barra(c);

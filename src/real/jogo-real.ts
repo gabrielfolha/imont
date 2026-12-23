@@ -2,6 +2,8 @@ import './estilo-real.css';
 import { FogExp2, Scene, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
 import { CarrosNaRua } from '../cenario/carros';
+import { Cuidado, type Rua } from '../cuidado';
+import { RESERVA } from '../fisica/tanque';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from '../cenario/ceu';
 import { materiaisDaMalha } from '../cenario';
 import { criarMateriaisMarcos } from '../marcos';
@@ -50,7 +52,8 @@ import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Passeio } from './passeio';
 import { Vida } from './vida';
 
-type Tela = 'jogando' | 'pausado';
+/** Em 'parado' a rua espera com um painel aberto, sem o menu. */
+type Tela = 'jogando' | 'pausado' | 'parado';
 
 /** De quão longe um carro parado interessa a quem anda e dirige por ali, em metros, e de quanto em quanto tempo a gente repara que ele saiu do lugar, em segundos. */
 const [ESTORVA, REPARAR] = [60, 0.4];
@@ -82,6 +85,8 @@ export class JogoReal {
   readonly cameras = new Cameras();
   readonly som = new Som();
   readonly hud = new Hud();
+  /** Tanque, pneus e bolso. */
+  readonly cuidado: Cuidado;
   readonly entrada: Entrada;
   readonly medidor: Medidor;
   tela: Tela = 'jogando';
@@ -195,7 +200,9 @@ export class JogoReal {
     this.hud.raiz.append(this.relogio.raiz, this.rua, el('div', { class: 'creditoMapa' }, '© colaboradores do OpenStreetMap · Microsoft · Copernicus'));
     this.hud.raiz.hidden = false;
     this.pausa = this.criarPausa();
-    this.app.append(this.hud.raiz, this.pausa, this.teclas.raiz, this.cortina.raiz);
+    this.cuidado = new Cuidado(this.lugar);
+    this.cuidado.receber();
+    this.app.append(this.hud.raiz, this.pausa, ...this.cuidado.telas, this.teclas.raiz, this.cortina.raiz);
     this.som.ligado = this.opcoes.som;
     passeio.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
     addEventListener('pointerdown', () => this.som.iniciar(), { once: true });
@@ -255,7 +262,41 @@ export class JogoReal {
     return { ficha: this.passeio.ficha, modelo: this.modelo, partida: this.passeio as unknown as Partida, pronto: ({ carro: { ficha: { id } } }) => carroDe(id).ficha.id === id };
   }
 
+  /** O que o tanque e os pneus precisam daqui. O carro dos outros gasta, mas não fica guardado como dele. */
+  private readonly lugar: Rua = ((jogo: JogoReal) => ({
+    get carro() {
+      return jogo.passeio.carro;
+    },
+    get modelo() {
+      return jogo.modelo;
+    },
+    get entrada() {
+      return jogo.entrada;
+    },
+    get de() {
+      return doJogador(jogo.passeio.dele) ? 'personagem' as const : 'cliente' as const;
+    },
+    get aPe() {
+      return jogo.aPe.quem.modo === 'aPe' ? jogo.aPe.quem.andante : null;
+    },
+    descer: () => jogo.porta(),
+    paradas: () => jogo.cidade.paradas(),
+    esperar: (sim: boolean) => jogo.esperar(sim),
+    avisar: (texto: string, tipo: 'ruim' | 'bom' | '', s: number) => jogo.hud.avisar(texto, tipo, s),
+  }))(this);
+
+  private esperar(sim: boolean): void {
+    this.tela = sim ? 'parado' : 'jogando';
+    this.entrada.ativo = !sim;
+    if (sim) this.entrada.soltar();
+    else {
+      (document.activeElement as HTMLElement | null)?.blur();
+      this.prender();
+    }
+  }
+
   pausar(sim: boolean): void {
+    if (sim) this.cuidado.fechar();
     this.parar(sim);
     if (this.porCima) this.porCima.pausou(sim);
     else this.pausa.hidden = !sim;
@@ -347,8 +388,10 @@ export class JogoReal {
     this.modelo = montado.modelo;
     const { espelhos, pontos } = espelhar(this.modelo);
     this.espelhos = espelhos;
+    this.cuidado.guardar();
     this.aPe.quem.largar();
     trocar(pontos);
+    this.cuidado.receber();
     this.cena.add(this.modelo.grupo);
     this.vestir();
     posicionar(this.modelo, this.passeio.foto(), 0);
@@ -363,7 +406,7 @@ export class JogoReal {
   }
 
   private agir(a: Acao): void {
-    if (this.porCima?.agir(a)) return;
+    if (this.porCima?.agir(a) || this.cuidado.agir(a, this.tela === 'jogando')) return;
     const agora = performance.now();
     // Esc com o ponteiro preso chega duas vezes: soltou o ponteiro e apertou a tecla
     if (this.teclas.aberta) return void ((a === 'teclas' || (a === 'pausar' && agora - this.pausouEm > 250)) && this.verTeclas(false));
@@ -438,6 +481,7 @@ export class JogoReal {
     posicionar(this.modelo, foto, volante);
     this.luz.seguir(this.modelo.grupo, p.ficha.comprimento);
     acenderLuzes(this.modelo, comoMissao, dt);
+    this.cuidado.quadro(dt, jogando);
     this.som.atualizar(comoMissao, jogando, this.cameras.nome === 'motorista' && !fora);
     if (!desenhar) return;
     moverPainel(this.modelo, comoMissao);
@@ -454,10 +498,10 @@ export class JogoReal {
     const dentro = dosOlhos && !fora;
     this.hud.atualizar(comoMissao, volante, this.entrada.pe, dentro);
     this.relogio.mostrar(this.dia);
-    this.hud.dica.mostrar(jogando ? (historia?.rotina.dica ?? historia?.dicaDoCarro ?? aPe.dica) : null);
+    this.hud.dica.mostrar(jogando ? (this.cuidado.dica ?? historia?.rotina.dica ?? historia?.dicaDoCarro ?? aPe.dica) : null);
     if (jogando && fora && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
     const carro = { x: foto.pos[0], z: foto.pos[2], rumo: rumoDe(foto.rot) };
-    this.minimapa.atualizar(this.cidade.plantas(), x, z, fora ? aPe.camera.rumo : carro.rumo, fora ? 0 : p.carro.velocidade, dt, fora ? carro : undefined);
+    this.minimapa.atualizar(this.cidade.plantas(), x, z, fora ? aPe.camera.rumo : carro.rumo, fora ? 0 : p.carro.velocidade, dt, fora ? carro : undefined, this.cidade.paradas(), p.carro.nivel < RESERVA);
     this.relogioRua -= dt;
     if (this.relogioRua <= 0) {
       this.relogioRua = 0.4;

@@ -60,7 +60,7 @@ describe('os carros da história na frota da rua', () => {
     expect(ultima.carro).toBe('meu');
     rua.escolher(outro);
     mundo.saltou();
-    mundo.calibrar();
+    mundo.pesar();
     expect(parados.aoVolante).toBe('doutor');
     // a carga ficou no porta-malas do carro que ele largou
     expect(massa()).toBeCloseTo(hatch91.massa, 0);

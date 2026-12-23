@@ -90,6 +90,8 @@ export interface FichaCarro {
   suspensao?: Suspensao;
   /** Pressão recomendada dos pneus, em libras, na frente e atrás. Sem isso, 32. */
   calibragem?: readonly [dianteiros: number, traseiros: number];
+  /** Litros que cabem no tanque. Sem isso, 47. */
+  tanque?: number;
   /** Pneu de uso misto: agarra mais na terra e na lama, um pouco menos no asfalto. */
   pneuMisto?: boolean;
   /** Em ordem de marcha, com o motorista. */
@@ -143,6 +145,8 @@ export interface LeituraPainel {
   rpm: number;
   /** Como aparece no câmbio: P, R, N, D, 1, 2... */
   marcha: string;
+  /** Quanto do tanque está cheio, de 0 a 1. Sem isso, o carro está na vitrine: três quartos. */
+  combustivel?: number;
 }
 
 export type Acabamento = 'solido' | 'metalico' | 'fosco';

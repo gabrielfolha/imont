@@ -16,7 +16,7 @@ import { TelaTeclas } from './tela/teclado';
 /** De quanto em quanto tempo o lugar do carro é guardado, em segundos, e quanto ele precisa ter andado, em metros. */
 const [GUARDAR, ANDOU] = [5, 0.5];
 /** O que é da vida do personagem e some ao começar do zero. */
-const VIDA = ['historia', 'lugar'];
+const VIDA = ['historia', 'lugar', 'posses'];
 
 /** O mundo único: põe o menu, a garagem, os ajustes e as teclas por cima da cidade e guarda onde o carro ficou. */
 export class MundoUnico implements PorCima {

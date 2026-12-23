@@ -73,7 +73,7 @@ export type Condicao =
   | { humor: string; min?: number; max?: number }
   /** Batidas desde o começo da missão. */
   | { bateu: number }
-  /** Litros no tanque. */
+  /** Litros no tanque do carro em uso. */
   | { tanque: { min?: number; max?: number } }
   /** O pneu mais fora do ponto. */
   | { pneu: 'murcho' | 'certo' | 'cheio' }
@@ -129,8 +129,7 @@ export type Efeito =
   /** Reais: positivo entra, negativo sai. */
   | { dinheiro: number; por: string }
   | { paga: 'corrida'; de: string }
-  /** Litros ou reais de combustível, pagos na hora. */
-  | { abastece: number | 'cheio' }
+  /** Litros com que o tanque fica. */
   | { tanque: number }
   /** Deixa no tanque só o que dá para chegar ao lugar, com esta folga (1 é a conta certa). */
   | { tanquePara: string; folga: number }
@@ -249,6 +248,8 @@ export interface Leitura {
   carro: string;
   /** Onde estão os carros da missão. */
   carros: Readonly<Record<string, { x: number; z: number; rumo: number }>>;
+  /** Litros no tanque do carro em uso. */
+  tanque: number;
   /** Pressão de cada pneu do carro em uso, em relação à recomendada. */
   pressao: readonly [number, number, number, number];
   /** Gente que ainda está passando pela porta do carro: só vai a bordo quando sentar. */
@@ -257,14 +258,15 @@ export interface Leitura {
 
 /** O que a história pede ao mundo. Tudo que é estado contínuo (gente na calçada, destino) o mundo lê do motor. */
 export interface MundoDaHistoria {
+  /** Libras em relação à pressão certa, num pneu do carro do personagem. */
   porPressao(roda: RodaNome | 'todos', relacao: number): void;
+  /** Litros no tanque do carro do personagem. */
+  porTanque(litros: number): void;
   /** Quilos a mais no carro. */
   porPeso(kg: number): void;
-  /** Motor sem combustível não puxa. */
-  porMotor(ligado: boolean): void;
   porCarro(id: string, carro: CarroDaMissao, onde: { x: number; z: number; rumo: number }): void;
   tirarCarro(id: string): void;
 }
 
 /** Mundo que aceita tudo e não faz nada, para testes e para peças que ainda não existem. */
-export const MUNDO_VAZIO: MundoDaHistoria = { porPressao: () => undefined, porPeso: () => undefined, porMotor: () => undefined, porCarro: () => undefined, tirarCarro: () => undefined };
+export const MUNDO_VAZIO: MundoDaHistoria = { porPressao: () => undefined, porPeso: () => undefined, porTanque: () => undefined, porCarro: () => undefined, tirarCarro: () => undefined };
