@@ -43,6 +43,8 @@ export class Corpo3D {
   /** O nível que está na tela (-1: nenhum ainda) e o que a distância pede. */
   private nivel = -1;
   private readonly centro = new Vector3();
+  /** Quanto sumiu por estar colada na câmera: 0 é inteira, 1 não se vê. A sombra fica. */
+  sumida = 0;
 
   constructor(readonly aparencia: Aparencia, readonly esqueleto: Esqueleto, private quer = 2) {
     this.malha = new SkinnedMesh(VAZIA, materialPessoa());
@@ -95,7 +97,10 @@ export class Corpo3D {
     this.vestir();
     const { geometry: g } = this.malha;
     g.setDrawRange(0, NA_MAO.some((i) => a.s[i * 3]! > 0.01) ? Infinity : (g.userData.maosVazias as number | undefined) ?? Infinity);
-    a.escrever(this.esqueletoDireto.boneMatrices as Float32Array, centro);
+    const matrizes = this.esqueletoDireto.boneMatrices as Float32Array;
+    a.escrever(matrizes, centro);
+    // este número da matriz é sempre zero, e o desenho o lê como sumiço: cada pessoa some sozinha com um material só
+    matrizes[3] = this.sumida;
     if (this.esqueletoDireto.boneTexture) this.esqueletoDireto.boneTexture.needsUpdate = true;
     this.centro.set(...centro);
     this.malha.matrixWorld.makeTranslation(...centro);
