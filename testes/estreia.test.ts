@@ -50,4 +50,22 @@ describe('a estreia de uma malha na tela', () => {
     expect(lote.perObjectFrustumCulled).toBe(true);
     expect(escondida.layers.mask).toBe(1);
   });
+
+  it('a sombra de um jeito novo entra um quadro depois dele, e no fim faz sombra quem fazia', async () => {
+    const { grupo, malhas } = rua();
+    const comSombra = [malhas[0]!, malhas[1]!, malhas[30]!];
+    for (const m of comSombra) m.castShadow = true;
+    const entrou = new Map<Mesh, { tela: number; sombra: number }>(comSombra.map((m) => [m, { tela: 0, sombra: 0 }]));
+    let quadro = 0;
+    await estrear(new Scene(), grupo, async () => {
+      quadro++;
+      for (const [m, q] of entrou) {
+        if (m.layers.mask) q.tela ||= quadro;
+        if (m.layers.mask && m.castShadow) q.sombra ||= quadro;
+      }
+    });
+    // a lata e o vidro são os primeiros do seu jeito; a segunda lata já é conhecida
+    for (const m of [malhas[0]!, malhas[30]!]) expect(entrou.get(m)!.sombra).toBe(entrou.get(m)!.tela + 1);
+    expect(malhas.filter((m) => m.castShadow)).toEqual(comSombra);
+  });
 });

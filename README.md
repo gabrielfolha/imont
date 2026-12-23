@@ -26,7 +26,7 @@ Os carros do jogo são criações próprias e não têm relação com nenhuma mo
 ## Cidade (experimental)
 
 O botão "Cidade (experimental)" do menu abre um pedaço do centro de Pato Branco (PR) feito só de dados abertos:
-ruas, mão única e semáforos do OpenStreetMap, contornos de prédios do OpenStreetMap e da Microsoft e relevo do Copernicus.
+ruas, mão única e semáforos do OpenStreetMap, contornos de prédios do OpenStreetMap e da Microsoft, relevo do Copernicus e andares, comércio e obras do IBGE (Cadastro Nacional de Endereços, Censo 2022).
 Os números das ruas, na busca do mapa, saem do cadastro do IBGE (`ferramentas/cidade/numeros.mjs`), só como faixas por trecho.
 Os créditos e as licenças estão em `public/CREDITOS.txt`.
 
@@ -41,7 +41,7 @@ Os créditos e as licenças estão em `public/CREDITOS.txt`.
 - `src/fisica/tanque.ts` diz quanto o motor gasta. `CHEIO` é o ritmo: quantos segundos dura um tanque de quem dirige sem pressa, uns três dias de jogo.
 - `src/cuidado.ts` liga tanque, pneus e bolso à tela, igual em qualquer mapa: quem chama só entrega o que está em `Rua`.
 - `src/jogo/posto.ts` tem preços, libras, vazamento e falas; `src/jogo/posses.ts` guarda o que sobrou na parte `posses` da gaveta.
-- O posto e o mercado da história são inventados: `src/real/lotes-inventados.ts` ergue cada um num lote vago, que já era por regra.
+- O posto e o mercado da história são inventados: `ferramentas/cidade/preparar.mjs` reserva o lote de cada um (`indice.lotes`) e põe o prédio nele.
 
 ## Mundo único (em construção)
 

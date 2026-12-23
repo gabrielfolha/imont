@@ -14,7 +14,12 @@ export interface Fachada {
   espera: Ponto;
   rumo: number;
   /** A porta mais perto de onde se larga o carro. Com ela, quem chega nem sai de perto dele: dá a chave ou a deixa no contato, e entra por ali. */
-  doPatio?: { dentro: Ponto; fora: Ponto };
+  doPatio?: {
+    dentro: Ponto;
+    fora: Ponto;
+    /** Por onde se anda até ela, para quem parou longe. */
+    por?(de: Ponto): readonly Ponto[];
+  };
 }
 
 /** Quem recebe a chave. */
@@ -121,7 +126,7 @@ export class Cliente {
   }
 
   /** Parou na faixa de entrega: desce e dá a chave a quem estiver por perto ou, sem ninguém, deixa no contato e vai jantar. */
-  private largar(fala: string, { dentro, fora }: NonNullable<Fachada['doPatio']>): void {
+  private largar(fala: string, { dentro, fora, por }: NonNullable<Fachada['doPatio']>): void {
     const { quem } = this;
     let deu = false;
     quem.parar().sentarEm(this.carro!).esperar(0.5).descer()
@@ -134,12 +139,15 @@ export class Cliente {
       .chamar(() => {
         // ele pode ter entrado noutro carro no meio da conversa
         this.largarTroca();
-        if (deu) quem.p.dizer(fala);
+        if (deu) fala && quem.p.dizer(fala);
         else this.dizer('noContato');
         this.ir('entregando');
       })
       .esperar(0.7)
-      .irPor(() => this.carroNoCaminho(fora)).atravessar(...dentro).sumir().chamar(() => this.ir('jantando'));
+      .irPor(() => {
+        const [primeiro = fora, ...resto] = [...(por?.([quem.p.x, quem.p.z]) ?? []), fora];
+        return [...this.carroNoCaminho(primeiro), ...resto];
+      }).atravessar(...dentro).sumir().chamar(() => this.ir('jantando'));
   }
 
   /** Metros até o manobrista. */
@@ -162,7 +170,7 @@ export class Cliente {
     return false;
   }
 
-  /** Está neste carro, parado. Desce, entrega a chave dizendo `fala` e entra. */
+  /** Está neste carro, parado. Desce, entrega a chave dizendo `fala`, se ainda não disse, e entra. */
   chegar(carro: CarroComPortas, fala: string): void {
     const { quem, casa } = this;
     this.carro = carro;
@@ -184,7 +192,7 @@ export class Cliente {
         if (!this.dar(dt, 'chave')) return false;
         return (recebeu = true);
       })
-      .chamar(() => (recebeu ? quem.p.dizer(fala) : this.dizer('jaEntrou')))
+      .chamar(() => (recebeu ? fala && quem.p.dizer(fala) : this.dizer('jaEntrou')))
       .chamar(() => this.ir('entregando'))
       .esperar(0.7)
       .irPor(() => [casa.fora]).atravessar(...casa.dentro).sumir().chamar(() => this.ir('jantando'));

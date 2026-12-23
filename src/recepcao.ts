@@ -1,6 +1,7 @@
 import type { CarroDaRua } from './fisica/frota';
 import { CARAS } from './jogo/turno/clientela';
-import { fachada } from './jogo/turno/lugar';
+import { naFaixa } from './jogo/turno/faixa';
+import { ateAPorta, fachada } from './jogo/turno/lugar';
 import type { MundoDoTurno } from './jogo/turno/mundo';
 import type { AcertoDeContas, Porta } from './jogo/turno/porta';
 import type { Turno } from './jogo/turno/turno';
@@ -8,6 +9,7 @@ import type { Visita } from './jogo/turno/visita';
 import { type Aparencia, sortearCliente } from './pessoas/aparencia';
 import { type Atendente, type Ato, Cliente, type Elenco, type Estado, type Fachada } from './pessoas/elenco';
 import { CarroFantasma } from './pessoas/elenco/fantasma';
+import { frase } from './pessoas/falas';
 import type { CarroComPortas } from './pessoas/pela-porta';
 
 /** O que a recepção usa do jogo. */
@@ -31,6 +33,8 @@ interface EmCena {
   carro: CarroDaRua | null;
   deuAChave: boolean;
   pagou: boolean;
+  /** Já disse, ainda ao volante, o que queria com o carro. */
+  avisou: boolean;
   /** Há quantos segundos parou na faixa sem largar a chave. */
   ha: number;
 }
@@ -65,7 +69,14 @@ export class Recepcao implements Porta, Ato {
     const { dentro, fora, esperas, rumo, doPatio } = fachada(sitio.frente);
     return {
       dentro: sitio.ponto(dentro), fora: sitio.ponto(fora), espera: sitio.ponto(esperas[visitas.indexOf(v) % esperas.length]!), rumo: rumo + sitio.lugar.rumo,
-      doPatio: { dentro: sitio.ponto(doPatio.dentro), fora: sitio.ponto(doPatio.fora) },
+      doPatio: {
+        dentro: sitio.ponto(doPatio.dentro), fora: sitio.ponto(doPatio.fora),
+        por: ([x, z]) => {
+          const de = sitio.trazer({ x, z, rumo: 0 });
+          const tapada = this.turno.carros.some(({ pose }) => pose && naFaixa(pose) && Math.abs(pose.z - doPatio.fora[1]) < 3.2);
+          return ateAPorta(de.x, de.z, tapada).map((p) => sitio.ponto(p));
+        },
+      },
     };
   }
 
@@ -75,7 +86,7 @@ export class Recepcao implements Porta, Ato {
     const { elenco, manobrista } = this.calcada;
     elenco.encenar(this);
     const cliente = new Cliente(elenco.criar(v.dono, cara(v.id)), this.fachada(v), manobrista);
-    e = { cliente, carro: null, deuAChave: v.jantar.chega === null, pagou: false, ha: 0 };
+    e = { cliente, carro: null, deuAChave: v.jantar.chega === null, pagou: false, avisou: false, ha: 0 };
     this.emCena.set(v, e);
     cliente.aoMudar = (s) => {
       if (s === 'entregando') this.deuAChave(v);
@@ -124,11 +135,21 @@ export class Recepcao implements Porta, Ato {
   chegar(v: Visita, carro: CarroDaRua): void {
     const e = this.de(v);
     e.carro = carro;
-    e.cliente.chegar(this.portas(carro), v.jantar.entra ?? '');
+    e.cliente.chegar(this.portas(carro), e.avisou ? '' : (v.jantar.entra ?? ''));
   }
 
   sair(v: Visita): void {
     this.de(v).cliente.pedir(v.jantar.pede);
+  }
+
+  dizer(v: Visita, o: Parameters<Porta['dizer']>[1]): void {
+    const e = this.de(v);
+    const { p } = e.cliente.quem;
+    // quem tem pressa, ou pede um cuidado, diz antes de lhe apontarem a vaga: é por aí que se escolhe
+    const { entra, pista, cuidado } = v.jantar;
+    if (o !== 'largoAqui' || !entra || !(pista || cuidado)) return void p.dizer(frase(o, p.sorte));
+    e.avisou = true;
+    p.dizer(entra, 6);
   }
 
   chamar(v: Visita): void {

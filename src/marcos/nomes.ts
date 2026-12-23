@@ -1,9 +1,10 @@
-/** Todos os nomes são inventados. Os de rua, praça e obra pública são os da cidade. */
+/** Todos os nomes daqui são inventados. Os de rua, praça e obra pública são os da cidade; o de comércio de verdade vem com os blocos. */
 export const TIPOS = [
   'posto', 'mercado', 'padaria', 'farmacia', 'restaurante', 'lanchonete', 'banco', 'oficina', 'borracharia', 'roupa', 'moveis', 'concessionaria',
   'escola', 'ginasio', 'igreja', 'clinica', 'hospital', 'hotel', 'escritorios', 'apartamentos', 'galeria',
   'salao', 'papelaria', 'celulares', 'otica', 'loterica', 'bar', 'petshop', 'agropecuaria', 'materiais', 'academia',
   'estacionamento', 'outdoor',
+  'mercearia', 'escritorio', 'lavacar', 'loja', 'vago', 'obra',
 ] as const;
 export type TipoComercio = (typeof TIPOS)[number];
 
@@ -40,8 +41,23 @@ export const NOMES: Record<TipoComercio, readonly string[]> = {
   materiais: ['Materiais Faltou Cimento', 'Tintas Só uma Demão', 'Ferragens Prego Torto', 'Materiais Obra Sem Fim', 'Construção Puxadinho'],
   academia: ['Academia Começo na Segunda', 'Academia Só Mais Uma Série', 'Academia Braço Dolorido', 'Academia Esteira Vazia'],
   estacionamento: ['Cabe Mais Um Park', 'Cinco Minutinhos Park', 'Deixa a Chave Park', 'Vaga do Primo Park', 'Vira Tudo Park'],
+  mercearia: ['Mercearia Caderninho', 'Mercearia Troco em Bala', 'Mercadinho Já Acabou', 'Mercearia Só Mais um Item'],
+  escritorio: ['Contabilidade Fecha o Mês', 'Imobiliária Vista Parcial', 'Escritório Carimbo Seco', 'Despachante Falta um Papel'],
+  lavacar: ['Lavacar Espuma Fina', 'Lavacar Choveu Ontem', 'Lavacar Brilho de Domingo', 'Lavacar Pingo de Cera'],
+  loja: ['Loja Tem de Tudo', 'Variedades Achei', 'Loja um Pouco de Cada', 'Casa do Troço'],
+  vago: ['PASSO O PONTO', 'SALA PARA ALUGAR', 'ALUGO ESTA SALA', 'PONTO COMERCIAL'],
+  obra: ['Obra Fica Pronta em Março', 'Obra Falta a Laje', 'Obra Só o Reboco', 'Obra Mais Dois Pedreiros'],
   // propaganda pintada no muro: nomes das lojas daqui de cima
   outdoor: ['Móveis Falta um Parafuso', 'Farmácia Vai Passar', 'Supermercado Carrinho Torto', 'Celulares Tela Trincada', 'Materiais Obra Sem Fim', 'Academia Começo na Segunda', 'Ótica Letra Miúda', 'Banho e Tosa Fugiu Molhado'],
+};
+
+/** O letreiro do lugar de verdade de que só se sabe o ramo. Nome inventado não vai em lugar de verdade. */
+export const RAMOS: Record<TipoComercio, string> = {
+  posto: 'Auto Posto', mercado: 'Supermercado', padaria: 'Padaria', farmacia: 'Farmácia', restaurante: 'Restaurante', lanchonete: 'Lanchonete', banco: 'Banco', oficina: 'Oficina Mecânica',
+  borracharia: 'Borracharia', roupa: 'Roupas e Calçados', moveis: 'Móveis', concessionaria: 'Veículos', escola: 'Escola', ginasio: 'Ginásio', igreja: 'Igreja', clinica: 'Clínica', hospital: 'Hospital',
+  hotel: 'Hotel', escritorios: 'Edifício', apartamentos: 'Residencial', galeria: 'Edifício', salao: 'Cabeleireiro', papelaria: 'Papelaria', celulares: 'Celulares', otica: 'Ótica', loterica: 'Lotérica',
+  bar: 'Bar', petshop: 'Pet Shop', agropecuaria: 'Agropecuária', materiais: 'Materiais de Construção', academia: 'Academia', estacionamento: 'Estacionamento', outdoor: '', mercearia: 'Mercearia',
+  escritorio: 'Escritório', lavacar: 'Lavacar', loja: 'Loja', vago: 'ALUGA-SE', obra: '',
 };
 
 /** Letreiros miúdos, que se repetem. */
@@ -53,6 +69,7 @@ export const AVISOS = [
   'EM 10X SEM JUROS', 'COMPRO, VENDO E TROCO', 'SEMINOVOS', 'CELULARES', 'CABELEIREIRO', 'ÓTICA', 'PAPELARIA', 'SORVETES', 'HOTEL', 'BUZINE',
   'CORTE E BARBA', 'XEROX E IMPRESSÃO', 'CONSERTO NA HORA', 'LENTES NA HORA', 'JOGOS E BOLÕES', 'PAGUE SUAS CONTAS AQUI', 'CERVEJA GELADA', 'SINUCA', 'BANHO E TOSA', 'RAÇÃO A GRANEL', 'CIMENTO, CAL E AREIA', 'TINTAS', 'MATRÍCULA GRÁTIS',
   'ESTACIONAMENTO', '1ª HORA 8,00', 'DÊ RÉ ATÉ ENCOSTAR', 'DEIXE A CHAVE', 'SÓ MAIS UM POUQUINHO', 'VOCÊ PASSOU DA ENTRADA', 'VIRE NA PRÓXIMA', 'LOGO ALI NA FRENTE',
+  'EM OBRAS',
   // obras públicas
   'PREFEITURA MUNICIPAL DE PATO BRANCO', 'Parque do Alvorecer', 'TERMINAL RODOVIÁRIO', 'ESTÁDIO OS PIONEIROS',
 ] as const;

@@ -1,7 +1,14 @@
 import type { Corpos } from './corpos';
 import type { NomeObjeto } from './objetos';
 
-export type NomeCoisa = Extract<NomeObjeto, 'lixeira' | 'cone' | 'cavalete' | 'saco' | 'orelhao' | 'banco' | 'propaganda' | 'banca' | 'ponto' | 'cacamba' | 'entulho' | 'grade'>;
+export type NomeCoisa = Extract<NomeObjeto, 'lixeira' | 'cone' | 'cavalete' | 'saco' | 'orelhao' | 'banco' | 'propaganda' | 'banca' | 'ponto' | 'cacamba' | 'entulho' | 'grade' | 'mesa' | 'cadeira' | 'bandeirola' | 'corrente'>;
+
+/** O que muda de uma para outra da mesma coisa: a cor e, no poste de corrente, quanto ela corre e sobe até o seguinte. */
+export interface Feitio {
+  tom?: string;
+  medida?: number;
+  sobe?: number;
+}
 
 /** O que se larga ou se planta na calçada e na beira da pista. */
 export interface Coisa {
@@ -40,6 +47,12 @@ export const COISAS = {
   entulho: [{ x: 0, z: 0, raio: 0.5, alto: 0.5 }],
   /** Grade de isolar obra, de cano. */
   grade: [caixa(1.4, 0.06, 1)],
+  mesa: [caixa(0.72, 0.72, 0.74)],
+  /** Até o assento: por cima dele o capô passa até o encosto. */
+  cadeira: [caixa(0.4, 0.4, 0.45)],
+  /** Só o mastro: a lona cede. */
+  bandeirola: [{ x: 0, z: 0, raio: 0.05, alto: 2.1 }],
+  corrente: [{ x: 0, z: 0, raio: 0.055, alto: 0.85 }],
 } as const satisfies Record<NomeCoisa, readonly ParteCoisa[]>;
 
 /** Para onde vai o comprido, no plano da rua: quem olha da pista vê a coisa da esquerda para a direita. */

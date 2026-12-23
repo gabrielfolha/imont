@@ -16,6 +16,18 @@ export interface Pedido {
   limite?: number;
   /** Acima de 1, prefere chegar logo a achar o caminho mais curto. */
   pressa?: number;
+  /** Para respirar a cada tantos estados examinados, em `buscarAosPoucos`. */
+  porVez?: number;
+}
+
+/** Uma conta comprida feita aos pedaços: cada `next` é um deles, e o fim traz a resposta. */
+export type AosPoucos<T> = Generator<void, T, void>;
+/** A conta inteira, de uma vez. */
+export function deUmaVez<T>(conta: AosPoucos<T>): T {
+  for (;;) {
+    const { done, value } = conta.next();
+    if (done) return value;
+  }
 }
 
 /** Metros que valem a pena andar a mais para evitar uma troca de sentido e uma troca de volante. */
@@ -25,6 +37,8 @@ const PASSO = 0.36;
 const CELULA = 0.24;
 const SETORES = 72;
 const CONFERIR = 0.18;
+/** Com pressa, depois do primeiro caminho achado só examina mais estes estados atrás de um melhor. */
+const MAIS_UM_POUCO = 2500;
 /** Altura que separa o térreo do andar de cima. */
 const MEIO_ANDAR = 1.5;
 
@@ -44,7 +58,9 @@ function mesmoAndar(planta: Colisao, de: Pose, t: readonly Trecho[], ate: Pose):
 }
 
 /** Caminho mais curto até `alvo` desviando do que não dá para passar, numa grade grossa; infinito onde não se chega. */
-export function caminhos(planta: Colisao, alvo: Pose, longe: Pose, raio = planta.ficha.largura / 2 - 0.12): (p: Pose) => number {
+export const caminhos = (planta: Colisao, alvo: Pose, longe: Pose, raio?: number): ((p: Pose) => number) => deUmaVez(caminhosAosPoucos(planta, alvo, longe, raio));
+
+function* caminhosAosPoucos(planta: Colisao, alvo: Pose, longe: Pose, raio = planta.ficha.largura / 2 - 0.12): AosPoucos<(p: Pose) => number> {
   const lado = 0.6;
   const margem = 14;
   const x0 = Math.min(alvo.x, longe.x) - margem;
@@ -67,7 +83,8 @@ export function caminhos(planta: Colisao, alvo: Pose, longe: Pose, raio = planta
   d[inicio] = 0;
   alturas[inicio] = altura(alvo);
   m.por(inicio, 0);
-  while (!m.vazio) {
+  for (let n = 1; !m.vazio; n++) {
+    if (n % 64 === 0) yield;
     const [i, w] = m.tirar();
     if (w > d[i]! + 1e-4) continue;
     const [cx, cz] = centro(i % (nx * nz));
@@ -94,8 +111,8 @@ export function caminhos(planta: Colisao, alvo: Pose, longe: Pose, raio = planta
 }
 
 /** Guia a busca pelo corredor certo: nunca promete menos que a reta nem desiste de onde a grade grossa não chega. */
-function distancias(planta: Colisao, alvo: Pose, longe: Pose): (p: Pose) => number {
-  const ate = caminhos(planta, alvo, longe);
+function* distancias({ planta, inicio: alvo, fim: longe }: Pedido): AosPoucos<(p: Pose) => number> {
+  const ate = yield* caminhosAosPoucos(planta, alvo, longe);
   return (p) => {
     const d = ate(p);
     const reta = Math.hypot(p.x - alvo.x, p.z - alvo.z);
@@ -119,21 +136,22 @@ class Busca {
   private readonly ate: number[] = [0];
   private readonly melhores = new Map<number, number>();
   private readonly fila = new Monte();
-  private readonly falta: (p: Pose) => number;
   private achado: Achado | null = null;
 
-  constructor(private readonly p: Pedido) {
+  constructor(private readonly p: Pedido, private readonly falta: (p: Pose) => number) {
     this.poses = [p.planta.pousar(p.fim, p.fim.y)];
-    this.falta = distancias(p.planta, p.inicio, p.fim);
     this.fila.por(0, 0);
   }
 
-  rodar(limite: number): Trecho[] | null {
-    for (let vistos = 1; !this.fila.vazio && vistos <= limite; vistos++) {
+  *rodar(limite: number, porVez = Infinity): AosPoucos<Trecho[] | null> {
+    let ultimo = limite;
+    for (let vistos = 1; !this.fila.vazio && vistos <= ultimo; vistos++) {
+      if (vistos % porVez === 0) yield;
       const [i, f] = this.fila.tirar();
       if (this.achado && f >= this.achado.custo) break;
       const h = this.falta(this.poses[i]!);
       if (vistos === 1 || vistos % Math.max(1, Math.min(24, Math.round(h * 0.8))) === 0) this.ligar(i);
+      if (this.achado && ultimo === limite && (this.p.pressa ?? 1) > 1) ultimo = Math.min(limite - 1, vistos + MAIS_UM_POUCO);
       this.abrir(i);
     }
     return this.achado?.trechos ?? null;
@@ -189,24 +207,26 @@ class Busca {
   }
 }
 
-export function buscar(p: Pedido): Trecho[] | null {
+export const buscar = (p: Pedido): Trecho[] | null => deUmaVez(buscarAosPoucos(p));
+
+export function* buscarAosPoucos(p: Pedido): AosPoucos<Trecho[] | null> {
   if (!p.planta.livre(p.fim, p.folga) || !p.planta.livre(p.inicio, p.folga)) return null;
-  const t = new Busca(p).rodar(p.limite ?? 60_000);
-  return t && encurtar(p, inverter(t));
+  const t = yield* new Busca(p, yield* distancias(p)).rodar(p.limite ?? 60_000, p.porVez);
+  return t && (yield* encurtar(p, inverter(t)));
 }
 
 /** Troca pedaços do caminho por ligações diretas mais baratas, até não melhorar mais. */
-function encurtar({ planta, inicio, raio, folga }: Pedido, trechos: Trecho[]): Trecho[] {
+function* encurtar({ planta, inicio, raio, folga }: Pedido, trechos: Trecho[]): AosPoucos<Trecho[]> {
   let atual = juntarTrechos(trechos);
   for (let volta = 0; volta < 6; volta++) {
-    const melhor = encurtarUmaVez(planta, inicio, atual, raio, folga);
+    const melhor = yield* encurtarUmaVez(planta, inicio, atual, raio, folga);
     if (!melhor) break;
     atual = melhor;
   }
   return atual;
 }
 
-function encurtarUmaVez(planta: Colisao, inicio: Pose, atual: Trecho[], raio: number, folga: number): Trecho[] | null {
+function* encurtarUmaVez(planta: Colisao, inicio: Pose, atual: Trecho[], raio: number, folga: number): AosPoucos<Trecho[] | null> {
   const pontos = planta.pousarTodos(inicio, percorrer(inicio, atual, 0.7));
   const pedaco = (a: number, b: number): Trecho[] => {
     const saida: Trecho[] = [];
@@ -221,6 +241,7 @@ function encurtarUmaVez(planta: Colisao, inicio: Pose, atual: Trecho[], raio: nu
   const total = custo(atual) - 0.2;
   for (let vao = pontos.length - 1; vao >= 3 && !melhor; vao = Math.floor(vao * 0.75)) {
     for (let a = 0; a + vao < pontos.length; a += Math.max(1, Math.floor(vao / 6))) {
+      yield;
       const b = a + vao;
       const velho = custo(pedaco(a, b));
       for (const t of reedsShepp(pontos[a]!, pontos[b]!, raio)) {

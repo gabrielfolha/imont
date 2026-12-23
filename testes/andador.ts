@@ -1,5 +1,5 @@
 import type { FichaCarro } from '../src/carros';
-import type { Objeto } from '../src/mapa/objetos';
+import { type Objeto, SEM_GIRO } from '../src/mapa/objetos';
 import type { ComandoAPe } from '../src/pessoas/andante';
 import { caminhos } from '../src/planejador/busca';
 import { Colisao } from '../src/planejador/colisao';
@@ -19,6 +19,8 @@ export interface Calcada {
 
 /** Meia largura de uma pessoa com folga, em metros. */
 const CORPO = 0.36;
+/** De quantos em quantos segundos olha de novo o caminho todo: o trânsito para e anda. */
+const OLHA = 1.5;
 const RUMOS = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
 
 /** Alguém que vai a pé até um ponto, por fora dos carros e das casas, só com as teclas de andar e o giro da câmera. */
@@ -28,6 +30,7 @@ export class Andador {
   metros = 0;
   private ate!: (p: { x: number; z: number; rumo: number }) => number;
   private espera = 0;
+  private olhou = 0;
   private preso = 0;
   private deLado = 0;
   private lado: 1 | -1 = 1;
@@ -43,11 +46,23 @@ export class Andador {
     return Math.hypot(this.alvo.x - x, this.alvo.z - z);
   }
 
-  /** O mapa do chão livre, com o que há ali agora. */
+  /** O mapa do chão livre, com o que há ali agora: os carros parados na guia e os do trânsito que não andam. */
   private olhar(): void {
     const { rua, alvo } = this;
-    const planta = new Colisao(rua.ficha, rua.parados(), { altura: (x, z) => rua.altura(x, z), rodavel: (x, z) => rua.pisavel(x, z) });
-    this.ate = caminhos(planta, { ...alvo, rumo: 0 }, { ...rua.aqui, rumo: 0 }, CORPO);
+    this.olhou = OLHA;
+    const fila = rua.vivos().filter((v) => !v.daGuia && v.raio > 0.6 && Math.hypot(v.vx, v.vz) < 0.3)
+      .map(({ x, z, raio }): Objeto => ({ nome: 'cone', forma: { tipo: 'cilindro', raio, altura: 1.5 }, pos: [x, rua.altura(x, z) + 0.75, z], rot: SEM_GIRO }));
+    for (const mais of fila.length ? [fila, []] : [[]]) {
+      const planta = new Colisao(rua.ficha, [...rua.parados(), ...mais], { altura: (x, z) => rua.altura(x, z), rodavel: (x, z) => rua.pisavel(x, z) });
+      this.ate = caminhos(planta, { ...alvo, rumo: 0 }, { ...rua.aqui, rumo: 0 }, CORPO);
+      // cercado pela fila, ou com ela em cima de onde vai: segue como se ela fosse andar
+      if (this.haPasso) return;
+    }
+  }
+
+  private get haPasso(): boolean {
+    const { x, z } = this.rua.aqui;
+    return RUMOS.some((r) => Number.isFinite(this.ate({ x: x + Math.sin(r) * 0.6, z: z + Math.cos(r) * 0.6, rumo: 0 })));
   }
 
   /** `dt` são os segundos do jogo desde a última vez. */
@@ -57,6 +72,7 @@ export class Andador {
     this.antes = { x, z };
     if ((this.espera -= dt) <= 0) {
       this.espera = 0.12;
+      if ((this.olhou -= 0.12) <= 0) this.olhar();
       this.apontar(x, z);
     }
     if (this.vemCarro(x, z)) return { frente: 0, lado: 0, correr: false };

@@ -78,7 +78,10 @@ export function oficina(o: Obra): void {
     boxes.push([x0, x1, y]);
   }
   m.marcar('oficina');
-  const topo = levantarCasco(o, { piso, pe, terreo: parede, parede, vaosTerreo: vaos, platibanda: 1.5, telhado: 'zinco' });
+  const topo = levantarCasco(o, {
+    piso, pe, terreo: parede, parede, vaosTerreo: vaos, platibanda: 1.5, telhado: 'zinco',
+    esquina: { interior: 'oficina', marca: [fundo, letra, detalhe], vidro: 2.9, letreiro: 0.9, texto: o.nome, fechada: true },
+  });
   // barrado pintado na cor da casa, onde encosta graxa
   m.com({ classe: 'miudo' }, () => {
     const cheios = [0, ...vaos.map((v) => [v.x0, v.x1]).sort((p, q) => p[0]! - q[0]!).flat(), L];
@@ -111,7 +114,10 @@ export function borracharia(o: Obra): void {
   const [c0, c1] = x0 < 1 ? [x0 + vao + 0.4, L - 0.3] : [0.3, x0 - 0.4];
   if (c1 - c0 > 3) vaos.push({ x0: c0 + 0.3, x1: Math.min(c1, c0 + 3.4), y0: Math.max(y, o.chao(c0), o.chao(c1)), y1: y + 2.8, recuo: 0.15, desenhar: portaDeAco(o) });
   m.marcar('borracharia');
-  const topo = levantarCasco(o, { piso: y, pe, terreo: parede, parede, vaosTerreo: vaos, platibanda: 0.95, telhado: 'fibrocimento' });
+  const topo = levantarCasco(o, {
+    piso: y, pe, terreo: parede, parede, vaosTerreo: vaos, platibanda: 0.95, telhado: 'fibrocimento',
+    esquina: { interior: 'borracharia', marca: [letra, fundo, fundo], vidro: 2.5, letreiro: 0.7, texto: o.nome, fechada: true },
+  });
   marcarPorta(o, x0 + vao / 2);
   // letreiro pintado direto na parede
   escrever(o, o.nome, 0.4, L - 0.4, topo - 0.25, topo + 0.75, 0.008, letra, { icone: 'pneu' });
@@ -121,21 +127,24 @@ export function borracharia(o: Obra): void {
     pneus(o, lado, 0.42, 5);
     pneus(o, lado + (x0 < 1 ? -0.72 : 0.72), 0.42, 3, chance(r, 0.6) ? '#d8d4c8' : undefined);
   }
+  // o ar fica ao lado do vão; onde se encosta vale nas duas versões, que é da de longe que o jogo tira as paradas
+  const ax = x0 + vao + 0.18 < L ? x0 + vao + 0.18 : x0 - 0.18;
+  if (o.recuo >= 2.6) {
+    const meio = Math.min(Math.max(ax, 2.2), Math.max(2.2, L - 2.2));
+    const [mx, mz] = m.noMapa(meio, 1.45);
+    o.feito.paradas.push({ tipo: 'calibrar', x: mx, y: o.chao(meio, 1.45), z: mz, rumo: rumoDe(m, 1, 0) });
+  }
   if (m.simples) return;
   if (c1 - c0 > 1.2) escrever(o, 'PNEUS', c0 + 0.1, c1 - 0.1, y + 0.9, y + 1.8, vaos.length > 1 ? 0.03 : 0.008, letra);
   // um pneu pendurado na ponta de um braço de ferro, que é a placa
   const px = x0 < 1 ? L - 0.6 : 0.6;
   m.tubo([px, topo + 1.3, 0], [px, topo + 1.3, 0.75], 0.03, PRETO, 6);
   m.em({ x: px, z: 0.7, dx: 0, dz: 1 }, () => pneuEmPe(o, 0, topo + 0.95, -0.08, 0.34));
-  // mangueira de ar na parede e onde encostar para usar
+  // mangueira de ar na parede
   if (o.recuo >= 2.6) {
-    const ax = x0 + vao + 0.18 < L ? x0 + vao + 0.18 : x0 - 0.18;
     const ay = o.chao(ax);
     m.caixa(ax - 0.11, ax + 0.11, ay + 1.1, ay + 1.5, 0, 0.14, ACM('#c8321f', 0.4), 'fedcb');
     escrever(o, 'CALIBRADOR', ax - 0.4, ax + 0.4, ay + 1.6, ay + 1.75, 0.01, letra);
-    const meio = Math.min(Math.max(ax, 2.2), Math.max(2.2, L - 2.2));
-    const [mx, mz] = m.noMapa(meio, 1.45);
-    o.feito.paradas.push({ tipo: 'calibrar', x: mx, y: o.chao(meio, 1.45), z: mz, rumo: rumoDe(m, 1, 0) });
   }
 }
 

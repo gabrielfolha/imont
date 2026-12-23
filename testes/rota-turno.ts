@@ -5,7 +5,7 @@ import { type CarroDoTurno, carrosDaRua, comoObjeto } from '../src/jogo/turno/fr
 import { em, metros } from '../src/jogo/turno/caminho';
 import { lugarNaFaixa } from '../src/jogo/turno/faixa';
 import { PATIO, SAIDA, chegada, dentroDo, pelaRampa } from '../src/jogo/turno/lugar';
-import { ateAFaixa, nascente } from '../src/jogo/turno/rua';
+import { ateAFaixa, nascentes } from '../src/jogo/turno/rua';
 import { type Sitio, noDesenho } from '../src/jogo/turno/sitio';
 import type { MundoDoTurno } from '../src/jogo/turno/mundo';
 import type { Pedido, Turno } from '../src/jogo/turno/turno';
@@ -17,6 +17,7 @@ import { type Objeto, assentar } from '../src/mapa/objetos';
 import { NO_LUGAR } from '../src/mapa/pedaco';
 import type { Pose } from '../src/mapa/vaga';
 import { type Trecho, recuar } from '../src/planejador/plano';
+import { Colisao } from '../src/planejador/colisao';
 import { type Parado, type Viagem, ir, quemMexer } from '../src/planejador/vagas';
 import { Piloto, seguir } from './piloto';
 
@@ -57,12 +58,20 @@ export function verEstranhos(t: Turno, carros: readonly CarroDaRua[]): void {
   });
 }
 
+/** Quanto ar se quer em volta do carro e o mínimo com que ainda se anda, em metros. */
+const [FOLGA, APERTADO] = [0.1, 0.02];
+
 /** O que o planejador sabe do turno agora: carros parados, menos o que vai andar. As contas são nas coordenadas do restaurante, onde quer que ele esteja. */
 function viagem(t: Turno, c: CarroDoTurno, ate: Pose): Viagem & { de: Pose } {
   const desenho = noDesenho();
   const parados: Parado[] = t.carros.filter((o) => o.pose && o !== c).map((o) => ({ id: o.id, objeto: comoObjeto(o, desenho) }));
   const soltos = [...estranhos, ...(t.sitio.frente === NA_PITANGUEIRA ? carrosDaRua(t.garagem, desenho) : [])];
-  return { mapa: semRumo(t.sitio), ficha: c.ficha, de: c.pose!, ate, por: pelaRampa(c.pose!, ate), parados, soltos, limite: 120_000, pressa: 1.5 };
+  const mapa = semRumo(t.sitio);
+  // quem parou justo sai justo: a conta não pode pedir mais ar em volta do que ele tem onde está
+  const planta = new Colisao(c.ficha, [...mapa.fixos, ...soltos, ...parados.map((p) => p.objeto)], mapa);
+  const sobra = planta.folgaEm([{ ...recuar(c.pose!, c.ficha.entreEixos / 2), y: c.pose!.y }], FOLGA);
+  const folga = sobra < FOLGA ? Math.max(APERTADO, sobra - 0.01) : FOLGA;
+  return { mapa, ficha: c.ficha, de: c.pose!, ate, por: pelaRampa(c.pose!, ate), parados, soltos, folga, limite: 120_000, pressa: 1.5 };
 }
 
 /** Onde este carro para na frente da porta, ao lado dos que já estão lá. */
@@ -93,7 +102,9 @@ function vagaPara(t: Turno, c: CarroDoTurno, folga = 0.1, preso: CarroDoTurno | 
   const [perto, longe] = [lugares(livres.filter(daqui)), lugares(livres.filter((v) => !daqui(v)))];
   const tentar = (onde: readonly Pose[], sobra: number, limite: number): { ate: Pose; trechos: Trecho[] } | null => {
     for (const ate of onde) {
-      const trechos = ir({ ...viagem(t, c, ate), limite, folga: sobra });
+      const v = viagem(t, c, ate);
+      // subir a rampa de ré custa muita conta, e só vale quando mais nada serviu
+      const trechos = ir({ ...v, limite, folga: sobra, por: v.por?.slice(0, limite < INSISTE.at(-1)! ? 1 : 2) });
       if (trechos) return { ate, trechos };
     }
     return null;
@@ -102,7 +113,9 @@ function vagaPara(t: Turno, c: CarroDoTurno, folga = 0.1, preso: CarroDoTurno | 
     const achou = tentar(perto, folga, limite) ?? (folga > JUSTA ? tentar(perto, JUSTA, limite) : null) ?? tentar(longe, folga, limite);
     if (achou) return achou;
   }
-  throw new Error('não coube em vaga nenhuma');
+  const { x, z, y } = c.pose!;
+  const naEntrada = t.carros.filter((o) => o !== c && o.pose && dentroDo(PATIO, o.pose.x, o.pose.z, 3) && !/^\d+$/.test(t.onde(o))).map((o) => `${o.id} em ${o.pose!.x.toFixed(1)}, ${o.pose!.z.toFixed(1)}`);
+  throw new Error(`não coube em vaga nenhuma: ${c.id} (${c.ficha.id}) em ${x.toFixed(1)}, ${z.toFixed(1)}, ${(y ?? 0).toFixed(1)}; livres ${livres.map((v) => v.id).join(' ')}; soltos ${naEntrada.join('; ')}`);
 }
 
 export const guardar = (t: Turno, c: CarroDoTurno, folga?: number, preso?: CarroDoTurno | null): Trecho[] => vagaPara(t, c, folga, preso).trechos;
@@ -110,6 +123,8 @@ export const guardar = (t: Turno, c: CarroDoTurno, folga?: number, preso?: Carro
 /** Quem está na frente deste carro e precisa sair antes, na ordem. Nulo: não há saída. */
 export function naFrente(t: Turno, c: CarroDoTurno): string[] | null {
   const suspeitos = t.carros.filter((o) => o.pose && /^\d+$/.test(t.onde(o)) && vagaDe(t.onde(o)).prende.includes(t.onde(c))).map((o) => o.id);
+  // sem ninguém na frente não há o que tirar: se não houver saída, `trazer` é que diz
+  if (!suspeitos.length) return [];
   return quemMexer(viagem(t, c, naPorta(t, c)), suspeitos)?.mexer ?? null;
 }
 
@@ -124,7 +139,7 @@ export function trazer(t: Turno, c: CarroDoTurno, folga?: number): Trecho[] {
   const noPatio = dentroDo(PATIO, c.pose!.x, c.pose!.z) && c.pose!.z > NA_SAIDA.z + 1;
   const pelaSaida = noPatio ? ir({ ...v, por: (v.por?.length ? v.por : [[]]).map((fila) => [...fila, NA_SAIDA]) }) : null;
   const trechos = pelaSaida ?? ir(v);
-  if (!trechos) throw new Error('não há caminho até a porta');
+  if (!trechos) throw new Error(`não há caminho até a porta para ${c.id} (${c.ficha.id}), de ${t.onde(c)}`);
   return trechos;
 }
 
@@ -132,7 +147,7 @@ export function trazer(t: Turno, c: CarroDoTurno, folga?: number): Trecho[] {
 function naEntrega(t: Turno, { ficha }: CarroDoTurno): Pose | null {
   const { sitio } = t;
   const parados = t.carros.flatMap((c) => (c.pose ? [{ ficha: c.ficha, pose: c.pose }] : []));
-  const lugar = lugarNaFaixa(ateAFaixa(sitio, nascente(sitio)), ficha, parados, 0, sitio.frente);
+  const lugar = lugarNaFaixa(ateAFaixa(sitio, nascentes(sitio)[0]!), ficha, parados, 0, sitio.frente);
   if (!lugar) return null;
   const s = metros(lugar.caminho);
   const { x, z, rumo } = em(lugar.caminho, s, s.at(-1)!);

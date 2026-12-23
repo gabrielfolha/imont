@@ -13,6 +13,9 @@ import { Pedais } from '../jogo/pedais';
 import { Setas } from '../jogo/setas';
 import { Quebra } from '../quebra/quebra';
 
+/** O documento do carro do jogador, seja qual for o da garagem: a placa dele é sempre a mesma. */
+const DOCUMENTO = 0;
+
 /** O que o painel, o som e as luzes leem de uma missão. O compilador cobra daqui o que eles passarem a ler. */
 type NaTela = Pick<Partida, 'carro' | 'ficha' | 'pedais' | 'setas' | 'cambio' | 'pneus' | 'dirigindo' | 'resistindo' | 'tempo' | 'toques'>;
 
@@ -151,7 +154,7 @@ export class Passeio implements NaTela {
   }
 
   private nascer(ficha: FichaCarro, pos: V3, rot: Quat, retrovisores?: V3[]): CarroDaRua {
-    const c = this.frota.por({ nome: 'carro', forma: { tipo: 'carro', ficha, cor: '#ffffff' }, pos, rot }, { retrovisores, dono: DO_JOGADOR });
+    const c = this.frota.por({ nome: 'carro', forma: { tipo: 'carro', ficha, cor: '#ffffff' }, pos, rot }, { retrovisores, dono: DO_JOGADOR, documento: DOCUMENTO });
     c.carro.ocupado = this.dirigindo;
     this.mundo.dirigido = c.carro;
     return c;

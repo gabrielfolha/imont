@@ -34,6 +34,15 @@ export function altoDe(g: number, calcada: number, rebaixo: number): number[] {
   return [coroa(g), 0.018, 0, mix(0.118, 0.018, rebaixo), mix(0.13, 0.026, rebaixo), mix(0.132, 0.036, rebaixo), mix(0.147, 0.155, rebaixo), ALTURA_CALCADA, -1.3];
 }
 
+/**
+ * Quanto cada linha fica do pé da guia, medido por cima do concreto dobrado: negativo na sarjeta, positivo subindo a guia.
+ * Vai na textura da sarjeta e da guia com o metro da rua, para a sujeira e as juntas caírem no lugar. A saia começa em `NA_SAIA`.
+ */
+export const DOBRADO: readonly number[] = [0, -SARJETA, 0, 0.118, 0.132, 0.25];
+export const NA_SAIA = 10;
+/** Onde não há guia, o que é o acostamento de cada linha, do asfalto para fora: viço, terra à mostra e cimento. */
+export const ACOSTAMENTO_DE_TERRA: readonly (readonly [number, number, number])[] = [[0.4, 1, 0], [0.4, 1, 0], [0.4, 0.95, 0], [0.4, 0.8, 0], [0.35, 0.66, 0], [0.3, 0.54, 0], [0.2, 0.42, 0], [0.12, 0.3, 0]];
+
 /** Um ponto do eixo com a direção para a esquerda de quem segue as estações. */
 export interface Quadro {
   x: number;

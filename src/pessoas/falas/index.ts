@@ -1,10 +1,11 @@
+import { AO_VOLANTE } from './ao-volante';
 import { CLIENTE } from './cliente';
 import { RUA } from './rua';
 import { TRANSITO } from './transito';
 import { VIZINHO } from './vizinho';
 
 /** Frases curtas e bem-humoradas de quem está na rua, por ocasião. */
-export const FALAS = { ...RUA, ...CLIENTE, ...VIZINHO, ...TRANSITO };
+export const FALAS = { ...RUA, ...CLIENTE, ...AO_VOLANTE, ...VIZINHO, ...TRANSITO };
 
 export type Ocasiao = keyof typeof FALAS;
 
@@ -46,4 +47,14 @@ export class Baralho {
 /** O baralho da partida: dois clientes seguidos não contam a mesma piada. */
 export const baralho = new Baralho();
 
-export const frase = (o: Ocasiao, sorte: () => number): string => baralho.tirar(o, sorte);
+/** Que horas são para quem fala, em minutos. Sem ninguém dizer, é noite. */
+let minutos = 20 * 60;
+export const acertarRelogio = (m: number): void => void (minutos = m);
+
+/** "Boa noite" às duas da tarde, não. */
+export function naHora(f: string, m = minutos): string {
+  const h = (m / 60) % 24;
+  return h >= 18 || h < 5 ? f : f.replace(/oa noite/g, h < 12 ? 'om dia' : 'oa tarde');
+}
+
+export const frase = (o: Ocasiao, sorte: () => number): string => naHora(baralho.tirar(o, sorte));

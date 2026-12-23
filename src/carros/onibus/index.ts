@@ -6,12 +6,13 @@ import { apontarEspelho } from '../comum/montagem';
 import type { PoseEspelho } from '../comum/montagem';
 import { base } from '../comum/pecas';
 import type { FabricaCarro, FichaCarro, ModeloCarro } from '../tipos';
+import type { Servico } from '../../vida/servicos';
 import { ficha } from './ficha';
 import { construirCarroceria } from './carroceria';
 import { conchaInterna, construirDetalhes, espelhoExterno, soleiras } from './detalhes';
 import { EIXO_VOLANTE, INCLINACAO_VOLANTE, OLHO, construirInterior, construirVolante, painelVivo } from './interior';
 import { B, TOTAL } from './materiais';
-import { criarPecasOnibus, montarOnibus } from './montagem';
+import { aprontar, criarPecasOnibus, montarOnibus } from './montagem';
 import type { ProjetoOnibus } from './montagem';
 import { portasFechadas } from './portas';
 
@@ -19,7 +20,7 @@ export { ficha } from './ficha';
 
 export { rodasNovas } from './rodas';
 
-function projetar(completo: boolean): ProjetoOnibus {
+function* projetar(completo: boolean): Servico<ProjetoOnibus> {
   const pecas = criarPecasOnibus(!completo);
   // a chapa escurece perto do chão e por baixo
   pecas.pintura.aoDe = (p, n) => misturar(0.5, 1, suave((p[1] - 0.3) / 0.7)) * misturar(1, 0.4, limitar(-n[1]));
@@ -29,10 +30,13 @@ function projetar(completo: boolean): ProjetoOnibus {
     direito: espelho([-1.47, 2.06, 5.92], 0.21, 0.42, 0.045, -0.05, 0.06),
     interno: espelho([0.02, 2.36, 5.36], 0.34, 0.13, 0.03, 0, 0.09),
   };
-  construirCarroceria(pecas);
-  construirDetalhes(pecas);
+  yield* construirCarroceria(pecas);
+  yield;
+  yield* construirDetalhes(pecas);
+  yield;
   soleiras(pecas);
-  construirInterior(pecas, completo);
+  yield* construirInterior(pecas, completo);
+  yield;
   espelhoExterno(pecas, 1, espelhos.esquerdo);
   espelhoExterno(pecas, -1, espelhos.direito);
   conchaInterna(pecas.paleta, espelhos.interno);
@@ -53,6 +57,12 @@ function projetar(completo: boolean): ProjetoOnibus {
 export function criarComPortas(f: FichaCarro = ficha): ModeloCarro & { portas: { abrir(fracao: number): void } } {
   const m = montarOnibus(f, 'onibus', () => projetar(true), false);
   return { ...m, portas: m.portas! };
+}
+
+/** O mesmo, um pouco por passo: inteiro ele toma uns quarenta milissegundos, que na rua seriam um tranco. */
+export function* criarComPortasAosPoucos(f: FichaCarro = ficha): Servico<ReturnType<typeof criarComPortas>> {
+  yield* aprontar(f, 'onibus', () => projetar(true), false);
+  return criarComPortas(f);
 }
 
 export const criar: FabricaCarro = criarComPortas;

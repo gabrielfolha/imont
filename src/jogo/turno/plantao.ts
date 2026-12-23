@@ -4,6 +4,7 @@ import type { Objeto } from '../../mapa/objetos';
 import { type Pose, cantos } from '../../mapa/vaga';
 import type { Palco } from '../palco';
 import { DO_JOGADOR } from '../partida';
+import type { Aceno } from './aceno';
 import { BancoDeTras } from './cuidado';
 import { CORES } from './escala';
 import { FilaDaRua } from './fila-da-rua';
@@ -64,6 +65,8 @@ export interface Plateia {
   aoPedir(v: Visita): void;
   /** Este vai esperar encostado na guia: a faixa encheu ou, com `fechado`, um carro parado não deixa entrar. */
   aoLotar(v: Visita, fechado: boolean): void;
+  /** Este parou na faixa com o manobrista por perto, e espera ele dizer onde larga o carro. */
+  aoPerguntar(v: Visita): void;
   aoAcontecer(f: Fato): void;
   /** Dinheiro no bolso, ou zero. */
   aoGanhar(valor: number): void;
@@ -75,7 +78,7 @@ export interface Plateia {
 }
 
 const NADA = () => undefined;
-const NINGUEM: Plateia = { aoPedir: NADA, aoLotar: NADA, aoAcontecer: NADA, aoGanhar: NADA, aoDestravar: NADA, aoBuzinar: NADA, aoAcabar: NADA };
+const NINGUEM: Plateia = { aoPedir: NADA, aoLotar: NADA, aoPerguntar: NADA, aoAcontecer: NADA, aoGanhar: NADA, aoDestravar: NADA, aoBuzinar: NADA, aoAcabar: NADA };
 
 /**
  * O turno jogado num mundo só, a pé e de carro. O cliente entra dirigindo, para na faixa de entrega e larga a chave. O
@@ -136,6 +139,7 @@ export class Plantao implements OuvinteDoTurno {
     this.vaivem = new VaiVem(this.turno, this.porta, p);
     this.vaivem.aoBuzinar = (_, c, bravo, fechado) => this.plateia.aoBuzinar(c, bravo, fechado);
     this.vaivem.aoEsperar = (v, fechado) => this.plateia.aoLotar(v, fechado);
+    this.vaivem.aoPerguntar = (v) => this.plateia.aoPerguntar(v);
     p.juiz = this;
     this.olhar();
     this.presos = this.quemPrende();
@@ -299,6 +303,28 @@ export class Plantao implements OuvinteDoTurno {
     if (v?.fase !== 'naPorta') return;
     v.carro.pose = turno.sitio.poseDe(p.dele);
     if (turno.naPorta(v.carro)) this.porta.chamar(v);
+  }
+
+  /** Quem parou na entrada e espera ele dizer onde larga o carro. */
+  get pergunta(): Visita | null {
+    return this.vaivem?.pergunta ?? null;
+  }
+
+  /** Quem vem entrando, e a vaga que lhe apontaram, se já apontaram. */
+  get vindo(): { visita: Visita; vaga: string | null } | null {
+    const visita = this.turno.visitas.find((v) => v.fase === 'chegando');
+    return visita ? { visita, vaga: this.vaivem?.vagaDe(visita) ?? null } : null;
+  }
+
+  /** O que segura o próximo cliente, se já era hora de ele aparecer na rua. */
+  get segura(): VaiVem['segura'] {
+    return this.vaivem?.segura ?? null;
+  }
+
+  /** O que o braço dele diria agora a quem chega: de pé em `aqui`, com o olhar em `rumo`, tudo em coordenadas do mundo. */
+  aceno(aqui: Pose, rumo: number): Aceno | null {
+    const { sitio } = this.turno;
+    return this.vaivem?.aceno(sitio.trazer(aqui), rumo - sitio.lugar.rumo) ?? null;
   }
 
   /** Um quadro com o jogo andando. `pes` é onde ele está no mundo, se está de pé na rua; `aVista`, se a câmera vê aquele ponto. */

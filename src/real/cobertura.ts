@@ -46,10 +46,10 @@ export const COR_DA_COBERTURA: Record<Cobertura, readonly [number, number, numbe
 
 /**
  * Terra vermelha à mostra dentro da cidade, de 0 a 1: lote vazio, corte de terreno e beira de rua onde a grama não fechou.
- * Quanto mais novo o bairro, mais dela.
+ * Quanto mais novo o bairro, mais dela. A passagem leva uns metros: é a grama que vai rareando.
  */
 export function terraVermelha(x: number, z: number): number {
   const novo = Math.min(1, Math.hypot(x, z) / 3200);
   const mancha = onda(x / 21 + 300, z / 21 + 300) * 0.66 + onda(x / 5.5, z / 5.5) * 0.34;
-  return Math.min(1, Math.max(0, (mancha - 0.7 + novo * 0.15) / 0.05));
+  return Math.min(1, Math.max(0, (mancha - 0.655 + novo * 0.15) / 0.14));
 }

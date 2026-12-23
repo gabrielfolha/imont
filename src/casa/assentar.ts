@@ -51,6 +51,7 @@ export function assentar(p: Planta, espelhada = false, fundo = p.lote.fundo): Pl
     guardas: p.guardas.map((g) => ({ ...g, linha: daCasa(g.linha) })),
     portao: { ...faixa(p.portao, 0), abre: s > 0 ? p.portao.abre : p.portao.abre === 'esquerda' ? 'direita' : 'esquerda' },
     muros: p.muros.map((m) => ({ ...m, linha: doLote(m.linha), ...(m.portinha && { portinha: faixa(m.portinha, 0) }) })),
+    lanternas: p.lanternas.map(([a, y, z]) => [x(a), y, noFundo(z)] as const),
     quintal: p.quintal.map((q) => ({ ...q, area: doLote(q.area) })).filter(({ area: [, z0, , z1] }) => z1 > z0),
   };
 }

@@ -27,6 +27,8 @@ interface Pe extends Pisada {
   forca: number;
   /** Girando em cima da bola do pé, de 0 a 1. */
   pivo: number;
+  /** Quanto o último passo dele subiu (até 1) ou desceu (até -1) um degrau ou a guia. */
+  degrau: number;
 }
 
 /** Onde o tornozelo tem de estar e como o pé está virado. */
@@ -84,8 +86,18 @@ const DEGRAU = 0.085;
 const QUINA = 0.045;
 /** Quanto a perna torce antes de o pé girar no chão, em radianos. */
 const TORCE = 0.85;
+/** Piso de escada, em metros: subindo ou descendo, cada passo vence um degrau. */
+const PISO = 0.29;
+/** Mais passos por segundo que isto, na escada, e ele passa a pular degraus. */
+const DEPRESSA = 4.6;
+/** Quem desce um degrau encosta primeiro a ponta do pé, com esta inclinação em radianos. */
+const DE_PONTA = 0.45;
+/** Quanto do avanço do pé ele perde ao descer, para pousar debaixo do corpo. */
+const DEBAIXO = 0.4;
 
 export const menorAngulo = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+/** Com que inclinação este pé encosta no degrau de baixo. */
+const dePonta = (p: Pe): number => DE_PONTA * Math.max(0, -p.degrau);
 const pisada = (): Pisada => ({ x: 0, y: 0, z: 0, rumo: 0, rampa: 0 });
 
 /**
@@ -110,11 +122,16 @@ export class Passos {
   peso = 0;
   /** Aceleração do corpo no mundo e giro dele, sem os trancos de um quadro só. */
   readonly acelera = { x: 0, z: 0, gira: 0 };
+  /** Parado, quanto os pés ficaram longe de onde estariam debaixo do corpo, em metros do mundo: a bacia vai para cima deles. */
+  readonly fora = { x: 0, z: 0 };
   private antes: { vx: number; vz: number; rumo: number } | null = null;
   private emMarcha = false;
+  /** Quantos degraus cada passo vence, e se há escada debaixo dele. */
+  private degraus = 1;
+  private naEscada = false;
 
   constructor(private readonly m: Medidas, private readonly jeito: Jeito, private readonly chao: Chao) {
-    const pe = (): Pe => ({ ...pisada(), noAr: false, u: 0, de: { ...pisada(), inclina: 0, ponta: 0 }, casa: { ...pisada(), px: 0, pz: 0, vale: false }, forca: 0, pivo: 0 });
+    const pe = (): Pe => ({ ...pisada(), noAr: false, u: 0, de: { ...pisada(), inclina: 0, ponta: 0 }, casa: { ...pisada(), px: 0, pz: 0, vale: false }, forca: 0, pivo: 0, degrau: 0 });
     const alvo = (): AlvoPe => ({ tornozelo: [0, 0, 0], rumo: 0, inclina: 0, ponta: 0, apoio: 0.5, noAr: false });
     this.pes = [pe(), pe()];
     this.alvos = [alvo(), alvo()];
@@ -123,7 +140,7 @@ export class Passos {
   /** Planta os dois pés debaixo do corpo. */
   plantar(x: number, z: number, rumo: number): void {
     this.pes.forEach((p, i) => {
-      Object.assign(p, this.pousar(this.casa(i, x, z, rumo)), { noAr: false, u: 0, forca: 0, pivo: 0 });
+      Object.assign(p, this.pousar(this.casa(i, x, z, rumo)), { noAr: false, u: 0, forca: 0, pivo: 0, degrau: 0 });
       p.casa.vale = false;
       this.mirar(i, p, 0, 0, 0);
     });
@@ -131,6 +148,7 @@ export class Passos {
     this.andar = this.corrida = 0;
     this.antes = null;
     Object.assign(this.acelera, { x: 0, z: 0, gira: 0 });
+    Object.assign(this.fora, { x: 0, z: 0 });
   }
 
   private casa(i: number, x: number, z: number, rumo: number): { x: number; z: number; rumo: number } {
@@ -150,18 +168,37 @@ export class Passos {
     // descendo da guia, o calcanhar não raspa na quina que ficou para trás; na escada não sobra piso para isso
     const beira = (d: number, tras: number) => d + (piso(CALCANHAR + d - QUINA) - tras > DEGRAU && tras - piso(BICO + d + 0.15) < DEGRAU ? QUINA : 0);
     const [tras, ponta] = [piso(CALCANHAR), piso(BICO)];
-    if (Math.abs(tras - ponta) < DEGRAU) {
+    // o calcanhar não encosta no degrau de trás; o bico do sapato pode sobrar para fora do degrau que desce
+    const cabe = (d: number, t: number, p: number) => piso(CALCANHAR + d - 0.015) - t < DEGRAU && (Math.abs(t - p) < DEGRAU || (t > p && Math.abs(piso(BOLA + DEDOS + d) - t) < 0.03));
+    if (Math.abs(tras - ponta) < DEGRAU && (cabe(0, tras, ponta) || beira(0, tras))) {
       const d = beira(0, tras) * k;
       return { x: x + s * d, y: tras + ((ponta - tras) * -CALCANHAR) / (BICO - CALCANHAR), z: z + c * d, rumo, rampa: Math.atan2(tras - ponta, (BICO - CALCANHAR) * k) };
     }
-    for (let n = 2; n < 14; n++) {
+    for (let n = 1; n < 14; n++) {
       const d = 0.025 * (n >> 1) * (n % 2 ? -1 : 1);
-      const [t, p] = [piso(CALCANHAR + d), piso(BICO + d)];
-      if (Math.abs(t - p) >= DEGRAU) continue;
-      const e = beira(d, t) * k;
-      return { x: x + s * e, y: (t + p) / 2, z: z + c * e, rumo, rampa: 0 };
+      const [t, p] = n > 1 ? [piso(CALCANHAR + d), piso(BICO + d)] : [tras, ponta];
+      if (!cabe(d, t, p)) continue;
+      const fora = t - p >= DEGRAU;
+      const e = (fora ? d : beira(d, t)) * k;
+      return { x: x + s * e, y: fora ? t : (t + p) / 2, z: z + c * e, rumo, rampa: 0 };
     }
     return { x, y: Math.max(tras, ponta), z, rumo, rampa: 0 };
+  }
+
+  /** Na escada, um pé de cada vez em cada degrau: nem os dois no mesmo, nem um longe demais do outro. */
+  private noDegrau(outro: Pisada, { x, z, rumo }: { x: number; z: number; rumo: number }): Pisada {
+    let [melhor, menos] = [null as Pisada | null, Infinity];
+    for (const d of [0, -0.5, 0.5, -1, 1]) {
+      if (menos < 0.3) break;
+      const n = d * PISO;
+      const p = this.pousar({ x: x + Math.sin(rumo) * n, z: z + Math.cos(rumo) * n, rumo });
+      const vence = Math.abs(p.y - outro.y);
+      // esticar a perna para a frente custa mais que encurtar o passo
+      const adiante = (p.x - x) * Math.sin(rumo) + (p.z - z) * Math.cos(rumo);
+      const custo = (Math.abs(adiante) * (adiante > 0 ? 1.6 : 1)) / PISO + (vence > 0.24 * this.degraus ? 3 : this.naEscada && !p.rampa && vence < 0.06 ? 0.75 : 0);
+      if (custo < menos) [melhor, menos] = [p, custo];
+    }
+    return melhor!;
   }
 
   /** `ladeira` é quanto o corpo sobe ou desce por metro andado: na escada e na ladeira forte o passo encurta. */
@@ -173,7 +210,12 @@ export class Passos {
     this.corrida += (degrau(2.05, 2.6, v) - this.corrida) * (1 - Math.exp(-dt * 8));
     const c = this.corrida;
     this.marcha.acertar(v + this.jeito.pressa, c);
-    const passada = Math.min(passo(v, c) * k * this.jeito.passada * (1 - 0.55 * degrau(0.02, 0.5, ladeira)), v * 0.72);
+    const cheia = passo(v, c) * k * this.jeito.passada;
+    this.degraus = Math.max(1, Math.round(v / (DEPRESSA * PISO)));
+    this.naEscada = ladeira > 0.2;
+    const passada = Math.min(mistura(cheia, Math.min(cheia, PISO * this.degraus), degrau(0.02, 0.45, ladeira)), v * 0.72);
+    // descendo, o pé pousa quase debaixo do corpo
+    const desce = Math.max(0, -this.pes[0].degrau - this.pes[1].degrau) / 2;
     this.passada = passada / k;
     const ciclo = v > 0.02 ? (2 * passada) / v : 1;
     const apoio = (this.noChao = noChao(v, (2 * passada) / k, c));
@@ -183,9 +225,24 @@ export class Passos {
     this.andar += (degrau(0.05, 0.9, v) - this.andar) * (1 - Math.exp(-dt * 9));
     if (quer) this.fase = (this.fase + dt / ciclo) % 1;
     const deFrente = quer ? (vx * Math.sin(rumo) + vz * Math.cos(rumo)) / v : 1;
-    const m: Momento = { dt, x, z, rumo, vx, vz, v, ciclo, forca: degrau(0.05, 1.1, v) * mistura(1, Math.min(1, 0.7 + 0.1 * v), c), frente: 2 * passada * apoio * aFrente(c), rola: mistura(0.25, 1, degrau(-0.1, 0.6, deFrente)) };
+    const m: Momento = { dt, x, z, rumo, vx, vz, v, ciclo, forca: degrau(0.05, 1.1, v) * mistura(1, Math.min(1, 0.7 + 0.1 * v), c), frente: 2 * passada * apoio * aFrente(c) * (1 - DEBAIXO * desce), rola: mistura(0.25, 1, degrau(-0.1, 0.6, deFrente)) };
     if (quer) this.apressar(m, 2 * passada);
     this.pes.forEach((p, i) => (quer ? this.marchar(i, p, m) : this.acomodar(i, p, dt, x, z, rumo)));
+    this.equilibrar(dt, x, z, rumo, 1 - this.andar);
+  }
+
+  private equilibrar(dt: number, x: number, z: number, rumo: number, parado: number): void {
+    let [dx, dz] = [0, 0];
+    this.pes.forEach((p, i) => {
+      const c = this.casa(i, x, z, rumo);
+      const q = p.noAr && p.casa.vale ? p.casa : p;
+      dx += (q.x - c.x) / 2;
+      dz += (q.z - c.z) / 2;
+    });
+    const quanto = parado * Math.min(1, (0.1 * this.m.k) / (Math.hypot(dx, dz) || 1));
+    const segue = 1 - Math.exp(-dt * 7);
+    this.fora.x += (dx * quanto - this.fora.x) * segue;
+    this.fora.z += (dz * quanto - this.fora.z) * segue;
   }
 
   /** Na curva fechada e na arrancada o pé de apoio fica mais para trás do que devia nesta hora: o passo se apressa, e ninguém se estica. */
@@ -242,7 +299,9 @@ export class Passos {
       if (voa) return;
       p.noAr = false;
     }
-    this.pisar(i, p, m.dt, m.rumo, this.marcha.pe('rola', Math.min(1, f / apoio)) * p.forca);
+    const s = Math.min(1, f / apoio);
+    const rola = this.marcha.pe('rola', s) * p.forca;
+    this.pisar(i, p, m.dt, m.rumo, rola < 0 ? mistura(rola, dePonta(p) * degrau(0.2, 0, s), Math.max(0, -p.degrau)) : rola);
   }
 
   /** Onde pisar daqui a `falta` segundos: o corpo freia, acelera e faz a curva nesse meio-tempo, e o pé já pousa virado para ela. */
@@ -291,26 +350,36 @@ export class Passos {
     const { marcha } = this;
     const { k } = this.m;
     if (!casa.vale || Math.hypot(casa.px - para.x, casa.pz - para.z) > 0.012) {
-      const nova = this.pousar(para);
+      const nova = this.noDegrau(this.pes[1 - i]!, para);
       // com o passo já no meio, ninguém troca de degrau por um dedo de diferença
       const teima = casa.vale && u > 0.3 && Math.abs(nova.y - casa.y) > 0.03 && Math.hypot(casa.x - para.x, casa.z - para.z) < 0.28 * k;
       Object.assign(casa, teima ? {} : nova, { px: para.x, pz: para.z, vale: true });
     }
     p.u = u;
-    const s = marcha.pe('avanco', u);
+    // para subir guia ou degrau o pé ganha altura cedo; para descer, passa da quina e só então baixa
+    const sobe = casa.y - de.y;
+    // o que o pé sobe ou desce a mais que a ladeira em que pisa
+    const vence = sobe + Math.tan((de.rampa + casa.rampa) / 2) * Math.hypot(casa.x - de.x, casa.z - de.z);
+    p.degrau += (Math.sign(vence) * degrau(0.05, 0.12, Math.abs(vence)) - p.degrau) * degrau(0, 0.5, u);
+    const desce = Math.max(0, -p.degrau);
+    const s = mistura(marcha.pe('avanco', u), degrau(0, 0.85, u), desce);
     p.x = mistura(de.x, casa.x, s);
     p.z = mistura(de.z, casa.z, s);
     p.rumo = de.rumo + menorAngulo(para.rumo - de.rumo) * degrau(0, 0.9, u);
     p.rampa = mistura(de.rampa, casa.rampa, degrau(0.2, 0.9, u));
     p.pivo = 0;
-    // para subir guia ou degrau o pé ganha altura cedo; para descer, só no fim
-    const sobe = casa.y - de.y;
-    p.y = de.y + sobe * (sobe > 0 ? degrau(0, 0.42, u) : degrau(0.6, 1, u));
+    p.y = de.y + sobe * (sobe > 0 ? degrau(0, 0.42, u) : degrau(0.4, 1, u));
     const arco = Math.sin(Math.PI * u);
-    const altura = (marcha.pe('altura', u) * p.forca + arco * (0.032 * (1 - p.forca) + Math.min(0.07, Math.abs(sobe) * 0.4))) * k;
+    let altura = (marcha.pe('altura', u) * p.forca + arco * (0.032 * (1 - p.forca) + Math.min(0.07, Math.abs(sobe) * 0.4))) * k;
     // sai do chão do jeito que estava e entra na curva do passo
-    const inclina = marcha.pe('noAr', u) * p.forca + (de.inclina - marcha.pe('noAr', 0) * p.forca) * degrau(0.45, 0, u);
-    this.mirar(i, p, inclina, de.ponta * degrau(0.25, 0, u), altura);
+    const pousa = degrau(0.35, 0.95, u) * desce;
+    const inclina = mistura(marcha.pe('noAr', u) * p.forca + (de.inclina - marcha.pe('noAr', 0) * p.forca) * degrau(0.45, 0, u), dePonta(p), pousa);
+    if (sobe < -0.03) {
+      const [sr, cr] = [Math.sin(p.rumo) * k, Math.cos(p.rumo) * k];
+      const piso = (d: number) => this.chao(p.x + sr * d, p.z + cr * d) - p.y;
+      altura = Math.max(altura, piso(BOLA + DEDOS), piso(CALCANHAR) - (BOLA + DEDOS - CALCANHAR) * k * Math.sin(Math.max(0, inclina)));
+    }
+    this.mirar(i, p, inclina, de.ponta * degrau(0.25, 0, u) - dePonta(p) * 0.92 * pousa, altura);
     this.alvos[i]!.apoio = 0;
   }
 

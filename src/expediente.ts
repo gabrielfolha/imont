@@ -5,6 +5,7 @@ import type { V3 } from './fisica/matematica';
 import type { Palco } from './jogo/palco';
 import type { TurnoEscalado } from './jogo/turno/escala';
 import type { Risco } from './jogo/turno/fila-da-rua';
+import { type Aceno, naMira } from './jogo/turno/aceno';
 import { pertoDoQuadro } from './jogo/turno/lugar';
 import type { MundoDoTurno } from './jogo/turno/mundo';
 import { type Destino, type NoMapa, Plantao, type Plateia, RECADO } from './jogo/turno/plantao';
@@ -13,6 +14,7 @@ import type { Sitio } from './jogo/turno/sitio';
 import { type Fato, type Fechamento, Turno } from './jogo/turno/turno';
 import type { Sinal } from './jogo/turno/vaivem';
 import type { Visita } from './jogo/turno/visita';
+import { QUADRO } from './lugares/restaurante/medidas';
 import type { Pose } from './mapa/vaga';
 import { Porteiro } from './porteiro';
 import { type Calcada, Recepcao } from './recepcao';
@@ -26,11 +28,25 @@ const jaLa = ({ frota }: MundoDoTurno, sitio: Sitio): Pose[] => frota.carros.map
 const PASSOU = 3.2;
 const NA_PASSAGEM = 'tem carro parado no caminho do portão';
 
+/** O carro ao alcance da mão está na mira até isto (m) do meio dele; o quadro de chaves, até isto. */
+const [NO_CARRO, NA_PLACA] = [1.5, 1.6];
+/** Quanto dura virar-se para quem chama, em segundos. */
+const VIRANDO = 0.9;
+let ensinou = false;
+
+/** O que a tecla F faz a pé, no turno. */
+export interface Tecla {
+  dica: string;
+  fazer(): void;
+}
+
 /** O que o expediente precisa do jogo. */
 export interface Casa extends Calcada {
   readonly partida: MundoDoTurno;
   /** Onde o manobrista está, se está de pé na rua. */
   readonly andando: Pose | null;
+  /** Para onde ele olha, a pé: o rumo da câmera. */
+  readonly mira: number;
   /** Troca de mapa no escuro e chama `pronto` com o mundo novo montado, ainda sem ninguém ver. */
   abrir(carro: string, palco: Palco, pronto: () => void): void;
   /** Escurece, chama `trocar` sem ninguém ver e volta ao mesmo mundo, com ele a pé onde estava. */
@@ -61,6 +77,10 @@ export class Expediente implements Plateia {
   readonly recepcao: Recepcao;
   private readonly parede = new Parede();
   private porteiro: Porteiro | null = null;
+  /** A vaga que ele indicaria agora. */
+  private apontada: Destino | null = null;
+  /** Ele acena para lá: segue virado por mais tantos segundos. */
+  private virando: { rumo: number; falta: number } | null = null;
 
   /** Com `naCidade`, o turno acontece no mundo que já está aberto, com o restaurante neste lugar; sem ele, no mapa próprio. */
   constructor(escala: TurnoEscalado, garagem: readonly FichaCarro[], private readonly casa: Casa, private readonly naCidade?: Sitio) {
@@ -75,13 +95,14 @@ export class Expediente implements Plateia {
     return this.plantao.turno;
   }
 
-  /** Para onde o manobrista vai agora. */
+  /** Para onde o manobrista vai agora ou, com um cliente esperando ele dizer, a vaga para onde ele olha. */
   get destino(): Destino | null {
-    return this.plantao.destino;
+    return this.apontada ?? this.plantao.destino;
   }
 
   get noMapa(): NoMapa {
-    return this.plantao.noMapa;
+    const { plantao: { noMapa }, destino } = this;
+    return { ...noMapa, destino };
   }
 
   comecar(): void {
@@ -95,6 +116,7 @@ export class Expediente implements Plateia {
     this.plantao.avancar(dt, this.casa.andando, this.casa.aVista);
     this.casa.sinalizar(this.plantao.sinais);
     this.segurarRua();
+    this.virar(dt);
     this.painel.atualizar(this.plantao);
     this.parede.atualizar(dt, this.plantao);
   }
@@ -122,12 +144,43 @@ export class Expediente implements Plateia {
     return this.plantao.rotulo(c);
   }
 
-  /** De pé ao lado do quadro. */
-  get noQuadro(): boolean {
-    const { andando } = this.casa;
-    if (!andando) return false;
-    const { x, z } = this.turno.sitio.trazer(andando);
-    return pertoDoQuadro(x, z);
+  /**
+   * O que o F faz a pé em vez de abrir a porta do carro ao alcance da mão, que é `carro` se ele pode levar: um aceno a quem
+   * vem chegando ou o quadro de chaves. Vale o que ele está olhando.
+   */
+  tecla(carro: CarroDaRua | null): Tecla | null {
+    const { casa: { andando, mira, manobrista }, turno: { sitio } } = this;
+    this.apontada = null;
+    // no meio da troca da chave ou do dinheiro a mão está ocupada
+    if (!andando || manobrista.ocupado) return null;
+    const [aqui, rumo] = [sitio.trazer(andando), mira - sitio.lugar.rumo];
+    const olha = (p: { x: number; z: number }, folga: number) => ((m) => m.adiante > 0 && m.lado < folga)(naMira(aqui, rumo, p));
+    const aceno = this.plantao.aceno(andando, mira);
+    if (carro && (!aceno || this.quer(carro, aceno) || olha(sitio.poseDe(carro), NO_CARRO))) return null;
+    if (aceno?.gesto === 'apontar') this.apontada = { que: 'vaga', onde: aceno.onde };
+    const noQuadro = pertoDoQuadro(aqui.x, aqui.z);
+    if (aceno && !(noQuadro && aceno.gesto !== 'apontar' && olha({ x: QUADRO.x, z: 0 }, NA_PLACA))) return { dica: aceno.dica, fazer: () => this.acenar(aceno) };
+    return noQuadro ? { dica: 'ver as chaves', fazer: () => this.alternarChaves() } : null;
+  }
+
+  /** Este carro ao alcance da mão é o próprio serviço. Um qualquer, estacionado ali do lado, não cala o braço de quem recebe. */
+  private quer(carro: CarroDaRua, { gesto }: Aceno): boolean {
+    const c = this.plantao.de(carro);
+    return gesto !== 'apontar' && !!c && this.turno.pedidos.some((p) => p.visita.carro === c);
+  }
+
+  /** O braço diz, e quem está ao volante obedece. */
+  private acenar(a: Aceno): void {
+    const { casa: { manobrista, andando } } = this;
+    if (andando) this.virando = { rumo: Math.atan2(a.onde.x - andando.x, a.onde.z - andando.z), falta: VIRANDO };
+    manobrista.fazer(a.gesto);
+    a.fazer();
+  }
+
+  private virar(dt: number): void {
+    const { virando, casa: { manobrista, andando } } = this;
+    if (!virando || !andando || (virando.falta -= dt) < 0 || manobrista.rapidez > 0.5) return void (this.virando = null);
+    manobrista.virar(dt, virando.rumo);
   }
 
   /** Tecla B, de qualquer lugar, ou F ao lado do quadro. É uma ajuda: diz de quem é cada carro e onde ele está. */
@@ -155,6 +208,12 @@ export class Expediente implements Plateia {
 
   aoLotar({ dono }: Visita, fechado: boolean): void {
     this.casa.avisar(fechado ? `${dono} não consegue entrar: ${NA_PASSAGEM}` : `A faixa encheu: ${dono} espera na rua`, '', PASSOU);
+  }
+
+  aoPerguntar({ dono }: Visita): void {
+    if (ensinou) return;
+    ensinou = true;
+    this.casa.avisar(`${dono} quer saber onde larga o carro. Olhe para uma vaga livre e aperte F para indicar. Ou pegue a chave.`, '', 7);
   }
 
   aoBuzinar(c: CarroDaRua, bravo: boolean, fechado: boolean): void {

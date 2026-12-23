@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sorteio } from '../src/cenario/ruido';
-import { Baralho, FALAS, type Memoria, type Ocasiao } from '../src/pessoas/falas';
+import { Baralho, FALAS, type Memoria, type Ocasiao, naHora } from '../src/pessoas/falas';
 import { CLIENTE } from '../src/pessoas/falas/cliente';
 
 const ocasioes = Object.keys(FALAS) as Ocasiao[];
@@ -22,6 +22,12 @@ describe('falas', () => {
       expect(new Set(ditas.slice(0, n)).size, o).toBe(n);
       ditas.forEach((f, i) => i && expect(f).not.toBe(ditas[i - 1]));
     }
+  });
+
+  it('ninguém dá boa-noite com o sol alto, nem fala da noite de dia', () => {
+    const [manha, tarde, noite] = [9, 14.5, 20].map((h) => (f: string) => naHora(f, h * 60)) as [(f: string) => string, (f: string) => string, (f: string) => string];
+    expect([manha('Boa noite! Fome é o que não falta.'), tarde('Obrigado, craque! Boa noite!'), noite('Boa noite, chefe!')]).toEqual(['Bom dia! Fome é o que não falta.', 'Obrigado, craque! Boa tarde!', 'Boa noite, chefe!']);
+    for (const o of ocasioes) for (const f of FALAS[o]) for (const deDia of [manha, tarde]) expect(deDia(f), f).not.toMatch(/\bnoite\b/i);
   });
 
   it('outra partida continua o baralho de onde parou', () => {

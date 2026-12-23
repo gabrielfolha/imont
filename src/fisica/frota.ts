@@ -4,7 +4,7 @@ import type { Objeto } from '../mapa/objetos';
 import { AMORTECE_GIRO, Carro, type EstadoCarro, type FotoCarro, misturarFotos } from './carro';
 import type { Impacto, Pancada } from './impacto';
 import { ateLataria } from './forma';
-import { type Quat, type V3, girar, rumoDe, sub, vezes } from './matematica';
+import { type Quat, type V3, girar, noLugar, rumoDe, sub, vezes } from './matematica';
 import type { EspelhoTocado, Mundo } from './mundo';
 import type { PisoEm } from './pisos';
 import { capacidadeDe, nivelDe } from './tanque';
@@ -43,6 +43,9 @@ export interface CarroDaRua {
 interface NaRua extends CarroDaRua {
   /** Segundos quase sem se mexer. */
   quieto: number;
+  /** Segundos sem sair de `ancora`, mesmo tremendo. */
+  aqui: number;
+  ancora: FotoCarro;
   antes: FotoCarro;
   agora: FotoCarro;
   /** Como estava no começo. */
@@ -73,6 +76,8 @@ export interface Volta {
 /** Abaixo disto (m/s ou rad/s) por este tempo, o carro dorme. */
 const CALMO = 0.001;
 const TEMPO_CALMO = 0.4;
+/** Com alguma coisa caída em cima ele treme nas molas para sempre, sem sair do lugar: menos que isto, em metros e em rad, por este tempo, em s, e também dorme. */
+const NO_LUGAR = { anda: 0.002, gira: 0.004, tempo: 1.5 };
 /** Pancada que além do freio de mão faz a marcha escapar, em m/s a mais. */
 const ESCAPA_MARCHA = 1.2;
 /** Batida mais leve que isto (J) não deixa marca, e duas a menos disto (m) são o mesmo amassado. */
@@ -143,7 +148,7 @@ export class Frota {
     if (volta) carro.repor(volta.estado);
     const foto = carro.foto();
     const c: NaRua = {
-      indice, carro, objeto, identidade, cabo: parou.cabo, batidas: volta ? structuredClone([...volta.batidas]) : [], quieto: 0, antes: foto, agora: foto, origem: carro.guardar(), posto: volta?.posto ?? o.pos,
+      indice, carro, objeto, identidade, cabo: parou.cabo, batidas: volta ? structuredClone([...volta.batidas]) : [], quieto: 0, aqui: 0, ancora: foto, antes: foto, agora: foto, origem: carro.guardar(), posto: volta?.posto ?? o.pos,
     };
     this.lista.push(c);
     this.porObjeto.set(objeto, c);
@@ -196,6 +201,8 @@ export class Frota {
       c.agora = c.carro.foto();
       [c.objeto.pos, c.objeto.rot] = [c.agora.pos, c.agora.rot];
       c.quieto = !c.carro.ocupado && c.carro.agito < CALMO ? c.quieto + dt : 0;
+      if (!c.carro.ocupado && noLugar(c.ancora, c.agora, NO_LUGAR)) c.aqui += dt;
+      else [c.ancora, c.aqui] = [c.agora, 0];
       if (!c.carro.ocupado) this.versao++;
     }
     this.adormecer(acordados);
@@ -258,7 +265,7 @@ export class Frota {
 
   /** Quem está encostado num carro acordado, ou debaixo de algo que ainda se mexe, não dorme: o outro o acordaria no passo seguinte. */
   private adormecer(acordados: readonly NaRua[]): void {
-    const prontos = new Set(acordados.filter((c) => c.quieto >= TEMPO_CALMO && !this.mundo.inquietos.has(c.carro)));
+    const prontos = new Set(acordados.filter((c) => (c.quieto >= TEMPO_CALMO || c.aqui >= NO_LUGAR.tempo) && !this.mundo.inquietos.has(c.carro)));
     if (prontos.size === 0) return;
     const juntos = this.mundo.juntos.map((par) => par.map((m) => this.porObjeto.get(m.objeto)));
     for (let mudou = true; mudou; ) {
@@ -280,7 +287,7 @@ export class Frota {
   /** A conta do sossego recomeça: quem acorda só volta a dormir depois de ficar quieto de novo, e não no passo seguinte. */
   private dormir(c: NaRua): void {
     c.carro.dormir();
-    c.quieto = 0;
+    c.quieto = c.aqui = 0;
   }
 
   /** Marca a lataria dos dois lados e vê se o tranco soltou o freio de mão. */
@@ -348,7 +355,7 @@ export class Frota {
     const n = this.numero(c);
     n.antes = n.agora = n.carro.foto();
     [n.objeto.pos, n.objeto.rot] = [n.agora.pos, n.agora.rot];
-    n.quieto = 0;
+    n.quieto = n.aqui = 0;
     n.posto = n.agora.pos;
     this.versao++;
   }

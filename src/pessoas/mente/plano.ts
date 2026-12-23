@@ -50,6 +50,9 @@ export function formaDoCarro(f: FichaCarro, x: number, z: number, rumo: number):
   return { tipo: 'caixa', x: x + Math.sin(rumo) * meio, z: z + Math.cos(rumo) * meio, rumo, hx: f.largura / 2 + 0.06, hz: (frente - traseira) / 2 };
 }
 
+/** Duas caixas no mesmo lugar são o mesmo carro: dois de verdade não cabem um dentro do outro. */
+export const mesmoCarro = (a: Forma2, b: Forma2): boolean => a.tipo === 'caixa' && b.tipo === 'caixa' && a.hz > 1 && b.hz > 1 && Math.hypot(a.x - b.x, a.z - b.z) < 0.6;
+
 /** O mesmo, com as alturas: para os lugares de dois andares. */
 export function noAndar(o: Objeto): Forma2 {
   const y = o.pos[1];
