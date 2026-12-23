@@ -56,6 +56,7 @@
 .hud[data-ajuda='completa'] .cameraRe { bottom: 268px; }
 .hud.dentro[data-ajuda='completa'] .cameraRe { bottom: 126px; right: 206px; }
 body:has(.ajustes:not([hidden])) .hud .cameraRe { right: 344px; }
+body:has(.ajustes:not([hidden])) .hud.dentro .dicaTecla { left: calc(50% - 60px); }
 body:has(.ajustes:not([hidden])) .hud.dentro[data-ajuda='completa'] .cameraRe { right: 530px; }
 /* as mensagens que chegam dão lugar a ela */
 .hud:has(.cameraRe.ligada) .bilhetes { right: 296px; }
