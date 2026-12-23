@@ -186,7 +186,14 @@ export function criarParedes(b: Montador, d: Decalques): void {
   // cada vaga com o número na parede, na altura dos olhos de quem dá ré
   for (const { v, x, z, n } of COM_PAREDE) {
     const alto = (v.vaga.y ?? 0) > 0;
-    d.escreverNaParede(v.nome, x + n[0] * PELE, alto ? ANDAR.y + 0.42 : 1.62, z + n[1] * PELE, n, alto ? 0.36 : 0.32, alto ? {} : { tinta: COR_DO_SETOR[v.setor] });
+    if (alto) {
+      d.escreverNaParede(v.nome, x + n[0] * PELE, ANDAR.y + 0.42, z + n[1] * PELE, n, 0.36);
+      continue;
+    }
+    // branco num quadro da cor do setor: a cal embaixo da laje é cinza e engole letra colorida
+    const luz = Math.max(0.6, claridade(x + n[0], 1.5, z + n[1]));
+    d.naParede('cheia', x + n[0] * PELE, 1.52, z + n[1] * PELE, n, 1.5, 0.58, { tinta: COR_DO_SETOR[v.setor], luz });
+    d.escreverNaParede(v.nome, x + n[0] * (PELE + 0.002), 1.52, z + n[1] * (PELE + 0.002), n, 0.42, { luz });
   }
   const r = sorteio(173);
   for (const { v, x, z, n } of COM_PAREDE) {

@@ -31,11 +31,11 @@ const naRampa = (y: number): number => Math.min(1, 1 - 0.13 * (TOPO - y));
 export function claridade(x: number, y: number, z: number): number {
   if (y > TETO + 0.05 || z <= ANDAR.z0) return 1;
   if (z > RAMPA.z0 - 0.02 && x < RAMPA.boca) return naRampa(y);
-  return Math.min(1, 0.13 + doCeu(x, z) + 0.4 * daLampada(x, z, 1.7) * (0.55 + 0.45 * Math.min(1, Math.max(0, 1.6 - y))));
+  return Math.min(1, 0.25 + doCeu(x, z) + 0.52 * daLampada(x, z, 1.6) * (0.55 + 0.45 * Math.min(1, Math.max(0, 1.6 - y))));
 }
 
 /** A mesma conta para o forro, que só vê o chão: claro colado na lâmpada e escuro no resto. */
-export const claridadeDoForro = (x: number, z: number): number => Math.min(1, 0.1 + 0.6 * doCeu(x, z) + 0.34 * daLampada(x, z, 1.1));
+export const claridadeDoForro = (x: number, z: number): number => Math.min(1, 0.22 + 0.6 * doCeu(x, z) + 0.42 * daLampada(x, z, 1.1));
 
 /** Quina escurece: `d` é a distância até o outro plano. */
 export const quina = (d: number): number => 1 - 0.42 * Math.exp(-Math.max(0, d) / 0.2);

@@ -1,5 +1,5 @@
 import { MeshStandardMaterial } from 'three';
-import { ABRIGOS, CABINE, CANCELAS, EXTINTORES, TUBOS } from '../../lugares/restaurante/moveis';
+import { ABRIGOS, BARRA, BATE_RODAS, CABINE, CANCELAS, EXTINTORES, TUBOS } from '../../lugares/restaurante/moveis';
 import { ANDAR, DEPOSITO, LOTE, RAMPA, SALAO } from '../../lugares/restaurante/medidas';
 import { type Acabamento, acabamento } from '../camadas';
 import type { P3 } from '../malha';
@@ -8,7 +8,6 @@ import type { Montador } from '../montador';
 import { olhar, trocar } from '../superficie';
 import { TETO, claridade } from './claridade';
 import { type Decalques, direitaDe } from './decalques';
-import { COM_PAREDE } from './paredes';
 import { type Sinal, proporcao } from './sinais';
 
 type P2 = readonly [x: number, z: number];
@@ -141,23 +140,24 @@ function espelho(b: Montador, d: Decalques, meio: P3, mira: P3, raio: number): v
   d.noPlano('espelho', [meio[0] + n[0] * 0.006, meio[1] + n[1] * 0.006, meio[2] + n[2] * 0.006], direita, cima, raio * 2, raio * 2, { luz: Math.max(0.6, claridade(...meio)) });
 }
 
-/** Bate-rodas atrás de cada vaga que termina em parede: de concreto no térreo, de borracha em cima. */
+/** Bate-rodas: de concreto no térreo, de borracha em cima. É a mesma forma em que o pneu encosta. */
 function bateRodas({ malha }: Montador): void {
   const concreto = acabamento('concreto', '#d9b24a', { aspereza: 0.9, baixo: 'concreto', falha: 0.3 });
+  const { grossura: g, comprimento: c, alto: h, face: f } = BARRA;
+  const PARTES = 6;
   malha.calado(() => malha.com({ classe: 'miudo' }, () => {
-    for (const { v: { vaga }, x, z, n } of COM_PAREDE) {
-      const y = vaga.y ?? 0;
-      // atravessado na vaga, a um palmo e meio da parede
-      const fundo = Math.hypot(x - vaga.x, z - vaga.z) - vaga.comprimento / 2;
-      malha.com({ luz: claridade(x + n[0], y, z + n[1]) }, () => malha.em({ x: x + n[0] * (fundo + 0.48), y, z: z + n[1] * (fundo + 0.48), dx: n[1], dz: -n[0] }, () => {
-        const barra = (a: number, c: number, tinta: Acabamento) => {
-          malha.face([[a, 0, 0.09], [c, 0, 0.09], [c, 0.1, 0.05], [a, 0.1, 0.05]], tinta);
-          malha.face([[c, 0, -0.09], [a, 0, -0.09], [a, 0.1, -0.05], [c, 0.1, -0.05]], tinta);
-          malha.piso(a, c, 0.1, -0.05, 0.05, tinta);
+    for (const { x, z, y, rumo } of BATE_RODAS) {
+      const [nx, nz] = [Math.sin(rumo), Math.cos(rumo)];
+      malha.com({ luz: claridade(x + nx, y, z + nz) }, () => malha.em({ x, y, z, dx: nz, dz: -nx }, () => {
+        const parte = (a: number, b: number, tinta: Acabamento) => {
+          const [ta, tb] = [Math.max(a, f - c), Math.min(b, c - f)];
+          malha.face([[a, 0, g], [b, 0, g], [tb, h, g - f], [ta, h, g - f]], tinta);
+          malha.face([[b, 0, -g], [a, 0, -g], [ta, h, f - g], [tb, h, f - g]], tinta);
+          malha.piso(ta, tb, h, f - g, g - f, tinta);
         };
-        if (!y) barra(-0.85, 0.85, concreto);
-        else for (let i = 0; i < 6; i++) barra(-0.84 + i * 0.28, -0.56 + i * 0.28, i % 2 ? AMARELO : PRETO);
-        for (const s of [-1, 1]) malha.face(([[0, 0.09], [0.1, 0.05], [0.1, -0.05], [0, -0.09]] as const).map(([h, p]): P3 => [s * (y ? 0.84 : 0.85), h, s * p]), y ? PRETO : concreto);
+        if (!y) parte(-c, c, concreto);
+        else for (let i = 0; i < PARTES; i++) parte(-c + (i * 2 * c) / PARTES, -c + ((i + 1) * 2 * c) / PARTES, i % 2 ? AMARELO : PRETO);
+        for (const s of [-1, 1]) malha.face(([[0, c, g], [h, c - f, g - f], [h, c - f, f - g], [0, c, -g]] as const).map(([py, px, pz]): P3 => [s * px, py, s * pz]), !y ? concreto : s > 0 ? AMARELO : PRETO);
       }));
     }
   }));
