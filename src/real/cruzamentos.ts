@@ -430,6 +430,38 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
     const cume = t.ponto('canteiro', [c.x, meio[1] + 0.42, c.z]);
     const ids = dentro.map((p) => t.ponto('canteiro', p));
     for (let k = 0; k + 1 < ids.length; k++) t.tri('canteiro', cume, ids[k]!, ids[k + 1]!);
+    // arbustos baixos em roda, a meio caminho do meio da ilha: dão volume sem tapar a vista de quem vai entrar. São só
+    // desenho (não seguram o carro) e saem iguais sempre, pelo número do nó. Na ilha pequena não cabem.
+    if (ilha >= 2.2) {
+      const quantos = Math.min(9, Math.max(4, Math.round(ilha * 1.3)));
+      for (let k = 0; k < quantos; k++) {
+        const sorte = (n: number) => (((Math.imul(c.no * 7919 + k * 104729 + n * 31, 2654435761) >>> 0) % 1000) / 1000);
+        const ang = ((k + sorte(1) * 0.5) / quantos) * Math.PI * 2;
+        const longe = ilha * (0.5 + sorte(2) * 0.2);
+        const [bx, bz] = [c.x + Math.sin(ang) * longe, c.z + Math.cos(ang) * longe];
+        const [raio, alto] = [0.45 + sorte(3) * 0.3, 0.4 + sorte(4) * 0.3];
+        const chao = meio[1] + 0.3;
+        const verde: P3 = [0.16 + sorte(5) * 0.08, 0.34 + sorte(6) * 0.12, 0.13];
+        const escuro: P3 = [verde[0] * 0.6, verde[1] * 0.6, verde[2] * 0.6];
+        // uma cúpula de seis gomos: a saia escura embaixo e o topo claro
+        const N = 6;
+        const base: number[] = [];
+        const ombro: number[] = [];
+        for (let i = 0; i <= N; i++) {
+          const a = (i / N) * Math.PI * 2;
+          base.push(t.ponto('placa', [bx + Math.sin(a) * raio, chao, bz + Math.cos(a) * raio], [i / N, 0], escuro));
+          ombro.push(t.ponto('placa', [bx + Math.sin(a) * raio * 0.78, chao + alto * 0.7, bz + Math.cos(a) * raio * 0.78], [i / N, 0.7], verde));
+        }
+        const cimo = t.ponto('placa', [bx, chao + alto, bz], [0.5, 1], verde);
+        for (let i = 0; i < N; i++) {
+          const a = ((i + 0.5) / N) * Math.PI * 2;
+          const fora: P3 = [Math.sin(a), 0.4, Math.cos(a)];
+          t.tri('placa', base[i]!, base[i + 1]!, ombro[i]!, fora);
+          t.tri('placa', base[i + 1]!, ombro[i + 1]!, ombro[i]!, fora);
+          t.tri('placa', ombro[i]!, ombro[i + 1]!, cimo, [0, 1, 0]);
+        }
+      }
+    }
     // seta branca de sentido no meio da pista, entre cada duas ruas: roda-se com a ilha à esquerda
     const pista = (ilha + c.raio!) / 2;
     for (const k of setas) {
