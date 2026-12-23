@@ -1,0 +1,23 @@
+import type { FichaCarro } from '../tipos';
+
+/** Hatch compacto e alto de cinco portas, de 2010: capô curto, teto em arco e grade em dois andares. */
+export const ficha: FichaCarro = {
+  id: 'picolo',
+  nome: 'Pícolo',
+  comprimento: 3.996,
+  largura: 1.683,
+  altura: 1.474,
+  entreEixos: 2.543,
+  balancoDianteiro: 0.83,
+  bitolaDianteira: 1.435,
+  bitolaTraseira: 1.435,
+  raioRoda: 0.302,
+  larguraPneu: 0.185,
+  vaoLivre: 0.16,
+  massa: 1075,
+  alturaCG: 0.55,
+  pesoDianteiro: 0.61,
+  tracao: 'dianteira',
+  diametroGiro: 10.65,
+  voltasVolante: 2.77,
+};
