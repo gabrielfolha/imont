@@ -318,9 +318,10 @@ export class Transito {
     m.maximo = Math.min(m.chegada ? m.maximo : Infinity, Math.sqrt(1.9 ** 2 + 2 * 1.3 * Math.max(0, falta - 1)));
     const outra = via.depois[0]!;
     const minha = { via: via.id, de: vem[0], ate: vem[1] };
-    // quem vem atrás espera antes do lugar da volta
-    if (falta < 25) m.ocupa = [minha];
-    if (this.quem(outra).some((o) => o.m !== m && o.tras < vai[1] && o.frente > vai[0] - 1) || this.quem(via.id).some((o) => o.m !== m && o.frente > m.s - ini + 0.5 && o.tras < vem[1])) {
+    const outroAntes = this.quem(via.id).some((o) => o.m !== m && o.frente > m.s - ini + 0.5 && o.tras < vem[1]);
+    // quem vem atrás espera antes do lugar da volta; a vez é do primeiro da fila
+    m.ocupa = falta < 25 && !outroAntes ? [minha] : [];
+    if (outroAntes || this.quem(outra).some((o) => o.m !== m && o.tras < vai[1] && o.frente > vai[0] - 1)) {
       return void frente.push({ metros: Math.max(0.05, falta + 0.3), v: 0, sobra: 0.3 });
     }
     if (falta > RETO * 0.5) return;

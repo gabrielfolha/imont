@@ -121,6 +121,7 @@ export class Visitas {
     this.vagas.reservadas.delete(v.vaga.id);
     if (this.vagas.ocupantes.get(v.vaga.id) === v.m) this.vagas.ocupantes.delete(v.vaga.id);
     v.m.naVaga = false;
+    if (v.m.chegada) this.transito.desistir(v.m);
     // o batido sem ninguém dentro fica assim até o levarem
     if (!v.m.solto) v.m.vazio = false;
     if (v.dono.guia !== 'fora') sumir(v.dono);
@@ -272,7 +273,8 @@ export class Visitas {
         return 'foi';
       },
     };
-    for (let t = 0; !m.manobra; t += this.r.dt) {
+    // pode dar a volta no fim de uma rua antes de chegar: aquela manobra não é a da vaga
+    for (let t = 0; !m.manobra || m.retorna; t += this.r.dt) {
       if (t > DESISTE || !m.chegada || m.solto || !this.transito.naRua(m)) {
         this.contas.desistiram++;
         this.transito.desistir(m);
@@ -380,7 +382,12 @@ export class Visitas {
     v.naVaga = true;
     yield* esperar(this.r, 1.2);
     const faixas = this.toma(via, plano);
-    for (let t = 0; !this.daParaTomar(m, faixas, 6, t); t += this.r.dt) yield;
+    const { rede } = this.transito;
+    for (let t = 0; !this.daParaTomar(m, faixas, 6, t); t += this.r.dt) {
+      yield;
+      // as ruas foram refeitas em volta de quem joga: os metros medidos nas antigas não servem mais
+      if (rede !== this.transito.rede) return yield* this.partir(v);
+    }
     v.naVaga = m.naVaga = false;
     m.manobra!.presa = false;
     m.ocupa = faixas;
