@@ -76,8 +76,8 @@ export class Piloto {
       if (naMao(v) && (v0 < -0.02 || (pedido < 0 && v0 < 0.3))) yield { ...(pedido > 0 ? pedal(sentido, Math.min(0.9, pedido)) : this.cmd(0, 0)), freioMao: 1 };
       else yield pedido >= 0 ? pedal(sentido, Math.min(0.9, pedido)) : pedal(-sentido, Math.min(0.9, -pedido));
     }
-    // pisa até parar e espera o câmbio ir para P
-    for (let t = 0; t < 1; t += Math.abs(this.ultima.velocidade) < 0.05 ? this.dt : 0) yield naMao(this.ultima) && Math.abs(this.ultima.velocidade) < 0.4 ? { ...this.cmd(0, 0), freioMao: 1 } : pedal(-sentido, 0.7);
+    // pisa até parar e espera o câmbio ir para P. Já parado, puxa o freio de mão: ali o pedal do outro lado engata a outra marcha e vira acelerador
+    for (let t = 0; t < 1; t += Math.abs(this.ultima.velocidade) < 0.05 ? this.dt : 0) yield Math.abs(this.ultima.velocidade) < (naMao(this.ultima) ? 0.4 : 0.12) ? { ...this.cmd(0, 0), freioMao: 1 } : pedal(-sentido, 0.7);
   }
 
   /** Vai reto pela linha x até z. */
