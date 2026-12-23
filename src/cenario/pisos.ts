@@ -60,16 +60,3 @@ export const terraBatida = (): Texture => desenhar(256, 256, (c) => {
     c.fill();
   }
 });
-
-/** 0 a 9 em estêncil gasto, dez colunas iguais. */
-export const digitos = (): Texture => desenhar(1024, 160, (c) => {
-  const r = sorteio(141);
-  c.fillStyle = '#ece9de';
-  c.font = '800 158px system-ui, sans-serif';
-  c.textAlign = 'center';
-  c.textBaseline = 'alphabetic';
-  for (let i = 0; i < 10; i++) c.fillText(String(i), (i + 0.5) * 102.4, 138, 92);
-  c.globalCompositeOperation = 'destination-out';
-  c.fillStyle = 'rgba(0, 0, 0, 0.7)';
-  for (let i = 0; i < 900; i++) c.fillRect(r() * 1024, r() * 160, 1 + r() * 4, 1 + r() * 3);
-});

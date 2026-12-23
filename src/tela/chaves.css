@@ -1,0 +1,38 @@
+/* a bolinha com a cor do carro, em todo lugar que fala de um */
+.tinta { flex: none; display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--cor); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6); }
+/* o carro que o cliente quer é amarelo e quem não o deixa sair é vermelho: no painel, no quadro, na tecla F e no mapa */
+.turno .prende { display: flex; gap: 9px; margin-top: 8px; padding: 7px 9px; border-left: 3px solid var(--vermelho); border-radius: 0 6px 6px 0; background: rgba(239, 106, 76, 0.16); font-size: 13.5px; }
+.turno .prende .tinta { margin-top: 3px; }
+.turno .prende b { font-weight: 650; }
+
+.chaves { --m: min(12.2px, 1.3vh); place-self: center; width: min(960px, calc(100% - 32px)); padding: 14px 20px; border-radius: 14px; background: rgba(17, 20, 22, 0.96); }
+.cobertura:has(> .chaves) { background: rgba(10, 12, 13, 0.55); }
+.chaves header { display: flex; align-items: center; gap: 22px; }
+.chaves h2 { margin: 0; font-size: 22px; }
+.chaves header .botao { flex: none; margin-left: auto; }
+.chaves h3 { margin: 8px 0 4px; font-size: 13px; font-weight: 600; color: var(--apagado); }
+.deQuem { display: grid; gap: 5px; }
+.deQuem p { display: flex; align-items: center; gap: 9px; margin: 0; padding: 4px 11px 4px 9px; border-left: 4px solid transparent; border-radius: 0 6px 6px 0; font-size: 15px; }
+.deQuem b { font-weight: 680; }
+.deQuem .pedido { border-color: var(--amarelo); background: rgba(244, 178, 35, 0.17); }
+.deQuem .prende { border-color: var(--vermelho); background: rgba(239, 106, 76, 0.2); }
+.chaves footer { display: flex; align-items: center; gap: 10px; min-height: 26px; margin-top: 10px; font-size: 14.5px; }
+.chaves footer b { font-weight: 650; }
+.chaves footer .teclas { margin-left: auto; color: var(--apagado); font-size: 13px; }
+
+/* a planta: tudo no lugar em que está de verdade */
+.planta { position: relative; border-radius: 6px; background: #31363a; }
+.planta > * { position: absolute; display: grid; place-content: center; font-size: 12px; }
+.planta .salao { border-radius: 3px; background: #5d2f2a; color: #f1d9cf; font-size: 15px; font-weight: 650; }
+.planta .rampa { background: repeating-linear-gradient(90deg, #3d4347 0 12px, #454c50 12px 24px); color: #b9bdc0; }
+.planta .ruaDaPlanta { border-radius: 0 0 6px 6px; background: #1d2023; }
+.planta .portao { color: #b9bdc0; white-space: nowrap; }
+.planta .gancho { border: 1px dashed rgba(143, 214, 150, 0.55); border-radius: 5px; color: #8fd696; font-size: 13px; }
+.chave { grid-template-columns: minmax(0, 1fr); gap: 1px; justify-items: center; padding: 0 2px; border: 2px solid transparent; border-radius: 6px; background: color-mix(in srgb, var(--cor) 46%, #23282b); color: #fff; line-height: 1.15; text-align: center; overflow: hidden; }
+.chave b { font-size: 13px; font-weight: 720; }
+.chave b:empty { display: none; }
+.chave span { max-width: 100%; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chave:is(:hover, :focus) { outline: none; border-color: #fff; z-index: 2; }
+.chave.pedido { border-color: var(--amarelo); box-shadow: 0 0 0 3px var(--amarelo); z-index: 1; }
+.chave.prende { border-color: var(--vermelho); box-shadow: 0 0 0 3px var(--vermelho); z-index: 1; }
+.chave.pedido:focus, .chave.prende:focus { border-color: #fff; }

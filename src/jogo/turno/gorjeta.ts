@@ -1,4 +1,4 @@
-/** Contas do caixa: nada é proibido, mas tudo aparece aqui. */
+/** Contas do caixa: nada é proibido, mas tudo aparece aqui, quando o dono recebe o carro de volta. */
 
 export const POR_TOQUE = 3;
 export const POR_CORREDOR = 2;
@@ -11,7 +11,7 @@ export interface Servico {
   /** De 1 (contente) a 0 (já reclamou com o gerente). */
   paciencia: number;
   toques: number;
-  /** Deixou o carro onde os outros não passam. */
+  /** Guardou o carro onde os outros não passam. */
   corredor: boolean;
   /** Entregou longe da calçada. */
   longe: boolean;

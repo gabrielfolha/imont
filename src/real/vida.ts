@@ -1,6 +1,7 @@
 import { Group, type PerspectiveCamera } from 'three';
 import { criarComPortas } from '../carros/onibus';
 import type { Mundo } from '../fisica/mundo';
+import type { Pose } from '../mapa/vaga';
 import { type Aparencia, UNIFORMES, sortearAparencia } from '../pessoas/aparencia';
 import { Barulho } from '../pessoas/barulho';
 import { Elenco } from '../pessoas/elenco';
@@ -64,6 +65,8 @@ export class Vida {
   private readonly naTela: TransitoNaTela;
   private readonly convivio: Convivio;
   private readonly farois: SemaforosNaRua;
+  /** Os sons da calçada, cada um de onde vem. */
+  readonly barulho: Barulho;
   private readonly barulhos: { atualizar(camera: PerspectiveCamera): void }[];
   private readonly passageiros: Passageiros;
   private mundo: Mundo | null = null;
@@ -94,12 +97,16 @@ export class Vida {
     this.elenco = new Elenco(this.gente);
     this.passageiros = this.naTela.passageiros(onibus, this.elenco, this.visao.escondido);
     this.convivio = new Convivio(this.transito, multidao, b.aPe.travessias);
-    this.barulhos = [new Barulho(this.gente, som), new BarulhoDoTransito(this.transito, som)];
+    this.barulho = new Barulho(this.gente, som);
+    this.barulhos = [this.barulho, new BarulhoDoTransito(this.transito, som)];
     this.grupo.add(pontos.grupo, this.farois.grupo, this.naTela.grupo, this.gente.grupo);
   }
 
+  /** O térreo de quem tem mais de um piso, onde o primeiro chão visto de cima não serve. */
+  terreo: (x: number, z: number) => number | null = () => null;
+
   /** O chão da física, onde ele já carregou; mais longe, o da conta. */
-  private readonly chao = (x: number, z: number): number => this.mundo?.alturaAbaixo(x, ALTO, z, FUNDO) ?? this.cidade.altura(x, z);
+  private readonly chao = (x: number, z: number): number => this.terreo(x, z) ?? this.mundo?.alturaAbaixo(x, ALTO, z, FUNDO) ?? this.cidade.altura(x, z);
 
   /** Em que física as pessoas caem e em que chão todos pisam. */
   usarMundo(mundo: Mundo): void {
@@ -139,6 +146,11 @@ export class Vida {
     this.naTela.atualizar(dt);
     this.farois.atualizar(this.transito.tempo, camera.position);
     for (const b of this.barulhos) b.atualizar(camera);
+  }
+
+  /** Onde estão os carros do trânsito. */
+  get rodando(): Pose[] {
+    return this.transito.motoristas.filter((m) => this.transito.naRua(m)).map((m) => m.pose);
   }
 
   falantes(): Falante[] {

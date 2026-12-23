@@ -3,6 +3,7 @@ import { type Ocasiao, frase } from '../falas';
 import { darAVolta } from '../mente/vao';
 import type { CarroComPortas } from '../pela-porta';
 import type { Personagem, Ponto } from './personagem';
+import { distancia } from '../mente/plano';
 import { DE_FRENTE, type Maos, Troca } from './troca';
 
 /** O lugar em que os clientes chegam, somem e esperam. `rumo` é para onde a porta olha. */
@@ -23,18 +24,22 @@ export interface Atendente extends Maos {
   ocupado: boolean;
 }
 
-export type Estado = 'chegando' | 'comAChave' | 'entregando' | 'jantando' | 'saindo' | 'esperando' | 'acertando' | 'indo' | 'aoVolante' | 'foi';
+export type Estado = 'vindo' | 'chegando' | 'comAChave' | 'entregando' | 'jantando' | 'saindo' | 'esperando' | 'acertando' | 'indo' | 'aoVolante' | 'foi';
 
 export interface Acerto {
   valor: number;
   toques: number;
   /** Quanta paciência tinha sobrado, de 1 a 0. */
   paciencia: number;
+  /** O ponteiro do tanque voltou mais baixo. */
+  gasolina?: boolean;
 }
 
 /** A que distância o cliente vai até o manobrista, e a que distância o chama. */
 const PERTO = 3.2;
 const LONGE = 7;
+/** Daqui o manobrista espera parado, em metros. */
+const ESPERA = 2.2;
 const ESPERANDO: readonly NomeGesto[] = ['relogio', 'cocar', 'relogio'];
 
 /** Um cliente do restaurante: chega dirigindo, entrega a chave, janta, espera o carro e vai embora. Quem conta o tempo e a gorjeta é a missão. */
@@ -81,6 +86,22 @@ export class Cliente {
     const { p } = this.quem;
     const forma = this.quem.formaDe(this.carro!);
     return darAVolta(forma, [p.x, p.z], [ate[0], ate[1]]);
+  }
+
+  /** Vem ao volante deste carro. */
+  vir(carro: CarroComPortas): void {
+    this.largarTroca();
+    this.carro = carro;
+    this.quem.parar().sentarEm(carro);
+    this.ir('vindo');
+  }
+
+  /** O carro dele chegou, e o manobrista ainda está dentro. */
+  chamar(): void {
+    if (this.estado !== 'esperando') return;
+    this.dizer('dentro');
+    this.quem.p.fazer('chamar');
+    this.proxima = 6;
   }
 
   /** Está neste carro, parado na frente do restaurante. Desce, espera na calçada e entrega a chave dizendo `fala`. */
@@ -132,11 +153,10 @@ export class Cliente {
     const { quem, manobrista: m } = this;
     const { p } = quem;
     if (!this.troca) {
-      const [dx, dz] = [p.x - m.x, p.z - m.z];
-      const d = Math.hypot(dx, dz) || 1;
-      if (d < PERTO) m.ocupado = true;
-      const falta = Math.abs(d - DE_FRENTE);
-      if (falta > 0.06 && !quem.encostar(dt, m.x + (dx / d) * DE_FRENTE, m.z + (dz / d) * DE_FRENTE)) return false;
+      const d = Math.hypot(p.x - m.x, p.z - m.z);
+      const { onde: [x, z], livre } = this.deFrentePara(m);
+      if (d < ESPERA && livre) m.ocupado = true;
+      if ((!livre || Math.abs(d - DE_FRENTE) > 0.06) && !quem.encostar(dt, x, z, this.carro)) return false;
       m.ocupado = true;
       this.troca = ao === 'cliente' ? new Troca(quem.maos, m, o) : new Troca(m, quem.maos, o);
     }
@@ -144,6 +164,19 @@ export class Cliente {
     this.largarTroca();
     if (ao === 'cliente' && o === 'nota') m.fazer('guardar');
     return true;
+  }
+
+  /** Um passo à frente do manobrista, do lado em que o cliente está. Com o carro no meio (`livre` falso), o lado mais perto fora dele. */
+  private deFrentePara(m: Maos): { onde: Ponto; livre: boolean } {
+    const { p } = this.quem;
+    const dele = Math.atan2(p.x - m.x, p.z - m.z);
+    const forma = this.carro && this.quem.formaDe(this.carro);
+    for (const k of [0, 1, -1, 2, -2, 3, -3, 4]) {
+      const a = dele + (k * Math.PI) / 6;
+      const onde: Ponto = [m.x + Math.sin(a) * DE_FRENTE, m.z + Math.cos(a) * DE_FRENTE];
+      if (!forma || distancia(forma, ...onde).d > 0.25) return { onde, livre: k === 0 };
+    }
+    return { onde: [m.x, m.z], livre: false };
   }
 
   /** Terminou de jantar: sai, diz o que quer e espera o carro na calçada. */
@@ -208,8 +241,8 @@ export class Cliente {
     quem.depois((dt) => this.dar(dt, 'chave', 'manobrista'));
     if (a.valor > 0) {
       quem.chamar(() => {
-        p.humor = a.toques || a.paciencia < 0.3 ? -0.2 : 0.8;
-        if (!a.toques) this.dizer(a.paciencia < 0.5 ? 'demorou' : 'contente');
+        p.humor = a.toques || a.gasolina || a.paciencia < 0.3 ? -0.2 : 0.8;
+        if (!a.toques) this.dizer(a.gasolina ? 'gasolina' : a.paciencia < 0.5 ? 'demorou' : 'contente');
       }).depois((dt) => this.dar(dt, 'nota')).fazer('agradecer');
     } else quem.dizer(frase('semGorjeta', p.sorte)).fazer('reclamar');
     quem.chamar(() => this.ir('indo')).entrarEm(carro).chamar(() => this.ir('aoVolante'));

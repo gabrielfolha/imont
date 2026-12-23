@@ -43,6 +43,8 @@ export class Passeio implements NaTela {
   toques = 0;
   /** Chamado ao fim de cada passo da física, com os contatos dele ainda à mão. */
   aoPassar: (dt: number) => void = () => undefined;
+  /** Ele está descendo: o carro ainda está como as mãos dele o deixaram. */
+  aoLargar: () => void = () => undefined;
   private sobra = 0;
 
   constructor(J: Jolt, public ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
@@ -107,6 +109,7 @@ export class Passeio implements NaTela {
   /** Desce do carro. Ele fica onde está e como está: marcha, freio de mão, volante, pneus e lataria. */
   largar(): void {
     if (!this.dirigindo) return;
+    this.aoLargar();
     const { carro } = this;
     carro.pedais = { ...carro.pedais, marcha: this.cambio.marcha, acelerador: 0, freio: 0 };
     carro.ocupado = false;
