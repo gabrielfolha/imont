@@ -2,7 +2,7 @@ import { type Acabamento, acabamento } from '../../cenario/camadas';
 import { grade, vidro } from '../../cenario/construcao/aberturas';
 import { type Feitio, type Guarda, apartamentos, coroa, feitioDoAndar, paredePlana, trechosDe } from '../../cenario/construcao/bairro/edificio';
 import { cinta } from '../../cenario/construcao/corpo';
-import { empena, faixaNova } from '../../cenario/construcao/empena';
+import { type Olhar, PASSA_CARRO, empena, faixaNova } from '../../cenario/construcao/empena';
 import { antena, arCondicionado, caixaDagua } from '../../cenario/construcao/miudezas';
 import { CONCRETO, FIBROCIMENTO, GRANITO, chance, entre, escolher } from '../../cenario/construcao/paleta';
 import { type Vao, parede, paredeDoAlto, retangulo, volume } from '../../cenario/construcao/paredes';
@@ -13,7 +13,7 @@ import { sorteDoLugar } from '../../noite/poste-aceso';
 import { type Vitrina, terreoNaEsquina } from '../esquina';
 import type { Interior } from '../interiores';
 import { type Aviso, type Icone, NOMES, type TipoComercio } from '../nomes';
-import { marcarPorta, reboco, repintadaNoLado } from '../obra';
+import { altoDoLado, marcarPorta, reboco, repintadaNoLado } from '../obra';
 import {
   ACM, ALUMINIO, BRANCO, type Obra, PRETO, anotarCorpo, bandeira, escrever, fachadaDeVidro, janelaAlta, luminaria, largar, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, vagasNaFrente,
 } from '../pecas';
@@ -65,7 +65,7 @@ export function torre(o: Obra, t: Torre): number {
   const corBanda = { ...t.detalhe, camada: t.parede.camada };
   const frente = t.fachada === 'faixas' || t.fachada === 'grelha' ? t.detalhe : t.parede;
   const [deVidro, pilastras] = [chance(r, 0.4), Math.floor(r() * 4)];
-  const naRua = (i: number, l: number): boolean => i === 0 || (o.olhares[i] === 'rua' && l > 4);
+  const naRua = (i: number, l: number): boolean => i === 0 || (o.olhares[i] === 'rua' && l > 4 && altoDoLado(o, i) < t.y0 - PASSA_CARRO);
   const larguras = contorno.map((a, i) => { const b = contorno[(i + 1) % contorno.length]!; return Math.hypot(b[0] - a[0], b[1] - a[1]); });
   const feitio = feitioDoAndar(t.andares, t.andares * larguras.reduce((s, l, i) => s + (naRua(i, l) ? colunas(l) : 0), 0));
   contorno.forEach((a, i) => {
@@ -87,8 +87,8 @@ export function torre(o: Obra, t: Torre): number {
       const sorte = o.sorteLado(i);
       const semJanela = i === cega && l > 7 && lados[i]! > 7;
       const deLado = o.olhares[i] === 'lado' && l > 2.6;
-      if (deLado && (semJanela || sorte() < 0.45 + o.c.idade * 0.35)) {
-        empena(m, { l, base, topo: topo + h, chao: Math.max(base, t.y0 - 3.6), pisos: Array.from({ length: t.andares }, (_, k) => t.y0 + k * t.pe), parede: t.parede, detalhe: t.detalhe, esquadria, idade: o.c.idade, semente: sorte(), limpa: semJanela, repintada: repintadaNoLado(o, i, semJanela ? t.y0 + 1 : topo) });
+      if (deLado && (semJanela || sorte() < 0.45 + o.c.idade * 0.35 || o.divisas.has(i))) {
+        empena(m, { l, base, topo: topo + h, chao: Math.max(base, t.y0 - 3.6), pisos: Array.from({ length: t.andares }, (_, k) => t.y0 + k * t.pe), parede: t.parede, detalhe: t.detalhe, esquadria, idade: o.c.idade, semente: sorte(), limpa: semJanela || o.divisas.has(i), repintada: repintadaNoLado(o, i, semJanela ? t.y0 + 1 : topo) });
         if (semJanela) anuncio(o, l, t.y0, topo + h);
         return;
       }
@@ -101,7 +101,7 @@ export function torre(o: Obra, t: Torre): number {
     });
   });
 
-  platibanda(m, contorno, topo, h, t.parede, CONCRETO);
+  platibanda(m, contorno, topo, h, t.parede, CONCRETO, o.divisas);
   cobertura(m, contorno, topo + 0.08, t.andares > 4 ? CONCRETO : FIBROCIMENTO, 0.02);
   const cx = contorno.reduce((s, q) => s + q[0], 0) / contorno.length;
   const cz = contorno.reduce((s, q) => s + q[1], 0) / contorno.length;
@@ -178,7 +178,7 @@ function relevoDaFachada(o: Obra, t: Torre, l: number, n: number, topo: number, 
   }
   if (t.ar !== false && !m.simples && (t.fachada === 'janelas' || t.fachada === 'faixas')) {
     // aparelho de ar um aqui outro ali, como em todo prédio velho
-    for (let a = 0; a < t.andares; a++) if (chance(r, 0.45)) arCondicionado(m, passo * Math.floor(r() * n) + 0.08, t.y0 + a * t.pe + 0.28, t.fachada === 'faixas' ? 0.02 : 0, noAlto(a));
+    for (let a = 0; a < t.andares; a++) if (chance(r, 0.45)) arCondicionado(m, passo * Math.floor(r() * n) + 0.08, t.y0 + a * t.pe + 0.28, t.fachada === 'faixas' ? 0.02 : 0, a > 0);
   }
 }
 
@@ -389,10 +389,11 @@ function morada(o: Obra, y0: number, andares: number, base: number, parede0: Aca
   const detalhe = reboco(escolher(r, DETALHES), 0.4);
   const baixo = andares < 5;
   const esquadria = escolher(r, [ALUMINIO, BRANCO, PRETO]);
+  const olhares = o.olhares.map((q, i): Olhar => (i && q === 'rua' && altoDoLado(o, i) > y0 - PASSA_CARRO ? 'fundo' : q));
   const alto = apartamentos(m, {
     contorno, y0, base, andares, pe: 2.9, parede: parede0, detalhe, esquadria,
     feitio: escolher<Feitio>(r, ['sacadas', 'sacadas', 'corrida', 'lisa', 'lisa', 'faixas']), guarda: escolher<Guarda>(r, baixo ? ['ferro', 'alvenaria', 'vidro', 'meia'] : ['alvenaria', 'vidro', 'meia', 'alvenaria']),
-    sai: entre(r, 0.9, 1.2), fechadas: entre(r, 0.05, 0.7), portico: chance(r, 0.4), faixa: escolher(r, ['meio', 'quinas', ''] as const), semente: Math.floor(r() * 1e9), olhares: o.olhares, cegas: 0.6, idade: o.c.idade, repintada: (i) => repintadaNoLado(o, i, y0 + 1),
+    sai: entre(r, 0.9, 1.2), fechadas: entre(r, 0.05, 0.7), portico: chance(r, 0.4), faixa: escolher(r, ['meio', 'quinas', ''] as const), semente: Math.floor(r() * 1e9), olhares, cegas: 0.6, idade: o.c.idade, repintada: (i) => repintadaNoLado(o, i, y0 + 1),
     pintar: (a, b, de, ate, n, banho) => o.x.janelas(m, a, b, de, ate, 0.012, 1, n, banho ? 1 : 0, esquadria.tinta, banho ? DE_BANHO : 0.4 + a * 0.013),
   });
   const [xs, zs] = [contorno.map((q) => q[0]), contorno.map((q) => q[1])];

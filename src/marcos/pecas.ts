@@ -32,6 +32,8 @@ export interface Obra {
   feito: Erguido;
   /** Para onde dá cada lado do contorno; o primeiro é a frente. */
   olhares: readonly Olhar[];
+  /** Lados de parede de divisa: nada passa deles e não têm janela. */
+  divisas: ReadonlySet<number>;
   /** Quantos andares tem quem encosta em cada lado; -1 é ninguém. */
   vizinhos: readonly number[];
   /** O mesmo sorteio para o lado `i` na versão de longe e na de perto. */
@@ -80,6 +82,9 @@ export function escrever(o: Pick<Obra, 'm' | 'x'>, texto: string, x0: number, x1
   if (e.icone) por(recorteIcone(e.icone), x, x + h, z + relevo, cor(e.corIcone ?? c), e.brilho ?? 0);
   return [x, x + l];
 }
+
+/** Começo e fim do que dobra as quinas da frente saindo `sai` metros: do lado da divisa acaba na linha da parede. */
+export const pontas = (o: Obra, sai: number): readonly [number, number] => [o.divisas.has(o.contorno.length - 1) ? 0 : -sai, o.divisas.has(1) ? o.L : o.L + sai];
 
 /** Placa de fachada em chapa, com as juntas entre as folhas. */
 export function painel(o: Obra, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, a: Acabamento, faces = 'fedcb', folha = 1.3): void {
