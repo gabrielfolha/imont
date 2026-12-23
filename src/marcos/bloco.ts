@@ -171,7 +171,7 @@ export function pendurar(pecas: readonly PecaCrua[], malha: MateriaisMalha, cola
   return grupo;
 }
 
-function chaoDasPecas(pecas: readonly PecaCrua[]): ChaoFisico {
+export function chaoDasPecas(pecas: readonly PecaCrua[]): ChaoFisico {
   const chaos = pecas.filter((p) => p.classe === 'chao');
   const posicoes = new Float32Array(chaos.reduce((n, p) => n + p.atributos[0]!.vetor.length, 0));
   const indices = new Uint32Array(chaos.reduce((n, p) => n + p.indices.length, 0));

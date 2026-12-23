@@ -215,7 +215,7 @@ describe('o que fica salvo', () => {
 
 describe('a rotina na cidade', () => {
   const cidade = cidadeDaHistoria();
-  const NENHUM: MundoDaHistoria = { porPressao: () => undefined, porPeso: () => undefined, porTanque: () => undefined, porCarro: () => undefined, tirarCarro: () => undefined };
+  const NENHUM: MundoDaHistoria = { porPressao: () => undefined, porPeso: () => undefined, porTanque: () => undefined, porTanquePara: () => undefined, porCarro: () => undefined, tirarCarro: () => undefined };
   const quadro = cidade.marco('restaurante').porta;
   const montar = () => {
     const correio = new Correio(cidade);
