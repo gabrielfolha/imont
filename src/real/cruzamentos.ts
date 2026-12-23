@@ -385,7 +385,14 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
     const dono = (bi.guiaEsquerda && bi.braco.g >= bj.braco.g) || !bj.guiaDireita ? bi.braco : bj.braco;
     const nomes: NomeMalha[] = comGuia ? ['sarjeta', 'guia', 'guia', 'guia'] : rente ? [piso, piso, piso, piso, piso, piso] : [piso, 'terra', 'terra', 'terra', 'terra', 'terra'];
     nomes.forEach((n, k) => t.fita(n, curvas[k]!, curvas[k + 1]!));
-    if (comGuia) {
+    // entre as duas pistas de uma avenida (duas mãos únicas, cada uma com a beirada estreita do canteiro) a ponta é
+    // canteiro: grama até a guia, não cimento
+    const beirada = (b: Chegada, esquerdaDeFora: boolean) => b.braco.calcada[(esquerdaDeFora === b.braco.sai ? 1 : -1) > 0 ? 0 : 1];
+    const canteiro = comGuia && bi !== bj && bi.braco.maoUnica && bj.braco.maoUnica && bi.braco.sai !== bj.braco.sai && beirada(bi, true) <= 1.2 && beirada(bj, false) <= 1.2;
+    if (canteiro) {
+      t.fita('canteiro', curvas[4]!, curvas[5]!);
+      t.fita('canteiro', curvas[5]!, curvas[6]!);
+    } else if (comGuia) {
       // o piso da esquina é de um dono só, assentado no rumo da rua principal
       const chao = pisoDo(dono.tipo, dono.nome, c.x, c.z, Math.imul(c.no + 1, 4099) + i, dono.trecho * 2);
       const de = bs.find((b) => b.braco === dono)!;

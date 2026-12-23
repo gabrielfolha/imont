@@ -32,13 +32,13 @@ describe('quanto dura o tanque', () => {
   // com IMONT_MEDIR mede todos e escreve a tabela
   const medidos = process.env.IMONT_MEDIR ? catalogo : catalogo.filter((c) => ['quadradinho', 'lumiar4', 'tufao'].includes(c.id));
   for (const { ficha } of medidos) {
-    it(`${ficha.id}: de 35 a 45 minutos dirigindo normal, com uns 5 de reserva`, async () => {
+    it(`${ficha.id}: de 60 a 80 minutos dirigindo normal, uns três dias de jogo, com uns 8 de reserva`, async () => {
       const minutos = capacidadeDe(ficha) / (await sede(ficha));
       if (process.env.IMONT_MEDIR) console.log(ficha.id.padEnd(12), `${capacidadeDe(ficha)} L`, `${minutos.toFixed(1)} min cheio`, `${(minutos * RESERVA).toFixed(1)} min de reserva`);
-      expect(minutos).toBeGreaterThanOrEqual(35);
-      expect(minutos).toBeLessThanOrEqual(45);
-      expect(minutos * RESERVA).toBeGreaterThan(4);
-      expect(minutos * RESERVA).toBeLessThan(6);
+      expect(minutos).toBeGreaterThanOrEqual(60);
+      expect(minutos).toBeLessThanOrEqual(80);
+      expect(minutos * RESERVA).toBeGreaterThan(7);
+      expect(minutos * RESERVA).toBeLessThan(10);
     });
   }
 });

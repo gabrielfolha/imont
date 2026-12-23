@@ -60,8 +60,8 @@ const CORRENDO: Curvas = {
 export const naMarcha = (qual: keyof Curvas, x: number, corrida: number): number =>
   corrida < 0.001 ? ANDANDO[qual](x) : corrida > 0.999 ? CORRENDO[qual](x) : mistura(ANDANDO[qual](x), CORRENDO[qual](x), corrida);
 
-/** Metros de um passo nesta velocidade, para quem tem 1,70 m. Andando a 1,3 m/s dá uns 70 cm: 1,85 passo por segundo. */
-export const passo = (v: number, corrida: number): number => mistura(0.405 + 0.21 * v, 0.3 + 0.28 * v, corrida);
+/** Metros de um passo nesta velocidade, para quem tem 1,70 m. Andando a 1,35 m/s dá uns 63 cm: pouco mais de 2 passos por segundo. */
+export const passo = (v: number, corrida: number): number => mistura(0.35 + 0.21 * v, 0.3 + 0.28 * v, corrida);
 
 /** Parte do ciclo em que cada pé fica no chão. Correndo, o corpo só anda uns 86 cm por cima do pé; o resto é voo. */
 export const noChao = (v: number, porCiclo: number, corrida: number): number => mistura(0.65 - 0.03 * v, Math.min(0.37, 0.86 / Math.max(0.1, porCiclo)), corrida);

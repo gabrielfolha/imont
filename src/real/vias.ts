@@ -166,7 +166,11 @@ export function tecerVia(t: Tecelao, via: PecaVia, predios: readonly Predio[] = 
     const comGuia = beira[lado > 0 ? 0 : 1];
     const linhas = [2, 3, 4, 5, 6, 7, 8].map((k) => linha(k, grossas));
     for (let k = 0; k < (comGuia ? 3 : 5); k++) t.fita(comGuia ? 'guia' : 'terra', linhas[k]!, linhas[k + 1]!);
-    if (comGuia) calcar(t, p, lado, donos[lado > 0 ? 0 : 1]!, grossas, linhas);
+    // o lado de dentro de uma pista de avenida é canteiro central: guia e grama, não calçada de cimento
+    if (comGuia && via.canteiro === lado) {
+      t.fita('canteiro', linhas[3]!, linhas[4]!);
+      t.fita('canteiro', linhas[4]!, linhas[5]!);
+    } else if (comGuia) calcar(t, p, lado, donos[lado > 0 ? 0 : 1]!, grossas, linhas);
     // saia: tapa o vão entre a borda de fora e o terreno, que fica um pouco abaixo
     const q = p.quadro((s0 + s1) / 2);
     t.fita('saia', linhas[5]!, linhas[6]!, [q.nx * lado, 0, q.nz * lado]);
