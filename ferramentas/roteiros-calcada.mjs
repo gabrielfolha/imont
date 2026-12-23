@@ -101,6 +101,8 @@ const ferramentas = () => {
         const s = de + n * passo;
         const lado = [-0.75, 0.55, -0.1, 0.95, -0.45, 0.25][n % 6] * Math.min(1, q.largura / 2.2);
         const rumo = Math.atan2(-q.ux, -q.uz) + (costas ? Math.PI : 0) + [0.3, -0.35, 0.1, -0.15, 0.4, -0.1][n % 6];
+        // quem ainda não tinha saído de casa vem para a calçada
+        if (p.guia === 'fora') p.guia = 'mente';
         p.largar(q.c[0] + q.ux * s - q.uz * lado, q.c[1] + q.uz * s + q.ux * lado, rumo);
         multidao.passantes?.delete(p);
         p.ficar(240, [null, null, 'celular', null, 'conversar', null, null][n % 7], rumo);
@@ -144,7 +146,8 @@ const rosto = async (pagina, foto, nome, silhueta, cabelos) => {
     const { formar, olhar } = window.__cal;
     const q = window.__trecho;
     const { pessoas } = window.__imont.jogo.vida.gente.multidao;
-    const i = pessoas.findIndex(({ aparencia: a }) => a.silhueta === sil && l.includes(a.cabelo));
+    const assim = pessoas.map((p, n) => n).filter((n) => pessoas[n].aparencia.silhueta === sil && l.includes(pessoas[n].aparencia.cabelo) && pessoas[n].guia !== 'carro');
+    const i = assim.find((n) => pessoas[n].guia === 'mente') ?? assim[0] ?? -1;
     if (i < 0 || !q) return null;
     const p = pessoas[i];
     // o resto do elenco vai para o fundo, e o manobrista para trás
@@ -246,11 +249,14 @@ export async function calcada({ pagina, foto }) {
     window.__cal.olhar(window.__cal.comVista([em(4.1, 1.6, 1.55), em(3.2, 3.2, 1.6), em(1.7, 4.4, 1.6), em(3.2, -2.6, 1.6), em(1.5, -4.4, 1.7)], em(1.3, 0, 1.2), piso), em(0.9, 0, 1), 38, piso);
   });
   await tecla(pagina, 'KeyF');
+  const modos = [];
   for (let i = 0; i < 9; i++) {
     await andarParado(pagina, 0.36);
     await foto(`calcada-entrando-${i}`);
+    modos.push(await pagina.evaluate(() => window.__imont.jogo.aPe.quem.modo));
   }
-  console.log('modo', await pagina.evaluate(() => window.__imont.jogo.aPe.quem.modo));
+  // indo até a porta, passando por ela e sentado; direto para dentro é porta que não abriu
+  console.log('modos', modos.join(' '), modos[0] === 'dentro' ? 'NÃO ABRIU A PORTA' : '');
   await pagina.evaluate(() => window.__cal.olhar(null));
 }
 

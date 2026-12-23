@@ -300,12 +300,14 @@ export class Claridade {
   }
 }
 
-/** O vidro das janelas para quem está perto. Da rua ele devolve o céu e mal se vê o quarto; de dentro quase não se nota. */
+type Vidraca = { opaco: number; brilho: number };
+
+/** O vidro das janelas para quem está perto. Da rua, de dia, ele devolve o céu e mal se vê o quarto; de noite e de dentro quase não se nota. */
 export class Vidro {
   readonly material: MeshStandardMaterial;
   private readonly brilho: { value: number };
 
-  constructor(private readonly deFora: { opaco: number; brilho: number }, private readonly deDentro: { opaco: number; brilho: number }, cor: string) {
+  constructor(private readonly deFora: Vidraca, private readonly limpo: Vidraca, cor: string) {
     this.brilho = { value: deFora.brilho };
     this.material = new MeshStandardMaterial({ color: cor, transparent: true, opacity: deFora.opaco, roughness: 0.04, metalness: 0, side: DoubleSide, depthWrite: false });
     this.material.onBeforeCompile = (s) => {
@@ -320,8 +322,8 @@ export class Vidro {
     this.material.customProgramCacheKey = () => 'vidro-da-casa';
   }
 
-  olhar(deDentro: boolean): void {
-    const v = deDentro ? this.deDentro : this.deFora;
+  olhar(limpo: boolean): void {
+    const v = limpo ? this.limpo : this.deFora;
     this.material.opacity = v.opaco;
     this.brilho.value = v.brilho;
   }

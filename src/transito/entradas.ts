@@ -21,6 +21,8 @@ export interface Vagas {
 const MUDOU = 15;
 /** Sorteios de lugar por passo, para quem espera entrar. */
 const TENTA = 3;
+/** Sem sair do lugar há tantos segundos, vai embora assim que ninguém estiver vendo. */
+const PRESO = 40;
 /** Fora do foco por mais do que isto, o carro vai embora assim que ninguém estiver vendo; o dobro, vai de qualquer jeito. */
 const SOBRA = 25;
 /** De quanto em quanto do carro se confere se alguém o vê, em metros. */
@@ -39,6 +41,8 @@ export class Entradas {
   foco: Foco | null = null;
   /** Dá para um carro surgir ou sumir aqui sem ninguém ver? */
   escondido: (x: number, z: number) => boolean = () => true;
+  /** O mesmo para quem não anda há muito tempo: some até no espelho, mas nunca na tela. */
+  foraDaTela: (x: number, z: number) => boolean = (x, z) => this.escondido(x, z);
   private pontas: readonly Via[] = [];
   private ruas: readonly Via[] = [];
   private perto: { x: number; z: number; ruas: readonly Via[] } = { x: Infinity, z: 0, ruas: [] };
@@ -88,13 +92,14 @@ export class Entradas {
       const c = m.veiculo.comprimento;
       const p = m.pose;
       const longe = Math.hypot(p.x - foco.x, p.z - foco.z) - foco.longe;
-      const some = () => this.sumido(c, m.manobra ? () => p : (s) => m.em(m.s - s));
+      const some = (como = this.escondido) => this.sumido(c, m.manobra ? () => p : (s) => m.em(m.s - s), como);
       // a rua esvazia de noite sem ninguém ver: vai embora quem já está fora de vista
       const demais = comuns > this.limite && !m.linha && !m.manobra && longe > foco.perto - foco.longe;
       // o ônibus cuja volta ficou para trás vai pegar outra; e quem não tem como dar a volta não fica ali para sempre
       const perdido = (m.linha !== null && !m.linha.inteira) || m.semSaida;
+      const mofando = m.imovel > PRESO && !m.naVaga;
       // quem vem para uma vaga pode dar uma volta por fora
-      if (longe > foco.longe || (!m.chegada && (longe > SOBRA || demais || perdido) && some())) {
+      if (longe > foco.longe || (!m.chegada && (longe > SOBRA || demais || perdido) && some()) || (mofando && some(this.foraDaTela))) {
         this.fora.add(m);
         if (!m.linha && !m.naVaga) comuns--;
       }
@@ -145,10 +150,10 @@ export class Entradas {
   }
 
   /** Ninguém vê o carro, de ponta a ponta? Olhar só o meio e os para-choques deixava um ônibus surgir no vão entre dois prédios. */
-  private sumido(comprimento: number, em: (atras: number) => { x: number; z: number }): boolean {
+  private sumido(comprimento: number, em: (atras: number) => { x: number; z: number }, escondido = this.escondido): boolean {
     for (let s = 0; s < comprimento + PALMO; s += PALMO) {
       const { x, z } = em(Math.min(s, comprimento));
-      if (!this.escondido(x, z)) return false;
+      if (!escondido(x, z)) return false;
     }
     return true;
   }

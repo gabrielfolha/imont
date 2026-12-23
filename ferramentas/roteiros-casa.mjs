@@ -34,6 +34,7 @@ const VISTAS = {
     'casa-quarto-do-lado': { de: [-0.2, CIMA + 1.6, 11.5], para: [-2.4, CIMA + 0.9, 7.2], pe: [-0.6, CIMA, 11] },
     'casa-quarto-dos-fundos': { de: [1.1, CIMA + 1.6, 14.8], para: [-2.4, CIMA + 0.8, 16.8], pe: [0.6, CIMA, 15] },
     'casa-banheiro': { de: [2.4, CIMA + 1.6, 13.6], para: [2.6, CIMA + 0.9, 17], pe: [2.2, CIMA, 14] },
+    'casa-louca': { de: [2.15, CIMA + 1.55, 13.5], para: [3.1, CIMA + 0.55, 15], pe: [2.2, CIMA, 16] },
     'casa-sacada': { de: [2.9, CIMA + 1.6, 6.6], para: [-2.5, CIMA + 0.6, -6], pe: [2.4, CIMA, 6.3] },
   },
 };

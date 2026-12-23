@@ -305,6 +305,22 @@ export class Plantao implements OuvinteDoTurno {
     if (turno.naPorta(v.carro)) this.porta.chamar(v);
   }
 
+  /** Quem parou na entrada e espera ele dizer onde larga o carro. */
+  get pergunta(): Visita | null {
+    return this.vaivem?.pergunta ?? null;
+  }
+
+  /** Quem vem entrando, e a vaga que lhe apontaram, se já apontaram. */
+  get vindo(): { visita: Visita; vaga: string | null } | null {
+    const visita = this.turno.visitas.find((v) => v.fase === 'chegando');
+    return visita ? { visita, vaga: this.vaivem?.vagaDe(visita) ?? null } : null;
+  }
+
+  /** O que segura o próximo cliente, se já era hora de ele aparecer na rua. */
+  get segura(): VaiVem['segura'] {
+    return this.vaivem?.segura ?? null;
+  }
+
   /** O que o braço dele diria agora a quem chega: de pé em `aqui`, com o olhar em `rumo`, tudo em coordenadas do mundo. */
   aceno(aqui: Pose, rumo: number): Aceno | null {
     const { sitio } = this.turno;

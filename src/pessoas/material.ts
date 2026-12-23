@@ -93,9 +93,10 @@ const COR_DE_PERTO = /* glsl */ `
   float tipo = floor(vPano.x + 0.5);
   vec4 prega = texture2D(pregas, vDobra.xy);
   bool ehPele = tipo == 8.0, ehFio = tipo == 7.0;
-  // fio de cabelo acaba em fio, não em linha; a beirada de cada fio cobre só parte do pixel, senão vira degrau
+  // fio de cabelo acaba em fio, não em linha; a beirada de cada fio cobre só parte do pixel, senão vira degrau.
+  // no cheio do cabelo o vão entre os fios é escuro, não é furo: por ele se veria o céu
   float sobra = vDobra.z * 1.02 + 0.0001 - prega.a;
-  float cobre = ehFio ? clamp(sobra / max(fwidth(sobra), 0.0001) + 0.5, 0.0, 1.0) : 1.0;
+  float cobre = ehFio ? clamp(sobra / max(fwidth(sobra), 0.0001) + 0.5 + smoothstep(0.9, 0.99, vDobra.z), 0.0, 1.0) : 1.0;
   if (cobre <= 0.0) discard;
   diffuseColor.a = cobre;
   float tomDoPano = vDobra.z > 0.0 ? prega.b * 2.0 : 1.0;
@@ -159,6 +160,6 @@ export function criarMaterialPessoa(perto: boolean): MeshStandardMaterial {
       .replace('#include <normal_fragment_maps>', perto ? NORMAL_DE_PERTO : '')
       .replace('#include <opaque_fragment>', CONTORNO);
   };
-  m.customProgramCacheKey = () => (perto ? 'pessoa-perto-6' : 'pessoa-longe-5');
+  m.customProgramCacheKey = () => (perto ? 'pessoa-perto-7' : 'pessoa-longe-5');
   return m;
 }

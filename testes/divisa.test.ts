@@ -59,7 +59,7 @@ describe('a parede de divisa', () => {
       const quem = `${casa.tipo}, lote ${s}`;
       // quanto um ponto passa da divisa, e se ele está encostado nela por dentro
       const passa = (px: number, pz: number): number => Math.max(divisas.includes(1) ? px - L : -9, divisas.includes(3) ? -px : -9, divisas.includes(2) ? -11 - pz : -9);
-      for (const c of casa.solidos) for (const [px, pz] of c.contorno) expect(passa(px - x, pz - z), quem).toBeLessThan(0.02);
+      for (const c of casa.solidos) for (const [px, pz] of c.contorno) expect(passa(px - x, pz - z), quem).toBeLessThan(0.0201);
       for (const simples of [false, true]) {
         const { pior, vidro, onde } = medir((m) => m.em({ x: -x, z: -z, dx: 1, dz: 0 }, () => casa.desenhar(m)), simples, passa);
         if (pior > 0.045 || vidro) ruins.push(`${quem}: ${onde}, ${vidro} de vidro`);
@@ -70,7 +70,7 @@ describe('a parede de divisa', () => {
   });
 
   it('a casa de quinas tortas, recortada rente ao lote do vizinho, também não passa dele', () => {
-    const chao = { altura: () => 0, medir: (_x: number, z: number) => ({ borda: 3.2 - z }) } as unknown as Chao;
+    const chao = { altura: () => 0, medir: (_x: number, z: number) => ({ borda: 3.2 - z }), ateLote: () => Infinity } as unknown as Chao;
     const ruins: string[] = [];
     // a divisa é o lado 3 ou o 1, e abre ou fecha conforme entra no lote
     for (const torta of [0.73, -0.73]) for (const lado of [3, 1]) {

@@ -32,6 +32,12 @@ const RENTE = 1.95;
 /** Onde começa a curva do portão. */
 const NA_CURVA = naFaixaEm(0)[0] - RAIO * Math.cos(RUMO_DA_FAIXA);
 const FILA = 5.4;
+/** Atrás de um carro parado, do eixo de trás de quem aparece ao meio do outro; e do eixo ao meio dele mesmo. */
+const [ATRAS, MEIO] = [7.5, 1.3];
+/** De quanto em quanto da rua se procura de onde ele pode vir, em metros. */
+const VAO = 1.5;
+/** Ninguém aparece com um carro passando a menos disto (m), nem a menos disto na mesma linha. */
+const [AO_LADO, NA_MESMA] = [7, 13];
 /** Quem vai embora se afasta da guia até um destes (m): o primeiro em que a rua está livre ou, com carro parado em todos, o que vai mais longe. */
 const NO_MEIO = [1.5, 2.6, 3.4] as const;
 /** Mais torto que isto (rad), não sai de frente pela rua. */
@@ -75,20 +81,25 @@ function linhas(s: Sitio): readonly Linha[] {
   return l;
 }
 
+const perto = (p: Pose, x: number, z: number): boolean => Math.hypot(p.x - x, p.z - z) < AO_LADO || (Math.abs(p.z - z) < RENTE && Math.abs(p.x - x) < NA_MESMA);
+
 /** Onde estão, ao longo da rua, os carros que não deixam passar por esta linha. */
 const naLinha = (outros: readonly Pose[], z: number): number[] => outros.filter((o) => noChao(o) && (o.z > z ? o.z - z < NA_LINHA : z - o.z < RENTE)).map((o) => o.x);
 
-/** De onde vem quem chega: o ponto mais longe em que a rua ainda é lisa e está livre até o portão. Meio do eixo de trás. */
-export function nascente(s: Sitio, outros: readonly Pose[] = []): Ponto {
-  const de = linhas(s).map((l) => {
-    const nela = naLinha(outros, l.z);
-    const x = Math.min(ANTES_DA_SAIDA, Math.max(l.de, ...nela.filter((o) => o < ANTES_DA_SAIDA).map((o) => o + FILA)));
-    return { x, z: l.z, livre: !nela.some((o) => o > ANTES_DA_SAIDA - FILA && o < NA_CURVA + FILA) };
+/**
+ * De onde pode vir quem chega, o melhor primeiro: de onde a rua está livre até o portão e, em cada caso, o mais longe. Vazio, a
+ * rua está tomada. `outros` são os carros parados e `andando`, os que passam. Meio do eixo de trás.
+ */
+export function nascentes(s: Sitio, outros: readonly Pose[] = [], andando: readonly Pose[] = []): Ponto[] {
+  const passando = andando.filter(noChao);
+  const lugares = linhas(s).flatMap(({ z, de }) => {
+    const nela = naLinha(outros, z);
+    const cabe = (x: number) => nela.every((o) => (o < x ? x - o >= FILA : o - x >= ATRAS)) && !passando.some((p) => perto(p, x + MEIO, z));
+    const xs = Array.from({ length: Math.floor((ANTES_DA_SAIDA - de) / VAO) + 1 }, (_, i) => de + i * VAO);
+    return xs.filter(cabe).map((x) => ({ x, z, livre: !nela.some((o) => o > x && o < NA_CURVA + FILA) }));
   });
-  const livres = de.filter((l) => l.livre);
-  // com a passagem fechada em todas, ele vem pela de sempre, e espera na guia
-  const { x, z } = livres.reduce((a, b) => (b.x < a.x - 0.01 ? b : a), livres[0] ?? de[0]!);
-  return [x, z];
+  // na mesma distância, vale a ordem das linhas
+  return lugares.sort((a, b) => Number(b.livre) - Number(a.livre) || (Math.abs(a.x - b.x) > 0.01 ? a.x - b.x : 0)).map(({ x, z }) => [x, z]);
 }
 
 /** Da rua, neste ponto e virado para a frente, até o fim da faixa de entrega: a rua, a curva do portão e a faixa. `outros` são os carros parados pelo caminho. */

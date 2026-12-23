@@ -180,14 +180,17 @@ export class Jogador {
 
   /** Vai até o fim do caminho. Como todo mundo, no aperto para, olha de novo e refaz a conta de onde está. */
   private *dirigir(rota: (folga: number) => Trecho[], c: CarroDoTurno, nome: string): Roteiro {
+    let semCaminho = 0;
     for (let vez = 0; vez < 24; vez++) {
       const trechos = this.pensar(rota);
+      if (!trechos) semCaminho++;
       yield solto;
       if (trechos ? yield* this.seguir(trechos, c, vez ? null : nome) : yield* this.desencostar()) return;
       const { pos, rot } = this.jogo.partida.carro.foto();
       c.pose = { x: pos[0], z: pos[2], y: pos[1], rumo: rumoDe(rot) };
     }
-    throw new Error(`não achou jeito de levar o carro ${c.id}`);
+    const { x, z, rumo } = this.plantao.turno.sitio.trazer(c.pose!);
+    throw new Error(`não achou jeito de levar o carro ${c.id}: ficou em ${x.toFixed(1)}, ${z.toFixed(1)}, rumo ${rumo.toFixed(2)}; sem caminho nenhum ${semCaminho} vezes`);
   }
 
   private pensar(rota: (folga: number) => Trecho[]): Trecho[] | null {

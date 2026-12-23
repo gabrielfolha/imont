@@ -58,7 +58,8 @@ async function porta(id: string, f: FichaCarro, cliente: string) {
   const { x, z, rumo } = turno.posto;
   quem.porEm(x, z, rumo, 1.2);
   const piscaram: string[] = [];
-  plantao.plateia = { aoPedir: () => undefined, aoLotar: () => undefined, aoPerguntar: () => undefined, aoBuzinar: () => undefined, aoAcontecer: () => undefined, aoGanhar: () => undefined, aoAcabar: () => undefined, aoDestravar: (c) => piscaram.push(plantao.de(c)!.id) };
+  const perguntaram: string[] = [];
+  plantao.plateia = { aoPedir: () => undefined, aoLotar: () => undefined, aoPerguntar: (v) => perguntaram.push(v.id), aoBuzinar: () => undefined, aoAcontecer: () => undefined, aoGanhar: () => undefined, aoAcabar: () => undefined, aoDestravar: (c) => piscaram.push(plantao.de(c)!.id) };
   plantao.comecar(p);
   const v = turno.visita(cliente);
   const estado = (): Estado | 'ninguem' => recepcao.estado(v) ?? 'ninguem';
@@ -83,16 +84,18 @@ async function porta(id: string, f: FichaCarro, cliente: string) {
     }
     return t;
   };
-  return { v, p, turno, plantao, quem, recepcao, piscaram, estado, passar, fim: () => (quem.destruir(), gente.destruir(), p.destruir()) };
+  return { v, p, turno, plantao, quem, recepcao, piscaram, perguntaram, estado, passar, fim: () => (quem.destruir(), gente.destruir(), p.destruir()) };
 }
 
 describe.each(carros.map((c) => [c.ficha.id, c.ficha] as const))('na porta do restaurante, com %s', (_id, f) => {
   it('quem chega larga o carro na faixa, entrega a chave na mão do manobrista, que nem saiu do posto, e entra', async () => {
-    const { v, p, plantao, turno, quem, piscaram, estado, passar, fim } = await porta('primeiro-cliente', f, 'marlene');
+    const { v, p, plantao, turno, quem, piscaram, perguntaram, estado, passar, fim } = await porta('primeiro-cliente', f, 'marlene');
     const ate = (e: Estado, s: number) => passar(s, () => estado() === e);
     ate('vindo', 20);
     expect(estado()).toBe('vindo');
-    const parou = ate('chegando', 40);
+    const parou = passar(40, () => perguntaram.length > 0);
+    // com o manobrista ao lado, o primeiro do turno dá um tempo para ele dizer onde larga o carro
+    const esperou = ate('chegando', 20);
     const carro = plantao.carro(v.carro)!;
     expect([piscaram, p.dele === carro]).toEqual([[], true]);
     expect(plantao.barra(carro)).toMatch(/está com Dona Marlene/);
@@ -100,8 +103,9 @@ describe.each(carros.map((c) => [c.ficha.id, c.ficha] as const))('na porta do re
     expect([piscaram, v.fase]).toEqual([['marlene'], 'jantando']);
     expect(plantao.barra(carro)).toBeNull();
     const entrou = ate('jantando', 30);
-    console.log(`${f.id}: parou em ${parou.toFixed(1)} s, desceu em ${desceu.toFixed(1)} s, entregou em ${entregou.toFixed(1)} s, entrou em ${entrou.toFixed(1)} s`);
+    console.log(`${f.id}: parou em ${parou.toFixed(1)} s, esperou ${esperou.toFixed(1)} s, desceu em ${desceu.toFixed(1)} s, entregou em ${entregou.toFixed(1)} s, entrou em ${entrou.toFixed(1)} s`);
     expect(parou).toBeLessThan(25);
+    expect(esperou).toBeLessThan(10);
     expect(desceu + entregou).toBeLessThan(16);
     expect(entrou).toBeLessThan(14);
     expect(quem.ocupado).toBe(false);

@@ -5,6 +5,7 @@ import { sortearAparencia } from '../src/pessoas/aparencia';
 import { Multidao } from '../src/pessoas/mente/multidao';
 import type { Pessoa } from '../src/pessoas/mente/pessoa';
 import { Estorvos } from '../src/pessoas/mente/plano';
+import type { CarroVisto } from '../src/pessoas/mente/transito-perto';
 import { ConsultaCidade } from '../src/real/consulta';
 import { FROTA_DA_RUA, type Parado, estaNaHora } from '../src/real/parados';
 import type { Porta } from '../src/real/portas';
@@ -59,6 +60,7 @@ export function cidadeViva({ x, z, semente = 1, minutos = 16 * 60, ...pedido }: 
   const visao = new Visao((a, b, raio) => cidade.prediosPerto(a, b, raio), (a, b) => cidade.altura(a, b));
   visao.apontar(x, z, 0, 0.7);
   transito.entradas.escondido = visao.escondido;
+  transito.entradas.foraDaTela = visao.foraDaTela;
   transito.entradas.foco = { x, z, perto: 45, longe: 135 };
   const modelos = FROTA_DA_RUA.filter((f) => fichas.has(f.id));
   for (let n = 0; n < quantos + 12; n++) {
@@ -87,12 +89,21 @@ export function cidadeViva({ x, z, semente = 1, minutos = 16 * 60, ...pedido }: 
   vagas.entradas = visitas.portas.filter((p) => p.aberto);
   vagas.olhar(cidade.vias, x, z);
   transito.espalhar();
-  const passo = (dt = PASSO_RUA) => {
-    vagas.olhar(cidade.vias, x, z);
-    convivio.avancar(dt + 1e-9, [], null);
-    visitas.passo(dt, x, z);
+  const meio = { x, z };
+  /** `jogador` são os carros de quem joga, se há algum na rua. */
+  const passo = (dt = PASSO_RUA, jogador: readonly CarroVisto[] = []) => {
+    vagas.olhar(cidade.vias, meio.x, meio.z);
+    convivio.avancar(dt + 1e-9, jogador, null);
+    visitas.passo(dt, meio.x, meio.z);
   };
-  return { cidade, rede, transito, multidao, missoes, convivio, vagas, visitas, donos, visao, passo };
+  /** Quem joga foi para lá, virado para `rumo`: a vida vai junto. */
+  const mover = (a: number, b: number, rumo: number) => {
+    Object.assign(meio, { x: a, z: b });
+    visao.apontar(a - Math.sin(rumo) * 5, b - Math.cos(rumo) * 5, rumo, 0.7);
+    Object.assign(transito.entradas.foco!, meio);
+    Object.assign(multidao.foco!, meio);
+  };
+  return { cidade, rede, transito, multidao, missoes, convivio, vagas, visitas, donos, visao, passo, mover };
 }
 export type CidadeViva = ReturnType<typeof cidadeViva>;
 
