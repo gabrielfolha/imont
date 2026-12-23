@@ -172,7 +172,7 @@ export function desenharPlaca(g: CanvasRenderingContext2D, texto: string) {
  * O que se pinta uma vez e vira textura é pintado pelo processador. Pela placa de vídeo, a primeira letra de cada tipo
  * faz o navegador montar os shaders dele: 60 ms de tela parada quando o carro entra na rua.
  */
-const NO_PROCESSADOR = { willReadFrequently: true } as const;
+const NO_PROCESSADOR: CanvasRenderingContext2DSettings = { willReadFrequently: true };
 
 /**
  * Placa de um carro só. A malha dela tem o UV da janela do atlas, e a textura se encaixa ali: o resto do atlas
