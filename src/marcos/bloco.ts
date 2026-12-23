@@ -14,7 +14,7 @@ import type { Erguido, Lugar, Ponto, Solido, TipoComercio } from './tipos';
  * calçada, `erguerMarcos` e `erguerComercios` devolvem as peças prontas para atravessar.
  */
 
-export type ClassePeca = Classe | 'letras' | 'vitrine' | 'folhagem';
+export type ClassePeca = Classe | 'letras' | 'vitrine' | 'janelas' | 'folhagem';
 
 /** Uma malha em vetores soltos, com posições relativas ao canto do bloco. */
 export interface PecaCrua {
@@ -78,7 +78,7 @@ const doBloco = (i: number, j: number, tamanho: number): Marco[] => MARCOS.filte
 /** Materiais de mentira, só para saber de que classe é cada malha montada. */
 const etiqueta = (nome: ClassePeca) => Object.assign(new Material(), { name: nome });
 const ETIQUETAS = new Proxy({} as MateriaisMalha, { get: (feitas, c: Classe) => (feitas[c] ??= etiqueta(c)) });
-const ETIQUETAS_COLADOS: MateriaisColados = { letras: etiqueta('letras'), vitrine: etiqueta('vitrine'), folha: etiqueta('folhagem') };
+const ETIQUETAS_COLADOS: MateriaisColados = { letras: etiqueta('letras'), vitrine: etiqueta('vitrine'), folha: etiqueta('folhagem'), janelas: etiqueta('janelas') };
 
 function colher(m: Malha, x: Colados, x0: number, z0: number): PecaCrua[] {
   const pecas: PecaCrua[] = [];
@@ -101,7 +101,47 @@ function colher(m: Malha, x: Colados, x0: number, z0: number): PecaCrua[] {
   };
   m.montar(ETIQUETAS).traverse(olhar);
   x.montar(ETIQUETAS_COLADOS).traverse(olhar);
-  return pecas;
+  return juntar(pecas);
+}
+
+/** Trecho em que as peças da mesma classe viram uma só: cada peça é uma chamada à placa de vídeo, e triângulo sobra. */
+const QUADRA = 100;
+
+/** Junta as peças de mesma classe por quadra. O miúdo fica como veio, que ele some de longe pedaço a pedaço. */
+function juntar(pecas: readonly PecaCrua[]): PecaCrua[] {
+  const grupos = new Map<string, PecaCrua[]>();
+  pecas.forEach((p, i) => {
+    const v = p.atributos.find((a) => a.nome === 'position')!.vetor;
+    let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (let k = 0; k < v.length; k += 3) {
+      [x0, x1] = [Math.min(x0, v[k]!), Math.max(x1, v[k]!)];
+      [z0, z1] = [Math.min(z0, v[k + 2]!), Math.max(z1, v[k + 2]!)];
+    }
+    const chave = p.alcance ? `solta${i}` : [p.classe, p.sombra, p.ordem, Math.floor((x0 + x1) / 2 / QUADRA), Math.floor((z0 + z1) / 2 / QUADRA), p.atributos.map((a) => a.nome)].join();
+    (grupos.get(chave) ?? grupos.set(chave, []).get(chave)!).push(p);
+  });
+  return [...grupos.values()].map((g): PecaCrua => {
+    const [um] = g as [PecaCrua, ...PecaCrua[]];
+    if (g.length === 1) return um;
+    const vertices = g.map((p) => p.atributos[0]!.vetor.length / p.atributos[0]!.tamanho);
+    const total = vertices.reduce((s, n) => s + n, 0);
+    const atributos = um.atributos.map((a, i) => {
+      const vetor = new (a.vetor.constructor as Float32ArrayConstructor)(total * a.tamanho);
+      let k = 0;
+      for (const p of g) {
+        vetor.set(p.atributos[i]!.vetor, k);
+        k += p.atributos[i]!.vetor.length;
+      }
+      return { ...a, vetor };
+    });
+    const indices = new (total > 65535 ? Uint32Array : Uint16Array)(g.reduce((s, p) => s + p.indices.length, 0));
+    let [k, base] = [0, 0];
+    g.forEach((p, q) => {
+      for (const i of p.indices) indices[k++] = i + base;
+      base += vertices[q]!;
+    });
+    return { ...um, atributos, indices };
+  });
 }
 
 /** Os vetores que podem ser soltos ao atravessar, sem cópia. */
@@ -114,7 +154,7 @@ export function pendurar(pecas: readonly PecaCrua[], malha: MateriaisMalha, cola
     const g = new BufferGeometry();
     for (const a of p.atributos) g.setAttribute(a.nome, new Atributo(a.vetor, a.tamanho, a.normalizado));
     g.setIndex(new Atributo(p.indices, 1));
-    const material = p.classe === 'letras' || p.classe === 'vitrine' ? colados[p.classe] : p.classe === 'folhagem' ? colados.folha : malha[p.classe];
+    const material = p.classe === 'letras' || p.classe === 'vitrine' || p.classe === 'janelas' ? colados[p.classe] : p.classe === 'folhagem' ? colados.folha : malha[p.classe];
     const o = new Mesh(g, material);
     [o.castShadow, o.receiveShadow] = p.sombra;
     o.renderOrder = p.ordem;
@@ -164,8 +204,9 @@ export function erguerMarcos(i: number, j: number, tamanho: number, chao: Chao, 
   m.simples = simples;
   const solidos: Solido[] = [];
   const paredes: Prisma[] = [];
+  const visto = chaoVisto(chao);
   for (const k of doBloco(i, j, tamanho)) {
-    k.erguer({ m, x, chao, solidos });
+    k.erguer({ m, x, chao: visto, solidos, terra: (a, b) => !k.pisos.some((p) => dentro(p, a, b)) });
     for (const contorno of k.paredes) {
       const alturas = contorno.map(([a, b]) => chao(a, b));
       paredes.push({ contorno, base: Math.min(...alturas) - 0.5, topo: Math.max(...alturas) + ALTURA_PAREDE });
@@ -182,7 +223,8 @@ const sortear = (semente: number, lista: readonly (readonly [TipoComercio, numbe
   return lista[0]![0];
 };
 
-const TERREAS = [['roupa', 5], ['lanchonete', 3], ['moveis', 3], ['padaria', 2], ['restaurante', 2], ['clinica', 2], ['farmacia', 1.5], ['banco', 0.7]] as const;
+const TERREAS = [['roupa', 5], ['lanchonete', 3], ['moveis', 3], ['padaria', 2], ['restaurante', 2], ['clinica', 2], ['farmacia', 1.5], ['banco', 0.7],
+  ['salao', 2.5], ['celulares', 2], ['papelaria', 1.2], ['otica', 1.2], ['bar', 1.5], ['materiais', 1.5], ['petshop', 1.2], ['agropecuaria', 1.2], ['loterica', 0.8], ['academia', 0.8]] as const;
 const LARGAS = [['oficina', 2.5], ['borracharia', 1.2], ['concessionaria', 1]] as const;
 
 /** Que comércio erguer para um prédio do mapa; nulo deixa com as casas do cenário. */
@@ -192,6 +234,12 @@ export function tipoDoPredio(p: Pick<Predio, 'uso' | 'andares' | 'semente' | 'co
   const largura = Math.hypot(b[0] - a[0], b[1] - a[1]);
   // estreito ou raso demais para uma frente de loja
   if (largura < 4 || area < 25) return null;
+  // lote vazio murado, que a cidade marca com um uso próprio: uma parte vira estacionamento, outra ganha propaganda
+  if ((p.uso as string) === 'terreno') {
+    const sorte = (Math.imul(p.semente ^ (p.semente >>> 9), 2246822519) >>> 0) / 4294967296;
+    const funda = area / largura > 8.6;
+    return sorte < 0.3 && largura > 9.5 && funda ? 'estacionamento' : sorte > 0.84 ? 'outdoor' : null;
+  }
   const alto = p.andares >= 3;
   const lojas = () => sortear(p.semente, largura >= 9 && area >= 90 && p.andares === 1 ? [...TERREAS, ...LARGAS] : TERREAS);
   switch (p.uso) {
@@ -211,6 +259,9 @@ export function tipoDoPredio(p: Pick<Predio, 'uso' | 'andares' | 'semente' | 'co
   }
 }
 
+/** O que toda calçada do centro tem de largura. Só o primeiro metro, junto da parede, é das lojas. */
+const CALCADA = 2;
+
 /**
  * O lugar de um prédio do mapa. `borda` dá a distância até a beira de fora da calçada (`Chao.medir(x, z).borda`):
  * é dela que sai o espaço livre na frente, onde cabem pátio e vagas.
@@ -225,11 +276,35 @@ export function lugarDoPredio(p: Predio, tipo: TipoComercio, chao: Chao, borda?:
   // daqui para a rua o terreno mergulha por baixo da calçada: a altura vale até um palmo antes dela
   const limite = recuo - 0.25;
   return {
-    tipo, contorno: c, frente: [a, b], andares: p.andares, semente: p.semente, recuo,
+    tipo, contorno: c, frente: [a, b], andares: p.andares, semente: p.semente, recuo, calcada: CALCADA,
     chao: (s, d = 0) => {
       const f = Math.min(d, limite);
       return chao(a[0] + ux * s - uz * f, a[1] + uz * s + ux * f) + 0.04;
     },
+  };
+}
+
+/** Lado do quadradinho do terreno da cidade (`PASSO_TERRENO` em src/real/gerar.ts). */
+const GRADE = 2;
+
+/**
+ * O terreno que se vê é uma malha de quadrados cortados ao meio, e na baixada ela passa por cima da altura exata.
+ * Devolve a mais alta das duas, para nenhum pátio ficar com terra atravessando o piso.
+ */
+export function chaoVisto(chao: Chao): Chao {
+  const nos = new Map<number, number>();
+  const no = (i: number, j: number): number => {
+    const k = (i + 50000) * 100003 + j;
+    let h = nos.get(k);
+    if (h === undefined) nos.set(k, (h = chao(i * GRADE, j * GRADE)));
+    return h;
+  };
+  return (x, z) => {
+    const [i, j] = [Math.floor(x / GRADE), Math.floor(z / GRADE)];
+    const [u, v] = [x / GRADE - i, z / GRADE - j];
+    const [b, c] = [no(i + 1, j), no(i, j + 1)];
+    const malha = u + v <= 1 ? no(i, j) * (1 - u - v) + b * u + c * v : no(i + 1, j + 1) * (u + v - 1) + c * (1 - u) + b * (1 - v);
+    return Math.max(chao(x, z), malha);
   };
 }
 
@@ -245,12 +320,13 @@ export interface ComerciosDoBloco {
 export function erguerComercios(predios: readonly Predio[], x0: number, z0: number, chao: Chao, borda: Chao | undefined, simples: boolean): ComerciosDoBloco {
   const [m, x] = [new Malha(), new Colados()];
   m.simples = simples;
+  const visto = chaoVisto(chao);
   const feitos: ComerciosDoBloco['feitos'] = [];
   const resto: Predio[] = [];
   for (const p of predios) {
     if (naVagaDeMarco(p)) continue;
     const tipo = tipoDoPredio(p);
-    if (tipo) feitos.push({ ...erguerComercio(m, x, lugarDoPredio(p, tipo, chao, borda)), predio: p });
+    if (tipo) feitos.push({ ...erguerComercio(m, x, lugarDoPredio(p, tipo, visto, borda)), predio: p });
     else resto.push(p);
   }
   return { pecas: colher(m, x, x0, z0), feitos, resto };

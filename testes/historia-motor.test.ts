@@ -8,6 +8,7 @@ import { Motor } from '../src/historia/motor';
 import { avaliarParada } from '../src/historia/parada';
 import { estrelas } from '../src/historia/passageiro';
 import { type Leitura, MUNDO_VAZIO, type Missao, type Temperamento } from '../src/historia/tipos';
+import { carrosParados } from '../src/real/parados';
 import { cidadeDaHistoria, missaoDe } from './apoio-historia';
 import { lerCidade } from './apoio-real';
 import { conferir } from './conferir-missao';
@@ -43,6 +44,17 @@ describe('malha de ruas', () => {
       const p = avaliarParada(ruas, l.x, l.z, l.rumo, { largura: 1.75, comprimento: 4.2 });
       expect([...p]).toEqual(['guia']);
     }
+  });
+
+  it('onde a história manda parar não há carro que a cidade já deixou ali, se a quadra tem vaga', () => {
+    const carros = ruas.pecas.flatMap(({ via }) => carrosParados(via));
+    expect(carros.length).toBeGreaterThan(50);
+    const livre = (l: { x: number; z: number }) => carros.every((c) => Math.hypot(c.x - l.x, c.z - l.z) > 4.6);
+    expect(livre(cidade.casa())).toBe(true);
+    const lugares = [...cidade.marcos.map((m) => cidade.marco(m.tipo)), ...cidade.moradias];
+    const cheios = lugares.filter((l) => !livre(l)).length;
+    console.log(`${lugares.length} lugares de parar, ${cheios} em quadra sem vaga nenhuma`);
+    expect(cheios / lugares.length).toBeLessThan(0.1);
   });
 
   it('a casa do personagem é um lote inventado, igual para todo mundo', () => {
@@ -102,6 +114,15 @@ describe('motor de missões', () => {
     expect(m.caderno.dinheiro).toBe(90);
     expect(m.caderno.marcas['foi-bom']).toBe(1);
     expect(m.emMissao).toBe(false);
+  });
+
+  it('sabe que carro a cena espera que ele pegue', () => {
+    const m = novo();
+    m.comecar('brilho-de-noivo');
+    expect(m.carroEsperado).toBe('doutor');
+    andar(m, 1, { carro: 'doutor' });
+    expect(m.ativa!.cena).toBe('lavar');
+    expect(m.carroEsperado).toBeNull();
   });
 
   it('quem não responde no prazo fica com a resposta que o tempo escolhe', () => {

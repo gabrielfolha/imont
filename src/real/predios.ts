@@ -19,7 +19,7 @@ export function sorteio(semente: number): () => number {
 }
 
 const PE_DIREITO = 3;
-const ALTOS: Partial<Record<UsoPredio, number>> = { galpao: 6.5, esporte: 8, mercado: 6, igreja: 8.5, posto: 5.2, edicula: 2.6 };
+const ALTOS: Partial<Record<UsoPredio, number>> = { galpao: 6.5, esporte: 8, mercado: 6, igreja: 8.5, posto: 5.2, edicula: 2.6, terreno: 2.1 };
 const COM_TELHA: readonly UsoPredio[] = ['casa', 'sobrado', 'edicula', 'igreja', 'restaurante'];
 
 /** Altura das paredes acima do chão da frente. */
@@ -61,6 +61,8 @@ export function tecerColisao(t: Tecelao, p: Predio, chao: (x: number, z: number)
   const topo = p.yFrente + alturaPredio(p);
   const base = Math.min(p.yFrente, ...c.map(([x, z]) => chao(x, z))) - 0.5;
   for (let i = 0; i < c.length; i++) {
+    // terreno murado: só o muro da frente segura o carro
+    if (p.uso === 'terreno' && i !== p.frente) continue;
     const [a, b] = [c[i]!, c[(i + 1) % c.length]!];
     const comprimento = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (comprimento < 0.05) continue;

@@ -499,7 +499,7 @@ export class Jogo {
       return jogo.expediente || dele !== daMissao ? 'cliente' as const : 'aula' as const;
     },
     get aPe() {
-      return jogo.aPe.fora ? jogo.aPe.quem.andante : null;
+      return jogo.aPe.quem.modo === 'aPe' ? jogo.aPe.quem.andante : null;
     },
     descer: () => jogo.descerDoCarro(),
     paradas: () => [],

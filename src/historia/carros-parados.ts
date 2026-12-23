@@ -34,6 +34,11 @@ const [ENTRA, SAI] = [140, 170];
 /** De onde sai a placa do carro com este nome: sempre a mesma. */
 const documentoDe = (id: string): number => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 900_000, 7) + 100_000;
 const doJogador = (c: CarroDaRua): boolean => c.identidade.dono.id === DO_JOGADOR.id;
+/** Este carro está onde o outro ia ficar. */
+function ocupa({ objeto: { pos }, carro: { ficha } }: CarroDaRua, { x, z, rumo }: Pose, outra: FichaCarro): boolean {
+  const [dx, dz, s, c] = [pos[0] - x, pos[2] - z, Math.sin(rumo), Math.cos(rumo)];
+  return Math.abs(dx * s + dz * c) < (ficha.comprimento + outra.comprimento) / 2 + 0.2 && Math.abs(dx * c - dz * s) < (ficha.largura + outra.largura) / 2 + 0.2;
+}
 const ondeEsta = ({ objeto: { pos, rot } }: CarroDaRua): Required<Pose> => ({ x: pos[0], y: pos[1], z: pos[2], rumo: rumoDe(rot) });
 
 /**
@@ -83,9 +88,14 @@ export class CarrosParados implements CarrosDaMissao {
     return this.lugar(this.posto);
   }
 
+  /** Este carro da história, se está por perto a ponto de existir na rua. */
+  carro(id: string): CarroDaRua | null {
+    return (id === 'meu' ? this.posto : this.postos.get(id))?.carro ?? null;
+  }
+
   /** De quem é este carro, se é da história. */
   donoDe(c: CarroDaRua): string | null {
-    return c === this.posto.carro ? 'você' : (this.de(c)?.dono ?? null);
+    return c === this.posto.carro ? 'o seu' : (this.de(c)?.dono ?? null);
   }
 
   /** O último lugar em que o carro em uso estava no chão. */
@@ -115,7 +125,7 @@ export class CarrosParados implements CarrosDaMissao {
   /** Traz o carro do jogador para um lugar, esteja ele parado ou com o jogador dentro. Falso se há outro carro ali ou o chão não carregou. */
   levarMeu(onde: Pose): boolean {
     const { passeio, posto: p } = this;
-    if (passeio.frota.carros.some((c) => c !== p.carro && Math.hypot(c.objeto.pos[0] - onde.x, c.objeto.pos[2] - onde.z) < 5.5)) return false;
+    if (passeio.frota.carros.some((c) => c !== p.carro && ocupa(c, onde, p.ficha))) return false;
     if (p.carro === passeio.dele) return passeio.colocar(onde.x, onde.z, onde.rumo, topo(onde));
     this.guardar(p);
     this.mudar(p, onde);

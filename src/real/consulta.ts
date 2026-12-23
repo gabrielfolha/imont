@@ -2,7 +2,7 @@ import type { Piso } from '../fisica/pisos';
 import { emPisoDeMarco } from '../marcos/bloco';
 import { alturaNoCruzamento } from './cruzamentos';
 import { type Bloco, type Cruzamento, type Indice, type PecaVia, type Predio, lerBloco } from './formato';
-import { ALTURA_CALCADA, SARJETA } from './perfil';
+import { SARJETA } from './perfil';
 import { Relevo } from './relevo';
 import { Chao, eixosDe } from './terreno';
 import { Pista } from './vias';
@@ -18,6 +18,8 @@ import { Pista } from './vias';
  *   cidade.ruaPerto(x, z)      a rua mais perto: nome, tipo, distância ao eixo, lado, rumo do eixo, se é mão única e a peça inteira
  *   cidade.sentidoEm(x, z)     o rumo em que se deve andar ali: o da mão única ou, em mão dupla, o da pista da direita
  *   cidade.prediosPerto(x, z, raio)   contornos de prédio com uso, andares, frente e altura do chão na frente
+ *   cidade.lotes               os lotes reservados por regra (restaurante, casa): pose do meio da frente e medidas
+ *   cidade.portao(predio)      onde fica o portão de um prédio (meio da frente), para chegar a pé
  *   cidade.cruzamentos         todos os cruzamentos (com semáforo ou não) e os braços de cada um
  *   cidade.vias                todas as peças de rua; `trecho` junta as peças de um mesmo quarteirão
  *
@@ -64,7 +66,7 @@ export class ConsultaCidade {
     this.cruzamentos = lista.flatMap((b) => b.cruzamentos);
     this.predios = lista.flatMap((b) => b.predios);
     this.altitude0 = relevo.base;
-    this.chao = new Chao(relevo.altura, eixosDe(lista));
+    this.chao = new Chao(relevo.altura, eixosDe(lista), Object.values(indice.lotes ?? {}));
     const por = <T>(grade: Map<string, T[]>, item: T, xs: number[], zs: number[], folga: number) => {
       for (let j = Math.floor((Math.min(...zs) - folga) / CELULA); j <= Math.floor((Math.max(...zs) + folga) / CELULA); j++) {
         for (let i = Math.floor((Math.min(...xs) - folga) / CELULA); i <= Math.floor((Math.max(...xs) + folga) / CELULA); i++) {
@@ -113,19 +115,24 @@ export class ConsultaCidade {
   /** Altura do chão: o asfalto com os defeitos dele, a calçada, ou o terreno fora da rua. Nos cruzamentos vale a altura do eixo. */
   altura(x: number, z: number): number {
     const r = this.ruaPerto(x, z);
-    const naPeca = r !== null && r.s > r.via.estacoes[0]!.s && r.s < r.via.estacoes.at(-1)!.s;
+    // vale também em cima da estação da ponta: ali duas peças respondem igual
+    const naPeca = r !== null && (r.distancia > r.via.g - SARJETA || (r.s >= r.via.estacoes[0]!.s && r.s <= r.via.estacoes.at(-1)!.s));
     if (r && naPeca && r.distancia <= r.via.g - SARJETA) {
-      let pista = this.pistas.get(r.via);
-      if (!pista) this.pistas.set(r.via, (pista = new Pista(r.via)));
-      return r.y + pista.alto(r.s, r.distancia * r.lado);
+      return r.y + this.pista(r.via).alto(r.s, r.distancia * r.lado);
     }
     if (r && naPeca && r.onde === 'pista') return r.y + 0.01;
-    if (r && naPeca && r.onde === 'calcada') return r.y + ALTURA_CALCADA;
+    if (r && naPeca && r.onde === 'calcada') return r.y + this.pista(r.via).altoNaCalcada(r.s, r.lado, r.distancia);
     const t = this.chao.medir(x, z);
     if (t.borda >= 0) return t.y;
     // dentro de um cruzamento: a altura do asfalto dele, com erro de poucos centímetros
     const c = this.cruzamentos.reduce((m, q) => (Math.hypot(q.x - x, q.z - z) < Math.hypot(m.x - x, m.z - z) ? q : m));
     return alturaNoCruzamento(c, x, z);
+  }
+
+  private pista(via: PecaVia): Pista {
+    let p = this.pistas.get(via);
+    if (!p) this.pistas.set(via, (p = new Pista(via)));
+    return p;
   }
 
   piso(x: number, z: number): Piso {
@@ -134,6 +141,22 @@ export class ConsultaCidade {
     if (r?.onde === 'calcada') return 'calcada';
     if (this.chao.medir(x, z).borda < 0) return 'asfaltoGasto';
     return emPisoDeMarco(x, z) ? 'calcada' : 'grama';
+  }
+
+  /**
+   * Os lotes inventados que o preparo reservou (restaurante e casa do personagem), com a pose do meio da frente:
+   * +Z entra no lote, +X corre no sentido do trânsito, `y` é o piso. São lugares por regra, nunca um prédio de verdade.
+   */
+  get lotes(): NonNullable<Indice['lotes']> {
+    return this.indice.lotes ?? {};
+  }
+
+  /** O portão de um prédio: o meio da frente dele, um passo para fora, olhando para a rua. Não depende de bloco carregado. */
+  portao(p: Predio): { x: number; z: number; rumo: number } {
+    const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const [nx, nz] = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+    return { x: (a[0] + b[0]) / 2 + nx * 0.6, z: (a[1] + b[1]) / 2 + nz * 0.6, rumo: Math.atan2(nx, nz) };
   }
 
   /** Prédios com algum canto a menos de `raio` metros do ponto, ou que o contêm. */

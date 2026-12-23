@@ -17,7 +17,7 @@ export interface Recorte {
 
 const LARGO = 2048;
 const COMPRIDO = 4096;
-const ALTO = 60;
+const ALTO = 54;
 const VAO = 6;
 /** Traços diferentes: grossa, estreita, com serifa e de pincel. */
 const FONTES = [
@@ -48,8 +48,10 @@ const icones = new Map<Icone, { x: number; y: number }>();
     linhas[k]! += l + VAO;
     return aqui;
   };
-  const nomes = Object.values(NOMES).flat();
-  const textos = [...nomes.map((texto, i) => ({ texto, fonte: i % 4 })), ...AVISOS.map((texto) => ({ texto, fonte: texto === 'Parque do Alvorecer' ? 3 : 1 }))]
+  // nome de prédio é escrito pequeno em cima da porta: letra simples; o pincel e a serifa ficam para as lojas
+  const PREDIAIS = new Set<string>([...NOMES.escritorios, ...NOMES.apartamentos, ...NOMES.galeria, ...NOMES.hospital, ...NOMES.clinica, ...NOMES.escola, ...NOMES.igreja]);
+  const nomes = [...new Set(Object.values(NOMES).flat())];
+  const textos = [...nomes.map((texto, i) => ({ texto, fonte: PREDIAIS.has(texto) ? 1 : i % 4 })), ...AVISOS.map((texto) => ({ texto, fonte: texto === 'Parque do Alvorecer' ? 3 : 1 }))]
     .map((t) => ({ ...t, l: Math.round(t.texto.length * ALTO * LARGURAS[t.fonte]! + ALTO * 0.35) }));
   for (const t of textos.sort((a, b) => b.l - a.l)) celulas.set(t.texto, { ...t, ...por(t.l) });
   for (const i of ICONES) icones.set(i, por(ALTO));
@@ -174,8 +176,17 @@ function desenharIcone(g: CanvasRenderingContext2D, i: Icone): void {
     risco('M60 22L78 40', 4);
   } else if (i === 'bola') {
     cheio(roda(50, 50, 42));
-    furo('M50 32L67 44L60 64H40L33 44Z');
-    for (const [x, y, a, b] of [[50, 32, 50, 8], [67, 44, 92, 38], [60, 64, 76, 86], [40, 64, 24, 86], [33, 44, 8, 38]]) risco(`M${x} ${y}L${a} ${b}`, 5);
+    // gomo no meio e cinco cortados pela beirada
+    g.save();
+    g.clip(new Path2D(roda(50, 50, 42)));
+    const gomo = (x: number, y: number, r: number, gira: number) => furo(`M${[0, 1, 2, 3, 4].map((k) => `${x + r * Math.sin(k * 1.2566 + gira)} ${y - r * Math.cos(k * 1.2566 + gira)}`).join('L')}Z`);
+    gomo(50, 50, 15, 0);
+    for (let k = 0; k < 5; k++) {
+      const [s, c] = [Math.sin(k * 1.2566), -Math.cos(k * 1.2566)];
+      gomo(50 + s * 42, 50 + c * 42, 15, k * 1.2566 + Math.PI);
+      risco(`M${50 + s * 15} ${50 + c * 15}L${50 + s * 28} ${50 + c * 28}`, 4);
+    }
+    g.restore();
   } else if (i === 'livro') {
     cheio('M8 20C24 14 40 16 48 24V86C40 78 24 76 8 82ZM92 20C76 14 60 16 52 24V86C60 78 76 76 92 82Z');
   } else if (i === 'peixe') cheio('M6 50C22 24 54 24 70 46L94 28V72L70 54C54 76 22 76 6 50Z');
@@ -183,5 +194,28 @@ function desenharIcone(g: CanvasRenderingContext2D, i: Icone): void {
     cheio(roda(44, 14, 9));
     traco('M44 28V56H70L82 82M44 40H64', 9);
     traco('M34 50A24 24 0 1 0 66 76', 8);
+  } else if (i === 'tesoura') traco(`${roda(26, 80, 12)}${roda(74, 80, 12)}M34 69L70 10M66 69L30 10`, 9);
+  else if (i === 'celular') {
+    cheio('M32 4H68C75 4 80 9 80 16V84C80 91 75 96 68 96H32C25 96 20 91 20 84V16C20 9 25 4 32 4Z');
+    furo('M28 17H72V76H28Z');
+    furo(roda(50, 86, 5));
+    traco('M38 60L48 44L54 52L62 34', 6);
+  } else if (i === 'halter') cheio('M3 40H11V26H27V43H73V26H89V40H97V60H89V74H73V57H27V74H11V60H3Z');
+  else if (i === 'copo') {
+    cheio('M16 30H68V94H16Z');
+    cheio(roda(26, 27, 13) + roda(60, 28, 12));
+    cheio(roda(44, 21, 15));
+    risco('M14 42H70', 4);
+    traco('M70 46C94 42 94 80 70 78', 9);
+    for (const x of [30, 42, 54]) risco(`M${x} 50V82`, 5);
+  } else if (i === 'trevo') {
+    cheio(roda(34, 30, 20) + roda(66, 30, 20) + roda(34, 60, 20) + roda(66, 60, 20));
+    traco('M50 46C50 70 56 84 70 94', 8);
+  } else if (i === 'martelo') cheio('M18 12H64C80 12 90 22 94 38L74 36C70 32 66 32 60 38V40H18ZM36 40H52V96H36Z');
+  else if (i === 'pata') cheio(`M50 46C68 46 82 66 78 82C73 95 60 86 50 86S27 95 22 82C18 66 32 46 50 46Z${roda(17, 46, 11)}${roda(38, 24, 12)}${roda(63, 24, 12)}${roda(83, 46, 11)}`);
+  else if (i === 'oculos') traco(`${roda(26, 54, 19)}${roda(74, 54, 19)}M45 50C47 43 53 43 55 50M7 50L3 34M93 50L97 34`, 9);
+  else if (i === 'espiga') {
+    cheio('M50 2C62 16 60 28 50 36C40 28 38 16 50 2Z');
+    for (const y of [30, 50, 70]) cheio(`M47 ${y + 24}C24 ${y + 20} 18 ${y + 4} 20 ${y - 8}C40 ${y - 6} 48 ${y + 8} 47 ${y + 24}ZM53 ${y + 24}C76 ${y + 20} 82 ${y + 4} 80 ${y - 8}C60 ${y - 6} 52 ${y + 8} 53 ${y + 24}Z`);
   } else traco('M14 50H84M58 24L86 50L58 76', 13);
 }

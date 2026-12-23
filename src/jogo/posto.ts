@@ -28,7 +28,7 @@ const MAXIMO_DE_ESPERA = 5;
 const SOPRO = 9;
 
 /** A que distância (m) da marca o meio do carro parado, ou quem está a pé, alcança a bomba. */
-const ALCANCE = { carro: 3.4, aPe: 3 } as const;
+const ALCANCE = { carro: 3.4, aPe: 3.6 } as const;
 
 interface Lugar {
   x: number;

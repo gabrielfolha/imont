@@ -99,6 +99,23 @@ export class Motor {
     return a ? a.destinos.flatMap((d) => a.lugares[d] ?? []) : [];
   }
 
+  /** O carro que esta cena espera que ele pegue, se espera algum. */
+  get carroEsperado(): string | null {
+    const pedido = (c: Condicao): string | null => {
+      if ('volante' in c) return c.volante;
+      for (const d of 'e' in c ? c.e : 'ou' in c ? c.ou : []) {
+        const id = pedido(d);
+        if (id) return id;
+      }
+      return null;
+    };
+    for (const { quando } of this.missao?.cenas[this.ativa?.cena ?? '']?.acontece ?? []) {
+      const id = quando && pedido(quando);
+      if (id) return id;
+    }
+    return null;
+  }
+
   private assumir(a: Andamento): void {
     const m = this.achar(a.missao);
     if (!m || !m.cenas[a.cena]) {

@@ -3,6 +3,7 @@ import { hatch91, lumiar4 } from '../src/carros';
 import { capacidadeDe } from '../src/fisica/tanque';
 import { Posses, type Pressoes, calibragemDe, malandro } from '../src/jogo/posses';
 import { Abastecimento, LIBRAS, MURCHO, PRECO_LITRO, calibrar, fala, maisMurcho, maisPerto, ocasiaoDe, paradaDe, todasAsFalas, vazar } from '../src/jogo/posto';
+import { postoDele } from '../src/real/frentista';
 import { gerar, lerCidade } from './apoio-real';
 
 const encher = (a: Abastecimento, segundos = 99): number => {
@@ -134,6 +135,21 @@ describe('posto na cidade', () => {
     expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(1);
     const { x, z } = c.indice.partida;
     expect(maisPerto(paradas, { x, z })!.distancia).toBeLessThan(300);
+  });
+
+  it('o frentista espera atrás da ilha, fora da faixa dos carros, dos dois lados dela', () => {
+    const b = [...c.blocos.values()].find((q) => q.predios.some((p) => p.uso === 'posto'))!;
+    const bombas = gerar(c, b.i, b.j).paradas.filter((q) => q.tipo === 'abastecer');
+    for (const p of bombas) {
+      const { ilha, espera } = postoDele(p, bombas);
+      expect(Math.hypot(ilha.x, ilha.z)).toBeCloseTo(1, 6);
+      for (const q of bombas) {
+        // para o lado e para a frente do ponto em que o carro para
+        const [dx, dz] = [espera.x - q.x, espera.z - q.z];
+        const lado = Math.abs(dx * Math.cos(q.rumo) - dz * Math.sin(q.rumo));
+        expect(lado).toBeGreaterThan(1.3);
+      }
+    }
   });
 
   it('a guia está rebaixada na frente dele', () => {

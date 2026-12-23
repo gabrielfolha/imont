@@ -183,7 +183,7 @@ export function igreja(o: Obra): void {
   const { m, r } = o;
   const [x0, x1, z0, z1] = retanguloDentro(o.contorno);
   const w = x1 - x0;
-  const [clara, friso] = escolher(r, [['#e6dcc0', '#f2efe6'], ['#dfe3e4', '#8fa9bd'], ['#e9e4d6', '#b98a4a'], ['#e3cda2', '#f0ebdd'], ['#d9e0d3', '#f2efe6']] as const);
+  const [clara, friso] = escolher(r, [['#e8d9a6', '#f2efe6'], ['#eef0ee', '#6f97b8'], ['#eee9da', '#b98a4a'], ['#a9c9dc', '#f4f2ea'], ['#cfe0c8', '#f2efe6'], ['#e6b795', '#f2efe6']] as const);
   const parede = reboco(clara, 0.4, 0.15);
   const branco = reboco(friso, 0.3);
   const madeira = acabamento('madeira', '#6b4326');
@@ -260,10 +260,11 @@ export function igreja(o: Obra): void {
   const n = Math.max(1, Math.min(14, Math.round((piso - chaoPorta) / 0.17)));
   for (let i = 0; i < n; i++) m.caixa(px - pw / 2 - 0.5 - i * 0.12, px + pw / 2 + 0.5 + i * 0.12, chaoPorta - 0.5, piso - ((piso - chaoPorta) * i) / n, zf - 0.01, zf + 0.6 + i * 0.3, CONCRETO, 'fted');
   marcarPorta(o, px, zf + 0.9 + n * 0.3);
-  // o nome numa placa ao lado da porta
+  // o nome ao lado da torre ou por cima da porta
   const placaX = X - w / 2 + 0.5;
   const larg = Math.max(1.2, w / 2 - (noMeio ? tl / 2 : pw / 2) - 0.9);
-  escrever(o, o.nome, placaX, placaX + larg, piso + 2.0, piso + 2.5, z1 + 0.07, '#5a4630');
+  if (noMeio) escrever(o, o.nome, placaX, placaX + larg, piso + 1.95, piso + 2.55, z1 + 0.07, '#4a3826');
+  else escrever(o, o.nome, X - w / 2 + 0.7, X + w / 2 - 0.7, piso + 3.4, piso + 3.95, z1 + 0.07, '#4a3826', { relevo: 0.03 });
   if (!m.simples && o.recuo > 1) chaoDe(o, 0, o.L, 0.02, o.recuo, acabamento('petitPave'));
 }
 /** Telhado de torre: quatro águas bem em pé. */

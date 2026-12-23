@@ -25,7 +25,7 @@ export function posto(o: Obra): void {
   const fundoLoja = D > 13.5 ? Math.min(7, D * 0.36) : D > 10.5 && W > 14 ? 4 : 0;
   const pista: Acabamento = acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.22, sujeira: 0.2 });
   // o piso vai da loja até a calçada
-  piso(o, x0, x1, z0 + fundoLoja, z1 + o.recuo, pista, 0.012, 3.5);
+  piso(o, x0, x1, z0 + fundoLoja, z1 + o.recuo, pista);
 
   // cobertura
   const [c0, c1] = [x0 + Math.min(1.2, W * 0.06), x1 - Math.min(1.2, W * 0.06)];

@@ -58,6 +58,12 @@ export class Historia {
     this.correio = new Correio(this.cidade);
     this.parados = new CarrosParados(passeio, (id) => (catalogo.find((c) => c.id === (id ?? jogo.opcoes.carro)) ?? catalogo[0]!).ficha);
     this.parados.jogador = () => this.aqui;
+    // em qual carro ele vai entrar, e qual a missão quer, entre dois lado a lado
+    jogo.aPe.dono = (c) => this.parados.donoDe(c);
+    jogo.aPe.esperado = () => {
+      const id = this.motor.carroEsperado;
+      return id ? this.parados.carro(id) : null;
+    };
     // entrar nele depois não pode engasgar
     this.parados.aoPedir = ({ id }) => void carregarCarro(id).then(montarCarro).catch(() => undefined);
     this.mundo = new MundoFisico(passeio, {
@@ -197,14 +203,6 @@ export class Historia {
     if (fora) return { x: quem.x, z: quem.z, rumo: quem.andante.rumo };
     const { pos, rot } = passeio.foto();
     return { x: pos[0], z: pos[2], rumo: rumoDe(rot) };
-  }
-
-  /** De quem é o carro ao alcance da mão, se a história sabe. */
-  get dicaDoCarro(): string | null {
-    const { alvo, podeEntrar } = this.jogo.aPe;
-    const dono = alvo && podeEntrar ? this.parados.donoDe(alvo) : null;
-    if (dono === null) return null;
-    return dono === 'você' ? 'entrar no seu carro' : `entrar no carro: ${dono}`;
   }
 
   /** O carro em uso é outro, por ter entrado nele ou por tê-lo trazido da garagem. */
