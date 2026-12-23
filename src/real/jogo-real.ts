@@ -84,8 +84,8 @@ export class JogoReal {
     cena.fog = new FogExp2(COR_NEBLINA, 0.0052);
     cena.environment = criarAmbiente(video.r);
     cena.environmentIntensity = 0.75;
-    const m = await criarMateriais((p) => avisar(0.1 + p * 0.3, 'Pintando o asfalto e os muros'));
-    const materiais = criarMateriaisReais(m);
+    await avisar(0.1, 'Pintando o asfalto e os muros');
+    const materiais = await criarMateriaisReais(criarMateriais());
     cena.add(criarCeu());
     const sol = criarSol(cena);
     await avisar(0.45, 'Montando o carro');
@@ -120,7 +120,7 @@ export class JogoReal {
     this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo);
     this.entrada.aoAgir = (a) => this.agir(a);
     this.entrada.aoArrastar = (dx, dy) => (this.aPe.fora ? this.aPe.camera : this.cameras).arrastar(dx, dy);
-    this.aPe = new APe(cena, () => this.multidao, (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
+    this.aPe = new APe(cena, this.multidao, (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
     this.aPe.assumir(this.bordo);
     this.aPe.aoTrocar = (fora) => this.trocarDeLugar(fora);
     this.entrada.ativo = true;

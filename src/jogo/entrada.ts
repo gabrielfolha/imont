@@ -5,11 +5,11 @@ import type { ComandoCompleto } from './partida';
 import { VolanteTeclado, volantePorDedo } from './volante';
 
 /** Coisas que acontecem uma vez a cada toque de tecla. */
-export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'reduzida' | 'teclas' | 'porta';
+export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'reduzida' | 'teclas' | 'porta' | 'chaves';
 
 export const ACOES: Readonly<Record<string, Acao>> = {
   KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyG: 'espelhos', Enter: 'seguir',
-  KeyQ: 'setaEsquerda', KeyE: 'setaDireita', KeyP: 'alerta', KeyL: 'reduzida', KeyH: 'teclas', KeyF: 'porta',
+  KeyQ: 'setaEsquerda', KeyE: 'setaDireita', KeyP: 'alerta', KeyL: 'reduzida', KeyH: 'teclas', KeyF: 'porta', KeyB: 'chaves',
   ShiftLeft: 'subir', ShiftRight: 'subir', ControlLeft: 'descer', ControlRight: 'descer',
 };
 

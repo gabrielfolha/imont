@@ -1,6 +1,7 @@
 import { type Object3D, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from './carros';
 import type { Cenario } from './cenario';
+import { descartarGeometrias } from './cenario/carros';
 import { PareAqui, VagaNoChao } from './cenario/vaga';
 import type { FotoCarro } from './fisica/carro';
 import { pontas } from './fisica/forma';
@@ -39,10 +40,12 @@ export class Bordo {
   /** O espaço em volta do carro na última medida. */
   arredores: Arredores | null = null;
   private vez = 0;
+  /** O que é só deste bordo: some da placa junto com ele. */
+  private readonly marcas: Object3D[];
   private readonly pecas: Object3D[];
 
-  constructor(J: Jolt, private readonly cenario: Cenario, fundo: Fundo, id: string, palco: Palco, ajustes: Ajustes, cambio: Opcoes['cambio']) {
-    this.montado = montarCarro(carroDe(id));
+  constructor(J: Jolt, private readonly cenario: Cenario, fundo: Fundo, id: string, palco: Palco, ajustes: Ajustes, cambio: Opcoes['cambio'], exemplar?: string) {
+    this.montado = montarCarro(carroDe(id), exemplar);
     const { ficha, modelo } = this.montado;
     this.ficha = ficha;
     this.modelo = modelo;
@@ -68,7 +71,8 @@ export class Bordo {
         pare: new PareAqui(x, z + frente, z + traseira, ficha.largura),
       };
     });
-    this.pecas = [grupo, ...this.vagas.flatMap((v) => [v.vaga, v.pare, v.parada].flatMap((o) => (o ? [o.grupo] : [])))];
+    this.marcas = this.vagas.flatMap((v) => [v.vaga, v.pare, v.parada].flatMap((o) => (o ? [o.grupo] : [])));
+    this.pecas = [grupo, ...this.marcas];
     cenario.cena.add(...this.pecas);
     cenario.estacionar(this.partida.obstaculos);
   }
@@ -89,6 +93,7 @@ export class Bordo {
   /** Tira o carro da rua e devolve a memória da física e dos espelhos. */
   sair(): void {
     this.cenario.cena.remove(...this.pecas);
+    this.marcas.forEach(descartarGeometrias);
     this.espelhos.destruir();
     this.partida.destruir();
   }

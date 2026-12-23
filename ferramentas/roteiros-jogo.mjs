@@ -373,6 +373,55 @@ export async function setas({ pagina, foto }) {
   console.log(JSON.stringify((await estado(pagina)).resultado));
 }
 
+/** Pontos fixos para comparar o cenário antes e depois: nome, câmera, para onde olha e abertura em graus. */
+const VISTAS = [
+  ['chao-baliza', [2.6, 0.55, -3], [-7, 2.4, 16], 60],
+  ['chao-esquerda', [-2.4, 1.6, 2], [9, 2.6, 22], 62],
+  ['chao-direita', [2.8, 1.6, 26], [-8.5, 2.6, 8], 62],
+  ['ladeira', [-1.4, 1.5, 26], [2.4, 7.4, 62], 55],
+  ['descida', [1.6, 7.9, 70], [-2.2, 1.6, 40], 55],
+  ['fachada', [-2.5, 1.65, 14], [9, 2.3, 13], 62],
+  ['calcada', [5.9, 1.6, -2], [6.4, 1.1, 14], 60],
+  ['alto', [3, 11, -30], [-1.5, 1, 6], 55],
+];
+
+/** Fotos do cenário nos mesmos pontos: as três câmeras do jogador e depois as vistas, sem painel na tela. IMONT_VISTAS escolhe algumas; IMONT_OLHAR="nome:x,y,z:x,y,z:graus;..." troca por outras. */
+export async function cenario({ pagina, foto }) {
+  const so = process.env.IMONT_VISTAS?.split(',');
+  const querer = (n) => !so || so.includes(n);
+  await pagina.evaluate(() => { const t = window.__imont; t.jogo.video.automatica = false; t.comandar({}); t.missao(0); });
+  await pagina.waitForTimeout(500);
+  for (const c of ['atras', 'motorista', 'cima'].filter(querer)) {
+    await pagina.evaluate((n) => window.__imont.camera(n), c);
+    await pagina.waitForTimeout(500);
+    await foto(`cenario-${c}`);
+  }
+  await pagina.evaluate(() => {
+    const { jogo } = window.__imont;
+    jogo.hud.raiz.style.display = 'none';
+    jogo.opcoes.espelhosNaTela = false;
+    window.__imont.camera('atras');
+  });
+  const olhar = process.env.IMONT_OLHAR?.split(';').map((v) => v.split(':')).map(([n, a, b, g]) => [n, a.split(',').map(Number), b.split(',').map(Number), Number(g ?? 60)]);
+  for (const [nome, de, para, graus] of olhar ?? VISTAS.filter(([n]) => querer(n))) {
+    await pagina.evaluate(([d, p, g]) => {
+      const { cameras } = window.__imont.jogo;
+      const c = cameras.camera;
+      cameras.atualizar = () => {
+        c.near = 0.05;
+        c.fov = g;
+        c.up.set(0, 1, 0);
+        c.position.set(...d);
+        c.lookAt(...p);
+        c.updateProjectionMatrix();
+        c.updateMatrixWorld();
+      };
+    }, [de, para, graus]);
+    await pagina.waitForTimeout(350);
+    await foto(`cenario-${nome}`);
+  }
+}
+
 /** Volante e pedais no trackpad, com o ponteiro preso e movimentos de mouse de verdade. */
 export async function pedais({ pagina, foto }) {
   const ler = (nome) => pagina.evaluate((n) => {
@@ -579,6 +628,91 @@ export async function pausa({ pagina, foto }) {
   await foto('pausa');
   await pagina.keyboard.press('Escape');
   await quadros('voltou');
+}
+
+const LADO = Math.PI / 2;
+/** Onde fotografar o restaurante e o que se quer ver em cada lugar. */
+const PONTOS_RESTAURANTE = {
+  embarque: [-2.4, -3.4, LADO], portao: [9.6, 1.5, 0], corredor: [9.7, 13, 0], dupla: [7, 13, -LADO], rampa: [-1, 27.45, -LADO, 1.2], alto: [-4, 18, LADO, 2.75], saida: [-12.75, 5, 2 * LADO], subida: [27, -4.2, LADO], comeco: [-31, -4.2, LADO],
+};
+
+/** O restaurante em cada ponto e câmera pedidos: IMONT_PONTOS=rampa,alto IMONT_CAMERAS=atras,motorista,cima */
+export async function restaurante({ pagina, foto }) {
+  const pontos = (process.env.IMONT_PONTOS ?? Object.keys(PONTOS_RESTAURANTE).join()).split(',');
+  const cameras = (process.env.IMONT_CAMERAS ?? 'atras,motorista,cima').split(',');
+  await pagina.evaluate(() => { window.__imont.comandar({ freioMao: 0 }); window.__imont.missao(3); });
+  for (const n of pontos) {
+    await pagina.evaluate((p) => window.__imont.por(...p), PONTOS_RESTAURANTE[n]);
+    await simular(pagina, 0.6);
+    for (const c of cameras) {
+      await pagina.evaluate((k) => window.__imont.camera(k), c);
+      await pagina.waitForTimeout(700);
+      await foto(`restaurante-${n}-${c}`);
+    }
+    const e = await estado(pagina);
+    console.log(n, `fps ${e.fps?.toFixed(0)} cpu ${e.cpuMs?.toFixed(1)} gpu ${e.gpuMs?.toFixed(1)} escala ${e.escala} desenhos ${e.desenhos} triângulos ${e.triangulos}`);
+  }
+}
+
+/** Peso de cada mapa na placa e, trocando de um para o outro várias vezes, se sobra memória para trás. */
+export async function folga({ pagina }) {
+  await pagina.evaluate(() => { const t = window.__imont; t.jogo.video.automatica = false; t.comandar({ freioMao: 0 }); });
+  const ler = async (nome, camera) => {
+    await pagina.evaluate((c) => window.__imont.camera(c), camera);
+    await pagina.waitForTimeout(2600);
+    const { fps, cpuMs, gpuMs, escala, desenhos, triangulos } = await pagina.evaluate(() => window.__imont.estado);
+    console.log(`${nome}, ${camera}`.padEnd(26), `fps ${fps.toFixed(0)}  cpu ${cpuMs.toFixed(1)} ms  gpu ${gpuMs?.toFixed(1)} ms  escala ${escala}  desenhos ${desenhos}  triângulos ${triangulos}`);
+  };
+  await pagina.evaluate(() => window.__imont.missao(0));
+  for (const c of ['atras', 'motorista']) await ler('bairro', c);
+  await pagina.evaluate(() => window.__imont.missao(3));
+  for (const n of ['embarque', 'corredor', 'alto']) {
+    await pagina.evaluate((p) => window.__imont.por(...p), PONTOS_RESTAURANTE[n]);
+    for (const c of ['atras', 'motorista']) await ler(n, c);
+  }
+  for (let i = 0; i < 5; i++) {
+    for (const m of [0, 7]) {
+      await pagina.evaluate((k) => { const t = window.__imont; t.missao(k); if (t.jogo.tela === 'chaves') t.jogo.expediente.fecharChaves(); }, m);
+      await pagina.waitForTimeout(250);
+    }
+    console.log('memória', await pagina.evaluate(() => { const { memory, programs } = window.__imont.jogo.video.r.info; return JSON.stringify([memory.geometries, memory.textures, programs.length]); }));
+  }
+}
+
+/** Menu, quadro de chaves, troca de carro e fim do turno, com o teclado de verdade. */
+export async function turno({ pagina, foto }) {
+  await foto('turno-menu');
+  await pagina.getByRole('button', { name: 'Vaga dupla' }).click();
+  await pagina.waitForTimeout(150);
+  await foto('turno-menu-escolha');
+  await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
+  await pagina.waitForTimeout(1200);
+  await foto('turno-chaves');
+  await pagina.keyboard.press('ArrowUp');
+  await pagina.waitForTimeout(100);
+  await pagina.keyboard.press('Enter');
+  await pagina.waitForTimeout(500);
+  await foto('turno-cortina');
+  await pagina.waitForTimeout(2200);
+  await foto('turno-carro');
+  console.log(await pagina.evaluate(() => window.__imont.jogo.expediente.turno.atual?.dono), (await estado(pagina)).tela);
+  await pagina.keyboard.press('KeyB');
+  await pagina.waitForTimeout(200);
+  console.log('B:', (await estado(pagina)).tela);
+  await pagina.keyboard.press('KeyB');
+  await pagina.waitForTimeout(200);
+  console.log('B de novo:', (await estado(pagina)).tela);
+  // entrega com o carro posto na porta e o freio de mão na tecla
+  await pagina.evaluate(() => { window.__imont.jogo.jogar(3); });
+  await pagina.waitForTimeout(1500);
+  await pagina.evaluate((p) => window.__imont.por(...p), [14.45, 7.2, -LADO]);
+  await pagina.waitForTimeout(600);
+  await pagina.keyboard.press('Space', { delay: 90 });
+  await pagina.waitForTimeout(1200);
+  await foto('turno-recado');
+  await pagina.waitForTimeout(3600);
+  await foto('turno-fim');
+  console.log((await estado(pagina)).tela, await pagina.evaluate(() => localStorage.getItem('imont.progresso')));
 }
 
 /** Garagem pelo menu: cor, acabamento, rodas, troca de carro, e a volta para a rua com a escolha. */

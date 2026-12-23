@@ -19,13 +19,8 @@ export class APe {
   aoTrocar: (fora: boolean) => void = () => undefined;
   private foraAntes = false;
 
-  /** A gente é de cada mapa: `multidaoDe` diz qual é a de agora. */
-  constructor(cena: Scene, private readonly multidaoDe: () => Multidao, avisar: Avisar) {
+  constructor(cena: Scene, public multidao: Multidao, avisar: Avisar) {
     this.quem = new Manobrista(cena, avisar);
-  }
-
-  private get multidao(): Multidao {
-    return this.multidaoDe();
   }
 
   assumir(b: CarroDoAtor): void {
