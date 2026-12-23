@@ -98,6 +98,10 @@ export class PilotoDaRua {
   /** Onde o carro sentiu mais do que uma direção calma faz sentir: aponta a guia, o buraco ou a batida. */
   readonly trancos: string[] = [];
   private sentiu = -9;
+  /** Por que ele largou o caminho, se largou. */
+  desistiu = '';
+  /** Quanto pé a mais o carro parado pediu: numa guia ou ladeira, quem dirige na boa também pisa mais. */
+  private insiste = 0;
   private readonly volante: VolanteTeclado;
 
   constructor(readonly passeio: Passeio, readonly mundo: MundoFisico, readonly motor: Motor, readonly cidade: CidadeDaHistoria, readonly tocada: Tocada, readonly mao: Mao = 'dosada', private readonly seguir: (x: number, z: number) => void = () => undefined) {
@@ -109,6 +113,11 @@ export class PilotoDaRua {
     return { x: pos[0], z: pos[2], rumo: rumoDe(rot) };
   }
 
+  private get onde(): string {
+    const { x, z } = this.aqui;
+    return `${this.cidade.ruas.nome(this.cidade.naRua({ x, z }).peca)} (${x.toFixed(0)}, ${z.toFixed(0)})`;
+  }
+
   private anotar(): void {
     const { sentido: s } = this.motor;
     const p = this.pior;
@@ -116,11 +125,10 @@ export class PilotoDaRua {
     p.freada = Math.max(p.freada, s.freada);
     p.arrancada = Math.max(p.arrancada, -s.freada);
     p.pulo = Math.max(p.pulo, s.pulo);
-    const { passeio, cidade } = this;
+    const { passeio } = this;
     if (passeio.tempo - this.sentiu < 1 || (Math.abs(s.freada) < 5 && Math.abs(s.curva) < 3.4 && s.pulo < 6)) return;
     this.sentiu = passeio.tempo;
-    const { x, z } = this.aqui;
-    this.trancos.push(`${cidade.ruas.nome(cidade.naRua({ x, z }).peca)} (${x.toFixed(0)}, ${z.toFixed(0)}) a ${(passeio.carro.velocidade * 3.6).toFixed(0)} km/h: freada ${s.freada.toFixed(1)}, curva ${s.curva.toFixed(1)}, pulo ${s.pulo.toFixed(1)}`);
+    this.trancos.push(`${this.onde} a ${(passeio.carro.velocidade * 3.6).toFixed(0)} km/h: freada ${s.freada.toFixed(1)}, curva ${s.curva.toFixed(1)}, pulo ${s.pulo.toFixed(1)}`);
   }
 
   /** Um passo da física com o carro mirando a velocidade `alvo` e o ponto `mira`. */
@@ -137,7 +145,7 @@ export class PilotoDaRua {
       this.passeio.passo({ ...NADA, analogico: false, meioPe: true, frente, tras, volante: this.volante.angulo / g.volanteMaximo });
     } else {
       const erro = alvo - v;
-      this.passeio.passo({ ...NADA, frente: alvo > 0 ? limitar(0.12 + erro * 0.45, 0, 0.8) : 0, tras: limitar(-erro * 0.22 - 0.02, 0, 0.7) + (alvo === 0 ? 0.12 : 0), volante: quer });
+      this.passeio.passo({ ...NADA, frente: alvo > 0 ? limitar(0.12 + erro * 0.45 + this.insiste, 0, 0.8 + this.insiste / 3) : 0, tras: limitar(-erro * 0.22 - 0.02, 0, 0.7) + (alvo === 0 ? 0.12 : 0), volante: quer });
     }
     this.anotar();
   }
@@ -145,7 +153,10 @@ export class PilotoDaRua {
   /** Vai até o lugar e para. Falso se ficou preso no caminho ou se `muda` avisou: aí ele para na boa, sem sair da faixa. */
   ir(l: Pose, muda: () => boolean = () => false): boolean {
     const t = trilho(this.cidade, this.aqui, l, this.tocada);
-    if (!t) return false;
+    if (!t) {
+      this.desistiu = `sem caminho da ${this.onde}`;
+      return false;
+    }
     const { pontos, limite } = t;
     const total = pontos.at(-1)!.m;
     let k = 0;
@@ -155,7 +166,10 @@ export class PilotoDaRua {
     while (preso < 12) {
       if (parando === Infinity && muda()) parando = Math.abs(this.passeio.carro.velocidade);
       parando = Math.max(0, parando - (this.tocada.freia * 4) / 240);
-      if (parando === 0 && Math.abs(this.passeio.carro.velocidade) < 0.05) return false;
+      if (parando === 0 && Math.abs(this.passeio.carro.velocidade) < 0.05) {
+        this.insiste = 0;
+        return false;
+      }
       const { x, z, rumo } = this.aqui;
       this.seguir(x, z);
       const d = (i: number) => Math.hypot(pontos[i]!.x - x, pontos[i]!.z - z);
@@ -173,7 +187,12 @@ export class PilotoDaRua {
       const alvo = Math.min(parando, Math.max(0.8, Math.min(limite[Math.min(limite.length - 1, k + 1)]!, Math.sqrt(2 * this.tocada.freia * Math.max(0.05, falta - 0.6)))));
       for (let i = 0; i < 4; i++) this.passo(alvo, (2 * Math.sin(alfa)) / dist);
       preso = Math.abs(v) < 0.2 ? preso + 4 / 240 : 0;
+      const antes = this.insiste;
+      this.insiste = limitar(antes + (preso > 1.5 && alvo > 0 ? 0.25 : -0.1) * (4 / 240), 0, 0.6);
+      if (!antes && this.insiste) this.trancos.push(`${this.onde}: parou e precisou pisar mais`);
     }
+    this.insiste = 0;
+    if (preso >= 12) this.desistiu = `preso na ${this.onde}, faltando ${(total - pontos[k]!.m).toFixed(0)} m`;
     while (Math.abs(this.passeio.carro.velocidade) > 0.03) this.passo(0, 0);
     return preso < 12;
   }
@@ -204,7 +223,10 @@ export class PilotoDaRua {
         continue;
       }
       const alvo = motor.destinos.map((l) => ({ l, d: Math.hypot(l.x - this.aqui.x, l.z - this.aqui.z) })).sort((a, b) => a.d - b.d)[0];
-      if (alvo && alvo.d > 6 && !this.ir(alvo.l, mudou) && !mudou()) return null;
+      this.desistiu = '';
+      // o que mudou pode já ter voltado a ser como era enquanto ele freava: aí é só seguir
+      if (alvo && alvo.d > 6 && !this.ir(alvo.l, mudou) && this.desistiu) return null;
+      if (mudou()) continue;
       this.esperar(mudou, 20);
     }
     return fim;
