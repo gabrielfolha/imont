@@ -257,6 +257,7 @@ export class JogoReal {
     this.aPe.aoTrocar = (fora) => this.trocarDeLugar(fora);
     this.aPe.aoEscolher = (c) => {
       this.passarPara(c);
+      this.repararNosCarros();
       this.hud.avisar(`${c.carro.ficha.nome}, placa ${c.identidade.placa}`, '', 2.4);
     };
     this.atendimento = new Atendimento(cena, () => this.bordo);
@@ -390,9 +391,14 @@ export class JogoReal {
     // a pé, o carro largado é mais um parado na rua; dos outros, só atrapalha o trânsito quem saiu do lugar
     const estorva = (c: CarroDaRua) => (c === dele ? andando : frota.andou(c) > FORA_DO_LUGAR) && Math.hypot(c.objeto.pos[0] - x, c.objeto.pos[2] - z) < ESTORVA;
     vida.passo(dt, { x, z, aPe: andando ? quem.andante : null, carros: andando ? [] : [visto(dele)], outros: [...frota.carros.filter(estorva).map(visto), ...soltas.caidos.flatMap((forma) => (forma.tipo === 'caixa' ? [{ forma, vx: 0, vz: 0 }] : []))] });
-    const versao = frota.versao + quebra.versao;
-    if ((vista.ha += dt) < REPARAR || (vista.versao === versao && vista.fixos === vida.fixos)) return;
-    this.vista = { versao, fixos: vida.fixos, ha: 0 };
+    if ((vista.ha += dt) >= REPARAR && (vista.versao !== frota.versao + quebra.versao || vista.fixos !== vida.fixos)) this.repararNosCarros();
+  }
+
+  /** Quem anda fica sabendo o que está parado na rua agora, menos o carro que ele usa. */
+  private repararNosCarros(): void {
+    const { vida, soltas, passeio: { frota, dele, quebra } } = this;
+    if (!vida) return;
+    this.vista = { versao: frota.versao + quebra.versao, fixos: vida.fixos, ha: 0 };
     vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...(this.casa?.casa.estorvos ?? []), ...soltas.caidos, ...frota.carros.filter((c) => c !== dele).map(({ objeto }) => noAndar(objeto))]));
   }
 
