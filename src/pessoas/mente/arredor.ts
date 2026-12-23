@@ -21,7 +21,12 @@ export class Arredor {
   private metros = 0;
   private vez = 0;
 
-  constructor(private readonly caminhos: Caminhos, private readonly sorte: () => number) {}
+  constructor(private caminhos: Caminhos, private readonly sorte: () => number) {}
+
+  trocarRede(caminhos: Caminhos): void {
+    this.caminhos = caminhos;
+    this.foco = { x: Infinity, z: 0, raio: 0 };
+  }
 
   /** As calçadas de perto do foco. */
   passeios(foco: { x: number; z: number; raio: number }): { lista: readonly Passeio[]; metros: number } {

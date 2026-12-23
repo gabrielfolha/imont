@@ -7,11 +7,9 @@ import { gerar, lerCidade } from '../../testes/apoio-real';
 import type { Som } from '../../src/som/som';
 import { ConsultaCidade } from '../../src/real/consulta';
 import { Vida } from '../../src/real/vida';
+import { folhaDeMentira } from './folha';
 
-// folha de papel de mentira: as placas e os letreiros se pintam nela, e ninguém os vê
-const nada: unknown = new Proxy(() => undefined, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'length' ? 0 : nada), apply: () => nada, set: () => true });
-Object.assign(globalThis, { document: { createElement: () => ({ width: 1, height: 1, getContext: () => nada, style: {} }), createElementNS: () => ({ style: {} }) } });
-
+folhaDeMentira();
 const [minutos = 3, x = 5.5, z = 11] = process.argv.slice(2).map(Number);
 const [i, j] = [Math.floor(x / 200), Math.floor(z / 200)];
 const dados = lerCidade({ i0: i - 3, i1: i + 3, j0: j - 3, j1: j + 3 });

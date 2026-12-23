@@ -108,7 +108,7 @@ export class JogoReal {
   /** Os carros sem ninguém dentro, na versão leve. */
   private readonly naRua = new CarrosNaRua((c) => (doJogador(c) ? visualNaRua(c, lerVisuais()) : null), 40);
   /** Os carros parados que a gente da rua já viu. */
-  private vista = { versao: -1, ha: 0 };
+  private vista: { versao: number; fixos: Vida['fixos'] | null; ha: number } = { versao: -1, fixos: null, ha: 0 };
   /** As missões e o celular. Chegam pouco depois de o carro já poder andar. */
   historia: Historia | null = null;
   /** O mapa grande, com o destino marcado. Chega junto com as missões. */
@@ -303,8 +303,8 @@ export class JogoReal {
     // a pé, o carro largado é mais um parado na rua; dos outros, só atrapalha o trânsito quem saiu do lugar
     const estorva = (c: CarroDaRua) => (c === dele ? andando : frota.andou(c) > FORA_DO_LUGAR) && Math.hypot(c.objeto.pos[0] - x, c.objeto.pos[2] - z) < ESTORVA;
     vida.passo(dt, { x, z, aPe: andando ? quem.andante : null, carros: andando ? [] : [visto(dele)], outros: frota.carros.filter(estorva).map(visto) });
-    if ((vista.ha += dt) < REPARAR || vista.versao === frota.versao) return;
-    this.vista = { versao: frota.versao, ha: 0 };
+    if ((vista.ha += dt) < REPARAR || (vista.versao === frota.versao && vista.fixos === vida.fixos)) return;
+    this.vista = { versao: frota.versao, fixos: vida.fixos, ha: 0 };
     vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...frota.carros.filter((c) => c !== dele).map(({ carro, objeto: { pos, rot } }) => formaDoCarro(carro.ficha, pos[0], pos[2], rumoDe(rot)))]));
   }
 

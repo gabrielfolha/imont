@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Objeto, SEM_GIRO } from '../mapa/objetos';
+import { type Servico, ateOFim } from '../vida/servicos';
 import type { PosteDeFarol } from './rede';
 import type { Semaforo } from './semaforo';
 
@@ -79,7 +80,7 @@ function desenharFiguras(): CanvasTexture {
 const alturasDos = (p: PosteDeFarol) => [[p.direita, p.grupo ? POSTE.alto : PE.altura + 0.55], [p.esquerda, PE.altura + 0.55]] as const;
 
 /** Os postes, para a física e para quem anda na calçada. */
-export const postesFirmes = (postes: readonly PosteDeFarol[], altura: (x: number, z: number) => number): Objeto[] => postes.flatMap((p) => alturasDos(p).map(([[x, z], alto]): Objeto => ({
+const postesFirmes = (postes: readonly PosteDeFarol[], altura: (x: number, z: number) => number): Objeto[] => postes.flatMap((p) => alturasDos(p).map(([[x, z], alto]): Objeto => ({
   nome: 'poste', forma: { tipo: 'cilindro', raio: 0.11, altura: alto }, pos: [x, altura(x, z) + alto / 2, z], rot: SEM_GIRO,
 })));
 
@@ -112,26 +113,48 @@ const pintada = (g: BufferGeometry, cor: string): BufferGeometry => {
 /** Daqui para lá não se desenha o farol, em metros. */
 const LONGE = 190;
 
-/** Os faróis de todos os cruzamentos. Só os de perto dos olhos são desenhados. */
+/** Os faróis dos cruzamentos em volta de quem joga. Só os de perto dos olhos são desenhados. */
 export class SemaforosNaRua {
   readonly grupo = new Group();
-  private readonly todos: { x: number; z: number; f: FaroisDoCruzamento }[] = [];
+  private readonly todos = new Map<string, { x: number; z: number; firmes: Objeto[]; f: FaroisDoCruzamento }>();
+  private readonly materiais = { luz: materialDasLuzes(), ferro: new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 }) };
 
-  constructor(postes: readonly PosteDeFarol[], farois: ReadonlyMap<string, Semaforo>, altura: (x: number, z: number) => number) {
-    const [luz, ferro] = [materialDasLuzes(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 })];
+  constructor(postes: readonly PosteDeFarol[], farois: ReadonlyMap<string, Semaforo>, private readonly altura: (x: number, z: number) => number) {
+    ateOFim(this.trocar(postes, farois));
+    this.atualizar(0);
+  }
+
+  /** Ergue os que faltam e tira os que não são mais destes, um cruzamento de cada vez. */
+  *trocar(postes: readonly PosteDeFarol[], farois: ReadonlyMap<string, Semaforo>): Servico {
+    const ficam = new Set<string>();
     for (const [no, farol] of farois) {
       const daqui = postes.filter((p) => p.cruzamento === no);
       if (!daqui.length) continue;
-      const f = new FaroisDoCruzamento(daqui, farol, altura, luz, ferro);
-      this.todos.push({ x: daqui[0]!.direita[0], z: daqui[0]!.direita[1], f });
+      // o farol é uma conta sobre o relógio: com as mesmas fases, o de antes serve
+      const nome = [no, ...farol.fases.flatMap((q) => [...q.verdes, ...q.pes])].join(' ');
+      ficam.add(nome);
+      if (this.todos.has(nome)) continue;
+      const f = new FaroisDoCruzamento(daqui, farol, this.altura, this.materiais.luz, this.materiais.ferro);
+      this.todos.set(nome, { x: daqui[0]!.direita[0], z: daqui[0]!.direita[1], firmes: postesFirmes(daqui, this.altura), f });
       this.grupo.add(f.grupo);
+      yield;
     }
-    this.atualizar(0);
+    for (const [nome, { f }] of this.todos) {
+      if (ficam.has(nome)) continue;
+      this.todos.delete(nome);
+      this.grupo.remove(f.grupo);
+      f.destruir();
+    }
+  }
+
+  /** Os postes que seguram um carro. */
+  get firmes(): Objeto[] {
+    return [...this.todos.values()].flatMap((c) => c.firmes);
   }
 
   /** Acende o que está aceso neste instante do trânsito. */
   atualizar(t: number, olho?: { x: number; z: number }): void {
-    for (const { x, z, f } of this.todos) {
+    for (const { x, z, f } of this.todos.values()) {
       f.grupo.visible = !olho || Math.hypot(x - olho.x, z - olho.z) < LONGE;
       if (f.grupo.visible) f.atualizar(t);
     }
@@ -161,6 +184,11 @@ class FaroisDoCruzamento {
     const malha = new Mesh(mergeGeometries(this.partes), ferro);
     malha.castShadow = malha.receiveShadow = true;
     this.grupo.add(malha, this.acesas);
+  }
+
+  destruir(): void {
+    for (const m of this.grupo.children as Mesh[]) m.geometry.dispose();
+    this.acesas.dispose();
   }
 
   atualizar(t: number): void {
