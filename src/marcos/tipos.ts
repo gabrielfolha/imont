@@ -1,7 +1,14 @@
 import type { Ponto } from '../cenario/construcao/paredes';
+import type { Feitio, NomeCoisa } from '../mapa/coisas';
 import type { TipoComercio } from './nomes';
 
 export type { Ponto, TipoComercio };
+
+/** Uma loja embaixo de um prédio, com o que se lê na testeira dela. */
+export interface LojaDoTerreo {
+  tipo: TipoComercio;
+  nome: string;
+}
 
 /** Onde e como erguer um comércio. Tudo nas coordenadas do mapa: x e z em metros, y para cima. */
 export interface Lugar {
@@ -20,8 +27,12 @@ export interface Lugar {
   calcada?: number;
   /** Metros de um ponto até a calçada mais perto, medido como em `chao`: diz que lado do prédio dá para outra rua. */
   borda?(a: number, d?: number): number;
+  /** O que vai no letreiro. Sem isto, um nome inventado do tipo. */
+  nome?: string;
+  /** Quantos andares tem o lote vizinho que cobre um ponto, medido como em `chao`: 0 é terreno vazio e -1 é não haver nenhum. */
+  vizinho?(a: number, d?: number): number;
   /** Lojas do térreo, da esquerda para a direita, quando se sabe quais são. */
-  terreo?: readonly TipoComercio[];
+  terreo?: readonly LojaDoTerreo[];
   /** No centro da cidade: loja embaixo e construção colada na calçada. */
   centro?: boolean;
 }
@@ -63,6 +74,16 @@ export interface Corpo {
   topo: number;
 }
 
+/** Coisa que a loja só apoia na calçada, no mapa: (dx, dz) é para onde vai o comprido dela. Quem desenha e dá corpo é a rua. */
+export interface CoisaLeve extends Feitio {
+  nome: NomeCoisa;
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dz: number;
+}
+
 /** O que o jogo precisa saber de um comércio pronto. */
 export interface Erguido {
   nome: string;
@@ -73,8 +94,10 @@ export interface Erguido {
   corpo: Corpo[];
   paradas: Parada[];
   vagas: VagaFrente[];
-  /** Tudo que se desenha na altura do carro fora das paredes: mureta, pilar, bomba, mesa. */
+  /** Tudo que se desenha na altura do carro fora das paredes: mureta, pilar, bomba. */
   solidos: Solido[];
+  /** O que um carro leva embora: mesa, cadeira, cavalete, bandeira, corrente. Não está no desenho nem nos sólidos daqui. */
+  leves: CoisaLeve[];
   /** Porta principal, na calçada: ponto de entrega e de encontro. */
   porta: { x: number; y: number; z: number };
 }

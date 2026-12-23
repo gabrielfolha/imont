@@ -229,6 +229,22 @@ const CATALOGO: Partial<Record<string, (o: Objeto) => Reacao>> = {
   vaso,
   balcao: (o) => leve(o, 'madeira', 46, 0.05),
   corrimao: () => parada('metal', 'marca', 40_000),
+  mesa: (o) => leve(o, 'plastico', 8, 0.3, [
+    { tipo: 'caixa', meia: [0.36, 0.025, 0.36], em: [0, 0.72, 0], peso: 0.6 },
+    { tipo: 'caixa', meia: [0.3, 0.34, 0.3], em: [0, 0.34, 0], peso: 0.4 },
+  ]),
+  cadeira: (o) => leve(o, 'plastico', 2.5, 0.4, [
+    { tipo: 'caixa', meia: [0.2, 0.225, 0.2], em: [0, 0.225, 0], peso: 0.65 },
+    { tipo: 'caixa', meia: [0.2, 0.195, 0.025], em: [0, 0.645, 0.195], peso: 0.35 },
+  ]),
+  // a base pesa: tomba e arrasta, sem sair voando
+  bandeirola: (o) => leve(o, 'plastico', 9, 0.12, [
+    { tipo: 'caixa', meia: [0.2, 0.025, 0.2], em: [0, 0.025, 0], peso: 0.7 },
+    { tipo: 'cilindro', raio: 0.025, altura: 2.05, em: [0, 1.075, 0], peso: 0.2 },
+    { tipo: 'caixa', meia: [0.25, 0.85, 0.02], em: [0.27, 1.45, 0], peso: 0.1 },
+  ]),
+  // poste baixo chumbado raso, com a corrente presa nele
+  corrente: () => ({ ...PLACA, massa: 7, forca: 1800, curso: 0.6, quica: 0.3, corpo: [{ tipo: 'cilindro', raio: 0.055, altura: 0.85, em: [0, 0.425, 0], peso: 1 }] }),
 };
 
 export const reacaoDe = (o: Objeto): Reacao => o.reacao ?? CATALOGO[o.nome]?.(o) ?? parada('concreto', 'marca', 300_000);

@@ -29,7 +29,7 @@ export interface Raspao {
 export const numeroDe = (corpo: JoltModulo.Body): number => corpo.GetID().GetIndexAndSequenceNumber();
 
 /** O que a câmera pode deixar passar na frente dela. */
-const FINOS: ReadonlySet<NomeObjeto> = new Set(['poste', 'placa', 'arvore', 'orelhao', 'cone', 'cavalete', 'saco', 'banco', 'grade', 'propaganda']);
+const FINOS: ReadonlySet<NomeObjeto> = new Set(['poste', 'placa', 'arvore', 'orelhao', 'cone', 'cavalete', 'saco', 'banco', 'grade', 'propaganda', 'mesa', 'cadeira', 'bandeirola', 'corrente']);
 
 /** O retrovisor de fora de um carro tocou em alguma coisa. Ele cede: o carro não sente nada. */
 export interface EspelhoTocado {

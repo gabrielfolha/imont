@@ -3,7 +3,7 @@ import type { Malha, P3 } from '../malha';
 import { sorteio } from '../ruido';
 import { vidro } from './aberturas';
 import { arCondicionado } from './miudezas';
-import { CONCRETO, FIO, PVC, TIJOLO, ZINCO, chance, entre, escolher } from './paleta';
+import { CONCRETO, FIO, PVC, type Sorte, TIJOLO, ZINCO, chance, entre, escolher } from './paleta';
 import type { Ponto } from './paredes';
 
 /*
@@ -13,20 +13,25 @@ import type { Ponto } from './paredes';
 
 export type Olhar = 'rua' | 'lado' | 'fundo';
 
-/** Até esta distância da calçada, um lado voltado para ela é fachada de esquina. */
-const PERTO_DA_RUA = 6;
+/** Até esta distância da calçada, um lado voltado para ela é fachada de esquina, se não houver outro lote no meio. */
+const PERTO_DA_RUA = 8;
+
+/** Quantos andares tem o vizinho que cobre um ponto: 0 é terreno vazio e -1 é não haver lote nenhum. */
+export type Vizinho = (x: number, z: number) => number;
 
 /** Para onde dá o lado de `a` a `b` de um contorno, na base em que a frente olha para +z. `borda` é a distância de um ponto até a calçada mais perto. */
-export function olharDe(a: Ponto, b: Ponto, borda?: (x: number, z: number) => number): Olhar {
+export function olharDe(a: Ponto, b: Ponto, borda?: (x: number, z: number) => number, vizinho?: Vizinho): Olhar {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   const [nx, nz] = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
   const daRua = (k: number): boolean => {
     const [x, z] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
     const d = borda!(x, z);
     // perto da calçada e andando para ela: a lateral de um lote raso também fica perto, mas corre ao longo
-    return d < PERTO_DA_RUA && borda!(x + nx, z + nz) < d - 0.6;
+    if (d >= PERTO_DA_RUA || borda!(x + nx, z + nz) > d - 0.6) return false;
+    return !vizinho || ![0.5, 2.5, 4.5, 6.5].some((s) => s < d && vizinho(x + nx * s, z + nz * s) >= 0);
   };
-  if (borda && l > 3 && [0.1, 0.5, 0.9].every(daRua)) return 'rua';
+  // junto das quinas a calçada mais perto é a da outra ponta do lote: duas amostras das cinco já dizem que ali passa rua
+  if (borda && l > 3 && [0.1, 0.3, 0.5, 0.7, 0.9].filter(daRua).length > 1) return 'rua';
   return nz < -0.6 ? 'fundo' : 'lado';
 }
 
@@ -46,6 +51,27 @@ export interface Empena {
   semente: number;
   /** Só a parede, sem janela nem cano: em cima vai um anúncio pintado. */
   limpa?: boolean;
+  /** Altura até onde a parede ganhou tinta mais nova. */
+  repintada?: number;
+}
+
+/** A tinta que sobrou, ou a que estava em promoção: nunca é a mesma do prédio. */
+const TINTA_NOVA = ['#d9d4c6', '#c9b48c', '#9db0a2', '#aebbc2', '#c79273', '#8f9a9c', '#d8c9a2'] as const;
+
+/**
+ * Até onde pintaram a empena de novo: quem pinta em pé no telhado do vizinho alcança uns dois metros acima dele, e quem
+ * pinta do terreno vazio alcança a altura da escada. Devolve nada quando ninguém pintou. `chao` é o do pé da parede.
+ */
+export function repintada(r: Sorte, vizinho: number, chao: number, topo: number): number | undefined {
+  const [sorte, alcance] = [r(), entre(r, 0, 0.9)];
+  const y = chao + (vizinho > 0 ? vizinho * 3 + 1.6 : 2.7) + alcance;
+  return sorte < (vizinho > 0 ? 0.6 : 0.5) && y < topo - 0.8 ? y : undefined;
+}
+
+/** A faixa de tinta mais nova de um lado de `l` metros. */
+export function faixaNova(m: Malha, l: number, base: number, y: number, semente: number): void {
+  const cor = TINTA_NOVA[Math.floor(((semente * 7.31) % 1) * TINTA_NOVA.length)]!;
+  m.placa(0, l, base, y, 0.007, acabamento('reboco', cor, { sujeira: 0.45, baixo: 'mofo', falha: 0.1 }), { topo: y });
 }
 
 const CASA_DEMOLIDA = ['#9fb8a8', '#8fb0c4', '#d8b98a', '#c98f74', '#d9d4c6', '#a9a08c'] as const;
@@ -100,6 +126,8 @@ export function empena(m: Malha, e: Empena): void {
     if (feitio === 'pintada' && !emenda && chance(nova, 0.4)) for (const y of pisos) m.placa(0, l, y - 0.03, y + 0.03, 0.004, e.detalhe, { topo });
   }
 
+  // com a marca da casa demolida à mostra ninguém pintou nada
+  if (e.repintada !== undefined && !sombra.tem) faixaNova(m, l, base, e.repintada, e.semente);
   if (sombra.tem) {
     // a casa do lado caiu e a parede dela ficou pintada aqui, com a linha do telhado e o azulejo da cozinha
     const alto = Math.max(base + 0.6, Math.min(e.chao + sombra.alta, topo - 1.2));

@@ -150,11 +150,11 @@ export class Colisao {
   livre(p: Pose, folga: number): boolean {
     const [s, c] = [Math.sin(p.rumo), Math.cos(p.rumo)];
     for (const [x, z] of this.pneus) if (!this.piso.rodavel(p.x + x * c + z * s, p.z - x * s + z * c, p.y)) return false;
-    let [baixo, alto] = [-Infinity, Infinity];
+    let [baixo, alto, atras, frente] = [-Infinity, Infinity, 0, 0];
     if (this.andares) {
-      const atras = p.y ?? this.piso.altura(p.x, p.z);
       const e = this.ficha.entreEixos;
-      const frente = this.piso.altura(p.x + e * s, p.z + e * c, atras + SUBIDA_POR_CARRO);
+      atras = p.y ?? this.piso.altura(p.x, p.z);
+      frente = this.piso.altura(p.x + e * s, p.z + e * c, atras + SUBIDA_POR_CARRO);
       [baixo, alto] = [Math.min(atras, frente) + this.ficha.vaoLivre, Math.max(atras, frente) + this.ficha.altura + 0.05];
     }
     const [mx, mz] = [p.x + this.centro * s, p.z + this.centro * c];
@@ -164,12 +164,22 @@ export class Colisao {
     for (const g of perto) {
       if (g.topo < baixo || g.base > alto) continue;
       if (Math.hypot(g.cx - mx, g.cz - mz) > g.alcance + this.alcance + folga) continue;
+      if (atras !== frente && g.base > alto - Math.abs(frente - atras) && g.base > this.teto(g, p, s, c, atras, frente)) continue;
       if (encosta(casco, p, s, c, g, 0)) return false;
       if (g.topo < (this.andares ? baixo - this.ficha.vaoLivre : this.piso.altura(g.cx, g.cz)) + ESPELHO.baixo) continue;
       // espelho com espelho ou com parede: a folga vai no obstáculo
       for (const e of this.espelhos) if (encosta(e, p, s, c, g, folga * 0.6)) return false;
     }
     return true;
+  }
+
+  /** A altura do teto debaixo deste obstáculo: com o bico já no alto da rampa, a traseira ainda passa baixa sob a viga da boca. */
+  private teto(g: Figura, p: Pose, s: number, c: number, atras: number, frente: number): number {
+    const { altura, entreEixos, comprimento } = this.ficha;
+    const [de, ate] = [this.centro - comprimento / 2, this.centro + comprimento / 2];
+    const em = g.pontos.map((q) => (q[0] - p.x) * s + (q[1] - p.z) * c);
+    const ponta = frente > atras ? Math.max(...em) + g.raio : Math.min(...em) - g.raio;
+    return atras + ((frente - atras) * Math.min(ate, Math.max(de, ponta))) / entreEixos + altura + 0.05;
   }
 
   /** A mesma pose com a altura do piso, vindo de quem estava em `y`. */

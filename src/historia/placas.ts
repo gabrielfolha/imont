@@ -23,8 +23,11 @@ export class Placas {
     this.cidade.marcos.forEach((m, i) => {
       if (this.postas.has(i) || Math.hypot(m.x - x, m.z - z) > PERTO) return;
       const l = this.cidade.marco(m.tipo);
-      // quem espera na porta não fica atrás dela
-      const [px, pz] = [l.porta.x - Math.sin(l.rumo) * 2.4, l.porta.z - Math.cos(l.rumo) * 2.4];
+      const [s, c] = [Math.sin(l.rumo), Math.cos(l.rumo)];
+      // quem espera na porta não fica atrás dela; e onde a frente é toda entrada de carro, ela vai para o lado de onde se encosta
+      const ate = (l.x - l.porta.x) * s + (l.z - l.porta.z) * c;
+      const ao = Math.abs(ate) < 3 ? -2.4 : ate;
+      const [px, pz] = [l.porta.x + s * ao, l.porta.z + c * ao];
       const y = this.chaoDaRua(px, pz);
       if (y === null) return;
       this.postas.add(i);

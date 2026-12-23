@@ -17,6 +17,8 @@ export interface Vitrina {
   letreiro: number;
   texto: string;
   marquise?: boolean;
+  /** Quem não tem o que mostrar: só porta de aço e janela alta, e o letreiro é pintado na parede. */
+  fechada?: boolean;
 }
 
 /** Do vidro e da porta de aço até a parede. A física corta a parede reta. */
@@ -37,11 +39,12 @@ export function terreoNaEsquina(o: Obra, i: number, l: number, piso: number, v: 
   // a vitrine vira a esquina até certo ponto; daí para o fundo é porta de aço, parede e janelinha de depósito
   const ate = Math.max(1, Math.round(n * entre(r, 0.35, 1)));
   const daFrente = (k: number): number => (i === 1 ? k : n - 1 - k);
+  const portao = Math.floor(r() * n);
   for (let k = 0; k < n; k++) {
     const [x0, x1] = [(l * k) / n + 0.28, (l * (k + 1)) / n - 0.28];
     const baixo = Math.max(chao(x0), chao(x1)) + 0.04;
     const [sorte, aberta] = [r(), r()];
-    const oque = teto - baixo < 1.3 ? 'nada' : daFrente(k) < ate ? (sorte < 0.78 ? 'vidro' : 'aco') : sorte < 0.45 ? 'aco' : sorte < 0.75 ? 'alta' : 'nada';
+    const oque = teto - baixo < 1.3 ? 'nada' : v.fechada ? (k === portao || sorte < 0.2 ? 'aco' : sorte < 0.85 ? 'alta' : 'nada') : daFrente(k) < ate ? (sorte < 0.78 ? 'vidro' : 'aco') : sorte < 0.45 ? 'aco' : sorte < 0.75 ? 'alta' : 'nada';
     if (oque === 'nada') continue;
     if (oque === 'aco') {
       // baixada até o chão da calçada, mesmo na ladeira
@@ -65,12 +68,14 @@ export function terreoNaEsquina(o: Obra, i: number, l: number, piso: number, v: 
       for (const y of [y0 - 0.03, teto - 0.02]) m.caixa(x0 - 0.025, x1 + 0.025, y, y + 0.05, 0, 0.045, esquadria, 'fcb');
     });
   }
+  if (!v.letreiro) return;
   // letreiro: a chapa da frente dobra a esquina, inteira ou só o primeiro pedaço
   const larga = Math.min(l, chance(r, 0.5) ? l : (l * ate) / n + 0.3);
   const [q0, q1] = i === 1 ? [0, larga] : [l - larga, l];
   const [y0, y1] = [teto + 0.1, teto + 0.1 + v.letreiro];
-  const grosso = sobe > 0.9 ? 0.06 : 0.12;
-  m.caixa(q0, q1, y0, y1, 0, grosso, ACM(v.marca[0]), 'fedcb', { topo: y1 });
+  const grosso = v.fechada ? 0.008 : sobe > 0.9 ? 0.06 : 0.12;
+  if (v.fechada) m.placa(q0, q1, y0, y1, grosso, acabamento('reboco', v.marca[0], { sujeira: 0.6, falha: 0.12, baixo: 'mofo' }), { topo: y1 });
+  else m.caixa(q0, q1, y0, y1, 0, grosso, ACM(v.marca[0]), 'fedcb', { topo: y1 });
   if (larga > 3 && sobe < 1.8) escrever(o, v.texto, q0 + 0.35, Math.min(q1, q0 + 9) - 0.35, y0 + v.letreiro * 0.17, y1 - v.letreiro * 0.17, grosso + 0.005, v.marca[1], { brilho: 0.5 });
   if (v.marquise && sobe < 0.3) marquise(o, 0, l, y0 - 0.3, 1, 0.16, CONCRETO, false);
 }

@@ -2,10 +2,10 @@ import { acabamento } from '../cenario/camadas';
 import { mancha } from '../cenario/chao';
 import { chance, entre, escolher } from '../cenario/construcao/paleta';
 import type { Malha, P3 } from '../cenario/malha';
-import { type Especie, type Sorte, araucaria, bola, raioDaCopa } from '../cenario/plantas/arvores';
+import { type Especie, type Sorte, araucaria, bola, copaSolta, raioDaCopa } from '../cenario/plantas/arvores';
 import { caidas, capim } from '../cenario/plantas/jardim';
 import { type Pe, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/postes';
-import type { NomeCoisa } from '../mapa/coisas';
+import type { Feitio, NomeCoisa } from '../mapa/coisas';
 import { sorteio } from '../mapa/sorteio';
 import { contornoDeFora } from './cruzamentos';
 import type { Bloco, Estacao, PecaVia, Predio, UsoPredio } from './formato';
@@ -41,7 +41,7 @@ export interface PlanoCalcadas {
   /** De que poste para que fachada desce o ramal. */
   ramais: [Pe, P3][];
   /** (dx, dz) aqui é o comprido da coisa. */
-  coisas: { nome: NomeCoisa; lugar: Pe }[];
+  coisas: { nome: NomeCoisa; lugar: Pe & Feitio }[];
   mato: P3[];
   /** A terra entre as duas pistas da avenida, de guia a guia: fileiras de pares de pontos. */
   canteiros: [P3, P3][][];
@@ -69,7 +69,7 @@ function ateFrente(p: Predio, x: number, z: number): number {
 const MEIA: Partial<Record<NomeCoisa, number>> = { lixeira: 0.6, orelhao: 0.6, banco: 1, banca: 1.6, saco: 0.5 };
 
 /** O que vai nas calçadas de `bloco`. `vizinhos` são os blocos em volta que existem, com ele próprio, `chao` é o terreno deles e `lado` o tamanho do bloco, como em `gerarBloco`. */
-export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao: Pick<Chao, 'medir'>, lado: number): PlanoCalcadas {
+export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao: Pick<Chao, 'medir' | 'ateLote'>, lado: number): PlanoCalcadas {
   const trechos = trechosDe(vizinhos);
   const predios = vizinhos.flatMap((b) => b.predios);
   const plano: PlanoCalcadas = { ...semRua(), ...planejarVazios(bloco, trechos, predios, chao, lado) };
@@ -292,11 +292,15 @@ const DE_LONGE: Record<Exclude<Especie, 'araucaria'>, readonly [tronco: number, 
   ligustro: [1.9, 3.5], sibipiruna: [2.4, 5.2], extremosa: [1.5, 3], ipe: [2.1, 4.4], jeriva: [5.6, 2.6], bananeira: [0.8, 2.6],
 };
 
-function deLonge(m: Malha, { x, y, z }: { x: number; y: number; z: number }, especie: Especie, porte: number, r: Sorte): void {
+/** Até quantas árvores de quintal e pasto por bloco ganham a copa de meia distância. */
+const COPAS_SOLTAS = 120;
+
+function deLonge(m: Malha, { x, y, z }: { x: number; y: number; z: number }, especie: Especie, porte: number, r: Sorte, solta = false): void {
   if (especie === 'araucaria') return m.em({ x, y, z, dx: 1, dz: 0 }, () => araucaria(m, porte, r, true));
   const [tronco, copa] = DE_LONGE[especie];
   m.tubo([x, y - 0.2, z], [x, y + (tronco + 0.5) * porte, z], 0.12 * porte, TRONCO, 4, 0.09 * porte);
-  bola(m, x, y + tronco * porte, z, copa * porte, r);
+  if (solta && especie !== 'jeriva' && especie !== 'bananeira') copaSolta(m, x, y + tronco * porte, z, copa * porte, r, especie);
+  else bola(m, x, y + tronco * porte, z, copa * porte, r, especie);
 }
 
 /**
@@ -333,9 +337,11 @@ export function desenharCalcadas(m: Malha, plano: PlanoCalcadas): void {
     else desenharSolta(m, { nome: 'poste', ...p });
   }
   for (const f of plano.fechos) desenharFecho(m, f);
+  // na mata fechada uma copa esconde a outra; solta no pasto ou no quintal, cada uma aparece inteira
+  const soltas = !m.simples && plano.quintal.length <= COPAS_SOLTAS;
   for (const q of plano.quintal) {
     const r = sorteio(semente(q.x * 10, q.z * 10));
-    const longe = () => m.com({ simples: true }, () => deLonge(m, q, q.especie, q.porte, r));
+    const longe = () => m.com({ simples: true }, () => deLonge(m, q, q.especie, q.porte, r, soltas));
     if (!q.cheia) longe();
     else if (m.simples) m.peca('arvore', q.x, q.z, longe);
     else desenharSolta(m, { nome: 'arvore', ...q, dx: 1, dz: 0 });

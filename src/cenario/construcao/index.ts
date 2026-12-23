@@ -23,6 +23,10 @@ export interface Terreno {
   chao(a: number): number;
   uso: Uso;
   semente: number;
+  /** Lados do contorno (o lado k vai de contorno[k] a contorno[k + 1]) que são parede de divisa: sem janela e sem beiral. */
+  colados?: readonly number[];
+  /** Até onde vai o muro da esquerda, da frente para dentro; sem isto, até o fundo. */
+  muroAte?: number;
   /** Contorno da construção, em qualquer sentido. Sem ele, a casa se ajeita sozinha num terreno de `fundo` metros. */
   contorno?: readonly Ponto[];
   fundo?: number;
@@ -33,6 +37,8 @@ export interface Terreno {
   garagem?: number;
   /** Prédio solto na rua, sem muro nem quintal: é o caso de contorno que já encosta na calçada. */
   semFrente?: boolean;
+  /** Parede na divisa de um lote em que há outra casa: a cobertura fica atrás da platibanda, sem beiral por cima do vizinho. */
+  rente?: boolean;
   /** Ponto mais baixo do chão em volta do contorno: na encosta, o embasamento desce até ele em vez de a construção ficar no ar. */
   fundacao?: number;
 }
@@ -95,7 +101,7 @@ export function construir(m: Malha, t: Terreno): Implantacao {
           const k = padrao[0] / largura;
           l.padrao = [p[0] + (q[0] - p[0]) * k, padrao[1], p[1] + (q[1] - p[1]) * k];
         }
-        terreno(m, c, fundo, t.uso, r);
+        terreno(m, c, fundo, t.uso, r, t.muroAte);
         if (!t.contorno) plantarTerreno(c, t.uso, tipo, topo, fundo, t.semente);
       }
       if (contorno && t.fundacao !== undefined && t.fundacao < quintal - 0.35) {
@@ -103,7 +109,7 @@ export function construir(m: Malha, t: Terreno): Implantacao {
         m.marcar('base');
         m.com({ solo }, () => volume(m, arrumar(contorno), solo - 0.4, quintal - 0.3, { ...paleta.detalhe, sujeira: 0.8 }));
       }
-      if (contorno && t.uso !== 'loja' && t.uso !== 'predio') generica(c, contorno, t.andares ?? 1, t.uso === 'casa' || t.uso === 'madeira');
+      if (contorno && t.uso !== 'loja' && t.uso !== 'predio') generica(c, contorno, t.andares ?? 1, !t.rente && (t.uso === 'casa' || t.uso === 'madeira'), t.colados);
       else if (t.uso === 'casa') terrea(c);
       else if (t.uso === 'madeira') deMadeira(c);
       else if (t.uso === 'sobrado') sobrado(c);
@@ -127,7 +133,7 @@ function tipoDeFrente(uso: Uso, r: Sorte): TipoFrente {
 }
 
 /** Quintal, rampa do carro, caminho até a porta e os muros de divisa. */
-function terreno(m: Malha, c: Canteiro, fundo: number, uso: Uso, r: Sorte): void {
+function terreno(m: Malha, c: Canteiro, fundo: number, uso: Uso, r: Sorte, muroAte = fundo): void {
   const { largura: L, quintal: y } = c;
   const gramado: Acabamento = uso === 'muro' || uso === 'obra'
     ? acabamento('terra', '#ffffff', { baixo: 'grama', falha: uso === 'muro' ? 0.75 : 0.3 })
@@ -152,8 +158,8 @@ function terreno(m: Malha, c: Canteiro, fundo: number, uso: Uso, r: Sorte): void
   const crua = chance(r, 0.35) ? TIJOLO : acabamento('reboco', '#b3ada0', { sujeira: 0.8, baixo: 'mofo', falha: 0.35 });
   const divisa = c.idade < NOVA ? { ...c.p.detalhe, sujeira: 0.25 } : crua;
   m.com({ solo: y }, () => {
-    m.caixa(-0.07, 0.07, y - 1.4, y + h, -fundo, -0.02, divisa, 'fedc', { topo: y + h });
-    m.caixa(-0.1, 0.1, y + h, y + h + 0.04, -fundo, -0.02, CONCRETO, 'fedcb');
+    m.caixa(-0.07, 0.07, y - 1.4, y + h, -muroAte, -0.02, divisa, 'fedct', { topo: y + h });
+    m.caixa(-0.1, 0.1, y + h, y + h + 0.04, -muroAte, -0.02, CONCRETO, 'fedcb');
     m.caixa(0, L, y - 1.4, y + h, -fundo - 0.14, -fundo, divisa, 'ftc', { topo: y + h });
   });
 }

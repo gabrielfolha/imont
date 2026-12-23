@@ -5,6 +5,7 @@ import { planejarLoteMurado } from '../src/cenario/construcao/bairro/lote-murado
 import { olharDe } from '../src/cenario/construcao/empena';
 import { Malha, type MateriaisMalha } from '../src/cenario/malha';
 import { Colados, type Erguido, type Lugar, type MateriaisColados, type TipoComercio, erguerComercio } from '../src/marcos';
+import { RAMOS } from '../src/marcos/nomes';
 import { CENTRO, MIOLO, noCentro } from '../src/real/centro';
 import { type Indice, lerBloco } from '../src/real/formato';
 import { PISOS, marcaDoPiso, pisoDo } from '../src/real/pisos-calcada';
@@ -34,7 +35,7 @@ function erguer(l: Lugar, simples: boolean): { feito: Erguido; tri: number; fini
 const deEsquina = (tipo: TipoComercio, s: number, rampa = 0, terreo?: readonly TipoComercio[]): Lugar => {
   const l = lugar(tipo, s, rampa, { recuo: 0, calcada: 2 });
   const largura = l.frente[1][0];
-  return { ...l, centro: true, borda: (a, d = 0) => Math.min(0.3 - d, largura + 0.3 - a), ...(terreo && { terreo }) };
+  return { ...l, centro: true, borda: (a, d = 0) => Math.min(0.3 - d, largura + 0.3 - a), ...(terreo && { terreo: terreo.map((t) => ({ tipo: t, nome: RAMOS[t] })) }) };
 };
 
 describe('o centro da cidade', () => {
@@ -46,6 +47,34 @@ describe('o centro da cidade', () => {
     // a lateral de um lote raso fica perto da calçada da frente, mas não dá para ela
     expect(olharDe([10, 0], [10, -5], (_, z) => 0.3 - z)).toBe('lado');
     expect(olharDe([10, 0], [10, -14])).toBe('lado');
+    // recuada da outra rua, ou com ela em diagonal, continua de esquina; com um lote no meio, não
+    const recuada = (x: number, z: number) => Math.min(0.3 - z, 16.2 - x);
+    expect(olharDe([10, 0], [10, -14], recuada)).toBe('rua');
+    expect(olharDe([10, 0], [10, -14], (x, z) => Math.min(0.3 - z, 12 - x - z * 0.3))).toBe('rua');
+    expect(olharDe([10, 0], [10, -14], recuada, (x) => (x > 10.2 && x < 15 ? 0 : -1))).toBe('lado');
+  });
+
+  it.each(['roupa', 'bar', 'farmacia', 'oficina', 'borracharia', 'concessionaria', 'mercado', 'escola', 'hospital', 'hotel', 'escritorios', 'apartamentos', 'galeria'] as const)('%s de esquina tem vitrine, porta ou janela também na outra rua, embaixo e em cima', (tipo) => {
+    for (let s = 0; s < 8; s++) {
+      const l = deEsquina(tipo, s);
+      const largura = l.frente[1][0];
+      const [m, x] = [new Malha(), new Colados()];
+      erguerComercio(m, x, l);
+      let [embaixo, emCima] = [0, 0];
+      for (const g of [m.montar(materiais), x.montar(colados)]) g.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        const p = (o.geometry as BufferGeometry).attributes['position']!;
+        for (let k = 0; k < p.count; k++) {
+          const [fora, y, z] = [p.getX(k) - largura, p.getY(k), p.getZ(k)];
+          // dentro da parede fica o vidro recuado; por fora, o que é rente a ela. As quinas do prédio não contam
+          if (z > -1 || z < -8 || Math.abs(fora) > 0.2 || Math.abs(fora) < 0.0095) continue;
+          if (y > 0.3 && y < 3.2) embaixo++;
+          else if (y > 4.2) emCima++;
+        }
+      });
+      expect(embaixo, `térreo, semente ${s}`).toBeGreaterThan(3);
+      if (l.andares > 1) expect(emCima, `andares, semente ${s}`).toBeGreaterThan(3);
+    }
   });
 
   it.each(['roupa', 'bar', 'galeria', 'apartamentos', 'escritorios'] as const)('%s de esquina, no plano e na ladeira: a física de longe é a de perto e o desenho cabe', (tipo) => {
@@ -70,7 +99,7 @@ describe('o centro da cidade', () => {
     const { lado, blocos } = ler('indice.json') as Indice;
     let [murados, crus] = [0, 0];
     for (const k of ['-1_-1', '0_-1', '-1_0', '0_0'].filter((q) => blocos.includes(q))) {
-      const cru = ler(`b_${k}.json`) as { predios: { u: string }[] };
+      const { cad: _, ...cru } = ler(`b_${k}.json`) as { cad?: 1; predios: { u: string }[] };
       crus += cru.predios.filter((p) => p.u === 'terreno').length;
       const { predios } = lerBloco(cru, lado);
       murados += predios.filter((p) => p.uso === 'terreno' && Math.hypot(...p.contorno[0]!) < MIOLO).length;

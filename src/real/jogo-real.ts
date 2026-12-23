@@ -65,6 +65,7 @@ import { LoteNoMapa } from './lote-no-mapa';
 import type { MapaNaCidade } from './mapa-na-cidade';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
+import { CasaNoJogo } from '../casa/ligacao';
 import { Atendimento } from './frentista';
 import { ALCANCE_DA_CAMERA, type LuzDeBase, Paisagem } from './paisagem';
 import { Passeio } from './passeio';
@@ -197,12 +198,13 @@ export class JogoReal {
     if (comeco?.dia) cidade.passarHora(comeco.dia.minutos);
     cidade.entrarNa(cena);
     cena.add(modelo.grupo);
-    const { restaurante } = mapas.lotes;
+    const { restaurante, casa: loteDaCasa } = mapas.lotes;
     // só depois da cidade: o chão do lote entra por cima do dela
     const lote = restaurante ? new Lote(new RestauranteNaCidade(mapas, restaurante), cena, passeio.mundo, unicos) : null;
     // o que se derruba nas calçadas e no lote: perto de quem joga tem corpo, longe é só desenho
     if (lote) passeio.chaoDe = lote.chaoDe(passeio.chaoDe);
-    const soltas = (cidade.soltas = new RuaQueQuebra(passeio.mundo, passeio.quebra, unicos, (px, pz) => (lote?.casa.dentro(px, pz) ? lote.casa.mapa.altura(px, pz, passeio.dele.objeto.pos[1] + 0.3) : null)));
+    const casa = loteDaCasa ? new CasaNoJogo(loteDaCasa, cena, passeio, unicos, lote?.lampadas ?? null) : null;
+    const soltas = (cidade.soltas = new RuaQueQuebra(passeio.mundo, passeio.quebra, unicos, (px, pz) => (lote?.casa.dentro(px, pz) ? lote.casa.mapa.altura(px, pz, passeio.dele.objeto.pos[1] + 0.3) : (casa?.casa.altura(px, pz, passeio.dele.objeto.pos[1]) ?? null))));
     if (lote) soltas.quebrados.registrar(lote.montado);
     cena.add(soltas.quebrados.grupo);
     // os carros parados viram carro de verdade perto do jogador, e só onde o chão do bloco já está firme
@@ -223,7 +225,7 @@ export class JogoReal {
       }
     }
     await avisar(0.8, 'Aquecendo a placa de vídeo');
-    const jogo = new JogoReal(app, video, cena, vistas, sol, luz, cidade, lote, soltas, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
+    const jogo = new JogoReal(app, video, cena, vistas, sol, luz, cidade, lote, soltas, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas, casa);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await fotos;
     // enquanto a placa de vídeo compila, o processador espera: é a hora de abrir a de som
@@ -243,6 +245,8 @@ export class JogoReal {
     private readonly lote: Lote | null, readonly soltas: RuaQueQuebra, readonly passeio: Passeio, public modelo: ModeloCarro, private espelhos: Retrovisores, readonly indice: Indice,
     /** O que se sabe da cidade em volta de quem joga: a janela anda com ele. */
     readonly consulta: ConsultaCidade,
+    /** A casa do personagem, em que se entra. Nula se a cidade não tem o lote dela. */
+    readonly casa: CasaNoJogo | null,
   ) {
     this.meioDia = { sol: sol.luz.intensity, cor: sol.luz.color.clone(), ambiente: cena.environmentIntensity };
     this.entrada = new Entrada(video.r.domElement, this.ajustes, this.opcoes);
@@ -273,13 +277,14 @@ export class JogoReal {
     this.cameras.inclinacao = () => 0;
     this.cameras.paredes = [];
     lote?.porCameras(this.cameras, () => this.modelo.grupo.position.y);
+    casa?.ligar(this);
     this.cameras.trocar('atras');
     this.hud.raiz.classList.add('real');
     this.hud.usarAjuda('normal');
     this.hud.porMapas(this.minimapa);
     this.hud.painel.usarCarro(passeio.ficha.id, modelo);
     this.cameraRe.usarCarro(modelo, passeio.ficha);
-    this.hud.raiz.append(this.cameraRe.raiz, this.relogio.raiz, this.rua, el('div', { class: 'creditoMapa' }, '© colaboradores do OpenStreetMap · Microsoft · Copernicus'));
+    this.hud.raiz.append(this.cameraRe.raiz, this.relogio.raiz, this.rua, el('div', { class: 'creditoMapa' }, '© colaboradores do OpenStreetMap · Microsoft · Copernicus · IBGE'));
     this.hud.raiz.hidden = false;
     this.pausa = this.criarPausa();
     this.turno = lote && new TurnoNaCidade(this, lote);
@@ -362,7 +367,8 @@ export class JogoReal {
 
   private usarVida(vida: Vida): void {
     this.vida = vida;
-    vida.terreo = this.lote?.terreo ?? vida.terreo;
+    const { terreo } = vida;
+    vida.terreo = (x, z) => this.lote?.terreo(x, z) ?? this.casa?.terreo(x, z) ?? terreo(x, z);
     vida.usarMundo(this.passeio.mundo, (x, z) => this.passeio.pisoEm(x, z));
     const { cidade, passeio } = this;
     vida.usarRua(() => cidade.portas, () => cidade.gente, {
@@ -389,7 +395,7 @@ export class JogoReal {
     const versao = frota.versao + quebra.versao;
     if ((vista.ha += dt) < REPARAR || (vista.versao === versao && vista.fixos === vida.fixos)) return;
     this.vista = { versao, fixos: vida.fixos, ha: 0 };
-    vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...soltas.caidos, ...frota.carros.filter((c) => c !== dele).map(({ objeto }) => noAndar(objeto))]));
+    vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...(this.casa?.casa.estorvos ?? []), ...soltas.caidos, ...frota.carros.filter((c) => c !== dele).map(({ objeto }) => noAndar(objeto))]));
   }
 
   private criarPausa(): HTMLElement {
@@ -515,7 +521,7 @@ export class JogoReal {
     if (!jogando) return hud.dica.mostrar(null);
     const { doTurno } = this;
     if (doTurno) return hud.dica.mostrar(doTurno.dica);
-    const outra = this.cuidado.dica ?? this.historia?.rotina.dica;
+    const outra = this.cuidado.dica ?? this.casa?.dica ?? this.historia?.rotina.dica;
     if (outra) return hud.dica.mostrar(outra);
     const rotulo = quem.modo === 'aPe' && alvo && dica ? this.expediente?.rotulo(alvo) : null;
     hud.dica.mostrar(rotulo ? 'entrar no carro' : dica, rotulo ?? null);
@@ -525,7 +531,7 @@ export class JogoReal {
   private porta(): void {
     const { aPe, doTurno } = this;
     if (doTurno) return doTurno.fazer();
-    if (this.historia?.rotina.agir()) return;
+    if (this.casa?.agir() || this.historia?.rotina.agir()) return;
     const desceu = !aPe.fora && aPe.quem.podeDescer;
     aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
     if (!desceu) return;
@@ -611,7 +617,7 @@ export class JogoReal {
       // desvira o carro onde ele está
       const f = this.passeio.foto();
       const [x, y, z] = f.pos;
-      this.passeio.colocar(x, z, rumoDe(f.rot), this.lote?.casa.dentro(x, z) ? y + NO_ANDAR : undefined);
+      this.passeio.colocar(x, z, rumoDe(f.rot), this.lote?.casa.dentro(x, z) || this.casa?.casa.dentro(x, z) ? y + NO_ANDAR : undefined);
     } else if (a === 're') {
       if (cambio.alternarRe(v)) this.entrada.tirarPe();
       else this.hud.avisar('Pare o carro para engatar a ré');
@@ -649,6 +655,7 @@ export class JogoReal {
       p.avancar(dt, () => (aPe.fora ? this.entrada.largado() : aPe.quem.pedais(this.entrada.comando(p.carro.velocidade, PASSO) as ComandoCompleto)));
       if (aPe.parouParaDescer) this.porta();
       aPe.passo(dt, this.entrada.andar());
+      this.casa?.passo(dt);
       historia?.passo(dt);
       this.turno?.passo(dt);
     }
@@ -728,6 +735,7 @@ export class JogoReal {
     r.info.reset();
     const quem = fora ? aPe.quem.corpo.malha.getWorldPosition(this.alvo) : this.modelo.grupo.position;
     this.sol.seguir(quem);
+    this.casa?.desenhar(x, z);
     this.lote?.seguir(quem);
     const re = this.cameraRe.ligar(jogando && !fora && p.cambio.marcha === 'R' && queremCameraRe(this.opcoes));
     const vez = this.rodizio.vez(fora ? aPe.quem.andante.rapidez : p.carro.velocidade, re);

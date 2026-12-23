@@ -7,11 +7,13 @@
  * Nos arquivos tudo é inteiro: centímetros a partir do canto do bloco, altura em centímetros acima da base do relevo
  * e rumo em décimos de milésimo de radiano. Aqui dentro tudo já está em metros e em coordenadas da cidade.
  *
- * Dos dados abertos só chegam aqui forma, nome de rua e TIPO de lugar. Nenhum nome de comércio nem dado de pessoa.
+ * Dos dados abertos chegam aqui forma, andares, nome de rua e, de cada comércio, o ramo e o que se lê na fachada, já filtrado por
+ * ferramentas/cidade/letreiros.mjs. Nenhum dado de pessoa, número, CEP ou lugar de moradia.
  */
 
 import { emPisoDeMarco, naVagaDeMarco } from '../marcos/bloco';
-import { comInventados } from './lotes-inventados';
+import { RAMOS, type TipoComercio } from '../marcos/nomes';
+import type { LojaDoTerreo } from '../marcos/tipos';
 import { comMiolo } from './miolo';
 
 export type TipoVia = 'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico';
@@ -20,7 +22,9 @@ export type UsoPredio =
   | 'casa' | 'sobrado' | 'edicula' | 'comercio' | 'predio' | 'galpao' | 'escola' | 'igreja' | 'posto' | 'mercado' | 'farmacia'
   | 'restaurante' | 'banco' | 'saude' | 'hotel' | 'loja' | 'escritorio' | 'esporte' | 'publico'
   /** Terreno sem prédio, fechado na calçada por muro, tapume ou grade: só no centro, por regra. O contorno é o do lote. */
-  | 'terreno';
+  | 'terreno'
+  /** Prédio que estava em obra quando o Censo passou. */
+  | 'obra';
 
 /** Corte transversal da via num ponto do eixo. Quem anda no sentido das estações tem a esquerda em (cos rumo, -sin rumo). */
 export interface Estacao {
@@ -144,6 +148,14 @@ export interface Predio {
   semente: number;
   /** Lote completado por regra onde as fontes não têm contorno: não é um prédio medido. */
   porRegra: boolean;
+  /** O ramo que o cadastro de endereços ou o mapa dá a este prédio. Sem isto, a cidade escolhe um pela semente e inventa o nome. */
+  comercio?: TipoComercio | 'galpao';
+  /** O que se lê na fachada quando `comercio` é conhecido: o nome do lugar ou, sem ele, a palavra do ramo. */
+  nome?: string;
+  /** Lojas embaixo de um prédio conhecido, na ordem da calçada. Vazio: o cadastro diz que não há. */
+  terreo?: LojaDoTerreo[];
+  /** Lados do contorno (o lado k vai de contorno[k] a contorno[k + 1]) que são parede de divisa, colada no vizinho: sem beiral nem janela. */
+  divisas?: number[];
 }
 
 export interface Bloco {
@@ -173,7 +185,7 @@ export interface Indice {
   relevo: { x0: number; z0: number; passo: number; nx: number; nz: number; base: number };
   partida: { x: number; z: number; rumo: number };
   /** Lotes inventados que o preparo reservou. Pose do meio da frente, na divisa com a calçada: +Z entra no lote e +X corre no sentido do trânsito; `y` é o piso. */
-  lotes?: Partial<Record<'restaurante' | 'casa', LoteReservado>>;
+  lotes?: Partial<Record<'restaurante' | 'casa' | 'posto' | 'mercado', LoteReservado>>;
   creditos: string[];
 }
 
@@ -182,9 +194,19 @@ interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number;
 interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
   cruzamentos: { x: number; z: number; y: number; s: number; no?: number; rt?: [number, number]; lg?: number; b: BracoCru[] }[];
-  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number }[];
+  /** `c` é o ramo, `n` o letreiro (só quando não é a palavra do ramo) e `t` as lojas do térreo, cada uma "ramo" ou "ramo:letreiro". */
+  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number; dv?: number[]; c?: NonNullable<Predio['comercio']>; n?: string; t?: string[] }[];
   arvores: number[];
+  /** Gravado com o cadastro de endereços: vazio sem endereço é vazio mesmo, e ali não se inventa loja. */
+  cad?: 1;
 }
+
+const letreiroDoRamo = (c: NonNullable<Predio['comercio']>): string => (c === 'galpao' ? '' : RAMOS[c]);
+const lojaCrua = (t: string): LojaDoTerreo => {
+  const k = t.indexOf(':');
+  const tipo = (k < 0 ? t : t.slice(0, k)) as TipoComercio;
+  return { tipo, nome: k < 0 ? RAMOS[tipo] : t.slice(k + 1) };
+};
 
 /**
  * Do arquivo para metros da cidade. Estações iguais em dois lugares saem com exatamente os mesmos números.
@@ -196,7 +218,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
   const estacao = (e: number[], k: number, s: number): Estacao => ({ x: (e[k]! + ox) / 100, z: (e[k + 1]! + oz) / 100, y: e[k + 2]! / 100, rumo: e[k + 3]! / 1e4, s });
   const medidas = (v: ViaCrua | BracoCru): MedidasVia => ({ tipo: v.k, g: v.g / 100, calcada: [v.c[0] / 100, v.c[1] / 100], maoUnica: v.m === 1, faixas: v.f, piso: v.p, nome: b.nomes[v.n] ?? '', ...(v.ro === 1 && { rotatoria: true as const }) });
   const ponta = (bits: number): Ponta => ({ cruzamento: (bits & 1) !== 0, faixaPedestre: (bits & 2) !== 0, linhaPare: (bits & 4) !== 0, cede: (bits & 8) !== 0 });
-  return comMiolo(comInventados({
+  const lido: Bloco = {
     i: b.i,
     j: b.j,
     vias: b.vias.map((v) => {
@@ -221,10 +243,14 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
     predios: b.predios.map((p) => {
       const contorno: [number, number][] = [];
       for (let k = 0; k < p.p.length; k += 2) contorno.push([(p.p[k]! + ox) / 100, (p.p[k + 1]! + oz) / 100]);
-      return { contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1 };
+      return {
+        contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1, ...(p.dv && { divisas: p.dv }),
+        ...(p.c && { comercio: p.c, nome: p.n ?? letreiroDoRamo(p.c), terreo: (p.t ?? []).map(lojaCrua) }),
+      };
     }).filter((p) => !naVagaDeMarco(p)),
     arvores: Array.from({ length: b.arvores.length / 2 }, (_, k): [number, number] => [(b.arvores[k * 2]! + ox) / 100, (b.arvores[k * 2 + 1]! + oz) / 100]).filter(([x, z]) => !emPisoDeMarco(x, z)),
-  }));
+  };
+  return b.cad ? lido : comMiolo(lido);
 }
 
 export const chaveBloco = (i: number, j: number): string => `${i}_${j}`;

@@ -1,4 +1,4 @@
-import { type Andamento, type Caderno, type Presenca, anotarRecado, mexerDinheiro, mexerRelacao, relacao } from './caderno';
+import { type Andamento, type Caderno, type Presenca, anotarRecado, eOLote, mexerDinheiro, mexerRelacao, relacao } from './caderno';
 import { RECEITAS, bater, contar, gastar } from './coisas';
 import { turnosFeitos } from './dia';
 import { ELENCO } from './elenco';
@@ -76,10 +76,10 @@ export class Motor {
     return r && r.longe < 1 ? casa! : this.cidade.casa();
   }
 
-  /** O jogador escolheu outro portão. O que já estava combinado na casa velha continua lá. */
+  /** O jogador escolheu este portão; o da primeira casa o põe de volta nela. O que já estava combinado na casa velha continua lá. */
   morarEm(casa: Lugar): void {
     this.caderno.casa = casa;
-    this.caderno.mudou = true;
+    this.caderno.mudou = !eOLote(casa, this.cidade.casa().porta);
     this.ouvintes.mudou();
   }
 

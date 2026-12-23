@@ -3,6 +3,7 @@ import type { FichaCarro, ModeloCarro } from '../carros';
 import { SO_DIRETO } from '../cenario/malha';
 import { limitar, rumoDe } from '../fisica/matematica';
 import type { Mapa } from '../mapa/mapa';
+import type { Objeto } from '../mapa/objetos';
 import { alturaChao } from '../mapa/terreno';
 import { type Lugar3D, NO_LUGAR, trazer } from '../mapa/pedaco';
 import type { Ajustes } from '../jogo/ajustes';
@@ -34,8 +35,8 @@ export interface Manobrando {
 }
 
 /** Caixas que a câmera não atravessa, alinhadas aos eixos do lugar em que foram desenhadas. */
-function paredesDe(mapa: Mapa, lugar: Lugar3D): Box3[] {
-  return mapa.fixos.flatMap((o) => {
+function paredesDe(fixos: readonly Objeto[], lugar: Lugar3D): Box3[] {
+  return fixos.flatMap((o) => {
     if (o.forma.tipo !== 'caixa' || !['muro', 'parede', 'pilar', 'laje', 'mureta'].includes(o.nome)) return [];
     const [a, b, c] = o.forma.meia;
     const [x, z] = trazer(lugar, o.pos[0], o.pos[2]);
@@ -101,11 +102,17 @@ export class Cameras {
   paredes: readonly Box3[] = [];
   /** Onde as paredes estão assentadas: o raio da câmera é lido nas coordenadas de lá. */
   private lugar: Lugar3D = NO_LUGAR;
+  private readonly outros: { paredes: readonly Box3[]; lugar: Lugar3D }[] = [];
 
   /** Passa a respeitar as paredes deste mapa. `lugar` é onde ele está, se foi assentado com outro rumo. */
   usarMapa(mapa: Mapa, lugar: Lugar3D = NO_LUGAR): void {
-    this.paredes = paredesDe(mapa, lugar);
+    this.paredes = paredesDe(mapa.fixos, lugar);
     this.lugar = lugar;
+  }
+
+  /** Mais um lugar com paredes, assentado com o rumo dele. */
+  juntar(fixos: readonly Objeto[], lugar: Lugar3D): void {
+    this.outros.push({ paredes: paredesDe(fixos, lugar), lugar });
   }
 
   /** Mostra a vaga e voa até a câmera em que se vai jogar. Vaga coberta é vista de baixo, da rua pelo portão. */
@@ -318,15 +325,16 @@ export class Cameras {
   }
 
   private livre(de: Vector3, direcao: Vector3, ate: number): number {
-    const { lugar } = this;
-    const [x, z] = trazer(lugar, de.x, de.z);
-    const daqui = new Vector3(x, de.y, z);
-    const raio = new Ray(daqui, direcao.clone().applyAxisAngle(CIMA, -lugar.rumo));
-    const ponto = new Vector3();
     let menor = ate;
-    for (const b of this.paredes) {
-      if (b.containsPoint(daqui)) continue;
-      if (raio.intersectBox(b, ponto)) menor = Math.min(menor, ponto.distanceTo(daqui));
+    const ponto = new Vector3();
+    for (const { paredes, lugar } of [{ paredes: this.paredes, lugar: this.lugar }, ...this.outros]) {
+      const [x, z] = trazer(lugar, de.x, de.z);
+      const daqui = new Vector3(x, de.y, z);
+      const raio = new Ray(daqui, direcao.clone().applyAxisAngle(CIMA, -lugar.rumo));
+      for (const b of paredes) {
+        if (b.containsPoint(daqui)) continue;
+        if (raio.intersectBox(b, ponto)) menor = Math.min(menor, ponto.distanceTo(daqui));
+      }
     }
     return Math.max(0.6, menor);
   }

@@ -5,7 +5,7 @@ import { desenharCoisa } from '../cenario/rua/coisas';
 import { type Pe, desenharPoste } from '../cenario/rua/postes';
 import { type V3, emVolta, girar, soma } from '../fisica/matematica';
 import { raioDoTronco } from '../mapa/arvores';
-import { COISAS, type NomeCoisa, type ParteCoisa } from '../mapa/coisas';
+import { COISAS, type Feitio, type NomeCoisa, type ParteCoisa } from '../mapa/coisas';
 import type { FormaObjeto, Objeto } from '../mapa/objetos';
 import { sorteio } from '../mapa/sorteio';
 import { CERCA, MURO } from '../quebra/reacoes';
@@ -20,7 +20,7 @@ import { cercarVazio } from './vazios';
  */
 
 /** Uma coisa em pé na rua, em coordenadas da cidade. (dx, dz) é para onde vai o x de quem a desenha. */
-export type Solta = Pe & ({ nome: 'arvore'; especie: Especie; porte: number } | { nome: 'poste'; ordem: number } | { nome: 'placa' } | { nome: NomeCoisa });
+export type Solta = Pe & ({ nome: 'arvore'; especie: Especie; porte: number } | { nome: 'poste'; ordem: number } | { nome: 'placa' } | ({ nome: NomeCoisa } & Feitio));
 
 /** Fios que saem juntos de um poste: vão até outro ou descem para uma casa. */
 export interface VaoNaRua {
@@ -79,7 +79,7 @@ export function desenharSolta(m: Malha, s: Solta): void {
   const { x, y, z, dx, dz } = s;
   if (s.nome === 'arvore') m.em({ x, y, z, dx, dz }, () => plantar(m, s.especie, 0, 0, 0, s.porte, sorteio(semente(x * 10, z * 10, 7))));
   else if (s.nome === 'poste') desenharPoste(m, s, s.ordem, sorteio(semente(x * 10, z * 10)));
-  else if (s.nome !== 'placa') desenharCoisa(m, s.nome, { x, y, z, dx, dz });
+  else if (s.nome !== 'placa') desenharCoisa(m, s.nome, s);
 }
 
 /** Que trecho de que malha é de cada peça. `malhas` são as da montagem, na ordem em que atravessam. */

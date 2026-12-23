@@ -7,6 +7,8 @@ export type Livre = (de: V3, direcao: V3, ate: number) => number;
 const PIVO = 1.5;
 const OMBRO = 0.36;
 const DISTANCIA = 2.75;
+/** Dentro de casa ela chega mais perto: num quarto de três metros, a de sempre viveria batendo na parede. */
+const EM_CASA = 1.75;
 /** Com menos que isto atrás dele, o corpo tapa a rua. */
 const FOLGADA = 2.3;
 /** Com menos que isto ela começa a subir, até tantos metros acima da altura de sempre. */
@@ -29,15 +31,15 @@ const aoLado = (cabeca: V3, rumo: number, lado: 1 | -1, livre: Livre): number =>
 };
 
 /** De onde ela gira, para que lado se afasta e até onde dá para se afastar. `ombro` é quanto ela sai para a direita da cabeça. */
-function atrasDe(cabeca: V3, rumo: number, altura: number, ombro: number, livre: Livre): { de: V3; tras: V3; cabe: number } {
+function atrasDe(cabeca: V3, rumo: number, altura: number, ombro: number, livre: Livre, ate = DISTANCIA): { de: V3; tras: V3; cabe: number } {
   const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
   const [sa, ca] = [Math.sin(altura), Math.cos(altura)];
   const direita = direitaDe(rumo);
   const de: V3 = [cabeca[0] + direita[0] * ombro, cabeca[1], cabeca[2] + direita[2] * ombro];
   const tras: V3 = [-s * ca, -sa, -c * ca];
-  let cabe = DISTANCIA;
+  let cabe = ate;
   for (const [l, a] of [[0, 0], [0.13, 0], [-0.13, 0], [0, 0.1], [0, -0.1]] as const) {
-    cabe = Math.min(cabe, livre([de[0] + direita[0] * l, de[1] + a, de[2] + direita[2] * l], tras, DISTANCIA + 0.18) - 0.18);
+    cabe = Math.min(cabe, livre([de[0] + direita[0] * l, de[1] + a, de[2] + direita[2] * l], tras, ate + 0.18) - 0.18);
   }
   return { de, tras, cabe: Math.max(0.1, cabe) };
 }
@@ -51,6 +53,10 @@ export class CameraAPe {
   rumo = 0;
   private altura = ALTURA;
   private distancia = DISTANCIA;
+  /** Quem joga está num cômodo fechado. */
+  entreParedes = false;
+  /** Até onde ela se afasta agora: passa de uma distância para a outra sem salto. */
+  private ate = DISTANCIA;
   private parada = 9;
   private lente = 56;
   /** Quanto ela sai para a direita da cabeça (negativo, para a esquerda), e de que lado prefere ficar. */
@@ -104,6 +110,7 @@ export class CameraAPe {
       this.altura += (ALTURA - this.altura) * suavizar(dt, 1.6);
     }
     this.seguir(pe, dt);
+    this.ate += ((this.entreParedes ? EM_CASA : DISTANCIA) - this.ate) * suavizar(dt, 0.5);
     const { de, tras, cabe } = this.porCimaDoOmbro(livre, dt);
     // chega depressa quando algo entra na frente, sem atravessá-lo, e volta devagar
     this.distancia = Math.min(cabe + 0.09, this.distancia + (cabe - this.distancia) * suavizar(dt, cabe < this.distancia ? 0.05 : 0.35));
@@ -127,7 +134,7 @@ export class CameraAPe {
     const costas = livre(cabeca, [-Math.sin(rumo), 0, -Math.cos(rumo)], DISTANCIA);
     this.aperto += (limitar((APERTADO - costas) / (APERTADO - 0.8), 0, 1) - this.aperto) * suavizar(dt, 0.25);
     const sobe = Math.min(this.aperto * NO_ALTO, Math.max(0, livre(cabeca, [0, 1, 0], NO_ALTO + 0.2) - 0.2));
-    return atrasDe([cabeca[0], cabeca[1] + sobe, cabeca[2]], rumo, this.altura - 0.12 * this.aperto, this.ombro, livre);
+    return atrasDe([cabeca[0], cabeca[1] + sobe, cabeca[2]], rumo, this.altura - 0.12 * this.aperto, this.ombro, livre, this.ate);
   }
 
   /** O ponto em volta do qual ela gira vem macio atrás de quem anda. A conta é a exata para quem anda sempre igual: o quadro que demora não sacode a imagem. */
