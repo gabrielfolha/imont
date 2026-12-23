@@ -1,7 +1,7 @@
 import type { FichaCarro } from '../carros';
 import { Carro, type FotoCarro, misturarFotos } from '../fisica/carro';
 import type { Jolt } from '../fisica/jolt';
-import { type V3, rumoDe } from '../fisica/matematica';
+import { type V3, limitar, rumoDe } from '../fisica/matematica';
 import { type Encosto, Mundo } from '../fisica/mundo';
 import type { Missao } from '../mapa/missoes';
 import { type Objeto, assentar } from '../mapa/objetos';
@@ -100,6 +100,7 @@ export class Partida {
     this.sonda = new Sonda(this.obstaculos, ficha, (x, z) => mapa.altura(x, z, this.agora.pos[1] + 0.3));
     this.mundo = new Mundo(J, mapa.malhas(), [...this.obstaculos]);
     this.carro = new Carro(this.mundo, ficha, [0, 1, 0], [0, 0, 0, 1], retrovisores);
+    this.carro.pisoEm = mapa.piso;
     this.cambio = new Cambio(modo, ficha.transmissao);
     this.antes = this.agora = this.carro.foto();
     this.comecar(0);
@@ -288,8 +289,11 @@ export class Partida {
 
   /** Maior escorregamento entre as rodas e se alguma raspa na guia, para o som. */
   get pneus(): { uso: number; guia: boolean } {
-    const r = this.carro.rodas;
-    return { uso: Math.max(...r.map((x) => (x.uso > 0.97 ? Math.min(1, Math.abs(x.omega * this.ficha.raioRoda - this.carro.velocidade) / 2) : 0))), guia: r.some((x) => x.naGuia) };
+    const { rodas: r, velocidade, pedais } = this.carro;
+    const { pos } = this.agora;
+    // piso liso de garagem canta com o volante virado, mesmo devagar
+    const canto = this.palco.mapa.piso(pos[0], pos[2]) === 'concreto' ? limitar((Math.abs(pedais.volante) - 0.35) / 0.65, 0, 1) * limitar(Math.abs(velocidade) / 2.2, 0, 1) * 0.55 : 0;
+    return { uso: Math.max(canto, ...r.map((x) => (x.uso > 0.97 ? Math.min(1, Math.abs(x.omega * this.ficha.raioRoda - velocidade) / 2) : 0))), guia: r.some((x) => x.naGuia) };
   }
 
   destruir(): void {

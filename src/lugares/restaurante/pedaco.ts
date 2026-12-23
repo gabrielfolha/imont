@@ -140,7 +140,7 @@ export function criarRestaurante(): Pedaco {
     area: { x0: LOTE.x0, x1: LOTE.x1, z0: LOTE.z0, z1: LOTE.z1 },
     altura,
     rodavel: () => true,
-    piso: () => 'asfaltoSeco',
+    piso: () => 'concreto',
     malhas,
     fixos: corpos().lista,
     planta: planta(),

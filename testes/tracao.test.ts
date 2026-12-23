@@ -24,8 +24,9 @@ describe('tração', () => {
 
   it('subida escorregadia: a traseira empurra com peso em cima, a dianteira patina e fica', () => {
     const sobe = (ficha: FichaCarro) => {
-      const e = Ensaio.naLadeira(J, 0.13, ficha);
-      e.carro.pisoEm = () => 'lama';
+      const e = Ensaio.naLadeira(J, 0.18, ficha);
+      e.carro.pisoEm = () => 'pedra';
+      e.carro.molhadoEm = () => 1;
       e.rodar(1, { marcha: 'D', freio: 1 });
       const z = e.carro.foto().pos[2];
       e.rodar(4, { freio: 0, acelerador: 0.55 });
@@ -36,7 +37,7 @@ describe('tração', () => {
     // mesmo carro com o peso atrás, como nos de motor traseiro
     const atras: FichaCarro = { ...traseira, pesoDianteiro: 0.4 };
     const [d, t] = [sobe(hatch91), sobe(atras)];
-    console.log(`subida na lama em 4 s: dianteira ${d.toFixed(2)} m, traseira com peso atrás ${t.toFixed(2)} m`);
+    console.log(`subida de 18% na pedra molhada em 4 s: dianteira ${d.toFixed(2)} m, traseira com peso atrás ${t.toFixed(2)} m`);
     expect(t).toBeGreaterThan(d + 0.5);
   });
 

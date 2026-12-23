@@ -22,12 +22,14 @@ import { estorvosDe, povoarMapa } from './pessoas/rua';
 import { aquecer } from './tela/aquecer';
 import { Cameras, type Manobrando, type NomeCamera } from './tela/cameras';
 import type { Avisar } from './tela/carregando';
+import { fixarCeu } from './tela/ceu';
 import { acenderLuzes, moverPainel, posicionar } from './tela/carro';
 import { Hud } from './tela/hud';
 import { Medidor } from './tela/medidor';
 import { Menu, cartaoResultado, painelAjustes } from './tela/menus';
 import { Fundo } from './tela/fundo';
 import type { Retrovisores } from './tela/retrovisores';
+import { Rodizio } from './tela/rodizio';
 import { Video } from './tela/video';
 
 /** Pontos que o painel de ajustes ocupa na borda direita. */
@@ -44,6 +46,7 @@ export class Jogo {
   readonly cameras = new Cameras();
   readonly entrada: Entrada;
   readonly medidor: Medidor;
+  readonly rodizio = new Rodizio();
   readonly som = new Som();
   readonly hud = new Hud();
   readonly menu: Menu;
@@ -67,6 +70,7 @@ export class Jogo {
     const trecho = (de: number, ate: number): Avisar => (p, texto) => avisar(de + (ate - de) * p, texto);
     const video = new Video(app);
     const cenario = await criarCenario(video.r, trecho(0.1, 0.35));
+    fixarCeu(video.r, cenario.cena);
     await avisar(0.38, 'Montando o carro');
     const jogo = new Jogo(J, app, video, cenario);
     await jogo.aquecer(trecho(0.45, 0.72));
@@ -411,13 +415,14 @@ export class Jogo {
     r.info.reset();
     this.cenario.sol.seguir(this.modelo.grupo.position);
     this.cenario.lampadas.seguir(this.modelo.grupo.position);
-    r.shadowMap.needsUpdate = true;
+    const vez = this.rodizio.vez(p.carro.velocidade);
+    r.shadowMap.needsUpdate = vez.sombra;
     const dentro = this.cameras.nome === 'motorista';
     const { espelhosNaTela, espelhosDentro } = this.opcoes;
     const naTela = this.tela === 'jogando' && (dentro ? espelhosDentro !== 'nenhum' : espelhosNaTela);
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
     this.espelhos.tombar(p.cambio.marcha === 'R', dt);
-    if (naTela || dentro) this.espelhos.desenhar(r, this.cenario.cena, this.modelo);
+    if (naTela || dentro) this.espelhos.desenhar(r, this.cenario.cena, this.modelo, vez.espelhos);
     this.cenario.telhados.visible = !cima;
     this.cenario.mostrarFolhas(!cima);
     r.render(this.cenario.cena, camera);
@@ -429,6 +434,13 @@ export class Jogo {
   iniciar(): void {
     this.video.resolucao.descansar();
     this.video.r.setAnimationLoop((agora) => {
+      // na pausa nada se mexe: poucos quadros bastam e o computador esfria
+      if (this.tela === 'pausado') {
+        if (agora - this.ultimo > 200) this.quadro(0);
+        else return;
+        this.ultimo = agora;
+        return this.video.resolucao.descansar(1);
+      }
       const passou = this.ultimo ? (agora - this.ultimo) / 1000 : 1 / 60;
       this.ultimo = agora;
       this.medidor.comecar(agora);

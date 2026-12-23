@@ -185,6 +185,7 @@ const MEDIDAS: Record<keyof typeof conjuntos, [massa: number, raio: number, fren
   cerrado: [1869, 0.362, 0.57, 8.3],
   sterna: [1615, 0.33, 0.52, 6.8],
   carreto: [1210, 0.314, 0.59, 10.5],
+  quadradinho: [900, 0.281, 0.62, 14.2],
   onibus: [11575, 0.522, 0.37, NaN],
 };
 const CARROCERIA_ONIBUS: Partial<FichaCarro> = {

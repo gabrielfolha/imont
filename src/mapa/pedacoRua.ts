@@ -46,7 +46,11 @@ export function criarPedacoRua(c: ConfigRua, extras: (corpos: Corpos) => void = 
     id: c.id, config: c, perfil, altura, fixos,
     area: { x0: -c.fundo, x1: c.fundo, z0: c.z0, z1: c.z1 },
     rodavel: (x, z) => perfil.rodavel(x, z) || Math.abs(x) > muro - 0.05,
-    piso: () => 'asfaltoSeco',
+    piso: (x) => {
+      const d = Math.abs(x);
+      if (d < c.meiaLargura) return c.pista ?? 'asfalto';
+      return d < muro ? 'calcada' : 'concreto';
+    },
     malhas: () => perfil.malhas(),
     planta: plantaDaRua(c, muro),
     entradas: [

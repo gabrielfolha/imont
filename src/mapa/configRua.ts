@@ -1,3 +1,4 @@
+import type { Piso } from './pisos';
 import type { FormaRua, LadoRua } from './perfilRua';
 
 export interface Arvore {
@@ -40,6 +41,8 @@ export interface ConfigRua extends FormaRua {
   semente: number;
   /** 0 é mão dupla; 1 e -1 é mão única para +Z ou -Z. */
   mao: 0 | 1 | -1;
+  /** Piso da pista; sem isto, asfalto bom. */
+  pista?: Piso;
   /** km/h. */
   limite: number;
   /** Largura de cada faixa de rolamento e de estacionar. */

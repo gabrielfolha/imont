@@ -28,6 +28,7 @@ export const RUA_PITANGUEIRA: ConfigRua = {
   nome: 'Rua Pitangueira',
   semente: 77,
   mao: 1,
+  pista: 'asfaltoGasto',
   limite: 30,
   fundo: 16,
   larguraFaixa: 3.5,
