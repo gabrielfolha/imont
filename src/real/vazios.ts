@@ -71,7 +71,8 @@ const contornar = (p: Predio, chao: Medidor): Contorno => {
 function dentro(c: readonly (readonly [number, number])[], x: number, z: number): boolean {
   let sim = false;
   for (let i = 0, j = c.length - 1; i < c.length; j = i++) {
-    const [[ax, az], [bx, bz]] = [c[i]!, c[j]!];
+    const [ax, az] = c[i]!;
+    const [bx, bz] = c[j]!;
     if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) sim = !sim;
   }
   return sim;
@@ -81,11 +82,14 @@ function dentro(c: readonly (readonly [number, number])[], x: number, z: number)
 function encontra(c: readonly (readonly [number, number])[], x: number, z: number, dx: number, dz: number): { d: number; aresta: number } | null {
   let perto: { d: number; aresta: number } | null = null;
   for (let i = 0; i < c.length; i++) {
-    const [[ax, az], [bx, bz]] = [c[i]!, c[(i + 1) % c.length]!];
-    const [ex, ez] = [bx - ax, bz - az];
+    const [ax, az] = c[i]!;
+    const [bx, bz] = c[(i + 1) % c.length]!;
+    const ex = bx - ax;
+    const ez = bz - az;
     const det = ex * dz - ez * dx;
     if (Math.abs(det) < 1e-9) continue;
-    const [t, u] = [(ex * (az - z) - ez * (ax - x)) / det, (dx * (az - z) - dz * (ax - x)) / det];
+    const t = (ex * (az - z) - ez * (ax - x)) / det;
+    const u = (dx * (az - z) - dz * (ax - x)) / det;
     if (t > 0 && u >= 0 && u <= 1 && t < (perto?.d ?? Infinity)) perto = { d: t, aresta: i };
   }
   return perto;
@@ -134,19 +138,24 @@ function barranco(t: Trecho, lado: 1 | -1, { s0, s1, fundo }: Vao, chao: Medidor
 function vaos(t: Trecho, lado: 1 | -1, contornos: readonly Contorno[]): Vao[] {
   const [ini, fim] = [t.pecas[0]!.pista.s0, t.pecas.at(-1)!.pista.s1];
   const reservas = t.reservas(lado);
+  // só os prédios que a varredura deste lado alcança
+  const [a, b] = [t.pe(ini, lado, 0), t.pe(fim, lado, 0)];
+  const [mx, mz] = [(a.x + b.x) / 2, (a.z + b.z) / 2];
+  const metade = (fim - ini) / 2 + 12 + RECUO;
+  const perto = contornos.filter((c) => (c.x - mx) ** 2 + (c.z - mz) ** 2 < (metade + c.raio) ** 2);
   /** Undefined onde não vai nada: prédio na calçada, muro próprio, frente reservada. */
   const donoEm = (s: number): { dono: Dono; fundo: number } | undefined => {
     if (!t.peca(s) || t.calcada(s, lado) < 1 || reservas.some((q) => s > q.s0 - 0.2 && s < q.s1 + 0.2)) return undefined;
     const { x, z, dx, dz } = t.pe(s, lado, t.calcada(s, lado) - 1.5);
-    let perto: { c: Contorno; d: number; aresta: number } | null = null;
-    for (const c of contornos) {
+    let achado: { c: Contorno; d: number; aresta: number } | null = null;
+    for (const c of perto) {
       if ((c.x - x) ** 2 + (c.z - z) ** 2 > (c.raio + RECUO + 2) ** 2) continue;
       if (dentro(c.p.contorno, x, z)) return undefined;
       const e = encontra(c.p.contorno, x, z, dx, dz);
-      if (e && e.d < RECUO + 1.5 && e.d < (perto?.d ?? Infinity)) perto = { c, ...e };
+      if (e && e.d < RECUO + 1.5 && e.d < (achado?.d ?? Infinity)) achado = { c, ...e };
     }
-    if (!perto) return { dono: null, fundo: RECUO };
-    const { c: { p, murada }, d, aresta } = perto;
+    if (!achado) return { dono: null, fundo: RECUO };
+    const { c: { p, murada }, d, aresta } = achado;
     if (d - 1.5 < JARDIM || (aresta === p.frente && murada)) return undefined;
     return { dono: aresta === p.frente && ABERTOS.has(p.uso) ? 'aberto' : p, fundo: d - 1.5 };
   };

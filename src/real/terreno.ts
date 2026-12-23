@@ -101,9 +101,11 @@ const suave = (t: number) => {
 /** O chão fora das ruas: o morro, puxado para a altura da rua perto dela e sempre por baixo do que a rua ocupa. */
 export class Chao {
   private readonly grade = new Map<number, Eixo[]>();
+  private readonly lotes: { l: LoteReservado; sen: number; cos: number; alcance: number }[];
 
   /** `lotes` são os terrenos reservados: ali o chão fica assentado logo abaixo do piso do lote, que traz o piso dele. */
-  constructor(private readonly morro: (x: number, z: number) => number, eixos: readonly Eixo[], private readonly lotes: readonly LoteReservado[] = []) {
+  constructor(private readonly morro: (x: number, z: number) => number, eixos: readonly Eixo[], lotes: readonly LoteReservado[] = []) {
+    this.lotes = lotes.map((l) => ({ l, sen: Math.sin(l.rumo), cos: Math.cos(l.rumo), alcance: (Math.hypot(l.frente / 2, l.fundo) + 7) ** 2 }));
     for (const e of eixos) {
       const alcance = Math.max(e.raioE, e.raioD) + BERMA + TALUDE;
       const [i0, i1] = [Math.floor((Math.min(e.ax, e.bx) - alcance) / CELULA), Math.floor((Math.max(e.ax, e.bx) + alcance) / CELULA)];
@@ -169,9 +171,9 @@ export class Chao {
       const rua = soma / pesos;
       y = rua + (y - rua) * suave((perto - BERMA) / TALUDE);
     }
-    for (const l of this.lotes) {
+    for (const { l, sen, cos, alcance } of this.lotes) {
+      if ((x - l.x) ** 2 + (z - l.z) ** 2 > alcance) continue;
       // no lote: u corre ao longo da frente e v entra nele
-      const [sen, cos] = [Math.sin(l.rumo), Math.cos(l.rumo)];
       const u = (x - l.x) * cos - (z - l.z) * sen;
       const v = (x - l.x) * sen + (z - l.z) * cos;
       const fora = Math.hypot(Math.max(Math.abs(u) - l.frente / 2, 0), Math.max(-v, v - l.fundo, 0));
