@@ -71,6 +71,8 @@ const [CEDE, ATE_PASSAR] = [10, 35];
 const PACIENCIA = { largado: 6, carro: 18, fila: 75 };
 /** Segundos que quem vem de frente leva para notar que não passa e parar. */
 const REAGE = 2;
+/** Atrás de alguém: segundos até o pé achar o freio, quanto o da frente pode frear (m/s²) e os metros que sobram quando os dois param. */
+const ATRAS = { demora: 0.8, freia: 4.5, sobra: 2 };
 /** Tantos metros antes da esquina, quem está parado está na fila dela. */
 const FILA = 45;
 /** Rés seguidas, sem rodar estes metros entre uma e outra, até desistir. */
@@ -472,7 +474,10 @@ export class Motorista {
     const adiante = this.pontos.slice(this.k + 1).filter((p) => p.m - m0 < alcance + frente);
     let saida: Freio = { livre: Infinity, quem: null, m: 0 };
     const segura = (m: number, sobra: number, dele: number, quem: 'sinal' | 'carro', vivo?: Vivo) => {
-      const livre = Math.sqrt(2 * freia * Math.max(0, m - m0 - frente - sobra) + dele * dele);
+      const falta = Math.max(0, m - m0 - frente - sobra);
+      const perde = vivo ? freia * ATRAS.demora : 0;
+      // quem vai na frente para em menos chão do que ele: conta com isso e com a demora do próprio pé
+      const livre = Math.max(0, Math.sqrt(2 * freia * falta + dele * dele * (freia / ATRAS.freia) + perde * perde) - perde);
       if (livre < saida.livre) saida = { livre, quem, m, ...(vivo && { vivo }) };
     };
     for (const q of this.rua.vivos()) {
@@ -484,7 +489,7 @@ export class Motorista {
         const quando = rapidez > 0.5 && Math.abs(junto) < rapidez * 0.8 && p.m - m0 < 16 ? [0, 0.6, 1.2, 1.8] : [0];
         if (!quando.some((t) => Math.hypot(q.x + q.vx * t - p.x, q.z + q.vz * t - p.z) < meia + q.raio + 0.2)) continue;
         // quem vem de encontro ainda anda um tanto até parar
-        segura(p.m + Math.min(0, junto) * REAGE, 1.3, Math.max(0, junto), 'carro', q);
+        segura(p.m + Math.min(0, junto) * REAGE, ATRAS.sobra, Math.max(0, junto), 'carro', q);
         break;
       }
     }
