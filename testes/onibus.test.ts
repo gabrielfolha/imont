@@ -15,7 +15,7 @@ describe('ônibus de linha', () => {
   it('faz sempre as suas ruas, encosta no ponto, abre e fecha as portas e segue, com carros em volta', () => {
     const b = bairroDeTeste();
     const t = new Transito(b, 3);
-    const o = t.porOnibus(ONIBUS, LINHA);
+    const o = t.porOnibus(ONIBUS, [LINHA]);
     for (let i = 0; i < 11; i++) t.por();
     t.espalhar();
     const paradas: { via: string; s: number; segundos: number; lado: number }[] = [];
@@ -64,7 +64,7 @@ describe('passageiros', () => {
   it('sobem pela frente, viajam sentados, descem pelo meio no ponto seguinte, e ninguém fica para trás na porta', () => {
     const b = bairroDeTeste();
     const t = new Transito(b, 3);
-    const o = t.porOnibus(ONIBUS, LINHA);
+    const o = t.porOnibus(ONIBUS, [LINHA]);
     t.espalhar();
     const m = new Multidao(b.aPe, new Estorvos([]), 5);
     const elenco = new Elenco(new Gente(m, () => 0));

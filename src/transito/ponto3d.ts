@@ -94,7 +94,7 @@ export function pontosNaRua(rede: RedeViaria, altura: (x: number, z: number) => 
   for (const [id, s] of rede.pontos ?? []) {
     const via = rede.vias.get(id)!;
     const no = (atras: number, dentro: number) => {
-      const p = via.linha.em(s - atras, -via.largura / 2 - dentro);
+      const p = via.linha.em(s - atras, -via.guia - dentro);
       return { ...p, m: new Matrix4().makeRotationY(p.rumo).setPosition(p.x, altura(p.x, p.z), p.z) };
     };
     const { comprimento: L, fundo: F, alto: A } = ABRIGO;

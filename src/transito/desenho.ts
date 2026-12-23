@@ -63,10 +63,10 @@ export class TransitoNaTela {
   }
 
   /** O ônibus tem modelo próprio, porque abre as portas. */
-  porOnibus(modelo: ConstructorParameters<typeof ModeloSo>[1] & { portas: { abrir(fracao: number): void } }, vias: readonly string[]): Motorista {
+  porOnibus(modelo: ConstructorParameters<typeof ModeloSo>[1] & { portas: { abrir(fracao: number): void } }, linhas: readonly (readonly string[])[]): Motorista {
     modelo.grupo.add(new Mesh(aoVolante(fichaOnibus, modelo, UNIFORMES.motorista), materialPessoa()));
     this.grupo.add(modelo.grupo);
-    return this.novo(this.transito.porOnibus(veiculoDe(fichaOnibus, true), vias), new ModeloSo(fichaOnibus, modelo), modelo.portas);
+    return this.novo(this.transito.porOnibus(veiculoDe(fichaOnibus, true), linhas), new ModeloSo(fichaOnibus, modelo), modelo.portas);
   }
 
   /** Gente que espera no ponto, sobe e desce deste ônibus. Precisa ser posta para andar pelo elenco. */

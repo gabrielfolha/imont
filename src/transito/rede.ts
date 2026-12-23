@@ -7,6 +7,10 @@ export interface Via {
   id: string;
   linha: Linha;
   largura: number;
+  /** Do meio dela até a guia da direita. */
+  guia: number;
+  /** As vias do lado, na mesma rua. */
+  aoLado?: { esquerda: string | null; direita: string | null; mesmoSentido: boolean };
   /** Velocidade de quem tem a pista livre, m/s. */
   limite: number;
   /** Por onde se pode seguir no fim dela. */

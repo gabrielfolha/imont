@@ -3,8 +3,8 @@ import type { RedeViaria } from './rede';
 
 /** Segundos para as portas abrirem ou fecharem. */
 const PORTA = 1.1;
-/** Quanto encosta na guia no ponto, em metros. */
-const ENCOSTA = 0.45;
+/** Folga até a guia, parado no ponto, em metros. */
+const GUIA = 0.3;
 
 /** Uma linha de ônibus: as ruas que faz, sempre as mesmas, e a parada em cada ponto delas. */
 export class LinhaDeOnibus {
@@ -19,7 +19,13 @@ export class LinhaDeOnibus {
   /** Quantos segundos quem sobe e desce ainda precisa das portas abertas. */
   segura: () => boolean = () => false;
 
-  constructor(readonly vias: readonly string[], private readonly sorte: () => number) {}
+  /** `linhas` são as voltas que pode fazer: cada vez que entra na rua, faz a que passa mais perto de quem joga. */
+  constructor(readonly linhas: readonly (readonly string[])[], private readonly sorte: () => number) {
+    this.vias = linhas[0]!;
+  }
+
+  /** As ruas da volta de agora. */
+  vias: readonly string[];
 
   /** Está parado no ponto com as portas abertas de vez. */
   get aberto(): boolean {
@@ -36,18 +42,18 @@ export class LinhaDeOnibus {
     // voltou ao começo da linha: os metros recomeçam
     if (m.s < this.atendido - 5) this.atendido = -Infinity;
     let falta: number | null = null;
-    let ali = 0;
+    let [ali, encosta] = [0, 0];
     for (const { via, ini } of m.rota) {
       const s = rede.pontos?.get(via.id);
       if (s === undefined || ini + s < m.s - 1.5 || Math.abs(ini + s - this.atendido) < 3) continue;
-      [falta, ali] = [ini + s - m.s, ini + s];
+      [falta, ali, encosta] = [ini + s - m.s, ini + s, Math.max(0, via.guia - m.veiculo.largura / 2 - GUIA)];
       break;
     }
     if (falta === null) {
       this.seta = m.lado < -0.1 ? 1 : 0;
       return null;
     }
-    m.querLado = falta < 16 ? -ENCOSTA : 0;
+    m.querLado = falta < 16 ? -encosta : 0;
     this.seta = falta < 30 ? -1 : 0;
     if (this.parado === 'não' && m.v < 0.05 && falta < 1.2) this.parado = 'abrindo';
     if (this.parado === 'abrindo' && (this.portas = Math.min(1, this.portas + dt / PORTA)) === 1) {

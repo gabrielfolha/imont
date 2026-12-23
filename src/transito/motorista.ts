@@ -95,8 +95,11 @@ export class Motorista {
     for (;;) {
       const { via, ini } = rota.at(-1)!;
       const fim = ini + via.linha.total;
-      if (fim > this.s + OLHA || via.depois.length === 0) break;
-      rota.push({ via: this.rede.vias.get(this.escolher(via.depois))!, ini: fim });
+      // o plano acaba sempre numa rua em que dá para parar
+      if ((fim > this.s + OLHA && !via.passa && via.linha.total > this.veiculo.comprimento + 5) || via.depois.length === 0) break;
+      // não dá outra volta na mesma praça se há por onde sair dela
+      const novas = via.depois.filter((d) => !rota.some((t) => t.via.id === d));
+      rota.push({ via: this.rede.vias.get(this.escolher(novas.length ? novas : via.depois))!, ini: fim });
     }
     while (rota.length > 1 && rota[1]!.ini < this.s - this.veiculo.comprimento - 3) this.passes.delete(rota.shift()!);
   }

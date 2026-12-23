@@ -91,7 +91,7 @@ export class Passageiros implements Ato {
   /** Na calçada do ponto, a `atras` metros de onde para a frente do ônibus e a `dentro` metros da guia. */
   private naCalcada(via: string, atras: number, dentro: number): Ponto {
     const v = this.rede.vias.get(via)!;
-    const p = v.linha.em(this.rede.pontos!.get(via)! - atras, -v.largura / 2 - dentro);
+    const p = v.linha.em(this.rede.pontos!.get(via)! - atras, -v.guia - dentro);
     return [p.x, p.z];
   }
 
