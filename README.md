@@ -38,4 +38,4 @@ O jogo vai abrir direto na cidade, sem escolha de fase. A chave está em `src/mu
 - `src/historia/` é o dia do personagem: acordar, trabalhar, atender quem chama e dormir. `dia.ts` tem as regras, `rotina.ts` o que a tecla F faz a pé, `comeco.ts` de onde a vida continua. O restaurante entra por `trabalho.ts`.
 - `JogoReal.dia` recebe o dia, a hora e o dinheiro; a tela mostra em cima do mapa pequeno e no menu.
 - `src/tela/lugares.css` diz onde fica cada coisa por cima da rua e quanto pode crescer.
-- Para conferir: `IMONT_CONSULTA='?mundo' node ferramentas/foto-jogo.mjs mundoUnico` e `lugares`.
+- Para conferir: `IMONT_CONSULTA='?mundo' node ferramentas/foto-jogo.mjs mundoUnico` e `lugares`. Com `IMONT_LIMITE=900`, `diaInteiro` joga do menu até dormir sem ninguém no teclado e diz em que etapa parou.

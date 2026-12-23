@@ -1,6 +1,7 @@
 import type { FichaCarro } from '../src/carros';
 import { CAMADA, type Jolt } from '../src/fisica/jolt';
 import { limitar } from '../src/fisica/matematica';
+import { catalogo } from '../src/garagem/catalogo';
 import type { CidadeDaHistoria } from '../src/historia/lugares';
 import { type Tocada, trilho } from '../src/historia/ensaio';
 import type { Motor } from '../src/historia/motor';
@@ -15,13 +16,16 @@ import { criarPisoEm } from '../src/real/minimapa-real';
 import { plantaDe } from '../src/real/planta';
 import { Passeio } from '../src/real/passeio';
 import { NADA } from './apoio';
-import { gerar, lerCidade } from './apoio-real';
+import { CENTRO, gerar, lerCidade } from './apoio-real';
 
 const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** A cidade gravada na física de verdade, inteira ou só os blocos em volta de um ponto: o mesmo chão, guia, poste e parede do jogo, sem tela. */
-export function cidadeSolida(J: Jolt, ficha: FichaCarro, perto?: { x: number; z: number }): Passeio {
-  const c = lerCidade();
+/**
+ * Um recorte da cidade gravada na física de verdade, inteiro ou só os blocos em volta de um ponto: o mesmo chão, guia, poste e
+ * parede do jogo, sem tela. Os carros parados só aparecem para quem chama `estacionados.seguir`, como no jogo.
+ */
+export function cidadeSolida(J: Jolt, ficha: FichaCarro, perto?: { x: number; z: number }, recorte = CENTRO): Passeio {
+  const c = lerCidade(recorte);
   const p = new Passeio(J, ficha, { ...AJUSTES_PADRAO }, 'automatico');
   const pneus = new ChaoEmBlocos();
   p.mundo.chao = pneus;
@@ -33,6 +37,7 @@ export function cidadeSolida(J: Jolt, ficha: FichaCarro, perto?: { x: number; z:
     const por = (lista: Malha[], camada: number, atrito: number) => lista.forEach((m) => p.mundo.porMalha(Float32Array.from(m.posicoes), Uint32Array.from(m.indices), [b.x0, 0, b.z0], camada, atrito));
     por(chao, CAMADA.chao, 0.6);
     por(solido, CAMADA.obstaculo, 0.3);
+    p.estacionados.por(k, b.parados.map((o) => ({ id: o.id, pos: [o.x, o.y, o.z], rot: o.rot, cor: o.cor, ficha: catalogo.find((m) => m.id === o.ficha)?.ficha ?? ficha })));
     return plantaDe(c.blocos.get(k)!);
   });
   p.pisoEm = criarPisoEm(() => plantas).pisoEm;

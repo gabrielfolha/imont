@@ -129,20 +129,6 @@ export async function historiaPeso({ pagina }) {
   await medir('com o celular aberto');
 }
 
-/** Põe o personagem de pé num ponto, depois que o chão de lá chega. */
-const aPeEm = (pagina, onde) => pagina.evaluate(async (qual) => {
-  const j = window.__imont.jogo;
-  const { x, z } = qual === 'casa' ? j.historia.rotina.casa.porta : j.historia.cidade.marco(qual).porta;
-  j.indoPara = { x, z };
-  await j.cidade.esperar(x, z);
-  j.aPe.comecar({ x, z, rumo: 0 }, j.passeio.mundo.alturaAbaixo(x, 600, z, 800));
-  j.indoPara = null;
-}, onde);
-const noDia = (pagina) => pagina.evaluate(() => {
-  const { rotina, motor } = window.__imont.jogo.historia;
-  return JSON.stringify({ relogio: rotina.relogio, turno: rotina.dia.turno, dica: rotina.dica, dinheiro: motor.caderno.dinheiro, recados: motor.caderno.recados.map((r) => r.texto) });
-});
-
 /** Vira para o carro dele e anda até alcançar a porta. */
 const ateOCarro = async (pagina) => {
   await pagina.evaluate(() => {
@@ -156,58 +142,13 @@ const ateOCarro = async (pagina) => {
   await pagina.waitForTimeout(300);
 };
 
-/** Um dia: acorda, vai trabalhar, volta e dorme. Abrir com IMONT_CONSULTA='?mundo'. */
-export async function dia({ pagina, foto }) {
+/** A luz de sexta, no fim da tarde e na saída do turno, com a rua só nos faróis. Abrir com IMONT_CONSULTA='?mundo'. O dia inteiro é `diaInteiro`. */
+export async function anoitecer({ pagina, foto }) {
   const pausa = (ms) => pagina.waitForTimeout(ms);
-  const jogar = async () => {
-    await pagina.keyboard.press('Enter');
-    await esperar(pagina, () => window.__imont.jogo.tela === 'jogando');
-    await pausa(1500);
-  };
   await historia(pagina);
-  await pausa(900);
-  await foto('dia-0-menu');
-  await jogar();
-  await foto('dia-1-acorda');
-  await pagina.keyboard.press('Tab');
-  await pausa(700);
-  await foto('dia-2-celular');
-  await pagina.keyboard.press('Tab');
-  await pausa(300);
-  await ateOCarro(pagina);
-  await pagina.keyboard.press('KeyF');
-  await esperar(pagina, () => !window.__imont.jogo.aPe.fora);
-  await pagina.keyboard.down('KeyW');
-  await pausa(2600);
-  await foto('dia-3-dirigindo');
-  await pagina.keyboard.up('KeyW');
-  await pagina.keyboard.press('KeyF');
-  await esperar(pagina, () => window.__imont.jogo.aPe.quem.modo === 'aPe');
-  await aPeEm(pagina, 'restaurante');
-  await pausa(900);
-  console.log(await noDia(pagina));
-  await foto('dia-4-restaurante');
-  await pagina.keyboard.press('KeyF');
-  await pagina.waitForURL(/turno/);
-  await esperar(pagina, () => window.__imont?.jogo.expediente && window.__imont.jogo.tela === 'jogando');
-  await pausa(1200);
-  await foto('dia-5-turno');
-  await Promise.all([pagina.waitForURL(/mundo/), pagina.evaluate(() => window.__imont.jogo.casa.fechou({ id: 'x', ganho: 10, possivel: 10, estrelas: 3, tempo: 90, toques: 0, servicos: [1] }))]);
-  await esperar(pagina, () => window.__imont?.jogo.historia, 60_000);
-  await jogar();
-  console.log(await noDia(pagina));
-  await foto('dia-6-voltou');
-  await aPeEm(pagina, 'casa');
-  await pausa(900);
-  console.log(await noDia(pagina));
-  await foto('dia-7-em-casa');
-  await pagina.keyboard.press('KeyF');
-  await pausa(700);
-  await foto('dia-8-cortina');
+  await pagina.keyboard.press('Enter');
+  await esperar(pagina, () => window.__imont.jogo.tela === 'jogando');
   await pausa(1500);
-  console.log(await noDia(pagina));
-  await foto('dia-9-terca');
-  // sexta, no fim da tarde e na saída do turno: a rua só com os faróis
   const medir = async (nome) => {
     await pausa(3500);
     console.log(nome, JSON.stringify(await pagina.evaluate(() => {
@@ -221,10 +162,10 @@ export async function dia({ pagina, foto }) {
   await pagina.keyboard.press('KeyF');
   await esperar(pagina, () => !window.__imont.jogo.aPe.fora);
   await pausa(900);
-  await foto('dia-10-entardecer');
+  await foto('noite-1-entardecer');
   await sexta(23 * 60 + 30);
   await pausa(900);
-  await foto('dia-11-noite');
+  await foto('noite-2-noite');
   await medir('noite com farol');
   // sem a luz na cena os shaders se refazem uma vez: a espera deixa isso para trás
   await pagina.evaluate(() => (window.__imont.jogo.luz.farol.visible = false));
