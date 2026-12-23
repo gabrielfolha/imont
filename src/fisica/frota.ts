@@ -1,5 +1,5 @@
 import type { FichaCarro } from '../carros';
-import { type Dono, type Identidade, type Parada, comoParou, identificar } from '../mapa/identidade';
+import { DO_JOGADOR, type Dono, type Identidade, PLACA_DO_JOGADOR, type Parada, comoParou, identificar } from '../mapa/identidade';
 import type { Objeto } from '../mapa/objetos';
 import { AMORTECE_GIRO, Carro, type EstadoCarro, type FotoCarro, misturarFotos } from './carro';
 import type { Impacto, Pancada } from './impacto';
@@ -140,7 +140,7 @@ export class Frota {
     const parou = { ...comoParou(documento, ficha, naLadeira, this.semente), ...novo };
     // quem já tem documento chega com ele
     const { placa, dono = novo.dono } = o.forma;
-    const identidade = { ...identificar(documento, o, this.semente), ...(placa && { placa }), ...(dono && { dono }) };
+    const identidade = { ...identificar(documento, o, this.semente), ...(placa && { placa }), ...(dono && { dono }), ...(dono?.id === DO_JOGADOR.id && { placa: PLACA_DO_JOGADOR }) };
     carro.ocupado = false;
     carro.pedais = { marcha: parou.marcha, acelerador: 0, freio: 0, freioMao: parou.freioMao, volante: novo.volante ?? 0 };
     carro.tanque = capacidadeDe(ficha) * nivelDe(documento, this.semente);
