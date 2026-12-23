@@ -45,9 +45,9 @@ export interface BateRodas {
   rumo: number;
 }
 /** Metade da grossura e do comprimento no pé, altura, e quanto cada face entra até chegar no topo. */
-export const BARRA = { grossura: 0.085, comprimento: 0.85, alto: 0.09, face: 0.03 } as const;
+export const BARRA = { grossura: 0.085, comprimento: 0.85, alto: 0.12, face: 0.03 } as const;
 /** Do fundo da vaga ao meio da barra. Carro parado no meio da vaga fica a pelo menos três dedos dela, seja qual for. */
-const DO_FUNDO = 0.565;
+const DO_FUNDO = 0.53;
 
 /**
  * Só nas vagas que terminam em parede. A 122 e a 123 não têm: elas ficam no corredor, e quem sai
@@ -66,7 +66,7 @@ function dentroDaBarra(b: BateRodas, x: number, z: number): [grossura: number, c
   return [BARRA.grossura - atraves, BARRA.comprimento - ao];
 }
 /** Com o eixo da roda a esta distância da barra, o pneu já está encostando nela. */
-const RODA = 0.2;
+const RODA = 0.23;
 /** As barras de cada andar por quadrado de chão, para quem pergunta o piso milhões de vezes não olhar todas. */
 const QUADRADO = 2;
 const chave = (x: number, z: number): number => Math.floor(x / QUADRADO) * 1000 + Math.floor(z / QUADRADO);
