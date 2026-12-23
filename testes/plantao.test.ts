@@ -123,7 +123,7 @@ describe('o turno num mundo só, a pé e de carro', () => {
     const [osvaldo, rita] = ['osvaldo', 'rita'].map((id) => plantao.carro(t.carro(id))!) as [CarroDaRua, CarroDaRua];
     expect(plantao.presos).toEqual([rita]);
     expect(plantao.noMapa.marcas).toEqual([{ objeto: rita.objeto, papel: 'prende' }, { objeto: osvaldo.objeto, papel: 'pedido' }]);
-    expect([osvaldo, rita].map((c) => porExtenso(plantao.rotulo(c)))).toEqual(['Hatch 91 bege do Seu Osvaldo, vaga 19', 'Lumiar 4 vinho da Rita do 302, vaga 13']);
+    expect([osvaldo, rita].map((c) => porExtenso(plantao.rotulo(c)))).toEqual(['Hatch 91 bege do Seu Osvaldo, vaga B 19', 'Lumiar 4 vinho da Rita do 302, vaga B 13']);
     plantao.procurar('rita');
     expect(piscaram).toEqual(['rita']);
     expect(plantao.destino!.onde.x).toBeCloseTo(t.carro('rita').pose!.x, 1);

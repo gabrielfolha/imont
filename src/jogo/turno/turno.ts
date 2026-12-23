@@ -8,6 +8,7 @@ import type { Buscar, PedidoDoTurno, TurnoEscalado } from './escala';
 import { type CarroDoTurno, carrosDaRua, comoObjeto, montarFrota } from './frota';
 import { type Conta, estrelasDoTurno, gorjeta, paciencia } from './gorjeta';
 import { EMBARQUE, NO_QUADRO, PATIO, RECEBENDO, chegada, inteiroNoPatio, naRampa, noEmbarque, ondeEsta, vagaEm } from './lugar';
+import { lugarEmPalavras, nomeDaVaga } from './rotulo';
 import { Sitio } from './sitio';
 
 /** Do pneu à calçada, daqui para lá o cliente reclama do pulo. */
@@ -108,11 +109,11 @@ export class Turno {
     return c.pose ? ondeEsta(c.ficha, c.pose) : 'fora';
   }
 
-  /** "Hatch 91 azul, na vaga 116". */
+  /** "Hatch 91 azul, na vaga C 116". */
   get resumo(): string {
     const { cliente, pedido } = this;
     const lugar = this.onde(cliente);
-    const vaga = /^\d+$/.test(lugar) ? `na vaga ${lugar}` : lugar === 'rua' ? 'na rua' : lugar;
+    const vaga = /^\d+$/.test(lugar) ? `na vaga ${nomeDaVaga(lugar)}` : lugar === 'rua' ? 'na rua' : lugar;
     return `${cliente.ficha.nome} ${cliente.cor.nome}${pedido.tipo === 'buscar' && cliente !== this.atual && !this.resolvido ? `, ${vaga}` : ''}`;
   }
 
@@ -222,7 +223,7 @@ export class Turno {
     if (t > 1) return `${t} raspões. ${c.dono} ainda não sabe.`;
     if (t === 1) return 'Um raspão. "Já estava assim", disse você, sem ninguém perguntar.';
     if (fechado) return 'Fechou o corredor. O próximo vai ter que sair voando.';
-    if (preso) return `Prendeu o carro da vaga ${preso}. Reze para ele pedir sobremesa.`;
+    if (preso) return `Prendeu o carro da vaga ${nomeDaVaga(preso)}. Reze para ele pedir sobremesa.`;
     return 'Guardado. Carro dormindo, chave no quadro.';
   }
 
@@ -248,7 +249,7 @@ export class Turno {
     // o mesmo carro vai voltar: disso o jogador já sabe
     if (!proximo || proximo.carro === this.pedido.carro) return null;
     const c = this.carro(proximo.carro);
-    return proximo.tipo === 'guardar' ? 'chega outro carro para guardar' : `${c.dono} vai pedir o carro (${this.onde(c)})`;
+    return proximo.tipo === 'guardar' ? 'chega outro carro para guardar' : `${c.dono} vai pedir o carro (${lugarEmPalavras(this.onde(c))})`;
   }
 
   get fechamento(): Fechamento {
