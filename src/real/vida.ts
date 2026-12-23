@@ -204,7 +204,7 @@ export class Vida {
       naTela.por(frota.get(modeloPor((i * 0.618034) % 1).id) ?? modelos[i % modelos.length]!);
       yield;
     }
-    const modelo = onibusDaRua();
+    const modelo = yield* onibusDaRua();
     yield;
     const onibus = naTela.porOnibus(modelo, b.linhas);
     yield;

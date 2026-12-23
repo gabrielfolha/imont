@@ -75,6 +75,9 @@ interface Gesticulando {
 
 const zeros = (): Extras => ({ baixa: 0, vira: 0, deita: 0, curva: 0, boca: 0, testa: 0 });
 const LADOS = ['E', 'D'] as const;
+/** Com que pressa a bacia começa a descer, em m/s². */
+const CAI = 30;
+
 /** Giro da pálpebra que fecha o olho. */
 export const PISCA = 0.62;
 const DO_TRONCO = [O.cintura, O.peito, ...DO_BRACO.E, ...DO_BRACO.D];
@@ -444,7 +447,8 @@ export class Animador {
       const a = s.alvos[i]!;
       const longe = Math.hypot(c.x + px + d[0] - a.tornozelo[0], c.z + pz + d[2] - a.tornozelo[2]);
       // o pé que está no ar só puxa o quadril quando vai encostar
-      const folga = a.noAr ? 0.3 * (1 - degrau(0.6, 1, s.pes[i]!.u)) * m.k : 0;
+      const desce = Math.max(0, -s.pes[i]!.degrau);
+      const folga = a.noAr ? 0.3 * (1 - degrau(0.6 - 0.25 * desce, 1 - 0.1 * desce, s.pes[i]!.u)) * m.k : 0;
       cabe = Math.min(cabe, a.tornozelo[1] + Math.sqrt(Math.max(0.04, max * max - longe * longe)) - d[1] + folga);
     });
     // esticada demais, a perna solta o calcanhar antes de o corpo se agachar
@@ -452,8 +456,9 @@ export class Animador {
     const quer = Math.min(cabe, y0 + alto + mistura(-0.004, this.sobeDesce(), degrau(0, 0.75, s.andar)) * m.k);
     const era = this.alturaQuadril === null || Math.abs(this.alturaQuadril - quer) > 0.4 ? quer : this.alturaQuadril;
     const y = Math.min(era + (quer - era) * (1 - Math.exp(-dt * 40)), cabe + 0.004);
+    const cai = Math.max(1.7, 1.4 * this.ladeira * Math.hypot(c.vx, c.vz));
     // nem para alcançar um degrau fundo o corpo cai de uma vez, e quando a perna afrouxa ele levanta com calma, não num pulo
-    this.alturaQuadril = Math.min(Math.max(y, era - Math.max(0.004, dt * 1.7)), era + Math.max(0.0005, dt * (Math.max(0, this.subindo) + dt * 16)));
+    this.alturaQuadril = Math.min(Math.max(y, era - Math.max(0.004, dt * Math.min(cai, Math.max(0, -this.subindo) + dt * CAI))), era + Math.max(0.0005, dt * (Math.max(0, this.subindo) + dt * 16)));
     if (dt > 1e-4) this.subindo = (this.alturaQuadril - era) / dt;
     p.p[1] = this.alturaQuadril - y0 - alto;
     const raiz: V3 = [c.x + px, this.alturaQuadril, c.z + pz];

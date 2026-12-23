@@ -22,6 +22,8 @@ export interface Planta {
   guardas: readonly Guarda[];
   portao: Portao;
   muros: readonly Muro[];
+  /** Lanternas de cima do muro, acesas de noite: o pé de cada uma, em coordenadas do lote. */
+  lanternas: readonly (readonly [x: number, y: number, z: number])[];
   quintal: readonly Chao[];
 }
 

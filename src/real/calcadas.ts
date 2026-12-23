@@ -3,13 +3,15 @@ import { mancha } from '../cenario/chao';
 import { chance, entre, escolher } from '../cenario/construcao/paleta';
 import type { Malha, P3 } from '../cenario/malha';
 import { type Especie, type Sorte, araucaria, bola, raioDaCopa } from '../cenario/plantas/arvores';
-import { capim } from '../cenario/plantas/jardim';
+import { caidas, capim } from '../cenario/plantas/jardim';
 import { type Pe, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/postes';
 import type { Feitio, NomeCoisa } from '../mapa/coisas';
 import { ESPESSURA_MURO } from '../mapa/pedacoRua';
 import { sorteio } from '../mapa/sorteio';
+import { contornoDeFora } from './cruzamentos';
 import type { Bloco, Estacao, PecaVia, Predio, UsoPredio } from './formato';
 import type { NomeMalha, Tecelao } from './malha';
+import { levantarCalcada } from './raiz';
 import { desenharSolta } from './soltas';
 import type { Chao } from './terreno';
 import { type Trecho, VAO, daRua, semente, trechosDe } from './trechos';
@@ -68,7 +70,7 @@ function ateFrente(p: Predio, x: number, z: number): number {
 const MEIA: Partial<Record<NomeCoisa, number>> = { lixeira: 0.6, orelhao: 0.6, banco: 1, banca: 1.6, saco: 0.5 };
 
 /** O que vai nas calçadas de `bloco`. `vizinhos` são os blocos em volta que existem, com ele próprio, `chao` é o terreno deles e `lado` o tamanho do bloco, como em `gerarBloco`. */
-export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao: Pick<Chao, 'medir'>, lado: number): PlanoCalcadas {
+export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao: Pick<Chao, 'medir' | 'ateLote'>, lado: number): PlanoCalcadas {
   const trechos = trechosDe(vizinhos);
   const predios = vizinhos.flatMap((b) => b.predios);
   const plano: PlanoCalcadas = { ...semRua(), ...planejarVazios(bloco, trechos, predios, chao, lado) };
@@ -92,9 +94,49 @@ export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao:
       }
     }
   }
+  foraDosCruzamentos(plano, vizinhos);
   ligarEsquinas(plano, bloco, trechos);
   puxarRamais(plano, bloco, trechos);
   return plano;
+}
+
+/**
+ * Nada plantado dentro de cruzamento. O canteiro de uma avenida é medido pela pista de um lado só: onde a outra pista
+ * tem um cruzamento que esta não tem, a fila de árvores e a terra do canteiro seguiam reto por cima do asfalto dele, na
+ * linha de quem dirige. Aqui sai tudo o que cair dentro do contorno de algum cruzamento, com um metro de folga.
+ */
+function foraDosCruzamentos(plano: PlanoCalcadas, vizinhos: readonly Bloco[]): void {
+  const pracas = vizinhos.flatMap((b) => b.cruzamentos).map((c) => {
+    const pts = contornoDeFora(c);
+    return { c, pts, raio: Math.max(...pts.map((p) => Math.hypot(p[0] - c.x, p[1] - c.z))) + 1 };
+  });
+  const dentro = (x: number, z: number): boolean => pracas.some(({ c, pts, raio }) => {
+    if (Math.hypot(x - c.x, z - c.z) > raio) return false;
+    let sim = false;
+    let perto = Infinity;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [a, b] = [pts[i]!, pts[j]!];
+      if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) sim = !sim;
+      const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+      const f = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      perto = Math.min(perto, Math.hypot(x - a[0] - dx * f, z - a[1] - dz * f));
+    }
+    return sim || perto < 1;
+  });
+  plano.arvores = plano.arvores.filter((a) => !dentro(a.x, a.z));
+  // a terra do canteiro: a fila é cortada onde entra no cruzamento
+  plano.canteiros = plano.canteiros.flatMap((fila) => {
+    const pedacos: [P3, P3][][] = [];
+    let atual: [P3, P3][] = [];
+    for (const par of fila) {
+      if (dentro((par[0][0] + par[1][0]) / 2, (par[0][2] + par[1][2]) / 2)) {
+        if (atual.length > 1) pedacos.push(atual);
+        atual = [];
+      } else atual.push(par);
+    }
+    if (atual.length > 1) pedacos.push(atual);
+    return pedacos;
+  });
 }
 
 /** O que há em cada seis metros e meio de calçada. */
@@ -292,6 +334,13 @@ export function desenharCalcadas(m: Malha, plano: PlanoCalcadas): void {
       for (let k = 0; k < 4; k++) {
         const [x, z] = [entre(r, -0.3, 0.3), entre(r, -0.4, 0.4)];
         capim(m, x, chao(x, z), z, entre(r, 0.13, 0.26), r);
+      }
+      if (a.terra > 0.5) {
+        const s = sorteio(semente(a.x * 10 + 3, a.z * 10 + 5));
+        levantarCalcada(m, a, chao, s);
+        // o que a copa largou, só em cima da calçada: a guia e o asfalto ficam em outra altura
+        const cabe = (x: number, _z: number, l: number) => x - l * 0.55 > -0.42 && x + l * 0.55 < 0.95;
+        if (a.especie !== 'jeriva') caidas(m, chao, 0.2, 0, 2.1 * a.porte, a.especie === 'ipe' ? 22 : 9, a.especie === 'ipe', cabe, s);
       }
     });
     desenharSolta(m, { nome: 'arvore', ...a });

@@ -19,6 +19,7 @@ import * as daCidade from './roteiros-cidade.mjs';
 import * as doDia from './roteiros-dia.mjs';
 import * as daHistoria from './roteiros-historia.mjs';
 import * as dasMissoes from './roteiros-jogo.mjs';
+import * as deIndicar from './roteiros-indicar.mjs';
 import * as doJogador from './roteiros-jogador.mjs';
 import * as doMapa from './roteiros-mapa.mjs';
 import * as daPintura from './roteiros-pintura.mjs';
@@ -29,8 +30,9 @@ import * as doTranco from './roteiros-tranco.mjs';
 import * as doMundoUnico from './roteiros-unico.mjs';
 import * as daVida from './roteiros-vida.mjs';
 import * as doCentro from './roteiros-centro.mjs';
-import * as doComercio from './roteiros-comercio.mjs';
 import * as daCasa from './roteiros-casa.mjs';
+import * as dasTexturas from './roteiros-texturas.mjs';
+import * as doComercio from './roteiros-comercio.mjs';
 
 // um por linha, para dois ramos não brigarem pela mesma
 const roteiros = {
@@ -42,6 +44,7 @@ const roteiros = {
   ...daHistoria,
   ...doMundoUnico,
   ...doPosto,
+  ...deIndicar,
   ...doJogador,
   ...daRe,
   ...daVida,
@@ -51,6 +54,7 @@ const roteiros = {
   ...doTranco,
   ...dosPassos,
   ...doCentro,
+  ...dasTexturas,
   ...doComercio,
 };
 

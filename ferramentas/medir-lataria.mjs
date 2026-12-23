@@ -8,8 +8,8 @@ import { createServer } from 'vite';
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const vite = await createServer({ root: raiz, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 try {
-  const [{ catalogo, carregarCarro }, onibus, { Vistas, lerMalha }, { esculpir }] = await Promise.all(
-    ['/src/garagem/catalogo.ts', '/src/carros/onibus/index.ts', '/ferramentas/lataria/malha.ts', '/ferramentas/lataria/cascos.ts'].map((m) => vite.ssrLoadModule(m)),
+  const [{ catalogo, carregarCarro }, onibus, { Vistas, lerMalha }, { esculpir }, { aparar }] = await Promise.all(
+    ['/src/garagem/catalogo.ts', '/src/carros/onibus/index.ts', '/ferramentas/lataria/malha.ts', '/ferramentas/lataria/cascos.ts', '/ferramentas/lataria/aparar.ts'].map((m) => vite.ssrLoadModule(m)),
   );
   const pedidos = process.argv.slice(2);
   for (const id of [...catalogo.map((c) => c.id), 'onibus']) {
@@ -17,7 +17,8 @@ try {
     const inicio = performance.now();
     const item = id === 'onibus' ? onibus : await carregarCarro(id);
     const placas = [];
-    const l = esculpir(new Vistas(lerMalha(item, placas), item.ficha), item.ficha, placas);
+    const vistas = new Vistas(lerMalha(item, placas), item.ficha);
+    const l = aparar(vistas, item.ficha, esculpir(vistas, item.ficha, placas));
     const linha = (n) => `[${n.join(', ')}]`;
     await writeFile(
       `${raiz}src/carros/${id}/lataria.ts`,

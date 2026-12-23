@@ -187,8 +187,11 @@ describe('motor de missões', () => {
     const e = new Ensaio(cidade, missaoDe);
     e.motor.comecar('ovos-na-sacola');
     const mercado = e.motor.destinos[0]!;
-    // para uns 20 m adiante de onde ela está
-    e.ir({ ...mercado, x: mercado.x + Math.sin(mercado.rumo) * 20, z: mercado.z + Math.cos(mercado.rumo) * 20 });
+    // para uns 20 m adiante de onde ela está, que é na porta: a vaga já fica para um lado dela, por causa da entrada de carros
+    const [s, c] = [Math.sin(mercado.rumo), Math.cos(mercado.rumo)];
+    const daPorta = (mercado.x - mercado.porta.x) * s + (mercado.z - mercado.porta.z) * c;
+    const mais = (daPorta < 0 ? -20 : 20) - daPorta;
+    e.ir({ ...mercado, x: mercado.x + s * mais, z: mercado.z + c * mais });
     expect(e.motor.ativa!.pessoas.nanda!.onde).not.toBe('abordo');
     expect(e.esperar(() => e.motor.ativa!.pessoas.nanda!.onde === 'abordo', 25)).toBe(true);
     expect(e.motor.ativa!.pessoas.nanda!.andou).toBeGreaterThan(8);

@@ -200,7 +200,8 @@ const CAMADAS = {
   petitPave,
   paralelepipedo: ph('cobblestone_floor_08', { claro: 0.44, cinza: 0.3 }),
   pedraIrregular,
-  grama: ph('grass_ground', { claro: 0.47, contraste: 1.0, tinta: [0.96, 1.08, 0.72] }),
+  // folha de gramado de beira de rua, com verde e palha misturados; por igual, para as manchas virem do material
+  grama: acg('Grass004', { claro: 0.45, contraste: 1.1, tinta: [1, 0.93, 0.9] }),
   terra: ph('red_laterite_soil_stones', { claro: 0.39, cinza: 0.32, tinta: [1.02, 1, 0.92] }),
   pedra: ph('stone_wall_05', { claro: 0.4, cinza: 0.2 }),
   casca: ph('bark_brown_02', { claro: 0.42, cinza: 0.35 }),
@@ -211,7 +212,8 @@ const CAMADAS = {
 for (const [nome, fazer] of Object.entries(CAMADAS)) {
   if (so.length && !so.includes(nome)) continue;
   const { cor, nr } = fazer();
-  gravar(`c-${nome}`, cor, LADO, LADO, 3, 80);
+  // a folha do gramado é toda miúda: na qualidade das outras pesaria o dobro
+  gravar(`c-${nome}`, cor, LADO, LADO, 3, nome === 'grama' ? 58 : 80);
   gravar(`n-${nome}`, nr, LADO / 2, LADO / 2, 3, 92);
   console.log(nome);
 }

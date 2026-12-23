@@ -106,6 +106,7 @@ uniform vec4 janelas[${janelas}];
 uniform vec4 pes[${pes}];
 uniform vec4 carro;
 uniform vec4 forca;
+uniform float pupila;
 varying vec3 vNoLote;
 int salaAqui() { return int(vGasto.w + 0.5); }
 /** Quanto do que vem desta direção passa por uma janela do mesmo vão de ar. Com mole maior, a beirada dela se desfaz com a distância. */
@@ -126,10 +127,10 @@ float peloVao(vec3 p, vec3 dir, float mole, float ar) {
   }
   return min(s, 1.0);
 }
-/** Entre quatro paredes o sol só chega pela janela: sem isto, uma linha de luz vaza em cada quina. */
+/** Debaixo de teto o sol só chega pela janela ou pela boca da garagem: sem isto, uma linha de luz vaza em cada quina. */
 float solAqui(vec3 naVista) {
   vec4 al = alturas[salaAqui()];
-  if (al.w < 0.5) return 1.0;
+  if (al.z < -0.5) return 1.0;
   return peloVao(vNoLote, mat3(paraLote) * (vec4(naVista, 0.0) * viewMatrix).xyz, 0.004, al.z);
 }
 float sombraDoPe(vec2 p, vec4 m, float mole) {
@@ -175,7 +176,9 @@ const deLuz = (salas: number, janelas: number, pes: number): string => /* glsl *
   }
   vec3 ceu = ceuDaqui / PI;
   ceu = mix(vec3(dot(ceu, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.03, 1.0, 0.95), ceu, al.w > 0.5 ? 0.12 : 0.3);
-  vec3 e = ceu * forca.x * (al.z < -0.5 ? 1.0 : al.w > 0.5 ? 1.0 : 0.8);
+  // a vista de quem está dentro se abre para a pouca luz do cômodo fechado; a garagem e a sacada seguem a conta da rua
+  vec2 vale = al.z < -0.5 ? vec2(0.66, 0.0) : al.w > 0.5 ? vec2(pupila) : vec2(0.53, 0.3);
+  vec3 e = ceu * forca.x * vale.x;
   for (int i = 0; i < ${janelas / 2}; i++) {
     vec4 a = janelas[2 * i];
     if (abs(a.w - al.z) > 0.5) continue;
@@ -184,7 +187,7 @@ const deLuz = (salas: number, janelas: number, pes: number): string => /* glsl *
     float r2 = dot(w, w);
     w *= inversesqrt(max(r2, 0.0001));
     float area = 4.0 * b.x * b.y;
-    e += ceu * forca.y * area * max(dot(n, w) * 0.8 + 0.2, 0.0) * max(-dot(w.xz, b.zw), 0.0) / (PI * r2 + area);
+    e += ceu * forca.y * vale.y * area * max(dot(n, w) * 0.8 + 0.2, 0.0) * max(-dot(w.xz, b.zw), 0.0) / (1.2 * r2 + area);
   }
   vec3 v = normalize(p - (paraLote * vec4(cameraPosition, 1.0)).xyz);
   vec3 r = reflect(v, n);
@@ -205,10 +208,22 @@ const deLuz = (salas: number, janelas: number, pes: number): string => /* glsl *
     }
   }
   if (rug < 0.55) espelho += ceu * forca.w * peloVao(p, r, rug * 0.45, al.z);
+  vec3 chapa = reflectedLight.indirectSpecular * 0.35 + diffuseColor.rgb * e * 0.45;
+  // o espelho mostra o cômodo vazio: as paredes, o piso, o forro, a janela e a lâmpada
+  if (metal > 0.5 && rug < 0.12) {
+    vec3 de = vec3(cx.x, al.x, cx.y), ate = vec3(cx.z, al.y, cx.w);
+    vec3 falta = (mix(de, ate, step(0.0, r)) - p) / (abs(r) + 1e-5) * sign(r + 1e-6);
+    float t = min(falta.x, min(falta.y, falta.z));
+    vec3 ali = p + r * t;
+    vec3 beira = min(ali - de, ate - ali);
+    float quina = beira.x + beira.y + beira.z - max(beira.x, max(beira.y, beira.z)) - min(beira.x, min(beira.y, beira.z));
+    float tom = t < falta.y ? 0.8 : r.y > 0.0 ? 0.86 : 0.34;
+    chapa = diffuseColor.rgb * (e * tom * (1.0 - 0.28 * exp(-4.0 * max(quina, 0.0))) + espelho);
+  }
   float rasante = pow(1.0 - clamp(-dot(v, n), 0.0, 1.0), 5.0);
   espelho = (espelho * (1.0 - rug) + e * 0.55) * (0.045 + 0.955 * rasante * (1.0 - rug) * (1.0 - rug));
   reflectedLight.indirectDiffuse = material.diffuseContribution * e * cantos;
-  reflectedLight.indirectSpecular = mix(espelho, reflectedLight.indirectSpecular * 0.35 + diffuseColor.rgb * e * 0.45, metal) * cantos;
+  reflectedLight.indirectSpecular = mix(espelho, chapa, metal) * cantos;
 }
 `;
 
@@ -227,13 +242,15 @@ export function porDentro(fragmento: string, a: Ambientes): string {
     [PONTOS]: '#if 0',
     [SOL]: `${SOL}\ndirectLight.color *= solAqui( directLight.direction );`,
     [FACHO]: `${FACHO}\ndirectLight.color *= 1.0 - alturas[ salaAqui() ].w;`,
-    '#include <lights_fragment_maps>': `vec3 ceuDaqui = vec3( 0.0 );\n${trocar(ShaderChunk.lights_fragment_maps, { [CEU]: 'ceuDaqui = getIBLIrradiance( normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );\nirradiance += ceuDaqui;' })}`,
+    '#include <lights_fragment_maps>': `vec3 ceuDaqui = vec3( 0.0 );\n${trocar(ShaderChunk.lights_fragment_maps, { [CEU]: 'ceuDaqui = getIBLIrradiance( normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );\nirradiance += ceuDaqui;' })}${ShaderChunk.lights_pars_begin.includes('ntCeu') ? '\nif ( ntLiga.x > 0.0 ) ceuDaqui *= ntCeu;' : ''}`,
     [OCLUSAO]: deLuz(a.salas.length, a.janelas.length, a.pes.length),
   });
 }
 
 /** O quanto vale cada luz: a que está em todo canto, a das janelas, a da lâmpada, e o reflexo da janela no piso. */
-const FORCA = [1.05, 3.2, 0.62, 3.5] as const;
+const FORCA = [1.6, 7, 0.62, 5.5] as const;
+/** Quem está na rua, com a vista feita ao sol, vê o quarto pela janela mais escuro do que ele é: esta parte da luz. */
+const DE_FORA = 0.5;
 
 /** Os materiais de debaixo do teto, e o que muda neles enquanto se joga. */
 export class Claridade {
@@ -242,6 +259,8 @@ export class Claridade {
   /** x, y, z e o quanto cada uma está acesa, pelo número do cômodo. */
   readonly lampadas: { value: Vector4[] };
   readonly forca = { value: new Vector4(...FORCA) };
+  /** Quanto da luz do dia dos cômodos fechados se vê, de `DE_FORA` a 1. */
+  readonly pupila = { value: DE_FORA };
   /** O pé do carro guardado: meio e meias medidas. */
   readonly carro = { value: new Vector4(0, -500, 0, 0) };
 
@@ -251,12 +270,14 @@ export class Claridade {
     const a = ambientar(planta);
     this.comJanela = a.alturas.map(({ z }) => a.janelas.some((j, i) => i % 2 === 0 && j.w === z));
     this.lampadas = { value: a.salas.map(() => new Vector4(0, 0, 0, 0)) };
-    const { paraLote, lampadas, forca, carro } = this;
+    const { paraLote, lampadas, forca, pupila, carro } = this;
     const vestir = (de: MateriaisMalha['grosso']): MeshStandardMaterial => {
       const m = de.clone() as MeshStandardMaterial;
+      // quanto da luz dos postes chega aqui: nada entre quatro paredes, um pouco na garagem e na sacada
+      m.defines = { ...m.defines, SOB_TETO: '( alturas[ salaAqui() ].z < -0.5 ? 1.0 : 0.3 * ( 1.0 - alturas[ salaAqui() ].w ) )' };
       m.onBeforeCompile = (s, r) => {
         de.onBeforeCompile(s, r);
-        Object.assign(s.uniforms, { paraLote, lampadas, forca, carro, salas: { value: a.salas }, alturas: { value: a.alturas }, janelas: { value: a.janelas }, pes: { value: a.pes } });
+        Object.assign(s.uniforms, { paraLote, lampadas, forca, pupila, carro, salas: { value: a.salas }, alturas: { value: a.alturas }, janelas: { value: a.janelas }, pes: { value: a.pes } });
         s.vertexShader = trocar(s.vertexShader, { 'void main() {': `${VERTICE_PARS}\nvoid main() {`, 'vNormalMapa = mat3(modelMatrix) * normal;': `vNormalMapa = mat3(modelMatrix) * normal;${VERTICE}` });
         s.fragmentShader = porDentro(s.fragmentShader, a);
       };
@@ -265,6 +286,12 @@ export class Claridade {
     };
     const parede = vestir(unicos.grosso);
     this.materiais = { ...unicos, grosso: parede, miudo: parede, chao: parede, tinta: vestir(unicos.tinta) };
+  }
+
+  /** A vista se acostuma em menos de um segundo a quem entra ou sai. */
+  acostumar(dentro: boolean, dt: number): void {
+    const { pupila } = this;
+    pupila.value += ((dentro ? 1 : DE_FORA) - pupila.value) * Math.min(1, dt * 4);
   }
 
   /** O cômodo, ou o vão de ar de que ele faz parte, recebe luz do dia? */

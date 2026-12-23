@@ -238,7 +238,7 @@ describe('curva de cada carro', () => {
 
   it.each(ids)('%s: quanto segura de lado, quanto inclina, quanto demora e o desvio a 70', (id, ficha) => {
     const [curva, r, caminhou, solto] = [curvaMaxima(ficha), resposta(ficha), desviar(ficha, { lado: 3.5, em: 21 }), desviar(ficha, 0.6)];
-    visto[id] = { g: curva.g, demora: r.demora, sobra: r.sobra, fora: caminhou.fora, escapa: solto.escapa };
+    visto[id] = { g: curva.g, demora: r.demora, sobra: r.sobra, fora: caminhou.fora, escapa: caminhou.escapa };
     linhas.push(
       `${id.padEnd(12)} de lado ${curva.g.toFixed(2)} g, inclina ${(curva.inclinaPorG * 0.8).toFixed(1)} graus a 0,8 g, responde em ${r.demora.toFixed(2)} s, sobra ${(r.sobra * 100).toFixed(0)}% do balanço`
       + ` | desvio a 70: sai ${caminhou.fora.toFixed(2)} m do caminho, traseira ${caminhou.escapa.toFixed(1)} graus | teclas no fundo: traseira ${solto.escapa.toFixed(1)}, bico ${solto.torto.toFixed(0)} graus${solto.luz ? ', luz acesa' : ''}`,
