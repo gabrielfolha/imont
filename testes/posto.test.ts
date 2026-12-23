@@ -180,13 +180,13 @@ describe('posto na cidade', () => {
     }
   });
 
-  it('a guia está rebaixada na frente dele', () => {
+  it('a guia está rebaixada na frente dele, numa entrada e numa saída', () => {
     const b = [...c.blocos.values()].find((q) => q.predios.some((p) => p.uso === 'posto'))!;
     const p = b.predios.find((q) => q.uso === 'posto')!;
     const [u, v] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
     const [x, z] = [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2];
     const perto = b.vias.flatMap((q) => q.rebaixos.map((r) => ({ r, e: q.estacoes.reduce((m, e) => (Math.abs(e.s - r.s) < Math.abs(m.s - r.s) ? e : m)) })))
-      .filter(({ r, e }) => r.largura >= 8 && Math.hypot(e.x - x, e.z - z) < 20);
-    expect(perto.length).toBeGreaterThan(0);
+      .filter(({ r, e }) => r.largura >= 5.5 && Math.hypot(e.x - x, e.z - z) < 20);
+    expect(new Set(perto.map(({ r }) => r.s.toFixed(1))).size).toBeGreaterThan(1);
   });
 });
