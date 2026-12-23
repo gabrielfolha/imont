@@ -1,10 +1,9 @@
-import type { FichaCarro } from '../carros';
 import type { Ajustes, Opcoes } from './ajustes';
 import { Dedo } from './dedo';
 import { FreioDeMao } from './freio-mao';
 import type { ComandoCompleto, ComandosDeixados } from './partida';
 import { Setinha } from './setinha';
-import { VolanteTeclado, jeitoDoVolante, volantePorDedo } from './volante';
+import { VolanteTeclado, volantePorDedo } from './volante';
 
 /** Coisas que acontecem uma vez a cada toque de tecla. */
 export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'reduzida' | 'teclas' | 'porta' | 'chaves' | 'mapa' | 'marcar';
@@ -92,11 +91,11 @@ export class Entrada {
     new Setinha(alvo, () => this.ativo && !this.preso);
   }
 
-  /** Cada carro tem o seu curso de volante, em radianos do centro ao batente, o seu jeito de virar e o seu freio de mão. */
-  usarVolante(maximo: number, ficha?: FichaCarro): void {
-    this.freioDeMao.eletrico = !!ficha?.freioEletrico;
+  /** Cada carro tem o seu curso de volante, em radianos do centro ao batente, e o seu freio de mão. */
+  usarVolante(maximo: number, freioEletrico = false): void {
+    this.freioDeMao.eletrico = freioEletrico;
     this.maximo = maximo;
-    this.volante = new VolanteTeclado(maximo, ficha && jeitoDoVolante(ficha));
+    this.volante = new VolanteTeclado(maximo);
   }
 
   private get leveza(): number {
