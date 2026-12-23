@@ -1,17 +1,13 @@
 // Joga pelo menu, do começo ao fim, só com cliques e teclas de verdade. A porta de teste serve para ler, nunca para mexer.
-import { fileURLToPath } from 'node:url';
-import { build } from 'vite';
+import { umaPeca } from './peca-unica.mjs';
 
 /** Leva para a página quem decide que teclas apertar. */
 async function sentarJogador(pagina) {
-  const entry = fileURLToPath(new URL('../testes/jogador.ts', import.meta.url));
-  const saida = await build({ configFile: false, logLevel: 'silent', build: { write: false, minify: false, lib: { entry, formats: ['es'], fileName: 'jogador' } } });
-  const { code } = [saida].flat()[0].output[0];
   await pagina.evaluate(async (texto) => {
     const { Jogador } = await import(URL.createObjectURL(new Blob([texto], { type: 'text/javascript' })));
     const quem = new Jogador(window.__imont.jogo);
     window.__jogador = { comecar: () => (window.__jogador.vontades = quem.turno()), agora: () => window.__jogador.vontades.next() };
-  }, code);
+  }, await umaPeca('jogador.ts'));
 }
 
 const lendo = (pagina) => pagina.evaluate(() => {

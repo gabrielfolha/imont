@@ -1,10 +1,11 @@
 import { geometriaDirecao } from '../src/fisica/direcao';
 import { limitar, rumoDe } from '../src/fisica/matematica';
+import { PASSO } from '../src/fisica/passo';
 import { type Tocada, trilho } from '../src/historia/ensaio';
 import type { CidadeDaHistoria } from '../src/historia/lugares';
 import type { PontoRota } from '../src/historia/ruas';
 import type { Lugar } from '../src/historia/tipos';
-import { type ComandoCompleto, PASSO } from '../src/jogo/partida';
+import type { ComandoCompleto } from '../src/jogo/partida';
 import type { Pose } from '../src/mapa/vaga';
 import { Colisao, type Piso2D } from '../src/planejador/colisao';
 import { recuar } from '../src/planejador/plano';
