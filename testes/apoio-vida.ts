@@ -70,7 +70,7 @@ export function cidadeViva({ x, z, semente = 1, minutos = 16 * 60, ...pedido }: 
   transito.entradas.limite = quantos;
   const multidao = new Multidao(rede.aPe, new Estorvos([]), semente);
   multidao.foco = { x, z, raio: 55 };
-  const missoes = Object.assign(new Missoes(multidao), { portas, lugares, limite: gente });
+  const missoes = Object.assign(new Missoes(multidao), { portas, lugares, limite: gente, naPista: (a: number, b: number) => cidade.ruaPerto(a, b, (v) => v.tipo !== 'servico')?.onde === 'pista' });
   multidao.missoes = missoes;
   multidao.acompanharFoco(visao.escondido, (p) => missoes.recomecar(p));
   const donos = Array.from({ length: 10 }, (_, k) => multidao.por(doPovo(NA_LISTA.volante + k), 1e4, 1e4, 0, false));
@@ -85,6 +85,7 @@ export function cidadeViva({ x, z, semente = 1, minutos = 16 * 60, ...pedido }: 
   visitas.limite = limite;
   visitas.escondido = visao.escondido;
   visitas.portas = portas;
+  visitas.praca = missoes;
   vagas.mapa = { ha: (id) => doMapa.has(id), levar: () => true, devolver: () => undefined, parado: (id) => doMapa.get(id) ?? null };
   vagas.entradas = visitas.portas.filter((p) => p.aberto);
   vagas.olhar(cidade.vias, x, z);
