@@ -396,6 +396,7 @@ export function portaDaCidade(j: JogoReal) {
         blocos: j.cidade.carregados, carregamento: { ...j.cidade.medidas }, abertura: j.abertura,
         memoria: (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? null,
         rua: ruaEm(j.cidade.plantas(), f.pos[0], f.pos[2])?.nome ?? '',
+        aPe: j.aPe.fora, carro: p.ficha.id, placa: p.dele.identidade.placa, naFisica: p.frota.carros.length, parados: p.estacionados.fisicos,
       };
     },
     comandar(c: Partial<ComandoCompleto> | (() => Partial<ComandoCompleto>) | null) {
@@ -406,6 +407,25 @@ export function portaDaCidade(j: JogoReal) {
     async ir(x: number, z: number, rumo: number) {
       await j.cidade.esperar(x, z);
       j.passeio.colocar(x, z, rumo);
+    },
+    /** Põe o jogador de pé ao lado da porta do motorista do carro parado mais perto que não é o dele. Devolve o modelo desse carro, ou nulo. */
+    pertoDeUmParado(): string | null {
+      const p = j.passeio;
+      const [x, , z] = p.foto().pos;
+      let perto: CarroDaRua | null = null;
+      let menor = 60;
+      for (const c of p.frota.carros) {
+        const o = p.foto(c).pos;
+        const d = Math.hypot(o[0] - x, o[2] - z);
+        if (c !== p.dele && d < menor) [perto, menor] = [c, d];
+      }
+      if (!perto) return null;
+      const f = p.foto(perto);
+      const rumo = rumoDe(f.rot);
+      // a esquerda do carro é (cos, -sin) do rumo dele
+      const [px, pz] = [f.pos[0] + Math.cos(rumo) * 1.5, f.pos[2] - Math.sin(rumo) * 1.5];
+      j.aPe.comecar({ x: px, z: pz, rumo: rumo - Math.PI / 2 }, p.mundo.alturaAbaixo(px, f.pos[1] + 3, pz, 10) ?? f.pos[1]);
+      return perto.carro.ficha.id;
     },
     simular(segundos: number) {
       for (let t = 0; t < segundos; t += PASSO) j.quadro(PASSO, false);
