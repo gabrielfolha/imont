@@ -7,7 +7,7 @@ import type { LuzDeLoja } from './lojas';
 import { SALAO_APAGA } from './salao';
 
 /** As lâmpadas do salão, e as do estacionamento, que são de tubo e mais brancas. */
-const [QUENTE, TUBO] = [[1.9, 1.16, 0.54], [0.92, 1, 0.9]] as const;
+const [QUENTE, TUBO] = [[2.2, 1.22, 0.46], [0.92, 1, 0.9]] as const;
 
 /** O que o salão, a porta e o letreiro do restaurante jogam na calçada e no pátio, e as lâmpadas do estacionamento, que não apagam. */
 export function luzesDoRestaurante(lugar: Lugar3D, { calcada }: Pick<Frente, 'calcada'>): LuzDeLoja[] {
@@ -20,7 +20,7 @@ export function luzesDoRestaurante(lugar: Lugar3D, { calcada }: Pick<Frente, 'ca
   const meio = (SALAO.x0 + SALAO.x1) / 2;
   return [
     doSalao(PORTA.x, -1.7, [0, -1], 4.2, 3, 2.6),
-    ...[-7.9, -5.5, 4.2].map((x) => doSalao(x, -1.5, [0, -1], 3, 2.1, 1.3)),
+    ...[-7.9, -5.5, 4.2].map((x) => doSalao(x, -1.5, [0, -1], 3.6, 2.3, 1.8)),
     ...[-2, 0, 2].map((d) => doSalao(meio + d, -0.9, [0, -1], 3, 2.6, 0.8)),
     ...[3.2, 7.2].map((z) => doSalao(SALAO.x1 + 1.5, z, [1, 0], 3, 2.2, 1.1)),
     doSalao(SALAO.x0 - 1.5, 3.2, [-1, 0], 3, 2.2, 1.1),
