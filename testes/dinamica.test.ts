@@ -66,7 +66,7 @@ function parar(ficha: FichaCarro, kmh: number, com: 'pedal' | 'mao', { rampa = 0
 /** Metros de 60 a 0 com o pé no fundo, do que cada tipo de carro faz em teste de revista. */
 const PEDAL: Record<string, readonly [number, number]> = {
   sterna: [12.5, 13.5], 'lumiar-s5': [13.4, 14.5], vertice: [13.4, 14.5], norte: [13.4, 14.5], major: [13.9, 15], lumiar4: [13.9, 15], cerrado: [13.9, 15],
-  tufao: [15, 16.5], carreto: [15, 17], picolo: [15.5, 17], hatch91: [18.5, 22], quadradinho: [18.5, 22], onibus: [20, 27],
+  tufao: [15, 16.5], carreto: [15, 17], picolo: [15.5, 17], hatch91: [18, 22], quadradinho: [18, 22], onibus: [20, 27],
 };
 const tabela: string[] = [];
 const cabe = (m: number, [a, b]: readonly [number, number], folga = 0) => {
