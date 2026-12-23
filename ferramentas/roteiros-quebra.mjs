@@ -332,7 +332,7 @@ export async function custoQuebraCidade({ pagina }) {
   await zerar();
   await pagina.waitForTimeout(12000);
   await medir('andando');
-  for (const nome of ['lixeira', 'arvore', 'poste']) {
+  for (const nome of ['lixeira', 'arvore', 'poste', 'portao', 'muro']) {
     if (!(await lancarNaCidade(pagina, nome, NA_CIDADE[nome]))) continue;
     await zerar();
     await pagina.waitForTimeout(3000);
