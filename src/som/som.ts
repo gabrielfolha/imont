@@ -1,4 +1,8 @@
 import type { Partida } from '../jogo/partida';
+import type { LeituraSensor } from '../jogo/sensor';
+
+/** Bipe do sensor: notas (Hz) da frente e de trás, duração (s) e com quanta antecedência é marcado no relógio do som. */
+const BIPE = { frente: 1240, tras: 820, duracao: 0.05, antes: 0.05 };
 
 /** Sons sintetizados, discretos: motor, pneu e batida. Só liga depois de um clique ou tecla. */
 export class Som {
@@ -10,6 +14,10 @@ export class Som {
   private ganhoPneu!: GainNode;
   private ganhoRolagem!: GainNode;
   private ruido!: AudioBuffer;
+  private bipe!: { o: OscillatorNode; g: GainNode };
+  private proximoBipe = 0;
+  /** O que o bipe está fazendo: só o que muda vira ordem nova no relógio do som. */
+  private bipando: 'nada' | 'batidas' | 'continuo' = 'nada';
   ligado = true;
 
   iniciar(): void {
@@ -39,6 +47,16 @@ export class Som {
       o.start();
       this.osc.push({ o, razao });
     }
+    const o = c.createOscillator();
+    const suave = c.createBiquadFilter();
+    const g = c.createGain();
+    o.type = 'square';
+    suave.type = 'lowpass';
+    suave.frequency.value = 2600;
+    g.gain.value = 0;
+    o.connect(suave).connect(g).connect(this.geral);
+    o.start();
+    this.bipe = { o, g };
     this.ganhoPneu = this.chiado(1500, 5);
     this.ganhoRolagem = this.chiado(260, 0.7);
   }
@@ -73,6 +91,33 @@ export class Som {
     this.ganhoPneu.gain.setTargetAtTime(uso * 0.13, t, 0.05);
     this.ganhoRolagem.gain.setTargetAtTime(Math.min(1, v / 9) * 0.1 + (guia && v > 0.05 ? 0.16 : 0), t, 0.08);
     this.geral.gain.setTargetAtTime(this.ligado && tocando ? 0.8 : 0, t, 0.08);
+  }
+
+  /** Bipe do sensor de estacionamento. Chamado a cada quadro; as batidas são marcadas no relógio do som, sem tremer. */
+  sensor(b: LeituraSensor['bipe'], volume: number): void {
+    const c = this.ctx;
+    if (!c) return;
+    const { o, g } = this.bipe;
+    const t = c.currentTime;
+    const forca = 0.16 * volume;
+    const fazer = !b ? 'nada' : b.intervalo === 0 ? 'continuo' : 'batidas';
+    if (fazer !== this.bipando) {
+      this.bipando = fazer;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setTargetAtTime(fazer === 'continuo' ? forca : 0, t, 0.005);
+      if (b) o.frequency.setValueAtTime(BIPE[b.onde], t);
+      this.proximoBipe = t + 0.02;
+    }
+    if (!b || fazer !== 'batidas') return;
+    // chegou mais perto entre um bipe e outro: não espera o intervalo antigo
+    this.proximoBipe = Math.min(this.proximoBipe, t + BIPE.antes + b.intervalo);
+    while (this.proximoBipe < t + BIPE.antes) {
+      const em = Math.max(t, this.proximoBipe);
+      o.frequency.setValueAtTime(BIPE[b.onde], em);
+      g.gain.setTargetAtTime(forca, em, 0.003);
+      g.gain.setTargetAtTime(0, em + BIPE.duracao, 0.006);
+      this.proximoBipe = em + b.intervalo;
+    }
   }
 
   /** Relé da seta: um estalo seco, mais agudo ao acender. Dentro do carro ouve-se mais. */

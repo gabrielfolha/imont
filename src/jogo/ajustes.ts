@@ -16,6 +16,8 @@ export interface Ajustes {
   meioPe: number;
   marchaLenta: number;
   suspensao: number;
+  /** Do bipe do sensor de estacionamento, de 0 a 1. */
+  volumeSensor: number;
   distanciaCamera: number;
   alturaCamera: number;
 }
@@ -64,6 +66,7 @@ export const AJUSTES_PADRAO: Ajustes = {
   meioPe: 0.5,
   marchaLenta: 6,
   suspensao: 1,
+  volumeSensor: 0.5,
   distanciaCamera: 5.6,
   alturaCamera: 2.3,
 };
@@ -84,6 +87,7 @@ export const CONTROLES: Controle[] = [
   { chave: 'meioPe', nome: 'Limite do meio pé', min: 0.2, max: 0.8, passo: 0.05, unidade: '' },
   { chave: 'marchaLenta', nome: 'Marcha lenta', min: 0, max: 10, passo: 0.5, unidade: 'km/h' },
   { chave: 'suspensao', nome: 'Rigidez da suspensão', min: 0.5, max: 2.5, passo: 0.05, unidade: 'x' },
+  { chave: 'volumeSensor', nome: 'Volume do sensor', min: 0, max: 1, passo: 0.05, unidade: '' },
   { chave: 'distanciaCamera', nome: 'Distância da câmera', min: 3.5, max: 10, passo: 0.1, unidade: 'm' },
   { chave: 'alturaCamera', nome: 'Altura da câmera', min: 1, max: 6, passo: 0.1, unidade: 'm' },
 ];

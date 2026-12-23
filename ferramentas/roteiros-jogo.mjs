@@ -430,3 +430,41 @@ export async function ajuda({ pagina, foto }) {
     await foto(`ajuda-${n.toLowerCase()}`);
   }
 }
+
+/** Sensor de estacionamento na ré da baliza, de fora e de dentro, e as batidas do bipe por segundo. */
+export async function sensor({ pagina, foto }) {
+  await ligarPiloto(pagina, 0);
+  await pagina.waitForTimeout(200);
+  const ler = () => pagina.evaluate(() => {
+    const { bordo, partida, ajustes } = window.__imont.jogo;
+    void ajustes;
+    const a = bordo.arredores;
+    return JSON.stringify({ t: +partida.tempo.toFixed(1), marcha: partida.cambio.marcha, setores: Object.fromEntries(Object.entries(bordo.sensor.medir(a)).filter(([, v]) => v !== null).map(([k, v]) => [k, +v.toFixed(2)])) });
+  });
+  for (const [s, camera, nome] of [[21.6, 'atras', 'sensor-1'], [0.2, 'motorista', 'sensor-2'], [3, 'atras', 'sensor-3'], [1.5, 'motorista', 'sensor-4']]) {
+    await pagina.evaluate((c) => window.__imont.camera(c), camera);
+    await simular(pagina, s);
+    await pagina.waitForTimeout(450);
+    await foto(nome);
+    console.log(await ler());
+  }
+  // o som de verdade: quantas batidas saem em 2 s para cada distância
+  await pagina.keyboard.press('Escape');
+  await pagina.waitForTimeout(100);
+  const batidas = (intervalo) => pagina.evaluate((i) => new Promise((fim) => {
+    const { som } = window.__imont.jogo;
+    const { g } = som.bipe;
+    let [n, alto, soma, vezes] = [0, false, 0, 0];
+    const ler = setInterval(() => {
+      const agora = g.gain.value > 0.03;
+      n += agora && !alto ? 1 : 0;
+      alto = agora;
+      soma += Number(agora);
+      vezes++;
+    }, 4);
+    const tocar = setInterval(() => som.sensor(i === null ? null : { onde: 'tras', intervalo: i }, 0.5), 16);
+    setTimeout(() => { clearInterval(ler); clearInterval(tocar); fim(`intervalo ${i}: ${n} batidas, ${Math.round((100 * soma) / vezes)}% do tempo tocando`); }, 2000);
+  }), intervalo);
+  await pagina.evaluate(() => { window.__imont.jogo.quadro = () => undefined; });
+  for (const i of [0.6, 0.3, 0.13, 0, null]) console.log(await batidas(i));
+}

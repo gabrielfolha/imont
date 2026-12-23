@@ -328,6 +328,9 @@ export class Jogo {
       const arredores = bordo.medir(foto);
       if (opcoes.ajuda !== 'nenhuma') bordo.minimapa.atualizar(p, foto, dt);
       if (opcoes.ajuda === 'completa') bordo.pneus.atualizar(p, foto, arredores, p.carro.pedais.volante);
+      const leitura = bordo.sensor.atualizar(arredores, p.carro.velocidade, p.cambio.marcha, p.carro.pedais.freioMao > 0.5, dt);
+      this.hud.sensor.mostrar(leitura);
+      this.som.sensor(this.tela === 'jogando' && opcoes.ajuda !== 'nenhuma' ? leitura.bipe : null, this.ajustes.volumeSensor);
     }
     this.hud.raiz.classList.toggle('dentro', this.cameras.nome === 'motorista');
     this.hud.raiz.classList.toggle('olhando', olhar.esquerda || olhar.direita || olhar.tras);

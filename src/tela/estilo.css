@@ -38,6 +38,15 @@ body:has(.ajustes:not([hidden])) .dentro .painelCarro { right: 344px; }
 .pneus canvas { position: static; width: 188px; height: 236px; }
 .dentro .pneus { bottom: 126px; transform: scale(0.92); }
 body:has(.ajustes:not([hidden])) .pneus { right: 344px; }
+.sensor { position: absolute; right: 20px; bottom: 20px; width: 104px; padding: 8px 10px; border-radius: 12px; background: var(--fundo); opacity: 0; transition: opacity 0.25s; }
+.sensor.ligado { opacity: 1; }
+.sensor svg { display: block; width: 100%; stroke: rgba(255, 255, 255, 0.13); }
+.sensor rect, .sensor path[fill^='#'] { stroke: none; }
+.sensor [data-nivel='0'] { stroke: var(--verde); }
+.sensor [data-nivel='1'] { stroke: var(--amarelo); }
+.sensor [data-nivel='2'] { stroke: var(--vermelho); }
+.dentro .sensor { bottom: 126px; }
+body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 @media (max-width: 1000px) { .minimapa, .pneus { transform: scale(0.72); transform-origin: left bottom; } .pneus { transform-origin: right bottom; } }
 .volante { display: grid; grid-template-columns: 20px 54px 20px; place-items: center; gap: 1px 7px; }
 .volante svg { width: 20px; height: 20px; color: rgba(255, 255, 255, 0.16); }
@@ -90,8 +99,9 @@ body:has(.ajustes:not([hidden])) .pneus { right: 344px; }
 .instrucao.objetivoSo :is(.icone, span, .passos) { display: none; }
 .instrucao.objetivoSo strong { font-size: 17px; }
 /* ajuda na tela: a completa mostra tudo; as outras tiram peças */
+[data-ajuda='completa'] .sensor { display: none; }
 [data-ajuda='normal'] :is(.pneus, .marcador) { display: none; }
-[data-ajuda='nenhuma'] :is(.pneus, .marcador, .minimapa, .instrucao, .missao, .cantoDireito) { display: none; }
+[data-ajuda='nenhuma'] :is(.pneus, .sensor, .marcador, .minimapa, .instrucao, .missao, .cantoDireito) { display: none; }
 
 .marcador { position: absolute; left: 0; top: 0; width: 0; height: 0; color: var(--amarelo); }
 .marcador .placa { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 4px; border-radius: 9px; background: rgba(17, 20, 22, 0.88); white-space: nowrap; }

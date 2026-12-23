@@ -4,6 +4,7 @@ import { ROTACAO } from '../fisica/trem';
 import { el, svg } from './dom';
 import { QuadroInstrucao } from './instrucao';
 import { Marcador } from './marcador';
+import { PainelSensor } from './sensor';
 import { ZonaDedo } from './zona-dedo';
 
 const MARCHAS = { automatico: ['P', 'R', 'N', 'D'], manual: ['R', 'N', '1', '2', '3', '4', '5'] } as const;
@@ -14,6 +15,7 @@ export const segundos = (s: number): string => `${Math.floor(s / 60)}:${String(M
 export class Hud {
   readonly raiz = el('div', { class: 'hud', hidden: '' });
   readonly marcador = new Marcador();
+  readonly sensor = new PainelSensor();
   private readonly quadro = new QuadroInstrucao();
   private readonly titulo = el('h2');
   private readonly objetivo = el('div', { class: 'objetivo' });
@@ -53,6 +55,7 @@ export class Hud {
       this.marcador.raiz,
       this.quadro.raiz,
       this.objetivo,
+      this.sensor.raiz,
       el('div', { class: 'missao' }, this.titulo,
         el('div', { class: 'numeros' }, el('span', {}, 'Tempo ', this.tempo), el('span', {}, 'Toques ', this.toques))),
       el('div', { class: 'cantoDireito' }, el('kbd', {}, 'T'), ' ajustes  ', el('kbd', {}, 'C'), ' câmera  ', el('kbd', {}, 'Esc'), ' menu'),
