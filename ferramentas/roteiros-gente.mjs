@@ -38,3 +38,15 @@ export async function gente({ pagina, foto }) {
   const { fps, cpuMs, gpuMs, desenhos, triangulos } = await pagina.evaluate(() => window.__imont.estado);
   console.log({ fps, cpuMs, gpuMs, desenhos, triangulos });
 }
+
+/** Quanto a gente custa por quadro: mede com e sem ela, alternando. */
+export async function custoGente({ pagina }) {
+  await pagina.evaluate(() => { window.__imont.comandar({ freioMao: 1 }); window.__imont.missao(0); });
+  await pagina.waitForTimeout(1500);
+  for (const sim of [true, false, true, false]) {
+    await pagina.evaluate((v) => { window.__imont.jogo.gente.grupo.visible = v; }, sim);
+    await pagina.waitForTimeout(3500);
+    const { fps, cpuMs, gpuMs, triangulos } = await pagina.evaluate(() => window.__imont.estado);
+    console.log(sim ? 'com' : 'sem', { fps: Math.round(fps), cpuMs: +cpuMs.toFixed(2), gpuMs: +gpuMs.toFixed(2), triangulos });
+  }
+}
