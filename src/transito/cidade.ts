@@ -2,6 +2,7 @@ import { rumoDe } from '../fisica/matematica';
 import { encostados } from '../pessoas/mente/transito-perto';
 import type { Cruzamento, PecaVia, TipoVia } from '../real/formato';
 import { VAGA, ladosCheios, naVaga, paraNaRua, vagasDaRua } from '../real/parados';
+import { Pista } from '../real/vias';
 import { type Servico, ateOFim } from '../vida/servicos';
 import { MEIA_VOLTA, type No, type Rua, tecerBairro } from './bairro';
 import { type P2, anguloEntre } from './linha';
@@ -126,7 +127,7 @@ export function* tecerBairroReal(mapa: MapaDaCidade, janela?: Janela): Servico<B
   yield;
   const b = yield* tecerBairro([...meio.values()], ruas);
   const aberta = (v: Via) => abertas.has(v.id.replace(/\d+$/, ''));
-  const vias = semBecos(yield* comRetorno(b.vias, pecasDe, aberta), aberta);
+  const vias = semBecos(yield* comRetorno(yield* comBocas(b.vias, pecasDe), pecasDe, aberta), aberta);
   yield;
   for (const id of pontos.keys()) if (!vias.has(id)) pontos.delete(id);
   const aPe = yield* foraDoAsfalto(b.aPe, pecasDaqui, nos);
@@ -174,6 +175,31 @@ function* foraDoAsfalto(aPe: RedeAPe, vias: readonly PecaVia[], nos: readonly No
   for (const t of travessias) ficam.add(t.id);
   const so = (ids: readonly string[]) => ids.filter((id) => ficam.has(id));
   return { passeios: passeios.map((p) => ({ ...p, ligaInicio: so(p.ligaInicio), ligaFim: so(p.ligaFim) })), travessias };
+}
+
+/** Uma guia rebaixada mais larga que isto, em metros, é de estacionamento, posto ou mercado: por ela se entra vindo dos dois lados. */
+const ENTRADA_LARGA = 4;
+
+/** Põe em cada faixa as entradas de garagem que dão nela. */
+function* comBocas(vias: ReadonlyMap<string, Via>, pecasDe: ReadonlyMap<string, readonly PecaVia[]>): Servico<Map<string, Via>> {
+  const saida = new Map(vias);
+  for (const v of vias.values()) {
+    if (v.passa) continue;
+    const lado = v.id.includes(':volta') ? 1 : -1;
+    const bocas = pecasDe.get(v.id.slice(0, v.id.indexOf(':')))!.flatMap((p) => {
+      const minhas = p.rebaixos.filter((r) => r.largura > ENTRADA_LARGA || (r.lado === lado && v.aoLado?.direita == null));
+      if (!minhas.length) return [];
+      const pista = new Pista(p);
+      return minhas.flatMap((r) => {
+        const [x, , z] = pista.em(r.s, 0);
+        const { s, longe } = v.linha.achar(x, z);
+        return longe < p.g + 1 ? [{ s, meia: r.largura / 2 + 0.3 }] : [];
+      });
+    });
+    if (bocas.length) saida.set(v.id, { ...v, bocas: bocas.sort((a, b) => a.s - b.s) });
+    yield;
+  }
+  return saida;
 }
 
 /** Uma rua sem saída mais curta que isto, em metros, ninguém pega. */
