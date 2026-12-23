@@ -1,4 +1,5 @@
 import { gaveta } from '../jogo/gaveta';
+import { COMECO, PARTE as POSSES, Posses } from '../jogo/posses';
 import { type Dia, diaNovo, limparDia } from './dia';
 import type { Animo } from './passageiro';
 import type { Pose } from '../mapa/vaga';
@@ -103,7 +104,7 @@ export interface Caderno {
 }
 
 export const cadernoNovo = (): Caderno => ({
-  v: 1, dinheiro: 60, relacoes: {}, feitas: {}, marcas: {}, casa: null, mudou: false, dia: diaNovo(), onde: null, ativa: null, paradas: [], convites: [], recados: [], naoLidos: 0, extrato: [],
+  v: 1, dinheiro: COMECO, relacoes: {}, feitas: {}, marcas: {}, casa: null, mudou: false, dia: diaNovo(), onde: null, ativa: null, paradas: [], convites: [], recados: [], naoLidos: 0, extrato: [],
   sujeira: 0.2, aplicativo: { corridas: 0, estrelas: 0 }, usadas: {}, geradas: 0,
 });
 
@@ -176,16 +177,16 @@ export function naCasaDeHoje(c: Caderno, lote: { x: number; z: number }): Cadern
 
 const CHAVE = 'imont.historia';
 
+/** A vida guardada. Na primeira vez ele traz o que já tinha no bolso; daí em diante o dinheiro é um só, o do caderno. */
 export function lerCaderno(guarda: Pick<Storage, 'getItem'> = gaveta.comoArmazenamento): Caderno {
   try {
-    return limparCaderno(JSON.parse(guarda.getItem(CHAVE) ?? 'null'));
+    const texto = guarda.getItem(CHAVE);
+    if (texto === null) return { ...cadernoNovo(), dinheiro: new Posses(JSON.parse(guarda.getItem(POSSES) ?? 'null')).dinheiro };
+    return limparCaderno(JSON.parse(texto));
   } catch {
     return cadernoNovo();
   }
 }
-
-/** Já houve algum dia de história neste navegador. */
-export const temCaderno = (guarda: Pick<Storage, 'getItem'> = gaveta.comoArmazenamento): boolean => guarda.getItem(CHAVE) !== null;
 
 export const salvarCaderno = (c: Caderno, guarda: Pick<Storage, 'setItem'> = gaveta.comoArmazenamento): void => guarda.setItem(CHAVE, JSON.stringify(c));
 

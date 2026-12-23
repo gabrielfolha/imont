@@ -4,6 +4,7 @@ import { lerVisuais } from '../src/garagem/visual';
 import { cadernoNovo, lerCaderno, salvarCaderno } from '../src/historia/caderno';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from '../src/jogo/ajustes';
 import { lerOnde, salvarOnde } from '../src/jogo/onde';
+import { Posses } from '../src/jogo/posses';
 import { Progresso } from '../src/jogo/progresso';
 import { abreOMundo } from '../src/mundo-unico';
 
@@ -47,6 +48,14 @@ describe('quem já jogava antes do mundo único', () => {
     expect(historia).toMatchObject({ dinheiro: 90 });
     const p = new Progresso();
     expect(['reta', 'baliza', 'ladeira', 'nenhuma'].map((f) => p.estrelas(f))).toEqual([3, 2, 1, 0]);
+  });
+
+  it('o menu mostra o dinheiro com que ele começa a jogar, e quem já tinha dinheiro no bolso o traz', () => {
+    const guarda = (partes: Record<string, unknown>) => ({ getItem: (k: string) => (k in partes ? JSON.stringify(partes[k]) : null) });
+    expect(lerCaderno(guarda({})).dinheiro).toBe(150);
+    expect(lerCaderno(guarda({})).dinheiro).toBe(new Posses().dinheiro);
+    expect(lerCaderno(guarda({ 'imont.posses': { dinheiro: 320.5, carros: {} } })).dinheiro).toBe(320.5);
+    expect(lerCaderno(guarda({ 'imont.posses': { dinheiro: 320.5 }, 'imont.historia': { v: 1, dinheiro: 12 } })).dinheiro).toBe(12);
   });
 
   it('um carro que saiu da garagem vira o primeiro dela', () => {
