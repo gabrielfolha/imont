@@ -712,7 +712,7 @@ export async function garagem({ pagina, foto }) {
 export async function rede({ pagina, foto }) {
   const s = (ms) => `${(ms / 1000).toFixed(1)} s`;
   console.log('jogo aberto em', s(await pagina.evaluate(() => performance.now())));
-  await pagina.evaluate(() => { const t = window.__imont; t.jogo.video.automatica = false; t.missao(0); t.comandar({ acelerador: 0.25, freioMao: 0 }); });
+  await pagina.evaluate(() => { const t = window.__imont; t.jogo.video.automatica = false; t.missao(0); t.comandar({ frente: 0.3 }); });
   await foto('rede-abriu');
   const desde = await pagina.evaluate(() => performance.now());
   const ler = () => pagina.evaluate((d) => {
