@@ -133,6 +133,12 @@ export class Incomodo {
     this.sobra = 0;
   }
 
+  /** Este carro foi embora. */
+  esquecer(c: CarroDaRua): void {
+    this.olhados.delete(c.indice);
+    for (const [k, caso] of this.casos) if (caso.carro === c || caso.preso === c) this.casos.delete(k);
+  }
+
   passo(dt: number): void {
     this.sobra += dt;
     if (this.sobra < OLHAR) return;

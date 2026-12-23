@@ -68,6 +68,12 @@ describe('pedais como no carro: W sempre acelera e S sempre freia', () => {
     expect(c.marcha).toBe(modo === 'manual' ? '1' : 'D');
   });
 
+  it('quem começa com o W já apertado sai depois de insistir um instante', () => {
+    const c = new Cambio('automatico', lumiar4.transmissao);
+    const pisar = (s: number) => { for (let t = 0; t < s; t += DT) c.passo({ ...nada, frente: 1 }, 0, DT); return c.marcha; };
+    expect([pisar(0.2), pisar(0.3)]).toEqual(['P', 'D']);
+  });
+
   it('segurar, soltar e bater no S parado nunca dá ré, nem com o freio de mão', () => {
     const c = new Cambio('automatico', lumiar4.transmissao);
     c.passo(nada, 0, DT);

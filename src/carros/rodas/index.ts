@@ -125,10 +125,10 @@ const diamante: DesenhoRoda = {
   },
 };
 
-/** As rodas que cada carro trouxe no `rodas.ts` da pasta dele. A do ônibus fica de fora: só serve nele. */
-const deFabrica = import.meta.glob<{ rodasNovas: readonly DesenhoRoda[] }>(['../*/rodas.ts', '!../onibus/rodas.ts'], { eager: true });
+/** As de fábrica de cada carro, em `src/carros/<id>/rodas.ts`. As do ônibus são duplas e só servem nele. */
+const deFabrica = Object.values(import.meta.glob<{ rodasNovas?: readonly DesenhoRoda[] }>(['../*/rodas.ts', '!../onibus/rodas.ts'], { eager: true })).flatMap((m) => m.rodasNovas ?? []);
 
-export const rodas: readonly DesenhoRoda[] = [acoCalota, ligaNove, diamante, ...Object.values(deFabrica).flatMap((m) => m.rodasNovas)];
+export const rodas: readonly DesenhoRoda[] = [acoCalota, ligaNove, diamante, ...deFabrica];
 
 const prontas = new Map<string, BufferGeometry>();
 

@@ -3,12 +3,13 @@ import { hatch91, lumiar4 } from '../src/carros';
 import { Frota } from '../src/fisica/frota';
 import type { Pancada } from '../src/fisica/impacto';
 import { Mundo } from '../src/fisica/mundo';
+import { mapaDe } from '../src/lugares/mapas';
 import { casaEm, placaDe } from '../src/mapa/identidade';
 import { criarMissoes } from '../src/mapa/missoes';
 import { estacionados } from '../src/mapa/obstaculos';
 import { jolt, novaPartida, planoInclinado } from './apoio';
 
-const PARADOS = estacionados(criarMissoes(hatch91));
+const PARADOS = estacionados(criarMissoes(hatch91), mapaDe('jabuticabas').altura);
 
 describe('identidade', () => {
   it('nenhuma placa se repete, e nenhuma tem o formato de uma placa de verdade', () => {

@@ -5,9 +5,9 @@ import type { P3 } from '../comum/malha';
 import { apontarEspelho } from '../comum/montagem';
 import type { PoseEspelho } from '../comum/montagem';
 import { base } from '../comum/pecas';
-import { conjuntos } from '../conjuntos';
 import type { FabricaCarro, FichaCarro, ModeloCarro } from '../tipos';
-import { ALTURA_TOTAL, construirCarroceria } from './carroceria';
+import { ficha } from './ficha';
+import { construirCarroceria } from './carroceria';
 import { conchaInterna, construirDetalhes, espelhoExterno, soleiras } from './detalhes';
 import { EIXO_VOLANTE, INCLINACAO_VOLANTE, OLHO, construirInterior, construirVolante, painelVivo } from './interior';
 import { B, TOTAL } from './materiais';
@@ -15,29 +15,9 @@ import { criarPecasOnibus, montarOnibus } from './montagem';
 import type { ProjetoOnibus } from './montagem';
 import { portasFechadas } from './portas';
 
-export { rodasNovas } from './rodas';
+export { ficha } from './ficha';
 
-export const ficha: FichaCarro = {
-  ...conjuntos.onibus,
-  id: 'onibus',
-  nome: 'Ônibus urbano',
-  comprimento: 12.8,
-  largura: 2.55,
-  altura: ALTURA_TOTAL,
-  entreEixos: 6.5,
-  balancoDianteiro: 2.78,
-  bitolaDianteira: 2.1,
-  bitolaTraseira: 1.8,
-  raioRoda: 0.515,
-  larguraPneu: 0.29,
-  vaoLivre: 0.26,
-  massa: 11500,
-  alturaCG: 1.05,
-  pesoDianteiro: 0.37,
-  tracao: 'traseira',
-  diametroGiro: 24.8,
-  voltasVolante: 5,
-};
+export { rodasNovas } from './rodas';
 
 function projetar(completo: boolean): ProjetoOnibus {
   const pecas = criarPecasOnibus(!completo);

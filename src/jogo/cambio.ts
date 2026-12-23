@@ -26,6 +26,8 @@ const QUASE_PARADO = 0.6;
 const DEVAGAR = 4.2;
 /** Pé no freio enquanto a marcha pedida não entra. */
 const FREIO_ESPERA = 0.25;
+/** Segundos de acelerador que veio apertado de antes. */
+const INSISTIU = 0.4;
 /** Em modo de jogo, parado no freio por este tempo, o automático vai sozinho para P e segura o carro. */
 const TEMPO_P = 0.7;
 
@@ -44,6 +46,8 @@ export class Cambio {
   marcha: Marcha = 'P';
   private apertouFrente = false;
   private apertouTras = false;
+  /** Há quanto tempo o acelerador está apertado. */
+  private acelerando = 0;
   private parado = 0;
   /** Marcha pedida pela tecla R que ainda não entrou, porque o carro está andando. */
   esperando: Marcha | null = null;
@@ -66,13 +70,15 @@ export class Cambio {
     const novoTras = tras && !this.apertouTras;
     this.apertouFrente = frente;
     this.apertouTras = tras;
+    this.acelerando = frente ? this.acelerando + dt : 0;
     if (this.esperando) {
       if (Math.abs(velocidade) > QUASE_PARADO) return { marcha: 'N', acelerador: 0, freio: Math.max(c.tras, FREIO_ESPERA) };
       this.engatar(this.esperando);
     }
     if (this.modo === 'manual') return { marcha: this.marcha, acelerador: c.frente, freio: c.tras };
     if (!c.emJogo) {
-      if (novoFrente && (this.marcha === 'P' || this.marcha === 'N')) this.marcha = 'D';
+      // quem já vinha com o W apertado da tela anterior também sai, se insistir
+      if ((novoFrente || this.acelerando > INSISTIU) && (this.marcha === 'P' || this.marcha === 'N')) this.marcha = 'D';
       return { marcha: this.marcha, acelerador: this.marcha === 'P' || this.marcha === 'N' ? 0 : c.frente, freio: c.tras };
     }
     const parado = Math.abs(velocidade) < PARADO;
@@ -141,7 +147,7 @@ export class Cambio {
   zerar(): void {
     this.marcha = this.modo === 'manual' ? 'N' : 'P';
     this.esperando = null;
-    this.parado = 0;
+    this.parado = this.acelerando = 0;
     this.apertouFrente = this.apertouTras = true;
   }
 }

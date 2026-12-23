@@ -1,8 +1,9 @@
 import { sorteio } from '../../cenario/ruido';
 import { type V3, limitar } from '../../fisica/matematica';
-import { type NomeGesto, gesto } from '../anim/gestos';
+import { type NomeGesto, type Objeto, gesto } from '../anim/gestos';
 import { menorAngulo } from '../anim/passos';
 import type { Aparencia } from '../aparencia';
+import { type Ocasiao, frase } from '../falas';
 import { type Vizinho, desviar } from './desvio';
 import { type Forma2, distancia } from './plano';
 import type { Lugar, Trajeto } from './rede';
@@ -16,9 +17,31 @@ export interface EmVolta {
   /** Quem anda por ali sem ser da multidão: o jogador a pé. */
   outros: readonly Vizinho[];
   avisar(tipo: TipoEvento, quem: Pessoa, carro?: CarroVisto): void;
+  /** O boneco do farol desta faixa e os segundos até ele mudar; nulo onde não tem farol. */
+  farolDePe(travessia: string): FarolDePe | null;
 }
 
-export type TipoEvento = 'susto' | 'encostou' | 'reclamou' | 'agradeceu';
+export interface FarolDePe {
+  cor: 'verde' | 'pisca' | 'vermelho';
+  resta: number;
+}
+
+export type TipoEvento = 'susto' | 'encostou' | 'reclamou' | 'agradeceu' | 'atropelado' | 'levantou';
+
+/** A pancada de um carro em alguém. */
+export interface Golpe {
+  /** Velocidade do carro, m/s. */
+  vx: number;
+  vz: number;
+  /** Do carro para a pessoa. */
+  nx: number;
+  nz: number;
+  /** Velocidade com que os dois se aproximavam, m/s. */
+  forca: number;
+}
+
+/** Abaixo disto (m/s) o carro só empurra. */
+const DERRUBA = 1.4;
 
 export interface Parada {
   /** Segundos que ainda fica. */
@@ -49,12 +72,21 @@ export class Pessoa implements Vizinho {
   lado: number;
   parada: Parada | null = null;
   gesto: NomeGesto | null = null;
+  /** O que aparece na mão durante o gesto, se não for o de costume. */
+  objeto: Objeto | undefined = undefined;
+  /**
+   * Quem manda no corpo. A mente é o comum; numa `cena` ela vai aonde a cena diz, sem desviar; no `carro` está
+   * passando pela porta ou sentada, e `fora` não está à vista de ninguém.
+   */
+  guia: 'mente' | 'cena' | 'carro' | 'fora' = 'mente';
   /** Para onde olha: x, altura acima do chão dali, z. */
   olhar: V3 | null = null;
   humor = 0;
   sacolas = { E: 0, D: 0 };
   /** Mexe no celular enquanto anda, e demora mais para notar os carros. */
   distraida = false;
+  /** Vezes o tempo que leva para sair da frente de um carro; infinito nunca sai. */
+  reflexo = 1;
   /** Esperando para atravessar, há quantos segundos. */
   esperando = 0;
   /** Lugar do último destino, para a rotina escolher outro. */
@@ -63,13 +95,33 @@ export class Pessoa implements Vizinho {
   empacada = 0;
   /** Onde estava no passo anterior, para desenhar sem tranco. */
   readonly antes: { x: number; z: number; rumo: number };
+  /** Derrubada por um carro: quem manda no corpo é a queda, até ela chamar `levantar`. */
+  caida: Golpe | null = null;
+  /** Na queda, já está se erguendo e pode ser derrubada de novo. */
+  vulneravel = false;
+  /** Quantas vezes já foi derrubada; muda a cada pancada, para a queda recomeçar. */
+  pancadas = 0;
+  /** Depois do tombo sai mancando: de 1 a 0, por uns metros. */
+  manca = 0;
+  /** O que está dizendo, e até quando. */
+  fala: { texto: string; resta: number } | null = null;
+  /** Quanto resta da paciência de quem espera alguma coisa, de 1 a 0, para mostrar; nulo não espera nada. */
+  paciencia: number | null = null;
+  /** Há quantos segundos vem um carro para cima, e quantos ela leva para se mexer. */
+  private ameaca = { ha: 0, demora: 0, passou: 9, congela: false };
+  /** O carro vem vindo e ela ainda não se deu conta. */
+  private alheia = false;
   private gestoAte = 0;
   private relogio = 0;
   private pensa: number;
   private quer = { vx: 0, vz: 0 };
   private liberada: string | null = null;
   private livreHa = 0;
+  /** Desta vez não espera o boneco verde. */
+  private atrevida = false;
   private reclamou = -99;
+  /** Do que vai reclamar na próxima bronca. */
+  private assunto: Ocasiao = 'susto';
   /** Bronca guardada para logo depois do susto. */
   private broncaEm = Infinity;
   private assustou = -99;
@@ -107,20 +159,29 @@ export class Pessoa implements Vizinho {
   }
 
   /** Gesto por cima do que estiver fazendo; o que acaba sozinho sai no tempo dele. */
-  fazer(nome: NomeGesto, segundos = gesto(nome).dura): void {
+  fazer(nome: NomeGesto, segundos = gesto(nome).dura, objeto?: Objeto): void {
     this.gesto = nome;
+    this.objeto = objeto;
     this.gestoAte = this.relogio + Math.min(segundos, 600);
   }
 
-  private get gesticulando(): boolean {
+  get gesticulando(): boolean {
     return this.relogio < this.gestoAte;
   }
 
   passo(dt: number, m: EmVolta): void {
     this.relogio += dt;
+    if (this.fala && (this.fala.resta -= dt) <= 0) this.fala = null;
+    if (this.caida) return this.noChao(m);
+    if (this.guia !== 'mente') {
+      if (!this.gesticulando) this.gesto = null;
+      // na rua, no meio da cena, um carro ainda derruba
+      if (this.guia === 'cena' && this.levarPancada(m)) this.guia = 'mente';
+      return;
+    }
     Object.assign(this.antes, { x: this.x, z: this.z, rumo: this.rumo });
     if (!this.gesticulando) this.gesto = this.parada?.gesto ?? (this.distraida && this.trajeto && !this.esperando ? 'celular' : null);
-    const perigo = this.notarCarros(m);
+    const perigo = this.notarCarros(dt, m);
     const alvo = this.vontade(dt, m);
     this.pensa -= dt;
     if (this.pensa <= 0 || perigo) {
@@ -132,8 +193,71 @@ export class Pessoa implements Vizinho {
     this.contarEmpacada();
   }
 
+  dizer(texto: string, segundos = 1.6 + texto.length * 0.06): void {
+    this.fala = { texto, resta: segundos };
+  }
+
+  /** Está caída. Enquanto se levanta, outra pancada derruba de novo. */
+  private noChao(m: EmVolta): void {
+    if (this.vulneravel) this.levarPancada(m, 0.1);
+  }
+
+  /** Se algum carro bateu com força, cai. */
+  private levarPancada(m: EmVolta, folga = 0): boolean {
+    for (const c of m.carros) {
+      const p = distancia(c.forma, this.x, this.z);
+      if (p.d >= this.raio + folga) continue;
+      const doCarro = c.vx * p.nx + c.vz * p.nz;
+      const forca = doCarro - this.vx * p.nx - this.vz * p.nz;
+      // quem corre para cima do carro não é atropelado por ele
+      if (doCarro < DERRUBA * 0.8 || forca < DERRUBA) continue;
+      this.derrubar({ vx: c.vx, vz: c.vz, nx: p.nx, nz: p.nz, forca }, m, c);
+      return true;
+    }
+    return false;
+  }
+
+  derrubar(g: Golpe, m: EmVolta, c?: CarroVisto): void {
+    this.caida = g;
+    this.pancadas++;
+    this.vulneravel = false;
+    this.trajeto = this.parada = this.destino = this.olhar = this.liberada = null;
+    this.gesto = this.fala = null;
+    this.gestoAte = this.esperando = this.empacada = 0;
+    this.broncaEm = Infinity;
+    this.assustou = this.relogio;
+    this.humor = -1;
+    this.distraida = false;
+    m.avisar('atropelado', this, c);
+  }
+
+  /** A queda acabou: de pé outra vez, sacode a roupa, reclama e sai mancando. */
+  levantar(m: EmVolta, sobre: Ocasiao): void {
+    const { forca } = this.caida ?? { forca: 0 };
+    this.caida = null;
+    this.vulneravel = false;
+    this.quer = { vx: 0, vz: 0 };
+    this.vx = this.vz = 0;
+    this.manca = Math.min(1, 0.35 + forca / 9);
+    this.fazer('limpar');
+    this.broncaEm = this.relogio + gesto('limpar').dura;
+    this.assunto = sobre;
+    this.ameaca.passou = 9;
+    m.avisar('levantou', this);
+  }
+
+  /** Viu alguém ser derrubado ali perto. */
+  espantar(x: number, z: number): void {
+    if (this.caida || this.guia !== 'mente') return;
+    const longe = Math.hypot(this.x - x, this.z - z);
+    this.distraida = false;
+    this.olhar = [x, 0.7, z];
+    this.olhouAte = this.relogio + 4.5;
+    if (longe < 8 && !this.gesticulando) this.fazer('susto');
+  }
+
   /** O carro que importa, o susto e o olhar. Devolve se tem de sair da frente. */
-  private notarCarros(m: EmVolta): boolean {
+  private notarCarros(dt: number, m: EmVolta): boolean {
     let perigo = false;
     this.carroPerto = null;
     let importa = 0;
@@ -143,7 +267,7 @@ export class Pessoa implements Vizinho {
       if (longe > 32) continue;
       const a = v > 0.25 ? aproximar(c, this.x, this.z, this.vx, this.vz, this.raio) : { d: Infinity, t: 0 };
       if (a.d < 0.45 && a.t < 1.9 && v > 0.8) perigo = true;
-      if (v > 2.2 && a.d < 0.35 && a.t < (this.distraida ? 0.7 : 1) && this.relogio - this.assustou > 5) this.assustar(m, c);
+      if (v > 2.2 && a.d < 0.35 && a.t < (this.distraida ? 0.55 : 1) && this.relogio - this.assustou > 5) this.assustar(m, c);
       // chama a atenção quem vem vindo, quem passa rápido e quem manobra ali do lado
       const vem = v > 0.3 && (c.vx * (this.x - c.forma.x) + c.vz * (this.z - c.forma.z)) / (v * (longe || 1)) > 0.25;
       const peso = v < 0.3 ? 0 : (vem ? 1 : 0.45) * Math.min(1.5, 0.4 + v / 6) * (1 - longe / (vem ? 26 : 11));
@@ -152,9 +276,31 @@ export class Pessoa implements Vizinho {
     const nota = this.distraida ? 0.62 : 0.24;
     if (this.carroPerto && importa > nota) this.olhouAte = this.relogio + 0.9;
     if (this.relogio > this.olhouAte) this.olhar = null;
-    else if (this.carroPerto) this.olhar = [this.carroPerto.forma.x, 1.05, this.carroPerto.forma.z];
+    else if (this.carroPerto && importa > nota) this.olhar = [this.carroPerto.forma.x, 1.05, this.carroPerto.forma.z];
     if (this.relogio > this.reclamou + 4 && this.broncaEm === Infinity) this.humor += (0 - this.humor) * 0.02;
-    return perigo;
+    return this.reagir(dt, perigo);
+  }
+
+  /** Ninguém sai da frente no mesmo instante: a distraída demora mais, e tem quem congele de susto. */
+  private reagir(dt: number, perigo: boolean): boolean {
+    const a = this.ameaca;
+    if (!perigo) {
+      a.passou += dt;
+      this.alheia = false;
+      return false;
+    }
+    if (a.passou > 1) {
+      const lento = this.aparencia.idade === 'idoso' ? 0.25 : 0;
+      a.demora = this.reflexo * (lento + (this.distraida ? 1.15 + this.sorte() * 0.8 : 0.3 + this.sorte() * 0.5));
+      a.congela = this.sorte() < 0.16;
+      a.ha = 0;
+    }
+    a.passou = 0;
+    a.ha += dt;
+    // o susto acorda qualquer um, menos quem congelou
+    if (this.relogio - this.assustou < 0.1 && !a.congela && this.reflexo <= 1) a.demora = Math.min(a.demora, a.ha + 0.2);
+    this.alheia = a.ha < a.demora + (a.congela ? 0.9 : 0);
+    return !this.alheia;
   }
 
   private assustar(m: EmVolta, c: CarroVisto): void {
@@ -173,6 +319,8 @@ export class Pessoa implements Vizinho {
     this.broncaEm = Infinity;
     this.humor = -1;
     this.fazer(this.sorte() < 0.5 ? 'reclamar' : 'xingar');
+    this.dizer(frase(this.assunto, this.sorte));
+    this.assunto = 'susto';
     if (c) this.olhar = [c.forma.x, 1.05, c.forma.z];
     this.olhouAte = this.relogio + 3;
     m.avisar('reclamou', this, c ?? undefined);
@@ -180,9 +328,9 @@ export class Pessoa implements Vizinho {
 
   /** Velocidade que gostaria de ter agora, antes de desviar de qualquer coisa. */
   private vontade(dt: number, m: EmVolta): { vx: number; vz: number; rumo: number | null } {
-    if (this.relogio >= this.broncaEm && !this.gesticulando) this.bronca(m, this.carroPerto);
-    // de cara fechada, termina a bronca antes de andar
-    const brigando = this.gesticulando && (this.gesto === 'reclamar' || this.gesto === 'xingar');
+    if (this.relogio >= this.broncaEm && !this.gesticulando) this.bronca(m, this.carroPerto ?? this.maisPerto(m.carros));
+    // de cara fechada, termina a bronca antes de andar; e depois do tombo, primeiro sacode a roupa
+    const brigando = this.gesticulando && (this.gesto === 'reclamar' || this.gesto === 'xingar' || (this.gesto === 'limpar' && this.manca > 0));
     if (brigando && !this.liberada) return { vx: 0, vz: 0, rumo: this.olhar ? Math.atan2(this.olhar[0] - this.x, this.olhar[2] - this.z) : null };
     if (this.parada) return this.ficando(dt);
     const t = this.trajeto;
@@ -200,7 +348,9 @@ export class Pessoa implements Vizinho {
     const lado = this.lado * Math.max(0.1, trecho.meia - 0.32);
     const [ax, az] = [olhe.x + olhe.dz * lado - this.x, olhe.z - olhe.dx * lado - this.z];
     const d = Math.hypot(ax, az) || 1;
-    const passo = this.ritmo * (this.distraida ? 0.84 : 1) * (this.liberada && trecho.travessia ? 1.12 : 1);
+    // na faixa aperta o passo, ainda mais com o boneco piscando
+    const pressa = this.liberada && trecho.travessia ? (m.farolDePe(this.liberada)?.cor ?? 'verde') === 'verde' ? 1.12 : 1.4 : 1;
+    const passo = this.ritmo * (this.distraida ? 0.84 : 1) * (1 - 0.45 * this.manca) * pressa;
     const v = Math.min(passo, Math.sqrt(Math.max(0, falta - 0.05) * 2.2));
     const rumo = para !== null && falta < 0.5 ? Math.atan2(olhe.dx, olhe.dz) : null;
     if (falta < 0.12) return { vx: 0, vz: 0, rumo };
@@ -226,15 +376,25 @@ export class Pessoa implements Vizinho {
     const t = this.trajeto!;
     const aqui = t.trecho(this.s);
     if (aqui.travessia && this.liberada === aqui.travessia.id) return null;
-    const p = t.proximaTravessia(this.s);
+    // empurrada para dentro da faixa antes da hora, continua esperando na beira
+    const p = aqui.travessia && this.s - aqui.s0 < 1 ? aqui : t.proximaTravessia(this.s);
     if (!p || p.s0 - this.s > 2.4) return null;
-    const { vez, carro } = vezDeAtravessar(p.travessia!, (p.s1 - p.s0) / this.ritmo + 0.4, m.carros);
+    const leva = (p.s1 - p.s0) / this.ritmo + 0.4;
+    const farol = m.farolDePe(p.travessia!.id);
+    const fechado = !!farol && (farol.cor === 'vermelho' || farol.resta < leva);
+    // um ou outro atravessa com o boneco vermelho, se a rua está vazia mesmo
+    const { vez, carro } = vezDeAtravessar(p.travessia!, fechado ? leva * 1.7 : leva, m.carros);
     this.livreHa = vez === 'livre' ? this.livreHa + dt : 0;
     const chegou = p.s0 - this.s < 0.5;
     this.esperando = chegou ? this.esperando + dt : 0;
+    if (chegou && farol && this.esperando - dt <= 0) this.atrevida = this.sorte() < 0.1;
     if (chegou) this.olharOsDoisLados(p.travessia!.pontos, carro);
+    if (fechado && !(this.atrevida && this.esperando > 3)) return p.s0;
     if (vez === 'parado em cima' && this.esperando > 1.2) {
-      if (this.relogio - this.reclamou > 14) this.bronca(m, carro);
+      if (this.relogio - this.reclamou > 14) {
+        this.assunto = 'faixa';
+        this.bronca(m, carro);
+      }
       // paciência tem limite: dá a volta no carro
       if (this.esperando > 4) return this.liberar(p.travessia!.id, m);
     }
@@ -266,9 +426,16 @@ export class Pessoa implements Vizinho {
     this.olhar = [(a[0] + b[0]) / 2 - (dz / l) * 14 * s, 1.2, (a[2] + b[2]) / 2 + (dx / l) * 14 * s];
   }
 
+  private maisPerto(carros: readonly CarroVisto[]): CarroVisto | null {
+    const longe = (c: CarroVisto) => Math.hypot(c.forma.x - this.x, c.forma.z - this.z);
+    return carros.reduce<CarroVisto | null>((a, c) => (longe(c) < Math.min(25, a ? longe(a) : Infinity) ? c : a), null);
+  }
+
   private decidir(alvo: { vx: number; vz: number }, perigo: boolean, m: EmVolta): { vx: number; vz: number } {
+    if (this.alheia && this.ameaca.congela) return { vx: 0, vz: 0 };
     const quieto = Math.hypot(alvo.vx, alvo.vz) < 0.05;
-    const carros = m.carros.filter((c) => Math.hypot(c.forma.x - this.x, c.forma.z - this.z) < 16);
+    // o carro que ela ainda não viu não entra na conta
+    const carros = m.carros.filter((c) => Math.hypot(c.forma.x - this.x, c.forma.z - this.z) < 16 && !(this.alheia && velocidade(c) > 1.5));
     const vizinhos = [...m.pessoas, ...m.outros].filter((o) => o !== this && Math.hypot(o.x - this.x, o.z - this.z) < 4);
     if (quieto && !perigo && !carros.some((c) => distancia(c.forma, this.x, this.z).d < 1.2)) return { vx: 0, vz: 0 };
     const t = this.trajeto;
@@ -293,6 +460,8 @@ export class Pessoa implements Vizinho {
     this.vz += dz * muda;
     this.x += this.vx * dt;
     this.z += this.vz * dt;
+    this.manca = Math.max(0, this.manca - (Math.hypot(this.vx, this.vz) * dt) / 8);
+    if (this.levarPancada(m)) return;
     for (const o of [...m.pessoas, ...m.outros]) {
       if (o === this) continue;
       const d = Math.hypot(this.x - o.x, this.z - o.z) || 1e-4;

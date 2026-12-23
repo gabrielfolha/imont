@@ -6,7 +6,7 @@
 .dentro .dicaTecla { top: 74px; bottom: auto; }
 .dentro:has(.dicaTecla.visivel) .aviso { bottom: 122px; }
 /* a pé, o que é do carro sai da tela */
-.hud.aPe :is(.painelCarro, .pneus, .sensor, .instrucao, .marcador, .objetivo) { display: none; }
+.hud.aPe :is(.painelCarro, .pneus, .sensor, .instrucao, .objetivo) { display: none; }
 .hud.aPe .dicaTecla { bottom: 64px; }
 .hud.aPe .aviso { bottom: 116px; }
 @media (prefers-reduced-motion: reduce) { .dicaTecla { transition: none; } }

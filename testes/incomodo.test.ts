@@ -20,7 +20,7 @@ beforeAll(async () => {
 
 /** Põe o carro ali como se alguém o tivesse levado, e deixa assentar. */
 function levar(p: Partida, c: CarroDaRua, x: number, z: number, rumo: number): void {
-  const { pos, rot } = assentar(c.carro.ficha, x, z, rumo);
+  const { pos, rot } = assentar(c.carro.ficha, x, z, rumo, p.palco.mapa.altura);
   c.carro.colocar(pos, rot);
   c.carro.pedais = { ...c.carro.pedais, freioMao: 1 };
   c.carro.acordar();
@@ -32,7 +32,7 @@ const GUIA = RUA.meiaLargura - 0.2 - (hatch91.bitolaTraseira + hatch91.larguraPn
 describe('o que incomoda na rua', () => {
   let p: Partida;
   let c: CarroDaRua;
-  const motivos = () => p.incomodo.olhar(c).map((a) => a.motivo);
+  const motivos = () => p.incomodo!.olhar(c).map((a) => a.motivo);
   beforeAll(() => {
     p = novaPartida(J, lumiar4);
     c = p.frota.carros[3]!;
@@ -42,17 +42,17 @@ describe('o que incomoda na rua', () => {
   });
 
   it('do jeito que o mapa vem, ninguém tapa garagem, tranca a rua ou prende outro', () => {
-    for (const x of p.frota.carros) expect(p.incomodo.olhar(x).map((a) => a.motivo).filter((m) => m !== 'vaga'), x.identidade.placa).toEqual([]);
+    for (const x of p.frota.carros) expect(p.incomodo!.olhar(x).map((a) => a.motivo).filter((m) => m !== 'vaga'), x.identidade.placa).toEqual([]);
   });
 
   it('na frente da garagem: quem reclama é quem mora ali', () => {
     levar(p, c, GUIA, 21, Math.PI);
-    const [a] = p.incomodo.olhar(c);
+    const [a] = p.incomodo!.olhar(c);
     expect([a!.motivo, a!.quem]).toEqual(['garagem', casaEm(RUA.linhaMuro + 1, 21)]);
     expect(a!.onde).toEqual([RUA.linhaMuro, 21]);
     // no portão do prédio também, e em cima da calçada também
     levar(p, c, -6, GARAGEM.z, 0);
-    expect(p.incomodo.olhar(c)[0]!.quem.id).toBe('predio');
+    expect(p.incomodo!.olhar(c)[0]!.quem.id).toBe('predio');
   });
 
   it('um pouco depois da garagem, encostado na guia, ninguém se importa', () => {
@@ -81,16 +81,16 @@ describe('o que incomoda na rua', () => {
     levar(p, c, -11.2, GARAGEM.z - 3.9, 0);
     expect(motivos()).not.toContain('prende');
     levar(p, c, -12.05, GARAGEM.z - 3.9, 0);
-    const a = p.incomodo.olhar(c).find((x) => x.motivo === 'prende');
+    const a = p.incomodo!.olhar(c).find((x) => x.motivo === 'prende');
     // só ids: mostrar um carro inteiro numa falha arrasta a memória da física junto
     expect([a?.preso?.identidade.placa, a?.quem.id]).toEqual([vizinho.identidade.placa, vizinho.identidade.dono.id]);
   });
 
   it('a conta de um carro cabe num quadro', () => {
     levar(p, c, GUIA, 26, Math.PI);
-    p.incomodo.olhar(c);
+    p.incomodo!.olhar(c);
     const antes = performance.now();
-    for (let i = 0; i < 20; i++) p.incomodo.olhar(c);
+    for (let i = 0; i < 20; i++) p.incomodo!.olhar(c);
     const ms = (performance.now() - antes) / 20;
     console.log(`olhar um carro: ${ms.toFixed(1)} ms`);
     expect(ms).toBeLessThan(40);
@@ -103,20 +103,20 @@ describe('a paciência', () => {
     const c = p.frota.carros[3]!;
     p.largar();
     const [queixas, fim]: [Queixa[], Queixa[]] = [[], []];
-    p.incomodo.aoReclamar = (q) => queixas.push(q);
-    p.incomodo.aoSossegar = (q) => fim.push(q);
-    const esperar = (s: number) => { for (let t = 0; t < s; t += 0.25) p.incomodo.passo(0.25); };
+    p.incomodo!.aoReclamar = (q) => queixas.push(q);
+    p.incomodo!.aoSossegar = (q) => fim.push(q);
+    const esperar = (s: number) => { for (let t = 0; t < s; t += 0.25) p.incomodo!.passo(0.25); };
     esperar(200);
     expect(queixas).toHaveLength(0);
     levar(p, c, GUIA, 21, Math.PI);
     esperar(100);
     expect(queixas.map((q) => [q.motivo, q.gravidade, q.reacao])).toEqual([['garagem', 1, 'olha'], ['garagem', 2, 'buzina'], ['garagem', 3, 'aparece'], ['garagem', 4, 'reclama']]);
     queixas.forEach((q, i) => expect(q.ha).toBeCloseTo(PACIENCIA.garagem[i]!, 0));
-    expect(p.incomodo.abertos).toHaveLength(1);
+    expect(p.incomodo!.abertos).toHaveLength(1);
     // saiu: acabou na hora, e quem reclamava sabe
     levar(p, c, GUIA, 26, Math.PI);
-    p.incomodo.zerar();
-    expect(p.incomodo.abertos.length).toBe(0);
+    p.incomodo!.zerar();
+    expect(p.incomodo!.abertos.length).toBe(0);
     levar(p, c, GUIA, 21, Math.PI);
     esperar(12);
     expect(queixas).toHaveLength(5);

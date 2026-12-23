@@ -2,7 +2,7 @@ import type { FichaCarro } from '../carros';
 import { sorteio } from '../cenario/ruido';
 import type { Marcha } from '../fisica/trem';
 import type { Objeto } from './objetos';
-import { PREDIO } from './obstaculos';
+import { PREDIO } from './rua';
 
 /** De quem é o carro ou quem mora ali. O `id` é o mesmo em qualquer lugar do jogo. */
 export interface Dono {

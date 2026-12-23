@@ -1,6 +1,5 @@
 import { type BufferAttribute, CylinderGeometry, Euler, type Material, Matrix4, PlaneGeometry, Vector3 } from 'three';
-import { ARVORES } from '../mapa/obstaculos';
-import { alturaChao } from '../mapa/terreno';
+import type { PedacoRua } from '../mapa/pedacoRua';
 import type { Materiais } from './materiais';
 import type { Montador } from './montador';
 import { sorteio } from './ruido';
@@ -17,7 +16,7 @@ function tufo(b: Montador, mat: Material, p: Vector3, centro: Vector3, lado: num
   b.por(mat, g, p.x, p.y, p.z, FOLHA);
 }
 
-function copa(b: Montador, mats: Material[], centro: Vector3, raio: number, n: number, r: () => number): void {
+export function copa(b: Montador, mats: Material[], centro: Vector3, raio: number, n: number, r: () => number): void {
   for (let i = 0; i < n; i++) {
     const y = 1 - 2 * r();
     const a = r() * Math.PI * 2;
@@ -28,10 +27,10 @@ function copa(b: Montador, mats: Material[], centro: Vector3, raio: number, n: n
   }
 }
 
-export function criarArvores(b: Montador, m: Materiais): void {
+export function criarArvores(b: Montador, m: Materiais, rua: PedacoRua): void {
   const r = sorteio(99);
-  for (const a of ARVORES) {
-    const y = alturaChao(a.x, a.z);
+  for (const a of rua.config.arvores) {
+    const y = rua.altura(a.x, a.z);
     const e = a.porte;
     const ipe = a.flor === 'amarela';
     const tronco = ipe ? m.troncoIpe : m.tronco;

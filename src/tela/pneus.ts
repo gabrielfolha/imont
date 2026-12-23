@@ -39,7 +39,7 @@ export class VisaoPneus {
 
   /** `volante` de -1 (direita) a 1 (esquerda). */
   atualizar(p: Partida, foto: FotoCarro, a: Arredores, volante: number): void {
-    const [x, , z] = foto.pos;
+    const [x, y, z] = foto.pos;
     const rumo = rumoDe(foto.rot);
     const re = p.cambio.marcha === 'R';
     const agora = [p.frota.versao, p.indice, p.certo, re, devicePixelRatio, x.toFixed(3), z.toFixed(3), rumo.toFixed(3), volante.toFixed(3)].join();
@@ -50,12 +50,14 @@ export class VisaoPneus {
     q.limpar();
     q.noCarro(CX, CY, ESCALA, x, z, rumo);
     g.globalAlpha = 0.75;
-    this.fundo.pintar(g);
+    this.fundo.pintar(g, y);
     g.globalAlpha = 1;
     g.strokeStyle = p.certo ? COR.verde : COR.claro;
     g.lineWidth = 2 / ESCALA;
-    tracar(g, cantosDaVaga(p.missao.vaga));
-    g.stroke();
+    if (p.missao.entrada !== 'livre') {
+      tracar(g, cantosDaVaga(p.missao.vaga));
+      g.stroke();
+    }
     for (const { pontos, objeto } of a.objetos) {
       if (objeto.forma.tipo !== 'carro') continue;
       g.fillStyle = objeto.forma.cor;

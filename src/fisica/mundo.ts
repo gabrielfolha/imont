@@ -1,5 +1,5 @@
 import type { FichaCarro } from '../carros';
-import type { MalhaFaixa } from '../mapa/terreno';
+import type { MalhaFaixa } from '../mapa/malha';
 import type { NomeObjeto, Objeto } from '../mapa/objetos';
 import { CAMADA, type Jolt, type JoltModulo, criarInterface } from './jolt';
 import { ChaoDosPneus } from './chao-pneu';
@@ -50,19 +50,22 @@ export class Mundo {
   juntos: [Movel, Movel][] = [];
   /** Onde o fundo ou o para-choque raspou no chão no último passo. */
   raspoes: Raspao[] = [];
+  /** Gente derrubada e o que ela deixou cair: o carro bate neles e não sente. */
+  readonly soltos = new Set<number>();
   private readonly objetos = new Map<number, Objeto>();
   private readonly moveis = new Map<number, Movel>();
   private readonly formas = new Map<string, JoltModulo.Shape>();
   private readonly ouvinte: JoltModulo.ContactListenerJS;
   private readonly mira: Mira;
-  /** O chão que os pneus sentem; o Jolt cuida da carroceria. */
-  readonly chao: ChaoDosPneus;
+  /** O chão que os pneus sentem; o Jolt cuida da carroceria. Um mapa que carrega aos pedaços põe aqui o chão dele. */
+  chao: Pick<ChaoDosPneus, 'contatos'>;
+  private raio: { fase: JoltModulo.BroadPhaseLayer; r: JoltModulo.RRayCast; cfg: JoltModulo.RayCastSettings; coletor: JoltModulo.CastRayClosestHitCollisionCollector; de: JoltModulo.RVec3; para: JoltModulo.Vec3; filtroFase: JoltModulo.BroadPhaseLayerFilter; filtroCamada: JoltModulo.ObjectLayerFilter; filtroCorpo: JoltModulo.BodyFilter; filtroForma: JoltModulo.ShapeFilter } | null = null;
 
-  constructor(readonly J: Jolt, terreno: MalhaFaixa[], objetos: Objeto[]) {
+  constructor(readonly J: Jolt, terreno: readonly MalhaFaixa[], objetos: Objeto[]) {
     this.jolt = criarInterface(J);
     this.sistema = this.jolt.GetPhysicsSystem();
     this.corpos = this.sistema.GetBodyInterface();
-    this.criarChao(terreno);
+    if (terreno.length > 0) this.criarChao(terreno);
     for (const o of objetos) this.criarObjeto(o);
     this.sistema.OptimizeBroadPhase();
     this.ouvinte = this.ouvirContatos();
@@ -84,7 +87,7 @@ export class Mundo {
     this.moveis.set(corpo.GetID().GetIndexAndSequenceNumber(), movel);
   }
 
-  /** Tira o corpo do mundo para sempre. */
+  /** Tira o corpo do mundo para sempre e devolve a memória dele. */
   tirar(corpo: JoltModulo.Body): void {
     const id = corpo.GetID();
     this.moveis.delete(id.GetIndexAndSequenceNumber());
@@ -100,11 +103,11 @@ export class Mundo {
     return f;
   }
 
-  /** Quantos metros dá para ir de um ponto na direção (unitária) sem atravessar nada. Coisa fina, como poste e placa, não conta. */
-  livre(de: V3, direcao: V3, ate: number): number {
+  /** Quantos metros dá para ir de um ponto na direção (unitária) sem atravessar nada. O que está em `passa` (coisa fina, como poste e placa) não conta. */
+  livre(de: V3, direcao: V3, ate: number, passa: ReadonlySet<NomeObjeto> = FINOS): number {
     return this.mira.livre(de, direcao, ate, (id) => {
       const o = this.objetos.get(id);
-      return !!o && FINOS.has(o.nome);
+      return !!o && passa.has(o.nome);
     });
   }
 
@@ -122,7 +125,67 @@ export class Mundo {
     return id;
   }
 
-  private criarChao(terreno: MalhaFaixa[]): void {
+  /**
+   * Põe no mundo uma malha parada (chão ou obstáculo) que pode sair depois: é assim que o mapa carrega aos pedaços.
+   * Os números vão direto para a memória do Jolt, sem uma chamada por triângulo.
+   */
+  porMalha(posicoes: Float32Array, indices: Uint32Array, origem: V3, camada: number, atrito: number): JoltModulo.Body {
+    const J = this.J;
+    const cfg = new J.MeshShapeSettings();
+    const vertices = cfg.mTriangleVertices;
+    vertices.resize(posicoes.length / 3);
+    J.HEAPF32.set(posicoes, J.getPointer(vertices.at(0)) >> 2);
+    const triangulos = cfg.mIndexedTriangles;
+    const n = indices.length / 3;
+    triangulos.resize(n);
+    if (n > 0) {
+      const inicio = J.getPointer(triangulos.at(0)) >> 2;
+      const passo = n > 1 ? (J.getPointer(triangulos.at(1)) >> 2) - inicio : 5;
+      for (let i = 0; i < n; i++) {
+        const k = inicio + i * passo;
+        J.HEAPU32[k] = indices[i * 3]!;
+        J.HEAPU32[k + 1] = indices[i * 3 + 1]!;
+        J.HEAPU32[k + 2] = indices[i * 3 + 2]!;
+        J.HEAPU32[k + 3] = 0;
+        J.HEAPU32[k + 4] = 0;
+      }
+    }
+    const feita = cfg.Create();
+    if (feita.HasError()) throw new Error(`malha recusada pela física: ${feita.GetError().c_str()}`);
+    const forma = feita.Get();
+    const p = new J.RVec3(...origem);
+    const q = new J.Quat(0, 0, 0, 1);
+    const c = new J.BodyCreationSettings(forma, p, q, J.EMotionType_Static, camada);
+    c.mFriction = atrito;
+    c.mRestitution = 0;
+    const corpo = this.corpos.CreateBody(c);
+    this.corpos.AddBody(corpo.GetID(), J.EActivation_DontActivate);
+    // quem segura a forma daqui para a frente é o corpo: tirar o corpo devolve a memória dela
+    for (const o of [c, p, q, feita, cfg]) J.destroy(o);
+    return corpo;
+  }
+
+  /** Altura do chão embaixo de (x, z), olhando de `topo` para baixo por até `alcance` metros. Nulo se não há chão ali. */
+  alturaAbaixo(x: number, topo: number, z: number, alcance = 60): number | null {
+    const J = this.J;
+    if (!this.raio) {
+      const fase = new J.BroadPhaseLayer(CAMADA.chao);
+      this.raio = {
+        r: new J.RRayCast(), cfg: new J.RayCastSettings(), coletor: new J.CastRayClosestHitCollisionCollector(), de: new J.RVec3(0, 0, 0), para: new J.Vec3(0, 0, 0),
+        fase, filtroFase: new J.SpecifiedBroadPhaseLayerFilter(fase), filtroCamada: new J.SpecifiedObjectLayerFilter(CAMADA.chao), filtroCorpo: new J.BodyFilter(), filtroForma: new J.ShapeFilter(),
+      };
+    }
+    const { r, cfg, coletor, de, para, filtroFase, filtroCamada, filtroCorpo, filtroForma } = this.raio;
+    de.Set(x, topo, z);
+    para.Set(0, -alcance, 0);
+    r.mOrigin = de;
+    r.mDirection = para;
+    coletor.Reset();
+    this.sistema.GetNarrowPhaseQueryNoLock().CastRay(r, cfg, coletor, filtroFase, filtroCamada, filtroCorpo, filtroForma);
+    return coletor.HadHit() ? topo - coletor.mHit.mFraction * alcance : null;
+  }
+
+  private criarChao(terreno: readonly MalhaFaixa[]): void {
     const J = this.J;
     const lista = new J.TriangleList();
     const v = [new J.Vec3(), new J.Vec3(), new J.Vec3()] as const;
@@ -165,9 +228,10 @@ export class Mundo {
   private ouvirContatos(): JoltModulo.ContactListenerJS {
     const J = this.J;
     const ouvinte = new J.ContactListenerJS();
-    const anotar = (p1: number, p2: number, pm: number) => {
+    const anotar = (p1: number, p2: number, pm: number, ps: number) => {
       const c1 = J.wrapPointer(p1, J.Body);
       const c2 = J.wrapPointer(p2, J.Body);
+      if (this.soltos.size && this.comSolto(c1, c2, ps)) return;
       const [id1, id2] = [c1.GetID().GetIndexAndSequenceNumber(), c2.GetID().GetIndexAndSequenceNumber()];
       const [m1, m2] = [this.moveis.get(id1), this.moveis.get(id2)];
       if (m1 && m2) this.juntos.push([m1, m2]);
@@ -196,6 +260,19 @@ export class Mundo {
     return ouvinte;
   }
 
+  /** Batida em alguma coisa solta: a lataria escorrega e o carro segue como se nada fosse. */
+  private comSolto(c1: JoltModulo.Body, c2: JoltModulo.Body, ps: number): boolean {
+    const [s1, s2] = [c1, c2].map((c) => this.soltos.has(c.GetID().GetIndexAndSequenceNumber()));
+    if (!s1 && !s2) return false;
+    const carro = s1 ? c2 : c1;
+    if (carro.IsStatic()) return true;
+    const cfg = this.J.wrapPointer(ps, this.J.ContactSettings);
+    cfg.mCombinedFriction = 0.12;
+    if (s1) cfg.mInvMassScale2 = cfg.mInvInertiaScale2 = 0;
+    else cfg.mInvMassScale1 = cfg.mInvInertiaScale1 = 0;
+    return true;
+  }
+
   /** Anota a batida ou, se este par já bateu neste passo com outra parte da carroceria, fica com a mais forte. */
   private bater([m1, o1, v1]: Lado, [m2, o2, v2]: Lado, onde: V3, normal: V3, velocidade: number): void {
     // o casco de baixo, a cabine e os espelhos avisam cada um por si
@@ -217,6 +294,7 @@ export class Mundo {
     this.J.destroy(this.jolt);
     this.J.destroy(this.ouvinte);
     this.mira.destruir();
+    if (this.raio) for (const o of Object.values(this.raio)) this.J.destroy(o);
   }
 }
 

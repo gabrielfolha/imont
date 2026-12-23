@@ -6,7 +6,7 @@ import { type CarroMontado, montarCarro, vestir } from '../garagem/modelos';
 import { ACABAMENTOS, CORES, type Visual, type Visuais, salvarVisuais } from '../garagem/visual';
 import { botao, el } from './dom';
 import { Estudio } from './estudio';
-import { escolha } from './escolha';
+import { escolha, passador } from './escolha';
 
 /** Pontos que o painel ocupa na esquerda. */
 const PAINEL = 400;
@@ -39,18 +39,18 @@ export class Garagem {
   constructor(private readonly r: WebGLRenderer, readonly visuais: Visuais, private readonly aoSair: (id: string) => void) {
     this.estudio = new Estudio(r);
     this.carros = escolha('Carro', catalogo.map((c) => ({ valor: c.id, nome: c.nome, nota: '' })), () => this.montado?.ficha.id ?? '', (id) => void this.escolher(id));
-    this.botoesCor = CORES.map(({ cor, nome }) => {
-      const b = botao('', () => this.mudar({ cor }), 'cor');
-      b.style.setProperty('--tinta', cor);
+    const amostra = (nome: string, cor: () => string) => {
+      const b = botao('', () => this.mudar({ cor: cor() }), 'cor');
       b.title = nome;
       b.setAttribute('aria-label', nome);
       return b;
-    });
+    };
+    this.botoesCor = [amostra('De fábrica', () => this.montado!.fabrica.cor), ...CORES.map(({ cor, nome }) => amostra(nome, () => cor))];
     this.livre.addEventListener('input', () => this.mudar({ cor: this.livre.value }));
     const de = (chave: 'acabamento' | 'roda') => () => (this.montado ? this.atual[chave] : '');
     this.partes = [
       escolha<string>('Pintura', ACABAMENTOS.map((a) => ({ ...a, nota: '' })), de('acabamento'), (v) => this.mudar({ acabamento: v as Acabamento })),
-      escolha<string>('Rodas', rodas.map((d) => ({ valor: d.id, nome: d.nome, nota: '' })), de('roda'), (v) => this.mudar({ roda: v })),
+      passador('Rodas', () => this.rodas, de('roda'), (v) => this.mudar({ roda: v })),
     ];
     const pronto = botao('Pronto', () => this.sair());
     const fabrica = botao('Como saiu de fábrica', () => this.deFabrica(), 'botao leve');
@@ -62,6 +62,12 @@ export class Garagem {
       el('div', { class: 'fila' }, pronto, fabrica),
       el('small', { class: 'dica' }, 'Arraste o carro para girar. Role para chegar perto.'),
     );
+  }
+
+  /** Todas servem em qualquer carro; a de fábrica vem primeiro. */
+  private get rodas(): { valor: string; nome: string }[] {
+    const propria = this.montado?.fabrica.roda;
+    return rodas.map((d) => ({ valor: d.id, nome: d.nome })).sort((a, b) => Number(b.valor === propria) - Number(a.valor === propria));
   }
 
   private get atual(): Required<Visual> {
@@ -131,11 +137,15 @@ export class Garagem {
     const { cor } = this.atual;
     this.resumo.textContent = resumo(this.montado!.ficha);
     for (const p of [this.carros, ...this.partes]) p.marcar();
-    const igual = CORES.findIndex((c) => c.cor === cor);
-    this.botoesCor.forEach((b, i) => b.setAttribute('aria-pressed', String(i === igual)));
+    const cores = [{ cor: this.montado!.fabrica.cor, nome: 'De fábrica' }, ...CORES];
+    const igual = cores.findIndex((c) => c.cor === cor);
+    this.botoesCor.forEach((b, i) => {
+      b.style.setProperty('--tinta', cores[i]!.cor);
+      b.setAttribute('aria-pressed', String(i === igual));
+    });
     this.livre.parentElement!.setAttribute('aria-pressed', String(igual < 0));
     this.livre.value = cor;
-    this.nomeCor.textContent = CORES[igual]?.nome ?? (cor === this.montado!.fabrica.cor ? 'De fábrica' : 'Outra cor');
+    this.nomeCor.textContent = cores[igual]?.nome ?? 'Outra cor';
   }
 
   quadro(largura: number, altura: number, dt: number): void {

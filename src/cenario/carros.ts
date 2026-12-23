@@ -1,11 +1,13 @@
-import { Group } from 'three';
-import { type FabricaCarro, type ModeloCarro, criarHatch91Estacionado, criarLumiar4Estacionado } from '../carros';
+import { type BufferGeometry, Color, Euler, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
+import { type FabricaCarro, type FichaCarro, type ModeloCarro, criarHatch91Estacionado, criarLumiar4Estacionado } from '../carros';
 import type { FotoCarro } from '../fisica/carro';
 import type { CarroDaRua } from '../fisica/frota';
 import { baixado, carregarCarro } from '../garagem/catalogo';
 import type { Visual } from '../garagem/visual';
 import { posicionar } from '../tela/carro';
+import { type PlacaParada, criarPlacas, moverPlaca } from './placas';
 
+/** Versão leve de cada carro que já vem com o jogo, pelo id da ficha. As dos outros vêm com a pasta deles. */
 const PRONTOS: Record<string, FabricaCarro> = { hatch91: criarHatch91Estacionado, lumiar4: criarLumiar4Estacionado };
 
 /** Versão leve do carro com este id, ou o modelo inteiro de quem não tem uma. Nulo enquanto ele não foi baixado. */
@@ -14,64 +16,276 @@ function fabricaLeve(id: string): FabricaCarro | null {
   return PRONTOS[id] ?? m?.criarEstacionado ?? m?.criar ?? null;
 }
 
-interface Leve {
-  modelo: ModeloCarro;
-  /** A pose que está na tela. */
+/** Uma malha do modelo leve. */
+interface Parte {
+  geometria: BufferGeometry;
+  material: Material | Material[];
+  /** Que roda leva esta peça (de, dd, te, td), ou -1 se ela é da carroceria. */
+  roda: number;
+  /** O lugar dela na roda ou no carro. */
+  lugar: Matrix4;
+  /** Recebe a cor do carro. */
+  pintada: boolean;
+  /** São as placas do carro: cada um escreve a sua. */
+  placa: boolean;
+}
+
+const COR_TESTE = '#12a4b6';
+/** Modelos já desmontados em partes: ficam prontos para o próximo mapa. */
+const moldes = new Map<string, Parte[]>();
+
+function moldeDe(ficha: FichaCarro, criar: FabricaCarro): Parte[] {
+  let partes = moldes.get(ficha.id);
+  if (partes) return partes;
+  const modelo = criar(ficha);
+  modelo.definirCor(COR_TESTE);
+  modelo.grupo.position.set(0, 0, 0);
+  modelo.grupo.updateMatrixWorld(true);
+  const { de, dd, te, td } = modelo.rodas;
+  const rodas: Object3D[] = [de, dd, te, td];
+  const cor = new Color(COR_TESTE);
+  const lista: Parte[] = [];
+  const pintadas = new Set<MeshStandardMaterial>();
+  modelo.grupo.traverseVisible((o) => {
+    if (!(o instanceof Mesh)) return;
+    const material = o.material as Material | Material[];
+    const pintada = material instanceof MeshStandardMaterial && material.color.equals(cor);
+    if (pintada) pintadas.add(material);
+    let pai: Object3D | null = o;
+    while (pai && !rodas.includes(pai)) pai = pai.parent;
+    const lugar = pai ? pai.matrixWorld.clone().invert().multiply(o.matrixWorld) : o.matrixWorld.clone();
+    lista.push({ geometria: o.geometry as BufferGeometry, material, roda: pai ? rodas.indexOf(pai) : -1, lugar, pintada, placa: o.name === 'placa' });
+  });
+  // a cor de cada carro vem por cima do branco
+  for (const m of pintadas) m.color.set('#ffffff');
+  moldes.set(ficha.id, (partes = lista));
+  return partes;
+}
+
+/** Lado do quadrado em que carros vizinhos são desenhados juntos: o que está fora da vista não custa nada. */
+const VIZINHANCA = 18;
+const MEIO_ANDAR = 2.5;
+
+/** Carros iguais e vizinhos: uma malha por peça, com uma cópia para cada um. */
+type Turma = { parte: Parte; malha: InstancedMesh }[];
+
+/** Um carro na turma dele. */
+interface Copia {
+  turma: Turma;
+  /** Posição dele nas malhas da turma. */
+  vez: number;
+  placas: PlacaParada[];
+  /** A pose que está na tela. Nula: ainda não apareceu ou está escondido. */
   foto: FotoCarro | null;
 }
 
-/** Os carros em que não há ninguém: cada um com a versão leve do modelo, na cor, na roda e com a placa dele, onde a física o deixou. */
+/** Um carro com pintura ou roda que as cópias não têm. */
+interface Avulso {
+  modelo: ModeloCarro;
+  foto: FotoCarro | null;
+}
+
+const UM = new Vector3(1, 1, 1);
+const SUMIDO = new Vector3(0, 0, 0);
+
+/**
+ * Os carros em que não há ninguém, na versão leve do modelo, na cor e com a placa de cada um, onde a física os deixou.
+ * Os iguais e vizinhos saem num desenho só por peça, e quem está quieto não custa conta nenhuma.
+ */
 export class CarrosNaRua {
   readonly grupo = new Group();
-  private readonly leves = new Map<number, Leve>();
+  private readonly copias = new Map<CarroDaRua, Copia>();
+  private readonly avulsos = new Map<CarroDaRua, Avulso>();
   private readonly pedidos = new Set<string>();
+  private placas: { malha: Mesh; de: Map<PlacaParada, number> } | null = null;
+  private refazerPlacas = false;
 
-  constructor(private readonly visualDe: (c: CarroDaRua) => Visual) {}
+  /** `proprio` diz como é o carro que tem visual só dele; nulo para os outros, que só têm cor. */
+  constructor(private readonly proprio: (c: CarroDaRua) => Visual | null = () => null) {}
 
-  private criar(c: CarroDaRua): Leve | null {
-    const { ficha } = c.carro;
-    const fabrica = fabricaLeve(ficha.id);
-    if (!fabrica) {
-      if (!this.pedidos.has(ficha.id)) void carregarCarro(ficha.id).catch(() => this.pedidos.delete(ficha.id));
-      this.pedidos.add(ficha.id);
-      return null;
+  /** O modelo só dele, de quem tem visual próprio. */
+  avulso(c: CarroDaRua): ModeloCarro | null {
+    return this.avulsos.get(c)?.modelo ?? null;
+  }
+
+  /** Lugar de cada peça de um carro desenhado junto com os iguais, com o nome do material dela. */
+  copia(c: CarroDaRua): { nome: string; roda: number; lugar: Matrix4; cor: Color | null }[] | null {
+    const copia = this.copias.get(c);
+    if (!copia) return null;
+    return [
+      ...copia.turma.map(({ parte, malha }) => {
+        const [lugar, cor] = [new Matrix4(), parte.pintada ? new Color() : null];
+        malha.getMatrixAt(copia.vez, lugar);
+        if (cor) malha.getColorAt(copia.vez, cor);
+        return { nome: malha.name, roda: parte.roda, lugar, cor };
+      }),
+      ...copia.placas.map((p) => ({ nome: `placa ${p.texto}`, roda: -1, lugar: p.lugar.clone(), cor: null })),
+    ];
+  }
+
+  /** Mudou a pintura ou a roda deste carro. */
+  refazer(c: CarroDaRua): void {
+    const a = this.avulsos.get(c);
+    if (a) this.grupo.remove(a.modelo.grupo);
+    this.avulsos.delete(c);
+  }
+
+  /** O carro foi embora. */
+  tirar(c: CarroDaRua): void {
+    this.refazer(c);
+    const copia = this.copias.get(c);
+    if (!copia) return;
+    this.esconder(c, copia);
+    this.copias.delete(c);
+    this.refazerPlacas = true;
+    // a turma inteira já foi
+    if ([...this.copias.values()].some((x) => x.turma === copia.turma)) return;
+    for (const { malha } of copia.turma) {
+      this.grupo.remove(malha);
+      malha.dispose();
     }
-    const modelo = fabrica(ficha);
-    const { cor, acabamento, roda } = this.visualDe(c);
+  }
+
+  /** Põe cada um no lugar. `inteiro` é o que está na tela com o modelo completo, e aqui some. */
+  atualizar(carros: readonly CarroDaRua[], inteiro: CarroDaRua | null, foto: (c: CarroDaRua) => FotoCarro): void {
+    const novos = carros.filter((c) => !this.copias.has(c) && !this.avulsos.has(c));
+    if (novos.length > 0) this.receber(novos);
+    for (const c of carros) {
+      const copia = this.copias.get(c);
+      if (copia) {
+        if (c === inteiro) this.esconder(c, copia);
+        else this.por(c, copia, foto(c));
+      }
+      const avulso = this.avulsos.get(c);
+      if (!avulso) continue;
+      avulso.modelo.grupo.visible = c !== inteiro;
+      if (c === inteiro) continue;
+      const agora = foto(c);
+      if (agora === avulso.foto) continue;
+      avulso.foto = agora;
+      posicionar(avulso.modelo, agora, c.carro.pedais.volante * c.carro.geometria.volanteMaximo);
+    }
+    if (this.refazerPlacas) this.escreverPlacas();
+  }
+
+  private receber(novos: readonly CarroDaRua[]): void {
+    const vizinhos = new Map<string, { ficha: FichaCarro; criar: FabricaCarro; carros: CarroDaRua[] }>();
+    for (const c of novos) {
+      const { ficha } = c.carro;
+      const criar = fabricaLeve(ficha.id);
+      if (!criar) {
+        this.pedir(ficha.id);
+        continue;
+      }
+      const visual = this.proprio(c);
+      if (visual) {
+        this.avulsos.set(c, this.montar(c, criar, visual));
+        continue;
+      }
+      const [x, y, z] = c.objeto.pos;
+      const chave = [ficha.id, Math.floor(x / VIZINHANCA), Math.floor(z / VIZINHANCA), Math.round(y / MEIO_ANDAR)].join();
+      let t = vizinhos.get(chave);
+      if (!t) vizinhos.set(chave, (t = { ficha, criar, carros: [] }));
+      t.carros.push(c);
+    }
+    for (const { ficha, criar, carros } of vizinhos.values()) this.juntar(carros, moldeDe(ficha, criar));
+  }
+
+  private pedir(id: string): void {
+    if (this.pedidos.has(id)) return;
+    this.pedidos.add(id);
+    void carregarCarro(id).catch(() => this.pedidos.delete(id));
+  }
+
+  private montar(c: CarroDaRua, criar: FabricaCarro, { cor, acabamento, roda }: Visual): Avulso {
+    const modelo = criar(c.carro.ficha);
     if (cor) modelo.definirCor(cor, acabamento);
     if (roda) modelo.definirRoda(roda);
     modelo.definirPlaca?.(c.identidade.placa);
     modelo.grupo.name = `carro ${c.identidade.placa}`;
     this.grupo.add(modelo.grupo);
-    const leve = { modelo, foto: null };
-    this.leves.set(c.indice, leve);
-    return leve;
+    return { modelo, foto: null };
   }
 
-  /** O modelo leve deste carro, se ele já apareceu. */
-  de(c: CarroDaRua): ModeloCarro | undefined {
-    return this.leves.get(c.indice)?.modelo;
+  private juntar(carros: readonly CarroDaRua[], molde: readonly Parte[]): void {
+    const placas = molde.filter((p) => p.placa);
+    const turma: Turma = molde.filter((p) => !p.placa).map((parte) => {
+      const malha = new InstancedMesh(parte.geometria, parte.material, carros.length);
+      if (!Array.isArray(parte.material)) malha.name = parte.material.name;
+      if (parte.pintada) carros.forEach((c, i) => malha.setColorAt(i, new Color(c.identidade.cor)));
+      malha.castShadow = malha.receiveShadow = true;
+      this.grupo.add(malha);
+      return { parte, malha };
+    });
+    carros.forEach((c, vez) => {
+      const escritas = placas.map((p): PlacaParada => ({ geometria: p.geometria, lugar: new Matrix4(), texto: c.identidade.placa }));
+      const copia: Copia = { turma, vez, placas: escritas, foto: null };
+      this.copias.set(c, copia);
+      this.por(c, copia, c.carro.foto());
+    });
+    this.refazerPlacas = true;
   }
 
-  /** Mudou a pintura ou a roda deste carro. */
-  refazer(c: CarroDaRua): void {
-    const leve = this.leves.get(c.indice);
-    if (!leve) return;
-    this.grupo.remove(leve.modelo.grupo);
-    this.leves.delete(c.indice);
+  private por(c: CarroDaRua, copia: Copia, foto: FotoCarro): void {
+    if (foto === copia.foto) return;
+    copia.foto = foto;
+    this.colocar(c, copia, foto, UM);
   }
 
-  /** Põe cada um no lugar. `inteiro` é o que está na tela com o modelo completo, e aqui some. */
-  atualizar(carros: readonly CarroDaRua[], inteiro: CarroDaRua, foto: (c: CarroDaRua) => FotoCarro): void {
-    for (const c of carros) {
-      const leve = this.leves.get(c.indice) ?? (c === inteiro ? null : this.criar(c));
-      if (!leve) continue;
-      leve.modelo.grupo.visible = c !== inteiro;
-      if (c === inteiro) continue;
-      const agora = foto(c);
-      if (agora === leve.foto) continue;
-      leve.foto = agora;
-      posicionar(leve.modelo, agora, c.carro.pedais.volante * c.carro.geometria.volanteMaximo);
+  /** Some sem sair da turma: do tamanho de um ponto, no lugar em que estava. */
+  private esconder(c: CarroDaRua, copia: Copia): void {
+    if (!copia.foto) return;
+    this.colocar(c, copia, copia.foto, SUMIDO);
+    copia.foto = null;
+  }
+
+  private colocar(c: CarroDaRua, { turma, vez, placas }: Copia, foto: FotoCarro, tamanho: Vector3): void {
+    const carro = new Matrix4().compose(new Vector3(...foto.pos), new Quaternion(...foto.rot), tamanho);
+    const rodas = foto.rodas.map((r) => carro.clone().multiply(new Matrix4().makeRotationFromEuler(new Euler(r.giro, r.esterco, 0, 'YXZ')).setPosition(...r.centro)));
+    const m = new Matrix4();
+    for (const { parte, malha } of turma) {
+      malha.setMatrixAt(vez, m.multiplyMatrices(rodas[parte.roda] ?? carro, parte.lugar));
+      malha.instanceMatrix.needsUpdate = true;
+      malha.computeBoundingSphere();
     }
+    const molde = moldes.get(c.carro.ficha.id)!.filter((p) => p.placa);
+    placas.forEach((p, i) => {
+      p.lugar.multiplyMatrices(carro, molde[i]!.lugar);
+      const de = this.placas?.de.get(p);
+      if (de !== undefined && !this.refazerPlacas) moverPlaca(this.placas!.malha, de, p);
+    });
   }
+
+  private escreverPlacas(): void {
+    this.refazerPlacas = false;
+    if (this.placas) {
+      this.grupo.remove(this.placas.malha);
+      this.placas.malha.geometry.dispose();
+      this.placas = null;
+    }
+    const lista = [...this.copias.values()].flatMap((c) => c.placas);
+    const malha = criarPlacas(lista);
+    if (!malha) return;
+    const de = new Map<PlacaParada, number>();
+    let n = 0;
+    for (const p of lista) {
+      de.set(p, n);
+      n += p.geometria.index!.count;
+    }
+    this.placas = { malha, de };
+    this.grupo.add(malha);
+  }
+
+  /** Devolve a memória das cópias. Os moldes ficam para o próximo mapa. */
+  destruir(): void {
+    for (const { malha } of new Set([...this.copias.values()].flatMap((c) => c.turma))) malha.dispose();
+    this.placas?.malha.geometry.dispose();
+    this.copias.clear();
+    this.avulsos.clear();
+  }
+}
+
+/** Some com tudo do grupo que foi feito só para ele. Os materiais são de todos e ficam. */
+export function descartarGeometrias(o: Object3D): void {
+  o.traverse((x) => x instanceof Mesh && (x.geometry as BufferGeometry).dispose());
 }

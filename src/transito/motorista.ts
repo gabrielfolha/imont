@@ -1,0 +1,191 @@
+import type { NaLinha } from './linha';
+import type { RedeViaria, Via } from './rede';
+
+/** Medidas de quem anda na rua, em metros. */
+export interface Veiculo {
+  comprimento: number;
+  largura: number;
+  /** Do para-choque da frente ao eixo da frente, e entre os eixos. */
+  balanco: number;
+  entreEixos: number;
+  /** Quanto acelera e quanto freia sem susto, m/s². */
+  arranca: number;
+  freia: number;
+}
+
+export const CARRO: Veiculo = { comprimento: 4.1, largura: 1.7, balanco: 0.8, entreEixos: 2.5, arranca: 1.7, freia: 2.2 };
+
+/** Um jeito de dirigir: nada muito diferente, mas ninguém igual. */
+export interface Jeito {
+  /** Vezes a velocidade da via. */
+  pressa: number;
+  /** Segundos até o carro da frente. */
+  folga: number;
+  /** Segundos parado atrás de alguém até buzinar. */
+  paciencia: number;
+}
+
+/** Um pedaço da rota: a via e em que metro da viagem ela começa. */
+export interface Trecho {
+  via: Via;
+  ini: number;
+}
+
+/** Quanto se olha para a frente, em metros. */
+export const OLHA = 55;
+const DURA = 7.5;
+/** Metros para o lado a cada metro andado, no desvio mais fechado. */
+const DESVIA = 0.55;
+/** Devagar assim passa ao lado de quem parou no caminho, m/s. */
+const PASSANDO = 3.2;
+/** Aceleração de lado confortável numa curva. */
+const DE_LADO = 2.3;
+
+/** O que manda na aceleração: alguma coisa à frente, a tantos metros, andando a tanto. */
+export interface Frente {
+  metros: number;
+  v: number;
+  /** Quanto sobra quando os dois param. */
+  sobra: number;
+}
+
+/**
+ * Um motorista da rua: sabe a rota e a velocidade, e acelera conforme o que tem pela frente. `s` são os metros
+ * da viagem até o para-choque da frente. Não sabe se o carro dele é desenho ou física.
+ */
+export class Motorista {
+  s = 0;
+  v = 0;
+  a = 0;
+  /** Afastado da faixa, para a esquerda. */
+  lado = 0;
+  querLado = 0;
+  readonly rota: Trecho[] = [];
+  private readonly rastro: { s: number; lado: number }[] = [];
+  /** Cruzamentos em que já pode entrar, ou que ainda está atravessando. */
+  readonly passes = new Set<Trecho>();
+  /** Até que metro vai dando a volta em alguém parado no caminho. */
+  contorna = 0;
+  /** Segundos parado por culpa de quem está no caminho. */
+  preso = 0;
+  /** Segundos parado na linha de um cruzamento, esperando a vez. */
+  naVez = 0;
+  /** Pisca para que lado: 1 esquerda, -1 direita. */
+  seta: -1 | 0 | 1 = 0;
+  freando = false;
+  alerta = false;
+
+  constructor(readonly id: number, readonly veiculo: Veiculo, readonly jeito: Jeito, private readonly rede: RedeViaria, private readonly escolher: (depois: readonly string[]) => string) {}
+
+  /** Começa a viagem no metro `s` desta via. */
+  largar(via: string, s: number, v = 0): void {
+    this.rota.length = 0;
+    this.rota.push({ via: this.rede.vias.get(via)!, ini: 0 });
+    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0 });
+    this.passes.clear();
+    this.rastro.length = 0;
+    this.planejar();
+  }
+
+  /** Emenda vias até ter o que olhar, e esquece as que já ficaram para trás. */
+  planejar(): void {
+    const { rota } = this;
+    for (;;) {
+      const { via, ini } = rota.at(-1)!;
+      const fim = ini + via.linha.total;
+      if (fim > this.s + OLHA || via.depois.length === 0) break;
+      rota.push({ via: this.rede.vias.get(this.escolher(via.depois))!, ini: fim });
+    }
+    while (rota.length > 1 && rota[1]!.ini < this.s - this.veiculo.comprimento - 3) this.passes.delete(rota.shift()!);
+  }
+
+  /** O trecho em que está o metro `s` da viagem. */
+  trecho(s: number): Trecho {
+    const { rota } = this;
+    let i = rota.length - 1;
+    while (i > 0 && rota[i]!.ini > s) i--;
+    return rota[i]!;
+  }
+
+  em(s: number, lado = this.ladoEm(s)): NaLinha {
+    const t = this.trecho(s);
+    return t.via.linha.em(s - t.ini, lado);
+  }
+
+  /** Quanto se afasta da faixa neste metro: por onde já passou, ou para onde está indo. */
+  ladoEm(s: number): number {
+    const d = s - (this.s - this.veiculo.balanco);
+    if (d >= 0) {
+      const falta = this.querLado - this.lado;
+      return this.lado + Math.sign(falta) * Math.min(Math.abs(falta), d * DESVIA);
+    }
+    for (let i = this.rastro.length - 1; i >= 0; i--) if (this.rastro[i]!.s <= s) return this.rastro[i]!.lado;
+    return this.rastro[0]?.lado ?? this.lado;
+  }
+
+  /** A rua acabou e o carro inteiro já saiu dela. */
+  get acabou(): boolean {
+    const { via, ini } = this.rota.at(-1)!;
+    return via.depois.length === 0 && this.s > ini + via.linha.total - 0.5;
+  }
+
+  /** Meio do carro e para onde ele aponta, com os dois eixos na linha. */
+  get pose(): NaLinha {
+    const { comprimento, balanco, entreEixos } = this.veiculo;
+    const f = this.em(this.s - balanco);
+    const t = this.em(this.s - balanco - entreEixos);
+    const rumo = Math.atan2(f.x - t.x, f.z - t.z);
+    const atras = comprimento / 2 - balanco;
+    return { x: f.x - Math.sin(rumo) * atras, z: f.z - Math.cos(rumo) * atras, rumo };
+  }
+
+  /** Metros para parar sem susto, contando a reação. */
+  get paraEm(): number {
+    return (this.v * this.v) / (2 * this.veiculo.freia) + this.v * 0.3;
+  }
+
+  /** A mais rápida que a via e as curvas adiante deixam. */
+  private teto(): number {
+    const { freia } = this.veiculo;
+    let teto = this.contorna > this.s - this.veiculo.comprimento ? PASSANDO : Infinity;
+    for (const { via, ini } of this.rota) {
+      const fim = ini + via.linha.total;
+      if (fim < this.s - this.veiculo.comprimento || ini > this.s + OLHA) continue;
+      const ate = Math.max(0, ini - this.s);
+      teto = Math.min(teto, Math.sqrt((via.limite * this.jeito.pressa) ** 2 + 2 * freia * 0.7 * ate));
+      via.linha.curvasEntre(Math.max(0, this.s - this.veiculo.comprimento * 0.7 - ini), Math.min(via.linha.total, this.s + OLHA - ini), (s, k) => {
+        teto = Math.min(teto, Math.sqrt(DE_LADO / k + 2 * freia * 0.7 * Math.max(0, ini + s - this.s)));
+      });
+    }
+    return teto;
+  }
+
+  /** Segue a velocidade da via sem encostar em nada do que está à frente. */
+  passo(dt: number, frente: readonly Frente[]): void {
+    const { arranca, freia } = this.veiculo;
+    const { v } = this;
+    const teto = Math.max(0.5, this.teto());
+    let a = v > teto ? -Math.min(freia * 1.3, (v - teto) * 2.5) : arranca * (1 - (v / teto) ** 4);
+    for (const f of frente) {
+      // atrás de quem anda guarda distância; de quem parou, só a de parar
+      const folga = 0.35 + (this.jeito.folga - 0.35) * Math.min(1, f.v / 4);
+      const quer = f.sobra + Math.max(0, v * folga + (v * (v - f.v)) / (2 * Math.sqrt(arranca * freia)));
+      const falta = Math.max(0.05, f.metros);
+      a = Math.min(a, arranca * (1 - (v / teto) ** 4 - (quer / falta) ** 2));
+    }
+    this.a = Math.max(-DURA, Math.min(this.a + 6 * dt, a));
+    const antes = this.v;
+    this.v = Math.max(0, v + this.a * dt);
+    if (this.v < 0.05 && this.a < 0) this.v = 0;
+    this.s += ((antes + this.v) / 2) * dt;
+    const falta = this.querLado - this.lado;
+    this.lado += Math.sign(falta) * Math.min(Math.abs(falta), Math.min(1.8, this.v * DESVIA) * dt);
+    const eixo = this.s - this.veiculo.balanco;
+    if (eixo - (this.rastro.at(-1)?.s ?? -9) > 0.2) {
+      this.rastro.push({ s: eixo, lado: this.lado });
+      if (this.rastro.length > 60) this.rastro.shift();
+    }
+    this.freando = this.a < -0.7 || (this.v < 0.1 && frente.length > 0);
+    this.planejar();
+  }
+}

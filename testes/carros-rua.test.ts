@@ -24,11 +24,6 @@ function ondeEstaoAsPlacas(m: ModeloCarro): Vector3[] {
   }
   return lados.map((l) => l.reduce((s, p) => s.add(p), new Vector3()).divideScalar(l.length));
 }
-const pose = ({ grupo, rodas }: ModeloCarro) => {
-  grupo.updateMatrixWorld(true);
-  return [grupo, rodas.de, rodas.dd, rodas.te, rodas.td].flatMap((o) => [...o.getWorldPosition(new Vector3()).toArray(), ...o.getWorldQuaternion(new Quaternion()).toArray()]);
-};
-
 describe('o mesmo carro nas duas versões', () => {
   it.each(catalogo)('$id: placa na frente e atrás, no mesmo lugar, na versão inteira e na leve', async ({ id, ficha }) => {
     const m = await carregarCarro(id);
@@ -37,7 +32,7 @@ describe('o mesmo carro nas duas versões', () => {
     const foto = { pos: [0, 0, 0], rot: [0, 0, 0, 1], rodas: [0, 1, 2, 3].map(() => ({ centro: [0, 0, 0], giro: 0, esterco: 0 })) } as never;
     const rua = new CarrosNaRua(() => ({ cor: '#23466b' }));
     rua.atualizar([c], {} as CarroDaRua, () => foto);
-    const leve = rua.de(c)!;
+    const leve = rua.avulso(c)!;
     vestir(montarCarro(m), { cor: '#23466b' });
     modelo.definirPlaca!('BCD 123F');
     expect(tinta(leve)).toEqual(tinta(modelo));
@@ -55,22 +50,34 @@ describe('carros sem ninguém na tela', () => {
   let p: ReturnType<typeof novaPartida>;
   let rua: CarrosNaRua;
   const mover = () => rua.atualizar(p.frota.carros, p.dele, (c) => p.foto(c));
+  const andar = () => {
+    for (let i = 0; i < 240; i++) p.avancar(1 / 240, () => ({ frente: 0, tras: 0, volante: 0, freioMao: 1, analogico: true, meioPe: false }));
+    mover();
+  };
+  /** Todos os pontos em que o olho repara se alguma coisa mudou de lugar: o centro de cada peça. */
+  const lugares = (c: CarroDaRua) => rua.copia(c)!.map((x) => x.lugar.elements.slice());
+  const some = (c: CarroDaRua) => rua.copia(c)!.every((x) => x.lugar.getMaxScaleOnAxis() < 1e-6);
   beforeAll(async () => {
     p = novaPartida(await jolt(), lumiar4);
-    rua = new CarrosNaRua((c) => ({ cor: c.identidade.cor }));
+    rua = new CarrosNaRua((c) => (c === p.daMissao ? { cor: '#123456' } : null));
     mover();
   });
 
-  it('cada um onde a física o pôs, e o do jogador só com o modelo inteiro', () => {
+  it('cada um onde a física o pôs, com a cor e a placa dele, e o do jogador só com o modelo inteiro', () => {
+    expect(rua.avulso(p.dele)!.grupo.visible).toBe(false);
     for (const c of p.frota.carros) {
-      const m = rua.de(c);
-      if (c === p.dele) {
-        expect(m).toBeUndefined();
-        continue;
-      }
-      expect(m!.grupo.visible).toBe(true);
-      expect(m!.grupo.position.distanceTo(new Vector3(...c.objeto.pos))).toBeLessThan(1e-9);
-      expect(placa(m!)).toBe(`placa ${c.identidade.placa}`);
+      if (c === p.dele) continue;
+      const pecas = rua.copia(c)!;
+      const cores = pecas.flatMap((x) => (x.cor ? [`#${x.cor.getHexString()}`] : []));
+      expect(cores.length).toBeGreaterThan(0);
+      expect(new Set(cores)).toEqual(new Set([c.identidade.cor]));
+      const placas = pecas.filter((x) => x.nome.startsWith('placa '));
+      expect(placas.map((x) => x.nome)).toEqual([`placa ${c.identidade.placa}`]);
+      expect(new Vector3().setFromMatrixPosition(placas[0]!.lugar).distanceTo(new Vector3(...c.objeto.pos))).toBeLessThan(0.02);
+      const [de] = pecas.filter((x) => x.roda === 0);
+      const roda = p.foto(c).rodas[0]!.centro;
+      const noMundo = new Vector3(...roda).applyQuaternion(new Quaternion(...c.objeto.rot)).add(new Vector3(...c.objeto.pos));
+      expect(new Vector3().setFromMatrixPosition(de!.lugar).distanceTo(noMundo)).toBeLessThan(0.2);
     }
   });
 
@@ -78,27 +85,38 @@ describe('carros sem ninguém na tela', () => {
     const alvo = p.frota.carros.find((c) => c.carro.ficha === hatch91)!;
     alvo.carro.pedais = { ...alvo.carro.pedais, volante: 0.6 };
     alvo.carro.acordar();
-    for (let i = 0; i < 240; i++) p.avancar(1 / 240, () => ({ frente: 0, tras: 0, volante: 0, freioMao: 1, analogico: true, meioPe: false }));
-    mover();
-    const antes = pose(rua.de(alvo)!);
-    p.assumir(alvo);
+    andar();
     const { modelo } = montarCarro(carros.find((c) => c.ficha === hatch91)!);
+    const placa = new Vector3().setFromMatrixPosition(rua.copia(alvo)!.at(-1)!.lugar);
+    p.assumir(alvo);
     posicionar(modelo, p.foto(), alvo.carro.pedais.volante * alvo.carro.geometria.volanteMaximo);
-    pose(modelo).forEach((v, i) => expect(v).toBeCloseTo(antes[i]!, 5));
+    expect(modelo.grupo.position.distanceTo(placa)).toBeLessThan(1e-5);
     expect(modelo.rodas.de.rotation.y).toBeGreaterThan(0.2);
     mover();
-    expect(rua.de(alvo)!.grupo.visible).toBe(false);
-    // o que ficou para trás aparece onde foi largado
-    const largado = rua.de(p.daMissao)!;
-    expect(largado.grupo.visible).toBe(true);
-    expect(largado.grupo.position.distanceTo(new Vector3(...p.daMissao.objeto.pos))).toBeLessThan(1e-6);
+    expect(some(alvo)).toBe(true);
+    // o que ficou para trás aparece onde foi largado, com a pintura que o jogador escolheu
+    const { grupo } = rua.avulso(p.daMissao)!;
+    expect(grupo.visible).toBe(true);
+    expect(grupo.position.distanceTo(new Vector3(...p.daMissao.objeto.pos))).toBeLessThan(1e-6);
   });
 
   it('carro parado que ninguém tocou não é mexido na tela', () => {
-    const quieto = p.frota.carros.find((c) => c.carro.dormindo)!;
-    const m = rua.de(quieto)!;
-    m.grupo.position.x += 5;
+    const quieto = p.frota.carros.find((c) => c.carro.dormindo && c !== p.daMissao)!;
+    const antes = lugares(quieto);
+    andar();
+    expect(lugares(quieto)).toEqual(antes);
+  });
+
+  it('o que chega aparece, e o que vai embora some sem levar os vizinhos', () => {
+    const [vizinho] = p.frota.carros.filter((c) => c !== p.dele && c !== p.daMissao);
+    const o = vizinho!.objeto;
+    const novo = p.chegar({ ...o, pos: [o.pos[0], o.pos[1], o.pos[2] + 9], forma: { ...o.forma, cor: '#abcdef', placa: 'XYZ 987W' } });
     mover();
-    expect(m.grupo.position.x).toBeCloseTo(quieto.objeto.pos[0] + 5, 6);
+    expect(rua.copia(novo)!.at(-1)!.nome).toBe('placa XYZ 987W');
+    p.aoTirar = (c) => rua.tirar(c);
+    p.tirar(novo);
+    mover();
+    expect(rua.copia(novo)).toBeNull();
+    expect(some(vizinho!)).toBe(false);
   });
 });

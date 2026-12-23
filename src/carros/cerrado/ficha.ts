@@ -1,7 +1,6 @@
 import { conjuntos } from '../conjuntos';
 import type { FichaCarro } from '../tipos';
 
-/** Utilitário médio de caixote: teto branco em degrau, molduras pretas e quadro claro na grade. */
 export const ficha: FichaCarro = {
   ...conjuntos.cerrado,
   id: 'cerrado',
@@ -19,7 +18,6 @@ export const ficha: FichaCarro = {
   massa: 1728,
   alturaCG: 0.66,
   pesoDianteiro: 0.57,
-  tracao: 'integral',
   diametroGiro: 11.4,
   voltasVolante: 2.7,
 };

@@ -5,11 +5,11 @@ import type { ComandoCompleto, ComandosDeixados } from './partida';
 import { VolanteTeclado, volantePorDedo } from './volante';
 
 /** Coisas que acontecem uma vez a cada toque de tecla. */
-export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'reduzida' | 'teclas' | 'porta';
+export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'reduzida' | 'teclas' | 'porta' | 'chaves';
 
 export const ACOES: Readonly<Record<string, Acao>> = {
   KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyG: 'espelhos', Enter: 'seguir',
-  KeyQ: 'setaEsquerda', KeyE: 'setaDireita', KeyP: 'alerta', KeyL: 'reduzida', KeyH: 'teclas', KeyF: 'porta',
+  KeyQ: 'setaEsquerda', KeyE: 'setaDireita', KeyP: 'alerta', KeyL: 'reduzida', KeyH: 'teclas', KeyF: 'porta', KeyB: 'chaves',
   ShiftLeft: 'subir', ShiftRight: 'subir', ControlLeft: 'descer', ControlRight: 'descer',
 };
 
@@ -138,6 +138,11 @@ export class Entrada {
   /** Já fora do banco: ninguém mexe em nada até a física saber que ele desceu. */
   largado(): ComandoCompleto {
     return { frente: 0, tras: 0, volante: this.volante.angulo / this.maximo, freioMao: Number(this.freioDeMao.puxado), analogico: true, meioPe: false };
+  }
+
+  /** Deixa a alavanca do freio de mão puxada, como quem vai descer. */
+  puxarFreio(): void {
+    this.freioDeMao.puxado = true;
   }
 
   /** Chamado uma vez por passo da física. */

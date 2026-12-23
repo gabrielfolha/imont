@@ -11,11 +11,10 @@ import { construirCarroceria } from './carroceria';
 import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
 import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE, painelVivo } from './interior';
 import { atlasMajor, COLUNAS } from './mostradores';
-import { rodaParada } from './rodas';
+import { rodaParada, rodasNovas } from './rodas';
 import type { FabricaCarro } from '../tipos';
 
 export { ficha } from './ficha';
-
 
 const OLHO: P3 = [0.375, 1.47, 0];
 
@@ -50,7 +49,7 @@ function projetar(completo: boolean): Projeto {
   }
   return {
     pecas, volante: completo ? volante : null, eixoVolante: EIXO_VOLANTE, inclinacaoVolante: INCLINACAO_VOLANTE, espelhos, olho: OLHO,
-    cor: '#3b3e42', acabamento: 'metalico', roda: 'estrela-19', corSeta: '#c9c4b8', painel: painelVivo, atlas: atlasMajor,
+    cor: '#3b3e42', acabamento: 'metalico', roda: rodasNovas[0]!.id, corSeta: '#c9c4b8', painel: painelVivo, atlas: atlasMajor,
   };
 }
 

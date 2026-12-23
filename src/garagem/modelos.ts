@@ -15,11 +15,10 @@ const prontos = new Map<string, CarroMontado>();
 /** Lê a pintura e a roda no próprio modelo, que ainda ninguém mudou. */
 function visualDeFabrica({ grupo, rodas: r }: ModeloCarro): Required<Visual> {
   const tinta = (grupo.getObjectByName('pintura') as Mesh).material as MeshPhysicalMaterial;
-  const geometria = (r.de.children[0] as Mesh).geometry;
   return {
     cor: `#${tinta.color.getHexString()}`,
     acabamento: tinta.clearcoat === 0 ? 'fosco' : tinta.metalness > 0.3 ? 'metalico' : 'solido',
-    roda: (rodas.find((d) => d.id === geometria.name) ?? rodas[0]!).id,
+    roda: (r.de.children[0] as Mesh).geometry.name || rodas[0]!.id,
   };
 }
 

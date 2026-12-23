@@ -19,7 +19,6 @@ export const ficha: FichaCarro = {
   massa: 1075,
   alturaCG: 0.55,
   pesoDianteiro: 0.61,
-  tracao: 'dianteira',
   diametroGiro: 10.65,
   voltasVolante: 2.77,
 };

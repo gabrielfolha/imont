@@ -6,8 +6,9 @@ import type { Impacto, Pancada } from './impacto';
 import { pontas } from './forma';
 import { type Quat, type V3, girar, rumoDe, sub, vezes } from './matematica';
 import type { Mundo } from './mundo';
+import type { PisoEm } from './pisos';
 
-export type ObjetoCarro = Objeto & { forma: { tipo: 'carro'; ficha: FichaCarro; cor: string } };
+export type ObjetoCarro = Objeto & { forma: Extract<Objeto['forma'], { tipo: 'carro' }> };
 
 /** Um amassado, nas medidas do carro: X para a esquerda, Y para cima e Z para a frente. */
 export interface Batida {
@@ -24,7 +25,7 @@ export interface Batida {
 
 /** Um carro do mundo. Dirigido ou parado, é sempre o mesmo: só muda quem está dentro. */
 export interface CarroDaRua {
-  /** Posição na frota. Não muda nunca. */
+  /** Número de chegada. Não muda nunca nem volta a ser usado, mesmo que o carro vá embora. */
   readonly indice: number;
   readonly carro: Carro;
   /** Onde ele está, para quem não precisa da física. `pos` e `rot` são trocados quando ele se mexe. */
@@ -60,6 +61,7 @@ const ESCAPA_MARCHA = 1.2;
 const DEIXA_MARCA = 40;
 const MESMO_LUGAR = 0.25;
 const MAXIMO_DE_BATIDAS = 24;
+const OUTRO_ANDAR = 1.6;
 
 /**
  * Todos os carros do mundo. Os que se mexem têm a física completa; os parados dormem e quase não custam: o
@@ -67,6 +69,7 @@ const MAXIMO_DE_BATIDAS = 24;
  */
 export class Frota {
   private readonly lista: NaRua[] = [];
+  private chegaram = 0;
   /** Sobe cada vez que algum carro parado se mexe ou muda de estado, para quem desenha saber que mudou. */
   versao = 0;
   /** Sobe a cada marca nova na lataria de alguém. */
@@ -75,7 +78,8 @@ export class Frota {
   aoSoltarFreio: (c: CarroDaRua) => void = () => undefined;
   private readonly porObjeto = new Map<Objeto, NaRua>();
 
-  constructor(readonly mundo: Mundo, parados: readonly Objeto[], private readonly semente = 1) {
+  /** `piso` diz o que há debaixo de cada pneu neste mapa. */
+  constructor(readonly mundo: Mundo, parados: readonly Objeto[], private readonly semente = 1, private readonly piso?: PisoEm) {
     for (const o of parados) if (o.forma.tipo === 'carro') this.por(o as ObjetoCarro);
     this.assentar();
   }
@@ -96,24 +100,41 @@ export class Frota {
 
   /** Põe mais um carro no mundo, parado e sem ninguém dentro. */
   por(o: ObjetoCarro, novo: NovoCarro = {}): CarroDaRua {
-    const indice = this.lista.length;
+    const indice = this.chegaram++;
     const { ficha } = o.forma;
     const objeto: ObjetoCarro = { ...o };
     const carro = new Carro(this.mundo, ficha, o.pos, o.rot, novo.retrovisores, objeto);
+    if (this.piso) carro.pisoEm = this.piso;
     const naLadeira = Math.abs(girar(o.rot, [0, 0, 1])[1]) > 0.04;
     const parou = { ...comoParou(indice, ficha, naLadeira, this.semente), ...novo };
-    const identidade = identificar(indice, o, this.semente);
+    // quem já tem documento chega com ele
+    const { placa, dono = novo.dono } = o.forma;
+    const identidade = { ...identificar(indice, o, this.semente), ...(placa && { placa }), ...(dono && { dono }) };
     carro.ocupado = false;
     carro.pedais = { marcha: parou.marcha, acelerador: 0, freio: 0, freioMao: parou.freioMao, volante: 0 };
     const foto = carro.foto();
     const c: NaRua = {
-      indice, carro, objeto, cabo: parou.cabo, batidas: [], quieto: 0, antes: foto, agora: foto, origem: carro.guardar(), posto: o.pos,
-      identidade: novo.dono ? { ...identidade, dono: novo.dono } : identidade,
+      indice, carro, objeto, identidade, cabo: parou.cabo, batidas: [], quieto: 0, antes: foto, agora: foto, origem: carro.guardar(), posto: o.pos,
     };
     this.lista.push(c);
     this.porObjeto.set(objeto, c);
     this.versao++;
     return c;
+  }
+
+  /** O carro foi embora do mapa. */
+  tirar(c: CarroDaRua): void {
+    const n = this.numero(c);
+    this.lista.splice(this.lista.indexOf(n), 1);
+    this.porObjeto.delete(c.objeto);
+    c.carro.destruir();
+    this.versao++;
+  }
+
+  private numero(c: CarroDaRua): NaRua {
+    const n = this.porObjeto.get(c.objeto);
+    if (!n) throw new Error(`O carro ${c.identidade.placa} não está na rua`);
+    return n;
   }
 
   /** Antes de alguém ver, cada carro acha o seu ponto de repouso: na ladeira o peso vai para o eixo de baixo. */
@@ -186,11 +207,12 @@ export class Frota {
     }
   }
 
-  /** O carro mais perto deste ponto, até `alcance` metros da lataria. */
-  perto(x: number, z: number, alcance: number): CarroDaRua | null {
+  /** O carro mais perto deste ponto, até `alcance` metros da lataria. Com `y`, só no mesmo andar. */
+  perto(x: number, z: number, alcance: number, y?: number): CarroDaRua | null {
     let melhor: CarroDaRua | null = null;
     for (const c of this.lista) {
       const { pos, rot } = c.objeto;
+      if (y !== undefined && Math.abs(pos[1] - y) > OUTRO_ANDAR) continue;
       const d = daLataria(c.carro.ficha, x - pos[0], z - pos[2], rumoDe(rot));
       if (d < alcance) [melhor, alcance] = [c, d];
     }
@@ -217,13 +239,13 @@ export class Frota {
 
   /** Estado para desenhar, `t` do caminho entre os dois últimos passos. */
   foto(c: CarroDaRua, t = 1): FotoCarro {
-    const { antes, agora } = this.lista[c.indice]!;
+    const { antes, agora } = this.numero(c);
     return antes === agora || t >= 1 ? agora : misturarFotos(antes, agora, t);
   }
 
   /** O carro foi posto noutro lugar: o desenho não pode vir deslizando de onde ele estava. */
   saltar(c: CarroDaRua): void {
-    const n = this.lista[c.indice]!;
+    const n = this.numero(c);
     n.antes = n.agora = n.carro.foto();
     [n.objeto.pos, n.objeto.rot] = [n.agora.pos, n.agora.rot];
     n.quieto = 0;
@@ -233,7 +255,7 @@ export class Frota {
 
   /** Metros, em linha reta, desde onde o mapa ou a missão o pôs. */
   andou(c: CarroDaRua): number {
-    const { posto, agora } = this.lista[c.indice]!;
+    const { posto, agora } = this.numero(c);
     return Math.hypot(agora.pos[0] - posto[0], agora.pos[2] - posto[2]);
   }
 

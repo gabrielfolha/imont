@@ -6,7 +6,7 @@ import type { Jolt } from '../src/fisica/jolt';
 import { type V3, girar, rumoDe } from '../src/fisica/matematica';
 import { type Piso, PISOS } from '../src/fisica/pisos';
 import { buraco, degrau, lombada, tampaAfundada, valeta } from '../src/fisica/relevo';
-import type { MalhaFaixa } from '../src/mapa/terreno';
+import type { MalhaFaixa } from '../src/mapa/malha';
 import { DT, Ensaio, cortes, jolt, malha, planoInclinado } from './apoio';
 
 let J: Jolt;

@@ -12,11 +12,10 @@ import { construirCarroceria } from './carroceria';
 import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
 import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE, painelVivo } from './interior';
 import { atlasTufao } from './mostradores';
-import { rodaParada } from './rodas';
+import { rodaParada, rodasNovas } from './rodas';
 import { construirTraseira, placaDeTras } from './traseira';
 
 export { ficha } from './ficha';
-
 
 const OLHO: P3 = [0.38, 1.525, -0.03];
 
@@ -51,7 +50,7 @@ function projetar(completo: boolean): Projeto {
   }
   return {
     pecas, volante: completo ? volante : null, eixoVolante: EIXO_VOLANTE, inclinacaoVolante: INCLINACAO_VOLANTE, espelhos, olho: OLHO,
-    cor: '#c4640c', acabamento: 'metalico', roda: 'trilha-seis', corSeta: '#c2b6a4',
+    cor: '#c4640c', acabamento: 'metalico', roda: rodasNovas[0]!.id, corSeta: '#c2b6a4',
     painel: painelVivo, atlas: atlasTufao,
   };
 }

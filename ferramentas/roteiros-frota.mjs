@@ -27,7 +27,8 @@ const medir = async (pagina, nome) => {
   })));
 };
 
-export async function frota({ pagina, foto }) {
+/** Os mesmos carros nas duas versões, e quanto custa trocar de um para o outro. */
+export async function duasVersoes({ pagina, foto }) {
   await pagina.evaluate(() => { window.__imont.comandar({ freioMao: 1 }); window.__imont.missao(0); });
   await pagina.waitForTimeout(800);
   await foto('frota-rua');

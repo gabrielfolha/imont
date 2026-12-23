@@ -1,7 +1,7 @@
 import { type Object3D, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from './carros';
 import type { Cenario } from './cenario';
-import { CarrosNaRua } from './cenario/carros';
+import { CarrosNaRua, descartarGeometrias } from './cenario/carros';
 import { PareAqui, VagaNoChao } from './cenario/vaga';
 import type { FotoCarro } from './fisica/carro';
 import type { CarroDaRua } from './fisica/frota';
@@ -13,17 +13,19 @@ import type { Visual, Visuais } from './garagem/visual';
 import type { Ajustes, Opcoes } from './jogo/ajustes';
 import type { Arredores } from './jogo/arredores';
 import { planejar } from './jogo/manobra';
-import { Partida } from './jogo/partida';
+import type { Palco } from './jogo/palco';
+import { DO_JOGADOR, Partida } from './jogo/partida';
 import { SensorEstacionamento } from './jogo/sensor';
 import type { Fundo } from './tela/fundo';
 import { Minimapa } from './tela/minimapa';
 import { VisaoPneus } from './tela/pneus';
 import { Retrovisores } from './tela/retrovisores';
 
+/** As marcas no chão de uma missão. Numa missão livre não há lugar marcado, e nada é pintado. */
 export interface VagaDesenhada {
-  vaga: VagaNoChao;
+  vaga: VagaNoChao | null;
   parada: VagaNoChao | null;
-  pare: PareAqui;
+  pare: PareAqui | null;
 }
 
 /**
@@ -44,17 +46,21 @@ export class Bordo {
   /** O espaço em volta do carro na última medida. */
   arredores: Arredores | null = null;
   private vez = 0;
+  /** O que é só deste bordo: some da placa junto com ele. */
+  private readonly marcas: Object3D[];
   private readonly pecas: Object3D[];
 
-  constructor(J: Jolt, private readonly cenario: Cenario, private readonly fundo: Fundo, id: string, ajustes: Ajustes, cambio: Opcoes['cambio'], private readonly visuais: Visuais) {
+  constructor(J: Jolt, private readonly cenario: Cenario, private readonly fundo: Fundo, id: string, palco: Palco, ajustes: Ajustes, cambio: Opcoes['cambio'], private readonly visuais: Visuais) {
     const { ficha, modelo } = montarCarro(carroDe(id));
     naOrigem(modelo);
     const { esquerdo, direito } = modelo.retrovisores;
     const pontos = [esquerdo, direito].map((e) => e.getWorldPosition(new Vector3()).toArray());
-    this.partida = new Partida(J, ficha, ajustes, cambio, pontos);
-    this.naRua = new CarrosNaRua((c) => this.visualDe(c));
+    this.partida = new Partida(J, ficha, ajustes, cambio, pontos, palco);
+    this.naRua = new CarrosNaRua((c) => (doJogador(c) ? this.visualDe(c) : null));
+    this.partida.aoTirar = (c) => this.naRua.tirar(c);
     const { frente, traseira } = pontas(ficha);
     this.vagas = this.partida.missoes.map((m) => {
+      if (m.entrada === 'livre') return { vaga: null, parada: null, pare: null };
       const { via, pare } = planejar(m, ficha);
       const [x, z] = via.noMapa(pare.x, pare.z);
       return {
@@ -63,7 +69,8 @@ export class Bordo {
         pare: new PareAqui(x, z + frente, z + traseira, ficha.largura),
       };
     });
-    this.pecas = [this.naRua.grupo, ...this.vagas.flatMap((v) => [v.vaga.grupo, v.pare.grupo, ...(v.parada ? [v.parada.grupo] : [])])];
+    this.marcas = this.vagas.flatMap((v) => [v.vaga, v.pare, v.parada].flatMap((o) => (o ? [o.grupo] : [])));
+    this.pecas = [this.naRua.grupo, ...this.marcas];
     cenario.cena.add(...this.pecas);
     this.passarPara(this.partida.dele);
   }
@@ -74,11 +81,6 @@ export class Bordo {
 
   get modelo(): ModeloCarro {
     return this.montado.modelo;
-  }
-
-  /** O carro que o jogador escolheu na garagem, que pode não ser o que ele dirige agora. */
-  get escolhido(): CarroMontado {
-    return montarCarro(carroDe(this.partida.daMissao.carro.ficha.id));
   }
 
   /** Baixa e monta o modelo inteiro de cada carro da rua, atrás de uma tela de espera: entrar num deles depois não engasga. */
@@ -119,16 +121,19 @@ export class Bordo {
 
   /** Cor, roda e placa: do jogador no carro dele, e do dono nos outros. Vale também depois de mexer na garagem. */
   vestir(): void {
-    const { daMissao, dele, frota } = this.partida;
-    frota.pintar(daMissao, this.visualDe(daMissao).cor!);
-    this.naRua.refazer(daMissao);
+    const { dele, frota } = this.partida;
+    const meu = frota.carros.find(doJogador);
+    if (meu) {
+      frota.pintar(meu, this.visualDe(meu).cor!);
+      this.naRua.refazer(meu);
+    }
     vestir(this.montado, this.visualDe(dele));
     this.modelo.definirPlaca?.(dele.identidade.placa);
   }
 
   private visualDe(c: CarroDaRua): Visual {
-    if (c !== this.partida.daMissao) return { cor: c.identidade.cor };
-    const { ficha, fabrica } = this.escolhido;
+    if (!doJogador(c)) return { cor: c.identidade.cor };
+    const { ficha, fabrica } = montarCarro(carroDe(c.carro.ficha.id));
     const v = this.visuais[ficha.id] ?? {};
     // a roda de fábrica não se repete aqui: a versão leve tem a dela
     return { cor: v.cor ?? fabrica.cor, acabamento: v.acabamento ?? fabrica.acabamento, ...(v.roda && v.roda !== fabrica.roda && { roda: v.roda }) };
@@ -157,6 +162,8 @@ export class Bordo {
   sair(): void {
     this.cenario.cena.remove(...this.pecas);
     this.recolher();
+    this.marcas.forEach(descartarGeometrias);
+    this.naRua.destruir();
     this.partida.destruir();
   }
 
@@ -165,6 +172,9 @@ export class Bordo {
     this.espelhos.destruir();
   }
 }
+
+/** O carro que ele escolheu na garagem: usa a pintura e as rodas dele, dirigido ou não. */
+const doJogador = (c: CarroDaRua): boolean => c.identidade.dono.id === DO_JOGADOR.id;
 
 /** Os espelhos são medidos com o carro na origem. */
 function naOrigem({ grupo }: ModeloCarro): void {

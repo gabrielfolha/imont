@@ -1,7 +1,6 @@
 import { conjuntos } from '../conjuntos';
 import type { FichaCarro } from '../tipos';
 
-/** Sedã médio de 2015: cunha, teto de cupê, tampa curta com aba, e o quadro de ponteiros azuis. */
 export const ficha: FichaCarro = {
   ...conjuntos.vertice,
   id: 'vertice',
@@ -19,7 +18,6 @@ export const ficha: FichaCarro = {
   massa: 1414,
   alturaCG: 0.54,
   pesoDianteiro: 0.61,
-  tracao: 'dianteira',
   diametroGiro: 11,
   voltasVolante: 2.6,
 };

@@ -13,7 +13,7 @@ import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
 import { carreto } from './ficha';
 import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE, painelVivo, X_MOTORISTA } from './interior';
 import { atlasCarreto } from './mostradores';
-import { rodaParada } from './rodas';
+import { rodaParada, rodasNovas } from './rodas';
 
 export const ficha = carreto;
 const OLHO: P3 = [X_MOTORISTA, 1.29, -0.12];
@@ -38,7 +38,7 @@ function projetar(completo: boolean): Projeto {
   if (completo) construirVolante(volante);
   return {
     pecas, volante: completo ? volante : null, eixoVolante: EIXO_VOLANTE, inclinacaoVolante: INCLINACAO_VOLANTE, espelhos, olho: OLHO,
-    cor: '#e9ebea', acabamento: 'solido', roda: 'liga-laco', corSeta: '#d3d6d4', painel: painelVivo, atlas: atlasCarreto,
+    cor: '#e9ebea', acabamento: 'solido', roda: rodasNovas[0]!.id, corSeta: '#d3d6d4', painel: painelVivo, atlas: atlasCarreto,
   };
 }
 

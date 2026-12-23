@@ -31,6 +31,8 @@ body:has(.ajustes:not([hidden])) .dentro .painelCarro { right: 344px; }
 /* e o canto de cima à direita fica para o espelho */
 .dentro .missao { width: 196px; }
 .dentro .cantoDireito { right: auto; left: 226px; }
+/* ao volante a instrução ocupa o meio: fica só a tecla que mostra as outras */
+.dentro:not(.semEspelhos) .cantoDireito span { display: none; }
 .dentro.semEspelhos .cantoDireito { left: auto; right: 20px; }
 @media (max-width: 1240px) { .dentro:not(.semEspelhos) .cantoDireito { display: none; } }
 .missao { transition: opacity 0.15s; }
@@ -179,6 +181,60 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .teclado .fila { align-items: center; }
 .teclado small { color: var(--apagado); }
 
+/* menu: capítulos, com as estrelas já ganhas embaixo do nome */
+.fases { display: grid; gap: 10px; }
+.fases > small { margin-top: -2px; }
+.fases button { flex: 1 1 auto; min-height: 42px; }
+.fases .estrelas { justify-content: center; gap: 2px; margin: 3px 0 0; }
+.fases .estrelas svg { width: 12px; height: 12px; fill: rgba(255, 255, 255, 0.2); }
+.fases .estrelas svg.cheia { fill: var(--amarelo); }
+.fases button[aria-pressed='true'] .estrelas svg { fill: rgba(0, 0, 0, 0.2); }
+.fases button[aria-pressed='true'] .estrelas svg.cheia { fill: #a86f00; }
+
+/* turno do manobrista */
+.emTurno .missao:not(.turno) { display: none; }
+.missao.turno { width: 262px; }
+.dentro .missao.turno { width: 232px; }
+.emTurno.dentro:not(.semEspelhos) .cantoDireito { left: 262px; }
+@media (max-width: 1300px) { .emTurno.dentro:not(.semEspelhos) .cantoDireito { display: none; } }
+.turno p { margin: 0; font-size: 14px; line-height: 1.35; }
+.turno small { color: var(--apagado); font-size: 12.5px; }
+.turno .numeros { margin-top: 7px; justify-content: space-between; }
+.turno .depois { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--linha); color: #cfccc4; font-size: 13px; }
+.turno .depois:empty { display: none; }
+.paciencia { height: 6px; margin: 9px 0 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.paciencia i { display: block; height: 100%; width: calc(var(--resta, 1) * 100%); border-radius: 3px; background: var(--verde); }
+.paciencia i[data-humor='medio'] { background: var(--amarelo); }
+.paciencia i[data-humor='ruim'] { background: var(--vermelho); }
+.emTurno .aviso { max-width: min(620px, calc(100% - 40px)); text-align: center; font-size: 16px; }
+
+.chaves { place-self: center; width: min(980px, calc(100% - 32px)); padding: 20px 24px 16px; border-radius: 14px; background: rgba(17, 20, 22, 0.96); }
+.cobertura:has(> .chaves) { background: rgba(10, 12, 13, 0.55); }
+.chaves header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.chaves h2 { margin: 0; font-size: 22px; }
+.chaves header p { margin: 2px 0 0; font-size: 15px; }
+.chaves header .botao { flex: none; }
+.chaves h3 { margin: 14px 0 6px; font-size: 13px; font-weight: 600; color: var(--apagado); }
+.chaves footer { margin-top: 14px; font-size: 13px; color: var(--apagado); }
+.ganchos { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.chave { position: relative; display: grid; align-content: start; min-height: 62px; padding: 6px 6px 6px 17px; border: 1px solid transparent; border-radius: 7px; background: rgba(255, 255, 255, 0.085); text-align: left; line-height: 1.25; overflow: hidden; }
+.chave b { font-size: 16px; font-weight: 720; }
+.chave i { position: absolute; left: 0; top: 0; bottom: 0; width: 9px; background: var(--cor); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.3); }
+.chave span, .chave small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chave small { color: var(--apagado); }
+.chave:hover:not(:disabled) { background: rgba(255, 255, 255, 0.17); }
+.chave.vazia { border: 1px dashed var(--linha); background: none; color: var(--apagado); }
+.chave.pedida { border-color: var(--amarelo); background: rgba(244, 178, 35, 0.17); }
+.chave.minha { opacity: 0.55; cursor: default; }
+.chave.minha small { font-size: 0; }
+.chave.minha small::after { content: 'com você'; font-size: 12px; }
+
+.cortina { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; background: #0d0f11; opacity: 0; pointer-events: none; transition: opacity 0.17s; }
+.cortina.fechada { opacity: 1; pointer-events: auto; }
+.cortina p { font-size: 20px; }
+
+.medidas .desconto { color: var(--vermelho); padding-left: 14px; font-weight: 500; }
+
 .carroDaVez { display: flex; align-items: center; gap: 12px; }
 .carroDaVez i { width: 34px; height: 22px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); }
 .carroDaVez span { flex: 1; color: var(--apagado); }
@@ -186,8 +242,6 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .carroDaVez .botao { padding: 9px 16px; }
 
 .garagem { position: fixed; left: 0; top: 0; bottom: 0; width: min(400px, 50%); padding: 22px 28px; background: rgba(17, 20, 22, 0.93); display: grid; align-content: safe center; gap: 14px; overflow: auto; }
-/* com muitos carros e rodas a lista rola, e o Pronto fica sempre à mão */
-.garagem > .fila { position: sticky; bottom: -22px; margin: 0 -28px; padding: 12px 28px 22px; background: #14181a; }
 .garagem h1 { margin: 0; font-size: 38px; line-height: 1; font-weight: 750; letter-spacing: -0.04em; }
 .garagem .resumo { margin: 0; min-height: 60px; color: #cfccc4; font-size: 14px; line-height: 1.45; }
 .garagem .escolha button { flex: 1 1 100px; padding: 8px 6px; }
@@ -238,3 +292,5 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .carregando .barra i { display: block; height: 100%; background: var(--amarelo); transform: scaleX(0); transform-origin: left; transition: transform 0.35s ease-out; }
 .carregando p { margin: 12px 0 0; font-size: 14px; }
 .carregando .erro { color: var(--texto); font-size: 15px; }
+.menu .creditos { margin: 0; font-size: 12px; line-height: 1.5; color: var(--apagado); }
+.menu .creditos a { color: inherit; }

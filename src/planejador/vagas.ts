@@ -1,0 +1,63 @@
+import type { FichaCarro } from '../carros';
+import { geometriaDirecao } from '../fisica/direcao';
+import type { Mapa } from '../mapa/mapa';
+import type { Objeto } from '../mapa/objetos';
+import type { Pose } from '../mapa/vaga';
+import { buscar } from './busca';
+import { Colisao } from './colisao';
+import { type Trecho, juntarTrechos, recuar } from './plano';
+
+/** Carro parado que se pode tirar do caminho. */
+export interface Parado {
+  id: string;
+  objeto: Objeto;
+}
+
+export interface Viagem {
+  mapa: Mapa;
+  ficha: FichaCarro;
+  /** Poses do meio do entre-eixos, como no resto do jogo. */
+  de: Pose;
+  ate: Pose;
+  /** Por onde se é obrigado a passar, como o meio da rampa: uma pose para cada jeito de passar, na ordem em que se tenta. */
+  por?: readonly Pose[];
+  parados: readonly Parado[];
+  /** O que está ali e não sai: carros da rua, cones. */
+  soltos?: readonly Objeto[];
+  folga?: number;
+  limite?: number;
+}
+
+/** O raio que se pede ao planejador: um pouco mais que o do carro, para sobrar volante para corrigir. */
+export const raioDe = (f: FichaCarro): number => geometriaDirecao(f).raioMinimo * 1.06;
+const noEixo = (f: FichaCarro, p: Pose): Pose => ({ ...recuar(p, f.entreEixos / 2), ...(p.y !== undefined && { y: p.y }) });
+
+/** Caminho de um lugar ao outro sem mexer em ninguém, ou nulo. Os trechos são do meio do eixo traseiro. */
+export function ir({ mapa, ficha, de, ate, por, parados, soltos = [], folga = 0.1, limite }: Viagem): Trecho[] | null {
+  const planta = new Colisao(ficha, [...mapa.fixos, ...soltos, ...parados.map((p) => p.objeto)], mapa);
+  const achar = (inicio: Pose, fim: Pose) => buscar({ planta, inicio, fim, raio: raioDe(ficha), folga, ...(limite && { limite }) });
+  const [inicio, fim] = [noEixo(ficha, de), noEixo(ficha, ate)];
+  if (!por?.length) return achar(inicio, fim);
+  // com um ponto de passagem obrigatória são duas buscas curtas em vez de uma longa
+  for (const meio of por) {
+    const p = noEixo(ficha, meio);
+    const primeira = achar(inicio, p);
+    const segunda = primeira && achar(p, fim);
+    if (segunda) return juntarTrechos([...primeira, ...segunda]);
+  }
+  return null;
+}
+
+/**
+ * Quem precisa sair da frente para esta viagem dar certo: ninguém, um ou dois carros, na ordem dos suspeitos.
+ * Nulo se nem assim.
+ */
+export function quemMexer(v: Viagem, suspeitos: readonly string[]): { mexer: string[]; trechos: Trecho[] } | null {
+  const sem = (fora: readonly string[]) => ir({ ...v, parados: v.parados.filter((p) => !fora.includes(p.id)) });
+  const pares = suspeitos.flatMap((a, i) => suspeitos.slice(i + 1).map((b) => [a, b]));
+  for (const mexer of [[], ...suspeitos.map((s) => [s]), ...pares]) {
+    const trechos = sem(mexer);
+    if (trechos) return { mexer, trechos };
+  }
+  return null;
+}
