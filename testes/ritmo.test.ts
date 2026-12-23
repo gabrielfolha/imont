@@ -16,13 +16,15 @@ function noPapel(escala: TurnoEscalado) {
   const t = new Turno(escala, GARAGEM);
   const chave = new Map<Visita, number>();
   const pediu = new Map<Visita, number>();
+  /** Quando cada um apareceu na rua. */
+  const veio: [v: Visita, aos: number][] = [];
   t.aoMudar = (v) => void (v.fase === 'conta' && pediu.set(v, t.tempo));
   const livres = [...escala.vazias];
   let [ocupado, atual, parado, pior]: [number, Visita | null, number, number] = [0, null, 0, 0];
   while (!t.acabou) {
     if (t.tempo > 3600) throw new Error('não acabou em uma hora');
     t.passo({ toques: 0 }, 1);
-    for (const v of t.porVir) t.chegou(v);
+    for (const v of t.porVir) t.chegou(v), veio.push([v, t.tempo]);
     for (const v of t.visitas) {
       if (v.fase === 'chegando' && v.ha >= CHEGAR) t.largouAChave(v), chave.set(v, t.tempo);
       if (v.fase === 'naPorta' && v.ha > 3 && atual !== v && v.guardado && !v.carro.pose) t.entregar(v, v.carro.recebido ?? 30);
@@ -41,7 +43,7 @@ function noPapel(escala: TurnoEscalado) {
     parado = nada ? parado + 1 : 0;
     pior = Math.max(pior, parado);
   }
-  return { t, chave, pediu, pior };
+  return { t, chave, pediu, veio, pior };
 }
 
 const sorteados = Array.from({ length: 60 }, (_, i) => turnoSorteado(i + 6, 1000 + i));
@@ -59,6 +61,14 @@ describe('o ritmo de uma noite', () => {
     const { pior, t } = noPapel(escala);
     if (TURNOS.includes(escala)) console.log(`${escala.nome}: ${Math.round(t.tempo / 60)} min, ${t.visitas.length} clientes, ${pior} s na maior folga`);
     expect(pior).toBeLessThanOrEqual(60);
+  });
+
+  it.each(TODOS)('%s: na calmaria adianta um cliente só, e o seguinte não vem colado nele', (_, escala) => {
+    const { veio } = noPapel(escala);
+    veio.slice(1).forEach(([v, aos], i) => {
+      const [antes, quando] = veio[i]!;
+      expect(aos - quando, `${v.dono} depois de ${antes.dono}`).toBeGreaterThanOrEqual(Math.min(25, v.jantar.chega! - antes.jantar.chega!) - 1);
+    });
   });
 
   it('quem disse que é rapidinho sai antes de quem disse que vai longe', () => {
