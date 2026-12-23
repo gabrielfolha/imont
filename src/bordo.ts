@@ -22,13 +22,16 @@ export const carroDe = (id: string): ItemGaragem => carros.find((c) => c.ficha.i
 /** Modelos já montados: voltar a um carro não monta de novo. */
 const prontos = new Map<string, ModeloCarro>();
 
-function modeloDe({ ficha, criar }: ItemGaragem): ModeloCarro {
-  let m = prontos.get(ficha.id);
+/** Com `cor`, é o carro de um cliente: outro exemplar, para a pintura não passar para o carro do jogador. */
+function modeloDe({ ficha, criar }: ItemGaragem, cor?: string): ModeloCarro {
+  const chave = cor === undefined ? ficha.id : `${ficha.id}:cliente`;
+  let m = prontos.get(chave);
   if (!m) {
     m = criar(ficha);
     m.grupo.traverse((o) => (o.castShadow = true));
-    prontos.set(ficha.id, m);
+    prontos.set(chave, m);
   }
+  if (cor !== undefined) m.definirCor(cor);
   return m;
 }
 
@@ -54,10 +57,10 @@ export class Bordo {
   private vez = 0;
   private readonly pecas: Object3D[];
 
-  constructor(J: Jolt, private readonly cenario: Cenario, fundo: Fundo, id: string, palco: Palco, ajustes: Ajustes, cambio: Opcoes['cambio']) {
+  constructor(J: Jolt, private readonly cenario: Cenario, fundo: Fundo, id: string, palco: Palco, ajustes: Ajustes, cambio: Opcoes['cambio'], cor?: string) {
     const item = carroDe(id);
     const ficha = (this.ficha = item.ficha);
-    this.modelo = modeloDe(item);
+    this.modelo = modeloDe(item, cor);
     const { grupo, retrovisores } = this.modelo;
     // os espelhos são medidos com o carro na origem
     grupo.position.set(0, 0, 0);

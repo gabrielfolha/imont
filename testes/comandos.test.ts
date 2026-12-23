@@ -12,9 +12,9 @@ const nada = { frente: 0, tras: 0, volante: 0, freioMao: 0 };
 const caixa = lumiar4.transmissao;
 
 describe('câmbio manual', () => {
-  it('Shift sobe, Ctrl desce; E fica livre para entrar e sair do carro', () => {
+  it('Shift sobe, Ctrl desce; E abre o quadro de chaves', () => {
     expect([ACOES.ShiftLeft, ACOES.ShiftRight, ACOES.ControlLeft, ACOES.ControlRight]).toEqual(['subir', 'subir', 'descer', 'descer']);
-    expect(ACOES.KeyE).toBeUndefined();
+    expect(ACOES.KeyE).toBe('chaves');
   });
 
   it('sobe e desce em sequência, passando pelo N, sem pular marcha', () => {
