@@ -60,7 +60,7 @@ export class DiarioDeRua {
     const [longe, para] = [dx * s + dz * c, dx * c - dz * s];
     const { comprimento, largura } = passeio.ficha;
     const lado = longe > comprimento / 2 - 0.35 ? 'na frente' : longe < 0.35 - comprimento / 2 ? 'atrás' : `do lado ${para > 0 ? 'esquerdo' : 'direito'}${Math.abs(para) > largura / 2 + 0.03 ? ', no espelho' : ''}`;
-    let [em, ele] = [objeto?.nome ?? 'chão, guia ou parede', 0];
+    let [em, ele] = [objeto?.nome ?? `${passeio.mundo.alturaAbaixo(onde[0]!, onde[1]! + 0.4, onde[2]!, 1) === null ? 'parede' : `chão (${this.jogo.consulta.piso(onde[0]!, onde[2]!)})`}, a ${(onde[1]! - this.jogo.consulta.altura(x, z)).toFixed(2)} m do chão debaixo do carro`, 0];
     if (objeto?.forma.tipo === 'carro') {
       const parado = passeio.frota.carros.find((q) => q.objeto === objeto);
       const dele = parado ? null : vida?.transito.motoristas.filter((q) => vida.transito.naRua(q)).sort((a, b) => Math.hypot(a.pose.x - onde[0]!, a.pose.z - onde[2]!) - Math.hypot(b.pose.x - onde[0]!, b.pose.z - onde[2]!))[0];
