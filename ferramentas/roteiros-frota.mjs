@@ -154,3 +154,24 @@ export async function trocaApe({ pagina, foto }) {
   console.log(await dados());
   await foto('troca-dentro');
 }
+
+/** A rua cheia de carro parado, vista de ponta a ponta, e quanto isso custa por quadro. */
+export async function ruaCheia({ pagina, foto }) {
+  await pagina.evaluate(() => { window.__imont.comandar({ freioMao: 1 }); window.__imont.missao(0); });
+  await pagina.waitForTimeout(800);
+  await foto('cheia-jogo');
+  await medir(pagina, 'atrás do carro');
+  for (const [nome, de, para] of [['baixo', [0.6, 1.7, -46], [0, 1, -20]], ['ladeira', [0.5, 1.7, 27], [0, 5, 60]], ['alto', [0.6, 9.5, 101], [0, 8.6, 70]], ['cima', [0, 42, -20], [0, 0, 24]], ['calcada', [6.6, 1.7, -2], [2.6, 0.8, 18]]]) {
+    await pagina.evaluate(([a, b]) => {
+      const { cameras } = window.__imont.jogo;
+      cameras.atualizar = () => {
+        cameras.camera.fov = 60;
+        cameras.camera.position.set(...a);
+        cameras.camera.lookAt(...b);
+      };
+    }, [de, para]);
+    await pagina.waitForTimeout(300);
+    await foto(`cheia-${nome}`);
+    await medir(pagina, nome);
+  }
+}
