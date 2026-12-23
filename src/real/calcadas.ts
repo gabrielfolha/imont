@@ -2,7 +2,7 @@ import { acabamento } from '../cenario/camadas';
 import { mancha } from '../cenario/chao';
 import { chance, entre, escolher } from '../cenario/construcao/paleta';
 import type { Malha, P3 } from '../cenario/malha';
-import { type Especie, type Sorte, araucaria, bola, plantar } from '../cenario/plantas/arvores';
+import { type Especie, type Sorte, araucaria, bola, plantar, raioDaCopa } from '../cenario/plantas/arvores';
 import { capim } from '../cenario/plantas/jardim';
 import { desenharCoisa } from '../cenario/rua/coisas';
 import { type Pe, desenharPoste, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/postes';
@@ -112,8 +112,8 @@ function naVaga(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, k: 
     const { x, y, z, dx, dz } = pe;
     plano.coisas.push({ nome, lugar: { x, y, z, dx: vira ? dz : -dz, dz: vira ? -dx : dx } });
   };
-  const perto = predios.reduce<{ p: Predio | null; d: number }>((a, p) => { const d = ateFrente(p, aqui.x, aqui.z); return d < a.d ? { p, d } : a; }, { p: null, d: 9 }).p;
-  const comercio = perto !== null && COMERCIO.has(perto.uso);
+  const perto = predios.reduce<{ p: Predio | null; d: number }>((a, p) => { const d = ateFrente(p, aqui.x, aqui.z); return d < a.d ? { p, d } : a; }, { p: null, d: 9 });
+  const comercio = perto.p !== null && COMERCIO.has(perto.p.uso);
   const larga = via.tipo === 'avenida' || via.tipo === 'coletora';
 
   // um ponto de ônibus a cada 260 m e uma banca a cada 330 m, só onde sobra passagem atrás
@@ -134,7 +134,9 @@ function naVaga(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, k: 
   const manda = (['ligustro', 'sibipiruna', 'extremosa'] as const)[daRua(via) % 3]!;
   let especie: Especie = r() < 0.7 ? manda : escolher(r, ['ligustro', 'extremosa', 'ipe', 'ipe', 'sibipiruna', 'jeriva'] as const);
   if ((fiacao || calcada < 2.6 || comercio) && (especie === 'sibipiruna' || especie === 'jeriva')) especie = daRua(via) % 5 < 3 ? 'ligustro' : 'extremosa';
-  const porte = entre(r, 0.82, 1.15) * (fiacao && especie !== 'extremosa' ? 0.8 : 1) * (especie === 'sibipiruna' ? 0.88 : 1);
+  // podada para não entrar pela janela de quem mora em frente
+  if (perto.d < raioDaCopa(especie) * 0.7) especie = 'extremosa';
+  const porte = Math.min((perto.d + 0.2) / raioDaCopa(especie), entre(r, 0.82, 1.15) * (fiacao && especie !== 'extremosa' ? 0.8 : 1) * (especie === 'sibipiruna' ? 0.88 : 1));
   plano.arvores.push({ ...aqui, especie, porte, rampa: rampaEm(t, s, lado), terra: 0.84 });
 }
 
