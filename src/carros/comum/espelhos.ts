@@ -5,8 +5,10 @@ import type { FichaCarro, ModeloCarro } from '../tipos';
 
 /** Quanto cada um está dobrado, em rad: esquerdo e direito. 0 é aberto, positivo é para trás e negativo para a frente. */
 export type Dobras = readonly [esquerdo: number, direito: number];
-/** Até onde ele dobra. */
-export const DOBRADO = 1.2;
+/** Até onde ele dobra para trás e para a frente. Para a frente vai mais, senão a concha, que é funda, ficaria mais para fora dobrada do que aberta: assim o perfil é o mesmo dos dois lados. */
+export const DOBRADO = { tras: 1.2, frente: 1.94 } as const;
+/** O ângulo de um retrovisor dobrado para trás (1), para a frente (-1) ou aberto (0). */
+export const anguloDobrado = (para: number): number => (para < 0 ? para * DOBRADO.frente : para * DOBRADO.tras);
 
 /** Em volta do vidro, a caixa (m) em que a concha cabe: para os lados, para cima e para baixo, para trás e para a frente. */
 const CAIXA = { lado: 0.26, alto: 0.32, tras: 0.12, frente: 0.36 };
@@ -20,8 +22,8 @@ interface Corte {
 }
 export interface Concha {
   geometria: BufferGeometry;
-  /** De onde até onde ela vai ao longo do carro. */
-  z: [de: number, ate: number];
+  /** Os cantos dela vistos de cima. */
+  planta: readonly (readonly [x: number, z: number])[];
 }
 type Vidro = { x: number; y: number; z: number };
 /** Carros iguais usam a mesma geometria: cada uma é cortada uma vez só. */
@@ -97,8 +99,7 @@ export function cortar(g: BufferGeometry, vidros: readonly [Vidro, Vidro], largu
     const conchas = lados.map((tris): Concha | null => {
       if (tris.size === 0) return null;
       const indices = [...tris].flatMap((t) => [idx[t]!, idx[t + 1]!, idx[t + 2]!]);
-      const zs = indices.map((i) => p.getZ(i));
-      return { geometria: comIndice(g, indices), z: [Math.min(...zs), Math.max(...zs)] };
+      return { geometria: comIndice(g, indices), planta: [...new Set(indices)].map((i) => [p.getX(i), p.getZ(i)] as const) };
     }) as Corte['conchas'];
     const resto: number[] = [];
     for (let t = 0; t < idx.length; t += 3) if (!lados.some((l) => l.has(t))) resto.push(idx[t]!, idx[t + 1]!, idx[t + 2]!);
@@ -108,28 +109,50 @@ export function cortar(g: BufferGeometry, vidros: readonly [Vidro, Vidro], largu
   return c;
 }
 
-/** O pé de um retrovisor: a beira de dentro do vidro. Dobrando para a frente, ele gira pela ponta da concha, para não entrar na porta. */
+/**
+ * O pé de um retrovisor: a beira de dentro do vidro. Dobrando para a frente, ele gira pela ponta da concha, para não
+ * entrar na porta. Enquanto gira ele anda de lado, até a concha dobrada ficar tão rente à porta quanto aberta.
+ */
 export class Dobradica {
   private readonly x: number;
-  private z: [tras: number, frente: number];
+  private readonly zVidro: number;
+  private readonly planta: (readonly [x: number, z: number])[] = [];
+  private pe: { z: readonly [tras: number, frente: number]; chega: readonly [tras: number, frente: number] } | null = null;
 
   constructor(private readonly lado: 1 | -1, vidro: Mesh) {
     vidro.geometry.computeBoundingBox();
     this.x = vidro.position.x - lado * (vidro.geometry.boundingBox!.max.x + 0.004);
-    this.z = [vidro.position.z, vidro.position.z];
+    this.zVidro = vidro.position.z;
   }
 
   /** Mais uma parte da concha gira aqui. */
-  medir([de, ate]: Concha['z']): void {
-    this.z = [Math.min(this.z[0], de), Math.max(this.z[1], ate)];
+  medir({ planta }: Concha): void {
+    this.planta.push(...planta);
+    this.pe = null;
+  }
+
+  private achar(): NonNullable<Dobradica['pe']> {
+    const { x, lado, planta } = this;
+    if (planta.length === 0) return { z: [this.zVidro, this.zVidro], chega: [0, 0] };
+    const zs = planta.map((p) => p[1]);
+    const z = [Math.min(...zs), Math.max(...zs)] as const;
+    const dentro = Math.min(...planta.map((p) => p[0] * lado));
+    const chega = ([[z[0], DOBRADO.tras], [z[1], -DOBRADO.frente]] as const).map(([pz, a]) => {
+      const [s, c] = [Math.sin(lado * a), Math.cos(a)];
+      return Math.min(...planta.map((p) => (x + (p[0] - x) * c + (p[1] - pz) * s) * lado)) - dentro;
+    }) as [number, number];
+    return { z, chega };
   }
 
   /** Onde o espelho fica dobrado neste ângulo, no espaço do carro. */
   girar(angulo: number, m: Matrix4): Matrix4 {
+    this.pe ??= this.achar();
     const r = this.lado * angulo;
-    const [x, z] = [this.x, this.z[angulo < 0 ? 1 : 0]];
+    const k = angulo < 0 ? 1 : 0;
+    const [x, z] = [this.x, this.pe.z[k]];
+    const chega = this.lado * this.pe.chega[k] * Math.min(1, Math.abs(angulo) / (k ? DOBRADO.frente : DOBRADO.tras));
     const [s, c] = [Math.sin(r), Math.cos(r)];
-    return m.makeRotationY(r).setPosition(x - (x * c + z * s), 0, z - (z * c - x * s));
+    return m.makeRotationY(r).setPosition(x - (x * c + z * s) - chega, 0, z - (z * c - x * s));
   }
 }
 
@@ -160,7 +183,7 @@ export function soltarEspelhos(m: ModeloCarro, ficha: FichaCarro): void {
       const concha = new Mesh(k.geometria, o.material);
       Object.assign(concha, { name: o.name, castShadow: o.castShadow, receiveShadow: o.receiveShadow, renderOrder: o.renderOrder });
       par[i]!.grupo.add(concha);
-      par[i]!.pe.medir(k.z);
+      par[i]!.pe.medir(k);
     });
   }
   m.grupo.add(...par.map((e) => e.grupo));

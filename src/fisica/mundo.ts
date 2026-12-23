@@ -88,6 +88,8 @@ export class Mundo {
   private readonly moveis = new Map<number, Movel>();
   private readonly formas = new Map<string, JoltModulo.Shape>();
   private readonly ouvinte: JoltModulo.ContactListenerJS;
+  /** Segundos do passo que está em curso. */
+  private dt = 0;
   private readonly mira: Mira;
   /** O chão que os pneus sentem; o Jolt cuida da carroceria. Um mapa que carrega aos pedaços põe aqui o chão dele. */
   chao: Pick<ChaoDosPneus, 'contatos'>;
@@ -107,6 +109,7 @@ export class Mundo {
   }
 
   passo(dt: number): void {
+    this.dt = dt;
     this.encostos = [];
     this.raspoes = [];
     this.impactos = [];
@@ -303,19 +306,21 @@ export class Mundo {
       const [id1, id2] = [numeroDe(c1), numeroDe(c2)];
       const [m1, m2] = [this.moveis.get(id1), this.moveis.get(id2)];
       if (m1 && m2) this.juntos.push([m1, m2]);
-      // o Jolt avisa antes de encostar de verdade; só vale quando a folga acabou
-      if (m.mPenetrationDepth < -0.001) return;
       const p = meioDoContato(m);
       const [v1, v2] = [velocidadeEm(c1, p), velocidadeEm(c2, p)];
       const v = sub(v1, v2);
+      const n = m.mWorldSpaceNormal;
+      const normal: V3 = [n.GetX(), n.GetY(), n.GetZ()];
+      const chega = ponto(v, normal);
+      // o Jolt avisa a até 5 mm e já freia quem vem: só vale quando a folga acabou ou acaba neste passo. Sem esta
+      // segunda conta, uma pancada que caísse nesses 5 mm só era vista no passo seguinte, quase parada
+      const folga = -m.mPenetrationDepth;
+      if (folga > 0.001 && chega * this.dt < folga) return;
       const [o1, o2] = [m1?.objeto ?? this.objetos.get(id1), m2?.objeto ?? this.objetos.get(id2)];
       if (!o1 || !o2) {
         this.raspoes.push({ velocidade: tamanho(v), onde: p });
         return;
       }
-      const n = m.mWorldSpaceNormal;
-      const normal: V3 = [n.GetX(), n.GetY(), n.GetZ()];
-      const chega = ponto(v, normal);
       const outro = this.dirigido === null ? null : m1 === this.dirigido ? o2 : m2 === this.dirigido ? o1 : null;
       if (outro) this.encostos.push({ objeto: outro, nome: outro.nome, velocidade: Math.abs(chega), onde: p });
       if (chega > VELOCIDADE_DE_BATIDA) this.bater([m1, o1, v1], [m2, o2, v2], p, normal, chega);

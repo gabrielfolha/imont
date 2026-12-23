@@ -154,7 +154,7 @@ function soltasDe(ficha: FichaCarro): Parte[] {
     if (!c) return [p];
     return [{ ...p, geometria: c.resto }, ...c.conchas.flatMap((k, i): Parte[] => {
       if (!k) return [];
-      pes[i]!.medir(k.z);
+      pes[i]!.medir(k);
       return [{ ...p, geometria: k.geometria, espelho: i }];
     })];
   }));
