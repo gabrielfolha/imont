@@ -29,16 +29,24 @@ export const eixoDeTras = (c: Pick<CarroParado, 'x' | 'z' | 'rot'>, v: Veiculo):
   return { x: c.x - (Math.sin(rumo) * v.entreEixos) / 2, z: c.z - (Math.cos(rumo) * v.entreEixos) / 2, rumo };
 };
 
+/** Quem cuida dos carros que o mapa deixou parados. */
+export interface Parados {
+  /** Este carro está mesmo na vaga, do jeito que o mapa o pôs. */
+  ha(id: number): boolean;
+  /** Ele deixa de ser um parado do mapa: vai para a rua. Devolve falso se não dá. */
+  levar(id: number): boolean;
+  devolver(id: number): void;
+}
+
 /**
  * Quem está em cada vaga da rua. A conta de partida é a do mapa, a mesma de quem desenha os carros parados; aqui fica
  * só o que a vida mudou: quem foi embora e quem chegou.
  */
 export class Vagas {
   lista: readonly Vaga[] = [];
-  /** Nulo: o carro que o mapa deixava aqui foi embora. */
-  readonly mudou = new Map<number, CarroParado | null>();
-  /** Os carros que o mapa pôs mesmo na rua: um ou outro sai para dar lugar à entrada de um lote. */
-  noMapa: (id: number) => boolean = () => true;
+  /** Os carros do mapa que foram embora destas vagas. */
+  readonly foram = new Set<number>();
+  mapa: Parados = { ha: () => true, levar: () => true, devolver: () => undefined };
   /** O meio de cada vaga da lista. */
   private readonly meio = new Map<number, P2>();
   /** Os carros da rua que estão numa vaga agora, ou entrando nela. */
@@ -76,8 +84,19 @@ export class Vagas {
   }
 
   em(v: Vaga): CarroParado | null {
-    const m = this.mudou.get(v.id);
-    return m !== undefined ? m : this.noMapa(v.id) ? v.parado : null;
+    return v.parado && !this.foram.has(v.id) && this.mapa.ha(v.id) ? v.parado : null;
+  }
+
+  /** O carro do mapa sai da vaga e vira um da rua. Devolve falso se alguém mexeu nele. */
+  levar(v: Vaga): boolean {
+    if (!this.mapa.levar(v.id)) return false;
+    this.foram.add(v.id);
+    return true;
+  }
+
+  devolver(id: number): void {
+    this.foram.delete(id);
+    this.mapa.devolver(id);
   }
 
   /** Um ponto da vaga: `ao` metros para a frente do carro parado nela e `fora` para o lado da calçada, a partir da guia. */

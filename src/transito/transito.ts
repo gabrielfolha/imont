@@ -153,7 +153,7 @@ export class Transito {
   /** O carro batido some da rua e volta por outra entrada. */
   recolher(m: Motorista): void {
     m.solto = null;
-    m.alerta = false;
+    m.alerta = m.naVaga = m.vazio = false;
     m.fala = null;
     this.entradas.fora.add(m);
   }

@@ -71,7 +71,7 @@ export function cidadeViva({ x, z, carros: quantos = 26, gente = 26, visitas: li
       for (const p of g.parados) doMapa.add(p.id);
     }
   }
-  vagas.noMapa = (id) => doMapa.has(id);
+  vagas.mapa = { ha: (id) => doMapa.has(id), levar: () => true, devolver: () => undefined };
   vagas.entradas = visitas.portas.filter((p) => p.aberto);
   vagas.olhar(cidade.vias, x, z);
   transito.espalhar();

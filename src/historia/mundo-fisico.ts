@@ -5,6 +5,7 @@ import { DO_JOGADOR } from '../jogo/partida';
 import { calibragemDe } from '../jogo/posses';
 import type { Passeio } from '../real/passeio';
 import type { Pose } from '../mapa/vaga';
+import { litrosPara } from './tanque';
 import type { CarroDaMissao, Leitura, MundoDaHistoria, RodaNome } from './tipos';
 
 /** O carro em que se está e o mundo dele. Quem roda o jogo entrega isto: hoje é o `Passeio`. */
@@ -135,6 +136,10 @@ export class MundoFisico implements MundoDaHistoria {
     const { carro } = this.passeio;
     const alvo = carro.tanque <= 0 ? carro : this.meu;
     alvo.tanque = Math.min(capacidadeDe(alvo.ficha), litros);
+  }
+
+  porTanquePara(metros: number): void {
+    this.porTanque(litrosPara(metros, this.meu.ficha));
   }
 
   porPeso(kg: number): void {

@@ -17,6 +17,7 @@ import type { Gerador, Resposta } from './gerador';
 import { FISICA, type Malha, type NomeMalha } from './malha';
 import { FAZ_SOMBRA, ladrilho } from './materiais-reais';
 import type { PlantaBloco } from './planta';
+import type { Porta } from './portas';
 
 interface Carregado {
   i: number;
@@ -124,6 +125,8 @@ export class Cidade {
   estacionados: Pick<Estacionados, 'por' | 'tirar'> | null = null;
   private readonly vagas = new Map<number, { b: Carregado; n: number }>();
   private vezFrota = 0;
+  /** Quantas vezes um bloco entrou ou saiu. */
+  private mudancas = 0;
   /** Chamado quando um bloco entra ou sai. */
   aoMudar: () => void = () => undefined;
   /** O chão dos pneus: os mesmos triângulos que vão para o Jolt e para a tela. */
@@ -184,6 +187,7 @@ export class Cidade {
       if (longe > VER + 1 && b.resposta) {
         this.tirar(b);
         this.blocos.delete(k);
+        this.mudancas++;
         this.aoMudar();
       } else if (b.fisica && longe <= PISAR) {
         const { chao, obstaculo } = b.fisica;
@@ -281,6 +285,7 @@ export class Cidade {
       if (this.blocos.get(chaveBloco(i, j)) !== b) return;
       b.resposta = r;
       b.planta = r.planta;
+      this.mudancas++;
       this.aoMudar();
       b.fisica = this.separar(r.malhas);
       this.medidas.gerados++;
@@ -404,6 +409,18 @@ export class Cidade {
   /** As plantas dos blocos carregados, para o minimapa e o nome da rua. */
   *plantas(): Iterable<PlantaBloco> {
     for (const b of this.blocos.values()) if (b.planta) yield b.planta;
+  }
+
+  /** O mapa deixou um carro parado nesta vaga, e o bloco dela está carregado. */
+  temParado(id: number): boolean {
+    return this.vagas.has(id);
+  }
+
+  private entradas: { de: number; portas: readonly Porta[] } = { de: -1, portas: [] };
+  /** As portas dos prédios dos blocos carregados. A lista é a mesma enquanto nenhum bloco entrar ou sair. */
+  get portas(): readonly Porta[] {
+    if (this.entradas.de !== this.mudancas) this.entradas = { de: this.mudancas, portas: [...this.blocos.values()].flatMap((b) => b.resposta?.portas ?? []) };
+    return this.entradas.portas;
   }
 
   /** As bombas e os calibradores dos blocos carregados. */

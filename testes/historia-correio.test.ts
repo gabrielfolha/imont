@@ -8,7 +8,7 @@ import type { MundoDaHistoria } from '../src/historia/tipos';
 import { cidadeDaHistoria } from './apoio-historia';
 
 const cidade = cidadeDaHistoria();
-const NENHUM: MundoDaHistoria = { porPressao: () => undefined, porPeso: () => undefined, porTanque: () => undefined, porCarro: () => undefined, tirarCarro: () => undefined };
+const NENHUM: MundoDaHistoria = { porPressao: () => undefined, porPeso: () => undefined, porTanque: () => undefined, porTanquePara: () => undefined, porCarro: () => undefined, tirarCarro: () => undefined };
 const novo = () => {
   const correio = new Correio(cidade);
   return { correio, motor: new Motor(cadernoNovo(), cidade, NENHUM, correio.missaoDe) };
