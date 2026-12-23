@@ -11,6 +11,7 @@ import { carregarCarro, carroDe } from '../garagem/catalogo';
 import { montarCarro, vestir } from '../garagem/modelos';
 import { type Visual, lerVisuais } from '../garagem/visual';
 import { type V3, rumoDe } from '../fisica/matematica';
+import { CREDITO_CORPO } from '../pessoas/creditos';
 import { type CarroVisto, carroNaRua } from '../pessoas/mente/transito-perto';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from '../jogo/ajustes';
 import { type Acao, Entrada } from '../jogo/entrada';
@@ -170,7 +171,7 @@ export class JogoReal {
     const raiz = el('div', { class: 'cobertura', hidden: '' }, el('div', { class: 'menu' },
       el('header', {}, el('h1', {}, 'Cidade'), el('p', { class: 'sub' }, 'Experimental: um pedaço do centro de Pato Branco (PR), com as ruas e os morros dos mapas abertos. Sem missão: dirija à vontade.')),
       el('div', { class: 'fila' }, botao('Continuar', () => this.pausar(false)), botao('Voltar às missões', () => location.assign(location.pathname), 'botao leve')),
-      el('p', { class: 'creditos' }, ...this.indice.creditos.flatMap((c) => [c, el('br')]), el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Créditos completos')),
+      el('p', { class: 'creditos' }, ...[...this.indice.creditos, CREDITO_CORPO].flatMap((c) => [c, el('br')]), el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Créditos completos')),
     ));
     return raiz;
   }
