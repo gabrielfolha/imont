@@ -219,6 +219,9 @@ export function sair(v: Veiculo, plano: Plano, tras: NaLinha, via: Via): Manobra
   return new Manobra(pernas, v.entreEixos, false, 2.6);
 }
 
+/** Uma ré só, por estas poses do eixo de trás. */
+export const manobraDeRe = (v: Veiculo, poses: readonly NaLinha[]): Manobra => new Manobra([perna(poses, true)], v.entreEixos, false);
+
 /** Uma volta no meio da rua. O caminho é um só: foi conferido com o maior dos carros, e os outros cabem dentro dele. */
 export interface Retorno {
   /** Metro da faixa em que o eixo de trás entra no caminho, ainda reto por `RETO` metros. */

@@ -134,6 +134,18 @@ export class Vagas {
     return caixaNoEixo(v, eixoDeTras(c, v));
   }
 
+  /** Os carros que o mapa deixou parados a menos de `raio` metros deste ponto, nas vagas e na frente dos portões. */
+  formasPerto(x: number, z: number, raio: number): Caixa[] {
+    const formas: Caixa[] = [];
+    for (const v of this.lista) {
+      const [a, b] = this.meio.get(v.id)!;
+      const c = Math.hypot(a - x, b - z) < raio ? this.em(v) : null;
+      if (c) formas.push(this.forma(c));
+    }
+    for (const c of this.portoes) if (Math.hypot(c.x - x, c.z - z) < raio && this.mapa.ha(c.id)) formas.push(this.forma(c));
+    return formas;
+  }
+
   livre(v: Vaga): boolean {
     if (this.em(v) || this.ocupantes.has(v.id) || !this.sossegada(v)) return false;
     const [x, z] = this.ponto(v, 0, -1);
