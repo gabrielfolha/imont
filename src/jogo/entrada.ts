@@ -5,11 +5,11 @@ import type { ComandoCompleto } from './partida';
 import { VolanteTeclado, volantePorDedo } from './volante';
 
 /** Coisas que acontecem uma vez a cada toque de tecla. */
-export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'tirarPe' | 'reduzida' | 'porta';
+export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'reduzida' | 'teclas' | 'porta';
 
 export const ACOES: Readonly<Record<string, Acao>> = {
   KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyG: 'espelhos', Enter: 'seguir',
-  KeyQ: 'setaEsquerda', KeyE: 'setaDireita', Comma: 'setaEsquerda', Period: 'setaDireita', KeyP: 'alerta', KeyB: 'tirarPe', KeyL: 'reduzida', KeyF: 'porta',
+  KeyQ: 'setaEsquerda', KeyE: 'setaDireita', KeyP: 'alerta', KeyL: 'reduzida', KeyH: 'teclas', KeyF: 'porta',
   ShiftLeft: 'subir', ShiftRight: 'subir', ControlLeft: 'descer', ControlRight: 'descer',
 };
 
@@ -70,7 +70,7 @@ export class Entrada {
     return this.opcoes.direcao === 'pedais' ? { posicao: this.dedo.pe, zona: this.ajustes.zonaNeutra } : null;
   }
 
-  /** Tira o dedo dos pedais: a tecla B, um clique, a troca de marcha para a ré. */
+  /** Tira o dedo dos pedais: um clique, a troca de marcha para a ré. */
   tirarPe(): void {
     this.dedo.soltar();
   }
@@ -140,6 +140,11 @@ export class Entrada {
     return { frente: 0, tras: 0, volante: this.volante.angulo / this.maximo, freioMao: 1, analogico: true, meioPe: false };
   }
 
+  /** Deixa a alavanca do freio de mão puxada, como quem vai descer. */
+  puxarFreio(): void {
+    this.freioDeMao.puxado = true;
+  }
+
   /** Chamado uma vez por passo da física. */
   comando(velocidade: number, dt: number): ComandoCompleto {
     if (this.imposto) return { frente: 0, tras: 0, volante: 0, freioMao: 0, analogico: true, meioPe: false, ...this.imposto() };
@@ -149,17 +154,18 @@ export class Entrada {
       this.volante.passo(lado, velocidade, { rapidez: this.ajustes.giroVolante, retorno: this.ajustes.voltaVolante }, dt);
     }
     const teclas = { frente: Number(this.tecla('KeyW', 'ArrowUp')), tras: Number(this.tecla('KeyS', 'ArrowDown')) };
-    const pes = this.opcoes.direcao === 'pedais';
     // uma tecla de pedal manda no dedo, e o dedo recomeça do meio
     const pelaTeclaPedal = teclas.frente + teclas.tras > 0;
     if (pelaTeclaPedal) this.dedo.soltar();
-    const peloDedo = pes && !pelaTeclaPedal;
+    const dedo = this.opcoes.direcao === 'pedais';
+    const peloDedo = dedo && !pelaTeclaPedal;
     return {
       ...(peloDedo ? this.dedo.pedais(this.ajustes.zonaNeutra) : teclas),
       freioMao: Number(this.freioDeMao.passo(this.tecla('Space'), velocidade, dt)),
       volante: this.volante.angulo / this.maximo,
       analogico: peloDedo,
-      pes,
+      // com o dedo os pedais são sempre como no carro: ele não solta e aperta, desliza
+      emJogo: this.opcoes.pedais === 'jogo' && !dedo,
       meioPe: this.tecla('AltLeft', 'AltRight'),
     };
   }

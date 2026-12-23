@@ -146,12 +146,36 @@ describe('descer e voltar para o carro', () => {
     expect(avisos.join()).toMatch(/[Ss]em espaço/);
   });
 
-  it('andando ou sem freio de mão, não desce', () => {
+  it('andando devagar, o F para o carro, puxa o freio de mão e aí desce', () => {
     por(0, 12, 0);
-    for (let t = 0; t < 0.3; t += DT) p.avancar(DT, () => NADA);
+    const dirigir = (segundos: number, frente: number, ate = () => false) => {
+      let t = 0;
+      for (; t < segundos && !ate(); t += DT) p.avancar(DT, () => m.pedais({ ...NADA, frente }));
+      return t;
+    };
+    dirigir(1, 1);
+    expect(p.carro.velocidade).toBeGreaterThan(0.6);
     m.sair();
     expect(m.modo).toBe('dentro');
-    expect(avisos.join()).toMatch(/freio de mão/);
+    expect(m.querDescer).toBe(true);
+    // acelerar desiste
+    dirigir(0.1, 1);
+    expect(m.querDescer).toBe(false);
+    m.sair();
+    expect(dirigir(4, 0, () => m.podeDescer)).toBeLessThan(3);
+    m.sair();
+    expect(m.modo).toBe('saindo');
+    expect(m.querDescer).toBe(false);
+    expect(avisos).toEqual([]);
+  });
+
+  it('rápido demais, não desce nem freia sozinho', () => {
+    por(0, 12, 0);
+    for (let t = 0; t < 8 && p.carro.velocidade < 5; t += DT) p.avancar(DT, () => ({ ...NADA, frente: 1 }));
+    m.sair();
+    expect(m.modo).toBe('dentro');
+    expect(m.querDescer).toBe(false);
+    expect(avisos.join()).toMatch(/[Rr]ápido/);
   });
 
   it('do outro lado do carro, dá a volta até a porta do motorista', () => {

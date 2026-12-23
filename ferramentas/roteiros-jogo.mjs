@@ -1,6 +1,7 @@
 // Roteiros de foto e medição do jogo. Cada um recebe a página já aberta no menu.
 export * from './roteiros-gente.mjs';
 export * from './roteiros-queda.mjs';
+export * from './roteiros-junta.mjs';
 
 const estado = (pagina) => pagina.evaluate(() => {
   const { x, z, rumo, velocidade, marcha, freio, acelerador, toques, tempo, tela, encaixe, resultado } = window.__imont.estado;
@@ -114,9 +115,21 @@ export async function teclas({ pagina, foto }) {
   console.log('A 0,8 s    ', await segurar('KeyA', 800));
   await pagina.waitForTimeout(600);
   console.log('volante solto, parado', await e());
+  console.log('S de novo  ', await segurar('KeyS', 900), '| aviso:', await pagina.evaluate(() => document.querySelector('.aviso').textContent));
+  await foto('teclas-licao');
   await t.press('KeyR');
   console.log('R          ', await e());
-  console.log('S em ré    ', await segurar('KeyS', 700));
+  console.log('W em ré    ', await segurar('KeyW', 900));
+  await foto('teclas-re');
+  console.log('S em ré    ', await segurar('KeyS', 900));
+  await t.press('KeyR');
+  await segurar('KeyW', 900);
+  await t.press('KeyR');
+  await pagina.waitForTimeout(120);
+  await foto('teclas-espera');
+  console.log('R andando  ', await e());
+  await pagina.waitForTimeout(1800);
+  console.log('  depois   ', await e());
   await t.press('Backspace');
   await pagina.waitForTimeout(200);
   console.log('Backspace  ', await e());
@@ -340,7 +353,7 @@ export async function carro({ pagina, foto }) {
 export async function setas({ pagina, foto }) {
   await ligarPiloto(pagina, 0);
   const acesa = () => pagina.waitForFunction(() => window.__imont.jogo.partida.setas.acesa);
-  await pagina.keyboard.press('Period');
+  await pagina.keyboard.press('KeyE');
   await acesa();
   await pagina.waitForTimeout(120);
   await foto('seta-direita');
@@ -376,7 +389,7 @@ export async function pedais({ pagina, foto }) {
   await pagina.keyboard.press('KeyL');
   await pagina.waitForTimeout(300);
   await pagina.mouse.move(x, y);
-  await pagina.keyboard.press('KeyB');
+  await pagina.mouse.down(); await pagina.mouse.up();
   console.log('preso', await pagina.evaluate(() => document.pointerLockElement?.tagName ?? 'não'));
   await deslizar(0, -90);
   console.log(await ler('90 pontos para a frente'));
@@ -401,7 +414,7 @@ export async function pedais({ pagina, foto }) {
   await pagina.evaluate(() => window.__imont.camera('motorista'));
   await pagina.waitForTimeout(500);
   await foto('pedais-dentro');
-  await pagina.keyboard.press('KeyB');
+  await pagina.mouse.down(); await pagina.mouse.up();
   await pagina.keyboard.press('KeyT');
   await pagina.waitForTimeout(200);
   await foto('pedais-ajustes');
@@ -567,4 +580,93 @@ export async function pausa({ pagina, foto }) {
   await foto('pausa');
   await pagina.keyboard.press('Escape');
   await quadros('voltou');
+}
+
+/** Garagem pelo menu: cor, acabamento, rodas, troca de carro, e a volta para a rua com a escolha. */
+export async function garagem({ pagina, foto }) {
+  const botao = (nome) => pagina.getByRole('button', { name: nome, exact: true });
+  const tempo = async (nome, f) => { const a = Date.now(); await f(); console.log(nome.padEnd(34), `${Date.now() - a} ms`); };
+  await foto('box-0');
+  await tempo('abrir a garagem', async () => { await botao('Abrir garagem').click(); await pagina.waitForFunction(() => document.querySelector('.garagem .resumo').textContent.includes('comprimento')); });
+  await pagina.waitForTimeout(700);
+  await foto('box-1');
+  await botao('Vermelho').click();
+  await botao('Sólido').click();
+  await botao('Rodas: próxima').click();
+  await pagina.mouse.move(900, 420);
+  await pagina.mouse.down();
+  await pagina.mouse.move(1130, 400, { steps: 8 });
+  await pagina.mouse.up();
+  await pagina.waitForTimeout(500);
+  await foto('box-2');
+  const outro = process.env.OUTRO ?? 'Hatch 91';
+  await tempo(`trazer ${outro}`, async () => { await botao(outro).click(); await pagina.waitForFunction((n) => window.__imont.jogo.garagem.montado?.ficha.nome === n, outro); });
+  await botao('Azul-marinho').click();
+  await pagina.waitForTimeout(400);
+  await foto('box-3');
+  await tempo('sair com outro carro', async () => { await pagina.keyboard.press('Escape'); await pagina.waitForFunction(() => window.__imont.jogo.tela === 'menu'); });
+  await pagina.waitForTimeout(600);
+  await foto('box-4');
+  await pagina.evaluate(() => window.__imont.missao(0));
+  await pagina.waitForTimeout(600);
+  await foto('box-5');
+  console.log(await pagina.evaluate(() => JSON.stringify([localStorage.getItem('imont.garagem'), JSON.parse(localStorage.getItem('imont.opcoes')).carro])));
+}
+
+/** Tela de teclas pelo menu e no meio do jogo, onde ela pausa e devolve. */
+export async function teclado({ pagina, foto }) {
+  const agora = () => pagina.evaluate(() => [window.__imont.jogo.tela, document.querySelector('.cobertura.escura').hidden ? 'fechada' : 'aberta'].join(' '));
+  const t = pagina.keyboard;
+  await foto('menu');
+  await pagina.getByRole('button', { name: 'Ver as teclas' }).click();
+  await pagina.waitForTimeout(200);
+  await foto('teclado');
+  console.log('menu, botão      ', await agora());
+  await t.press('Escape');
+  console.log('Esc              ', await agora());
+  await pagina.getByRole('button', { name: 'Jogar' }).click();
+  await pagina.waitForTimeout(300);
+  await t.press('KeyL');
+  await pagina.waitForTimeout(300);
+  await t.press('KeyH');
+  console.log('jogando, H       ', await agora());
+  await pagina.waitForTimeout(300);
+  await t.press('KeyH');
+  console.log('H de novo        ', await agora());
+  await t.press('KeyQ');
+  console.log('Q                ', await pagina.evaluate(() => window.__imont.jogo.partida.setas.lado));
+  await pagina.waitForFunction(() => window.__imont.jogo.partida.setas.acesa);
+  await pagina.waitForTimeout(100);
+  await foto('seta-q');
+  await t.press('KeyE');
+  console.log('E                ', await pagina.evaluate(() => window.__imont.jogo.partida.setas.lado));
+}
+
+/** Cada carro da garagem no prato e, na rua, por dentro e por trás. CARROS="a,b" limita os ids. */
+export async function frota({ pagina, foto }) {
+  const todos = await pagina.evaluate(async () => { window.__imont.jogo.abrirGaragem(); return [...document.querySelectorAll('.garagem .escolha')][0].querySelectorAll('button').length; });
+  const nomes = await pagina.evaluate(() => [...document.querySelector('.garagem .escolha').querySelectorAll('button')].map((b) => b.textContent));
+  console.log(todos, 'carros');
+  const quais = process.env.CARROS?.split(',');
+  for (const [i, nome] of nomes.entries()) {
+    if (quais && !quais.includes(nome)) continue;
+    if (await pagina.evaluate(() => window.__imont.jogo.tela !== 'garagem')) await pagina.evaluate(() => { window.__imont.jogo.pausar(); window.__imont.jogo.abrirGaragem(); });
+    const a = Date.now();
+    await pagina.evaluate((n) => [...document.querySelector('.garagem .escolha').querySelectorAll('button')].find((b) => b.textContent === n).click(), nome);
+    await pagina.waitForFunction((n) => window.__imont.jogo.garagem.montado?.ficha.nome === n, nome);
+    const trouxe = Date.now() - a;
+    await pagina.waitForTimeout(250);
+    await foto(`frota-${i}-a`);
+    const b = Date.now();
+    await pagina.evaluate(() => window.__imont.jogo.garagem.sair());
+    await pagina.waitForFunction(() => window.__imont.jogo.tela !== 'garagem');
+    const saiu = Date.now() - b;
+    await pagina.evaluate(() => { window.__imont.comandar({ frente: 0.5 }); window.__imont.missao(0); window.__imont.camera('motorista'); });
+    await pagina.waitForTimeout(900);
+    await foto(`frota-${i}-b`);
+    await pagina.evaluate(() => window.__imont.camera('atras'));
+    await pagina.waitForTimeout(500);
+    await foto(`frota-${i}-c`);
+    console.log(nome.padEnd(14), `trouxe em ${trouxe} ms, saiu em ${saiu} ms`, await pagina.evaluate(() => { const { velocidade, marcha } = window.__imont.estado; return `${(velocidade * 3.6).toFixed(1)} km/h ${marcha}`; }));
+  }
 }
