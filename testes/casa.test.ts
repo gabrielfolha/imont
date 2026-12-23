@@ -278,8 +278,16 @@ describe('a luz de dentro', () => {
     expect(acesas(...quarto)).toEqual([]);
     expect(acesas(...corredor)).toEqual(['corredor']);
     const noMuro = () => casa['lanternas'].map(({ vidro }) => vidro.visible);
+    // da rua, de dia, o vidro da sala devolve o céu; de noite se vê a sala acesa
+    const olho = e.noMapa(0, -3, 1.6);
+    const vidro = () => {
+      casa.desenhar(olho[0], olho[2], olho);
+      return casa['vidros'].janela.material.opacity;
+    };
+    const deDia = vidro();
     expect(noMuro()).toEqual([false, false]);
     cena.environmentIntensity = 0.2;
+    expect(vidro()).toBeLessThan(deDia / 4);
     expect(acesas(0, 0, -3)).toEqual(['varanda', 'garagem', 'sala', 'sacada', 'escada']);
     expect(noMuro()).toEqual([true, true]);
     expect(acesas(...quarto)).toEqual(['varanda', 'garagem', 'sala', 'sacada', 'quarto da frente', 'escada']);
