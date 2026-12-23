@@ -4,6 +4,7 @@ import { CLASSES, type Classe } from '../cenario/camadas';
 import { type Terreno, type Uso, construir } from '../cenario/construcao';
 import { Malha as MalhaCenario, type MateriaisMalha } from '../cenario/malha';
 import type { Predio, UsoPredio } from './formato';
+import { type PecasCruas, recolher } from './soltas';
 import type { Chao } from './terreno';
 
 /*
@@ -78,11 +79,12 @@ const ETIQUETAS = Object.fromEntries(CLASSES.map((c) => {
 
 /**
  * Constrói todos os prédios de um bloco e devolve as malhas em vetores, com as posições relativas a (x0, z0).
- * `simples` é a versão para ver de longe e `mais` desenha o resto do bloco nas mesmas malhas. Um contorno que a construção não aguenta fica sem prédio, e a conta diz quantos.
+ * `simples` é a versão para ver de longe e `mais` desenha o resto do bloco nas mesmas malhas: `pecas` diz que trecho delas é de cada coisa que ele desenhou solta. Um contorno que a construção não aguenta fica sem prédio, e a conta diz quantos.
  */
-export function construirPredios(predios: readonly Predio[], chao: Chao, x0: number, z0: number, simples: boolean, mais: (m: MalhaCenario) => void = () => undefined): { malhas: MalhaCrua[]; falhas: number } {
+export function construirPredios(predios: readonly Predio[], chao: Chao, x0: number, z0: number, simples: boolean, mais: (m: MalhaCenario) => void = () => undefined): { malhas: MalhaCrua[]; falhas: number; pecas: PecasCruas } {
   const m = new MalhaCenario();
   let falhas = 0;
+  let construidas = 0;
   m.em({ x: -x0, z: -z0, dx: 1, dz: 0 }, () => {
     m.com({ simples }, () => {
       for (const p of predios) {
@@ -94,18 +96,23 @@ export function construirPredios(predios: readonly Predio[], chao: Chao, x0: num
           falhas++;
         }
       }
+      construidas = m.derrubaveis.length;
       mais(m);
     });
   });
   const malhas: MalhaCrua[] = [];
+  const montadas: unknown[] = [];
   m.montar(ETIQUETAS).traverse((o) => {
     const malha = o as unknown as { isMesh?: boolean; geometry: { attributes: Record<string, BufferAttribute>; index: BufferAttribute }; material: Material };
     if (!malha.isMesh) return;
+    montadas.push(o);
     malhas.push({
       classe: malha.material.name as Classe,
       atributos: Object.entries(malha.geometry.attributes).map(([nome, a]) => ({ nome, vetor: a.array as Float32Array, tamanho: a.itemSize, normalizado: a.normalized })),
       indices: malha.geometry.index.array as Uint16Array,
     });
   });
-  return { malhas, falhas };
+  // portão é do muro, que não se solta
+  const soltas = m.derrubaveis.slice(construidas).filter((p) => p.nome !== 'portao');
+  return { malhas, falhas, pecas: { coisas: recolher(soltas, montadas), vaos: recolher(m.vaos.map((v) => v.peca), montadas) } };
 }

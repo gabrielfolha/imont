@@ -34,7 +34,9 @@ export interface Peca {
   /** Direção do x de quem o desenhou, com tamanho 1. */
   dx: number;
   dz: number;
-  fatias: Fatia[];
+  fatias: readonly Fatia[];
+  /** Desenha de novo só esta peça, igual: para quando os números da malha grande já foram para a placa de vídeo e saíram da memória. */
+  refazer?: () => readonly Fatia[];
 }
 
 /** Quem é dono de cada trecho de uma malha que ainda está sendo montada. */
@@ -50,7 +52,7 @@ export class Partilha {
   }
 
   entregar(malha: Mesh): void {
-    for (const { peca, inicio, total } of this.trechos) peca.fatias.push({ malha, inicio, total });
+    for (const { peca, inicio, total } of this.trechos) (peca.fatias as Fatia[]).push({ malha, inicio, total });
   }
 }
 

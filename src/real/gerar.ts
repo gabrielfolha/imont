@@ -6,6 +6,7 @@ import { type Bloco, type LoteReservado, chaveBloco } from './formato';
 import { type Malha, Tecelao } from './malha';
 import { tecerCruzamento } from './cruzamentos';
 import { tecerPlacas, tecerSemaforos } from './mobiliario';
+import { type PecasCruas, type PlacaNaMalha, type Soltas, soltasDe } from './soltas';
 import { type MalhaCrua, construirPredios } from './fachadas';
 import { type Parado, carrosParados } from './parados';
 import { tecerColisao } from './predios';
@@ -24,6 +25,9 @@ export interface BlocoGerado {
   malhas: Malha[];
   /** Os prédios na versão de ver de longe, com as construções do cenário. */
   predios: MalhaCrua[];
+  /** O que um carro derruba neste bloco, em coordenadas da cidade, e que trecho dos prédios de longe é de cada coisa. */
+  soltas: Soltas;
+  pecas: PecasCruas;
   /** Comércios e pontos conhecidos, também na versão de longe. */
   comercio: PecaCrua[];
   /** Bombas e calibradores, nas coordenadas da cidade. */
@@ -59,22 +63,25 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   const comercio = comercioDeLonge(t, i, j, lado, bloco, chao);
   const calcadas = calcadasDe(bloco, vizinhos, chao, lado);
   if (calcadas) tecerCalcadas(t, calcadas, 'colisao', 'canteiro');
+  const placas: PlacaNaMalha[] = [];
   if (bloco) {
     for (const v of bloco.vias) tecerVia(t, v);
     for (const c of bloco.cruzamentos) {
       tecerCruzamento(t, c);
       tecerSemaforos(t, c);
-      tecerPlacas(t, c);
+      placas.push(...tecerPlacas(t, c));
     }
     for (const p of comercio.fechados) tecerColisao(t, p, chao.altura);
   }
   // a entrada dos lotes abertos tem 4,4 m: carro parado a menos de 6 m do meio dela, do lado da rua em que ela fica, sai
   const parados = (bloco ? bloco.vias.flatMap(carrosParados) : []).filter((c) => comercio.portoes.every((q) => Math.hypot(q.x - c.x, q.z - c.z) > 6));
-  return { i, j, x0, z0, malhas: t.malhas(), predios: construirPredios(comercio.resto, chao, x0, z0, true, (m) => calcadas && desenharCalcadas(m, calcadas)).malhas, comercio: comercio.pecas, parados, paradas: comercio.paradas };
+  const { malhas: predios, pecas } = construirPredios(comercio.resto, chao, x0, z0, true, (m) => calcadas && desenharCalcadas(m, calcadas));
+  const soltas = { ...(calcadas ? soltasDe(calcadas) : { coisas: [], vaos: [] }), placas };
+  return { i, j, x0, z0, malhas: t.malhas(), predios, soltas, pecas, comercio: comercio.pecas, parados, paradas: comercio.paradas };
 }
 
 /** Os prédios do bloco com tudo: janelas, grades, muros e quintais. É pesado, então só se pede para o que está perto. */
-export function detalharBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number, lotes: readonly LoteReservado[] = []): { malhas: MalhaCrua[]; comercio: PecaCrua[]; falhas: number } {
+export function detalharBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number, lotes: readonly LoteReservado[] = []): { malhas: MalhaCrua[]; pecas: PecasCruas; comercio: PecaCrua[]; falhas: number } {
   const chao = chaoDe(vizinhos, morro, lotes);
   const bloco = vizinhos.find((b) => b.i === i && b.j === j);
   const { pecas, resto } = comercioDePerto(i, j, lado, bloco, chao);
