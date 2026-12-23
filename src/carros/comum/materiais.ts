@@ -156,11 +156,11 @@ function atlas(texto: string): Texture {
     g.fill();
   }
 
-  // quadro de instrumentos: dois mostradores grandes e dois pequenos
+  // quadro de instrumentos: dois mostradores grandes (os ponteiros são malha, em comum/ponteiros.ts) e dois pequenos
   const oy = 128;
   g.fillStyle = '#0a0b0c';
   g.fillRect(0, oy, 768, 256);
-  const mostrador = (x: number, y: number, r: number, n: number, rotulos: (string | number)[], ponteiro: number, vermelhoDe = 2) => {
+  const mostrador = (x: number, y: number, r: number, n: number, rotulos: (string | number)[], ponteiro: number | null, vermelhoDe = 2) => {
     g.save();
     g.translate(x, y);
     g.fillStyle = '#141618';
@@ -187,21 +187,23 @@ function atlas(texto: string): Texture {
       const a = ang(i / (rotulos.length - 1));
       g.fillText(String(t), Math.cos(a) * r * 0.63, Math.sin(a) * r * 0.63);
     });
-    const a = ang(ponteiro);
-    g.strokeStyle = '#f0582a';
-    g.lineWidth = 4;
-    g.beginPath();
-    g.moveTo(-Math.cos(a) * r * 0.14, -Math.sin(a) * r * 0.14);
-    g.lineTo(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82);
-    g.stroke();
+    if (ponteiro !== null) {
+      const a = ang(ponteiro);
+      g.strokeStyle = '#f0582a';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(-Math.cos(a) * r * 0.14, -Math.sin(a) * r * 0.14);
+      g.lineTo(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82);
+      g.stroke();
+    }
     g.fillStyle = '#26292b';
     g.beginPath();
     g.arc(0, 0, r * 0.12, 0, 7);
     g.fill();
     g.restore();
   };
-  mostrador(210, oy + 130, 112, 22, [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220].filter((_, i) => i % 2 === 0), 0.0);
-  mostrador(558, oy + 130, 112, 14, [0, 1, 2, 3, 4, 5, 6, 7], 0.13, 0.86);
+  mostrador(210, oy + 130, 112, 20, [0, 40, 80, 120, 160, 200], null);
+  mostrador(558, oy + 130, 112, 14, [0, 1, 2, 3, 4, 5, 6, 7], null, 0.86);
   mostrador(384, oy + 74, 52, 8, ['F', 'Q'], 0.45, 0.86);
   mostrador(384, oy + 186, 52, 8, ['R', 'C'], 0.62);
   g.font = '500 15px "Helvetica Neue", Arial, sans-serif';

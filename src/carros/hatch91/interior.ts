@@ -1,5 +1,5 @@
 /** Cabine: forros, painel, bancos, console e volante. */
-import { Matrix4 } from 'three';
+import { Euler, Matrix4 } from 'three';
 import { almofada, difusor, preencher } from '../comum/cabine';
 import type { SecaoAlmofada } from '../comum/cabine';
 import { ambos, circulo } from '../comum/pecas';
@@ -7,6 +7,8 @@ import type { Pecas } from '../comum/pecas';
 import { arredondar, faixa, fundo, limitar, linhas, misturar, misturar3, normalDe, normalizar, retArredondado, soma, suave } from '../comum/malha';
 import type { Malha, P2, P3 } from '../comum/malha';
 import { JANELA, T } from '../comum/materiais';
+import type { PainelVivo } from '../comum/montagem';
+import { criarPonteiros } from '../comum/ponteiros';
 import { presoNoCorpo, vaoPorta, vaoTraseiro, vaoVidroTras } from './carroceria';
 import { CINTURA, corpo, parabrisa, sDeZ, tCalha, tampa, teto, zColunaA, zColunaC } from './forma';
 
@@ -14,6 +16,20 @@ export const X_MOTORISTA = 0.36;
 export const EIXO_VOLANTE: P3 = [X_MOTORISTA, 0.848, 0.262];
 export const INCLINACAO_VOLANTE = 0.42;
 const lat = (z: number, t: number): P2 => [sDeZ(z), t];
+
+const QUADRO = { centro: [X_MOTORISTA, 0.844, 0.4475] as P3, largura: 0.318, altura: 0.108, giro: [0.16, Math.PI, 0] as const };
+
+/** Velocímetro até 200 km/h e conta-giros até 7000 rpm, sobre os mostradores do atlas (768 x 256). */
+export function painelVivo(): PainelVivo {
+  const m = new Matrix4().makeRotationFromEuler(new Euler(...QUADRO.giro)).setPosition(...(QUADRO.centro as [number, number, number]));
+  m.multiply(new Matrix4().makeTranslation(0, 0, 0.0014));
+  const em = (x: number, y: number): P2 => [(x / 768 - 0.5) * QUADRO.largura, (0.5 - y / 256) * QUADRO.altura];
+  const raio = (112 / 256) * QUADRO.altura;
+  return criarPonteiros(m, [
+    { centro: em(210, 130), raio, ler: (l) => l.velocidade / 200 },
+    { centro: em(558, 130), raio, ler: (l) => l.rpm / 7000 },
+  ]);
+}
 
 export function construirInterior(p: Pecas, completo: boolean) {
   const m = p.paleta;
@@ -191,7 +207,7 @@ function quadroInstrumentos(p: Pecas) {
   m.grade([arco(0.346, 0.785, 0.922, 0.394, 0.028), arco(0.318, 0.788, 0.902, 0.452, 0.02)], { fora: [0, -1, -0.3], limiar: 60 });
   m.caixa([x0, 0.782, 0.422], [0.352, 0.012, 0.066], 0.005, [0.05, 0, 0]);
   // mostradores inclinados para o motorista
-  p.placas.retangulo([x0, 0.844, 0.4475], 0.318, 0.108, [0.16, Math.PI, 0], JANELA.instrumentos);
+  p.placas.retangulo(QUADRO.centro, QUADRO.largura, QUADRO.altura, QUADRO.giro, JANELA.instrumentos);
   // coluna de direção com capa e duas alavancas
   const n: P3 = [0, -Math.sin(INCLINACAO_VOLANTE), Math.cos(INCLINACAO_VOLANTE)];
   const e = EIXO_VOLANTE;

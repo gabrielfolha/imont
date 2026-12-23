@@ -27,7 +27,6 @@ import {
   tampa,
   teto,
   xVinco,
-  yCalha,
   zColunaA,
   zColunaC,
   zDeS,
@@ -35,13 +34,9 @@ import {
 import { arredondar, cruz, deslocar, faixa, fundo, linhas, misturar, normalDe, normalizar, soma, suave } from '../comum/malha';
 import type { Malha, Mapa, P2, P3 } from '../comum/malha';
 import { T } from '../comum/materiais';
+import { chapa, vidroCom } from '../comum/lataria';
 import { ambos, base } from '../comum/pecas';
 import type { Pecas } from '../comum/pecas';
-
-/** Meia fresta entre chapas mais a dobra da beirada. */
-const FRESTA = 0.0019;
-const DOBRA: P2[] = [[0, 0], [0.0013, 0.0005], [0.0022, 0.002], [0.0024, 0.013]];
-const RECUO = FRESTA + 0.0024;
 
 const Z_PORTA_D = 0.607;
 const Z_PORTA_T = -0.585;
@@ -161,16 +156,6 @@ const vC = (v: number) => {
 
 // ------------------------------------------------------------ chapas
 
-function chapa(m: Malha, mapa: Mapa, contorno: readonly P2[], us: number[], vs: number[], parado?: (a: P2, b: P2) => boolean, furos?: P2[][]) {
-  m.painel(mapa, deslocar(contorno, -RECUO, parado), {
-    us,
-    vs,
-    parado,
-    borda: DOBRA,
-    furos: furos?.map((f) => deslocar(f, 0.0024)),
-  });
-}
-
 /** Anel do arco de roda: alarga o para-lama e dobra a chapa para dentro. */
 function anelArco(m: Malha, eixo: number) {
   const relevo = (z: number, y: number) => {
@@ -203,19 +188,6 @@ function anelArco(m: Malha, eixo: number) {
     normal: (i, j) => (i === 0 ? normalCorpo(sDeZ(linha[0]![j]![2]), tDeY(linha[0]![j]![1], linha[0]![j]![2])) : undefined),
     ao: (i) => (i >= 9 ? 0.15 : i === 8 ? 0.5 : 1),
   });
-}
-
-function vidroCom(p: Pecas, mapa: Mapa, vao: readonly P2[], us: number[], vs: number[], o: { largura: number; prof?: number }) {
-  const prof = o.prof ?? 0.011;
-  // borracha: sobe um pouco sobre a chapa e desce até o vidro
-  p.paleta.tinta(T.borracha);
-  p.paleta.beirada(
-    mapa,
-    vao,
-    [[-0.004, 0.0005], [-0.003, -0.0016], [0.002, -0.0022], [o.largura * 0.55, 0.002], [o.largura, prof - 0.001], [o.largura + 0.001, prof + 0.004]],
-    { paraDentro: true, escurecer: false },
-  );
-  p.vidro.painel(mapa, deslocar(vao, -(o.largura - 0.002)), { us, vs, prof });
 }
 
 /** Tinta do vidro: esverdeado escuro, deixa ver o interior. */
@@ -490,4 +462,4 @@ export function presoNoCorpo(s: number, t: number, prof = 0): Matrix4 {
   const p = fundo(corpo, s, t, prof);
   return base(p, normalDe(corpo, s, t));
 }
-export { S_LINHAS, T_LINHAS, chapa, arco, yCalha, zFundoCapo };
+export { S_LINHAS, zFundoCapo };

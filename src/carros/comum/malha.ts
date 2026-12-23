@@ -150,7 +150,8 @@ export function arredondar(p: readonly (readonly (number | undefined)[])[], padr
   return r;
 }
 
-type AoLongo = (a: P2, b: P2) => boolean;
+/** Diz se a aresta i (de a para b) fica parada quando o contorno é deslocado. */
+export type AoLongo = (a: P2, b: P2, i: number) => boolean;
 
 /** Direção de deslocamento de cada vértice (já com o fator do canto), para fora do polígono. */
 function mitras(p: readonly P2[], parado?: AoLongo): P2[] {
@@ -160,7 +161,7 @@ function mitras(p: readonly P2[], parado?: AoLongo): P2[] {
     const a = p[i]!;
     const b = p[(i + 1) % n]!;
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    return { n: [((b[1] - a[1]) / l) * s, (-(b[0] - a[0]) / l) * s], d: parado?.(a, b) ? 0 : 1 };
+    return { n: [((b[1] - a[1]) / l) * s, (-(b[0] - a[0]) / l) * s], d: parado?.(a, b, i) ? 0 : 1 };
   };
   return p.map((_, i): P2 => {
     const a = lado((i + n - 1) % n);
@@ -445,7 +446,7 @@ export class Malha {
       if (o.escurecer === false) return this.ao;
       return this.ao * misturar(1, 0.05, suave((perfil[j]![1] - perfil[0]![1] - 0.002) / 0.008));
     };
-    const parado = (i: number) => o.parado?.(contorno[i]!, contorno[(i + 1) % n]!) ?? false;
+    const parado = (i: number) => o.parado?.(contorno[i]!, contorno[(i + 1) % n]!, i) ?? false;
     if (o.vivo) {
       for (let j = 0; j < k - 1; j++) {
         const a = perfil[j]!;

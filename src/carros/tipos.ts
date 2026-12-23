@@ -54,6 +54,16 @@ export interface ModeloCarro {
   definirCor(cor: string, acabamento?: Acabamento): void;
   /** Troca as quatro rodas por uma do catálogo (src/carros/rodas). O pneu mantém o raio da ficha. */
   definirRoda(id: string): void;
+  /** Leva a leitura do momento para o painel do carro. Só existe em carro com painel vivo (não no estacionado). */
+  definirPainel?(leitura: LeituraPainel): void;
+}
+
+export interface LeituraPainel {
+  /** Em km/h, sem sinal. */
+  velocidade: number;
+  rpm: number;
+  /** Como aparece no câmbio: P, R, N, D, 1, 2... */
+  marcha: string;
 }
 
 export type Acabamento = 'solido' | 'metalico' | 'fosco';

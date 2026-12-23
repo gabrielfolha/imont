@@ -9,7 +9,7 @@ import { base, criarPecas } from './comum/pecas';
 import { hatch91 as padrao } from './fichas';
 import { construirCarroceria } from './hatch91/carroceria';
 import { conchaInterna, construirDetalhes, espelhoExterno } from './hatch91/detalhes';
-import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE } from './hatch91/interior';
+import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE, painelVivo } from './hatch91/interior';
 import type { FabricaCarro, FichaCarro } from './tipos';
 
 const OLHO: P3 = [0.36, 1.145, -0.16];
@@ -72,6 +72,7 @@ function projetar(ficha: FichaCarro, completo: boolean): Projeto {
     acabamento: 'solido',
     roda: 'aco-calota',
     ajuste: ajustar(ficha),
+    painel: painelVivo,
   };
 }
 

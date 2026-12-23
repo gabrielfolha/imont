@@ -90,6 +90,7 @@ window.foto = (f) => {
   cena.environmentIntensity = f.intensidade ?? 1;
   carro.rodas.de.rotation.y = carro.rodas.dd.rotation.y = f.esterco ?? 0;
   carro.volante.rotation.z = f.volante ?? 0;
+  carro.definirPainel?.(f.painel ?? { velocidade: 40, rpm: 2200, marcha: '2' });
   const l = carro.luzes;
   for (const k of Object.keys(l)) l[k].emissiveIntensity = f.acesas?.includes(k) ? 2.5 : 0;
   let c = cam;

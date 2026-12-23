@@ -151,6 +151,11 @@ describe.each(carros.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { 
     expect(nome(d, 'pintura').geometry).toBe(nome(c, 'pintura').geometry);
   });
 
+  it('leva velocidade e giro para o painel', () => {
+    expect(c.definirPainel).toBeDefined();
+    for (const l of [{ velocidade: 0, rpm: 0, marcha: 'P' }, { velocidade: 87.4, rpm: 3100, marcha: '3' }, { velocidade: 400, rpm: 9000, marcha: 'D' }]) expect(() => c.definirPainel!(l)).not.toThrow();
+  });
+
   it('cabe no orçamento de triângulos e desenhos', () => {
     for (const d of rodas) {
       c.definirRoda(d.id);
@@ -169,5 +174,6 @@ describe('versão estacionada', () => {
     expect(triangulos(l)).toBeLessThan(43000);
     expect(c.retrovisores.interno).toBeInstanceOf(Mesh);
     expect(c.volante).toBeDefined();
+    expect(c.definirPainel).toBeUndefined();
   });
 });

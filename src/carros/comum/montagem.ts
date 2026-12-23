@@ -2,7 +2,7 @@
 import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, ShapeUtils, Vector2, Vector3 } from 'three';
 import type { Material } from 'three';
 import { geometriaRoda } from '../rodas';
-import type { Acabamento, FichaCarro, ModeloCarro } from '../tipos';
+import type { Acabamento, FichaCarro, LeituraPainel, ModeloCarro } from '../tipos';
 import { aplicarAcabamento, materiaisComuns, materiaisLuz, materialEspelho, materialPintura } from './materiais';
 import { retArredondado } from './malha';
 import type { Malha, P2, P3 } from './malha';
@@ -18,6 +18,12 @@ export interface PoseEspelho {
   raio: number;
 }
 
+/** Parte do painel que se mexe. Cada carro completo tem a sua. */
+export interface PainelVivo {
+  malha: Mesh;
+  definir(leitura: LeituraPainel): void;
+}
+
 export interface Projeto {
   pecas: Pecas;
   volante: Malha | null;
@@ -30,6 +36,7 @@ export interface Projeto {
   roda: string;
   /** Leva as medidas de projeto para as da ficha. */
   ajuste?: (p: P3) => P3;
+  painel?: () => PainelVivo;
 }
 
 interface Pronto {
@@ -151,6 +158,13 @@ export function montar(ficha: FichaCarro, chave: string, criar: () => Projeto, p
     interno: espelho('retrovisorInterno', projeto.espelhos.interno),
   };
 
+  const painel = parado ? undefined : projeto.painel?.();
+  if (painel) {
+    painel.malha.name = 'painel';
+    grupo.add(painel.malha);
+    painel.definir({ velocidade: 0, rpm: 0, marcha: 'P' });
+  }
+
   const definirCor = (cor: string, acabamento: Acabamento = projeto.acabamento) => {
     pintura.color.set(cor);
     aplicarAcabamento(pintura, acabamento);
@@ -170,5 +184,6 @@ export function montar(ficha: FichaCarro, chave: string, criar: () => Projeto, p
       roda = id;
       for (const o of malhasRoda) o.geometry = g;
     },
+    ...(painel && { definirPainel: (l: LeituraPainel) => painel.definir(l) }),
   };
 }

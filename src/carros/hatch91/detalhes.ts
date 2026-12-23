@@ -22,10 +22,11 @@ import {
   zDeS,
 } from './forma';
 import { presoNoCorpo, S_LINHAS, X_LANTERNA, Z_LANTERNA, Z_PISCA, zFundoCapo } from './carroceria';
+import { braco } from '../comum/lataria';
 import { ambos, base, circulo } from '../comum/pecas';
 import type { Pecas } from '../comum/pecas';
 import type { PoseEspelho } from '../comum/montagem';
-import { arredondar, deslocar, faixa, fundo, limitar, linhas, misturar, normalDe, retArredondado, soma } from '../comum/malha';
+import { arredondar, deslocar, faixa, fundo, limitar, linhas, misturar, misturar3, normalDe, retArredondado, soma } from '../comum/malha';
 import type { Malha, Mapa, P2, P3 } from '../comum/malha';
 import { JANELA, T } from '../comum/materiais';
 
@@ -354,18 +355,6 @@ function tampaCombustivel(p: Pecas) {
 
 // ------------------------------------------------------------ limpadores e antena
 
-function braco(m: Malha, eixo: P3, linha: P3[], n: P3) {
-  m.tinta(T.acoPreto);
-  m.com(base(eixo, n), () => m.loft([circulo(0.012, -0.012, 10), circulo(0.012, 0.006, 10), circulo(0.007, 0.01, 10)], 40));
-  const meio = linha[Math.floor(linha.length / 2)]!;
-  m.tubo([soma(eixo, n, 0.004), soma(misturarP(eixo, meio, 0.5), n, 0.012), soma(meio, n, 0.012)], 0.0038, 5);
-  m.tinta(T.borracha);
-  m.tubo(linha.map((q) => soma(q, n, 0.003)), 0.0036, 4);
-  m.tinta(T.acoPreto);
-  m.tubo(linha.map((q) => soma(q, n, 0.0085)), 0.0026, 4);
-}
-const misturarP = (a: P3, b: P3, t: number): P3 => [misturar(a[0], b[0], t), misturar(a[1], b[1], t), misturar(a[2], b[2], t)];
-
 /** Limpadores lado a lado, os dois varrendo para o mesmo lado: não são espelhados. */
 function limpador(m: Malha, lado: 1 | -1) {
   // dentro de `ambos` o lado direito vem espelhado; desfaz para os dois ficarem paralelos
@@ -421,7 +410,7 @@ export function espelhoExterno(m: Malha, lado: 1 | -1, pose: PoseEspelho) {
   m.com(lad, () =>
     m.loft(
       [0, 0.5, 1].map((k) => {
-        const q = misturarP(soma(pe, [-0.004, 0, 0]), [x - pose.largura * 0.42, c[1] - 0.012, c[2] + 0.03], k);
+        const q = misturar3(soma(pe, [-0.004, 0, 0]), [x - pose.largura * 0.42, c[1] - 0.012, c[2] + 0.03], k);
         const [h, d] = [misturar(0.036, 0.03, k), misturar(0.05, 0.036, k)];
         return retArredondado(d, h, 0.011, 2).map(([a, b]): P3 => [q[0], q[1] + b, q[2] + a]);
       }),
