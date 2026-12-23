@@ -15,7 +15,11 @@ import { SIBIPIRUNA, arvore } from './verde';
  * da praça. Contornos do OpenStreetMap, muro de uma foto de licença livre; o mausoléu é só o volume, sem o detalhe.
  */
 const JARDIM_ALTO: readonly Ponto[] = [[165.8, 62.7], [202.7, 67.1], [211.2, 68.1], [210.65, 73.86], [208.28, 96.18], [187.89, 94.24], [178.1, 92.8], [172.6, 92.3], [172.2, 91.7], [169.5, 87.2], [166, 83.3], [164.3, 81.8]];
-const MURO: readonly Ponto[] = [[172.2, 91.7], [169.5, 87.2], [166, 83.3], [164.3, 81.8], [165.8, 62.7], [202.7, 67.1]];
+/** No mapa o muro acaba em 202,7: dali em diante o morro de verdade alcança o jardim. O relevo aberto fica 1,5 m abaixo, e o muro segue. */
+const MUROS: readonly (readonly Ponto[])[] = [
+  [[172.2, 91.7], [169.5, 87.2], [166, 83.3], [164.3, 81.8], [165.8, 62.7], [202.7, 67.1], [211.2, 68.1], [210.65, 73.86]],
+  [[208.6, 89.4], [208.28, 96.18]],
+];
 const MAUSOLEU: readonly Ponto[] = [[186.57, 82.52], [190.77, 77.41], [186.76, 74.11], [182.56, 79.23]];
 const JARDIM_MAUSOLEU: readonly (readonly Ponto[])[] = [
   [[177.34, 80.86], [174.9, 80.63], [173.93, 92.0], [187.89, 94.0], [188.03, 91.96], [185.99, 91.58], [184.04, 90.85], [182.26, 89.78], [180.68, 88.42], [179.37, 86.8], [178.36, 84.99], [177.67, 83.02]],
@@ -56,8 +60,8 @@ function jardimAlto(o: Obrado): void {
   for (const [i, [x, z, e]] of ([[195.5, 90.5, 0.5], [205.5, 80, 0.55], [179.2, 67, 0.42]] as const).entries()) arvore(alto, x, z, SIBIPIRUNA, 360 + i, e);
   if (!m.simples) for (const [i, [x, z]] of ([[176.6, 88.6], [181.5, 91.6], [177.6, 72.4], [199.6, 70.6], [201.2, 75]] as const).entries()) moita(m, x, alto.chao(x, z) + 0.08, z, 0.7, 0.75, i % 2 ? 'canteiro' : 'trepadeira', r, 9);
   // muro de pedra que segura o jardim, com guarda de cano em cima
-  MURO.slice(1).forEach((b, i) => {
-    const a = MURO[i]!;
+  for (const muro of MUROS) muro.slice(1).forEach((b, i) => {
+    const a = muro[i]!;
     m.entre(b, a, (l) => {
       const topo = nivelAdro(o.chao);
       const pe = Math.min(o.chao(...a), o.chao(...b)) - 0.4;
