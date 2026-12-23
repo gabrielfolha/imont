@@ -19,10 +19,34 @@ export async function jolt(): Promise<Jolt> {
 }
 
 /** Plano grande com inclinação constante, subindo para +Z. */
-export function planoInclinado(inclinacao: number): MalhaFaixa[] {
-  const l = 120;
+export function planoInclinado(inclinacao: number, l = 120): MalhaFaixa[] {
   const posicoes = [-l, -l * inclinacao, -l, l, -l * inclinacao, -l, -l, l * inclinacao, l, l, l * inclinacao, l];
   return [{ nome: 'asfalto', posicoes, uvs: [], indices: [0, 2, 1, 1, 2, 3] }];
+}
+
+/** Linhas de corte de uma malha: largas no geral e finas em volta de cada detalhe. */
+export function cortes(de: number, ate: number, passo: number, finos: readonly (readonly [centro: number, meia: number, passo: number])[] = []): number[] {
+  const linhas = new Set<number>([de, ate]);
+  const por = (v: number) => void (v > de && v < ate && linhas.add(Math.round(v * 1e4) / 1e4));
+  for (let v = de; v <= ate; v += passo) por(v);
+  for (const [centro, meia, fino] of finos) for (let v = centro - meia; v <= centro + meia + 1e-6; v += fino) por(v);
+  return [...linhas].sort((a, b) => a - b);
+}
+
+/** Chão em malha a partir de uma função de altura, com as diagonais alternadas de propósito. */
+export function malha(altura: (x: number, z: number) => number, xs: readonly number[], zs: readonly number[]): MalhaFaixa[] {
+  const posicoes = zs.flatMap((z) => xs.flatMap((x) => [x, altura(x, z), z]));
+  const indices: number[] = [];
+  const n = xs.length;
+  for (let k = 0; k + 1 < zs.length; k++) {
+    for (let i = 0; i + 1 < n; i++) {
+      const a = k * n + i;
+      const [b, c, d] = [a + 1, a + n, a + n + 1];
+      if ((i + k) % 2) indices.push(a, c, b, b, c, d);
+      else indices.push(a, d, b, a, c, d);
+    }
+  }
+  return [{ nome: 'asfalto', posicoes, uvs: [], indices }];
 }
 
 export class Ensaio {
@@ -36,9 +60,9 @@ export class Ensaio {
     this.carro = new Carro(this.mundo, ficha, pos, rot);
   }
 
-  static naLadeira(J: Jolt, inclinacao: number, ficha?: FichaCarro): Ensaio {
+  static naLadeira(J: Jolt, inclinacao: number, ficha?: FichaCarro, meio?: number): Ensaio {
     const frente = unitario([0, inclinacao, 1]);
-    return new Ensaio(J, planoInclinado(inclinacao), [], [0, 0, 0], deEixos([1, 0, 0], unitario(cruz(frente, [1, 0, 0])), frente), ficha);
+    return new Ensaio(J, planoInclinado(inclinacao, meio), [], [0, 0, 0], deEixos([1, 0, 0], unitario(cruz(frente, [1, 0, 0])), frente), ficha);
   }
 
   passo(): void {

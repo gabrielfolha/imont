@@ -16,6 +16,8 @@ export interface Ajustes {
   meioPe: number;
   marchaLenta: number;
   suspensao: number;
+  /** Do bipe do sensor de estacionamento, de 0 a 1. */
+  volumeSensor: number;
   distanciaCamera: number;
   alturaCamera: number;
 }
@@ -27,12 +29,21 @@ export interface Ajustes {
  */
 export type Ajuda = 'completa' | 'normal' | 'nenhuma';
 
+export type EspelhosDentro = 'direito' | 'dois' | 'nenhum';
+/** Ordem da tecla G dentro do carro. */
+export const ESPELHOS_DENTRO: readonly EspelhosDentro[] = ['direito', 'dois', 'nenhum'];
+
 export interface Opcoes {
   cambio: 'automatico' | 'manual';
   /** Tudo no teclado, o volante no trackpad ou o volante e os pedais no trackpad. */
   direcao: 'teclado' | 'trackpad' | 'pedais';
+  /** Como no carro: W sempre acelera e S sempre freia. Como em jogo: parado, S dá ré e os dois trocam de papel. */
+  pedais: 'carro' | 'jogo';
   som: boolean;
+  /** Os três espelhos no alto da tela, nas câmeras de fora. */
   espelhosNaTela: boolean;
+  /** Espelhos em quadro na câmera do motorista: o direito fica fora da vista de quem olha para a frente. */
+  espelhosDentro: EspelhosDentro;
   /** Quanto o jogo ajuda por cima da imagem. */
   ajuda: Ajuda;
   /** Id do carro escolhido; vazio é o primeiro da garagem. */
@@ -64,11 +75,12 @@ export const AJUSTES_PADRAO: Ajustes = {
   meioPe: 0.5,
   marchaLenta: 6,
   suspensao: 1,
+  volumeSensor: 0.5,
   distanciaCamera: 5.6,
   alturaCamera: 2.3,
 };
 
-export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true, ajuda: 'normal', carro: '' };
+export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', pedais: 'carro', som: true, espelhosNaTela: true, espelhosDentro: 'direito', ajuda: 'normal', carro: '' };
 
 export const CONTROLES: Controle[] = [
   { chave: 'giroVolante', nome: 'Rapidez do volante', min: 300, max: 2000, passo: 20, unidade: '°/s' },
@@ -84,6 +96,7 @@ export const CONTROLES: Controle[] = [
   { chave: 'meioPe', nome: 'Limite do meio pé', min: 0.2, max: 0.8, passo: 0.05, unidade: '' },
   { chave: 'marchaLenta', nome: 'Marcha lenta', min: 0, max: 10, passo: 0.5, unidade: 'km/h' },
   { chave: 'suspensao', nome: 'Rigidez da suspensão', min: 0.5, max: 2.5, passo: 0.05, unidade: 'x' },
+  { chave: 'volumeSensor', nome: 'Volume do sensor', min: 0, max: 1, passo: 0.05, unidade: '' },
   { chave: 'distanciaCamera', nome: 'Distância da câmera', min: 3.5, max: 10, passo: 0.1, unidade: 'm' },
   { chave: 'alturaCamera', nome: 'Altura da câmera', min: 1, max: 6, passo: 0.1, unidade: 'm' },
 ];
@@ -99,7 +112,7 @@ export function limparAjustes(bruto: unknown): Ajustes {
   return saida;
 }
 
-const ler = (chave: string): unknown => {
+export const ler = (chave: string): unknown => {
   try {
     return JSON.parse(localStorage.getItem(chave) ?? 'null');
   } catch {
@@ -107,7 +120,7 @@ const ler = (chave: string): unknown => {
   }
 };
 
-const gravar = (chave: string, valor: unknown): void => {
+export const gravar = (chave: string, valor: unknown): void => {
   try {
     localStorage.setItem(chave, JSON.stringify(valor));
   } catch {
@@ -123,8 +136,10 @@ export function lerOpcoes(): Opcoes {
   return {
     cambio: b.cambio === 'manual' ? 'manual' : 'automatico',
     direcao: b.direcao === 'trackpad' || b.direcao === 'pedais' ? b.direcao : 'teclado',
+    pedais: b.pedais === 'jogo' ? 'jogo' : 'carro',
     som: b.som !== false,
     espelhosNaTela: b.espelhosNaTela !== false,
+    espelhosDentro: ESPELHOS_DENTRO.find((e) => e === b.espelhosDentro) ?? 'direito',
     ajuda: b.ajuda === 'completa' || b.ajuda === 'nenhuma' ? b.ajuda : 'normal',
     carro: typeof b.carro === 'string' ? b.carro : '',
   };

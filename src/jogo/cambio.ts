@@ -1,3 +1,4 @@
+import type { Transmissao } from '../carros/tipos';
 import type { Marcha } from '../fisica/trem';
 
 /** O que o jogador pede com os pés e as mãos. Tudo de 0 a 1, volante de -1 (direita) a 1 (esquerda). */
@@ -7,10 +8,11 @@ export interface Comando {
   volante: number;
   freioMao: number;
   /**
-   * Frente é sempre o acelerador e trás é sempre o freio, também no automático. A ré fica por conta da
-   * tecla R, como na alavanca de um carro de verdade.
+   * Pedais como em jogo de ação, no automático: parado, soltar e apertar o de trás dá ré, e os dois
+   * trocam de papel. Sem isso, frente é sempre o acelerador e trás é sempre o freio, em qualquer
+   * marcha, e o sentido é o da alavanca.
    */
-  pes?: boolean;
+  emJogo?: boolean;
 }
 
 export const COMANDO_NEUTRO: Comando = { frente: 0, tras: 0, volante: 0, freioMao: 0 };
@@ -18,46 +20,69 @@ export type ModoCambio = 'automatico' | 'manual';
 
 const LIMIAR = 0.08;
 const PARADO = 0.07;
-/** Até esta velocidade (m/s) a ré entra pela tecla R. */
+/** Até esta velocidade (m/s) a ré entra. */
 const QUASE_PARADO = 0.6;
-/** Parado no freio por este tempo, o automático vai sozinho para P e segura o carro. */
+/** Até esta (uns 15 km/h), a tecla R pede a ré e o carro vai parando para ela entrar. */
+const DEVAGAR = 4.2;
+/** Pé no freio enquanto a marcha pedida não entra. */
+const FREIO_ESPERA = 0.25;
+/** Segundos de acelerador que veio apertado de antes. */
+const INSISTIU = 0.4;
+/** Em modo de jogo, parado no freio por este tempo, o automático vai sozinho para P e segura o carro. */
 const TEMPO_P = 0.7;
-const SEQUENCIA: Marcha[] = ['R', 'N', '1', '2', '3', '4', '5'];
+
+/** As marchas da alavanca, na ordem em que aparecem no painel. No manual são as da ficha; o CVT não tem degraus. */
+export function alavanca(modo: ModoCambio, { tipo, marchas }: Pick<Transmissao, 'tipo' | 'marchas'>): Marcha[] {
+  if (modo === 'automatico') return ['P', 'R', 'N', 'D'];
+  return ['R', 'N', ...(tipo === 'cvt' ? (['D'] as Marcha[]) : marchas.map((_, i) => String(i + 1) as Marcha))];
+}
 
 /**
- * Automático: andando, o comando contrário freia; parado, soltar e apertar de novo inverte o
- * sentido; segurar o freio parado engata o P.
- * Com `pes`, frente e trás são os dois pedais em qualquer marcha.
- * Manual: frente é sempre acelerador, trás é sempre freio, e as marchas sobem e descem em sequência.
+ * Frente acelera e trás freia, sempre. A marcha só muda pela alavanca: R engata a ré e volta para a
+ * frente. No automático, o primeiro toque no acelerador tira do P; no manual, as marchas sobem e
+ * descem em sequência. `emJogo` troca isso, no automático, pelo jeito dos jogos de ação.
  */
 export class Cambio {
   marcha: Marcha = 'P';
   private apertouFrente = false;
   private apertouTras = false;
+  /** Há quanto tempo o acelerador está apertado. */
+  private acelerando = 0;
   private parado = 0;
+  /** Marcha pedida pela tecla R que ainda não entrou, porque o carro está andando. */
+  esperando: Marcha | null = null;
 
-  constructor(readonly modo: ModoCambio = 'automatico') {
+  /** Posições da alavanca neste carro. */
+  readonly posicoes: readonly Marcha[];
+  /** A primeira das de andar para a frente. */
+  private readonly saida: Marcha;
+
+  constructor(readonly modo: ModoCambio, transmissao: Pick<Transmissao, 'tipo' | 'marchas'>) {
+    this.posicoes = alavanca(modo, transmissao);
+    this.saida = this.posicoes[this.posicoes.indexOf('N') + 1]!;
     this.zerar();
   }
 
   passo(c: Comando, velocidade: number, dt: number): { marcha: Marcha; acelerador: number; freio: number } {
-    if (this.modo === 'manual') return { marcha: this.marcha, acelerador: c.frente, freio: c.tras };
     const frente = c.frente > LIMIAR;
     const tras = c.tras > LIMIAR;
     const novoFrente = frente && !this.apertouFrente;
     const novoTras = tras && !this.apertouTras;
     this.apertouFrente = frente;
     this.apertouTras = tras;
+    this.acelerando = frente ? this.acelerando + dt : 0;
+    if (this.esperando) {
+      if (Math.abs(velocidade) > QUASE_PARADO) return { marcha: 'N', acelerador: 0, freio: Math.max(c.tras, FREIO_ESPERA) };
+      this.engatar(this.esperando);
+    }
+    if (this.modo === 'manual') return { marcha: this.marcha, acelerador: c.frente, freio: c.tras };
+    if (!c.emJogo) {
+      // quem já vinha com o W apertado da tela anterior também sai, se insistir
+      if ((novoFrente || this.acelerando > INSISTIU) && (this.marcha === 'P' || this.marcha === 'N')) this.marcha = 'D';
+      return { marcha: this.marcha, acelerador: this.marcha === 'P' || this.marcha === 'N' ? 0 : c.frente, freio: c.tras };
+    }
     const parado = Math.abs(velocidade) < PARADO;
     this.parado = parado ? this.parado + dt : 0;
-
-    if (c.pes) {
-      if (this.marcha === 'P' && novoFrente) this.marcha = 'D';
-      // aqui o pé no freio não põe em P: ele espera o próximo comando na mesma marcha
-      if (this.parado > TEMPO_P && c.freioMao > 0.5 && c.frente < LIMIAR && this.marcha !== 'N') this.marcha = 'P';
-      const solto = this.marcha === 'P' || this.marcha === 'N';
-      return { marcha: this.marcha, acelerador: solto ? 0 : c.frente, freio: c.tras };
-    }
     if (parado || this.marcha === 'P' || this.marcha === 'N') {
       if (novoFrente && !tras) this.marcha = 'D';
       else if (novoTras && !frente) this.marcha = 'R';
@@ -77,26 +102,46 @@ export class Cambio {
   /** Sobe (1) ou desce (-1) uma marcha no manual. Devolve falso se a troca não foi aceita. */
   trocar(sentido: 1 | -1, velocidade: number): boolean {
     if (this.modo !== 'manual') return false;
-    const nova = SEQUENCIA[SEQUENCIA.indexOf(this.marcha) + sentido];
+    const nova = this.posicoes[this.posicoes.indexOf(this.marcha) + sentido];
     if (!nova || (nova === 'R' && Math.abs(velocidade) > QUASE_PARADO)) return false;
     // de ré andando não engata primeira de uma vez
-    if (nova === '1' && velocidade < -QUASE_PARADO) return false;
-    this.marcha = nova;
+    if (nova === this.saida && velocidade < -QUASE_PARADO) return false;
+    this.engatar(nova);
     return true;
   }
 
-  /** Tecla R: engata a ré quase parado; de novo, volta para a frente. */
+  /**
+   * Tecla R: engata a ré ou volta para a frente. Andando devagar, o carro para e só então a marcha
+   * entra; outro toque desiste. Devolve falso se vai rápido demais para isso.
+   */
   alternarRe(velocidade: number): boolean {
-    if (Math.abs(velocidade) > QUASE_PARADO) return false;
-    if (this.marcha === 'R') this.marcha = this.modo === 'manual' ? '1' : 'D';
-    else this.marcha = 'R';
-    this.parado = 0;
+    if (this.esperando) {
+      this.esperando = null;
+      return true;
+    }
+    if (Math.abs(velocidade) > DEVAGAR) return false;
+    const nova = this.marcha === 'R' ? this.saida : 'R';
+    if (Math.abs(velocidade) > QUASE_PARADO) this.esperando = nova;
+    else this.engatar(nova);
     return true;
+  }
+
+  private engatar(marcha: Marcha): void {
+    this.marcha = marcha;
+    this.esperando = null;
+    this.parado = 0;
+  }
+
+  /** Missão terminada: o automático vai para P. */
+  estacionar(): void {
+    this.esperando = null;
+    if (this.modo === 'automatico') this.marcha = 'P';
   }
 
   zerar(): void {
     this.marcha = this.modo === 'manual' ? 'N' : 'P';
-    this.parado = 0;
+    this.esperando = null;
+    this.parado = this.acelerando = 0;
     this.apertouFrente = this.apertouTras = true;
   }
 }

@@ -44,6 +44,8 @@ export interface Projeto {
   corSeta?: string;
   /** Teto de triângulos do carro dirigido, sem rodas nem volante. Só sai o que não muda a forma. */
   alvo?: number;
+  /** O mesmo para a versão estacionada, sem as rodas: um pátio tem dezenas delas ao mesmo tempo. */
+  alvoParado?: number;
 }
 
 interface Pronto {
@@ -54,18 +56,16 @@ interface Pronto {
 }
 const cache = new Map<string, Pronto>();
 
-/** Triângulos do carro de cenário sem as rodas: um pátio tem dezenas deles ao mesmo tempo. */
-const ALVO_PARADO = 9300;
-
 /** Enxuga as malhas do carro parado. O que está dentro da cabine ou embaixo do carro cede primeiro. */
-function aliviar(pecas: Pecas, ficha: FichaCarro) {
+function aliviar({ pecas, alvoParado }: Projeto, ficha: FichaCarro) {
+  if (!alvoParado) return;
   const peso = ([x, y, z]: P3) => {
     if (y < 0.27 && Math.abs(x) < 0.45 * ficha.largura) return 0.08;
     const dentro = y < ficha.altura - 0.05 && z > -0.36 * ficha.comprimento && z < 0.22 * ficha.comprimento && Math.abs(x) < ficha.largura / 2 - 0.1 - 0.7 * Math.max(0, y - 0.97);
     return dentro ? 0.12 : 1;
   };
   const brilho: Partial<Record<keyof Pecas, number>> = { pintura: 0.03, vidro: 0.02 };
-  simplificar((Object.entries(pecas) as [keyof Pecas, Malha][]).filter(([, m]) => m.triangulos).map(([k, malha]) => ({ malha, peso, brilho: brilho[k] ?? 0.012 })), ALVO_PARADO);
+  simplificar((Object.entries(pecas) as [keyof Pecas, Malha][]).filter(([, m]) => m.triangulos).map(([k, malha]) => ({ malha, peso, brilho: brilho[k] ?? 0.012 })), alvoParado);
 }
 
 /** Tira do carro dirigido os triângulos que quase não mudam nada; vidro e estampas ficam como estão. */
@@ -80,7 +80,7 @@ function preparar(chave: string, criar: () => Projeto, ficha: FichaCarro, parado
   let p = cache.get(chave);
   if (!p) {
     const projeto = criar();
-    if (parado) aliviar(projeto.pecas, ficha);
+    if (parado) aliviar(projeto, ficha);
     else aparar(projeto);
     const corpo: Pronto['corpo'] = {};
     for (const [k, m] of Object.entries(projeto.pecas) as [keyof Pecas, Malha][]) if (m.triangulos) corpo[k] = m.geometria(projeto.ajuste);

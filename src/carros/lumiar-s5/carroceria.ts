@@ -182,7 +182,7 @@ export function construirCarroceria(p: Pecas) {
 const LADOS = [0, 0.2, 0.4, 0.58, 0.74, 0.87, 0.95, 1];
 /** Vão do para-brisa, do centro de baixo pelo lado esquerdo e de volta pelo direito. */
 export const vaoParabrisa: P2[] = (() => {
-  const meio = macio([[0, 0.008], [0.5, 0.008], [0.988, 0.008, 0.03], [0.988, 0.5], [0.988, 0.99, 0.03], [0.5, 0.99], [0, 0.99]], 3);
+  const meio = macio([[0, -0.012], [0.5, -0.012], [0.8, -0.004], [0.988, 0.008, 0.03], [0.988, 0.5], [0.988, 0.99, 0.03], [0.5, 0.99], [0, 0.99]], 3);
   return [...meio, ...meio.slice(1, -1).reverse().map(([a, v]): P2 => [-a, v])];
 })();
 
@@ -227,7 +227,7 @@ function churrasqueira(m: Malha) {
   m.tinta(T.plastico, 0.7);
   m.grade(
     faixa(0, 0.8, 10).map((x): P3[] => {
-      const w = parabrisa.p(Math.min(1.02, x / 0.752), 0.012);
+      const w = parabrisa.p(Math.min(1.02, x / 0.752), misturar(-0.008, 0.012, suave((x - 0.35) / 0.4)));
       const zc = zFundoCapo.em(x);
       const yc = alturaCapo(x, zc);
       return [[x, yc - 0.03, zc + 0.014], [x, yc - 0.01, zc + 0.003], [x, yc - 0.009, zc - 0.012], [misturar(x, w[0], 0.6), misturar(yc, w[1], 0.55) - 0.01, misturar(zc, w[2], 0.6)], [w[0], w[1] + 0.001, w[2] + 0.001]];
@@ -238,7 +238,7 @@ function churrasqueira(m: Malha) {
   m.tinta(T.vazio, 0.2);
   for (let i = 0; i < 9; i++) {
     const x = 0.06 + i * 0.06;
-    const w = parabrisa.p(x / 0.752, 0.012);
+    const w = parabrisa.p(x / 0.752, -0.006);
     const zc = zFundoCapo.em(x);
     m.retangulo([x, misturar(alturaCapo(x, zc), w[1], 0.35) - 0.0068, misturar(zc, w[2], 0.36)], 0.036, 0.02, [-Math.PI / 2 + 0.12, 0, 0]);
   }

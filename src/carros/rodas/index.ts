@@ -196,7 +196,10 @@ const diamante: DesenhoRoda = {
   },
 };
 
-export const rodas: readonly DesenhoRoda[] = [acoCalota, ligaNove, diamante, cataVento];
+/** As de fábrica de cada carro, em `src/carros/<id>/rodas.ts`. As do ônibus são duplas e só servem nele. */
+const deFabrica = Object.values(import.meta.glob<{ rodasNovas?: readonly DesenhoRoda[] }>(['../*/rodas.ts', '!../onibus/rodas.ts'], { eager: true })).flatMap((m) => m.rodasNovas ?? []);
+
+export const rodas: readonly DesenhoRoda[] = [acoCalota, ligaNove, diamante, cataVento, ...deFabrica];
 
 /** Triângulos de uma roda de carro parado. */
 const ALVO_PARADA = 670;
@@ -216,6 +219,7 @@ export function geometriaRoda(id: string, raio: number, largura: number, leve = 
     d.construir(m, med);
     if (leve) simplificar([{ malha: m, peso: () => 1, brilho: 0.006 }], ALVO_PARADA, { miudeza: 0 });
     g = m.geometria();
+    g.name = id;
     prontas.set(chave, g);
   }
   return g;

@@ -276,11 +276,14 @@ const emendaZ = (z: number) => {
 const nosEmenda = [1.18, 1.26, 1.34, 1.42, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, Z_PONTA_CAPO].map((z): P2 => [z, emendaZ(z)]);
 export const yEmendaCapo = new Curva(nosEmenda);
 const acerto = new Curva([...nosEmenda.map(([z, y]): P2 => [z, y - alturaFrente(xCapo.em(z), z)]), [2.26, 0], [2.4, 0]]);
+/** O meio do capô é abaulado e a beirada de trás cai um pouco: é a parte que o motorista enxerga. */
+const peito = new Curva([[1.18, -0.004], [1.42, -0.004], [1.52, 0.003], [1.66, 0.009], [1.78, 0.0085], [1.92, 0.003], [2.05, 0], [2.4, 0]]);
 export const alturaCapo = (x: number, z: number) => {
   const a = Math.abs(x);
   // duas nervuras largas, que abrem do nariz para o para-brisa
   const nervura = 0.0042 * (1 - suave((a - misturar(0.215, 0.285, limitar((2.1 - z) / 0.7))) / 0.022 + 0.5)) * suave((2.12 - z) / 0.25);
-  return alturaFrente(x, z) + acerto.em(limitar(z, 1.18, 2.4)) * (a / xCapo.em(limitar(z, 1.18, 2.3))) ** 4 + nervura;
+  const borda = (a / xCapo.em(limitar(z, 1.18, 2.3))) ** 4;
+  return alturaFrente(x, z) + acerto.em(limitar(z, 1.18, 2.4)) * borda + nervura + peito.em(limitar(z, 1.18, 2.4)) * Math.max(0, 1 - borda);
 };
 /** Capô em coordenada relativa: u = 1 é a emenda do friso. */
 export const capo: Mapa = {
@@ -299,7 +302,8 @@ export const zCapo = (x: number, y: number) => raiz((z) => alturaCapo(x, z) - y,
 
 // ------------------------------------------------------------ para-brisa e teto
 
-const meioVidro = new Linha2([[1.325, 1.09], [1.15, 1.174], [0.98, 1.254], [0.8, 1.333], [0.62, 1.404], [0.455, 1.46]]);
+/** O vidro desce até quase o capô: do banco se vê o capô por cima do painel. */
+const meioVidro = new Linha2([[1.385, 1.061], [1.15, 1.174], [0.98, 1.254], [0.8, 1.333], [0.62, 1.404], [0.455, 1.46]]);
 const nosBeira = [Z_COLA_BASE, 1.0, 0.8, 0.6, Z_COLA_TOPO];
 const beiraVidro = new Linha2(nosBeira.map((z): P2 => [z, calha.em(z)]));
 const xBeira = new Curva(nosBeira.map((z): P2 => [-z, noLado(z, calha.em(z))[0]]));

@@ -430,13 +430,14 @@ export function conchaInterna(m: Malha, pose: PoseEspelho) {
 
 // ------------------------------------------------------------ limpadores e barbatana
 
+/** Em repouso, os da frente ficam deitados na churrasqueira, abaixo da vista do motorista. */
 function limpadores(m: Malha) {
   if (m.leve) return;
   const sobre = (mapa: Mapa, a: number, v: number): P3 => soma(mapa.p(a, v), normalDe(mapa, a, v), 0.003);
   for (const [a0, larg] of [[0.9, 0.86], [-0.02, 0.76]] as const) {
-    const linha = faixa(0, 1, 6).map((k) => sobre(parabrisa, a0 - larg * k * 0.92, 0.006));
+    const linha = faixa(0, 1, 6).map((k) => sobre(parabrisa, a0 - larg * k * 0.92, -0.028));
     const ae = a0 - larg;
-    const e = parabrisa.p(ae, -0.008);
+    const e = parabrisa.p(ae, -0.034);
     braco(m, [e[0], e[1] - 0.004, e[2] + 0.01], linha, normalDe(parabrisa, ae, 0.02));
   }
   const linha = faixa(0, 1, 5).map((k): P3 => soma(porTras(misturar(0.02, 0.36, k), misturar(1.128, 1.137, k), 0), normalCorpo(S_FIM, 1.13), 0.003)).map((q): P3 => [-q[0], q[1], q[2]]);

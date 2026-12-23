@@ -14,7 +14,7 @@ import { arcoVidro, baseVidro, beiraParabrisa, calha, corpo, deTras, EIXO_T, lad
 import { criarQuadro, JANELAS, VISORES } from './mostradores';
 
 export const X_MOTORISTA = 0.385;
-export const EIXO_VOLANTE: P3 = [X_MOTORISTA, 0.9, 0.4];
+export const EIXO_VOLANTE: P3 = [X_MOTORISTA, 0.885, 0.4];
 export const INCLINACAO_VOLANTE = 0.4;
 
 const sZ = (zs: number[]) => zs.map((z) => lado(z, 0.7)[0]);
@@ -226,7 +226,7 @@ function tetoInterno(m: Malha, completo: boolean) {
   // moldura do para-brisa: aba estreita para a coluna não roubar vista
   m.tinta(T.forro, 0.8);
   const inteiro = (metade: P2[]) => [...metade, ...[...metade].reverse().map(([a, v]): P2 => [-a, v])];
-  const pb = arredondar([[0.001, 0.0], [0.972, 0.02, 0.04], [0.972, 0.5], [0.972, 0.965, 0.05], [0.5, 0.968], [0.001, 0.968]], 0, 3);
+  const pb = arredondar([[0.001, -0.02], [0.5, -0.02], [0.8, 0.0], [0.972, 0.02, 0.04], [0.972, 0.5], [0.972, 0.965, 0.05], [0.5, 0.968], [0.001, 0.968]], 0, 3);
   m.beirada(parabrisa, inteiro(pb), [[-0.005, 0.0078], [0, 0.0088], [0.006, 0.015], [0.03, 0.028], [0.075, 0.03]], { avesso: true, escurecer: false });
   // vidro de trás partido: moldura de cima, travessa atrás do aerofólio e moldura de baixo
   m.grade([alto(0, 0.0015), alto(0.004, 0.015), alto(0.02, FUNDO_TETO)], { fechaJ: true, fora: [0, -1, 0], limiar: 60 });
@@ -280,7 +280,7 @@ const PONTA_PAINEL = 0.86;
 /** Perfil do painel a uma distância do centro: tampo, lábio de couro, canaleta e rolo de baixo. */
 function perfilPainel(x: number): P3[] {
   const f = limitar(Math.abs(x) / MEIO_PAINEL);
-  const w = parabrisa.p(f * 0.985, 0.012);
+  const w = parabrisa.p(f * 0.985, misturar(-0.008, 0.012, suave((f - 0.45) / 0.5)));
   const canto = 0.06 * f ** 3;
   const y0 = w[1] - 0.014;
   // recuo atrás do volante, para o lábio não tapar o quadro

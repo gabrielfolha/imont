@@ -1,18 +1,20 @@
 /** Crossover cupê de 2013: ombro alto, friso cromado do farol à coluna, teto de vidro preto em gota e cabine de cockpit. */
 import { Euler, Matrix4 } from 'three';
-import { Malha, limitar, misturar, suave } from './comum/malha';
-import type { P3 } from './comum/malha';
-import { T, TOTAL_TINTAS } from './comum/materiais';
-import { apontarEspelho, montar } from './comum/montagem';
-import type { PoseEspelho, Projeto } from './comum/montagem';
-import { base, criarPecas } from './comum/pecas';
-import { construirCarroceria } from './lumiar-s5/carroceria';
-import { conchaInterna, construirDetalhes, espelhoExterno } from './lumiar-s5/detalhes';
-import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE, painelVivo } from './lumiar-s5/interior';
-import { atlasS5 } from './lumiar-s5/mostradores';
-import type { FabricaCarro } from './tipos';
+import { Malha, limitar, misturar, suave } from '../comum/malha';
+import type { P3 } from '../comum/malha';
+import { T, TOTAL_TINTAS } from '../comum/materiais';
+import { apontarEspelho, montar } from '../comum/montagem';
+import type { PoseEspelho, Projeto } from '../comum/montagem';
+import { base, criarPecas } from '../comum/pecas';
+import { construirCarroceria } from './carroceria';
+import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
+import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE, painelVivo } from './interior';
+import { atlasS5 } from './mostradores';
+import type { FabricaCarro } from '../tipos';
 
-const OLHO: P3 = [0.385, 1.25, -0.1];
+export { ficha } from './ficha';
+
+const OLHO: P3 = [0.385, 1.285, -0.1];
 
 function projetar(completo: boolean): Projeto {
   const pecas = criarPecas(!completo);
@@ -43,12 +45,12 @@ function projetar(completo: boolean): Projeto {
   }
   return {
     pecas, volante: completo ? volante : null, eixoVolante: EIXO_VOLANTE, inclinacaoVolante: INCLINACAO_VOLANTE, espelhos, olho: OLHO,
-    cor: '#4a4038', acabamento: 'metalico', roda: 'cata-vento', corSeta: '#b3a08a', alvo: 42300,
+    cor: '#4a4038', acabamento: 'metalico', roda: 'cata-vento', corSeta: '#b3a08a', alvo: 42300, alvoParado: 9300,
     painel: painelVivo, atlas: atlasS5,
   };
 }
 
-export const criarLumiarS5: FabricaCarro = (ficha) => montar(ficha, 'lumiar-s5', () => projetar(true));
+export const criar: FabricaCarro = (ficha) => montar(ficha, 'lumiar-s5', () => projetar(true));
 
 /** Versão para carro parado no cenário. */
-export const criarLumiarS5Estacionado: FabricaCarro = (ficha) => montar(ficha, 'lumiar-s5-parado', () => projetar(false), true);
+export const criarEstacionado: FabricaCarro = (ficha) => montar(ficha, 'lumiar-s5-parado', () => projetar(false), true);

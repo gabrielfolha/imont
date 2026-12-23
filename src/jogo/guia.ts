@@ -28,7 +28,7 @@ export interface Situacao {
   rumo: number;
   velocidade: number;
   marcha: Marcha;
-  /** A ré só entra pela tecla R (câmbio manual ou pedais no trackpad). */
+  /** A ré só entra pela tecla R: tudo, menos o automático com os pedais como em jogo. */
   manual: boolean;
   /** Volante e pedais no trackpad. */
   dedo: boolean;
@@ -68,8 +68,8 @@ export function capricho(m: Missao, e: Encaixe): string {
 /** Palavras do lado da vaga e do lado de fora: o mesmo texto serve à vaga da direita e à da esquerda. */
 const lados = (s: Situacao) =>
   s.manobra.via.lado === 1
-    ? { dela: 'direita', fora: 'esquerda', teclaDela: 'D', teclaFora: 'A', teclaSeta: 'ponto (.)', reDela: 'reDireita', reFora: 'reEsquerda' } as const
-    : { dela: 'esquerda', fora: 'direita', teclaDela: 'A', teclaFora: 'D', teclaSeta: 'vírgula (,)', reDela: 'reEsquerda', reFora: 'reDireita' } as const;
+    ? { dela: 'direita', fora: 'esquerda', teclaDela: 'D', teclaFora: 'A', teclaSeta: 'E', reDela: 'reDireita', reFora: 'reEsquerda' } as const
+    : { dela: 'esquerda', fora: 'direita', teclaDela: 'A', teclaFora: 'D', teclaSeta: 'Q', reDela: 'reEsquerda', reFora: 'reDireita' } as const;
 
 const girar = (s: Situacao, lado: string, tecla: string) => (s.dedo ? `Deslize o dedo para a ${lado}` : `Segure ${tecla}`);
 
@@ -102,7 +102,7 @@ function aFaixa(s: Situacao): Passo | null {
     return { etapa: 1, icone: falta < 1 ? 'pare' : 'frente', texto: 'Suba e pare dentro da faixa amarela', nota: falta < 1 ? 'Pare agora' : `Faltam ${metros(falta)}` };
   }
   if (s.z > z1 - 0.6) return null;
-  return { etapa: 2, icone: 'frente', texto: 'Saia sem deixar o carro voltar', nota: `Segure Espaço, acelere${s.dedo ? '' : ' com W'} e só então solte o Espaço` };
+  return { etapa: 2, icone: 'frente', texto: 'Saia sem deixar o carro voltar', nota: `Com o freio de mão puxado, acelere${s.dedo ? '' : ' com W'} e só então solte: Espaço` };
 }
 
 const naVaga = (s: Situacao): Passo => {

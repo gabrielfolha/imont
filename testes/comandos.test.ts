@@ -1,23 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { ROTACAO, forcaManual } from '../src/fisica/trem';
+import { lumiar4 } from '../src/carros';
+import { conjuntos } from '../src/carros/conjuntos';
 import { AJUSTES_PADRAO, limparAjustes } from '../src/jogo/ajustes';
 import { Cambio } from '../src/jogo/cambio';
 import { Dedo } from '../src/jogo/dedo';
 import { ACOES } from '../src/jogo/entrada';
 import { VolanteTeclado, volantePorDedo } from '../src/jogo/volante';
-import { DT, Ensaio, jolt, planoInclinado } from './apoio';
+import { DT, Ensaio, NADA, jolt, novaPartida, planoInclinado } from './apoio';
 
-const TREM = { acelerador: 1, freio: 1, marchaLenta: 6 };
-const nada = { frente: 0, tras: 0, volante: 0, freioMao: 0 };
+const caixa = lumiar4.transmissao;
 
 describe('câmbio manual', () => {
-  it('Shift sobe, Ctrl desce; E fica livre para entrar e sair do carro', () => {
+  it('Shift sobe, Ctrl desce; setas no Q e no E; F fica livre para entrar e sair do carro', () => {
     expect([ACOES.ShiftLeft, ACOES.ShiftRight, ACOES.ControlLeft, ACOES.ControlRight]).toEqual(['subir', 'subir', 'descer', 'descer']);
-    expect(ACOES.KeyE).toBeUndefined();
+    expect([ACOES.KeyQ, ACOES.KeyE, ACOES.KeyF]).toEqual(['setaEsquerda', 'setaDireita', undefined]);
   });
 
   it('sobe e desce em sequência, passando pelo N, sem pular marcha', () => {
-    const c = new Cambio('manual');
+    const c = new Cambio('manual', caixa);
     expect(c.marcha).toBe('N');
     const vistas = [1, 1, 1, 1, 1, 1].map(() => (c.trocar(1, 3), c.marcha));
     expect(vistas).toEqual(['1', '2', '3', '4', '5', '5']);
@@ -25,32 +25,41 @@ describe('câmbio manual', () => {
     expect(c.marcha).toBe('N');
   });
 
-  it('ré só entra quase parado, pela sequência e pela tecla R', () => {
-    const c = new Cambio('manual');
+  it('a alavanca tem as marchas da ficha: nove numa, uma só no CVT', () => {
+    const nove = new Cambio('manual', conjuntos.major.transmissao);
+    for (let i = 0; i < 12; i++) nove.trocar(1, 3);
+    expect(nove.marcha).toBe('9');
+    const cvt = new Cambio('manual', { tipo: 'cvt', marchas: [2.4, 0.4] });
+    expect(cvt.posicoes).toEqual(['R', 'N', 'D']);
+    cvt.alternarRe(0);
+    cvt.alternarRe(0);
+    expect(cvt.marcha).toBe('D');
+  });
+
+  it('a reduzida multiplica a força e recomeçar a missão desengata', async () => {
+    const p = novaPartida(await jolt(), { ...lumiar4, ...conjuntos.tufao });
+    // em primeira, com o motor colado nas rodas, a velocidade por giro cai na relação da caixa
+    const porGiro = (reduzida: boolean) => {
+      p.trocarCambio('manual');
+      p.comecar(2);
+      p.carro.trem.reduzida = reduzida;
+      p.cambio.trocar(1, 0);
+      for (let t = 0; t < 3; t += DT) p.avancar(DT, () => ({ ...NADA, frente: 0.5 }));
+      return p.carro.velocidade / p.carro.trem.rpm;
+    };
+    expect(porGiro(false) / porGiro(true)).toBeCloseTo(conjuntos.tufao.transmissao.reduzida, 0);
+    p.carro.trem.reduzida = true;
+    p.comecar(0);
+    expect(p.carro.trem.reduzida).toBe(false);
+    p.destruir();
+  });
+
+  it('pela sequência, a ré só entra quase parado', () => {
+    const c = new Cambio('manual', caixa);
     expect(c.trocar(-1, 2)).toBe(false);
-    expect(c.alternarRe(2)).toBe(false);
     expect(c.marcha).toBe('N');
-    expect(c.alternarRe(0.2)).toBe(true);
+    expect(c.trocar(-1, 0.2)).toBe(true);
     expect(c.marcha).toBe('R');
-    c.alternarRe(0);
-    expect(c.marcha).toBe('1');
-  });
-
-  it('R também engata a ré no automático', () => {
-    const c = new Cambio();
-    c.passo(nada, 0, DT);
-    c.alternarRe(0);
-    expect(c.passo({ ...nada, tras: 1 }, 0, DT)).toMatchObject({ marcha: 'R', acelerador: 1 });
-    c.alternarRe(0);
-    expect(c.marcha).toBe('D');
-  });
-
-  it('marcha errada tem consequência', () => {
-    // quinta parado quase não empurra; primeira esticada segura o carro ao soltar o pé
-    expect(forcaManual('5', 0.5, 1, 870, TREM)).toBeLessThan(forcaManual('1', 0.5, 1, 870, TREM) * 0.3);
-    expect(forcaManual('1', 8, 0, 870, TREM)).toBeLessThan(forcaManual('3', 8, 0, 870, TREM) * 1.8);
-    // no limite de giro o motor corta
-    expect(forcaManual('1', (ROTACAO.corte + 100) / 640, 1, 870, TREM)).toBeLessThanOrEqual(0);
   });
 
   it('anda de verdade: sai em primeira melhor que em terceira', async () => {
@@ -139,19 +148,6 @@ describe('pedais no trackpad', () => {
     d.soltar();
     expect(andar(d, 5, -5, 20)).toBeGreaterThan(80);
     expect(d.pe).toBeGreaterThan(0.3);
-  });
-
-  it('no automático os pedais não trocam de papel na ré, e a ré é pela tecla R', () => {
-    const c = new Cambio();
-    const pes = { ...nada, pes: true };
-    c.passo(pes, 0, DT);
-    expect(c.passo({ ...pes, tras: 1 }, 0, DT)).toMatchObject({ acelerador: 0, freio: 1 });
-    expect(c.passo({ ...pes, frente: 0.4 }, 0, DT)).toMatchObject({ marcha: 'D', acelerador: 0.4, freio: 0 });
-    expect(c.alternarRe(0)).toBe(true);
-    for (let i = 0; i < 480; i++) c.passo({ ...pes, tras: 1 }, 0, DT);
-    expect(c.passo({ ...pes, frente: 0.3 }, 0, DT)).toMatchObject({ marcha: 'R', acelerador: 0.3, freio: 0 });
-    for (let i = 0; i < 480; i++) c.passo({ ...pes, freioMao: 1 }, 0, DT);
-    expect(c.marcha).toBe('P');
   });
 });
 

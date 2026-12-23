@@ -2,41 +2,14 @@ import { AJUSTES_PADRAO, type Ajuda, type Ajustes, CONTROLES, type Opcoes, salva
 import { PONTOS_SETA, type Resultado } from '../jogo/avaliacao';
 import type { Missao } from '../mapa/missoes';
 import { botao, el, svg } from './dom';
+import { escolha } from './escolha';
 import { segundos } from './hud';
-
-const TECLAS: [string[], string][] = [
-  [['W', 'S'], 'acelerar e frear (ou setas)'],
-  [['A', 'D'], 'volante'],
-  [['Alt'], 'segurar: meio pé no pedal'],
-  [['Espaço'], 'freio de mão; com o carro estacionado, termina a missão'],
-  [['Q'], 'nos pedais do trackpad: tirar o pé (um clique também)'],
-  [['R'], 'engatar a ré; de novo, volta para a frente'],
-  [['Shift', 'Ctrl'], 'no manual: subir e descer marcha'],
-  [[',', '.', 'P'], 'seta para a esquerda, para a direita e pisca-alerta'],
-  [['Z', 'X', 'V'], 'olhar para a esquerda, direita e para trás'],
-  [['C'], 'trocar de câmera (de fora, motorista, roda, de cima); arraste para olhar em volta'],
-  [['F'], 'mostrar ou esconder os espelhos na tela'],
-  [['Backspace'], 'recomeçar'],
-  [['M', 'T', 'Esc'], 'som, ajustes, menu'],
-];
-
-const teclado = () => el('dl', { class: 'teclas' }, ...TECLAS.flatMap(([ks, t]) => [el('dt', {}, ...ks.map((k) => el('kbd', {}, k))), el('dd', {}, t)]));
-
-/** Grupo de botões em que um fica marcado. */
-function escolha<T extends string>(titulo: string, itens: { valor: T; nome: string; nota: string }[], atual: () => T, mudar: (v: T) => void): { raiz: HTMLElement; marcar(): void } {
-  const nota = el('small');
-  const botoes = itens.map((i) => botao(i.nome, () => { mudar(i.valor); marcar(); }, ''));
-  const marcar = () => itens.forEach((i, k) => {
-    botoes[k]!.setAttribute('aria-pressed', String(i.valor === atual()));
-    if (i.valor === atual()) nota.textContent = i.nota;
-  });
-  marcar();
-  return { raiz: el('fieldset', { class: 'escolha' }, el('legend', {}, titulo), el('div', { class: 'fila' }, ...botoes), nota), marcar };
-}
 
 export interface AcoesMenu {
   jogar(missao: number): void;
   continuar(): void;
+  garagem(): void;
+  teclas(): void;
   opcoesMudaram(): void;
 }
 
@@ -45,6 +18,8 @@ export class Menu {
   readonly raiz = el('div', { class: 'cobertura' });
   private readonly retomar: HTMLButtonElement;
   private readonly missoes: ReturnType<typeof escolha<string>>;
+  private readonly carro = el('b');
+  private readonly tinta = el('i');
   private missao = 0;
 
   constructor(missoes: readonly Missao[], opcoes: Opcoes, acoes: AcoesMenu) {
@@ -57,17 +32,17 @@ export class Menu {
     this.raiz.append(el('div', { class: 'menu' },
       el('header', {}, el('h1', {}, 'iMont'), el('p', { class: 'sub' }, 'Estacione de verdade numa rua de bairro brasileira.')),
       this.missoes.raiz,
+      el('div', { class: 'carroDaVez' }, this.tinta, el('span', {}, 'Carro ', this.carro), botao('Abrir garagem', () => acoes.garagem(), 'botao leve')),
       escolha('Câmbio', [
-        { valor: 'automatico', nome: 'Automático', nota: 'W anda para a frente, S freia. Parado, solte e aperte S de novo para a ré.' },
-        { valor: 'manual', nome: 'Manual', nota: 'W é acelerador e S é freio. Shift sobe a marcha e Ctrl desce. A embreagem é automática.' },
+        { valor: 'automatico', nome: 'Automático', nota: 'Só acelerar e frear. R engata a ré e, de novo, volta para a frente.' },
+        { valor: 'manual', nome: 'Manual', nota: 'Shift sobe a marcha e Ctrl desce. R engata a ré. A embreagem é automática.' },
       ], () => opcoes.cambio, (v) => { opcoes.cambio = v; salvar(); }).raiz,
       escolha('Comandos', [
         { valor: 'teclado', nome: 'Teclado', nota: 'A e D giram. O volante fica onde está com o carro parado.' },
         { valor: 'trackpad', nome: 'Volante no trackpad', nota: 'Clique na rua para prender o ponteiro e deslize o dedo para girar. O volante fica onde o dedo parou. W e S nos pedais. Esc solta.' },
-        { valor: 'pedais', nome: 'Volante e pedais no trackpad', nota: 'Deslize para os lados para girar, para a frente para acelerar e para trás para frear. Tudo fica onde o dedo parou. Um clique ou Q tira o pé na hora. R engata a ré.' },
+        { valor: 'pedais', nome: 'Volante e pedais no trackpad', nota: 'Deslize para os lados para girar, para a frente para acelerar e para trás para frear. Tudo fica onde o dedo parou. Um clique tira o pé na hora. R engata a ré.' },
       ], () => opcoes.direcao, (v) => { opcoes.direcao = v; salvar(); }).raiz,
-      el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.missao))),
-      teclado(),
+      el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.missao)), botao('Ver as teclas', () => acoes.teclas(), 'botao leve')),
     ));
     this.mostrar(false);
   }
@@ -79,6 +54,12 @@ export class Menu {
 
   esconder(): void {
     this.raiz.hidden = true;
+  }
+
+  /** O carro com que se vai jogar. */
+  mostrarCarro(nome: string, cor: string): void {
+    this.carro.textContent = nome;
+    this.tinta.style.background = cor;
   }
 
   get escolhida(): number {
@@ -168,6 +149,10 @@ export function painelAjustes(ajustes: Ajustes, opcoes: Opcoes, mudou: () => voi
     { valor: 'normal', nome: 'Normal', nota: 'O lugar no minimapa e o sensor de estacionamento. O resto é com você.' },
     { valor: 'completa', nome: 'Completa', nota: 'Passo a passo da manobra, com medidas, planta dos pneus e trajeto.' },
   ], () => opcoes.ajuda, (v) => { opcoes.ajuda = v; salvarOpcoes(opcoes); mudou(); });
+  const pedais = escolha<Opcoes['pedais']>('Pedais', [
+    { valor: 'carro', nome: 'Como no carro', nota: 'W sempre acelera e S sempre freia. A tecla R engata a ré.' },
+    { valor: 'jogo', nome: 'Como em jogo', nota: 'No automático, S freia e, parado, outro toque dá ré. De ré, W freia. No trackpad não muda.' },
+  ], () => opcoes.pedais, (v) => { opcoes.pedais = v; salvarOpcoes(opcoes); });
   const padrao = botao('Voltar ao padrão', () => {
     Object.assign(ajustes, AJUSTES_PADRAO);
     atualizar.forEach((f) => f());
@@ -175,5 +160,5 @@ export function painelAjustes(ajustes: Ajustes, opcoes: Opcoes, mudou: () => voi
     mudou();
   }, 'botao leve');
   return el('aside', { class: 'ajustes', hidden: '', 'aria-label': 'Ajustes' },
-    el('h2', {}, 'Ajustes'), el('p', {}, 'Mexa dirigindo. Tudo fica salvo neste navegador.'), ajuda.raiz, ...linhas, el('div', { class: 'fila' }, copiar, padrao));
+    el('h2', {}, 'Ajustes'), el('p', {}, 'Mexa dirigindo. Tudo fica salvo neste navegador.'), ajuda.raiz, pedais.raiz, ...linhas, el('div', { class: 'fila' }, copiar, padrao));
 }
