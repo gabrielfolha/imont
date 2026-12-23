@@ -81,7 +81,8 @@ export class APe {
 
   passo(dt: number, c: ComandoAPe): void {
     const { modo, andante } = this.quem;
-    this.alvo = modo === 'aPe' ? this.bordo.partida.frota.perto(andante.x, andante.z, ALCANCE - 0.1) : null;
+    const perto = modo === 'aPe' ? this.bordo.partida.frota.perto(andante.x, andante.z, ALCANCE - 0.1) : null;
+    this.alvo = perto && this.bordo.pronto(perto) ? perto : null;
     if (!this.fora) return void (this.multidao.outros = []);
     this.quem.passo(dt, c, this.camera.rumo, this.multidao.pessoas);
     this.multidao.outros = this.quem.modo === 'aPe' || this.quem.modo === 'indo' ? [this.quem.andante] : [];

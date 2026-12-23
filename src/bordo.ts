@@ -7,7 +7,7 @@ import type { FotoCarro } from './fisica/carro';
 import type { CarroDaRua } from './fisica/frota';
 import { pontas } from './fisica/forma';
 import type { Jolt } from './fisica/jolt';
-import { carroDe } from './garagem/catalogo';
+import { carregarCarro, carroDe } from './garagem/catalogo';
 import { type CarroMontado, montarCarro, vestir } from './garagem/modelos';
 import type { Visual, Visuais } from './garagem/visual';
 import type { Ajustes, Opcoes } from './jogo/ajustes';
@@ -79,6 +79,24 @@ export class Bordo {
   /** O carro que o jogador escolheu na garagem, que pode não ser o que ele dirige agora. */
   get escolhido(): CarroMontado {
     return montarCarro(carroDe(this.partida.daMissao.carro.ficha.id));
+  }
+
+  /** Baixa e monta o modelo inteiro de cada carro da rua, atrás de uma tela de espera: entrar num deles depois não engasga. */
+  async preparar(respirar: () => Promise<void>): Promise<void> {
+    for (const id of new Set(this.partida.frota.carros.map((c) => c.carro.ficha.id))) {
+      try {
+        await carregarCarro(id);
+        montarCarro(carroDe(id));
+      } catch {
+        // sem rede para este: ele fica fora de alcance até ser baixado
+      }
+      await respirar();
+    }
+  }
+
+  /** Já dá para mostrar este carro por inteiro. */
+  pronto(c: CarroDaRua): boolean {
+    return carroDe(c.carro.ficha.id).ficha.id === c.carro.ficha.id;
   }
 
   /** O jogador escolheu outro carro do mundo: ele ganha o modelo inteiro, e o que ficou para trás volta ao leve, os dois no mesmo lugar e com a mesma cara. */

@@ -96,6 +96,7 @@ export class Jogo {
     await avisar(0.38, 'Montando o carro');
     await carregarCarro(lerOpcoes().carro);
     const jogo = new Jogo(J, app, video, cenario);
+    await jogo.bordo.preparar(respirar);
     await jogo.aquecer(trecho(0.45, 0.72));
     return jogo;
   }
@@ -256,6 +257,7 @@ export class Jogo {
       await carregarCarro(id);
       await respirar();
       this.embarcarEm(id);
+      await this.bordo.preparar(respirar);
     } finally {
       cobre.remove();
     }
