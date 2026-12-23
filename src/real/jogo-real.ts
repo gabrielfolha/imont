@@ -367,7 +367,8 @@ export class JogoReal {
     }
     const foto = p.foto();
     // o mundo segue quem joga, no carro ou a pé
-    const [x, z] = this.aPe.fora ? [this.aPe.quem.andante.x, this.aPe.quem.andante.z] : [foto.pos[0], foto.pos[2]];
+    // só vale o lugar do personagem quando ele já anda; passando pela porta, ele ainda está no carro
+    const [x, z] = this.aPe.quem.modo === 'aPe' ? [this.aPe.quem.andante.x, this.aPe.quem.andante.z] : [foto.pos[0], foto.pos[2]];
     this.cidade.atualizar(x, z);
     p.estacionados.seguir(x, z);
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
@@ -413,7 +414,8 @@ export class JogoReal {
     this.sol.seguir(this.aPe.fora ? this.alvoDoSol.set(x, this.aPe.quem.pe[1], z) : this.modelo.grupo.position);
     const vez = this.rodizio.vez(p.carro.velocidade);
     r.shadowMap.needsUpdate = vez.sombra;
-    const naTela = this.tela === 'jogando' ? espelhosNaTela(this.opcoes, dentro) : null;
+    // a pé não há retrovisor na tela
+    const naTela = this.tela === 'jogando' && !this.aPe.fora ? espelhosNaTela(this.opcoes, dentro) : null;
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
     if (naTela || dentro) this.espelhos.desenhar(r, this.cena, this.modelo, vez.espelhos);
     r.render(this.cena, camera);
