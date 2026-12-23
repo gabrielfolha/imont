@@ -122,6 +122,7 @@ describe('a câmera que o mouse vira', () => {
   /** Para onde a câmera olha, em graus a partir da frente do carro. */
   const ensaio = (nome: NomeCamera) => {
     const c = new Cameras();
+    c.chao = () => 0;
     c.trocar(nome);
     const passar = (segundos: number, v: number) => {
       for (let t = 0; t < segundos; t += 1 / 60) c.atualizar(modelo, v, { esquerda: false, direita: false, tras: false }, AJUSTES_PADRAO, { re: v < 0, lado: 1, vao: 9 }, 1 / 60);

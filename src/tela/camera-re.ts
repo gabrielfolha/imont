@@ -9,7 +9,7 @@ import { ABERTURA, LENTE, naImagem, noDesenho } from './lente-re';
 import { type OlhoDaRe, olhoDaRe } from './olho-da-re';
 
 /** Tamanho do desenho, em pontos da placa. */
-const [LARGURA, ALTURA] = [600, 400];
+const [LARGURA, ALTURA] = [784, 560];
 /** A telinha mostra tudo miúdo: as construções longe entram na versão simples cinco vezes mais cedo que na vista principal. */
 const MIUDEZA = 0.2;
 /** Quanto a imagem entra por baixo da moldura, em pontos, para os cantos redondos taparem os dela. O desenho das guias entra igual, em camera-re.css. */
@@ -17,7 +17,7 @@ const SOB_A_MOLDURA = 3;
 /** De quantos em quantos quadros se confere onde a telinha está na página. */
 const CONFERIR = 4;
 /** Metade da caixa do desenho das guias. */
-const [CX, CY] = [150, 100];
+const [CX, CY] = [140, 100];
 const X = new Vector3(1, 0, 0);
 
 /** Com a ajuda em "nenhuma" só valem os olhos e os espelhos. */

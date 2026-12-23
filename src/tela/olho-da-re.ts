@@ -13,14 +13,14 @@ export interface OlhoDaRe {
   comeca: number;
 }
 
-/** Alturas (m) em que a traseira é medida, de 5 em 5 cm. */
-const ALTURAS = Array.from({ length: 18 }, (_, i) => 0.3 + i * 0.05);
-/** Até aqui é para-choque; daqui para cima, a tampa onde a câmera mora. */
-const [PARA_CHOQUE, TAMPA] = [0.72, 0.74];
-/** Altura que se procura para a câmera, quanto ela sai da lataria e o ângulo em que a beirada do para-choque aparece bem. */
-const [BOA, FORA, BEIRADA] = [0.95, 0.03, (66 * Math.PI) / 180];
+/** Alturas (m) em que a traseira é medida, de 2,5 em 2,5 cm. */
+const ALTURAS = Array.from({ length: 35 }, (_, i) => 0.3 + i * 0.025);
+/** Daqui para cima é a tampa, onde a câmera mora. */
+const TAMPA = 0.74;
+/** Altura que se procura para a câmera, quanto ela sai da lataria e o ângulo abaixo do horizonte em que se quer a beirada do para-choque. */
+const [BOA, FORA, BEIRADA] = [0.95, 0.02, (74 * Math.PI) / 180];
 /** Altura da imagem em que se quer a beirada, de -1 a 1, e quanto a câmera pode se inclinar. */
-const [PE, INCLINA] = [0.84, [0.42, 0.66]] as const;
+const [PE, INCLINA] = [0.84, [0.42, 0.74]] as const;
 /** Um dedo ao lado do meio, para não passar rente às emendas do modelo. */
 const MEIO = 0.013;
 
@@ -76,18 +76,17 @@ export function olhoDaRe(modelo: ModeloCarro, ficha: Pick<FichaCarro, 'entreEixo
   modelo.grupo.updateMatrixWorld(true);
   const z = perfil(modelo.grupo);
   const traseira = ficha.entreEixos / 2 + ficha.balancoDianteiro - ficha.comprimento;
-  const ponta = Math.min(traseira + 0.3, ...z.filter((_, i) => ALTURAS[i]! < PARA_CHOQUE));
-  const beirada = ALTURAS.filter((y, i) => y < PARA_CHOQUE && z[i]! < ponta + 0.04).at(-1) ?? 0.5;
   const lugares = ALTURAS.flatMap((y, i) => {
-    if (y < TAMPA || y < beirada + 0.15 || z[i]! > ponta + 0.9) return [];
-    const recuo = z[i]! - FORA - ponta;
-    const desce = Math.atan2(y - beirada, recuo);
-    return [{ y, recuo, desce, custo: Math.abs(y - BOA) + 3 * Math.max(0, desce - BEIRADA) }];
+    if (y < TAMPA || z[i]! > traseira + 0.9) return [];
+    const fundo = z[i]! - FORA;
+    // o que o próprio carro tapa: a beirada mais alta, vista daqui, de tudo que sai mais que a câmera
+    const desce = Math.min(Math.PI / 2, ...ALTURAS.slice(0, i).flatMap((h, k) => (z[k]! < fundo ? [Math.atan2(y - h, fundo - z[k]!)] : [])));
+    return [{ y, fundo, desce, custo: Math.abs(y - BOA) + 1.5 * Math.abs(desce - BEIRADA) }];
   });
-  const { y, recuo, desce } = lugares.sort((a, b) => a.custo - b.custo)[0] ?? { y: BOA, recuo: -FORA, desce: Math.PI / 2 };
+  const { y, fundo, desce } = lugares.sort((a, b) => a.custo - b.custo)[0] ?? { y: BOA, fundo: traseira - FORA, desce: Math.PI / 2 };
   const inclinacao = limitar(desce - anguloEm(PE), ...INCLINA);
   const primeiro = Math.min(desce, inclinacao + anguloEm(1));
-  const olho = { onde: new Vector3(0, y, ponta + recuo), inclinacao, comeca: limitar(y / Math.tan(primeiro) - recuo, 0, 0.35) };
+  const olho = { onde: new Vector3(0, y, fundo), inclinacao, comeca: limitar(y / Math.tan(primeiro) - (fundo - traseira), 0, 0.35) };
   medidos.set(modelo, olho);
   return olho;
 }
