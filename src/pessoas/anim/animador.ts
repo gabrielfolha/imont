@@ -28,6 +28,29 @@ interface Feitio {
   atraso: number;
 }
 
+export interface PeLivre {
+  /** Tornozelo. */
+  p: V3;
+  rumo: number;
+  inclina: number;
+}
+
+/** Corpo que não está andando: sentado no banco, passando pela porta. Tudo no espaço de quem o carrega (o carro). */
+export interface Encaixe {
+  quadril: V3;
+  rumo: number;
+  /** Bacia deitada para trás (negativo) e tombada para um lado. */
+  inclina: number;
+  tomba: number;
+  /** Tronco dobrado para a frente. */
+  curva: number;
+  /** 0 em pé, 1 sentado: para onde o joelho dobra. */
+  sentado: number;
+  pes: Record<'E' | 'D', PeLivre>;
+  /** Ponto em que cada mão pega e com que firmeza, de 0 a 1. */
+  maos: Record<'E' | 'D', { p: V3; forca: number }>;
+}
+
 interface Gesticulando {
   nome: NomeGesto;
   g: Gesto;
@@ -38,6 +61,7 @@ interface Gesticulando {
 
 const zeros = (): Extras => ({ baixa: 0, vira: 0, deita: 0, curva: 0, boca: 0, testa: 0 });
 const LADOS = ['E', 'D'] as const;
+const DO_TRONCO = [O.cintura, O.peito, ...DO_BRACO.E, ...DO_BRACO.D];
 
 export class Animador {
   readonly armacao: Armacao;
@@ -55,6 +79,10 @@ export class Animador {
   private olharV = 0;
   private olharH = 0;
   private yChao: number | null = null;
+  private readonly deAntes = new Pose();
+  /** Segundos desde que largou o andar para se encaixar em alguma coisa; nulo andando. */
+  private encaixadoHa: number | null = null;
+  private soltoHa = 1;
   /** Sacola em cada mão, de 0 a 1. */
   readonly sacolas = { E: 0, D: 0 };
   /** Ponto do mundo para onde a pessoa olha, ou nulo. */
@@ -93,6 +121,55 @@ export class Animador {
     this.passos.plantar(c.x, c.z, c.rumo);
     this.alturaQuadril = this.yChao = null;
     this.inclinado = this.lado = 0;
+    if (this.encaixadoHa !== null) {
+      this.deAntes.copiar(this.pose);
+      this.soltoHa = 0;
+    }
+    this.encaixadoHa = null;
+  }
+
+  /** Resolve o corpo preso em alguma coisa: quadril, pés e mãos vêm prontos, no espaço dela. */
+  encaixar(dt: number, e: Encaixe): void {
+    this.relogio += dt;
+    if (this.encaixadoHa === null) this.deAntes.copiar(this.pose);
+    const ha = (this.encaixadoHa = (this.encaixadoHa ?? 0) + dt);
+    const { base: p, pose } = this;
+    const { lugar, desvio, medidas: m } = this.esqueleto;
+    const respira = Math.sin((this.relogio + this.feitio.atraso) * 1.7) * 0.008;
+    p.zerar();
+    p.por('quadril', giro(e.inclina, 0, e.tomba));
+    p.por('cintura', giro(e.curva * 0.5 - e.inclina * 0.15, 0, -e.tomba * 0.3));
+    p.por('peito', giro(e.curva * 0.5 - e.inclina * 0.1 + respira, 0, -e.tomba * 0.3));
+    for (const l of LADOS) porBraco(p, l, { frente: 0.35 * e.sentado + 0.08, abre: 0.14, torce: -0.1, cotovelo: mistura(0.3, 1, e.sentado), fecha: Math.max(0.2, e.maos[l].forca * 0.75) });
+    for (const o of ['celular', 'chave', 'nota', 'sacolaE', 'sacolaD'] as const) p.esticar(o, 0);
+    pose.copiar(p);
+    // o começo sai da pose em que a pessoa estava
+    pose.rumo(this.deAntes, 1 - degrau(0, 0.35, ha), DO_TRONCO);
+    const x = zeros();
+    this.gesticular(dt, x);
+    const c: Corpo = { x: e.quadril[0], y: e.quadril[1] - lugar[O.quadril]![1], z: e.quadril[2], rumo: e.rumo, vx: 0, vz: 0 };
+    this.yChao = c.y;
+    this.cabeca(dt, c, x);
+    const vira = deRumo(e.rumo);
+    const q = juntar(vira, pose.ler(O.quadril));
+    for (const l of LADOS) {
+      const de = soma(e.quadril, girarV(q, desvio[O[`coxa${l}` as Osso]]!));
+      const { p: alvo, rumo, inclina } = e.pes[l];
+      const fora = (l === 'E' ? 1 : -1) * 0.16 * e.sentado;
+      const polo: V3 = [Math.sin(rumo) + Math.cos(e.rumo) * fora, 0.12 + e.sentado * 1.3, Math.cos(rumo) - Math.sin(e.rumo) * fora];
+      const { cima, baixo } = dobrar(de, alvo, m.coxa, m.canela, polo);
+      this.porPerna(l, inverso(q), cima, baixo, rumo, inclina, 0);
+    }
+    this.armacao.resolver(pose, [c.x, c.y, c.z], vira);
+    for (const l of LADOS) if (e.maos[l].forca > 0.01) this.alcancar(l, e.maos[l].p, e.maos[l].forca, c);
+  }
+
+  private porPerna(l: 'E' | 'D', inv: Quat, cima: Quat, baixo: Quat, rumo: number, inclina: number, ponta: number): void {
+    const { pose: p } = this;
+    p.por(`coxa${l}` as Osso, juntar(inv, cima));
+    p.por(`canela${l}` as Osso, juntar(inverso(cima), baixo));
+    p.por(`pe${l}` as Osso, juntar(inverso(baixo), juntar(deRumo(rumo), giro(inclina))));
+    p.por(`ponta${l}` as Osso, giro(ponta));
   }
 
   /** Avança e resolve o corpo em pé, andando ou parado. */
@@ -103,6 +180,8 @@ export class Animador {
     const x = zeros();
     this.balanco(dt, c);
     this.pose.copiar(this.base);
+    this.soltoHa += dt;
+    this.pose.rumo(this.deAntes, 1 - degrau(0, 0.35, this.soltoHa), DO_TRONCO);
     this.gesticular(dt, x);
     this.cabeca(dt, c, x);
     this.pernas(dt, c);
@@ -248,10 +327,7 @@ export class Animador {
       const frenteCorpo: V3 = [Math.sin(c.rumo), 0, Math.cos(c.rumo)];
       const polo: V3 = [frentePe[0] * 0.55 + frenteCorpo[0] * 0.45, 0.12, frentePe[2] * 0.55 + frenteCorpo[2] * 0.45];
       const { cima, baixo } = dobrar(quadril, a.tornozelo, m.coxa, m.canela, polo);
-      p.por(`coxa${l}` as Osso, juntar(inv, cima));
-      p.por(`canela${l}` as Osso, juntar(inverso(cima), baixo));
-      p.por(`pe${l}` as Osso, juntar(inverso(baixo), juntar(deRumo(a.rumo), giro(a.inclina))));
-      p.por(`ponta${l}` as Osso, giro(a.ponta));
+      this.porPerna(l, inv, cima, baixo, a.rumo, a.inclina, a.ponta);
     });
     armacao.resolver(p, [c.x, y0, c.z], vira);
   }

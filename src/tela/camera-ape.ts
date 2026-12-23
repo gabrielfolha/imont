@@ -1,0 +1,77 @@
+import { type PerspectiveCamera, Vector3 } from 'three';
+import { type V3, limitar } from '../fisica/matematica';
+
+/** Quanto dá para ir de um ponto numa direção sem atravessar nada. */
+export type Livre = (de: V3, direcao: V3, ate: number) => number;
+
+const PIVO = 1.5;
+const OMBRO = 0.36;
+const DISTANCIA = 2.75;
+const suavizar = (dt: number, tempo: number) => 1 - Math.exp(-dt / tempo);
+const menorAngulo = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Câmera por cima do ombro direito de quem está a pé. O dedo ou o mouse giram; sozinha, ela volta devagar para trás de quem anda. */
+export class CameraAPe {
+  /** Para onde se olha: 0 é +Z, positivo vira para +X. */
+  rumo = 0;
+  private altura = -0.13;
+  private distancia = DISTANCIA;
+  private parada = 9;
+  private lente = 56;
+  private y: number | null = null;
+
+  /** Começa atrás de quem olha para este rumo. */
+  comecar(rumo: number): void {
+    this.rumo = rumo;
+    this.altura = -0.13;
+    this.distancia = DISTANCIA;
+    this.parada = 9;
+    this.y = null;
+  }
+
+  arrastar(dx: number, dy: number): void {
+    this.rumo = menorAngulo(this.rumo - dx * 0.0032);
+    this.altura = limitar(this.altura - dy * 0.0026, -1.05, 0.62);
+    this.parada = 0;
+  }
+
+  /** Perto demais para desenhar o corpo sem a câmera entrar nele. */
+  get colada(): boolean {
+    return this.distancia < 0.62;
+  }
+
+  /** `pe` é onde a pessoa pisa, `anda` a velocidade dela e `v` o quanto corre. */
+  atualizar(camera: PerspectiveCamera, pe: V3, anda: { vx: number; vz: number }, livre: Livre, dt: number): void {
+    this.parada += dt;
+    const v = Math.hypot(anda.vx, anda.vz);
+    if (this.parada > 1.3 && v > 0.6) {
+      const falta = menorAngulo(Math.atan2(anda.vx, anda.vz) - this.rumo);
+      // vindo de frente para a câmera, ela não rodopia
+      if (Math.abs(falta) < 2.3) this.rumo = menorAngulo(this.rumo + falta * suavizar(dt, 0.95));
+      this.altura += (-0.13 - this.altura) * suavizar(dt, 1.6);
+    }
+    // degrau e guia não sacodem a imagem
+    this.y = this.y === null || Math.abs(this.y - pe[1]) > 1.2 ? pe[1] : this.y + (pe[1] - this.y) * suavizar(dt, 0.09);
+    const [s, c] = [Math.sin(this.rumo), Math.cos(this.rumo)];
+    const [sa, ca] = [Math.sin(this.altura), Math.cos(this.altura)];
+    const cabeca: V3 = [pe[0], this.y + PIVO, pe[2]];
+    const direita: V3 = [-c, 0, s];
+    const ombro = Math.max(0, livre(cabeca, direita, OMBRO + 0.2) - 0.2);
+    const de: V3 = [cabeca[0] + direita[0] * ombro, cabeca[1], cabeca[2] + direita[2] * ombro];
+    const tras: V3 = [-s * ca, -sa, -c * ca];
+    let cabe = DISTANCIA;
+    for (const [l, a] of [[0, 0], [0.13, 0], [-0.13, 0], [0, 0.1], [0, -0.1]] as const) {
+      cabe = Math.min(cabe, livre([de[0] + direita[0] * l, de[1] + a, de[2] + direita[2] * l], tras, DISTANCIA + 0.18) - 0.18);
+    }
+    cabe = Math.max(0.35, cabe);
+    this.distancia = cabe < this.distancia ? cabe : this.distancia + (cabe - this.distancia) * suavizar(dt, 0.35);
+    camera.position.set(de[0] + tras[0] * this.distancia, de[1] + tras[1] * this.distancia, de[2] + tras[2] * this.distancia);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(this.alvo.set(camera.position.x - tras[0], camera.position.y - tras[1], camera.position.z - tras[2]));
+    this.lente += ((v > 2.6 ? 61 : 56) - this.lente) * suavizar(dt, 0.4);
+    camera.fov = this.lente;
+    camera.near = 0.06;
+  }
+
+  private readonly alvo = new Vector3();
+}

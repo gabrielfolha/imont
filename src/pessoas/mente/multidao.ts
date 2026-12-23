@@ -1,6 +1,7 @@
 import { sorteio } from '../../cenario/ruido';
 import type { Aparencia } from '../aparencia';
 import { type EmVolta, Pessoa, type TipoEvento } from './pessoa';
+import type { Vizinho } from './desvio';
 import { type Estorvos, type Forma2 } from './plano';
 import { Caminhos, type Lugar, type RedeAPe } from './rede';
 import type { CarroVisto } from './transito-perto';
@@ -26,6 +27,7 @@ interface Conversa {
 export class Multidao implements EmVolta {
   readonly pessoas: Pessoa[] = [];
   carros: readonly CarroVisto[] = [];
+  outros: readonly Vizinho[] = [];
   /** O que aconteceu desde a última vez que alguém leu. */
   readonly eventos: EventoGente[] = [];
   readonly caminhos: Caminhos;

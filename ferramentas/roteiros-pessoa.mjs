@@ -60,3 +60,14 @@ export async function portas({ pagina, foto }, ids = ['hatch91', 'lumiar4']) {
     await foto(`porta-${id}-frente`);
   }
 }
+
+/** Entrar no carro, quadro a quadro, visto de fora e de cima do capô. */
+export async function embarcar({ pagina, foto }) {
+  const instantes = [0.05, 0.14, 0.24, 0.33, 0.42, 0.5, 0.58, 0.66, 0.74, 0.82, 0.9, 1];
+  for (const id of ['hatch91', 'lumiar4']) {
+    await no(pagina, 'embarcar', { id, quem: 'manobrista', instantes, de: [4.2, 1.7, -1.9], para: [0.75, 0.75, 0], fov: 34 });
+    await foto(`embarcar-${id}`);
+  }
+  await no(pagina, 'embarcar', { id: 'hatch91', quem: 'manobrista', instantes, de: [2.6, 1.9, 3.6], para: [0.75, 0.75, 0], fov: 32 });
+  await foto('embarcar-frente');
+}

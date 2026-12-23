@@ -17,6 +17,8 @@ const TECLAS: [string[], string][] = [
   [['Z', 'X', 'V'], 'olhar para a esquerda, direita e para trás'],
   [['C'], 'trocar de câmera (de fora, motorista, roda, de cima); arraste para olhar em volta'],
   [['F'], 'espelhos na tela; dentro do carro: o direito, os dois ou nenhum'],
+  [['E'], 'descer do carro, parado e com o freio de mão; a pé, entrar de volta'],
+  [['Shift'], 'a pé: correr; o mouse ou o trackpad olham em volta'],
   [['Backspace'], 'recomeçar'],
   [['M', 'T', 'Esc'], 'som, ajustes, menu'],
 ];

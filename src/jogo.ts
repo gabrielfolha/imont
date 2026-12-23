@@ -14,6 +14,7 @@ import type { Vaga } from './mapa/missoes';
 import { FIXOS } from './mapa/obstaculos';
 import { alturaChao } from './mapa/terreno';
 import { Som } from './som/som';
+import { APe } from './pessoas/a-pe';
 import { Gente } from './pessoas/gente3d';
 import { formaDoCarro } from './pessoas/mente/plano';
 import { estorvosDe, povoarRua } from './pessoas/rua';
@@ -48,6 +49,8 @@ export class Jogo {
   readonly menu: Menu;
   /** Quem anda pela calçada. */
   readonly gente: Gente;
+  /** O personagem do jogador, dentro ou fora do carro. */
+  readonly aPe: APe;
   tela: Tela = 'menu';
   private readonly fundo: Fundo;
   private readonly alvo = new Vector3();
@@ -77,8 +80,11 @@ export class Jogo {
     this.gente = new Gente(povoarRua(this.partida.obstaculos), alturaChao);
     this.gente.tecer();
     cenario.cena.add(this.gente.grupo);
+    this.aPe = new APe(cenario.cena, this.gente.multidao, (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
+    this.aPe.assumir(this.bordo);
+    this.aPe.aoTrocar = (fora) => this.trocarDeLugar(fora);
     this.entrada.aoAgir = (a) => this.agir(a);
-    this.entrada.aoArrastar = (dx, dy) => this.cameras.arrastar(dx, dy);
+    this.entrada.aoArrastar = (dx, dy) => (this.aPe.fora ? this.aPe.camera : this.cameras).arrastar(dx, dy);
     this.medidor = new Medidor(this.video.r.getContext() as WebGL2RenderingContext);
     this.menu = new Menu(this.partida.missoes, this.opcoes, {
       jogar: (i) => this.jogar(i),
@@ -139,9 +145,11 @@ export class Jogo {
   /** Troca o carro que se dirige, na mesma missão, que recomeça com as vagas na medida dele. */
   trocarCarro(id: string): void {
     const { indice } = this.partida;
+    this.aPe.quem.largar();
     this.bordo.sair();
     this.bordo = this.embarcar(id);
     this.gente.multidao.trocarEstorvos(estorvosDe(this.partida.obstaculos));
+    this.aPe.assumir(this.bordo);
     this.opcoes.carro = this.bordo.ficha.id;
     salvarOpcoes(this.opcoes);
     this.partida.comecar(indice);
@@ -165,6 +173,7 @@ export class Jogo {
   jogar(indice: number, apresentar = true): void {
     this.partida.trocarCambio(this.opcoes.cambio);
     this.partida.comecar(indice);
+    this.aPe.zerar();
     this.entrada.zerar();
     this.hud.reiniciar();
     this.bordo.mostrarVaga();
@@ -203,7 +212,17 @@ export class Jogo {
     this.tela = 'jogando';
     this.entrada.ativo = true;
     (document.activeElement as HTMLElement | null)?.blur();
-    if (this.entrada.peloTrackpad && !this.entrada.imposto) void this.entrada.prender();
+    if ((this.entrada.peloTrackpad || this.aPe.fora) && !this.entrada.imposto) void this.entrada.prender();
+  }
+
+  /** Desceu ou sentou ao volante: muda o que as teclas e o ponteiro fazem. */
+  private trocarDeLugar(fora: boolean): void {
+    this.entrada.aPe = fora;
+    this.hud.raiz.classList.toggle('aPe', fora);
+    if (this.entrada.imposto || this.tela !== 'jogando') return;
+    if (fora || this.entrada.peloTrackpad) void this.entrada.prender();
+    else this.entrada.soltar();
+    if (!fora) this.cameras.zerar();
   }
 
   pausar(): void {
@@ -236,6 +255,10 @@ export class Jogo {
     if (this.tela === 'resultado' && a === 'recomecar') return this.jogar(this.partida.indice, false);
     if (a === 'seguir') return this.seguir();
     if (this.tela !== 'jogando') return;
+    if (a === 'porta') return this.aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
+    if (a === 'recomecar') return this.jogar(this.partida.indice, false);
+    // a pé, as teclas do carro não fazem nada
+    if (this.aPe.fora) return;
     const { cambio, carro, setas } = this.partida;
     const v = carro.velocidade;
     if (a === 'setaEsquerda') setas.alternar('esquerda');
@@ -243,7 +266,6 @@ export class Jogo {
     else if (a === 'alerta') setas.alternarAlerta();
     else if (a === 'tirarPe') this.entrada.tirarPe();
     else if (a === 'camera') this.cameras.proxima();
-    else if (a === 'recomecar') this.jogar(this.partida.indice, false);
     else if (a === 'espelhos') {
       this.trocarEspelhos();
     } else if (a === 're') {
@@ -303,7 +325,7 @@ export class Jogo {
     pare.pulsar(this.relogio);
     pare.grupo.visible = guiar && this.tela === 'jogando' && p.instrucao.total - p.instrucao.etapa === 3;
     if (this.tela !== 'jogando') return;
-    if (this.entrada.peloTrackpad && !this.entrada.preso && !this.entrada.imposto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
+    if ((this.entrada.peloTrackpad || this.aPe.fora) && !this.entrada.preso && !this.entrada.imposto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
   }
 
   /** As sobras do carro na ordem das linhas pintadas, que não mudam se ele entrou ao contrário. */
@@ -329,7 +351,8 @@ export class Jogo {
     const rumo = rumoDe(rot);
     const v = this.partida.carro.velocidade;
     const { multidao } = this.gente;
-    multidao.foco = { x: pos[0], z: pos[2], raio: 38 };
+    const { x, z } = this.aPe.fora ? this.aPe.quem.andante : { x: pos[0], z: pos[2] };
+    multidao.foco = { x, z, raio: 38 };
     multidao.avancar(dt, [{ forma: formaDoCarro(this.bordo.ficha, pos[0], pos[2], rumo), vx: Math.sin(rumo) * v, vz: Math.cos(rumo) * v }]);
   }
 
@@ -348,7 +371,8 @@ export class Jogo {
     const p = this.partida;
     const { camera } = this.cameras;
     if (this.tela === 'jogando' || this.tela === 'resultado') {
-      p.avancar(dt, () => this.entrada.comando(p.carro.velocidade, PASSO));
+      p.avancar(dt, () => (this.aPe.fora ? this.entrada.largado() : this.entrada.comando(p.carro.velocidade, PASSO)));
+      this.aPe.passo(dt, this.entrada.andar());
       if (this.tela === 'jogando' && p.resultado) this.terminou();
     }
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
@@ -357,15 +381,19 @@ export class Jogo {
     acenderLuzes(this.modelo, p, dt);
     if (this.tela !== 'pausado') this.viver(dt, foto);
     if (desenhar) moverPainel(this.modelo, p);
-    this.som.atualizar(p, this.tela === 'jogando', this.cameras.nome === 'motorista');
+    this.som.atualizar(p, this.tela === 'jogando', this.cameras.nome === 'motorista' && !this.aPe.fora);
     if (!desenhar) return;
-    const tecla = (...c: string[]) => this.tela === 'jogando' && this.entrada.tecla(...c);
+    const dosOlhos = this.cameras.nome === 'motorista';
+    const tecla = (...c: string[]) => this.tela === 'jogando' && !this.aPe.fora && this.entrada.tecla(...c);
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     if (this.tela === 'apresentando' && this.cameras.apresentou) this.comecar();
-    this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, this.manobrando(), dt);
+    if (!this.aPe.enquadrar(camera, dt, dosOlhos)) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, this.manobrando(), dt);
+    this.aPe.suavizar(camera, dt);
+    this.aPe.desenhar(this.tela === 'pausado' ? 0 : dt, dosOlhos);
     this.gente.atualizar(this.tela === 'pausado' ? 0 : dt, camera.position);
     this.acenderVaga(dt);
     this.hud.atualizar(p, volante, this.entrada.pe);
+    this.hud.dica.mostrar(this.tela === 'jogando' ? this.aPe.dica : null);
     if (this.tela !== 'menu') {
       const { bordo, opcoes } = this;
       const arredores = bordo.medir(foto);
@@ -375,23 +403,24 @@ export class Jogo {
       this.hud.sensor.mostrar(leitura);
       this.som.sensor(this.tela === 'jogando' && opcoes.ajuda !== 'nenhuma' ? leitura.bipe : null, this.ajustes.volumeSensor);
     }
-    this.hud.raiz.classList.toggle('dentro', this.cameras.nome === 'motorista');
+    const dentro = dosOlhos && !this.aPe.fora;
+    this.hud.raiz.classList.toggle('dentro', dentro);
     this.hud.raiz.classList.toggle('olhando', olhar.esquerda || olhar.direita || olhar.tras);
 
     const { r, largura, altura } = this.video;
-    const cima = this.cameras.nome === 'cima';
+    const cima = this.cameras.nome === 'cima' && !this.aPe.fora;
     camera.aspect = largura / altura;
     // no menu o carro fica no meio do espaço que sobra à direita
     if (this.cameras.nome === 'vitrine') camera.setViewOffset(largura, altura, -Math.min(270, largura * 0.2), 0, largura, altura);
     else if (camera.view) camera.clearViewOffset();
     camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
     this.marcar();
     r.info.reset();
-    this.cenario.sol.seguir(this.modelo.grupo.position);
+    this.cenario.sol.seguir(this.aPe.fora ? this.aPe.quem.corpo.malha.getWorldPosition(this.alvo) : this.modelo.grupo.position);
     r.shadowMap.needsUpdate = true;
-    const dentro = this.cameras.nome === 'motorista';
     const { espelhosNaTela, espelhosDentro } = this.opcoes;
-    const naTela = this.tela === 'jogando' && (dentro ? espelhosDentro !== 'nenhum' : espelhosNaTela);
+    const naTela = this.tela === 'jogando' && !this.aPe.fora && (dentro ? espelhosDentro !== 'nenhum' : espelhosNaTela);
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
     this.espelhos.tombar(p.cambio.marcha === 'R', dt);
     if (naTela || dentro) this.espelhos.desenhar(r, this.cenario.cena, this.modelo);
