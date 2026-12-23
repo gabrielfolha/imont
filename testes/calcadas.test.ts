@@ -63,7 +63,7 @@ describe('o que fica em pé na calçada da cidade', () => {
 
   it('o desenho não passa do corpo na altura do carro', () => {
     const plano = todos[0]!;
-    const vazio: PlanoCalcadas = { arvores: [], postes: [], fios: [], ramais: [], coisas: [], mato: [], fechos: [], quintal: [] };
+    const vazio: PlanoCalcadas = { arvores: [], postes: [], fios: [], ramais: [], coisas: [], mato: [], canteiros: [], fechos: [], quintal: [] };
     const caixa = (pontos: readonly (readonly [number, number])[]) => [0, 1].flatMap((k) => [Math.min(...pontos.map((p) => p[k]!)), Math.max(...pontos.map((p) => p[k]!))]);
     const um = (p: Partial<PlanoCalcadas>, nome: string, y: number) => {
       const m = new Malha(true);
@@ -75,7 +75,7 @@ describe('o que fica em pé na calçada da cidade', () => {
         for (let i = 0; i < v.count; i++) if (v.getY(i) > y + 0.05 && v.getY(i) < y + 1.4) visto.push([v.getX(i), v.getZ(i)]);
       }
       const t = new Tecelao();
-      tecerCalcadas(t, { ...vazio, ...p }, 'poste');
+      tecerCalcadas(t, { ...vazio, ...p }, 'poste', 'terra');
       const corpo = t.malhas()[0]!.posicoes;
       const [a, b] = [caixa(visto), caixa(Array.from({ length: corpo.length / 3 }, (_, i): [number, number] => [corpo[i * 3]!, corpo[i * 3 + 2]!]))];
       const folga = 0.065;

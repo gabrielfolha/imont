@@ -8,7 +8,7 @@ import type { Canteiro } from './corpo';
 import { type TipoFrente, fechar } from './frentes';
 import { plantarTerreno } from './jardim';
 import { CONCRETO, type Sorte, NOVA, TIJOLO, chance, entre, escolher, sortearIdade, sortearPaleta } from './paleta';
-import type { Ponto } from './paredes';
+import { type Ponto, arrumar, volume } from './paredes';
 
 export type Uso = 'casa' | 'madeira' | 'sobrado' | 'obra' | 'loja' | 'predio' | 'muro';
 
@@ -31,6 +31,8 @@ export interface Terreno {
   portao?: number;
   /** Prédio solto na rua, sem muro nem quintal: é o caso de contorno que já encosta na calçada. */
   semFrente?: boolean;
+  /** Ponto mais baixo do chão em volta do contorno: na encosta, o embasamento desce até ele em vez de a construção ficar no ar. */
+  fundacao?: number;
 }
 
 const LARGURA_CARRO = 2.9;
@@ -92,6 +94,11 @@ export function construir(m: Malha, t: Terreno): Implantacao {
         }
         terreno(m, c, fundo, t.uso, r);
         if (!t.contorno) plantarTerreno(c, t.uso, tipo, topo, fundo, t.semente);
+      }
+      if (contorno && t.fundacao !== undefined && t.fundacao < quintal - 0.35) {
+        const solo = t.fundacao;
+        m.marcar('base');
+        m.com({ solo }, () => volume(m, arrumar(contorno), solo - 0.4, quintal - 0.3, { ...paleta.detalhe, sujeira: 0.8 }));
       }
       if (contorno && t.uso !== 'loja' && t.uso !== 'predio') generica(c, contorno, t.andares ?? 1, t.uso === 'casa' || t.uso === 'madeira');
       else if (t.uso === 'casa') terrea(c);
