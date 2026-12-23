@@ -1,5 +1,5 @@
 import { type Acabamento, acabamento } from '../../camadas';
-import type { Malha, P3, Quadro } from '../../malha';
+import type { Malha, P3 } from '../../malha';
 import { type Especie, plantar } from '../../plantas/arvores';
 import { capim, cercaViva, moita } from '../../plantas/jardim';
 import { sorteio } from '../../ruido';
@@ -11,7 +11,7 @@ import { type Ponto, type Vao, parede, retangulo, volume } from '../paredes';
 import { FORRO, type Telhado, cobertura, duasAguas, platibanda, quatroAguas } from '../telhados';
 import { type Modelo, type Pintura, type Tipo, modeloEm, pintar, tipoEm } from './modelo';
 import { AREIA, BRITA, type TipoColuna, abrigo, coluna, degraus, escoras, guardaCorpoVidro, janelaChapada, lambrequim, lixeira, mataJunta, monte, motor, paredesTortas, pilha, tapete, tapume, torre, umaAgua, vitro } from './pecas';
-import { Regiao, type Ret, areaRet } from './regiao';
+import { Regiao, type Ret, areaRet, noLote } from './regiao';
 
 /*
  * A casa de bairro inteira num lote qualquer da cidade, do jeito do sudoeste do Paraná: madeira com mata-junta e
@@ -86,10 +86,10 @@ interface Lado {
   principal: boolean;
 }
 
-interface Frontal { x0: number; x1: number; z: number }
+export interface Frontal { x0: number; x1: number; z: number }
 
 /** A parede virada para a rua que mais aparece: comprida e perto dela. */
-function frontal(voltas: readonly Ponto[][]): Frontal | null {
+export function frontal(voltas: readonly Ponto[][]): Frontal | null {
   let melhor: Frontal | null = null;
   let nota = -Infinity;
   for (const c of voltas) c.forEach((a, i) => {
@@ -623,12 +623,9 @@ export const temQuintal = (bordaA: number, bordaB: number): boolean => bordaA > 
 
 /** Pensa a casa inteira de um lote: construção, fecho, garagem, muros de divisa. Nulo quando o contorno não é de quinas retas. */
 export function planejar(l: Lote): Morada | null {
-  const [a, b] = [l.contorno[l.frente]!, l.contorno[(l.frente + 1) % l.contorno.length]!];
-  const c = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  if (c < 0.5) return null;
-  const q: Quadro = { x: a[0], z: a[1], dx: (b[0] - a[0]) / c, dz: (b[1] - a[1]) / c };
-  const local = ([x, z]: Ponto): Ponto => [(x - q.x) * q.dx + (z - q.z) * q.dz, (z - q.z) * q.dx - (x - q.x) * q.dz];
-  const mapa = (x: number, z: number): [number, number] => [q.x + x * q.dx - z * q.dz, q.z + x * q.dz + z * q.dx];
+  const lugar = noLote(l.contorno, l.frente);
+  if (!lugar) return null;
+  const { q, c, local, mapa } = lugar;
   const teto = Regiao.de(l.contorno.map(local));
   if (!teto || teto.area < 7) return null;
   const chao = (x: number, z: number): number => l.chao(...mapa(x, z));

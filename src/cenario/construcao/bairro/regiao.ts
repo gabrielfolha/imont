@@ -1,3 +1,4 @@
+import type { Quadro } from '../../malha';
 import { type Ponto, arrumar, crescer } from '../paredes';
 
 /** Retângulo no quadro da frente: x ao longo dela, z1 do lado da rua e z0 no fundo. */
@@ -6,6 +7,27 @@ export interface Ret {
   x1: number;
   z0: number;
   z1: number;
+}
+
+/** A base de um lote: x ao longo do lado da rua, da esquerda para a direita de quem olha dela, e z negativo para dentro. */
+export interface Base {
+  q: Quadro;
+  /** Comprimento do lado da rua. */
+  c: number;
+  local(p: Ponto): Ponto;
+  mapa(x: number, z: number): [number, number];
+}
+
+export function noLote(contorno: readonly Ponto[], frente: number): Base | null {
+  const [a, b] = [contorno[frente]!, contorno[(frente + 1) % contorno.length]!];
+  const c = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (c < 0.5) return null;
+  const q: Quadro = { x: a[0], z: a[1], dx: (b[0] - a[0]) / c, dz: (b[1] - a[1]) / c };
+  return {
+    q, c,
+    local: ([x, z]) => [(x - q.x) * q.dx + (z - q.z) * q.dz, (z - q.z) * q.dx - (x - q.x) * q.dz],
+    mapa: (x, z) => [q.x + x * q.dx - z * q.dz, q.z + x * q.dz + z * q.dx],
+  };
 }
 
 export const areaRet = (r: Ret): number => (r.x1 - r.x0) * (r.z1 - r.z0);

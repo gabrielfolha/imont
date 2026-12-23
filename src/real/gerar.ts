@@ -6,7 +6,7 @@ import { type Malha, Tecelao } from './malha';
 import { tecerCruzamento } from './cruzamentos';
 import { tecerPlacas, tecerSemaforos } from './mobiliario';
 import { type MalhaCrua, construirPredios } from './fachadas';
-import { Vizinhanca, carrosGuardados, moradaDe, tecerMorada } from './moradas';
+import { Vizinhanca, carrosGuardados, obraDe, tecerObra } from './moradas';
 import { type Parado, carrosParados } from './parados';
 import { tecerColisao } from './predios';
 import { Chao, eixosDe, tecerTerreno } from './terreno';
@@ -67,16 +67,16 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
       tecerPlacas(t, c);
     }
     for (const p of comercio.fechados) {
-      const casa = moradaDe(p, chao, viz);
-      if (casa) {
-        tecerMorada(t, casa);
-        guardados.push(...carrosGuardados(casa, p));
+      const obra = obraDe(p, chao, viz);
+      if (obra) {
+        tecerObra(t, obra);
+        guardados.push(...carrosGuardados(obra, p));
       } else tecerColisao(t, p, chao.altura);
     }
   }
   // a entrada dos lotes abertos tem 4,4 m: carro parado a menos de 6 m do meio dela, do lado da rua em que ela fica, sai
   const parados = [...(bloco ? bloco.vias.flatMap(carrosParados) : []), ...guardados].filter((c) => comercio.portoes.every((q) => Math.hypot(q.x - c.x, q.z - c.z) > 6));
-  return { i, j, x0, z0, malhas: t.malhas(), predios: construirPredios(comercio.resto, chao, x0, z0, true, viz, (m) => calcadas && desenharCalcadas(m, calcadas)).malhas, comercio: comercio.pecas, parados };
+  return { i, j, x0, z0, malhas: t.malhas(), predios: construirPredios(comercio.resto, chao, x0, z0, lado, true, viz, (m) => calcadas && desenharCalcadas(m, calcadas)).malhas, comercio: comercio.pecas, parados };
 }
 
 /** Os prédios do bloco com tudo: janelas, grades, muros e quintais. É pesado, então só se pede para o que está perto. */
@@ -85,5 +85,5 @@ export function detalharBloco(i: number, j: number, lado: number, vizinhos: read
   const bloco = vizinhos.find((b) => b.i === i && b.j === j);
   const { pecas, resto } = comercioDePerto(i, j, lado, bloco, chao);
   const calcadas = calcadasDe(bloco, vizinhos, chao, lado);
-  return { ...construirPredios(resto, chao, i * lado, j * lado, false, new Vizinhanca(vizinhos), (m) => calcadas && desenharCalcadas(m, calcadas)), comercio: pecas };
+  return { ...construirPredios(resto, chao, i * lado, j * lado, lado, false, new Vizinhanca(vizinhos), (m) => calcadas && desenharCalcadas(m, calcadas)), comercio: pecas };
 }

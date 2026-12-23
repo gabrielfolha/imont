@@ -1,8 +1,9 @@
 import { MARCOS } from '../marcos';
-import { type PecaCrua, erguerComercios, erguerMarcos } from '../marcos/bloco';
+import { type PecaCrua, erguerComercios, erguerMarcos, naVagaDeMarco } from '../marcos/bloco';
 import type { Solido } from '../marcos/tipos';
 import type { Bloco, Predio } from './formato';
 import type { P3, Tecelao } from './malha';
+import { edificioDe } from './moradas';
 import type { Chao } from './terreno';
 
 /*
@@ -56,10 +57,18 @@ export interface Comercio {
 
 const bordaDe = (chao: Chao) => (x: number, z: number) => chao.medir(x, z).borda;
 
+/** Separa os prédios de moradia e os galpões, que são do bairro, dos que viram comércio. */
+function repartir(bloco: Bloco | undefined, chao: Chao): { doBairro: Predio[]; daRua: Predio[] } {
+  const [doBairro, daRua]: [Predio[], Predio[]] = [[], []];
+  for (const p of bloco?.predios ?? []) (!naVagaDeMarco(p) && edificioDe(p, chao) ? doBairro : daRua).push(p);
+  return { doBairro, daRua };
+}
+
 /** Versão de ver de perto: só desenho. */
 export function comercioDePerto(i: number, j: number, lado: number, bloco: Bloco | undefined, chao: Chao): Comercio {
-  const c = erguerComercios(bloco?.predios ?? [], i * lado, j * lado, chao.altura, bordaDe(chao), false);
-  return { pecas: [...erguerMarcos(i, j, lado, chao.altura, false).pecas, ...c.pecas], resto: c.resto };
+  const { doBairro, daRua } = repartir(bloco, chao);
+  const c = erguerComercios(daRua, i * lado, j * lado, chao.altura, bordaDe(chao), false);
+  return { pecas: [...erguerMarcos(i, j, lado, chao.altura, false).pecas, ...c.pecas], resto: [...c.resto, ...doBairro] };
 }
 
 /** Versão de ver de longe, e tudo o que é sólido vai para `t`. Devolve também os prédios em que não se entra. */
@@ -71,10 +80,12 @@ export function comercioDeLonge(t: Tecelao, i: number, j: number, lado: number, 
   const nos = Array.from({ length: p.length / 3 }, (_, k) => t.ponto('sobMarco', [p[k * 3]! + x0, p[k * 3 + 1]!, p[k * 3 + 2]! + z0]));
   for (let k = 0; k < indices.length; k += 3) t.tri('sobMarco', nos[indices[k]!]!, nos[indices[k + 1]!]!, nos[indices[k + 2]!]!);
   for (const q of inteiro.paredes) tecerMuro(t, q.contorno, q.base, q.topo);
-  const c = erguerComercios(bloco?.predios ?? [], x0, z0, chao.altura, bordaDe(chao), true);
+  const { doBairro, daRua } = repartir(bloco, chao);
+  const c = erguerComercios(daRua, x0, z0, chao.altura, bordaDe(chao), true);
+  const resto = [...c.resto, ...doBairro];
   for (const s of [...inteiro.solidos, ...c.feitos.flatMap((f) => f.solidos)]) tecerSolido(t, s);
   const pecas = inteiro.pecas.length ? erguerMarcos(i, j, lado, chao.altura, true).pecas : [];
-  return { pecas: [...pecas, ...c.pecas], resto: c.resto, fechados: [...c.resto, ...c.feitos.filter((f) => f.fechado).map((f) => f.predio)],
+  return { pecas: [...pecas, ...c.pecas], resto, fechados: [...resto, ...c.feitos.filter((f) => f.fechado).map((f) => f.predio)],
     // por onde entra carro nos lotes abertos (estacionamento, posto): a guia em frente fica livre
     portoes: c.feitos.filter((f) => !f.fechado).map((f) => ({ x: f.porta.x, z: f.porta.z })),
   };
