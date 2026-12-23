@@ -66,6 +66,11 @@ export async function novato({ pagina, foto }) {
     await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
     await pagina.waitForTimeout(2600);
     await tirar('comeco');
+    await tecla(pagina, 'KeyB');
+    await pagina.waitForTimeout(400);
+    await tirar('quadro');
+    await tecla(pagina, 'KeyB');
+    await pagina.waitForTimeout(400);
     try {
       await umTurno(pagina, tirar);
     } catch (e) {
