@@ -33,6 +33,14 @@ export function vagaEm(f: FichaCarro, p: Pose): VagaMarcada | null {
   }) ?? null;
 }
 
+/** As vagas sem carro nenhum, nem torto: `carros` são os meios de cada um, no restaurante. */
+export const vagasLivres = (carros: readonly Pose[]): VagaMarcada[] =>
+  VAGAS.filter(({ vaga }) => !carros.some((p) => {
+    if (noAlto(vaga.y) !== noAlto(p.y)) return false;
+    const v = visto(vaga, p.x, p.z);
+    return Math.abs(v.frente) < vaga.comprimento / 2 && Math.abs(v.esquerda) < vaga.largura / 2;
+  }));
+
 /** Como o quadro de chaves diz onde o carro está. */
 export function ondeEsta(f: FichaCarro, p: Pose): string {
   const v = vagaEm(f, p);

@@ -1,16 +1,21 @@
 import type { FichaCarro } from './carros';
+import { Parede } from './cenario/parede';
 import type { CarroDaRua } from './fisica/frota';
 import type { V3 } from './fisica/matematica';
 import type { Palco } from './jogo/palco';
 import type { Partida } from './jogo/partida';
 import type { TurnoEscalado } from './jogo/turno/escala';
-import { pertoDoQuadro } from './jogo/turno/lugar';
-import { type Destino, Plantao, type Plateia, RECADO } from './jogo/turno/plantao';
+import { PATIO, dentroDo, pertoDoQuadro } from './jogo/turno/lugar';
+import { type Destino, type NoMapa, Plantao, type Plateia, RECADO } from './jogo/turno/plantao';
+import type { Sitio } from './jogo/turno/sitio';
 import { type Fato, type Fechamento, Turno } from './jogo/turno/turno';
 import type { Pose } from './mapa/vaga';
 import { type Calcada, Recepcao } from './recepcao';
 import { PainelTurno, reais } from './tela/painel-turno';
 import { QuadroDeChaves } from './tela/quadro-chaves';
+
+/** Os carros que já estão no estacionamento e não são do turno, vistos do restaurante. */
+const noLote = ({ frota }: Partida, sitio: Sitio): Pose[] => frota.carros.map((c) => sitio.poseDe(c)).filter(({ x, z }) => dentroDo(PATIO, x, z));
 
 /** Quanto dura na tela o que se passou antes de o cliente chamar, em segundos. */
 const PASSOU = 3.2;
@@ -22,6 +27,8 @@ export interface Casa extends Calcada {
   readonly andando: Pose | null;
   /** Troca de mapa no escuro e chama `pronto` com o mundo novo montado, ainda sem ninguém ver. */
   abrir(carro: string, palco: Palco, pronto: () => void): void;
+  /** Escurece, chama `trocar` sem ninguém ver e volta ao mesmo mundo, com ele a pé onde estava. */
+  noEscuro(trocar: () => void): void;
   /** A câmera vê este ponto. */
   aVista(onde: V3): boolean;
   /** O quadro de chaves abriu (o jogo espera) ou fechou. */
@@ -40,9 +47,11 @@ export class Expediente implements Plateia {
   readonly painel = new PainelTurno();
   readonly quadro: QuadroDeChaves;
   readonly recepcao: Recepcao;
+  private readonly parede = new Parede();
 
-  constructor(escala: TurnoEscalado, garagem: readonly FichaCarro[], private readonly casa: Casa) {
-    const turno = new Turno(escala, garagem);
+  /** Com `naCidade`, o turno acontece no mundo que já está aberto, com o restaurante neste lugar; sem ele, no mapa próprio. */
+  constructor(escala: TurnoEscalado, garagem: readonly FichaCarro[], private readonly casa: Casa, private readonly naCidade?: Sitio) {
+    const turno = naCidade ? new Turno(escala, garagem, naCidade, noLote(casa.partida, naCidade)) : new Turno(escala, garagem);
     this.recepcao = new Recepcao(turno, casa);
     this.plantao = new Plantao(turno, this.recepcao);
     this.plantao.plateia = this;
@@ -58,8 +67,13 @@ export class Expediente implements Plateia {
     return this.plantao.destino;
   }
 
+  get noMapa(): NoMapa {
+    return this.plantao.noMapa;
+  }
+
   comecar(): void {
     const { plantao, turno, casa } = this;
+    if (this.naCidade) return casa.noEscuro(() => plantao.abrir(casa.partida));
     casa.abrir(turno.cliente.ficha.id, plantao.palco, () => plantao.comecar(casa.partida));
   }
 
@@ -67,6 +81,7 @@ export class Expediente implements Plateia {
   avancar(dt: number): void {
     this.plantao.avancar(dt, this.casa.andando, this.casa.aVista);
     this.painel.atualizar(this.turno);
+    this.parede.atualizar(dt, this.plantao);
   }
 
   /** O que não deixa ele entrar neste carro. */
@@ -131,7 +146,9 @@ export class Expediente implements Plateia {
 
   /** O turno foi largado no meio. */
   zerar(): void {
+    this.plantao.fechar();
     this.recepcao.encerrar();
     this.quadro.raiz.remove();
+    this.parede.apagar();
   }
 }

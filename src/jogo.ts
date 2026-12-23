@@ -19,6 +19,7 @@ import { type Palco, escola } from './jogo/palco';
 import { PASSO, type Partida } from './jogo/partida';
 import { Progresso } from './jogo/progresso';
 import type { TurnoEscalado } from './jogo/turno/escala';
+import type { Sitio } from './jogo/turno/sitio';
 import { meioDaVaga } from './jogo/via';
 import type { Vaga } from './mapa/missoes';
 import type { Mapa } from './mapa/mapa';
@@ -393,8 +394,8 @@ export class Jogo {
     else this.cameras.zerar();
   }
 
-  private abrirExpediente(turno: TurnoEscalado): void {
-    const e = (this.expediente = new Expediente(turno, carros.map((c) => c.ficha), this.casa));
+  private abrirExpediente(turno: TurnoEscalado, naCidade?: Sitio): void {
+    const e = (this.expediente = new Expediente(turno, carros.map((c) => c.ficha), this.casa, naCidade));
     this.aPe.barrar = (c) => e.barra(c);
     this.hud.porTurno(e.painel);
     this.app.insertBefore(e.quadro.raiz, this.painel);
@@ -442,6 +443,17 @@ export class Jogo {
       jogo.parar('trocando');
       if (!jogo.entrada.imposto) return jogo.cortina.passar('', trocar, aberto);
       trocar();
+      aberto();
+    },
+    noEscuro(trocar) {
+      const aberto = () => jogo.tela === 'trocando' && jogo.continuar();
+      const mudar = () => {
+        trocar();
+        void jogo.bordo.preparar(respirar);
+      };
+      jogo.parar('trocando');
+      if (!jogo.entrada.imposto) return jogo.cortina.passar('', mudar, aberto);
+      mudar();
       aberto();
     },
     aVista: (onde) => jogo.aVista(onde),
@@ -754,7 +766,7 @@ export class Jogo {
       if (opcoes.ajuda !== 'nenhuma') {
         const { fora, camera: olho, quem } = this.aPe;
         const [x, y, z] = quem.pe;
-        bordo.minimapa.atualizar(p, foto, dt, fora ? { x, y, z, rumo: olho.rumo } : null, this.expediente ? this.expediente.destino : undefined);
+        bordo.minimapa.atualizar(p, foto, dt, fora ? { x, y, z, rumo: olho.rumo } : null, this.expediente?.noMapa);
       }
       if (opcoes.ajuda === 'completa') bordo.pneus.atualizar(p, foto, arredores, p.carro.pedais.volante);
       const leitura = bordo.sensor.atualizar(arredores, p.carro.velocidade, p.cambio.marcha, p.carro.pedais.freioMao > 0.5, dt);

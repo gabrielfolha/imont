@@ -182,6 +182,8 @@ export class Personagem {
       if (!p.trajeto) {
         const pontos = caminho();
         fim = pontos.at(-1)!;
+        // vinha de uma cena, como a de entregar a chave: volta a andar por conta própria
+        if (p.guia === 'cena') p.guia = 'mente';
         p.parada = null;
         p.seguir(trajetoLivre([[p.x, p.z], ...pontos]));
       }

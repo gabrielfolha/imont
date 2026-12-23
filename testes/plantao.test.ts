@@ -4,7 +4,7 @@ import { NO_QUADRO, chegada } from '../src/jogo/turno/lugar';
 import { RECADO, VOLTA } from '../src/jogo/turno/plantao';
 import { centrado, vagaDe } from '../src/lugares/restaurante/vagas';
 import { NADA } from './apoio';
-import { MAO, abrir as montar, escalaDe } from './apoio-turno';
+import { MAO, abrir as montar, assentado, escalaDe, semTurno } from './apoio-turno';
 
 const GARAGEM = carros.map((c) => c.ficha);
 const abrir = (id: string) => montar(escalaDe(id), GARAGEM);
@@ -158,6 +158,40 @@ describe('o turno num mundo só, a pé e com chave', () => {
     levar({ x: -2, z: 27.4, rumo: -Math.PI / 2, y: 1.3 });
     p.largar();
     expect([fatos.map((f) => f.tipo), t.resolvido]).toEqual([['recusou'], false]);
+    p.destruir();
+  });
+});
+
+describe('o turno que começa num mundo que já está andando', () => {
+  it('os carros chegam todos de uma vez, ninguém para em cima do carro dele, e no fim só sobra o que era dele', async () => {
+    const sitio = assentado({ x: 412.6, y: 11.8, z: -233.1, rumo: 0.71 });
+    // largou o próprio carro na vaga em que o da Dra. Célia costuma ficar
+    const p = await semTurno(GARAGEM, sitio, vagaDe('116').vaga);
+    const meu = p.dele;
+    p.toques = 3;
+    const { missao, mundo } = p;
+    const antes = { ...meu.objeto };
+    const { plantao, t, fim, entrar, levar, esperar } = await montar(escalaDe('a-conta'), GARAGEM, sitio, p);
+    expect([p.dirigindo, p.juiz === plantao, p.dele === meu]).toEqual([false, true, true]);
+    const celia = plantao.carro(t.cliente)!;
+    expect([t.onde(t.cliente), t.escala.vazias.includes(t.onde(t.cliente))]).toEqual([expect.stringMatching(/^\d+$/), true]);
+    // a partida continua com o mesmo mundo, e ninguém nasceu dentro de ninguém
+    for (let i = 0; i < 60; i++) p.avancar(1 / 60, () => MAO);
+    expect(Math.hypot(meu.objeto.pos[0] - antes.pos[0], meu.objeto.pos[2] - antes.pos[2])).toBeLessThan(0.05);
+    expect(plantao.livres.length).toBeGreaterThan(3);
+    // o carro dele não precisa de chave do quadro
+    expect([plantao.barra(meu), plantao.barra(celia)]).toEqual([null, expect.stringMatching(/quadro/)]);
+    plantao.pegar('celia');
+    entrar('celia');
+    levar(chegada(p.ficha, []));
+    esperar(1);
+    p.largar();
+    esperar(60, undefined, () => fim.length > 0);
+    expect(fim).toHaveLength(1);
+    // o que ele tinha raspado antes do turno não é da conta de ninguém aqui
+    expect([fim[0]!.toques, fim[0]!.ganho]).toEqual([0, 14]);
+    plantao.fechar();
+    expect([p.frota.carros.length, p.frota.carros[0] === meu, p.dele === meu, p.juiz, p.mundo === mundo, p.missao === missao]).toEqual([1, true, true, null, true, true]);
     p.destruir();
   });
 });

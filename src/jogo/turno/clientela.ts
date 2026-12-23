@@ -16,4 +16,6 @@ export const CARAS: Readonly<Record<string, Aparencia>> = {
   juninho: aparencia({ altura: 1.8, peso: -0.3, idade: 'jovem', corCima: '#d6a92f', corDetalhe: '#23262a', estampa: 'faixa', pele: '#643b25', cabelo: 'black', barba: 'rala', corCalcado: '#f4f1e8' }),
   lurdes: aparencia({ ...SENHORA, altura: 1.55, cima: 'manga-longa', corCima: '#ece8dd', corDetalhe: '#8aa4c4', baixo: 'saia', corBaixo: '#8aa4c4', pele: '#f6d2b4', cabelo: 'chanel', corCabelo: '#dcd9d2', bolsa: '#a3352c' }),
   ademir: aparencia({ altura: 1.72, peso: 0.85, cima: 'social', estampa: 'listras', corCima: '#7d8387', corDetalhe: '#f4f1e8', corBaixo: '#28292c', estampaBaixo: 'lisa', calcado: 'sapato', corCalcado: '#17181a', pele: '#dfa87f', barba: 'bigode' }),
+  fatima: aparencia({ ...MOCA, idade: 'adulto', altura: 1.62, cima: 'camiseta', corCima: '#b9bdc0', corDetalhe: '#2f4569', estampa: 'listras', corBaixo: '#2f4569', estampaBaixo: 'jeans', pele: '#b97d53', cabelo: 'rabo', corCabelo: '#3b2416', oculos: 'grau', mochila: '#7c4a3a' }),
+  tiao: aparencia({ altura: 1.76, peso: 0.35, cima: 'camiseta', corCima: '#26292e', corDetalhe: '#d8453a', corBaixo: '#3b4351', estampaBaixo: 'jeans', calcado: 'bota', corCalcado: '#17181a', pele: '#845030', barba: 'cheia', chapeu: 'bone', corChapeu: '#d8453a' }),
 };

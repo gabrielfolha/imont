@@ -14,7 +14,7 @@ export class Sitio {
   constructor(readonly mapa: Mapa = mapaDe('restaurante'), readonly lugar: Lugar3D = NO_LUGAR) {}
 
   /** Do restaurante para o mundo. */
-  levar(p: Pose): Pose {
+  levar<T extends Pose>(p: T): T {
     return levarPose(this.lugar, p);
   }
 

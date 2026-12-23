@@ -1,12 +1,14 @@
 import type { FichaCarro } from '../src/carros';
 import type { CarroDaRua } from '../src/fisica/frota';
 import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
+import type { Palco } from '../src/jogo/palco';
 import { Partida } from '../src/jogo/partida';
 import { TURNOS, type TurnoEscalado } from '../src/jogo/turno/escala';
 import { NO_QUADRO, PORTA_DA_CASA } from '../src/jogo/turno/lugar';
 import { Plantao } from '../src/jogo/turno/plantao';
 import { Sitio, noDesenho } from '../src/jogo/turno/sitio';
 import { type Fato, type Fechamento, Turno } from '../src/jogo/turno/turno';
+import { centrado } from '../src/lugares/restaurante/vagas';
 import { Mapa } from '../src/mapa/mapa';
 import { type Lugar3D, levar, levarObjeto } from '../src/mapa/pedaco';
 import { assentar } from '../src/mapa/objetos';
@@ -28,11 +30,21 @@ export function assentado(lugar: Lugar3D): Sitio {
   return new Sitio(new Mapa('restaurante', 'Panela Torta', pecas, mapa.fechos.map((o) => levarObjeto(lugar, o))), lugar);
 }
 
-/** Um turno no mundo dele, sem tela nem gente, com o manobrista a pé, e tudo que ele contou. */
-export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[], sitio?: Sitio) {
-  const plantao = new Plantao(new Turno(escala, garagem, sitio));
-  const { palco, turno: t } = plantao;
-  const p = new Partida(await jolt(), t.cliente.ficha, { ...AJUSTES_PADRAO }, 'automatico', undefined, palco);
+/** O mundo antes de qualquer turno: o restaurante neste lugar, e ele a pé, com o carro dele parado em `meu`. */
+export async function semTurno(garagem: readonly FichaCarro[], sitio: Sitio, meu: Pose): Promise<Partida> {
+  const ficha = garagem[0]!;
+  const lugar = sitio.levar(centrado({ ...meu, largura: 2.4, comprimento: 4.8 }, ficha));
+  const missao = { id: 'rua', nome: '', instrucao: '', entrada: 'livre', referencia: '', inicio: lugar, vaga: sitio.area({ x0: -5, x1: 5, z0: -6, z1: 0 }), rumo: 0, guia: null, tempoBom: 0, manobrasBoas: 99 } as const;
+  const palco: Palco = { mapa: sitio.mapa, missoes: [missao], soltos: [], aPe: sitio.levar(NO_QUADRO) };
+  return new Partida(await jolt(), ficha, { ...AJUSTES_PADRAO }, 'automatico', undefined, palco);
+}
+
+/** Um turno no mundo dele, sem tela nem gente, com o manobrista a pé, e tudo que ele contou. Com `em`, começa num mundo que já está andando. */
+export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[], sitio?: Sitio, em?: Partida) {
+  const jaLa = em?.frota.carros.map((c) => sitio!.poseDe(c));
+  const plantao = new Plantao(new Turno(escala, garagem, sitio, jaLa));
+  const { turno: t } = plantao;
+  const p = em ?? new Partida(await jolt(), t.cliente.ficha, { ...AJUSTES_PADRAO }, 'automatico', undefined, plantao.palco);
   const fatos: Fato[] = [];
   const fim: Fechamento[] = [];
   const pedidos: string[] = [];
@@ -43,7 +55,8 @@ export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[
     aoAcontecer: (f) => fatos.push(f), aoAcabar: (f) => fim.push(f), aoPedir: () => pedidos.push(t.cliente.id),
     aoGanhar: (v) => pagos.push(v), aoDestravar: (c) => piscaram.push(plantao.de(c)!.id),
   };
-  plantao.comecar(p);
+  if (em) plantao.abrir(p);
+  else plantao.comecar(p);
   const pe = (onde: Pose) => t.sitio.levar(onde);
   return {
     plantao, p, t, fatos, fim, pedidos, piscaram, pagos,

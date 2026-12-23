@@ -51,8 +51,10 @@ export class Turno {
   valendo = false;
   /** O pedido em curso já foi resolvido e o próximo ainda não começou. */
   resolvido = false;
-  /** Raspões no turno inteiro. */
+  /** Raspões no turno inteiro, só com carro de cliente. */
   toques = 0;
+  /** Os que a partida já tinha contado. */
+  private vistos: number | null = null;
   /** Raspões na conta de cada dono, e os que são no carro dele mesmo. */
   private readonly cobrados = new Map<string, number>();
   private readonly raspoes = new Map<string, number>();
@@ -62,8 +64,9 @@ export class Turno {
   private aReceber = 0;
   aoAcontecer: (f: Fato) => void = () => undefined;
 
-  constructor(readonly escala: TurnoEscalado, readonly garagem: readonly FichaCarro[], readonly sitio = new Sitio()) {
-    this.carros = montarFrota(escala, garagem);
+  /** `jaLa` são os carros, no restaurante, que já estavam ali e não são do turno. */
+  constructor(readonly escala: TurnoEscalado, readonly garagem: readonly FichaCarro[], readonly sitio = new Sitio(), jaLa: readonly Pose[] = []) {
+    this.carros = montarFrota(escala, garagem, jaLa);
     this.receber();
   }
 
@@ -146,12 +149,14 @@ export class Turno {
       this.tempo += dt;
       if (!this.resolvido) this.relogio += dt;
     }
-    if (p.toques > this.toques && this.atual) this.raspou(this.atual.id, p.toques - this.toques);
-    this.toques = p.toques;
+    const novos = p.toques - (this.vistos ?? p.toques);
+    this.vistos = p.toques;
+    if (novos > 0 && this.atual) this.raspou(this.atual.id, novos);
   }
 
   /** O dono paga pelo raspão. Se ele não volta neste turno, quem ouve é o cliente que vai pagar a próxima gorjeta. */
   private raspou(id: string, n: number): void {
+    this.toques += n;
     const porVir = this.escala.pedidos.slice(this.resolvido ? this.vez + 1 : this.vez).filter((q) => q.tipo === 'buscar');
     const conta = porVir.find((q) => q.carro === id) ?? porVir[0];
     if (conta) this.cobrados.set(conta.carro, (this.cobrados.get(conta.carro) ?? 0) + n);

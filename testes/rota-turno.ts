@@ -19,20 +19,22 @@ function viagem(t: Turno, c: CarroDoTurno, ate: Pose) {
   return { mapa: sitio.mapa, ficha: c.ficha, de: c.pose!, ate, por: pelaRampa(c.pose!, ate), parados, soltos: carrosDaRua(t.garagem, sitio), limite: 120_000 };
 }
 
-/** Caminho até a primeira vaga vazia em que dá para entrar, de ré ou de frente. */
-export function guardar(t: Turno, c: CarroDoTurno, menos: readonly string[] = []): Trecho[] {
+/** A primeira vaga vazia em que dá para entrar, de ré ou de frente, e o caminho até ela. */
+function vagaPara(t: Turno, c: CarroDoTurno): { ate: Pose; trechos: Trecho[] } {
   const ocupadas = new Set(t.carros.filter((o) => o.pose).map((o) => t.onde(o)));
   for (const { id, vaga } of VAGAS) {
-    if (ocupadas.has(id) || menos.includes(id)) continue;
+    if (ocupadas.has(id)) continue;
     const v = centrado(vaga, c.ficha);
     const deFrente = centrado({ ...vaga, rumo: vaga.rumo + Math.PI }, c.ficha);
     for (const ate of [v, deFrente]) {
       const trechos = ir({ ...viagem(t, c, ate), limite: 40_000 });
-      if (trechos) return trechos;
+      if (trechos) return { ate, trechos };
     }
   }
   throw new Error('não coube em vaga nenhuma');
 }
+
+export const guardar = (t: Turno, c: CarroDoTurno): Trecho[] => vagaPara(t, c).trechos;
 
 /** Quem está na frente do carro do cliente e precisa sair antes, na ordem. Nulo: não há saída. */
 export function naFrente(t: Turno): string[] | null {
@@ -47,6 +49,31 @@ export function trazer(t: Turno): Trecho[] {
   const trechos = ir(viagem(t, cliente, chegada(cliente.ficha, [])));
   if (!trechos) throw new Error('não há caminho até a porta');
   return trechos;
+}
+
+/**
+ * O turno inteiro só no planejador, sem física: cada carro vai para a primeira vaga em que cabe e volta para a porta.
+ * Devolve quantas viagens foram, ou estoura dizendo onde não houve saída.
+ */
+export function provar(t: Turno): number {
+  let viagens = 0;
+  for (;;) {
+    const { pedido, cliente } = t;
+    if (pedido.tipo === 'buscar') {
+      const mexer = naFrente(t);
+      if (!mexer) throw new Error(`${t.escala.id}: ${cliente.dono} não sai da vaga ${t.onde(cliente)}`);
+      for (const id of mexer) {
+        const c = t.carro(id);
+        c.pose = vagaPara(t, c).ate;
+        viagens++;
+      }
+      trazer(t);
+    } else cliente.pose = vagaPara(t, cliente).ate;
+    viagens++;
+    t.resolvido = true;
+    if (t.acabou) return viagens;
+    t.chamar();
+  }
 }
 
 /** Alguém que segue o caminho com os comandos do jogador; `pronto` é o carro parado no fim dele. */

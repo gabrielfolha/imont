@@ -61,6 +61,7 @@ function muros(b: Montador, m: Materiais): void {
     for (const y of [0.1, 1.1, 2.05]) b.caixa(m.metalEscuro, x0, x1, y, y + 0.05, 0.2, 0.235, 1);
   }
   placa(b, 'entrada', (entrada.x1 + LOTE.x1) / 2, 1.75, -0.012, 2.2, Math.PI);
+  placa(b, 'livres', (entrada.x1 + LOTE.x1) / 2, 0.94, -0.012, 2.2, Math.PI);
   placa(b, 'saida', (LOTE.x0 + saida.x0) / 2 + 0.05, 1.75, -0.012, 1.9, Math.PI);
   // mureta da frente do andar de cima, com o vão da escada
   for (const [x0, x1] of [[LOTE.x0 + e, ESCADA.x0 - 0.1], [ESCADA.x1, LOTE.x1 - e]] as const) muro(x0, x1, ANDAR.z0, ANDAR.z0 + 0.15, TETO, TOPO, m.parede('#dccfb0'));
