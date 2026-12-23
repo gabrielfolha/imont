@@ -86,6 +86,8 @@ export class Animador {
   private relogio = 0;
   private piscar = 1.5;
   private alturaQuadril: number | null = null;
+  /** Metros por segundo com que o quadril sobe. */
+  private subindo = 0;
   private inclinado = 0;
   private tombado = 0;
   /** Quanto sobe ou desce por metro andado. */
@@ -292,9 +294,9 @@ export class Animador {
       porBraco(p, l, {
         frente: o * amp + mistura(0.03, 0.02, a) - 0.05 * r - f.curvado * 0.4 - this.inclinado * 0.4 * (1 - r),
         abre: mistura(0.055 + 0.035 * Math.max(0, -descanso * z), 0.075 + 0.02 * Math.max(0, -o), a) + f.largo + carga * 0.09 + r * 0.06 + Math.abs(this.tombado) * 0.4,
-        torce: mistura(-0.1, -0.1 - 0.1 * Math.max(0, tarde), a) - r * 0.18,
+        torce: mistura(-0.1, -0.1 - 0.1 * Math.max(0, tarde), a) + r * 0.04,
         cotovelo: mistura(mistura(0.2, 0.22 + 0.42 * degrau(-0.7, 1, tarde) * Math.min(1, 0.4 + v * 0.45), a), 1.5 + tarde * 0.28, r) * (1 - 0.75 * carga) + 0.04,
-        supina: -0.18 * (1 - carga), punho: 0.05 + 0.13 * maisTarde * a * (1 - carga), fecha: Math.max(carga, mistura(0.24 + 0.05 * maisTarde * a, 0.7, r)),
+        supina: -0.18 * (1 - carga), punho: 0.05 + 0.13 * maisTarde * a * (1 - carga), fecha: Math.max(carga, mistura(0.35 + 0.05 * maisTarde * a, 0.9, r)),
       });
       // o ombro acompanha o braço e sobe um dedo com a respiração
       p.por(`ombro${l}` as Osso, giro(0, -z * 0.045 * o * a * (1 - carga), z * (respira * 0.012 - carga * 0.05) + z * 0.05 * r));
@@ -420,9 +422,11 @@ export class Animador {
     // esticada demais, a perna solta o calcanhar antes de o corpo se agachar
     cabe = Math.max(cabe, y0 + alto - (0.09 + 0.25 * this.ladeira) * m.k - 0.9 * Math.abs(s.pes[0].y - s.pes[1].y));
     const quer = Math.min(cabe, y0 + alto + mistura(-0.004, sobeDesce(s.fase, s.passada, s.noChao, s.corrida), degrau(0, 0.75, s.andar)) * m.k);
-    const y = this.alturaQuadril === null || Math.abs(this.alturaQuadril - quer) > 0.4 ? quer : this.alturaQuadril + (quer - this.alturaQuadril) * (1 - Math.exp(-dt * 40));
-    // nem para alcançar um degrau fundo o corpo cai de uma vez
-    this.alturaQuadril = Math.max(Math.min(y, cabe + 0.004), (this.alturaQuadril ?? y) - Math.max(0.004, dt * 1.7));
+    const era = this.alturaQuadril === null || Math.abs(this.alturaQuadril - quer) > 0.4 ? quer : this.alturaQuadril;
+    const y = Math.min(era + (quer - era) * (1 - Math.exp(-dt * 40)), cabe + 0.004);
+    // nem para alcançar um degrau fundo o corpo cai de uma vez, e quando a perna afrouxa ele levanta com calma, não num pulo
+    this.alturaQuadril = Math.min(Math.max(y, era - Math.max(0.004, dt * 1.7)), era + Math.max(0.0005, dt * (Math.max(0, this.subindo) + dt * 16)));
+    if (dt > 1e-4) this.subindo = (this.alturaQuadril - era) / dt;
     p.p[1] = this.alturaQuadril - y0 - alto;
     const raiz: V3 = [c.x + px, this.alturaQuadril, c.z + pz];
     const inv = inverso(q);
