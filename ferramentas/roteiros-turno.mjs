@@ -41,9 +41,9 @@ const passar = async (pagina, segundos) => {
   return foi;
 };
 
-/** Leva o carro em que está até onde o serviço pede. Com alguma coisa no caminho, para, olha de novo e refaz a conta de onde está. */
+/** Leva o carro em que está até onde o serviço pede. Com alguém no caminho, dá ré um pouco para ele passar, olha de novo e refaz a conta de onde está. */
 async function dirigir(pagina, meio) {
-  for (let vez = 0; vez < 4; vez++) {
+  for (let vez = 0; vez < 5; vez++) {
     await pagina.evaluate(() => {
       const { jogo } = window.__imont;
       const { plantao } = jogo.expediente;
@@ -64,8 +64,21 @@ async function dirigir(pagina, meio) {
       antes = agora;
       if (s === 8 && !vez) await meio?.();
     }
+    // com o bico na rua a fila não anda: volta dois metros, puxa o freio de mão e deixa passar
+    await pagina.evaluate(() => {
+      const { jogo } = window.__imont;
+      const { cambio, carro } = jogo.partida ?? jogo.passeio;
+      const ia = cambio.marcha;
+      window.__imont.comandar(() => {
+        if (ia !== 'D') return { frente: 0, tras: 0.5, freioMao: 1 };
+        if (cambio.marcha === 'R') return { frente: Math.min(0.5, Math.max(0, 0.3 + (1 + carro.velocidade) * 0.3)), tras: 0, freioMao: 0, volante: 0 };
+        if (!cambio.esperando) cambio.alternarRe(carro.velocidade);
+        return { frente: 0, tras: 0.4, freioMao: 0 };
+      });
+    });
+    await passar(pagina, 4);
     await pagina.evaluate(() => window.__imont.comandar({ frente: 0, tras: 0.5, freioMao: 1 }));
-    await passar(pagina, 1.5);
+    await passar(pagina, 8);
   }
   await pagina.evaluate(() => window.__imont.comandar(null));
   throw new Error(`o carro não chegou ao fim do caminho: ${await pagina.evaluate(() => `${window.__servico.tipo} ${window.__servico.carro.id}`)}`);
@@ -161,6 +174,8 @@ export async function umTurno({ pagina, foto, nome, id = nome.toLowerCase().norm
     await pagina.evaluate(() => { window.__imont.comandar(null); window.__imont.camera('cima'); });
     await pagina.waitForTimeout(600);
     await tirar('travou-de-cima');
+    // quem continua o dia depois disto dirige com a câmera de sempre
+    await pagina.evaluate(() => window.__imont.camera('atras'));
     throw e;
   }
   await pagina.waitForTimeout(400);
