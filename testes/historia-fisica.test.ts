@@ -63,10 +63,16 @@ describe('carros parados', () => {
     expect(mundo.toques).toBe(1);
     for (let i = 0; i < 240; i++) rua.passo({ ...NADA, freioMao: 1 });
     const antes = rua.carro.foto().pos;
+    const massa = () => 1 / rua.carro.corpo.GetMotionProperties().GetInverseMass();
+    mundo.porPeso(120);
+    expect(massa()).toBeCloseTo(hatch91.massa + 120, 0);
     expect(parados.assumir('doutor', null)).not.toBeNull();
     mundo.saltou();
     mundo.calibrar();
     expect(parados.aoVolante).toBe('doutor');
+    // a carga ficou no porta-malas do carro que ele largou
+    expect(massa()).toBeCloseTo(hatch91.massa, 0);
+    mundo.porPeso(0);
     expect(Math.hypot(parados.meu.x - antes[0], parados.meu.z - antes[2])).toBeLessThan(0.05);
     for (let i = 0; i < 240 * 2; i++) rua.passo({ ...NADA, frente: 0.4 });
     // o corpo novo assentou no chão e anda

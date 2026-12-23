@@ -59,6 +59,8 @@ export class MundoFisico implements MundoDaHistoria {
   private readonly carros: CarrosDaMissao;
   /** Pressão do carro do jogador, guardada enquanto ele dirige o de outro. */
   private readonly doMeu: [number, number, number, number] = [1, 1, 1, 1];
+  /** Os quilos da missão e em que carro eles entraram: quem troca de carro deixa a carga onde ela está. */
+  private readonly carga = { quilos: 0, em: 'meu' };
 
   constructor(private readonly passeio: AoVolante, private readonly l: Ligacoes) {
     this.carros = l.carros ?? SEM_CARROS;
@@ -131,14 +133,22 @@ export class MundoFisico implements MundoDaHistoria {
     if (this.carros.aoVolante === 'meu') this.calibrar();
   }
 
-  /** Põe nos pneus do carro em uso a pressão dele: a guardada, se é o do jogador, ou a certa, se é o de outro. */
+  /** Põe no carro em uso o que é dele: a carga e a pressão dos pneus, que é a guardada, se é o do jogador, ou a certa, se é o de outro. */
   calibrar(): void {
     const meu = this.carros.aoVolante === 'meu';
     this.passeio.carro.pressao = [0, 1, 2, 3].map((i) => this.calibragem[i < 2 ? 0 : 1]! * (meu ? this.doMeu[i]! : 1)) as [number, number, number, number];
+    this.pesar();
   }
 
   porPeso(kg: number): void {
-    this.passeio.carro.corpo.GetMotionProperties().SetInverseMass(1 / (this.passeio.ficha.massa + kg));
+    if (kg > this.carga.quilos) this.carga.em = this.carros.aoVolante;
+    this.carga.quilos = kg;
+    this.pesar();
+  }
+
+  private pesar(): void {
+    const { carga: { quilos, em }, passeio } = this;
+    passeio.carro.corpo.GetMotionProperties().SetInverseMass(1 / (passeio.ficha.massa + (em === this.carros.aoVolante ? quilos : 0)));
   }
 
   porMotor(ligado: boolean): void {
