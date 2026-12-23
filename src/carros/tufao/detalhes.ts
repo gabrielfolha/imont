@@ -126,7 +126,7 @@ function neblina(p: Pecas) {
   m.tinta(T.consolePrata, 0.8);
   m.beirada(corpo, c, [[0, 0.0085], [0.004, 0.0065], [0.007, 0.0085], [0.009, 0.03]], { paraDentro: true, escurecer: false });
   p.farol.painel(corpo, deslocar(c, -0.0085), { us: S_LINHAS, vs: [], prof: 0.026, uv: (s, t) => [s * 14, t * 14] });
-  p.vidro.corVertice(0.012, 0.013, 0.015, 0.5);
+  p.vidro.corVertice(0.012, 0.013, 0.015, 0.36);
   p.vidro.painel(corpo, deslocar(c, -0.006), { us: S_LINHAS, vs: [], prof: 0.009 });
   p.vidro.corVertice(0.01, 0.014, 0.014, 0.45);
 }
@@ -257,7 +257,7 @@ function placaDaFrente(p: Pecas) {
 /** Alargador preto em volta da caixa de roda: duas dobras e a aba que vira para dentro. */
 function alargador(m: Malha, a: ArcoRoda) {
   const n = m.leve ? 11 : 21;
-  const perfil: readonly Par[] = m.leve ? [[-0.012, -0.004], [0.04, 0.0165], [0.7, 0.0325], [1, 0.022]] : [[-0.012, -0.004], [0.0, 0.011], [0.05, 0.0165], [0.45, 0.029], [0.7, 0.0325], [0.735, 0.0245], [1, 0.0235]];
+  const perfil: readonly Par[] = m.leve ? [[-0.012, -0.004], [0.012, 0.0145], [0.7, 0.0325], [1, 0.022]] : [[-0.012, -0.004], [0.0, 0.011], [0.05, 0.0165], [0.45, 0.029], [0.7, 0.0325], [0.735, 0.0245], [1, 0.0235]];
   const np = perfil.length;
   const ks = linhas(m.leve ? [0, 1] : [0, 0.012, 0.988, 1], passosArco(a, n).filter((k) => k > 0.02 && k < 0.98));
   const linha = ks.map((k) => {
@@ -289,7 +289,7 @@ function caixaDaRoda(m: Malha, a: ArcoRoda, xDentro: number) {
   m.tinta(T.vazio, 0.16);
   const fora = (z: number, y: number) => noLado(z, y)[0] - 0.05;
   const dentro = anel(() => xDentro, -0.02);
-  m.grade([anel(fora, 0.014), ...(m.leve ? [] : [anel(() => misturar(0.87, xDentro, 0.4), 0.014)]), anel(() => xDentro + 0.03, 0.01), dentro, dentro.map((q): P3 => [q[0] - 0.001, Math.min(q[1], 0.5), eixo + (q[2] - eixo) * 0.05])], { fora: [0.4, -1, 0], limiar: 40 });
+  m.grade([anel(fora, 0.034), ...(m.leve ? [] : [anel(() => misturar(0.87, xDentro, 0.4), 0.02)]), anel(() => xDentro + 0.03, 0.01), dentro, dentro.map((q): P3 => [q[0] - 0.001, Math.min(q[1], 0.5), eixo + (q[2] - eixo) * 0.05])], { fora: [0.4, -1, 0], limiar: 40 });
 }
 
 function parabarro(m: Malha) {

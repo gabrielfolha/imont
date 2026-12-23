@@ -202,7 +202,7 @@ function lanterna(p: Pecas, l: 1 | -1) {
   const us = S_LINHAS;
   const borda: P2[] | null = m.leve ? null : [[0, 0], [0.003, 0.014]];
   // carcaça escura no fundo, guias de luz no meio e lente vermelha por cima: a profundidade aparece de lado
-  const c1 = m.leve ? ralo(deslocar(c, -0.003)) : deslocar(c, -0.003);
+  const c1 = m.leve ? ralo(deslocar(c, -0.003), 0.0012) : deslocar(c, -0.003);
   m.tinta(T.vermelhoFosco, 0.35);
   m.painel(corpo, c1, { us, vs, prof: 0.016 });
   const guia = (pts: P2[], larg: number) => {
