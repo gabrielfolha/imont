@@ -155,7 +155,9 @@ function portas(m: Malha, completo: boolean) {
   if (!completo) {
     // forro de baixo num pano só, para não se ver o chão pela janela
     m.tinta(T.painelMedio, 0.5);
-    m.grade([0.92, 0.3, -0.35, -0.86, -0.95, -1.34].map((z) => [z > -0.9 ? 0.25 : 0.7, 0.9].map((y) => fundo(corpo, ...lado(z, y), P))), { fora: [-1, 0, 0], limiar: 60 });
+    m.grade([0.92, 0.3, -0.35, -0.86, -0.95, -1.34].map((z) => [z > -0.9 ? 0.25 : 0.68, baseVidro.em(z) - 0.01].map((y) => fundo(corpo, ...lado(z, y), P + 0.004))), { fora: [-1, 0, 0], limiar: 60 });
+    // caixa de roda de trás, em dois planos
+    m.grade([[0.24, -0.9], [0.72, -0.98], [0.72, -1.34]].map(([y, z]) => [0.5, 0.88].map((x): P3 => [x, y!, z!])), { fora: [0, 1, 1], limiar: 30 });
   }
   if (completo) {
     m.tinta(T.painelMedio, 0.7);
