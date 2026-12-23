@@ -1,7 +1,9 @@
 import './menu-unico.css';
 import type { Opcoes } from '../jogo/ajustes';
 import { CREDITO_CORPO } from '../pessoas/creditos';
+import type { Marcas } from '../real/marcas';
 import { botao, el } from './dom';
+import { LugaresMarcados } from './lugares-marcados';
 import { gruposDeOpcoes } from './opcoes';
 import { reais } from './painel-turno';
 import { type Dia, hora } from './relogio-dia';
@@ -24,7 +26,7 @@ export interface Espera {
   cor: string;
 }
 
-type Pagina = 'inicio' | 'ajustes' | 'creditos';
+type Pagina = 'inicio' | 'ajustes' | 'lugares' | 'creditos';
 
 /** O menu do mundo único: não se escolhe fase nem modo, só se entra na vida de onde ela parou. */
 export class MenuUnico {
@@ -36,19 +38,23 @@ export class MenuUnico {
   private readonly paginas: Record<Pagina, HTMLElement>;
   private readonly grupos: ReturnType<typeof gruposDeOpcoes>;
   private readonly zero: HTMLButtonElement;
+  private readonly lugares: LugaresMarcados;
+  private readonly verLugares: HTMLButtonElement;
   private pagina: Pagina = 'inicio';
 
-  constructor(opcoes: Opcoes, creditos: readonly string[], private readonly acoes: AcoesDoMenu) {
+  constructor(opcoes: Opcoes, creditos: readonly string[], private readonly marcas: Marcas, private readonly acoes: AcoesDoMenu) {
     const g = (this.grupos = gruposDeOpcoes(opcoes, () => acoes.opcoesMudaram()));
     const ir = (nome: string, p: Pagina) => botao(nome, () => this.virar(p), 'botao leve');
     const voltar = () => el('div', { class: 'fila rodape' }, ir('Voltar', 'inicio'));
     this.jogar = botao('Jogar', () => acoes.jogar());
     this.zero = botao('Começar a vida do zero', () => this.pedirZero(), 'botao leve');
+    this.verLugares = ir('', 'lugares');
+    this.lugares = new LugaresMarcados(marcas, ir('Voltar', 'inicio'), () => this.contarLugares());
     this.paginas = {
       inicio: el('div', { class: 'pagina' },
         el('header', {}, el('h1', {}, 'iMont'), el('p', { class: 'sub' }, 'Você é manobrista numa cidade de morro. O resto é com você.')),
         el('div', { class: 'agora' }, el('div', { class: 'carroDaVez' }, this.tinta, el('span', {}, 'Seu carro ', this.carro)), this.dia),
-        el('nav', { 'aria-label': 'Menu' }, this.jogar, botao('Garagem', () => acoes.garagem(), 'botao leve'), ir('Ajustes', 'ajustes'), botao('Teclas', () => acoes.teclas(), 'botao leve'), ir('Créditos', 'creditos')),
+        el('nav', { 'aria-label': 'Menu' }, this.jogar, botao('Garagem', () => acoes.garagem(), 'botao leve'), ir('Ajustes', 'ajustes'), botao('Teclas', () => acoes.teclas(), 'botao leve'), this.verLugares, ir('Créditos', 'creditos')),
         el('p', { class: 'creditos' }, 'Mapa da cidade: © colaboradores do OpenStreetMap.'),
       ),
       ajustes: el('div', { class: 'pagina' },
@@ -56,6 +62,7 @@ export class MenuUnico {
         el('p', { class: 'creditos' }, 'Dirigindo, a tecla T abre o ajuste fino do volante, dos pedais e da câmera.'),
         el('div', { class: 'fila rodape' }, ir('Voltar', 'inicio'), this.zero),
       ),
+      lugares: this.lugares.raiz,
       creditos: el('div', { class: 'pagina' },
         el('h2', {}, 'Créditos'),
         el('p', {}, 'A cidade foi montada com dados abertos. Prédios, comércios e gente são inventados.'),
@@ -76,6 +83,7 @@ export class MenuUnico {
     this.dia.hidden = !e.dia;
     this.zero.hidden = !e.comecou;
     Object.values(this.grupos).forEach((g) => g.marcar());
+    this.contarLugares();
     this.raiz.hidden = false;
     this.virar('inicio');
     this.jogar.focus({ preventScroll: true });
@@ -92,8 +100,15 @@ export class MenuUnico {
     return true;
   }
 
+  private contarLugares(): void {
+    const { length } = this.marcas.lista;
+    this.verLugares.textContent = `Lugares marcados (${length})`;
+    this.verLugares.hidden = !length;
+  }
+
   private virar(p: Pagina): void {
     this.pagina = p;
+    if (p === 'lugares') this.lugares.mostrar();
     for (const [nome, e] of Object.entries(this.paginas)) e.hidden = nome !== p;
     this.zero.textContent = 'Começar a vida do zero';
     this.raiz.scrollTop = 0;
