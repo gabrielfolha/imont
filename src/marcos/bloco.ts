@@ -2,6 +2,7 @@ import { type BufferAttribute, BufferGeometry, BufferAttribute as Atributo, Grou
 import type { Classe } from '../cenario/camadas';
 import { areaDe } from '../cenario/construcao/paredes';
 import { Malha, type MateriaisMalha } from '../cenario/malha';
+import { noCentro } from '../real/centro';
 import type { Predio } from '../real/formato';
 import { Colados, type MateriaisColados } from './colados';
 import type { Chao, Marco, PontoDeGente } from './conhecidos/marco';
@@ -295,7 +296,8 @@ export function lugarDoPredio(p: Predio, tipo: TipoComercio, chao: Chao, borda?:
   // daqui para a rua o terreno mergulha por baixo da calçada: a altura vale até um palmo antes dela
   const limite = recuo - 0.25;
   return {
-    tipo, contorno: c, frente: [a, b], andares: p.andares, semente: p.semente, recuo, calcada: CALCADA,
+    tipo, contorno: c, frente: [a, b], andares: p.andares, semente: p.semente, recuo, calcada: CALCADA, centro: noCentro(a[0], a[1]),
+    ...(borda && { borda: (s: number, d = 0) => borda(a[0] + ux * s - uz * d, a[1] + uz * s + ux * d) }),
     chao: (s, d = 0) => {
       const f = Math.min(d, limite);
       return chao(a[0] + ux * s - uz * f, a[1] + uz * s + ux * f) + 0.04;
