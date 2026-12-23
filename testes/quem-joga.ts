@@ -14,15 +14,15 @@ import { Motorista, type Rua, type Vivo } from './motorista';
 const QUADRO = 1 / 60;
 
 /** Um carro como três discos, do para-choque de trás ao da frente. */
-const discos = (x: number, z: number, rumo: number, v: number, comprimento: number, largura: number): Vivo[] => {
+const discos = (x: number, z: number, rumo: number, v: number, comprimento: number, largura: number, mais: Partial<Vivo>): Vivo[] => {
   const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
-  return [-0.34, 0, 0.34].map((k) => ({ x: x + s * comprimento * k, z: z + c * comprimento * k, vx: s * v, vz: c * v, raio: largura / 2 + 0.05 }));
+  return [-0.34, 0, 0.34].map((k) => ({ x: x + s * comprimento * k, z: z + c * comprimento * k, vx: s * v, vz: c * v, raio: largura / 2 + 0.05, ...mais }));
 };
 
 function vivosDe({ vida, passeio, aPe }: JogoReal): Vivo[] {
-  const doTransito = vida?.transito.motoristas.filter((m) => vida.transito.naRua(m)).flatMap((m) => discos(m.pose.x, m.pose.z, m.pose.rumo, m.v, m.veiculo.comprimento, m.veiculo.largura)) ?? [];
+  const doTransito = vida?.transito.motoristas.filter((m) => vida.transito.naRua(m)).flatMap((m) => discos(m.pose.x, m.pose.z, m.pose.rumo, m.v, m.veiculo.comprimento, m.veiculo.largura, { rumo: m.pose.rumo })) ?? [];
   const gente = vida?.gente.multidao.pessoas.filter((p) => p.guia === 'mente' || p.guia === 'cena').map(({ x, z, vx, vz, raio }) => ({ x, z, vx, vz, raio })) ?? [];
-  const parados = passeio.frota.carros.filter((c) => c !== passeio.dele).flatMap(({ carro: { ficha, velocidade }, objeto: { pos, rot } }) => discos(pos[0], pos[2], rumoDe(rot), Math.abs(velocidade) < 0.1 ? 0 : velocidade, ficha.comprimento, ficha.largura));
+  const parados = passeio.frota.carros.filter((c) => c !== passeio.dele).flatMap(({ carro: { ficha, velocidade }, objeto: { pos, rot } }) => discos(pos[0], pos[2], rumoDe(rot), Math.abs(velocidade) < 0.1 ? 0 : velocidade, ficha.comprimento, ficha.largura, { daGuia: true }));
   // a própria pessoa não está no caminho de si mesma
   return [...doTransito, ...gente.filter((p) => !aPe.fora || Math.hypot(p.x - aPe.quem.x, p.z - aPe.quem.z) > 0.05), ...parados];
 }

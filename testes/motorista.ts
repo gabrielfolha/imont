@@ -6,6 +6,7 @@ import type { CidadeDaHistoria } from '../src/historia/lugares';
 import type { PontoRota } from '../src/historia/ruas';
 import type { Lugar } from '../src/historia/tipos';
 import type { ComandoCompleto } from '../src/jogo/partida';
+import { type Objeto, SEM_GIRO } from '../src/mapa/objetos';
 import type { Pose } from '../src/mapa/vaga';
 import { Colisao, type Piso2D } from '../src/planejador/colisao';
 import { recuar } from '../src/planejador/plano';
@@ -17,7 +18,8 @@ import { Piloto, seguir } from './piloto';
 
 /*
  * Alguém que dirige o carro do jogador pela cidade de ponta a ponta, só com volante, pedais e freio de mão: sai da vaga,
- * segue a rua na mão certa, para no sinal e atrás de quem está na frente, acha vaga e encosta. Serve às provas do dia inteiro.
+ * segue a rua na mão certa, para no sinal e atrás de quem está na frente, encosta para quem vem de frente passar, acha vaga
+ * e para. Se toca em alguma coisa, dá ré e espera. Serve às provas do dia inteiro.
  */
 
 /** Alguém ou algo no chão, visto como um disco. Um carro são três. */
@@ -27,6 +29,10 @@ export interface Vivo {
   vx: number;
   vz: number;
   raio: number;
+  /** Para onde aponta, se é um carro do trânsito. */
+  rumo?: number;
+  /** É de um carro parado que o planejador já conhece pela forma. */
+  daGuia?: true;
 }
 
 /** O que ele enxerga. */
@@ -40,7 +46,7 @@ export interface Rua {
   fechados(): { x: number; z: number; rumo: number }[];
 }
 
-type Fase = 'pensando' | 'rodando' | 'manobrando' | 're' | 'encostado' | 'desistiu';
+type Fase = 'pensando' | 'rodando' | 'manobrando' | 're' | 'cedendo' | 'encostado' | 'desistiu';
 type Ordem = Partial<ComandoCompleto>;
 type NoTrilho = PontoRota & { rumo: number };
 /** O que limita a velocidade dele agora, e em que metro do trilho. */
@@ -48,6 +54,8 @@ interface Freio {
   livre: number;
   quem: 'sinal' | 'carro' | null;
   m: number;
+  /** O carro ou a pessoa, quando é um. */
+  vivo?: Vivo;
 }
 
 /** Dirige como gente com hora para chegar: um pouco mais solto que a tocada calma das missões. */
@@ -58,6 +66,14 @@ const NA_ESQUINA = 6.5;
 const ENCOSTA = 18;
 /** Com vizinho a menos disto, de meio a meio, encostar é baliza, em metros. */
 const FOLGADA = 9;
+/** Segundos frente a frente com alguém antes de encostar para ele passar, e quanto espera encostado. */
+const [CEDE, ATE_PASSAR] = [10, 35];
+/** Segundos antes de dar a volta em quem está parado na frente: um carro largado na rua, um que ainda pode andar, a fila da esquina. */
+const PACIENCIA = { largado: 6, carro: 18, fila: 75 };
+/** Tantos metros antes da esquina, quem está parado está na fila dela. */
+const FILA = 45;
+/** Rés seguidas, sem rodar estes metros entre uma e outra, até desistir. */
+const [RES, SOLTO] = [8, 60];
 const FREIA: Ordem = { frente: 0, tras: 0.35, freioMao: 0 };
 const SEGURA: Ordem = { frente: 0, tras: 0, freioMao: 1, emJogo: true };
 const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -106,7 +122,7 @@ export class Motorista {
   porque = '';
   /** O chão da frente ainda não chegou: quem apressa o relógio precisa esperar a rede. */
   semChao = false;
-  readonly conta = { metros: 0, segundos: 0, esperou: 0, manobras: 0, res: 0, vagas: 0 };
+  readonly conta = { metros: 0, segundos: 0, esperou: 0, manobras: 0, res: 0, cedeu: 0, vagas: 0 };
   vaga: Lugar;
   /** Há carro parado no caminho da guia: vai pela faixa até o lado da vaga e entra de lá. */
   private aoLado = false;
@@ -124,10 +140,17 @@ export class Motorista {
   private preso = 0;
   private quieto = 0;
   private ha = 0;
+  /** Rés sem ter saído do aperto, e em que metro da viagem foi a última. */
+  private seguidas = 0;
+  private ultimaRe = 0;
+  /** Segundos parado antes de tentar de novo, para quem está em volta se resolver. */
+  private folego = 0;
+  /** Há quanto tempo não vem ninguém de frente, com ele encostado. */
+  private limpo = 0;
   private passo = 0;
   private refez = { x: Infinity, z: Infinity };
   private ordem: Ordem = FREIA;
-  private manobra: { piloto: Piloto; ultima: Ordem; depois: Fase; esperou: number; firme: boolean; preso: number } | null = null;
+  private manobra: { piloto: Piloto; ultima: Ordem; depois: Fase; esperou: number; firme: boolean; preso: number; marco: { x: number; z: number }; sabia: Vivo[] } | null = null;
   private antes: Pose;
 
   constructor(private readonly rua: Rua, private readonly destino: { x: number; z: number }, private readonly aoMenos = 0, private readonly tocada = TOCADA) {
@@ -157,8 +180,8 @@ export class Motorista {
   }
 
   get resumo(): string {
-    const { metros, segundos, esperou, manobras, res, vagas } = this.conta;
-    return `${this.fase}${this.porque && ` (${this.porque})`}, ${metros.toFixed(0)} m em ${segundos.toFixed(0)} s, ${esperou.toFixed(0)} s esperando, faltam ${this.falta.toFixed(0)} m, ${manobras} manobras, ${res} rés, ${vagas} vagas trocadas`;
+    const { metros, segundos, esperou, manobras, res, cedeu, vagas } = this.conta;
+    return `${this.fase}${this.porque && ` (${this.porque})`}, ${metros.toFixed(0)} m em ${segundos.toFixed(0)} s, ${esperou.toFixed(0)} s esperando, faltam ${this.falta.toFixed(0)} m, ${manobras} manobras, ${res} rés, cedeu ${cedeu}, ${vagas} vagas trocadas`;
   }
 
   /** Chamado a cada passo da física. */
@@ -167,6 +190,7 @@ export class Motorista {
     this.conta.segundos += PASSO;
     this.conta.metros += v * PASSO;
     this.quieto = v < 0.05 ? this.quieto + PASSO : 0;
+    if (this.tocou) this.largar();
     if (this.fase === 'manobrando') return this.naManobra();
     // decide sessenta vezes por segundo
     if (this.passo++ % 4 === 0) this.ordem = this.decidir(4 * PASSO);
@@ -175,11 +199,12 @@ export class Motorista {
 
   private decidir(dt: number): Ordem {
     if (this.fase === 'pensando') {
-      if (this.quieto < 0.3) return SEGURA;
+      if (this.quieto < 0.3 || (this.folego -= dt) > 0) return SEGURA;
       this.sair();
     }
     if (this.fase === 'rodando') return this.rodar(dt);
     if (this.fase === 're') return this.deRe(dt);
+    if (this.fase === 'cedendo') return this.esperarPassar(dt);
     return Math.abs(this.rua.passeio.carro.velocidade) > 0.1 ? FREIA : { frente: 0, tras: 0, freioMao: 1 };
   }
 
@@ -229,6 +254,30 @@ export class Motorista {
     }
   }
 
+  /** Bateu ou raspou em alguma coisa agora, andando. */
+  private get tocou(): boolean {
+    const { mundo, dele, carro, cambio } = this.rua.passeio;
+    // no começo da ré ele ainda está encostado no que tocou
+    if (this.fase !== 'rodando' && this.fase !== 'manobrando' && !(this.fase === 're' && cambio.marcha === 'R' && this.ha > 1)) return false;
+    return Math.abs(carro.velocidade) > 0.1 && mundo.impactos.some((i) => i.quem === dele.objeto || i.em === dele.objeto);
+  }
+
+  /** Tocou em algo ou não sai do lugar: larga o que fazia, sai de perto para o lado contrário e espera um pouco. */
+  private largar(): void {
+    const deRe = this.rua.passeio.cambio.marcha === 'R';
+    this.manobra = null;
+    this.recuarUmPouco();
+    if (deRe && this.fase === 're') this.fase = 'pensando';
+  }
+
+  /** Quem anda pela rua e está parado agora, para o planejador passar ao largo. */
+  private get quietos(): Vivo[] {
+    const { x, z } = this.aqui;
+    return this.rua.vivos().filter((v) => !v.daGuia && Math.hypot(v.vx, v.vz) < 0.05 && Math.hypot(v.x - x, v.z - z) < 45);
+  }
+
+  private comoObjeto = ({ x, z, raio }: Vivo): Objeto => ({ nome: 'cone', forma: { tipo: 'cilindro', raio, altura: 1.5 }, pos: [x, this.rua.consulta.altura(x, z) + 0.75, z], rot: SEM_GIRO });
+
   private get parados() {
     const { passeio } = this.rua;
     const { x, z } = this.aqui;
@@ -247,15 +296,17 @@ export class Motorista {
     const { passeio: { ficha }, consulta } = this.rua;
     const de = this.aqui;
     const mapa = { fixos: [], ...pistaDe(this.rua) };
+    const sabia = this.quietos;
+    const soltos = [...this.parados, ...sabia.map(this.comoObjeto)];
     for (const folga of [0.15, 0.05]) {
-      const trechos = ir({ mapa, ficha, de, ate, parados: [], soltos: this.parados, folga, limite: 25_000 });
+      const trechos = ir({ mapa, ficha, de, ate, parados: [], soltos, folga, limite: 25_000 });
       if (!trechos) continue;
       const [s, c] = [Math.sin(de.rumo), Math.cos(de.rumo)];
       const ladeira = Math.abs(consulta.altura(de.x + s, de.z + c) - consulta.altura(de.x - s, de.z - c)) / 2 > 0.025;
       const l = ficha.entreEixos;
       const eixo = recuar(de, l / 2);
       const piloto = new Piloto((p) => seguir(p, eixo, trechos, l, geometriaDirecao(ficha).estercoMaximo, () => ladeira), PASSO);
-      this.manobra = { piloto, ultima: SEGURA, depois, esperou: 0, firme: false, preso: 0 };
+      this.manobra = { piloto, ultima: SEGURA, depois, esperou: 0, firme: false, preso: 0, marco: de, sabia };
       this.fase = 'manobrando';
       this.conta.manobras++;
       return true;
@@ -266,19 +317,25 @@ export class Motorista {
   private naManobra(): Ordem {
     const m = this.manobra!;
     const { carro, ficha, cambio } = this.rua.passeio;
-    if (this.alguemNo(cambio.marcha === 'R' ? -1 : 1, m.esperou > 25 ? 0.4 : 1.4)) {
+    if (this.alguemNo(cambio.marcha === 'R' ? -1 : 1, m.esperou > 25 ? 0.4 : 1.4, m.sabia)) {
       this.conta.esperou += PASSO;
       this.porque = 'esperando passar para manobrar';
-      if ((m.esperou += PASSO) > 90) this.desistir('ninguém deixou manobrar');
+      // ninguém sai da frente: pensa outro caminho com eles onde estão
+      if ((m.esperou += PASSO) > 45) {
+        this.manobra = null;
+        this.pensar(1);
+      }
       return { ...SEGURA, volante: m.ultima.volante ?? 0 };
     }
     this.porque = '';
     // com o carro ainda rolando a ré não entraria: segura até ele ir para P
     if (!(m.firme ||= cambio.marcha === 'P')) return SEGURA;
-    m.preso = this.quieto > 0 && Math.max(m.ultima.frente ?? 0, m.ultima.tras ?? 0) > 0.6 ? m.preso + PASSO : 0;
+    // pede para andar e não sai do lugar, ou vai empurrando alguém: encostou
+    const { x, z } = this.aqui;
+    if (Math.hypot(x - m.marco.x, z - m.marco.z) > 0.25) [m.marco, m.preso] = [{ x, z }, 0];
+    else if (Math.max(m.ultima.frente ?? 0, m.ultima.tras ?? 0) > 0.25 && !m.ultima.freioMao) m.preso += PASSO;
     if (m.preso > 5) {
-      this.manobra = null;
-      this.recuarUmPouco();
+      this.largar();
       return SEGURA;
     }
     m.ultima = m.piloto.comando({ ...recuar(this.aqui, ficha.entreEixos / 2), velocidade: carro.velocidade });
@@ -289,14 +346,14 @@ export class Motorista {
     return SEGURA;
   }
 
-  /** Alguém que se mexe está a menos de `folga` metros do para-choque para onde ele vai. */
-  private alguemNo(sentido: 1 | -1, folga: number): boolean {
+  /** Alguém que se mexe, ou que parou ali depois do plano, está a menos de `folga` metros do para-choque para onde ele vai. */
+  private alguemNo(sentido: 1 | -1, folga: number, sabia: readonly Vivo[] = []): boolean {
     const { ficha: { comprimento, largura } } = this.rua.passeio;
     const { x, z, rumo } = this.aqui;
     const [s, c] = [Math.sin(rumo) * sentido, Math.cos(rumo) * sentido];
     return this.rua.vivos().some((v) => {
-      // de carro parado o planejador já cuida
-      if (Math.hypot(v.vx, v.vz) < 0.05) return false;
+      // de quem já estava parado o planejador cuidou
+      if (Math.hypot(v.vx, v.vz) < 0.05 && (v.daGuia || sabia.some((q) => Math.hypot(q.x - v.x, q.z - v.z) < 0.5))) return false;
       const [dx, dz] = [v.x - x, v.z - z];
       const longe = dx * s + dz * c;
       return longe > 0 && longe < comprimento / 2 + folga + v.raio && Math.abs(dx * c - dz * s) < largura / 2 + v.raio + 0.15;
@@ -306,6 +363,7 @@ export class Motorista {
   private sair(): void {
     if (!this.tracar()) return this.desistir('não há caminho até a vaga');
     this.fase = 'rodando';
+    this.esperando = 0;
     if (this.desimpedido(0, 18)) return;
     for (const m of [10, 13, 16, 20]) {
       const p = this.pontos.find((q) => q.m >= m);
@@ -382,9 +440,9 @@ export class Motorista {
     const m0 = this.pontos[this.k]!.m;
     const adiante = this.pontos.slice(this.k + 1).filter((p) => p.m - m0 < alcance + frente);
     let saida: Freio = { livre: Infinity, quem: null, m: 0 };
-    const segura = (m: number, sobra: number, dele: number, quem: 'sinal' | 'carro') => {
+    const segura = (m: number, sobra: number, dele: number, quem: 'sinal' | 'carro', vivo?: Vivo) => {
       const livre = Math.sqrt(2 * freia * Math.max(0, m - m0 - frente - sobra) + dele * dele);
-      if (livre < saida.livre) saida = { livre, quem, m };
+      if (livre < saida.livre) saida = { livre, quem, m, ...(vivo && { vivo }) };
     };
     for (const q of this.rua.vivos()) {
       if (Math.hypot(q.x - x, q.z - z) > alcance + 12) continue;
@@ -394,7 +452,7 @@ export class Motorista {
         // quem cruza é visto também onde vai estar daqui a pouco
         const quando = rapidez > 0.5 && Math.abs(junto) < rapidez * 0.8 && p.m - m0 < 16 ? [0, 0.6, 1.2, 1.8] : [0];
         if (!quando.some((t) => Math.hypot(q.x + q.vx * t - p.x, q.z + q.vz * t - p.z) < meia + q.raio + 0.2)) continue;
-        segura(p.m, 1.3, Math.max(0, junto), 'carro');
+        segura(p.m, 1.3, Math.max(0, junto), 'carro', q);
         break;
       }
     }
@@ -410,7 +468,7 @@ export class Motorista {
   }
 
   /** Conta há quanto tempo não anda e por culpa de quem, e toma uma atitude. */
-  private vigiar(dt: number, v: number, alvo: number, { quem, m }: Freio): void {
+  private vigiar(dt: number, v: number, alvo: number, { quem, m, vivo }: Freio): void {
     if (Math.abs(v) > 0.6) {
       this.esperando = this.preso = 0;
       this.porque = '';
@@ -419,7 +477,7 @@ export class Motorista {
     if (this.semChao) return void (this.porque = 'esperando a rua carregar');
     if (alvo > 0.6) {
       // quer andar e não anda: encostou em alguma coisa
-      if ((this.preso += dt) > 4) this.recuarUmPouco();
+      if ((this.preso += dt) > 4) this.largar();
       return;
     }
     if (!quem) return;
@@ -428,17 +486,92 @@ export class Motorista {
     if (quem === 'sinal') return;
     const antes = this.esperando;
     this.esperando += dt;
+    const { rumo } = this.aqui;
+    const deFrente = vivo?.rumo !== undefined && Math.cos(vivo.rumo - rumo) < -0.5;
+    if (deFrente && antes <= CEDE && this.esperando > CEDE && this.ceder()) return;
     // parado demais: dá a volta em quem está no caminho, e tenta de novo a cada doze segundos
-    if (this.esperando > 18 && Math.floor(this.esperando / 12) > Math.floor(antes / 12)) {
-      const p = this.pontos.find((q) => q.m > m + 9);
-      if (p) this.manobrar(p, 'rodando');
+    const limite = vivo?.rumo === undefined ? PACIENCIA.largado : !deFrente && this.naFila(m) ? PACIENCIA.fila : PACIENCIA.carro;
+    if (this.esperando > limite && Math.floor((this.esperando - limite) / 12) > Math.floor((antes - limite) / 12)) this.contornar(m);
+    if (this.esperando > 240) this.desistir('a fila não anda');
+  }
+
+  /** Quem está parado neste metro do caminho espera a esquina que vem logo depois. */
+  private naFila(m: number): boolean {
+    const nele = this.pontos.find((p) => p.m >= m);
+    return !!nele && this.pontos.some((p) => p.m > m && p.m < m + FILA && p.peca !== nele.peca);
+  }
+
+  /** Passa por quem está parado neste metro do caminho, se couber. */
+  private contornar(m: number): boolean {
+    return [9, 13, 18].some((mais) => {
+      const p = this.pontos.find((q) => q.m > m + mais);
+      return !!p && this.manobrar(p, 'rodando');
+    });
+  }
+
+  /**
+   * Frente a frente numa rua em que os dois não se cruzam: encosta à direita onde o outro consiga passar, ali mesmo ou de ré
+   * até o primeiro vão. Falso se já está no canto ou se não há vão.
+   */
+  private ceder(): boolean {
+    const { passeio: { ficha }, cidade: { ruas } } = this.rua;
+    const r = this.rua.cidade.naRua(this.aqui);
+    const { via, tamanho } = ruas.pecas[r.peca]!;
+    const sentido = Math.cos(this.aqui.rumo - ruas.eixo(r.peca, r.s).rumo) >= 0 ? 1 : -1;
+    const canto = -sentido * (via.g - ficha.largura / 2 - 0.3);
+    const pista = pistaDe(this.rua);
+    const [dosParados, deTodos] = [this.parados, [...this.parados, ...this.quietos.map(this.comoObjeto)]].map((o) => new Colisao(ficha, o, pista)) as [Colisao, Colisao];
+    const em = (s: number, fora: number): Pose => ({ ...ruas.ponto({ peca: r.peca, s, fora }), rumo: ruas.eixo(r.peca, s).rumo + (sentido > 0 ? 0 : Math.PI) });
+    const cabe = (planta: Colisao, p: Pose, folga: number) => planta.livre(recuar(p, ficha.entreEixos / 2), folga);
+    // o outro é mais ou menos do tamanho dele
+    const passam = (s: number) => [-5, 0, 5].every((d) => s + d < 0 || s + d > tamanho || cabe(dosParados, em(s + d, canto + sentido * (ficha.largura + 0.6)), 0));
+    if (Math.abs(r.fora - canto) < 0.4 && passam(r.s)) return false;
+    let tentou = 0;
+    for (const mais of [5, -7, -10, -13, -16, -19, -23, -27, -32, -37, -42, -47]) {
+      const s = r.s + sentido * mais;
+      if (s < 4 || s > tamanho - 4) continue;
+      const p = em(s, canto);
+      if (!cabe(deTodos, p, 0.15) || !passam(s)) continue;
+      if (this.manobrar(p, 'cedendo')) {
+        this.conta.cedeu++;
+        this.ha = this.limpo = 0;
+        return true;
+      }
+      if (++tentou > 3) break;
     }
-    if (this.esperando > 150) this.desistir('a fila não anda');
+    return false;
+  }
+
+  /** Encostado, com o freio de mão puxado, até quem vinha de frente passar. */
+  private esperarPassar(dt: number): Ordem {
+    const { x, z, rumo } = this.aqui;
+    const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
+    const vem = this.rua.vivos().some((v) => {
+      if (v.rumo === undefined || Math.cos(v.rumo - rumo) > -0.5) return false;
+      const [longe, lado] = [(v.x - x) * s + (v.z - z) * c, (v.x - x) * c - (v.z - z) * s];
+      return longe > -4 && longe < 22 && Math.abs(lado) < 4.5;
+    });
+    this.porque = 'encostado para o outro passar';
+    this.conta.esperou += dt;
+    this.ha += dt;
+    this.limpo = vem ? 0 : this.limpo + dt;
+    if (this.limpo > 1.5 || this.ha > ATE_PASSAR) this.pensar(0);
+    return SEGURA;
+  }
+
+  private pensar(folego: number): void {
+    this.porque = '';
+    this.folego = folego;
+    this.fase = 'pensando';
   }
 
   private recuarUmPouco(): void {
     this.preso = this.ha = 0;
-    if (++this.conta.res > 8) return this.desistir('preso em alguma coisa');
+    if (this.conta.metros - this.ultimaRe > SOLTO) this.seguidas = 0;
+    this.ultimaRe = this.conta.metros;
+    this.conta.res++;
+    if (++this.seguidas > RES) return this.desistir('preso em alguma coisa');
+    this.folego = 2 + this.seguidas * 2;
     this.antes = this.aqui;
     this.fase = 're';
   }
@@ -447,7 +580,9 @@ export class Motorista {
     const { carro, cambio } = this.rua.passeio;
     const { x, z } = this.aqui;
     this.ha += dt;
-    if (Math.hypot(x - this.antes.x, z - this.antes.z) > 3 || this.ha > 7 || this.alguemNo(-1, 0.6)) {
+    // a cada vez seguida vai um pouco mais para trás, que do mesmo lugar daria no mesmo
+    const ate = 2 + this.seguidas;
+    if (Math.hypot(x - this.antes.x, z - this.antes.z) > ate || this.ha > 4 + ate || this.alguemNo(-1, 0.6)) {
       this.fase = 'pensando';
       return FREIA;
     }
