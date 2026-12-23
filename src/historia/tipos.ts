@@ -243,6 +243,8 @@ export interface Leitura {
   carros: Readonly<Record<string, { x: number; z: number; rumo: number }>>;
   /** Pressão de cada pneu do carro em uso, em relação à recomendada. */
   pressao: readonly [number, number, number, number];
+  /** Gente que ainda está passando pela porta do carro: só vai a bordo quando sentar. */
+  passando?: readonly string[];
 }
 
 /** O que a história pede ao mundo. Tudo que é estado contínuo (gente na calçada, destino) o mundo lê do motor. */

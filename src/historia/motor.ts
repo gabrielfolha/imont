@@ -15,8 +15,9 @@ const VEM_ATE = 45;
 const DESCE_ATE = 38;
 const DESCE_BRAVO = 110;
 const PASSO_A_PE = 1.5;
-/** Tempo de abrir a porta, sentar e pôr o cinto. */
+/** Tempo de abrir a porta, sentar e pôr o cinto. Quem desenha pode pedir mais, até `DEMORA`. */
 const SENTAR = 1.6;
+const DEMORA = 12;
 const NUNCA = 1e9;
 const RODAS: readonly RodaNome[] = ['de', 'dd', 'te', 'td'];
 
@@ -292,7 +293,7 @@ export class Motor {
       p.andou += passo;
       return;
     }
-    if ((p.esperando += l.dt) < SENTAR) return;
+    if ((p.esperando += l.dt) < SENTAR || (p.esperando < DEMORA && l.passando?.includes(id))) return;
     p.onde = 'abordo';
     // andar muito até o carro custa um pouco de boa vontade
     p.animo.humor = Math.max(0.05, p.animo.humor - Math.max(0, p.andou - 18) * 0.004);

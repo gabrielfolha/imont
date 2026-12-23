@@ -15,18 +15,20 @@ import { Setas } from '../jogo/setas';
  */
 export class Passeio {
   readonly mundo: Mundo;
-  readonly carro: Carro;
+  carro: Carro;
   readonly pedais = new Pedais();
   readonly setas = new Setas();
   cambio: Cambio;
   readonly missao = { nome: 'Cidade', instrucao: 'Dirija à vontade.' };
   tempo = 0;
   toques = 0;
+  /** Chamado ao fim de cada passo da física, com os contatos dele ainda à mão. */
+  aoPassar: (dt: number) => void = () => undefined;
   private sobra = 0;
   private antes: FotoCarro;
   private agora: FotoCarro;
 
-  constructor(J: Jolt, readonly ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
+  constructor(J: Jolt, public ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
     this.mundo = new Mundo(J, [], []);
     this.carro = new Carro(this.mundo, ficha, [0, 400, 0], [0, 0, 0, 1], retrovisores);
     this.cambio = new Cambio(modo, ficha.transmissao);
@@ -44,6 +46,16 @@ export class Passeio {
     this.sobra = 0;
     this.antes = this.agora = this.carro.foto();
     return true;
+  }
+
+  /** O jogador passa para o volante de outro carro deste mundo. */
+  assumir(carro: Carro): void {
+    this.carro = carro;
+    this.ficha = carro.ficha;
+    this.cambio = new Cambio(this.cambio.modo, carro.ficha.transmissao);
+    this.pedais.zerar();
+    this.setas.zerar();
+    this.antes = this.agora = carro.foto();
   }
 
   trocarCambio(modo: ModoCambio): void {
@@ -72,6 +84,7 @@ export class Passeio {
     this.agora = this.carro.foto();
     this.setas.passo(this.carro.pedais.volante * this.carro.geometria.volanteMaximo, PASSO);
     this.tempo += PASSO;
+    this.aoPassar(PASSO);
   }
 
   /** Estado para desenhar agora, entre os dois últimos passos. */

@@ -144,7 +144,7 @@ export class Ensaio implements MundoDaHistoria {
 
   /** Dirige até o lugar e encosta. Para no caminho se `muda` avisar ou se a missão acabar. */
   ir(l: Pose, muda: () => boolean = () => false): boolean {
-    const caminho = this.caminho(l);
+    const caminho = trilho(this.cidade, this.aqui, l, this.tocada);
     if (!caminho) return false;
     const { pontos, limite } = caminho;
     const total = pontos.at(-1)!.m;
@@ -196,44 +196,6 @@ export class Ensaio implements MundoDaHistoria {
     }
     this.v = this.aceleracao = this.pancada = 0;
     return !parou;
-  }
-
-  /** A linha a seguir, já alisada, com o rumo e a maior velocidade de cada ponto. */
-  private caminho(l: Pose): { pontos: (PontoRota & { rumo: number })[]; limite: number[] } | null {
-    const { ruas } = this.cidade;
-    const c = this.aqui;
-    const de = this.cidade.naRua(c);
-    const r = ruas.rota(de, this.cidade.naRua(l), Math.cos(c.rumo - ruas.eixo(de.peca, de.s).rumo) >= 0 ? 1 : -1) ?? ruas.rota(de, this.cidade.naRua(l));
-    if (!r) return null;
-    let p = ruas.pontos(r, 1).map((v) => ({ ...v, rumo: 0 }));
-    if (p.length < 3) p = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ x: c.x + (l.x - c.x) * f, z: c.z + (l.z - c.z) * f, y: p[0]!.y, m: 0, peca: p[0]!.peca, rumo: 0 }));
-    // sai da guia e volta para ela aos poucos
-    const n = p.length;
-    const sai = Math.min(16, Math.floor(n / 2));
-    const [dx0, dz0] = [c.x - p[0]!.x, c.z - p[0]!.z];
-    const [dx1, dz1] = [l.x - p[n - 1]!.x, l.z - p[n - 1]!.z];
-    // os últimos metros são retos, já junto à guia
-    const s = (v: number) => (v >= sai ? 0 : 1 - degrau(Math.max(0, v - 4) / Math.max(1, sai - 4)));
-    p.forEach((q, i) => {
-      const [f0, f1] = [s(i), s(n - 1 - i)];
-      q.x += dx0 * f0 + dx1 * f1;
-      q.z += dz0 * f0 + dz1 * f1;
-    });
-    // o eixo gravado tem quinas pequenas que um carro de verdade não faz
-    for (let vez = 0; vez < 6; vez++) p = p.map((q, i) => (i === 0 || i === n - 1 ? q : { ...q, x: (p[i - 1]!.x + 2 * q.x + p[i + 1]!.x) / 4, z: (p[i - 1]!.z + 2 * q.z + p[i + 1]!.z) / 4 }));
-    p.forEach((q, i) => {
-      const [a, b] = [p[Math.max(0, i - 1)]!, p[Math.min(n - 1, i + 1)]!];
-      q.rumo = Math.atan2(b.x - a.x, b.z - a.z);
-      q.m = i === 0 ? 0 : p[i - 1]!.m + Math.hypot(q.x - p[i - 1]!.x, q.z - p[i - 1]!.z);
-    });
-    const t = this.tocada;
-    const limite = p.map((q, i) => {
-      const [a, b] = [p[Math.max(0, i - 2)]!, p[Math.min(n - 1, i + 2)]!];
-      const dobra = Math.abs(volta(b.rumo - a.rumo)) / Math.max(0.5, b.m - a.m);
-      return i === n - 1 ? 0.3 : Math.max(1.2, Math.min(t.ate / 3.6, Math.sqrt(t.curva / Math.max(1e-4, dobra))));
-    });
-    for (let i = n - 2; i >= 0; i--) limite[i] = Math.min(limite[i]!, Math.sqrt(limite[i + 1]! ** 2 + 2 * t.freia * (p[i + 1]!.m - p[i]!.m)));
-    return { pontos: p, limite };
   }
 
   descer(): void {
@@ -326,6 +288,42 @@ export class Ensaio implements MundoDaHistoria {
     const l = this.motor.destinos.map((v) => ({ v, d: this.cidade.metros(c, v) })).sort((a, b) => a.d - b.d);
     return l[0]?.v ?? null;
   }
+}
+
+/** A linha a seguir pela rua de um lugar a outro, já alisada, com o rumo e a maior velocidade de cada ponto. */
+export function trilho(cidade: CidadeDaHistoria, c: Pose, l: Pose, t: Tocada): { pontos: (PontoRota & { rumo: number })[]; limite: number[] } | null {
+  const { ruas } = cidade;
+  const de = cidade.naRua(c);
+  const r = ruas.rota(de, cidade.naRua(l), Math.cos(c.rumo - ruas.eixo(de.peca, de.s).rumo) >= 0 ? 1 : -1) ?? ruas.rota(de, cidade.naRua(l));
+  if (!r) return null;
+  let p = ruas.pontos(r, 1).map((v) => ({ ...v, rumo: 0 }));
+  if (p.length < 3) p = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ x: c.x + (l.x - c.x) * f, z: c.z + (l.z - c.z) * f, y: p[0]!.y, m: 0, peca: p[0]!.peca, rumo: 0 }));
+  // sai da guia e volta para ela aos poucos
+  const n = p.length;
+  const sai = Math.min(16, Math.floor(n / 2));
+  const [dx0, dz0] = [c.x - p[0]!.x, c.z - p[0]!.z];
+  const [dx1, dz1] = [l.x - p[n - 1]!.x, l.z - p[n - 1]!.z];
+  // os últimos metros são retos, já junto à guia
+  const s = (v: number) => (v >= sai ? 0 : 1 - degrau(Math.max(0, v - 4) / Math.max(1, sai - 4)));
+  p.forEach((q, i) => {
+    const [f0, f1] = [s(i), s(n - 1 - i)];
+    q.x += dx0 * f0 + dx1 * f1;
+    q.z += dz0 * f0 + dz1 * f1;
+  });
+  // o eixo gravado tem quinas pequenas que um carro de verdade não faz
+  for (let vez = 0; vez < 6; vez++) p = p.map((q, i) => (i === 0 || i === n - 1 ? q : { ...q, x: (p[i - 1]!.x + 2 * q.x + p[i + 1]!.x) / 4, z: (p[i - 1]!.z + 2 * q.z + p[i + 1]!.z) / 4 }));
+  p.forEach((q, i) => {
+    const [a, b] = [p[Math.max(0, i - 1)]!, p[Math.min(n - 1, i + 1)]!];
+    q.rumo = Math.atan2(b.x - a.x, b.z - a.z);
+    q.m = i === 0 ? 0 : p[i - 1]!.m + Math.hypot(q.x - p[i - 1]!.x, q.z - p[i - 1]!.z);
+  });
+  const limite = p.map((q, i) => {
+    const [a, b] = [p[Math.max(0, i - 2)]!, p[Math.min(n - 1, i + 2)]!];
+    const dobra = Math.abs(volta(b.rumo - a.rumo)) / Math.max(0.5, b.m - a.m);
+    return i === n - 1 ? 0.3 : Math.max(1.2, Math.min(t.ate / 3.6, Math.sqrt(t.curva / Math.max(1e-4, dobra))));
+  });
+  for (let i = n - 2; i >= 0; i--) limite[i] = Math.min(limite[i]!, Math.sqrt(limite[i + 1]! ** 2 + 2 * t.freia * (p[i + 1]!.m - p[i]!.m)));
+  return { pontos: p, limite };
 }
 
 /** Qual carro a cena está esperando que o jogador pegue, se algum. */
