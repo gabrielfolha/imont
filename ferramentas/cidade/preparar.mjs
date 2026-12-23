@@ -1182,7 +1182,7 @@ const invasao = (pts) => {
   return pior;
 };
 /** A frente: a aresta virada para a rua e mais perto dela. */
-function frenteDe(pts, rua) {
+function frenteDe(pts, rua, comprido = false) {
   let frente = 0;
   let nota = -Infinity;
   // no prédio grande a frente é uma parede grande, e não o canto chanfrado que ficou mais perto da rua
@@ -1196,7 +1196,7 @@ function frenteDe(pts, rua) {
     const [ex, ez] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     const para = Math.hypot(rua.px - ex, rua.pz - ez) || 1;
     const virada = ((-dz / c) * (rua.px - ex) + (dx / c) * (rua.pz - ez)) / para;
-    const n = virada * 10 - para * 0.25 + Math.min(c, longa) * 0.1 - (c < curta ? 4 : 0);
+    const n = virada * 10 - para * 0.25 + Math.min(c, longa) * 0.1 - (c < curta ? (comprido ? 12 : 4) : 0);
     if (n > nota) [frente, nota] = [i, n];
   });
   return frente;
@@ -1229,7 +1229,8 @@ function aceitar(contorno, ordem, pts) {
   const mz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
   const rua = viaPerto(mx, mz, (t) => t.par.tipo !== 'servico') ?? viaPerto(mx, mz);
   if (!rua) return 'semRua';
-  const frente = frenteDe(pts, rua);
+  // o bloco de escola e o hospital têm a frente na parede comprida, mesmo de ponta para a rua
+  const frente = frenteDe(pts, rua, ['escola', 'hospital'].includes(contorno.dono?.tipo));
   const s = sorteio(misturar(mx, mz));
   const centro = Math.hypot(mx, mz);
   const embaixo = pontos.find((p) => dentro(p.x, p.z, pts));
@@ -1401,7 +1402,7 @@ if (process.env.IMONT_CADASTRO) {
       if (j.tipo === 'escola' && !j.nome && q.area < ANEXO) Object.assign(q, { uso: 'publico', tipo: '' });
       // a frente dá para a rua do endereço, que nem sempre é a mais perto do meio do prédio
       const via = q.porta && ruas[j.via].chave !== ruas[q.rua.t.id].chave && viaPerto(q.porta.x, q.porta.z, (t) => t.id === j.via);
-      if (via) Object.assign(q, { rua: via, frente: frenteDe(q.pts, { ...via, px: q.porta.x, pz: q.porta.z }), y: via.y + ((via.lado > 0 ? via.t.par.cE : via.t.par.cD) ? 0.165 : 0) });
+      if (via) Object.assign(q, { rua: via, frente: frenteDe(q.pts, { ...via, px: q.porta.x, pz: q.porta.z }, ['escola', 'hospital'].includes(q.dono?.tipo)), y: via.y + ((via.lado > 0 ? via.t.par.cE : via.t.par.cD) ? 0.165 : 0) });
     } else if (q.doMapa) {
       Object.assign(q, { tipo: PELO_USO[q.uso] ?? '', nome: q.uso === 'escola' ? null : '', real: 0, terreo: [], andares: q.andaresDoMapa || (ANDARES_DO_USO[q.uso] ?? 1) });
       if (q.uso === 'escola' && q.area < ANEXO) Object.assign(q, { uso: 'publico', tipo: '' });

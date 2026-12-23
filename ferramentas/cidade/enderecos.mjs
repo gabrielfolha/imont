@@ -580,8 +580,9 @@ export function repartir(registros, ruas, predios) {
     for (const j of janelas) (frentes.get(`${j.via}|${j.lado}`) ?? frentes.set(`${j.via}|${j.lado}`, []).get(`${j.via}|${j.lado}`)).push(j);
     let sobra = p.pts;
     const sairam = [];
-    // a frente com mais coisa corta primeiro; a outra rua fica com o que sobrar
-    for (const l of [...frentes.values()].sort((a, b) => b.length - a.length)) {
+    // a frente com o mercado ou o hospital que o mapa mostra corta primeiro, e depois a que tem mais coisa; a outra rua fica com o que sobrar
+    const grande = (j) => j.mapa && ['mercado', 'hospital'].includes(j.tipo);
+    for (const l of [...frentes.values()].sort((a, b) => b.some(grande) - a.some(grande) || b.length - a.length)) {
       if (sobra.length < 3 || area(sobra) < 40) { sairam.push(...l); continue; }
       const rua = ruas[l[0].via];
       const s = l.reduce((q, j) => q + j.s, 0) / l.length;
@@ -592,10 +593,9 @@ export function repartir(registros, ruas, predios) {
       const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
       if (u1 - u0 < MINIMO) { sairam.push(...l); continue; }
       for (const j of l) {
-        // o mercado e o hospital que o mapa mostra são o maior da mancha: ficam onde está o ponto, com até metade da frente dela
-        const grande = j.mapa && ['mercado', 'hospital'].includes(j.tipo);
-        if (grande) j.w = Math.max(j.w, Math.min(60, (u1 - u0) / 2));
-        j.u = Math.min(u1 - 1, Math.max(u0 + 1, grande ? (j.mapa[0] - x) * dx + (j.mapa[1] - z) * dz : j.s - s));
+        // são os maiores da mancha: ficam onde está o ponto, com até metade da frente dela
+        if (grande(j)) j.w = Math.max(j.w, Math.min(60, (u1 - u0) / 2));
+        j.u = Math.min(u1 - 1, Math.max(u0 + 1, grande(j) ? (j.mapa[0] - x) * dx + (j.mapa[1] - z) * dz : j.s - s));
       }
       sairam.push(...arrumar(l, u0, u1));
       const fundo = Math.min(v1 - v0, Math.max(frentes.size > 1 ? (v1 - v0) / 2 : 0, v1 - v0 < 26 ? v1 - v0 : 20));
