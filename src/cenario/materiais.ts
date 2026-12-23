@@ -1,4 +1,6 @@
 import { MeshStandardMaterial, Vector2 } from 'three';
+import { acenderDeNoite } from '../noite/acesos';
+import { SALAO_APAGA } from '../noite/restaurante-aceso';
 import { type Acabamento, acabamento } from './camadas';
 import { concretoRanhurado, tampaDeFerro, terraBatida } from './pisos';
 
@@ -25,7 +27,8 @@ export function criarMateriais() {
     branco: acabamento('liso', '#e9e4d8', { aspereza: 0.7 }),
     madeira: acabamento('madeira', '#9a6a44', { aspereza: 0.8 }),
     caixaDagua: acabamento('liso', '#3f6f9f', { aspereza: 0.65, sujeira: 0.3 }),
-    vidro: new MeshStandardMaterial({ color: '#1c262c', roughness: 0.08, metalness: 0, envMapIntensity: 1.3 }),
+    /** Os vidros do restaurante: à noite, com o salão aberto, a luz de dentro aparece. */
+    vidro: acenderDeNoite(new MeshStandardMaterial({ color: '#1c262c', emissive: '#ffa650', emissiveIntensity: 0, roughness: 0.08, metalness: 0, envMapIntensity: 1.3 }), 0.95, 0, SALAO_APAGA),
     lampada: new MeshStandardMaterial({ color: '#ffffff', emissive: '#fff3dc', emissiveIntensity: 5 }),
     tampa: new MeshStandardMaterial({ map: tampaDeFerro(), roughness: 0.55, metalness: 0.45, ...noChao(2) }),
     terra: new MeshStandardMaterial({ map: terraBatida(), roughness: 1, transparent: true, depthWrite: false, ...noChao(2) }),

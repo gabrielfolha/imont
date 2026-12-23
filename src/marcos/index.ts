@@ -3,9 +3,11 @@
  * Quem gera a cidade por blocos usa src/marcos/bloco.ts, que já aplica os passos abaixo. À mão: 1) use `chaoComMarcos` no lugar
  * da altura do mapa, no chão, na física e aqui; 2) não erga prédio com o meio dentro de algum `ocupa`, nem pinte grama ou
  * calçada dentro de `pisos`; 3) erga numa `Malha` e num `Colados` e monte os dois; 4) dê à física `paredes`, `corpo` e `solidos`;
- * 5) chame `anoitecer` dos materiais quando escurecer.
+ * 5) a hora de acender e de apagar vem de src/noite/relogio.ts.
  */
 import type { Malha } from '../cenario/malha';
+import { apagaEm } from '../noite/horarios';
+import { sorteDoLugar } from '../noite/poste-aceso';
 import type { Colados } from './colados';
 import { borracharia, concessionaria, oficina } from './comercios/carros';
 import { escola, ginasio, hospital, igreja } from './comercios/institucionais';
@@ -58,7 +60,7 @@ const FABRICAS = {
  * Com `m.simples` ligado sai a versão de longe.
  */
 export function erguerComercio(m: Malha, x: Colados, lugar: Lugar): Erguido {
-  return abrirObra(m, x, lugar, FABRICAS[lugar.tipo]);
+  return x.aberto(apagaEm(lugar.tipo, sorteDoLugar(lugar.semente, lugar.andares)), () => abrirObra(m, x, lugar, FABRICAS[lugar.tipo]));
 }
 
 export type { Chao, Marco, Obrado, PontoDeGente } from './conhecidos/marco';

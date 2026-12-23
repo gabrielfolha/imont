@@ -98,6 +98,8 @@ export interface FachadaVidro {
   folha?: number;
   /** Porta de correr automática ou de empurrar. */
   correr?: boolean;
+  /** Minuto do dia em que a loja apaga, quando não é a do prédio inteiro. */
+  apaga?: number;
 }
 
 /** Quanto a esquadria sai do vidro, e a mureta também. */
@@ -122,7 +124,7 @@ export function fachadaDeVidro(o: Obra, f: FachadaVidro): DesenhoDeVidro {
   const desenhar = (m: Malha, v: Vao): void => {
     const { x0, x1, y0, y1, recuo } = v;
     const z = -recuo;
-    o.x.vitrine(m, x0, x1, y0, y1, z, interior, f.piso, f.sala);
+    o.x.aberto(f.apaga ?? o.x.apaga, () => o.x.vitrine(m, x0, x1, y0, y1, z, interior, f.piso, f.sala));
     const [p0, p1] = portaDe(v);
     const e = ESQUADRIA;
     for (const [p, q] of trechosDe(v)) {

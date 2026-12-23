@@ -10,6 +10,7 @@ import type { Parada } from '../marcos/tipos';
 import { CAMADA, type JoltModulo } from '../fisica/jolt';
 import type { Estacionados } from '../fisica/estacionados';
 import type { Mundo } from '../fisica/mundo';
+import { LuzesDasLojas } from '../noite/lojas';
 import { CaixaDoBloco, cortarBlocos } from './caixa-do-bloco';
 import { ChaoEmBlocos } from './chao-blocos';
 import { montarChao } from './chao-junto';
@@ -162,6 +163,8 @@ export class Cidade {
   private readonly foco = { x: 0, z: 0 };
   /** Quantas vezes um bloco entrou ou saiu. */
   private mudancas = 0;
+  /** A luz que os comércios jogam na calçada à noite. */
+  readonly lojas = new LuzesDasLojas();
   /** Chamado quando um bloco entra ou sai. */
   aoMudar: () => void = () => undefined;
   /** O chão dos pneus: os mesmos triângulos que vão para o Jolt e para a tela. */
@@ -295,6 +298,7 @@ export class Cidade {
           this.medidas.msDetalhar += r.ms;
           this.medidas.msDetalharMaior = Math.max(this.medidas.msDetalharMaior, r.ms);
           this.medidas.falhas += r.falhas;
+          if (this.blocos.get(chaveBloco(b.i, b.j)) === b) this.lojas.por(chaveBloco(b.i, b.j), r.comercio, b.i * L, b.j * L);
           // monta aos poucos, escondido, e só troca quando estiver inteiro: são mais de cem malhas por bloco
           const perto = new Group();
           perto.visible = false;
@@ -357,6 +361,7 @@ export class Cidade {
       if (this.blocos.get(chaveBloco(i, j)) !== b) return;
       b.resposta = r;
       b.planta = r.planta;
+      this.lojas.por(chaveBloco(i, j), r.comercio, r.x0, r.z0);
       this.mudancas++;
       this.aoMudar();
       b.fisica = this.separar(r.malhas);
@@ -515,6 +520,7 @@ export class Cidade {
     }
     this.pneus.tirar(chaveBloco(b.i, b.j));
     this.soltas?.saiu(chaveBloco(b.i, b.j));
+    this.lojas.tirar(chaveBloco(b.i, b.j));
     if (!b.grupo) return;
     this.grupo.remove(b.grupo);
     for (const o of b.grupo.children) if ((o as Mesh).isMesh) this.medidas.triangulos -= ((o as Mesh).geometry.index?.count ?? 0) / 3;
