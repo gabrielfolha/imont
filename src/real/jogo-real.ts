@@ -181,6 +181,7 @@ export class JogoReal {
     const { ficha, modelo } = montado;
     vestir(montado, lerVisuais()[ficha.id]);
     const passeio = new Passeio(J, ficha, lerAjustes(), lerOpcoes().caixa, centrosDosEspelhos(modelo));
+    modelo.definirPlaca?.(passeio.dele.identidade.placa);
     await avisar(0.55, 'Levantando a cidade');
     // as fotos do chão e das construções entram conforme chegam: quem volta já as tem, e quem chega agora vê cores lisas por um instante
     const materiais = criarMateriaisReais();

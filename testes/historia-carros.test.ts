@@ -120,6 +120,17 @@ describe('os carros da história na frota da rua', () => {
     expect(parados.aoVolante).toBe('meu');
   });
 
+  it('o carro do jogador tem sempre a mesma placa, também depois de trocado na garagem', () => {
+    const minha = () => rua.frota.carros.find((x) => x.identidade.dono.id === 'jogador')!.identidade.placa;
+    const placa = minha();
+    rua.trocarCarro(lumiar4);
+    expect([minha(), parados.aoVolante]).toEqual([placa, 'meu']);
+    // foi longe num carro da rua e voltou: é o mesmo carro
+    parados.trocarMeu(hatch91);
+    rua.trocarCarro(hatch91);
+    expect(minha()).toBe(placa);
+  });
+
   it('com o motor desligado o carro parado dorme no lugar, e quem volta sai andando', () => {
     rua.largar();
     anda(4);
