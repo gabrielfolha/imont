@@ -161,7 +161,8 @@ export function moldar(a: Aparencia, e: Esqueleto, nivel: number): Molde | null 
     const c = d.campos[campo];
     for (let i = 0; i < meio.length; i++) meio[i]! += c[i]! * w;
   }
-  sorrir(meio, d.campos.hBase, a.silhueta === 'f' ? 1 : 0.7);
+  // a malha de meia distância tem poucos pontos na boca, e pede mais
+  sorrir(meio, d.campos.hBase, (a.silhueta === 'f' ? 1 : 0.7) * (nivel > 0 ? 2.6 : 1));
   const pos = new Float32Array(d.pontos * 3);
   const { escala: k, coxa, yCoxa } = e;
   for (let i = 0; i < d.pontos; i++) {

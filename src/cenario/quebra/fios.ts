@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, type Material, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, type Material } from 'three';
 import type { V3 } from '../../fisica/matematica';
 import { type Vao, pontoDoFio } from '../rua/fiacao';
 
@@ -22,6 +22,8 @@ interface Corda {
   /** De cada ponto até as duas presilhas, em linha reta, com o fio parado: mais longe que isso ele não vai. */
   alcance: [Float32Array, Float32Array];
   presa: [boolean, boolean];
+  /** O chão embaixo de cada ponto, medido uma vez por quadro. Só interessa a quem arrebentou. */
+  piso: Float32Array;
 }
 
 /** Onde está agora uma presilha que nasceu em `p`, no poste desse lado do vão. */
@@ -45,7 +47,7 @@ export class FiosSoltos {
       const agora = new Float32Array(Array.from({ length: PONTOS }, (_, j) => pontoDoFio(f, j / (PONTOS - 1))).flat());
       const pedaco = Float32Array.from({ length: PONTOS - 1 }, (_, k) => Math.hypot(...[0, 1, 2].map((e) => agora[k * 3 + 3 + e]! - agora[k * 3 + e]!)));
       const alcance = ([f.de, f.ate] as const).map((p) => Float32Array.from({ length: PONTOS }, (_, i) => Math.hypot(agora[i * 3]! - p[0], agora[i * 3 + 1]! - p[1], agora[i * 3 + 2]! - p[2]))) as [Float32Array, Float32Array];
-      return { raio: f.raio, agora, antes: agora.slice(), pedaco, comprimento: pedaco.reduce((s, l) => s + l), alcance, presa: [true, true] };
+      return { raio: f.raio, agora, antes: agora.slice(), pedaco, comprimento: pedaco.reduce((s, l) => s + l), alcance, presa: [true, true], piso: new Float32Array(PONTOS).fill(-Infinity) };
     });
     const n = vao.fios.length * DESENHO * LADOS;
     this.pos = new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage);
@@ -75,6 +77,7 @@ export class FiosSoltos {
   avancar(dt: number, presilha: Presilha): V3[] {
     const estouros: V3[] = [];
     this.resto = Math.min(this.resto + dt, 0.1);
+    for (const c of this.cordas) if (!(c.presa[0] && c.presa[1])) for (let i = 0; i < PONTOS; i++) c.piso[i] = this.chao(c.agora[i * 3]!, c.agora[i * 3 + 2]!) + c.raio;
     let mexeu = 0;
     for (; this.resto >= PASSO; this.resto -= PASSO) mexeu = Math.max(mexeu, this.passo(presilha, estouros));
     this.calma = mexeu > 0.0004 ? 0 : this.calma + dt;
@@ -128,11 +131,15 @@ export class FiosSoltos {
       }
       for (let volta = 0; volta < 14; volta++) {
         for (let i = 0; i < PONTOS - 1; i++) {
-          const [k, m] = [i * 3, i * 3 + 3];
-          const [dx, dy, dz] = [p[m]! - p[k]!, p[m + 1]! - p[k + 1]!, p[m + 2]! - p[k + 2]!];
-          const d = Math.hypot(dx, dy, dz) || 1;
+          const k = i * 3;
+          const m = k + 3;
+          const dx = p[m]! - p[k]!;
+          const dy = p[m + 1]! - p[k + 1]!;
+          const dz = p[m + 2]! - p[k + 2]!;
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
           // fio não empurra: só puxa quando estica
-          const f = Math.max(0, d - pedaco[i]!) / d / 2;
+          if (d <= pedaco[i]!) continue;
+          const f = (d - pedaco[i]!) / d / 2;
           p[k]! += dx * f;
           p[k + 1]! += dy * f;
           p[k + 2]! += dz * f;
@@ -147,19 +154,24 @@ export class FiosSoltos {
       for (const l of [0, 1, 0, 1, 0, 1, 0, 1] as const) {
         const ponta = pontas[l];
         if (!ponta) continue;
+        const [px, py, pz] = ponta;
+        const ate = c.alcance[l];
         for (let i = 1; i < PONTOS - 1; i++) {
           const k = i * 3;
-          const alcance = c.alcance[l][i]!;
-          const [dx, dy, dz] = [p[k]! - ponta[0], p[k + 1]! - ponta[1], p[k + 2]! - ponta[2]];
-          const f = alcance / Math.max(alcance, Math.hypot(dx, dy, dz));
-          p[k] = ponta[0] + dx * f;
-          p[k + 1] = ponta[1] + dy * f;
-          p[k + 2] = ponta[2] + dz * f;
+          const dx = p[k]! - px;
+          const dy = p[k + 1]! - py;
+          const dz = p[k + 2]! - pz;
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (d <= ate[i]!) continue;
+          const f = ate[i]! / d;
+          p[k] = px + dx * f;
+          p[k + 1] = py + dy * f;
+          p[k + 2] = pz + dz * f;
         }
       }
       if (c.presa[0] && c.presa[1]) return;
       for (let i = 0; i < p.length; i += 3) {
-        const piso = this.chao(p[i]!, p[i + 2]!) + c.raio + 0.004;
+        const piso = c.piso[i / 3]! + 0.004;
         if (p[i + 1]! >= piso) continue;
         p[i + 1] = a[i + 1] = piso;
         // no chão ele arrasta, não desliza
@@ -177,7 +189,8 @@ export class FiosSoltos {
       const i = Math.min(u - 1, Math.floor(j / TRECHOS));
       const t = j / TRECHOS - i;
       for (let e = 0; e < 3; e++) {
-        const [b, c] = [p[i * 3 + e]!, p[i * 3 + 3 + e]!];
+        const b = p[i * 3 + e]!;
+        const c = p[i * 3 + 3 + e]!;
         const a = i > 0 ? p[i * 3 - 3 + e]! : 2 * b - c;
         const d = i + 2 <= u ? p[i * 3 + 6 + e]! : 2 * c - b;
         this.liso[j * 3 + e] = b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
@@ -187,25 +200,43 @@ export class FiosSoltos {
   }
 
   private desenhar(): void {
-    const [t, l, c] = [new Vector3(), new Vector3(), new Vector3()];
+    const { array: pos } = this.pos;
+    const { array: normal } = this.normal;
     let v = 0;
-    for (const { agora, raio } of this.cordas) {
+    for (const { agora, raio, piso, presa } of this.cordas) {
       const p = this.alisar(agora);
+      const caido = !(presa[0] && presa[1]);
       for (let i = 0; i < DESENHO; i++) {
-        const [de, ate] = [Math.max(0, i - 1) * 3, Math.min(DESENHO - 1, i + 1) * 3];
-        t.set(p[ate]! - p[de]!, p[ate + 1]! - p[de + 1]!, p[ate + 2]! - p[de + 2]!).normalize();
-        // fio pendurado reto para baixo não tem lado: usa outro eixo
-        l.set(0, 1, 0);
-        if (Math.abs(t.y) > 0.95) l.set(1, 0, 0);
-        l.cross(t).normalize();
-        c.crossVectors(t, l);
+        const de = Math.max(0, i - 1) * 3;
+        const ate = Math.min(DESENHO - 1, i + 1) * 3;
+        const k = i * 3;
+        let tx = p[ate]! - p[de]!;
+        let ty = p[ate + 1]! - p[de + 1]!;
+        let tz = p[ate + 2]! - p[de + 2]!;
+        const t = 1 / (Math.sqrt(tx * tx + ty * ty + tz * tz) || 1);
+        [tx, ty, tz] = [tx * t, ty * t, tz * t];
+        // um lado deitado e outro em pé, em volta do fio; pendurado reto para baixo ele não tem lado, e vale outro eixo
+        const reto = Math.abs(ty) > 0.95;
+        let lx = reto ? 0 : tz;
+        let ly = reto ? -tz : 0;
+        let lz = reto ? ty : -tx;
+        const l = 1 / Math.sqrt(lx * lx + ly * ly + lz * lz);
+        [lx, ly, lz] = [lx * l, ly * l, lz * l];
+        const [cx, cy, cz] = [ty * lz - tz * ly, tz * lx - tx * lz, tx * ly - ty * lx];
         // alisada, a curva passa um pouco por baixo dos pontos que já deitaram no chão
-        const alto = Math.max(p[i * 3 + 1]!, this.chao(p[i * 3]!, p[i * 3 + 2]!) + raio);
-        for (let k = 0; k < LADOS; k++, v++) {
-          const a = (k / LADOS) * Math.PI * 2;
-          const [nx, ny, nz] = [l.x * Math.cos(a) + c.x * Math.sin(a), l.y * Math.cos(a) + c.y * Math.sin(a), l.z * Math.cos(a) + c.z * Math.sin(a)];
-          this.normal.setXYZ(v, nx, ny, nz);
-          this.pos.setXYZ(v, p[i * 3]! + nx * raio, alto + ny * raio, p[i * 3 + 2]! + nz * raio);
+        const u = Math.min(PONTOS - 2, Math.floor(i / TRECHOS));
+        const alto = caido ? Math.max(p[k + 1]!, piso[u]! + (piso[u + 1]! - piso[u]!) * (i / TRECHOS - u)) : p[k + 1]!;
+        for (let lado = 0; lado < LADOS; lado++, v += 3) {
+          const s = lado < 2 ? 1 : -1;
+          const nx = (lado % 2 ? cx : lx) * s;
+          const ny = (lado % 2 ? cy : ly) * s;
+          const nz = (lado % 2 ? cz : lz) * s;
+          normal[v] = nx;
+          normal[v + 1] = ny;
+          normal[v + 2] = nz;
+          pos[v] = p[k]! + nx * raio;
+          pos[v + 1] = alto + ny * raio;
+          pos[v + 2] = p[k + 2]! + nz * raio;
         }
       }
     }

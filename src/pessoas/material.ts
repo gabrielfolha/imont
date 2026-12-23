@@ -92,8 +92,11 @@ const COR_DE_PERTO = /* glsl */ `
   float tipo = floor(vPano.x + 0.5);
   vec4 prega = texture2D(pregas, vDobra.xy);
   bool ehPele = tipo == 8.0, ehFio = tipo == 7.0;
-  // fio de cabelo acaba em fio, não em linha
-  if (ehFio && prega.a > vDobra.z * 1.02 + 0.0001) discard;
+  // fio de cabelo acaba em fio, não em linha; a beirada de cada fio cobre só parte do pixel, senão vira degrau
+  float sobra = vDobra.z * 1.02 + 0.0001 - prega.a;
+  float cobre = ehFio ? clamp(sobra / max(fwidth(sobra), 0.0001) + 0.5, 0.0, 1.0) : 1.0;
+  if (cobre <= 0.0) discard;
+  diffuseColor.a = cobre;
   float tomDoPano = vDobra.z > 0.0 ? prega.b * 2.0 : 1.0;
   vec3 cor = ehPele || ehFio ? vColor.rgb : estampar(vColor.rgb, vCor2, vPano.xyz, vDobra.y * ${PECAS.length.toFixed(1)} < 1.0);
   float segunda = ehPele ? min(1.0, vDobra.z * (0.25 + 0.75 * prega.a)) : ehFio ? 0.0 : vDobra.z > 0.0 ? prega.a : 0.0;
@@ -134,6 +137,7 @@ function texturaDePregas(): DataTexture {
 export function criarMaterialPessoa(perto: boolean): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   m.name = perto ? 'pessoa' : 'pessoa-longe';
+  m.alphaToCoverage = perto;
   m.onBeforeCompile = (s) => {
     if (perto) s.uniforms.pregas = { value: texturaDePregas() };
     s.vertexShader = s.vertexShader
@@ -146,6 +150,6 @@ export function criarMaterialPessoa(perto: boolean): MeshStandardMaterial {
       .replace('#include <normal_fragment_maps>', perto ? NORMAL_DE_PERTO : '')
       .replace('#include <opaque_fragment>', CONTORNO);
   };
-  m.customProgramCacheKey = () => (perto ? 'pessoa-perto-3' : 'pessoa-longe-3');
+  m.customProgramCacheKey = () => (perto ? 'pessoa-perto-4' : 'pessoa-longe-3');
   return m;
 }

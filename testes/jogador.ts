@@ -1,6 +1,6 @@
 import type { CarroDaRua } from '../src/fisica/frota';
 import { geometriaDirecao } from '../src/fisica/direcao';
-import { limitar, rumoDe } from '../src/fisica/matematica';
+import { girar, limitar, rumoDe } from '../src/fisica/matematica';
 import type { Jogo } from '../src/jogo';
 import type { CarroDoTurno } from '../src/jogo/turno/frota';
 import type { Objeto } from '../src/mapa/objetos';
@@ -26,6 +26,8 @@ const FOLGA = 0.34;
 const EM_VOLTA = 26;
 /** De manobra, em m/s. */
 const RITMO = 0.95;
+/** Subindo mais que isto (metros por metro) ele vai a este passo, que devagar o carro volta. */
+const [LADEIRA, SUBINDO] = [0.05, 1.5];
 /** Quanto o volante (de -1 a 1) pode ficar longe do que ele quer. */
 const NO_PONTO = 0.03;
 /** Saiu do caminho por mais que isto (m, rad): para e pensa outro de onde está. */
@@ -238,25 +240,29 @@ export class Jogador {
         for (const ate = performance.now() + 6000; Math.abs(partida.carro.pedais.volante - alvo) > NO_PONTO && performance.now() < ate; ) yield { teclas: ['KeyS', ...this.girar(alvo)] };
         if (++parou === 3 && nome) yield { teclas: ['KeyS'], foto: `${nome}-dirigindo` };
         let feito = 0;
-        for (let enguicado = 0; ; ) {
+        for (let [enguicado, empurrando] = [0, false]; ; ) {
           const v = eixo();
           const longe = (d: number) => ((p) => Math.hypot(p.x - v.x, p.z - v.z))(ideal(d * s));
           while (feito < total && longe(feito + 0.02) < longe(feito)) feito += 0.02;
+          while (feito > 0 && longe(feito - 0.02) < longe(feito)) feito -= 0.02;
           const vel = partida.carro.velocidade * s;
           const falta = total - feito;
           if (falta <= (vel * vel) / 1.6 + 0.02) break;
           const o = ideal(feito * s);
           const lado = (v.x - o.x) * Math.cos(o.rumo) - (v.z - o.z) * Math.sin(o.rumo);
           const alvo = volanteDe(curva - 0.45 * lado - s * 1.1 * volta(v.rumo - o.rumo));
-          enguicado = vel > 0.15 ? performance.now() : enguicado || performance.now();
-          const parado = vel > 0.15 ? 0 : performance.now() - enguicado;
-          if (parado > 3500 || Math.abs(lado) > DESVIO || Math.abs(volta(v.rumo - o.rumo)) > TORTO) {
+          const ladeira = girar(partida.carro.foto().rot, [0, 0, s])[1] > LADEIRA;
+          const teto = Math.min(ladeira ? SUBINDO : RITMO, Math.sqrt(1.2 * falta) + 0.1);
+          if (vel > teto * 0.4 || !enguicado) enguicado = performance.now();
+          const parado = performance.now() - enguicado;
+          if (parado > 4000 || Math.abs(lado) > DESVIO || Math.abs(volta(v.rumo - o.rumo)) > TORTO) {
             yield* this.parar();
             return false;
           }
-          const empurrar = parado > 900;
-          const teto = Math.min(RITMO, Math.sqrt(1.2 * falta) + 0.1);
-          yield { teclas: [...this.girar(alvo), ...(vel > teto ? ['KeyS'] : empurrar ? ['KeyW', 'AltLeft'] : [])] };
+          // na rampa e na subidinha do portão o carro não vai sozinho: meio pé no acelerador até ele embalar, e o pé inteiro se não bastar
+          empurrando = ladeira ? vel < teto * 0.85 : parado > 400 || (empurrando && vel < teto * 0.8);
+          const fundo = ladeira ? vel < teto * 0.5 : parado > 1200;
+          yield { teclas: [...this.girar(alvo), ...(vel > teto * (ladeira ? 1.3 : 1) ? ['KeyS'] : empurrando ? ['KeyW', ...(fundo ? [] : ['AltLeft'])] : [])] };
         }
         yield* this.parar();
       }

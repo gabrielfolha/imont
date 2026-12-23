@@ -3,6 +3,7 @@ import { type Indice, chaveBloco } from './formato';
 import type { MalhaCrua } from './fachadas';
 import type { BlocoGerado } from './gerar';
 import type { PlantaBloco } from './planta';
+import type { PecasCruas } from './soltas';
 
 export type Pedido = { tipo: 'abrir'; indice: Indice; base: string } | { tipo: 'gerar' | 'detalhar'; i: number; j: number; senha: number };
 export interface Resposta extends BlocoGerado {
@@ -14,6 +15,7 @@ export interface Resposta extends BlocoGerado {
 /** Os prédios de um bloco com todos os detalhes. */
 export interface Detalhe {
   malhas: MalhaCrua[];
+  pecas: PecasCruas;
   comercio: PecaCrua[];
   falhas: number;
   ms: number;
@@ -27,13 +29,14 @@ export class Gerador {
   private senha = 0;
   private readonly adiantados = new Map<string, Promise<Resposta>>();
 
-  constructor(indice: Indice, base: string) {
+  /** O obreiro já vai baixando enquanto o índice não chega. */
+  constructor(base: string, indice: Promise<Indice>) {
     this.obreiro = new Worker(new URL('./gerador.worker.ts', import.meta.url), { type: 'module' });
     this.obreiro.onmessage = (e: MessageEvent<{ senha: number }>) => {
       this.espera.get(e.data.senha)?.(e.data);
       this.espera.delete(e.data.senha);
     };
-    this.obreiro.postMessage({ tipo: 'abrir', indice, base } satisfies Pedido);
+    void indice.then((i) => this.obreiro.postMessage({ tipo: 'abrir', indice: i, base } satisfies Pedido));
   }
 
   /** Começa já os blocos em volta de um ponto, do mais perto para o mais longe, antes de haver tela ou física para eles. */

@@ -5,13 +5,16 @@ import { cobertura, platibanda } from '../../cenario/construcao/telhados';
 import type { P3 } from '../../cenario/malha';
 import { INTERIORES } from '../interiores';
 import { ALUMINIO, BRANCO, CHEIO, LUZ, PRETO, escrever } from '../pecas';
-import { cipreste, moita } from '../plantas';
+import { araucaria, moita } from '../plantas';
 import { canteiro, forrar } from './chaos';
-import { type Marco, type Obrado, solido } from './marco';
+import { type Chao, type Marco, type Obrado, lugarDeGente, solido } from './marco';
+import { banco, corrimao, lixeira } from './mobilia';
+import { COPUDA, arvore, cipreste } from './verde';
 
 /*
- * Prefeitura: bloco branco de três andares, com as janelas em faixa contínua de ponta a ponta, o nome em letra alta na
- * testeira e jardim na frente. Contorno do OpenStreetMap; o jeito das coisas foi olhado em foto de licença livre.
+ * Prefeitura, de 1968: bloco branco de três andares, com as janelas em faixa contínua, o nome na testeira e jardim na
+ * frente. Contorno, andares e endereço do OpenStreetMap; o corpo branco aparece ao longe numa foto aérea de licença
+ * livre. Não há foto livre da fachada: a divisão das janelas, a marquise da entrada e o jardim são palpite de época.
  */
 const CONTORNO: readonly Ponto[] = [[12.3, 181.04], [-6.32, 141.62], [-14.96, 145.7], [-8.6, 159.16], [-10.57, 160.09], [-12, 157.06], [-18.96, 160.35], [-12.13, 174.81], [-5.4, 171.63], [-6.95, 168.34], [-4.98, 167.4], [3.44, 185.22]];
 const D = { dx: -0.4271, dz: -0.9042 };
@@ -34,9 +37,12 @@ export const prefeitura: Marco = {
 const PAREDE = acabamento('reboco', '#ebe9e2', { sujeira: 0.35 });
 const PE = 3.45;
 
+/** Nível do térreo: acima do ponto mais alto do chão em volta da entrada. */
+const terreo = (chao: Chao): number => Math.max(...[-4, 0, 4].flatMap((x) => [0, 2, 3.8].map((z) => chao(...mapa(L / 2 + x, z))))) + 0.2;
+
 function erguer(o: Obrado): void {
   const { m, x, chao } = o;
-  const y = chao(...mapa(L * 0.5, 0)) + 0.35;
+  const y = terreo(chao);
   const base = Math.min(...CONTORNO.map(([a, b]) => chao(a, b))) - 0.8;
   const topo = y + PE * 3;
   const c = arrumar(CONTORNO);
@@ -96,7 +102,7 @@ function jardim(o: Obrado): void {
   const calcada = acabamento('petitPave');
   const pol = (x0: number, x1: number, z0: number, z1: number): Ponto[] => [mapa(x0, z1), mapa(x1, z1), mapa(x1, z0), mapa(x0, z0)];
   forrar(o, pol(L / 2 - 4, L / 2 + 4, 4.5, JARDIM), calcada, 0.05, 4);
-  forrar(o, pol(-1, L + 1, JARDIM - 1.2, JARDIM), calcada, 0.05, 4);
+  forrar(o, pol(-1, L + 1, JARDIM - 1.2, JARDIM + 1.1), calcada, 0.05, 4);
   const canteiros = [[-0.6, L / 2 - 4.3], [L / 2 + 4.3, L + 0.6]] as const;
   canteiros.forEach(([a, b], k) => {
     canteiro(o, pol(a, b, 0.3, JARDIM - 1.4), 0.16);
@@ -104,9 +110,10 @@ function jardim(o: Obrado): void {
       const [x, z] = mapa(a + 1.6 + (i * (b - a - 3.2)) / 5, 1.6 + (i % 2) * 1.2);
       moita(o, x, chao(x, z) + 0.1, z, 0.6 + (i % 3) * 0.12, 130 + k * 10 + i, i % 3 === 1);
     }
-    const [cx, cz] = mapa(k ? b - 2 : a + 2, 5);
-    cipreste(o, cx, chao(cx, cz), cz, 7.5, 150 + k);
-    solido(o, cx - 0.2, cx + 0.2, chao(cx, cz), chao(cx, cz) + 4, cz - 0.2, cz + 0.2);
+    const [cx, cz] = mapa(k ? b - 2 : a + 3.4, 4.6);
+    if (k) cipreste(o, cx, cz, 6.4, 0.95, 151);
+    else { araucaria(o, cx, chao(cx, cz), cz, 13.5, 150); solido(o, cx - 0.35, cx + 0.35, chao(cx, cz), chao(cx, cz) + 7, cz - 0.35, cz + 0.35); }
+    arvore(o, ...mapa(k ? a + 9.5 : b - 6.5, 4.6), COPUDA, 160 + k, 0.62);
   });
   // três mastros com pano dos dois lados
   const panos = ['#2f8a4a', '#2a5fa8', '#e8e6df'].map((c) => acabamento('liso', c, { aspereza: 0.95 }));
@@ -123,5 +130,18 @@ function jardim(o: Obrado): void {
       m.face(s > 0 ? f : f.reverse(), a);
     }
   }));
-
+  if (m.simples) return;
+  // bancos virados para a rua, lixeira, corrimão da escada e o vaivém de quem espera atendimento
+  const giro = Math.atan2(D.dz, D.dx);
+  const [e, d] = [L / 2 - 4, L / 2 + 4];
+  for (const x of [e - 5.5, e - 9.5, d + 13.5]) { const [bx, bz] = mapa(x, JARDIM - 1.95); banco(o, bx, bz, giro, false, chao(bx, bz) + 0.12); }
+  lixeira(o, ...mapa(e - 2.6, JARDIM - 1.6), giro);
+  const y = terreo(chao);
+  const rua = chao(...mapa(L / 2, 6));
+  const fim = 3.8 + Math.max(1, Math.round((y - rua) / 0.17)) * 0.32;
+  for (const x of [e + 0.12, L / 2, d - 0.12]) { const [a, b] = [mapa(x, 3.8), mapa(x, fim)]; corrimao(o, [[a[0], y, a[1]], [b[0], rua, b[1]]], ALUMINIO); }
+  m.em({ x: mapa(0, 0)[0], z: mapa(0, 0)[1], dx: D.dx, dz: D.dz }, () => {
+    for (const [x, z, g] of [[L / 2 - 2.6, 1.6, 0.4], [L / 2 + 2.4, 2.4, -2.2], [L / 2 + 3.2, 1.7, 1.2]] as const) lugarDeGente(o, 'ficar', x, y, z, g);
+    for (const [x, z, g] of [[e - 1.4, 7.2, 2.4], [d + 1.8, 8.7, 0.3]] as const) lugarDeGente(o, 'ficar', x, chao(...mapa(x, z)) + 0.05, z, g);
+  });
 }

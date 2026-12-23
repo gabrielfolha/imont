@@ -16,7 +16,8 @@ try {
     if (pedidos.length && !pedidos.includes(id)) continue;
     const inicio = performance.now();
     const item = id === 'onibus' ? onibus : await carregarCarro(id);
-    const l = esculpir(new Vistas(lerMalha(item), item.ficha), item.ficha);
+    const placas = [];
+    const l = esculpir(new Vistas(lerMalha(item, placas), item.ficha), item.ficha, placas);
     const linha = (n) => `[${n.join(', ')}]`;
     await writeFile(
       `${raiz}src/carros/${id}/lataria.ts`,

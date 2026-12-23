@@ -15,12 +15,17 @@ import { posto } from './comercios/posto';
 import { PREDIOS, edificio } from './comercios/predio';
 import { estacionamento, outdoor } from './comercios/terrenos';
 import { estadio } from './conhecidos/estadio';
+import { jardim } from './conhecidos/jardim';
 import { matriz } from './conhecidos/matriz';
 import type { Chao, Marco } from './conhecidos/marco';
+import { mausoleu } from './conhecidos/mausoleu';
 import { parque } from './conhecidos/parque';
+import { portico } from './conhecidos/portico';
+import { parquinho } from './conhecidos/parquinho';
 import { praca } from './conhecidos/praca';
 import { prefeitura } from './conhecidos/prefeitura';
 import { rodoviaria } from './conhecidos/rodoviaria';
+import { torreAzul, torreSalmao, torreVermelha } from './conhecidos/torres';
 import type { TipoComercio } from './nomes';
 import { abrirObra } from './obra';
 import type { Obra } from './pecas';
@@ -56,10 +61,10 @@ export function erguerComercio(m: Malha, x: Colados, lugar: Lugar): Erguido {
   return abrirObra(m, x, lugar, FABRICAS[lugar.tipo]);
 }
 
-export type { Chao, Marco, Obrado } from './conhecidos/marco';
+export type { Chao, Marco, Obrado, PontoDeGente } from './conhecidos/marco';
 
 /** Pontos conhecidos da cidade, cada um no seu lugar do mapa. */
-export const MARCOS: readonly Marco[] = [praca, matriz, prefeitura, rodoviaria, parque, estadio];
+export const MARCOS: readonly Marco[] = [praca, parquinho, jardim, mausoleu, matriz, torreAzul, torreVermelha, torreSalmao, prefeitura, rodoviaria, parque, portico, estadio];
 
 const ACERTOS = MARCOS.filter((k) => k.relevo);
 /** Altura do terreno corrigida pelos pontos conhecidos: margem de lago, campo plano. Longe deles devolve a mesma. */

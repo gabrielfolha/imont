@@ -1,15 +1,17 @@
 /** Materiais do chão e das coisas da cidade. O nome escolhe a textura na tela e o atrito na física. */
 export type NomeMalha =
-  | 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra' | 'sarjeta' | 'guia' | 'calcada' | 'calcadaOndas' | 'calcadaLajota' | 'canteiro' | 'colisao' | 'saia' | 'grama' | 'sobMarco'
-  | 'tintaBranca' | 'tintaAmarela' | 'remendo' | 'tampa' | 'parede' | 'telhado' | 'laje' | 'tronco' | 'copa' | 'poste';
+  | 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra' | 'sarjeta' | 'guia' | 'calcada' | 'canteiro' | 'colisao' | 'saia' | 'grama' | 'sobMarco'
+  | 'tintaBranca' | 'tintaAmarela' | 'remendo' | 'tampa' | 'parede' | 'telhado' | 'laje' | 'tronco' | 'copa' | 'poste' | 'placa';
 
 /** Em que a malha entra na física: no chão (pneu roda), como obstáculo (o carro bate) ou em nada (só desenho). */
 export type Fisica = 'chao' | 'obstaculo' | 'nada';
 
 export const FISICA: Record<NomeMalha, Fisica> = {
-  asfalto: 'chao', paralelepipedo: 'chao', bloquete: 'chao', terra: 'chao', sarjeta: 'chao', guia: 'chao', calcada: 'chao', calcadaOndas: 'chao', calcadaLajota: 'chao', canteiro: 'chao', grama: 'chao', sobMarco: 'chao', colisao: 'obstaculo',
+  asfalto: 'chao', paralelepipedo: 'chao', bloquete: 'chao', terra: 'chao', sarjeta: 'chao', guia: 'chao', calcada: 'chao', canteiro: 'chao', grama: 'chao', sobMarco: 'chao', colisao: 'obstaculo',
   saia: 'nada', tintaBranca: 'nada', tintaAmarela: 'nada', remendo: 'nada', tampa: 'nada',
   parede: 'obstaculo', tronco: 'obstaculo', poste: 'obstaculo', telhado: 'nada', laje: 'nada', copa: 'nada',
+  // cada placa é um corpo só dela (soltas.ts): o carro a derruba
+  placa: 'nada',
 };
 
 /** Triângulos de um material, prontos para a placa de vídeo e para o Jolt. */
@@ -19,7 +21,7 @@ export interface Malha {
   normais: Float32Array;
   /** Em metros. */
   uvs: Float32Array;
-  /** Cor por vértice (RGB), só nos materiais que usam. */
+  /** Cor por vértice (RGB), só nos materiais que usam. Na calçada é o piso, a semente do lote e a distância até o muro; na grama, o viço, a terra e o cimento. */
   cores: Float32Array | null;
   indices: Uint32Array;
 }
@@ -53,6 +55,11 @@ export class Tecelao {
     else l.uv.push(p[0], p[2]);
     if (cor) l.cor.push(cor[0], cor[1], cor[2]);
     return l.pos.length / 3 - 1;
+  }
+
+  /** Quantos números já há no índice de um material: serve para saber que trecho dele é de quem. */
+  indices(nome: NomeMalha): number {
+    return this.lotes.get(nome)?.idx.length ?? 0;
   }
 
   /** Triângulo com a face para cima (ou, com `fora`, para o lado desse vetor). */
@@ -98,7 +105,8 @@ export class Tecelao {
       if (l.idx.length === 0) continue;
       const posicoes = new Float32Array(l.pos);
       const indices = new Uint32Array(l.idx);
-      saida.push({ nome, posicoes, normais: normais(posicoes, indices), uvs: new Float32Array(l.uv), cores: l.cor.length === l.pos.length ? new Float32Array(l.cor) : null, indices });
+      // a grama dos canteiros é a do terreno (material-terreno.ts), sem terra nem cimento, um pouco puxada para o seco
+      saida.push({ nome, posicoes, normais: normais(posicoes, indices), uvs: new Float32Array(l.uv), cores: nome === 'canteiro' ? Float32Array.from(l.pos, (_, k) => (k % 3 ? 0 : 0.18)) : l.cor.length === l.pos.length ? new Float32Array(l.cor) : null, indices });
     }
     return saida;
   }

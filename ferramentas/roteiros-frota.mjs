@@ -175,3 +175,95 @@ export async function ruaCheia({ pagina, foto }) {
     await medir(pagina, nome);
   }
 }
+
+/** O instante do toque: chega devagar num carro parado e tudo congela no passo em que a física encosta. Uma foto de cima e duas rente ao chão. Vale numa missão e na cidade (?mundo). */
+export async function toque({ pagina, foto }) {
+  const cidade = await pagina.evaluate(() => 'passeio' in window.__imont.jogo);
+  if (cidade) {
+    await pagina.keyboard.press('Enter');
+    await pagina.waitForTimeout(1500);
+  }
+  await pagina.evaluate(() => {
+    const { jogo, comandar } = window.__imont;
+    comandar({});
+    const rua = jogo.passeio ?? jogo.partida;
+    const pose = (c) => { const { pos, rot } = c.objeto; return { x: pos[0], y: pos[1], z: pos[2], rumo: 2 * Math.atan2(rot[1], rot[3]), plano: Math.hypot(rot[0], rot[2]) }; };
+    // um parado em chão plano, com o lugar de trás e o lado da rua livres
+    window.__alvo = () => {
+      const eu = rua.dele.objeto.pos;
+      const outros = rua.frota.carros.filter((c) => c !== rua.dele);
+      const nota = (c) => {
+        const p = pose(c);
+        const [s0, c0] = [Math.sin(p.rumo), Math.cos(p.rumo)];
+        const perto = Math.min(9, ...outros.filter((o) => o !== c).map((o) => Math.hypot(o.objeto.pos[0] - (p.x + 2 * c0 - 6 * s0), o.objeto.pos[2] - (p.z - 2 * s0 - 6 * c0))));
+        return (perto < 5 ? 100 : 0) + p.plano * 300 + Math.hypot(p.x - eu[0], p.z - eu[2]) / 20;
+      };
+      return outros.sort((a, b) => nota(a) - nota(b))[0];
+    };
+    window.__pose = pose;
+  });
+  // de onde ele vem, medido do meio do carro parado (X para a esquerda, Z para a frente), e com que rumo em relação a ele
+  for (const [nome, x, z, graus] of [['quina-30', 3.1, -6.2, -30], ['traseira-15', 1.9, -6.6, -15], ['quina-45', 4.4, -5.4, -45], ['traseira-0', 0.5, -6.4, 0]]) {
+    const r = await pagina.evaluate(([dx, dz, g]) => {
+      const { jogo, por } = window.__imont;
+      const rua = jogo.passeio ?? jogo.partida;
+      delete rua.frota.passo;
+      delete jogo.cameras.atualizar;
+      const alvo = (window.__fixo ??= window.__alvo());
+      const base = window.__pose(alvo);
+      const [s, c] = [Math.sin(base.rumo), Math.cos(base.rumo)];
+      const rumo = base.rumo + (g * Math.PI) / 180;
+      const [px, pz] = [base.x + dx * c + dz * s, base.z - dx * s + dz * c];
+      if (jogo.passeio) rua.colocar(px, pz, rumo);
+      else por(px, pz, rumo, base.y);
+      const { carro } = rua.dele;
+      for (let i = 0; i < 30; i++) jogo.quadro(1 / 60, false);
+      const e = carro.guardar();
+      const v = 5 / 3.6;
+      carro.repor({ ...e, vel: [Math.sin(rumo) * v, 0, Math.cos(rumo) * v], rodas: e.rodas.map((q) => ({ ...q, omega: v / carro.ficha.raioRoda })), dormindo: false });
+      const passo = rua.frota.passo.bind(rua.frota);
+      let onde = null;
+      rua.frota.passo = (dt) => {
+        if (onde) return;
+        // solto e em ponto morto, com ou sem alguém ao volante: chega só com o embalo
+        carro.ocupado = true;
+        carro.pedais = { marcha: 'N', acelerador: 0, freio: 0, freioMao: 0, volante: 0 };
+        rua.mundo.dirigido = carro;
+        passo(dt);
+        const b = rua.mundo.encostos.find((q) => q.nome !== 'meio-fio');
+        if (b) onde = { onde: b.onde, em: b.nome, alvo: b.objeto === alvo.objeto, kmh: b.velocidade * 3.6 };
+      };
+      for (let i = 0; i < 20 * 60 && !onde; i++) jogo.quadro(1 / 60, false);
+      if (!onde) return { falhou: JSON.stringify({ tela: jogo.tela, alvo: base, eu: window.__pose(rua.dele), carros: rua.frota.carros.length, estado: window.__imont.estado.velocidade, marcha: window.__imont.estado.marcha, pe: carro.pedais }) };
+      return { ...onde, rumo, base: base.rumo, chao: base.y, carros: [carro.ficha.id, alvo.carro.ficha.id] };
+    }, [x, z, graus]);
+    if (r.falhou) {
+      console.log(`${nome}: não encostou`, r.falhou);
+      continue;
+    }
+    const olhar = (de, para, fov) => pagina.evaluate(([a, b, f]) => {
+      const { cameras, aPe, hud } = window.__imont.jogo;
+      // na cidade ele chega a pé, e aí quem manda na câmera é a pessoa: aqui não
+      if (aPe) Object.assign(aPe, { enquadrar: () => false, suavizar: () => {} });
+      hud.raiz.style.visibility = 'hidden';
+      cameras.atualizar = () => {
+        cameras.camera.fov = f;
+        cameras.camera.updateProjectionMatrix();
+        cameras.camera.position.set(...a);
+        cameras.camera.lookAt(...b);
+      };
+    }, [de, para, fov]);
+    const [px, py, pz] = r.onde;
+    const { chao } = r;
+    console.log(`${nome}: ${r.carros.join(' em ')}, encostou em ${r.em}${r.alvo ? '' : ' (OUTRA COISA)'} a ${r.kmh.toFixed(1)} km/h, a ${(py - chao).toFixed(2)} m do chão`);
+    await olhar([px - 0.02 * Math.sin(r.base), py + 4.2, pz - 0.02 * Math.cos(r.base)], [px, py, pz], 34);
+    await pagina.waitForTimeout(400);
+    await foto(`toque-${nome}-cima`);
+    for (const [lado, a] of [['a', 1.25], ['b', -1.25]]) {
+      const rumo = (r.rumo + r.base) / 2 + a;
+      await olhar([px + Math.sin(rumo) * 2.1, chao + 0.35, pz + Math.cos(rumo) * 2.1], [px, chao + 0.5, pz], 38);
+      await pagina.waitForTimeout(300);
+      await foto(`toque-${nome}-chao-${lado}`);
+    }
+  }
+}

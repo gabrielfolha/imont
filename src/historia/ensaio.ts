@@ -53,7 +53,7 @@ const A_PE = 1.7;
 /** O carro do ensaio: litros que cabem e com quantos ele começa. */
 const FICHA = { massa: 1275, tanque: 47 };
 const CABEM = capacidadeDe(FICHA);
-const COMECA_COM = 0.45 * CABEM;
+const COMECA_COM = 0.7 * CABEM;
 /** Com uma nota de vinte entram estes litros. */
 const DE_VINTE = 3.2;
 
@@ -141,7 +141,7 @@ export class Ensaio implements MundoDaHistoria {
   private passo(): void {
     const c = this.aqui;
     this.tempo += this.dt;
-    if (this.volante === 'meu' && !this.pe && this.tanque > 0) this.tanque = Math.max(0, this.tanque - gasto(3500 + Math.abs(this.v) * (400 + 1000 * Math.max(0, this.aceleracao)), this.dt, FICHA));
+    if (this.volante === 'meu' && !this.pe && this.tanque > 0) this.tanque = Math.max(0, this.tanque - gasto(3500 + Math.abs(this.v) * (900 + 1500 * Math.max(0, this.aceleracao)), this.dt, FICHA));
     const { meu: _, ...carros } = this.carros;
     const l: Leitura = {
       dt: this.dt, x: c.x, y: this.y, z: c.z, rumo: c.rumo, velocidade: this.v, acelerador: this.v > 0.2 ? Math.max(0, Math.min(1, this.aceleracao / 4 + 0.08 + this.v * this.v * 0.0014)) : 0, marcha: this.v < 0 ? 'R' : 'D', freioMao: false,
