@@ -119,7 +119,7 @@ export function tecerSolto(o: Obra, roupa: Casca, fim: number, folga: number): v
     return [['cabeca', 1 - s], ['pescoco', s * 0.35], ['peito', s * 0.65]];
   };
   const tecer = (dentro: boolean) => {
-    t.sombra = dentro ? () => 0.45 : ([, y]) => mistura(0.72, 1, degrau(altura(o, fim), altura(o, 0.82), y));
+    t.sombra = dentro ? () => 0.8 : ([, y]) => mistura(0.72, 1, degrau(altura(o, fim), altura(o, 0.82), y));
     const pontos = linhas.map((l, f) => l.map((p, c) => {
       const lado = Math.abs((c / n) * 2 - 1);
       const s = dentro ? 0.95 : 1;
