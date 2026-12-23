@@ -61,7 +61,8 @@ export function terrenoDe(p: Predio, chao: Chao): Terreno {
     chao: (d) => chao.altura(f0[0] + ((f1[0] - f0[0]) * d) / comprimento - nx * 0.25, f0[1] + ((f1[1] - f0[1]) * d) / comprimento - nz * 0.25) + 0.04,
     uso,
     semente: p.semente,
-    ...(p.uso !== 'terreno' && { contorno: c }),
+    // em rua inclinada o chão do prédio é um só: a fundação desce até o ponto mais baixo do terreno em volta
+    ...(p.uso !== 'terreno' && { contorno: c, fundacao: Math.min(...c.map(([x, z]) => chao.altura(x, z))) }),
     andares: p.andares,
     semFrente,
     ...(fundo !== undefined && { fundo }),

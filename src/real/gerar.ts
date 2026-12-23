@@ -55,7 +55,7 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   const bloco = vizinhos.find((b) => chaveBloco(b.i, b.j) === chaveBloco(i, j));
   const comercio = comercioDeLonge(t, i, j, lado, bloco, chao);
   const calcadas = calcadasDe(bloco, vizinhos, chao, lado);
-  if (calcadas) tecerCalcadas(t, calcadas, 'colisao');
+  if (calcadas) tecerCalcadas(t, calcadas, 'colisao', 'canteiro');
   if (bloco) {
     for (const v of bloco.vias) tecerVia(t, v);
     for (const c of bloco.cruzamentos) {
