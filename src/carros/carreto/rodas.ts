@@ -1,8 +1,10 @@
 /** Roda de fábrica do Carreto: seis laços pretos de face usinada, braço comprido e braço curto unidos por fora. */
-import { misturar, suave } from '../comum/malha';
+import type { BufferGeometry } from 'three';
+import { faixa, Malha, misturar, suave } from '../comum/malha';
 import type { P2, P3 } from '../comum/malha';
-import { T } from '../comum/materiais';
+import { T, TOTAL_TINTAS } from '../comum/materiais';
 import type { DesenhoRoda } from '../rodas';
+import { raioAro } from '../rodas/pneu';
 
 /** Fita da face, em frações do raio do aro: [borda de fora do laço, borda de dentro]. */
 const FITA: readonly [P2, P2][] = [
@@ -21,7 +23,7 @@ const FITA: readonly [P2, P2][] = [
 const laco: DesenhoRoda = {
   id: 'liga-laco',
   nome: 'Liga seis laços',
-  aro: (r) => (r < 0.3 ? 14 : r < 0.33 ? 15 : 16),
+  aro: (r) => (r < 0.3 ? 15 : r < 0.33 ? 16 : 17),
   construir(m, { largura, aro: A }) {
     const w = largura / 2;
     const leve = m.leve;
@@ -85,5 +87,31 @@ const laco: DesenhoRoda = {
     for (const [y, l, z] of [[-0.0075, 0.021, 0], [0, 0.027, 0], [0.0075, 0.013, 0.004]] as const) m.caixa([x + 0.0045, y, z], [0.002, 0.0038, l], 0);
   },
 };
+
+let parada: BufferGeometry | null = null;
+/** Roda do carro parado: o mesmo desenho dos laços, em fitas chapadas sobre um prato preto. */
+export function rodaParada(R: number, largura: number): BufferGeometry {
+  if (parada) return parada;
+  const m = new Malha('paleta', TOTAL_TINTAS, false, true);
+  const w = largura / 2;
+  const A = raioAro(laco.aro(R), R);
+  const anel = (r: number, x: number, n: number): P3[] => faixa(0, n - 1, n - 1).map((k) => [x, r * Math.sin((k / n) * 2 * Math.PI), r * Math.cos((k / n) * 2 * Math.PI)]);
+  m.tinta(T.pneu, 0.85);
+  m.grade([[A, -w * 0.8], [R * 0.985, -w * 0.86], [R, -w * 0.6], [R, w * 0.6], [R * 0.985, w * 0.86], [A + 0.004, w * 0.86]].map(([r, x]) => anel(r!, x!, 24)), { fechaJ: true, limiar: 40, fora: 'eixo' });
+  m.tinta(T.ligaPreta, 0.5);
+  m.grade([anel(A + 0.004, w * 0.84, 24), anel(A * 0.93, w * 0.5, 24), anel(A * 0.3, w * 0.4, 24)], { fechaJ: true, limiar: 60, fora: [1, 0, 0] });
+  m.tinta(T.ligaPreta, 0.9);
+  m.tampa(anel(A * 0.44, w * 0.55, 10), [1, 0, 0]);
+  m.tinta(T.calota, 0.9);
+  m.tampa(anel(0.028, w * 0.57, 6), [1, 0, 0]);
+  m.tampa(anel(A, -w * 0.4, 10), [-1, 0, 0]);
+  m.tinta(T.ligaDiamante, 0.95);
+  for (let i = 0; i < 6; i++) {
+    const [c, s] = [Math.cos((i / 3) * Math.PI), Math.sin((i / 3) * Math.PI)];
+    const q = ([x, y]: P2): P3 => [w * misturar(0.56, 0.78, suave((Math.hypot(x, y) - 0.3) / 0.62)), A * (y * c - x * s), -A * (x * c + y * s)];
+    m.grade([0, 2, 3, 5, 7, 9].map((k) => FITA[k]!.map(q)), { fora: [1, 0, 0], limiar: 90 });
+  }
+  return (parada = m.geometria());
+}
 
 export const rodasNovas: readonly DesenhoRoda[] = [laco];

@@ -1,4 +1,5 @@
 /** Picape leve de cabine dupla e duas portas, com molduras pretas, barra atrás da cabine e caçamba aberta. */
+import type { Mesh } from 'three';
 import { Malha, limitar, misturar, suave } from '../comum/malha';
 import type { P3 } from '../comum/malha';
 import { TOTAL_TINTAS } from '../comum/materiais';
@@ -12,6 +13,7 @@ import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
 import { carreto } from './ficha';
 import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE, painelVivo, X_MOTORISTA } from './interior';
 import { atlasCarreto } from './mostradores';
+import { rodaParada } from './rodas';
 
 export const ficha = carreto;
 const OLHO: P3 = [X_MOTORISTA, 1.29, -0.12];
@@ -41,5 +43,10 @@ function projetar(completo: boolean): Projeto {
 }
 
 export const criar: FabricaCarro = (f) => montar(f, 'carreto', () => projetar(true));
-/** Versão para carro parado no cenário. */
-export const criarEstacionado: FabricaCarro = (f) => montar(f, 'carreto-parado', () => projetar(false), true);
+/** Versão para carro parado no cenário. Nasce com uma roda leve de desenho próprio; `definirRoda` segue com o catálogo. */
+export const criarEstacionado: FabricaCarro = (f) => {
+  const c = montar(f, 'carreto-parado', () => projetar(false), true);
+  const g = rodaParada(f.raioRoda, f.larguraPneu);
+  for (const r of Object.values(c.rodas)) (r.children[0] as Mesh).geometry = g;
+  return c;
+};

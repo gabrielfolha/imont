@@ -7,7 +7,7 @@ import type { PoseEspelho } from '../comum/montagem';
 import { JANELA, T } from '../comum/materiais';
 import { ambos, base, circulo } from '../comum/pecas';
 import type { Pecas } from '../comum/pecas';
-import { chapaTampa, choqueD, choqueT, contorno, contornoBoca, contornoGrade, contornoNeblina, S_LINHAS, tf, tt } from './carroceria';
+import { chapaTampa, choqueD, choqueT, contorno, contornoBoca, contornoGrade, contornoNeblina, MOLDURA, ralo, S_LINHAS, tf, tt } from './carroceria';
 import { ARCO, corpo, deFrente, deTras, EIXO_D, EIXO_T, lado, noLado, normalCorpo, parabrisa, S_FIM, sobreTeto } from './forma';
 
 const uvLente = (s: number, t: number): P2 => [s * 30, t * 30];
@@ -42,12 +42,12 @@ export function construirDetalhes(p: Pecas) {
     saiaTraseira(p.paleta);
     macaneta(p);
     const chapa = (z: number, y: number) => noLado(z, Math.max(y, 0.28))[0];
-    caixaDeRoda(p.paleta, { eixo: EIXO_D, y0: ARCO.d.y0, raio: 0.366, xFora: 0.85, xDentro: 0.46, chapa });
+    caixaDeRoda(p.paleta, { eixo: EIXO_D, y0: ARCO.d.y0, raio: 0.366, xFora: 0.85, xDentro: 0.445, chapa });
     caixaDeRoda(p.paleta, { eixo: EIXO_T, y0: ARCO.t.y0, raio: 0.376, xFora: 0.85, xDentro: 0.56, chapa });
     if (!leve) selo(p.paleta);
   });
-  emblema(p.paleta, atrasDe(0, 0.7, -0.004), normalizar([0, 0.1, 1]), 0.062);
-  emblema(p.paleta, chapaTampa.p(S_FIM, tt(0.978)), normalDe(chapaTampa, S_FIM, tt(0.978)), 0.043);
+  emblema(p.paleta, atrasDe(0, 0.7, -0.004), normalizar([0, 0.1, 1]), 0.069);
+  emblema(p.paleta, chapaTampa.p(S_FIM, tt(0.978)), normalDe(chapaTampa, S_FIM, tt(0.978)), 0.05);
   placas(p);
   fundoDoCarro(p.paleta);
   if (leve) return;
@@ -64,11 +64,11 @@ const tracoFarol = (): P2[] =>
 
 function farol(p: Pecas, l: 1 | -1) {
   const m = p.paleta;
-  const { farol: c } = contorno();
+  const c = ralo(m, corpo, contorno().farol);
   m.tinta(T.plastico, 0.8);
-  m.beirada(corpo, c, [[0.001, 0.003], [0.004, 0.004], [0.006, 0.02]], { paraDentro: true, escurecer: false });
+  if (!m.leve) m.beirada(corpo, c, [[0.001, 0.003], [0.004, 0.004], [0.006, 0.02]], { paraDentro: true, escurecer: false });
   m.tinta(T.ligaSombra, 0.8);
-  m.painel(corpo, deslocar(c, -0.004), { us: S_LINHAS, vs: [tf(0.72), tf(0.77)], prof: 0.045 });
+  m.painel(corpo, deslocar(c, -0.004), { us: S_LINHAS, vs: [tf(0.72), tf(0.77)], prof: m.leve ? 0.028 : 0.045 });
   if (!m.leve) {
     m.tinta(T.liga, 0.75);
     m.beirada(corpo, c, [[0.005, 0.016], [0.012, 0.03], [0.018, 0.045]], { paraDentro: true, escurecer: false });
@@ -79,13 +79,13 @@ function farol(p: Pecas, l: 1 | -1) {
     m.grade([[0.55, 0.703], [0.557, 0.76], [0.574, 0.82]].map(([x, y]) => [[x! - 0.022, 0.044], [x! - 0.014, 0.018], [x! + 0.02, 0.018], [x! + 0.03, 0.044]].map(([a, d]) => atrasDe(a!, y!, d!))), { fora: [0, 0, 1], limiar: 30 });
   } else p.farol.painel(corpo, arredondar([deFrente(0.6, 0.72), lado(1.84, 0.725), lado(1.75, 0.795), deFrente(0.62, 0.815)], 0.012, 1), { us: S_LINHAS, vs: [], prof: 0.02, uv: uvLente });
   const larg = (i: number) => (i === 0 ? 1.15 : 1);
-  fita(p.farol, corpo, tracoFarol(), m.leve ? [[-0.0095, -0.01], [0.0095, -0.01]] : [[-0.0105, -0.035], [-0.0095, -0.011], [-0.005, -0.0085], [0.005, -0.0085], [0.0095, -0.011], [0.0105, -0.035]], { uv: true, limiar: 50, largura: larg });
+  fita(p.farol, corpo, m.leve ? tracoFarol().filter((_, i, l) => i % 3 === 0 || i === l.length - 1) : tracoFarol(), m.leve ? [[-0.0095, -0.01], [0.0095, -0.01]] : [[-0.0105, -0.035], [-0.0095, -0.011], [-0.005, -0.0085], [0.005, -0.0085], [0.0095, -0.011], [0.0105, -0.035]], { uv: true, limiar: 50, largura: larg });
   // seta: canto de dentro, embaixo do traço
   const seta = l === 1 ? p.setaEsquerda : p.setaDireita;
-  seta.painel(corpo, arredondar([deFrente(0.428, 0.7075), deFrente(0.545, 0.6885), deFrente(0.505, 0.716), deFrente(0.428, 0.7205)], 0.004, 2), { us: S_LINHAS, vs: [], prof: 0.016, uv: uvLente, borda: [[0, 0], [0.002, 0.004], [0.003, 0.03]] });
+  seta.painel(corpo, arredondar([deFrente(0.428, 0.7075), deFrente(0.545, 0.6885), deFrente(0.505, 0.716), deFrente(0.428, 0.7205)], 0.004, m.leve ? 1 : 2), { us: S_LINHAS, vs: [], prof: 0.016, uv: uvLente, borda: m.leve ? undefined : [[0, 0], [0.002, 0.004], [0.003, 0.03]] });
   // lente única, rente à chapa
   p.vidro.corVertice(0.02, 0.022, 0.024, 0.1);
-  p.vidro.painel(corpo, deslocar(c, -0.0035), { us: S_LINHAS, vs: [0.7, 0.74, 0.78, 0.81].map(tf), prof: 0.0004, borda: [[0, 0], [0.0012, 0.0006], [0.002, 0.004]] });
+  p.vidro.painel(corpo, deslocar(c, -0.0035), { us: S_LINHAS, vs: [0.7, 0.74, 0.78, 0.81].map(tf), prof: 0.0004, borda: m.leve ? undefined : [[0, 0], [0.0012, 0.0006], [0.002, 0.004]] });
   p.vidro.corVertice(0.01, 0.014, 0.014, 0.38);
 }
 
@@ -124,12 +124,12 @@ function regua(m: Malha, x0: number, x1: number, y: number, prof: number, abas: 
 }
 
 function grade(m: Malha) {
-  const c = contornoGrade();
+  const c = ralo(m, corpo, contornoGrade());
   m.tinta(T.vazio, 0.12);
   m.painel(corpo, deslocar(c, 0.006, noCentroD), { us: S_LINHAS, vs: [], prof: 0.05 });
   // moldura fina em volta, por dentro da fresta
   m.tinta(T.plastico, 0.75);
-  m.beirada(corpo, c, [[-0.003, 0.003], [0.004, 0.005], [0.006, 0.05]], { paraDentro: true, parado: noCentroD, escurecer: false });
+  if (!m.leve) m.beirada(corpo, c, [[-0.003, 0.003], [0.004, 0.005], [0.006, 0.05]], { paraDentro: true, parado: noCentroD, escurecer: false });
   m.tinta(T.plastico);
   const abas = [[0.1, 0.19], [0.235, 0.325]] as const;
   regua(m, 0, 0.408, 0.783, 0.012, abas, 0.006);
@@ -143,9 +143,9 @@ function grade(m: Malha) {
 }
 
 function boca(m: Malha) {
-  const c = contornoBoca();
+  const c = ralo(m, choqueD, contornoBoca());
   m.tinta(T.plastico, 0.8);
-  m.beirada(choqueD, c, [[-0.002, 0.003], [0.004, 0.006], [0.012, 0.03], [0.014, 0.075]], { paraDentro: true, parado: noCentroD, escurecer: false });
+  m.beirada(choqueD, c, m.leve ? [[-0.002, 0.003], [0.013, 0.07]] : [[-0.002, 0.003], [0.004, 0.006], [0.012, 0.03], [0.014, 0.075]], { paraDentro: true, parado: noCentroD, escurecer: false });
   m.tinta(T.vazio, 0.12);
   m.painel(corpo, deslocar(c, 0.004, noCentroD), { us: S_LINHAS, vs: [], prof: 0.07 });
   m.tinta(T.plastico);
@@ -155,7 +155,7 @@ function boca(m: Malha) {
   regua(m, 0, 0.528, 0.399, 0.018, [[0.235, 0.32], [0.355, 0.44]], 0.011);
   // lábio prateado com degrau, por baixo da boca
   m.tinta(T.calota);
-  const labio = macio([[0, tf(0.335)], [...deFrente(0.235, 0.336), 0.012], [...deFrente(0.268, 0.349), 0.012], deFrente(0.42, 0.353), [...deFrente(0.522, 0.367), 0.03], deFrente(0.55, 0.392)], 3);
+  const labio = ralo(m, choqueD, macio([[0, tf(0.335)], [...deFrente(0.235, 0.336), 0.012], [...deFrente(0.268, 0.349), 0.012], deFrente(0.42, 0.353), [...deFrente(0.522, 0.367), 0.03], deFrente(0.55, 0.392)], 3), 0.004);
   fita(m, choqueD, labio, m.leve ? [[-0.013, 0.002], [0.007, 0.002]] : [[-0.0165, -0.004], [-0.015, 0.004], [-0.011, 0.007], [0.004, 0.007], [0.008, 0.003], [0.009, -0.012]], { limiar: 34, largura: (i) => (i === labio.length - 1 ? 0.35 : 1) });
 }
 
@@ -165,12 +165,19 @@ function neblina(p: Pecas) {
   const m = p.paleta;
   const c = contornoNeblina();
   const dentro = macio([[...deFrente(0.668, 0.572), 0.02], [...lado(1.907, 0.558), 0.02], [...lado(1.893, 0.452), 0.05], [...lado(1.907, 0.372), 0.014], [...deFrente(0.676, 0.366), 0.014], [...deFrente(0.655, 0.405), 0.02], [...deFrente(0.652, 0.5), 0.03]]);
-  m.tinta(T.plasticoGasto);
+  m.tinta(MOLDURA);
+  if (m.leve) {
+    m.painel(corpo, ralo(m, corpo, c, 0.005), { us: S_LINHAS, vs: [], prof: -0.007, borda: [[0, 0], [0.001, 0.02]] });
+    m.tinta(T.vazio, 0.3);
+    m.painel(corpo, ralo(m, corpo, dentro, 0.008), { us: S_LINHAS, vs: [], prof: -0.0105 });
+    m.tinta(T.cromado, 0.75);
+    m.com(presoEm(corpo, ...lado(1.952, 0.508), -0.014), () => m.tampa(circulo(0.034, 0, 8), [0, 0, 1]));
+    return;
+  }
   m.painel(corpo, deslocar(c, -0.003), { us: S_LINHAS, vs: [tf(0.4), tf(0.5)], prof: -0.001, furos: [dentro], borda: [[0, 0], [0.003, 0.002], [0.004, 0.012]] });
   m.tinta(T.plastico, 0.7);
   m.beirada(corpo, dentro, [[0, 0.002], [0.004, 0.02], [0.008, 0.045]], { paraDentro: true, escurecer: false });
   m.painel(corpo, deslocar(dentro, -0.002), { us: S_LINHAS, vs: [], prof: 0.045 });
-  if (m.leve) return;
   const [s, t] = lado(1.952, 0.508);
   const n = normalizar(soma(normalCorpo(s, t), [0, 0, 1], 1.6));
   const centro = fundo(corpo, s, t, 0.016);
@@ -208,7 +215,7 @@ function emblema(m: Malha, c: P3, n: P3, r: number) {
 /** Selo redondo na coluna larga atrás do vidro. */
 function selo(m: Malha) {
   const b = presoEm(corpo, ...lado(-0.872, 1.283), -0.0006);
-  m.com(b, () => {
+  m.com(b.multiply(new Matrix4().makeScale(1.3, 1.3, 1)), () => {
     m.tinta(T.pretoBrilho);
     m.grade([circulo(0.03, 0, 20), circulo(0.0295, 0.0016, 20), circulo(0.0005, 0.0018, 20)], { fechaJ: true, fora: [0, 0, 1], limiar: 50 });
     m.tinta(T.calota);
@@ -224,32 +231,30 @@ const BORDA_LENTE: P2[] = [[0, 0], [0.002, 0.003]];
 /** Lanterna: carcaça preta, quadro vermelho dentro de quadro vermelho e a base clara. */
 function lanterna(p: Pecas, l: 1 | -1) {
   const m = p.paleta;
-  const { lanterna: c } = contorno();
+  const c = ralo(m, corpo, contorno().lanterna);
   m.tinta(T.pretoBrilho);
-  m.painel(corpo, deslocar(c, -0.0035), { us: S_LINHAS, vs: [0.92].map(tt), prof: -0.0015, borda: [[0, 0], [0.002, 0.0014], [0.0026, 0.012]] });
+  m.painel(corpo, deslocar(c, -0.0035), { us: S_LINHAS, vs: [0.92].map(tt), prof: -0.0015, borda: m.leve ? undefined : [[0, 0], [0.002, 0.0014], [0.0026, 0.012]] });
   const quadro = (x: number, z: number, y0: number, y1: number, raio: number): P2[] => arredondar([deTras(x, y0), deTras(x, y1), lado(z, y1), lado(z, y0)], raio, m.leve ? 1 : 2);
-  const o = { us: S_LINHAS, vs: [0.95].map(tt), borda: BORDA_LENTE, uv: uvLente };
-  const fora = quadro(0.61, -2.05, 0.872, 1.04, 0.014);
-  const vao = quadro(0.637, -2.082, 0.9, 1.012, 0.01);
+  const o = { us: S_LINHAS, vs: [0.95].map(tt), borda: m.leve ? undefined : BORDA_LENTE, uv: uvLente };
+  const fora = quadro(0.609, -2.083, 0.877, 1.042, 0.014);
+  const vao = quadro(0.638, -2.11, 0.9, 1.026, 0.009);
   p.freio.painel(corpo, fora, { ...o, prof: -0.0035, furos: [vao] });
-  p.freio.painel(corpo, quadro(0.652, -2.098, 0.916, 0.996, 0.007), { ...o, prof: -0.003 });
+  p.freio.painel(corpo, quadro(0.65, -2.119, 0.913, 1.013, 0.007), { ...o, prof: -0.003 });
   // base clara: ré para dentro, seta para fora
-  const meio = 0.688;
-  p.re.painel(corpo, arredondar([deTras(0.61, 0.812), deTras(0.61, 0.861), deTras(meio, 0.861), deTras(meio, 0.812)], 0.008, 2), { ...o, prof: -0.0035 });
-  (l === 1 ? p.setaEsquerda : p.setaDireita).painel(corpo, arredondar([deTras(meio + 0.005, 0.812), deTras(meio + 0.005, 0.861), lado(-2.05, 0.861), lado(-2.056, 0.819)], 0.008, 2), { ...o, prof: -0.0035 });
+  const meio = 0.69;
+  p.re.painel(corpo, arredondar([deTras(0.609, 0.811), deTras(0.609, 0.867), deTras(meio, 0.867), deTras(meio, 0.811)], 0.008, m.leve ? 1 : 2), { ...o, prof: -0.0035 });
+  (l === 1 ? p.setaEsquerda : p.setaDireita).painel(corpo, arredondar([deTras(meio + 0.004, 0.811), deTras(meio + 0.004, 0.867), lado(-2.088, 0.867), lado(-2.1, 0.822)], 0.008, m.leve ? 1 : 2), { ...o, prof: -0.0035 });
 }
 
 function saiaTraseira(m: Malha) {
   // aplique prateado: duas rampas e o miolo rebaixado embaixo da placa
   m.tinta(T.calota);
-  const linha = macio([[S_FIM, tt(0.437)], [...deTras(0.2, 0.437), 0.02], [...deTras(0.27, 0.472), 0.02], [...deTras(0.468, 0.472), 0.025], deTras(0.556, 0.425)].reverse(), 3);
+  const linha = ralo(m, choqueT, macio([[S_FIM, tt(0.437)], [...deTras(0.212, 0.437), 0.02], [...deTras(0.275, 0.474), 0.02], [...deTras(0.49, 0.474), 0.025], deTras(0.578, 0.427)].reverse(), 3), 0.004);
   fita(m, choqueT, linha, m.leve ? [[-0.015, 0.003], [0.015, 0.003]] : [[-0.019, -0.006], [-0.017, 0.003], [-0.012, 0.006], [0.012, 0.006], [0.017, 0.003], [0.018, -0.006]], { limiar: 34, largura: (i) => (i === 0 ? 0.4 : 1) });
   if (m.leve) return;
-  // refletor na quina e sensores de ré
-  m.tinta(T.pecaVermelha);
-  m.painel(choqueT, arredondar([deTras(0.62, 0.535), deTras(0.62, 0.56), lado(-2.12, 0.56), lado(-2.13, 0.535)], 0.006, 2), { us: S_LINHAS, vs: [], prof: -0.002, borda: [[0, 0], [0.001, 0.001], [0.0015, 0.004]] });
+  // sensores de ré
   m.tinta(T.plastico);
-  for (const x of [0.22, 0.56]) m.com(presoEm(choqueT, ...deTras(x, 0.617)), () => m.grade([circulo(0.0105, -0.001, 12), circulo(0.0095, 0.0015, 12), circulo(0.0005, 0.0016, 12)], { fechaJ: true, fora: [0, 0, 1] }));
+  for (const x of [0.36, 0.72]) m.com(presoEm(choqueT, ...deTras(x, 0.617)), () => m.grade([circulo(0.0105, -0.001, 12), circulo(0.0095, 0.0015, 12), circulo(0.0005, 0.0016, 12)], { fechaJ: true, fora: [0, 0, 1] }));
 }
 
 function placas(p: Pecas) {
@@ -289,7 +294,7 @@ function tampaCombustivel(p: Pecas) {
 function macaneta(p: Pecas) {
   const m = p.paleta;
   const [s, t] = lado(-0.166, 0.871);
-  const b = presoEm(corpo, s, t);
+  const b = presoEm(corpo, s, t, m.leve ? -0.004 : 0);
   const forma = (kx: number, ky: number, d: number): P3[] => faixa(0, 1, m.leve ? 8 : 16).slice(0, m.leve ? 8 : 16).map((q) => [0.062 * kx * Math.cos(q * 2 * Math.PI) + 0.012, 0.044 * ky * Math.sin(q * 2 * Math.PI) + 0.004, d]);
   m.com(b, () => {
     m.tinta(T.plastico, 0.55);
@@ -400,7 +405,7 @@ function fundoDoCarro(m: Malha) {
   const cx = (c: P3, t: P3, r = 0, rot?: [number, number, number]) => m.caixa(c, t, r, rot);
   m.tinta(T.vazio, 0.25);
   cx([0, 0.318, -0.02], [1.5, 0.03, 1.8]);
-  cx([0, 0.45, -1.62], [1.02, 0.03, 1.2]);
+  cx([0, 0.545, -1.62], [1.02, 0.03, 1.2]);
   cx([0, 0.315, 1.4], [0.86, 0.03, 1.1]);
   // fecho escuro atrás dos para-choques
   m.tinta(T.vazio, 0.1);
@@ -409,12 +414,12 @@ function fundoDoCarro(m: Malha) {
   cx([0, 0.55, -2.13], [1.1, 0.26, 0.04]);
   if (m.leve) return;
   m.tinta(T.vazio, 0.3);
-  for (const x of [-0.5, 0.5]) cx([x, 0.275, 0], [0.08, 0.05, 1.7], 0);
+  for (const x of [-0.5, 0.5]) cx([x, 0.29, 0], [0.08, 0.04, 1.7], 0);
   m.tinta(T.acoPreto, 0.4);
   cx([0, 0.245, 1.3], [0.7, 0.06, 0.14]);
-  cx([0, 0.25, 1.12], [0.4, 0.1, 0.42], 0.04);
+  cx([0, 0.262, 1.12], [0.4, 0.1, 0.42], 0.04);
   for (const x of [-1, 1]) {
-    cx([x * 0.5, 0.25, 1.33], [0.4, 0.028, 0.08], 0.01, [0, 0, x * -0.08]);
+    cx([x * 0.38, 0.258, 1.33], [0.28, 0.028, 0.08], 0.01, [0, 0, x * -0.08]);
     m.tubo([[x * 0.2, 0.32, 1.33], [x * 0.62, 0.314, 1.376]], 0.014, 7);
     // braço da suspensão de trás e feixe até o eixo
     cx([x * 0.56, 0.33, -1.1], [0.05, 0.06, 0.6], 0.012, [-0.1, 0, 0]);
@@ -423,10 +428,10 @@ function fundoDoCarro(m: Malha) {
   cx([0, 0.32, -1.376], [1.16, 0.075, 0.075], 0.02);
   // estepe embaixo da caçamba
   m.tinta(T.pneu, 0.5);
-  m.com(new Matrix4().makeTranslation(0.05, 0.36, -1.86), () => m.loft([[0.16, 0.05], [0.26, 0.07], [0.29, 0.04], [0.29, -0.04], [0.26, -0.07], [0.16, -0.05]].map(([r, y]) => faixa(0, 1, 14).slice(0, 14).map((k): P3 => [r! * Math.cos(k * 6.2832), y!, r! * Math.sin(k * 6.2832)])), 40));
+  m.com(new Matrix4().makeTranslation(0.05, 0.475, -1.84), () => m.loft([[0.16, 0.05], [0.26, 0.07], [0.29, 0.04], [0.29, -0.04], [0.26, -0.07], [0.16, -0.05]].map(([r, y]) => faixa(0, 1, 14).slice(0, 14).map((k): P3 => [r! * Math.cos(k * 6.2832), y!, r! * Math.sin(k * 6.2832)])), 40));
   // escapamento: cano, silencioso e ponteira curta do lado direito
   m.tinta(T.metalEscapamento, 0.5);
-  m.tubo([[-0.1, 0.25, 1.05], [-0.16, 0.225, 0.6], [-0.16, 0.225, -0.6], [-0.3, 0.27, -0.96], [-0.36, 0.38, -1.25], [-0.42, 0.32, -1.6]], 0.021, 8);
-  m.tubo([[-0.16, 0.225, 0.1], [-0.16, 0.225, 0.08], [-0.16, 0.225, -0.3], [-0.16, 0.225, -0.32]], (i) => (i === 1 || i === 2 ? 0.055 : 0.03), 10, { tampa: true });
-  m.tubo([[-0.42, 0.32, -1.58], [-0.5, 0.33, -1.95], [-0.52, 0.32, -2.1]], 0.021, 8);
+  m.tubo([[-0.1, 0.27, 1.05], [-0.16, 0.285, 0.6], [-0.16, 0.285, -0.6], [-0.3, 0.3, -0.96], [-0.36, 0.38, -1.25], [-0.42, 0.37, -1.6]], 0.021, 8);
+  m.tubo([[-0.16, 0.285, 0.1], [-0.16, 0.285, 0.08], [-0.16, 0.285, -0.3], [-0.16, 0.285, -0.32]], (i) => (i === 1 || i === 2 ? 0.045 : 0.03), 10, { tampa: true });
+  m.tubo([[-0.42, 0.37, -1.58], [-0.5, 0.385, -1.95], [-0.52, 0.375, -2.12]], 0.021, 8);
 }

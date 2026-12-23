@@ -9,7 +9,7 @@ import type { Malha, P2, P3 } from '../comum/malha';
 import { macio, presoEm } from '../comum/lataria';
 import { T } from '../comum/materiais';
 import { trasCabine, VIDRO_TRAS } from './cacamba';
-import { contorno } from './carroceria';
+import { contorno, ralo } from './carroceria';
 import { baseVidro, calha, corpo, lado, noLado, parabrisa, sobreTeto, teto, Z_FIM_CALHA } from './forma';
 import { JANELAS, ponteiros, QUADRO } from './mostradores';
 
@@ -30,7 +30,14 @@ export function construirInterior(p: Pecas, completo: boolean) {
   const m = p.paleta;
   if (!completo) {
     // carro parado: silhueta dos bancos, painel e assoalho
-    ambos(p, () => bancoDianteiro(m, false));
+    ambos(p, () => {
+      bancoDianteiro(m, false);
+      forroSimples(m);
+    });
+    m.tinta(T.forro, 0.5);
+    m.grade([0.32, 0, -0.45, -0.9].map((z) => [-1, -0.5, 0, 0.5, 1].map((a) => soma(sobreTeto(a * 0.96, z), [0, -0.03, 0]))), { fora: [0, -1, 0], limiar: 60 });
+    m.tinta(T.painelMedio, 0.6);
+    m.painel(trasCabine, [[-1, 0], [1, 0], [1, 1], [-1, 1]], { us: [], vs: [], prof: 0.034, avesso: true, furos: [ralo(m, trasCabine, VIDRO_TRAS, 0.012)] });
     painel(m, false);
     assoalho(m);
     bancoTraseiro(m, false);
@@ -57,6 +64,16 @@ export function construirInterior(p: Pecas, completo: boolean) {
 // ------------------------------------------------------------ forros
 
 const FORRO = 0.032;
+/** Carro parado: uma pele escura só por dentro da lateral, com os vãos dos vidros. */
+function forroSimples(m: Malha) {
+  const v = contorno().vidros;
+  const pele: P2[] = [
+    lado(1.02, 0.34), lado(-0.95, 0.36), lado(-0.97, 1.2), lado(-0.93, 1.42), ...faixa(-0.6, 1.08, 6).map((z) => lado(z, calha.em(z) - 0.006)), lado(1.12, 0.93),
+  ];
+  m.tinta(T.painelMedio, 0.6);
+  m.painel(corpo, pele, { us: [], vs: [0.9, 0.9, 1.05, 1.05, 1.28], prof: 0.03, avesso: true, furos: [v.frente, v.tras].map((c) => deslocar(ralo(m, corpo, c, 0.008), 0.003)) });
+}
+
 function forros(m: Malha) {
   const S = sZ([1.05, 0.8, 0.55, 0.3, 0, -0.25, -0.6, -0.95]);
   const VS = [1.14, 1.28];
@@ -68,7 +85,7 @@ function forros(m: Malha) {
     ...faixa(Z_FIM_CALHA + 0.01, 1.1, 14).map((z) => lado(z, calha.em(z) - 0.006)),
   ];
   m.painel(corpo, alto, { us: S, vs: VS, prof: FORRO, avesso: true, furos: vaos });
-  for (const c of vaos) m.beirada(corpo, c, [[0.0115, 0.0075], [0.008, 0.011], [0, FORRO]], { paraDentro: true, escurecer: false });
+  for (const c of vaos) m.beirada(corpo, c, [[0.0125, 0.0022], [0.009, 0.011], [0, FORRO]], { paraDentro: true, escurecer: false });
   // lado de dentro da coluna do meio: larga e escura, com o regulador do cinto
   m.tinta(T.painelMedio, 0.8);
   m.painel(corpo, arredondar([lado(-0.158, 1.03), lado(-0.158, 1.385), lado(-0.305, 1.385), lado(-0.31, 1.03)], 0.01, 1), { us: [], vs: [1.2], prof: FORRO + 0.012, avesso: true, borda: [[0, 0], [0.002, -0.012]] });
@@ -381,7 +398,7 @@ function assoalho(m: Malha) {
 /** Fecho entre o assoalho e a porta, na frente da caixa de roda. */
 function paredeDosPes(m: Malha) {
   m.tinta(T.carpete, 0.28);
-  m.grade(([[0.83, 0.82], [0.62, 0.95], [0.58, 1.0]] as P2[]).map(([x, z]) => [0.33, 0.6, 0.86].map((y): P3 => [x, y, z])), { fora: [-1, 0, -1], limiar: 60 });
+  m.grade(([[0.795, 0.83], [0.62, 0.95], [0.58, 1.0]] as P2[]).map(([x, z]) => [0.33, 0.6, 0.86].map((y): P3 => [x, y, z])), { fora: [-1, 0, -1], limiar: 60 });
 }
 
 // ------------------------------------------------------------ bancos
@@ -426,9 +443,10 @@ function bancoDianteiro(m: Malha, completo: boolean) {
   const ap = (h: number, l: number, g: number): SecaoAlmofada => ({ c: soma(c0, sobe, h), frente: f, l, e: g, aba: 0 });
   const cabeca = [ap(-0.075, 0.18, 0.03), ap(-0.06, 0.235, 0.08), ap(0.0, 0.262, 0.1), ap(0.055, 0.25, 0.09), ap(0.082, 0.17, 0.03)];
   if (!completo) {
-    almofada(m, [base[0]!, base[2]!, base[4]!, base[5]!], 0.6, 0, 0.5, COURO);
-    almofada(m, [encosto[0]!, encosto[2]!, encosto[5]!, encosto[6]!], 0.6, 0, 0.55, COURO);
-    almofada(m, [cabeca[0]!, cabeca[2]!, cabeca[4]!], 0.6, 0, 0.7, COURO);
+    m.tinta(COURO.lado, 0.6);
+    m.caixa([x, 0.56, -0.07], [0.48, 0.13, 0.52], 0, [-0.06, 0, 0]);
+    m.caixa(soma(pe, sobe, 0.29), [0.46, 0.58, 0.12], 0, [-inc, 0, 0], (q) => [q[0] * (q[1] > 0 ? 0.78 : 1), q[1], q[2]]);
+    m.caixa(c0, [0.24, 0.15, 0.085], 0, [-inc, 0, 0], (q) => [q[0] * (q[1] > 0 ? 0.8 : 1), q[1], q[2]]);
     return;
   }
   almofadaCostura(m, base, 0.6, 0.65, 20, [0.42, 0.5, 0.58, 0.66], 0.14);
@@ -459,8 +477,9 @@ function bancoTraseiro(m: Malha, completo: boolean) {
     return [ap(-0.055, 0.18, 0.03), ap(-0.04, 0.235, 0.065), ap(0.02, 0.24, 0.075), ap(0.05, 0.18, 0.03)];
   };
   if (!completo) {
-    almofada(m, [base[0]!, base[2]!, base[4]!], 0.8, 0, 0.45, COURO);
-    almofada(m, [encosto[0]!, encosto[2]!, encosto[4]!], 0.8, 0, 0.5, COURO);
+    m.tinta(COURO.lado, 0.5);
+    m.caixa([0, 0.59, -0.72], [1.24, 0.13, 0.42], 0);
+    m.caixa(soma(pe, sobe, 0.24), [1.16, 0.48, 0.1], 0, [-inc, 0, 0]);
     return;
   }
   almofadaCostura(m, base, 0.86, 0.5, 18, null, 0.5);

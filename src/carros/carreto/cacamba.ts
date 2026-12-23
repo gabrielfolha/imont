@@ -6,7 +6,7 @@ import { macio, vidroCom } from '../comum/lataria';
 import { T } from '../comum/materiais';
 import { ambos } from '../comum/pecas';
 import type { Pecas } from '../comum/pecas';
-import { BORDA_VAO, tt, yBorda } from './carroceria';
+import { bordaCima, BORDA_VAO, colar, ralo, tt, yBorda } from './carroceria';
 import { ARCO, beiraTeto, calha, corpo, EIXO_T, lado, noLado, S_FIM, S_TAMPA, sobreTeto, X_TAMPA, Z_FIM_CALHA, Z_FIM_TETO, zCauda } from './forma';
 
 /** Medidas de dentro da caçamba. */
@@ -37,6 +37,7 @@ export function construirCacamba(p: Pecas) {
   });
   trasDaCabine(p);
   capaDoTeto(p);
+  asa(p.paleta);
 }
 
 /** Capa de plástico por cima das bordas: acompanha a coluna, a lateral e a tampa. */
@@ -58,9 +59,10 @@ function tampos(m: Malha) {
       { fora: [0, 1, -0.4], limiar: 32, ao: (_i, j) => (j === perfil.length - 1 ? 0.5 : 1) },
     );
   };
-  const n = m.leve ? 2 : 5;
   const coluna = [lado(Z_FIM_CALHA + 0.002, calha.em(Z_FIM_CALHA)), ...BORDA_VAO.map(([z, y]) => lado(z, y)), ...macio([lado(-1.03, 1.19), [...lado(-1.068, 1.132), 0.045], lado(-1.17, yBorda(-1.17))]).slice(1)];
-  capa([...coluna, ...faixa(-1.35, -2.0, n - 1).map((z) => lado(z, yBorda(z))), ...faixa(S_TAMPA - 0.42, S_TAMPA - 0.002, m.leve ? 2 : 4).map((s): P2 => [s, tt(Y_TOPO)])], 0.058, 0.03);
+  const linha = m.leve ? [...coluna.filter((_, i) => i % 2 === 0), ...bordaCima(1, 3)] : colar(corpo, [...coluna, ...bordaCima(5, 4)]);
+  linha[linha.length - 1] = [S_TAMPA - 0.002, tt(Y_TOPO)];
+  capa(linha, 0.058, 0.03);
   capa(faixa(S_TAMPA + 0.002, S_FIM, m.leve ? 1 : 3).map((s): P2 => [s, tt(Y_TOPO)]), 0.05, 0.03);
 }
 
@@ -76,20 +78,27 @@ function dentro(m: Malha) {
   const leve = m.leve;
   m.tinta(T.plasticoGasto, 0.86);
   // assoalho: nervuras ao comprido e um canal liso no meio
-  const onda: P2[] = leve ? [[0, 0], [parede, 0]] : [[0, 0], ...nervuras(0.026, 0.61, 0.073), [parede, 0]];
+  const onda: P2[] = leve ? [[0, 0], [0.53, 0]] : [[0, 0], ...nervuras(0.022, 0.53, 0.0726), [0.531, 0]];
   const zs = leve ? [frente, fundo] : [frente, frente - 0.05, fundo + 0.045, fundo];
   m.grade(zs.map((z, i) => onda.map(([x, h]): P3 => [x, assoalho + (i > 0 && i < 3 ? 0.011 * h : 0), z])), { fora: [0, 1, 0], limiar: 30, ao: (i, j) => (leve ? 0.7 : (i === 0 ? 0.35 : 0.8) * (onda[j]![1] ? 1.12 : 0.72)) });
+  // o que sobra na frente e atrás da caixa de roda
+  for (const [a, b] of [[frente, EIXO_T + 0.44], [EIXO_T - 0.42, fundo]] as const) m.grade([a, b].map((z) => [0.53, parede].map((x): P3 => [x, assoalho, z])), { fora: [0, 1, 0], ao: () => 0.6 });
   // parede da frente, com nervuras em pé
   m.tinta(T.plasticoGasto, 0.8);
   const ondaF: P2[] = leve ? [[0, 0], [parede - 0.03, 0], [parede, 0]] : [[0, 0], ...nervuras(0.014, 0.48, 0.0775), [parede - 0.012, 0], [parede, 0]];
   const ys = leve ? [assoalho, 1.1] : [assoalho - 0.004, 0.71, 0.73, 0.98, 1.0, 1.1, 1.1];
   const recuoY = leve ? [0, 0] : [-0.03, 0, 0, 0, 0, 0, 0.05];
   m.grade(ys.map((y, i) => ondaF.map(([x, h], j): P3 => [x, y, frente + 0.004 + recuoY[i]! + (i > 1 && i < 4 ? 0.012 * h : 0) - (j >= ondaF.length - 1 ? 0.04 : j === ondaF.length - 2 && !leve ? 0.012 : 0)])), { fora: [0, 0, -1], limiar: 34, ao: (i, j) => (i === 0 ? 0.4 : 0.85) * (ondaF[j]![1] ? 0.8 : 1) });
+  const zt = (y: number) => zCauda(y) + 0.06;
   // parede do lado: afina para cima, com a aba da borda
   const borda = (z: number) => noLado(Math.max(z, -2.08), 1.14)[0] - 0.052;
   const zl = leve ? [frente, fundo] : [frente, frente - 0.02, -1.35, -1.65, -1.95, fundo];
   m.grade(
-    zl.map((z, i) => ([[assoalho - 0.004, -0.028], [assoalho + 0.03, -0.004], [0.8, 0], [1.02, 0.004], [1.05, 1], [1.13, 1]] as P2[]).map(([y, d]): P3 => [(d === 1 ? borda(z) : parede + d) - (i === 0 ? 0.03 : 0), y, z])),
+    zl.map((z, i) => ([[assoalho - 0.004, -0.028], [assoalho + 0.03, -0.004], [0.8, 0], [1.02, 0.004], [1.05, 1], [1.13, 1]] as P2[]).map(([y, d]): P3 => {
+      // no fundo a parede acompanha a tampa deitada
+      const zf = Math.max(z, zt(y));
+      return [Math.min((d === 1 ? borda(z) : parede + d) - (i === 0 ? 0.03 : 0), noLado(zf, y)[0] - 0.02), y, zf];
+    })),
     { fora: [-1, 0, 0], limiar: 40, ao: (i, j) => (j === 0 ? 0.4 : j > 3 ? 0.6 : 0.85) * (i === 0 ? 0.6 : 1) },
   );
   // caixa de roda saltada para dentro
@@ -100,11 +109,10 @@ function dentro(m: Malha) {
   m.grade(secoes.map(([r, x]) => arco(r, x)), { fora: [-1, 0.6, 0], limiar: 60, ao: (i) => (i === 0 ? 0.45 : 0.95) });
   // lado de dentro da tampa e o batente ao lado dela
   m.tinta(T.plasticoGasto, 0.75);
-  const zt = (y: number) => zCauda(y) + 0.06;
   const ondaT: P2[] = leve ? [[0, 0], [X_TAMPA, 0]] : [[0, 0], ...nervuras(0.014, 0.55, 0.0766), [X_TAMPA, 0]];
   const yt = leve ? [assoalho, 1.15] : [assoalho - 0.01, 0.725, 1.07, 1.15];
   m.grade(yt.map((y, i) => ondaT.map(([x, h]): P3 => [x, y, zt(Math.min(y, 1.08)) - 0.012 * (x / X_TAMPA) ** 2 + (i > 0 && i < 3 ? 0.01 * h : 0)])), { fora: [0, 0, 1], limiar: 34, ao: (i, j) => (i === 0 ? 0.4 : 0.85) * (ondaT[j]![1] ? 1 : 0.8) });
-  m.grade([assoalho - 0.01, 1.13].map((y) => [X_TAMPA - 0.01, parede + 0.03].map((x): P3 => [x, y, fundo + 0.004])), { fora: [0, 0, 1] });
+  m.grade([assoalho - 0.01, 0.9, 1.13].map((y) => [X_TAMPA - 0.03, parede + 0.03].map((x): P3 => [x, y, zt(y) + 0.006])), { fora: [0, 0, 1] });
   if (leve) return;
   // ganchos de amarração
   m.tinta(T.aco, 0.8);
@@ -151,10 +159,10 @@ function barra(m: Malha) {
 /** Trilho do teto: sai da frente, corre levantado e entra na barra. */
 function trilho(m: Malha) {
   m.tinta(T.plasticoGasto);
-  const topo = new Curva([[-0.71, 1.553], [-0.384, 1.561], [-0.098, 1.549], [0.03, 1.532], [0.13, 1.51], [0.24, 1.472], [0.325, 1.434]]);
-  const base = new Curva([[-0.71, 1.5], [-0.62, 1.523], [-0.384, 1.528], [-0.02, 1.512], [0.06, 1.487], [0.12, 1.462], [0.22, 1.44], [0.325, 1.415]]);
+  const topo = new Curva([[-0.78, 1.552], [-0.71, 1.553], [-0.384, 1.561], [-0.098, 1.549], [0.03, 1.532], [0.13, 1.51], [0.24, 1.472], [0.325, 1.434]]);
+  const base = new Curva([[-0.78, 1.5], [-0.71, 1.503], [-0.62, 1.523], [-0.384, 1.528], [-0.02, 1.512], [0.06, 1.487], [0.12, 1.462], [0.22, 1.44], [0.325, 1.415]]);
   const forma = m.leve ? [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] : retArredondado(1, 1, 0.28, 2);
-  m.loft((m.leve ? [-0.71, -0.3, 0.05, 0.325] : [-0.71, -0.62, -0.38, -0.1, 0.02, 0.09, 0.15, 0.24, 0.3, 0.325]).map((z) => {
+  m.loft((m.leve ? [-0.76, -0.3, 0.05, 0.325] : [-0.76, -0.62, -0.38, -0.1, 0.02, 0.09, 0.15, 0.24, 0.3, 0.325]).map((z) => {
     const x = beiraTeto(z)[0] - 0.012;
     const larg = z > 0.29 ? 0.016 : z > 0.2 ? 0.026 : 0.034;
     return forma.map(([a, b]): P3 => {
@@ -169,15 +177,26 @@ export const VIDRO_TRAS = macio([[-0.6, 0.27], [0.6, 0.27], [0.93, 0.29, 0.05], 
 
 function trasDaCabine(p: Pecas) {
   const m = p.paleta;
+  const vao = ralo(m, trasCabine, VIDRO_TRAS, 0.006);
   const as = linhas(faixa(-1, 1, m.leve ? 4 : 10));
   m.tinta(T.plastico);
-  m.painel(trasCabine, [[-1, 0], [1, 0], [1, 1], [-1, 1]], { us: as, vs: [0.27, 0.5, 0.86], furos: [VIDRO_TRAS] });
-  vidroCom(p, trasCabine, VIDRO_TRAS, as, [0.4, 0.6], { largura: 0.014, prof: 0.004 });
+  m.painel(trasCabine, [[-1, 0], [1, 0], [1, 1], [-1, 1]], { us: as, vs: [0.27, 0.5, 0.86], furos: [vao] });
+  vidroCom(p, trasCabine, vao, as, [0.4, 0.6], { largura: 0.014, prof: 0.004 });
   if (m.leve) return;
   // dois tubos de proteção na frente do vidro
   m.tinta(T.plasticoGasto);
   for (const [v, folga] of [[0.66, 0.045], [0.42, 0.045]] as const)
     m.tubo(faixa(-1, 1, 6).map((a) => soma(trasCabine.p(a * 0.985, v), [0, 0, -folga + 0.03 * Math.abs(a) ** 3])), 0.0115, 6);
+}
+
+/** Asa que liga as duas barras por cima do fim do teto, com um vão embaixo. */
+function asa(m: Malha) {
+  m.tinta(T.plasticoGasto);
+  const perfil: P2[] = m.leve ? [[-0.775, -0.012], [-0.86, 0.004], [-0.975, -0.004], [-0.97, -0.02]] : [[-0.77, -0.016], [-0.782, -0.004], [-0.86, 0.004], [-0.94, 0.003], [-0.978, -0.006], [-0.975, -0.018], [-0.92, -0.017], [-0.83, -0.017]];
+  m.loft((m.leve ? [-0.525, 0, 0.525] : [-0.525, -0.46, -0.3, 0, 0.3, 0.46, 0.525]).map((x) => {
+    const y = 1.553 - 0.014 * (Math.abs(x) / 0.525) ** 2.5;
+    return perfil.map(([z, h]): P3 => [x, y + h, z - 0.03 * (1 - (x / 0.525) ** 2)]);
+  }), 40);
 }
 
 /** Capa preta no fim do teto, com o terceiro freio embaixo da beirada. */

@@ -57,14 +57,16 @@ export const perfilLado = new Perfil([
   [0.34, -0.008, 0.03],
   [0.56, 0, 0.09],
   [0.77, -0.004, 0.05],
-  [VINCO, -0.019, 0.009],
+  [VINCO, -0.019, 0.005],
   [CINTURA, -0.11, 0.016],
   [1.24, -0.196, 0.12],
   [1.42, -0.284, 0.03],
   [1.54, -0.39, 0],
 ]);
+/** Dente logo abaixo do vinco: a chapa entra devagar e volta de uma vez, e a sombra desenha a linha. */
+const dente = (t: number) => 0.0038 * (t < VINCO - 0.011 ? suave((t - VINCO + 0.055) / 0.044) : limitar((VINCO - t) / 0.011));
 /** A cabine afunila para trás, a caçamba não. */
-const recuo = (t: number, z: number) => perfilLado.em(t) - 0.034 * suave((-0.1 - z) / 0.85) * suave((t - 1.08) / 0.28);
+const recuo = (t: number, z: number) => perfilLado.em(t) - dente(t) * suave((1.3 - z) / 0.3) - 0.034 * suave((-0.1 - z) / 0.85) * suave((t - 1.08) / 0.28);
 
 // ------------------------------------------------------------ frente
 
@@ -75,6 +77,8 @@ const subida = new Curva([
 /** Perfil central abaixo da ponta do nariz. */
 const queixo = new Curva([[0.17, 1.93], [0.235, 2.03], [0.28, 2.095], [0.32, 2.135], [0.38, 2.155], [0.44, 2.1635], [YB, N0]], { ate: 0 });
 
+/** Emenda lateral do capô, da ponta do farol ao pé da coluna. */
+export const X_CAPO = 0.735;
 /** Nervura do capô: nasce perto da grade e abre para trás. */
 export const xVinco = (z: number) => misturar(0.34, 0.262, limitar((z - 1.25) / 0.62, -0.2, 1.2));
 const caimento = new Curva([[1.0, 0.07], [1.19, 0.067], [1.33, 0.06], [1.47, 0.049], [1.63, 0.032], [1.75, 0.014], [1.88, 0.003], [2.0, 0], [2.2, 0]]);
@@ -83,8 +87,10 @@ const caimento = new Curva([[1.0, 0.07], [1.19, 0.067], [1.33, 0.06], [1.47, 0.0
 export function alturaFrente(x: number, z: number): number {
   const a = Math.min(Math.abs(x), 0.8415);
   const base = subida.em(Math.sqrt(Math.max(0, N0 - z - recuoPlanta(a))));
-  const domo = 0.0085 * suave((xVinco(z) - a) / 0.05 + 0.5) * suave((1.96 - z) / 0.3);
-  return YB + base - caimento.em(limitar(z, 1, 2.2)) * (a / 0.735) ** 3 * suave(base / 0.34) + domo - 0.004;
+  const domo = 0.0125 * suave((xVinco(z) - a) / 0.036 + 0.5) * suave((1.98 - z) / 0.3);
+  // perto do para-brisa o capô é plano e só cai na beirada
+  const queda = (a / X_CAPO) ** (a < X_CAPO ? misturar(3, 7.5, suave((1.62 - z) / 0.42)) : 3);
+  return YB + base - caimento.em(limitar(z, 1, 2.2)) * queda * suave(base / 0.34) + domo - 0.004;
 }
 
 const zFoco = (z: number) => (z < 1.1 ? z : 1.1 + 0.25 * (z - 1.1));
@@ -228,8 +234,6 @@ export const Z_FIM_CALHA = -0.93;
 
 // ------------------------------------------------------------ capô
 
-/** Emenda lateral do capô, da ponta do farol ao pé da coluna. */
-export const X_CAPO = 0.735;
 export const Z_PONTA_FAROL = 1.63;
 const emendaZ = (z: number) => {
   let y = alturaFrente(X_CAPO, z);
@@ -242,7 +246,7 @@ const acerto = new Curva([...nosEmenda.map(([z, y]): P2 => [z, y - alturaFrente(
 export const alturaCapo = (x: number, z: number) => alturaFrente(x, z) + acerto.em(limitar(z, 1.12, 2)) * (Math.abs(x) / X_CAPO) ** 4;
 export const capo: Mapa = { sinal: -1, p: (x, z) => [x, alturaCapo(x, z), z] };
 /** Beirada de trás do capô, sobre a churrasqueira. */
-export const zFundoCapo = new Curva([[0, 1.262], [0.3, 1.25], [0.55, 1.212], [0.69, 1.165], [0.76, 1.135]], { de: 0 });
+export const zFundoCapo = new Curva([[0, 1.262], [0.2, 1.253], [0.4, 1.217], [0.55, 1.166], [0.64, 1.138], [0.685, 1.139], [0.715, 1.159], [0.735, 1.184], [0.76, 1.216]], { de: 0 });
 /** z do capô numa altura dada, para cada x: o contrário de `alturaCapo`. */
 export const zCapo = (x: number, y: number) => raiz((z) => alturaCapo(x, z) - y, 1.3, N0 - recuoPlanta(Math.min(x, 0.8415)));
 
