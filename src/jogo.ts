@@ -1,12 +1,12 @@
 import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
 import { Bordo } from './bordo';
-import { type FichaCarro, type ModeloCarro, carros } from './carros';
+import type { FichaCarro, ModeloCarro } from './carros';
 import { criarCenario, type Cenario } from './cenario';
 import { Pisca } from './cenario/pisca';
 import { type Casa, Expediente } from './expediente';
 import type { FotoCarro } from './fisica/carro';
 import type { CarroDaRua } from './fisica/frota';
-import { carregarCarro, carroDe } from './garagem/catalogo';
+import { baixado, carregarCarro, carroDe, catalogo } from './garagem/catalogo';
 import { montarCarro } from './garagem/modelos';
 import { lerVisuais } from './garagem/visual';
 import type { Jolt } from './fisica/jolt';
@@ -137,7 +137,7 @@ export class Jogo {
     const jogo = new Jogo(J, app, video, cenario);
     await jogo.aquecer(trecho(0.45, 0.72));
     // com o menu já na tela: a abertura não espera os carros dos outros
-    void jogo.bordo.preparar(respirar);
+    void jogo.bordo.preparar(respirar).then(() => Promise.allSettled(catalogo.map((c) => carregarCarro(c.id))));
     return jogo;
   }
 
@@ -415,7 +415,7 @@ export class Jogo {
   }
 
   private abrirExpediente(turno: TurnoEscalado, naCidade?: Sitio): void {
-    const e = (this.expediente = new Expediente(turno, carros.map((c) => c.ficha), this.casa, naCidade));
+    const e = (this.expediente = new Expediente(turno, catalogo.map((c) => c.ficha), this.casa, naCidade));
     this.aPe.barrar = (c) => e.barra(c);
     this.aPe.esperado = () => e.esperado;
     this.hud.porTurno(e.painel);
@@ -464,10 +464,16 @@ export class Jogo {
         void jogo.bordo.preparar(respirar);
       };
       const aberto = () => jogo.tela === 'trocando' && jogo.continuar();
+      const abrirCortina = () => {
+        if (!jogo.entrada.imposto) return jogo.cortina.passar('', trocar, aberto);
+        trocar();
+        aberto();
+      };
       jogo.parar('trocando');
-      if (!jogo.entrada.imposto) return jogo.cortina.passar('', trocar, aberto);
-      trocar();
-      aberto();
+      const faltam = [...new Set([carro, ...palco.soltos.flatMap(({ forma }) => (forma.tipo === 'carro' ? forma.ficha.id : []))])].filter((id) => !baixado(id));
+      if (!faltam.length) return abrirCortina();
+      // sem rede para um deles, o turno abre assim mesmo: ele aparece quando chegar
+      void Promise.allSettled(faltam.map(carregarCarro)).then(() => jogo.tela === 'trocando' && abrirCortina());
     },
     noEscuro(trocar) {
       const aberto = () => jogo.tela === 'trocando' && jogo.continuar();

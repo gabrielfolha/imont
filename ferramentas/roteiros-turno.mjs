@@ -38,12 +38,13 @@ async function dirigir(pagina, tirar, meio) {
     const m = (window.__motorista = R.motorista(turno, c, trechos, 1 / 240));
     window.__imont.comandar(() => (m.pronto ? {} : m.comando(jogo.partida)));
   }, tirar);
-  for (let i = 0; i < 90; i++) {
-    const pronto = await pagina.evaluate(() => { window.__imont.simular(4); return window.__motorista.pronto; });
+  let pronto = false;
+  for (let i = 0; i < 60 && !pronto; i++) {
+    pronto = await pagina.evaluate(() => { window.__imont.simular(4); return window.__motorista.pronto; });
     if (i === 2 && meio) await meio();
-    if (pronto) break;
   }
   await pagina.evaluate(() => window.__imont.comandar(null));
+  if (!pronto) throw new Error('o carro não chegou ao fim do caminho');
 }
 
 /** Põe o manobrista de pé aqui, para não ter que atravessar o mapa. */
@@ -86,50 +87,58 @@ export async function novato({ pagina, foto }) {
     await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
     await ate(pagina, "(e, j) => j.tela === 'jogando' && e.plantao.partida");
     const total = await pagina.evaluate(() => window.__imont.jogo.expediente.turno.escala.pedidos.length);
-    for (let vez = 0; vez < total; vez++) {
-      await ate(pagina, `(e) => e.turno.vez === ${vez}`, 60);
-      const { pedido, cliente } = await lendo(pagina);
-      if (pedido === 'guardar') {
-        await cena(pagina, 'vindo');
-        await pagina.waitForTimeout(vez ? 2500 : 4200);
-        await tirar('vem-vindo');
-        await cena(pagina, 'chegando');
-        await pagina.waitForTimeout(2200);
-        await tirar('desce');
-        await cena(pagina, 'comAChave');
-        await tirar('com-a-chave');
-        await cena(pagina, 'entregando');
-        await pagina.waitForTimeout(500);
-        await tirar('deu-a-chave');
-        await levar(cliente, false, vez === 0);
-        await pagina.waitForTimeout(400);
-        await tirar('guardou');
+    try {
+      for (let vez = 0; vez < total; vez++) {
+        await ate(pagina, `(e) => e.turno.vez === ${vez}`, 60);
+        const { pedido, cliente } = await lendo(pagina);
+        if (pedido === 'guardar') {
+          await cena(pagina, 'vindo');
+          await pagina.waitForTimeout(vez ? 2500 : 4200);
+          await tirar('vem-vindo');
+          await cena(pagina, 'chegando');
+          await pagina.waitForTimeout(2200);
+          await tirar('desce');
+          await cena(pagina, 'comAChave');
+          await tirar('com-a-chave');
+          await cena(pagina, 'entregando');
+          await pagina.waitForTimeout(500);
+          await tirar('deu-a-chave');
+          await levar(cliente, false, vez === 0);
+          await pagina.waitForTimeout(400);
+          await tirar('guardou');
+          await andarAte(pagina, 0.35, -1.45, -Math.PI / 2 - 0.35);
+          continue;
+        }
+        await cena(pagina, 'esperando');
+        await pagina.waitForTimeout(700);
+        await tirar('pedido');
+        const [preso] = await pagina.evaluate(() => window.__rota.naFrente(window.__imont.jogo.expediente.turno));
+        await tecla(pagina, 'KeyB');
+        await ate(pagina, "(e, j) => j.tela === 'chaves'");
+        await pagina.waitForTimeout(250);
+        await tirar('quadro');
+        await tecla(pagina, 'KeyB');
+        await ate(pagina, "(e, j) => j.tela === 'jogando'");
+        if (preso) await levar(preso, true, false);
+        await levar(cliente, false, false);
+        await pagina.waitForTimeout(1500);
+        await tirar('acertando');
+        await cena(pagina, 'indo');
+        await pagina.waitForTimeout(250);
+        await tirar('pagou');
+        await cena(pagina, 'ninguem');
+        await pagina.waitForTimeout(1600);
+        await tirar('vai-embora');
         await andarAte(pagina, 0.35, -1.45, -Math.PI / 2 - 0.35);
-        continue;
       }
-      await cena(pagina, 'esperando');
-      await pagina.waitForTimeout(700);
-      await tirar('pedido');
-      const [preso] = await pagina.evaluate(() => window.__rota.naFrente(window.__imont.jogo.expediente.turno));
-      await tecla(pagina, 'KeyB');
-      await ate(pagina, "(e, j) => j.tela === 'chaves'");
-      await pagina.waitForTimeout(250);
-      await tirar('quadro');
-      await tecla(pagina, 'KeyB');
-      await ate(pagina, "(e, j) => j.tela === 'jogando'");
-      if (preso) await levar(preso, true, false);
-      await levar(cliente, false, false);
-      await pagina.waitForTimeout(1500);
-      await tirar('acertando');
-      await cena(pagina, 'indo');
-      await pagina.waitForTimeout(250);
-      await tirar('pagou');
-      await cena(pagina, 'ninguem');
-      await pagina.waitForTimeout(1600);
-      await tirar('vai-embora');
-      await andarAte(pagina, 0.35, -1.45, -Math.PI / 2 - 0.35);
+      await ate(pagina, "(e, j) => j.tela === 'resultado'");
+    } catch (e) {
+      // de cima, para ver em que ele parou
+      await pagina.evaluate(() => window.__imont.camera('cima'));
+      await pagina.waitForTimeout(600);
+      await tirar('travou-de-cima');
+      throw e;
     }
-    await ate(pagina, "(e, j) => j.tela === 'resultado'");
     await pagina.waitForTimeout(400);
     await tirar('fim');
   }

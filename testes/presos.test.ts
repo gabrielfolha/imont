@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { carros } from '../src/carros';
+import { catalogo } from '../src/garagem/catalogo';
 import { TURNOS } from '../src/jogo/turno/escala';
+import { cabeNaVaga } from '../src/jogo/turno/patio';
 import { naFrenteDe } from '../src/jogo/turno/presos';
 import { doDono } from '../src/jogo/turno/rotulo';
 import { Turno } from '../src/jogo/turno/turno';
 import { VAGAS, centrado, vagaDe } from '../src/lugares/restaurante/vagas';
 import { naFrente } from './rota-turno';
 
-const GARAGEM = carros.map((c) => c.ficha);
+const GARAGEM = catalogo.map((c) => c.ficha);
 const ids = (l: readonly { id: string }[]) => l.map((c) => c.id).sort();
 const parados = (t: Turno) => t.carros.flatMap((c) => (c.pose ? [{ id: c.id, ficha: c.ficha, pose: c.pose }] : []));
 
 describe('quem está na frente de quem', () => {
   it.each(GARAGEM.map((f) => [f.id, f] as const))('com %s em todas as vagas, só prende quem está na saída da vaga', (_id, ficha) => {
-    const cheio = VAGAS.map(({ id, vaga }) => ({ id, ficha, pose: centrado(vaga, ficha) }));
+    const cheio = VAGAS.filter((v) => cabeNaVaga(ficha, v)).map(({ id, vaga }) => ({ id, ficha, pose: centrado(vaga, ficha) }));
     for (const c of cheio) {
-      const na = VAGAS.filter((v) => v.prende.includes(c.id));
+      const na = VAGAS.filter((v) => v.prende.includes(c.id) && cabeNaVaga(ficha, v));
       expect([c.id, ids(naFrenteDe(c, cheio.filter((o) => o !== c)))]).toEqual([c.id, ids(na)]);
     }
   });

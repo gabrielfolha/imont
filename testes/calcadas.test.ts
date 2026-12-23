@@ -43,7 +43,9 @@ describe('o que fica em pé na calçada da cidade', () => {
     const ruins = pes.filter((p) => {
       const { via, s, u } = naRua(p.x, p.z);
       const dentro = Math.abs(u) - via.g;
-      if (dentro < 0.3 || dentro > via.calcada[u > 0 ? 0 : 1] - 0.3) return true;
+      const calcada = via.calcada[u > 0 ? 0 : 1];
+      // no canteiro do meio da avenida vale só não invadir nenhuma das pistas
+      if (dentro < 0.3 || (calcada > 1.2 && dentro > calcada - 0.3)) return true;
       return via.rebaixos.some((r) => r.lado === Math.sign(u) && Math.abs(r.s - s) < r.largura / 2 + 0.6);
     });
     expect(ruins.map((p) => { const { via, s, u } = naRua(p.x, p.z); return `${p.nome} em ${p.x.toFixed(1)} ${p.z.toFixed(1)}, trecho ${via.trecho} s ${s.toFixed(1)}, ${(Math.abs(u) - via.g).toFixed(2)} da guia de ${via.calcada}`; })).toEqual([]);
@@ -74,7 +76,7 @@ describe('o que fica em pé na calçada da cidade', () => {
 
   it('o desenho não passa do corpo na altura do carro', () => {
     const plano = todos[0]!;
-    const vazio: PlanoCalcadas = { arvores: [], postes: [], fios: [], ramais: [], coisas: [], mato: [], fechos: [], quintal: [] };
+    const vazio: PlanoCalcadas = { arvores: [], postes: [], fios: [], ramais: [], coisas: [], mato: [], canteiros: [], fechos: [], quintal: [] };
     const caixa = (pontos: readonly (readonly [number, number])[]) => [0, 1].flatMap((k) => [Math.min(...pontos.map((p) => p[k]!)), Math.max(...pontos.map((p) => p[k]!))]);
     const um = (p: Partial<PlanoCalcadas>, nome: string, y: number) => {
       const m = new Malha(true);
@@ -86,7 +88,7 @@ describe('o que fica em pé na calçada da cidade', () => {
         for (let i = 0; i < v.count; i++) if (v.getY(i) > y + 0.05 && v.getY(i) < y + 1.4) visto.push([v.getX(i), v.getZ(i)]);
       }
       const t = new Tecelao();
-      tecerCalcadas(t, { ...vazio, ...p }, 'poste');
+      tecerCalcadas(t, { ...vazio, ...p }, 'poste', 'terra');
       const corpo = t.malhas()[0]!.posicoes;
       const [a, b] = [caixa(visto), caixa(Array.from({ length: corpo.length / 3 }, (_, i): [number, number] => [corpo[i * 3]!, corpo[i * 3 + 2]!]))];
       const folga = 0.065;

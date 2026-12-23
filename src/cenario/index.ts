@@ -81,7 +81,7 @@ export function montarMapa(m: Materiais, unicos: MateriaisMalha, mapa: Mapa, reg
     b.em(lugar, () => alto.em(lugar, montar));
   }
   criarFechos(b.malha, mapa);
-  criarChao(b, m, mapa);
+  criarChao(b, mapa);
   const partes = () => [...b.malha.partes, ...alto.malha.partes].filter((p) => !/^(pista|calcada|quintal)/.test(p.nome)).map(({ geometria }) => ({ geometria, solido: true }));
   return { grupo: b.montar(unicos), alto: alto.montar(unicos), pecas: [...b.pecas, ...alto.pecas, ...partes()] };
 }

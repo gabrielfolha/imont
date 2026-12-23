@@ -637,7 +637,7 @@ export async function pausa({ pagina, foto }) {
 const LADO = Math.PI / 2;
 /** Onde fotografar o restaurante e o que se quer ver em cada lugar. */
 const PONTOS_RESTAURANTE = {
-  embarque: [-2.4, -3.4, LADO], portao: [9.6, 1.5, 0], corredor: [9.7, 13, 0], dupla: [7, 13, -LADO], rampa: [-1, 27.45, -LADO, 1.2], alto: [-4, 18, LADO, 2.75], saida: [-12.75, 5, 2 * LADO], subida: [27, -4.2, LADO], comeco: [-31, -4.2, LADO],
+  embarque: [-2.4, -3.4, LADO], portao: [9.6, 1.5, 0], corredor: [9.7, 13, 0], vaga: [7.6, 16.8, LADO], dupla: [7, 13, -LADO], rampa: [-1, 27.45, -LADO, 1.2], alto: [-4, 18, LADO, 2.75], saida: [-12.75, 5, 2 * LADO], subida: [27, -4.2, LADO], comeco: [-31, -4.2, LADO],
 };
 
 /** O restaurante em cada ponto e câmera pedidos: IMONT_PONTOS=rampa,alto IMONT_CAMERAS=atras,motorista,cima */
