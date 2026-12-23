@@ -5,6 +5,7 @@ import { antena, arCondicionado, caixaDagua } from '../../cenario/construcao/miu
 import { CONCRETO, FIBROCIMENTO, GRANITO, chance, entre, escolher } from '../../cenario/construcao/paleta';
 import { type Vao, parede, retangulo, volume } from '../../cenario/construcao/paredes';
 import { cobertura, platibanda } from '../../cenario/construcao/telhados';
+import { sorteio } from '../../cenario/ruido';
 import type { Interior } from '../interiores';
 import { type Aviso, type Icone, NOMES, type TipoComercio } from '../nomes';
 import { marcarPorta, reboco } from '../obra';
@@ -31,10 +32,17 @@ interface Torre {
   ar?: boolean;
 }
 
+/**
+ * A mesma obra com um sorteio só dela. O que só se desenha de perto (vidro, cortina) gasta sorte: sem isto a altura do prédio
+ * e o letreiro mudavam entre a versão de longe e a de perto.
+ */
+const aParte = (o: Obra): Obra => ({ ...o, r: sorteio(Math.floor(o.r() * 2147483647)) });
+
 /** Andares repetidos sobre o térreo: frente caprichada, lados com janela simples, platibanda e casa de máquinas. */
 export function torre(o: Obra, t: Torre): number {
   const { m, r, contorno, L } = o;
   const topo = t.y0 + t.andares * t.pe;
+  const vidros = aParte(o);
   const esquadria = escolher(r, [ALUMINIO, PRETO, BRANCO, acabamento('liso', '#5a4634', { aspereza: 0.5, metal: true })]);
   // prédio grande tem vão maior, para o número de janelas não passar do que se vê
   const n = Math.max(1, Math.min(Math.round(L / (t.fachada === 'sacadas' ? 4 : 3.3)), Math.ceil(50 / t.andares)));
@@ -43,18 +51,18 @@ export function torre(o: Obra, t: Torre): number {
   const h = entre(r, 0.8, 1.2);
   for (let a = 0; a < t.andares; a++) {
     const y = t.y0 + a * t.pe;
-    if (t.fachada === 'faixas') vaos.push({ x0: 0.35, x1: L - 0.35, y0: y + 1.0, y1: y + 2.45, recuo: 0.14, desenhar: fita(o, esquadria, n * 2) });
-    else if (t.fachada === 'vidro') vaos.push({ x0: 0.6, x1: L - 0.6, y0: y + 0.02, y1: y + t.pe - 0.02, recuo: 0.12, desenhar: fita(o, esquadria, n * 2, true) });
+    if (t.fachada === 'faixas') vaos.push({ x0: 0.35, x1: L - 0.35, y0: y + 1.0, y1: y + 2.45, recuo: 0.14, desenhar: fita(vidros, esquadria, n * 2) });
+    else if (t.fachada === 'vidro') vaos.push({ x0: 0.6, x1: L - 0.6, y0: y + 0.02, y1: y + t.pe - 0.02, recuo: 0.12, desenhar: fita(vidros, esquadria, n * 2, true) });
     else for (let i = 0; i < n; i++) {
       const x = passo * (i + 0.5);
-      if (t.fachada === 'grelha') vaos.push({ x0: x - passo / 2 + 0.22, x1: x + passo / 2 - 0.22, y0: y + 0.95, y1: y + t.pe - 0.3, recuo: 0.12, desenhar: janelaAlta(o, esquadria, 3, null) });
-      else if (t.fachada === 'sacadas' && i % 2 === 0) vaos.push({ x0: x - 1.1, x1: x + 1.1, y0: y + 0.06, y1: y + 2.3, recuo: 0.14, desenhar: janelaAlta(o, esquadria, 2, null) });
+      if (t.fachada === 'grelha') vaos.push({ x0: x - passo / 2 + 0.22, x1: x + passo / 2 - 0.22, y0: y + 0.95, y1: y + t.pe - 0.3, recuo: 0.12, desenhar: janelaAlta(vidros, esquadria, 3, null) });
+      else if (t.fachada === 'sacadas' && i % 2 === 0) vaos.push({ x0: x - 1.1, x1: x + 1.1, y0: y + 0.06, y1: y + 2.3, recuo: 0.14, desenhar: janelaAlta(vidros, esquadria, 2, null) });
       else {
         const w = Math.min(t.fachada === 'sacadas' ? 1.5 : 1.8, passo - 0.9);
         const banheiro = t.fachada !== 'janelas' ? false : (i * 7 + 3) % n === 1 && n > 2;
         vaos.push(banheiro
-          ? { x0: x - 0.35, x1: x + 0.35, y0: y + 1.55, y1: y + 2.25, recuo: 0.12, desenhar: janelaAlta(o, esquadria, 1, GRANITO) }
-          : { x0: x - w / 2, x1: x + w / 2, y0: y + 1, y1: y + 2.25, recuo: 0.13, desenhar: janelaAlta(o, esquadria, 2, GRANITO) });
+          ? { x0: x - 0.35, x1: x + 0.35, y0: y + 1.55, y1: y + 2.25, recuo: 0.12, desenhar: janelaAlta(vidros, esquadria, 1, GRANITO) }
+          : { x0: x - w / 2, x1: x + w / 2, y0: y + 1, y1: y + 2.25, recuo: 0.13, desenhar: janelaAlta(vidros, esquadria, 2, GRANITO) });
       }
     }
   }
@@ -194,6 +202,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
   const hall = [h0, h0 + hallL] as const;
   const pisoHall = Math.max(o.chao(hall[0]), o.chao(hall[1])) + 0.05;
   const vaos: Vao[] = [];
+  const vidros = aParte(o);
   const porta = [(hall[0] + hall[1]) / 2 - 0.85, (hall[0] + hall[1]) / 2 + 0.85] as const;
   vaos.push({ x0: hall[0] + 0.35, x1: hall[1] - 0.35, y0: pisoHall, y1: pisoHall + 2.7, recuo: 0.5, desenhar: fachadaDeVidro(o, { interior: k.interiorHall ?? 'recepcao', sala: [hall[0] + 0.1, hall[1] - 0.1], piso: pisoHall, porta, esquadria: escolher(r, [PRETO, ALUMINIO]) }) });
   type Unidade = { fechada: boolean; porta: readonly [number, number]; x0: number; x1: number; piso: number; y1: number; ramo: (typeof RAMOS)[number]; marca: readonly [string, string, string]; texto: string };
@@ -217,7 +226,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
       const n = Math.min(8, Math.floor((q - p) / 2.6));
       for (let i = 0; i < n; i++) {
         const x = p + ((q - p) * (i + 0.5)) / n;
-        vaos.push({ x0: x - 0.8, x1: x + 0.8, y0: alto + 1.3, y1: alto + 2.5, recuo: 0.14, desenhar: (mm, v) => { janelaAlta(o, ALUMINIO, 2, GRANITO)(mm, v); grade(mm, v.x0, v.x1, v.y0, v.y1, -0.03, PRETO, 0.13); } });
+        vaos.push({ x0: x - 0.8, x1: x + 0.8, y0: alto + 1.3, y1: alto + 2.5, recuo: 0.14, desenhar: (mm, v) => { janelaAlta(vidros, ALUMINIO, 2, GRANITO)(mm, v); grade(mm, v.x0, v.x1, v.y0, v.y1, -0.03, PRETO, 0.13); } });
       }
       continue;
     }
@@ -238,7 +247,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
   }
   m.marcar('terreo');
   m.com({ solo: baixo }, () => parede(m, 0, L, base, y1, vaos, k.terreo === 'lojas' ? cor : pedra, y1));
-  anotarCorpo(o, o.contorno, base, torre(o, { y0: y1, pe: 2.95, andares: andares - 1, fachada, parede: cor, detalhe }), vaos);
+  anotarCorpo(o, o.contorno, base, torre(aParte(o), { y0: y1, pe: 2.95, andares: andares - 1, fachada, parede: cor, detalhe }), vaos);
 
   // marquise corrida ou só na entrada
   const corrida = k.terreo === 'lojas';

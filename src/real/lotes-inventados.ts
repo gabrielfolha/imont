@@ -1,14 +1,16 @@
 import type { Bloco, Predio } from './formato';
 
 /*
- * Os mapas abertos não trazem nenhum posto neste pedaço da cidade, e o tanque agora gasta. Este é inventado: ocupa um
- * lote que já era completado por regra, plano e de frente larga, perto de onde se começa. Se um dia o mapa trouxer um
- * posto neste bloco, vale o do mapa.
+ * O posto e o mercado da história são inventados, para não pôr ninguém de verdade no papel. Cada um ocupa um lote vago
+ * que a cidade completou por regra, plano e de frente larga. (x, z) é o meio da frente dele. Se um dia o mapa trouxer
+ * um lugar do mesmo tipo neste bloco, vale o do mapa.
  */
-const BLOCO = { i: -1, j: 1 } as const;
-export const PERTO_DE = { x: -102, z: 232 } as const;
+export const INVENTADOS = [
+  { uso: 'posto', i: -1, j: 1, x: -92, z: 230 },
+  { uso: 'mercado', i: -2, j: 3, x: -243.8, z: 655.7 },
+] as const;
 const ATE = 45;
-/** Menor que isto (m) não cabe a cobertura com uma ilha. */
+/** Menor que isto (m) não cabe a cobertura do posto com uma ilha, nem o mercado com as vagas. */
 const MINIMO = 14;
 const ENTRADA = 9;
 
@@ -39,18 +41,19 @@ function rebaixar(b: Bloco, x: number, z: number, largura: number): void {
   }
 }
 
-/** O bloco com o posto no lugar do lote. Nos outros blocos não mexe em nada. */
-export function comPosto(b: Bloco): Bloco {
-  if (b.i !== BLOCO.i || b.j !== BLOCO.j || b.predios.some((p) => p.uso === 'posto')) return b;
+/** O bloco com o lugar inventado no lote. Nos outros blocos não mexe em nada. */
+export function comInventados(b: Bloco): Bloco {
+  const novo = INVENTADOS.find((v) => v.i === b.i && v.j === b.j);
+  if (!novo || b.predios.some((p) => p.uso === novo.uso)) return b;
   let [lote, menor]: [Predio | null, number] = [null, ATE];
   for (const p of b.predios) {
     if (!p.porRegra) continue;
     const { x, z, largura } = frenteDe(p);
-    const d = Math.hypot(x - PERTO_DE.x, z - PERTO_DE.z);
+    const d = Math.hypot(x - novo.x, z - novo.z);
     if (d < menor && largura >= MINIMO && area(p.contorno) / largura >= MINIMO) [lote, menor] = [p, d];
   }
   if (!lote) return b;
-  Object.assign(lote, { uso: 'posto', andares: 1 } satisfies Partial<Predio>);
+  Object.assign(lote, { uso: novo.uso, andares: 1 } satisfies Partial<Predio>);
   const { x, z, largura } = frenteDe(lote);
   rebaixar(b, x, z, Math.min(ENTRADA, largura - 3));
   return b;

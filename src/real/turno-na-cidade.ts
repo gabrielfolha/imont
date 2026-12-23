@@ -9,6 +9,7 @@ import { PORTA_DA_CASA, pertoDoQuadro } from '../jogo/turno/lugar';
 import { Sitio } from '../jogo/turno/sitio';
 import { turnoDoDia } from '../jogo/turno/sorteado';
 import type { Fechamento } from '../jogo/turno/turno';
+import { TOQUE, buzina } from '../som/rua';
 import { alarme, moedas } from '../som/turno';
 import type { JogoReal } from './jogo-real';
 import type { Lote } from './lote';
@@ -99,6 +100,10 @@ export class TurnoNaCidade implements Trabalho {
       destravar({ carro: { ficha }, objeto: { pos, rot } }) {
         lote.pisca.piscar(ficha, pos, rot);
         jogo.vida!.barulho.tocar({ x: pos[0], z: pos[2] }, 1, alarme);
+      },
+      sinalizar: (quem) => lote.pisca.sinalizar(quem),
+      buzinar({ indice, objeto: { pos } }, bravo) {
+        jogo.vida!.barulho.tocar({ x: pos[0], z: pos[2] }, 1, (s) => buzina(s, { tom: 370 + (indice % 4) * 28, toques: bravo ? TOQUE.insistente : TOQUE.leve }));
       },
       // o dinheiro entra no bolso uma vez só, no fim, pelas mãos do dia
       ganhou: (valor) => jogo.som.em(1, 0, (s) => moedas(s, valor)),

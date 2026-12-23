@@ -410,7 +410,9 @@ export function mesaDeBar(o: Obra, x: number, y: number, z: number, tom: string)
   });
   for (const [dx, dz] of [[-1, 0], [1, 0]] as const) {
     m.em({ x: x + dx * 0.62, z: z + dz * 0.62, dx: dz, dz: -dx }, () => {
-      anotarSolido(o, -0.2, 0.2, y, y + 0.84, -0.2, 0.21);
+      // assento e encosto à parte: por cima do assento o capô passa até o encosto
+      anotarSolido(o, -0.2, 0.2, y, y + 0.45, -0.2, 0.2);
+      anotarSolido(o, -0.2, 0.2, y + 0.45, y + 0.84, 0.18, 0.21);
       if (m.simples) return;
       // o encosto fica para fora da mesa
       m.caixa(-0.2, 0.2, y + 0.41, y + 0.45, -0.2, 0.2, a, 'ftedcb');

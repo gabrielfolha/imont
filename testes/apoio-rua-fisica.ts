@@ -9,7 +9,7 @@ import type { MundoFisico } from '../src/historia/mundo-fisico';
 import type { Fim } from '../src/historia/motor';
 import type { Pose } from '../src/mapa/vaga';
 import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
-import { VolanteTeclado } from '../src/jogo/volante';
+import { VolanteTeclado, jeitoDoVolante } from '../src/jogo/volante';
 import { FISICA, type Malha } from '../src/real/malha';
 import { ChaoEmBlocos } from '../src/real/chao-blocos';
 import { criarPisoEm } from '../src/real/minimapa-real';
@@ -107,7 +107,7 @@ export class PilotoDaRua {
   private readonly volante: VolanteTeclado;
 
   constructor(readonly passeio: Passeio, readonly mundo: MundoFisico, readonly motor: Motor, readonly cidade: CidadeDaHistoria, readonly tocada: Tocada, readonly mao: Mao = 'dosada', private readonly seguir: (x: number, z: number) => void = () => undefined) {
-    this.volante = new VolanteTeclado(passeio.carro.geometria.volanteMaximo);
+    this.volante = new VolanteTeclado(passeio.carro.geometria.volanteMaximo, jeitoDoVolante(passeio.ficha));
   }
 
   get aqui(): Pose {

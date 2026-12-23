@@ -44,6 +44,11 @@ export class CampoDeBusca {
     setTimeout(() => this.raiz.offsetParent && this.campo.focus(), 0);
   }
 
+  /** Mudou o que se acha: refaz a lista de quem está no meio da busca. */
+  reler(): void {
+    if (document.activeElement === this.campo) this.ler();
+  }
+
   limpar(): void {
     this.campo.value = '';
     this.mostrar([]);

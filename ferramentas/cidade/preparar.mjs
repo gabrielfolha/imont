@@ -151,7 +151,9 @@ function parametros(tags) {
     const alca = tags.highway.endsWith('_link');
     if (alca) largura = c.largura[mao];
     // mão única: uma faixa e vaga dos dois lados (6,2 m) ou as faixas e uma fila de vagas; mão dupla: a tabela, mais as faixas além de duas
-    else if (mao) largura = faixas === 1 ? 6.2 : faixas * FAIXA + VAGA;
+    // mão única de uma faixa só (Ivaí, Paraná, Iguaçu): uma faixa de 3,3 m e vaga de um lado, não dos dois. Com 6,2 m
+    // a rua parecia de mão dupla e ninguém sabia qual era a contramão.
+    else if (mao) largura = faixas === 1 ? 3.3 + VAGA : faixas * FAIXA + VAGA;
     // mão dupla com quatro faixas ou mais é avenida de passagem: faixas de 3,1 m e nada de fila de vagas na conta
     else largura = faixas >= 4 ? faixas * 3.1 + 0.6 : c.largura[0] + Math.max(0, faixas - 2) * FAIXA;
     const parar = (lado) => tags[`parking:${lado}`] ?? tags['parking:both'] ?? tags[`parking:lane:${lado}`] ?? tags['parking:lane:both'];
@@ -323,6 +325,20 @@ const largos = new Map();
   }
   const antes = trechos.length;
   trechos = trechos.filter((t) => !(t.a === t.b && largos.has(t.a)));
+  // a alça de conversão curta, sem nome e de mão única, que sai de um cruzamento largo e volta para a rua ali ao lado:
+  // o mapa a desenha a poucos metros da avenida, e com a largura das duas ela caía por cima da pista. Quem vira, vira
+  // pelo próprio cruzamento.
+  {
+    const total = trechos.length;
+    trechos = trechos.filter((t) => {
+      if (t.par.nome || !t.par.mao || t.par.tipo === 'servico' || t.par.rot || comprimento(t) >= 60) return true;
+      const [la, lb] = [largos.get(t.a), largos.get(t.b)];
+      if (!la === !lb) return true;
+      const [meio, ponta] = la ? [la, t.pts.at(-1)] : [lb, t.pts[0]];
+      return Math.hypot(ponta[0] - meio.x, ponta[1] - meio.z) > 45;
+    });
+    console.log(`alças curtas engolidas por cruzamento largo: ${total - trechos.length}`);
+  }
   console.log(`cruzamentos largos: ${largos.size} (nós colados que viraram um só); ${antes - trechos.length} ligações curtas sumiram dentro deles`);
 }
 
@@ -543,7 +559,10 @@ trechos.forEach((t, i) => (t.id = i));
           }
           if (menor) achados.push(menor);
         }
-        if (achados.length < 2 || achados.length < amostras * 0.5) continue;
+        // a avenida de mão dupla com outra rua colada: bastam dois pontos de medida (16 m lado a lado) para ela ceder
+        // a largura que o mapa lhe dá a mais; as duas pistas de mão única continuam pedindo a metade do trecho
+        const colada = !p.mao && achados.length >= 2 && achados.every((q) => q.fora < p.g + q.g + 0.5);
+        if (!colada && (achados.length < 2 || achados.length < amostras * 0.5)) continue;
         achados.sort((x, y) => x.fora - y.fora);
         // a outra pista da mesma avenida: a que mais aparece ao lado; o canteiro fica deste lado
         if (!p.rot && !achados[0].t.par.rot) {
@@ -846,6 +865,49 @@ for (const no of nos.values()) {
     }
   }
   for (const b of bs) b.corte = limitar(b.quer, 0.3, Math.min(0.45 * b.t.fino.comprimento, no.largo ? 32 : 26));
+  if (no.largo) {
+    // duas ruas que chegam quase lado a lado (a avenida e a alça que entra nela): enquanto a calçada de uma ainda
+    // passa por cima da outra na boca, as duas recuam juntas, metro a metro, até se separarem. Sem isto a alça e a
+    // avenida saíam uma por cima da outra nos últimos metros antes do cruzamento.
+    const angulo = (px, pz) => Math.atan2(px - no.x, pz - no.z);
+    const boca = (b, d) => {
+      const q = noTracado(b.t, b.sai ? d : b.t.fino.comprimento - d);
+      const [dx, dz] = b.sai ? [q.dx, q.dz] : [-q.dx, -q.dz];
+      return { x: q.x, z: q.z, dx, dz, e: [q.x + dz * b.fora.e, q.z - dx * b.fora.e], d: [q.x - dz * b.fora.d, q.z + dx * b.fora.d] };
+    };
+    // no máximo 12 m além do corte que a esquina já pedia: as duas pistas de uma avenida encostam uma na outra o
+    // trecho inteiro, e sem este teto recuariam até o meio da quadra
+    for (const b of bs) b.teto = Math.min(0.45 * b.t.fino.comprimento, b.corte + 12);
+    for (let vez = 0; vez < 30; vez++) {
+      let mexeu = false;
+      bs.forEach((bi, i) => {
+        const bj = bs[(i + 1) % bs.length];
+        if (bi === bj) return;
+        const [qi, qj] = [boca(bi, bi.corte), boca(bj, bj.corte)];
+        // as duas pistas da mesma avenida dividem o canteiro de propósito: não é para separá-las
+        // (nem as que são pista de ida e pista de volta lado a lado, mesmo sem o canteiro ter sido reconhecido ali)
+        if (bi.t.outra === bj.t || bj.t.outra === bi.t || (bi.t.par.mao && bj.t.par.mao && bi.sai !== bj.sai)) return;
+        // só as que andam juntas: quem cruza já foi cortado para fora da outra
+        if (qi.dx * qj.dx + qi.dz * qj.dz < 0.6) return;
+        let abre = angulo(qj.d[0], qj.d[1]) - angulo(qi.e[0], qi.e[1]);
+        abre = Math.atan2(Math.sin(abre), Math.cos(abre));
+        // encostar pode, e passar meio metro por cima também (as guias de duas pistas vizinhas se confundem): só recua
+        // quando uma entra mais de 60 cm na outra
+        if (abre * Math.hypot(qi.e[0] - no.x, qi.e[1] - no.z) > -0.6) return;
+        for (const b of [bi, bj]) {
+          if (b.corte + 1 > b.teto) continue;
+          b.corte += 1;
+          mexeu = true;
+        }
+      });
+      if (!mexeu) break;
+    }
+    // a boca olha para onde a rua vai dali, não para o meio do nó
+    for (const b of bs) {
+      const q = boca(b, b.corte);
+      [b.dx, b.dz] = [q.dx, q.dz];
+    }
+  }
 }
 
 // semáforos, faixas e placas de pare vêm de pontos do mapa: valem para o nó mais perto
@@ -1135,7 +1197,7 @@ const lotes = {};
   const PEDIDOS = [
     // portões: meio de cada guia rebaixada, em metros a partir do meio da frente; livre: trecho da frente sem carro parado nem poste
     // o restaurante fica nas quadras do miolo, as primeiras gravadas: [x0, z0, x1, z1]
-    { id: 'restaurante', frente: 34, fundo: 29.2, longe: [150, 700], miolo: [-396, -196, 196, 396], ancora: [128, 248], calcada: 2.2, pista: [7, 5.5], sobe: [-0.05, 0.8], ideal: 0.55, portoes: [[-12.75, 4.2], [9.95, 4.2]], livre: [-17, 17], piso: -0.125 },
+    { id: 'restaurante', frente: 34, fundo: 29.2, longe: [150, 700], miolo: [-396, -196, 196, 396], ancora: [128, 248], calcada: 2.2, pista: [7, 5.2], sobe: [-0.05, 1.0], ideal: 0.55, portoes: [[-12.75, 4.2], [9.95, 4.2]], livre: [-17, 17], piso: -0.125 },
     { id: 'casa', frente: 12, fundo: 26, longe: [1500, 2600], comNome: 1, calcada: 1.5, pista: [5.5, 4.5], sobe: [-0.5, 0.5], ideal: 0, portoes: [[3, 3.2]], livre: [-1, 6], piso: 0.05, tipo: 'rua' },
   ];
   const dentroDaArea = (x, z) => x > I0 * LADO + 4 && x < (I1 + 1) * LADO - 4 && z > J0 * LADO + 4 && z < (J1 + 1) * LADO - 4;
@@ -1181,10 +1243,11 @@ const lotes = {};
           const naFrente = (u) => alturaNoTrecho(t, s + u * sentido) + 0.165;
           const us = pedido.portoes.map((q) => q[0]);
           const sobe = naFrente(Math.max(...us, meia * 0.6)) - naFrente(Math.min(...us, -meia * 0.6));
-          if (sobe < pedido.sobe[0] || sobe > pedido.sobe[1]) continue;
+          // quem tem lugar marcado fica nele com a ladeira que a rua tiver ali (os portões vencem a diferença)
+          if (!pedido.ancora && (sobe < pedido.sobe[0] || sobe > pedido.sobe[1])) continue;
           // o restaurante tem lugar marcado desde a primeira versão (a âncora): acertos de altura ou de largura nas ruas
           // não podem mudá-lo de quadra; a regra só escolhe o melhor ponto ali perto
-          const nota = Math.abs(sobe - pedido.ideal) * 2 + Math.abs(longe - (pedido.id === 'restaurante' ? 320 : 2000)) / 150 + (pedido.ancora ? Math.hypot(fx - pedido.ancora[0], fz - pedido.ancora[1]) / 4 : 0);
+          const nota = Math.abs(sobe - pedido.ideal) * 2 + Math.abs(longe - (pedido.id === 'restaurante' ? 320 : 2000)) / 150 + (pedido.ancora ? Math.hypot(fx - pedido.ancora[0], fz - pedido.ancora[1]) * 4 : 0);
           if (melhor && nota >= melhor.nota) continue;
           const alturas = us.map(naFrente);
           const y = (Math.min(...alturas) + Math.max(...alturas)) / 2 + pedido.piso;

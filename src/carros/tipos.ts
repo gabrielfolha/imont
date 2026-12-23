@@ -53,11 +53,29 @@ export interface EixoSuspensao {
   desce: number;
   /** Quantas vezes o batente é mais duro que a mola. */
   batente: number;
+  /** Amortecimento a mais só quando o carro inclina, em fração do amortecedor: carro novo deita e fica, velho balança. */
+  firma?: number;
 }
 
 export interface Suspensao {
   dianteira: EixoSuspensao;
   traseira: EixoSuspensao;
+}
+
+/** Como o carro obedece ao volante. Sem isso, um carro neutro, que responde na hora. */
+export interface Direcao {
+  /** Força de lado que o pneu dá, contra a de frear. */
+  lateral: number;
+  /** Quanto a dianteira solta antes da traseira: com 0,05 o carro abre a curva no limite, com 0 ele pode rodar. */
+  abre: number;
+  /** Firmeza da borracha de lado, contra 1: quanto menor, mais ele demora a apontar. */
+  firmeza: number;
+  /** Segundos de folga e de coluna entre a mão e a roda. */
+  atraso: number;
+  /** Rapidez da mão no volante do teclado, contra 1. Sem direção hidráulica ela gira devagar. */
+  rapidez: number;
+  /** Graus que o teclado deixa virar a roda além do que o pneu aproveita, correndo. */
+  exagero: number;
 }
 
 export type Tracao = 'dianteira' | 'traseira' | 'integral';
@@ -114,6 +132,9 @@ export interface FichaCarro {
   assistenteFreio?: boolean;
   /** Freio de mão de botão: andando, segurar freia as quatro rodas com ABS. Sem isso, alavanca, que trava só as de trás. */
   freioEletrico?: boolean;
+  direcao?: Direcao;
+  /** Controle de estabilidade: freia uma roda só e corta o motor quando o carro sai do traçado que o volante pede. */
+  estabilidade?: boolean;
   /** Cx vezes a área frontal, em m². */
   arrasto: number;
   /** Diâmetro de giro entre guias, em metros, como nas fichas técnicas. */
