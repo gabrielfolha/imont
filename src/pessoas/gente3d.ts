@@ -37,6 +37,7 @@ export class Gente {
 
   constructor(readonly multidao: Multidao, private readonly chao: Chao) {
     this.quedas = new Quedas(multidao, chao);
+    multidao.chao = chao;
     this.acompanhar();
   }
 

@@ -30,7 +30,7 @@ import { type ComandoCompleto, PASSO, type Partida } from '../jogo/partida';
 import { APe } from '../pessoas/a-pe';
 import type { CarroDoAtor } from '../pessoas/ator';
 import { Multidao } from '../pessoas/mente/multidao';
-import { Estorvos, formaDoCarro } from '../pessoas/mente/plano';
+import { Estorvos, noAndar } from '../pessoas/mente/plano';
 import { Som } from '../som/som';
 import { aquecer } from '../tela/aquecer';
 import { CameraRe, queremCameraRe } from '../tela/camera-re';
@@ -369,7 +369,7 @@ export class JogoReal {
     const versao = frota.versao + quebra.versao;
     if ((vista.ha += dt) < REPARAR || (vista.versao === versao && vista.fixos === vida.fixos)) return;
     this.vista = { versao, fixos: vida.fixos, ha: 0 };
-    vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...soltas.caidos, ...frota.carros.filter((c) => c !== dele).map(({ carro, objeto: { pos, rot } }) => formaDoCarro(carro.ficha, pos[0], pos[2], rumoDe(rot)))]));
+    vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...soltas.caidos, ...frota.carros.filter((c) => c !== dele).map(({ objeto }) => noAndar(objeto))]));
   }
 
   private criarPausa(): HTMLElement {

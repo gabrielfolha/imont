@@ -7,7 +7,7 @@ import { passeioDe } from '../mapa/pedacoRua';
 import { RUA } from '../mapa/rua';
 import { type Aparencia, UNIFORMES, sortearAparencia } from './aparencia';
 import { Multidao } from './mente/multidao';
-import { Estorvos, vistoDeCima } from './mente/plano';
+import { Estorvos, noAndar } from './mente/plano';
 import type { Passeio, RedeAPe } from './mente/rede';
 
 /** Meio da faixa de pedestre pintada na rua. */
@@ -65,7 +65,7 @@ const MORADORES: readonly Morador[] = [
 ];
 
 /** O que está no caminho de quem anda; teto não está. */
-export const estorvosDe = (objetos: readonly Objeto[]): Estorvos => new Estorvos(objetos.filter((o) => o.nome !== 'laje').map(vistoDeCima));
+export const estorvosDe = (objetos: readonly Objeto[]): Estorvos => new Estorvos(objetos.filter((o) => o.nome !== 'laje').map(noAndar));
 
 /** Quem passa na frente do restaurante. */
 const VIZINHOS: readonly Morador[] = [
