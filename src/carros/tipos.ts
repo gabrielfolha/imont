@@ -1,5 +1,34 @@
 import type { Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 
+export interface Motor {
+  /** Torque com o pedal no fundo, em Nm, por rotação. Pontos em ordem crescente. */
+  curva: readonly (readonly [rpm: number, torque: number])[];
+  /** Rotação de lenta e de corte, em rpm. */
+  lenta: number;
+  corte: number;
+  /** Motor e volante do motor, em kg·m². */
+  inercia: number;
+  /** Quanto o motor segura com o pé fora do pedal, em Nm: na lenta e no corte. */
+  freioMotor: readonly [lenta: number, corte: number];
+}
+
+export interface Transmissao {
+  tipo: 'manual' | 'automatico' | 'duplaEmbreagem' | 'cvt';
+  /** Relação de cada marcha, da primeira à última. No CVT, a mais curta e a mais longa. */
+  marchas: readonly number[];
+  re: number;
+  diferencial: number;
+  /** Parte da força do motor que chega às rodas, de 0 a 1. */
+  rendimento: number;
+  /** Relação extra da caixa de transferência, só nos 4x4 que têm. */
+  reduzida?: number;
+  /** Só com conversor: rotação que o motor alcança com o carro preso no freio e o pé no fundo. */
+  estol?: number;
+}
+
+/** Na integral, a parte da força que vai para a frente, de 0 a 1. */
+export type Tracao = 'dianteira' | 'traseira' | { integral: number };
+
 /**
  * Convenção do projeto inteiro (igual à do Jolt):
  * metros, quilos, segundos, radianos. Y para cima, +Z é a frente do carro,
@@ -22,11 +51,16 @@ export interface FichaCarro {
   raioRoda: number;
   larguraPneu: number;
   vaoLivre: number;
+  /** Em ordem de marcha, com o motorista. */
   massa: number;
   alturaCG: number;
   /** Fração do peso no eixo dianteiro, de 0 a 1. */
   pesoDianteiro: number;
-  tracao: 'dianteira' | 'traseira';
+  tracao: Tracao;
+  motor: Motor;
+  transmissao: Transmissao;
+  /** Cx vezes a área frontal, em m². */
+  arrasto: number;
   /** Diâmetro de giro entre guias, em metros, como nas fichas técnicas. */
   diametroGiro: number;
   /** Voltas do volante de batente a batente. */

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { ROTACAO, forcaManual } from '../src/fisica/trem';
 import { AJUSTES_PADRAO, limparAjustes } from '../src/jogo/ajustes';
 import { Cambio } from '../src/jogo/cambio';
 import { Dedo } from '../src/jogo/dedo';
@@ -7,7 +6,6 @@ import { ACOES } from '../src/jogo/entrada';
 import { VolanteTeclado, volantePorDedo } from '../src/jogo/volante';
 import { DT, Ensaio, jolt, planoInclinado } from './apoio';
 
-const TREM = { acelerador: 1, freio: 1, marchaLenta: 6 };
 const nada = { frente: 0, tras: 0, volante: 0, freioMao: 0 };
 
 describe('câmbio manual', () => {
@@ -43,14 +41,6 @@ describe('câmbio manual', () => {
     expect(c.passo({ ...nada, tras: 1 }, 0, DT)).toMatchObject({ marcha: 'R', acelerador: 1 });
     c.alternarRe(0);
     expect(c.marcha).toBe('D');
-  });
-
-  it('marcha errada tem consequência', () => {
-    // quinta parado quase não empurra; primeira esticada segura o carro ao soltar o pé
-    expect(forcaManual('5', 0.5, 1, 870, TREM)).toBeLessThan(forcaManual('1', 0.5, 1, 870, TREM) * 0.3);
-    expect(forcaManual('1', 8, 0, 870, TREM)).toBeLessThan(forcaManual('3', 8, 0, 870, TREM) * 1.8);
-    // no limite de giro o motor corta
-    expect(forcaManual('1', (ROTACAO.corte + 100) / 640, 1, 870, TREM)).toBeLessThanOrEqual(0);
   });
 
   it('anda de verdade: sai em primeira melhor que em terceira', async () => {

@@ -72,6 +72,7 @@ interface Roda {
 }
 
 const G = 9.81;
+const DENSIDADE_AR = 1.2;
 const MASSA_RODA = 30;
 const INERCIA_RODA = 1.1;
 const RIGIDEZ_PNEU_VERTICAL = 185_000;
@@ -88,7 +89,7 @@ const TORQUE_P = 2200;
 export class Carro {
   readonly geometria: Geometria;
   readonly corpo: JoltModulo.Body;
-  readonly trem = new TremDeForca();
+  readonly trem: TremDeForca;
   readonly rodas: Roda[];
   /** Velocidade para a frente, m/s. */
   velocidade = 0;
@@ -106,6 +107,7 @@ export class Carro {
     const f = ficha;
     this.geometria = geometriaDirecao(f);
     this.tracao = forcaPorEixo(f.tracao);
+    this.trem = new TremDeForca(f);
     this.centroMassa = [0, f.alturaCG, f.entreEixos * (f.pesoDianteiro - 0.5)];
     const J = mundo.J;
     this.forma = formaCarro(J, f, retrovisores);
@@ -173,9 +175,9 @@ export class Carro {
     this.velocidade = ponto(b.vel, frente);
 
     const { de, dd } = esterco(f, this.geometria, this.pedais.volante);
-    const torques = this.torquesMotor(dt);
+    const { torques, inercias } = this.motor(dt);
 
-    let total: V3 = vezes(b.vel, -0.35 * Math.hypot(...b.vel));
+    let total: V3 = vezes(b.vel, -0.5 * DENSIDADE_AR * f.arrasto * Math.hypot(...b.vel));
     let torque: V3 = [0, 0, 0];
     const aplicar = (forcaV: V3, onde: V3) => {
       total = soma(total, forcaV);
@@ -196,6 +198,7 @@ export class Carro {
       const doChao = this.forcasDoChao(r, contatos, centro, velCentro, b.ang, eixo, {
         dt,
         torqueMotor: torques[i]!,
+        inercia: inercias[i]!,
         atrito: ATRITO[this.pisoEm(centro[0], centro[2])],
         torqueFreio: this.torqueFreio(r),
       });
@@ -220,14 +223,17 @@ export class Carro {
     this.corpo.AddTorque(this.temp.torque);
   }
 
-  /** Motor -> eixo motriz -> diferencial -> roda. Roda sem tração recebe zero. */
-  private torquesMotor(dt: number): number[] {
+  /** Motor -> câmbio -> eixos -> diferenciais -> rodas. Roda sem tração não recebe nada. */
+  private motor(dt: number): { torques: number[]; inercias: number[] } {
     const [de, dd, te, td] = this.rodas.map((r) => r.omega) as [number, number, number, number];
     const { dianteiro, traseiro } = this.tracao;
-    const giro = ((de + dd) * dianteiro + (te + td) * traseiro) / 2;
-    const raio = this.ficha.raioRoda;
-    const torque = raio * this.trem.passo(this.pedais.marcha, this.pedais.acelerador, giro * raio, this.ficha.massa, this.ajustes, dt);
-    return [...this.diferencial(torque * dianteiro, de, dd), ...this.diferencial(torque * traseiro, te, td)];
+    const { marcha, acelerador, freio } = this.pedais;
+    const omega = ((de + dd) * dianteiro + (te + td) * traseiro) / 2;
+    const { torque, inercia } = this.trem.passo({ marcha, acelerador, freio, omega, velocidade: this.velocidade, ajustes: this.ajustes, dt });
+    return {
+      torques: [...this.diferencial(torque * dianteiro, de, dd), ...this.diferencial(torque * traseiro, te, td)],
+      inercias: this.rodas.map((r) => INERCIA_RODA + (inercia * (r.dianteira ? dianteiro : traseiro)) / 2),
+    };
   }
 
   private torqueFreio(r: Roda): number {
@@ -256,7 +262,7 @@ export class Carro {
   /** Força normal e atrito em cada ponto de contato da roda. */
   private forcasDoChao(
     r: Roda, contatos: ContatoPneu[], centro: V3, velCentro: V3, ang: V3, eixo: V3,
-    e: { dt: number; torqueMotor: number; torqueFreio: number; atrito: number },
+    e: { dt: number; torqueMotor: number; inercia: number; torqueFreio: number; atrito: number },
   ): { forca: V3; onde: V3 }[] {
     const saida: { forca: V3; onde: V3 }[] = [];
     const banda: { carga: number; normal: V3; onde: V3; vel: V3 }[] = [];
@@ -291,7 +297,6 @@ export class Carro {
       esticaLado: ponto(r.estica, ladoMedio),
       omega: r.omega,
       raio: this.ficha.raioRoda,
-      inercia: INERCIA_RODA,
       cargaNominal: r.cargaNominal,
     });
     // guardado no mundo: girar o volante parado não empurra o carro

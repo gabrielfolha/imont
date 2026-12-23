@@ -1,8 +1,9 @@
-import type { FichaCarro } from '../carros';
+import type { Tracao } from '../carros/tipos';
 
-/** Parte da força do motor que vai para cada eixo. Um 4x4 futuro só precisa de outra linha aqui. */
-export function forcaPorEixo(tracao: FichaCarro['tracao']): { dianteiro: number; traseiro: number } {
-  return tracao === 'dianteira' ? { dianteiro: 1, traseiro: 0 } : { dianteiro: 0, traseiro: 1 };
+/** Parte da força do motor que vai para cada eixo. */
+export function forcaPorEixo(tracao: Tracao): { dianteiro: number; traseiro: number } {
+  const dianteiro = tracao === 'dianteira' ? 1 : tracao === 'traseira' ? 0 : tracao.integral;
+  return { dianteiro, traseiro: 1 - dianteiro };
 }
 
 /** Divide o torque do eixo entre as duas rodas, conhecendo o giro de cada uma. */

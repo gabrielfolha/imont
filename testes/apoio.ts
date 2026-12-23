@@ -19,8 +19,7 @@ export async function jolt(): Promise<Jolt> {
 }
 
 /** Plano grande com inclinação constante, subindo para +Z. */
-export function planoInclinado(inclinacao: number): MalhaFaixa[] {
-  const l = 120;
+export function planoInclinado(inclinacao: number, l = 120): MalhaFaixa[] {
   const posicoes = [-l, -l * inclinacao, -l, l, -l * inclinacao, -l, -l, l * inclinacao, l, l, l * inclinacao, l];
   return [{ nome: 'asfalto', posicoes, uvs: [], indices: [0, 2, 1, 1, 2, 3] }];
 }
@@ -36,9 +35,9 @@ export class Ensaio {
     this.carro = new Carro(this.mundo, ficha, pos, rot);
   }
 
-  static naLadeira(J: Jolt, inclinacao: number, ficha?: FichaCarro): Ensaio {
+  static naLadeira(J: Jolt, inclinacao: number, ficha?: FichaCarro, meio?: number): Ensaio {
     const frente = unitario([0, inclinacao, 1]);
-    return new Ensaio(J, planoInclinado(inclinacao), [], [0, 0, 0], deEixos([1, 0, 0], unitario(cruz(frente, [1, 0, 0])), frente), ficha);
+    return new Ensaio(J, planoInclinado(inclinacao, meio), [], [0, 0, 0], deEixos([1, 0, 0], unitario(cruz(frente, [1, 0, 0])), frente), ficha);
   }
 
   passo(): void {
