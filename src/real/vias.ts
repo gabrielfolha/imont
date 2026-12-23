@@ -1,7 +1,8 @@
 import { alturaDefeito, cortesDefeito } from './defeitos';
-import type { Defeito, PecaVia } from './formato';
+import type { Defeito, PecaVia, Predio } from './formato';
 import type { NomeMalha, P3, Tecelao } from './malha';
-import { RAMPA_REBAIXO, SARJETA, type Quadro, altoDe, calcadaDe, coroa, foraDe, noQuadro, quadroDe } from './perfil';
+import { RAMPA_REBAIXO, SARJETA, type Quadro, altoDe, coroa, foraDe, noQuadro, quadroDe } from './perfil';
+import { type Dono, donosDaCalcada, sortear, temCanteiro } from './pisos-calcada';
 
 const entre = (v: number) => Math.min(1, Math.max(0, v));
 const FOLGA_TINTA = 0.008;
@@ -138,8 +139,8 @@ function trechosFinos(p: Pista): Remendao[] {
   return saida;
 }
 
-/** Guia, sarjeta, calçada e asfalto de uma peça de rua, com rebaixos, defeitos e pintura. */
-export function tecerVia(t: Tecelao, via: PecaVia): void {
+/** Guia, sarjeta, calçada e asfalto de uma peça de rua, com rebaixos, defeitos e pintura. `predios` são os donos das calçadas. */
+export function tecerVia(t: Tecelao, via: PecaVia, predios: readonly Predio[] = []): void {
   const p = new Pista(via);
   const { s0, s1, e } = p;
   const dentro = (s: number) => s > s0 + 0.01 && s < s1 - 0.01;
@@ -149,7 +150,9 @@ export function tecerVia(t: Tecelao, via: PecaVia): void {
   // caia a menos de 3 cm de uma delas é ela mesma, senão a ponta da peça deixaria de casar com a vizinha.
   const estacoes = via.estacoes.map((q) => q.s);
   const juntar = (base: readonly number[], cortes: number[]) => unicos([...base, ...unicos(cortes).filter((c) => base.every((e) => Math.abs(e - c) > 0.03))], 0);
-  const grossas = juntar(estacoes, via.rebaixos.flatMap((r) => [-r.largura / 2 - RAMPA_REBAIXO, -r.largura / 2, r.largura / 2, r.largura / 2 + RAMPA_REBAIXO].map((d) => r.s + d)).filter(dentro));
+  const donos = ([1, -1] as const).map((lado) => (via.calcada[lado > 0 ? 0 : 1] > 0 ? donosDaCalcada(via, lado, predios) : []));
+  const cortes = [...via.rebaixos.flatMap((r) => [-r.largura / 2 - RAMPA_REBAIXO, -r.largura / 2, r.largura / 2, r.largura / 2 + RAMPA_REBAIXO].map((d) => r.s + d)), ...donos.flatMap((d) => d.slice(1).map((q) => q.s0))];
+  const grossas = juntar(estacoes, cortes.filter(dentro));
   const todas = juntar(grossas, finos.flatMap((f) => f.cortesS));
 
   const beira = via.calcada.map((c) => c > 0) as [boolean, boolean];
@@ -160,11 +163,9 @@ export function tecerVia(t: Tecelao, via: PecaVia): void {
       return noQuadro(p.quadro(s), lado * fora[k]!, k === 8 ? Math.min(alto[8]!, alto[7]! - 1.3) : alto[k]!);
     });
     const comGuia = beira[lado > 0 ? 0 : 1];
-    const meio = via.estacoes[via.estacoes.length >> 1]!;
-    const [junto, resto] = calcadaDe(via.tipo, via.nome, meio.x, meio.z);
-    const nomes: NomeMalha[] = comGuia ? ['guia', 'guia', 'guia', junto, resto] : ['terra', 'terra', 'terra', 'terra', 'terra'];
     const linhas = [2, 3, 4, 5, 6, 7, 8].map((k) => linha(k, grossas));
-    for (let k = 0; k < 5; k++) t.fita(nomes[k]!, linhas[k]!, linhas[k + 1]!);
+    for (let k = 0; k < (comGuia ? 3 : 5); k++) t.fita(comGuia ? 'guia' : 'terra', linhas[k]!, linhas[k + 1]!);
+    if (comGuia) calcar(t, p, lado, donos[lado > 0 ? 0 : 1]!, grossas, linhas);
     // saia: tapa o vão entre a borda de fora e o terreno, que fica um pouco abaixo
     const q = p.quadro((s0 + s1) / 2);
     t.fita('saia', linhas[5]!, linhas[6]!, [q.nx * lado, 0, q.nz * lado]);
@@ -197,6 +198,31 @@ export function tecerVia(t: Tecelao, via: PecaVia): void {
         return t.ponto('tampa', p.em(d.s + Math.sin(a) * d.a * 0.98, d.lado + Math.cos(a) * d.a * 0.98, 0.004), [0.5 + Math.cos(a) * 0.5, 0.5 + Math.sin(a) * 0.5]);
       });
       for (let i = 0; i < 12; i++) t.tri('tampa', meio, roda[i]!, roda[i + 1]!);
+    }
+  }
+}
+
+/** A calçada deste lado, lote a lote: cada um com o piso dele e, nas ruas que têm, a faixa de grama junto à guia. */
+function calcar(t: Tecelao, p: Pista, lado: 1 | -1, donos: readonly Dono[], ss: readonly number[], linhas: readonly P3[][]): void {
+  const { via } = p;
+  const fora = foraDe(via.g, via.calcada[lado > 0 ? 0 : 1]);
+  const meio = via.estacoes[via.estacoes.length >> 1]!;
+  const verde = temCanteiro(via.tipo, via.nome, meio.x, meio.z);
+  for (const d of donos) {
+    const ks = ss.flatMap((s, k) => (s >= d.s0 - 0.04 && s <= d.s1 + 0.04 ? [k] : []));
+    // linhas[3] é o fundo da guia, linhas[4] o meio da calçada e linhas[5] a divisa
+    const fileira = (q: number, quais: readonly number[]) => quais.map((k) => t.ponto('calcada', linhas[q]![k]!, [ss[k]!, fora[q + 2]! - via.g], [d.piso, d.semente, fora[7]! - fora[q + 2]!]));
+    const faixa = (q: number, quais: readonly number[]) => t.costurar('calcada', fileira(q, quais), quais, fileira(q + 1, quais), quais);
+    faixa(4, ks);
+    // há quem cimente a grama, e na entrada de carro ela nunca fica
+    if (!verde || sortear(Math.floor(d.semente * 1e6), 7) < 0.3) {
+      faixa(3, ks);
+      continue;
+    }
+    for (let i = 1; i < ks.length; i++) {
+      const [a, b] = [ks[i - 1]!, ks[i]!];
+      if (p.rebaixo((ss[a]! + ss[b]!) / 2, lado) > 0) faixa(3, [a, b]);
+      else t.fita('canteiro', [linhas[3]![a]!, linhas[3]![b]!], [linhas[4]![a]!, linhas[4]![b]!]);
     }
   }
 }

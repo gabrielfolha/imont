@@ -175,6 +175,9 @@ export class Cidade {
     return [Math.floor(x / this.indice.lado), Math.floor(z / this.indice.lado)];
   }
 
+  /** Se o bloco (i, j) já está na tela: a paisagem de longe tira as casas dela dali. */
+  temVista = (i: number, j: number): boolean => !!this.blocos.get(chaveBloco(i, j))?.grupo;
+
   /** Chamado a cada quadro com a posição do carro. */
   atualizar(x: number, z: number, folga = FOLGA_DO_QUADRO): void {
     const [ci, cj] = this.bloco(x, z);

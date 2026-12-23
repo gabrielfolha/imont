@@ -4,7 +4,8 @@ import { CLASSES, type Classe } from '../cenario/camadas';
 import { type Terreno, type Uso, construir } from '../cenario/construcao';
 import { Malha as MalhaCenario, type MateriaisMalha } from '../cenario/malha';
 import type { Predio, UsoPredio } from './formato';
-import { type Porta, portaDaCasa } from './portas';
+import { type Vizinhanca, obraDe } from './moradas';
+import { type Porta, portaDaCasa, portaDaObra } from './portas';
 import type { Chao } from './terreno';
 
 /*
@@ -78,17 +79,24 @@ const ETIQUETAS = Object.fromEntries(CLASSES.map((c) => {
 })) as MateriaisMalha;
 
 /**
- * Constrói todos os prédios de um bloco e devolve as malhas em vetores, com as posições relativas a (x0, z0).
+ * Constrói todos os prédios de um bloco e devolve as malhas em vetores, com as posições relativas a (x0, z0), o canto do bloco de lado `lado`.
  * `simples` é a versão para ver de longe e `mais` desenha o resto do bloco nas mesmas malhas. Um contorno que a construção não aguenta fica sem prédio, e a conta diz quantos.
  */
-export function construirPredios(predios: readonly Predio[], chao: Chao, x0: number, z0: number, simples: boolean, mais: (m: MalhaCenario) => void = () => undefined): { malhas: MalhaCrua[]; falhas: number; portas: Porta[] } {
-  const m = new MalhaCenario();
+export function construirPredios(predios: readonly Predio[], chao: Chao, x0: number, z0: number, lado: number, simples: boolean, viz: Vizinhanca, mais: (m: MalhaCenario) => void = () => undefined): { malhas: MalhaCrua[]; falhas: number; portas: Porta[] } {
+  const m = new MalhaCenario(false, lado);
   let falhas = 0;
   const portas: Porta[] = [];
   m.em({ x: -x0, z: -z0, dx: 1, dz: 0 }, () => {
     m.com({ simples }, () => {
       for (const p of predios) {
         try {
+          const obra = obraDe(p, chao, viz);
+          if (obra) {
+            obra.desenhar(m);
+            const porta = portaDaObra(p, obra.porta);
+            if (porta) portas.push(porta);
+            continue;
+          }
           const t = terrenoDe(p, chao);
           // a construção trabalha em coordenadas da cidade; a base acima desconta o canto do bloco
           const porta = portaDaCasa(p, construir(m, t), t.frente);

@@ -161,6 +161,20 @@ function pastilha() {
     return { cor: [c, c, c], altura: t, aspereza: mistura(0.9, 0.3, t) };
   });
 }
+/** Ladrilho hidráulico de 20 cm com nove quadradinhos saltados, o de calçada de comércio; a cor vem do jogo. Ladrilho de 1,6 m. */
+function ladrilho() {
+  const r = sorteio(91), tons = Array.from({ length: 64 }, () => r()), suja = nuvem(6, 5, 92), fino = ruido(256, 93), poro = nuvem(48, 3, 94);
+  const beira = (x) => Math.min(x, 1 - x);
+  return pintar(0.004, (u, v) => {
+    const [x, y] = [u * 8, v * 8], tom = tons[Math.floor(y) * 8 + Math.floor(x)];
+    // a massa entre as peças e o sulco entre os quadradinhos
+    const massa = degrau(0.012, 0.03, Math.min(beira(x % 1), beira(y % 1)));
+    const quadro = degrau(0.035, 0.1, Math.min(beira(((x % 1) * 3) % 1), beira(((y % 1) * 3) % 1)));
+    const s = (suja(u, v) - 0.5) * 0.12 + (fino(u, v) - 0.5) * 0.06 + (poro(u, v) - 0.5) * 0.1;
+    const c = mistura(0.44, mistura(0.5, 0.66 + tom * 0.07, quadro), massa) + s;
+    return { cor: [c, c, c], altura: massa * (0.55 + quadro * 0.45), aspereza: mistura(0.95, 0.8, massa * quadro) };
+  });
+}
 function liso() {
   const f = nuvem(32, 4, 71), g = nuvem(4, 4, 72);
   return pintar(0.0004, (u, v) => { const t = 0.94 + (f(u, v) - 0.5) * 0.08 + (g(u, v) - 0.5) * 0.08; return { cor: [t, t, t], altura: f(u, v), aspereza: 0.86 + (g(u, v) - 0.5) * 0.24 }; });
@@ -191,6 +205,7 @@ const CAMADAS = {
   pedra: ph('stone_wall_05', { claro: 0.4, cinza: 0.2 }),
   casca: ph('bark_brown_02', { claro: 0.42, cinza: 0.35 }),
   pastilha,
+  ladrilho,
 };
 
 for (const [nome, fazer] of Object.entries(CAMADAS)) {
