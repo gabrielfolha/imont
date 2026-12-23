@@ -34,9 +34,10 @@ await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
 let navegador;
 let codigo = 0;
 const erros = [];
+let pagina;
 try {
   navegador = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
-  const pagina = await navegador.newPage({ viewport: { width: 1440, height: 900 } });
+  pagina = await navegador.newPage({ viewport: { width: 1440, height: 900 } });
   pagina.on('console', (m) => ['error', 'warning'].includes(m.type()) && erros.push(m.text()));
   pagina.on('pageerror', (e) => erros.push(e.message));
   const cdp = await pagina.context().newCDPSession(pagina);
@@ -66,7 +67,7 @@ try {
     await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
     // a apresentação da missão se pula; no mundo único ele já está na rua
     if (!consulta) await pagina.keyboard.press('Enter');
-    await pagina.waitForFunction(() => window.__imont.estado.tela === 'jogando', null, { timeout: 60_000, polling: 50 });
+    await pagina.waitForFunction(() => window.__imont.estado.tela === 'jogando', null, { timeout: 12_000, polling: 50 });
     console.log(s(), consulta ? 's  na rua' : 's  dirigindo');
     await foto('dirigindo');
   }
@@ -88,6 +89,8 @@ try {
   codigo = erros.length ? 1 : 0;
 } catch (e) {
   console.error(e);
+  await pagina?.screenshot({ path: join(raiz, 'ferramentas/saida/abertura-erro.png') }).catch(() => undefined);
+  console.error('tela:', await pagina?.evaluate(() => window.__imont?.estado.tela).catch(() => 'sem resposta'));
   if (erros.length) console.error(`CONSOLE:\n${[...new Set(erros)].join('\n')}`);
   codigo = 1;
 } finally {
