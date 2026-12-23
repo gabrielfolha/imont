@@ -1,6 +1,7 @@
 import { sorteio } from '../mapa/sorteio';
 import { pontoDaRua } from '../transito/ponto-da-rua';
 import type { Bloco, Estacao, MedidasVia, PecaVia } from './formato';
+import { idadeDe } from './idade-asfalto';
 import { PARE } from './letras-pare';
 import type { P3, Tecelao } from './malha';
 import { VAGA, ladosCheios, paraNaRua, vagasDaRua } from './parados';
@@ -49,24 +50,8 @@ const temTinta = (via: Pick<MedidasVia, 'piso' | 'tipo'>): boolean => via.piso =
 /** Rua com linhas ao longo dela. */
 const temLinhas = (via: PecaVia): boolean => temTinta(via) && (via.tipo !== 'rua' || via.faixas >= 4 || noCentro(via));
 
-type Idade = 'nova' | 'comum' | 'velha';
-/** Que parte dos quarteirões foi recapeada há pouco. */
-const NOVAS: Record<PecaVia['tipo'], number> = { rodovia: 0.3, avenida: 0.3, coletora: 0.16, rua: 0.07, servico: 0 };
 /** Quanto resta da tinta que não é nova. */
 const RESTA: Record<PecaVia['tipo'], Vao> = { rodovia: [0.75, 0.95], avenida: [0.5, 0.9], coletora: [0.4, 0.85], rua: [0.35, 0.8], servico: [0.4, 0.8] };
-
-function idadeDe(via: PecaVia): Idade {
-  const q = sorte(via.trecho, 5);
-  return q < NOVAS[via.tipo] ? 'nova' : q > 0.68 ? 'velha' : 'comum';
-}
-
-/** O tom do asfalto de um quarteirão: quase preto o recapeado, desbotado o velho. Multiplica a cor da foto. */
-export function tomDoAsfalto(via: PecaVia): P3 {
-  const claro = 0.95 + sorte(via.trecho, 6) * 0.1;
-  const tom: Record<Idade, P3> = { nova: [0.64, 0.65, 0.68], comum: [1, 1, 1], velha: [1.17, 1.14, 1.08] };
-  const [r, g, b] = tom[idadeDe(via)];
-  return [r * claro, g * claro, b * claro];
-}
 
 const restaDa = (via: PecaVia): number => {
   const [de, ate] = RESTA[via.tipo];

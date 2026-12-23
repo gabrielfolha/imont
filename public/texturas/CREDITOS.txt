@@ -24,12 +24,12 @@ Poly Haven (https://polyhaven.com), CC0
   lajota            Hexagonal Concrete Paving  https://polyhaven.com/a/hexagonal_concrete_paving
   bloquete          Patterned Concrete Pavers  https://polyhaven.com/a/patterned_concrete_pavers
   paralelepipedo    Cobblestone Floor 08       https://polyhaven.com/a/cobblestone_floor_08
-  grama             Grass Ground               https://polyhaven.com/a/grass_ground
   terra             Red Laterite Soil Stones   https://polyhaven.com/a/red_laterite_soil_stones
   pedra             Stone Wall 05              https://polyhaven.com/a/stone_wall_05
   casca             Bark Brown 02              https://polyhaven.com/a/bark_brown_02
 
 ambientCG (https://ambientcg.com), CC0
+  grama             Grass 004                  https://ambientcg.com/view?id=Grass004
   asfaltoVelho      Asphalt 026 A              https://ambientcg.com/view?id=Asphalt026A
   manchas           Leaking 004                https://ambientcg.com/view?id=Leaking004
   manchas           Leaking 009                https://ambientcg.com/view?id=Leaking009
@@ -44,3 +44,4 @@ ambientCG (https://ambientcg.com), CC0
 
 Geradas por código, sem imagem de terceiros
   liso, tijolo, petitPave, pedraIrregular, pastilha, ladrilho e a nuvem de manchas
+  marcas (trinca em malha, trinca comprida e óleo): ferramentas/assar-marcas.mjs

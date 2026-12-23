@@ -72,8 +72,8 @@ export function pisoDo(tipo: TipoVia, nome: string, x: number, z: number, n: num
   };
 }
 
-/** O piso e a faixa tátil num número só, que vai na cor do vértice e material-calcada.ts separa. */
-export const marcaDoPiso = (d: Pick<Dono, 'piso' | 'tatil'>): number => d.piso + 8 * d.tatil;
+/** O piso, a faixa tátil e onde acaba a faixa de grama (em metros desde a guia; 0 se não há) num número só, que vai na cor do vértice e material-calcada.ts separa. */
+export const marcaDoPiso = (d: Pick<Dono, 'piso' | 'tatil'>, grama = 0): number => d.piso + 8 * d.tatil + 32 * Math.round(grama * 20);
 
 /** Rua de bairro com uma faixa de grama junto à guia. */
 export const temCanteiro = (tipo: TipoVia, nome: string, x: number, z: number): boolean => tipo === 'rua' && Math.hypot(x, z) > CENTRO * 0.7 && doNome(nome) % 3 === 2;

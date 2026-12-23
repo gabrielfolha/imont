@@ -3,13 +3,14 @@ import { mancha } from '../cenario/chao';
 import { chance, entre, escolher } from '../cenario/construcao/paleta';
 import type { Malha, P3 } from '../cenario/malha';
 import { type Especie, type Sorte, araucaria, bola, raioDaCopa } from '../cenario/plantas/arvores';
-import { capim } from '../cenario/plantas/jardim';
+import { caidas, capim } from '../cenario/plantas/jardim';
 import { type Pe, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/postes';
 import type { NomeCoisa } from '../mapa/coisas';
 import { ESPESSURA_MURO } from '../mapa/pedacoRua';
 import { sorteio } from '../mapa/sorteio';
 import type { Bloco, Estacao, PecaVia, Predio, UsoPredio } from './formato';
 import type { NomeMalha, Tecelao } from './malha';
+import { levantarCalcada } from './raiz';
 import { desenharSolta } from './soltas';
 import type { Chao } from './terreno';
 import { type Trecho, VAO, daRua, semente, trechosDe } from './trechos';
@@ -292,6 +293,13 @@ export function desenharCalcadas(m: Malha, plano: PlanoCalcadas): void {
       for (let k = 0; k < 4; k++) {
         const [x, z] = [entre(r, -0.3, 0.3), entre(r, -0.4, 0.4)];
         capim(m, x, chao(x, z), z, entre(r, 0.13, 0.26), r);
+      }
+      if (a.terra > 0.5) {
+        const s = sorteio(semente(a.x * 10 + 3, a.z * 10 + 5));
+        levantarCalcada(m, a, chao, s);
+        // o que a copa largou, só em cima da calçada: a guia e o asfalto ficam em outra altura
+        const cabe = (x: number, _z: number, l: number) => x - l * 0.55 > -0.42 && x + l * 0.55 < 0.95;
+        if (a.especie !== 'jeriva') caidas(m, chao, 0.2, 0, 2.1 * a.porte, a.especie === 'ipe' ? 22 : 9, a.especie === 'ipe', cabe, s);
       }
     });
     desenharSolta(m, { nome: 'arvore', ...a });
