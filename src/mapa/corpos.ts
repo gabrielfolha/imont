@@ -4,7 +4,7 @@ import { type NomeObjeto, type Objeto, SEM_GIRO } from './objetos';
 /** Monta a lista de obstáculos parados de uma peça do mapa, assentados no chão dela. */
 export class Corpos {
   readonly lista: Objeto[] = [];
-  constructor(private readonly altura: (x: number, z: number) => number) {}
+  constructor(readonly altura: (x: number, z: number) => number) {}
 
   /** Caixa entre dois cantos, da `base` (ou 40 cm enterrada) até `altura` acima do chão mais alto. */
   caixa(nome: NomeObjeto, x0: number, x1: number, z0: number, z1: number, altura: number, base?: number): void {

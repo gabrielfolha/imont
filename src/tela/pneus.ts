@@ -1,6 +1,6 @@
 import type { FichaCarro } from '../carros';
 import type { FotoCarro } from '../fisica/carro';
-import { contorno, pontas } from '../fisica/forma';
+import { contorno } from '../fisica/forma';
 import { rumoDe } from '../fisica/matematica';
 import { type Arredores, LADOS, type Lado, type Sonda, noMapa } from '../jogo/arredores';
 import type { Partida } from '../jogo/partida';
@@ -75,7 +75,6 @@ export class VisaoPneus {
   private rastro(a: Arredores, sentido: 1 | -1, volante: number, vale: boolean): void {
     const { sonda, ficha } = this;
     const { g } = this.q;
-    const { frente } = pontas(ficha);
     const bate = vale ? sonda.ateBater(a, sentido, volante) : null;
     const ate = vale ? 2.4 : 1.1;
     const linha = (p: Ponto, de: number, fim: number, cor: string) => {
@@ -98,7 +97,7 @@ export class VisaoPneus {
     if (vale && Math.abs(volante) > 0.05) {
       g.lineWidth = 1.5 / ESCALA;
       g.setLineDash([3 / ESCALA, 4 / ESCALA]);
-      linha([(-Math.sign(volante) * ficha.largura) / 2, frente - 0.1], 0, livre, COR.claro);
+      linha(sonda.quinaDeFora(volante), 0, livre, COR.claro);
       g.setLineDash([]);
     }
     if (bate !== null && bate < ate) {

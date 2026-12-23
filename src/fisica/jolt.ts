@@ -4,15 +4,15 @@ import type JoltModulo from 'jolt-physics';
 export type Jolt = typeof JoltModulo;
 export type { JoltModulo };
 
-/** `solto` é o que passou para baixo do carro: só sente o chão e as paredes até sair de lá. */
-export const CAMADA = { chao: 0, obstaculo: 1, carro: 2, pessoa: 3, solto: 4 } as const;
-const TOTAL_CAMADAS = 5;
+/** `solto` é o que passou para baixo do carro: só sente o chão e as paredes até sair de lá. `arrancado` é o pedaço do cenário que o carro tirou do lugar. */
+export const CAMADA = { chao: 0, obstaculo: 1, carro: 2, pessoa: 3, solto: 4, arrancado: 5 } as const;
+const TOTAL_CAMADAS = 6;
 
 /** Cria o mundo do Jolt em um único thread, com as camadas do jogo. */
 export function criarInterface(J: Jolt): JoltModulo.JoltInterface {
   const cfg = new J.JoltSettings();
   cfg.mMaxWorkerThreads = 0;
-  cfg.mMaxBodies = 512;
+  cfg.mMaxBodies = 4096;
   cfg.mMaxBodyPairs = 2048;
   cfg.mMaxContactConstraints = 1024;
   const pares = new J.ObjectLayerPairFilterTable(TOTAL_CAMADAS);
@@ -21,6 +21,7 @@ export function criarInterface(J: Jolt): JoltModulo.JoltInterface {
   pares.EnableCollision(CAMADA.carro, CAMADA.carro);
   for (const c of [CAMADA.chao, CAMADA.obstaculo, CAMADA.carro]) pares.EnableCollision(c, CAMADA.pessoa);
   for (const c of [CAMADA.chao, CAMADA.obstaculo]) pares.EnableCollision(c, CAMADA.solto);
+  for (const c of [CAMADA.chao, CAMADA.obstaculo, CAMADA.carro, CAMADA.pessoa, CAMADA.arrancado]) pares.EnableCollision(c, CAMADA.arrancado);
   const fases = new J.BroadPhaseLayerInterfaceTable(TOTAL_CAMADAS, TOTAL_CAMADAS);
   for (let i = 0; i < TOTAL_CAMADAS; i++) {
     const fase = new J.BroadPhaseLayer(i);

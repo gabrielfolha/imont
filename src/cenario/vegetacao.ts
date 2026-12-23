@@ -1,15 +1,13 @@
-import type { Arvore } from '../mapa/configRua';
+import { especieDe } from '../mapa/arvores';
 import type { PedacoRua } from '../mapa/pedacoRua';
 import { LARGURA_GUIA } from '../mapa/perfilRua';
 import { acabamento } from './camadas';
 import { mancha } from './chao';
 import type { LoteMontado } from './lotes';
 import type { Malha, P3 } from './malha';
-import { type Especie, plantar } from './plantas/arvores';
+import { plantar } from './plantas/arvores';
 import { caidas, capim } from './plantas/jardim';
 import { sorteio } from './ruido';
-
-const especieDe = (a: Arvore, i: number): Especie => a.especie ?? (a.flor === 'amarela' ? 'ipe' : (['ligustro', 'sibipiruna', 'ligustro', 'extremosa'] as const)[i % 4]!);
 
 const QUEBRADO = acabamento('cimentadoVelho', '#ffffff', { baixo: 'terra', falha: 0.45 });
 const RAIZ = acabamento('casca', '#b3a798');

@@ -111,10 +111,10 @@ function escada(b: Montador, m: Materiais): void {
 
 /** Postes de luz do andar de cima. */
 function postes(b: Montador, m: Materiais): void {
-  for (const [x, z, vira] of POSTES_ALTOS) {
+  for (const [x, z, vira] of POSTES_ALTOS) b.peca('poste', x, z, () => {
     const y = ANDAR.y;
     b.por(m.metalEscuro, new CylinderGeometry(0.05, 0.07, 4.6, 10), x, y + 2.3, z);
     b.caixa(m.metalEscuro, x - 0.03, x + 0.03, y + 4.5, y + 4.56, Math.min(z, z + vira * 1.1), Math.max(z, z + vira * 1.1), 1, ENFEITE);
     b.caixa(m.metalClaro, x - 0.14, x + 0.14, y + 4.4, y + 4.5, z + vira * 0.9 - 0.25, z + vira * 0.9 + 0.25, 1, ENFEITE);
-  }
+  });
 }

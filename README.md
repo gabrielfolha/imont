@@ -53,3 +53,16 @@ O jogo vai abrir direto na cidade, sem escolha de fase. A chave está em `src/mu
 - `JogoReal.dia` recebe o dia, a hora e o dinheiro; a tela mostra em cima do mapa pequeno e no menu.
 - `src/tela/lugares.css` diz onde fica cada coisa por cima da rua e quanto pode crescer.
 - Para conferir: `IMONT_CONSULTA='?mundo' node ferramentas/foto-jogo.mjs mundoUnico` e `lugares`. Com `IMONT_LIMITE=900`, `diaInteiro` joga do menu até dormir sem ninguém no teclado e diz em que etapa parou.
+
+## Cenário que quebra
+
+Tudo que o carro pode derrubar é declarado em `src/quebra/reacoes.ts`: massa, base, energia para soltar e jeito de quebrar.
+
+- As coisas da calçada estão em `src/mapa/coisas.ts` e as árvores em `src/mapa/arvores.ts`: a espécie e o porte dizem a grossura do tronco, e a grossura e a dureza da madeira dizem quanto ele aguenta.
+- Parado, o objeto é um corpo estático e um trecho da malha do cenário. Só vira corpo solto quando a batida passa do limite, e a energia gasta sai de quem bateu, seja o carro do jogador ou outro da rua.
+- Quem se soltou fica na camada `arrancado`: o carro sente. A camada `solto` é de gente caída, que ele não sente.
+- `partida.quebra.ouvir((i) => …)` avisa de cada batida no cenário: `i.objeto`, ponto, força, energia, material e `i.quem`, o carro que bateu. As mesmas batidas entram em `mundo.impactos`, de onde a frota tira as marcas da lataria.
+- `quebra.resta(objeto)` diz o que ainda é obstáculo dele: inteiro, o toco e o que ficou caído, ou nada.
+- `Quebra` só depende de `Mundo`, e cada objeto é a própria referência dele no mapa, sem índice. Mapa que carrega aos pedaços: `Mundo.por` e `Mundo.tirarObjeto` na física, `quebra.esquecer` no que caiu e `quebrados.registrar` e `largar` no desenho.
+- `Malha.peca(nome, x, z, desenhar)` diz de que objeto é o que se desenha; o nome e o lugar têm de ser os mesmos do objeto do mapa.
+- Fotos em sequência: `CENA=nova,placa node ferramentas/foto-jogo.mjs quebra`. Custo por quadro: `node ferramentas/foto-jogo.mjs custoQuebra`.

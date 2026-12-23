@@ -11,9 +11,9 @@ interface Espelho {
   vidro: Mesh;
   camera: PerspectiveCamera;
   alvo: WebGLRenderTarget;
-  /** Para onde o espelho olha, no espaço do carro. */
-  direcao: Vector3;
+  /** De onde e para onde o espelho olha, no espaço do carro. Dobrado, ou com a porta aberta, o olhar vai junto com ele. */
   centro: Vector3;
+  direcao: Vector3;
 }
 
 /**
@@ -85,7 +85,6 @@ export class Retrovisores {
   constructor(modelo: ModeloCarro, ficha: FichaCarro) {
     this.baixa = BAIXAM.has(ficha.id);
     const { esquerdo, interno, direito } = modelo.retrovisores;
-    modelo.grupo.updateMatrixWorld(true);
     const criar = (vidro: Mesh, direcao: Vector3, larguraGraus: number, larguraNaTela: number, l: number, a: number): Espelho => {
       const alvo = new WebGLRenderTarget(l, a, { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, samples: 4 });
       alvo.texture.wrapS = RepeatWrapping;
@@ -94,16 +93,17 @@ export class Retrovisores {
       const camera = new PerspectiveCamera(alturaGraus, l / a, 0.04, 220);
       // depois de pronta a projeção, isto só vale para a distância em que as construções mudam de versão
       camera.zoom = Math.min(1, larguraNaTela / 2 / Math.tan((larguraGraus * Math.PI) / 360) / VISTA);
+      vidro.updateMatrix();
       endireitarUV(vidro);
       vidro.material = new MeshBasicMaterial({ map: alvo.texture, fog: false });
-      const centro = vidro.getWorldPosition(new Vector3());
+      const centro = vidro.position.clone();
       centro.x += Math.sign(direcao.x) * BEIRA;
       return { vidro, camera, alvo, direcao: direcao.normalize(), centro };
     };
     const quina = pontas(ficha).traseira + 0.28;
     /** Regula um espelho de fora como numa oficina: a lataria aparece numa beirada só, que é a referência de distância. */
     const regular = (vidro: Mesh, lado: 1 | -1, graus: number) => {
-      const { x, z } = modelo.grupo.worldToLocal(vidro.getWorldPosition(new Vector3()));
+      const { x, z } = vidro.position;
       const ateQuina = Math.atan2(Math.abs(x) + BEIRA - ficha.largura / 2, z - quina);
       const daBeira = Math.atan((1 - 2 * LATARIA) * Math.tan((graus * Math.PI) / 360));
       return new Vector3(lado * Math.tan(Math.max(0.004, daBeira - ateQuina)), -ABAIXO, -1);
@@ -146,8 +146,9 @@ export class Retrovisores {
     for (let i = 0; i < quantos; i++) {
       const e = this.espelhos[this.vez]!;
       this.vez = (this.vez + 1) % this.espelhos.length;
-      const olho = modelo.grupo.localToWorld(e.centro.clone());
-      const ponto = modelo.grupo.localToWorld(e.centro.clone().add(e.direcao));
+      const base = e.vidro.parent!;
+      const olho = base.localToWorld(e.centro.clone());
+      const ponto = base.localToWorld(e.centro.clone().add(e.direcao));
       e.camera.position.copy(olho);
       e.camera.up.set(0, 1, 0).applyQuaternion(modelo.grupo.quaternion);
       e.camera.lookAt(ponto);
@@ -255,8 +256,8 @@ function endireitarUV(vidro: Mesh): void {
   const g = vidro.geometry.clone();
   const p = g.attributes.position as BufferAttribute;
   const uv = g.attributes.uv as BufferAttribute;
-  const pontos = Array.from({ length: p.count }, (_, i) => vidro.localToWorld(new Vector3().fromBufferAttribute(p, i)));
-  const n = new Vector3(0, 0, 1).transformDirection(vidro.matrixWorld);
+  const pontos = Array.from({ length: p.count }, (_, i) => new Vector3().fromBufferAttribute(p, i).applyMatrix4(vidro.matrix));
+  const n = new Vector3(0, 0, 1).transformDirection(vidro.matrix);
   const direita = new Vector3(-1, 0, 0).addScaledVector(n, n.x).normalize();
   const cima = new Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize();
   const us = pontos.map((q) => q.dot(direita));

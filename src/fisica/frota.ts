@@ -3,9 +3,9 @@ import { type Dono, type Identidade, type Parada, comoParou, identificar } from 
 import type { Objeto } from '../mapa/objetos';
 import { AMORTECE_GIRO, Carro, type EstadoCarro, type FotoCarro, misturarFotos } from './carro';
 import type { Impacto, Pancada } from './impacto';
-import { pontas } from './forma';
+import { ateLataria } from './forma';
 import { type Quat, type V3, girar, rumoDe, sub, vezes } from './matematica';
-import type { Mundo } from './mundo';
+import type { EspelhoTocado, Mundo } from './mundo';
 import type { PisoEm } from './pisos';
 import { capacidadeDe, nivelDe } from './tanque';
 
@@ -23,6 +23,9 @@ export interface Batida {
   energia: number;
   vezes: number;
 }
+
+/** Como um retrovisor de fora dobrou. `em` é nulo quando foi gente. */
+export type Dobrou = Omit<EspelhoTocado, 'movel'>;
 
 /** Um carro do mundo. Dirigido ou parado, é sempre o mesmo: só muda quem está dentro. */
 export interface CarroDaRua {
@@ -75,6 +78,9 @@ const DEIXA_MARCA = 40;
 const MESMO_LUGAR = 0.25;
 const MAXIMO_DE_BATIDAS = 24;
 const OUTRO_ANDAR = 1.6;
+/** Do meio do carro, mais longe que isto (m) não há retrovisor; e meia largura de um. */
+const ALCANCE_DO_ESPELHO = 7;
+const MEIO_ESPELHO = 0.08;
 
 /**
  * Todos os carros do mundo. Os que se mexem têm a física completa; os parados dormem e quase não custam: o
@@ -89,7 +95,11 @@ export class Frota {
   versaoDosAmassados = 0;
   /** O tranco soltou o freio de mão de um carro parado. */
   aoSoltarFreio: (c: CarroDaRua) => void = () => undefined;
+  /** Um retrovisor deste carro dobrou ou, com nulo, alguém os abriu. */
+  aoDobrar: (c: CarroDaRua, e: Dobrou | null) => void = () => undefined;
   private readonly porObjeto = new Map<Objeto, NaRua>();
+  /** Quem tem retrovisor no meio do caminho. */
+  private readonly dobrando = new Set<NaRua>();
 
   /** `piso` diz o que há debaixo de cada pneu neste mapa. */
   constructor(readonly mundo: Mundo, parados: readonly Objeto[], private readonly semente = 1, private readonly piso?: PisoEm) {
@@ -144,6 +154,7 @@ export class Frota {
     const n = this.numero(c);
     this.lista.splice(this.lista.indexOf(n), 1);
     this.porObjeto.delete(c.objeto);
+    this.dobrando.delete(n);
     c.carro.destruir();
     this.versao++;
   }
@@ -176,6 +187,8 @@ export class Frota {
     for (const { carro } of acordados) carro.aplicarForcas(dt);
     this.mundo.passo(dt);
     for (const i of this.mundo.impactos) this.sentir(i);
+    for (const e of this.mundo.espelhos) this.dobrar(e);
+    if (this.dobrando.size > 0) this.moverEspelhos(dt);
     for (const c of acordados) {
       c.antes = c.agora;
       c.agora = c.carro.foto();
@@ -184,6 +197,61 @@ export class Frota {
       if (!c.carro.ocupado) this.versao++;
     }
     this.adormecer(acordados);
+  }
+
+  private dobrar({ movel, ...e }: EspelhoTocado): void {
+    const c = this.porObjeto.get(movel.objeto);
+    if (c) this.empurrarEspelho(c, e);
+  }
+
+  private empurrarEspelho(c: NaRua, e: Dobrou): boolean {
+    if (!c.carro.dobrarEspelho(e.lado, e.para)) return false;
+    this.dobrando.add(c);
+    this.versao++;
+    this.aoDobrar(c, e);
+    return true;
+  }
+
+  /** Abre os retrovisores deste carro. Devolve falso se já estavam abertos. */
+  abrirEspelhos(c: CarroDaRua): boolean {
+    const abriu = ([0, 1] as const).map((lado) => c.carro.dobrarEspelho(lado, 0)).some(Boolean);
+    if (!abriu) return false;
+    this.dobrando.add(this.numero(c));
+    this.versao++;
+    this.aoDobrar(c, null);
+    return true;
+  }
+
+  /**
+   * Alguém a pé passando em (x, z), com meio corpo de `raio` metros e andando a (vx, vz): dobra o retrovisor em que
+   * encostar, de qualquer carro do mesmo andar. Devolve o carro, se encostou num aberto.
+   */
+  esbarrar(x: number, z: number, raio: number, vx: number, vz: number, y?: number): CarroDaRua | null {
+    for (const c of this.lista) {
+      const { pos, rot } = c.objeto;
+      if (Math.hypot(pos[0] - x, pos[2] - z) > ALCANCE_DO_ESPELHO || (y !== undefined && Math.abs(pos[1] - y) > OUTRO_ANDAR)) continue;
+      const rumo = rumoDe(rot);
+      const [s, k] = [Math.sin(rumo), Math.cos(rumo)];
+      const [dx, dz] = [x - pos[0], z - pos[2]];
+      const [lado, longo] = [dx * k - dz * s, dx * s + dz * k];
+      const i = c.carro.centros.findIndex(([ex, , ez]) => Math.hypot(Math.max(0, Math.abs(lado - ex) - MEIO_ESPELHO), longo - ez) < raio);
+      if (i < 0) continue;
+      const passa = vx * s + vz * k - c.carro.velocidade;
+      if (this.empurrarEspelho(c, { lado: i as 0 | 1, para: passa > 0.03 ? -1 : 1, em: null, velocidade: Math.abs(passa) })) return c;
+    }
+    return null;
+  }
+
+  /** Vale também para quem dorme: o espelho mexe e o carro não. */
+  private moverEspelhos(dt: number): void {
+    for (const c of this.dobrando) {
+      const indo = c.carro.moverEspelhos(dt);
+      if (!indo) this.dobrando.delete(c);
+      if (!c.carro.dormindo) continue;
+      c.agora = { ...c.agora, espelhos: c.carro.foto().espelhos };
+      c.antes = c.agora;
+      this.versao++;
+    }
   }
 
   /** Quem está encostado num carro acordado não dorme: o outro o acordaria no passo seguinte. */
@@ -240,6 +308,7 @@ export class Frota {
     for (const c of this.lista) {
       const { pos, rot } = c.objeto;
       if (y !== undefined && Math.abs(pos[1] - y) > OUTRO_ANDAR) continue;
+      if (Math.hypot(x - pos[0], z - pos[2]) > alcance + c.carro.ficha.comprimento) continue;
       const d = daLataria(c.carro.ficha, x - pos[0], z - pos[2], rumoDe(rot));
       if (d >= alcance) continue;
       const nota = d + estorvo(c);
@@ -300,13 +369,10 @@ export class Frota {
   }
 }
 
-/** Metros do ponto (a partir do meio do carro) até a caixa da carroceria, vista de cima. */
+/** Metros do ponto (a partir do meio do carro) até a lataria, vista de cima. */
 function daLataria(f: FichaCarro, dx: number, dz: number, rumo: number): number {
-  const { frente, traseira } = pontas(f);
   const [s, k] = [Math.sin(rumo), Math.cos(rumo)];
-  const lado = Math.abs(dx * k - dz * s) - f.largura / 2;
-  const longo = dx * s + dz * k;
-  return Math.hypot(Math.max(0, lado), Math.max(0, longo - frente, traseira - longo));
+  return ateLataria(f, dx * k - dz * s, dx * s + dz * k);
 }
 
 function marcar(c: CarroDaRua, { onde: noMundo, direcao, velocidade, impulso, energia }: Pancada): void {

@@ -3,6 +3,7 @@ export * from './roteiros-gente.mjs';
 export * from './roteiros-queda.mjs';
 export * from './roteiros-cliente.mjs';
 export * from './roteiros-junta.mjs';
+export * from './roteiros-quebra.mjs';
 export * from './roteiros-frota.mjs';
 export * from './roteiros-turno.mjs';
 

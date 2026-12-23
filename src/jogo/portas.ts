@@ -1,5 +1,6 @@
 import type { FichaCarro } from '../carros';
 import type { Objeto } from '../mapa/objetos';
+import { meiaLargura } from '../fisica/forma';
 import type { V3 } from '../fisica/matematica';
 import { contornoDe, dentroDe, noMapa } from './arredores';
 
@@ -33,8 +34,9 @@ export function medirPortas(f: FichaCarro, pos: V3, rumo: number, emVolta: reado
   const medir = (lado: 1 | -1): Porta => {
     let folga = TODA;
     for (let z = frente - COMPRIMENTO; z <= frente + 1e-6; z += COMPRIMENTO / 5) {
+      const lata = meiaLargura(f, z);
       for (let d = PASSO; d < folga; d += PASSO) {
-        const [p] = noMapa([[lado * (f.largura / 2 + d), z]], pos[0], pos[2], rumo);
+        const [p] = noMapa([[lado * (lata + d), z]], pos[0], pos[2], rumo);
         if (perto.some((c) => dentroDe(p!, c))) folga = d;
       }
     }

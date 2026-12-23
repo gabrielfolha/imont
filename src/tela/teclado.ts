@@ -22,6 +22,7 @@ const NOTAS = [
   'Para descer, aperte F: ele para o carro e puxa o freio de mão. A pé, W, A, S e D andam, Shift corre e o ponteiro olha em volta.',
   'No carro, clique na rua e o mouse olha em volta; Esc solta. Andando para a frente, a câmera volta sozinha.',
   'No mapa, clique num lugar ou numa rua para marcar aonde ir; o mapa pequeno também abre o grande.',
+  'Retrovisor que encosta em alguma coisa dobra. G abre de novo; com os dois abertos, G troca os espelhos da tela.',
   'No restaurante, B abre o quadro de chaves; a pé, ao lado dele, F também.',
 ];
 

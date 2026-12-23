@@ -24,7 +24,7 @@ export class Firmes {
       const longe = Math.hypot(o.pos[0] - x, o.pos[2] - z);
       const ja = this.dentro.has(o);
       if (!ja && longe < PERTO.entra) {
-        this.mundo.porObjeto(o);
+        this.mundo.por(o);
         this.dentro.add(o);
       } else if (ja && longe > PERTO.sai) {
         this.mundo.tirarObjeto(o);

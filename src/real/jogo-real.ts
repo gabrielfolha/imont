@@ -1,6 +1,7 @@
 import './estilo-real.css';
 import { FogExp2, Scene, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
+import { centrosDosEspelhos } from '../carros/comum/espelhos';
 import { CarrosNaRua } from '../cenario/carros';
 import { Cuidado, type Rua } from '../cuidado';
 import { RESERVA } from '../fisica/tanque';
@@ -8,15 +9,14 @@ import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from '../cen
 import { materiaisDaMalha } from '../cenario';
 import { criarMateriaisMarcos } from '../marcos';
 import { acompanhar } from '../cenario/superficie';
-import { carregarTexturas } from '../cenario/texturas';
+import { type Texturas, carregarTexturas } from '../cenario/texturas';
 import type { CarroDaRua } from '../fisica/frota';
 import type { Jolt } from '../fisica/jolt';
 import { type V3, rumoDe } from '../fisica/matematica';
-import { carregarCarro, carroDe } from '../garagem/catalogo';
+import { carroDe } from '../garagem/catalogo';
 import { doJogador, montarCarro, vestir, visualNaRua } from '../garagem/modelos';
 import { lerVisuais } from '../garagem/visual';
 import type { Expediente } from '../expediente';
-import type { Comeco } from '../historia/comeco';
 import type { Historia } from '../historia/ligacao';
 import { LuzDoDia } from '../historia/luz';
 import { RestauranteNaCidade } from '../lugares/restaurante/na-cidade';
@@ -39,6 +39,7 @@ import { Cortina } from '../tela/cortina';
 import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
 import { botao, el } from '../tela/dom';
 import { espelhosNaTela, trocarEspelhos } from '../tela/espelhos-na-tela';
+import { EstaloDoEspelho } from '../tela/estalo-do-espelho';
 import { Hud } from '../tela/hud';
 import { CLIQUE_PARA_OLHAR, LicaoOlhar } from '../tela/licao-olhar';
 import { Medidor } from '../tela/medidor';
@@ -48,17 +49,15 @@ import { Rodizio } from '../tela/rodizio';
 import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
 import { Cidade } from './cidade';
-import { type ConsultaCidade, carregarCidade } from './consulta';
+import { adiantar } from './adiantar';
+import type { ConsultaCidade } from './consulta';
 import type { Indice } from './formato';
-import { Gerador } from './gerador';
 import { Lote } from './lote';
 import { LoteNoMapa } from './lote-no-mapa';
 import type { MapaNaCidade } from './mapa-na-cidade';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
-import { aquecerFrota } from './frota-parada';
 import { Atendimento } from './frentista';
-import { FROTA_DA_RUA } from './parados';
 import { Passeio } from './passeio';
 import { TurnoNaCidade } from './turno-na-cidade';
 import { Vida } from './vida';
@@ -84,15 +83,6 @@ export interface PorCima {
   readonly tapado: number;
 }
 
-/** Os espelhos são medidos com o carro na origem. */
-function espelhar(modelo: ModeloCarro, ficha: FichaCarro): { espelhos: Retrovisores; pontos: V3[] } {
-  const { grupo, retrovisores } = modelo;
-  grupo.position.set(0, 0, 0);
-  grupo.quaternion.identity();
-  grupo.updateMatrixWorld(true);
-  return { espelhos: new Retrovisores(modelo, ficha), pontos: [retrovisores.esquerdo, retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray()) };
-}
-
 /** A cidade real, dirigível: junta o carregamento por blocos, a física, a tela e os comandos. */
 export class JogoReal {
   readonly ajustes = lerAjustes();
@@ -102,6 +92,7 @@ export class JogoReal {
   readonly hud = new Hud();
   /** Tanque, pneus e bolso. */
   readonly cuidado: Cuidado;
+  private readonly estalo = new EstaloDoEspelho(this.som, (t) => this.hud.avisar(t, '', 2.4));
   readonly entrada: Entrada;
   readonly medidor: Medidor;
   tela: Tela = 'jogando';
@@ -150,46 +141,36 @@ export class JogoReal {
   private relogioRua = 0;
   private readonly alvo = new Vector3();
 
-  /** `comeco` é de onde a vida do personagem continua. Sem ele, o carro nasce no centro. */
-  static async abrir(J: Jolt, app: HTMLElement, avisar: Avisar, comeco: Comeco | null = null): Promise<JogoReal> {
+  /** `historia` traz de onde a vida do personagem continua. Sem ela, o carro nasce no centro. */
+  static async abrir(fisica: Promise<Jolt>, app: HTMLElement, avisar: Avisar, historia: Promise<typeof import('../historia/comeco')> | null = null): Promise<JogoReal> {
     const base = new URL('cidade/', document.baseURI).href;
-    const indice = (await (await fetch(`${base}indice.json`)).json()) as Indice;
+    const vindo = Promise.all([fisica, adiantar(base, historia)]);
     const video = new Video(app);
     const cena = new Scene();
     cena.fog = new FogExp2(COR_NEBLINA, 0.0052);
     cena.environment = criarAmbiente(video.r);
     cena.environmentIntensity = 0.75;
-    await avisar(0.1, 'Pintando o asfalto e os muros');
-    const materiais = await criarMateriaisReais();
-    // as construções usam o material de camadas do cenário, o mesmo das casas da rua de bairro
-    const unicos = materiaisDaMalha(await carregarTexturas(video.r, () => undefined));
     const ceu = criarCeu();
     cena.add(ceu);
     acompanhar(cena);
     const sol = criarSol(cena);
     const luz = new LuzDoDia(cena, sol.luz, ceu);
+    await avisar(0.2, 'Abrindo o mapa da cidade');
+    const [J, { indice, gerador, mapas, carro, comeco, onde: { x, z, rumo } }] = await vindo;
     await avisar(0.45, 'Montando o carro');
-    const opcoes = lerOpcoes();
-    const montado = montarCarro(await carregarCarro(opcoes.carro));
+    const montado = montarCarro(carro);
     const { ficha, modelo } = montado;
     vestir(montado, lerVisuais()[ficha.id]);
-    const { espelhos, pontos } = espelhar(modelo, ficha);
-    const passeio = new Passeio(J, ficha, lerAjustes(), opcoes.cambio, pontos);
-    await avisar(0.5, 'Estacionando os carros da rua');
-    await aquecerFrota();
-    // entrar em qualquer carro da rua pede o modelo inteiro dele à mão
-    await Promise.all(FROTA_DA_RUA.map((c) => carregarCarro(c.id).catch(() => null)));
+    const passeio = new Passeio(J, ficha, lerAjustes(), lerOpcoes().cambio, centrosDosEspelhos(modelo));
     await avisar(0.55, 'Levantando a cidade');
-    const cidade = new Cidade(indice, new Gerador(indice, base), materiais, unicos, criarMateriaisMarcos(), passeio.mundo);
+    // as fotos do chão e das construções entram conforme chegam: quem volta já as tem, e quem chega agora vê cores lisas por um instante
+    const materiais = criarMateriaisReais();
+    let fotos: Promise<unknown> = Promise.resolve();
+    // as construções usam o material de camadas do cenário, o mesmo das casas da rua de bairro
+    const unicos = materiaisDaMalha(await new Promise<Texturas>((ok, nao) => (fotos = carregarTexturas(video.r, () => undefined, 0.6, async (t) => ok(t)).catch(nao))));
+    const cidade = new Cidade(indice, gerador, materiais, unicos, criarMateriaisMarcos(), passeio.mundo);
     cena.add(cidade.grupo, modelo.grupo);
-    // ?cidade&x=..&z=..&rumo=.. começa em outro ponto (para testar)
-    const consulta = new URLSearchParams(location.search);
-    const numero = (nome: 'x' | 'z' | 'rumo') => (consulta.has(nome) ? Number(consulta.get(nome)) : (comeco?.carro ?? indice.partida)[nome]);
-    const [x, z, rumo] = [numero('x'), numero('z'), numero('rumo')];
-    const mapas = await carregarCidade(base, { x, z });
     const { restaurante } = mapas.lotes;
-    // o restaurante é medido pela rua em frente, que pode estar longe de onde ele acorda
-    if (restaurante) await mapas.garantir(restaurante.x, restaurante.z);
     // só depois da cidade: o chão do lote entra por cima do dela
     const lote = restaurante ? new Lote(new RestauranteNaCidade(mapas, restaurante), cena, passeio.mundo, unicos) : null;
     // os carros parados viram carro de verdade perto do jogador, e só onde o chão do bloco já está firme
@@ -199,9 +180,10 @@ export class JogoReal {
     await cidade.esperar(x, z);
     passeio.colocar(x, z, rumo, comeco ? topo(comeco.carro) : undefined);
     await avisar(0.8, 'Aquecendo a placa de vídeo');
-    const jogo = new JogoReal(app, video, cena, sol, luz, cidade, lote, passeio, modelo, espelhos, indice, mapas);
+    const jogo = new JogoReal(app, video, cena, sol, luz, cidade, lote, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
     jogo.usarVida(await Vida.abrir(mapas, jogo.som));
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
+    await fotos;
     await jogo.aquecer(avisar);
     if (comeco?.pe) await jogo.descerEm(comeco.pe);
     jogo.dia = comeco?.dia ?? null;
@@ -224,7 +206,10 @@ export class JogoReal {
     this.aPe = new APe(cena, new Multidao({ passeios: [], travessias: [] }, new Estorvos([]), 1), (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
     this.aPe.assumir(this.bordo);
     this.aPe.aoTrocar = (fora) => this.trocarDeLugar(fora);
-    this.aPe.aoEscolher = (c) => this.passarPara(c);
+    this.aPe.aoEscolher = (c) => {
+      this.passarPara(c);
+      this.hud.avisar(`${c.carro.ficha.nome}, placa ${c.identidade.placa}`, '', 2.4);
+    };
     this.atendimento = new Atendimento(cena, () => this.bordo);
     cena.add(this.naRua.grupo);
     passeio.aoTirar = (c) => this.naRua.tirar(c);
@@ -255,6 +240,7 @@ export class JogoReal {
     this.cuidado.receber();
     this.app.append(this.hud.raiz, this.pausa, ...this.cuidado.telas, this.teclas.raiz, this.cortina.raiz);
     this.som.ligado = this.opcoes.som;
+    this.estalo.ligar(passeio.frota, () => passeio.dele, () => this.cameras.camera);
     passeio.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
     addEventListener('pointerdown', () => this.som.iniciar(), { once: true });
     addEventListener('keydown', () => this.som.iniciar(), { once: true });
@@ -473,11 +459,10 @@ export class JogoReal {
     this.cena.remove(this.modelo.grupo);
     this.espelhos.destruir();
     this.modelo = montado.modelo;
-    const { espelhos, pontos } = espelhar(this.modelo, ficha);
-    this.espelhos = espelhos;
+    this.espelhos = new Retrovisores(this.modelo, ficha);
     this.cuidado.guardar();
     this.aPe.quem.largar();
-    trocar(pontos);
+    trocar(centrosDosEspelhos(this.modelo));
     this.cuidado.receber();
     this.cena.add(this.modelo.grupo);
     this.vestir();
@@ -527,7 +512,7 @@ export class JogoReal {
     else if (a === 'setaDireita') setas.alternar('direita');
     else if (a === 'alerta') setas.alternarAlerta();
     else if (a === 'camera') this.cameras.proxima();
-    else if (a === 'espelhos') this.hud.avisar(trocarEspelhos(this.opcoes, this.cameras.nome === 'motorista'));
+    else if (a === 'espelhos') this.passeio.frota.abrirEspelhos(this.passeio.dele) || this.hud.avisar(trocarEspelhos(this.opcoes, this.cameras.nome === 'motorista'));
     else if (a === 'recomecar') {
       // desvira o carro onde ele está
       const f = this.passeio.foto();

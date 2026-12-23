@@ -140,6 +140,7 @@ export class Passeio implements NaTela {
     carro.acordar();
     this.cambio = new Cambio(this.cambio.modo, this.ficha.transmissao);
     this.cambio.receber(marcha);
+    this.frota.abrirEspelhos(this.dele);
     return { volante, freioMao };
   }
 

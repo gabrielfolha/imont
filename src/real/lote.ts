@@ -45,7 +45,7 @@ export class Lote {
     this.estorvos = mapa.fixos.filter((o) => o.nome !== 'laje').map(vistoDeCima);
     const { posicoes, indices } = juntar(mapa.malhas());
     mundo.porMalha(posicoes, indices, [0, 0, 0], CAMADA.chao, 0.6);
-    for (const o of mapa.fixos) mundo.porObjeto(o);
+    for (const o of mapa.fixos) mundo.por(o);
     // o pneu sente os dois chãos na divisa, e só o da cidade longe dela
     const [cidade, daqui] = [mundo.chao, new ChaoDosPneus(mapa.malhas())];
     mundo.chao = {

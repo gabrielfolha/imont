@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Group, LOD, type Material, Mesh, type Object3D } from 'three';
 import { type Acabamento, CAMADA, type Classe } from './camadas';
+import type { Fio, Vao } from './rua/fiacao';
 
 export type { Classe };
 
@@ -17,6 +18,48 @@ export interface Quadro {
 }
 
 export type MateriaisMalha = Record<Classe, Material>;
+
+/** Um trecho de uma malha compartilhada: do índice, se ela tem, ou dos vértices. */
+export interface Fatia {
+  malha: Mesh;
+  inicio: number;
+  total: number;
+}
+
+/** O que foi desenhado de um objeto do mapa, nas coordenadas do mapa: por aqui dá para tirar só ele do meio dos outros. */
+export interface Peca {
+  nome: string;
+  x: number;
+  z: number;
+  /** Direção do x de quem o desenhou, com tamanho 1. */
+  dx: number;
+  dz: number;
+  fatias: Fatia[];
+}
+
+/** Quem é dono de cada trecho de uma malha que ainda está sendo montada. */
+export class Partilha {
+  private readonly trechos: { peca: Peca; inicio: number; total: number }[] = [];
+
+  /** `total` a partir de `inicio` é da peça; o que emenda no trecho anterior dela vira um só. */
+  dar(peca: Peca | null, inicio: number, total: number): void {
+    if (!peca) return;
+    const t = this.trechos.at(-1);
+    if (t?.peca === peca && t.inicio + t.total === inicio) t.total += total;
+    else this.trechos.push({ peca, inicio, total });
+  }
+
+  entregar(malha: Mesh): void {
+    for (const { peca, inicio, total } of this.trechos) peca.fatias.push({ malha, inicio, total });
+  }
+}
+
+/** Um pedaço da frente de um terreno. `topo` é até onde sobe a alvenaria, na altura do mapa; no vão de um portão, nada. */
+export interface Alvenaria {
+  a: readonly [number, number];
+  b: readonly [number, number];
+  topo: number;
+}
 
 const SOMBRA: Record<Classe, readonly [faz: boolean, recebe: boolean]> = {
   grosso: [true, true], miudo: [false, true], chao: [false, true], tinta: [false, true], longe: [false, false], vidro: [false, true], escrito: [false, true], folha: [true, true], folhaBaixa: [true, true], mato: [false, true], caidas: [false, true], folhaLonge: [false, false],
@@ -56,6 +99,7 @@ class Balde {
   cor = new Uint8ClampedArray(4 * 2048);
   gasto = new Float32Array(4 * 2048);
   idx: number[] = [];
+  readonly partilha = new Partilha();
 
   abrir(mais: number): void {
     if ((this.n + mais) * 4 <= this.nor.length) return;
@@ -124,6 +168,13 @@ export class Malha {
   /** Vértices de cada parte, guardados só quando um teste vai conferir contra a física. */
   readonly partes: { nome: string; geometria: BufferGeometry }[] = [];
   private parte: { nome: string; pontos: number[] } | null = null;
+  /** Os objetos que podem sair do lugar. As fatias deles só ficam prontas depois de `montar`. */
+  readonly derrubaveis: Peca[] = [];
+  /** A fiação de poste a poste e do poste às casas. */
+  readonly vaos: Vao[] = [];
+  /** Onde há reboco para cair na frente dos terrenos. */
+  readonly alvenarias: Alvenaria[] = [];
+  dono: Peca | null = null;
 
   constructor(private registrar = false) {}
 
@@ -145,6 +196,39 @@ export class Malha {
   noMapa(x: number, z: number): [number, number] {
     const { q } = this;
     return [q.x + x * q.dx - z * q.dz, q.z + x * q.dz + z * q.dx];
+  }
+
+  /** Tudo que `desenhar` puser é do objeto do mapa com esse nome, que fica em (x, z) na base local. Uma peça dentro da outra é da de fora. */
+  peca(nome: string, x: number, z: number, desenhar: () => void): void {
+    if (this.dono) return desenhar();
+    this.derrubaveis.push(this.separar(nome, x, z, desenhar));
+  }
+
+  private separar(nome: string, x: number, z: number, desenhar: () => void): Peca {
+    const { dx, dz } = this.q;
+    const [mx, mz] = this.noMapa(x, z);
+    const peca: Peca = (this.dono = { nome, x: mx, z: mz, dx, dz, fatias: [] });
+    desenhar();
+    this.dono = null;
+    return peca;
+  }
+
+  /** Fios que saem juntos de um poste, com o pé dele e o do outro, na base local: quando um cai, puxa os fios. */
+  vao(a: { x: number; z: number }, b: { x: number; z: number } | null, fios: readonly Fio[], desenhar: () => void): void {
+    const pe = ({ x, z }: { x: number; z: number }) => {
+      const [mx, mz] = this.noMapa(x, z);
+      return { x: mx, z: mz };
+    };
+    const ponta = ([x, y, z]: P3): P3 => {
+      const p = pe({ x, z });
+      return [p.x, y + this.q.y, p.z];
+    };
+    this.vaos.push({ postes: [pe(a), b && pe(b)], fios: fios.map((f) => ({ ...f, de: ponta(f.de), ate: ponta(f.ate) })), peca: this.separar('fio', a.x, a.z, desenhar) });
+  }
+
+  /** A linha da frente, de x0 a x1 na base local, tem muro até `topo`. */
+  alvenaria(x0: number, x1: number, topo: number): void {
+    this.alvenarias.push({ a: this.noMapa(x0, 0), b: this.noMapa(x1, 0), topo: topo + this.q.y });
   }
 
   /** Dá nome ao que vem a seguir: cada parte é conferida em separado contra a colisão. */
@@ -229,6 +313,7 @@ export class Malha {
       if (d) b.gasto.set(d, k * 4);
       else b.gasto.set([ny > 0.6 ? LISO_LONGE : p[1] - this.solo, o.topo === undefined ? LISO_LONGE : o.topo - p[1], a.sujeira, this.semente], k * 4);
     });
+    b.partilha.dar(this.dono, b.idx.length, (pontos.length - 2) * 3);
     for (let i = 1; i + 1 < pontos.length; i++) {
       b.idx.push(base, base + i, base + i + 1);
       if (this.registrar) {
@@ -303,9 +388,12 @@ export class Malha {
     const grupo = new Group();
     for (const [chave, b] of this.baldes) {
       const classe = chave.split('|')[0] as Classe;
-      grupo.add(montarClasse(classe, b.geometria(), m));
+      const objeto = montarClasse(classe, b.geometria(), m);
+      b.partilha.entregar((objeto instanceof LOD ? objeto.levels[0]!.object : objeto) as Mesh);
+      grupo.add(objeto);
     }
     this.baldes.clear();
+    grupo.updateMatrixWorld(true);
     return grupo;
   }
 }

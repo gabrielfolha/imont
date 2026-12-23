@@ -189,7 +189,7 @@ const MEDIDAS: Record<keyof typeof conjuntos, [massa: number, raio: number, fren
   onibus: [11575, 0.522, 0.37, NaN],
 };
 const CARROCERIA_ONIBUS: Partial<FichaCarro> = {
-  comprimento: 13.2, largura: 2.5, altura: 3.2, entreEixos: 6.7, balancoDianteiro: 3, bitolaDianteira: 2.09, bitolaTraseira: 1.8,
+  lataria: undefined, comprimento: 13.2, largura: 2.5, altura: 3.2, entreEixos: 6.7, balancoDianteiro: 3, bitolaDianteira: 2.09, bitolaTraseira: 1.8,
   larguraPneu: 0.4, vaoLivre: 0.18, alturaCG: 1.1, diametroGiro: 24.8,
 };
 /** Conjunto da garagem numa carroceria de teste: as medidas finais são de quem modela o carro. */
