@@ -1,5 +1,6 @@
 import { Mesh, type MeshPhysicalMaterial } from 'three';
 import { type FichaCarro, type ItemGaragem, type ModeloCarro, rodas } from '../carros';
+import { soltarEspelhos } from '../carros/comum/espelhos';
 import { SombraDeContato } from '../tela/contato';
 import type { Visual } from './visual';
 
@@ -29,6 +30,7 @@ export function montarCarro({ ficha, criar }: ItemGaragem): CarroMontado {
   if (!c) {
     const modelo = criar(ficha);
     modelo.grupo.traverse((o) => (o.castShadow = true));
+    soltarEspelhos(modelo, ficha);
     modelo.grupo.add(new SombraDeContato(ficha));
     prontos.set(ficha.id, (c = { ficha, modelo, fabrica: visualDeFabrica(modelo) }));
   }

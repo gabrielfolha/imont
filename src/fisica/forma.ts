@@ -91,7 +91,8 @@ function casco(J: Jolt, pontos: V3[]): JoltModulo.ConvexHullShapeSettings {
 }
 
 /**
- * Carroceria como dois cascos convexos mais os dois retrovisores.
+ * Carroceria como dois cascos convexos mais os dois retrovisores, que levam 1 (esquerdo) e 2 (direito) como marca:
+ * o mundo sabe por ela que o espelho encostou, e ele dobra em vez de segurar o carro.
  * `retrovisores` são os centros dos espelhos no espaço do modelo.
  */
 export function formaCarro(J: Jolt, f: FichaCarro, retrovisores: V3[] = retrovisoresPadrao(f)): JoltModulo.Shape {
@@ -99,11 +100,13 @@ export function formaCarro(J: Jolt, f: FichaCarro, retrovisores: V3[] = retrovis
   const zero = new J.Vec3(0, 0, 0);
   const id = new J.Quat(0, 0, 0, 1);
   for (const c of cascos(f)) s.AddShapeShapeSettings(zero, id, casco(J, c), 0);
-  for (const r of retrovisores) {
+  for (const [i, r] of retrovisores.entries()) {
     // caixa menor que o espelho: raspão de 1 cm no plástico não conta
     const meia = new J.Vec3(0.07, 0.05, 0.045);
     const p = new J.Vec3(r[0], r[1], r[2] + 0.03);
-    s.AddShapeShapeSettings(p, id, new J.BoxShapeSettings(meia, 0.01), 0);
+    const caixa = new J.BoxShapeSettings(meia, 0.01);
+    caixa.mUserData = i + 1;
+    s.AddShapeShapeSettings(p, id, caixa, 0);
     J.destroy(meia);
     J.destroy(p);
   }

@@ -6,7 +6,7 @@ import { ChaoDosPneus } from './chao-pneu';
 import { formaCarro } from './forma';
 import { type Impacto, VELOCIDADE_DE_BATIDA } from './impacto';
 import { Mira } from './mira';
-import { type Quat, type V3, cruz, ponto, soma, sub, tamanho, vezes } from './matematica';
+import { type Quat, type V3, cruz, girar, ponto, soma, sub, tamanho, vezes } from './matematica';
 
 /** O carro que se dirige encostou em alguma coisa neste passo. */
 export interface Encosto {
@@ -28,6 +28,19 @@ export interface Raspao {
 /** O que a câmera pode deixar passar na frente dela. */
 const FINOS: ReadonlySet<NomeObjeto> = new Set(['poste', 'placa', 'arvore']);
 
+/** O retrovisor de fora de um carro tocou em alguma coisa. Ele cede: o carro não sente nada. */
+export interface EspelhoTocado {
+  movel: Movel;
+  /** 0 é o esquerdo e 1 o direito. */
+  lado: 0 | 1;
+  /** Para onde foi empurrado: 1 para trás, -1 para a frente. */
+  para: 1 | -1;
+  /** Em quê, se é um carro ou uma coisa do mapa. */
+  em: Objeto | null;
+  /** Velocidade com que as duas coisas passavam uma pela outra, m/s. */
+  velocidade: number;
+}
+
 /** Um corpo que se mexe, para a conta das batidas. */
 export interface Movel {
   readonly objeto: Objeto;
@@ -46,6 +59,8 @@ export class Mundo {
   encostos: Encosto[] = [];
   /** Batidas do último passo, de qualquer carro, no máximo uma para cada par. */
   impactos: Impacto[] = [];
+  /** Retrovisores que encostaram em alguma coisa no último passo, também os que já estavam dobrados. */
+  espelhos: EspelhoTocado[] = [];
   /** Carros que se tocam agora: um não dorme sem o outro. */
   juntos: [Movel, Movel][] = [];
   /** Onde o fundo ou o para-choque raspou no chão no último passo. */
@@ -78,6 +93,7 @@ export class Mundo {
     this.encostos = [];
     this.raspoes = [];
     this.impactos = [];
+    this.espelhos = [];
     this.juntos = [];
     this.jolt.Step(dt, 1);
   }
@@ -253,11 +269,37 @@ export class Mundo {
       if (outro) this.encostos.push({ objeto: outro, nome: outro.nome, velocidade: Math.abs(chega), onde: p });
       if (chega > VELOCIDADE_DE_BATIDA) this.bater([m1, o1, v1], [m2, o2, v2], p, normal, chega);
     };
-    ouvinte.OnContactValidate = () => J.ValidateResult_AcceptAllContactsForThisBodyPair;
+    ouvinte.OnContactValidate = (p1, p2, base, pr) => {
+      const [c1, c2] = [J.wrapPointer(p1, J.Body), J.wrapPointer(p2, J.Body)];
+      const [m1, m2] = [c1, c2].map((c) => this.moveis.get(c.GetID().GetIndexAndSequenceNumber()));
+      if ((!m1 && !m2) || [c1, c2].some((c) => c.GetObjectLayer() === CAMADA.chao)) return J.ValidateResult_AcceptAllContactsForThisBodyPair;
+      const r = J.wrapPointer(pr, J.CollideShapeResult);
+      const [e1, e2] = [m1 ? espelhoDe(c1, r.mSubShapeID1) : 0, m2 ? espelhoDe(c2, r.mSubShapeID2) : 0];
+      if (!e1 && !e2) return J.ValidateResult_AcceptContact;
+      if (r.mPenetrationDepth > 0) {
+        const [b, q] = [J.wrapPointer(base, J.RVec3), r.mContactPointOn1];
+        const onde: V3 = [b.GetX() + q.GetX(), b.GetY() + q.GetY(), b.GetZ() + q.GetZ()];
+        const v = sub(velocidadeEm(c2, onde), velocidadeEm(c1, onde));
+        const objetos = [c1, c2].map((c, i) => [m1, m2][i]?.objeto ?? this.objetos.get(c.GetID().GetIndexAndSequenceNumber()) ?? null);
+        if (e1) this.tocarEspelho(m1!, c1, e1, objetos[1]!, v);
+        if (e2) this.tocarEspelho(m2!, c2, e2, objetos[0]!, vezes(v, -1));
+      }
+      // recusado aqui, o contato nem chega à conta das forças
+      return J.ValidateResult_RejectContact;
+    };
     ouvinte.OnContactAdded = anotar;
     ouvinte.OnContactPersisted = anotar;
     ouvinte.OnContactRemoved = () => undefined;
     return ouvinte;
+  }
+
+  /** `v` é a velocidade do que encostou, vista do carro: é ela que diz para que lado o espelho vai. */
+  private tocarEspelho(movel: Movel, corpo: JoltModulo.Body, espelho: number, em: Objeto | null, v: V3): void {
+    const q = corpo.GetRotation();
+    const frente = girar([q.GetX(), q.GetY(), q.GetZ(), q.GetW()], [0, 0, 1]);
+    const passa = ponto(v, frente);
+    // encostando de lado, sem passar, ele vai para trás, que é para onde dobra mais fácil
+    this.espelhos.push({ movel, lado: espelho === 1 ? 0 : 1, para: passa > 0.03 ? -1 : 1, em, velocidade: tamanho(v) });
   }
 
   /** Batida em alguma coisa solta: a lataria escorrega e o carro segue como se nada fosse. */
@@ -299,6 +341,9 @@ export class Mundo {
 }
 
 type Lado = readonly [movel: Movel | undefined, objeto: Objeto, velocidade: V3];
+
+/** Que retrovisor é esta parte da carroceria: 1 o esquerdo, 2 o direito e 0 nenhum. */
+const espelhoDe = (c: JoltModulo.Body, parte: JoltModulo.SubShapeID): number => c.GetShape().GetSubShapeUserData(parte);
 
 /** Velocidade de um ponto do corpo, m/s. */
 function velocidadeEm(c: JoltModulo.Body, p: V3): V3 {
