@@ -27,7 +27,7 @@ const OESTE = LOTE.x0 + LOTE.parede;
 
 /** O tubo que está para queimar: aceso quase sempre, e de repente engasga. */
 let engasga: MeshStandardMaterial | null = null;
-function tuboRuim(): MeshStandardMaterial {
+export function tuboRuim(): MeshStandardMaterial {
   if (engasga) return engasga;
   const m = new MeshStandardMaterial({ color: '#d8d8d2', emissive: '#f4f0e2', emissiveIntensity: 4 });
   m.onBeforeCompile = (s) => {

@@ -431,7 +431,8 @@ export class Quebra {
     let w: V3 = vezes(eixo, embalo);
     if (toco) {
       const em = soma(pe, [0, r.toco, 0]);
-      m.laco = prenderNoToco(mundo, corpo, mundo.por(objeto, toco), em);
+      const resto = mundo.por(objeto, toco);
+      if (resto) m.laco = prenderNoToco(mundo, corpo, resto, em);
       v = cruz(w, sub(lerV3(corpo.GetCenterOfMassPosition()), em));
     } else if (r.jeito === 'voa') {
       v = somaVezes(v, CIMA, d.objeto * (0.14 + 0.05 * s1));

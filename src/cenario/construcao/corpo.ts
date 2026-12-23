@@ -96,21 +96,23 @@ export function levantar(c: Canteiro, k: Corpo): number {
   return topo;
 }
 
-/** Faixa saliente em volta: rodapé, cinta entre andares ou moldura. */
+/** Faixa saliente em volta: rodapé, cinta entre andares ou moldura. Com `lados`, só neles, e sem dobrar a quina para os outros. */
 export function cinta(m: Malha, contorno: readonly Ponto[], y0: number, y1: number, sai: number, a: Acabamento, lados?: readonly number[]): void {
   contorno.forEach((q, i) => {
     if (lados && !lados.includes(i)) return;
-    m.entre(q, contorno[(i + 1) % contorno.length]!, (l) => m.caixa(-sai, l + sai, y0, y1, 0, sai, a, 'fedcb', { topo: y1 }));
+    const n = contorno.length;
+    const vira = (k: number): number => (!lados || lados.includes((k + n) % n) ? sai : 0);
+    m.entre(q, contorno[(i + 1) % n]!, (l) => m.caixa(-vira(i - 1), l + vira(i + 1), y0, y1, 0, sai, a, 'fedcb', { topo: y1 }));
   });
 }
 
-/** Fecha uma construção de contorno qualquer por cima: telha onde dá, platibanda com telhado baixo no resto. */
-export function cobrir(c: Canteiro, contornoSolto: readonly Ponto[], y: number, deTelha: boolean): number {
+/** Fecha uma construção de contorno qualquer por cima: telha onde dá, platibanda com telhado baixo no resto. `rentes` são os lados de divisa. */
+export function cobrir(c: Canteiro, contornoSolto: readonly Ponto[], y: number, deTelha: boolean, rentes?: ReadonlySet<number>): number {
   const contorno = arrumar(contornoSolto);
   if (deTelha && convexo(contorno) && areaDe(contorno) < 420) return quatroAguas(c.m, contorno, y, telhadoDeTelha(c));
   const h = entre(c.r, 0.45, 0.95);
   volume(c.m, contorno, y, y + h, c.p.parede, () => [], y + h);
-  platibanda(c.m, contorno, y, h, c.p.parede, CONCRETO);
+  platibanda(c.m, contorno, y, h, c.p.parede, CONCRETO, rentes);
   cobertura(c.m, contorno, y + 0.08, acabamento('fibrocimento', '#c9c7c0', { baixo: 'mofo', falha: 0.3 }), 0.05);
   return y + h;
 }

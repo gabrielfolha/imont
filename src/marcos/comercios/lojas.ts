@@ -6,7 +6,7 @@ import type { Interior } from '../interiores';
 import type { Aviso, Icone } from '../nomes';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BRANCO, type Obra, PRETO, anotarSolido, bandeira, embasamento, escrever, fachadaDeVidro, janelaAlta, largar, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, toldo, vagasNaFrente,
+  ACM, ALUMINIO, BRANCO, type Obra, PRETO, anotarSolido, bandeira, embasamento, escrever, fachadaDeVidro, janelaAlta, largar, legivel, marquise, mesaDeBar, painel, pontas, portaDeAco, subida, toldo, vagasNaFrente,
 } from '../pecas';
 
 /** Jeitos de frente que se vê na cidade: caixa de chapa, parede pintada com toldo, marquise de concreto e moldura saltada. */
@@ -117,8 +117,8 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
   const brilho = chance(r, 0.7) ? 0.9 : 0.25;
   const texto = (x0: number, x1: number, a: number, b: number, z: number, relevo: number, c: string = letra) => escrever(o, o.nome, x0, x1, a, b, z, c, { icone: e.icone, brilho, relevo });
   if (modo === 'chapa') {
-    painel(o, -0.04, L + 0.04, y0, y1, 0, 0.32, chapa);
-    m.caixa(-0.04, L + 0.04, y0 - 0.07, y0, 0, 0.34, ACM(detalhe), 'fedb');
+    painel(o, ...pontas(o, 0.04), y0, y1, 0, 0.32, chapa);
+    m.caixa(...pontas(o, 0.04), y0 - 0.07, y0, 0, 0.34, ACM(detalhe), 'fedb');
     texto(0.5, L - 0.5, y0 + letreiroH * 0.17, y1 - letreiroH * 0.17, 0.325, 0.05);
   } else if (modo === 'moldura') {
     const s = 0.4;

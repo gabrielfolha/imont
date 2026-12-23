@@ -17,8 +17,11 @@ import { Motorista, type Vivo, vagasPerto } from './motorista';
  * O roteiro do navegador (ferramentas/roteiros-dia.mjs) usa este mesmo motorista.
  */
 
+/** A mão única dá uma volta grande: o recorte precisa ter o caminho inteiro, para os olhos dele também. */
+const RECORTE = { i0: -2, j0: -1, i1: 2, j1: 2 };
+
 let J: Jolt;
-const cidade = cidadeDaHistoria();
+const cidade = cidadeDaHistoria(RECORTE);
 const consulta = consultaDaHistoria();
 const [trabalho, casa] = [cidade.marco('restaurante').porta, cidade.casa()];
 
@@ -51,7 +54,6 @@ function viajar(p: Passeio, de: Pose, destino: { x: number; z: number }, aoMenos
 const deMentira = (x: number, z: number, rumo: number, v: number): Vivo[] =>
   [-1.4, 0, 1.4].map((k) => ({ x: x + Math.sin(rumo) * k, z: z + Math.cos(rumo) * k, vx: Math.sin(rumo) * v, vz: Math.cos(rumo) * v, raio: 0.9, rumo }));
 
-const RECORTE = { i0: -1, j0: -1, i1: 2, j1: 2 };
 /** Uma rua comum de mão dupla do recorte, comprida e com carro parado, em que ele começa andando na faixa dele. */
 function ruaComum(): { peca: number; tamanho: number; de: Pose; em(s: number, fora: number): { x: number; z: number }; rumo(s: number): number } {
   const { ruas } = cidade;
@@ -76,8 +78,7 @@ describe('quem dirige sozinho pela cidade', () => {
   });
 
   it('atravessa o centro, estaciona perto do trabalho e sai de lá sem encostar em ninguém', () => {
-    // a mão única dá uma volta grande: o recorte precisa ter o caminho inteiro
-    const p = cidadeSolida(J, hatch91, undefined, { i0: -1, j0: -1, i1: 2, j1: 2 });
+    const p = cidadeSolida(J, hatch91, undefined, RECORTE);
     const de = vagasPerto(cidade, { x: 0, z: 0 }, 0, 160)[0]!;
     const ida = viajar(p, de, trabalho, 16);
     expect(ida.m.fase, ida.m.porque).toBe('encostado');
@@ -115,14 +116,15 @@ describe('quem dirige sozinho pela cidade', () => {
       const [dx, dz] = [m.aqui.x - c.x, m.aqui.z - c.z];
       const [longe, lado] = [dx * Math.sin(r) + dz * Math.cos(r), Math.abs(dx * Math.cos(r) - dz * Math.sin(r))];
       menor = Math.min(menor, Math.hypot(dx, dz));
-      v = longe > -3 && longe < 9 && lado < 2 ? 0 : 5;
+      v = longe > -3 && longe < 11 && lado < 2 ? 0 : 5;
       // é chamado sessenta vezes por segundo
       s -= v / 60;
       sumiu = s < 1;
       return deMentira(c.x, c.z, r, v);
     };
     let [ultimo, quando]: [Vivo[], number] = [[], -1];
-    const r = viajar(p, de, em(tamanho - 8, 0), 0, (m) => {
+    // o trabalho fica depois do encontro: até lá não há vaga para ele parar
+    const r = viajar(p, de, trabalho, 16, (m) => {
       const agora = Math.floor(m.conta.segundos * 60);
       if (agora !== quando) [quando, ultimo] = [agora, vem(m)];
       return ultimo;
@@ -152,6 +154,31 @@ describe('quem dirige sozinho pela cidade', () => {
     expect(manobras).toBe(0);
     expect(r.m.fase, r.m.porque).toBe('encostado');
     expect(r.batidas).toBe(0);
+    p.destruir();
+  }, 240_000);
+
+  it('atrás de quem anda, para sem encostar quando o da frente freia de uma vez', () => {
+    const p = cidadeSolida(J, hatch91, undefined, RECORTE);
+    const { peca, de, em, rumo } = ruaComum();
+    const fora = cidade.ruas.faixa(peca, 1);
+    let [s, v, menor, quando]: [number, number, number, number] = [26, 0, Infinity, -1];
+    let ultimo: Vivo[] = [];
+    const r = viajar(p, de, trabalho, 16, (m) => {
+      const agora = Math.floor(m.conta.segundos * 60);
+      if (agora === quando || m.conta.segundos > 40) return m.conta.segundos > 40 ? [] : ultimo;
+      quando = agora;
+      // arranca, vai a 30 km/h, crava no meio da rua e fica parado ali
+      v = s < 62 ? Math.min(8.3, v + 2 / 60) : Math.max(0, v - 6 / 60);
+      s += v / 60;
+      const c = em(s, fora);
+      menor = Math.min(menor, Math.hypot(m.aqui.x - c.x, m.aqui.z - c.z));
+      return (ultimo = deMentira(c.x, c.z, rumo(s), v));
+    });
+    // os dois têm menos de quatro metros e meio
+    expect(menor).toBeGreaterThan(4.6);
+    expect(menor).toBeLessThan(9);
+    expect(r.m.conta.res).toBe(0);
+    expect(r.m.fase, r.m.porque).toBe('encostado');
     p.destruir();
   }, 240_000);
 

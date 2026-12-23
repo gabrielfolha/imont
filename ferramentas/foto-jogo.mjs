@@ -3,7 +3,8 @@
 //   IMONT_SEM_LIMITE=1 solta o limite de 60 quadros, para medir a folga real
 //   IMONT_FRIO=1 muda um número em cada shader: a placa de vídeo compila tudo de novo, como na primeira visita
 //   IMONT_REDE=1.5 entrega os arquivos a 1,5 MB por segundo, somando todos, com o código comprimido como no GitHub Pages
-//   IMONT_CONSULTA='?cidade' abre o jogo com essa consulta no endereço
+//   IMONT_CONSULTA='?cidade' abre o jogo com essa consulta no endereço; sem ela, os roteiros das fases antigas abrem com ?fases
+//   e os outros como quem entra no site
 //   roteiros em ferramentas/roteiros-jogo.mjs; fotos em ferramentas/saida/jogo-*.png
 import { rmdirSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -61,6 +62,9 @@ const roteiros = {
   ...dasTexturas,
   ...doComercio,
 };
+
+/** Jogam as fases antigas, que não estão mais no menu. */
+const dasFases = { ...dasMissoes, ...deIndicar, ...doJogador, ...daRe };
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const [nome = 'geral', largura = '1440', altura = '900', proporcao = '1'] = process.argv.slice(2);
@@ -155,7 +159,7 @@ try {
       };
     }, (1000 + Math.random() * 9000).toFixed(4));
   }
-  await pagina.goto(`http://127.0.0.1:${servidor.address().port}/imont/${process.env.IMONT_CONSULTA ?? ''}`);
+  await pagina.goto(`http://127.0.0.1:${servidor.address().port}/imont/${process.env.IMONT_CONSULTA || (dasFases[nome] === roteiros[nome] ? '?fases' : '')}`);
   await pagina.waitForFunction(() => window.__imont && window.__imont.jogo.vida !== null, null, { timeout: 60_000 });
   const piloto = await transformWithOxc(await readFile(join(raiz, 'testes/piloto.ts'), 'utf8'), 'piloto.ts');
   await pagina.evaluate(async (codigoPiloto) => {

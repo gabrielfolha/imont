@@ -89,7 +89,7 @@ const postesFirmes = (postes: readonly PosteDeFarol[], altura: (x: number, z: nu
 })));
 
 /** Um quadradinho aceso por cópia: `quadro` escolhe o desenho. */
-function materialDasLuzes(): MeshBasicMaterial {
+export function materialDasLuzes(): MeshBasicMaterial {
   const m = new MeshBasicMaterial({ map: (figuras ??= desenharFiguras()), transparent: true, depthWrite: false, fog: false });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float quadro;').replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.x = (vMapUv.x + quadro) / ${COLUNAS}.0;`);

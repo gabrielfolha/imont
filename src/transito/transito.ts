@@ -51,6 +51,10 @@ interface Barreira extends Frente {
 
 /** Freada, em m/s², que se aceita dar para não passar no amarelo. */
 const FREIA_NO_AMARELO = 2.7;
+/** Segundos na linha com o farol aberto para ainda ir no amarelo. */
+const ESPEROU_O_VERDE = 4;
+/** Segundos que quem está parado na linha leva para passar por ela. */
+const SAIR_DA_LINHA = 1.6;
 const FOLGA = 2;
 /** Mais perto que isto, em metros, está na fila dele. */
 const NA_FILA = 9;
@@ -343,6 +347,8 @@ export class Transito {
     if (faixa !== null) frente.push({ metros: faixa, v: 0, sobra: 0.35 });
     const barreira = this.barreira(m);
     if (barreira) frente.push(barreira);
+    const noMeio = this.destrava.noMeio(m);
+    if (noMeio) frente.push(noMeio);
     if (m.cedeu) this.segurar(m, frente, dt);
     const sai = this.deixarSair(m, dt);
     if (sai !== null) frente.push({ metros: Math.max(0.05, sai), v: 0, sobra: 0.5 });
@@ -608,7 +614,7 @@ export class Transito {
       if (m.passes.has(t)) {
         // fechou antes de chegar na linha, e ainda dá para parar
         const cor = this.cor(t.via);
-        if (linha < 0.3 || m.contorna || !cor || cor === 'verde' || (m.v * m.v) / (2 * linha) > FREIA_NO_AMARELO) continue;
+        if (linha < 0.7 || m.contorna || !cor || cor === 'verde' || (m.v * m.v) / (2 * linha) > FREIA_NO_AMARELO) continue;
         m.passes.delete(t);
         m.apertos.clear();
       }
@@ -623,10 +629,10 @@ export class Transito {
     return null;
   }
 
-  /** A cor do farol que cuida desta passagem; sem farol, nulo. */
-  cor(via: Via): Cor | null {
+  /** A cor do farol que cuida desta passagem, agora ou daqui a `mais` segundos; sem farol, nulo. */
+  cor(via: Via, mais = 0): Cor | null {
     const { cruzamento = '', grupo = null } = via.passa ?? {};
-    return grupo ? this.rede.farois.get(cruzamento)!.cor(grupo, this.tempo) : null;
+    return grupo ? this.rede.farois.get(cruzamento)!.cor(grupo, this.tempo + mais) : null;
   }
 
   /**
@@ -644,7 +650,9 @@ export class Transito {
     const saida = ate.at(-1)!;
     const c = m.veiculo.comprimento;
     const cor = this.cor(t.via);
-    if (cor === 'vermelho' || (cor === 'amarelo' && (m.v < 2.5 || (m.v * m.v) / (2 * Math.max(0.1, linha)) < FREIA_NO_AMARELO))) return false;
+    // quem passou o verde inteiro na linha, vendo os outros virem de frente, vai no amarelo
+    const suaVez = m.naVez > ESPEROU_O_VERDE && this.cor(t.via, SAIR_DA_LINHA) !== 'vermelho';
+    if (cor === 'vermelho' || (cor === 'amarelo' && !suaVez && (m.v < 2.5 || (m.v * m.v) / (2 * Math.max(0.1, linha)) < FREIA_NO_AMARELO))) return false;
     const cruza = new Set(ate.flatMap(({ via }) => via.passa?.cruza.map((q) => q.via) ?? []));
     for (const o of this.motoristas) {
       if (o === m || !this.dirige(o)) continue;
