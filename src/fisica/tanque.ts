@@ -4,8 +4,8 @@ import type { FichaCarro } from '../carros/tipos';
 export const CHEIO = 40 * 60;
 /** Alternador, ventoinha e bomba, em watts: é o que o motor gasta mesmo parado. */
 const ACESSORIOS = 1200;
-/** O que o motor entrega em média na cidade por quilo de carro, em watts: medido, varia menos de um décimo de um carro para outro. */
-const POR_QUILO = 5.6;
+/** O que o motor entrega em média por quilo de carro, em watts, numa viagem de ponta a ponta da cidade, com ladeira, esquina e sinal: medido. */
+const POR_QUILO = 9.5;
 /** Parte do tanque em que a luz da reserva acende. */
 export const RESERVA = 0.12;
 
