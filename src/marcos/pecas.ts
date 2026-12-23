@@ -33,7 +33,7 @@ export const BRANCO = acabamento('liso', '#e4e3dd', { aspereza: 0.55, sujeira: 0
 export const INOX = acabamento('liso', '#b4b6b6', { aspereza: 0.32, metal: true });
 export const AMARELO = acabamento('liso', '#d8a91f', { aspereza: 0.7, sujeira: 0.3 });
 export const BORRACHA = acabamento('liso', '#1a1a1b', { aspereza: 1.1 });
-export const TINTA_BRANCA = acabamento('liso', '#cfccc2', { aspereza: 1.2, baixo: 'asfaltoVelho', falha: 0.3 });
+export const TINTA_BRANCA = acabamento('liso', '#cfccc2', { aspereza: 1.2, baixo: 'asfaltoVelho', falha: 0.18 });
 export const LUZ = '#fff6df';
 const JUNTA = acabamento('liso', '#3a3c3d', { aspereza: 0.8 });
 
@@ -243,15 +243,22 @@ export function anotarSolido(o: Obra, x0: number, x1: number, y0: number, y1: nu
 /** Piso que acompanha o terreno. */
 export function piso(o: Obra, x0: number, x1: number, z0: number, z1: number, a: Acabamento, alto = 0.012, passo = 3): void {
   const [nx, nz] = [Math.max(1, Math.ceil((x1 - x0) / passo)), Math.max(1, Math.ceil((z1 - z0) / passo))];
+  // piso de cimento é feito de placas: cada uma envelheceu de um jeito e poucas foram trocadas
+  const placas = a.camada === 'cimentado' || a.camada === 'cimentadoVelho';
+  const { semente } = o.m;
+  const inteira = { ...a, falha: 0 };
   o.m.com({ classe: 'chao', solo: -99 }, () => {
     for (let i = 0; i < nx; i++) {
       for (let j = 0; j < nz; j++) {
+        const sorte = placas ? Math.abs(Math.sin((i * 12.9898 + j * 78.233 + semente * 37.7) * 1.7) * 43758.5453) % 1 : 0;
+        if (placas) o.m.semente = semente + sorte * 5;
+        const f = sorte > 0.55 ? inteira : a;
         const [a0, a1] = [x0 + ((x1 - x0) * i) / nx, x0 + ((x1 - x0) * (i + 1)) / nx];
         const [b0, b1] = [z0 + ((z1 - z0) * j) / nz, z0 + ((z1 - z0) * (j + 1)) / nz];
         const p = (x: number, z: number): P3 => [x, o.chao(x, z) + alto, z];
         // dois triângulos: o terreno pode torcer
-        o.m.face([p(a0, b1), p(a1, b1), p(a1, b0)], a);
-        o.m.face([p(a0, b1), p(a1, b0), p(a0, b0)], a);
+        o.m.face([p(a0, b1), p(a1, b1), p(a1, b0)], f);
+        o.m.face([p(a0, b1), p(a1, b0), p(a0, b0)], f);
       }
     }
   });

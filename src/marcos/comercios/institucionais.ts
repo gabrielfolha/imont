@@ -11,7 +11,7 @@ import {
   ACM, ALUMINIO, BRANCO, type Obra, anotarSolido, escrever, fachadaDeVidro, janelaAlta, legivel, marquise, noChao, painel, piso as chaoDe, portaDeAco, retanguloDentro, subida, vagasNaFrente, vidroRaso,
 } from '../pecas';
 
-const PATIO = acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.35, sujeira: 0.3 });
+const PATIO = acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.2, sujeira: 0.3 });
 const VERDE = acabamento('liso', '#2f8a4a', { aspereza: 0.95 });
 
 /** Janelas largas em fila, uma por sala. */

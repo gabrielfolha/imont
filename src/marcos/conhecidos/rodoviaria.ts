@@ -20,7 +20,7 @@ const mapa = (x: number, z: number): Ponto => [F[0] + x * D.dx - z * D.dz, F[1] 
 const AZUL = acabamento('fibrocimento', '#2f6cb4', { aspereza: 0.7, sujeira: 0.3, baixo: 'mofo', falha: 0.12 });
 const AZUL_LISO = acabamento('liso', '#2b63a6', { aspereza: 0.6, sujeira: 0.35 });
 const AMARELO = acabamento('liso', '#e0aa22', { aspereza: 0.6, sujeira: 0.35 });
-const CHAPA = acabamento('fibrocimento', '#b9c0c2', { aspereza: 0.65, baixo: 'mofo', falha: 0.4, sujeira: 0.5 });
+const CHAPA = acabamento('fibrocimento', '#b9c0c2', { aspereza: 0.65, baixo: 'mofo', falha: 0.2, sujeira: 0.5 });
 const LARANJA = acabamento('liso', '#cf6a2a', { aspereza: 0.75, sujeira: 0.35 });
 const FORRO = acabamento('liso', '#c9ccca', { aspereza: 0.9 });
 const PISO = acabamento('lajota', '#b9b4aa', { sujeira: 0.4 });
@@ -41,9 +41,9 @@ export const rodoviaria: Marco = {
 
 function erguer(o: Obrado): void {
   const { m, chao } = o;
-  const alturas = (z: number) => [0, 0.25, 0.5, 0.75, 1].map((t) => chao(...mapa(L * t, z)));
-  const frente = Math.max(...alturas(0)) + 0.12;
-  const fundo = Math.max(...alturas(-W)) + 0.16;
+  const alturas = (...zs: number[]) => zs.flatMap((z) => [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1].map((t) => chao(...mapa(L * t, z))));
+  const frente = Math.max(...alturas(0, CORPO.z1 / 2, CORPO.z1)) + 0.12;
+  const fundo = Math.max(...alturas(-W, CORPO.z0 - 5, CORPO.z0)) + 0.16;
   m.com({ solo: frente - 0.2, semente: 0.61 }, () => m.em({ x: F[0], z: F[1], dx: D.dx, dz: D.dz }, () => {
     pisos(o, frente, fundo);
     corpo(o, frente, fundo);

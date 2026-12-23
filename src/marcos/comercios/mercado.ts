@@ -43,7 +43,7 @@ export function mercado(o: Obra): void {
   if (piso - baixo > 0.25) m.com({ solo: baixo }, () => m.caixa(0, L, baixo - 0.4, piso - 0.02, 0, 0.04, CONCRETO, 'fedc'));
   escrever(o, 'ENTRADA', porta[0] + 0.3, porta[1] - 0.3, piso + 2.4, piso + 2.72, -0.24, '#ffffff', { brilho: 0.6 });
 
-  const asfalto = acabamento('asfaltoVelho', '#ffffff', { baixo: 'asfalto', falha: 0.3 });
+  const asfalto = acabamento('asfaltoVelho', '#ffffff', { baixo: 'asfalto', falha: 0.14 });
   const comVagas = vagasNaFrente(o, 0, L, porta, asfalto);
   if (!m.simples) {
     // cartazes de oferta entre as folhas de vidro

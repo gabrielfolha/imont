@@ -116,7 +116,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
     else for (const v of vaos) toldo(m, v.x0 - 0.1, v.x1 + 0.1, y0 + 0.1, 1.05, cores);
   }
   if (e.bandeira && chance(r, e.bandeira)) bandeira(o, porta[0] > L / 2 ? 0.35 : L - 0.35, y1 + 0.15, modo === 'moldura' ? 0.4 : modo === 'chapa' ? 0.32 : 0, chapa, e.icone, letra);
-  const patio = escolher(r, [acabamento('bloquete', '#ffffff', { sujeira: 0.3 }), acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.4 }), acabamento('asfaltoVelho', '#ffffff')]);
+  const patio = escolher(r, [acabamento('bloquete', '#ffffff', { sujeira: 0.3 }), acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.22 }), acabamento('asfaltoVelho', '#ffffff')]);
   const comVagas = vagasNaFrente(o, 0, L, porta, patio);
   if (m.simples) return;
 

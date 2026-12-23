@@ -12,6 +12,12 @@ import { criarMestre, criarVidro } from '/src/cenario/superficie.ts';
 import { carregarTexturas } from '/src/cenario/texturas.ts';
 import { criarHatch91Estacionado, hatch91 } from '/src/carros/index.ts';
 import * as marcos from '/src/marcos/index.ts';
+import * as emBlocos from '/src/marcos/bloco.ts';
+import { lerBloco } from '/src/real/formato.ts';
+import { chaoDe, gerarBloco } from '/src/real/gerar.ts';
+import { criarMateriaisReais, ladrilho } from '/src/real/materiais-reais.ts';
+import { Relevo } from '/src/real/relevo.ts';
+import { criarMateriais } from '/src/cenario/materiais.ts';
 
 const [L, A] = [innerWidth, innerHeight];
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -106,12 +112,12 @@ function rua(x0, x1, z) {
   const m = new Malha();
   const face = (a, b, c, d, y, ac) => { for (let i = a; i < b; i += 4) { const j = Math.min(b, i + 4); m.face([[i, altura(i) + y, d], [j, altura(j) + y, d], [j, altura(j) + y, c], [i, altura(i) + y, c]], ac); } };
   m.em(G, () => m.com({ classe: 'chao' }, () => {
-    face(x0, x1, -60, z, -0.01, acabamento('terra', '#ffffff', { baixo: 'grama', falha: 0.8 }));
+    face(x0, x1, -60, z, -0.01, acabamento('grama'));
     face(x0, x1, z, z + 2.6, 0, acabamento('petitPave', '#ffffff', { baixo: 'terra', falha: 0.1 }));
     for (let i = x0; i < x1; i += 4) m.face([[i, altura(i) - 0.2, z + 2.6], [i + 4, altura(i + 4) - 0.2, z + 2.6], [i + 4, altura(i + 4), z + 2.6], [i, altura(i), z + 2.6]], acabamento('concreto'));
-    face(x0, x1, z + 2.6, z + 11.5, -0.15, acabamento('asfalto', '#ffffff', { baixo: 'asfaltoVelho', falha: 0.3 }));
+    face(x0, x1, z + 2.6, z + 11.5, -0.15, acabamento('asfalto', '#ffffff', { baixo: 'asfaltoVelho', falha: 0.12 }));
     face(x0, x1, z + 11.5, z + 14, 0, acabamento('bloquete'));
-    face(x0, x1, z + 14, z + 60, 0, acabamento('grama', '#ffffff', { baixo: 'terra', falha: 0.2 }));
+    face(x0, x1, z + 14, z + 60, 0, acabamento('grama'));
   }));
   grupo.add(m.montar(materiais));
   const p = new THREE.Group();
@@ -161,7 +167,7 @@ window.marco = (o) => {
   const m = new Malha();
   const [cx, cz] = o.centro;
   m.com({ classe: 'chao', solo: -99 }, () => {
-    const grama = acabamento('terra', '#ffffff', { baixo: 'grama', falha: 0.75 });
+    const grama = acabamento('grama');
     for (let x = cx - 200; x < cx + 200; x += 8) for (let z = cz - 200; z < cz + 200; z += 8) {
       const p = (a, b) => [a, chao(a, b) - 0.14, b];
       m.face([p(x, z + 8), p(x + 8, z + 8), p(x + 8, z)], grama);
@@ -184,6 +190,68 @@ window.marco = (o) => {
   return info;
 };
 let marcoChao = null;
+
+/** Blocos de verdade da cidade com os comércios e os pontos conhecidos, juntos do jeito que o jogo junta. */
+let dados = null;
+window.blocos = async (o) => {
+  if (grupo) cena.remove(grupo);
+  grupo = new THREE.Group();
+  cena.add(grupo);
+  sombra(o.sombra ?? 120);
+  if (!dados) {
+    const pegar = (n) => fetch(`/cidade/${n}`);
+    const indice = await (await pegar('indice.json')).json();
+    const relevo = new Relevo(indice.relevo, await (await pegar('relevo.bin')).arrayBuffer());
+    const lista = await Promise.all(indice.blocos.map(async (k) => lerBloco(await (await pegar(`b_${k}.json`)).json(), indice.lado)));
+    dados = { indice, relevo, lista, materiais: await criarMateriaisReais(criarMateriais()) };
+  }
+  const { indice: { lado }, relevo, lista } = dados;
+  const t = chaoDe(lista, relevo.altura);
+  const chao = (x, z) => marcos.acertoDosMarcos(x, z, t.altura(x, z));
+  const borda = (x, z) => t.medir(x, z).borda;
+  marcoChao = chao;
+  const info = [];
+  for (const b of lista) {
+    if (o.so && !o.so.includes(`${b.i}_${b.j}`)) continue;
+    const longe = !(o.perto ?? []).includes(`${b.i}_${b.j}`);
+    const [x0, z0] = [b.i * lado, b.j * lado];
+    const comercios = emBlocos.erguerComercios(b.predios, x0, z0, chao, borda, longe);
+    const conhecidos = emBlocos.erguerMarcos(b.i, b.j, lado, chao, longe);
+    const g = new THREE.Group();
+    g.position.set(x0, 0, z0);
+    g.add(emBlocos.pendurar([...comercios.pecas, ...conhecidos.pecas], materiais, colados));
+    const [tri, malhas] = contar(g);
+    info.push({ bloco: `${b.i}_${b.j}`, longe, comercios: comercios.feitos.length, resto: comercios.resto.length, tri, malhas });
+    const cidade = gerarBloco(b.i, b.j, lado, lista.map((v) => (v === b ? { ...b, predios: comercios.resto, arvores: b.arvores.filter(([x, z]) => !emBlocos.emPisoDeMarco(x, z)) } : v)), relevo.altura);
+    for (const m of cidade.malhas) {
+      if (m.nome === 'colisao') continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(m.posicoes, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(m.normais, 3));
+      const metros = ladrilho(m.nome);
+      geo.setAttribute('uv', new THREE.BufferAttribute(metros ? m.uvs.map((v) => v / metros) : m.uvs, 2));
+      if (m.cores) geo.setAttribute('color', new THREE.BufferAttribute(m.cores, 3));
+      let { indices } = m;
+      if (m.nome === 'grama') {
+        const p = m.posicoes;
+        for (let k = 0; k < p.length; k += 3) p[k + 1] = Math.min(p[k + 1], chao(p[k] + x0, p[k + 2] + z0));
+        const fica = [];
+        for (let k = 0; k < indices.length; k += 3) {
+          const tres = [indices[k], indices[k + 1], indices[k + 2]];
+          if (!tres.every((q) => emBlocos.emPisoDeMarco(p[q * 3] + x0, p[q * 3 + 2] + z0))) fica.push(...tres);
+        }
+        indices = new Uint32Array(fica);
+      }
+      geo.setIndex(new THREE.BufferAttribute(indices, 1));
+      const malha = new THREE.Mesh(geo, dados.materiais[m.nome]);
+      malha.receiveShadow = true;
+      malha.castShadow = ['parede', 'tronco', 'copa', 'poste'].includes(m.nome);
+      g.add(malha);
+    }
+    grupo.add(g);
+  }
+  return info;
+};
 
 const cam = new THREE.PerspectiveCamera(40, L / A, 0.1, 900);
 window.foto = (f) => {

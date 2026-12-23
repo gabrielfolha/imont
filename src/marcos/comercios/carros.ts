@@ -9,7 +9,7 @@ import {
   ACM, ALUMINIO, BORRACHA, BRANCO, type Obra, PRETO, anotarSolido, bandeira, escrever, fachadaDeVidro, marquise, noChao, painel, portaDeAco, rumoDe, subida, vagasNaFrente,
 } from '../pecas';
 
-const OLEO = acabamento('cimentadoVelho', '#ffffff', { sujeira: 0.5, baixo: 'asfaltoVelho', falha: 0.25 });
+const OLEO = acabamento('cimentadoVelho', '#ffffff', { sujeira: 0.5, baixo: 'asfaltoVelho', falha: 0.14 });
 
 /** Vão de trabalho aberto: a oficina aparece inteira lá dentro, com a porta de aço enrolada no alto. */
 function boxe(o: Obra, interior: 'oficina' | 'borracharia', piso: number, tom: string): NonNullable<Vao['desenhar']> {
