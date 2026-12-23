@@ -1,6 +1,6 @@
 import type { ConsultaCidade } from '../real/consulta';
 import type { Bloco, Cruzamento, Estacao, PecaVia } from '../real/formato';
-import { PERTO_DE } from '../real/posto-inventado';
+import { INVENTADOS } from '../real/lotes-inventados';
 import type { Ruas as Grafo, NoDaRua, PontoDaCidade, ViaDoGrafo } from '../real/ruas';
 import { CidadeDaHistoria, type Lotes, type MapaDaHistoria } from './lugares';
 
@@ -49,8 +49,8 @@ class CidadeInteira implements MapaDaHistoria {
   constructor(grafo: Grafo, private readonly consulta: ConsultaCidade) {
     const { altura } = consulta.relevo;
     const naEsquina = (n: NoDaRua) => n.vias.length > 1;
-    // o grafo vem do mapa: o lote que virou posto ainda está nele como comércio
-    this.pontos = grafo.pontos.map((p) => (p.porRegra && Math.hypot(p.x - PERTO_DE.x, p.z - PERTO_DE.z) < 15 ? { ...p, uso: 'posto' } : p));
+    // o grafo vem do mapa, e não sabe dos lotes que viraram posto e mercado
+    this.pontos = [...INVENTADOS.map(({ uso, x, z }) => ({ uso, porRegra: true, x, z })), ...grafo.pontos];
     this.lotes = consulta.lotes;
     this.vias = grafo.vias.map((v): PecaVia => ({
       trecho: v.trecho, tipo: v.tipo, g: v.g, calcada: v.calcada, maoUnica: v.maoUnica, faixas: v.faixas, piso: v.terra ? 'terra' : 'asfalto', nome: v.nome, ...(v.rotatoria && { rotatoria: true as const }),

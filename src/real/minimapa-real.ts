@@ -9,6 +9,7 @@ import type { CarroDaRua } from '../fisica/frota';
 import { COR, Quadrinho, tracar } from '../tela/fundo';
 import { Pena } from '../tela/pena';
 import { vidro } from '../tela/minimapa';
+import { type SetaDeMao, setasDaRua, tracarSeta } from '../tela/seta-de-mao';
 import type { LoteNoMapa } from './lote-no-mapa';
 import type { PlantaBloco, ViaNaPlanta } from './planta';
 
@@ -117,6 +118,8 @@ export class MinimapaReal {
   private readonly vidro: [number, number][];
   private escala = PERTO;
   private vez = 0;
+  /** As setas de cada rua de mão única, feitas quando ela aparece pela primeira vez. */
+  private readonly mao = new WeakMap<ViaNaPlanta, readonly SetaDeMao[]>();
   /** Casa, trabalho, quem chamou e o destino marcado. */
   marcas: readonly Marca[] = [];
   /** O caminho até o destino e quanto falta dele, por escrito. */
@@ -169,6 +172,7 @@ export class MinimapaReal {
         }
       }
     }
+    this.setas(lista, perto);
     if (noLote) lote.porBaixo(g, pena, x, y, z, dele);
     this.riscarRota(alcance, x, z);
     this.marcarPostos(paradas, reserva);
@@ -192,6 +196,24 @@ export class MinimapaReal {
     }
     for (const m of this.marcas) this.marcar(m, x, z, rumo);
     if (this.falta) this.escreverFalta();
+  }
+
+  /** Para que lado se anda nas ruas de mão única. */
+  private setas(plantas: readonly PlantaBloco[], perto: (x: number, z: number) => boolean): void {
+    const { g } = this.q;
+    const t = Math.max(1.5, 5.5 / this.escala);
+    g.strokeStyle = 'rgba(236, 240, 241, 0.72)';
+    g.lineWidth = t * 0.34;
+    g.beginPath();
+    for (const { vias } of plantas) {
+      for (const v of vias) {
+        if (!v.maoUnica) continue;
+        let l = this.mao.get(v);
+        if (!l) this.mao.set(v, (l = setasDaRua(v.pontos)));
+        for (const s of l) if (perto(s.x, s.z)) tracarSeta(g, s, t);
+      }
+    }
+    g.stroke();
   }
 
   /** Só o pedaço do caminho que cabe no quadro. O mapa ainda está em metros da cidade. */

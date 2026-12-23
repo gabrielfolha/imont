@@ -18,7 +18,7 @@ describe('os turnos por regra, depois dos cinco primeiros', () => {
   });
 
   it.each([[6, 15], [16, 305]])('do dia %i ao %i, cada cliente tem cara, carro de cor só dele e lugar para parar', (de, ate) => {
-    let pedidos = 0;
+    let clientes = 0;
     for (let n = de; n <= ate; n++) {
       const t = doDia(n);
       const cores = t.carros.map((c) => c.cor.nome);
@@ -28,14 +28,22 @@ describe('os turnos por regra, depois dos cinco primeiros', () => {
       expect(new Set(t.vazias).size).toBeGreaterThan(chegam.length);
       expect(t.carros.some((c) => c.vaga && t.vazias.includes(c.vaga))).toBe(false);
       expect([t.vazias.some((v) => Number(v) > 100), t.vazias.some((v) => Number(v) < 100)]).toEqual([true, true]);
-      for (const c of t.carros) {
-        const dele = t.pedidos.filter((p) => p.carro === c.id).map((p) => p.tipo);
-        expect(dele).toEqual(c.vaga ? ['buscar'] : ['guardar', 'buscar']);
-      }
-      for (const p of t.pedidos) if (p.tipo === 'buscar') expect(p.limite).toBeGreaterThan(p.calma + 60);
-      pedidos += t.pedidos.length;
+      expect(t.jantares.map((j) => [j.carro, j.chega === null])).toEqual(t.carros.map((c) => [c.id, c.vaga !== null]));
+      clientes += t.jantares.length;
     }
-    console.log(`dias ${de} a ${ate}: ${(pedidos / (ate - de + 1)).toFixed(1)} pedidos por turno`);
+    console.log(`dias ${de} a ${ate}: ${(clientes / (ate - de + 1)).toFixed(1)} clientes por turno`);
+  });
+
+  it('chegam em ondas, com hora em que dois ou três vêm quase juntos, e quase todos saem perto do fim', () => {
+    for (const n of DIAS) {
+      const horas = doDia(n).jantares.flatMap((j) => j.chega ?? []);
+      if (horas.length < 3) continue;
+      const vaos = horas.slice(1).map((h, i) => h - horas[i]!);
+      expect(vaos.every((v) => v >= 8)).toBe(true);
+      expect(vaos.some((v) => v < 15)).toBe(true);
+      expect(vaos.filter((v) => v < 15).length).toBeLessThanOrEqual(2);
+      expect(Math.max(...vaos)).toBeGreaterThan(60);
+    }
   });
 
   it('dia sim, dia não, alguém está preso atrás de outro carro', () => {
@@ -48,6 +56,6 @@ describe('os turnos por regra, depois dos cinco primeiros', () => {
 
   it.each(DIAS.slice(0, Number(process.env.IMONT_DIAS ?? 6)))('no dia %i o planejador resolve todos os pedidos', (n) => {
     const t = new Turno(doDia(n), catalogo.map((c) => c.ficha));
-    console.log(`dia ${n} (${t.escala.nome}): ${t.escala.pedidos.length} pedidos em ${provar(t)} viagens`);
+    console.log(`dia ${n} (${t.escala.nome}): ${t.visitas.length} clientes em ${provar(t)} viagens, ${(t.tempo / 60).toFixed(0)} min`);
   });
 });

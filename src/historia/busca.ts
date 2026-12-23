@@ -130,7 +130,7 @@ export class Busca {
     const achados: { nota: number; achado: Achado<L> }[] = doJogo.filter((d) => vale(d.nota)).map(({ nota: n, lugar }) => ({ nota: n - 0.45, achado: { lugar } }));
     const boas = ruas.filter((r) => vale(r.nota)).sort((a, b) => a.nota - b.nota).slice(0, limite * 3);
     for (const { nome, nota: n, numero: k } of boas) {
-      for (const rua of this.enderecos.comNome(nome)) achados.push({ nota: n + PESO[rua.tipo] + (k !== null && k > rua.ultimo + 1 ? 0.03 : 0), achado: { rua, numero: k } });
+      for (const rua of this.enderecos.comNome(nome)) achados.push({ nota: n + PESO[rua.tipo] + (k !== null && (k > rua.ultimo + 12 || k < rua.primeiro - 12) ? 0.03 : 0), achado: { rua, numero: k } });
     }
     return achados.sort((a, b) => a.nota - b.nota).slice(0, limite).map((a) => a.achado);
   }

@@ -1,6 +1,6 @@
 import { MeshStandardMaterial } from 'three';
 import { ABRIGOS, BARRA, BATE_RODAS, CABINE, CANCELAS, EXTINTORES, TUBOS } from '../../lugares/restaurante/moveis';
-import { ANDAR, DEPOSITO, LOTE, RAMPA, SALAO } from '../../lugares/restaurante/medidas';
+import { ANDAR, DEPOSITO, LOTE, PORTA_DO_PATIO, RAMPA, SALAO } from '../../lugares/restaurante/medidas';
 import { type Acabamento, acabamento } from '../camadas';
 import type { P3 } from '../malha';
 import type { Materiais } from '../materiais';
@@ -249,7 +249,7 @@ function placas(b: Montador, m: Materiais, d: Decalques): void {
   d.naParede('saida', OESTE + 0.006, ANDAR.y + 0.47, 22.6, [1, 0], 1.9);
   d.naParede('bilhete1', DEPOSITO.x1 + 0.006, 1.62, 19.9, [1, 0], 0.42);
   // porta do salão para o pátio
-  const [za, zb, x] = [8.55, 9.5, SALAO.x1];
+  const [za, zb, x] = [PORTA_DO_PATIO.z - PORTA_DO_PATIO.largura / 2, PORTA_DO_PATIO.z + PORTA_DO_PATIO.largura / 2, SALAO.x1];
   b.caixa(m.liso('#3b2416', 0.6), x, x + 0.03, 0, 2.16, za - 0.08, zb + 0.08, 1, ENFEITE);
   b.caixa(m.madeira, x + 0.01, x + 0.045, 0.02, 2.08, za, zb, 1, ENFEITE);
   b.caixa(m.vidro, x + 0.02, x + 0.05, 0.98, 1.92, za + 0.16, zb - 0.16, 1, ENFEITE);

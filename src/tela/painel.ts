@@ -60,6 +60,9 @@ export class PainelCarro {
     // o pneu cortado, com a exclamação dentro
     ['path', { d: 'M7 4 C2.5 9 3 15 6.5 18.5 H17.5 C21 15 21.5 9 17 4 M6 21.5 H18 M12 6.5 V12.5 M12 15.4 V15.7', ...traco, 'stroke-width': '2.1' }],
   ));
+  /** A placa de sentido proibido, pequena, no canto do quadro: só aparece quando se anda contra o sentido da rua. */
+  private readonly contramao = el('div', { class: 'contramao', title: 'Contramão' }, svg('0 0 24 24',
+    ['circle', { cx: '12', cy: '12', r: '11', fill: '#f4f2ea' }], ['circle', { cx: '12', cy: '12', r: '10', fill: '#c8201c' }], ['path', { d: 'M5.5 10.2 H18.5 V13.8 H5.5 Z', fill: '#f4f2ea' }]));
   private readonly reduzida = el('div', { class: 'reduzida' }, el('b', {}, 'L'), 'reduzida');
   private readonly rpm = el('i');
   private readonly rpmTexto = el('span');
@@ -83,6 +86,7 @@ export class PainelCarro {
         el('div', { class: 'pedais' }, el('div', { class: 'pedal' }, this.freio, 'freio'), el('div', { class: 'pedal' }, this.acelerador, 'acel.')),
         this.zona.raiz),
       el('div', { class: 'quadro' },
+        this.contramao,
         this.mostradores,
         el('div', { class: 'espias' },
           seta('esquerda', 'Q'), el('div', { class: 'luzes' }, el('div', {}, this.abs, this.estabilidade), el('div', {}, this.reserva, this.pneu)), this.mao,
@@ -95,6 +99,10 @@ export class PainelCarro {
   /** O jogador sentou e ligou o carro. */
   ligar(): void {
     this.ligouEm = performance.now();
+  }
+
+  avisarContramao(sim: boolean): void {
+    this.contramao.classList.toggle('acesa', sim);
   }
 
   /** O carro da vez: a arte sai do modelo dele, com a moldura, a luz e a letra dele. */

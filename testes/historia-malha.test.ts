@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cidadeInteira } from '../src/historia/malha';
+import { tipoDoPredio } from '../src/marcos/bloco';
 import { ConsultaCidade } from '../src/real/consulta';
+import { INVENTADOS } from '../src/real/lotes-inventados';
 import { carrosParados } from '../src/real/parados';
 import { lerRuas } from '../src/real/ruas';
-import { lerCidade } from './apoio-real';
+import { emVolta, lerCidade } from './apoio-real';
 
 const { indice, relevo, blocos } = lerCidade();
 const grafo = lerRuas(JSON.parse(readFileSync(new URL('../public/cidade/ruas.json', import.meta.url), 'utf8')));
@@ -24,10 +26,13 @@ describe('a cidade inteira, das ruas do grafo', () => {
     for (const m of [ida, volta]) expect(m).toBeLessThan(6000);
   });
 
-  it('o posto da história é o que tem as bombas', () => {
-    const { porta } = cidade.marco('posto');
-    const postos = [...blocos.values()].flatMap((b) => b.predios).filter((p) => p.uso === 'posto').map(({ contorno: c, frente: f }) => [(c[f]![0] + c[(f + 1) % c.length]![0]) / 2, (c[f]![1] + c[(f + 1) % c.length]![1]) / 2] as const);
-    expect(postos.some(([x, z]) => Math.hypot(x - porta.x, z - porta.z) < 20)).toBe(true);
+  it.each(INVENTADOS)('o $uso da história fica na frente do que se ergueu num lote vago', ({ uso, x, z }) => {
+    const { porta } = cidade.marco(uso);
+    const la = [...lerCidade(emVolta({ x, z })).blocos.values()].flatMap((b) => b.predios).filter((p) => p.uso === uso && p.porRegra);
+    expect(la.map(tipoDoPredio)).toEqual([uso]);
+    const [{ contorno: c, frente: f }] = la as [(typeof la)[number]];
+    const [a, b] = [c[f]!, c[(f + 1) % c.length]!];
+    expect(Math.hypot((a[0] + b[0]) / 2 - porta.x, (a[1] + b[1]) / 2 - porta.z)).toBeLessThan(12);
   });
 
   it('o caminho nunca pula de uma rua para outra', () => {

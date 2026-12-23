@@ -21,11 +21,11 @@ describe('quem está na frente de quem', () => {
     }
   });
 
-  it.each(TURNOS.filter((t) => t.pedidos[0]!.tipo === 'buscar').map((t) => [t.id, t] as const))('%s: é quem o planejador manda tirar', (_id, escala) => {
+  it.each(TURNOS.flatMap((t) => t.jantares.filter((j) => j.chega === null).map((j) => [t.id, j.carro, t] as const)))('%s, %s: é quem o planejador manda tirar', (_id, quem, escala) => {
     const t = new Turno(escala, GARAGEM);
     const todos = parados(t);
-    const pedido = todos.find((c) => c.id === t.cliente.id)!;
-    expect(ids(naFrenteDe(pedido, todos.filter((c) => c !== pedido)))).toEqual([...naFrente(t)!].sort());
+    const pedido = todos.find((c) => c.id === quem)!;
+    expect(ids(naFrenteDe(pedido, todos.filter((c) => c !== pedido)))).toEqual([...naFrente(t, t.carro(quem))!].sort());
   });
 
   it('vê também o carro largado torto no corredor, e não o que está no outro andar', () => {

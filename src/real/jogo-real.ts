@@ -51,6 +51,7 @@ import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
 import { montarLeves } from '../transito/modelos';
 import { vestirJuntos } from './chao-junto';
+import { Contramao } from './contramao';
 import { Cidade } from './cidade';
 import { carroNoLugar, lugarDaPessoa, lugarDoCarro, lugarNovoDoCarro } from './lugar-livre';
 import type { Adiantado } from './adiantar';
@@ -143,6 +144,7 @@ export class JogoReal {
   indoPara: { x: number; z: number } | null = null;
   private readonly rodizio = new Rodizio();
   readonly cameraRe = new CameraRe();
+  private readonly contramao = new Contramao();
   private readonly licaoOlhar = new LicaoOlhar((t, s) => this.hud.avisar(t, '', s));
   /** A cidade e os morros até o horizonte. */
   private paisagem: Paisagem | null = null;
@@ -237,7 +239,7 @@ export class JogoReal {
   ) {
     this.meioDia = { sol: sol.luz.intensity, cor: sol.luz.color.clone(), ambiente: cena.environmentIntensity };
     this.entrada = new Entrada(video.r.domElement, this.ajustes, this.opcoes);
-    this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo, passeio.ficha.freioEletrico);
+    this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo, passeio.ficha);
     this.entrada.aoAgir = (a) => this.agir(a);
     this.entrada.podePrender = () => this.tela === 'jogando' && !this.historia?.celular.aberto;
     this.entrada.aoArrastar = (dx, dy) => (this.aPe.fora ? this.aPe.camera : this.cameras).arrastar(dx, dy);
@@ -539,7 +541,7 @@ export class JogoReal {
     this.vestir();
     posicionar(this.modelo, this.passeio.foto(), 0);
     this.aPe.assumir(this.bordo);
-    this.entrada.usarVolante(this.passeio.carro.geometria.volanteMaximo, this.passeio.ficha.freioEletrico);
+    this.entrada.usarVolante(this.passeio.carro.geometria.volanteMaximo, this.passeio.ficha);
     const { marcas } = this.minimapa;
     this.minimapa = this.novoMapa(ficha);
     this.minimapa.marcas = marcas;
@@ -678,6 +680,7 @@ export class JogoReal {
     this.darDica(jogando);
     if (jogando && fora && !this.hud.avisando && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto && !this.porCima?.tapado) this.hud.avisar(CLIQUE_PARA_OLHAR, '', 0.2);
     const carro = { x: foto.pos[0], z: foto.pos[2], rumo: rumoDe(foto.rot) };
+    this.hud.painel.avisarContramao(!fora && this.contramao.olhar(this.consulta, carro.x, carro.z, carro.rumo, jogando ? p.carro.velocidade : 0, dt));
     if (this.loteNoMapa) this.loteNoMapa.turno = this.expediente?.noMapa ?? null;
     this.minimapa.atualizar(this.cidade.plantas(), x, z, fora ? aPe.camera.rumo : carro.rumo, fora ? 0 : p.carro.velocidade, dt, fora ? carro : undefined, this.cidade.paradas(), p.carro.nivel < RESERVA, fora ? aPe.quem.pe[1] : foto.pos[1], p.dele);
     this.relogioRua -= dt;

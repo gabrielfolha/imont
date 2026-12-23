@@ -77,7 +77,18 @@ function aneisDe(raios: readonly number[], [t0, t1]: readonly [number, number]):
   });
 }
 
-function calcada(o: Obrado): void {
+/**
+ * Na beira da rua o terreno mergulha por baixo do passeio da cidade. O ladrilho que acaba ali fica na altura do chão um
+ * passo para dentro: descendo com ele, a terra aparecia por cima do piso.
+ */
+const semMergulho = (chao: Obrado['chao']): Obrado['chao'] => (x, z) => {
+  const y = chao(x, z);
+  const emVolta = Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => chao(x + Math.cos((k * Math.PI) / 4) * 0.9, z + Math.sin((k * Math.PI) / 4) * 0.9)));
+  return emVolta - y > 0.1 ? emVolta : y;
+};
+
+function calcada(solta: Obrado): void {
+  const o = { ...solta, chao: semMergulho(solta.chao) };
   const { m } = o;
   m.marcar('calcada');
   const fatia = (a0: number, a1: number): Ponto[] => { const am = (a0 + a1) / 2; return [C, ...[a0, am, a1].map((a, i): Ponto => [C[0] + Math.cos(a) * (i === 1 ? 190 : 130), C[1] + Math.sin(a) * (i === 1 ? 190 : 130)])]; };

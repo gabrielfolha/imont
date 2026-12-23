@@ -1,13 +1,10 @@
 import { alturaDefeito, cortesDefeito } from './defeitos';
 import type { Defeito, PecaVia, Predio } from './formato';
-import type { NomeMalha, P3, Tecelao } from './malha';
+import type { P3, Tecelao } from './malha';
 import { RAMPA_REBAIXO, SARJETA, type Quadro, altoDe, coroa, foraDe, noQuadro, quadroDe } from './perfil';
 import { type Dono, donosDaCalcada, sortear, temCanteiro } from './pisos-calcada';
 
 const entre = (v: number) => Math.min(1, Math.max(0, v));
-const FOLGA_TINTA = 0.008;
-/** Largura de cada faixa de rolamento pintada. */
-const FAIXA = 3.1;
 
 /** A peça de rua como função: dado onde (s ao longo, u de través), devolve o ponto. É a única conta de altura da pista. */
 export class Pista {
@@ -139,12 +136,16 @@ function trechosFinos(p: Pista): Remendao[] {
   return saida;
 }
 
-/** Guia, sarjeta, calçada e asfalto de uma peça de rua, com rebaixos, defeitos e pintura. `predios` são os donos das calçadas. */
-export function tecerVia(t: Tecelao, via: PecaVia, predios: readonly Predio[] = []): void {
+/**
+ * Guia, sarjeta, calçada e asfalto de uma peça de rua, com rebaixos e defeitos. `predios` são os donos das calçadas e `tom` o
+ * tom do asfalto deste quarteirão. Devolve os cortes da malha do asfalto ao longo da rua, para quem a pinta (pintura.ts).
+ */
+export function tecerVia(t: Tecelao, via: PecaVia, predios: readonly Predio[] = [], tom?: P3): number[] {
   const p = new Pista(via);
   const { s0, s1, e } = p;
   const dentro = (s: number) => s > s0 + 0.01 && s < s1 - 0.01;
   const finos = trechosFinos(p);
+  const cor = via.piso === 'asfalto' ? tom : undefined;
 
   // fileiras grossas: as estações e onde cada rebaixo começa e acaba. As estações nunca saem do lugar: um corte que
   // caia a menos de 3 cm de uma delas é ela mesma, senão a ponta da peça deixaria de casar com a vizinha.
@@ -170,8 +171,9 @@ export function tecerVia(t: Tecelao, via: PecaVia, predios: readonly Predio[] = 
     const q = p.quadro((s0 + s1) / 2);
     t.fita('saia', linhas[5]!, linhas[6]!, [q.nx * lado, 0, q.nz * lado]);
     // sarjeta: a beira do asfalto tem todas as fileiras, o pé da guia só as grossas
-    const a = linha(1, todas).map((x) => t.ponto(comGuia ? 'sarjeta' : via.piso, x));
-    const b = linha(2, grossas).map((x) => t.ponto(comGuia ? 'sarjeta' : via.piso, x));
+    const beirada = (x: P3) => (comGuia ? t.ponto('sarjeta', x) : t.ponto(via.piso, x, undefined, cor));
+    const a = linha(1, todas).map(beirada);
+    const b = linha(2, grossas).map(beirada);
     t.costurar(comGuia ? 'sarjeta' : via.piso, a, todas, b, grossas);
   }
 
@@ -180,12 +182,11 @@ export function tecerVia(t: Tecelao, via: PecaVia, predios: readonly Predio[] = 
   for (const s of todas) {
     const fino = finos.find((f) => s >= f.s0 - 1e-6 && s <= f.s1 + 1e-6);
     const us = fino ? fino.colunas : [-e, 0, e];
-    const ids = us.map((u) => t.ponto(via.piso, p.em(s, u)));
+    const ids = us.map((u) => t.ponto(via.piso, p.em(s, u), undefined, cor));
     if (antes) t.costurar(via.piso, antes.ids, antes.us, ids, us);
     antes = { ids, us };
   }
 
-  pintar(t, p, todas);
   for (const d of via.defeitos) {
     if (d.tipo === 'remendo') {
       const c = cortesDefeito(d, via.g);
@@ -200,6 +201,7 @@ export function tecerVia(t: Tecelao, via: PecaVia, predios: readonly Predio[] = 
       for (let i = 0; i < 12; i++) t.tri('tampa', meio, roda[i]!, roda[i + 1]!);
     }
   }
+  return todas;
 }
 
 /** A calçada deste lado, lote a lote: cada um com o piso dele e, nas ruas que têm, a faixa de grama junto à guia. */
@@ -223,106 +225,6 @@ function calcar(t: Tecelao, p: Pista, lado: 1 | -1, donos: readonly Dono[], ss: 
       const [a, b] = [ks[i - 1]!, ks[i]!];
       if (p.rebaixo((ss[a]! + ss[b]!) / 2, lado) > 0) faixa(3, [a, b]);
       else t.fita('canteiro', [linhas[3]![a]!, linhas[3]![b]!], [linhas[4]![a]!, linhas[4]![b]!]);
-    }
-  }
-}
-
-/** Faixa pintada entre s = a e s = b, de u0 a u1, quebrada em cada fileira da malha para assentar no asfalto. */
-function tira(t: Tecelao, p: Pista, nome: NomeMalha, a: number, b: number, u0: number, u1: number, fileiras: readonly number[]): void {
-  if (b - a < 0.05) return;
-  const ss = [a, ...fileiras.filter((s) => s > a + 0.01 && s < b - 0.01), b];
-  t.fita(nome, ss.map((s) => p.em(s, u0, FOLGA_TINTA)), ss.map((s) => p.em(s, u1, FOLGA_TINTA)));
-}
-
-function pintar(t: Tecelao, p: Pista, fileiras: readonly number[]): void {
-  const { via, s0, s1, e } = p;
-  if (via.piso === 'terra' || via.tipo === 'servico' || s1 - s0 < 3) return;
-  const [ini, fim] = via.pontas;
-  // perto do cruzamento: faixa de pedestre e linha de retenção tomam o lugar das linhas da pista
-  const recuo = (ponta: typeof ini) => (!ponta.cruzamento ? 0 : ponta.faixaPedestre ? 5.2 : ponta.cede ? 7 : ponta.linhaPare ? 1.6 : 0.6);
-  const [a, b] = [s0 + recuo(ini), s1 - recuo(fim)];
-  const tracejar = (nome: NomeMalha, u: number, cheio: number, vao: number) => {
-    const passo = cheio + vao;
-    for (let k = Math.floor(a / passo); k * passo < b; k++) {
-      const [x, y] = [Math.max(a, k * passo), Math.min(b, k * passo + cheio)];
-      tira(t, p, nome, x, y, u - 0.06, u + 0.06, fileiras);
-    }
-  };
-  const n = via.faixas;
-  if (via.tipo === 'rodovia') {
-    // linha de bordo contínua entre a faixa e o acostamento: 2,5 m de cada lado na pista simples; 0,6 m à esquerda e
-    // 1,6 m à direita na alça de mão única (as medidas com que o preparo calcula a largura)
-    const [esquerda, direita] = via.maoUnica ? [0.6, 1.6] : [2.5, 2.5];
-    if (via.g * 2 > n * 3.2 + esquerda + direita) {
-      tira(t, p, 'tintaBranca', a, b, via.g - esquerda - 0.06, via.g - esquerda + 0.06, fileiras);
-      tira(t, p, 'tintaBranca', a, b, -via.g + direita - 0.06, -via.g + direita + 0.06, fileiras);
-    }
-  }
-  if (!via.maoUnica && n >= 4) {
-    // avenida de mão dupla com duas faixas ou mais por sentido: amarela dupla contínua no meio e branca tracejada entre
-    // as faixas de cada lado
-    tira(t, p, 'tintaAmarela', a, b, 0.07, 0.17, fileiras);
-    tira(t, p, 'tintaAmarela', a, b, -0.17, -0.07, fileiras);
-    const faixa = (e * 2) / n;
-    for (let k = 1; k < n / 2; k++) for (const lado of [1, -1]) tracejar('tintaBranca', lado * k * faixa, 2, 4);
-  } else if (!via.maoUnica && n >= 2) tracejar('tintaAmarela', 0, 2.6, 2.6);
-  if (via.maoUnica && n >= 2) for (let k = 1; k < n; k++) tracejar('tintaBranca', (k - n / 2) * FAIXA, 2, 4);
-
-  // seta no chão em cada faixa das ruas de mão única: é assim que se vê o sentido
-  if (via.maoUnica && b - a > 14) {
-    const s = (a + b) / 2 - 1.5;
-    for (let k = 0; k < n; k++) {
-      const u = n === 1 ? 0 : (k + 0.5 - n / 2) * FAIXA;
-      if (Math.abs(u) > e - 0.6) continue;
-      tira(t, p, 'tintaBranca', s, s + 1.7, u - 0.075, u + 0.075, fileiras);
-      const ponta = t.ponto('tintaBranca', p.em(s + 2.9, u, FOLGA_TINTA));
-      t.tri('tintaBranca', t.ponto('tintaBranca', p.em(s + 1.7, u - 0.38, FOLGA_TINTA)), t.ponto('tintaBranca', p.em(s + 1.7, u + 0.38, FOLGA_TINTA)), ponta);
-    }
-  }
-
-  // nas pontas: quem chega ao cruzamento anda no sentido das estações no fim e contra elas no começo
-  for (const [ponta, base, sentido] of [[ini, s0, 1], [fim, s1, -1]] as const) {
-    if (!ponta.cruzamento || s1 - s0 < 8) continue;
-    const de = (d: number) => base + sentido * d;
-    const ordem = (x: number, y: number): [number, number] => (x < y ? [x, y] : [y, x]);
-    if (ponta.faixaPedestre) {
-      for (let u = -e + 0.35; u + 0.45 < e - 0.2; u += 0.9) tira(t, p, 'tintaBranca', ...ordem(de(0.7), de(3.7)), u, u + 0.45, fileiras);
-    }
-    if (ponta.linhaPare) {
-      const d = ponta.faixaPedestre ? 4.3 : 0.7;
-      // só na mão de quem chega: a direita de quem vai para o cruzamento
-      const chega = sentido < 0 ? 1 : -1;
-      if (via.maoUnica && chega < 0) continue;
-      const [u0, u1] = via.maoUnica ? [-e + 0.2, e - 0.2] : chega > 0 ? [-e + 0.2, -0.1] : [0.1, e - 0.2];
-      tira(t, p, 'tintaBranca', ...ordem(de(d), de(d + 0.4)), u0, u1, fileiras);
-    }
-    if (ponta.cede) {
-      // dê a preferência: linha tracejada grossa na mão de quem chega, e o triângulo deitado antes dela
-      const chega = sentido < 0 ? 1 : -1;
-      if (via.maoUnica && chega < 0) continue;
-      const [u0, u1] = via.maoUnica ? [-e + 0.2, e - 0.2] : chega > 0 ? [-e + 0.2, -0.1] : [0.1, e - 0.2];
-      for (let u = u0; u + 0.5 <= u1 + 0.01; u += 0.9) tira(t, p, 'tintaBranca', ...ordem(de(0.5), de(0.9)), u, u + 0.5, fileiras);
-      if (!via.maoUnica && chega > 0 && s1 - s0 > 16) {
-        // a ilha divisora pintada entre quem entra e quem sai: um bico zebrado que abre até a boca
-        const meia = (d: number) => 0.12 + ((9 - d) / 9) * 0.75;
-        const ponto = (d: number, lado: number) => p.em(de(d), lado * meia(d), FOLGA_TINTA);
-        for (const lado of [1, -1]) {
-          for (let d = 0.4; d < 8.9; d += 1.7) t.fita('tintaBranca', [p.em(de(d), lado * (meia(d) - 0.1), FOLGA_TINTA), p.em(de(Math.min(9, d + 1.7)), lado * (meia(Math.min(9, d + 1.7)) - 0.1), FOLGA_TINTA)], [ponto(d, lado), ponto(Math.min(9, d + 1.7), lado)]);
-        }
-        for (let d = 0.9; d < 7; d += 1.5) t.fita('tintaBranca', [ponto(d, -1), ponto(d + 0.9, 1)], [ponto(d + 0.3, -1), ponto(d + 1.2, 1)]);
-      }
-      const um = (u0 + u1) / 2;
-      if (u1 - u0 > 2) {
-        // o bico aponta para quem chega
-        const [bico, base] = [de(6.2), de(3.2)];
-        const fora = [t.ponto('tintaBranca', p.em(bico, um, FOLGA_TINTA)), t.ponto('tintaBranca', p.em(base, um - 0.7, FOLGA_TINTA)), t.ponto('tintaBranca', p.em(base, um + 0.7, FOLGA_TINTA))];
-        const dentro = [t.ponto('tintaBranca', p.em(bico + (base - bico) * 0.3, um, FOLGA_TINTA)), t.ponto('tintaBranca', p.em(base - (base - bico) * 0.08, um - 0.48, FOLGA_TINTA)), t.ponto('tintaBranca', p.em(base - (base - bico) * 0.08, um + 0.48, FOLGA_TINTA))];
-        for (let k = 0; k < 3; k++) {
-          const q = (k + 1) % 3;
-          t.tri('tintaBranca', fora[k]!, fora[q]!, dentro[k]!);
-          t.tri('tintaBranca', fora[q]!, dentro[q]!, dentro[k]!);
-        }
-      }
     }
   }
 }

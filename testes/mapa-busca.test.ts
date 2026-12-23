@@ -7,8 +7,10 @@ import { cidadeDaHistoria } from './apoio-historia';
 
 const cidade = cidadeDaHistoria();
 const { ruas, enderecos } = cidade;
+// aqui vale só a regra dos metros; os números do cadastro têm o teste deles
+enderecos.usar(null);
 const todas = [...enderecos.nomes].flatMap((n) => enderecos.comNome(n));
-const dentro = (r: RuaInteira, m: number) => r.quadras.some((q) => m >= Math.min(q.de, q.ate) && m <= Math.max(q.de, q.ate));
+const dentro = (r: RuaInteira, m: number) => r.quadras.some((q) => m >= Math.min(q.n0, q.n1) && m <= Math.max(q.n0, q.n1));
 
 const busca = new Busca(enderecos);
 const LUGARES = [
@@ -56,7 +58,8 @@ describe('a busca', () => {
     expect(achar('tocan')).toContain('Rua Tocantins');
     expect(achar('arariboia')[0]).toBe('Rua Araribóia');
     expect(achar('guarnai')[0]).toBe('Rua Guarani');
-    expect(achar('dr beltrao')[0]).toBe('Rua Doutor Francisco Beltrão');
+    // as duas ruas existem: a de nome igual ao que se escreveu vem na frente, e a outra logo depois
+    expect([...new Set(achar('dr beltrao'))]).toEqual(['Rua Doutor Beltrão', 'Rua Doutor Francisco Beltrão']);
     expect(achar('sete de setembro')[0]).toBe('Rua 7 de Setembro');
     expect(achar('7 setembro')[0]).toBe('Rua 7 de Setembro');
   });

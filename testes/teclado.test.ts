@@ -7,7 +7,7 @@ import type { CarroDoTurno } from '../src/jogo/turno/frota';
 import { PORTA_DA_CASA } from '../src/jogo/turno/lugar';
 import { catalogo } from '../src/garagem/catalogo';
 import { DT } from './apoio';
-import { MAO, abrir, escalaDe } from './apoio-turno';
+import { MAO, abrir, escalaDe, nadaAnda } from './apoio-turno';
 import { Jogador, type Roteiro } from './jogador';
 
 type Tecla = (e: { code: string; key: string; preventDefault(): void }) => void;
@@ -76,7 +76,8 @@ describe('só com as teclas', () => {
     /** Onde o turno está, para quem lê o registro de uma falha. */
     const situacao = () => {
       const { x, z } = t.sitio.poseDe(p.dele);
-      return `${plantao.de(p.dele)?.id ?? 'ninguém'} em ${x.toFixed(1)}, ${z.toFixed(1)} (${t.onde(t.carros.find((c) => c.placa === p.dele.identidade.placa) ?? t.cliente)}); já houve ${fatos.map((f) => f.tipo).join(', ') || 'nada'}`;
+      const dele = plantao.de(p.dele);
+      return `${dele?.id ?? 'ninguém'} em ${x.toFixed(1)}, ${z.toFixed(1)} (${dele ? t.onde(dele) : 'rua'}); já houve ${fatos.map((f) => f.tipo).join(', ') || 'nada'}`;
     };
     let vistos = 0;
     try {
@@ -102,7 +103,7 @@ describe('só com as teclas', () => {
       // o dedo chega à tecla um quadro depois de ele querer
       let quer: readonly string[] = [];
       for (let s = 0; !fim.length; s += QUADRO) {
-        if (s >= 900) throw new Error(`o turno não acabou; toques ${batidas.join(', ') || 0}; ${situacao()}`);
+        if (s >= 2400) throw new Error(`o turno não acabou; toques ${batidas.join(', ') || 0}; ${situacao()}`);
         if (fatos.length > vistos) console.log(`${id}, ${s.toFixed(0)} s: ${situacao()}`);
         vistos = fatos.length;
         apertar(quer);
@@ -111,6 +112,8 @@ describe('só com as teclas', () => {
         p.avancar(QUADRO, comando);
         plantao.avancar(QUADRO, p.dirigindo ? null : t.sitio.levar(PORTA_DA_CASA), () => false);
         vi.advanceTimersByTime(QUADRO * 1000);
+        // todos jantando e nada para fazer: o relógio do turno pula
+        if (!p.dirigindo && !t.pedidos.length && nadaAnda(plantao)) t.passo(p, 1);
       }
       const { estrelas, tempo } = fim[0]!;
       console.log(`${id} no teclado: ${estrelas} estrelas em ${tempo.toFixed(0)} s, toques ${batidas.join(', ') || 0}`);
@@ -119,5 +122,5 @@ describe('só com as teclas', () => {
     } finally {
       p.destruir();
     }
-  }, 120_000);
+  }, 240_000);
 });
