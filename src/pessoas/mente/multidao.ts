@@ -1,0 +1,197 @@
+import { sorteio } from '../../cenario/ruido';
+import type { Aparencia } from '../aparencia';
+import { type EmVolta, Pessoa, type TipoEvento } from './pessoa';
+import { type Estorvos, type Forma2 } from './plano';
+import { Caminhos, type Lugar, type RedeAPe } from './rede';
+import type { CarroVisto } from './transito-perto';
+
+export const PASSO_GENTE = 1 / 30;
+
+export interface EventoGente {
+  tipo: TipoEvento;
+  quem: Pessoa;
+  carro?: CarroVisto;
+}
+
+interface Conversa {
+  a: Pessoa;
+  b: Pessoa;
+  resta: number;
+  /** Segundos até trocar quem fala. */
+  troca: number;
+  fala: 0 | 1;
+}
+
+/** Quem passa pela rua por conta própria: escolhe para onde ir, para um pouco, conversa e segue. */
+export class Multidao implements EmVolta {
+  readonly pessoas: Pessoa[] = [];
+  carros: readonly CarroVisto[] = [];
+  /** O que aconteceu desde a última vez que alguém leu. */
+  readonly eventos: EventoGente[] = [];
+  readonly caminhos: Caminhos;
+  /** Perto daqui é que a vida acontece (o jogador); nulo espalha pela rede toda. */
+  foco: { x: number; z: number; raio: number } | null = null;
+  private readonly sorte: () => number;
+  private readonly conversas: Conversa[] = [];
+  private readonly folga = new Map<Pessoa, number>();
+  private readonly passantes = new Set<Pessoa>();
+  private sobra = 0;
+  private tempo = 0;
+
+  constructor(rede: RedeAPe, private estorvos: Estorvos, private readonly semente: number) {
+    this.caminhos = new Caminhos(rede);
+    this.sorte = sorteio(semente);
+  }
+
+  /** Os carros parados mudaram de lugar. */
+  trocarEstorvos(e: Estorvos): void {
+    this.estorvos = e;
+  }
+
+  parados(x: number, z: number, raio: number, saida: Forma2[]): Forma2[] {
+    return this.estorvos.perto(x, z, raio, saida);
+  }
+
+  avisar(tipo: TipoEvento, quem: Pessoa, carro?: CarroVisto): void {
+    this.eventos.push({ tipo, quem, ...(carro ? { carro } : {}) });
+    if (this.eventos.length > 40) this.eventos.shift();
+  }
+
+  /** Põe alguém na rua. Com `rotina`, vive sozinho; sem ela, só obedece. */
+  por(aparencia: Aparencia, x: number, z: number, rumo: number, rotina = true): Pessoa {
+    const p = new Pessoa(this.pessoas.length, aparencia, x, z, rumo, this.semente * 100 + this.pessoas.length);
+    this.pessoas.push(p);
+    if (rotina) this.passantes.add(p);
+    return p;
+  }
+
+  /** Avança o tempo em passos fixos: o mesmo passeio sai igual em qualquer máquina. */
+  avancar(dt: number, carros: readonly CarroVisto[]): void {
+    this.carros = carros;
+    this.sobra += Math.min(dt, 0.25);
+    while (this.sobra >= PASSO_GENTE) {
+      this.sobra -= PASSO_GENTE;
+      this.passo(PASSO_GENTE);
+    }
+  }
+
+  /** Quanto do próximo passo já passou, em segundos, para desenhar sem tranco. */
+  get resto(): number {
+    return this.sobra;
+  }
+
+  private passo(dt: number): void {
+    this.tempo += dt;
+    for (const p of this.passantes) this.rotina(p);
+    this.conversar(dt);
+    for (const p of this.pessoas) p.passo(dt, this);
+  }
+
+  /** Um lugar qualquer da calçada, de preferência perto do foco. */
+  private lugar(p: Pessoa): Lugar {
+    const { passeios } = this.caminhos.rede;
+    const total = passeios.reduce((s, q) => s + this.caminhos.metros(q.id), 0);
+    let melhor: Lugar = { passeio: passeios[0]!.id, metros: 0 };
+    let nota = -Infinity;
+    for (let i = 0; i < 5; i++) {
+      let r = p.sorte() * total;
+      const q = passeios.find((e) => (r -= this.caminhos.metros(e.id)) < 0) ?? passeios.at(-1)!;
+      const l = this.caminhos.metros(q.id);
+      const lugar = { passeio: q.id, metros: Math.min(l - 0.5, 0.5 + p.sorte() * (l - 1)) };
+      const e = this.caminhos.ir(lugar, { ...lugar, metros: lugar.metros + 0.1 })!.em(0);
+      const longe = this.foco ? Math.hypot(e.x - this.foco.x, e.z - this.foco.z) : 0;
+      const perto = Math.hypot(e.x - p.x, e.z - p.z);
+      const n = -Math.max(0, longe - (this.foco?.raio ?? 0)) - Math.max(0, 14 - perto) * 2 + p.sorte() * 10;
+      if (n > nota) [nota, melhor] = [n, lugar];
+    }
+    return melhor;
+  }
+
+  private rotina(p: Pessoa): void {
+    if (p.parada || (p.trajeto && p.empacada < 8)) return;
+    const chegou = !p.trajeto && p.destino;
+    if (chegou && p.sorte() < 0.7) {
+      p.destino = null;
+      p.distraida = false;
+      const u = p.sorte();
+      const o = u < 0.4 ? 'celular' : u < 0.52 ? 'bracos' : u < 0.64 ? 'cintura' : null;
+      p.ficar(4 + p.sorte() * 11, o, p.rumo + (p.sorte() - 0.5) * 2.4);
+      if (!o) p.fazer(p.sorte() < 0.5 ? 'relogio' : 'cocar');
+      return;
+    }
+    p.destino = this.lugar(p);
+    // cada um no seu canto da calçada: parado no meio atrapalha quem passa
+    p.lado = (p.sorte() < 0.5 ? -1 : 1) * (0.3 + p.sorte() * 0.6);
+    p.distraida = p.sorte() < 0.16;
+    const t = this.caminhos.ir(this.caminhos.achar(p.x, p.z), p.destino);
+    if (t) p.seguir(t);
+    else p.ficar(3);
+  }
+
+  /** Conhecidos que se cruzam param para um dedo de prosa. */
+  private conversar(dt: number): void {
+    for (let i = this.conversas.length - 1; i >= 0; i--) {
+      const c = this.conversas[i]!;
+      c.resta -= dt;
+      c.troca -= dt;
+      const acabou = c.resta <= 0 || !c.a.parada || !c.b.parada || Math.hypot(c.a.x - c.b.x, c.a.z - c.b.z) > 2.6;
+      if (acabou) {
+        this.conversas.splice(i, 1);
+        for (const p of [c.a, c.b]) {
+          p.parada = null;
+          p.humor = 0;
+          this.folga.set(p, this.tempo + 45);
+        }
+        if (c.resta <= 0) c.a.fazer('acenar');
+        continue;
+      }
+      if (c.troca <= 0) {
+        c.fala = c.fala ? 0 : 1;
+        c.troca = 2.5 + this.sorte() * 4;
+      }
+      [c.a, c.b].forEach((p, k) => {
+        const o = k ? c.a : c.b;
+        p.parada!.gesto = c.fala === k ? 'conversar' : 'ouvir';
+        p.parada!.rumo = Math.atan2(o.x - p.x, o.z - p.z);
+        if (!p.olhar) p.olhar = o.cabeca;
+      });
+    }
+    for (const a of this.passantes) {
+      if (!this.podeConversar(a)) continue;
+      for (const b of this.passantes) {
+        if (b.id <= a.id || !this.podeConversar(b) || Math.hypot(a.x - b.x, a.z - b.z) > 1.5) continue;
+        if (this.sorte() < 0.35) this.juntar(a, b, 9 + this.sorte() * 14);
+        else for (const p of [a, b]) this.folga.set(p, this.tempo + 6);
+        break;
+      }
+    }
+  }
+
+  private podeConversar(p: Pessoa): boolean {
+    return !!p.trajeto && !p.parada && !p.esperando && !p.trajeto.trecho(p.s).travessia && !p.trajeto.trecho(p.s + 1.5).travessia && this.tempo > (this.folga.get(p) ?? 0);
+  }
+
+  /** Onde os dois param: do lado da calçada em que já estão, para sobrar passagem. */
+  private encostarNoCanto(a: Pessoa, b: Pessoa): [[number, number], [number, number]] | null {
+    if (!a.trajeto) return null;
+    const e = a.trajeto.em(a.s);
+    const meia = a.trajeto.trecho(a.s).meia;
+    const de = (p: Pessoa) => (p.x - e.x) * e.dz - (p.z - e.z) * e.dx;
+    const lado = Math.sign(de(a) + de(b)) * (meia - 0.4);
+    const frente = Math.sign((b.x - a.x) * e.dx + (b.z - a.z) * e.dz) || 1;
+    const em = (f: number): [number, number] => [e.x + e.dz * lado + e.dx * f, e.z - e.dx * lado + e.dz * f];
+    return [em(0), em(0.95 * frente)];
+  }
+
+  /** Põe duas pessoas para conversar onde estão. */
+  juntar(a: Pessoa, b: Pessoa, segundos: number): void {
+    const canto = this.encostarNoCanto(a, b);
+    for (const p of [a, b]) {
+      p.ficar(segundos + 1);
+      if (canto) [p.parada!.x, p.parada!.z] = p === a ? canto[0] : canto[1];
+      p.distraida = false;
+      p.humor = 0.5;
+    }
+    this.conversas.push({ a, b, resta: segundos, troca: 3, fala: 0 });
+  }
+}

@@ -29,6 +29,7 @@ export class Corpo3D {
   private readonly esqueletoDireto = new EsqueletoDireto();
   private readonly geometrias: (BufferGeometry | undefined)[] = [];
   private nivel = -1;
+  private readonly centro = new Vector3();
 
   constructor(readonly aparencia: Aparencia, readonly esqueleto: Esqueleto, nivel = 2) {
     this.malha = new SkinnedMesh(this.geometria(nivel), materialPessoa());
@@ -37,16 +38,17 @@ export class Corpo3D {
     this.malha.bindMode = 'detached';
     this.malha.bind(this.esqueletoDireto, new Matrix4());
     this.malha.boundingSphere = new Sphere(new Vector3(0, 0, 0), 1.25);
-    this.malha.matrixAutoUpdate = false;
+    // a posição vai direto na matriz do mundo
+    this.malha.matrixAutoUpdate = this.malha.matrixWorldAutoUpdate = false;
   }
 
   private geometria(n: number): BufferGeometry {
     return (this.geometrias[n] ??= tecerPessoa(this.aparencia, this.esqueleto, NIVEIS[n]!.detalhe));
   }
 
-  /** Verdadeiro se este nível ainda precisa ser tecido (custa alguns milissegundos). */
-  falta(n: number): boolean {
-    return !this.geometrias[n];
+  /** Tece a malha deste nível antes de alguém precisar dela (custa alguns milissegundos). */
+  preparar(n: number): void {
+    this.geometria(n);
   }
 
   definirNivel(n: number): void {
@@ -63,9 +65,14 @@ export class Corpo3D {
   mostrar(a: Armacao, centro: V3): void {
     a.escrever(this.esqueletoDireto.boneMatrices as Float32Array, centro);
     if (this.esqueletoDireto.boneTexture) this.esqueletoDireto.boneTexture.needsUpdate = true;
-    this.malha.matrix.makeTranslation(...centro);
-    this.malha.matrixWorld.copy(this.malha.matrix);
-    this.malha.matrixWorldNeedsUpdate = false;
+    this.centro.set(...centro);
+    this.malha.matrixWorld.makeTranslation(...centro);
+  }
+
+  /** Leva a última pose um pouco adiante, nos quadros em que ela não é calculada. */
+  arrastar(dx: number, dy: number, dz: number): void {
+    const { x, y, z } = this.centro;
+    this.malha.matrixWorld.makeTranslation(x + dx, y + dy, z + dz);
   }
 
   destruir(): void {
