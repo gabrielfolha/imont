@@ -58,8 +58,23 @@ export class RuasNoMapa {
       return t.caminho;
     };
     // as ruas param na boca do cruzamento: o miolo dele são os braços até o meio
-    for (const { x, z, bracos } of ruas.cruzamentos) {
+    for (const { x, z, bracos, raio, ilha } of ruas.cruzamentos) {
       const q = em(x, z);
+      if (raio) {
+        // a rotatória: uma roda de asfalto, com a ilha vazia no meio, e as ruas até ela
+        const roda = (raio + ilha!) / 2;
+        const c = traco(q, bracos.reduce((m, b) => (b.g > m.g ? b : m)).tipo, (raio - ilha!) / 2);
+        c.moveTo(x + roda, z);
+        c.arc(x, z, roda, 0, 2 * Math.PI);
+        for (const { tipo, g, estacao: e } of bracos) {
+          const d = Math.hypot(e.x - x, e.z - z);
+          if (d <= roda) continue;
+          const b = traco(q, tipo, g);
+          b.moveTo(x + ((e.x - x) * roda) / d, z + ((e.z - z) * roda) / d);
+          b.lineTo(e.x, e.z);
+        }
+        continue;
+      }
       for (const { tipo, g, estacao } of bracos) {
         const c = traco(q, tipo, g);
         c.moveTo(x, z);
