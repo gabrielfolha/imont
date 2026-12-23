@@ -39,7 +39,7 @@ async function abrir(id: string) {
         plantao.avancar(1 / 60, pes, () => olhando);
       }
     },
-    /** Entra no carro, se a chave deixa. */
+    /** Entra no carro, se nada barra. */
     entrar(id: string) {
       const c = plantao.carro(t.carro(id))!;
       expect(plantao.barra(c)).toBeNull();
@@ -58,7 +58,11 @@ async function abrir(id: string) {
   };
 }
 
-describe('o turno num mundo só, a pé e com chave', () => {
+describe('o turno num mundo só, a pé e de carro', () => {
+  it('antes de o mundo do turno existir, não aponta para lugar nenhum', () => {
+    expect(new Plantao(new Turno(turno('vaga-dupla'), GARAGEM)).destino).toBeNull();
+  });
+
   it('começa a pé, com cada carro como o dono deixou, e o relógio só anda quando ele se mexe', async () => {
     const { p, plantao, t, esperar } = await abrir('primeiro-cliente');
     expect(p.dirigindo).toBe(false);
@@ -76,26 +80,28 @@ describe('o turno num mundo só, a pé e com chave', () => {
     p.destruir();
   });
 
-  it('só entra em carro de que tem a chave; as outras estão no quadro, e carro da rua não é com ele', async () => {
-    const { p, plantao, t } = await abrir('a-conta');
+  it('entra em qualquer carro, com chave ou sem, do turno ou da rua, e o mapa mostra o que o cliente pediu', async () => {
+    const { p, plantao, t, esperar } = await abrir('a-conta');
     const celia = plantao.carro(t.cliente)!;
     const outro = p.frota.carros.find((c) => plantao.de(c) && c !== celia)!;
     const vizinho = p.frota.carros.find((c) => !plantao.de(c))!;
-    expect(plantao.barra(celia)).toMatch(/quadro/);
-    expect(plantao.destino).toMatchObject({ que: 'chave' });
-    plantao.pegar('celia');
-    expect(plantao.barra(celia)).toBeNull();
-    expect(plantao.destino).toMatchObject({ que: 'carro' });
-    expect(plantao.barra(outro)).toMatch(/quadro/);
-    expect(plantao.barra(vizinho)).toMatch(/mora/);
+    for (const c of [celia, outro, vizinho]) expect(plantao.barra(c)).toBeNull();
+    expect(plantao.destino).toMatchObject({ que: 'carro', onde: t.cliente.pose });
+    for (const c of [vizinho, outro, celia]) {
+      p.assumir(c);
+      esperar(0.2);
+      expect(t.atual).toBe(plantao.de(c));
+      p.largar();
+      expect(t.resolvido).toBe(false);
+    }
     p.destruir();
   });
 
-  it('guarda dirigindo de verdade: puxar o freio não termina, descer termina, e a chave volta ao quadro', async () => {
+  it('guarda dirigindo de verdade: puxar o freio não termina, descer termina', async () => {
     const { p, plantao, t, fatos, fim, entrar, esperar } = await abrir('primeiro-cliente');
     const trechos = guardar(t, t.cliente);
     t.atual = null;
-    const c = entrar('marlene');
+    entrar('marlene');
     const piloto = motorista(t.cliente, trechos, DT);
     for (let s = 0; s < 400 && !piloto.pronto; s += DT) p.avancar(DT, () => ({ ...NADA, ...piloto.comando(p) }));
     expect(p.toques).toBe(0);
@@ -104,7 +110,6 @@ describe('o turno num mundo só, a pé e com chave', () => {
     p.largar();
     expect(fatos).toEqual(['fechou']);
     expect(t.ganho).toBeGreaterThan(0);
-    expect(plantao.barra(c)).toMatch(/quadro/);
     expect(plantao.destino).toBeNull();
     esperar(RECADO + 0.2);
     expect(fim.map((f) => f.id)).toEqual(['primeiro-cliente']);
@@ -124,9 +129,6 @@ describe('o turno num mundo só, a pé e com chave', () => {
     esperar(RECADO + 0.2);
     expect(pedidos).toEqual(['lurdes']);
 
-    // a chave da próxima está no quadro
-    expect(plantao.barra(plantao.carro(t.cliente)!)).toMatch(/quadro/);
-    plantao.pegar('lurdes');
     const lurdes = entrar('lurdes');
     levar(chegada(p.ficha, []));
     esperar(1);
