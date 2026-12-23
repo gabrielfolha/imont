@@ -12,12 +12,9 @@ import { type CarroDoTurno, carrosDaRua, comoObjeto, montarFrota } from './frota
 import { type Conta, estrelasDoTurno, gorjeta, paciencia } from './gorjeta';
 import { EMBARQUE, NO_QUADRO, PATIO, aPe, chegada, inteiroNoPatio, naRampa, noEmbarque, ondeEsta, vagaEm } from './lugar';
 
-/** Vão ao lado do carro para a porta abrir e o manobrista sair. */
-const PORTA_ABRE = 0.38;
 /** Do pneu à calçada, daqui para lá o cliente reclama do pulo. */
 const LONGE = 0.85;
 
-const PORTA_PRESA = 'A porta não abre: falta espaço dos dois lados';
 const NA_RAMPA = 'Na rampa, não: ninguém mais sobe nem desce';
 
 const poseDe = (p: Partida): Pose => {
@@ -165,20 +162,6 @@ export class Turno implements Juiz {
     this.toquesVistos = p.toques;
   }
 
-  /** A porta abre o bastante para o manobrista sair? */
-  private portaAbre(p: Partida): boolean {
-    const { esquerda, direita } = p.sonda.medir(p.foto()).vaos;
-    return Math.max(esquerda?.distancia ?? 9, direita?.distancia ?? 9) > PORTA_ABRE;
-  }
-
-  /** O que não deixa sair deste carro agora e ir a pé buscar outro; nulo se nada. */
-  impede(p: Partida): string | null {
-    if (Math.abs(p.carro.velocidade) > 0.1) return 'Pare o carro antes de sair dele';
-    if (p.carro.pedais.freioMao < 0.5) return 'Puxe o freio de mão antes de sair (Espaço)';
-    if (naRampa(poseDe(p))) return NA_RAMPA;
-    return this.portaAbre(p) ? null : PORTA_PRESA;
-  }
-
   /** Guarda onde o carro ficou, para dirigir outro num mundo novo. O manobrista está a pé: em `pes`, se já andou por aí, ou ao lado do carro. */
   largar(p: Partida, pes: Pose | null = null): void {
     if (!this.atual) return;
@@ -189,13 +172,12 @@ export class Turno implements Juiz {
     this.toquesVistos = 0;
   }
 
-  /** O carro fica aqui. Se ele já desceu, a porta abriu, e o quadro de chaves está a uma caminhada. */
-  ficou(p: Partida, desceu = false): void {
+  /** Ele desceu: o carro fica aqui. */
+  ficou(p: Partida): void {
     if (this.resolvido || !this.atual) return;
     const { atual, cliente, pedido } = this;
     const pose = poseDe(p);
     const recusar = (texto: string) => this.aoAcontecer({ tipo: 'recusou', texto });
-    if (!desceu && !this.portaAbre(p)) return recusar(PORTA_PRESA);
     atual.pose = pose;
     if (atual !== cliente) return this.aoAcontecer({ tipo: 'largou', texto: 'Carro largado aqui. B abre o quadro de chaves' });
     if (pedido.tipo === 'buscar') {
