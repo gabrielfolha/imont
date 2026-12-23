@@ -5,6 +5,7 @@ import type { Bloco, PecaVia } from '../src/real/formato';
 import { Tecelao } from '../src/real/malha';
 import { Chao, eixosDe } from '../src/real/terreno';
 import { Pista } from '../src/real/vias';
+import { pontoDaRua } from '../src/transito/ponto-da-rua';
 import { lerCidade } from './apoio-real';
 
 const cidade = lerCidade();
@@ -32,9 +33,9 @@ function naRua(x: number, z: number): { via: PecaVia; s: number; u: number } {
 }
 
 describe('o que fica em pé na calçada da cidade', () => {
-  it('tem de tudo: árvore, poste, lixeira, orelhão, banco e ponto de ônibus', () => {
+  it('tem de tudo: árvore, poste, lixeira, orelhão e banco', () => {
     const nomes = new Set(pes.map((p) => p.nome));
-    for (const n of ['arvore', 'poste', 'lixeira', 'orelhao', 'banco', 'ponto']) expect(nomes).toContain(n);
+    for (const n of ['arvore', 'poste', 'lixeira', 'orelhao', 'banco']) expect(nomes).toContain(n);
     expect(new Set(todos.flatMap((p) => p.arvores.map((a) => a.especie))).size).toBeGreaterThan(3);
   });
 
@@ -46,6 +47,18 @@ describe('o que fica em pé na calçada da cidade', () => {
       return via.rebaixos.some((r) => r.lado === Math.sign(u) && Math.abs(r.s - s) < r.largura / 2 + 0.6);
     });
     expect(ruins.map((p) => { const { via, s, u } = naRua(p.x, p.z); return `${p.nome} em ${p.x.toFixed(1)} ${p.z.toFixed(1)}, trecho ${via.trecho} s ${s.toFixed(1)}, ${(Math.abs(u) - via.g).toFixed(2)} da guia de ${via.calcada}`; })).toEqual([]);
+  });
+
+  it('a guia em que o ônibus encosta fica livre', () => {
+    let quantos = 0;
+    const ruins = pes.filter((p) => {
+      const { via, s, u } = naRua(p.x, p.z);
+      const q = pontoDaRua(via);
+      if (q) quantos++;
+      return q !== null && u < 0 && s > q.de && s < q.ate;
+    });
+    expect(quantos).toBeGreaterThan(20);
+    expect(ruins.map((p) => `${p.nome} em ${p.x.toFixed(1)} ${p.z.toFixed(1)}`)).toEqual([]);
   });
 
   it('a fiação passa de um bloco para o outro sem ponta solta', () => {
