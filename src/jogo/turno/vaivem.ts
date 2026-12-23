@@ -109,7 +109,7 @@ export class VaiVem {
   }
 
   /** O manobrista vem trazendo um carro para a rua, por um portão ou pelo outro. */
-  private get cruzando(): boolean {
+  get cruzando(): boolean {
     const { partida: { dirigindo, dele }, turno: { sitio } } = this;
     if (!dirigindo) return false;
     const { x, z, rumo, y } = sitio.poseDe(dele);

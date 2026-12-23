@@ -125,6 +125,7 @@ export class Historia {
     const { aPe } = this.jogo;
     aPe.dono = (c) => trabalho.emCurso?.dono(c) ?? this.parados.donoDe(c);
     aPe.barrar = (c) => trabalho.emCurso?.barra(c) ?? null;
+    this.motor.noTrabalho = (x, z) => trabalho.emCurso?.emCasa(x, z) ?? false;
     aPe.esperado = () => {
       const id = this.motor.carroEsperado;
       return trabalho.emCurso?.esperado ?? (id ? this.parados.carro(id) : null);
