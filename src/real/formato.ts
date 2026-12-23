@@ -85,6 +85,8 @@ export interface Braco extends MedidasVia {
   estacao: Estacao;
   /** A peça sai do cruzamento (as estações andam para longe dele). */
   sai: boolean;
+  /** Quanto a rua sobe por metro para quem sai do cruzamento por este braço. */
+  rampa: number;
 }
 
 export interface Cruzamento {
@@ -130,7 +132,7 @@ export interface Indice {
 }
 
 interface ViaCrua { t: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; s: number; e: number[]; d: number[]; r: number[]; q: number[]; x: [number, number] }
-interface BracoCru { e: number[]; sai: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number }
+interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number }
 interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
   cruzamentos: { x: number; z: number; y: number; s: number; b: BracoCru[] }[];
@@ -163,7 +165,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
     }),
     cruzamentos: b.cruzamentos.map((c) => ({
       x: (c.x + ox) / 100, y: c.y / 100, z: (c.z + oz) / 100, semaforo: c.s === 1,
-      bracos: c.b.map((q) => ({ ...medidas(q), estacao: estacao(q.e, 0, 0), sai: q.sai === 1 })),
+      bracos: c.b.map((q) => ({ ...medidas(q), estacao: estacao(q.e, 0, 0), sai: q.sai === 1, rampa: q.i / 1e4 })),
     })),
     predios: b.predios.map((p) => {
       const contorno: [number, number][] = [];

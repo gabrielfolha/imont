@@ -18,6 +18,8 @@ interface Carregado {
   /** Malhas que ainda vão para a física, quando o carro chegar perto. */
   fisica: { chao: Malha[]; obstaculo: Malha[] } | null;
   planta: PlantaBloco | null;
+  /** O chão deste bloco já está inteiro na física. */
+  firme: boolean;
 }
 
 /** Até quantos blocos de distância se desenha e até quantos há chão sólido. */
@@ -86,12 +88,13 @@ export class Cidade {
         const [mato, ruas] = [chao.filter((m) => m.nome === 'grama'), chao.filter((m) => m.nome !== 'grama')];
         this.tarefas.push(
           () => this.pisar(b, ruas), () => this.pisar(b, mato),
-          () => this.solidificar(b, ruas, CAMADA.chao, 0.6), () => this.solidificar(b, mato, CAMADA.chao, 0.6), () => this.solidificar(b, obstaculo, CAMADA.obstaculo, 0.3),
+          () => this.solidificar(b, ruas, CAMADA.chao, 0.6), () => this.solidificar(b, mato, CAMADA.chao, 0.6), () => this.solidificar(b, obstaculo, CAMADA.obstaculo, 0.3), () => void (b.firme = true),
         );
       } else if (b.corpos.length > 0 && longe > PISAR + 1 && b.resposta) {
         for (const c of b.corpos) this.mundo.tirar(c);
         this.pneus.tirar(chaveBloco(b.i, b.j));
         b.corpos = [];
+        b.firme = false;
         b.fisica = this.separar(b.resposta.malhas);
       }
     }
@@ -111,14 +114,14 @@ export class Cidade {
     for (;;) {
       this.atualizar(x, z);
       let falta = this.tarefas.length;
-      for (let j = cj - PISAR; j <= cj + PISAR; j++) for (let i = ci - PISAR; i <= ci + PISAR; i++) if ((this.blocos.get(chaveBloco(i, j))?.corpos.length ?? 0) < 3) falta++;
+      for (let j = cj - PISAR; j <= cj + PISAR; j++) for (let i = ci - PISAR; i <= ci + PISAR; i++) if (!this.blocos.get(chaveBloco(i, j))?.firme) falta++;
       if (falta === 0) return;
       await new Promise((r) => setTimeout(r, 4));
     }
   }
 
   private pedir(i: number, j: number): void {
-    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null };
+    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null, firme: false };
     this.blocos.set(chaveBloco(i, j), b);
     this.pedidos++;
     void this.gerador.gerar(i, j).then((r) => {
