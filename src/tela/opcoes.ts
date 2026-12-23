@@ -1,4 +1,4 @@
-import { type Ajuda, type Opcoes, salvarOpcoes } from '../jogo/ajustes';
+import { type Ajuda, type BalancoCamera, type Opcoes, salvarOpcoes } from '../jogo/ajustes';
 import { escolha } from './escolha';
 
 type Grupo = ReturnType<typeof escolha>;
@@ -6,7 +6,7 @@ type Grupo = ReturnType<typeof escolha>;
 const naPagina: Grupo[] = [];
 
 /** As escolhas do jogador, cada uma num grupo de botões que salva na hora. `mudou` avisa o jogo. */
-export function gruposDeOpcoes(o: Opcoes, mudou: () => void): Record<'cambio' | 'comandos' | 'pedais' | 'cameraRe' | 'espelhoBaixa' | 'ajuda' | 'som', Grupo> {
+export function gruposDeOpcoes(o: Opcoes, mudou: () => void): Record<'cambio' | 'comandos' | 'pedais' | 'cameraRe' | 'espelhoBaixa' | 'balanco' | 'ajuda' | 'som', Grupo> {
   const trocar = <K extends keyof Opcoes>(chave: K) => (v: Opcoes[K]) => {
     o[chave] = v;
     salvarOpcoes(o);
@@ -36,6 +36,11 @@ export function gruposDeOpcoes(o: Opcoes, mudou: () => void): Record<'cambio' | 
       { valor: 'sim', nome: 'Baixa sozinho', nota: 'Só nos carros modernos que têm isso: mostra a guia perto da roda. Nos outros ele fica parado.' },
       { valor: 'nao', nome: 'Fica parado', nota: 'Mostra sempre quem vem atrás, em todos os carros.' },
     ], () => (o.espelhoBaixa ? 'sim' : 'nao'), (v) => trocar('espelhoBaixa')(v === 'sim')),
+    balanco: escolha<BalancoCamera>('Balanço da câmera', [
+      { valor: 'desligado', nome: 'Desligado', nota: 'A câmera anda colada ao carro.' },
+      { valor: 'leve', nome: 'Leve', nota: 'Metade do balanço, para quem enjoa.' },
+      { valor: 'normal', nome: 'Normal', nota: 'Freada, curva e buraco jogam a cabeça como no carro.' },
+    ], () => o.balanco, trocar('balanco')),
     ajuda: escolha<Ajuda>('Ajuda na tela', [
       { valor: 'nenhuma', nome: 'Nenhuma', nota: 'Só o painel do carro, sem sensor nem câmera de ré. Valem os seus olhos e os espelhos.' },
       { valor: 'normal', nome: 'Normal', nota: 'O lugar no minimapa e o sensor de estacionamento. O resto é com você.' },

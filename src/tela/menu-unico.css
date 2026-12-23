@@ -9,5 +9,6 @@
 .unico nav .botao:first-child { padding: 16px 18px; font-size: 19px; }
 .unico .escolha button { padding: 8px 10px; }
 .unico ul { margin: 0; padding-left: 18px; color: #cfccc4; font-size: 14px; }
+.unico ol { max-height: 40vh; margin: 0; padding-left: 28px; overflow-y: auto; color: #cfccc4; font-size: 14px; }
 .unico li + li { margin-top: 6px; }
 .unico a { color: var(--amarelo); }

@@ -898,6 +898,7 @@ export class Jogo {
     const tecla = (...c: string[]) => this.tela === 'jogando' && !this.aPe.fora && this.entrada.tecla(...c);
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     if (this.tela === 'apresentando' && this.cameras.apresentou) this.comecar();
+    this.cameras.balanco.sentir(p.carro, this.opcoes.balanco, dt);
     if (!this.aPe.enquadrar(camera, dt, dosOlhos)) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, this.manobrando(), dt);
     this.aPe.suavizar(camera, dt);
     this.aPe.desenhar(passou, dosOlhos);

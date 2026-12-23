@@ -653,6 +653,7 @@ export class JogoReal {
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     const { camera } = this.cameras;
     const dosOlhos = this.cameras.nome === 'motorista';
+    this.cameras.balanco.sentir(p.carro, this.opcoes.balanco, dt);
     // na vitrine do menu a câmera é a do carro, mesmo com ele de pé na calçada
     if (this.cameras.nome === 'vitrine' || !aPe.enquadrar(camera, dt, dosOlhos)) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
     aPe.suavizar(camera, dt);
@@ -683,7 +684,9 @@ export class JogoReal {
     if (this.relogioRua <= 0) {
       this.relogioRua = 0.4;
       this.consulta.seguir(x, z);
-      const nome = ruaEm(this.cidade.plantas(), x, z)?.nome ?? '';
+      const rua = ruaEm(this.cidade.plantas(), x, z)?.nome ?? '';
+      const numero = historia?.cidade.enderecos.altura(rua, x, z);
+      const nome = numero ? `${rua}, ${numero}` : rua;
       if (nome !== this.nomeRua) {
         this.nomeRua = nome;
         this.rua.replaceChildren(nome || 'Rua sem nome no mapa');

@@ -37,6 +37,9 @@ const ESCOLHAS_CAMBIO: readonly EscolhaCambio[] = ['carro', 'automatico', 'manua
 /** Ordem da tecla G dentro do carro. */
 export const ESPELHOS_DENTRO: readonly EspelhosDentro[] = ['direito', 'dois', 'nenhum'];
 
+/** Quanto a câmera sente a força do carro. */
+export type BalancoCamera = 'desligado' | 'leve' | 'normal';
+
 export interface Opcoes {
   /** De cada carro, tudo automático ou tudo manual. */
   caixa: EscolhaCambio;
@@ -55,6 +58,7 @@ export interface Opcoes {
   espelhoBaixa: boolean;
   /** Quanto o jogo ajuda por cima da imagem. */
   ajuda: Ajuda;
+  balanco: BalancoCamera;
   /** Id do carro escolhido; vazio é o primeiro da garagem. */
   carro: string;
 }
@@ -89,7 +93,7 @@ export const AJUSTES_PADRAO: Ajustes = {
   alturaCamera: 2.3,
 };
 
-export const OPCOES_PADRAO: Opcoes = { caixa: 'carro', direcao: 'teclado', pedais: 'carro', som: true, espelhosNaTela: true, espelhosDentro: 'direito', cameraRe: true, espelhoBaixa: true, ajuda: 'normal', carro: '' };
+export const OPCOES_PADRAO: Opcoes = { caixa: 'carro', direcao: 'teclado', pedais: 'carro', som: true, espelhosNaTela: true, espelhosDentro: 'direito', cameraRe: true, espelhoBaixa: true, ajuda: 'normal', balanco: 'normal', carro: '' };
 
 export const CONTROLES: Controle[] = [
   { chave: 'giroVolante', nome: 'Rapidez do volante', min: 300, max: 2000, passo: 20, unidade: '°/s' },
@@ -141,6 +145,7 @@ export function lerOpcoes(): Opcoes {
     cameraRe: b.cameraRe !== false,
     espelhoBaixa: b.espelhoBaixa !== false,
     ajuda: b.ajuda === 'completa' || b.ajuda === 'nenhuma' ? b.ajuda : 'normal',
+    balanco: b.balanco === 'desligado' || b.balanco === 'leve' ? b.balanco : 'normal',
     carro: typeof b.carro === 'string' ? b.carro : '',
   };
 }

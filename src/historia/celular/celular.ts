@@ -128,7 +128,7 @@ export class Celular {
       this.missao.replaceChildren(
         el('h2', {}, m.nome),
         el('p', {}, motor.texto(m.cenas[a.cena]!.assunto)),
-        el('p', { class: 'onde' }, a.destinos.map((d) => a.lugares[d]!.nome ?? a.lugares[d]!.rua).filter((v, i, l) => l.indexOf(v) === i).slice(0, 2).join(' e '), this.longe),
+        el('p', { class: 'onde' }, a.destinos.map((d) => a.lugares[d]!.nome ?? motor.cidade.enderecos.em(a.lugares[d]!.rua, a.lugares[d]!.porta)).filter((v, i, l) => l.indexOf(v) === i).slice(0, 2).join(' e '), this.longe),
         levando.length ? el('ul', {}, ...levando) : '',
         el('div', { class: 'fila' }, botao('Deixar para depois', () => motor.largar(), 'miudo'), botao('Desistir', () => motor.desistir(m.id), 'miudo')),
       );

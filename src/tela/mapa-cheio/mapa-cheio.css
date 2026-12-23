@@ -4,6 +4,18 @@
 .mapaCheio canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .painelMapa { position: absolute; left: 20px; top: 20px; width: 296px; max-height: calc(100% - 84px); display: flex; flex-direction: column; padding: 16px 8px 8px; border-radius: 14px; background: rgba(17, 20, 22, 0.94); }
 .painelMapa h2 { margin: 0 10px 10px; font-size: 21px; font-weight: 700; letter-spacing: -0.015em; }
+.buscaMapa { margin: 0 2px 12px; }
+.buscaMapa input { box-sizing: border-box; width: 100%; height: 42px; padding: 0 13px; border: 1.5px solid rgba(255, 255, 255, 0.24); border-radius: 10px; background: #262c2f; color: var(--texto); font: inherit; font-size: 15px; user-select: text; }
+.buscaMapa input::placeholder { color: #a9b2b4; opacity: 1; }
+.buscaMapa input:focus { outline: none; border-color: var(--amarelo); }
+.buscaMapa p { margin: 10px 8px 0; color: #cfd6d8; font-size: 13.5px; }
+.buscaMapa p:empty { display: none; }
+.painelMapa .buscaMapa ul { margin: 6px 0 0; overflow: visible; }
+.painelMapa .buscaMapa ul[hidden] { display: none; }
+.buscaMapa li { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 9px; cursor: pointer; }
+.buscaMapa li[aria-selected='true'] { background: rgba(255, 255, 255, 0.13); }
+/* escrevendo, a lista de sempre dá lugar aos resultados */
+.painelMapa:has(.buscaMapa ul:not([hidden])) > :is(.destinoMapa, .notaMapa, .lugaresMapa) { display: none; }
 .notaMapa { margin: 0 10px 12px; color: var(--apagado); font-size: 13px; line-height: 1.4; }
 .notaMapa:empty { display: none; }
 .destinoMapa { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 2px 12px; padding: 11px 10px 11px 12px; border-radius: 10px; background: var(--amarelo); color: #17140c; }
