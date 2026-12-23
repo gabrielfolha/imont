@@ -66,6 +66,11 @@ function montarCruas(malhas: readonly MalhaCrua[], unicos: MateriaisMalha): Grou
   return grupo;
 }
 
+/** Passa tudo de um grupo para o outro. */
+function mudar(de: Group, para: Group): void {
+  for (const o of [...de.children]) para.add(o);
+}
+
 function descartar(g: Group): void {
   g.traverse((o) => (o as Mesh).geometry?.dispose());
 }
@@ -172,8 +177,8 @@ export class Cidade {
           const perto = new Group();
           perto.visible = false;
           const vale = () => this.blocos.get(chaveBloco(b.i, b.j)) === b && b.grupo !== null && b.longe !== null;
-          for (let k = 0; k < r.malhas.length; k += 24) this.tarefas.push(() => vale() && perto.add(...montarCruas(r.malhas.slice(k, k + 24), this.unicos).children));
-          for (let k = 0; k < r.comercio.length; k += 24) this.tarefas.push(() => vale() && perto.add(...pendurar(r.comercio.slice(k, k + 24), this.unicos, this.colados).children));
+          for (let k = 0; k < r.malhas.length; k += 24) this.tarefas.push(() => vale() && mudar(montarCruas(r.malhas.slice(k, k + 24), this.unicos), perto));
+          for (let k = 0; k < r.comercio.length; k += 24) this.tarefas.push(() => vale() && mudar(pendurar(r.comercio.slice(k, k + 24), this.unicos, this.colados), perto));
           this.tarefas.push(() => {
             if (!vale()) return void descartar(perto);
             b.perto = perto;
@@ -253,7 +258,7 @@ export class Cidade {
       this.medidas.triangulos += m.indices.length / 3;
     }
     b.longe = montarCruas(r.predios, this.unicos);
-    b.longe.add(...pendurar(r.comercio, this.unicos, this.colados).children);
+    mudar(pendurar(r.comercio, this.unicos, this.colados), b.longe);
     grupo.add(b.longe);
     grupo.updateMatrixWorld(true);
     b.grupo = grupo;
