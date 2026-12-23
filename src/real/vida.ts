@@ -28,6 +28,9 @@ import { Queixas } from '../transito/queixas';
 import { SemaforosNaRua } from '../transito/semaforo3d';
 import { Transito } from '../transito/transito';
 import { veiculoDe } from '../transito/veiculo';
+import type { PontoDeGente } from '../marcos/conhecidos/marco';
+import { TETO, lotacao } from '../vida/lotacao';
+import { Missoes, type Terreno } from '../vida/missoes';
 import { Palco3D } from '../vida/palco3d';
 import { type Servico, Servicos } from '../vida/servicos';
 import { type Parados, Vagas } from '../vida/vagas';
@@ -48,13 +51,6 @@ export interface QuemJoga {
   aPe: { x: number; z: number; vx: number; vz: number } | null;
 }
 
-/** Quantos há na rua em volta de quem joga. */
-export interface Lotacao {
-  carros: number;
-  gente: number;
-}
-
-export const LOTACAO: Lotacao = { carros: 15, gente: 26 };
 /** Em volta de quem joga: os carros surgem e somem entre estas distâncias, e a gente a pé anda dentro do raio, em metros. */
 const CARROS = { perto: 45, longe: 135 };
 const GENTE = 55;
@@ -65,11 +61,21 @@ const SERVICO = { calma: 1.5, pressa: 5 };
 /** Milissegundos de cada pedaço da montagem. */
 const PEDACO = 8;
 /** Motoristas de sobra, fora da rua: um deles assume o carro parado que vai sair. */
-const DE_SOBRA = 12;
+const DE_SOBRA = 8;
 /** Os modelos que se veem estacionar e sair, com as portas soltas. Os outros só passam. */
 const DE_PORTAS = ['quadradinho', 'picolo', 'hatch91', 'lumiar4', 'vertice', 'carreto'];
 /** Mais perto que isto, em metros, só troca de carro parado para carro da rua quem está escondido. */
 const TROCA = 30;
+/** Que parte dos carros da rua, no máximo, está de chegada ou de saída de uma vaga. */
+const VISITAS = 0.4;
+/** De quantos em quantos segundos se conta de novo quanto movimento cabe ali. */
+const RECONTA = 3;
+/** Meia tarde, para quando não há dia correndo. */
+const TARDE = 16 * 60;
+/** Uma batida chama a atenção de quem está a menos de tantos metros. */
+const VE_BATIDA = 16;
+/** Quem anda até um banco não passa por cima de nada mais alto do que isto, em metros. */
+const CANELA = 0.35;
 /** De onde se olha para baixo atrás do chão, e até onde. */
 const [ALTO, FUNDO] = [600, 800];
 
@@ -105,10 +111,16 @@ export class Vida {
   private readonly som: Som;
   /** Quem chega de carro, estaciona, vai a uma porta e volta. */
   visitas!: Visitas;
+  /** O que cada um que anda na calçada foi fazer. */
+  readonly missoes: Missoes;
+  /** Minutos desde a meia-noite, no relógio do jogo: de noite a rua esvazia. */
+  minutos = TARDE;
+  private contou = Infinity;
   private palco!: Palco3D;
   /** O que não cabe num quadro só. */
   private readonly servicos = new Servicos();
   private portas: () => readonly Porta[] = () => [];
+  private lugares: () => readonly PontoDeGente[] = () => [];
   private mundo: Mundo | null = null;
   private corpos: Corpos | null = null;
   private firmes: Firmes | null = null;
@@ -148,12 +160,21 @@ export class Vida {
     this.farois = new SemaforosNaRua(altura);
     const multidao = new Multidao(bairro.aPe, new Estorvos([]), 23);
     this.gente = new Gente(multidao, (x, z) => this.passageiros?.altura(x, z) ?? this.chao(x, z));
-    multidao.acompanharFoco(this.visao.escondido, (p) => this.gente.plantar(p));
+    const missoes = new Missoes(multidao);
+    this.missoes = multidao.missoes = Object.assign(missoes, { aoSurgir: (p: Pessoa) => this.gente.plantar(p), terreno: this.terreno });
+    multidao.acompanharFoco(this.visao.escondido, (p) => {
+      missoes.recomecar(p);
+      this.gente.plantar(p);
+    });
     this.elenco = new Elenco(this.gente);
     this.transito = new Transito(bairro, 31);
     this.transito.entradas.escondido = this.visao.escondido;
     this.naTela = new TransitoNaTela(this.transito, this.chao);
     this.queixas = new Queixas(this.transito, sorteio(77));
+    this.transito.ouvintes.add(({ tipo, quem: { pose: { x, z } } }) => {
+      if (tipo !== 'batida') return;
+      for (const p of multidao.pessoas) if (Math.hypot(p.x - x, p.z - z) < VE_BATIDA && p.sorte() < 0.7) p.espiar(x, z, 3 + p.sorte() * 5);
+    });
     this.convivio = new Convivio(this.transito, multidao, bairro.aPe.travessias);
     this.barulho = new Barulho(this.gente, som);
     this.barulhos = [this.barulho, new BarulhoDoTransito(this.transito, som)];
@@ -169,11 +190,10 @@ export class Vida {
     gente.multidao.trocarEstorvos(new Estorvos(this.fixos));
     // a mesma mistura dos carros parados: dali saem os que vão embora
     const frota = new Map(modelos.map((q) => [q.ficha.id, q]));
-    for (let i = 0; i < LOTACAO.carros + DE_SOBRA; i++) {
+    for (let i = 0; i < TETO.carros + DE_SOBRA; i++) {
       naTela.por(frota.get(modeloPor((i * 0.618034) % 1).id) ?? modelos[i % modelos.length]!);
       yield;
     }
-    transito.entradas.limite = LOTACAO.carros;
     const modelo = onibusDaRua();
     yield;
     const onibus = naTela.porOnibus(modelo, b.linhas);
@@ -207,6 +227,17 @@ export class Vida {
   /** O chão da física, onde ele já carregou; mais longe, o da conta. */
   private readonly chao = (x: number, z: number): number => this.terreo(x, z) ?? this.mundo?.alturaAbaixo(x, ALTO, z, FUNDO) ?? this.cidade.altura(x, z);
 
+  /** O que quem anda precisa saber do chão para ir até um banco e sentar nele. */
+  private readonly terreno: Terreno = {
+    abaixo: (x, y, z) => this.mundo?.alturaAbaixo(x, y + 0.3, z, 1.2) ?? null,
+    livre: ([x, z], [a, b]) => {
+      const [de, ate] = [this.mundo?.alturaAbaixo(x, ALTO, z, FUNDO), this.mundo?.alturaAbaixo(a, ALTO, b, FUNDO)];
+      if (de == null || ate == null) return null;
+      const l = Math.hypot(a - x, ate - de, b - z);
+      return l < 0.05 || this.mundo!.livre([x, de + CANELA, z], [(a - x) / l, (ate - de) / l, (b - z) / l], l) > l - 0.05;
+    },
+  };
+
   /** Em que física as pessoas caem, os carros batem e em que chão todos pisam. `piso` é o que há debaixo de cada pneu. */
   usarMundo(mundo: Mundo, piso?: PisoEm): void {
     for (const x of [this.corpos, this.firmes, this.pancadas]) x?.destruir();
@@ -225,9 +256,9 @@ export class Vida {
     this.pontos.usarCanteiro(canteiro);
   }
 
-  /** As portas por onde se entra e os carros que o mapa deixou parados, para quem estaciona ali. */
-  usarRua(portas: () => readonly Porta[], mapa: Parados): void {
-    this.portas = portas;
+  /** As portas por onde se entra, os bancos em que se senta e os carros que o mapa deixou parados, para quem estaciona ali. */
+  usarRua(portas: () => readonly Porta[], lugares: () => readonly PontoDeGente[], mapa: Parados): void {
+    Object.assign(this, { portas, lugares });
     this.visitas.vagas.mapa = mapa;
   }
 
@@ -261,12 +292,23 @@ export class Vida {
     this.refazendo = false;
   }
 
+  /** Quantos carros e quanta gente cabem aqui, a esta hora. */
+  private lotar(dt: number, { x, z }: QuemJoga): void {
+    if ((this.contou += dt) < RECONTA) return;
+    this.contou = 0;
+    const { carros, gente } = lotacao(this.portas(), this.lugares(), x, z, this.minutos);
+    this.transito.entradas.limite = carros;
+    this.missoes.limite = gente;
+    this.visitas.limite = Math.ceil(carros * VISITAS);
+  }
+
   private visitar(dt: number, eu: QuemJoga): void {
     const { visitas, transito } = this;
     const { vagas } = visitas;
     const portas = this.portas();
+    this.missoes.lugares = this.lugares();
     if (visitas.portas !== portas) {
-      visitas.portas = portas;
+      visitas.portas = this.missoes.portas = portas;
       vagas.entradas = portas.filter((p) => p.aberto);
     }
     vagas.olhar(this.cidade.vias, eu.x, eu.z);
@@ -287,12 +329,15 @@ export class Vida {
     this.comecou = true;
     const { multidao } = this.gente;
     this.transito.espalhar();
-    for (let i = 0; i < LOTACAO.gente; i++) {
+    this.missoes.portas = this.portas();
+    this.missoes.lugares = this.lugares();
+    for (let i = 0; i < TETO.gente; i++) {
       let lugar: ReturnType<NonNullable<Multidao['arredor']>['lugar']> = null;
       for (let n = 0; n < 20 && !lugar; n++) lugar = multidao.arredor!.lugar({ x, z, raio: GENTE }, true);
       const [px, pz, rumo] = lugar ?? [x + 1e4, z, 0];
       const p = multidao.por(cara(i), px, pz, rumo);
       if (i % 5 === 1 && i !== 11) p.sacolas = { E: 1, D: p.sorte() < 0.5 ? 1 : 0 };
+      this.missoes.recomecar(p, true);
     }
     this.gente.acompanhar();
     this.gente.tecer();
@@ -302,6 +347,7 @@ export class Vida {
   passo(dt: number, eu: QuemJoga): void {
     this.transito.entradas.foco = { x: eu.x, z: eu.z, ...CARROS };
     this.gente.multidao.foco = { x: eu.x, z: eu.z, raio: GENTE };
+    this.lotar(dt, eu);
     if (!this.comecou) this.comecar(eu);
     this.acompanhar(eu);
     this.convivio.avancar(dt, eu.carros, eu.aPe, eu.outros);

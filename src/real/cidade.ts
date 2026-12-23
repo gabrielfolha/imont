@@ -5,6 +5,7 @@ import { catalogo } from '../garagem/catalogo';
 import type { Objeto } from '../mapa/objetos';
 import type { MateriaisColados } from '../marcos';
 import { pendurar } from '../marcos/bloco';
+import type { PontoDeGente } from '../marcos/conhecidos/marco';
 import type { Parada } from '../marcos/tipos';
 import { CAMADA, type JoltModulo } from '../fisica/jolt';
 import type { Estacionados } from '../fisica/estacionados';
@@ -459,11 +460,21 @@ export class Cidade {
     return this.vagas.has(id);
   }
 
-  private entradas: { de: number; portas: readonly Porta[] } = { de: -1, portas: [] };
+  private entradas: { de: number; portas: readonly Porta[]; gente: readonly PontoDeGente[] } = { de: -1, portas: [], gente: [] };
   /** As portas dos prédios dos blocos carregados. A lista é a mesma enquanto nenhum bloco entrar ou sair. */
   get portas(): readonly Porta[] {
-    if (this.entradas.de !== this.mudancas) this.entradas = { de: this.mudancas, portas: [...this.blocos.values()].flatMap((b) => b.resposta?.portas ?? []) };
-    return this.entradas.portas;
+    return this.listar().portas;
+  }
+
+  /** Os bancos e os cantos em que cabe gente, nos blocos carregados. */
+  get gente(): readonly PontoDeGente[] {
+    return this.listar().gente;
+  }
+
+  private listar(): typeof this.entradas {
+    if (this.entradas.de === this.mudancas) return this.entradas;
+    const blocos = [...this.blocos.values()].flatMap((b) => b.resposta ?? []);
+    return (this.entradas = { de: this.mudancas, portas: blocos.flatMap((b) => b.portas), gente: blocos.flatMap((b) => b.gente) });
   }
 
   /** As bombas e os calibradores dos blocos carregados. */

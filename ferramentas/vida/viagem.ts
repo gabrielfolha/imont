@@ -46,8 +46,8 @@ await cidade.janelaEm(...pontos[0]!, cidade.raio);
 const vida = await Vida.abrir(cidade, { saida: null, em: () => undefined } as unknown as Som, { x: pontos[0]![0], z: pontos[0]![1] });
 const gerados = new Map<string, BlocoGerado>();
 const levados = new Set<number>();
-let [portas, doMapa, bloco] = [[] as BlocoGerado['portas'], new Set<number>(), ''];
-vida.usarRua(() => portas, { ha: (id) => doMapa.has(id) && !levados.has(id), levar: (id) => !!levados.add(id), devolver: (id) => void levados.delete(id) });
+let [portas, lugares, doMapa, bloco] = [[] as BlocoGerado['portas'], [] as BlocoGerado['gente'], new Set<number>(), ''];
+vida.usarRua(() => portas, () => lugares, { ha: (id) => doMapa.has(id) && !levados.has(id), levar: (id) => !!levados.add(id), devolver: (id) => void levados.delete(id) });
 /** Os prédios e os carros parados em volta, que no jogo o obreiro prepara. */
 function arredores(x: number, z: number): void {
   const [i, j] = [Math.floor(x / 200), Math.floor(z / 200)];
@@ -60,6 +60,7 @@ function arredores(x: number, z: number): void {
     return gerados.get(k)!;
   });
   portas = l.flatMap((b) => b.portas);
+  lugares = l.flatMap((b) => b.gente);
   doMapa = new Set(l.flatMap((b) => b.parados.map((p) => p.id)));
 }
 

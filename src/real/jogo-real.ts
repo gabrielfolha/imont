@@ -322,7 +322,7 @@ export class JogoReal {
     vida.terreo = this.lote?.terreo ?? vida.terreo;
     vida.usarMundo(this.passeio.mundo, (x, z) => this.passeio.pisoEm(x, z));
     const { cidade, passeio } = this;
-    vida.usarRua(() => cidade.portas, {
+    vida.usarRua(() => cidade.portas, () => cidade.gente, {
       ha: (id) => cidade.temParado(id) && !passeio.estacionados.mexeram(id),
       levar: (id) => passeio.estacionados.levar(id),
       devolver: (id) => passeio.estacionados.devolver(id),
@@ -336,6 +336,7 @@ export class JogoReal {
   private viver(dt: number, x: number, z: number): void {
     const { vida, vista, soltas, passeio: { frota, dele, quebra }, aPe: { quem } } = this;
     if (!vida) return;
+    vida.minutos = this.dia?.minutos ?? vida.minutos;
     const andando = quem.modo === 'aPe' || quem.modo === 'indo';
     const visto = ({ carro, objeto: { pos, rot } }: CarroDaRua) => carroNaRua(carro.ficha, pos, rumoDe(rot), carro.velocidade);
     // a pé, o carro largado é mais um parado na rua; dos outros, só atrapalha o trânsito quem saiu do lugar

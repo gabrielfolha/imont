@@ -20,9 +20,9 @@ const vida = await Vida.abrir(cidade, som, { x, z });
 console.log(`abrir ${(performance.now() - t0).toFixed(0)} ms`);
 const blocos = [-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => gerar(dados, i + a, j + b)));
 const doMapa = new Set(blocos.flatMap((b) => b.parados.map((p) => p.id)));
-const portas = blocos.flatMap((b) => b.portas);
+const [portas, lugares] = [blocos.flatMap((b) => b.portas), blocos.flatMap((b) => b.gente)];
 const contas = { levados: 0, devolvidos: 0, naPorta: 0, desceram: 0, entraram: 0 };
-vida.usarRua(() => portas, { ha: (id) => doMapa.has(id), levar: (id) => (contas.levados++, doMapa.delete(id)), devolver: (id) => void (contas.devolvidos++, doMapa.add(id)) });
+vida.usarRua(() => portas, () => lugares, { ha: (id) => doMapa.has(id), levar: (id) => (contas.levados++, doMapa.delete(id)), devolver: (id) => void (contas.devolvidos++, doMapa.add(id)) });
 
 // com PORTAS=1 toda porta é aberta à vista, mesmo atrás de quem joga
 const { palco } = vida.visitas;

@@ -7,12 +7,16 @@ import type { Pessoa } from '../src/pessoas/mente/pessoa';
 import { Estorvos } from '../src/pessoas/mente/plano';
 import { ConsultaCidade } from '../src/real/consulta';
 import { FROTA_DA_RUA } from '../src/real/parados';
+import type { Porta } from '../src/real/portas';
 import { Visao } from '../src/real/visao';
+import type { PontoDeGente } from '../src/marcos/conhecidos/marco';
 import { bairroReal } from '../src/transito/cidade';
 import { Convivio } from '../src/transito/convivio';
 import type { Motorista } from '../src/transito/motorista';
 import { PASSO_RUA, Transito } from '../src/transito/transito';
 import { veiculoDe } from '../src/transito/veiculo';
+import { lotacao } from '../src/vida/lotacao';
+import { Missoes } from '../src/vida/missoes';
 import { Vagas } from '../src/vida/vagas';
 import { Visitas } from '../src/vida/visitas';
 import { gerar, lerCidade } from './apoio-real';
@@ -28,13 +32,27 @@ export interface Onde {
   gente?: number;
   visitas?: number;
   semente?: number;
+  /** Minutos desde a meia-noite. */
+  minutos?: number;
 }
 
-/** A vida da cidade em volta de um ponto, sem tela e sem física: a mesma conta do jogo. */
-export function cidadeViva({ x, z, carros: quantos = 26, gente = 26, visitas: limite = 8, semente = 1 }: Onde) {
+/** A vida da cidade em volta de um ponto, sem tela e sem física: a mesma conta do jogo. Sem dizer quantos, vale a lotação dali. */
+export function cidadeViva({ x, z, semente = 1, minutos = 16 * 60, ...pedido }: Onde) {
   const [i, j] = [Math.floor(x / 200), Math.floor(z / 200)];
   const dados = lerCidade({ i0: i - 3, i1: i + 3, j0: j - 3, j1: j + 3 });
   const cidade = new ConsultaCidade(dados.indice, dados.relevo, dados.blocos.values());
+  const [portas, lugares, doMapa] = [[] as Porta[], [] as PontoDeGente[], new Set<number>()];
+  for (let b = j - 1; b <= j + 1; b++) {
+    for (let a = i - 1; a <= i + 1; a++) {
+      if (!dados.blocos.has(`${a}_${b}`)) continue;
+      const g = gerar(dados, a, b);
+      portas.push(...g.portas);
+      lugares.push(...g.gente);
+      for (const p of g.parados) doMapa.add(p.id);
+    }
+  }
+  const { carros: quantos, gente } = { ...lotacao(portas, lugares, x, z, minutos), ...pedido };
+  const limite = pedido.visitas ?? Math.ceil(quantos * 0.4);
   const rede = bairroReal(cidade);
   const sorte = sorteio(semente * 97 + 3);
   const transito = new Transito(rede, semente);
@@ -50,27 +68,21 @@ export function cidadeViva({ x, z, carros: quantos = 26, gente = 26, visitas: li
   transito.entradas.limite = quantos;
   const multidao = new Multidao(rede.aPe, new Estorvos([]), semente);
   multidao.foco = { x, z, raio: 55 };
-  multidao.acompanharFoco(visao.escondido, () => undefined);
+  const missoes = Object.assign(new Missoes(multidao), { portas, lugares, limite: gente });
+  multidao.missoes = missoes;
+  multidao.acompanharFoco(visao.escondido, (p) => missoes.recomecar(p));
   const donos = Array.from({ length: 10 }, (_, k) => multidao.por(sortearAparencia(k * 13 + 5), 1e4, 1e4, 0, false));
   for (let n = 0; n < gente; n++) {
     let l: [number, number, number] | null = null;
     for (let t = 0; t < 30 && !l; t++) l = multidao.arredor!.lugar(multidao.foco, true);
-    if (l) multidao.por(sortearAparencia(n * 3 + 2), ...l);
+    if (l) missoes.recomecar(multidao.por(sortearAparencia(n * 3 + 2), ...l), true);
   }
   const convivio = new Convivio(transito, multidao, rede.aPe.travessias);
   const vagas = new Vagas(medidas);
   const visitas = new Visitas(transito, multidao, vagas, donos, sorte);
   visitas.limite = limite;
   visitas.escondido = visao.escondido;
-  const doMapa = new Set<number>();
-  for (let b = j - 1; b <= j + 1; b++) {
-    for (let a = i - 1; a <= i + 1; a++) {
-      if (!dados.blocos.has(`${a}_${b}`)) continue;
-      const g = gerar(dados, a, b);
-      visitas.portas = [...visitas.portas, ...g.portas];
-      for (const p of g.parados) doMapa.add(p.id);
-    }
-  }
+  visitas.portas = portas;
   vagas.mapa = { ha: (id) => doMapa.has(id), levar: () => true, devolver: () => undefined };
   vagas.entradas = visitas.portas.filter((p) => p.aberto);
   vagas.olhar(cidade.vias, x, z);
@@ -80,7 +92,7 @@ export function cidadeViva({ x, z, carros: quantos = 26, gente = 26, visitas: li
     convivio.avancar(dt + 1e-9, [], null);
     visitas.passo(dt, x, z);
   };
-  return { cidade, rede, transito, multidao, convivio, vagas, visitas, donos, visao, passo };
+  return { cidade, rede, transito, multidao, missoes, convivio, vagas, visitas, donos, visao, passo };
 }
 export type CidadeViva = ReturnType<typeof cidadeViva>;
 

@@ -1,4 +1,5 @@
 import type { PecaCrua } from '../marcos/bloco';
+import type { PontoDeGente } from '../marcos/conhecidos/marco';
 import type { Parada } from '../marcos/tipos';
 import { type PlanoCalcadas, desenharCalcadas, planejarCalcadas, semRua, tecerCalcadas } from './calcadas';
 import { plantarCampo } from './campo';
@@ -39,6 +40,8 @@ export interface BlocoGerado {
   parados: Parado[];
   /** Por onde se entra em cada prédio. */
   portas: Porta[];
+  /** Bancos e cantos dos pontos conhecidos em que cabe gente. */
+  gente: PontoDeGente[];
 }
 
 /** O terreno desta vizinhança: é uma função só das ruas em volta e do morro, então emenda de bloco a bloco. */
@@ -96,7 +99,7 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   }
   const casas = construirPredios(comercio.resto, chao, x0, z0, lado, true, viz, (m) => desenharCalcadas(m, calcadas));
   const soltas = { ...soltasDe(calcadas), placas };
-  return { i, j, x0, z0, malhas: t.malhas(), predios: casas.malhas, soltas, pecas: casas.pecas, comercio: comercio.pecas, parados, portas: [...comercio.portas, ...casas.portas], paradas: comercio.paradas };
+  return { i, j, x0, z0, malhas: t.malhas(), predios: casas.malhas, soltas, pecas: casas.pecas, comercio: comercio.pecas, parados, portas: [...comercio.portas, ...casas.portas], paradas: comercio.paradas, gente: comercio.gente };
 }
 
 /** Os prédios do bloco com tudo: janelas, grades, muros e quintais. É pesado, então só se pede para o que está perto. */

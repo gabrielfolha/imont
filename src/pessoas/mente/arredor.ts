@@ -43,7 +43,7 @@ export class Arredor {
   /** Um passo: olha uma pessoa por vez, para não pesar. */
   passo(gente: readonly Pessoa[], foco: { x: number; z: number; raio: number }): void {
     const p = gente[this.vez++ % (gente.length || 1)];
-    if (!p || p.caida || p.manca > 0 || p.guia !== 'mente') return;
+    if (!p || p.caida || p.manca > 0 || (p.guia !== 'mente' && p.guia !== 'cena')) return;
     const longe = Math.hypot(p.x - foco.x, p.z - foco.z) - foco.raio;
     // quem foi muito para trás (o jogador mudou de bairro) sai de qualquer jeito
     if (longe < SOBRA || (longe < 200 && !this.escondido(p.x, p.z))) return;
