@@ -159,6 +159,8 @@ const RIGIDEZ_PNEU_VERTICAL = 185_000;
 const AMORT_PNEU_VERTICAL = 900;
 /** Depois do batente a borracha acaba e a suspensão encosta no metal, em metros. */
 const FOLGA_BATENTE = 0.03;
+/** Sem ninguém dentro e quase quieto, até `ate` m/s, o atrito seco dos amortecedores prende o balanço que sobra. */
+const PRENDE = { amortecimento: 1, ate: 0.05 } as const;
 /** O aro encosta no chão quando o pneu amassa mais que esta fração da largura dele. */
 const FLANCO = 0.5;
 const RIGIDEZ_ARO = 700_000;
@@ -632,7 +634,8 @@ export class Carro implements Movel {
     const { sobe, desce, barra, batente, firma = 0 } = r.suspensao;
     const massa = MASSA_RODA * r.porte;
     const k = r.mola * this.ajustes.suspensao;
-    const c = r.amortecedor * Math.sqrt(this.ajustes.suspensao);
+    const seco = this.ocupado ? 0 : limitar(2 - this.agito / PRENDE.ate, 0, 1) * Math.max(0, PRENDE.amortecimento / r.suspensao.amortecimento - 1);
+    const c = r.amortecedor * (1 + seco) * Math.sqrt(this.ajustes.suspensao);
     const passou = Math.max(0, r.subida - sobe);
     let forca = r.cargaNominal + k * r.subida + c * (r.velocidade - velCima);
     forca += k * barra * (r.subida - vizinha.subida);
