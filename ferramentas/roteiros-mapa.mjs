@@ -1,4 +1,6 @@
-// Roteiro do mapa grande com destino. Abrir com IMONT_CONSULTA='?cidade'. Nada aqui imprime coordenada: a casa que o jogador escolhe fica só no navegador dele.
+// Roteiro do mapa grande com destino. Abrir com IMONT_CONSULTA='?mundo' ou '?cidade'. Nada aqui imprime coordenada: a casa que o jogador escolhe fica só no navegador dele.
+
+import { reNaCidade } from './roteiros-re.mjs';
 
 const jogo = (pagina, conta, dado) => pagina.evaluate(conta, dado);
 const esperarMapa = (pagina) => pagina.waitForFunction(() => window.__imont.jogo.mapa, null, { timeout: 30_000, polling: 100 });
@@ -41,10 +43,12 @@ const rolar = async (pagina, y, vezes) => {
 /** O pedido inteiro: abrir, olhar a cidade, marcar o trabalho, errar o caminho, chegar, marcar uma rua e abrir pelo mapa pequeno e pelo celular. */
 export async function mapaDestino({ pagina, foto }) {
   const saiu = (ok, frase) => console.log(ok ? 'certo ' : 'ERRADO', frase);
+  const menu = await jogo(pagina, () => window.__imont.jogo.tela !== 'jogando');
+  if (menu) await pagina.keyboard.press('Enter');
   await jogo(pagina, () => window.__imont.comandar({ freioMao: 1 }));
-  // do primeiro quadro da rua em diante, segundo a segundo
-  const comecou = await jogo(pagina, () => window.__quadros.findIndex((q) => q[2] !== undefined));
-  await pagina.waitForFunction((i) => performance.now() - window.__quadros[i][0] > 5200, comecou, { timeout: 15_000 });
+  // desde que ele pode andar, segundo a segundo
+  const comecou = await jogo(pagina, (m) => (m ? window.__quadros.length : window.__quadros.findIndex((q) => q[2] !== undefined)), menu);
+  await pagina.waitForFunction((i) => window.__quadros[i] && performance.now() - window.__quadros[i][0] > 5200, comecou, { timeout: 15_000 });
   console.log('primeiros 5 s, pior intervalo de cada:', await jogo(pagina, (i) => {
     const q = window.__quadros.slice(i);
     return [0, 1, 2, 3, 4].map((s) => {
@@ -52,6 +56,8 @@ export async function mapaDestino({ pagina, foto }) {
       return `${Math.max(0, ...l).toFixed(0)} ms (${l.length} quadros)`;
     }).join(', ');
   }, comecou));
+  // no mundo único ele acorda de pé: o roteiro começa ao volante
+  await jogo(pagina, () => { const { aPe } = window.__imont.jogo; if (aPe.fora) aPe.zerar(); });
   await esperarMapa(pagina);
   await medir(pagina, 'abrir pela primeira vez', async () => {
     await pagina.keyboard.press('KeyM');
@@ -124,4 +130,10 @@ export async function mapaDestino({ pagina, foto }) {
   saiu(await jogo(pagina, () => !!document.querySelector('.mapaCheio [data-ponto="carro"]')), 'o celular abriu o mapa grande, e a pé o carro dele está na lista');
   await foto('mapa-9-a-pe');
   await pagina.keyboard.press('KeyM');
+}
+
+/** O mapa e, na mesma página, a câmera de ré e o espelho. */
+export async function mapaERe(tudo) {
+  await mapaDestino(tudo);
+  await reNaCidade(tudo);
 }

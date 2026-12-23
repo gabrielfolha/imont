@@ -55,7 +55,7 @@ class Asfalto {
     for (const p of this.pedacos) {
       if (p.trecho === trecho) continue;
       const f = Math.min(1, Math.max(0, ((x - p.x) * p.dx + (z - p.z) * p.dz) / p.l2));
-      const falta = Math.hypot(x - p.x - p.dx * f, z - p.z - p.dz * f) - p.g;
+      const falta = Math.sqrt((x - p.x - p.dx * f) ** 2 + (z - p.z - p.dz * f) ** 2) - p.g;
       if (falta < perto.falta) perto = { falta, trecho: p.trecho, y: p.y + p.dy * f, traves: Math.abs(p.dx * dx + p.dz * dz) / Math.sqrt(p.l2) };
     }
     return perto;

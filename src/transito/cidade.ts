@@ -108,20 +108,33 @@ export function bairroReal(mapa: MapaDaCidade): BairroReal {
   return { ...b, vias, pontos, aPe: foraDoAsfalto(b.aPe, mapa.vias), linhas: linhasDeOnibus(vias, pontos) };
 }
 
+/** Lado do quadrado em que as pistas são procuradas, em metros. */
+const QUADRADO = 16;
+
 /** Tira os caminhos a pé que caem na pista de outra rua: o lado de dentro das avenidas de duas pistas e das praças. */
 function foraDoAsfalto(aPe: RedeAPe, vias: readonly PecaVia[]): RedeAPe {
-  const pistas = vias.filter((v) => v.tipo !== 'servico').map((v) => {
-    const [xs, zs] = [v.estacoes.map((e) => e.x), v.estacoes.map((e) => e.z)];
-    return { v, x0: Math.min(...xs) - v.g, x1: Math.max(...xs) + v.g, z0: Math.min(...zs) - v.g, z1: Math.max(...zs) + v.g };
-  });
-  const noAsfalto = (x: number, z: number): boolean => pistas.some(({ v, x0, x1, z0, z1 }) => {
-    if (x < x0 || x > x1 || z < z0 || z > z1) return false;
-    return v.estacoes.slice(1).some((b, i) => {
-      const a = v.estacoes[i]!;
+  // cada quadrado do mapa sabe os pedaços de pista que passam por ele
+  const grade = new Map<number, { x: number; z: number; dx: number; dz: number; l2: number; ate2: number }[]>();
+  const casa = (i: number, j: number) => i * 65536 + j;
+  for (const v of vias) {
+    if (v.tipo === 'servico') continue;
+    const r = v.g + 0.1;
+    for (let k = 1; k < v.estacoes.length; k++) {
+      const [a, b] = [v.estacoes[k - 1]!, v.estacoes[k]!];
       const [dx, dz] = [b.x - a.x, b.z - a.z];
-      const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-      return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < v.g + 0.1;
-    });
+      const p = { x: a.x, z: a.z, dx, dz, l2: dx * dx + dz * dz || 1, ate2: r * r };
+      for (let j = Math.floor((Math.min(a.z, b.z) - r) / QUADRADO); j <= Math.floor((Math.max(a.z, b.z) + r) / QUADRADO); j++) {
+        for (let i = Math.floor((Math.min(a.x, b.x) - r) / QUADRADO); i <= Math.floor((Math.max(a.x, b.x) + r) / QUADRADO); i++) {
+          const l = grade.get(casa(i, j));
+          if (l) l.push(p);
+          else grade.set(casa(i, j), [p]);
+        }
+      }
+    }
+  }
+  const noAsfalto = (x: number, z: number): boolean => (grade.get(casa(Math.floor(x / QUADRADO), Math.floor(z / QUADRADO))) ?? []).some((p) => {
+    const t = Math.min(1, Math.max(0, ((x - p.x) * p.dx + (z - p.z) * p.dz) / p.l2));
+    return (p.x + p.dx * t - x) ** 2 + (p.z + p.dz * t - z) ** 2 < p.ate2;
   });
   const passeios = aPe.passeios.filter((p) => !p.pontos.some(([x, , z]) => noAsfalto(x, z)));
   const ficam = new Set(passeios.map((p) => p.id));
