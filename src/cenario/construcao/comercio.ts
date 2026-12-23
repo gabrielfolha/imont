@@ -3,9 +3,11 @@ import { enrolar, janela, vidro } from './aberturas';
 import { LETREIROS, escreverLetreiro } from '../rua/escritos';
 import { type Canteiro, cinta, cobrir, janelasComuns, levantar, sortearJanelas, vaoJanela, vaoPorta } from './corpo';
 import { antena, arCondicionado, caixaDagua } from './miudezas';
-import { CONCRETO, FIBROCIMENTO, GRANITO, PVC, chance, entre, escolher } from './paleta';
+import { CONCRETO, FIBROCIMENTO, GRANITO, PVC, type Sorte, ZINCO, chance, entre, escolher } from './paleta';
 import { type Ponto, type Vao, arrumar, retangulo, volume } from './paredes';
 import { FORRO, cobertura, platibanda } from './telhados';
+import type { Malha } from '../malha';
+import { sorteio } from '../ruido';
 
 /** Chapa do letreiro, com a moldura e o nome da loja. */
 function letreiro(c: Canteiro, x0: number, x1: number, y: number, z: number): void {
@@ -18,6 +20,28 @@ function letreiro(c: Canteiro, x0: number, x1: number, y: number, z: number): vo
     const borda: Acabamento = { ...a, tinta: misturarCor(a.tinta, [0.9, 0.9, 0.88], 0.6) };
     for (const [y0, y1] of [[y, y + 0.04], [y + 0.71, y + 0.75]] as const) m.caixa(x0, x1, y0, y1, z + 0.12, z + 0.135, borda, 'fcb');
   });
+}
+
+const LONAS = ['#2f6b46', '#8e2f2a', '#27508a', '#b8742a', '#5d6266'].map((c) => acabamento('liso', c, { aspereza: 0.85, sujeira: 0.5 }));
+const LONA_CLARA = acabamento('liso', '#e6e0d0', { aspereza: 0.85, sujeira: 0.6 });
+
+/** Toldo de lona em cima das portas, preso na parede em `y`, com a saia na frente. */
+function toldo(m: Malha, x0: number, x1: number, y: number, r: Sorte): void {
+  const cor = escolher(r, LONAS);
+  const listras = !m.simples && chance(r, 0.6);
+  const [frente, baixo] = [1.15, y - 0.42];
+  const n = listras ? Math.max(3, Math.round((x1 - x0) / 0.32) | 1) : 1;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [x0 + ((x1 - x0) * i) / n, x0 + ((x1 - x0) * (i + 1)) / n];
+    const lona = i % 2 ? LONA_CLARA : cor;
+    m.face([[a, baixo, frente], [b, baixo, frente], [b, y, 0.02], [a, y, 0.02]], lona);
+    m.placa(a, b, baixo - 0.2, baixo, frente, lona);
+    m.com({ luz: 0.6 }, () => {
+      m.face([[b, baixo - 0.012, frente], [a, baixo - 0.012, frente], [a, y - 0.012, 0.02], [b, y - 0.012, 0.02]], lona);
+      m.face([[b, baixo - 0.2, frente - 0.006], [a, baixo - 0.2, frente - 0.006], [a, baixo, frente - 0.006], [b, baixo, frente - 0.006]], lona);
+    });
+  }
+  m.com({ classe: 'miudo' }, () => { for (const x of [x0 + 0.02, x1 - 0.02]) m.tubo([x, baixo, 0.02], [x, baixo, frente], 0.014, ZINCO, 5); });
 }
 
 /** Comércio no alinhamento da calçada: portas de enrolar, marquise e moradia ou sala em cima. */
@@ -61,7 +85,11 @@ export function loja(c: Canteiro, contornoSolto?: readonly Ponto[], andaresFixos
       if (!naRua(i)) return;
       m.entre(a, contorno[(i + 1) % contorno.length]!, (l) => {
         m.caixa(0, l, piso + terreo - 0.03, piso + terreo + 0.09, 0, entre(r, 0.9, 1.3), CONCRETO, 'fedcb', { topo: piso + terreo + 0.09 });
-        letreiro(c, 0.15, l - 0.15 - (andares > 1 && l > 6 ? 1.3 : 0), piso + 2.66, 0.0);
+        const fim = l - 0.15 - (andares > 1 && l > 6 ? 1.3 : 0);
+        letreiro(c, 0.15, fim, piso + 2.66, 0.0);
+        // sorteio à parte: ter toldo não muda o resto da loja
+        const lona = sorteio(Math.round((c.idade + l) * 1e4));
+        if (chance(lona, 0.45)) toldo(m, 0.15, fim, piso + 2.65, lona);
       });
     });
     let topo = meio;

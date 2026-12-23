@@ -1,7 +1,7 @@
 import type { Corpos } from './corpos';
 import type { NomeObjeto } from './objetos';
 
-export type NomeCoisa = Extract<NomeObjeto, 'cone' | 'cavalete' | 'saco' | 'orelhao' | 'banco' | 'propaganda' | 'banca' | 'ponto' | 'cacamba' | 'entulho'>;
+export type NomeCoisa = Extract<NomeObjeto, 'lixeira' | 'cone' | 'cavalete' | 'saco' | 'orelhao' | 'banco' | 'propaganda' | 'banca' | 'ponto' | 'cacamba' | 'entulho'>;
 
 /** O que se larga ou se planta na calçada e na beira da pista. */
 export interface Coisa {
@@ -21,6 +21,7 @@ const caixa = (l: number, f: number, alto: number): ParteCoisa => ({ x0: -l / 2,
 
 /** Medidas de cada uma, em metros. O desenho e a física leem daqui. */
 export const COISAS = {
+  lixeira: [caixa(0.7, 0.42, 1.05)],
   cone: [caixa(0.36, 0.36, 0.7)],
   cavalete: [caixa(1.2, 0.5, 1)],
   saco: [caixa(0.56, 0.56, 0.52)],

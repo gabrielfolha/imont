@@ -11,7 +11,7 @@ import { criarHorizonte } from './horizonte';
 import { Lampadas, pouparLampadas } from './luzes';
 import { Malha, type MateriaisMalha } from './malha';
 import { type Materiais, criarMateriais } from './materiais';
-import { criarLixeiras, criarPlacas } from './mobiliario';
+import { criarPlacas } from './mobiliario';
 import { Montador } from './montador';
 import { criarPredio } from './predio';
 import { criarRestaurante } from './restaurante';
@@ -69,7 +69,6 @@ export function montarMapa(m: Materiais, unicos: MateriaisMalha, mapa: Mapa, reg
         criarPostes(b.malha, pedaco, lotes);
         criarCoisas(b.malha, pedaco);
         criarPlacas(b, m, pedaco);
-        criarLixeiras(b, m, pedaco);
         criarArvores(b.malha, pedaco);
         criarManchas(b.malha, pedaco);
         pintarRua(b, m, pedaco);
