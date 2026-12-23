@@ -53,8 +53,8 @@ interface Freio {
 const TOCADA: Tocada = { ate: 44, acelera: 2, freia: 2, curva: 2 };
 /** Quanto se passa num cruzamento, em m/s. */
 const NA_ESQUINA = 6.5;
-/** O trilho encosta na guia nos últimos metros: antes daqui ele ainda está na faixa. */
-const ANTES_DA_VAGA = 15;
+/** O trilho encosta na guia nestes últimos metros. */
+const ENCOSTA = 18;
 /** Com vizinho a menos disto, de meio a meio, encostar é baliza, em metros. */
 const FOLGADA = 9;
 const FREIA: Ordem = { frente: 0, tras: 0.35, freioMao: 0 };
@@ -107,11 +107,13 @@ export class Motorista {
   semChao = false;
   readonly conta = { metros: 0, segundos: 0, esperou: 0, manobras: 0, res: 0, vagas: 0 };
   vaga: Lugar;
+  /** Há carro parado no caminho da guia: vai pela faixa até o lado da vaga e entra de lá. */
+  private aoLado = false;
   private vagas: Lugar[];
   private pontos: NoTrilho[] = [];
   private limite: number[] = [];
   private k = 0;
-  /** Até que metro do trilho ele vai: o fim, ou a faixa ao lado da vaga quando é preciso manobrar para entrar. */
+  /** Até que metro do trilho ele vai: o fim, ou antes de uma meia-volta. */
   private fim = 0;
   /** Depois da meia-volta no fim da rua, que se faz manobrando. */
   private retorno: NoTrilho | null = null;
@@ -124,7 +126,7 @@ export class Motorista {
   private passo = 0;
   private refez = { x: Infinity, z: Infinity };
   private ordem: Ordem = FREIA;
-  private manobra: { piloto: Piloto; ultima: Ordem; depois: Fase; esperou: number } | null = null;
+  private manobra: { piloto: Piloto; ultima: Ordem; depois: Fase; esperou: number; firme: boolean; preso: number } | null = null;
   private antes: Pose;
 
   constructor(private readonly rua: Rua, private readonly destino: { x: number; z: number }, private readonly aoMenos = 0, private readonly tocada = TOCADA) {
@@ -171,7 +173,10 @@ export class Motorista {
   }
 
   private decidir(dt: number): Ordem {
-    if (this.fase === 'pensando') this.sair();
+    if (this.fase === 'pensando') {
+      if (this.quieto < 0.3) return SEGURA;
+      this.sair();
+    }
     if (this.fase === 'rodando') return this.rodar(dt);
     if (this.fase === 're') return this.deRe(dt);
     return Math.abs(this.rua.passeio.carro.velocidade) > 0.1 ? FREIA : { frente: 0, tras: 0, freioMao: 1 };
@@ -191,7 +196,7 @@ export class Motorista {
       if (i && p.peca !== pontos[i - 1]!.peca) for (let j = Math.max(0, i - 5); j < Math.min(limite.length, i + 5); j++) limite[j] = Math.min(limite[j]!, NA_ESQUINA);
     });
     for (let i = limite.length - 2; i >= 0; i--) limite[i] = Math.min(limite[i]!, Math.sqrt(limite[i + 1]! ** 2 + 2 * this.tocada.freia * (pontos[i + 1]!.m - pontos[i]!.m)));
-    [this.pontos, this.limite, this.k, this.fim, this.conferida, this.retorno] = [pontos, limite, 0, pontos.at(-1)!.m, false, null];
+    [this.pontos, this.limite, this.k, this.fim, this.conferida, this.aoLado, this.retorno] = [pontos, limite, 0, pontos.at(-1)!.m, false, false, null];
     this.refez = this.aqui;
     this.acharRetorno();
     return true;
@@ -206,6 +211,21 @@ export class Motorista {
     this.retorno = volta;
     this.fim = Math.max(pontos[this.k]!.m, pontos[i]!.m - 3);
     for (let k = i; k >= 0; k--) this.limite[k] = Math.min(this.limite[k]!, Math.sqrt(2 * this.tocada.freia * Math.max(0.05, pontos[i]!.m - pontos[k]!.m)));
+  }
+
+  /** Tira do fim do trilho a parte que encosta: junto dos carros parados ele não teria como manobrar. */
+  private irAoLado(): void {
+    const { cidade: { ruas } } = this.rua;
+    const ultimo = this.pontos.at(-1)!;
+    this.aoLado = true;
+    for (const p of this.pontos) {
+      if (p.m < ultimo.m - ENCOSTA || p.peca !== ultimo.peca) continue;
+      const r = ruas.perto(p.x, p.z, (i) => i === p.peca);
+      if (!r) continue;
+      const { rumo } = ruas.eixo(r.peca, r.s);
+      const { x, z } = ruas.ponto({ ...r, fora: ruas.faixa(r.peca, Math.cos(p.rumo - rumo) >= 0 ? 1 : -1) });
+      Object.assign(p, { x, z });
+    }
   }
 
   private get parados() {
@@ -234,7 +254,7 @@ export class Motorista {
       const l = ficha.entreEixos;
       const eixo = recuar(de, l / 2);
       const piloto = new Piloto((p) => seguir(p, eixo, trechos, l, geometriaDirecao(ficha).estercoMaximo, () => ladeira), PASSO);
-      this.manobra = { piloto, ultima: SEGURA, depois, esperou: 0 };
+      this.manobra = { piloto, ultima: SEGURA, depois, esperou: 0, firme: false, preso: 0 };
       this.fase = 'manobrando';
       this.conta.manobras++;
       return true;
@@ -252,6 +272,14 @@ export class Motorista {
       return { ...SEGURA, volante: m.ultima.volante ?? 0 };
     }
     this.porque = '';
+    // com o carro ainda rolando a ré não entraria: segura até ele ir para P
+    if (!(m.firme ||= cambio.marcha === 'P')) return SEGURA;
+    m.preso = this.quieto > 0 && Math.max(m.ultima.frente ?? 0, m.ultima.tras ?? 0) > 0.6 ? m.preso + PASSO : 0;
+    if (m.preso > 5) {
+      this.manobra = null;
+      this.recuarUmPouco();
+      return SEGURA;
+    }
     m.ultima = m.piloto.comando({ ...recuar(this.aqui, ficha.entreEixos / 2), velocidade: carro.velocidade });
     if (!m.piloto.pronto) return m.ultima;
     this.manobra = null;
@@ -305,7 +333,7 @@ export class Motorista {
     const { m: m0 } = pontos[k]!;
     if (!this.conferida && !this.retorno && this.falta < 26) {
       this.conferida = true;
-      if (!this.desimpedido(m0, Infinity)) this.fim = Math.max(m0, pontos.at(-1)!.m - ANTES_DA_VAGA);
+      if (!this.desimpedido(m0, Infinity)) this.irAoLado();
     }
     const resta = this.fim - m0;
     if ((resta < 0.5 || k === pontos.length - 1) && Math.abs(v) < 0.2) return this.chegar();
@@ -431,9 +459,10 @@ export class Motorista {
 
   /** O fim do trilho: está na vaga, ou ao lado dela para entrar manobrando. */
   private chegar(): Ordem {
+    if (this.quieto < 0.3) return SEGURA;
     if (this.retorno) {
       if (!this.manobrar(this.retorno, 'rodando')) this.desistir('não coube a meia-volta');
-    } else if (this.fim >= this.pontos.at(-1)!.m - 0.6) this.fase = 'encostado';
+    } else if (!this.aoLado) this.fase = 'encostado';
     else if (!this.manobrar(this.vaga, 'encostado')) this.outraVaga();
     return FREIA;
   }
