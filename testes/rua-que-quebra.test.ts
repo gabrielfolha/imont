@@ -15,8 +15,11 @@ import type { Bloco } from '../src/real/formato';
 import type { Gerador } from '../src/real/gerador';
 import { detalharBloco, gerarBloco } from '../src/real/gerar';
 import type { NomeMalha } from '../src/real/malha';
+import { ConsultaCidade } from '../src/real/consulta';
 import { Passeio } from '../src/real/passeio';
 import { RuaQueQuebra } from '../src/real/rua-que-quebra';
+import { bairroReal } from '../src/transito/cidade';
+import { PontosNaRua } from '../src/transito/ponto3d';
 import { NADA, jolt } from './apoio';
 import { lerCidade } from './apoio-real';
 
@@ -217,6 +220,51 @@ describe('o que se derruba nas ruas da cidade', () => {
     expect(solto(c)).toBe(true);
     expect(quem).toBeGreaterThan(0);
   });
+
+  it('a placa do ponto de ônibus cai, e continua caída quando o ponto sai da rua e volta', async () => {
+    const c = lerCidade();
+    const rede = bairroReal(new ConsultaCidade(c.indice, c.relevo, c.blocos.values()));
+    const pontos3d = new PontosNaRua((x, z) => p.mundo.alturaAbaixo(x, 600, z, 800) ?? c.relevo.altura(x, z));
+    const trocar = (r: Pick<typeof rede, 'pontos' | 'vias'>) => [...pontos3d.trocar(r as typeof rede)];
+    trocar(rede);
+    // o jogo já anda quando a vida chega
+    p.carro.colocar([X + 1400, 900, Z], [0, 0, 0, 1]);
+    rodar(0.2);
+    pontos3d.usarCanteiro(rua);
+    const todas = () => [...(rua as unknown as { pedacos: Map<string, { coisas: Coisa[] }> }).pedacos].filter(([k]) => k.startsWith('ponto ')).flatMap(([, q]) => q.coisas);
+    expect(todas().length).toBe(pontos3d.placas.length);
+    let alvo: Coisa | undefined;
+    for (const o of todas().sort((a, b) => Math.hypot(a.peca.x - X, a.peca.z - Z) - Math.hypot(b.peca.x - X, b.peca.z - Z))) {
+      await cidade.esperar(o.peca.x, o.peca.z);
+      rua.seguir(o.peca.x, o.peca.z);
+      if (ladoLivre(o)) {
+        alvo = o;
+        break;
+      }
+    }
+    const { chave, objetos: [objeto], peca: { x, z } } = alvo!;
+    lancar(p.dele, alvo!, 40);
+    rodar(3, x, z);
+    expect(solto(alvo!)).toBe(true);
+    // sai da frente, e o que estava escorado no carro acaba de cair
+    p.carro.colocar([X + 1400, 900, Z], [0, 0, 0, 1]);
+    rodar(5, x, z);
+    const antes = p.quebra.mexidos.get(objeto!)!.agora.pos;
+    trocar({ pontos: new Map(), vias: rede.vias });
+    expect(todas().length).toBe(0);
+    rodar(1, x, z);
+    trocar(rede);
+    rodar(1, x, z);
+    const volta = todas().find((o) => o.chave === chave)!;
+    expect(volta).toBe(alvo);
+    expect(solto(volta)).toBe(true);
+    // o ponto foi erguido de novo, com a placa em pé: ela tem de sumir das malhas novas
+    expect(volta.trechos.longe.length).toBeGreaterThan(0);
+    expect(pontos(volta.trechos.longe)).toBeLessThanOrEqual(volta.trechos.longe.length);
+    const agora = p.quebra.mexidos.get(objeto!)!.agora.pos;
+    expect(Math.hypot(agora[0] - antes[0], agora[1] - antes[1], agora[2] - antes[2])).toBeLessThan(0.05);
+    trocar({ pontos: new Map(), vias: rede.vias });
+  }, 60_000);
 
   it('o bloco vai embora e volta: o que caiu continua caído, no mesmo lugar, e o resto volta em pé', async () => {
     // o carro sai de perto, o que estava escorado nele acaba de cair e o que ainda rolava para

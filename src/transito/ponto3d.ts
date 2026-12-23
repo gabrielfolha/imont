@@ -3,9 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Fatia, Peca } from '../cenario/malha';
 import { emVolta } from '../fisica/matematica';
 import { type NomeObjeto, type Objeto, SEM_GIRO } from '../mapa/objetos';
-import { type Forma2, vistoDeCima } from '../pessoas/mente/plano';
 import { FIRME } from '../quebra/reacoes';
-import type { RedeViaria } from './rede';
+import type { Servico } from '../vida/servicos';
+import type { RedeViaria, Via } from './rede';
 
 /** Abrigo: comprimento ao longo da rua, fundo, altura; e quanto fica atrás da frente do ônibus e longe da guia. */
 const ABRIGO = { comprimento: 3.6, fundo: 1.15, alto: 2.45, atras: 4.1, guia: 1.72 };
@@ -159,37 +159,100 @@ function abrigo(no: Lugar, firmes: Objeto[]): Pecas {
   return p;
 }
 
-/** As placas de todos os pontos de ônibus, e um abrigo onde a calçada deixa. `firmes` é o que segura um carro, `placas` o que ele derruba, com o trecho das malhas de cada uma, e `estorvos` tudo isso para quem anda. */
-export function pontosNaRua(rede: RedeViaria, altura: (x: number, z: number) => number): { grupo: Group; firmes: Objeto[]; placas: { objeto: Objeto; peca: Peca }[]; estorvos: Forma2[] } {
-  const grupo = new Group();
-  const firmes: Objeto[] = [];
-  const placas: { objeto: Objeto; peca: Peca }[] = [];
-  const ferro = new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 });
-  const papel = new MeshStandardMaterial({ map: cartazes(), roughness: 0.6 });
-  const vidro = new MeshStandardMaterial({ color: '#9fb7b4', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.28 });
-  for (const [id, s] of rede.pontos ?? []) {
-    const via = rede.vias.get(id)!;
+/** O que um carro derruba, com o corpo e o trecho das malhas dele. */
+export interface Derrubavel {
+  objeto: Objeto;
+  peca: Peca;
+}
+
+/** Quem cuida do que se derruba: fica sabendo do que entra na rua e do que sai, pelo nome do lugar. */
+export interface Canteiro {
+  plantar(nome: string, prontas: readonly Derrubavel[]): void;
+  saiu(nome: string): void;
+}
+
+interface Ponto {
+  malhas: Mesh[];
+  firmes: Objeto[];
+  placa: Derrubavel;
+}
+
+/** As placas dos pontos de ônibus em volta de quem joga, e um abrigo onde a calçada deixa. */
+export class PontosNaRua {
+  readonly grupo = new Group();
+  private readonly todos = new Map<string, Ponto>();
+  private readonly materiais = {
+    ferros: new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 }),
+    papeis: new MeshStandardMaterial({ map: cartazes(), roughness: 0.6 }),
+    vidros: new MeshStandardMaterial({ color: '#9fb7b4', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.28 }),
+  };
+
+  private canteiro: Canteiro | null = null;
+
+  constructor(private readonly altura: (x: number, z: number) => number) {}
+
+  /** A placa cai: quem lhe dá corpo é `canteiro`, avisado das que já estão de pé e das que entrarem e saírem. */
+  usarCanteiro(canteiro: Canteiro): void {
+    this.canteiro = canteiro;
+    for (const [nome, { placa }] of this.todos) canteiro.plantar(`ponto ${nome}`, [placa]);
+  }
+
+  /** Ergue os que faltam e tira os que não são desta rede, um de cada vez. */
+  *trocar(rede: RedeViaria): Servico {
+    const ficam = new Set<string>();
+    for (const [id, s] of rede.pontos ?? []) {
+      const via = rede.vias.get(id)!;
+      const { x, z } = via.linha.em(s);
+      const nome = `${x.toFixed(0)},${z.toFixed(0)}`;
+      ficam.add(nome);
+      if (this.todos.has(nome)) continue;
+      const ponto = this.erguer(via, s);
+      this.todos.set(nome, ponto);
+      this.grupo.add(...ponto.malhas);
+      this.canteiro?.plantar(`ponto ${nome}`, [ponto.placa]);
+      yield;
+    }
+    for (const [nome, { malhas }] of this.todos) {
+      if (ficam.has(nome)) continue;
+      this.todos.delete(nome);
+      this.canteiro?.saiu(`ponto ${nome}`);
+      this.grupo.remove(...malhas);
+      for (const m of malhas) m.geometry.dispose();
+    }
+  }
+
+  /** O que segura um carro: o abrigo. */
+  get firmes(): Objeto[] {
+    return [...this.todos.values()].flatMap((p) => p.firmes);
+  }
+
+  /** O que ele derruba, e de que quem anda também desvia. */
+  get placas(): Objeto[] {
+    return [...this.todos.values()].map((p) => p.placa.objeto);
+  }
+
+  private erguer(via: Via, s: number): Ponto {
+    const firmes: Objeto[] = [];
     const no: Lugar = (atras, dentro) => {
       const p = via.linha.em(s - atras, -via.guia - dentro);
-      const y = altura(p.x, p.z);
+      const y = this.altura(p.x, p.z);
       return { ...p, y, m: new Matrix4().makeRotationY(p.rumo).setPosition(p.x, y, p.z) };
     };
     const { p: daPlaca, objeto } = placa(no);
     const partes = [daPlaca, ...(via.calcada >= CABE_ABRIGO ? [abrigo(no, firmes)] : [])];
     const fatias: Fatia[] = [];
     // cada ponto é um conjunto: o que está fora do quadro nem se desenha
-    for (const [k, m] of [['ferros', ferro], ['papeis', papel], ['vidros', vidro]] as const) {
+    const malhas = (['ferros', 'papeis', 'vidros'] as const).flatMap((k) => {
       const l = partes.flatMap((p) => p[k]);
-      if (!l.length) continue;
-      const malha = new Mesh(mergeGeometries(l), m);
+      if (!l.length) return [];
+      const malha = new Mesh(mergeGeometries(l), this.materiais[k]);
       malha.castShadow = k === 'ferros';
       malha.receiveShadow = true;
-      grupo.add(malha);
       // a placa vem primeiro em cada malha
-      const total = daPlaca[k].reduce((s, g) => s + g.index!.count, 0);
+      const total = daPlaca[k].reduce((soma, g) => soma + g.index!.count, 0);
       if (total > 0) fatias.push({ malha, inicio: 0, total });
-    }
-    placas.push({ objeto, peca: { nome: 'placa', x: objeto.pos[0], z: objeto.pos[2], dx: 1, dz: 0, fatias } });
+      return [malha];
+    });
+    return { malhas, firmes, placa: { objeto, peca: { nome: 'placa', x: objeto.pos[0], z: objeto.pos[2], dx: 1, dz: 0, fatias } } };
   }
-  return { grupo, firmes, placas, estorvos: [...firmes, ...placas.map((p) => p.objeto)].map(vistoDeCima) };
 }

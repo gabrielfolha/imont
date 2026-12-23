@@ -5,6 +5,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
 import { espelhoDaPorta } from '../carros/comum/espelhos';
+import { type Servico, ateOFim } from '../vida/servicos';
 
 export type LadoCarro = 'E' | 'D';
 
@@ -307,16 +308,10 @@ function espessura(k: Contorno, s: number, folga: number, ate: number): Mesh {
 const prontas = new WeakMap<ModeloCarro, Portas | null>();
 
 /** Separa as duas portas da frente. Carro sem emenda de porta na lataria devolve nulo: entra-se nele sem abrir nada. */
-export function portasDe(m: ModeloCarro, f: FichaCarro): Portas | null {
-  const conta = soltarPortas(m, f);
-  for (;;) {
-    const r = conta.next();
-    if (r.done) return r.value;
-  }
-}
+export const portasDe = (m: ModeloCarro, f: FichaCarro): Portas | null => ateOFim(soltarPortas(m, f));
 
 /** O mesmo que `portasDe`, aos pedaços: quem chama continua quando puder, e o quadro não engasga. */
-export function* soltarPortas(m: ModeloCarro, f: FichaCarro): Generator<void, Portas | null> {
+export function* soltarPortas(m: ModeloCarro, f: FichaCarro): Servico<Portas | null> {
   const antes = prontas.get(m);
   if (antes !== undefined) return antes;
   const malhas = m.grupo.children.filter((o): o is Mesh => o instanceof Mesh && o.name in { pintura: 1, paleta: 1, vidro: 1, setaEsquerda: 1, setaDireita: 1 });

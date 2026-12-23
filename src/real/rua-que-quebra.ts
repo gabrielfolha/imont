@@ -8,6 +8,7 @@ import type { Objeto } from '../mapa/objetos';
 import { sorteio } from '../mapa/sorteio';
 import { type Forma2, vistoDeCima } from '../pessoas/mente/plano';
 import type { Quebra } from '../quebra/quebra';
+import type { Canteiro, Derrubavel } from '../transito/ponto3d';
 import { ChaoLembrado } from './chao-lembrado';
 import { type PecasCruas, type Solta, type Soltas, type VaoNaRua, desenharSolta, fatiasDe, objetosDe } from './soltas';
 import { semente } from './trechos';
@@ -51,7 +52,7 @@ const lugar = (...n: number[]) => n.map((v) => v.toFixed(2)).join('|');
  * O que se derruba nas ruas da cidade. Longe é só desenho, no meio das malhas do bloco; perto de quem joga cada coisa
  * ganha um corpo, e a que alguém acerta é desenhada de novo, sozinha. O bloco pode sair e voltar: o que caiu continua caído.
  */
-export class RuaQueQuebra {
+export class RuaQueQuebra implements Canteiro {
   readonly quebrados: Quebrados;
   private readonly pedacos = new Map<string, Pedaco>();
   /** O que alguém já tirou do lugar em blocos que foram embora. */
@@ -80,9 +81,14 @@ export class RuaQueQuebra {
     this.por(bloco, { coisas, vaos: soltas.vaos.map((v) => this.fios(v)) });
   }
 
-  /** Coisas com o desenho e o corpo já prontos, que não saem com bloco nenhum. */
-  plantar(nome: string, prontas: readonly { objeto: Objeto; peca: Peca }[]): void {
-    this.por(nome, { coisas: prontas.map(({ objeto, peca }) => ({ chave: nome, peca, objetos: [objeto], dentro: false, conhecida: false, trechos: { longe: peca.fatias, perto: [] } })), vaos: [] });
+  /** Coisas com o desenho e o corpo já prontos, que entram e saem por outra conta que não a dos blocos. O mesmo `nome` é o mesmo lugar: o que caiu ali continua caído. */
+  plantar(nome: string, prontas: readonly Derrubavel[]): void {
+    const coisas = prontas.map(({ objeto, peca }, n) => {
+      const c = this.lembrar(`${nome}|${n}`, () => ({ peca, objetos: [objeto] }));
+      c.trechos = { longe: peca.fatias, perto: [] };
+      return c;
+    });
+    this.por(nome, { coisas, vaos: [] });
   }
 
   private por(bloco: string, p: Pedaco): void {
@@ -119,7 +125,7 @@ export class RuaQueQuebra {
     }
   }
 
-  /** O bloco saiu. O que estava caído nele fica guardado, sem aparecer. */
+  /** O bloco, ou o que se plantou com este nome, saiu. O que estava caído nele fica guardado, sem aparecer. */
   saiu(bloco: string): void {
     const p = this.pedacos.get(bloco);
     if (!p) return;
@@ -189,12 +195,14 @@ export class RuaQueQuebra {
   // ---- cada coisa
 
   private coisa(s: Solta, x0: number, z0: number): DaRua {
-    const chave = `${s.nome}|${lugar(s.x, s.z)}`;
+    return this.lembrar(`${s.nome}|${lugar(s.x, s.z)}`, () => ({ peca: { nome: s.nome, x: s.x, z: s.z, dx: s.dx, dz: s.dz, fatias: [], refazer: s.nome === 'placa' ? undefined : () => this.redesenhar(s, x0, z0) }, objetos: objetosDe(s) }));
+  }
+
+  /** A que alguém já mexeu e que foi embora com o lugar dela ou, se não houver, uma nova. */
+  private lembrar(chave: string, nova: () => Pick<DaRua, 'peca' | 'objetos'>): DaRua {
     const ja = this.mexidas.get(chave);
     this.mexidas.delete(chave);
-    if (ja) return ja;
-    const refazer = s.nome === 'placa' ? undefined : () => this.redesenhar(s, x0, z0);
-    return { chave, peca: { nome: s.nome, x: s.x, z: s.z, dx: s.dx, dz: s.dz, fatias: [], refazer }, objetos: objetosDe(s), dentro: false, conhecida: false, trechos: semTrechos() };
+    return ja ?? { chave, ...nova(), dentro: false, conhecida: false, trechos: semTrechos() };
   }
 
   private fios({ de, ate, casa }: VaoNaRua): FiosDaRua {

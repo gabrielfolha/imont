@@ -37,11 +37,17 @@ export class Entradas {
   foco: Foco | null = null;
   /** Dá para um carro surgir ou sumir aqui sem ninguém ver? */
   escondido: (x: number, z: number) => boolean = () => true;
-  private readonly pontas: readonly Via[];
-  private readonly ruas: readonly Via[];
+  private pontas: readonly Via[] = [];
+  private ruas: readonly Via[] = [];
   private perto: { x: number; z: number; ruas: readonly Via[] } = { x: Infinity, z: 0, ruas: [] };
 
-  constructor(private readonly rede: RedeViaria, private readonly sorte: () => number, private readonly vagas: Vagas) {
+  constructor(private rede: RedeViaria, private readonly sorte: () => number, private readonly vagas: Vagas) {
+    this.trocarRede(rede);
+  }
+
+  trocarRede(rede: RedeViaria): void {
+    this.rede = rede;
+    this.perto = { x: Infinity, z: 0, ruas: [] };
     const chega = new Set([...rede.vias.values()].flatMap((v) => v.depois));
     this.pontas = [...rede.vias.values()].filter((v) => !chega.has(v.id));
     this.ruas = [...rede.vias.values()].filter((v) => !v.passa && v.linha.total > 16);
@@ -83,8 +89,10 @@ export class Entradas {
       const some = () => this.sumido(c, m.manobra ? () => p : (s) => m.em(m.s - s));
       // a rua esvazia de noite sem ninguém ver: vai embora quem já está fora de vista
       const demais = comuns > this.limite && !m.linha && !m.manobra && longe > foco.perto - foco.longe;
+      // o ônibus cuja volta ficou para trás vai pegar outra
+      const perdido = m.linha !== null && !m.linha.inteira;
       // quem vem para uma vaga pode dar uma volta por fora
-      if (longe > foco.longe || (!m.chegada && (longe > SOBRA || demais) && some())) {
+      if (longe > foco.longe || (!m.chegada && (longe > SOBRA || demais || perdido) && some())) {
         this.fora.add(m);
         if (!m.linha && !m.naVaga) comuns--;
       }
