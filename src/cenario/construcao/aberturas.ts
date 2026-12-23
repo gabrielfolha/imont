@@ -164,12 +164,13 @@ export function portao(m: Malha, x0: number, x1: number, y0: number, y1: number,
   }
 }
 
-/** Porta de aço de enrolar, com as guias, a soleira e a caixa do rolo. */
-export function enrolar(a: Acabamento, aberta = 0): NonNullable<Vao['desenhar']> {
+/** Porta de aço de enrolar, com as guias, a soleira e a caixa do rolo. Sem cômodo atrás, `escuro` tapa a parte aberta: ali também se bate. */
+export function enrolar(a: Acabamento, aberta = 0, escuro?: Acabamento): NonNullable<Vao['desenhar']> {
   return (m, { x0, x1, y0, y1, recuo }) => {
     const z = -recuo + 0.03;
     const baixo = y0 + (y1 - y0) * aberta;
     m.placa(x0, x1, baixo, y1, z, a, { topo: y1, aperto: 0.75 });
+    if (aberta && escuro) m.com({ luz: 0.12 }, () => m.placa(x0, x1, y0, baixo, z - 0.01, escuro));
     m.caixa(x0, x1, baixo, baixo + 0.07, z - 0.01, z + 0.025, acabamento('liso', '#6b6c6b', { aspereza: 0.6, metal: true }), 'fcb');
     m.com({ classe: 'miudo' }, () => {
       for (const [p, q] of [[x0, x0 + 0.06], [x1 - 0.06, x1]] as const) m.caixa(p, q, y0, y1, z - 0.02, z + 0.04, acabamento('liso', '#7b7d7d', { aspereza: 0.6, metal: true }), 'fed');

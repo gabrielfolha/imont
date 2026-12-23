@@ -44,6 +44,8 @@ function toldo(m: Malha, x0: number, x1: number, y: number, r: Sorte): void {
   m.com({ classe: 'miudo' }, () => { for (const x of [x0 + 0.02, x1 - 0.02]) m.tubo([x, baixo, 0.02], [x, baixo, frente], 0.014, ZINCO, 5); });
 }
 
+/** Atrás da porta entreaberta não há cômodo: só o escuro dele. */
+const PENUMBRA = acabamento('liso', '#2a2622', { aspereza: 1 });
 /** A porta de aço quase no plano da parede: é ali que o carro encosta. */
 const RECUO_PORTA = 0.05;
 
@@ -70,7 +72,7 @@ export function loja(c: Canteiro, contornoSolto?: readonly Ponto[], andaresFixos
           janela({ ...p, esquadria: acabamento('liso', '#8f9294', { aspereza: 0.5, metal: true }) }, r, 'fixa', { peitoril: GRANITO })(q, v);
           q.caixa(v.x0, v.x1, v.y1 - 0.4, v.y1 - 0.34, -0.1, -0.06, acabamento('liso', '#8f9294', { metal: true, aspereza: 0.5 }), 'fcb');
         }
-        : enrolar(aco, chance(r, 0.12) ? 0.3 : 0),
+        : enrolar(aco, chance(r, 0.12) ? 0.3 : 0, PENUMBRA),
     });
     const meio = levantar(c, {
       contorno, piso, andares: 1, pe: terreo,

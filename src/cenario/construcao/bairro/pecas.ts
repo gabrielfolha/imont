@@ -1,5 +1,5 @@
 import { type Acabamento, acabamento } from '../../camadas';
-import type { Malha, P3 } from '../../malha';
+import type { Malha, OpcoesFace, P3 } from '../../malha';
 import { type TipoJanela, vidro } from '../aberturas';
 import { CIMENTO_VELHO, CONCRETO, GRANITO, type Paleta, type Sorte, ZINCO, chance, entre } from '../paleta';
 import type { Vao } from '../paredes';
@@ -8,6 +8,9 @@ import type { Ret } from './regiao';
 const INOX = acabamento('liso', '#b9bbb9', { aspereza: 0.35, metal: true });
 const VERDE = acabamento('liso', '#9db4ad', { aspereza: 0.12 });
 const FUME = acabamento('liso', '#4a5557', { aspereza: 0.12 });
+/** Caixa em pé, no quadro de quem desenha. O que se vê e o que segura o carro saem da mesma. */
+export interface Caixa extends Ret { y0: number; y1: number }
+const encaixotar = (m: Malha, c: Caixa, a: Acabamento, faces: string, o?: OpcoesFace): void => m.caixa(c.x0, c.x1, c.y0, c.y1, c.z0, c.z1, a, faces, o);
 export const AREIA = acabamento('terra', '#e6d0a8');
 export const BRITA = acabamento('concreto', '#a7a5a0');
 
@@ -122,13 +125,13 @@ export function coluna(m: Malha, x: number, z: number, y0: number, y1: number, t
   if (tipo === 'pedra') m.caixa(x - 0.16, x + 0.16, y0, y0 + 0.95, z - 0.16, z + 0.16, acabamento('pedra', '#fff8ec'), 'ftedc');
 }
 
-/** Degraus de cimento de `y1` até `y0`, descendo para +z a partir de `z`. */
-export function degraus(m: Malha, x0: number, x1: number, y0: number, y1: number, z: number, a: Acabamento = CIMENTO_VELHO): number {
+/** Degraus de `y1` até `y0`, descendo para +z a partir de `z`. */
+export function planejarDegraus(x0: number, x1: number, y0: number, y1: number, z: number): Caixa[] {
   const n = Math.max(1, Math.ceil((y1 - y0) / 0.18));
   const h = (y1 - y0) / n;
-  for (let i = 1; i < n; i++) m.caixa(x0, x1, y0 - 0.25, y1 - i * h, z + (i - 1) * 0.3, z + i * 0.3, a, 'fedc');
-  return (n - 1) * 0.3;
+  return Array.from({ length: n - 1 }, (_, i): Caixa => ({ x0, x1, y0: y0 - 0.25, y1: y1 - (i + 1) * h, z0: z + i * 0.3, z1: z + (i + 1) * 0.3 }));
 }
+export const degraus = (m: Malha, lances: readonly Caixa[], a: Acabamento = CIMENTO_VELHO): void => { for (const c of lances) encaixotar(m, c, a, 'fedc'); };
 
 /** Piso estendido por cima do terreno, em quadros que acompanham a altura dele. Devolve os cantos, para a física pisar no mesmo lugar. */
 export function tapete(r: Ret, altura: (x: number, z: number) => number, passo = 1.6): P3[][] {
@@ -153,23 +156,27 @@ export function guardaCorpoVidro(m: Malha, x0: number, x1: number, y: number, z:
   });
 }
 
-/** Monte de areia, brita ou terra. */
-export function monte(m: Malha, x: number, z: number, y: number, raio: number, alto: number, a: Acabamento, r: Sorte): void {
-  const n = 9;
-  const volta = Array.from({ length: n }, (_, i): P3 => {
+/** Monte de areia, brita ou terra: oito beiras no chão e o cume. */
+export interface Monte { beiras: readonly P3[]; cume: P3 }
+export function planejarMonte(x: number, z: number, raio: number, alto: number, chao: (x: number, z: number) => number, r: Sorte): Monte {
+  const n = 8;
+  const beiras = Array.from({ length: n }, (_, i): P3 => {
     const k = raio * entre(r, 0.85, 1.12);
-    return [x + Math.cos((i / n) * Math.PI * 2) * k, y - 0.1, z - Math.sin((i / n) * Math.PI * 2) * k];
+    const [px, pz] = [x + Math.cos((i / n) * Math.PI * 2) * k, z - Math.sin((i / n) * Math.PI * 2) * k];
+    return [px, chao(px, pz) - 0.1, pz];
   });
-  const cume: P3 = [x + raio * 0.1, y + alto, z];
-  volta.forEach((p, i) => m.face([p, volta[(i + 1) % n]!, cume], a));
+  return { beiras, cume: [x + raio * 0.1, chao(x, z) + alto, z] };
 }
+export const monte = (m: Malha, { beiras, cume }: Monte, a: Acabamento): void => beiras.forEach((p, i) => m.face([p, beiras[(i + 1) % beiras.length]!, cume], a));
+/** As mesmas faces, de duas em duas, em quadros que a roda sobe. */
+export const encosta = ({ beiras, cume }: Monte): P3[][] => beiras.flatMap((p, i) => (i % 2 ? [] : [[cume, p, beiras[i + 1]!, beiras[(i + 2) % beiras.length]!]]));
 
-/** Pilha de tijolo de seis furos ou de telha à espera do pedreiro. */
-export function pilha(m: Malha, x: number, z: number, y: number, a: Acabamento, r: Sorte): void {
+/** Pilha de tijolo de seis furos ou de telha à espera do pedreiro, com a fiada solta de cima. */
+export function planejarPilha(x: number, z: number, y: number, r: Sorte): Caixa[] {
   const [l, h, f] = [entre(r, 0.9, 1.5), entre(r, 0.5, 1.0), entre(r, 0.6, 0.9)];
-  m.caixa(x, x + l, y - 0.1, y + h, z - f, z, a, 'ftedc', { aperto: 1.4 });
-  m.caixa(x + l * 0.1, x + l * 0.6, y + h, y + h + 0.2, z - f * 0.8, z - f * 0.1, a, 'ftedc', { aperto: 1.4 });
+  return [{ x0: x, x1: x + l, y0: y - 0.1, y1: y + h, z0: z - f, z1: z }, { x0: x + l * 0.1, x1: x + l * 0.6, y0: y + h, y1: y + h + 0.2, z0: z - f * 0.8, z1: z - f * 0.1 }];
 }
+export const pilha = (m: Malha, caixas: readonly Caixa[], a: Acabamento): void => { for (const c of caixas) encaixotar(m, c, a, 'ftedc', { aperto: 1.4 }); };
 
 /** Cestinho de lixo no poste, na beira da calçada. */
 export function lixeira(m: Malha, x: number, y: number, z: number, a: Acabamento): void {
@@ -179,11 +186,17 @@ export function lixeira(m: Malha, x: number, y: number, z: number, a: Acabamento
     for (let i = 0; i < 6; i++) for (const dz of [-0.2, 0.19]) m.caixa(x - 0.36 + i * 0.142, x - 0.35 + i * 0.142, y + 0.95, y + 1.3, z + dz, z + dz + 0.01, a, dz > 0 ? 'f' : 't');
   });
 }
+/** O cano fino embaixo e o cesto em cima. */
+export const corpoDaLixeira = (x: number, y: number, z: number): Caixa[] => [
+  { x0: x - 0.025, x1: x + 0.025, y0: y - 0.1, y1: y + 0.95, z0: z - 0.025, z1: z + 0.025 }, { x0: x - 0.36, x1: x + 0.36, y0: y + 0.95, y1: y + 1.318, z0: z - 0.2, z1: z + 0.2 },
+];
 
-/** Motor do portão eletrônico no chão, atrás dele, com a cremalheira. */
-export function motor(m: Malha, x: number, y: number): void {
-  m.com({ classe: 'miudo' }, () => m.caixa(x, x + 0.3, y, y + 0.32, -0.42, -0.2, acabamento('liso', '#d8d6cf', { aspereza: 0.6 }), 'ftedc'));
-}
+/** Motor do portão eletrônico no chão, atrás do pilar dele. */
+export const corpoDoMotor = (x: number, y: number): Caixa => ({ x0: x, x1: x + 0.3, y0: y, y1: y + 0.32, z0: -0.5, z1: -0.28 });
+export const motor = (m: Malha, c: Caixa): void => m.com({ classe: 'miudo' }, () => encaixotar(m, c, acabamento('liso', '#d8d6cf', { aspereza: 0.6 }), 'ftedc'));
+
+/** Pilarete solto com o padrão de luz e o correio, onde o lote não tem muro. */
+export const pilarete = (m: Malha, c: Caixa, a: Acabamento): void => encaixotar(m, c, a, 'ftedc');
 
 /** Cobertura de garagem no quintal da frente: quatro canos e telha. Devolve os pés, que são sólidos. */
 export function abrigo(m: Malha, r: Ret, chao: (x: number, z: number) => number, topo: number, a: Acabamento, ferro: Acabamento): Ret[] {

@@ -1,16 +1,17 @@
 import { type Acabamento, acabamento } from '../../camadas';
 import type { Malha, P3 } from '../../malha';
-import { type Especie, plantar } from '../../plantas/arvores';
+import { type EspeciePlantada, raioDoTronco } from '../../../mapa/arvores';
+import { plantar } from '../../plantas/arvores';
 import { capim, cercaViva, moita } from '../../plantas/jardim';
 import { sorteio } from '../../ruido';
 import { type TipoPortao, enrolar, janela, porta, portao } from '../aberturas';
-import { type TipoFrente, fechar } from '../frentes';
+import { PILAR, type TipoFrente, altoDoPortao, degrausDoMuro, fechar } from '../frentes';
 import { antena, arCondicionado, caixaDagua, chamine, descida, guardaCorpo, interfone, placasSolares, varal, vaso } from '../miudezas';
 import { CIMENTO_VELHO, CONCRETO, FIBROCIMENTO, MADEIRA_CRUA, type Sorte, TIJOLO, chance, entre, escolher, sortearIdade } from '../paleta';
 import { type Ponto, type Vao, parede, retangulo, volume } from '../paredes';
 import { FORRO, type Telhado, cobertura, duasAguas, platibanda, quatroAguas } from '../telhados';
 import { type Modelo, type Pintura, type Tipo, modeloEm, pintar, tipoEm } from './modelo';
-import { AREIA, BRITA, type TipoColuna, abrigo, coluna, degraus, escoras, guardaCorpoVidro, janelaChapada, lambrequim, lixeira, mataJunta, monte, motor, paredesTortas, pilha, tapete, tapume, torre, umaAgua, vitro } from './pecas';
+import { AREIA, BRITA, type Caixa, type Monte, type TipoColuna, abrigo, coluna, corpoDaLixeira, corpoDoMotor, degraus, encosta, escoras, guardaCorpoVidro, janelaChapada, lambrequim, lixeira, mataJunta, monte, motor, paredesTortas, pilarete, pilha, planejarDegraus, planejarMonte, planejarPilha, tapete, tapume, torre, umaAgua, vitro } from './pecas';
 import { Regiao, type Ret, areaRet, noLote } from './regiao';
 
 /*
@@ -68,7 +69,9 @@ export interface Morada {
 }
 
 const PE = 2.75;
-const ESPESSURA_MURO = 0.14;
+const tampa = (r: Ret, y: number): P3[] => [[r.x0, y, r.z1], [r.x1, y, r.z1], [r.x1, y, r.z0], [r.x0, y, r.z0]];
+/** Meia largura de cada coluna na altura do para-choque. */
+const MEIA_COLUNA: Record<TipoColuna, number> = { esteio: 0.06, quadrada: 0.12, redonda: 0.12, pedra: 0.16 };
 const PISO_GARAGEM = acabamento('cimentado', '#c9c2b6', { baixo: 'cimentadoVelho', falha: 0.35 });
 const VERMELHAO = acabamento('cimentado', '#a3543f', { aspereza: 0.6 });
 const ESCURO = acabamento('liso', '#2a2622', { aspereza: 1 });
@@ -141,6 +144,8 @@ interface Contexto {
 interface Casa {
   solidos: { r?: Ret; volta?: Ponto[]; base: number; topo: number }[];
   pisos: { r: Ret; a: Acabamento; quadros: P3[][] }[];
+  /** Onde se pisa sem ser piso desenhado à parte: o alto dos degraus e o da varanda. */
+  apoios: P3[][];
   carros: { x: number; z: number; semente: number }[];
   p: Pintura;
   idade: number;
@@ -282,13 +287,25 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
   const solidos: Casa['solidos'] = terreo.contornos().map((volta) => ({ volta, base: fundo, topo }));
   if (soMaior) solidos.push({ r: maior, base: meio, topo });
   for (const q of anexos) solidos.push({ r: q.r, base: fundo, topo: piso + q.alto });
-  for (const [px, pz] of pes) solidos.push({ r: { x0: px - 0.13, x1: px + 0.13, z0: pz - 0.13, z1: pz + 0.13 }, base: fundo, topo: meio });
-  if (tipoVao === 'varanda') solidos.push({ r: vao!, base: fundo, topo: piso });
+  const mc = MEIA_COLUNA[colunas];
+  for (const [px, pz] of pes) solidos.push({ r: { x0: px - mc, x1: px + mc, z0: pz - mc, z1: pz + mc }, base: fundo, topo: meio });
+  // degraus da porta até o quintal
+  const lances = piso - chaoPorta > 0.12 && tipoVao !== 'garagem' && tipo !== 'armazem' ? planejarDegraus(portaX - 0.65, portaX + 0.65, chaoPorta, piso, f.z) : [];
+  for (const c of lances) solidos.push({ r: c, base: c.y0, topo: c.y1 });
+  const apoios = lances.map((c) => tampa(c, c.y1));
+  if (tipoVao === 'varanda') {
+    solidos.push({ r: vao!, base: fundo, topo: piso });
+    apoios.push(tampa(vao!, piso));
+  }
+  // o painel que desce até o chão numa ponta da casa nova
+  const painel: Ret | null = novinha && x.andares === 1 && vao ? { ...(vao.x1 > f.x1 - 0.1 ? { x0: f.x1 - 0.3, x1: f.x1 } : { x0: f.x0, x1: f.x0 + 0.3 }), z0: f.z - 0.75, z1: f.z + 0.02 } : null;
+  if (painel) solidos.push({ r: painel, base: fundo, topo: topo - 0.3 });
   const pisos: Casa['pisos'] = [];
   const carros: Casa['carros'] = [];
   if (tipoVao === 'garagem') {
     pisos.push({ r: vao!, a: PISO_GARAGEM, quadros: tapete(vao!, x.assente) });
-    if (naCalcada) solidos.push({ r: { ...vao!, z0: vao!.z1 - 0.15 }, base: fundo, topo: meio });
+    // o portão da boca, onde ele é desenhado
+    if (naCalcada) solidos.push({ r: { ...vao!, z0: vao!.z1 - 0.12, z1: vao!.z1 - 0.07 }, base: fundo, topo: meio });
     const n = vao!.x1 - vao!.x0 > 5 ? 2 : 1;
     for (let i = 0; i < n; i++) if (chance(r, 0.52)) carros.push({ x: vao!.x0 + ((vao!.x1 - vao!.x0) * (i + 0.5)) / n, z: vao!.z0 + 2.5, semente: Math.floor(r() * 1e9) });
   }
@@ -309,14 +326,14 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
       if (w < 0.5) return;
       o.vaos.push({ x0: cx - w / 2, x1: cx + w / 2, y0: y + peitoril, y1: Math.min(y + peitoril + a, y + peAndar - 0.35), recuo: 0.11, desenhar: tipo === 'obra' ? buraco : estilo.vitro ? vitro(p, s) : janela(andar > 0 && emCima === tabua.parede ? tabua : p, s, andar > 0 && emCima === tabua.parede ? 'madeira' : estilo.tipo, { grade: estilo.grade && andar === 0, fechada: chance(s, 0.12) }) });
     };
-    const por = (cx: number, l = 0.95): void => void o.vaos.push({ x0: cx - l / 2, x1: cx + l / 2, y0: y + 0.02, y1: y + 2.14, recuo: 0.1, desenhar: porta(p, s) });
+    const por = (cx: number, l = 0.95): void => void o.vaos.push({ x0: cx - l / 2, x1: cx + l / 2, y0: y + 0.02, y1: y + 2.14, recuo: 0.08, desenhar: porta(p, s) });
     if (q.olha === 'rua' && !q.noVao && (q.principal || q.l > 2)) {
       if (andar === 0 && tipo === 'armazem' && q.principal) {
         const subida = q.l > 5.5 ? 1.35 : 0;
         const n = Math.max(1, Math.round((q.l - subida - 0.4) / 3));
         const w = (q.l - subida - 0.4) / n;
         const aco = acabamento('enrolar', ['#a3a6a5', '#8d9390', '#b9b6ab', '#6f8a93', '#8a4a3c'][mo.acabado % 5]!, { sujeira: 0.3 + idade * 0.5 });
-        for (let i = 0; i < n; i++) o.vaos.push({ x0: 0.2 + w * i + 0.16, x1: 0.2 + w * (i + 1) - 0.16, y0: y, y1: y + 2.6, recuo: 0.16, desenhar: enrolar(aco, chance(s, 0.15) ? 0.3 : 0) });
+        for (let i = 0; i < n; i++) o.vaos.push({ x0: 0.2 + w * i + 0.16, x1: 0.2 + w * (i + 1) - 0.16, y0: y, y1: y + 2.6, recuo: 0.07, desenhar: enrolar(aco, chance(s, 0.15) ? 0.3 : 0, ESCURO) });
         if (subida) por(q.l - 0.75);
         return o;
       }
@@ -466,8 +483,7 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
         if (!novinha && chance(s, 0.3)) varal(m, sacada.x0 + 0.2, sacada.x1 - 0.2, y + 1.7, sacada.z1 - 0.6, s);
       }
     }
-    // degraus da porta até o quintal
-    if (!m.simples && piso - chaoPorta > 0.12 && tipoVao !== 'garagem' && tipo !== 'armazem') degraus(m, portaX - 0.65, portaX + 0.65, chaoPorta, piso, f.z, novinha ? CONCRETO : CIMENTO_VELHO);
+    if (!m.simples) degraus(m, lances, novinha ? CONCRETO : CIMENTO_VELHO);
 
     // telhado
     const cobertos = alto0.corpos();
@@ -520,11 +536,10 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
     if (novinha) {
       const [a, b] = vao ? [vao.x0, vao.x1] : principalLivre;
       const fa = frontal(alto0.contornos())!;
-      if (x.andares === 1 && vao) {
+      if (painel) {
         const [px0, px1] = [Math.max(f.x0, a - 0.35), Math.min(f.x1, b + 0.35)];
-        m.caixa(px0, px1, topo - 0.32, cume + 0.35, vao.z0 + 0.4, f.z + 0.28, p.painel, 'ftedcb', { topo: cume + 0.35 });
-        const naPonta = b > f.x1 - 0.1 ? [f.x1 - 0.3, f.x1] : [f.x0, f.x0 + 0.3];
-        m.caixa(naPonta[0]!, naPonta[1]!, chao(naPonta[0]!, f.z) - 0.3, topo - 0.3, f.z - 0.75, f.z + 0.02, p.painel, 'fted');
+        m.caixa(px0, px1, topo - 0.32, cume + 0.35, vao!.z0 + 0.4, f.z + 0.28, p.painel, 'ftedcb', { topo: cume + 0.35 });
+        m.caixa(painel.x0, painel.x1, chao(painel.x0, f.z) - 0.3, topo - 0.3, painel.z0, painel.z1, p.painel, 'fted');
       } else {
         // faixa de alto a baixo do lado da garagem, sem cobrir janela
         const w = Math.min(1.5, (fa.x1 - fa.x0) * 0.16);
@@ -603,10 +618,89 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
     if (tipoVao === 'varanda' && sorteCoisas[6]! < 0.6) vaso(m, vao!.x0 + 0.5, piso, vao!.z1 - 0.5, entre(s, 0.9, 1.3));
   };
 
-  return { solidos, pisos, carros, p, idade, garagem: tipoVao === 'garagem' ? { x: (vao!.x0 + vao!.x1) / 2, z: vao!.z1, larga: vao!.x1 - vao!.x0 > 5 } : null, entrada: { x: portaX, z: f.z + Math.max(0, Math.ceil((piso - chaoPorta) / 0.18) - 1) * 0.3 }, frente: f, piso, desenhar };
+  return { solidos, pisos, apoios, carros, p, idade, garagem: tipoVao === 'garagem' ? { x: (vao!.x0 + vao!.x1) / 2, z: vao!.z1, larga: vao!.x1 - vao!.x0 > 5 } : null, entrada: { x: portaX, z: f.z + Math.max(0, Math.ceil((piso - chaoPorta) / 0.18) - 1) * 0.3 }, frente: f, piso, desenhar };
 }
 
 type Fechamento = TipoFrente | 'aberta' | 'tapume';
+
+/** A linha da frente de um lote: x ao longo dela, da esquerda para a direita de quem olha da rua, e z para a rua. */
+interface Linha {
+  comeco: Ponto;
+  fim: Ponto;
+  l: number;
+  /** Um ponto dela no quadro da casa. */
+  em(x: number, z: number): Ponto;
+}
+const linhaDe = (comeco: Ponto, fim: Ponto): Linha => {
+  const l = Math.hypot(fim[0] - comeco[0], fim[1] - comeco[1]);
+  const [dx, dz] = [(fim[0] - comeco[0]) / l, (fim[1] - comeco[1]) / l];
+  return { comeco, fim, l, em: (x, z) => [comeco[0] + x * dx - z * dz, comeco[1] + x * dz + z * dx] };
+};
+
+/** O que fica solto no quintal e na calçada de um lote, no quadro da linha da frente. Tudo aqui se vê e segura o carro. */
+interface Trecos {
+  pilarete?: Caixa;
+  lixeira?: P3;
+  motor?: Caixa;
+  monte?: { forma: Monte; a: Acabamento };
+  pilha?: Caixa[];
+  arvore?: { especie: EspeciePlantada; porte: number; pe: P3 };
+}
+
+interface Quintal {
+  f: Fechamento;
+  tipo: Tipo;
+  epoca: number;
+  carro?: readonly [number, number] | undefined;
+  gente?: readonly [number, number] | undefined;
+  linha: Linha;
+  /** Da linha até a parede da casa. */
+  espaco: number;
+  chao(x: number, z: number): number;
+}
+
+function planejarTrecos({ f, tipo, epoca, carro, gente, linha, espaco, chao }: Quintal, r: Sorte): Trecos {
+  const w = linha.l;
+  const alt = (x: number, z = -0.2): number => chao(...linha.em(x, z));
+  const livre = (x: number, folga: number): boolean => ![carro, gente].some((v) => v && x + folga > v[0] && x - folga < v[1]) && x > folga && x < w - folga;
+  const t: Trecos = {};
+  if (f === 'aberta' && gente && chance(r, 0.5)) {
+    // sem muro, o padrão de luz e o correio ficam num pilarete sozinho, do lado em que o carro não passa
+    const x = [gente[1] + 0.5, gente[0] - 0.5].find((q) => livre(q, 0.2));
+    if (x !== undefined) t.pilarete = { x0: x - 0.2, x1: x + 0.2, y0: alt(x) - 0.3, y1: alt(x) + 1.55, z0: -0.3, z1: 0 };
+  }
+  if (carro && f !== 'aberta' && f !== 'tapume' && epoca > 0.4) t.motor = corpoDoMotor(carro[0] - 0.32, alt(carro[0] - 0.17, -0.4) - 0.02);
+  if (chance(r, 0.38)) {
+    const x = (carro ? [carro[0] - 0.7, carro[1] + 0.7] : [w * 0.2, w * 0.8]).find((q) => livre(q, 0.4));
+    if (x !== undefined) t.lixeira = [x, alt(x, 0.55), 0.55];
+  }
+  if (tipo === 'obra' && espaco > 2.6) {
+    const z = -espaco * 0.45;
+    t.monte = { forma: planejarMonte(w * 0.28, z, Math.min(1.3, espaco * 0.35), 0.75, alt, r), a: AREIA };
+    t.pilha = planejarPilha(w * 0.62, z, alt(w * 0.62, z), r);
+  } else if (tipo === 'reforma' && espaco > 2.4) {
+    const x = [w * 0.25, w * 0.75].find((q) => livre(q, 1.2));
+    if (x !== undefined) t.monte = { forma: planejarMonte(x, -espaco * 0.4, 0.9, 0.5, alt, r), a: chance(r, 0.6) ? AREIA : BRITA };
+  }
+  if (tipo !== 'obra' && espaco > 3.6 && chance(r, 0.3)) {
+    const x = [w * 0.18, w * 0.82, w * 0.5].find((q) => livre(q, 0.8));
+    const especie = escolher<EspeciePlantada>(r, ['extremosa', 'jeriva', 'ligustro', 'ipe', 'extremosa', 'araucaria']);
+    if (x !== undefined) t.arvore = { especie, porte: especie === 'araucaria' ? 0.6 : entre(r, 0.65, 0.85), pe: [x, alt(x, -espaco * 0.5), -espaco * 0.5] };
+  }
+  return t;
+}
+
+/** Até onde um carro alto alcança um tronco. */
+const TRONCO = 2.6;
+/** O corpo de cada treco, no quadro da linha: caixas em que se bate e quadros em que se sobe. */
+function corposDosTrecos({ pilarete: p, lixeira: l, motor: k, monte: b, pilha: q, arvore: a }: Trecos): { caixas: Caixa[]; quadros: P3[][] } {
+  const caixas = [...(p ? [p] : []), ...(l ? corpoDaLixeira(...l) : []), ...(k ? [k] : []), ...(q ?? [])];
+  if (a) {
+    const [[x, y, z], raio] = [a.pe, raioDoTronco(a) * 0.92];
+    caixas.push({ x0: x - raio, x1: x + raio, y0: y - 0.3, y1: y + TRONCO, z0: z - raio, z1: z + raio });
+  }
+  return { caixas, quadros: b ? encosta(b.forma) : [] };
+}
 function escolherFrente(tipo: Tipo, epoca: number, r: Sorte): Fechamento {
   const v = r();
   if (tipo === 'obra') return v < 0.6 ? 'tapume' : v < 0.8 ? 'tijolo' : 'aberta';
@@ -619,6 +713,33 @@ function escolherFrente(tipo: Tipo, epoca: number, r: Sorte): Fechamento {
 const ALTURA_FRENTE: Record<Fechamento, readonly [number, number]> = { gradeBaixa: [0.35, 0.8], muroAlto: [1.85, 2.35], pedra: [0.5, 0.9], cerca: [0.12, 0.12], mureta: [0.75, 1.05], tijolo: [1.8, 2.2], aberta: [0, 0], tapume: [2.1, 2.1] };
 /** Topo do que segura o carro em cada fecho, acima do chão. */
 const topoFrente = (f: Fechamento, h: number) => (f === 'gradeBaixa' || f === 'pedra' ? h + 0.7 : f === 'cerca' ? 1.1 : h);
+
+/** Quanto cada fecho tem de fundo, da linha da rua para dentro. Portão, ripa e tapume são finos, e quem sai de dentro também encosta. */
+const FUNDO_DO_FECHO: Record<Exclude<Fechamento, 'aberta'>, number> = { gradeBaixa: 0.16, muroAlto: 0.16, pedra: 0.16, mureta: 0.16, tijolo: 0.16, cerca: 0.08, tapume: 0.09 };
+const FUNDO_DO_PORTAO = 0.08;
+
+/** O corpo do que `fechar` e `tapume` desenham na frente do lote, no quadro da linha: muro em degraus, portões e os pilares deles. */
+function corposDoFecho(f: Exclude<Fechamento, 'aberta'>, h: number, { linha, carro, gente, chao }: Pick<Quintal, 'linha' | 'carro' | 'gente' | 'chao'>): Caixa[] {
+  const alt = (x: number): number => chao(...linha.em(x, -0.2));
+  const caixas: Caixa[] = [];
+  const por = (x0: number, x1: number, y0: number, y1: number, fundo: number): void => void caixas.push({ x0, x1, y0, y1, z0: -fundo, z1: 0 });
+  const vaos = f === 'tapume' ? [] : [carro, gente].filter((v) => v !== undefined).sort((a, b) => a[0] - b[0]);
+  let x = 0;
+  for (const v of [...vaos, [linha.l, linha.l] as const]) {
+    const n = v[0] - x > 0.05 ? (f === 'tapume' ? Math.max(1, Math.round(linha.l / 2.5)) : degrausDoMuro(v[0] - x, alt(x) - alt(v[0]))) : 0;
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [x + ((v[0] - x) * i) / n, x + ((v[0] - x) * (i + 1)) / n];
+      por(a, b, Math.min(alt(a), alt(b)) - 0.4, Math.max(alt(a), alt(b)) + topoFrente(f, h), FUNDO_DO_FECHO[f]);
+    }
+    x = v[1];
+    if (v[1] === v[0]) continue;
+    const [baixo, cima] = [Math.min(alt(v[0]), alt(v[1])), Math.max(alt(v[0]), alt(v[1]))];
+    const topo = cima + altoDoPortao(f as TipoFrente, h, v === carro);
+    por(v[0], v[1], baixo, topo, FUNDO_DO_PORTAO);
+    for (const q of [v[0] - PILAR, v[1]]) if (q >= -0.01 && q + PILAR <= linha.l + 0.01) por(q, q + PILAR, baixo - 0.4, topo + 0.08, PILAR);
+  }
+  return caixas;
+}
 
 /** Recuo a partir da calçada em que a casa tem quintal na frente e o fecho dele é dela. */
 export const temQuintal = (bordaA: number, bordaB: number): boolean => bordaA > 1.2 && bordaB > 1.2 && bordaA < 10 && bordaB < 10;
@@ -678,8 +799,9 @@ export function planejar(l: Lote): Morada | null {
   }
 
   // ---- o quintal da frente e o que fecha o lote
-  const frentes: { f: Fechamento; h: number; carro?: readonly [number, number]; gente?: readonly [number, number]; portao: TipoPortao; x0: number; x1: number; sem: number; casa: Casa }[] = [];
+  const frentes: { f: Fechamento; h: number; carro?: readonly [number, number]; gente?: readonly [number, number]; portao: TipoPortao; x0: number; x1: number; sem: number; casa: Casa; linha: Linha; trecos: Trecos }[] = [];
   const caminhos: { r: Ret; a: Acabamento; quadros: P3[][] }[] = [];
+  const apoios: P3[][] = partes.flatMap((p) => p.casa.apoios);
   const abrigos: { r: Ret; topo: number; a: Acabamento }[] = [];
   const trechosDivisa: { de: Ponto; ate: Ponto; h: number }[] = [];
   const f0 = escolherFrente(tipo, mo.epoca, r);
@@ -707,7 +829,17 @@ export function planejar(l: Lote): Morada | null {
       if (gx !== null && Math.abs(ex - gx) < larg / 2 + 0.85) ex = gx + (ex >= gx ? 1 : -1) * (larg / 2 + 0.85);
       if (ex > x1 - 0.75 || ex < x0 + 0.75) ex = gx !== null ? gx + (ex > x1 - 0.75 ? -1 : 1) * (larg / 2 + 0.85) : (x0 + x1) / 2;
       const gente = ex > x0 + 0.7 && ex < x1 - 0.7 ? ([ex - 0.5 - pa[0], ex + 0.5 - pa[0]] as const) : undefined;
-      frentes.push({ f: f0, h, ...(carro && { carro }), ...(gente && { gente }), portao: mo.epoca > 0.45 && f0 !== 'cerca' ? escolher(r, ['ripado', 'lambril', 'chapa', 'ripado'] as const) : escolher(r, ['tubos', 'tubos', 'ripado', 'chapa'] as const), x0, x1, sem: Math.floor(r() * 1e9), casa });
+      const portao = mo.epoca > 0.45 && f0 !== 'cerca' ? escolher(r, ['ripado', 'lambril', 'chapa', 'ripado'] as const) : escolher(r, ['tubos', 'tubos', 'ripado', 'chapa'] as const);
+      const sem = Math.floor(r() * 1e9);
+      const linha = linhaDe([x0, naLinha(x0)], [x1, naLinha(x1)]);
+      const mover = (v?: readonly [number, number]) => v && ([v[0] + pa[0] - x0, v[1] + pa[0] - x0] as const);
+      // sorteio à parte: o que fica solto não muda o resto do lote
+      const trecos = planejarTrecos({ f: f0, tipo, epoca: mo.epoca, carro: mover(carro), gente: mover(gente), linha, espaco, chao }, sorteio(sem + 101));
+      frentes.push({ f: f0, h, ...(carro && { carro }), ...(gente && { gente }), portao, x0, x1, sem, casa, linha, trecos });
+      const corpos = corposDosTrecos(trecos);
+      const fecho = f0 === 'aberta' ? [] : corposDoFecho(f0, h, { linha, carro: mover(carro), gente: mover(gente), chao });
+      for (const k of [...fecho, ...corpos.caixas]) solidos.push({ contorno: retangulo(k.x0, k.x1, k.z0, k.z1).map(([u, v]): Ponto => mapa(...linha.em(u, v))), base: k.y0, topo: k.y1 });
+      for (const k of corpos.quadros) apoios.push(k.map(([u, y, v]): P3 => { const [a, b] = linha.em(u, v); return [a, y, b]; }));
 
       const zf = (x: number) => naLinha(x) - 0.12;
       if (todoCalcado) calcar({ x0: x0 + 0.1, x1: x1 - 0.1, z0: casa.frente.z, z1: Math.min(zf(x0), zf(x1)) }, duro);
@@ -723,18 +855,11 @@ export function planejar(l: Lote): Morada | null {
       if (gx !== null && !casa.garagem && espaco > 5.1 && tipo !== 'obra') {
         const vaga: Ret = { x0: gx - 1.35, x1: gx + 1.35, z0: zMeio - 5.3, z1: zMeio - 0.5 };
         if (chance(r, 0.4)) abrigos.push({ r: vaga, topo: Math.max(chao(gx, vaga.z0), chao(gx, vaga.z1)) + 2.35, a: chance(r, 0.5) ? FIBROCIMENTO : acabamento('enrolar', '#c3c7c8', { sujeira: 0.3 }) });
-        if (chance(r, 0.55)) guardar(gx, (vaga.z0 + vaga.z1) / 2, alturaPiso, Math.floor(r() * 1e9), chance(r, 0.3));
+        // onde a escada da porta avança pela vaga não fica carro
+        const semEscada = Math.abs(gx - casa.entrada.x) > 1.8 || vaga.z0 > casa.entrada.z;
+        if (chance(r, 0.55) && semEscada) guardar(gx, (vaga.z0 + vaga.z1) / 2, alturaPiso, Math.floor(r() * 1e9), chance(r, 0.3));
       } else if (gx !== null && casa.garagem && espaco > 5.4 && chance(r, 0.22)) guardar(gx, casa.frente.z + 2.7, alturaPiso, Math.floor(r() * 1e9), false);
 
-      if (f0 !== 'aberta') {
-        const n = Math.max(1, Math.round(w / 2.5));
-        for (let i = 0; i < n; i++) {
-          const [u0, u1] = [x0 + (w * i) / n, x0 + (w * (i + 1)) / n];
-          const [z0, z1] = [naLinha(u0), naLinha(u1)];
-          const [c0, c1] = [chao(u0, z0 - 0.2), chao(u1, z1 - 0.2)];
-          solidos.push({ contorno: ([[u0, z0], [u1, z1], [u1, z1 - ESPESSURA_MURO], [u0, z0 - ESPESSURA_MURO]] as Ponto[]).map(([u, v]): Ponto => mapa(u, v)), base: Math.min(c0, c1) - 0.4, topo: Math.max(c0, c1) + topoFrente(f0, h) });
-        }
-      }
     }
     // divisas: do fecho até o fundo, onde não houver outra casa nem rua
     if (f0 !== 'aberta' || chance(r, 0.4)) {
@@ -763,7 +888,7 @@ export function planejar(l: Lote): Morada | null {
     }
     for (const g of abrigos) for (const px of [g.r.x0 + 0.06, g.r.x1 - 0.06]) for (const pz of [g.r.z0 + 0.06, g.r.z1 - 0.06]) solidos.push({ contorno: noMapa({ x0: px - 0.05, x1: px + 0.05, z0: pz - 0.05, z1: pz + 0.05 }), base: chao(px, pz) - 0.2, topo: g.topo });
   }
-  for (const c0 of [...caminhos, ...partes.flatMap((p) => p.casa.pisos)]) for (const k of c0.quadros) pisos.push(k.map(([x, y, z]): P3 => { const [u, v] = mapa(x, z); return [u, y, v]; }));
+  for (const k of [...[...caminhos, ...partes.flatMap((p) => p.casa.pisos)].flatMap((c0) => c0.quadros), ...apoios]) pisos.push(k.map(([x, y, z]): P3 => { const [u, v] = mapa(x, z); return [u, y, v]; }));
 
   const desenhar = (m: Malha): void => m.em(q, () => m.com({ semente: (mo.parede * 18 + mo.acabado) / 324 }, () => {
     m.marcar('casa');
@@ -783,10 +908,9 @@ export function planejar(l: Lote): Morada | null {
     for (const g of frentes) {
       const { p, idade } = g.casa;
       const deslocar = g.x0 - pa[0];
-      const comeco: Ponto = [g.x0, naLinha(g.x0)];
-      const fim: Ponto = [g.x1, naLinha(g.x1)];
       const rs = sorteio(g.sem);
-      m.entre(comeco, fim, (w) => {
+      const { pilarete: solto, lixeira: cesto, motor: eletrico, monte: terra, pilha: tijolos, arvore } = g.trecos;
+      m.entre(g.linha.comeco, g.linha.fim, (w) => {
         const alt = (a0: number) => chao(g.x0 + ((g.x1 - g.x0) * a0) / w, naLinha(g.x0 + ((g.x1 - g.x0) * a0) / w) - 0.2);
         const mover = (v?: readonly [number, number]) => v && ([v[0] - deslocar, v[1] - deslocar] as const);
         const [carro, gente] = [mover(g.carro), mover(g.gente)];
@@ -798,34 +922,25 @@ export function planejar(l: Lote): Morada | null {
             for (let i = 0; i < n; i++) m.caixa((w * i) / n, (w * (i + 1)) / n, Math.min(alt((w * i) / n), alt((w * (i + 1)) / n)) - 0.3, (alt((w * i) / n) + alt((w * (i + 1)) / n)) / 2 + topoFrente(g.f, g.h) * 0.9, -0.16, 0, cor, 'ftc');
           } else {
             m.com({ semente: m.semente + 0.31 }, () => fechar(m, { tipo: g.f as TipoFrente, largura: w, chao: alt, quintal: -Infinity, altura: g.h, ...(carro && { carro }), ...(gente && { gente }), portao: g.portao }, p, rs));
-            if (carro && mo.epoca > 0.4) motor(m, carro[0] + 0.25, alt(carro[0]) + 0.02);
           }
-        } else if (!m.simples && gente && chance(rs, 0.5)) {
-          // sem muro, o padrão de luz e o correio ficam num pilarete sozinho
-          m.caixa(gente[1] + 0.3, gente[1] + 0.7, alt(gente[1]) - 0.3, alt(gente[1]) + 1.55, -0.3, 0, p.detalhe, 'ftedc');
-          interfone(m, gente[1] + 0.42, alt(gente[1]), 0);
         }
         if (m.simples) return;
+        if (eletrico) motor(m, eletrico);
+        if (solto) {
+          pilarete(m, solto, p.detalhe);
+          interfone(m, solto.x0 + 0.12, solto.y0 + 0.3, 0);
+        }
+        if (cesto) lixeira(m, ...cesto, p.ferro);
+        if (terra) monte(m, terra.forma, terra.a);
+        if (tijolos) pilha(m, tijolos, TIJOLO);
         m.calado(() => {
-          if (chance(rs, 0.38)) lixeira(m, carro ? Math.max(0.5, carro[0] - 0.7) : w * 0.2, alt(0.5), 0.55, p.ferro);
           // o verde: moita encostada no muro e na casa, gramado com capim onde ninguém cuida
           const livre = (x: number) => ![carro, gente].some((v) => v && x > v[0] - 0.45 && x < v[1] + 0.45);
           const espaco = naLinha((g.x0 + g.x1) / 2) - g.casa.frente.z;
           const calcado = caminhos.some((c0) => c0.r.x1 - c0.r.x0 > w * 0.8);
           if (tipo === 'obra') {
             for (let i = 0; i < 14; i++) capim(m, entre(rs, 0.4, w - 0.4), alt(w / 2), -entre(rs, 0.4, Math.max(0.8, espaco - 0.4)), entre(rs, 0.25, 0.6), rs);
-            if (espaco > 2.6) {
-              const zz = -espaco * 0.45;
-              const y = chao(g.x0 + w * 0.3, naLinha(g.x0 + w * 0.3) + zz);
-              monte(m, w * 0.28, zz, y, Math.min(1.3, espaco * 0.35), 0.75, AREIA, rs);
-              pilha(m, w * 0.62, zz, chao(g.x0 + w * 0.62, naLinha(g.x0 + w * 0.62) + zz), TIJOLO, rs);
-            }
             return;
-          }
-          if (tipo === 'reforma' && espaco > 2.4) {
-            const zz = -espaco * 0.4;
-            const xm = [w * 0.25, w * 0.75].find((x) => livre(x) && livre(x - 0.8) && livre(x + 0.8));
-            if (xm !== undefined) monte(m, xm, zz, chao(g.x0 + xm, naLinha(g.x0 + xm) + zz), 0.9, 0.5, chance(rs, 0.6) ? AREIA : BRITA, rs);
           }
           if (!calcado) {
             const sebe = g.f !== 'muroAlto' && chance(rs, idade < 0.35 ? 0.2 : 0.08);
@@ -841,14 +956,7 @@ export function planejar(l: Lote): Morada | null {
             }
             if (idade > 0.3) for (let i = 0; i < 6; i++) { const x = entre(rs, 0.3, w - 0.3); const z = -entre(rs, 0.3, Math.max(0.6, espaco - 0.4)); if (livre(x)) capim(m, x, chao(g.x0 + x, naLinha(g.x0 + x) + z), z, entre(rs, 0.12, 0.3), rs); }
           }
-          if (espaco > 3.6 && chance(rs, 0.3)) {
-            const x = [w * 0.18, w * 0.82, w * 0.5].find((k) => livre(k) && livre(k - 0.6) && livre(k + 0.6));
-            if (x !== undefined) {
-              const e = escolher<Especie>(rs, ['extremosa', 'jeriva', 'ligustro', 'ipe', 'extremosa', 'araucaria']);
-              const z = -espaco * 0.5;
-              plantar(m, e, x, chao(g.x0 + x, naLinha(g.x0 + x) + z), z, e === 'araucaria' ? 0.6 : entre(rs, 0.65, 0.85), rs);
-            }
-          }
+          if (arvore) plantar(m, arvore.especie, ...arvore.pe, arvore.porte, rs);
         });
       });
     }
