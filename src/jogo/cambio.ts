@@ -107,6 +107,12 @@ export class Cambio {
     return true;
   }
 
+  /** A alavanca como outro motorista a deixou. Se este câmbio não tem a posição, fica no neutro ou, no automático, em P. */
+  receber(marcha: Marcha): void {
+    this.zerar();
+    if (this.modo === 'manual' && this.posicoes.includes(marcha)) this.marcha = marcha;
+  }
+
   zerar(): void {
     this.marcha = this.modo === 'manual' ? 'N' : 'P';
     this.parado = 0;
