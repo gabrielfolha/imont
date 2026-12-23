@@ -360,8 +360,6 @@ describe('cidade real: dirigindo', () => {
       }
       vAntes = v;
       if (perto && Math.hypot(perto.x - x, perto.z - z) < 3) passados.add(perto);
-      if (process.env.IMONT_PERFIL && perto && passo % 10 === 0) console.log(`PERFIL ${cruzados.indexOf(perto)} ${Math.hypot(perto.x - x, perto.z - z).toFixed(2)} y=${y.toFixed(3)} chao=${consulta.altura(x, z).toFixed(3)} a=${a.toFixed(2)} v=${v.toFixed(2)} br=${perto.bracos.map((b) => `${b.tipo}:${Math.hypot(b.estacao.x - perto.x, b.estacao.z - perto.z).toFixed(1)}:${(b.estacao.y - perto.y).toFixed(2)}`).join(',')}`);
-      if (perto && a > 1.5 && passo % 12 === 0) console.log(`  ${a.toFixed(2)} m/s² a ${Math.hypot(perto.x - x, perto.z - z).toFixed(1)} m do meio, ${perto.bracos.length} braços, ${(v * 3.6).toFixed(0)} km/h`);
     }
     console.log(`cruzamentos atravessados: ${passados.size}; aceleração vertical máxima neles ${tranco.toFixed(2)} m/s² (fora deles ${trancoFora.toFixed(2)}); maior perda de velocidade ${freada.toFixed(2)} m/s²; velocidade mínima ${(menorV * 3.6).toFixed(0)} km/h`);
     expect(passados.size).toBe(5);

@@ -1,7 +1,7 @@
 import { type Bloco, chaveBloco } from './formato';
 import { type Malha, Tecelao } from './malha';
 import { tecerCruzamento } from './cruzamentos';
-import { tecerArvore, tecerMobiliario } from './mobiliario';
+import { tecerArvore, tecerMobiliario, tecerSemaforos } from './mobiliario';
 import { tecerPredio } from './predios';
 import { Chao, eixosDe, tecerTerreno } from './terreno';
 import { tecerVia } from './vias';
@@ -38,7 +38,10 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
       tecerVia(t, v);
       tecerMobiliario(t, v);
     }
-    for (const c of bloco.cruzamentos) tecerCruzamento(t, c);
+    for (const c of bloco.cruzamentos) {
+      tecerCruzamento(t, c);
+      tecerSemaforos(t, c);
+    }
     for (const p of bloco.predios) tecerPredio(t, p, chao.altura);
     bloco.arvores.forEach(([x, z], k) => tecerArvore(t, x, chao.altura(x, z), z, (i * 7717 + j * 911 + k) >>> 0));
   }

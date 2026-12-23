@@ -81,6 +81,11 @@ export function criarMateriaisReais(m: Materiais): Record<NomeMalha, Material> {
   const copa = m.folhaVerde.clone();
   copa.vertexColors = true;
   copa.side = DoubleSide;
+  // asfalto mais novo por cima do velho: só um tom abaixo, para não parecer sombra solta
+  const remendo = m.asfalto.clone();
+  remendo.color.set('#cfccc8');
+  remendo.polygonOffset = true;
+  remendo.polygonOffsetFactor = remendo.polygonOffsetUnits = -1;
   return {
     asfalto: m.asfalto,
     paralelepipedo: new MeshStandardMaterial({ map: pedras(31, 8, 14, 118), roughness: 0.9 }),
@@ -93,7 +98,7 @@ export function criarMateriaisReais(m: Materiais): Record<NomeMalha, Material> {
     grama: new MeshStandardMaterial({ map: grao(9, 0.8, 0.36), vertexColors: true, roughness: 1 }),
     tintaBranca: m.tinta('#dcdcd6'),
     tintaAmarela: m.tinta('#d9a521'),
-    remendo: m.remendo,
+    remendo,
     tampa: new MeshStandardMaterial({ color: '#2b2d2f', roughness: 0.6, metalness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     parede: new MeshStandardMaterial({ map: fachada(), vertexColors: true, roughness: 0.85 }),
     telhado,
