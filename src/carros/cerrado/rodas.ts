@@ -62,13 +62,13 @@ export function geometriaRodaParada(raio: number, largura: number): BufferGeomet
   const w = largura / 2;
   const h = raio - A;
   m.tinta(T.pneu);
-  m.torno([[A, w * 0.76], [A + h * 0.5, w], [raio - h * 0.12, w * 0.92], [raio, w * 0.7], [raio, -w * 0.7], [raio - h * 0.12, -w * 0.92], [A + h * 0.5, -w], [A, -w * 0.8]], 20, { limiar: 40 });
+  m.torno([[A, w * 0.76], [A + h * 0.5, w], [raio - h * 0.12, w * 0.92], [raio, w * 0.7], [raio, -w * 0.78], [A, -w * 0.94]], 20, { limiar: 40 });
   const k = A / PADRAO;
   const x = (r: number) => (altura.em(r) - 0.054) * k + w * 0.54;
   m.tinta(T.brancoFosco);
   m.torno([[A + 0.004, w * 0.76], [A - 0.006, w * 0.74], ...[0.2, 0.122, 0.08, 0.066].map((r): P2 => [r * k, x(r)]), [0.0001, x(0)]], 20, { limiar: 50, fora: [1, 0, 0] });
   m.tinta(T.vazio, 0.3);
-  m.torno([[A, -w * 0.7], [0.0001, -w * 0.6]], 10, { fora: [-1, 0, 0] });
+  m.torno([[A, -w * 0.8], [0.0001, -w * 0.7]], 10, { fora: [-1, 0, 0] });
   for (let i = 0; i < JANELAS; i++) {
     const c = (i / JANELAS) * Math.PI * 2;
     const P = (f: number, r: number): P3 => [x(r) + 0.0022, r * k * Math.sin(c + (f * Math.PI) / JANELAS), r * k * Math.cos(c + (f * Math.PI) / JANELAS)];

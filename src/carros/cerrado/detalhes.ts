@@ -511,8 +511,8 @@ function fundoDoCarro(m: Malha, completo: boolean) {
   const cx = (c: P3, t: P3, r = 0, rot?: [number, number, number]) => m.caixa(c, t, r > 0.03 ? r : 0, rot);
   m.tinta(T.vazio, 0.25);
   cx([0, 0.3, -0.02], [1.68, 0.04, 1.86]);
-  cx([0, 0.36, -1.52], [1.04, 0.04, 1.14]);
-  cx([0, 0.31, 1.46], [0.84, 0.04, 1.2]);
+  cx([0, 0.36, -1.47], [1.04, 0.04, 1.0]);
+  cx([0, 0.31, 1.38], [0.84, 0.04, 1.04]);
   // fecho escuro atrás dos para-choques e da grade
   cx([0, 0.62, 1.96], [1.1, 0.5, 0.04]);
   cx([0, 0.55, -1.98], [1.4, 0.36, 0.04]);

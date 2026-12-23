@@ -35,6 +35,9 @@ export const FRENTE_PORTA: P2[] = [[0.804, Y_PORTA], [0.82, 0.56], [0.829, 0.66]
 export const COLUNA_B: P2[] = [[-0.215, Y_PORTA], [-0.214, 0.7], [-0.222, 0.9], [-0.235, 1.07], [-0.241, Y_VINCO], [-0.262, 1.176]];
 export const TRAS_PORTA: P2[] = [[-1.195, 1.0], [-1.195, 1.09], [-1.186, 1.125], [-1.15, 1.18], [-1.118, 1.212]];
 
+/** As metades se cobrem um fio de cabelo no meio do carro, senão a emenda aparece pontilhada. */
+const MEIO = 4e-4;
+
 function contornos(leve: boolean) {
   const n = (k: number) => (leve ? Math.max(1, Math.round(k * 0.5)) : k);
   const cinta = (de: number, ate: number, k: number) => faixa(de, ate, n(k)).map((z) => lado(z, cintura(z)));
@@ -49,7 +52,7 @@ function contornos(leve: boolean) {
     { fixo: arco(EIXO_D, RAIO_MOLDURA, aSeam, aPorta, n(22)) },
     [...L(FRENTE_PORTA), ...L([...fundoLado].reverse()), ...emendaCapo, ...L(quadroLado)],
   );
-  const c0 = (y: number): P2 => [0, y];
+  const c0 = (y: number): P2 => [-MEIO, y];
   const t = TOMADA;
   const faixaFrente = contornar(
     [c0(t.y1), deFrente(0.2, t.y1), ...macio([deFrente(0.35, t.y1), [...deFrente(t.x, t.y1), 0.018], [...deFrente(t.x + 0.004, Y_FAIXA), 0.004], deFrente(0.5, Y_FAIXA)], 3), ...F([[0.6, Y_FAIXA], [0.7, Y_FAIXA], [0.8, Y_FAIXA]]), lado(1.8, Y_FAIXA)],
@@ -75,7 +78,7 @@ function contornos(leve: boolean) {
     [...L([[-1.83, Y_TAMPA], [-1.92, Y_TAMPA], [-1.99, Y_TAMPA]]), [S_TAMPA - 0.1, Y_TAMPA], [S_TAMPA, Y_TAMPA], ...lanterna.fora, [S_TAMPA, 1.165], [S_TAMPA, 1.2], [S_TAMPA, 1.222]],
     [[S_TAMPA, 1.222], [S_TAMPA - 0.08, 1.222], ...cinta(-1.95, -1.118, 7), ...L([...TRAS_PORTA].reverse())],
   );
-  const c1 = (y: number): P2 => [S_FIM, y];
+  const c1 = (y: number): P2 => [S_FIM + MEIO, y];
   const R = (x: number, y: number, r = 0) => [...deTras(x, y), r];
   const tampa = contornar(
     { fixo: [c1(Y_TAMPA), c1(PUXADOR.y0)] },
@@ -166,7 +169,7 @@ export const portas = corpoCom(relevoPorta);
 const relevoArco = (_s: number, y: number, p: P3) => {
   const e = p[2] > 0 ? EIXO_D : EIXO_T;
   const r = Math.hypot(p[2] - e, y - Y_ARCO);
-  return y < 0.45 ? 0 : 0.007 * suave((0.612 - r) / 0.03);
+  return y < 0.45 ? 0 : 0.005 * suave((0.67 - r) / 0.12);
 };
 const lataArcos = corpoCom(relevoArco);
 /** Tampa traseira: painel rebaixado no alto e degrau embaixo. */
@@ -244,7 +247,7 @@ export function construirCarroceria(p: PecasCerrado) {
 type Cor4 = readonly [number, number, number, number];
 export const VIDRO_CLARO: Cor4 = [0.01, 0.014, 0.014, 0.34];
 /** Vidros de trás, escurecidos de fábrica. */
-export const VIDRO_ESCURO: Cor4 = [0.008, 0.01, 0.011, 0.66];
+export const VIDRO_ESCURO: Cor4 = [0.007, 0.009, 0.01, 0.72];
 
 // O vão vai de x > 0 para x < 0: a metade começa embaixo no centro e termina em cima no centro.
 export const vaoParabrisa: P2[] = macio([[0, 0.02], [0.5, 0.02], [0.985, 0.02, 0.04], [0.985, 0.5], [0.985, 0.985, 0.05], [0.5, 0.985], [0, 0.985]], 5).filter(([a]) => a > 1e-6);
@@ -257,7 +260,9 @@ function construirCapo(m: Malha) {
   const ws = [0.01, 0.03, 0.065, 0.11, 0.17, 0.26, 0.42, 0.65, 0.88];
   const frente = faixa(0, B, m.leve ? 7 : 14).map((b): P2 => [b, 0]);
   const tras = [B, 0.99, 0.97, 0.94, 0.9, 0.8, 0.65, 0.45, 0.2, 0].map((k): P2 => [k === B ? B : k * B, 1]);
-  const { c, fixo } = contornar([...frente, [B, 0.35], [B, 0.7], ...tras], { fixo: [[0, 1], [0, 0]] });
+  frente[0] = [-MEIO, 0];
+  tras[tras.length - 1] = [-MEIO, 1];
+  const { c, fixo } = contornar([...frente, [B, 0.35], [B, 0.7], ...tras], { fixo: [[-MEIO, 1], [-MEIO, 0]] });
   chapaCom(m, capo, c, bs, ws, fixo);
 }
 
@@ -351,8 +356,8 @@ export const BOCA = { x: 0.4, y0: 0.398, y1: 0.478 };
 let baixosMemo: ReturnType<typeof contornosBaixos> | null = null;
 function contornosBaixos() {
   const r = RAIO_BOCA + 0.004;
-  const c0 = (y: number): P2 => [0, y];
-  const fim = (y: number): P2 => [baixo.fim, y];
+  const c0 = (y: number): P2 => [-MEIO, y];
+  const fim = (y: number): P2 => [baixo.fim + MEIO, y];
   const BF = (x: number, y: number, k = 0) => [...baixo.deFrente(x, y), k];
   const boca = macio([c0(BOCA.y1), BF(BOCA.x, BOCA.y1, 0.012), BF(BOCA.x + 0.006, BOCA.y0, 0.012), c0(BOCA.y0)], 3);
   const nicho = macio([BF(0.445, 0.486, 0.012), BF(0.69, 0.484, 0.015), BF(0.676, 0.43, 0.03), BF(0.6, 0.396, 0.03), BF(0.45, 0.396, 0.012)], 3);
@@ -501,7 +506,7 @@ function fundoDasFrestas(m: Malha) {
     corpo,
     [
       ...a(EIXO_T, 20, 137, 10), lado(-1.85, 0.72), [S_TAMPA - 0.02, 0.72], [S_TAMPA + 0.03, 0.72], [S_TAMPA + 0.03, 1.215], [S_TAMPA - 0.03, 1.215],
-      ...topo(-1.9, 0.9, 9), ...faixa(Z_FIM_CAPO, 1.77, 5).map((z) => lado(z, bordaCapo(z) - 0.012)), lado(1.77, 0.85), lado(1.79, 0.77), lado(1.77, 0.72), ...a(EIXO_D, 42, 165, 12), lado(0.79, 0.482), lado(-0.8, 0.482),
+      ...topo(-1.9, 0.855, 9), ...L([[0.885, 1.138], [0.918, 1.106], [0.955, 1.08]]), ...faixa(Z_FIM_CAPO, 1.77, 5).map((z) => lado(z, bordaCapo(z) - 0.012)), lado(1.77, 0.85), lado(1.79, 0.77), lado(1.77, 0.72), ...a(EIXO_D, 42, 165, 12), lado(0.79, 0.482), lado(-0.8, 0.482),
     ],
     { us, vs, prof: P },
   );
@@ -510,6 +515,6 @@ function fundoDasFrestas(m: Malha) {
   m.grade([[1.058, 0.004], [1.045, 0.016], [1.03, 0.02]].map(([y, d]) => faixa(0, B_CAPO, 10).map((s) => fundo(corpo, s, y!, d!))), { fora: [0, 0, 1], limiar: 80 });
   // base dos vidros e volta da tampa
   m.painel(corpo, [...topo(0.86, -1.95, 9).map(([s, t]): P2 => [s, t - 0.01]), [S_TAMPA + 0.05, 1.212], [S_FIM, 1.212], [S_FIM, 1.24], [S_TAMPA + 0.05, 1.24], ...topo(-1.95, 0.86, 9).map(([s, t]): P2 => [s, t + 0.012])], { us, vs: [], prof: 0.011 });
-  m.painel(corpo, [[S_TAMPA - 0.05, 0.69], [S_FIM, 0.69], [S_FIM, 0.72], [S_TAMPA + 0.04, 0.72], [S_TAMPA + 0.04, 1.6], [S_TAMPA - 0.05, 1.6]], { us, vs: [0.8, 1.0, 1.1, 1.2, 1.23, 1.4], prof: 0.012 });
+  m.painel(corpo, [[S_TAMPA - 0.05, 0.69], [S_FIM, 0.69], [S_FIM, 0.72], [S_TAMPA + 0.04, 0.72], [S_TAMPA + 0.04, 1.6], [S_TAMPA - 0.05, 1.6]], { us, vs: [0.8, 1.0, 1.1, 1.2, 1.23, 1.4, 1.5], prof: 0.016 });
   m.painel(corpo, [[0, 0.66], deFrente(0.45, 0.66), deFrente(0.7, 0.66), lado(1.8, 0.66), lado(1.77, 0.7), lado(1.79, 0.8), deFrente(0.8, 0.8), deFrente(0.5, 0.8), [0, 0.8]], { us, vs: [0.7, 0.78], prof: 0.05 });
 }
