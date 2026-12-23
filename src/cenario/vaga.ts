@@ -39,6 +39,11 @@ export class VagaNoChao {
     this.acender('vazia');
   }
 
+  /** Só as linhas, como tinta de rua, sem o fundo aceso. */
+  soTinta(sim: boolean): void {
+    this.fundo.visible = !sim;
+  }
+
   /** Com o encaixe, cada linha mostra se o carro está para dentro dela. */
   acender(l: LuzVaga, e?: Encaixe): void {
     const f = FUNDO[l];

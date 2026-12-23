@@ -29,6 +29,8 @@ export class Minimapa {
   private readonly parados: { pontos: Ponto[]; cor: string }[] = [];
   private readonly carro: Ponto[];
   private readonly vidro: Ponto[];
+  /** Desenha o trajeto da manobra. */
+  trajeto = false;
   private escala = PERTO;
   private antes = '';
 
@@ -46,8 +48,8 @@ export class Minimapa {
     const longe = limitar((Math.hypot(alvo[0] - x, alvo[1] - z) - 7) / 16, 0, 1);
     const querida = PERTO + (LONGE - PERTO) * longe;
     this.escala = dt > 0 ? this.escala + (querida - this.escala) * (1 - Math.exp(-dt / 0.5)) : querida;
-    const etapa = p.instrucao.total - p.instrucao.etapa;
-    const agora = [p.indice, etapa, p.certo, naFaixa, devicePixelRatio, x.toFixed(2), z.toFixed(2), rumo.toFixed(3), this.escala.toFixed(2)].join();
+    const etapa = this.trajeto ? p.instrucao.total - p.instrucao.etapa : 0;
+    const agora = [this.trajeto, p.indice, etapa, p.certo, naFaixa, devicePixelRatio, x.toFixed(2), z.toFixed(2), rumo.toFixed(3), this.escala.toFixed(2)].join();
     if (agora === this.antes) return;
     this.antes = agora;
     this.q.limpar();
@@ -55,7 +57,7 @@ export class Minimapa {
     this.fundo.pintar(this.q.g);
     if (naFaixa) this.alvo(cantosDaVaga(p.missao.parada!.vaga), COR.amarelo, 0.35);
     this.alvo(cantosDaVaga(p.missao.vaga), p.certo ? COR.verde : COR.amarelo, naFaixa ? 0.12 : 0.35);
-    this.caminho(p, x, z, etapa, alvo);
+    if (this.trajeto) this.caminho(p, x, z, etapa, alvo);
     for (const o of this.parados) this.forma(o.pontos, o.cor);
     this.forma(noMapa(this.carro, x, z, rumo), COR.claro);
     this.forma(noMapa(this.vidro, x, z, rumo), COR.fundo);
