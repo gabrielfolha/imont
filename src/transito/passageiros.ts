@@ -2,7 +2,7 @@ import { type BufferGeometry, Group, Mesh } from 'three';
 import { PORTAS } from '../carros/onibus/carroceria';
 import { sorteio } from '../cenario/ruido';
 import type { V3 } from '../fisica/matematica';
-import { type Aparencia, sortearAparencia } from '../pessoas/aparencia';
+import { NA_LISTA, doPovo } from '../pessoas/povo';
 import { materialPessoa, semMalha } from '../pessoas/corpo3d';
 import type { Ato, Elenco, Personagem, Ponto } from '../pessoas/elenco';
 import type { Motorista } from './motorista';
@@ -47,8 +47,7 @@ export class Passageiros implements Ato {
   constructor(elenco: Elenco, private readonly onibus: Motorista, public rede: RedeViaria, private readonly chao: (x: number, z: number) => number, private readonly escondido: (x: number, z: number) => boolean = () => true, quantos = 6, semente = 60) {
     this.sorte = sorteio(semente);
     for (let i = 0; i < quantos; i++) {
-      const cara: Aparencia = sortearAparencia(semente + i * 7);
-      this.todos.push({ quem: elenco.criar(`passageiro-${semente}-${i}`, cara), onde: 'dentro', via: '', banco: i, vez: 0, rede, velho: true });
+      this.todos.push({ quem: elenco.criar(`passageiro-${semente}-${i}`, doPovo(NA_LISTA.onibus + i)), onde: 'dentro', via: '', banco: i, vez: 0, rede, velho: true });
       this.sentados.add(new Mesh<BufferGeometry>(semMalha(), materialPessoa()));
     }
     this.distribuir();
