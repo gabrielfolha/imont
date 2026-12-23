@@ -40,8 +40,8 @@ describe('os postes', () => {
 
   it('avenida e centro são de LED; no bairro ainda há rua inteira de sódio', () => {
     expect(luzDaVia({ tipo: 'avenida' }, 40, false)).toBe('led');
-    expect(luzDaVia({ tipo: 'residencial' }, 40, true)).toBe('led');
-    const ruas = Array.from({ length: 1000 }, (_, k) => luzDaVia({ tipo: 'residencial' }, k, false));
+    expect(luzDaVia({ tipo: 'rua' }, 40, true)).toBe('led');
+    const ruas = Array.from({ length: 1000 }, (_, k) => luzDaVia({ tipo: 'rua' }, k, false));
     expect(parte(ruas, (l) => l === 'sodio')).toBeGreaterThan(0.25);
     expect(parte(ruas, (l) => l === 'sodio')).toBeLessThan(0.55);
   });
