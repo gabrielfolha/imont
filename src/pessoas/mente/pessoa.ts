@@ -13,6 +13,8 @@ export interface EmVolta {
   carros: readonly CarroVisto[];
   parados(x: number, z: number, raio: number, saida: Forma2[]): Forma2[];
   pessoas: readonly Pessoa[];
+  /** Quem anda por ali sem ser da multidão: o jogador a pé. */
+  outros: readonly Vizinho[];
   avisar(tipo: TipoEvento, quem: Pessoa, carro?: CarroVisto): void;
 }
 
@@ -267,7 +269,7 @@ export class Pessoa implements Vizinho {
   private decidir(alvo: { vx: number; vz: number }, perigo: boolean, m: EmVolta): { vx: number; vz: number } {
     const quieto = Math.hypot(alvo.vx, alvo.vz) < 0.05;
     const carros = m.carros.filter((c) => Math.hypot(c.forma.x - this.x, c.forma.z - this.z) < 16);
-    const vizinhos = m.pessoas.filter((o) => o !== this && Math.hypot(o.x - this.x, o.z - this.z) < 4);
+    const vizinhos = [...m.pessoas, ...m.outros].filter((o) => o !== this && Math.hypot(o.x - this.x, o.z - this.z) < 4);
     if (quieto && !perigo && !carros.some((c) => distancia(c.forma, this.x, this.z).d < 1.2)) return { vx: 0, vz: 0 };
     const t = this.trajeto;
     return desviar({
@@ -291,7 +293,7 @@ export class Pessoa implements Vizinho {
     this.vz += dz * muda;
     this.x += this.vx * dt;
     this.z += this.vz * dt;
-    for (const o of m.pessoas) {
+    for (const o of [...m.pessoas, ...m.outros]) {
       if (o === this) continue;
       const d = Math.hypot(this.x - o.x, this.z - o.z) || 1e-4;
       const entrou = this.raio + o.raio - 0.04 - d;

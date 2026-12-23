@@ -3,6 +3,7 @@
 //   IMONT_SEM_LIMITE=1 solta o limite de 60 quadros, para medir a folga real
 //   IMONT_FRIO=1 muda um número em cada shader: a placa de vídeo compila tudo de novo, como na primeira visita
 //   IMONT_REDE=1.5 entrega os arquivos a 1,5 MB por segundo, somando todos, com o código comprimido como no GitHub Pages
+//   IMONT_CONSULTA='?cidade' abre o jogo com essa consulta no endereço
 //   roteiros em ferramentas/roteiros-jogo.mjs; fotos em ferramentas/saida/jogo-*.png
 import { createServer } from 'node:http';
 import { mkdir, readFile, rmdir } from 'node:fs/promises';
@@ -11,11 +12,14 @@ import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { transformWithOxc } from 'vite';
-import * as roteiros from './roteiros-jogo.mjs';
+import * as daCidade from './roteiros-cidade.mjs';
+import * as dasMissoes from './roteiros-jogo.mjs';
+
+const roteiros = { ...dasMissoes, ...daCidade };
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const [nome = 'geral', largura = '1440', altura = '900', proporcao = '1'] = process.argv.slice(2);
-const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.webp': 'image/webp' };
+const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.webp': 'image/webp', '.bin': 'application/octet-stream', '.txt': 'text/plain; charset=utf-8' };
 
 /** Trava combinada entre as ferramentas: um navegador por vez neste Mac. */
 const trava = process.env.IMONT_TRAVA;
@@ -94,7 +98,7 @@ try {
       };
     }, (1000 + Math.random() * 9000).toFixed(4));
   }
-  await pagina.goto(`http://127.0.0.1:${servidor.address().port}/imont/`);
+  await pagina.goto(`http://127.0.0.1:${servidor.address().port}/imont/${process.env.IMONT_CONSULTA ?? ''}`);
   await pagina.waitForFunction(() => window.__imont, null, { timeout: 60_000 });
   const piloto = await transformWithOxc(await readFile(join(raiz, 'testes/piloto.ts'), 'utf8'), 'piloto.ts');
   await pagina.evaluate(async (codigoPiloto) => {

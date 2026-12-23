@@ -7,30 +7,11 @@ import { escolha } from './escolha';
 import { estrelas } from './estrelas';
 import { segundos } from './hud';
 
-const TECLAS: [string[], string][] = [
-  [['W', 'S'], 'acelerar e frear (ou setas)'],
-  [['A', 'D'], 'volante'],
-  [['Alt'], 'segurar: meio pé no pedal'],
-  [['Espaço'], 'freio de mão: um toque puxa, outro solta; estacionado, termina a missão'],
-  [['Q'], 'nos pedais do trackpad: tirar o pé (um clique também)'],
-  [['R'], 'engatar a ré; de novo, volta para a frente'],
-  [['Shift', 'Ctrl'], 'no manual: subir e descer marcha'],
-  [['L'], 'reduzida, parado, nas picapes que têm'],
-  [[',', '.', 'P'], 'seta para a esquerda, para a direita e pisca-alerta'],
-  [['E'], 'manobrista: quadro de chaves, para largar um carro e pegar outro'],
-  [['Z', 'X', 'V'], 'olhar para a esquerda, direita e para trás'],
-  [['C'], 'trocar de câmera (de fora, motorista, roda, de cima); arraste para olhar em volta'],
-  [['F'], 'espelhos na tela; dentro do carro: o direito, os dois ou nenhum'],
-  [['Backspace'], 'recomeçar'],
-  [['M', 'T', 'Esc'], 'som, ajustes, menu'],
-];
-
-const teclado = () => el('dl', { class: 'teclas' }, ...TECLAS.flatMap(([ks, t]) => [el('dt', {}, ...ks.map((k) => el('kbd', {}, k))), el('dd', {}, t)]));
-
 export interface AcoesMenu {
   jogar(fase: number): void;
   continuar(): void;
   garagem(): void;
+  teclas(): void;
   opcoesMudaram(): void;
 }
 
@@ -57,16 +38,16 @@ export class Menu {
       el('div', { class: 'escolha fases' }, ...capitulos, this.nota),
       el('div', { class: 'carroDaVez' }, this.tinta, el('span', {}, 'Carro ', this.carro), botao('Abrir garagem', () => acoes.garagem(), 'botao leve')),
       escolha('Câmbio', [
-        { valor: 'automatico', nome: 'Automático', nota: 'W anda para a frente, S freia. Parado, solte e aperte S de novo para a ré.' },
-        { valor: 'manual', nome: 'Manual', nota: 'W é acelerador e S é freio. Shift sobe a marcha e Ctrl desce. A embreagem é automática.' },
+        { valor: 'automatico', nome: 'Automático', nota: 'Só acelerar e frear. R engata a ré e, de novo, volta para a frente.' },
+        { valor: 'manual', nome: 'Manual', nota: 'Shift sobe a marcha e Ctrl desce. R engata a ré. A embreagem é automática.' },
       ], () => opcoes.cambio, (v) => { opcoes.cambio = v; salvar(); }).raiz,
       escolha('Comandos', [
         { valor: 'teclado', nome: 'Teclado', nota: 'A e D giram. O volante fica onde está com o carro parado.' },
         { valor: 'trackpad', nome: 'Volante no trackpad', nota: 'Clique na rua para prender o ponteiro e deslize o dedo para girar. O volante fica onde o dedo parou. W e S nos pedais. Esc solta.' },
-        { valor: 'pedais', nome: 'Volante e pedais no trackpad', nota: 'Deslize para os lados para girar, para a frente para acelerar e para trás para frear. Tudo fica onde o dedo parou. Um clique ou Q tira o pé na hora. R engata a ré.' },
+        { valor: 'pedais', nome: 'Volante e pedais no trackpad', nota: 'Deslize para os lados para girar, para a frente para acelerar e para trás para frear. Tudo fica onde o dedo parou. Um clique tira o pé na hora. R engata a ré.' },
       ], () => opcoes.direcao, (v) => { opcoes.direcao = v; salvar(); }).raiz,
-      el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.fase))),
-      el('details', {}, el('summary', {}, 'Teclas'), teclado()),
+      el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.fase)), botao('Ver as teclas', () => acoes.teclas(), 'botao leve'), botao('Cidade (experimental)', () => location.assign('?cidade'), 'botao leve')),
+      el('p', { class: 'creditos' }, 'Mapa da cidade: © colaboradores do OpenStreetMap. ', el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Créditos')),
     ));
     this.mostrar(false);
   }
@@ -173,6 +154,10 @@ export function painelAjustes(ajustes: Ajustes, opcoes: Opcoes, mudou: () => voi
     { valor: 'normal', nome: 'Normal', nota: 'O lugar no minimapa e o sensor de estacionamento. O resto é com você.' },
     { valor: 'completa', nome: 'Completa', nota: 'Passo a passo da manobra, com medidas, planta dos pneus e trajeto.' },
   ], () => opcoes.ajuda, (v) => { opcoes.ajuda = v; salvarOpcoes(opcoes); mudou(); });
+  const pedais = escolha<Opcoes['pedais']>('Pedais', [
+    { valor: 'carro', nome: 'Como no carro', nota: 'W sempre acelera e S sempre freia. A tecla R engata a ré.' },
+    { valor: 'jogo', nome: 'Como em jogo', nota: 'No automático, S freia e, parado, outro toque dá ré. De ré, W freia. No trackpad não muda.' },
+  ], () => opcoes.pedais, (v) => { opcoes.pedais = v; salvarOpcoes(opcoes); });
   const padrao = botao('Voltar ao padrão', () => {
     Object.assign(ajustes, AJUSTES_PADRAO);
     atualizar.forEach((f) => f());
@@ -180,5 +165,5 @@ export function painelAjustes(ajustes: Ajustes, opcoes: Opcoes, mudou: () => voi
     mudou();
   }, 'botao leve');
   return el('aside', { class: 'ajustes', hidden: '', 'aria-label': 'Ajustes' },
-    el('h2', {}, 'Ajustes'), el('p', {}, 'Mexa dirigindo. Tudo fica salvo neste navegador.'), ajuda.raiz, ...linhas, el('div', { class: 'fila' }, copiar, padrao));
+    el('h2', {}, 'Ajustes'), el('p', {}, 'Mexa dirigindo. Tudo fica salvo neste navegador.'), ajuda.raiz, pedais.raiz, ...linhas, el('div', { class: 'fila' }, copiar, padrao));
 }

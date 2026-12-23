@@ -14,7 +14,7 @@ export class PainelTurno {
   readonly raiz = el('div', { class: 'missao turno' },
     this.titulo, this.quem,
     el('div', { class: 'paciencia' }, this.barra), this.humor,
-    el('div', { class: 'numeros' }, el('span', {}, 'Gorjetas ', this.bolso), el('span', {}, el('kbd', {}, 'E'), ' chaves')),
+    el('div', { class: 'numeros' }, el('span', {}, 'Gorjetas ', this.bolso), el('span', {}, el('kbd', {}, 'B'), ' chaves')),
     this.depois);
   private antes = '';
 

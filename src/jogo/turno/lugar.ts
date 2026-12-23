@@ -59,6 +59,8 @@ export function aPe(de: Pose, ate: Pose): number {
 
 /** O quadro de chaves fica na calçada, ao lado da porta. */
 export const NO_QUADRO: Pose = { x: QUADRO.x, z: -1.3, rumo: 0 };
+/** Quem está a pé aqui alcança as chaves. */
+export const pertoDoQuadro = (x: number, z: number): boolean => Math.hypot(x - NO_QUADRO.x, z - NO_QUADRO.z) < 1.4;
 export const ENTRADA: Pose = { x: (PORTOES.entrada.x0 + PORTOES.entrada.x1) / 2, z: 1.6, rumo: 0 };
 export const SAIDA: Pose = { x: (PORTOES.saida.x0 + PORTOES.saida.x1) / 2, z: 1.6, rumo: 0 };
 /** O corredor do andar de cima, em frente à chegada da rampa e na outra ponta. */

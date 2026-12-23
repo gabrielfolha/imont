@@ -69,8 +69,11 @@ export class Cameras {
   private readonly roda = { lado: -1, re: false, afastada: 0.6, trocou: 0 };
   private readonly centro = new Vector3();
   private pronta = false;
-  private paredes: Box3[] = [];
   private cena: { alvo: Vector3; de: Vector3; destino: NomeCamera; t: number } | null = null;
+  /** O mapa em que a câmera anda: altura do chão, inclinação da rua e caixas que ela não atravessa. O padrão é a rua de bairro. */
+  chao: (x: number, z: number) => number = alturaChao;
+  inclinacao = (x: number, z: number): number => Math.hypot(this.chao(x + 1, z) - this.chao(x - 1, z), this.chao(x, z + 1) - this.chao(x, z - 1)) / 2;
+  paredes: readonly Box3[] = [];
 
   /** Passa a respeitar as paredes deste mapa. */
   usarMapa(mapa: Mapa): void {
@@ -206,8 +209,7 @@ export class Cameras {
     this.camera.lookAt(mira);
     this.camera.up.set(0, 1, 0);
     // o plano de perto corta copa, fio e telhado que tapariam o carro
-    const inclina = Math.hypot(alturaChao(pos.x + 1, pos.z) - alturaChao(pos.x - 1, pos.z), alturaChao(pos.x, pos.z + 1) - alturaChao(pos.x, pos.z - 1)) / 2;
-    this.lente(42, 17 - CORTE_CIMA - Math.min(0.22, inclina) * 7);
+    this.lente(42, 17 - CORTE_CIMA - Math.min(0.22, this.inclinacao(pos.x, pos.z)) * 7);
   }
 
   private deFora(pos: Vector3, rot: Quaternion, o: Olhar, a: Ajustes, dt: number): void {
@@ -234,7 +236,7 @@ export class Cameras {
     }
     this.distancia = !this.pronta || livre < this.distancia ? livre : this.distancia + (livre - this.distancia) * suavizar(dt, 0.4);
     this.camera.position.copy(alvo).addScaledVector(direcao, this.distancia);
-    const chao = alturaChao(this.camera.position.x, this.camera.position.z) + 0.25;
+    const chao = this.chao(this.camera.position.x, this.camera.position.z) + 0.25;
     if (this.camera.position.y < chao) this.camera.position.y = chao;
     this.camera.lookAt(alvo);
     this.lente(vitrine ? 38 : 50, 0.1);
