@@ -1,5 +1,6 @@
 import { Monte } from '../planejador/monte';
 import type { Cruzamento, PecaVia } from '../real/formato';
+import { VAGA, ladosComVaga } from '../real/parados';
 
 /*
  * A malha de ruas como caminho: por onde dá para ir respeitando a mão, quanto falta e onde encostar.
@@ -43,6 +44,8 @@ interface Peca {
   sai: Record<Sentido, { estado: number; custo: number }[]>;
 }
 
+/** Do meio do carro a quem está parado do lado dele, em metros. */
+const DO_LADO = 1.3;
 /** Velocidade de cruzeiro por tipo de via, em m/s. */
 const RITMO = { rodovia: 15, avenida: 11, coletora: 10, rua: 9, servico: 5 } as const;
 const chave = (x: number, z: number) => `${Math.round(x * 100)},${Math.round(z * 100)}`;
@@ -281,11 +284,16 @@ export class Ruas {
     return { pecas, segundos: melhor.c, metros: this.pontos({ pecas, segundos: 0, metros: 0 }).at(-1)!.m };
   }
 
-  /** Metros do eixo em que se dirige nesta peça e sentido: no meio da pista estreita, na faixa da direita das outras. */
+  /** Metros do eixo em que se dirige nesta peça e sentido: na faixa da direita, passando ao largo de quem está parado na guia. */
   faixa(peca: number, sentido: Sentido): number {
     const v = this.via(peca);
-    if (!v.maoUnica) return -sentido * Math.min(v.g / 2, 1.7);
-    return v.faixas >= 2 ? -Math.min(1.55, v.g / 2 - 0.7) : 0;
+    const lados = ladosComVaga(v);
+    // o que sobra de asfalto à direita e à esquerda do eixo, para quem segue neste sentido
+    const [direita, esquerda] = [-sentido, sentido].map((l) => v.g - (lados.includes(l as 1 | -1) ? VAGA.largura : 0)) as [number, number];
+    const livre = direita + esquerda;
+    const meio = (direita - esquerda) / 2;
+    const paraDireita = v.maoUnica && v.faixas < 2 ? meio : Math.min(meio + Math.min(1.7, livre / 4), Math.max(meio, direita - DO_LADO));
+    return -sentido * paraDireita;
   }
 
   /** O caminho como linha para seguir, com as esquinas arredondadas, um ponto a cada `passo` metros. */
