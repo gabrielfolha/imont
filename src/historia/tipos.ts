@@ -112,6 +112,8 @@ export type Efeito =
   | { cena: string }
   /** O que fica marcado no mapa do celular; vazio tira a marca. O relógio de `atrasou` recomeça aqui. */
   | { destino: string | readonly string[] }
+  /** O lugar `troca` passa a ser onde é o `por`: mudou o endereço, e tudo que dependia dele muda junto. */
+  | { troca: string; por: string }
   | { marca: string; soma?: number }
   /** A pessoa espera na calçada do lugar e entra sozinha quando o carro para por perto. */
   | { espera: string; em: string; com?: readonly string[] }

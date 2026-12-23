@@ -440,7 +440,10 @@ export class Motor {
       this.ligou(e.de, texto);
     } else if ('cena' in e) this.entrar(e.cena);
     else if ('destino' in e) this.marcar(a, typeof e.destino === 'string' ? [e.destino] : [...e.destino]);
-    else if ('marca' in e) a.marcas[e.marca] = (a.marcas[e.marca] ?? 0) + (e.soma ?? 1);
+    else if ('troca' in e) {
+      a.lugares[e.troca] = a.lugares[e.por]!;
+      if (a.destinos.includes(e.troca)) this.marcar(a, a.destinos);
+    } else if ('marca' in e) a.marcas[e.marca] = (a.marcas[e.marca] ?? 0) + (e.soma ?? 1);
     else if ('espera' in e) {
       const { x, z } = a.lugares[e.em]!.porta;
       a.pessoas[e.espera] = { onde: 'espera', x, z, lugar: e.em, com: [...(e.com ?? [])], andou: 0, esperando: 0, para: null, animo: animoNovo(this.pessoa(e.espera).humor) };
