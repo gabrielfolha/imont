@@ -80,6 +80,8 @@ export class LuzDoDia {
   private readonly base: { sol: number; corSol: Color; altura: number; neblina: Color; ambiente: number };
   private readonly doCeu: { luz: HemisphereLight; forca: number }[];
   private antes = -1;
+  /** Quem mais acende quando escurece: recebe de 0 (dia claro) a 1 (noite), como o farol. */
+  aoEscurecer: (quanto: number) => void = () => undefined;
   /** Os dois faróis do carro em uso, num facho só. Existe desde o começo, apagado: uma luz a mais no meio do jogo refaria todos os shaders. */
   private readonly farol = new SpotLight('#ffe6bd', 0, 48, 0.52, 0.8, 1.2);
 
@@ -119,7 +121,9 @@ export class LuzDoDia {
     this.dourado.value = l.dourado;
     (cena.fog as FogExp2).color.copy(base.neblina).lerp(DOURADA, l.dourado).multiply(l.ceu);
     cena.environmentIntensity = base.ambiente * l.ambiente;
-    this.farol.intensity = FAROL * farolDe(l);
+    const escuro = farolDe(l);
+    this.farol.intensity = FAROL * escuro;
+    this.aoEscurecer(escuro);
     for (const { luz, forca } of this.doCeu) luz.intensity = forca * l.ambiente;
   }
 }

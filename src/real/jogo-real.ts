@@ -172,7 +172,9 @@ export class JogoReal {
     let fotos: Promise<unknown> = Promise.resolve();
     // as construções usam o material de camadas do cenário, o mesmo das casas da rua de bairro
     const unicos = materiaisDaMalha(await new Promise<Texturas>((ok, nao) => (fotos = carregarTexturas(video.r, () => undefined, 0.6, async (t) => ok(t)).catch(nao))));
-    const cidade = new Cidade(indice, gerador, materiais, unicos, criarMateriaisMarcos(), passeio.mundo);
+    const marcos = criarMateriaisMarcos();
+    luz.aoEscurecer = marcos.anoitecer;
+    const cidade = new Cidade(indice, gerador, materiais, unicos, marcos, passeio.mundo);
     cena.add(cidade.grupo, modelo.grupo);
     const { restaurante } = mapas.lotes;
     // só depois da cidade: o chão do lote entra por cima do dela
