@@ -8,8 +8,8 @@ const RECADO = { 3: 'O dono já perguntou se você pode vir amanhã.', 2: 'Deu p
 
 /** Fim do turno: o que cada cliente deixou e o que saiu do bolso. */
 export function cartaoTurno(f: Fechamento, nome: string, deNovo: () => void, proxima: (() => void) | null): HTMLElement {
-  const linhas = f.servicos.flatMap(({ pedido, dono, conta }) => [
-    el('dt', {}, `${pedido.tipo === 'guardar' ? 'Guardar' : 'Trazer'}: ${dono}`), el('dd', {}, reais(conta.valor)),
+  const linhas = f.servicos.flatMap(({ dono, conta }) => [
+    el('dt', {}, dono), el('dd', {}, reais(conta.valor)),
     ...conta.linhas.slice(1).flatMap(([texto, v]) => [el('dt', { class: 'desconto' }, texto), el('dd', { class: 'desconto' }, `- ${reais(-v)}`)]),
   ]);
   return el('div', { class: 'cobertura' }, el('section', { class: 'cartao' },

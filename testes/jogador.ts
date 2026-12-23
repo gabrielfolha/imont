@@ -49,6 +49,8 @@ export class Jogador {
     for (let n = 1; !this.acabou; n++) {
       const { turno } = this.plantao;
       const { cliente, pedido } = turno;
+      // quem chega ainda está ao volante: espera ele descer e dar a chave
+      while (!this.acabou && this.plantao.barra(this.plantao.carro(cliente)!)) yield solto;
       const mexer = pedido.tipo === 'buscar' ? this.semSentar(() => naFrente(turno) ?? []) : [];
       const [id] = mexer;
       const c = id ? turno.carro(id) : cliente;

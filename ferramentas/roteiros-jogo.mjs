@@ -637,7 +637,7 @@ export async function pausa({ pagina, foto }) {
 const LADO = Math.PI / 2;
 /** Onde fotografar o restaurante e o que se quer ver em cada lugar. */
 const PONTOS_RESTAURANTE = {
-  embarque: [-2.4, -3.4, LADO], portao: [9.6, 1.5, 0], corredor: [9.7, 13, 0], dupla: [7, 13, -LADO], rampa: [-1, 27.45, -LADO, 1.2], alto: [-4, 18, LADO, 2.75], saida: [-12.75, 5, 2 * LADO], subida: [27, -4.2, LADO], comeco: [-31, -4.2, LADO],
+  embarque: [-2.4, -3.4, LADO], portao: [9.6, 1.5, 0], corredor: [9.7, 13, 0], vaga: [7.6, 16.8, LADO], dupla: [7, 13, -LADO], rampa: [-1, 27.45, -LADO, 1.2], alto: [-4, 18, LADO, 2.75], saida: [-12.75, 5, 2 * LADO], subida: [27, -4.2, LADO], comeco: [-31, -4.2, LADO],
 };
 
 /** O restaurante em cada ponto e câmera pedidos: IMONT_PONTOS=rampa,alto IMONT_CAMERAS=atras,motorista,cima */
@@ -683,44 +683,24 @@ export async function folga({ pagina }) {
   }
 }
 
-/** Menu, quadro de chaves e fim do turno, com o teclado de verdade. O turno inteiro, a pé e de carro, está em `novato`. */
+/** Menu e quadro de chaves, com o teclado de verdade. O turno inteiro, a pé e de carro, está em `novato`. */
 export async function turno({ pagina, foto }) {
-  const agora = () => pagina.evaluate(() => { const { jogo } = window.__imont; return `${jogo.tela}, ${jogo.aPe.quem.modo}, destino: ${JSON.stringify(jogo.expediente.destino)}`; });
   await foto('turno-menu');
   await pagina.getByRole('button', { name: 'Vaga dupla' }).click();
   await pagina.waitForTimeout(150);
   await foto('turno-menu-escolha');
   await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
-  await pagina.waitForTimeout(1200);
-  await foto('turno-comeco');
+  await pagina.waitForTimeout(3500);
+  await foto('turno-porta');
   await pagina.keyboard.press('KeyB');
   await pagina.waitForTimeout(300);
   await foto('turno-chaves');
-  await pagina.keyboard.press('ArrowUp');
+  for (const t of ['ArrowUp', 'ArrowLeft']) await pagina.keyboard.press(t);
   await pagina.waitForTimeout(100);
-  await pagina.keyboard.press('Enter');
-  await pagina.waitForTimeout(1500);
-  await foto('turno-a-pe');
-  console.log('escolheu no quadro:', await agora());
-  for (const vez of ['abre', 'fecha']) {
-    await pagina.keyboard.press('KeyB');
-    await pagina.waitForTimeout(200);
-    console.log(`B ${vez}:`, await agora());
-  }
-  // entrega com o carro posto na vaga e a tecla de descer
-  await pagina.evaluate(() => { window.__imont.missao(3); });
-  await pagina.waitForTimeout(1500);
-  await pagina.evaluate((p) => { window.__imont.sentar(); window.__imont.por(...p); }, [14.45, 7.2, -LADO]);
-  await pagina.waitForTimeout(600);
-  await pagina.keyboard.press('KeyW', { delay: 60 });
-  await pagina.waitForTimeout(300);
-  await pagina.keyboard.press('KeyF', { delay: 90 });
-  await pagina.waitForTimeout(2200);
-  await foto('turno-recado');
-  console.log('desceu:', await agora());
-  await pagina.waitForTimeout(3600);
-  await foto('turno-fim');
-  console.log((await estado(pagina)).tela, await pagina.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('imont')).progresso)));
+  await foto('turno-chaves-seta');
+  await pagina.keyboard.press('KeyB');
+  await pagina.waitForTimeout(200);
+  console.log('B de novo:', (await estado(pagina)).tela);
 }
 
 /** Garagem pelo menu: cor, acabamento, rodas, troca de carro, e a volta para a rua com a escolha. */

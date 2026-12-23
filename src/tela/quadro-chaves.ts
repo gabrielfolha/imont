@@ -4,7 +4,7 @@ import { pontas } from '../fisica/forma';
 import type { CarroDoTurno } from '../jogo/turno/frota';
 import { noAlto } from '../jogo/turno/lugar';
 import type { Plantao } from '../jogo/turno/plantao';
-import { type Rotulo, lugarEmPalavras, porExtenso } from '../jogo/turno/rotulo';
+import { type Rotulo, lugarEmPalavras, nomeDaVaga, porExtenso } from '../jogo/turno/rotulo';
 import { ANDAR, LOTE, PORTA, PORTOES, RAMPA, SALAO } from '../lugares/restaurante/medidas';
 import { VAGAS } from '../lugares/restaurante/vagas';
 import { botao, el, tinta } from './dom';
@@ -74,9 +74,9 @@ export class QuadroDeChaves {
     const parte = (classe: string, texto: string, c: Caixa) => por(el('div', { class: classe }, texto), c);
     const aqui = turno.carros.filter((c) => c.pose && noAlto(c.pose.y) === alto && c.pose.z > z0 && Math.abs(c.pose.x) < LOTE.x1);
     const ocupadas = new Set(aqui.map((c) => turno.onde(c)));
-    const vagas = VAGAS.filter((v) => noAlto(v.vaga.y) === alto && !ocupadas.has(v.id)).map(({ id, vaga }) => {
+    const vagas = VAGAS.filter((v) => noAlto(v.vaga.y) === alto && !ocupadas.has(v.id)).map(({ nome, vaga }) => {
       const deLado = Math.abs(Math.sin(vaga.rumo)) > 0.7;
-      return parte('gancho', id, { x: vaga.x, z: vaga.z, largura: deLado ? vaga.comprimento : vaga.largura, fundo: deLado ? vaga.largura : vaga.comprimento });
+      return parte('gancho', nome, { x: vaga.x, z: vaga.z, largura: deLado ? vaga.comprimento : vaga.largura, fundo: deLado ? vaga.largura : vaga.comprimento });
     });
     const lugar = alto ? [parte('rampa', '', entre(RAMPA.x1, RAMPA.boca, z1 - 0.7, z1))] : [
       parte('salao', 'Panela Torta', entre(SALAO.x0, SALAO.x1, SALAO.z0, SALAO.z1)),
@@ -93,7 +93,7 @@ export class QuadroDeChaves {
     const onde = this.plantao.turno.onde(c);
     const deitada = Math.abs(Math.sin(c.pose!.rumo)) > 0.7;
     const b = el('button', { type: 'button', class: 'chave', 'data-carro': c.id, style: `--cor: ${c.cor.cor}`, 'aria-label': `${lugarEmPalavras(onde)}: ${c.ficha.nome} ${c.cor.nome}, ${c.dono}` },
-      el('b', {}, /^\d+$/.test(onde) ? onde : ''),
+      el('b', {}, nomeDaVaga(onde)),
       // na vaga de lado só cabem o número e a cor: o resto aparece embaixo do quadro
       ...(deitada ? [] : [el('span', {}, c.ficha.nome), el('span', {}, c.dono)]));
     const real = this.plantao.carro(c);
