@@ -4,6 +4,8 @@
  * Uso: node ferramentas/cidade/folha-rotatorias.mjs [--so=3,7] [--lado=90] [--ponto=x,z]
  *   --so     só estas, pelo número da folha        --lado  metros de cada quadro
  *   --ponto  em vez das rotatórias, um quadro em volta deste lugar (para conferir trevo, avenida ou rodovia)
+ *   --furos  em vez de desenhar, conta na cidade inteira os pontos em que não há malha nenhuma vista de cima (buraco no
+ *            chão), bloco a bloco, a 4 pontos por metro; --furos=centro olha só os 49 blocos do meio
  * Cores: asfalto cinza, guia clara, calçada bege, grama verde, tinta branca e amarela, prédio (colisão) marrom.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,9 +18,9 @@ const raiz = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const saida = join(raiz, 'ferramentas/saida');
 mkdirSync(saida, { recursive: true });
 const op = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, v] = a.replace(/^--/, '').split('='); return [k, v ?? '1']; }));
-const LADO = Number(op.lado ?? 90);
-const PX = 6;
-const N = LADO * PX;
+let LADO = Number(op.lado ?? 90);
+let PX = Number(op.px ?? 6);
+let N = LADO * PX;
 
 const vite = await createServer({ root: raiz, configFile: false, logLevel: 'error', appType: 'custom', cacheDir: join(saida, '.vite-folha'), server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
 const { gerarBloco } = await vite.ssrLoadModule('/src/real/gerar.ts');
@@ -70,18 +72,18 @@ if (op.ponto) quadros = [{ numero: 0, x: Number(op.ponto.split(',')[0]), z: Numb
 const COR = {
   asfalto: [86, 88, 92], paralelepipedo: [120, 112, 104], bloquete: [140, 120, 110], terra: [150, 118, 84], sarjeta: [112, 112, 112], guia: [214, 214, 206],
   calcada: [186, 176, 160], calcadaOndas: [196, 186, 172], calcadaLajota: [178, 160, 142], canteiro: [96, 150, 78], grama: [108, 142, 84], sobMarco: [150, 150, 140],
-  tintaBranca: [250, 250, 250], tintaAmarela: [246, 200, 40], remendo: [66, 66, 70], tampa: [50, 50, 54], colisao: [128, 96, 80], poste: [20, 20, 20], tronco: [90, 60, 40], copa: null, saia: null, parede: [128, 96, 80], telhado: [150, 90, 70], laje: [170, 170, 170],
+  tintaBranca: [250, 250, 250], tintaAmarela: [246, 200, 40], remendo: [66, 66, 70], tampa: [50, 50, 54], colisao: [128, 96, 80], poste: [20, 20, 20], tronco: [90, 60, 40], copa: null, saia: [150, 148, 140], parede: [128, 96, 80], telhado: [150, 90, 70], laje: [170, 170, 170],
 };
 const DIGITOS = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001001001001', '111101111101111', '111101111001111'];
 
 /** Um quadro: os blocos que o cobrem, gerados como no jogo, vistos de cima (vence o triângulo mais alto). */
-function desenhar(q) {
+function desenhar(q, liso = false) {
   const cor = new Uint8Array(N * N * 3).fill(40);
   const alto = new Float32Array(N * N).fill(-1e9);
   const [x0, z0] = [q.x - LADO / 2, q.z - LADO / 2];
   const L = indice.lado;
-  for (let j = Math.floor(z0 / L); j <= Math.floor((z0 + LADO) / L); j++) {
-    for (let i = Math.floor(x0 / L); i <= Math.floor((x0 + LADO) / L); i++) {
+  for (let j = Math.floor(z0 / L); j <= Math.floor((z0 + LADO - 0.01) / L); j++) {
+    for (let i = Math.floor(x0 / L); i <= Math.floor((x0 + LADO - 0.01) / L); i++) {
       const vizinhos = [];
       for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if (bloco(a, b)) vizinhos.push(bloco(a, b));
       const g = gerarBloco(i, j, L, vizinhos, relevo.altura, Object.values(indice.lotes ?? {}));
@@ -117,6 +119,7 @@ function desenhar(q) {
       }
     }
   }
+  if (liso) return cor;
   // o número no canto e uma régua de 10 m
   const ponto = (u, w, c) => u >= 0 && w >= 0 && u < N && w < N && cor.set(c, (w * N + u) * 3);
   [...String(q.numero)].forEach((d, n) => {
@@ -124,6 +127,83 @@ function desenhar(q) {
   });
   for (let u = 0; u < 10 * PX; u++) for (let w = 0; w < 3; w++) ponto(8 + u, N - 10 + w, [255, 255, 0]);
   return cor;
+}
+
+if (op.furos) {
+  // cada bloco é gerado uma vez e os triângulos dele marcam o que cobrem, nele e nos vizinhos (a rua que começa num
+  // bloco e acaba no outro é desenhada por um só); ponto de bloco gravado sem triângulo nenhum por cima é buraco
+  [LADO, PX] = [indice.lado, 4];
+  N = LADO * PX;
+  const centro = ([i, j]) => op.furos !== 'centro' || (Math.abs(i + 0.5) < 3.6 && Math.abs(j + 0.5) < 3.6);
+  const lista = indice.blocos.map((k) => k.split('_').map(Number)).filter(centro).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  const contar = new Set(lista.map(([i, j]) => `${i}_${j}`));
+  const cobertura = new Map();
+  const tela = (k) => cobertura.get(k) ?? cobertura.set(k, new Uint8Array(N * N)).get(k);
+  let total = 0;
+  const piores = [];
+  const fechar = (i, j) => {
+    const k = `${i}_${j}`;
+    const c = cobertura.get(k);
+    if (!c) return;
+    cobertura.delete(k);
+    let furos = 0;
+    let onde = null;
+    for (let q = 0; q < N * N; q++) {
+      if (c[q]) continue;
+      furos++;
+      onde ??= [i * LADO + (q % N) / PX, j * LADO + Math.floor(q / N) / PX];
+    }
+    if (furos) piores.push({ bloco: k, m2: furos / (PX * PX), onde });
+    total += furos / (PX * PX);
+  };
+  let feitos = 0;
+  for (const [i, j] of lista) {
+    const vizinhos = [];
+    for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if (bloco(a, b)) vizinhos.push(bloco(a, b));
+    const g = gerarBloco(i, j, LADO, vizinhos, relevo.altura, Object.values(indice.lotes ?? {}));
+    tela(`${i}_${j}`);
+    for (const m of g.malhas) {
+      if (!COR[m.nome]) continue;
+      const p = m.posicoes;
+      for (let t = 0; t < m.indices.length; t += 3) {
+        const [ka, kb, kc] = [m.indices[t] * 3, m.indices[t + 1] * 3, m.indices[t + 2] * 3];
+        // em pontos da cidade inteira
+        const [ax, az, bx, bz, cx, cz] = [(p[ka] + g.x0) * PX, (p[ka + 2] + g.z0) * PX, (p[kb] + g.x0) * PX, (p[kb + 2] + g.z0) * PX, (p[kc] + g.x0) * PX, (p[kc + 2] + g.z0) * PX];
+        const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+        if (Math.abs(area) < 1e-9) continue;
+        const [u0, u1, w0, w1] = [Math.floor(Math.min(ax, bx, cx)), Math.ceil(Math.max(ax, bx, cx)), Math.floor(Math.min(az, bz, cz)), Math.ceil(Math.max(az, bz, cz))];
+        for (let bj = Math.floor(w0 / N); bj <= Math.floor(w1 / N); bj++) {
+          for (let bi = Math.floor(u0 / N); bi <= Math.floor(u1 / N); bi++) {
+            const k = `${bi}_${bj}`;
+            if (!contar.has(k) || (bj < j - 1 || (bj === j - 1 && bi < i - 1))) continue;
+            const c = tela(k);
+            for (let w = Math.max(w0, bj * N); w <= Math.min(w1, bj * N + N - 1); w++) {
+              for (let u = Math.max(u0, bi * N); u <= Math.min(u1, bi * N + N - 1); u++) {
+                const [px, pz] = [u + 0.5, w + 0.5];
+                const l1 = ((bx - px) * (cz - pz) - (cx - px) * (bz - pz)) / area;
+                const l2 = ((cx - px) * (az - pz) - (ax - px) * (cz - pz)) / area;
+                if (l1 < -1e-3 || l2 < -1e-3 || 1 - l1 - l2 < -1e-3) continue;
+                c[(w - bj * N) * N + (u - bi * N)] = 1;
+              }
+            }
+          }
+        }
+      }
+    }
+    // quem ficou para trás (uma linha e uma coluna antes) já recebeu todos os vizinhos
+    for (const k of [...cobertura.keys()]) {
+      const [a, b] = k.split('_').map(Number);
+      if (b < j - 1 || (b === j - 1 && a < i - 1)) fechar(a, b);
+    }
+    if (lidos.size > 120) lidos.clear();
+    if (++feitos % 200 === 0) console.log(`${feitos} de ${lista.length} blocos, ${total.toFixed(1)} m² de buraco até aqui`);
+  }
+  for (const k of [...cobertura.keys()]) fechar(...k.split('_').map(Number));
+  piores.sort((a, b) => b.m2 - a.m2);
+  console.log(`furos: ${total.toFixed(2)} m² em ${piores.length} de ${lista.length} blocos`);
+  for (const q of piores.slice(0, 25)) console.log(`  bloco ${q.bloco}: ${q.m2.toFixed(2)} m², o primeiro em (${q.onde[0].toFixed(1)}, ${q.onde[1].toFixed(1)})`);
+  await vite.close();
+  process.exit(0);
 }
 
 const colunas = Math.min(quadros.length, 5);
