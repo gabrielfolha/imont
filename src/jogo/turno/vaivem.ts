@@ -2,12 +2,16 @@ import type { CarroDaRua } from '../../fisica/frota';
 import type { V3 } from '../../fisica/matematica';
 import type { Pose } from '../../mapa/vaga';
 import { contornoDe } from '../arredores';
+import type { VagaMarcada } from '../../lugares/restaurante/vagas';
+import { type Aceno, vagaNaMira } from './aceno';
 import type { Ponto } from './caminho';
 import { Chofer, caminhoBarrado } from './chofer';
 import { FIM_DA_FAIXA, lugarNaFaixa, naFaixa } from './faixa';
 import { comoObjeto } from './frota';
-import { dentroDo } from './lugar';
+import { Indicado } from './indicado';
+import { dentroDo, vagasLivres } from './lugar';
 import type { MundoDoTurno } from './mundo';
+import { cabeNaVaga } from './patio';
 import type { Porta } from './porta';
 import { ateAFaixa, naGuia, nascente, ruaAfora, saindo } from './rua';
 import type { Turno } from './turno';
@@ -30,8 +34,14 @@ const TROCA_DE_LINHA = 14;
 export const RECLAMA = 75;
 /** Por onde o manobrista sai com um carro para levar à porta: enquanto ele está ali, quem chega espera na guia. */
 const SAINDO = { x0: -16.5, x1: -8.5, z0: -9, z1: 4.5 };
-/** E por onde sai quem corta pelo portão de entrada: aí conta só virado para a rua, que para dentro ele vai na frente. */
-const NA_CONTRAMAO = { x0: 6.3, x1: 13, z0: -7, z1: 15 };
+/** E por onde sai quem corta pelo portão de entrada, virado para a rua. Com ele manobrando aqui, seja para onde for, ninguém entra. */
+const NA_ENTRADA = { x0: 6.3, x1: 13, z0: -7, z1: 15 };
+/** Com o manobrista a menos disto (m), quem parou na faixa espera tantos segundos para ele dizer onde larga o carro. Quem ele chamou espera mais, e o primeiro do turno também: ainda há um aviso para ler. */
+const [DO_LADO, ESPERA, ESPERA_CHAMADO] = [9.5, 3.5, 9];
+/** De quão longe (m) o braço dele se vê. */
+const VE_O_BRACO = 24;
+/** Do portão para dentro (m) já dá para mandar parar. */
+const DEPOIS_DO_PORTAO = 3.5;
 /** De quanto em quanto tempo quem chega olha se a rua e a faixa estão livres, em segundos. */
 const OLHA = 0.25;
 
@@ -42,7 +52,15 @@ interface Vindo {
   carro: CarroDaRua;
   chofer: Chofer;
   /** Para onde vai agora. */
-  para: 'faixa' | 'guia';
+  para: 'faixa' | 'guia' | 'vaga';
+  /** A vaga que o manobrista apontou, e ele estacionando nela. */
+  vaga: VagaMarcada | null;
+  sozinho: Indicado | null;
+  /** O manobrista acenou para ele vir, ou para largar o carro ali mesmo. */
+  chamado: boolean;
+  aqui: boolean;
+  /** Segundos parado na faixa, olhando para o manobrista. */
+  olha: number;
   /** Até onde da faixa vai o lugar dele, para quem vier depois. */
   ocupa: number;
   /** O meio dele na guia, em X. */
@@ -55,6 +73,8 @@ interface Vindo {
 export class VaiVem {
   private readonly vindo: Vindo[] = [];
   private readonly saindo: { v: Visita; chofer: Chofer | null; carro: CarroDaRua }[] = [];
+  /** O primeiro que perguntou onde larga o carro. */
+  private primeiro: Visita | null = null;
   private olhou = 0;
   /** Há quanto tempo o próximo espera para aparecer sem ninguém ver. */
   private escondido = 0;
@@ -64,6 +84,8 @@ export class VaiVem {
   aoBuzinar: (v: Visita, carro: CarroDaRua, bravo: boolean, fechado: boolean) => void = () => undefined;
   /** Este vai esperar na rua: a faixa encheu ou, com `fechado`, há um carro na passagem. */
   aoEsperar: (v: Visita, fechado: boolean) => void = () => undefined;
+  /** Este parou na faixa e olha para o manobrista: larga aqui ou numa vaga? */
+  aoPerguntar: (v: Visita) => void = () => undefined;
 
   constructor(private readonly turno: Turno, private readonly porta: Porta, private readonly partida: MundoDoTurno) {}
 
@@ -114,7 +136,15 @@ export class VaiVem {
     if (!dirigindo) return false;
     const { x, z, rumo, y } = sitio.poseDe(dele);
     if ((y ?? 0) > 1.4) return false;
-    return dentroDo(SAINDO, x, z) || (dentroDo(NA_CONTRAMAO, x, z) && Math.cos(rumo) < -0.6);
+    return dentroDo(SAINDO, x, z) || (dentroDo(NA_ENTRADA, x, z) && Math.cos(rumo) < -0.6);
+  }
+
+  /** Ninguém entra agora: alguém manobra na entrada, vem saindo por ela ou espera a vez de ir para a vaga que lhe apontaram. */
+  private get ocupada(): boolean {
+    const { partida: { dirigindo, dele }, turno: { sitio } } = this;
+    if (this.cruzando || this.vindo.some((o) => o.sozinho || (o.vaga && o.chofer.parou))) return true;
+    const { x, z, y } = sitio.poseDe(dele);
+    return dirigindo && (y ?? 0) < 1.4 && dentroDo(NA_ENTRADA, x, z);
   }
 
   /** Quem está parado na rua ou na boca do portão. Os da faixa não contam: o lugar de quem chega já é atrás deles. */
@@ -153,7 +183,7 @@ export class VaiVem {
     const andando = [...this.vindo.map((o) => o.carro), ...this.indo, ...(partida.dirigindo ? [partida.dele] : [])];
     if ([...andando.map((c) => sitio.poseDe(c)), ...(partida.naRua ?? []).map((p) => sitio.trazer(p))].some((p) => Math.abs(p.z - de[1]) < 1.95 && Math.abs(p.x - meio) < LONGE_DO_OUTRO)) return;
     const naFrente = this.vindo.filter((o) => o.para === 'guia');
-    const direto = naFrente.length ? null : this.naFaixa(ficha, de);
+    const direto = naFrente.length || this.ocupada ? null : this.naFaixa(ficha, de);
     const guia = this.lugarNaGuia(ficha, de);
     if (!direto && !guia) return;
     if (aVista(sitio.noChao({ x: meio, z: de[1], rumo: 0 }, 0.5)) && (this.escondido += dt) < SEM_OLHAR) return;
@@ -161,13 +191,13 @@ export class VaiVem {
     v.carro.pose = { x: meio, z: de[1], rumo: Math.PI / 2 };
     const carro = partida.chegar(comoObjeto(v.carro, sitio));
     const chofer = new Chofer(carro, this.noMundo((direto ?? guia)!.caminho), direto ? DO_PORTAO : 0, partida);
-    const novo: Vindo = { v, carro, chofer, para: direto ? 'faixa' : 'guia', ocupa: direto?.ocupa ?? 0, naGuia: guia?.x ?? 0, buzinou: 0 };
+    const novo: Vindo = { v, carro, chofer, para: direto ? 'faixa' : 'guia', ocupa: direto?.ocupa ?? 0, naGuia: guia?.x ?? 0, buzinou: 0, vaga: null, sozinho: null, chamado: false, aqui: false, olha: 0 };
     this.vindo.push(novo);
     turno.chegou(v);
     // com ele a pé, o carro que chega já vem com as portas de verdade
     if (pes && !this.porta.passando) partida.escolher(carro);
     this.porta.vir(v, carro);
-    if (!direto) this.aoEsperar(v, this.fechado);
+    if (!direto && !this.ocupada) this.aoEsperar(v, this.fechado);
   }
 
   /** O primeiro lugar livre na guia atrás de quem já espera, para quem vem daqui. */
@@ -180,7 +210,7 @@ export class VaiVem {
   }
 
   private chegar(o: Vindo, dt: number, pes: Pose | null): void {
-    const { turno: { sitio }, partida, porta } = this;
+    const { turno: { sitio }, porta } = this;
     const { v, carro, chofer } = o;
     chofer.passo(dt, pes);
     if (o.para === 'guia') {
@@ -193,6 +223,22 @@ export class VaiVem {
       if (chofer.preso > CHAMA + o.buzinou * DE_NOVO) this.buzinar(o);
       return;
     }
+    if (o.vaga || o.sozinho) return this.estacionar(o, dt, pes);
+    // o manobrista está logo ali: quem sabe ele quer o carro noutro lugar
+    const { x, z } = sitio.poseDe(carro);
+    const aqui = pes && sitio.trazer(pes);
+    if (aqui && !o.aqui && Math.hypot(aqui.x - x, aqui.z - z) < DO_LADO && (o.olha += dt) < (o.chamado || this.primeiro === v ? ESPERA_CHAMADO : ESPERA)) {
+      this.primeiro ??= v;
+      if (o.olha <= dt) (porta.dizer(v, 'largoAqui'), this.aoPerguntar(v));
+      return;
+    }
+    this.largar(o, pes);
+  }
+
+  /** Desce e larga a chave onde está. */
+  private largar(o: Vindo, pes: Pose | null): void {
+    const { turno: { sitio }, partida, porta } = this;
+    const { v, carro } = o;
     // com ele a pé, o carro de quem chega é o que tem portas de verdade; e só uma pessoa por vez passa por elas
     if (pes && partida.dele !== carro) {
       if (porta.passando) return;
@@ -200,13 +246,54 @@ export class VaiVem {
     }
     this.vindo.splice(this.vindo.indexOf(o), 1);
     v.carro.pose = sitio.poseDe(carro);
+    if (o.sozinho) this.turno.sozinho(v);
     porta.chegar(v, carro);
+  }
+
+  /** Mandado para uma vaga: espera a entrada ficar livre, pensa e vai sozinho. */
+  private estacionar(o: Vindo, dt: number, pes: Pose | null): void {
+    const { turno: { sitio }, partida, porta } = this;
+    const { v, carro } = o;
+    if (!o.sozinho) {
+      if (this.cruzando || this.vindo.some((q) => q !== o && (q.sozinho || (q.para === 'faixa' && !q.chofer.parou)))) return;
+      o.sozinho = new Indicado(carro, o.vaga!, sitio, partida);
+    }
+    const { sozinho } = o;
+    sozinho.passo(dt, pes);
+    if (sozinho.preso > CHAMA + o.buzinou * DE_NOVO) this.buzinar(o);
+    if (sozinho.como === 'manobrando') o.para = 'vaga';
+    if (sozinho.como === 'desistiu') {
+      porta.dizer(v, 'naoEntro');
+      [o.vaga, o.sozinho, o.aqui] = [null, null, true];
+    } else if (sozinho.como === 'parou') this.largar(o, pes);
+  }
+
+  /**
+   * O que o braço do manobrista faria agora: apontar a vaga para onde ele olha a quem vem chegando ou acabou de parar, mandar
+   * parar ali mesmo ou chamar quem ainda está na rua. Tudo em coordenadas do restaurante.
+   */
+  aceno(aqui: Pose, rumo: number): Aceno | null {
+    const { turno: { sitio }, porta, partida: { frota } } = this;
+    const longe = (o: Vindo) => ((p) => Math.hypot(p.x - aqui.x, p.z - aqui.z))(sitio.poseDe(o.carro));
+    const [o] = this.vindo.filter((q) => q.para === 'faixa' && !q.vaga && !q.aqui && longe(q) < VE_O_BRACO).sort((a, b) => Number(b.chofer.parou) - Number(a.chofer.parou) || longe(a) - longe(b));
+    if (!o) return null;
+    const { v, chofer, carro } = o;
+    const pose = sitio.poseDe(carro);
+    const prometidas = this.vindo.map((q) => q.vaga);
+    const vaga = vagaNaMira(aqui, rumo, vagasLivres(frota.carros.map((c) => sitio.poseDe(c))).filter((q) => !prometidas.includes(q)));
+    if (vaga && cabeNaVaga(carro.carro.ficha, vaga)) {
+      return { dica: `indicar a vaga ${vaga.nome}: ${v.dono}`, gesto: 'apontar', onde: sitio.levar(vaga.vaga), fazer: () => ((o.vaga = vaga), porta.dizer(v, 'aliSim')) };
+    }
+    const onde = sitio.levar(pose);
+    if (chofer.parou) return { dica: `pode largar aqui: ${v.dono}`, gesto: 'parar', onde, fazer: () => void (o.aqui = true) };
+    if (pose.z > DEPOIS_DO_PORTAO) return { dica: `mandar parar: ${v.dono}`, gesto: 'parar', onde, fazer: () => (chofer.deter(), void (o.aqui = true)) };
+    return o.chamado ? null : { dica: `chamar: ${v.dono}`, gesto: 'chamar', onde, fazer: () => void (o.chamado = true) };
   }
 
   /** Quem vinha para a faixa e achou o caminho fechado vai para a guia, se ainda dá; e o primeiro da guia entra assim que abre lugar. */
   private desviar(): void {
     if (!this.vindo.length) return;
-    const { naRua, cruzando } = this;
+    const { naRua, ocupada: cruzando } = this;
     for (const o of this.vindo) {
       const { ficha } = o.carro.carro;
       if (o.para !== 'faixa' || o.chofer.parou || o.chofer.falta < DO_PORTAO + 4) continue;

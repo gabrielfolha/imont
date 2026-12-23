@@ -16,7 +16,7 @@ import { type V3, rumoDe } from '../fisica/matematica';
 import { carregarCarro, carroDe } from '../garagem/catalogo';
 import { doJogador, montarCarro, vestir, visualNaRua } from '../garagem/modelos';
 import { lerVisuais } from '../garagem/visual';
-import type { Expediente } from '../expediente';
+import type { Expediente, Tecla } from '../expediente';
 import type { Historia } from '../historia/ligacao';
 import { LuzDoDia } from '../historia/luz';
 import { RestauranteNaCidade } from '../lugares/restaurante/na-cidade';
@@ -28,6 +28,7 @@ import { lerAjustes, lerOpcoes, salvarOpcoes } from '../jogo/ajustes';
 import { type Acao, Entrada } from '../jogo/entrada';
 import { type ComandoCompleto, PASSO, type Partida } from '../jogo/partida';
 import { APe } from '../pessoas/a-pe';
+import { acertarRelogio } from '../pessoas/falas';
 import type { CarroDoAtor } from '../pessoas/ator';
 import { Multidao } from '../pessoas/mente/multidao';
 import { Estorvos, noAndar } from '../pessoas/mente/plano';
@@ -502,16 +503,17 @@ export class JogoReal {
     this.prender();
   }
 
-  /** No meio do turno, ao lado do quadro: ali o F mostra as chaves, a não ser com um carro ao alcance da mão. */
-  private get noQuadro(): boolean {
-    return !!this.expediente?.noQuadro && !this.aPe.podeEntrar;
+  /** No meio do turno, a pé, o F também chama quem vem chegando, aponta uma vaga ou mostra o quadro de chaves. */
+  private get doTurno(): Tecla | null {
+    return this.expediente?.tecla(this.aPe.podeEntrar ? this.aPe.alvo : null) ?? null;
   }
 
   /** O que a tecla F faz agora e, no turno, de quem é o carro. */
   private darDica(jogando: boolean): void {
     const { aPe: { quem, alvo, dica }, hud } = this;
     if (!jogando) return hud.dica.mostrar(null);
-    if (this.noQuadro) return hud.dica.mostrar('ver as chaves');
+    const { doTurno } = this;
+    if (doTurno) return hud.dica.mostrar(doTurno.dica);
     const outra = this.cuidado.dica ?? this.historia?.rotina.dica;
     if (outra) return hud.dica.mostrar(outra);
     const rotulo = quem.modo === 'aPe' && alvo && dica ? this.expediente?.rotulo(alvo) : null;
@@ -520,8 +522,8 @@ export class JogoReal {
 
   /** Tecla F: desce ou entra no carro mais perto, de quem quer que ele seja. */
   private porta(): void {
-    const { aPe } = this;
-    if (this.noQuadro) return this.expediente!.alternarChaves();
+    const { aPe, doTurno } = this;
+    if (doTurno) return doTurno.fazer();
     if (this.historia?.rotina.agir()) return;
     const desceu = !aPe.fora && aPe.quem.podeDescer;
     aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
@@ -653,7 +655,10 @@ export class JogoReal {
     const { fora } = aPe;
     const [x, z] = fora ? [aPe.quem.x, aPe.quem.z] : [foto.pos[0], foto.pos[2]];
     const perto = this.indoPara ?? { x, z };
-    if (this.dia) this.cidade.passarHora(this.dia.minutos);
+    if (this.dia) {
+      this.cidade.passarHora(this.dia.minutos);
+      acertarRelogio(this.dia.minutos);
+    }
     this.cidade.atualizar(perto.x, perto.z);
     this.soltas.atualizar(jogando ? dt : 0, p.entrePassos);
     this.paisagem?.seguir(perto.x, perto.z, this.cidade.temVista);

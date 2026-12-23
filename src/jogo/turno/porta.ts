@@ -28,6 +28,8 @@ export interface Porta {
   chegar(v: Visita, carro: CarroDaRua): void;
   /** Pagou a conta: sai do restaurante, diz o que quer e espera na calçada. */
   sair(v: Visita): void;
+  /** O que ele diz ao volante: pergunta onde larga o carro, aceita a vaga que lhe apontaram ou recusa. */
+  dizer(v: Visita, o: 'largoAqui' | 'aliSim' | 'naoEntro'): void;
   /** O carro dele está na frente da porta, com o manobrista ainda dentro. */
   chamar(v: Visita): void;
   /** O dono acerta com o manobrista e entra no carro. */
@@ -54,6 +56,7 @@ export class NaHora implements Porta {
     this.aoDarChave(v);
   }
   sair(): void {}
+  dizer(): void {}
   chamar(): void {}
   entregar(v: Visita): void {
     this.aoPagar(v);

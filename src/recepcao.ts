@@ -1,6 +1,7 @@
 import type { CarroDaRua } from './fisica/frota';
 import { CARAS } from './jogo/turno/clientela';
-import { fachada } from './jogo/turno/lugar';
+import { naFaixa } from './jogo/turno/faixa';
+import { ateAPorta, fachada } from './jogo/turno/lugar';
 import type { MundoDoTurno } from './jogo/turno/mundo';
 import type { AcertoDeContas, Porta } from './jogo/turno/porta';
 import type { Turno } from './jogo/turno/turno';
@@ -8,6 +9,7 @@ import type { Visita } from './jogo/turno/visita';
 import { type Aparencia, sortearCliente } from './pessoas/aparencia';
 import { type Atendente, type Ato, Cliente, type Elenco, type Estado, type Fachada } from './pessoas/elenco';
 import { CarroFantasma } from './pessoas/elenco/fantasma';
+import { frase } from './pessoas/falas';
 import type { CarroComPortas } from './pessoas/pela-porta';
 
 /** O que a recepção usa do jogo. */
@@ -65,7 +67,14 @@ export class Recepcao implements Porta, Ato {
     const { dentro, fora, esperas, rumo, doPatio } = fachada(sitio.frente);
     return {
       dentro: sitio.ponto(dentro), fora: sitio.ponto(fora), espera: sitio.ponto(esperas[visitas.indexOf(v) % esperas.length]!), rumo: rumo + sitio.lugar.rumo,
-      doPatio: { dentro: sitio.ponto(doPatio.dentro), fora: sitio.ponto(doPatio.fora) },
+      doPatio: {
+        dentro: sitio.ponto(doPatio.dentro), fora: sitio.ponto(doPatio.fora),
+        por: ([x, z]) => {
+          const de = sitio.trazer({ x, z, rumo: 0 });
+          const tapada = this.turno.carros.some(({ pose }) => pose && naFaixa(pose) && Math.abs(pose.z - doPatio.fora[1]) < 3.2);
+          return ateAPorta(de.x, de.z, tapada).map((p) => sitio.ponto(p));
+        },
+      },
     };
   }
 
@@ -129,6 +138,11 @@ export class Recepcao implements Porta, Ato {
 
   sair(v: Visita): void {
     this.de(v).cliente.pedir(v.jantar.pede);
+  }
+
+  dizer(v: Visita, o: Parameters<Porta['dizer']>[1]): void {
+    const { p } = this.de(v).cliente.quem;
+    p.dizer(frase(o, p.sorte));
   }
 
   chamar(v: Visita): void {
