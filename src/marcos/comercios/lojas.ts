@@ -3,10 +3,11 @@ import { arCondicionado, chamine, vaso } from '../../cenario/construcao/miudezas
 import { CONCRETO, GRANITO, chance, entre, escolher } from '../../cenario/construcao/paleta';
 import type { Vao } from '../../cenario/construcao/paredes';
 import type { Interior } from '../interiores';
+import { semDesenho } from '../marca';
 import type { Aviso, Icone } from '../nomes';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BRANCO, type Obra, PRETO, anotarSolido, bandeira, embasamento, escrever, fachadaDeVidro, janelaAlta, largar, legivel, marquise, mesaDeBar, painel, pontas, portaDeAco, subida, toldo, vagasNaFrente,
+  ACM, ALUMINIO, BRANCO, type Obra, PRETO, anotarSolido, bandeira, coresDoLetreiro, embasamento, escrever, fachadaDeVidro, janelaAlta, largar, legivel, marquise, mesaDeBar, painel, pontas, portaDeAco, subida, toldo, vagasNaFrente,
 } from '../pecas';
 
 /** Jeitos de frente que se vê na cidade: caixa de chapa, parede pintada com toldo, marquise de concreto e moldura saltada. */
@@ -44,7 +45,8 @@ export interface FrentePronta {
 
 export function lojaDeRua(o: Obra, e: EstiloLoja): void {
   const { m, r, L } = o;
-  const marca = escolher(r, e.marcas);
+  const marca = coresDoLetreiro(o, e.marcas);
+  const icone = semDesenho(o.feito.tipo, o.sabido) ? undefined : e.icone;
   const sorteado: Modo = escolher(r, e.modos);
   // sem letreiro não há chapa vazia: é parede lisa com marquise, e mais porta de aço do que vitrine
   const modo = o.nome ? sorteado : 'marquise';
@@ -117,7 +119,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
   const y0 = piso + vidroAlto + (modo === 'marquise' ? 0.36 : 0.1);
   const y1 = y0 + letreiroH;
   const brilho = chance(r, 0.7) ? 0.9 : 0.25;
-  const texto = (x0: number, x1: number, a: number, b: number, z: number, relevo: number, c: string = letra) => escrever(o, o.nome, x0, x1, a, b, z, c, { icone: e.icone, brilho, relevo });
+  const texto = (x0: number, x1: number, a: number, b: number, z: number, relevo: number, c: string = letra) => escrever(o, o.nome, x0, x1, a, b, z, c, { icone, brilho, relevo });
   if (modo === 'chapa') {
     painel(o, ...pontas(o, 0.04), y0, y1, 0, 0.32, chapa);
     m.caixa(...pontas(o, 0.04), y0 - 0.07, y0, 0, 0.34, ACM(detalhe), 'fedb');
@@ -143,7 +145,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
     if (chance(r, 0.5)) toldo(m, quina - 0.1, L - quina + 0.1, y0 + 0.1, entre(r, 1.0, 1.4), cores);
     else for (const v of vaos) toldo(m, v.x0 - 0.1, v.x1 + 0.1, y0 + 0.1, 1.05, cores);
   }
-  if (e.icone && e.bandeira && chance(r, e.bandeira)) bandeira(o, porta[0] > L / 2 ? 0.35 : L - 0.35, y1 + 0.15, modo === 'moldura' ? 0.4 : modo === 'chapa' ? 0.32 : 0, chapa, e.icone, letra);
+  if (e.icone && e.bandeira && chance(r, e.bandeira) && icone) bandeira(o, porta[0] > L / 2 ? 0.35 : L - 0.35, y1 + 0.15, modo === 'moldura' ? 0.4 : modo === 'chapa' ? 0.32 : 0, chapa, icone, letra);
   const patio = escolher(r, [acabamento('bloquete', '#ffffff', { sujeira: 0.3 }), acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.22 }), acabamento('asfaltoVelho', '#ffffff')]);
   const comVagas = vagasNaFrente(o, 0, L, porta, patio);
 

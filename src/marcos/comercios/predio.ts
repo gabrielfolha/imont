@@ -10,6 +10,7 @@ import { cobertura, platibanda } from '../../cenario/construcao/telhados';
 import { sorteio } from '../../cenario/ruido';
 import { type Vitrina, terreoNaEsquina } from '../esquina';
 import type { Interior } from '../interiores';
+import { marcaDe, semDesenho } from '../marca';
 import { type Aviso, type Icone, NOMES, type TipoComercio } from '../nomes';
 import { altoDoLado, marcarPorta, reboco, repintadaNoLado } from '../obra';
 import {
@@ -270,7 +271,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
   const vidros = aParte(o);
   const porta = [(hall[0] + hall[1]) / 2 - 0.85, (hall[0] + hall[1]) / 2 + 0.85] as const;
   vaos.push({ x0: hall[0] + 0.35, x1: hall[1] - 0.35, y0: pisoHall, y1: pisoHall + 2.7, recuo: 0.5, desenhar: fachadaDeVidro(o, { interior: k.interiorHall ?? 'recepcao', sala: [hall[0] + 0.1, hall[1] - 0.1], piso: pisoHall, porta, esquadria: escolher(r, [PRETO, ALUMINIO]) }) });
-  type Unidade = { fechada: boolean; porta: readonly [number, number]; x0: number; x1: number; piso: number; y1: number; ramo: Ramo; vaga: boolean; marca: readonly [string, string, string]; texto: string };
+  type Unidade = { fechada: boolean; porta: readonly [number, number]; x0: number; x1: number; piso: number; y1: number; ramo: Ramo; icone: Icone | undefined; vaga: boolean; marca: readonly [string, string, string]; texto: string };
   const lojas: Unidade[] = [];
   const garagens: (readonly [number, number])[] = [];
   const livres = ([[0, hall[0]], [hall[1], L]] as const).filter(([a, b]) => b - a > 2.4);
@@ -307,8 +308,10 @@ export function edificio(o: Obra, k: PlanoPredio): void {
       // prédio de verdade: loja que o cadastro não tem é porta fechada, sem nome nenhum
       const semNome = !loja && o.terreo.length > 0;
       const vaga = sabido === 'vago' || (sabido === undefined && chance(r, semNome ? 0.2 : 0.09));
-      const u: Unidade = { vaga, fechada: vaga || semNome || (sabido === undefined && i > 0 && chance(r, 0.18)), porta: [x0, x1], x0, x1, piso: Math.max(e, d) + 0.05, y1: y1 - 1.02, ramo, marca: escolher(r, ramo.marcas), texto: escolher(r, ramo.nomes) };
+      const u: Unidade = { vaga, fechada: vaga || semNome || (sabido === undefined && i > 0 && chance(r, 0.18)), porta: [x0, x1], x0, x1, piso: Math.max(e, d) + 0.05, y1: y1 - 1.02, ramo, icone: ramo.icone, marca: escolher(r, ramo.marcas), texto: escolher(r, ramo.nomes) };
       if (loja || semNome) u.texto = loja?.nome ?? '';
+      if (loja) u.marca = marcaDe(loja.tipo, loja.nome, u.marca, o.sorteLado(60 + i)());
+      if (loja && semDesenho(loja.tipo, loja.nome)) u.icone = undefined;
       u.y1 = Math.min(u.y1, u.piso + 3);
       const lp = Math.min(1.6, x1 - x0 - 1.2);
       const px = d - e > 0.08 ? x1 - 0.45 - lp : e - d > 0.08 ? x0 + 0.45 : x0 + (x1 - x0 - lp) * escolher(r, [0.2, 0.5, 0.8]);
@@ -350,7 +353,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
     if (u.vaga || u.texto) painel(o, u.x0 + 0.1, u.x1 - 0.1, f, f + 0.78, 0, 0.12, u.vaga ? ACM('#b9b6ac', 0.7) : ACM(u.marca[0]), 'fedcb', 2);
     const brilho = chance(r, 0.6) ? 0.8 : 0.1;
     if (u.vaga) escrever(o, 'ALUGA-SE', u.x0 + 0.5, u.x1 - 0.5, u.piso + 1.5, u.piso + 2, -0.13, '#b5342f');
-    else escrever(o, u.texto, u.x0 + 0.3, u.x1 - 0.3, f + 0.12, f + 0.66, 0.125, u.marca[1], { icone: u.ramo.icone, brilho });
+    else escrever(o, u.texto, u.x0 + 0.3, u.x1 - 0.3, f + 0.12, f + 0.66, 0.125, u.marca[1], { icone: u.icone, brilho });
     const naRua = !u.fechada && o.livre >= 1.7 && o.recuo < 4.7;
     if (naRua && COM_MESA.has(u.ramo.interior) && chance(o.sorteRua, 0.75)) {
       // mesas encostadas na parede, uma de cada lado da porta se couber
@@ -366,7 +369,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
     m.com({ classe: 'miudo' }, () => m.caixa(b + 0.08, b + 0.24, y + 2.3, y + 2.55, 0, 0.12, ACM('#d8a91f'), 'fedcb'));
   }
   if (k.letreiro) {
-    const [fundo, letra] = escolher(r, k.letreiro);
+    const [fundo, letra] = marcaDe(o.feito.tipo, o.sabido, [...escolher(r, k.letreiro), ''], o.sorteLado(97)());
     const topo = y1 + (andares - 1) * 2.95;
     const atras = fachada === 'vidro' ? detalhe : fachada === 'grelha' ? CONCRETO : cor;
     if (fachada === 'vidro' || fachada === 'grelha' || k.icone === 'cama') escrever(o, o.nome, 0.5, L - 0.5, topo + 0.1, topo + 0.85, fachada === 'grelha' ? 0.44 : fachada === 'vidro' ? 0.37 : 0.16, legivel(atras, letra, fundo), { relevo: 0.08, brilho: 1 });

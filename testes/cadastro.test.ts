@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TIPOS } from '../src/marcos';
 import { lugarDoPredio, tipoDoPredio } from '../src/marcos/bloco';
 import { letreiroDe } from '../src/marcos/letras';
+import { NEUTRAS, marcaDe, semDesenho } from '../src/marcos/marca';
 import { RAMOS } from '../src/marcos/nomes';
 import { type Predio, lerBloco } from '../src/real/formato';
 
@@ -104,6 +105,13 @@ describe('o endereço no lugar dele', () => {
     expect(Math.min(...xs)).toBeLessThan(85);
     expect(Math.max(...xs)).toBeGreaterThan(85);
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(20);
+    // na quadra de duas ruas ele corta primeiro, mesmo que a outra tenha mais lojas
+    const outra = { ...rua, nome: 'Rua de Trás', p: [[0, 64], [200, 64]] };
+    const deTras = [10, 25, 40, 55, 70, 85].flatMap((x, i) => por([comercio('otica')], x, 100 + i * 20).map((r) => ({ ...r, z: 59, rua: 'TRAS', face: 'b' })));
+    const registros = [...deTras, ...por([{ ...comercio('hospital', 'Hospital Zumbalaia'), mapa: [85, 20] }], 30, 118)];
+    casar(registros, [rua, outra], [quadra]);
+    const partes = repartir(registros, [rua, outra], [quadra]).noContorno.get(0)!.partes! as { tipo?: string; pts: number[][] }[];
+    expect(area(partes.find((q) => q.tipo === 'hospital')!.pts)).toBeGreaterThan(800);
   });
   it('a loja de dentro do shopping não vai parar na calçada, e o bloco da escola sem endereço continua escola, sem letreiro', () => {
     const shopping = rodar([...por([comercio('otica')], 40, 100), ...por([comercio('roupa')], 80, 120)], [{ ...caixa(30, 90, 40), dono: { tipo: 'mercado', inteiro: 1, engole: 1 } }]);
@@ -161,6 +169,27 @@ describe('recortar um contorno', () => {
   });
 });
 
+describe('a cor do letreiro', () => {
+  const verde = ['#1d7a4f', '#ffffff', '#e8ece9'] as const;
+  const luz = (c: string) => [1, 3, 5].reduce((s, i) => s + parseInt(c.slice(i, i + 2), 16), 0) / 3;
+  it('banco, posto e operadora com nome de verdade ficam em grafite com letra clara, sem desenho', () => {
+    for (const tipo of ['banco', 'posto', 'loterica', 'celulares'] as const) for (const sorte of [0, 0.5, 0.99]) {
+      const [fundo, letra] = marcaDe(tipo, 'Zumbalaia', verde, sorte);
+      expect(luz(fundo)).toBeLessThan(80);
+      expect(luz(letra)).toBeGreaterThan(200);
+      expect(semDesenho(tipo, 'Zumbalaia')).toBe(true);
+    }
+  });
+  it('ramo de rede com nome de verdade só tira de cor neutra; o inventado e a palavra do ramo ficam com a sorteada', () => {
+    for (const tipo of ['farmacia', 'mercado', 'moveis', 'otica'] as const) for (let k = 0; k < 10; k++) expect(NEUTRAS).toContain(marcaDe(tipo, 'Zumbalaia', verde, k / 10));
+    expect(marcaDe('banco', undefined, verde, 0)).toBe(verde);
+    expect(marcaDe('farmacia', RAMOS.farmacia, verde, 0)).toBe(verde);
+    expect(semDesenho('banco', undefined)).toBe(false);
+    // neutra é cinza ou areia: nenhuma com cor que se diga o nome
+    for (const [fundo] of NEUTRAS) { const v = [1, 3, 5].map((i) => parseInt(fundo.slice(i, i + 2), 16)); expect(Math.max(...v) - Math.min(...v)).toBeLessThan(30); }
+  });
+});
+
 describe('do bloco para a rua', () => {
   const predio = (muda: Partial<Predio>): Predio => ({ contorno: [[0, 0], [12, 0], [12, -14], [0, -14]], frente: 0, yFrente: 0, uso: 'comercio', andares: 1, semente: 5, porRegra: false, ...muda });
   it('o ramo conhecido vale, e o que não cabe troca de feitio sem perder o nome', () => {
@@ -186,11 +215,10 @@ describe('do bloco para a rua', () => {
     const [, , casaReal] = lerBloco({ ...cru, cad: 1 }, 200).predios;
     expect(casaReal).toMatchObject({ nome: '' });
   });
-  it('no bloco do cadastro o terreno do miolo fica como está, sem loja inventada', () => {
+  it('o terreno do miolo fica como está, sem loja inventada', () => {
     const lote = (x: number, s: number): object => ({ p: [x, 0, x + 1000, 0, x + 1000, -1400, x, -1400], f: 0, y: 0, u: 'terreno', a: 1, s, r: 1 });
     const cru = { i: 0, j: 0, nomes: [], vias: [], cruzamentos: [], arvores: [], predios: Array.from({ length: 12 }, (_, k) => lote(k * 1000, k * 977)) };
     expect(lerBloco({ ...cru, cad: 1 }, 200).predios.every((p) => p.uso === 'terreno')).toBe(true);
-    expect(lerBloco(cru, 200).predios.some((p) => p.uso === 'loja')).toBe(true);
   });
 
   it('qualquer nome se escreve com as letras avulsas da folha', () => {

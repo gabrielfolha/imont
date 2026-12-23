@@ -8,6 +8,7 @@ import type { Malha, P3 } from '../cenario/malha';
 import type { Colados } from './colados';
 import { INTERIORES, type Interior } from './interiores';
 import { type Recorte, letreiroDe, recorteIcone } from './letras';
+import { type Marca, marcaDe } from './marca';
 import type { Icone } from './nomes';
 import type { Feitio } from '../mapa/coisas';
 import type { CoisaLeve, Erguido, LojaDoTerreo } from './tipos';
@@ -29,6 +30,8 @@ export interface Obra {
   /** Metros sem carro na frente: o recuo mais a calçada. */
   livre: number;
   nome: string;
+  /** O nome conhecido do lugar; sem ele, `nome` é inventado. */
+  sabido: string | undefined;
   feito: Erguido;
   /** Para onde dá cada lado do contorno; o primeiro é a frente. */
   olhares: readonly Olhar[];
@@ -41,6 +44,9 @@ export interface Obra {
   terreo: readonly LojaDoTerreo[];
   centro: boolean;
 }
+
+/** As cores do letreiro desta obra. Tira de `r` o mesmo que tiraria sem nome, para o resto da fachada não mudar. */
+export const coresDoLetreiro = (o: Obra, marcas: readonly Marca[]): Marca => marcaDe(o.feito.tipo, o.sabido, escolher(o.r, marcas), o.sorteLado(97)());
 
 export const ACM = (c: string | Cor, sujeira = 0.12): Acabamento => acabamento('liso', c, { aspereza: 0.5, sujeira });
 export const ALUMINIO = acabamento('liso', '#aeb3b5', { aspereza: 0.45, metal: true });
