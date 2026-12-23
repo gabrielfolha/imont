@@ -2,6 +2,7 @@ import { RuasNoMapa, type Traco } from '../../historia/celular/ruas-no-mapa';
 import type { CidadeDaHistoria } from '../../historia/lugares';
 import type { TipoVia } from '../../real/formato';
 import { el } from '../dom';
+import { type SetaDeMao, setasDaRua, tracarSeta } from '../seta-de-mao';
 import { type Pedaco, type RuaInteira, emendar } from './nomes';
 import type { PontoDoMapa, Vista } from './vista';
 
@@ -15,7 +16,7 @@ const TIPOS: Record<TipoVia, { ordem: number; cor: string; fina: number; some: n
 };
 const BEIRA = '#171b1d';
 /** De perto aparece a seta da mão nas ruas de mão única. */
-const SETAS = 0.85;
+const SETAS = 0.6;
 /** Entre um ponto e outro da sombra dos morros, em metros, e quanto do mapa sobra em volta das ruas. */
 const [MALHA, SOBRA] = [40, 700];
 const CHAO = [35, 41, 42] as const;
@@ -28,14 +29,14 @@ export class FundoDaCidade {
   readonly limites: { x0: number; x1: number; z0: number; z1: number };
   readonly inteiras: RuaInteira[];
   private readonly ruas: RuasNoMapa;
-  private readonly mao: { x: number; z: number; rumo: number; tamanho: number }[] = [];
+  private readonly mao: { seta: SetaDeMao; tamanho: number; tipo: TipoVia }[] = [];
   private morros: HTMLCanvasElement | null = null;
 
   constructor(cidade: CidadeDaHistoria) {
     this.ruas = new RuasNoMapa(cidade);
     const pedacos: Pedaco[] = [];
     const caixa = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
-    cidade.ruas.pecas.forEach(({ via, tamanho }, i) => {
+    cidade.ruas.pecas.forEach(({ via, tamanho }) => {
       for (const { x, z } of via.estacoes) {
         caixa.x0 = Math.min(caixa.x0, x);
         caixa.x1 = Math.max(caixa.x1, x);
@@ -43,7 +44,7 @@ export class FundoDaCidade {
         caixa.z1 = Math.max(caixa.z1, z);
       }
       if (via.tipo !== 'servico') pedacos.push({ nome: via.nome, peso: TIPOS.rodovia.ordem - TIPOS[via.tipo].ordem, pontos: via.estacoes });
-      if (via.maoUnica && tamanho > 12) this.mao.push({ ...cidade.ruas.eixo(i, tamanho / 2), tamanho });
+      if (via.maoUnica) for (const seta of setasDaRua(via.estacoes.flatMap(({ x, z }) => [x, z]))) this.mao.push({ seta, tamanho, tipo: via.tipo });
     });
     this.limites = caixa;
     this.inteiras = emendar(pedacos);
@@ -113,22 +114,20 @@ export class FundoDaCidade {
     if (vista.escala >= SETAS) this.setas(g, vista);
   }
 
+  /** A mão de cada rua de mão única, clara no asfalto escuro e escura no claro. */
   private setas(g: CanvasRenderingContext2D, vista: Vista): void {
     const { x0, x1, z0, z1 } = vista.janela(20);
-    g.strokeStyle = 'rgba(15, 18, 19, 0.75)';
-    const t = Math.max(1.5, 5 / vista.escala);
-    g.lineWidth = t * 0.36;
-    g.beginPath();
-    for (const { x, z, rumo, tamanho } of this.mao) {
-      if (x < x0 || x > x1 || z < z0 || z > z1 || tamanho * vista.escala < 26) continue;
-      const [s, c] = [Math.sin(rumo) * t, Math.cos(rumo) * t];
-      // uma haste e as duas abas da ponta
-      g.moveTo(x - s, z - c);
-      g.lineTo(x + s, z + c);
-      g.moveTo(x + s - (s + c) * 0.62, z + c - (c - s) * 0.62);
-      g.lineTo(x + s, z + c);
-      g.lineTo(x + s - (s - c) * 0.62, z + c - (c + s) * 0.62);
+    const t = Math.max(1.6, 6 / vista.escala);
+    g.lineWidth = t * 0.34;
+    for (const clara of [true, false]) {
+      g.strokeStyle = clara ? 'rgba(240, 243, 244, 0.86)' : 'rgba(15, 18, 19, 0.82)';
+      g.beginPath();
+      for (const { seta, tamanho, tipo } of this.mao) {
+        if (clara !== TIPOS[tipo].ordem < TIPOS.avenida.ordem || vista.escala < TIPOS[tipo].some) continue;
+        if (seta.x < x0 || seta.x > x1 || seta.z < z0 || seta.z > z1 || tamanho * vista.escala < 24) continue;
+        tracarSeta(g, seta, t);
+      }
+      g.stroke();
     }
-    g.stroke();
   }
 }

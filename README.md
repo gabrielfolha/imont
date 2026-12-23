@@ -27,6 +27,7 @@ Os carros do jogo são criações próprias e não têm relação com nenhuma mo
 
 O botão "Cidade (experimental)" do menu abre um pedaço do centro de Pato Branco (PR) feito só de dados abertos:
 ruas, mão única e semáforos do OpenStreetMap, contornos de prédios do OpenStreetMap e da Microsoft e relevo do Copernicus.
+Os números das ruas, na busca do mapa, saem do cadastro do IBGE (`ferramentas/cidade/numeros.mjs`), só como faixas por trecho.
 Os créditos e as licenças estão em `public/CREDITOS.txt`.
 
 - Convenção: metros, Y para cima, leste = +X, norte = -Z. A origem é o meio do centro.

@@ -80,6 +80,17 @@ export async function mapaBusca({ pagina, foto }) {
   e = await tecla('Escape');
   saiu(!e.aberto && e.tela === 'jogando', 'outro Esc fecha o mapa, sem pausar');
 
+  // as setas das ruas de mão única, de perto
+  await pagina.keyboard.press('KeyM', { delay: 60 });
+  await pagina.waitForTimeout(400);
+  await tecla('Escape');
+  for (let k = 0; k < 3; k++) await tecla('+');
+  await pagina.waitForTimeout(500);
+  await foto('busca-10-mao-unica');
+  await tecla('Escape');
+  await pagina.waitForTimeout(400);
+  await foto('busca-11-mao-no-mapa-pequeno');
+
   // o que foi escrito não ficou em lugar nenhum
   const guardado = await na(pagina, () => [localStorage, sessionStorage].some((g) => Object.keys(g).some((k) => /tupy|wsmf|gasolina/i.test(k + g.getItem(k)))));
   saiu(!guardado, 'nada do que se escreveu foi gravado');
