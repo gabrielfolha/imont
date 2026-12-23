@@ -28,6 +28,8 @@ export function terreoNaEsquina(o: Obra, i: number, l: number, piso: number, v: 
   const { m } = o;
   const [a, b] = [o.contorno[i]!, o.contorno[(i + 1) % o.contorno.length]!];
   const chao = (x: number): number => o.chao(a[0] + ((b[0] - a[0]) * x) / l, a[1] + ((b[1] - a[1]) * x) / l);
+  // quanto a outra rua sobe em cima do piso da loja: aí o letreiro vem para a altura do carro e fica rente
+  const sobe = Math.max(chao(0), chao(l / 2), chao(l)) - piso;
   const n = Math.max(1, Math.round(l / 3.8));
   const teto = piso + v.vidro;
   const enrolar: Acabamento = acabamento('enrolar', escolher(r, ['#a3a6a5', '#8d9390', '#b9b6ab', '#7f8f98']), { sujeira: 0.6 });
@@ -67,7 +69,8 @@ export function terreoNaEsquina(o: Obra, i: number, l: number, piso: number, v: 
   const larga = Math.min(l, chance(r, 0.5) ? l : (l * ate) / n + 0.3);
   const [q0, q1] = i === 1 ? [0, larga] : [l - larga, l];
   const [y0, y1] = [teto + 0.1, teto + 0.1 + v.letreiro];
-  m.caixa(q0, q1, y0, y1, 0, 0.12, ACM(v.marca[0]), 'fedcb', { topo: y1 });
-  if (larga > 3) escrever(o, v.texto, q0 + 0.35, Math.min(q1, q0 + 9) - 0.35, y0 + v.letreiro * 0.17, y1 - v.letreiro * 0.17, 0.125, v.marca[1], { brilho: 0.5 });
-  if (v.marquise) marquise(o, 0, l, y0 - 0.3, 1, 0.16, CONCRETO, false);
+  const grosso = sobe > 0.9 ? 0.06 : 0.12;
+  m.caixa(q0, q1, y0, y1, 0, grosso, ACM(v.marca[0]), 'fedcb', { topo: y1 });
+  if (larga > 3 && sobe < 1.8) escrever(o, v.texto, q0 + 0.35, Math.min(q1, q0 + 9) - 0.35, y0 + v.letreiro * 0.17, y1 - v.letreiro * 0.17, grosso + 0.005, v.marca[1], { brilho: 0.5 });
+  if (v.marquise && sobe < 0.3) marquise(o, 0, l, y0 - 0.3, 1, 0.16, CONCRETO, false);
 }
