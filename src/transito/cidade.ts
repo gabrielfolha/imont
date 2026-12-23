@@ -1,4 +1,5 @@
 import type { Cruzamento, PecaVia, TipoVia } from '../real/formato';
+import { VAGA, ladosCheios, ocupacao } from '../real/parados';
 import { type Servico, ateOFim } from '../vida/servicos';
 import { type No, type Rua, tecerBairro } from './bairro';
 import type { P2 } from './linha';
@@ -28,19 +29,14 @@ export interface BairroReal extends Bairro {
 const LIMITE: Record<TipoVia, number> = { rodovia: 13, avenida: 11.5, coletora: 10, rua: 8.3, servico: 4 };
 /** Faixa da calçada que fica para os postes e as árvores. */
 const POSTES = 1.05;
-const CARRO_PARADO = 2.1;
-/** Com carro parado dos dois lados e menos pista livre que isto, dois não se cruzam: o trânsito vai numa mão só. */
-const DOIS_CRUZAM = 4.6;
 const chave = (e: { x: number; z: number }): string => `${e.x},${e.z}`;
 /** A tantos metros da beira da janela, para dentro, já não se vê quem sai da cidade. */
 const BEIRA = 150;
 
-/** De que lado cabe carro parado sem fechar a rua, com a mesma conta de quem estaciona os carros. */
+/** Quanto da pista fica para os carros parados de cada lado. */
 function vagasDe(v: PecaVia): [esquerda: number, direita: number] {
-  const passagem = (v.maoUnica ? v.faixas : Math.max(1, v.faixas - 1)) * 2.7;
-  if (v.tipo === 'servico' || v.tipo === 'rodovia' || v.piso === 'terra') return [0, 0];
-  const cabe = (n: number) => v.g * 2 - CARRO_PARADO * n >= passagem;
-  return [v.calcada[0] > 0 && cabe(2) ? CARRO_PARADO : 0, v.calcada[1] > 0 && cabe(1) ? CARRO_PARADO : 0];
+  const lados = ocupacao(v) > 0 ? ladosCheios(v) : [];
+  return [lados.includes(1) ? VAGA.largura : 0, lados.includes(-1) ? VAGA.largura : 0];
 }
 
 /** Emenda as peças de cada trecho, de cruzamento a cruzamento. Do trecho que sai da janela e volta fica só o pedaço mais perto. */
@@ -115,11 +111,9 @@ export function* tecerBairroReal(mapa: MapaDaCidade, janela?: Janela): Servico<B
       const q = pontoDaRua(p);
       if (q) pontos.set(`${id}:ida`, q.s - a.s);
     }
-    const vagas = vagasDe(v);
-    const maoUnica = v.maoUnica || v.g * 2 - vagas[0] - vagas[1] < DOIS_CRUZAM;
     return {
       id, de, ate, meio: linha.slice(pontas[0] > 0.01 ? 0 : 1, pontas[1] > 0.01 ? undefined : -1), bocas: pontas,
-      pista: v.g * 2, calcada: v.calcada, vagas, postes: POSTES, maoUnica, faixas: maoUnica && !v.maoUnica ? 1 : v.faixas, limite: LIMITE[v.tipo],
+      pista: v.g * 2, calcada: v.calcada, vagas: vagasDe(v), postes: POSTES, maoUnica: v.maoUnica, faixas: v.faixas, limite: LIMITE[v.tipo],
       preferencial: !!v.rotatoria || v.tipo === 'avenida' || v.tipo === 'coletora', pare: [espera(v.pontas[0]), espera(pecas.at(-1)!.pontas[1])],
     };
   });
@@ -128,15 +122,15 @@ export function* tecerBairroReal(mapa: MapaDaCidade, janela?: Janela): Servico<B
   const vias = semBecos(b.vias, (v) => abertas.has(v.id.replace(/\d+$/, '')));
   yield;
   for (const id of pontos.keys()) if (!vias.has(id)) pontos.delete(id);
-  const aPe = yield* foraDoAsfalto(b.aPe, pecasDaqui);
+  const aPe = yield* foraDoAsfalto(b.aPe, pecasDaqui, nos);
   return { ...b, vias, pontos, aPe, linhas: yield* linhasDeOnibus(vias, pontos) };
 }
 
 /** Lado do quadrado em que as pistas são procuradas, em metros. */
 const QUADRADO = 16;
 
-/** Tira os caminhos a pé que caem na pista de outra rua: o lado de dentro das avenidas de duas pistas e das praças. */
-function* foraDoAsfalto(aPe: RedeAPe, vias: readonly PecaVia[]): Servico<RedeAPe> {
+/** Tira os caminhos a pé que caem na pista de outra rua, ou numa rotatória: o lado de dentro das avenidas de duas pistas e das praças. */
+function* foraDoAsfalto(aPe: RedeAPe, vias: readonly PecaVia[], nos: readonly No[]): Servico<RedeAPe> {
   // cada quadrado do mapa sabe os pedaços de pista que passam por ele
   const grade = new Map<number, { x: number; z: number; dx: number; dz: number; l2: number; ate2: number }[]>();
   const casa = (i: number, j: number) => i * 65536 + j;
@@ -157,7 +151,8 @@ function* foraDoAsfalto(aPe: RedeAPe, vias: readonly PecaVia[]): Servico<RedeAPe
       }
     }
   }
-  const noAsfalto = (x: number, z: number): boolean => (grade.get(casa(Math.floor(x / QUADRADO), Math.floor(z / QUADRADO))) ?? []).some((p) => {
+  const rodas = nos.filter((n) => n.roda);
+  const noAsfalto = (x: number, z: number): boolean => rodas.some((n) => Math.hypot(x - n.x, z - n.z) < n.roda!.raio - 0.3) || (grade.get(casa(Math.floor(x / QUADRADO), Math.floor(z / QUADRADO))) ?? []).some((p) => {
     const t = Math.min(1, Math.max(0, ((x - p.x) * p.dx + (z - p.z) * p.dz) / p.l2));
     return (p.x + p.dx * t - x) ** 2 + (p.z + p.dz * t - z) ** 2 < p.ate2;
   });

@@ -62,8 +62,8 @@ export function ocupacao(via: PecaVia): number {
   if (via.tipo === 'servico' || via.tipo === 'rodovia' || via.piso === 'terra') return 0;
   if (Math.hypot(e.x, e.z) < 550) return 0.78;
   if (via.tipo !== 'rua') return 0.5;
-  // de 25 a 40%, conforme a quadra
-  return 0.25 + sorte(via.trecho, 0, 0) * 0.15;
+  // conforme a quadra; onde só se para de um lado, ele fica mais cheio
+  return (0.25 + sorte(via.trecho, 0, 0) * 0.15) * (ladosCheios(via).length > 1 ? 1 : 1.5);
 }
 
 /** De que lados cabe fila de carro parado sem fechar a rua: 1 é a esquerda de quem segue as estações. */
@@ -73,6 +73,16 @@ export function ladosComVaga(via: PecaVia): (1 | -1)[] {
   const lados: (1 | -1)[] = [];
   if (via.calcada[1] > 0 && largura - VAGA.largura >= passagem) lados.push(-1);
   if (via.calcada[0] > 0 && largura - VAGA.largura * 2 >= passagem) lados.push(1);
+  return lados;
+}
+
+/** Com menos pista livre que isto, em metros, dois carros não se cruzam. */
+export const DOIS_CRUZAM = 4.6;
+
+/** De que lados há mesmo carro parado. Na mão dupla estreita só de um, para os que vêm e os que vão passarem um pelo outro. */
+export function ladosCheios(via: PecaVia): (1 | -1)[] {
+  const lados = ladosComVaga(via);
+  while (!via.maoUnica && lados.length && via.g * 2 - VAGA.largura * lados.length < DOIS_CRUZAM - 1e-6) lados.pop();
   return lados;
 }
 
@@ -113,7 +123,7 @@ export function vagasDaRua(via: PecaVia): Vaga[] {
   const ponto = pontoDaRua(via);
   const longeDaPonta = (ponta: PecaVia['pontas'][number]) => (!ponta.cruzamento ? 0 : ponta.faixaPedestre ? 9 : 5) + VAGA.comprimento / 2;
   const [ini, fim] = [p.s0 + longeDaPonta(via.pontas[0]), p.s1 - longeDaPonta(via.pontas[1])];
-  for (const lado of ladosComVaga(via)) {
+  for (const lado of ladosCheios(via)) {
     // os últimos da fila deste lado: o próximo não repete nenhum dos três
     const fila: string[] = [];
     for (let k = Math.ceil(p.s0 / VAGA.comprimento); (k + 0.5) * VAGA.comprimento < p.s1; k++) {

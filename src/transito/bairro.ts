@@ -366,7 +366,11 @@ const quantasFaixas = (r: Rua): number => (r.maoUnica ? Math.max(1, Math.min(r.f
 /** As faixas de carro da rua, da direita para a esquerda: a que distância do meio fica cada uma, e a largura dela. */
 function faixasDe(r: Rua): { volta: boolean; faixa: number; direita: number; largura: number }[] {
   const [e, d] = [r.pista / 2 - doLado(r.vagas, 1), r.pista / 2 - doLado(r.vagas, -1)];
-  if (!r.maoUnica) return [{ volta: false, faixa: 0, direita: d / 2, largura: d }, { volta: true, faixa: 0, direita: e / 2, largura: e }];
+  if (!r.maoUnica) {
+    // com carro parado de um lado só, os dois sentidos dividem o que sobra
+    const meia = (e + d) / 2;
+    return [{ volta: false, faixa: 0, direita: d - meia / 2, largura: meia }, { volta: true, faixa: 0, direita: e - meia / 2, largura: meia }];
+  }
   const n = quantasFaixas(r);
   const largura = n > 1 ? (e + d) / n : Math.min(FAIXA_LARGA, e + d);
   return Array.from({ length: n }, (_, faixa) => ({ volta: false, faixa, direita: d - largura * (faixa + 0.5), largura }));

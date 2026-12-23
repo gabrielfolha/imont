@@ -9,7 +9,7 @@ import { ConsultaCidade } from '../src/real/consulta';
 import { tecerCruzamento } from '../src/real/cruzamentos';
 import type { Cruzamento, Estacao, PecaVia } from '../src/real/formato';
 import { FISICA, type Malha, Tecelao } from '../src/real/malha';
-import { VAGA, carrosParados, ladosComVaga, ocupacao } from '../src/real/parados';
+import { DOIS_CRUZAM, VAGA, carrosParados, ladosCheios, ocupacao } from '../src/real/parados';
 import { Passeio } from '../src/real/passeio';
 import { tecerVia } from '../src/real/vias';
 import { jolt } from './apoio';
@@ -380,7 +380,7 @@ describe('cidade real: carros estacionados', () => {
     for (const via of consulta.vias) {
       const carros = carrosParados(via);
       expect(carrosParados(via)).toEqual(carros);
-      const lados = ladosComVaga(via);
+      const lados = ladosCheios(via);
       const cabem = (Math.max(0, via.estacoes.at(-1)!.s - via.estacoes[0]!.s) / VAGA.comprimento) * lados.length;
       const onde = Math.hypot(via.estacoes[0]!.x, via.estacoes[0]!.z) < 550 ? centro : bairro;
       if (ocupacao(via) > 0) {
@@ -388,8 +388,8 @@ describe('cidade real: carros estacionados', () => {
         onde.cabem += cabem;
       }
       total += carros.length;
-      // o que sobra de pista com as filas de carro parado dá para passar
-      if (carros.length > 0) expect(via.g * 2 - lados.length * VAGA.largura).toBeGreaterThanOrEqual(2.7 - 1e-9);
+      // o que sobra de pista com as filas de carro parado dá para passar, e na mão dupla para dois se cruzarem
+      if (carros.length > 0) expect(via.g * 2 - lados.length * VAGA.largura).toBeGreaterThanOrEqual((via.maoUnica ? 2.7 : DOIS_CRUZAM) - 1e-6);
       carros.forEach((c, k) => {
         const r = consulta.ruaPerto(c.x, c.z, (v) => v === via)!;
         expect(r.distancia).toBeLessThan(via.g - 0.85);
