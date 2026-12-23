@@ -164,6 +164,7 @@ export function* seguir(p: Piloto, inicio: { x: number; z: number; rumo: number 
     const de = { x, z, rumo };
     const [sx, cx] = [Math.sin(de.rumo), Math.cos(de.rumo)];
     const reto = Math.abs(curva) < 1e-6;
+    let andado = 0;
     // centro do arco, à esquerda de quem segue se a curva é positiva
     const [ox, oz] = reto ? [0, 0] : [de.x + cx / curva, de.z - sx / curva];
     /** Metros já andados pelo caminho ideal, rumo ideal ali e quanto o carro está para a esquerda dele. */
@@ -174,9 +175,11 @@ export function* seguir(p: Piloto, inicio: { x: number; z: number; rumo: number 
       }
       const [dx, dz] = [(v.x - ox) * -curva, (v.z - oz) * -curva];
       const giro = volta(Math.atan2(-dz, dx) - de.rumo);
-      // depois de meia volta o ângulo dá a volta: soma até ficar perto do que o carro mostra
+      // o ângulo recomeça a cada volta: vale a leitura mais perto de onde o carro estava há pouco
+      const roda = (2 * Math.PI) / Math.abs(curva);
       const feito = (giro / curva) * s;
-      return { feito: feito < -1.5 ? feito + (2 * Math.PI) / Math.abs(curva) : feito, rumo: de.rumo + giro, lado: (1 - Math.hypot(dx, dz)) / curva };
+      andado = feito + Math.round((andado - feito) / roda) * roda;
+      return { feito: andado, rumo: de.rumo + giro, lado: (1 - Math.hypot(dx, dz)) / curva };
     };
     const total = Math.abs(metros);
     yield* p.virar(volanteDe(curva), inclinado);
