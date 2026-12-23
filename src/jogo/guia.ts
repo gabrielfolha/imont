@@ -28,7 +28,7 @@ export interface Situacao {
   rumo: number;
   velocidade: number;
   marcha: Marcha;
-  /** A ré só entra pela tecla R (câmbio manual ou pedais no trackpad). */
+  /** A ré só entra pela tecla R: tudo, menos o automático com os pedais como em jogo. */
   manual: boolean;
   /** Volante e pedais no trackpad. */
   dedo: boolean;

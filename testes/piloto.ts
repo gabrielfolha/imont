@@ -16,7 +16,7 @@ const GRAU = Math.PI / 180;
 /** Volta completa de batente a batente em uns 2,6 s, ritmo de gente. */
 const RITMO_VOLANTE = 0.75;
 
-/** Piloto automático dos testes: usa os mesmos comandos do jogador e nada mais. */
+/** Piloto automático dos testes: usa os mesmos comandos do jogador, com os pedais como em jogo, e nada mais. */
 export class Piloto {
   private volante = 0;
   private alvoVolante = 0;
@@ -41,7 +41,7 @@ export class Piloto {
   }
 
   private cmd(frente: number, tras: number): Comando {
-    return { frente, tras, volante: 0, freioMao: 0 };
+    return { frente, tras, volante: 0, freioMao: 0, emJogo: true };
   }
 
   /** Vira o volante com o carro parado (o câmbio já está em P). */

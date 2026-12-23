@@ -99,6 +99,8 @@ export async function elenco({ pagina, foto }) {
     const v = await pagina.evaluate(() => {
       const t = window.__imont;
       t.missao(0);
+      t.comandar({});
+      t.simular(0.1);
       t.comandar({ frente: 0.6 });
       t.simular(3);
       const { velocidade, marcha } = t.estado;

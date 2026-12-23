@@ -149,17 +149,18 @@ export class Entrada {
       this.volante.passo(lado, velocidade, { rapidez: this.ajustes.giroVolante, retorno: this.ajustes.voltaVolante }, dt);
     }
     const teclas = { frente: Number(this.tecla('KeyW', 'ArrowUp')), tras: Number(this.tecla('KeyS', 'ArrowDown')) };
-    const pes = this.opcoes.direcao === 'pedais';
     // uma tecla de pedal manda no dedo, e o dedo recomeça do meio
     const pelaTeclaPedal = teclas.frente + teclas.tras > 0;
     if (pelaTeclaPedal) this.dedo.soltar();
-    const peloDedo = pes && !pelaTeclaPedal;
+    const dedo = this.opcoes.direcao === 'pedais';
+    const peloDedo = dedo && !pelaTeclaPedal;
     return {
       ...(peloDedo ? this.dedo.pedais(this.ajustes.zonaNeutra) : teclas),
       freioMao: Number(this.freioDeMao.passo(this.tecla('Space'), velocidade, dt)),
       volante: this.volante.angulo / this.maximo,
       analogico: peloDedo,
-      pes,
+      // com o dedo os pedais são sempre como no carro: ele não solta e aperta, desliza
+      emJogo: this.opcoes.pedais === 'jogo' && !dedo,
       meioPe: this.tecla('AltLeft', 'AltRight'),
     };
   }

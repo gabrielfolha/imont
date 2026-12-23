@@ -29,6 +29,7 @@ import { acenderLuzes, moverPainel, posicionar } from './tela/carro';
 import { el } from './tela/dom';
 import { Garagem } from './tela/garagem';
 import { Hud } from './tela/hud';
+import { LicaoRe } from './tela/licao';
 import { Medidor } from './tela/medidor';
 import { Menu, cartaoResultado, painelAjustes } from './tela/menus';
 import { Fundo } from './tela/fundo';
@@ -56,6 +57,7 @@ export class Jogo {
   readonly rodizio = new Rodizio();
   readonly som = new Som();
   readonly hud = new Hud();
+  private readonly licaoRe = new LicaoRe((t, s) => this.hud.avisar(t, '', s));
   readonly menu: Menu;
   private garagem: Garagem | null = null;
   /** Quem anda pela calçada. */
@@ -248,7 +250,7 @@ export class Jogo {
     if (this.cameras.nome === 'vitrine') this.cameras.trocar('atras');
     else this.cameras.zerar();
     this.continuar();
-    if (!apresentar || this.entrada.imposto) return;
+    if (!apresentar || this.entrada.imposto) return void this.ensinar();
     const { missao } = this.partida;
     this.tela = 'apresentando';
     this.cameras.apresentar(this.centro(missao.vaga, 0.5), this.partida.manobra.via);
@@ -263,6 +265,12 @@ export class Jogo {
     // a tecla que pulou a apresentação não é comando
     this.entrada.zerar();
     this.tela = 'jogando';
+    this.ensinar();
+  }
+
+  /** Com os pedais como em jogo não há o que ensinar. */
+  private ensinar(): void {
+    if (this.opcoes.pedais === 'carro' && !this.entrada.imposto) this.licaoRe.comecou();
   }
 
   private centro(v: Vaga, altura: number): Vector3 {
@@ -337,8 +345,9 @@ export class Jogo {
     else if (a === 'espelhos') {
       this.trocarEspelhos();
     } else if (a === 're') {
-      if (cambio.alternarRe(v)) this.entrada.tirarPe();
-      else this.hud.avisar('Pare o carro para engatar a ré');
+      if (!cambio.alternarRe(v)) return this.hud.avisar('Devagar: a ré só engata com o carro quase parado');
+      this.entrada.tirarPe();
+      this.licaoRe.aprendeu();
     } else if (a === 'subir' || a === 'descer') {
       if (cambio.modo === 'automatico') return;
       if (!cambio.trocar(a === 'subir' ? 1 : -1, v) && cambio.marcha === 'N') this.hud.avisar('Pare o carro para engatar a ré');
@@ -442,6 +451,7 @@ export class Jogo {
     if (this.tela === 'jogando' || this.tela === 'resultado') {
       p.avancar(dt, () => (this.aPe.fora ? this.entrada.largado() : this.entrada.comando(p.carro.velocidade, PASSO)));
       this.aPe.passo(dt, this.entrada.andar());
+      if (this.tela === 'jogando' && !this.aPe.fora && this.opcoes.pedais === 'carro') this.licaoRe.olhar(p, dt);
       if (this.tela === 'jogando' && p.resultado) this.terminou();
     }
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;

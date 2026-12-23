@@ -22,6 +22,7 @@ export class Hud {
   private readonly toques = el('b');
   private readonly velocidade = el('b');
   private readonly marchas = el('div', { class: 'marchas' });
+  private readonly teclaRe = el('small');
   private readonly aro = svg('0 0 100 100',
     ['circle', { cx: '50', cy: '50', r: '42', fill: 'none', stroke: 'currentColor', 'stroke-width': '9' }],
     ['path', { d: 'M12 46 H88 M50 50 V88', stroke: 'currentColor', 'stroke-width': '8', fill: 'none' }],
@@ -71,7 +72,7 @@ export class Hud {
         el('div', { class: 'pedais' },
           el('div', { class: 'pedal' }, this.freio, 'freio'),
           el('div', { class: 'pedal' }, this.acelerador, 'acel.')),
-        this.zona.raiz, this.mao, this.marchas, this.reduzida, this.giro,
+        this.zona.raiz, this.mao, el('div', { class: 'alavanca' }, this.marchas, this.teclaRe), this.reduzida, this.giro,
         el('div', { class: 'velocidade' }, this.velocidade, el('span', {}, 'km/h'))),
     );
   }
@@ -145,7 +146,7 @@ export class Hud {
   }
 
   private atualizarMarchas(p: Partida): void {
-    const { modo, marcha, posicoes } = p.cambio;
+    const { modo, marcha, posicoes, esperando } = p.cambio;
     const { rpm, corte, reduzida } = p.carro.trem;
     if (this.posicoes !== posicoes) {
       this.posicoes = posicoes;
@@ -155,7 +156,12 @@ export class Hud {
       this.reduzida.hidden = !p.ficha.transmissao.reduzida;
     }
     this.reduzida.classList.toggle('ligada', reduzida);
-    for (const s of this.marchas.children) s.classList.toggle('ligada', s.textContent === marcha);
+    for (const s of this.marchas.children) {
+      s.classList.toggle('ligada', s.textContent === marcha);
+      s.classList.toggle('pedida', s.textContent === esperando);
+    }
+    this.marchas.classList.toggle('deRe', marcha === 'R');
+    this.texto(this.teclaRe, esperando ? 'parando para engatar' : marcha === 'R' ? 'R volta para a frente' : 'R engata a ré');
     if (modo === 'manual') {
       this.rpm.style.setProperty('--rpm', String(Math.min(1, rpm / (corte * 1.06))));
       this.rpm.style.setProperty('--cor', rpm > corte * 0.94 ? 'var(--vermelho)' : 'var(--texto)');
