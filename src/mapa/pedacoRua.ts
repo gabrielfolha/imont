@@ -24,6 +24,8 @@ export interface PedacoRua extends Pedaco {
   perfil: PerfilRua;
 }
 
+export const ehRua = (p: Pedaco): p is PedacoRua => 'config' in p;
+
 export function criarPedacoRua(c: ConfigRua, extras: (corpos: Corpos) => void = () => undefined): PedacoRua {
   const perfil = new PerfilRua(c);
   const altura = (x: number, z: number) => perfil.altura(x, z);

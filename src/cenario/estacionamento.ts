@@ -5,9 +5,8 @@ import { VAGAS, type VagaMarcada } from '../lugares/restaurante/vagas';
 import { cantos } from '../mapa/vaga';
 import { NO_CHAO, setaNoChao } from './chao';
 import { type NomeLetreiro, letreiro, proporcaoDe } from './letreiros';
-import type { Materiais } from './materiais';
+import { type Materiais, sombrio } from './materiais';
 import type { Montador } from './montador';
-import { sombrio } from './predio';
 
 const ENFEITE = { solido: false } as const;
 const e = LOTE.parede;
@@ -39,7 +38,7 @@ export function criarEstacionamento(b: Montador, m: Materiais): void {
 }
 
 function muros(b: Montador, m: Materiais): void {
-  const dentro = sombrio(m.parede('#d9d2c0'), m);
+  const dentro = sombrio(m.parede('#d9d2c0'));
   const fora = m.parede('#c9b48f');
   const capa = m.cimento;
   const muro = (x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, mat = fora) => {
@@ -79,7 +78,7 @@ function zebra(b: Montador, m: Materiais, x0: number, x1: number, z0: number, z1
 }
 
 function pilares(b: Montador, m: Materiais): void {
-  const reboco = sombrio(m.parede('#e4ddcb'), m);
+  const reboco = sombrio(m.parede('#e4ddcb'));
   const q = PILAR / 2;
   for (const [x, z] of PILARES) {
     b.caixa(reboco, x - q, x + q, -0.1, TETO, z - q, z + q);
@@ -88,7 +87,7 @@ function pilares(b: Montador, m: Materiais): void {
 }
 
 function lajes(b: Montador, m: Materiais): void {
-  const forro = sombrio(m.liso('#bdb6a6', 0.95), m);
+  const forro = sombrio(m.liso('#bdb6a6', 0.95));
   for (const [x0, x1, z0, z1] of [[LOTE.x0 + e, LOTE.x1 - e, ANDAR.z0, RAMPA.z0 - 0.2], [RAMPA.boca, LOTE.x1 - e, RAMPA.z0 - 0.2, LOTE.z1 - e], [LOTE.x0 + e, RAMPA.x1, RAMPA.z0 - 0.2, LOTE.z1 - e]] as const) {
     b.caixa(forro, x0, x1, TETO, ANDAR.y - 0.03, z0, z1);
   }

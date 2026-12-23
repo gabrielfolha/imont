@@ -1,7 +1,8 @@
 import { type BufferGeometry, MeshStandardMaterial, Triangle, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { montarMapa } from '../src/cenario';
-import type { Materiais } from '../src/cenario/materiais';
+import type { MateriaisMalha } from '../src/cenario/malha';
+import { criarMateriais } from '../src/cenario/materiais';
 import { type IdMapa, mapaDe } from '../src/lugares/mapas';
 import { LOTE, SALAO } from '../src/lugares/restaurante/medidas';
 import { PITANGUEIRA, RUA_PITANGUEIRA } from '../src/lugares/pitangueira';
@@ -18,13 +19,9 @@ const SOBRA = 0.06;
 const BAIXO = 0.2;
 const ALTO = 1.4;
 
-/** Materiais e telas de mentira: aqui só importa a geometria. */
-const materiais = new Proxy({}, {
-  get: (_, nome) => {
-    const m = new MeshStandardMaterial();
-    return ['parede', 'pastilha', 'tinta', 'liso'].includes(String(nome)) ? () => m : m;
-  },
-}) as unknown as Materiais;
+/** Material de mentira: aqui só importa a geometria. */
+const falso = new MeshStandardMaterial();
+const unicos: MateriaisMalha = { grosso: falso, miudo: falso, chao: falso, tinta: falso, longe: falso, vidro: falso, folha: falso, folhaBaixa: falso, decalque: falso };
 
 function telaFalsa(): void {
   const contexto: unknown = new Proxy({}, {
@@ -93,7 +90,7 @@ describe.each(['jabuticabas', 'restaurante'] as const)('tudo que se vê é sóli
   let enfeites: Ponto[][];
   beforeAll(() => {
     telaFalsa();
-    const { pecas } = montarMapa(materiais, mapa, true);
+    const { pecas } = montarMapa(criarMateriais(), unicos, mapa, true);
     const pontos = (solido: boolean) => pecas.filter((x) => x.solido === solido).map((x) => alcancaveis(x.geometria, mapa)).filter((l) => l.length > 0);
     solidos = pontos(true);
     enfeites = pontos(false);

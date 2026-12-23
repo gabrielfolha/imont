@@ -18,7 +18,7 @@ export function criarRestaurante(b: Montador, m: Materiais): void {
   fachada(b, m);
   posto(b, m);
   criarEstacionamento(b, m);
-  criarFundos(b, m, LOTE);
+  criarFundos(b, LOTE);
 }
 
 function salao(b: Montador, m: Materiais): void {

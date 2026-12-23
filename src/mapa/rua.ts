@@ -82,11 +82,11 @@ export const JABUTICABAS: ConfigRua = {
   ],
   encostos: [],
   lotes: [
-    ...fatiar('esquerdo', RUA.zInicio, inicio, 9.2, [-27, 21]),
+    ...fatiar('esquerdo', RUA.zInicio, inicio, 9.2, 'ccccclccc', [-27, 21]),
     ...fatiar('direito', RUA.zInicio, PREDIO.z0, 9.2),
-    ...fatiar('direito', PREDIO.z1, inicio, 8.6),
-    ...fatiar('esquerdo', inicio, RUA.zFim, 5),
-    ...fatiar('direito', inicio, RUA.zFim, 5),
+    ...fatiar('direito', PREDIO.z1, inicio, 8.6, 'clccl'),
+    ...fatiar('esquerdo', inicio, RUA.zFim, 10, 'cmccccc'),
+    ...fatiar('direito', inicio, RUA.zFim, 10, 'cccmccc'),
   ],
   postes: [-36, -10, 15, 39, 63, 87].map((z) => ({ x: 5.05, z })),
   arvores: [

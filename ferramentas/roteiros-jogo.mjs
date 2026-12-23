@@ -373,6 +373,55 @@ export async function setas({ pagina, foto }) {
   console.log(JSON.stringify((await estado(pagina)).resultado));
 }
 
+/** Pontos fixos para comparar o cenário antes e depois: nome, câmera, para onde olha e abertura em graus. */
+const VISTAS = [
+  ['chao-baliza', [2.6, 0.55, -3], [-7, 2.4, 16], 60],
+  ['chao-esquerda', [-2.4, 1.6, 2], [9, 2.6, 22], 62],
+  ['chao-direita', [2.8, 1.6, 26], [-8.5, 2.6, 8], 62],
+  ['ladeira', [-1.4, 1.5, 26], [2.4, 7.4, 62], 55],
+  ['descida', [1.6, 7.9, 70], [-2.2, 1.6, 40], 55],
+  ['fachada', [-2.5, 1.65, 14], [9, 2.3, 13], 62],
+  ['calcada', [5.9, 1.6, -2], [6.4, 1.1, 14], 60],
+  ['alto', [3, 11, -30], [-1.5, 1, 6], 55],
+];
+
+/** Fotos do cenário nos mesmos pontos: as três câmeras do jogador e depois as vistas, sem painel na tela. IMONT_VISTAS escolhe algumas; IMONT_OLHAR="nome:x,y,z:x,y,z:graus;..." troca por outras. */
+export async function cenario({ pagina, foto }) {
+  const so = process.env.IMONT_VISTAS?.split(',');
+  const querer = (n) => !so || so.includes(n);
+  await pagina.evaluate(() => { const t = window.__imont; t.jogo.video.automatica = false; t.comandar({}); t.missao(0); });
+  await pagina.waitForTimeout(500);
+  for (const c of ['atras', 'motorista', 'cima'].filter(querer)) {
+    await pagina.evaluate((n) => window.__imont.camera(n), c);
+    await pagina.waitForTimeout(500);
+    await foto(`cenario-${c}`);
+  }
+  await pagina.evaluate(() => {
+    const { jogo } = window.__imont;
+    jogo.hud.raiz.style.display = 'none';
+    jogo.opcoes.espelhosNaTela = false;
+    window.__imont.camera('atras');
+  });
+  const olhar = process.env.IMONT_OLHAR?.split(';').map((v) => v.split(':')).map(([n, a, b, g]) => [n, a.split(',').map(Number), b.split(',').map(Number), Number(g ?? 60)]);
+  for (const [nome, de, para, graus] of olhar ?? VISTAS.filter(([n]) => querer(n))) {
+    await pagina.evaluate(([d, p, g]) => {
+      const { cameras } = window.__imont.jogo;
+      const c = cameras.camera;
+      cameras.atualizar = () => {
+        c.near = 0.05;
+        c.fov = g;
+        c.up.set(0, 1, 0);
+        c.position.set(...d);
+        c.lookAt(...p);
+        c.updateProjectionMatrix();
+        c.updateMatrixWorld();
+      };
+    }, [de, para, graus]);
+    await pagina.waitForTimeout(350);
+    await foto(`cenario-${nome}`);
+  }
+}
+
 /** Volante e pedais no trackpad, com o ponteiro preso e movimentos de mouse de verdade. */
 export async function pedais({ pagina, foto }) {
   const ler = (nome) => pagina.evaluate((n) => {

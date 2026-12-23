@@ -2,12 +2,13 @@ import type { Lote } from './configRua';
 import type { LadoRua } from './perfilRua';
 import { sorteio } from './sorteio';
 
-/** Fatia um lado da rua em terrenos iguais de mais ou menos `passo` metros. */
-export function fatiar(lado: LadoRua, a: number, b: number, passo: number, portoes: readonly number[] = []): Lote[] {
+/** Fatia um lado da rua em terrenos iguais de mais ou menos `passo` metros. `tipos` diz o que é cada um, por letra: casa, loja ou muro. */
+export function fatiar(lado: LadoRua, a: number, b: number, passo: number, tipos = '', portoes: readonly number[] = []): Lote[] {
   const n = Math.max(1, Math.round((b - a) / passo));
   return Array.from({ length: n }, (_, i): Lote => {
     const [z0, z1] = [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n];
-    return { lado, z0, z1, tipo: 'casa', portao: portoes.find((p) => p > z0 + 1.4 && p < z1 - 1.4) };
+    const tipo = ({ l: 'loja', m: 'muro' } as const)[tipos[i] ?? ''] ?? 'casa';
+    return { lado, z0, z1, tipo, portao: portoes.find((p) => p > z0 + 1.4 && p < z1 - 1.4) };
   });
 }
 
