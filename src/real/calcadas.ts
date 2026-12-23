@@ -8,6 +8,7 @@ import { type Pe, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/p
 import type { NomeCoisa } from '../mapa/coisas';
 import { ESPESSURA_MURO } from '../mapa/pedacoRua';
 import { sorteio } from '../mapa/sorteio';
+import { contornoDeFora } from './cruzamentos';
 import type { Bloco, Estacao, PecaVia, Predio, UsoPredio } from './formato';
 import type { NomeMalha, Tecelao } from './malha';
 import { desenharSolta } from './soltas';
@@ -92,9 +93,49 @@ export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao:
       }
     }
   }
+  foraDosCruzamentos(plano, vizinhos);
   ligarEsquinas(plano, bloco, trechos);
   puxarRamais(plano, bloco, trechos);
   return plano;
+}
+
+/**
+ * Nada plantado dentro de cruzamento. O canteiro de uma avenida é medido pela pista de um lado só: onde a outra pista
+ * tem um cruzamento que esta não tem, a fila de árvores e a terra do canteiro seguiam reto por cima do asfalto dele, na
+ * linha de quem dirige. Aqui sai tudo o que cair dentro do contorno de algum cruzamento, com um metro de folga.
+ */
+function foraDosCruzamentos(plano: PlanoCalcadas, vizinhos: readonly Bloco[]): void {
+  const pracas = vizinhos.flatMap((b) => b.cruzamentos).map((c) => {
+    const pts = contornoDeFora(c);
+    return { c, pts, raio: Math.max(...pts.map((p) => Math.hypot(p[0] - c.x, p[1] - c.z))) + 1 };
+  });
+  const dentro = (x: number, z: number): boolean => pracas.some(({ c, pts, raio }) => {
+    if (Math.hypot(x - c.x, z - c.z) > raio) return false;
+    let sim = false;
+    let perto = Infinity;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [a, b] = [pts[i]!, pts[j]!];
+      if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) sim = !sim;
+      const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+      const f = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      perto = Math.min(perto, Math.hypot(x - a[0] - dx * f, z - a[1] - dz * f));
+    }
+    return sim || perto < 1;
+  });
+  plano.arvores = plano.arvores.filter((a) => !dentro(a.x, a.z));
+  // a terra do canteiro: a fila é cortada onde entra no cruzamento
+  plano.canteiros = plano.canteiros.flatMap((fila) => {
+    const pedacos: [P3, P3][][] = [];
+    let atual: [P3, P3][] = [];
+    for (const par of fila) {
+      if (dentro((par[0][0] + par[1][0]) / 2, (par[0][2] + par[1][2]) / 2)) {
+        if (atual.length > 1) pedacos.push(atual);
+        atual = [];
+      } else atual.push(par);
+    }
+    if (atual.length > 1) pedacos.push(atual);
+    return pedacos;
+  });
 }
 
 /** O que há em cada seis metros e meio de calçada. */
