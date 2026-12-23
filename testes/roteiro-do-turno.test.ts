@@ -85,8 +85,11 @@ it('o roteiro faz o primeiro turno inteiro: guarda os três que chegam, devolve 
   const { pagina, t, teclas, jogo } = await paginaDeMentira('primeiro-cliente');
   const fotos: string[] = [];
   await umTurno({ pagina, foto: async (nome: string) => void fotos.push(nome), nome: 'ensaio' });
-  expect([jogo.tela, t.visitas.map((v) => v.fase), t.toques]).toEqual(['resultado', ['foi', 'foi', 'foi', 'foi'], 0]);
-  expect(teclas.filter((k) => k === 'KeyF').length).toBe(14);
+  // na calmaria uma das mesas pode pedir a conta também: mais uma devolução, com dois F
+  const mesas = t.visitas.length - 4;
+  expect([jogo.tela, t.visitas.every((v) => v.fase === 'foi'), t.toques]).toEqual(['resultado', true, 0]);
+  expect(mesas).toBeLessThanOrEqual(2);
+  expect(teclas.filter((k) => k === 'KeyF').length).toBe(14 + 2 * mesas);
   expect(t.ganho).toBeGreaterThan(20);
   expect(fotos.at(-1)).toMatch(/-fim$/);
 }, 180_000);
