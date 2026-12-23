@@ -8,6 +8,7 @@ import { PISOS, type Piso } from './pisos-calcada';
  * O material da calçada: um só para todos os pisos, que vem no vértice (pisos-calcada.ts). Das fotos ele aproveita só
  * o grão, a junta e a rachadura; o tom é do lote. Assim nenhuma mancha da foto se repete pela rua, e o encardido é
  * um desenho à parte, fraco e em pouco mais de um décimo da área.
+ * Trinca, mato na fresta e pingo escuro saem de marcas.webp, cada pano com os seus.
  * Por cima vem o que é de cada dono: o desenho do petit-pavé e do ladrilho, a faixa tátil e a vala que alguém abriu e
  * fechou com cimento.
  */
@@ -49,6 +50,7 @@ precision highp sampler2DArray;
 uniform sampler2DArray cores;
 uniform sampler2DArray relevos;
 uniform sampler2D manchas;
+uniform sampler2D marcas;
 uniform float detalhe;
 flat varying vec2 vLote;
 varying vec3 vPasso;
@@ -62,7 +64,8 @@ float claro(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
 
 const COR = /* glsl */ `
 int marca = int(vLote.x + 0.5);
-int piso = marca & 7, tatil = marca >> 3;
+int piso = marca & 7, tatil = (marca >> 3) & 3;
+float grama = float(marca >> 5) * 0.05;
 float lote = floor(vLote.y * 4096.0);
 vec2 chao = vPasso.xy;
 vec2 gx = dFdx(chao), gy = dFdy(chao);
@@ -114,18 +117,18 @@ if (cimento) {
   // só o grão e a rachadura da foto: o que é maior que um palmo é mancha e fica de fora
   float liso = max(0.01, claro(textureLod(cores, onde, 5.6).rgb));
   float grao = clamp(claro(foto) / liso, 0.35, 1.5);
-  cor = pintura * mix(1.0, grao, piso == 0 ? 0.55 : 0.85) * (remendo ? 0.86 + 0.30 * pulo.y : 1.0);
+  cor = pintura * mix(1.0, grao, piso == 0 ? 0.42 : 0.48) * (remendo ? 0.86 + 0.30 * pulo.y : 1.0);
 } else if (piso == 5) {
   // da foto fica só a pedra e a junta dela; o preto e branco é o desenho que o calceteiro deste lote sabia fazer
-  float liso = max(0.02, claro(textureLod(cores, onde, 4.5).rgb));
-  float grao = mix(clamp(claro(foto) / liso, 0.5, 1.3), 1.0, smoothstep(0.02, 0.06, passo));
+  // a foto tem um desenho dela, que apareceria por baixo deste: a pedra vem da aspereza, que só separa pedra de junta
+  float grao = mix(mix(1.10, 0.50, smoothstep(0.74, 0.92, textureGrad(relevos, onde, gx / metros, gy / metros).b)), 1.0, smoothstep(0.02, 0.06, passo));
   // de perto a beira do desenho anda de pedra em pedra
   vec2 q = passo < 0.012 ? (floor(chao * 21.0) + 0.5) / 21.0 : chao;
-  float m = 0.24 + 0.10 * fract(vLote.y * 29.0);
+  float m = 0.40 + 0.20 * fract(vLote.y * 29.0);
   float qual = fract(vLote.y * 61.0);
   float d, area;
   if (qual < 0.30) { vec2 c = abs(fract(q / m) - 0.5); d = (0.5 - c.x - c.y) * m * 0.7; area = 0.5; }
-  else if (qual < 0.52) { vec2 g = vec2(m * 2.4, m * 1.5); vec2 c = abs(fract(q / g + vec2(0.5 * mod(floor(q.y / g.y), 2.0), 0.0)) - 0.5) * g; d = (m * 0.42 - c.x - c.y) * 0.7; area = 0.1; }
+  else if (qual < 0.52) { vec2 g = vec2(m * 1.7, m * 1.1); vec2 c = abs(fract(q / g + vec2(0.5 * mod(floor(q.y / g.y), 2.0), 0.0)) - 0.5) * g; d = (m * 0.36 - c.x - c.y) * 0.7; area = 0.14; }
   else if (qual < 0.72) { float o = q.y + 0.09 * sin(q.x * 6.2832 / (m * 3.2)); d = m * 0.24 - abs(fract(o / m) - 0.5) * m; area = 0.48; }
   else if (qual < 0.84) { vec2 c = fract(q / (m * 2.0)) - 0.5; d = (c.x * c.y > 0.0 ? 1.0 : -1.0) * min(min(abs(c.x), 0.5 - abs(c.x)), min(abs(c.y), 0.5 - abs(c.y))) * m * 2.0; area = 0.5; }
   else { d = -1.0; area = 0.0; }
@@ -133,7 +136,7 @@ if (cimento) {
   // faixa lisa nas duas beiras, com um fio preto que separa
   float beirada = min(guia, vPasso.z);
   preto = beirada < 0.32 ? (beirada > 0.20 ? 1.0 : 0.0) : preto;
-  cor = pintura * grao * mix(1.72, 0.26, preto);
+  cor = pintura * grao * mix(1.55, 0.27, preto);
 } else {
   if (piso == 2 && passo < 0.2) {
     // ladrilho hidráulico de duas cores: dama, listra ou barra
@@ -157,6 +160,17 @@ if (tatil > 0 && vPasso.z > 0.5 && vPasso.z < 0.75) {
   }
 }
 cor *= 1.0 - 0.5 * junta;
+if (meio) {
+  // cada pano rachou por conta própria, e o fino acaba na junta; no piso de pedra a imagem só dá os pingos
+  float pinga = 1.0 - smoothstep(0.02, 0.10, passo);
+  vec3 gasto = textureGrad(marcas, chao / 2.9 + pulo * 3.0, gx / 2.9, gy / 2.9).rgb;
+  if (cimento) {
+    float racha = smoothstep(0.55, 0.95, gasto.g) * step(sortear(vec2(pulo.x * 91.0, lote)), piso == 0 ? 0.30 : 0.70);
+    float farelo = gasto.r * (piso == 1 ? smoothstep(0.80, 0.90, sortear(vec2(pulo.y * 77.0, lote + 3.0))) : 0.0);
+    cor *= 1.0 - (0.55 * racha + 0.35 * farelo) * pinga;
+  }
+  cor *= 1.0 - 0.26 * smoothstep(0.3, 0.7, gasto.b) * pinga * (0.35 + 0.65 * fract(vLote.y * 83.0));
+}
 float aspereza = 0.94;
 vec2 relevo = vec2(0.0);
 if (perto) {
@@ -173,6 +187,17 @@ if (meio) {
   cor *= 0.95 + 0.10 * larga;
   float encardido = smoothstep(CORTE_A, CORTE_B, nuvem + 0.05 * (1.0 - smoothstep(0.0, 0.45, vPasso.z)) * (0.4 + pulo.y));
   cor *= 1.0 - encardido * vec3(0.17, 0.18, 0.20);
+  // mato que nasce na junta e na beira da guia, onde ninguém varre
+  float fresta = max(junta, 1.0 - smoothstep(0.0, 0.05, abs(guia - 0.16)));
+  cor = mix(cor, vec3(0.060, 0.085, 0.028) * (0.6 + fina), 0.75 * fresta * smoothstep(0.56, 0.70, fina * 0.6 + larga * 0.4 + 0.08 * fract(vLote.y * 43.0)) * (1.0 - smoothstep(0.02, 0.08, passo)));
+  if (grama > 0.0) {
+    // a grama da faixa avança por cima da beira do piso, mais onde ninguém apara
+    float entra = 0.015 + 0.09 * smoothstep(0.35, 0.75, fina) * (0.4 + 1.2 * fract(vLote.y * 47.0));
+    vec3 fio = vec3(chao / GRAMA_M, GRAMA_C);
+    vec3 folha = passo < 0.1 ? textureGrad(cores, fio, gx / GRAMA_M, gy / GRAMA_M).rgb : vec3(0.19, 0.21, 0.05);
+    float cobre = 1.0 - smoothstep(-0.012, 0.012 + passo, chao.y - grama - entra + (0.20 - folha.g) * 0.12);
+    cor = mix(cor * (1.0 - 0.3 * smoothstep(0.05, 0.0, chao.y - grama - entra)), folha * vec3(0.50, 0.62, 0.62), cobre);
+  }
   // pé do muro: um fio de sombra e poeira e, onde o dono não lava, musgo
   float pe = 1.0 - smoothstep(0.0, 0.16, vPasso.z + (fina - 0.5) * 0.12);
   cor *= 1.0 - 0.16 * pe;
@@ -197,11 +222,11 @@ export const CORTE: readonly [number, number] = [0.665, 0.785];
 export function criarCalcada(t: Texturas): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ roughness: 1, metalness: 0 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { cores: { value: t.cores }, relevos: { value: t.normais }, manchas: { value: t.manchas }, detalhe: olhar.detalhe });
+    Object.assign(s.uniforms, { cores: { value: t.cores }, relevos: { value: t.normais }, manchas: { value: t.manchas }, marcas: { value: t.marcas }, detalhe: olhar.detalhe });
     s.vertexShader = trocar(s.vertexShader, { '#include <common>': `#include <common>\n${VERTICE_PARS}`, '#include <begin_vertex>': VERTICE });
     s.fragmentShader = trocar(s.fragmentShader, {
       '#include <common>': `#include <common>\n${FRAGMENTO_PARS}`,
-      '#include <map_fragment>': COR.replace('CORTE_A', CORTE[0].toFixed(3)).replace('CORTE_B', CORTE[1].toFixed(3)).replace('TATIL_A', linear('#a98c3f')).replace('TATIL_B', linear('#8d5346')),
+      '#include <map_fragment>': COR.replace('CORTE_A', CORTE[0].toFixed(3)).replace('CORTE_B', CORTE[1].toFixed(3)).replaceAll('GRAMA_M', LADRILHOS[CAMADA.grama]!.toFixed(2)).replace('GRAMA_C', CAMADA.grama.toFixed(1)).replace('TATIL_A', linear('#a98c3f')).replace('TATIL_B', linear('#8d5346')),
       '#include <roughnessmap_fragment>': 'float roughnessFactor = aspereza;',
       '#include <normal_fragment_maps>': NORMAL,
     });
