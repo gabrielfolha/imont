@@ -35,7 +35,7 @@ const LONGE = 90;
 /** Metros ao longo da rua, a partir do portão, em que se tenta deixar o carro quando a frente está tomada. */
 const OUTRAS_VAGAS = [6.5, -6.5, 13, -13, 20, -20];
 /** Quem acabou de acordar não tem sono, em minutos do jogo. */
-const DESPERTO = 40;
+const DESPERTO = 25;
 
 interface Aqui {
   dica: string;
