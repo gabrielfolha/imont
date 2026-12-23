@@ -72,8 +72,9 @@ export class Partida {
   private recusou = false;
   private maoPuxada = false;
   private volanteAntes = 0;
-  /** Os pedais vêm do trackpad. */
-  private pes = false;
+  /** Pedais como em jogo, e pedais no trackpad: a guia fala a tecla certa. */
+  private emJogo = false;
+  private dedo = false;
   private sentido = 0;
   private andou = 0;
   private zMaisAlto = 0;
@@ -132,7 +133,8 @@ export class Partida {
 
   private passo(c: ComandoCompleto): void {
     const a = this.ajustes;
-    this.pes = c.pes === true;
+    this.emJogo = c.emJogo === true;
+    this.dedo = c.analogico;
     const terminou = this.resultado !== null;
     const v = this.carro.velocidade;
     const decisao = this.cambio.passo(terminou ? { ...c, frente: 0, tras: 0, freioMao: 1 } : c, v, PASSO);
@@ -230,7 +232,10 @@ export class Partida {
     this.fim += PASSO / (puxou ? TEMPO_FREIO_MAO : TEMPO_LARGADO);
     if (this.fim < 1) return;
     const lugar = avaliarLugar(this.agora, this.ficha, this.missao, this.encaixe, this.obstaculos, this.sonda);
-    if (lugar.vale) return void (this.resultado = this.pontuar(lugar));
+    if (lugar.vale) {
+      this.cambio.estacionar();
+      return void (this.resultado = this.pontuar(lugar));
+    }
     this.recusou = true;
     // no meio da ladeira o freio de mão é parte da missão, não o fim dela
     if (this.parada === null || this.parada === 1) this.aoRecusar(lugar);
@@ -255,7 +260,7 @@ export class Partida {
   get instrucao(): Instrucao {
     const { missao, ficha, manobra, encaixe, parada, certo, cambio } = this;
     const faltaSeta = this.sinalizou === false && !this.setas.indica(this.ladoDaSeta!);
-    return instruir({ missao, ficha, manobra, encaixe, parada, certo, faltaSeta, ...this.visao, velocidade: this.carro.velocidade, marcha: cambio.marcha, manual: cambio.modo === 'manual' || this.pes, dedo: this.pes });
+    return instruir({ missao, ficha, manobra, encaixe, parada, certo, faltaSeta, ...this.visao, velocidade: this.carro.velocidade, marcha: cambio.marcha, manual: cambio.modo === 'manual' || !this.emJogo, dedo: this.dedo });
   }
 
   /** O carro nas medidas da via da manobra. */
