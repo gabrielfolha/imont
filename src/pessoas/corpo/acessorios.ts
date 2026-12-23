@@ -52,7 +52,7 @@ export function tecerChapeu(o: Obra): void {
     const lado = ang / ate1;
     const q = palha ? 0.082 : 0.074 * Math.max(0, 1 - lado * lado) ** 0.55;
     // a aba do boné cai dos lados; a do chapéu ondula de leve
-    const cai = palha ? 0.014 * u * u + 0.004 * Math.sin(ang * 3) * u : 0.01 * u * u + 0.021 * lado * lado * u;
+    const cai = palha ? 0.014 * u * u + 0.004 * Math.sin(ang * 3) * u : 0.01 * u * u + 0.036 * lado * lado * u * (q / 0.074);
     return t.ponto([p[0] + s * q * u * (palha ? 1 : 0.3) * k, p[1] + (dy - cai + (palha ? 0.004 : 0.008) + 0.06 * c * u * 0.2) * k, p[2] + c * q * u * k], CABECA, ang * 0.1, u * 0.08);
   });
   const us = nivel === 0 ? [0, 0.35, 0.7, 1] : [0, 1];

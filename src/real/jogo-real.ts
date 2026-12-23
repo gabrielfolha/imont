@@ -282,7 +282,7 @@ export class JogoReal {
     this.hud.porMapas(this.minimapa);
     this.hud.painel.usarCarro(passeio.ficha.id, modelo);
     this.cameraRe.usarCarro(modelo, passeio.ficha);
-    this.hud.raiz.append(this.cameraRe.raiz, this.relogio.raiz, this.rua, el('div', { class: 'creditoMapa' }, '© colaboradores do OpenStreetMap · Microsoft · Copernicus'));
+    this.hud.raiz.append(this.cameraRe.raiz, this.relogio.raiz, this.rua, el('div', { class: 'creditoMapa' }, '© colaboradores do OpenStreetMap · Microsoft · Copernicus · IBGE'));
     this.hud.raiz.hidden = false;
     this.pausa = this.criarPausa();
     this.turno = lote && new TurnoNaCidade(this, lote);

@@ -187,10 +187,23 @@ export function predio(c: Canteiro, contornoSolto?: readonly Ponto[], andaresFix
   });
 }
 
+/** O lado `a`-`b` está em cima do lado `p`-`q`, em qualquer sentido. */
+function colinear(p: Ponto, q: Ponto, a: Ponto, b: Ponto): boolean {
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+  return [a, b].every(([x, z]) => {
+    const [dx, dz] = [x - p[0], z - p[1]];
+    const s = (dx * (q[0] - p[0]) + dz * (q[1] - p[1])) / l;
+    return Math.abs(dz * (q[0] - p[0]) - dx * (q[1] - p[1])) / l < 0.03 && s > -0.1 && s < l + 0.1;
+  });
+}
+
 /** Contorno solto, sem lote conhecido: o volume certo no lugar certo, com cara do uso dado. */
-export function generica(c: Canteiro, contornoSolto: readonly Ponto[], andares: number, deTelha: boolean): void {
+export function generica(c: Canteiro, contornoSolto: readonly Ponto[], andares: number, telhaPedida: boolean, colados: readonly number[] = []): void {
   const { m, r } = c;
   const contorno = arrumar(contornoSolto);
+  // a parede de divisa não abre janela, e o telhado com beiral por cima do vizinho dá lugar à platibanda
+  const deTelha = telhaPedida && !colados.length;
+  const cegos = new Set(contorno.flatMap((a, i) => (colados.some((k) => colinear(contornoSolto[k]!, contornoSolto[(k + 1) % contornoSolto.length]!, a, contorno[(i + 1) % contorno.length]!)) ? [i] : [])));
   const e = sortearJanelas(r);
   const piso = c.quintal + 0.2;
   let porta = -1;
@@ -200,14 +213,14 @@ export function generica(c: Canteiro, contornoSolto: readonly Ponto[], andares: 
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     // o lado mais virado para a rua e mais perto dela ganha a porta
     const nota = ((b[0] - a[0]) / l) * 6 + (a[1] + b[1]) / 2 + Math.min(l, 6) * 0.3;
-    if (l > 2.2 && nota > melhor) [melhor, porta] = [nota, i];
+    if (l > 2.2 && nota > melhor && !cegos.has(i)) [melhor, porta] = [nota, i];
   });
   m.marcar('casa');
   m.com({ solo: c.quintal }, () => {
     const topo = levantar(c, {
       contorno, piso, andares,
       vaos: (lado, pano) => {
-        const comuns = janelasComuns(c, e, pano);
+        const comuns = cegos.has(lado) ? [] : janelasComuns(c, e, pano);
         if (lado !== porta || pano.andar > 0) return comuns;
         const x = pano.comprimento / 2;
         return [vaoPorta(c, x, piso), ...comuns.filter((v) => v.x1 < x - 0.6 || v.x0 > x + 0.6)];

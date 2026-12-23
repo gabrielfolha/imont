@@ -106,6 +106,9 @@ export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number)
   const marcas = solta(false);
   const folhas = solta(true);
   folhas.anisotropy = 2;
+  // rente ao chão, sem isto a mancha do gramado e a trinca do asfalto borram em listra
+  manchas.anisotropy = 2;
+  marcas.anisotropy = 4;
   for (const t of [cores, normais]) {
     r.initTexture(t);
     t.mipmapsAutoUpdate = false;

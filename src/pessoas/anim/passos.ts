@@ -122,6 +122,8 @@ export class Passos {
   peso = 0;
   /** Aceleração do corpo no mundo e giro dele, sem os trancos de um quadro só. */
   readonly acelera = { x: 0, z: 0, gira: 0 };
+  /** Parado, quanto os pés ficaram longe de onde estariam debaixo do corpo, em metros do mundo: a bacia vai para cima deles. */
+  readonly fora = { x: 0, z: 0 };
   private antes: { vx: number; vz: number; rumo: number } | null = null;
   private emMarcha = false;
   /** Quantos degraus cada passo vence, e se há escada debaixo dele. */
@@ -146,6 +148,7 @@ export class Passos {
     this.andar = this.corrida = 0;
     this.antes = null;
     Object.assign(this.acelera, { x: 0, z: 0, gira: 0 });
+    Object.assign(this.fora, { x: 0, z: 0 });
   }
 
   private casa(i: number, x: number, z: number, rumo: number): { x: number; z: number; rumo: number } {
@@ -225,6 +228,21 @@ export class Passos {
     const m: Momento = { dt, x, z, rumo, vx, vz, v, ciclo, forca: degrau(0.05, 1.1, v) * mistura(1, Math.min(1, 0.7 + 0.1 * v), c), frente: 2 * passada * apoio * aFrente(c) * (1 - DEBAIXO * desce), rola: mistura(0.25, 1, degrau(-0.1, 0.6, deFrente)) };
     if (quer) this.apressar(m, 2 * passada);
     this.pes.forEach((p, i) => (quer ? this.marchar(i, p, m) : this.acomodar(i, p, dt, x, z, rumo)));
+    this.equilibrar(dt, x, z, rumo, 1 - this.andar);
+  }
+
+  private equilibrar(dt: number, x: number, z: number, rumo: number, parado: number): void {
+    let [dx, dz] = [0, 0];
+    this.pes.forEach((p, i) => {
+      const c = this.casa(i, x, z, rumo);
+      const q = p.noAr && p.casa.vale ? p.casa : p;
+      dx += (q.x - c.x) / 2;
+      dz += (q.z - c.z) / 2;
+    });
+    const quanto = parado * Math.min(1, (0.1 * this.m.k) / (Math.hypot(dx, dz) || 1));
+    const segue = 1 - Math.exp(-dt * 7);
+    this.fora.x += (dx * quanto - this.fora.x) * segue;
+    this.fora.z += (dz * quanto - this.fora.z) * segue;
   }
 
   /** Na curva fechada e na arrancada o pé de apoio fica mais para trás do que devia nesta hora: o passo se apressa, e ninguém se estica. */

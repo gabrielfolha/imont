@@ -21,9 +21,6 @@ const POR_BLOCO = 2000;
 const DA_CASA = 5;
 const DO_CENTRO = 800;
 
-const VERDE: Cor = [0.92, 0.88, 1];
-const SECO: Cor = [1, 0.91, 1];
-
 /** Um pé de capim: dois ou três tufos encostados, cada um de um tamanho. */
 function touceira(m: Malha, x: number, y: number, z: number, alto: number, seco: number, s: (c: number) => number): number {
   const tufos = 2 + Math.floor(s(20) * 2.4);
@@ -33,12 +30,13 @@ function touceira(m: Malha, x: number, y: number, z: number, alto: number, seco:
     const longe = q ? alto * (0.5 + 0.7 * r(22)) : 0;
     const h = alto * (q ? 0.5 + 0.5 * r(23) : 1);
     const claro = 0.84 + 0.16 * r(24);
-    const tom = VERDE.map((v, k) => (v + (SECO[k]! - v) * Math.min(1, seco + 0.3 * r(25))) * claro) as unknown as Cor;
+    const tom: Cor = [claro, claro * 0.97, claro];
+    const seca = Math.min(0.9, 0.05 + seco * 0.65 + 0.2 * r(25));
     const [px, pz] = [x + Math.cos(a) * longe, z + Math.sin(a) * longe];
     for (let k = 0; k < 2; k++) {
       const g = a + (k * Math.PI) / 2 + (r(26 + k) - 0.5) * 0.5;
       const largo = h * (0.42 + 0.22 * r(28 + k));
-      carta(m, 'capim', { pe: [px, y - 0.03, pz], eixo: [(r(30) - 0.5) * 0.35 * h, h, (r(31) - 0.5) * 0.35 * h], lado: [Math.cos(g) * largo, 0, Math.sin(g) * largo], normal: [0, 1, 0], tom, luz: 0.8, vento: 0.03 });
+      carta(m, 'capim', { pe: [px, y - 0.03, pz], eixo: [(r(30) - 0.5) * 0.35 * h, h, (r(31) - 0.5) * 0.35 * h], lado: [Math.cos(g) * largo, 0, Math.sin(g) * largo], normal: [0, 1, 0], tom, luz: 0.92, seca, vento: 0.03 });
     }
   }
   return tufos;
