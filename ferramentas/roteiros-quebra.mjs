@@ -21,9 +21,9 @@ const olhar = (pagina, de, para, fov = 45) => pagina.evaluate(([a, b, f]) => {
 }, [de, para, fov]);
 
 /** Recomeça e põe o carro andando a `kmh` num ponto da rua. */
-const lancar = (pagina, { x, z, rumo = 0, kmh, carro }) => pagina.evaluate((o) => {
+const lancar = (pagina, { x, z, rumo = 0, kmh, carro }) => pagina.evaluate(async (o) => {
   const t = window.__imont;
-  if (o.carro && t.jogo.opcoes.carro !== o.carro) t.carro(o.carro);
+  if (o.carro && t.jogo.opcoes.carro !== o.carro) await t.carro(o.carro);
   t.missao(0);
   const p = t.jogo.partida;
   const { carro } = p;
