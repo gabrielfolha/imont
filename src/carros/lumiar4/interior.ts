@@ -315,7 +315,7 @@ function miolo(p: Pecas) {
   p.placas.com(onde, () => p.placas.retangulo([0, -0.004, -0.0152], 0.15, 0.0375, [0, Math.PI, 0], JANELAS.relogio));
 }
 
-/** Console: prateleira, rádio, ar, alavanca do câmbio automático e freio de mão. */
+/** Console: prateleira, rádio, ar, alavanca do câmbio manual e freio de mão. */
 function consoleBaixo(p: Pecas) {
   const m = p.paleta;
   m.tinta(T.painelMedio, 0.7);
@@ -342,15 +342,14 @@ function consoleBaixo(p: Pecas) {
     p.placas.retangulo([0, 0.056, -0.0072], 0.192, 0.066, [0, Math.PI, 0], JANELAS.radio);
     p.placas.retangulo([0, -0.02, -0.0072], 0.192, 0.05, [0, Math.PI, 0], JANELAS.clima);
   });
-  // túnel, régua das marchas e alavanca
+  // túnel, moldura, coifa e alavanca
   m.tinta(T.plastico, 0.45);
   m.caixa([0, 0.4, 0.33], [0.19, 0.12, 0.46], 0.022, [0.04, 0, 0]);
   m.caixa([0, 0.38, -0.08], [0.17, 0.1, 0.5], 0.022);
   m.tinta(T.consolePrata, 0.7);
   m.caixa([0, 0.4665, 0.35], [0.11, 0.006, 0.17], 0.0025, [0.04, 0, 0]);
-  p.placas.retangulo([0, 0.4705, 0.35], 0.09, 0.15, [-Math.PI / 2 + 0.04, 0, Math.PI], JANELAS.cambio);
-  m.tinta(T.vazio, 0.3);
-  m.caixa([-0.008, 0.4715, 0.35], [0.014, 0.002, 0.12], 0.0005, [0.04, 0, 0]);
+  m.tinta(T.tecidoEscuroLado, 0.5);
+  m.loft(([[0.467, 0.044, 0.362], [0.482, 0.038, 0.366], [0.498, 0.026, 0.371], [0.514, 0.016, 0.373], [0.53, 0.0095, 0.3725]] as const).map(([y, r, z]) => circulo(r, 0, 12).map(([u, v]): P3 => [-0.008 + u, y, z + v])), 60);
   m.tinta(T.aco, 0.7);
   m.tubo([[-0.008, 0.465, 0.385], [-0.008, 0.56, 0.366]], 0.0065, 8);
   // manopla: pera cromada com frente escura
@@ -359,6 +358,7 @@ function consoleBaixo(p: Pecas) {
   m.loft(pega.map(([y, a, b]) => circulo(1, 0, 14).map(([u, v]): P3 => [-0.008 + u * a!, y!, 0.378 - (y! - 0.465) * 0.2 + v * b!])), 70);
   m.tinta(T.plastico, 0.8);
   m.loft([[0.545, 0.0155], [0.59, 0.017], [0.622, 0.0235]].map(([y, a]) => circulo(1, 0, 10).map(([u, v]): P3 => [-0.008 + u * a! * 0.82, y!, 0.374 - (y! - 0.465) * 0.2 + v * a! * 0.95 - 0.0062])), 70);
+  p.placas.retangulo([-0.008, 0.6547, 0.3402], 0.0215, 0.027, [-Math.PI / 2, 0, Math.PI], JANELAS.cambio);
   // freio de mão e porta-copos
   m.tinta(T.plastico, 0.5);
   m.tubo([[0.035, 0.42, -0.24], [0.035, 0.452, -0.12], [0.035, 0.482, -0.01]], (i) => [0.012, 0.0125, 0.015][i]!, 9, { tampa: true });
@@ -369,11 +369,11 @@ function consoleBaixo(p: Pecas) {
 }
 
 function pedais(m: Malha) {
-  // automático: freio largo e acelerador comprido, mais o apoio do pé esquerdo
-  ([[0.41, 0.36, 0.115, 0.055], [0.265, 0.35, 0.052, 0.15], [0.6, 0.33, 0.07, 0.16]] as const).forEach(([x, y, l, a], i) => {
+  // embreagem, freio e acelerador, mais o apoio do pé esquerdo
+  ([[0.46, 0.36, 0.055, 0.055], [0.365, 0.36, 0.055, 0.055], [0.265, 0.35, 0.052, 0.15], [0.6, 0.33, 0.07, 0.16]] as const).forEach(([x, y, l, a], i) => {
     m.tinta(T.borracha, 0.4);
     m.caixa([x, y, 0.76], [l, a, 0.014], 0.004, [0.62, 0, 0]);
-    if (i === 2) return;
+    if (i === 3) return;
     m.tinta(T.acoPreto, 0.25);
     m.tubo([[x, y, 0.77], [x, 0.5, 0.82], [x, 0.62, 0.8]], 0.007, 5);
   });

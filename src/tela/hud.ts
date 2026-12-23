@@ -6,6 +6,7 @@ import { Baloes } from './baloes';
 import { DicaTecla } from './dica-tecla';
 import { el } from './dom';
 import { QuadroInstrucao } from './instrucao';
+import { LicaoManual } from './licao';
 import { Marcador } from './marcador';
 import { PainelCarro } from './painel';
 import { PainelSensor } from './sensor';
@@ -30,6 +31,7 @@ export class Hud {
   /** Daqui para baixo, em pontos, o canto da esquerda está livre: é onde cabe o espelho desse lado. */
   livreEsquerda = 92;
   private ajuda: Ajuda = 'normal';
+  private readonly licaoManual = new LicaoManual((t, s) => this.avisar(t, '', s));
   private avisoAte = 0;
   private medirEm = 0;
   private readonly escrito = new Map<HTMLElement, string>();
@@ -109,6 +111,7 @@ export class Hud {
   atualizar(p: Partida, volanteRad: number, pe: { posicao: number; zona: number } | null, dentro: boolean): void {
     this.raiz.classList.toggle('dentro', dentro);
     this.raiz.classList.toggle('re', p.cambio.marcha === 'R');
+    this.licaoManual.olhar(p);
     this.texto(this.titulo, p.missao.nome);
     if (this.ajuda === 'completa') this.quadro.mostrar(p.instrucao, p.certo);
     else this.quadro.mostrarObjetivo(p.missao.instrucao);

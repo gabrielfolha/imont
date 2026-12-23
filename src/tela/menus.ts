@@ -130,7 +130,7 @@ export function painelAjustes(ajustes: Ajustes, opcoes: Opcoes, mudou: () => voi
     return el('label', {}, c.nome, saida, barra);
   });
   const copiar = botaoCopiar('Copiar ajustes', () => JSON.stringify(ajustes, null, 2));
-  const { ajuda, pedais, cameraRe, espelhoBaixa, balanco } = gruposDeOpcoes(opcoes, mudou);
+  const { cambio, ajuda, pedais, cameraRe, espelhoBaixa, balanco } = gruposDeOpcoes(opcoes, mudou);
   const padrao = botao('Voltar ao padrão', () => {
     Object.assign(ajustes, AJUSTES_PADRAO);
     atualizar.forEach((f) => f());
@@ -138,5 +138,5 @@ export function painelAjustes(ajustes: Ajustes, opcoes: Opcoes, mudou: () => voi
     mudou();
   }, 'botao leve');
   return el('aside', { class: 'ajustes', hidden: '', 'aria-label': 'Ajustes' },
-    el('h2', {}, 'Ajustes'), el('p', {}, 'Mexa dirigindo. Tudo fica salvo neste navegador.'), ajuda.raiz, pedais.raiz, cameraRe.raiz, espelhoBaixa.raiz, balanco.raiz, ...linhas, el('div', { class: 'fila' }, copiar, padrao));
+    el('h2', {}, 'Ajustes'), el('p', {}, 'Mexa dirigindo. Tudo fica salvo neste navegador.'), ajuda.raiz, cambio.raiz, pedais.raiz, cameraRe.raiz, espelhoBaixa.raiz, balanco.raiz, ...linhas, el('div', { class: 'fila' }, copiar, padrao));
 }
