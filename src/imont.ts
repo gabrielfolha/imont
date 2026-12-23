@@ -3,6 +3,8 @@ import { PASSO, type ComandoCompleto } from './jogo/partida';
 import type { NomeCamera } from './tela/cameras';
 import { rumoDe } from './fisica/matematica';
 import { assentar } from './mapa/objetos';
+import { sortearAparencia } from './pessoas/aparencia';
+import { CenaCliente } from './pessoas/elenco/cena-cliente';
 
 /** Porta de teste em `window.__imont`: lê o estado, simula comandos e pula de missão. */
 export function portaDeTeste(j: Jogo) {
@@ -31,6 +33,16 @@ export function portaDeTeste(j: Jogo) {
     },
     carro: (id: string) => j.trocarCarro(id),
     camera: (n: NomeCamera) => j.cameras.trocar(n),
+    /** Cena de um cliente do restaurante com o carro do jogador, parado na guia em frente ao portão da esquerda. */
+    cliente(semente = 3) {
+      const { partida: p, modelo, aPe, elenco } = j;
+      const { pos, rot } = assentar(p.ficha, 3.45, 16.4, Math.PI, p.palco.mapa.altura);
+      p.carro.colocar(pos, rot);
+      aPe.quem.porEm(6.2, 21.1, Math.PI);
+      const portas = { ficha: p.ficha, modelo, foto: () => p.foto() };
+      const casa = { dentro: [8.2, 16.7], fora: [6.95, 16.7], espera: [6.05, 18.5], rumo: -Math.PI / 2 } as const;
+      return elenco.encenar(new CenaCliente(elenco, `Cliente ${semente}`, sortearAparencia(semente), casa, aPe.quem, () => ({ portas, velocidade: p.carro.velocidade, toques: p.toques })));
+    },
     /** Avança a física sem desenhar, mais rápido que o relógio. */
     simular(segundos: number) {
       for (let t = 0; t < segundos && j.tela === 'jogando'; t += PASSO) j.quadro(PASSO, false);

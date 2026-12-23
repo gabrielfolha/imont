@@ -39,7 +39,7 @@ export function medirCabine(m: ModeloCarro, f: FichaCarro, porta: Porta | null):
 }
 
 /** Valores que mudam com o tempo: cada chave é [instante, ...valores], e entre duas ele sai devagar, corre e chega devagar. */
-function canal(chaves: readonly (readonly number[])[], t: number): number[] {
+export function canal(chaves: readonly (readonly number[])[], t: number): number[] {
   let i = 0;
   while (i + 1 < chaves.length && chaves[i + 1]![0]! <= t) i++;
   const a = chaves[i]!;

@@ -92,6 +92,8 @@ export class Animador {
   olhar: V3 | null = null;
   /** -1 bravo, 0 comum, 1 contente. */
   humor = 0;
+  /** Mancando da perna direita, com a mão nas costas, de 0 a 1. */
+  manca = 0;
 
   constructor(readonly esqueleto: Esqueleto, a: Aparencia, semente: number, chao: Chao) {
     const r = sorteio(semente + 77);
@@ -235,6 +237,21 @@ export class Animador {
       p.esticar(`sacola${l}` as Osso, carga > 0.02 ? carga : 0);
     });
     for (const o of ['celular', 'chave', 'nota'] as const) p.esticar(o, 0);
+    if (this.manca > 0.01) this.mancar(a, apoio);
+  }
+
+  /** O corpo cai para o lado da perna boa quando a ruim apoia, e a mão segura as costas. */
+  private mancar(a: number, apoio: number): void {
+    const { base: p } = this;
+    const f = Math.min(1, this.manca * 1.6);
+    const doi = Math.max(0, -apoio) * a * f;
+    p.somar('quadril', giro(0.06 * f + 0.1 * doi, 0, 0.13 * doi));
+    p.somar('cintura', giro(0.1 * f + 0.08 * doi, 0, 0.08 * doi));
+    p.somar('peito', giro(0.05 * f, 0, 0.1 * doi));
+    const solta = this.sacolas.E > 0.5 ? 'D' : 'E';
+    this.deGesto.copiar(p);
+    porBraco(this.deGesto, solta, { frente: -0.72, abre: 0.42, torce: -0.95, cotovelo: 1.35, supina: -0.5, punho: 0.5, fecha: 0.25 });
+    p.rumo(this.deGesto, f, DO_BRACO[solta]);
   }
 
   private gesticular(dt: number, x: Extras): void {
@@ -284,7 +301,7 @@ export class Animador {
     // desconta o balanço do tronco: o olhar não chacoalha com o passo
     const tronco = juntar(juntar(p.ler(O.quadril), p.ler(O.cintura)), p.ler(O.peito));
     const quer = juntar(giro(0, vira * 0.88), giro(baixa * 0.9, 0, x.deita));
-    const falta = juntar(inverso(tronco), quer);
+    const falta = limitarGiro(juntar(inverso(tronco), quer), 0.95);
     p.por('pescoco', [falta[0] * 0.42, falta[1] * 0.42, falta[2] * 0.42, Math.sqrt(Math.max(0, 1 - 0.1764 * (falta[0] ** 2 + falta[1] ** 2 + falta[2] ** 2)))]);
     p.por('cabeca', juntar(inverso(p.ler(O.pescoco)), falta));
 
@@ -361,6 +378,15 @@ export const girarV = (q: Quat, v: V3): V3 => {
   const ty = 2 * (c * v[0] - a * v[2]);
   const tz = 2 * (a * v[1] - b * v[0]);
   return [v[0] + w * tx + b * tz - c * ty, v[1] + w * ty + c * tx - a * tz, v[2] + w * tz + a * ty - b * tx];
+};
+
+/** Ninguém dobra o pescoço além disto, nem deitado. */
+const limitarGiro = (q: Quat, max: number): Quat => {
+  const s = q[3] < 0 ? -1 : 1;
+  const sen = Math.hypot(q[0], q[1], q[2]);
+  if (2 * Math.atan2(sen, Math.abs(q[3])) <= max) return q;
+  const k = (s * Math.sin(max / 2)) / sen;
+  return [q[0] * k, q[1] * k, q[2] * k, Math.cos(max / 2)];
 };
 
 const misturaQ = (a: Quat, b: Quat, t: number): Quat => {

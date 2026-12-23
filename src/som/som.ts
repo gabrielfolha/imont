@@ -1,5 +1,6 @@
 import type { Partida } from '../jogo/partida';
 import type { LeituraSensor } from '../jogo/sensor';
+import type { Saida } from './vozes';
 
 /** Bipe do sensor: notas (Hz) da frente e de trás, duração (s) e com quanta antecedência é marcado no relógio do som. */
 const BIPE = { frente: 1240, tras: 820, duracao: 0.05, antes: 0.05 };
@@ -173,6 +174,11 @@ export class Som {
     f.connect(filtro).connect(g).connect(this.geral);
     f.start(t, Math.random());
     f.stop(t + duracao + 0.01);
+  }
+
+  /** Um som que vem de um ponto da rua, já com o volume e o lado de quem ouve. */
+  em(volume: number, lado: number, tocar: (s: Saida) => void): void {
+    if (this.ctx && this.ligado && volume > 0.02) tocar({ c: this.ctx, destino: this.geral, ruido: this.ruido, volume, lado });
   }
 
   batida(velocidade: number): void {

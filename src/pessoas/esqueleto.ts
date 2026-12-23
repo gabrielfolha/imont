@@ -11,6 +11,7 @@ export const OSSOS = [
   'ombroD', 'bracoD', 'antebracoD', 'maoD', 'dedosD', 'sacolaD', 'celular', 'chave', 'nota',
   'coxaE', 'canelaE', 'peE', 'pontaE',
   'coxaD', 'canelaD', 'peD', 'pontaD',
+  'chineloE', 'chineloPontaE', 'chineloD', 'chineloPontaD',
 ] as const;
 export type Osso = (typeof OSSOS)[number];
 export const TOTAL_OSSOS = OSSOS.length;
@@ -22,6 +23,7 @@ const PAIS: Record<Osso, Osso | null> = {
   ombroD: 'peito', bracoD: 'ombroD', antebracoD: 'bracoD', maoD: 'antebracoD', dedosD: 'maoD', sacolaD: 'maoD', celular: 'maoD', chave: 'maoD', nota: 'maoD',
   coxaE: 'quadril', canelaE: 'coxaE', peE: 'canelaE', pontaE: 'peE',
   coxaD: 'quadril', canelaD: 'coxaD', peD: 'canelaD', pontaD: 'peD',
+  chineloE: 'peE', chineloPontaE: 'pontaE', chineloD: 'peD', chineloPontaD: 'pontaD',
 };
 /** Pai de cada osso (-1 na raiz). Todo pai vem antes do filho na lista. */
 export const PAI: readonly number[] = OSSOS.map((n) => (PAIS[n] ? O[PAIS[n]!] : -1));
@@ -64,7 +66,8 @@ export function medir(a: Aparencia): Medidas {
   const solado = SOLADO[a.calcado];
   return {
     k, m, gordo, magro, solado,
-    cabeca: (0.45 + 0.55 * k) * 1.13,
+    // um pouco maior que a de verdade, pelo desenho, mas longe da proporção de criança: na rua só há adultos
+    cabeca: (0.45 + 0.55 * k) * (m ? 1.07 : 1.03),
     ombro: ((m ? 0.186 : 0.16) + gordo * 0.018 - magro * 0.008) * k,
     bacia: ((m ? 0.086 : 0.09) + gordo * 0.012) * k,
     braco: 0.27 * k,
@@ -106,6 +109,8 @@ export function criarEsqueleto(a: Aparencia): Esqueleto {
     [0, yCabeca - 0.012 * c, 0.088 * c], [0, yCabeca + 0.088 * c, 0.09 * c], [0, yCabeca + 0.056 * c, 0.068 * c], [0, yCabeca + 0.056 * c, 0.068 * c],
     ...lado(1), ...direito, naMao, naMao, naMao,
     ...perna(1), ...perna(-1),
+    // o chinelo dobra com o pé, mas pode sair dele
+    ...perna(1).slice(2), ...perna(-1).slice(2),
   ];
   const desvio = lugar.map((p, i): V3 => {
     const q = PAI[i]! < 0 ? ([0, 0, 0] as V3) : lugar[PAI[i]!]!;

@@ -1,7 +1,8 @@
 import type { Scene } from 'three';
 import { type Aparencia, UNIFORMES, sortearAparencia, sortearCliente } from '../pessoas/aparencia';
-import { Ator, type CarroDoAtor, type Parados } from '../pessoas/ator';
+import { Ator, type CarroDoAtor } from '../pessoas/ator';
 import type { Forma2 } from '../pessoas/mente/plano';
+import type { Parados } from '../pessoas/pela-porta';
 import type { Presenca } from './caderno';
 import { ELENCO } from './elenco';
 import { type Motor, sementeDe } from './motor';
@@ -30,13 +31,21 @@ const aparenciaDe = (id: string, missao: string): Aparencia => APARENCIAS[id] ??
 
 /** Alguém da missão, de carne e osso: anda, abre a porta do passageiro, senta e desce. */
 class Figurante extends Ator {
-  override banco = 'D' as const;
   /** Segundos desde que a história não fala mais dele. */
   largado = 0;
   private aceno = 0;
 
   constructor(cena: Scene, readonly id: string, missao: string) {
     super(cena, aparenciaDe(id, missao), sementeDe(id) % 997, 0);
+    this.porta.banco = 'D';
+  }
+
+  get x(): number {
+    return this.modo === 'aPe' ? this.andante.x : this.porta.onde.x;
+  }
+
+  get z(): number {
+    return this.modo === 'aPe' ? this.andante.z : this.porta.onde.z;
   }
 
   get passando(): boolean {
@@ -50,7 +59,7 @@ class Figurante extends Ator {
   /** Faz o que a história diz. `p` nulo é quem já saiu dela. */
   viver(dt: number, p: Presenca | null, carro: { x: number; z: number; velocidade: number }): void {
     const andando = Math.abs(carro.velocidade) > ARRANCOU;
-    if (this.modo === 'aPe') this.dePe(dt, p, carro);
+    if (this.modo === 'aPe') this.naCalcada(dt, p, carro);
     else if (this.modo === 'indo') {
       if (andando || p?.onde === 'espera') this.desistir();
       else this.aproximar(dt, false, []);
@@ -59,13 +68,14 @@ class Figurante extends Ator {
       if (andando) this.sentarJa();
       else this.embarcar(dt);
     } else if (p?.onde !== 'abordo' && !andando && !this.descer()) {
-      const [s, c] = [Math.sin(this.carro.rumo), Math.cos(this.carro.rumo)];
-      this.porEm(this.carro.x - c * 1.5, this.carro.z + s * 1.5, this.carro.rumo - Math.PI / 2);
+      const { x, z, rumo } = this.porta.onde;
+      const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
+      this.porEm(x - c * 1.5, z + s * 1.5, rumo - Math.PI / 2);
     }
     if (p?.onde === 'abordo' && this.modo === 'aPe') this.sentarJa();
   }
 
-  private dePe(dt: number, p: Presenca | null, carro: { x: number; z: number; velocidade: number }): void {
+  private naCalcada(dt: number, p: Presenca | null, carro: { x: number; z: number; velocidade: number }): void {
     const { andante, animador } = this;
     const [dx, dz] = [carro.x - this.x, carro.z - this.z];
     const d = Math.hypot(dx, dz);

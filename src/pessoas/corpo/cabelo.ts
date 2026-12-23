@@ -84,7 +84,7 @@ export function tecerCabelo(t: Tecelao, a: Aparencia, r: Rosto, e: Esqueleto): v
     const y = a.chapeu === 'nenhum' ? 0.15 : 0.03;
     t.bola(r.no([0, y, a.chapeu === 'nenhum' ? -0.128 : -0.13]), [0.041 * k, 0.038 * k, 0.034 * k], CABECA, 12, 8, (p) => [p[0] * (1 + 0.04 * Math.sin(p[1] * 160)), p[1], p[2]]);
   } else if (a.cabelo === 'rabo') {
-    const y = a.chapeu === 'nenhum' ? 0.13 : 0.02;
+    const y = a.chapeu === 'nenhum' ? 0.075 : 0.02;
     const p = (dy: number, z: number, rx: number, rf: number) => ({ ...anel(0, rx * k, rf * k), c: r.no([0, y + dy, z]) });
     const cai: Pesar = (q) => {
       const u = degrau(r.no([0, y, 0])[1], r.no([0, y - 0.24, 0])[1], q[1]);
