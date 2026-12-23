@@ -323,6 +323,14 @@ export function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cant
       const fina = Math.hypot(B[2]![0] - A[2]![0], B[2]![2] - A[2]![2]) < ILHA_MINIMA;
       return { curvas: nariz(c, bi, bj, 0, fina), redondo: false, modo: 'nariz', rente: fina };
     }
+    // duas ruas quase paralelas: as bordas só se encontram muito adiante, e a esquina viraria um espeto atravessado no
+    // cruzamento. Aí o que sobra entre as duas fecha reto, de uma boca à outra.
+    const q2 = pontas[1];
+    const corda = Math.hypot(B[2]![0] - A[2]![0], B[2]![2] - A[2]![2]);
+    if (dobra && bi !== bj && q2 && Math.hypot(q2[0] - (A[2]![0] + B[2]![0]) / 2, q2[1] - (A[2]![2] + B[2]![2]) / 2) > corda * 1.5 + 3) {
+      const fina = corda < ILHA_MINIMA;
+      return { curvas: nariz(c, bi, bj, 0, fina), redondo: false, modo: 'espeto', rente: fina };
+    }
     const curvas: P3[][] = [];
     for (let k = 1; k <= 8; k++) {
       const [a, b] = [A[k]!, B[k]!];

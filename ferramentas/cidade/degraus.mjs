@@ -12,7 +12,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const pasta = fileURLToPath(new URL('../../public/cidade/', import.meta.url));
+// IMONT_CIDADE aponta para outra pasta de blocos (uma gravação de conferência, fora do repositório)
+const pasta = process.env.IMONT_CIDADE ? `${process.env.IMONT_CIDADE.replace(/\/$/, '')}/` : fileURLToPath(new URL('../../public/cidade/', import.meta.url));
 const todos = process.argv.includes('--todos');
 const indice = JSON.parse(readFileSync(`${pasta}indice.json`, 'utf8'));
 const grafo = JSON.parse(readFileSync(`${pasta}ruas.json`, 'utf8'));
