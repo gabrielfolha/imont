@@ -17,7 +17,7 @@ export interface Marco {
 }
 
 /** Lotes inventados que o preparo da cidade reservou: o meio da frente, na divisa com a calçada, e o rumo de quem entra. */
-export type Lotes = Partial<Record<'restaurante' | 'casa' | 'posto' | 'mercado', { x: number; z: number; rumo: number }>>;
+export type Lotes = Partial<Record<'restaurante' | 'casa' | 'posto' | 'mercado', { x: number; z: number; rumo: number; /** Metros de frente. */ frente: number }>>;
 
 /** A frente de um prédio que não é moradia: só o tipo, que é o que o dado aberto dá. */
 export interface Comercio {
@@ -180,8 +180,19 @@ export class CidadeDaHistoria {
   private estacionados(peca: number): readonly NaRua[] {
     let g = this.guias.get(peca);
     const { via, medida } = this.ruas.pecas[peca]!;
-    if (!g) this.guias.set(peca, (g = (medida ? medida.flatMap((v) => this.mapa.parados?.(v) ?? carrosParados(v)) : carrosParados(via)).flatMap(({ x, z }) => this.ruas.perto(x, z, (i) => i === peca) ?? [])));
+    if (!g) this.guias.set(peca, (g = (medida ? medida.flatMap((v) => this.mapa.parados?.(v) ?? carrosParados(v)) : carrosParados(via)).filter((p) => !this.naReserva(p)).flatMap(({ x, z }) => this.ruas.perto(x, z, (i) => i === peca) ?? [])));
     return g;
+  }
+
+  /** Na frente de um lote reservado a guia fica livre, mesmo enquanto a forma medida da rua não chega para dizer isso. */
+  private naReserva({ x, z }: { x: number; z: number }): boolean {
+    return Object.values(this.mapa.lotes ?? {}).some((l) => l && Math.hypot(l.x - x, l.z - z) < l.frente / 2 + 4);
+  }
+
+  /** Do meio de um carro encostado aqui ao meio do carro parado mais perto nesta rua, em metros. */
+  vizinho(l: { x: number; z: number }): number {
+    const r = this.naRua(l);
+    return Math.min(99, ...this.estacionados(r.peca).map((p) => Math.hypot(p.s - r.s, p.fora - r.fora)));
   }
 
   /** Perto de `s`, longe da esquina, da faixa de pedestre e de garagem, e entre um carro parado e outro, se a quadra tem vaga. */
