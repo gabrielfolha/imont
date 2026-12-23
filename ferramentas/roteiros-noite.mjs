@@ -14,6 +14,7 @@ async function chegar(pagina) {
     window.__imont.comandar({ freioMao: 1 });
     jogo.hud.raiz.style.visibility = 'hidden';
     jogo.video.automatica = false;
+    jogo.opcoes.espelhosNaTela = false;
     const { enquadrar, suavizar } = jogo.aPe;
     const chao = (x, z) => jogo.passeio.mundo.alturaAbaixo(x, 600, z, 800) ?? jogo.consulta.altura(x, z);
     window.__noite = {
@@ -88,8 +89,8 @@ export async function noite({ pagina, foto }) {
       await na(pagina, (m) => window.__noite.hora(m), m);
       await pagina.waitForTimeout(process.env.MEDIR ? 5000 : 1100);
       await foto(`noite-${l.nome}-${HORAS[m] ?? m}${camera === 'atras' || l.de ? '' : `-${camera}`}`);
-      const e = await na(pagina, () => { const { gpuMs, cpuMs, desenhos, triangulos, fps } = window.__imont.estado; return { gpuMs, cpuMs, desenhos, triangulos, fps, postes: window.__imont.jogo.noite?.quantos }; });
-      console.log(l.nome.padEnd(12), HORAS[m] ?? m, `placa ${e.gpuMs?.toFixed(1)} ms, processador ${e.cpuMs.toFixed(1)} ms, ${e.fps.toFixed(0)} quadros/s, ${e.desenhos} desenhos, ${(e.triangulos / 1e6).toFixed(2)} M triângulos, ${e.postes} postes`);
+      const e = await na(pagina, () => { const { gpuMs, cpuMs, desenhos, triangulos, fps } = window.__imont.estado; return { gpuMs, cpuMs, desenhos, triangulos, fps, luzes: JSON.stringify(window.__imont.jogo.noite?.quantos) }; });
+      console.log(l.nome.padEnd(12), HORAS[m] ?? m, `placa ${e.gpuMs?.toFixed(1)} ms, processador ${e.cpuMs.toFixed(1)} ms, ${e.fps.toFixed(0)} quadros/s, ${e.desenhos} desenhos, ${(e.triangulos / 1e6).toFixed(2)} M triângulos, ${e.luzes}`);
     }
   }
 }

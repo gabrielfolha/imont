@@ -61,3 +61,16 @@ export function brilhoDosPostes(g: InstancedBufferGeometry): Mesh {
   m.renderOrder = 20;
   return m;
 }
+
+/** Faróis e lanternas dos carros: brilham para o lado em que apontam, e de frente o farol ofusca. */
+export function brilhoComLado(g: InstancedBufferGeometry): Mesh {
+  const m = new Mesh(g, brilho('attribute vec4 onde;\nattribute vec3 lado;\nattribute vec3 cor;', /* glsl */ `
+    vec3 olhar = cameraPosition - onde.xyz;
+    float longe = length( olhar ), q = dot( olhar, lado ) / longe;
+    if ( q <= 0.0 || longe < 1.2 ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); vCor = vec3( 0.0 ); vP = vec2( 2.0 ); vMiolo = 1.0; return; }
+    float q2 = q * q;
+    virar( onde.xyz, onde.w, onde.w * ( 5.0 + 6.0 * q2 * q2 ), 0.25, cor * ( 0.25 + 0.75 * q2 * q2 ) * smoothstep( 0.0, 0.12, q ) * smoothstep( 1.2, 3.0, longe ) );`, {}));
+  m.frustumCulled = false;
+  m.renderOrder = 20;
+  return m;
+}
