@@ -2,6 +2,8 @@
 
 import { reNaCidade } from './roteiros-re.mjs';
 
+export { vistas } from './roteiros-vistas.mjs';
+
 const jogo = (pagina, conta, dado) => pagina.evaluate(conta, dado);
 const esperarMapa = (pagina) => pagina.waitForFunction(() => window.__imont.jogo.mapa, null, { timeout: 30_000, polling: 100 });
 
