@@ -1,7 +1,7 @@
 import { MARCOS } from '../marcos';
 import type { PontoDeGente } from '../marcos/conhecidos/marco';
 import { type ChaoFisico, type PecaCrua, chaoDasPecas, erguerComercios, erguerMarcos, naVagaDeMarco } from '../marcos/bloco';
-import type { Parada, Solido } from '../marcos/tipos';
+import type { CoisaLeve, Parada, Solido } from '../marcos/tipos';
 import type { Bloco, Predio } from './formato';
 import type { P3, Tecelao } from './malha';
 import { edificioDe } from './moradas';
@@ -61,6 +61,8 @@ export interface Comercio {
   pecas: PecaCrua[];
   /** Prédios que ficam para as casas do cenário. */
   resto: Predio[];
+  /** Mesa, cadeira, bandeira: vão com as coisas da calçada, que o carro derruba. */
+  leves: CoisaLeve[];
 }
 
 const bordaDe = (chao: Chao) => (x: number, z: number) => chao.medir(x, z).borda;
@@ -76,7 +78,7 @@ function repartir(bloco: Bloco | undefined, chao: Chao): { doBairro: Predio[]; d
 export function comercioDePerto(i: number, j: number, lado: number, bloco: Bloco | undefined, chao: Chao): Comercio {
   const { doBairro, daRua } = repartir(bloco, chao);
   const c = erguerComercios(daRua, i * lado, j * lado, chao.altura, bordaDe(chao), false);
-  return { pecas: [...erguerMarcos(i, j, lado, chao.altura, false).pecas, ...c.pecas], resto: [...c.resto, ...doBairro] };
+  return { pecas: [...erguerMarcos(i, j, lado, chao.altura, false).pecas, ...c.pecas], resto: [...c.resto, ...doBairro], leves: c.feitos.flatMap((f) => f.leves) };
 }
 
 /** Versão de ver de longe, e tudo o que é sólido vai para `t`. Devolve também as portas, onde se abastece e calibra e onde cabe gente. */
@@ -94,6 +96,7 @@ export function comercioDeLonge(t: Tecelao, i: number, j: number, lado: number, 
   for (const s of [...inteiro.solidos, ...c.feitos.flatMap((f) => f.solidos)]) tecerSolido(t, s);
   const pecas = inteiro.pecas.length ? erguerMarcos(i, j, lado, chao.altura, true).pecas : [];
   return { pecas: [...pecas, ...c.pecas], resto,
+    leves: c.feitos.flatMap((f) => f.leves),
     portas: portasDoComercio(c.feitos),
     paradas: c.feitos.flatMap((f) => f.paradas),
     gente: inteiro.gente,

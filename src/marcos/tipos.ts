@@ -1,4 +1,5 @@
 import type { Ponto } from '../cenario/construcao/paredes';
+import type { Feitio, NomeCoisa } from '../mapa/coisas';
 import type { TipoComercio } from './nomes';
 
 export type { Ponto, TipoComercio };
@@ -71,6 +72,16 @@ export interface Corpo {
   topo: number;
 }
 
+/** Coisa que a loja só apoia na calçada, no mapa: (dx, dz) é para onde vai o comprido dela. Quem desenha e dá corpo é a rua. */
+export interface CoisaLeve extends Feitio {
+  nome: NomeCoisa;
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dz: number;
+}
+
 /** O que o jogo precisa saber de um comércio pronto. */
 export interface Erguido {
   nome: string;
@@ -81,8 +92,10 @@ export interface Erguido {
   corpo: Corpo[];
   paradas: Parada[];
   vagas: VagaFrente[];
-  /** Tudo que se desenha na altura do carro fora das paredes: mureta, pilar, bomba, mesa. */
+  /** Tudo que se desenha na altura do carro fora das paredes: mureta, pilar, bomba. */
   solidos: Solido[];
+  /** O que um carro leva embora: mesa, cadeira, cavalete, bandeira, corrente. Não está no desenho nem nos sólidos daqui. */
+  leves: CoisaLeve[];
   /** Porta principal, na calçada: ponto de entrega e de encontro. */
   porta: { x: number; y: number; z: number };
 }

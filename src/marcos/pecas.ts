@@ -9,7 +9,8 @@ import type { Colados } from './colados';
 import { INTERIORES, type Interior } from './interiores';
 import { type Recorte, letreiroDe, recorteIcone } from './letras';
 import type { Icone } from './nomes';
-import type { Erguido, LojaDoTerreo } from './tipos';
+import type { Feitio } from '../mapa/coisas';
+import type { CoisaLeve, Erguido, LojaDoTerreo } from './tipos';
 
 /** Tudo que se sabe da obra. Base local: x ao longo da frente, z para a rua, y a altura do mapa. */
 export interface Obra {
@@ -389,47 +390,16 @@ export function vagasNaFrente(o: Obra, x0: number, x1: number, porta: readonly [
   return n > 0;
 }
 
-/** Bandeira de vento: mastro curvo com a lona em pé, na cor da casa. */
-export function bandeiraDeVento(o: Obra, x: number, z: number, fundo: string, icone: Icone, letra: string): void {
-  const { m } = o;
-  const y = o.chao(x, z) + 0.01;
-  anotarSolido(o, x - 0.25, x + 0.28, y, y + 2.4, z - 0.03, z + 0.03);
-  if (m.simples) return;
-  const lona = ACM(fundo, 0.2);
-  m.com({ classe: 'miudo' }, () => {
-    m.caixa(x - 0.2, x + 0.2, y, y + 0.05, z - 0.2, z + 0.2, PRETO, 'ftedc');
-    m.tubo([x - 0.24, y + 0.05, z], [x - 0.24, y + 2.1, z], 0.014, ALUMINIO, 5);
-    // a ponta de cima dobra como uma vela
-    const vela: [number, number][] = [[-0.24, 0.45], [0.26, 0.6], [0.3, 1.7], [0.22, 2.1], [0.02, 2.36], [-0.24, 2.42]];
-    m.face(vela.map(([a, h]) => [x + a, y + h, z + 0.012]), lona);
-    m.face(vela.map(([a, h]): [number, number, number] => [x + a, y + h, z - 0.012]).reverse(), lona);
-  });
-  const icon = recorteIcone(icone);
-  const claro = cor(letra);
-  o.x.letra(m, icon, x - 0.18, x + 0.22, y + 1.2, y + 1.6, z + 0.02, claro, 0.1);
+/** Põe uma coisa leve na calçada. O x local dela vai para (dx, dz) daqui. */
+export function largar(o: Obra, nome: CoisaLeve['nome'], x: number, z: number, { dx = 1, dz = 0, ...feitio }: { dx?: number; dz?: number } & Feitio = {}): void {
+  const [a, b] = [o.m.noMapa(x, z), o.m.noMapa(x + dx, z + dz)];
+  o.feito.leves.push({ nome, x: a[0], y: o.chao(x, z) + 0.01, z: a[1], dx: b[0] - a[0], dz: b[1] - a[1], ...feitio });
 }
 
-/** Mesa de plástico com duas cadeiras. */
-export function mesaDeBar(o: Obra, x: number, y: number, z: number, tom: string): void {
-  const { m } = o;
-  anotarSolido(o, x - 0.36, x + 0.36, y, y + 0.74, z - 0.36, z + 0.36);
-  const a = acabamento('liso', tom, { aspereza: 0.55, sujeira: 0.2 });
-  if (!m.simples) m.caixa(x - 0.36, x + 0.36, y + 0.7, y + 0.74, z - 0.36, z + 0.36, a, 'ftedcb');
-  m.com({ classe: 'miudo' }, () => {
-    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) m.tubo([x + dx * 0.33, y, z + dz * 0.33], [x + dx * 0.28, y + 0.7, z + dz * 0.28], 0.018, a, 4);
-  });
-  for (const [dx, dz] of [[-1, 0], [1, 0]] as const) {
-    m.em({ x: x + dx * 0.62, z: z + dz * 0.62, dx: dz, dz: -dx }, () => {
-      // assento e encosto à parte: por cima do assento o capô passa até o encosto
-      anotarSolido(o, -0.2, 0.2, y, y + 0.45, -0.2, 0.2);
-      anotarSolido(o, -0.2, 0.2, y + 0.45, y + 0.84, 0.18, 0.21);
-      if (m.simples) return;
-      // o encosto fica para fora da mesa
-      m.caixa(-0.2, 0.2, y + 0.41, y + 0.45, -0.2, 0.2, a, 'ftedcb');
-      m.caixa(-0.2, 0.2, y + 0.45, y + 0.84, 0.18, 0.21, a, 'ftedc');
-      m.com({ classe: 'miudo' }, () => { for (const [p, q] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) m.caixa(p * 0.18 - 0.015, p * 0.18 + 0.015, y, y + 0.41, q * 0.18 - 0.015, q * 0.18 + 0.015, a, 'fted'); });
-    });
-  }
+/** Mesa de plástico com duas cadeiras de costas para fora. */
+export function mesaDeBar(o: Obra, x: number, z: number, tom: string): void {
+  largar(o, 'mesa', x, z, { tom });
+  for (const d of [-1, 1]) largar(o, 'cadeira', x + d * 0.62, z, { dx: 0, dz: -d, tom });
 }
 
 /** Botijões presos na gaiola, ao lado da porta. */

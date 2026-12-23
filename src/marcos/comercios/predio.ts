@@ -13,7 +13,7 @@ import type { Interior } from '../interiores';
 import { type Aviso, type Icone, NOMES, type TipoComercio } from '../nomes';
 import { marcarPorta, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BRANCO, type Obra, PRETO, anotarCorpo, bandeira, bandeiraDeVento, escrever, fachadaDeVidro, janelaAlta, luminaria, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, vagasNaFrente,
+  ACM, ALUMINIO, BRANCO, type Obra, PRETO, anotarCorpo, bandeira, escrever, fachadaDeVidro, janelaAlta, luminaria, largar, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, vagasNaFrente,
 } from '../pecas';
 import { DO_CADASTRO } from './cadastro';
 import { ESTILOS, type EstiloLoja } from './lojas';
@@ -349,9 +349,9 @@ export function edificio(o: Obra, k: PlanoPredio): void {
     const naRua = !u.fechada && o.livre >= 1.7 && o.recuo < 4.7;
     if (naRua && COM_MESA.has(u.ramo.interior) && chance(o.sorteRua, 0.75)) {
       // mesas encostadas na parede, uma de cada lado da porta se couber
-      const tom = escolher(r, ['#d9b52c', '#c23a2c', '#e6e2d8', '#7a4a2a']);
-      for (const mx of [u.x0 + 1, u.x1 - 1]) if (Math.abs(mx - (u.porta[0] + u.porta[1]) / 2) > 1.6) mesaDeBar(o, mx, o.chao(mx, 0.45) + 0.015, 0.45, tom);
-    } else if (naRua && u.ramo.icone && u.ramo.vento && chance(o.sorteRua, u.ramo.vento * 0.6)) bandeiraDeVento(o, u.porta[0] - 0.5 > u.x0 + 0.3 ? u.porta[0] - 0.5 : u.porta[1] + 0.6, 0.55, u.marca[0], u.ramo.icone, u.marca[1]);
+      const tom = escolher(o.sorteRua, ['#d9b52c', '#c23a2c', '#e6e2d8', '#7a4a2a']);
+      for (const mx of [u.x0 + 1, u.x1 - 1]) if (Math.abs(mx - (u.porta[0] + u.porta[1]) / 2) > 1.6) mesaDeBar(o, mx, 0.45, tom);
+    } else if (naRua && u.ramo.icone && u.ramo.vento && chance(o.sorteRua, u.ramo.vento * 0.6)) largar(o, 'bandeirola', u.porta[0] - 0.5 > u.x0 + 0.3 ? u.porta[0] - 0.5 : u.porta[1] + 0.6, 0.55, { tom: u.marca[0] });
     if (!u.fechada && chance(r, 0.22) && !m.simples) escrever(o, escolher(r, ['PROMOÇÃO', 'LIQUIDA TUDO', 'ABERTO'] as const), u.x0 + 0.5, u.x1 - 0.5, u.piso + 1.7, u.piso + 1.95, -0.19, '#f4f1e8', { lado: 'esquerda' });
   }
   for (const [a, b] of garagens) {

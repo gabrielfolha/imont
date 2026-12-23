@@ -5,7 +5,7 @@ import type { Malha, P3 } from '../cenario/malha';
 import { type Especie, type Sorte, araucaria, bola, raioDaCopa } from '../cenario/plantas/arvores';
 import { capim } from '../cenario/plantas/jardim';
 import { type Pe, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/postes';
-import type { NomeCoisa } from '../mapa/coisas';
+import type { Feitio, NomeCoisa } from '../mapa/coisas';
 import { ESPESSURA_MURO } from '../mapa/pedacoRua';
 import { sorteio } from '../mapa/sorteio';
 import type { Bloco, Estacao, PecaVia, Predio, UsoPredio } from './formato';
@@ -40,7 +40,7 @@ export interface PlanoCalcadas {
   /** De que poste para que fachada desce o ramal. */
   ramais: [Pe, P3][];
   /** (dx, dz) aqui é o comprido da coisa. */
-  coisas: { nome: NomeCoisa; lugar: Pe }[];
+  coisas: { nome: NomeCoisa; lugar: Pe & Feitio }[];
   mato: P3[];
   /** A terra entre as duas pistas da avenida, de guia a guia: fileiras de pares de pontos. */
   canteiros: [P3, P3][][];
