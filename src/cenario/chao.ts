@@ -18,7 +18,7 @@ type Altura = (x: number, z: number) => number;
 export const NO_CHAO = { solido: false, sombra: false } as const;
 
 const PISTA = acabamento('asfalto', '#ffffff', { baixo: 'asfaltoVelho', falha: 0.62 });
-const REMENDO = acabamento('asfalto', '#8d8d90', { baixo: 'asfaltoVelho', falha: 0.12, aspereza: 1.06, classe: 'tinta' });
+const REMENDO = acabamento('asfalto', '#adadb0', { baixo: 'asfaltoVelho', falha: 0.12, aspereza: 1.06, classe: 'tinta' });
 const SARJETA = acabamento('concreto', '#a19c92', { baixo: 'cimentadoVelho', falha: 0.5 });
 /** Cal branca comida pelo tempo, com o concreto e a terra aparecendo. */
 const GUIA = acabamento('concreto', '#dedbd0', { baixo: 'cimentadoVelho', falha: 0.62 });

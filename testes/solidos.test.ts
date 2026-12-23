@@ -80,8 +80,8 @@ const onde = (p: Ponto) => p.map((n) => n.toFixed(2)).join(' ');
 
 /** O que cada mapa tem para bater. */
 const TEM: Record<IdMapa, Objeto['nome'][]> = {
-  jabuticabas: ['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede'],
-  restaurante: ['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede', 'mureta', 'degrau', 'corrimao', 'balcao', 'vaso'],
+  jabuticabas: ['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede', 'banca', 'ponto', 'orelhao', 'banco', 'propaganda', 'cacamba', 'cavalete', 'cone', 'saco', 'entulho'],
+  restaurante: ['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede', 'mureta', 'degrau', 'corrimao', 'balcao', 'vaso', 'orelhao', 'propaganda', 'saco'],
 };
 
 describe.each(['jabuticabas', 'restaurante'] as const)('tudo que se vê é sólido em %s', (id) => {
