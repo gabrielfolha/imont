@@ -1,7 +1,7 @@
 import { gaveta } from '../jogo/gaveta';
 import { type Dia, diaNovo, limparDia } from './dia';
 import type { Animo } from './passageiro';
-import type { Pose } from './pose';
+import type { Pose } from '../mapa/vaga';
 import type { Lugar } from './tipos';
 
 /** Mensagem no celular. `minha` é a resposta do jogador. */

@@ -1,7 +1,7 @@
 import type { FotoCarro } from '../fisica/carro';
 import { type Quat, type V3, girar, rumoDe, sub } from '../fisica/matematica';
 import type { Passeio } from '../real/passeio';
-import type { Pose } from './pose';
+import type { Pose } from '../mapa/vaga';
 import type { CarroDaMissao, Leitura, MundoDaHistoria, RodaNome } from './tipos';
 
 /** O carro em que se está e o mundo dele. Quem roda o jogo entrega isto: hoje é o `Passeio`. */

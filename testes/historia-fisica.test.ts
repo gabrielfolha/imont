@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { hatch91 } from '../src/carros';
-import type { Jolt } from '../src/fisica/jolt';
+import { CAMADA, type Jolt } from '../src/fisica/jolt';
 import { cadernoNovo } from '../src/historia/caderno';
 import { TOCADAS } from '../src/historia/ensaio';
 import { Motor } from '../src/historia/motor';
@@ -76,5 +76,41 @@ describe('carros parados', () => {
     parados.tirar('doutor');
     expect(parados.onde).toEqual({});
     expect(vistos).toBeGreaterThan(200);
+  });
+
+  it('guarda o andar, troca pelo da garagem e volta para onde estava quando o chão some', () => {
+    const parados = new CarrosParados(rua, () => hatch91);
+    const l = cidade.casa();
+    // uma laje três metros acima da rua, como a do estacionamento
+    const y = rua.mundo.alturaAbaixo(l.x, 600, l.z, 800)! + 3;
+    const laje = rua.mundo.corpoEstatico(new J.BoxShape(new J.Vec3(6, 0.1, 6), 0.05), [l.x, y, l.z], [0, 0, 0, 1], CAMADA.chao, 0.8);
+    const anda = (s: number) => {
+      for (let i = 0; i < 240 * s; i++) rua.passo({ ...NADA, freioMao: 1 });
+    };
+    try {
+      const embaixo = { x: l.x, y: y - 3, z: l.z, rumo: l.rumo };
+      expect(parados.levarMeu(embaixo)).toBe(true);
+      anda(1);
+      parados.conferir();
+      expect(parados.meu.y!).toBeLessThan(y - 1.5);
+      expect(parados.levarMeu({ ...embaixo, y: y + 0.2 })).toBe(true);
+      anda(1);
+      parados.conferir();
+      const emCima = parados.meu.y!;
+      expect(emCima).toBeGreaterThan(y);
+      // caiu num buraco sem fundo: o último chão firme era o de cima
+      rua.carro.colocar([l.x + 4000, y, l.z], [0, 0, 0, 1]);
+      parados.conferir();
+      anda(0.5);
+      expect(Math.abs(parados.meu.y! - emCima)).toBeLessThan(0.2);
+      expect(Math.abs(parados.meu.x - l.x)).toBeLessThan(0.3);
+      // com ele no próprio carro, quem troca é o jogo
+      expect(parados.trocarMeu(hatch91)).toBe(false);
+    } finally {
+      const id = new J.BodyID(laje);
+      rua.mundo.corpos.RemoveBody(id);
+      rua.mundo.corpos.DestroyBody(id);
+      J.destroy(id);
+    }
   });
 });

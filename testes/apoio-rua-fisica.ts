@@ -6,7 +6,7 @@ import { type Tocada, trilho } from '../src/historia/ensaio';
 import type { Motor } from '../src/historia/motor';
 import type { MundoFisico } from '../src/historia/mundo-fisico';
 import type { Fim } from '../src/historia/motor';
-import type { Pose } from '../src/historia/pose';
+import type { Pose } from '../src/mapa/vaga';
 import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
 import { VolanteTeclado } from '../src/jogo/volante';
 import { FISICA, type Malha } from '../src/real/malha';

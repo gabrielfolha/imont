@@ -6,7 +6,8 @@ import { type Quat, type V3, rumoDe } from '../fisica/matematica';
 import { assentar } from '../mapa/objetos';
 import { type Forma2, distancia, formaDoCarro } from '../pessoas/mente/plano';
 import type { AoVolante, CarrosDaMissao } from './mundo-fisico';
-import { type Pose, topo } from './pose';
+import type { Pose } from '../mapa/vaga';
+import { topo } from './topo';
 import type { CarroDaMissao } from './tipos';
 
 /** Um carro sem ninguém dentro: um corpo parado na física e uma versão leve na tela. */
