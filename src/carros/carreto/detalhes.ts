@@ -2,7 +2,7 @@
 import { Matrix4 } from 'three';
 import { arredondar, deslocar, faixa, fundo, misturar, misturar3, normalDe, normalizar, retArredondado, soma } from '../comum/malha';
 import type { Malha, Mapa, P2, P3 } from '../comum/malha';
-import { braco, caixaDeRoda, macio, presoEm } from '../comum/lataria';
+import { caixaDeRoda, macio, presoEm } from '../comum/lataria';
 import type { PoseEspelho } from '../comum/montagem';
 import { JANELA, T } from '../comum/materiais';
 import { ambos, base, circulo } from '../comum/pecas';
@@ -164,7 +164,7 @@ function boca(m: Malha) {
 function neblina(p: Pecas) {
   const m = p.paleta;
   const c = contornoNeblina();
-  const dentro = macio([[...deFrente(0.668, 0.572), 0.02], [...lado(1.907, 0.558), 0.02], [...lado(1.893, 0.452), 0.05], [...lado(1.907, 0.372), 0.014], [...deFrente(0.676, 0.366), 0.014], [...deFrente(0.655, 0.405), 0.02], [...deFrente(0.652, 0.5), 0.03]]);
+  const dentro = macio([[...deFrente(0.668, 0.572), 0.02], [...lado(1.907, 0.558), 0.02], [...lado(1.893, 0.452), 0.05], [...lado(1.907, 0.372), 0.014], [...deFrente(0.676, 0.366), 0.014], [...deFrente(0.655, 0.405), 0.02], [...deFrente(0.652, 0.5), 0.03]], 3);
   m.tinta(MOLDURA);
   if (m.leve) {
     m.painel(corpo, ralo(m, corpo, c, 0.005), { us: S_LINHAS, vs: [], prof: -0.007, borda: [[0, 0], [0.001, 0.02]] });
@@ -294,7 +294,7 @@ function tampaCombustivel(p: Pecas) {
 function macaneta(p: Pecas) {
   const m = p.paleta;
   const [s, t] = lado(-0.166, 0.871);
-  const b = presoEm(corpo, s, t, m.leve ? -0.004 : 0);
+  const b = presoEm(corpo, s, t, -0.0045);
   const forma = (kx: number, ky: number, d: number): P3[] => faixa(0, 1, m.leve ? 8 : 16).slice(0, m.leve ? 8 : 16).map((q) => [0.062 * kx * Math.cos(q * 2 * Math.PI) + 0.012, 0.044 * ky * Math.sin(q * 2 * Math.PI) + 0.004, d]);
   m.com(b, () => {
     m.tinta(T.plastico, 0.55);
@@ -385,10 +385,25 @@ export function conchaInterna(m: Malha, pose: PoseEspelho) {
 function limpadores(m: Malha) {
   const sobre = (a: number, v: number): P3 => soma(parabrisa.p(a, v), normalDe(parabrisa, a, v), 0.003);
   for (const [a0, larg] of [[0.9, 0.84], [0.02, 0.72]] as const) {
-    const linha = faixa(0, 1, 6).map((k) => sobre(a0 - larg * k * 0.94, 0.028));
+    const linha = faixa(0, 1, 6).map((k) => sobre(a0 - larg * k * 0.94, 0.045));
     const ae = a0 - larg;
     const e = parabrisa.p(ae, -0.01);
-    braco(m, [e[0], e[1] + 0.002, e[2] + 0.012], linha, normalDe(parabrisa, ae, 0.03));
+    const eixo: P3 = [e[0], e[1] + 0.002, e[2] + 0.012];
+    const n = normalDe(parabrisa, ae, 0.03);
+    m.tinta(T.acoPreto);
+    m.com(base(eixo, n), () => m.loft([circulo(0.014, -0.012, 8), circulo(0.013, 0.008, 8), circulo(0.007, 0.012, 8)], 40));
+    // braço chato que cai sobre o meio da palheta
+    const meio = linha[3]!;
+    m.tubo([soma(eixo, n, 0.006), soma(misturar3(eixo, meio, 0.45), n, 0.017), soma(meio, n, 0.015)], (i) => [0.008, 0.0065, 0.005][i]!, 5);
+    // palheta: borracha em pé e a capa mais larga em cima
+    m.tinta(T.borracha);
+    const perfil: P2[] = [[-0.002, 0], [-0.0075, 0.007], [-0.004, 0.013], [0.004, 0.013], [0.0075, 0.007], [0.002, 0]];
+    m.grade(linha.map((q, i) => {
+      const t = normalizar(soma(linha[Math.min(6, i + 1)]!, linha[Math.max(0, i - 1)]!, -1));
+      const l: P3 = [n[1] * t[2] - n[2] * t[1], n[2] * t[0] - n[0] * t[2], n[0] * t[1] - n[1] * t[0]];
+      const k = i === 0 || i === 6 ? 0.55 : 1;
+      return perfil.map(([a, h]) => soma(soma(q, l, a * k), n, h));
+    }), { fora: n, limiar: 45 });
   }
 }
 
@@ -433,5 +448,5 @@ function fundoDoCarro(m: Malha) {
   m.tinta(T.metalEscapamento, 0.5);
   m.tubo([[-0.1, 0.27, 1.05], [-0.16, 0.285, 0.6], [-0.16, 0.285, -0.6], [-0.3, 0.3, -0.96], [-0.36, 0.38, -1.25], [-0.42, 0.37, -1.6]], 0.021, 8);
   m.tubo([[-0.16, 0.285, 0.1], [-0.16, 0.285, 0.08], [-0.16, 0.285, -0.3], [-0.16, 0.285, -0.32]], (i) => (i === 1 || i === 2 ? 0.045 : 0.03), 10, { tampa: true });
-  m.tubo([[-0.42, 0.37, -1.58], [-0.5, 0.385, -1.95], [-0.52, 0.375, -2.12]], 0.021, 8);
+  m.tubo([[-0.42, 0.37, -1.58], [-0.5, 0.41, -1.95], [-0.52, 0.415, -2.12]], 0.021, 8);
 }

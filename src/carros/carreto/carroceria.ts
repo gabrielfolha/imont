@@ -232,7 +232,7 @@ export function contornoBoca(): P2[] {
 
 /** Moldura do farol de neblina: cunha que aponta para dentro e desce na quina. */
 export const contornoNeblina = (): P2[] =>
-  macio([r(deFrente(0.548, 0.572), 0.012), r(deFrente(0.628, 0.488), 0.03), r(deFrente(0.632, 0.37), 0.02), r(deFrente(0.66, 0.338), 0.02), r(lado(1.888, 0.345), 0.022), r(lado(1.872, 0.45), 0.05), r(lado(1.89, 0.585), 0.035), r(deFrente(0.655, 0.603), 0.03)]);
+  macio([r(deFrente(0.548, 0.572), 0.012), r(deFrente(0.628, 0.488), 0.03), r(deFrente(0.632, 0.37), 0.02), r(deFrente(0.66, 0.338), 0.02), r(lado(1.888, 0.345), 0.022), r(lado(1.872, 0.45), 0.05), r(lado(1.89, 0.585), 0.035), r(deFrente(0.655, 0.603), 0.03)], 3);
 
 /** Fundo da grade de cima, inteiro, por dentro do capô, dos faróis e do para-choque. */
 export const contornoGrade = (): P2[] => [
@@ -533,7 +533,7 @@ function fundoDasFrestas(m: Malha) {
   tira(L([[0.93, 0.94], [1.05, 0.9395], [1.187, yEmendaCapo.em(1.187)]]), 0.012);
   tira(faixa(1.15, 1.6, 5).map((z) => lado(z, yEmendaCapo.em(z) - 0.012)), 0.018);
   tira(L([[1.80, 0.70], [1.72, 0.686], [1.62, 0.65]]), 0.016);
-  m.painel(capo, [[0, 1.22], ...[0.2, 0.45, 0.66, 0.72].map((x): P2 => [x, zFundoCapo.em(x) - 0.02]), [0.73, 1.3], [0.73, 1.6], [0.7, 1.72], [0.55, 1.88], [0.4, 1.99], [0, 2.045]], { us: faixa(0, 0.7, 4), vs: faixa(1.25, 2, 5), prof: 0.013 });
+  m.painel(capo, [[0, 1.22], ...[0.2, 0.45, 0.66, 0.72].map((x): P2 => [x, zFundoCapo.em(x) - 0.02]), [0.73, 1.3], [0.73, 1.6], [0.7, 1.72], [0.55, 1.88], [0.4, 1.99], [0, 2.045]], { us: faixa(0, 0.7, 4), vs: faixa(1.25, 2, 5), prof: 0.028 });
   // tampa e lanterna
   tira([1.158, 1.05, 0.95, 0.85, 0.75, 0.72].map((y): P2 => [S_TAMPA, tt(y)]), 0.011, 0.012);
   m.painel(corpo, deslocar(c.lanterna, 0.004), { us, vs: [], prof: 0.013 });

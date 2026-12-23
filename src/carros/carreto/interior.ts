@@ -186,13 +186,13 @@ function tetoInterno(m: Malha) {
   m.beirada(trasCabine, deslocar(VIDRO_TRAS, -0.008), [[0.002, 0.006], [0, 0.034]], { paraDentro: true, escurecer: false, avesso: true });
   m.grade([0.32, 0.6, 0.88, 1.02, 1.16].map((y) => [-1, 1].map((l): P3 => [l * (noLado(-0.99, y)[0] - 0.035), y, -0.99])), { fora: [0, 0, 1] });
   // para-sóis
-  m.tinta(T.forro, 0.6);
+  m.tinta(T.tecidoListra, 0.45);
   for (const x of [-0.29, 0.29]) {
     const f = teto.p(x / 0.55, 0.05);
     m.caixa([x, f[1] - 0.046, f[2] - 0.045], [0.36, 0.015, 0.13], 0.006, [-0.3, 0, x > 0 ? -0.03 : 0.03]);
   }
   const c = teto.p(0, 0.1);
-  m.tinta(T.forro, 0.5);
+  m.tinta(T.tecidoListra, 0.4);
   m.caixa([0, c[1] - 0.036, c[2] - 0.03], [0.15, 0.015, 0.09], 0.006, [-0.2, 0, 0]);
   m.tinta(T.brancoFosco, 0.75);
   m.caixa([0, c[1] - 0.043, c[2] - 0.03], [0.07, 0.006, 0.04], 0.002, [-0.2, 0, 0]);
@@ -210,8 +210,8 @@ function perfilPainel(x: number): P3[] {
   const zb = w[2] - 0.012;
   return (
     [
-      [zb, y0], [misturar(zb, 0.98, 0.5), misturar(y0, 1.0, 0.7)], [0.95, 1.004], [0.8, 0.997], [0.715, 0.985], [0.675, 0.968], [0.658, 0.945], [0.652, 0.9], [0.65, 0.881],
-      [0.636, 0.872], [0.635, 0.845], [0.65, 0.836], [0.69, 0.8], [0.695, 0.7], [0.705, 0.64], [0.8, 0.56],
+      [zb, y0], [misturar(zb, 0.98, 0.5), misturar(y0, 1.0, 0.7)], [0.95, 1.004], [0.8, 0.997], [0.715, 0.985], [0.675, 0.968], [0.658, 0.945], [0.652, 0.9], [0.65, 0.885],
+      [0.636, 0.876], [0.635, 0.841], [0.65, 0.832], [0.69, 0.8], [0.695, 0.7], [0.705, 0.64], [0.8, 0.56],
     ] as P2[]
   ).map(([z, y]): P3 => {
     const q: P3 = [x, y - (z < 0.8 ? canto * 0.3 : 0), z + (z < 0.8 ? canto : 0)];
@@ -220,7 +220,7 @@ function perfilPainel(x: number): P3[] {
   });
 }
 /** Os três últimos trechos com cor própria: friso no meio, plástico em volta. */
-const TRECHOS: [number, number, number, number][] = [[0, 9, T.painelEscuro, 0.78], [9, 10, T.consolePrata, 0.95], [10, 15, T.painelEscuro, 0.5]];
+const TRECHOS: [number, number, number, number][] = [[0, 9, T.painelEscuro, 0.78], [9, 10, T.calota, 0.85], [10, 15, T.painelEscuro, 0.5]];
 
 function painel(m: Malha, completo: boolean) {
   const xs = completo ? [0, 0.12, 0.24, 0.36, 0.48, 0.6, 0.7, PONTA_PAINEL] : [0, 0.4, PONTA_PAINEL];
@@ -407,7 +407,7 @@ const COURO = { lado: T.tecidoLado, miolo: T.plastico, listra: T.plastico };
 
 /** Costuras deitadas, com um degrau no meio, coladas no miolo da almofada. */
 function costuras(m: Malha, ponto: (x: number, k: number) => P3, frente: P3, x0: number, x1: number, ks: number[], passo: number) {
-  m.tinta(T.tecidoListra, 0.6);
+  m.tinta(T.tecido, 0.7);
   for (const k of ks) {
     const linha: P2[] = [[x0, k], [misturar(x0, x1, 0.26), k], [misturar(x0, x1, 0.34), k + passo], [misturar(x0, x1, 0.66), k + passo], [misturar(x0, x1, 0.74), k], [x1, k]];
     m.grade(linha.map(([x, q]) => [q, q + 0.0055].map((v) => soma(ponto(x, v), frente, 0.0012))), { fora: frente, limiar: 80 });
