@@ -32,7 +32,7 @@ export function posicionar(m: ModeloCarro, f: FotoCarro, volante: number): void 
 export function acenderLuzes(m: ModeloCarro, p: Partida, dt: number): void {
   const { luzes } = m;
   const noite = p.dirigindo ? relogio.noite.value : 0;
-  luzes.freio.emissiveIntensity = p.pedais.freio.valor > 0.03 ? 1.9 : p.dirigindo ? 0.35 + 0.45 * noite : 0;
+  luzes.freio.emissiveIntensity = p.pedais.freio.valor > 0.03 ? 1.9 : p.dirigindo ? 0.35 + 0.2 * noite : 0;
   luzes.farol.emissiveIntensity = 3 * noite;
   luzes.re.emissiveIntensity = p.cambio.marcha === 'R' ? 2.5 : 0;
   // lâmpada de filamento: não acende nem apaga de estalo
