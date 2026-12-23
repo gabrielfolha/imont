@@ -1,3 +1,4 @@
+import { raioDaCopa } from '../cenario/plantas/arvores';
 import type { PecaCrua } from '../marcos/bloco';
 import type { PontoDeGente } from '../marcos/conhecidos/marco';
 import type { Parada } from '../marcos/tipos';
@@ -61,7 +62,8 @@ function calcadasDe(i: number, j: number, bloco: Bloco | undefined, vizinhos: re
   const plano = bloco ? planejarCalcadas(bloco, [...vizinhos, LOTES_DOS_MARCOS], chao, lado) : semRua();
   plano.quintal.push(...plantarCampo(i, j, lado, vizinhos.flatMap((b) => b.predios), chao));
   bloco?.arvores.forEach(([x, z], k) => plano.quintal.push({ x, y: chao.altura(x, z), z, especie: ESPECIES[k % ESPECIES.length]!, porte: 0.9 + (k % 5) * 0.08, cheia: true }));
-  return plano;
+  // num lote reservado pode haver casa em que se entra: copa nenhuma chega perto dele
+  return { ...plano, quintal: plano.quintal.filter((a) => chao.ateLote(a.x, a.z) > raioDaCopa(a.especie) * a.porte + 1) };
 }
 const ESPECIES = ['sibipiruna', 'ligustro', 'ipe', 'extremosa'] as const;
 

@@ -31,6 +31,8 @@ export interface Terreno {
   portao?: number;
   /** Prédio solto na rua, sem muro nem quintal: é o caso de contorno que já encosta na calçada. */
   semFrente?: boolean;
+  /** Parede na divisa de um lote em que há outra casa: a cobertura fica atrás da platibanda, sem beiral por cima do vizinho. */
+  rente?: boolean;
   /** Ponto mais baixo do chão em volta do contorno: na encosta, o embasamento desce até ele em vez de a construção ficar no ar. */
   fundacao?: number;
 }
@@ -100,7 +102,7 @@ export function construir(m: Malha, t: Terreno): Implantacao {
         m.marcar('base');
         m.com({ solo }, () => volume(m, arrumar(contorno), solo - 0.4, quintal - 0.3, { ...paleta.detalhe, sujeira: 0.8 }));
       }
-      if (contorno && t.uso !== 'loja' && t.uso !== 'predio') generica(c, contorno, t.andares ?? 1, t.uso === 'casa' || t.uso === 'madeira');
+      if (contorno && t.uso !== 'loja' && t.uso !== 'predio') generica(c, contorno, t.andares ?? 1, !t.rente && (t.uso === 'casa' || t.uso === 'madeira'));
       else if (t.uso === 'casa') terrea(c);
       else if (t.uso === 'madeira') deMadeira(c);
       else if (t.uso === 'sobrado') sobrado(c);

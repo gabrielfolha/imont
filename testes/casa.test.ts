@@ -14,7 +14,9 @@ import type { MateriaisMalha } from '../src/cenario/malha';
 import { criarMestre } from '../src/cenario/superficie';
 import { catalogo } from '../src/garagem/catalogo';
 import { levar, trazer } from '../src/mapa/pedaco';
+import { detalharBloco } from '../src/real/gerar';
 import { EnsaioDeCasa, QUADRO } from './apoio-casa';
+import { emVolta, gerar, lerCidade } from './apoio-real';
 
 const planta = assentar(sobrado);
 /** O meio do vão do portão e o da garagem, no lote. */
@@ -275,11 +277,41 @@ describe('a luz de dentro', () => {
     const [quarto, corredor] = [[1.9, 2.8, 9.3], [0.9, 2.8, 13.2]] as const;
     expect(acesas(...quarto)).toEqual([]);
     expect(acesas(...corredor)).toEqual(['corredor']);
+    const noMuro = () => casa['lanternas'].map(({ vidro }) => vidro.visible);
+    expect(noMuro()).toEqual([false, false]);
     cena.environmentIntensity = 0.2;
-    expect(acesas(0, 0, -3)).toEqual(['varanda', 'garagem', 'sala', 'sacada']);
-    expect(acesas(...quarto)).toEqual(['varanda', 'garagem', 'sala', 'sacada', 'quarto da frente']);
+    expect(acesas(0, 0, -3)).toEqual(['varanda', 'garagem', 'sala', 'sacada', 'escada']);
+    expect(noMuro()).toEqual([true, true]);
+    expect(acesas(...quarto)).toEqual(['varanda', 'garagem', 'sala', 'sacada', 'quarto da frente', 'escada']);
   });
 });
+
+it('nada da vizinhança entra no lote: nem beiral, nem copa de árvore, nem muro de terreno vazio', () => {
+  const lote = lerCidade({ i0: 0, j0: 0, i1: -1, j1: -1 }).indice.lotes!.casa!;
+  const cidade = lerCidade(emVolta(lote));
+  const { lado } = cidade.indice;
+  const [i, j] = [Math.floor(lote.x / lado), Math.floor(lote.z / lado)];
+  const { predios } = gerar(cidade, i, j);
+  const perto = detalharBloco(i, j, lado, [...cidade.blocos.values()], cidade.relevo.altura, Object.values(cidade.indice.lotes!));
+  // a até 8 m do chão: o fio de um poste a outro pode passar por cima
+  const [meia, fundo, alto] = [lote.frente / 2 - 0.02, lote.fundo - 0.1, 8];
+  for (const { classe, atributos, indices } of [...predios, ...perto.malhas]) {
+    const { vetor, tamanho } = atributos.find(({ nome }) => nome === 'position')!;
+    let dentro = 0;
+    for (let k = 0; k < indices.length; k += 3) {
+      const [a, b, c] = [0, 1, 2].map((n) => {
+        const p = indices[k + n]! * tamanho;
+        const [u, v] = trazer(lote, vetor[p]! + i * lado, vetor[p + 2]! + j * lado);
+        return [u, vetor[p + 1]! - lote.y, v];
+      }) as [number[], number[], number[]];
+      for (let s = 0; s <= 8; s++) for (let t = 0; s + t <= 8; t++) {
+        const [u, y, v] = [0, 1, 2].map((e) => (a[e]! * s + b[e]! * t + c[e]! * (8 - s - t)) / 8) as [number, number, number];
+        if (Math.abs(u) < meia && v > 0.1 && v < fundo && y > 0.15 && y < alto) dentro++;
+      }
+    }
+    expect(dentro, classe).toBe(0);
+  }
+}, 60_000);
 
 it('num lote mais comprido ou mais curto a casa fica no lugar, e o quintal estica até o muro do fundo', () => {
   for (const fundo of [18, 22, 30]) {

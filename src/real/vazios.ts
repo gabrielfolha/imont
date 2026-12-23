@@ -97,7 +97,7 @@ function encontra(c: readonly (readonly [number, number])[], x: number, z: numbe
   return perto;
 }
 
-type Medidor = Pick<Chao, 'medir'>;
+type Medidor = Pick<Chao, 'medir' | 'ateLote'>;
 
 export function planejarVazios(bloco: Bloco, trechos: ReadonlyMap<number, Trecho>, predios: readonly Predio[], chao: Medidor, lado: number): { fechos: Fecho[]; quintal: ArvoreDeQuintal[] } {
   const contornos = predios.map((p) => contornar(p, chao));
@@ -106,7 +106,7 @@ export function planejarVazios(bloco: Bloco, trechos: ReadonlyMap<number, Trecho
   for (const t of trechos.values()) {
     // do lado de cá do trecho não há nada deste bloco
     if (!t.pecas.some((p) => p.bloco === bloco)) continue;
-    for (const mao of [1, -1] as const) for (const v of vaos(t, mao, contornos)) {
+    for (const mao of [1, -1] as const) for (const v of vaos(t, mao, contornos, chao)) {
       const aberto = v.dono === 'aberto' || (!v.dono && v.s1 - v.s0 > PRACA);
       if (aberto && !barranco(t, mao, v, chao)) {
         if (v.fundo > 6.5) arborizar(quintal, bloco, t, mao, v.s0, v.s1, chao);
@@ -137,7 +137,7 @@ function barranco(t: Trecho, lado: 1 | -1, { s0, s1, fundo }: Vao, chao: Medidor
   });
 }
 
-function vaos(t: Trecho, lado: 1 | -1, contornos: readonly Contorno[]): Vao[] {
+function vaos(t: Trecho, lado: 1 | -1, contornos: readonly Contorno[], chao: Medidor): Vao[] {
   const [ini, fim] = [t.pecas[0]!.pista.s0, t.pecas.at(-1)!.pista.s1];
   const reservas = t.reservas(lado);
   // só os prédios que a varredura deste lado alcança
@@ -149,6 +149,8 @@ function vaos(t: Trecho, lado: 1 | -1, contornos: readonly Contorno[]): Vao[] {
   const donoEm = (s: number): { dono: Dono; fundo: number } | undefined => {
     if (!t.peca(s) || t.calcada(s, lado) < 1 || reservas.some((q) => s > q.s0 - 0.2 && s < q.s1 + 0.2)) return undefined;
     const { x, z, dx, dz } = t.pe(s, lado, t.calcada(s, lado) - 1.5);
+    // lote reservado traz o muro dele
+    if (chao.ateLote(x + dx * 3, z + dz * 3) < 0.5) return undefined;
     let achado: { c: Contorno; d: number; aresta: number } | null = null;
     for (const c of perto) {
       if ((c.x - x) ** 2 + (c.z - z) ** 2 > (c.raio + RECUO + 2) ** 2) continue;
