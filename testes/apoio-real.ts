@@ -21,5 +21,5 @@ export function lerCidade(): { indice: Indice; relevo: Relevo; blocos: Map<strin
 export function gerar(c: ReturnType<typeof lerCidade>, i: number, j: number): BlocoGerado {
   const vizinhos: Bloco[] = [];
   for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if (c.blocos.has(`${a}_${b}`)) vizinhos.push(c.blocos.get(`${a}_${b}`)!);
-  return gerarBloco(i, j, c.indice.lado, vizinhos, c.relevo.altura);
+  return gerarBloco(i, j, c.indice.lado, vizinhos, c.relevo.altura, Object.values(c.indice.lotes ?? {}));
 }

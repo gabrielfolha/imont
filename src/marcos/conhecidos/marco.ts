@@ -10,6 +10,8 @@ export interface Obrado {
   x: Colados;
   chao: Chao;
   solidos: Solido[];
+  /** Ali o terreno da cidade continua desenhado: o piso que encosta nele precisa seguir a malha dele de perto. */
+  terra?(x: number, z: number): boolean;
 }
 
 /** Ponto conhecido da cidade, feito à mão no lugar dele. */

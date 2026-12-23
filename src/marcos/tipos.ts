@@ -16,6 +16,8 @@ export interface Lugar {
   semente: number;
   /** Metros livres entre a frente e a calçada: com 5 ou mais cabem vagas. */
   recuo?: number;
+  /** Largura da calçada pública logo depois do recuo: ali cabem mesa, cavalete e mercadoria encostados na parede. */
+  calcada?: number;
 }
 
 /** Lugar em que o carro para e alguma coisa acontece. */

@@ -63,7 +63,7 @@ export function comercioDePerto(i: number, j: number, lado: number, bloco: Bloco
 }
 
 /** Versão de ver de longe, e tudo o que é sólido vai para `t`. Devolve também os prédios em que não se entra. */
-export function comercioDeLonge(t: Tecelao, i: number, j: number, lado: number, bloco: Bloco | undefined, chao: Chao): Comercio & { fechados: Predio[] } {
+export function comercioDeLonge(t: Tecelao, i: number, j: number, lado: number, bloco: Bloco | undefined, chao: Chao): Comercio & { fechados: Predio[]; portoes: { x: number; z: number }[] } {
   const [x0, z0] = [i * lado, j * lado];
   // o chão e os sólidos dos pontos conhecidos saem da versão inteira, a mesma que se vê de perto
   const inteiro = erguerMarcos(i, j, lado, chao.altura, false);
@@ -74,5 +74,8 @@ export function comercioDeLonge(t: Tecelao, i: number, j: number, lado: number, 
   const c = erguerComercios(bloco?.predios ?? [], x0, z0, chao.altura, bordaDe(chao), true);
   for (const s of [...inteiro.solidos, ...c.feitos.flatMap((f) => f.solidos)]) tecerSolido(t, s);
   const pecas = inteiro.pecas.length ? erguerMarcos(i, j, lado, chao.altura, true).pecas : [];
-  return { pecas: [...pecas, ...c.pecas], resto: c.resto, fechados: [...c.resto, ...c.feitos.filter((f) => f.fechado).map((f) => f.predio)] };
+  return { pecas: [...pecas, ...c.pecas], resto: c.resto, fechados: [...c.resto, ...c.feitos.filter((f) => f.fechado).map((f) => f.predio)],
+    // por onde entra carro nos lotes abertos (estacionamento, posto): a guia em frente fica livre
+    portoes: c.feitos.filter((f) => !f.fechado).map((f) => ({ x: f.porta.x, z: f.porta.z })),
+  };
 }

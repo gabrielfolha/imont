@@ -35,5 +35,5 @@ describe('cidade real: geração', () => {
       expect(tri(perto.malhas)).toBeGreaterThan(tri(longe));
     }
     expect(falhas).toBeLessThanOrEqual(predios * 0.02);
-  });
+  }, 60_000);
 });

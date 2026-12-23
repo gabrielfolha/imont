@@ -1,12 +1,17 @@
 import { BufferAttribute, BufferGeometry, Group, type Material, Mesh } from 'three';
+import { hatch91 } from '../carros';
 import { type MateriaisMalha, montarClasse } from '../cenario/malha';
+import { catalogo } from '../garagem/catalogo';
+import type { Objeto } from '../mapa/objetos';
 import type { MateriaisColados } from '../marcos';
 import { pendurar } from '../marcos/bloco';
 import { CAMADA, type JoltModulo } from '../fisica/jolt';
+import type { Estacionados } from '../fisica/estacionados';
 import type { Mundo } from '../fisica/mundo';
 import { ChaoEmBlocos } from './chao-blocos';
 import { type Indice, chaveBloco } from './formato';
 import type { MalhaCrua } from './fachadas';
+import { FrotaParada } from './frota-parada';
 import type { Gerador, Resposta } from './gerador';
 import { FISICA, type Malha, type NomeMalha } from './malha';
 import { FAZ_SOMBRA, ladrilho } from './materiais-reais';
@@ -28,11 +33,18 @@ interface Carregado {
   longe: Group | null;
   perto: Group | null;
   detalhe: 'nao' | 'pedido' | 'pronto';
+  /** Carros parados: a lista, o desenho de longe e se já foram entregues a quem cuida da física deles. */
+  parados: Objeto[];
+  ids: number[];
+  estacionado: boolean;
+  frota: FrotaParada | null;
 }
 
 /** Até quantos blocos de distância se desenha e até quantos há chão sólido. */
 const VER = 2;
 const PISAR = 1;
+/** A ficha de cada carro que pode estar parado na rua, pelo id. */
+const FICHAS = new Map(catalogo.map((c) => [c.id, c.ficha]));
 /** A que distância do bloco (m) os prédios ganham os detalhes, e a partir de qual os perdem. */
 const DETALHAR = 90;
 const SIMPLIFICAR = 150;
@@ -46,8 +58,31 @@ function montarCruas(malhas: readonly MalhaCrua[], unicos: MateriaisMalha): Grou
     g.setIndex(new BufferAttribute(m.indices, 1));
     grupo.add(montarClasse(m.classe, g, unicos));
   }
+  return soltarVetores(grupo);
+}
+
+/**
+ * Prédio, comércio e calçada não precisam dos números na memória depois que a placa de vídeo os recebeu: só o chão
+ * e a colisão voltam a ser lidos (pela física). Guardar tudo custava dezenas de megabytes por bloco visto de perto.
+ */
+function soltarVetores<T extends Group>(grupo: T): T {
+  grupo.traverse((o) => {
+    const g = (o as Mesh).geometry as BufferGeometry | undefined;
+    if (!g) return;
+    // o corte de vista usa a esfera: tem de ser medida antes de os vetores irem embora
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    if (!g.boundingBox) g.computeBoundingBox();
+    for (const a of [...Object.values(g.attributes), g.index]) (a as BufferAttribute | null)?.onUpload(function (this: BufferAttribute) {
+      (this as unknown as { array: null }).array = null;
+    });
+  });
   return grupo;
 }
+
+/** Quanto serviço de montagem cabe num quadro, em milissegundos. Cada serviço é pequeno; vários rodam até dar isto. */
+const FOLGA_DO_QUADRO = 5;
+/** Malhas de prédio montadas por serviço. */
+const FATIA = 6;
 
 /** Passa tudo de um grupo para o outro. */
 function mudar(de: Group, para: Group): void {
@@ -78,20 +113,54 @@ function juntar(malhas: readonly Malha[]): { posicoes: Float32Array; indices: Ui
  */
 export class Cidade {
   readonly grupo = new Group();
+  /** Os carros parados, em coordenadas da cidade. */
+  readonly frota = new Group();
   private readonly blocos = new Map<string, Carregado>();
   private readonly tarefas: (() => void)[] = [];
   private pedidos = 0;
   private detalhando = false;
+  /** Quem dá física aos carros parados; ligado por quem monta o jogo. */
+  estacionados: Pick<Estacionados, 'por' | 'tirar'> | null = null;
+  private readonly vagas = new Map<number, { b: Carregado; n: number }>();
+  private vezFrota = 0;
   /** Chamado quando um bloco entra ou sai. */
   aoMudar: () => void = () => undefined;
   /** O chão dos pneus: os mesmos triângulos que vão para o Jolt e para a tela. */
   private readonly pneus = new ChaoEmBlocos();
   /** Medidas do carregamento, para o relatório de desempenho. */
-  readonly medidas = { gerados: 0, msGerar: 0, msMaior: 0, msPor: 0, msPorMaior: 0, triangulos: 0, msDetalhar: 0, msDetalharMaior: 0, falhas: 0 };
+  readonly medidas = { gerados: 0, msGerar: 0, msMaior: 0, msPor: 0, msPorMaior: 0, triangulos: 0, msDetalhar: 0, msDetalharMaior: 0, falhas: 0, msQuadroMaior: 0 };
 
-  constructor(private readonly indice: Indice, private readonly gerador: Gerador, private readonly materiais: Record<NomeMalha, Material>, private readonly unicos: MateriaisMalha, private readonly colados: MateriaisColados, private readonly mundo: Mundo) {
+  constructor(private readonly indice: Indice, private readonly gerador: Gerador, private readonly materiais: Record<NomeMalha, Material>, private readonly unicos: MateriaisMalha, private readonly colados: MateriaisColados, private mundo: Mundo) {
     this.grupo.matrixAutoUpdate = false;
+    this.grupo.add(this.frota);
     mundo.chao = this.pneus;
+  }
+
+  /**
+   * Passa a pôr o chão e os obstáculos em outro mundo da física (trocou de carro, começou outra partida).
+   * O que está na tela fica; o que era sólido no mundo antigo foi embora com ele e volta aqui nos próximos quadros.
+   */
+  ligar(mundo: Mundo): void {
+    if (mundo === this.mundo) return;
+    this.mundo = mundo;
+    mundo.chao = this.pneus;
+    this.tarefas.length = 0;
+    for (const b of this.blocos.values()) {
+      this.pneus.tirar(chaveBloco(b.i, b.j));
+      b.corpos = [];
+      b.estacionado = false;
+      b.firme = false;
+      if (b.resposta) {
+        b.fisica = this.separar(b.resposta.malhas);
+        if (!b.grupo) this.tarefas.push(() => this.mostrar(b, b.resposta!));
+      }
+      if (b.detalhe === 'pedido') b.detalhe = 'nao';
+    }
+  }
+
+  /** O mesmo que `atualizar`, com o nome que o palco usa. */
+  seguir(x: number, z: number): void {
+    this.atualizar(x, z);
   }
 
   private bloco(x: number, z: number): [number, number] {
@@ -120,11 +189,12 @@ export class Cidade {
         b.fisica = null;
         const [mato, ruas] = [chao.filter((m) => m.nome === 'grama'), chao.filter((m) => m.nome !== 'grama')];
         this.tarefas.push(
-          () => this.pisar(b, ruas), () => this.pisar(b, mato),
-          () => this.solidificar(b, ruas, CAMADA.chao, 0.6), () => this.solidificar(b, mato, CAMADA.chao, 0.6), () => this.solidificar(b, obstaculo, CAMADA.obstaculo, 0.3), () => void (b.firme = true),
+          ...[...ruas, ...mato].map((m) => () => this.pisar(b, [m])),
+          () => this.solidificar(b, ruas, CAMADA.chao, 0.6), () => this.solidificar(b, mato, CAMADA.chao, 0.6), () => this.solidificar(b, obstaculo, CAMADA.obstaculo, 0.3), () => this.estacionar(b), () => void (b.firme = true),
         );
       } else if (b.corpos.length > 0 && longe > PISAR + 1 && b.resposta) {
         for (const c of b.corpos) this.mundo.tirar(c);
+        this.desestacionar(b);
         this.pneus.tirar(chaveBloco(b.i, b.j));
         b.corpos = [];
         b.firme = false;
@@ -132,14 +202,20 @@ export class Cidade {
       }
     }
     this.detalhar(x, z);
-    const tarefa = this.tarefas.shift();
-    if (tarefa) {
-      const antes = performance.now();
-      tarefa();
-      const ms = performance.now() - antes;
-      this.medidas.msPor += ms;
-      this.medidas.msPorMaior = Math.max(this.medidas.msPorMaior, ms);
+    // um bloco por quadro acerta se os carros parados dele aparecem com a malha de longe ou com a do meio
+    const perto = [...this.blocos.values()].filter((b) => Math.abs(b.i - ci) <= 1 && Math.abs(b.j - cj) <= 1);
+    perto[this.vezFrota++ % (perto.length || 1)]?.frota?.seguir(x, z);
+    // serviços pequenos, um atrás do outro, até a folga do quadro acabar: nenhum sozinho pode engasgar a tela
+    const comeco = performance.now();
+    let agora = comeco;
+    while (this.tarefas.length > 0 && agora - comeco < FOLGA_DO_QUADRO) {
+      this.tarefas.shift()!();
+      const depois = performance.now();
+      this.medidas.msPor += depois - agora;
+      this.medidas.msPorMaior = Math.max(this.medidas.msPorMaior, depois - agora);
+      agora = depois;
     }
+    this.medidas.msQuadroMaior = Math.max(this.medidas.msQuadroMaior, agora - comeco);
   }
 
   /** Prédios completos só perto do carro: pede ao obreiro quando o bloco chega perto e devolve a memória quando se afasta. */
@@ -160,8 +236,8 @@ export class Cidade {
           const perto = new Group();
           perto.visible = false;
           const vale = () => this.blocos.get(chaveBloco(b.i, b.j)) === b && b.grupo !== null && b.longe !== null;
-          for (let k = 0; k < r.malhas.length; k += 24) this.tarefas.push(() => vale() && mudar(montarCruas(r.malhas.slice(k, k + 24), this.unicos), perto));
-          for (let k = 0; k < r.comercio.length; k += 24) this.tarefas.push(() => vale() && mudar(pendurar(r.comercio.slice(k, k + 24), this.unicos, this.colados), perto));
+          for (let k = 0; k < r.malhas.length; k += FATIA) this.tarefas.push(() => vale() && mudar(montarCruas(r.malhas.slice(k, k + FATIA), this.unicos), perto));
+          for (let k = 0; k < r.comercio.length; k += FATIA) this.tarefas.push(() => vale() && mudar(soltarVetores(pendurar(r.comercio.slice(k, k + FATIA), this.unicos, this.colados)), perto));
           this.tarefas.push(() => {
             if (!vale()) return void descartar(perto);
             b.perto = perto;
@@ -195,7 +271,7 @@ export class Cidade {
   }
 
   private pedir(i: number, j: number): void {
-    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null, firme: false, longe: null, perto: null, detalhe: 'nao' };
+    const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null, firme: false, longe: null, perto: null, detalhe: 'nao', parados: [], frota: null, ids: [], estacionado: false };
     this.blocos.set(chaveBloco(i, j), b);
     this.pedidos++;
     void this.gerador.gerar(i, j).then((r) => {
@@ -240,12 +316,61 @@ export class Cidade {
       grupo.add(malha);
       this.medidas.triangulos += m.indices.length / 3;
     }
-    b.longe = montarCruas(r.predios, this.unicos);
-    mudar(pendurar(r.comercio, this.unicos, this.colados), b.longe);
-    grupo.add(b.longe);
+    // carros parados: os modelos leves, em cópias; a física deles entra com o chão do bloco
+    b.parados = r.parados.map((c): Objeto => ({ nome: 'carro', forma: { tipo: 'carro', ficha: FICHAS.get(c.ficha) ?? hatch91, cor: c.cor }, pos: [c.x, c.y, c.z], rot: c.rot }));
+    b.ids = r.parados.map((c) => c.id);
+    b.ids.forEach((id, n) => this.vagas.set(id, { b, n }));
+    // os carros parados e os prédios de longe entram nos quadros seguintes, aos poucos
+    const longe = (b.longe = new Group());
+    grupo.add(longe);
+    const vale = () => this.blocos.get(chaveBloco(b.i, b.j)) === b && b.longe === longe;
+    const encaixar = (g: Group) => {
+      mudar(g, longe);
+      longe.updateMatrixWorld(true);
+    };
+    this.tarefas.push(() => {
+      if (!vale()) return;
+      b.frota = new FrotaParada(b.parados);
+      this.frota.add(b.frota.grupo);
+    });
+    for (let k = 0; k < r.predios.length; k += FATIA) this.tarefas.push(() => vale() && encaixar(montarCruas(r.predios.slice(k, k + FATIA), this.unicos)));
+    for (let k = 0; k < r.comercio.length; k += FATIA) this.tarefas.push(() => vale() && encaixar(soltarVetores(pendurar(r.comercio.slice(k, k + FATIA), this.unicos, this.colados))));
+    // montados os prédios de longe, os números deles não são mais de ninguém: sem isto a resposta do obreiro os seguraria
+    this.tarefas.push(() => {
+      r.predios = [];
+      r.comercio = [];
+    });
     grupo.updateMatrixWorld(true);
     b.grupo = grupo;
     this.grupo.add(grupo);
+  }
+
+  /** O chão do bloco está firme: os carros parados dele passam a existir para a física (quem cuida é `estacionados`). */
+  private estacionar(b: Carregado): void {
+    if (b.estacionado || this.blocos.get(chaveBloco(b.i, b.j)) !== b) return;
+    b.estacionado = true;
+    this.estacionados?.por(chaveBloco(b.i, b.j), b.parados.flatMap((o, n) => (o.forma.tipo === 'carro' ? [{ id: b.ids[n]!, pos: o.pos, rot: o.rot, ficha: o.forma.ficha, cor: o.forma.cor }] : [])));
+  }
+
+  /** Antes de tirar o chão: os carros parados do bloco saem da física. */
+  private desestacionar(b: Carregado): void {
+    if (!b.estacionado) return;
+    b.estacionado = false;
+    this.estacionados?.tirar(chaveBloco(b.i, b.j));
+  }
+
+  /**
+   * Um carro parado virou físico (`onde` nulo: outro o desenha de perto, a cópia de longe some) ou voltou a ser só
+   * desenho, no lugar em que ficou. Id de bloco que já saiu é ignorado.
+   */
+  virar(id: number, onde: { pos: readonly [number, number, number]; rot: readonly [number, number, number, number] } | null): void {
+    const v = this.vagas.get(id);
+    if (v && this.blocos.get(chaveBloco(v.b.i, v.b.j)) === v.b) v.b.frota?.virar(v.n, onde);
+  }
+
+  /** Há chão firme na física neste ponto. */
+  firmeEm(x: number, z: number): boolean {
+    return this.blocos.get(chaveBloco(...this.bloco(x, z)))?.firme === true;
   }
 
   private solidificar(b: Carregado, malhas: Malha[], camada: number, atrito: number): void {
@@ -262,6 +387,12 @@ export class Cidade {
 
   private tirar(b: Carregado): void {
     for (const c of b.corpos) this.mundo.tirar(c);
+    this.desestacionar(b);
+    for (const id of b.ids) if (this.vagas.get(id)?.b === b) this.vagas.delete(id);
+    if (b.frota) {
+      this.frota.remove(b.frota.grupo);
+      b.frota.descartar();
+    }
     this.pneus.tirar(chaveBloco(b.i, b.j));
     if (!b.grupo) return;
     this.grupo.remove(b.grupo);

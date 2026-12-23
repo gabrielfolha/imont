@@ -194,8 +194,7 @@ function verde(o: Obrado): void {
       const [x, z] = [Math.min(...xs) + r() * (Math.max(...xs) - Math.min(...xs)), Math.min(...zs) + r() * (Math.max(...zs) - Math.min(...zs))];
       if (!dentro(mata, x, z) || pes.some(([a, b]) => Math.hypot(a - x, b - z) < 8) || LAGOS.some((l) => ateMargem(l.pol, x, z) < 7) || DECKS.some((d) => ateMargem(d, x, z) < 3)) continue;
       pes.push([x, z]);
-      // de longe e de perto a mesma árvore leve: é fundo de paisagem
-      m.com({ simples: true }, () => arvoreLarga(o, x, chao(x, z), z, 1.2 + r() * 0.7, 900 + pes.length, n % 3 === 0));
+      arvoreLarga(o, x, chao(x, z), z, 1.2 + r() * 0.7, 900 + pes.length, n % 3 === 0);
       n++;
     }
   });
