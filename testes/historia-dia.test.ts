@@ -6,11 +6,14 @@ import { DIARIA, type Dia, PRONTOS, RITMO, type ResultadoDoTurno, SEMANA, acabar
 import { FALAS } from '../src/historia/falas';
 import { farolDe, luzDe } from '../src/historia/luz';
 import { Motor } from '../src/historia/motor';
-import { type JogoDoDia, Rotina } from '../src/historia/rotina';
-import type { MundoDaHistoria } from '../src/historia/tipos';
+import { CidadeDaHistoria } from '../src/historia/lugares';
+import { type JogoDoDia, Rotina, olhandoOCarro } from '../src/historia/rotina';
+import type { Lugar, MundoDaHistoria } from '../src/historia/tipos';
 import { type Trabalho, resultadoDe } from '../src/historia/trabalho';
+import { ConsultaCidade } from '../src/real/consulta';
 import { CameraAPe } from '../src/tela/camera-ape';
 import { cidadeDaHistoria } from './apoio-historia';
+import { lerCidade } from './apoio-real';
 
 const BOM: ResultadoDoTurno = { gorjeta: 20, humor: 0.8, estrelas: 3, toques: 0, servicos: 2 };
 const ate = (d: Dia, minuto: number) => andar(d, (minuto - d.minuto) / RITMO);
@@ -282,6 +285,18 @@ describe('a rotina na cidade', () => {
     m.rotina.agir();
     expect(andarAte(m, outra.porta)).toBe('dormir');
     expect(andarAte(m, m.casa.porta)).toBe('morar aqui');
+  });
+
+  it('com lotes reservados pelo preparo, a casa e o restaurante são neles', () => {
+    const { indice, relevo, blocos } = lerCidade();
+    const [aqui, ali] = [cidade.moradias[3]!, cidade.moradias.at(-5)!];
+    const lote = (l: Lugar) => ({ ...l.porta, rumo: olhandoOCarro(l) + Math.PI });
+    const c = CidadeDaHistoria.da(Object.assign(new ConsultaCidade(indice, relevo, blocos.values()), { lotes: { casa: lote(aqui), restaurante: lote(ali) } }));
+    for (const [l, de] of [[c.casa(), aqui], [c.marco('restaurante'), ali]] as const) {
+      expect(Math.hypot(l.porta.x - de.porta.x, l.porta.z - de.porta.z)).toBeCloseTo(0.6, 3);
+      expect(Math.hypot(l.x - l.porta.x, l.z - l.porta.z)).toBeLessThan(25);
+    }
+    expect(c.marcos.filter((m) => m.tipo === 'restaurante').length).toBe(1);
   });
 
   it('a primeira casa é um lote por regra, com o carro junto à guia e o portão na calçada', () => {

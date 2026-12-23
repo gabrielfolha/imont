@@ -19,7 +19,6 @@ import { Placas } from './placas';
 import type { Pose } from '../mapa/vaga';
 import { topo } from './topo';
 import { type JogoDoDia, Rotina } from './rotina';
-import { Ruas } from './ruas';
 import { TurnoEmOutroMapa } from './turno-fora';
 
 /** A menos disto da lataria (m), a tecla F é do carro, e não do portão. */
@@ -56,7 +55,7 @@ export class Historia {
   private constructor(private readonly jogo: JogoDaHistoria, consulta: ConsultaCidade) {
     const { passeio, cena } = jogo;
     const { predios } = consulta;
-    this.cidade = new CidadeDaHistoria(new Ruas(consulta.vias, consulta.cruzamentos), predios);
+    this.cidade = CidadeDaHistoria.da(consulta);
     this.correio = new Correio(this.cidade);
     this.parados = new CarrosParados(passeio, (id) => (catalogo.find((c) => c.id === (id ?? jogo.opcoes.carro)) ?? catalogo[0]!).ficha);
     this.parados.jogador = () => this.aqui;

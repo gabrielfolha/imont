@@ -4,7 +4,6 @@ import { type Onde, lerCaderno } from './caderno';
 import { naTela } from './dia';
 import { CidadeDaHistoria } from './lugares';
 import { olhandoOCarro } from './rotina';
-import { Ruas } from './ruas';
 import type { Lugar } from './tipos';
 
 /** De onde a vida dele continua. */
@@ -25,6 +24,5 @@ export async function ondeComecar(): Promise<Comeco> {
   // com o carro longe demais, só um dos dois teria chão: ele acorda dentro do carro
   if (onde) return { ...onde, ...(onde.pe && Math.hypot(onde.pe.x - onde.carro.x, onde.pe.z - onde.carro.z) > 380 && { pe: null }), dia: hoje };
   if (casa) return { ...emCasa(casa), dia: hoje };
-  const { vias, cruzamentos, predios } = await carregarCidade(new URL('cidade/', document.baseURI).href);
-  return { ...emCasa(new CidadeDaHistoria(new Ruas(vias, cruzamentos), predios).casa()), dia: hoje };
+  return { ...emCasa(CidadeDaHistoria.da(await carregarCidade(new URL('cidade/', document.baseURI).href)).casa()), dia: hoje };
 }

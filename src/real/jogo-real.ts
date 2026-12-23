@@ -12,7 +12,7 @@ import type { Jolt } from '../fisica/jolt';
 import { type V3, rumoDe } from '../fisica/matematica';
 import { carregarCarro, carroDe } from '../garagem/catalogo';
 import { doJogador, montarCarro, vestir, visualNaRua } from '../garagem/modelos';
-import { type Visual, lerVisuais } from '../garagem/visual';
+import { lerVisuais } from '../garagem/visual';
 import type { Comeco } from '../historia/comeco';
 import type { Historia } from '../historia/ligacao';
 import { LuzDoDia } from '../historia/luz';
@@ -213,6 +213,8 @@ export class JogoReal {
     if (y === null) return;
     cambio.estacionar();
     this.entrada.puxarFreio();
+    // o carro fica como as mãos o deixaram no último passo
+    this.passeio.passo(this.entrada.largado());
     this.aPe.comecar({ x, z, rumo }, y);
   }
 
@@ -325,22 +327,30 @@ export class JogoReal {
 
   /** A pé, vai entrar num carro que não é o último em que esteve. Quem estava nele fica onde está. */
   private passarPara(c: CarroDaRua): void {
-    this.trocarDeCarro(c.carro.ficha, visualNaRua(c, lerVisuais()), () => this.passeio.escolher(c));
+    this.trocarDeCarro(c.carro.ficha, () => this.passeio.escolher(c));
+  }
+
+  /** Cor, roda e placa: do jogador no carro dele, e do dono nos outros. Vale também depois de mexer na garagem. */
+  vestir(): void {
+    const { frota, dele } = this.passeio;
+    const meu = frota.carros.find(doJogador);
+    if (meu) this.naRua.refazer(meu);
+    vestir(montarCarro(carroDe(dele.carro.ficha.id)), visualNaRua(dele, lerVisuais()));
+    this.modelo.definirPlaca?.(dele.identidade.placa);
   }
 
   /** O jogador fica com outro carro deste mundo: `trocar` faz a física, e aqui trocam o desenho, os espelhos e quem lê as medidas do carro. */
-  trocarDeCarro(ficha: FichaCarro, visual: Visual, trocar: (retrovisores: V3[]) => void): void {
+  trocarDeCarro(ficha: FichaCarro, trocar: (retrovisores: V3[]) => void): void {
     const montado = montarCarro(carroDe(ficha.id));
     this.cena.remove(this.modelo.grupo);
     this.espelhos.destruir();
     this.modelo = montado.modelo;
-    vestir(montado, visual);
     const { espelhos, pontos } = espelhar(this.modelo);
     this.espelhos = espelhos;
     this.aPe.quem.largar();
     trocar(pontos);
     this.cena.add(this.modelo.grupo);
-    this.modelo.definirPlaca?.(this.passeio.dele.identidade.placa);
+    this.vestir();
     posicionar(this.modelo, this.passeio.foto(), 0);
     this.aPe.assumir(this.bordo);
     this.entrada.usarVolante(this.passeio.carro.geometria.volanteMaximo);

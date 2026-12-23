@@ -167,6 +167,8 @@ export class MundoUnico implements PorCima {
     // o modelo volta do prato para a rua
     jogo.cena.add(jogo.modelo.grupo);
     if (id && id !== jogo.opcoes.carro) await this.trocarCarro(id);
+    // a pintura nova é do carro dele, mesmo com ele ao volante de um igual
+    jogo.vestir();
     this.naGaragem = false;
     jogo.hud.raiz.hidden = jogo.cameras.nome === 'vitrine';
     this.mostrarMenu();
@@ -183,7 +185,7 @@ export class MundoUnico implements PorCima {
       salvarOpcoes(jogo.opcoes);
       // ao volante do carro de outra pessoa, o dele é um dos que estão parados
       if (jogo.historia?.parados.trocarMeu(ficha)) return;
-      jogo.trocarDeCarro(ficha, this.visuais[ficha.id] ?? {}, (retrovisores) => jogo.passeio.trocarCarro(ficha, retrovisores));
+      jogo.trocarDeCarro(ficha, (retrovisores) => jogo.passeio.trocarCarro(ficha, retrovisores));
       this.usarOpcoes();
     } finally {
       cobre.remove();

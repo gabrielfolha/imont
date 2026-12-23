@@ -1,6 +1,7 @@
 import { sorteio } from '../mapa/sorteio';
 import type { Predio, UsoPredio } from '../real/formato';
-import type { NaRua, Ruas } from './ruas';
+import type { ConsultaCidade } from '../real/consulta';
+import { type NaRua, Ruas } from './ruas';
 import type { Lugar, RegraLugar, TipoMarco } from './tipos';
 
 /** Um comércio inventado, com o lugar dele na rua. Quem tem os de verdade (o ramo dos marcos) passa a lista pronta. */
@@ -10,7 +11,15 @@ export interface Marco {
   /** Meio da frente, na calçada. */
   x: number;
   z: number;
+  /** A entrada é ali mesmo, e não ao lado de onde o carro para. */
+  porta?: boolean;
 }
+
+/** Lotes inventados que o preparo da cidade reservou: o meio da frente, na divisa com a calçada, e o rumo de quem entra. */
+export type Lotes = Partial<Record<'restaurante' | 'casa', { x: number; z: number; rumo: number }>>;
+
+/** Um passo para fora do lote. */
+const naCalcada = ({ x, z, rumo }: { x: number; z: number; rumo: number }) => ({ x: x - Math.sin(rumo) * 0.6, z: z - Math.cos(rumo) * 0.6 });
 
 /** Nomes inventados e os prédios da cidade em que cada comércio pode ficar. */
 const COMERCIOS: Record<TipoMarco, { nome: string; usos: readonly UsoPredio[] }> = {
@@ -41,8 +50,14 @@ const ladoDe = (fora: number): 1 | -1 => (fora >= 0 ? 1 : -1);
 export class CidadeDaHistoria {
   readonly marcos: readonly Marco[];
 
-  constructor(readonly ruas: Ruas, private readonly predios: readonly Predio[], marcos?: readonly Marco[], semente = 85) {
-    const prontos = marcos ?? [];
+  /** A cidade da consulta, com a casa e o restaurante nos lotes reservados, se ela já os tem. */
+  static da({ vias, cruzamentos, predios, lotes = {} }: Pick<ConsultaCidade, 'vias' | 'cruzamentos' | 'predios'> & { lotes?: Lotes }): CidadeDaHistoria {
+    const { restaurante, casa } = lotes;
+    const marcos: Marco[] = restaurante ? [{ tipo: 'restaurante', nome: COMERCIOS.restaurante.nome, ...naCalcada(restaurante), porta: true }] : [];
+    return new CidadeDaHistoria(new Ruas(vias, cruzamentos), predios, marcos, casa);
+  }
+
+  constructor(readonly ruas: Ruas, private readonly predios: readonly Predio[], prontos: readonly Marco[] = [], private readonly lote?: Lotes['casa'], semente = 85) {
     this.marcos = [...prontos, ...this.inventar(semente, prontos)];
   }
 
@@ -122,7 +137,7 @@ export class CidadeDaHistoria {
     // na falta de um pedaço de guia livre, para em frente assim mesmo
     const l = m && (this.junto(m.x, m.z) ?? this.encostar(this.naRua(m)));
     if (!l) throw new Error(`Não há ${tipo} neste mapa`);
-    return { ...l, nome: m.nome };
+    return { ...l, nome: m.nome, ...(m.porta && { porta: { x: m.x, z: m.z } }) };
   }
 
   /** O portão: na calçada, em frente ao meio da fachada. */
@@ -150,9 +165,12 @@ export class CidadeDaHistoria {
 
   /**
    * A casa em que o personagem começa. É inventada: sai por sorteio de semente fixa entre os lotes que o preparo da cidade
-   * completou por regra, onde não há prédio medido. Não depende de nada de quem joga: é a mesma para todo mundo.
+   * completou por regra, onde não há prédio medido, ou é o lote que ele reservou. Não depende de nada de quem joga: é a mesma para todo mundo.
    */
   casa(semente = 1907): Lugar {
+    const porta = this.lote && naCalcada(this.lote);
+    const emFrente = porta && this.junto(porta.x, porta.z);
+    if (emFrente) return { ...emFrente, porta, nome: 'Casa' };
     const r = sorteio(semente);
     const longe = (l: Lugar) => this.marcos.every((m) => Math.hypot(m.x - l.porta.x, m.z - l.porta.z) > 25);
     const entre = (serve: (p: Predio) => boolean) => this.predios.filter(serve).map((p) => this.moradia(p)).filter((l): l is Lugar => l !== null && longe(l));
