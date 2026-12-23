@@ -1260,16 +1260,8 @@ for (const t of trechos) {
         };
         if (minha && minha.t === t && !invasao(pts) && !ocupado(folga) && (centro < 1000 || vizinhos() >= 2)) {
           const r = s();
-          // NADA DE PRÉDIO INVENTADO: onde os contornos de verdade mostram vazio, a cidade fica vazia. No centro o lote
-          // vira terreno murado (muro, tapume ou grade, sem construção), que também é o lugar onde a história pode pôr
-          // os poucos lugares inventados dela (o posto, o mercado); fora do centro não se põe nada: é mato ou quintal.
-          if (centro >= 1000) {
-            s();
-            pos += largura + 1.5 + s() * 3;
-            continue;
-          }
-          const uso = 'terreno';
-          const andares = 1;
+          const uso = centro < 700 ? (r < 0.45 ? 'predio' : r < 0.9 ? 'comercio' : 'sobrado') : centro < 1500 ? (r < 0.15 ? 'predio' : r < 0.45 ? 'comercio' : r < 0.7 ? 'sobrado' : 'casa') : r < 0.25 ? 'sobrado' : 'casa';
+          const andares = uso === 'predio' ? (centro < 700 ? 4 + Math.floor(s() ** 2 * 14) : PESO[t.par.tipo] >= 3 ? 4 + Math.floor(s() ** 2 * 7) : 3 + Math.floor(s() * 2)) : uso === 'comercio' ? 1 + Math.floor(s() * 2.6) : uso === 'sobrado' ? 2 : 1;
           const y = alturaNoTrecho(t, pos + largura / 2) + 0.165;
           guardar({ pts, frente, y, uso, andares, semente: misturar(mx, mz) % 65536, mx, mz, regra: 1, rua: { t, lado, y, s: pos + largura / 2 } });
           contagem.porRegra++;
@@ -1607,8 +1599,7 @@ function gravarGrafo() {
   const usos = [];
   const pontos = [];
   for (const q of predios) {
-    // os terrenos murados por regra entram: é neles que a história pode inventar um lugar sem imitar o de ninguém
-    if (['casa', 'sobrado', 'edicula', 'predio'].includes(q.uso) || (q.uso === 'terreno' && !q.regra)) continue;
+    if (['casa', 'sobrado', 'edicula', 'predio', 'terreno'].includes(q.uso)) continue;
     let u = usos.indexOf(q.uso);
     if (u < 0) u = usos.push(q.uso) - 1;
     const [a, b] = [q.pts[q.frente], q.pts[(q.frente + 1) % q.pts.length]];
