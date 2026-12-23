@@ -56,6 +56,8 @@ export class Motor {
   private toques: number | null = null;
   private leitura: Leitura | null = null;
   private jeito: Set<Parada> = new Set();
+  /** Aqui ele está trabalhando: ninguém reclama de carro na entrada do próprio serviço. */
+  noTrabalho: (x: number, z: number) => boolean = () => false;
 
   constructor(readonly caderno: Caderno, readonly cidade: CidadeDaHistoria, private readonly mundo: MundoDaHistoria, private readonly missaoDe: (id: string) => Missao | null) {
     caderno.casa = this.conferirCasa(caderno.casa);
@@ -225,7 +227,7 @@ export class Motor {
     a.recuo = l.marcha !== 'R' && l.velocidade < -0.05 ? a.recuo - l.velocidade * l.dt : l.velocidade > 0.5 ? 0 : a.recuo;
     a.maiorRecuo = Math.max(a.maiorRecuo, a.recuo);
     // de meio em meio segundo parado, olha de novo como ele ficou
-    if (this.parado > 0.4 && Math.floor((this.parado + 0.1) * 2) !== Math.floor((this.parado + 0.1 - l.dt) * 2)) this.jeito = avaliarParada(this.cidade.ruas, l.x, l.z, l.rumo, this.medidas);
+    if (this.parado > 0.4 && Math.floor((this.parado + 0.1) * 2) !== Math.floor((this.parado + 0.1 - l.dt) * 2)) this.jeito = this.noTrabalho(l.x, l.z) ? new Set() : avaliarParada(this.cidade.ruas, l.x, l.z, l.rumo, this.medidas);
     for (const [id, c] of Object.entries(l.carros)) if (a.carros[id]) a.carros[id] = c;
     const pancada = novas > 0 ? Math.max(0.4, l.pancada) : 0;
     this.levarCoisas(a, l.dt, pancada);

@@ -2,7 +2,8 @@ import { catalogo } from '../../garagem/catalogo';
 import { VAGAS, vagaDe } from '../../lugares/restaurante/vagas';
 import { type CarroEscalado, type Jantar, TURNOS, type TurnoEscalado } from './escala';
 import { sorteio } from './frota';
-import { ENQUANTO_ISSO, FREGUESES, type Fregues } from './fregueses';
+import type { Cuidado } from './cuidado';
+import { COM_CUIDADO, ENQUANTO_ISSO, FREGUESES, type Fregues } from './fregueses';
 import { cabeNaVaga } from './patio';
 
 /** Até este dia de trabalho o movimento cresce; depois, varia. */
@@ -33,8 +34,10 @@ const SOLTAS = VAGAS.filter(({ id }) => !DE_TRAS.includes(id) && !vagaDe(id).pre
 
 /** Um cliente ao volante leva uns 15 s da esquina à faixa: chegando de tantos em tantos segundos, um já vê o outro parado. */
 const QUASE_JUNTOS = [8, 14] as const;
-/** Quanto se fica à mesa, em segundos. */
-const MESA = [280, 450] as const;
+/** Quanto se fica à mesa, em segundos; quem avisa que é rapidinho, e quem avisa que vai longe. */
+const MESA = [290, 400] as const;
+const RAPIDINHO = [250, 275] as const;
+const VAI_LONGE = [430, 470] as const;
 
 /**
  * Quando cada um chega, em ondas: o começo é calmo, com um ou dois, depois vêm dois ou três quase juntos, e quem sobrar
@@ -50,10 +53,23 @@ function chegadas(r: Sorte, n: number, comeco: number): number[] {
   return horas.slice(0, n);
 }
 
-/** Quanto cada um janta: os do pico pedem a conta quase ao mesmo tempo, na hora da saída. */
-function jantas(r: Sorte, horas: readonly number[]): number[] {
+interface Mesa {
+  janta: number;
+  pista?: 'rapido' | 'demora';
+}
+
+/**
+ * Quanto cada um janta. Todos pedem a conta mais ou menos na mesma hora, perto do fim; mas dos que chegaram quase juntos um
+ * é rapidinho e outro vai longe, e avisam: é por aí que se escolhe quem fica na frente de quem.
+ */
+function jantas(r: Sorte, horas: readonly number[]): Mesa[] {
   const saida = (horas.at(-1) ?? 0) + inteiro(r, 300, 360);
-  return horas.map((h, i) => Math.min(MESA[1], Math.max(MESA[0], i ? saida - h + inteiro(r, -25, 25) : inteiro(r, 290, 370))));
+  const mesas = horas.map((h, i): Mesa => ({ janta: Math.min(MESA[1], Math.max(MESA[0], i ? saida - h + inteiro(r, -25, 25) : inteiro(r, 290, 370))) }));
+  const juntos = embaralhar(r, horas.flatMap((h, i) => (horas.some((o, k) => k !== i && Math.abs(o - h) <= QUASE_JUNTOS[1]) ? [i] : [])));
+  const [ligeiro, folgado] = juntos;
+  if (ligeiro !== undefined) mesas[ligeiro] = { janta: inteiro(r, ...RAPIDINHO), pista: 'rapido' };
+  if (folgado !== undefined) mesas[folgado] = { janta: inteiro(r, ...VAI_LONGE), pista: 'demora' };
+  return mesas;
 }
 
 /**
@@ -93,10 +109,19 @@ export function turnoSorteado(n: number, semente: number): TurnoEscalado {
   // quem está preso pede logo no começo, e o primeiro a chegar dá tempo de resolver isso
   const horas = chegadas(r, fora.length, preso ? inteiro(r, 100, 130) : 3);
   const mesa = jantas(r, horas);
+  // um dos que não disseram quanto demoram pede um cuidado com o carro; sombra, só se há vaga no térreo
+  const calados = fora.flatMap((_, k) => (mesa[k]!.pista ? [] : [k]));
+  const cuidadoso = r() < 0.75 && calados.length ? um(r, calados) : -1;
+  const cuidado: Cuidado = r() < 0.5 && livres.filter((id) => !emCima(id)).length > 1 ? 'coberto' : 'macio';
+  const diz = (f: Fregues, k: number): Pick<Jantar, 'entra' | 'pista' | 'cuidado' | 'janta'> => {
+    const { janta, pista } = mesa[k]!;
+    if (k === cuidadoso) return { janta, cuidado, entra: um(r, COM_CUIDADO[cuidado]) };
+    return pista ? { janta, pista, entra: f.chega[pista] } : { janta, entra: um(r, f.chega.solto) };
+  };
   const jantares = quem.map((f): Jantar => {
     const [i, k] = [dentro.indexOf(f), fora.indexOf(f)];
     const calma = Math.round(Math.max(60, (i === 0 && preso ? 130 : 95) * f.calma * pressa));
-    const quando = i < 0 ? { chega: horas[k]!, entra: um(r, f.chega), janta: mesa[k]! } : { chega: null, janta: i ? inteiro(r, 190, 250) : preso ? inteiro(r, 5, 15) : inteiro(r, 80, 120) };
+    const quando = i < 0 ? { chega: horas[k]!, ...diz(f, k) } : { chega: null, janta: i ? inteiro(r, 190, 250) : preso ? inteiro(r, 5, 15) : inteiro(r, 80, 120) };
     return { carro: f.id, ...quando, passou: passou[(i < 0 ? dentro.length + k : i) % passou.length]!, pede: um(r, f.pede), base: f.base, calma, limite: Math.round(calma * 3.6) };
   });
   const [nome, resumo] = um(r, NOMES);

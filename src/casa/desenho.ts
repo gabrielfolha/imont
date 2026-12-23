@@ -1,28 +1,34 @@
-import { type Acabamento, acabamento, cor } from '../cenario/camadas';
+import { type Acabamento, acabamento, misturarCor } from '../cenario/camadas';
 import { vidro as quartoFalso } from '../cenario/construcao/aberturas';
 import { Malha, type OpcoesFace, type P3 } from '../cenario/malha';
 import { sorteio } from '../mapa/sorteio';
+import { salaEm } from './claridade';
 import type { Andar, Chao, Comodo, Escada, Guarda, Planta, Ret, Tinta, Vao } from './formato';
 import { MOVEIS } from './moveis';
-import { DIRECAO, type Folha, MURO, OLHA, type ParedePronta, TRILHO, aprontar, dimensoes, guardaDoLance, lance, motorDoPortao } from './obra';
+import { DIRECAO, type Folha, MURO, OLHA, type ParedePronta, TRILHO, aprontar, dimensoes, guardaDoLance, lance, motorDoPortao, numerar } from './obra';
 
 /** Onde cada coisa é desenhada: a casca aparece sempre, e o resto só com quem joga por perto. */
 export interface Telas {
-  /** Fachada, telhado, muro, garagem e sacada. */
+  /** Fachada, telhado, muro e pátio: o que toma sol e chuva. */
   fora: Malha;
+  /** O que aparece da rua mas tem teto em cima: garagem, varanda e sacada. */
+  abrigo: Malha;
   /** O vidro da sacada, que se vê da rua. */
   foraVidro: Malha;
   /** As janelas vistas de longe, com um cômodo de mentira atrás. */
   longe: Malha;
-  /** O que é fino demais para se ver de longe: blocos do pátio e juntas do piso. */
+  /** Os blocos do pátio, finos demais para se verem de longe. */
   perto: Malha;
+  /** Os cômodos, o que há neles e as juntas do piso da garagem. */
   dentro: Malha;
   dentroVidro: Malha;
 }
 
-/** Quanto da luz do céu chega a cada lugar. */
-const LUZ = { comodo: 0.5, garagem: 0.55, sacada: 0.85 } as const;
-const JUNTA = 0.004;
+const JUNTA = 0.003;
+/** Metade do vão entre dois blocos do pátio. */
+const FRESTA = 0.0025;
+/** Onde caem as manchas de chuva da parede de fora. */
+const SEMENTE = 0.37;
 
 const pronta = new WeakMap<Tinta, Acabamento>();
 /** O acabamento de uma tinta da planta. */
@@ -36,8 +42,6 @@ export function acabar(planta: Planta, nome: string): Acabamento {
   }
   return a;
 }
-
-const luzDe = (c: Comodo | null): number => (!c ? 1 : !c.aberto ? LUZ.comodo : c.piso && c.area[3] - c.area[1] < 2 ? LUZ.sacada : LUZ.garagem);
 
 /** Os trechos da linha de um lado da parede em que se vê cada cômodo; nulo é o lado de fora. */
 function comodosAoLongo(p: ParedePronta, sinal: 1 | -1, andar: Andar): { s0: number; s1: number; c: Comodo | null }[] {
@@ -77,9 +81,11 @@ function revestir(m: Malha, fino: Malha, planta: Planta, nome: string, x0: numbe
     // peça deitada: a altura é metade da largura
     for (let k = Math.ceil((y0 - y + 0.02) / (l / 2)); y + (k * l) / 2 < y1 - 0.02; k++) fino.placa(x0, x1, y + (k * l) / 2 - JUNTA / 2, y + (k * l) / 2 + JUNTA / 2, z + 0.001, j);
   } else if (relevo?.tipo === 'ripado') {
+    // o fundo entre as ripas quase não recebe luz
+    m.placa(x0, x1, y0, y1, z + 0.001, { ...a, tinta: misturarCor(a.tinta, [0, 0, 0], 0.62) }, o);
     const n = Math.max(1, Math.round((x1 - x0) / relevo.passo));
     const passo = (x1 - x0) / n;
-    for (let k = 0; k < n; k++) fino.caixa(x0 + passo * (k + 0.2), x0 + passo * (k + 0.8), y0, y1, z, z + 0.014, a, 'fed');
+    for (let k = 0; k < n; k++) fino.caixa(x0 + passo * (k + 0.17), x0 + passo * (k + 0.83), y0, y1, z, z + 0.016, a, 'fed');
   }
 }
 
@@ -116,18 +122,37 @@ export function barras(m: Malha, x0: number, x1: number, y0: number, y1: number,
 /** O desenho da casa, em passos curtos: a casca sai de uma vez, e o que é de perto entra aos poucos. */
 export class Desenho {
   private readonly r = sorteio(4177);
+  private readonly numeros: Map<Comodo, number>;
+  /** Até onde sobe a parede de fora. */
+  private readonly alto: number;
   private t: Telas;
   private readonly paredes: { andar: Andar; prontas: readonly ParedePronta[] }[];
 
-  constructor(private readonly planta: Planta, telas: Pick<Telas, 'fora' | 'foraVidro' | 'longe'>) {
+  constructor(private readonly planta: Planta, telas: Pick<Telas, 'fora' | 'abrigo' | 'foraVidro' | 'longe'>) {
+    this.numeros = numerar(planta);
+    this.alto = Math.max(...planta.blocos.map(({ caixa }) => caixa[4]));
     this.t = { ...telas, perto: new Malha(), dentro: new Malha(), dentroVidro: new Malha() };
     this.paredes = planta.andares.map((andar) => ({ andar, prontas: andar.paredes.map((w) => aprontar(w, andar)) }));
+  }
+
+  /** Em que malha se desenha o que é deste cômodo, e onde vai o detalhe que só se vê de perto. Sem cômodo, é a rua. */
+  private pincel(c: Comodo | null, andar: Andar, desenhar: (m: Malha, fino: Malha) => void): void {
+    const { t } = this;
+    const [m, fino] = !c ? [t.fora, t.perto] : [c.aberto ? t.abrigo : t.dentro, t.dentro];
+    const o = c ? { solo: andar.y, semente: this.numeros.get(c)! } : { solo: 0, semente: SEMENTE };
+    m.com(o, () => (fino === m ? desenhar(m, m) : fino.com(o, () => desenhar(m, fino))));
+  }
+
+  /** Todas as malhas na mesma base. */
+  private emTodas(q: Parameters<Malha['em']>[0], desenhar: () => void): void {
+    const { t } = this;
+    [t.fora, t.abrigo, t.dentro, t.perto].reduceRight<() => void>((dentro, m) => () => m.em(q, dentro), desenhar)();
   }
 
   /** A casca, que aparece de longe. As juntas do piso dela são de perto, e ficam para depois. */
   casca(): void {
     const { planta, t: { fora } } = this;
-    fora.com({ solo: 0, semente: 0.37 }, () => {
+    fora.com({ solo: 0, semente: SEMENTE }, () => {
       this.levantar(true);
       for (const { caixa: [x0, y0, z0, x1, y1, z1], tinta, nome } of planta.blocos) fora.caixa(x0, x1, y0, y1, z0, z1, acabar(planta, tinta), nome === 'laje' ? 'c' : 'ftedcb', { topo: y1 });
       this.muros();
@@ -144,7 +169,7 @@ export class Desenho {
     for (const { andar, prontas } of this.paredes) {
       yield* this.levantarAosPoucos(andar);
       // da garagem e da sacada só faltam as juntas: a casca, desenhada de novo, vai para o lixo
-      this.t = { ...tudo, fora: new Malha(), foraVidro: new Malha(), longe: new Malha() };
+      this.t = { ...tudo, fora: new Malha(), abrigo: new Malha(), foraVidro: new Malha(), longe: new Malha() };
       for (const p of prontas) this.parede(p, andar, true);
       for (const c of andar.comodos) if (c.aberto) this.comodo(c, andar);
       this.t = tudo;
@@ -154,8 +179,8 @@ export class Desenho {
         yield;
       }
     }
-    for (const e of planta.escadas) this.escada(e, dentro);
-    for (const g of planta.guardas) if (g.tipo === 'ferro') dentro.com({ luz: LUZ.comodo }, () => this.guarda(g, dentro));
+    for (const e of planta.escadas) this.escada(e);
+    for (const g of planta.guardas) if (g.tipo === 'ferro') dentro.com({ semente: this.salaDe(g.linha[0], g.y + 0.5, g.linha[1] + 0.3) }, () => this.guarda(g, dentro));
     yield;
     for (const q of planta.quintal) yield* this.blocos(q);
   }
@@ -181,20 +206,18 @@ export class Desenho {
   }
 
   private parede(p: ParedePronta, andar: Andar, aberto: boolean): void {
-    const { planta, t } = this;
+    const { planta } = this;
     const g = p.parede.grossura / 2;
+    const deFora = (c: Comodo | null) => !c || !!c.aberto;
     for (const sinal of [-1, 1] as const) {
       const dono = (sinal < 0 ? p.parede.menos : p.parede.mais) ?? null;
       const k = sentido(p, sinal);
       const vista = comodosAoLongo(p, sinal, andar);
-      const deFora = (c: Comodo | null) => !c || !!c.aberto;
-      const m = aberto ? t.fora : t.dentro;
-      const fino = aberto ? t.perto : t.dentro;
-      m.em(noQuadro(p, sinal), () => fino.em(fino === m ? { x: 0, z: 0, dx: 1, dz: 0 } : noQuadro(p, sinal), () => {
+      this.emTodas(noQuadro(p, sinal), () => {
         for (const { s0, s1, c } of vista) {
           if (deFora(c) !== aberto) continue;
-          m.com({ luz: luzDe(c), solo: andar.y }, () => fino.com({ luz: luzDe(c), solo: andar.y }, () => {
-            const o = { topo: andar.y + andar.pe };
+          this.pincel(c, andar, (m, fino) => {
+            const o = { topo: c ? andar.y + andar.pe : this.alto };
             for (const q of p.trechos) {
               const [a, b] = [Math.max(q.s0, s0), Math.min(q.s1, s1)];
               if (b - a < 1e-4) continue;
@@ -205,18 +228,18 @@ export class Desenho {
               if (corte < q.y1) revestir(m, fino, planta, dono ?? c?.parede ?? planta.fora, x0, x1, corte, q.y1, g, andar.y, o);
               if (c?.rodape && q.y0 === andar.y) m.caixa(x0, x1, andar.y, andar.y + 0.08, g, g + 0.012, acabar(planta, c.rodape), 'fc');
             }
-          }));
+          });
         }
         for (const v of p.parede.vaos ?? []) {
           const meio = (v.de + v.ate) / 2;
           const c = vista.find((q) => meio >= q.s0 && meio <= q.s1)?.c ?? null;
           if (deFora(c) !== aberto) continue;
           const [x0, x1] = k > 0 ? [v.de, v.ate] : [-v.ate, -v.de];
-          m.com({ luz: luzDe(c), solo: andar.y }, () => this.vao(v, m, aberto, p, sinal, x0, x1, andar.y, g, acabar(planta, dono ?? c?.parede ?? planta.fora)));
+          this.pincel(c, andar, (m) => this.vao(v, m, aberto, p, sinal, x0, x1, andar.y, g, acabar(planta, dono ?? c?.parede ?? planta.fora)));
         }
-      }));
+      });
     }
-    for (const [i, solta] of p.solta.entries()) if (solta && aberto === this.pontaDeFora(p, i, andar)) this.ponta(p, i, andar, aberto ? t.fora : t.dentro);
+    for (const [i, solta] of p.solta.entries()) if (solta && aberto === this.pontaDeFora(p, i, andar)) this.ponta(p, i, andar);
     for (const v of p.parede.vaos ?? []) this.soleira(p, v, andar, aberto);
   }
 
@@ -231,12 +254,12 @@ export class Desenho {
   }
 
   /** A cabeça de uma parede que acaba no meio do cômodo. */
-  private ponta(p: ParedePronta, i: number, andar: Andar, m: Malha): void {
+  private ponta(p: ParedePronta, i: number, andar: Andar): void {
     const g = p.parede.grossura / 2;
     const s = i ? p.s1 : p.s0;
     const c = this.em(andar, p.emX ? s + (i ? 0.05 : -0.05) : p.meio, p.emX ? p.meio : s + (i ? 0.05 : -0.05));
     const [x0, x1, z0, z1] = p.emX ? [s, s, p.meio - g, p.meio + g] : [p.meio - g, p.meio + g, s, s];
-    m.com({ luz: luzDe(c), solo: andar.y }, () => m.caixa(x0, x1, p.y0, p.y1, z0, z1, acabar(this.planta, c?.parede ?? this.planta.fora), p.emX ? (i ? 'd' : 'e') : i ? 'f' : 't'));
+    this.pincel(c, andar, (m) => m.caixa(x0, x1, p.y0, p.y1, z0, z1, acabar(this.planta, c?.parede ?? this.planta.fora), p.emX ? (i ? 'd' : 'e') : i ? 'f' : 't'));
   }
 
   /** Metade da grossura do vão, do meio da parede até este lado, com o que se vê nele. */
@@ -257,10 +280,10 @@ export class Desenho {
     }
     // a esquadria é uma só, no meio da parede: quem a desenha é o lado da rua
     if (!rua) return;
-    const { fora, longe } = this.t;
+    const { longe } = this.t;
     const e = acabar(planta, 'esquadria');
     const meio = (x0 + x1) / 2;
-    fora.com({ classe: 'miudo', luz: 0.9 }, () => {
+    m.com({ classe: 'miudo' }, () => {
       esquadria(m, x0, x1, y0, y1, 0, 0.045, e, 0.04);
       if (v.tipo === 'basculante') for (const k of [1, 2]) m.caixa(x0 + 0.045, x1 - 0.045, y0 + ((y1 - y0) * k) / 3 - 0.012, y0 + ((y1 - y0) * k) / 3 + 0.012, -0.02, 0.02, e, 'ftcb');
       else if (v.tipo === 'janela') m.caixa(meio - 0.03, meio + 0.03, y0 + 0.045, y1 - 0.045, -0.02, 0.02, e, 'fted');
@@ -281,9 +304,10 @@ export class Desenho {
       const piso = [a, b].find((c) => c?.piso && !c.aberto)?.piso ?? a?.piso ?? b?.piso;
       const daCasca = !a || !b || !!a.aberto || !!b.aberto;
       if (piso && daCasca === aberto) {
-        const m = aberto ? t.fora : t.dentro;
+        const m = aberto ? t.abrigo : t.dentro;
+        const dono = [a, b].find((c) => c?.piso && !c.aberto) ?? a ?? b;
         const r: Ret = p.emX ? [v.de, p.meio - g, v.ate, p.meio + g] : [p.meio - g, v.de, p.meio + g, v.ate];
-        m.com({ luz: LUZ.comodo, classe: 'chao' }, () => m.piso(r[0], r[2], andar.y, r[1], r[3], acabar(planta, piso)));
+        m.com({ classe: 'chao', solo: andar.y, semente: this.numeros.get(dono!)! }, () => m.piso(r[0], r[2], andar.y, r[1], r[3], acabar(planta, piso)));
       }
     }
     if (aberto || (v.tipo !== 'janela' && v.tipo !== 'basculante' && v.tipo !== 'correr')) return;
@@ -296,23 +320,23 @@ export class Desenho {
   }
 
   private comodo(c: Comodo, andar: Andar): void {
-    const { planta, t } = this;
-    const [m, fino] = c.aberto ? [t.fora, t.perto] : [t.dentro, t.dentro];
+    const { planta } = this;
     const [x0, z0, x1, z1] = c.area;
     const y = andar.y + andar.pe;
-    m.com({ luz: luzDe(c), solo: andar.y }, () => fino.com({ luz: luzDe(c), solo: andar.y }, () => {
+    this.pincel(c, andar, (m, fino) => {
       if (c.piso) assoalhar(m, fino, planta, c.piso, c.area, andar.y);
       if (c.forro) m.piso(x0, x1, y, z0, z1, acabar(planta, c.forro), true);
       if (c.lampada) {
         const [x, z] = c.lampada;
-        m.caixa(x - 0.17, x + 0.17, y - 0.045, y, z - 0.17, z + 0.17, acabamento('liso', '#f7f5ee', { aspereza: 0.6 }), 'ftedb');
+        // embutida: só o aro aparece
+        m.caixa(x - 0.15, x + 0.15, y - 0.012, y, z - 0.15, z + 0.15, acabamento('liso', '#f7f5ee', { aspereza: 0.6 }), 'ftedb');
       }
-    }));
+    });
   }
 
   /** A grossura da laje à mostra: na fachada e em volta do vazio da escada. */
   private bordas(andar: Andar, aberto: boolean): void {
-    const { planta, t } = this;
+    const { planta } = this;
     const lajes = andar.lajes ?? [];
     const y0 = andar.y - (andar.laje ?? 0);
     for (const r of lajes) {
@@ -329,18 +353,24 @@ export class Desenho {
           const s = (s0 + s1) / 2;
           const c = this.em(andar, emX ? s : meio + fora * 0.1, emX ? meio + fora * 0.1 : s);
           if ((!c || !!c.aberto) !== aberto) continue;
-          const m = aberto ? t.fora : t.dentro;
           const [x0, x1, z0, z1] = emX ? [s0, s1, meio, meio] : [meio, meio, s0, s1];
-          m.com({ luz: luzDe(c), solo: 0 }, () => m.caixa(x0, x1, y0, andar.y, z0, z1, acabar(planta, c?.parede ?? planta.fora), emX ? (fora > 0 ? 'f' : 't') : fora > 0 ? 'd' : 'e'));
+          this.pincel(c, andar, (m) => m.caixa(x0, x1, y0, andar.y, z0, z1, acabar(planta, c?.parede ?? planta.fora), emX ? (fora > 0 ? 'f' : 't') : fora > 0 ? 'd' : 'e'));
         }
       }
     }
   }
 
-  private escada(e: Escada, m: Malha): void {
-    const { planta } = this;
+  private salaDe(x: number, y: number, z: number): number {
+    return salaEm(this.planta, x, y, z);
+  }
+
+  private escada(e: Escada): void {
+    const { planta, t: { dentro: m } } = this;
+    const [ex0, ez0, ex1, ez1] = e.area;
+    // o lance de baixo é do térreo; o patamar e o de cima já recebem a luz do corredor
+    const semente = this.salaDe((ex0 + ex1) / 2, e.y0 > 0 ? e.y1 + 1.5 : 1, (ez0 + ez1) / 2);
     const [piso, corpo] = [acabar(planta, e.piso), acabar(planta, e.corpo)];
-    m.com({ luz: LUZ.comodo, solo: e.y0 - 0.4 }, () => {
+    m.com({ solo: e.y0 - 0.4, semente }, () => {
       if (!e.degraus) {
         const [x0, z0, x1, z1] = e.area;
         m.com({ classe: 'chao' }, () => m.piso(x0, x1, e.y1, z0, z1, piso));
@@ -368,7 +398,7 @@ export class Desenho {
       });
     });
     const g = guardaDoLance(e);
-    if (g) this.corrimao(e, m);
+    if (g) m.com({ semente }, () => this.corrimao(e, m));
   }
 
   /** Guarda-corpo inclinado, de barras em pé. */
@@ -378,12 +408,10 @@ export class Desenho {
     const a = acabar(this.planta, 'ferro');
     const em = (d: number, y: number): P3 => [pe[0] + dx * d + gx * (largura / 2 + 0.02), y, pe[1] + dz * d + gz * (largura / 2 + 0.02)];
     const nariz = (d: number) => e.y0 + espelho + (d / corre) * (e.y1 - e.y0 - espelho);
-    m.com({ luz: LUZ.comodo }, () => {
-      m.tubo(em(0, nariz(0) + 0.9), em(corre, nariz(corre) + 0.9), 0.022, a, 6);
-      m.tubo(em(0, nariz(0) + 0.08), em(corre, nariz(corre) + 0.08), 0.014, a, 5);
-      m.com({ classe: 'miudo' }, () => {
-        for (let d = 0.02; d < corre; d += pisada / 2) m.tubo(em(d, nariz(d) + 0.08), em(d, nariz(d) + 0.9), 0.009, a, 4);
-      });
+    m.tubo(em(0, nariz(0) + 0.9), em(corre, nariz(corre) + 0.9), 0.022, a, 6);
+    m.tubo(em(0, nariz(0) + 0.08), em(corre, nariz(corre) + 0.08), 0.014, a, 5);
+    m.com({ classe: 'miudo' }, () => {
+      for (let d = 0.02; d < corre; d += pisada / 2) m.tubo(em(d, nariz(d) + 0.08), em(d, nariz(d) + 0.9), 0.009, a, 4);
     });
   }
 
@@ -458,16 +486,17 @@ export class Desenho {
 
   /** Blocos soltos em espinha de peixe, cada um de um tom, por cima do piso liso. */
   private *blocos({ area: [x0, z0, x1, z1], tinta }: Chao): Generator<void> {
-    const { relevo } = this.planta.tintas[tinta]!;
+    const { camada, relevo } = this.planta.tintas[tinta]!;
     if (relevo?.tipo !== 'espinha') return;
-    const { bloco: w, tons } = relevo;
+    const { bloco: w, junta, tons } = relevo;
     const { perto } = this.t;
+    perto.piso(x0, x1, 0.002, z0, z1, acabamento(camada, junta, { classe: 'tinta' }));
     const r = sorteio(918);
-    const cores = tons.map((c) => acabamento('cimentado', cor(c), { classe: 'tinta' }));
+    const cores = tons.map((c) => acabamento(camada, c, { classe: 'tinta' }));
     const por = (a: number, b: number, l: number, f: number) => {
-      const [p0, p1, q0, q1] = [Math.max(x0, a * w + 0.004), Math.min(x1, (a + l) * w - 0.004), Math.max(z0, b * w + 0.004), Math.min(z1, (b + f) * w - 0.004)];
+      const [p0, p1, q0, q1] = [Math.max(x0, a * w + FRESTA), Math.min(x1, (a + l) * w - FRESTA), Math.max(z0, b * w + FRESTA), Math.min(z1, (b + f) * w - FRESTA)];
       const a0 = cores[Math.floor(r() * cores.length)]!;
-      if (p1 - p0 > 0.01 && q1 - q0 > 0.01) perto.piso(p0, p1, 0.003, q0, q1, a0);
+      if (p1 - p0 > 0.01 && q1 - q0 > 0.01) perto.piso(p0, p1, 0.004, q0, q1, a0);
     };
     // a cada volta, um deitado e um em pé; a fileira seguinte começa um bloco para o lado
     for (let k = Math.floor(z0 / w) - 3; k <= Math.ceil(z1 / w); k++) {
@@ -488,32 +517,34 @@ export class Desenho {
     const c = this.em(andar, mo.x, mo.z);
     const q = { x: mo.x, z: mo.z, y: andar.y + y, dx: fz, dz: -fx };
     // `solo` é na base local: o pé do móvel, menos o que ele já está acima do piso
-    t.dentro.em(q, () => t.dentroVidro.em(q, () => t.dentro.com({ luz: luzDe(c), solo: -y }, () => {
+    t.dentro.em(q, () => t.dentroVidro.em(q, () => t.dentro.com({ solo: -y, semente: c ? this.numeros.get(c)! : this.numeros.size }, () => {
       MOVEIS[mo.tipo]!.desenhar({ m: t.dentro, v: t.dentroVidro, tinta: (n) => acabar(planta, n) }, l, f, a, mo.tinta ? acabar(planta, mo.tinta) : null);
     })));
   }
 }
 
-/** A folha sozinha, fechada, com a origem no canto da dobradiça: x corre com ela e z a atravessa. */
-export function desenharFolha(m: Malha, v: Malha, planta: Planta, f: Folha): void {
+/** A folha sozinha, fechada, com a origem no canto da dobradiça: x corre com ela e z a atravessa. `mais` e `menos` são os cômodos de cada lado. */
+export function desenharFolha(m: Malha, v: Malha, planta: Planta, f: Folha, [mais, menos]: readonly [number, number]): void {
   const [l, a] = [f.s1 - f.s0, acabar(planta, f.tinta)];
   const puxador = acabamento('liso', '#a9adaf', { aspereza: 0.4, metal: true });
   if (f.tipo === 'portinha') return barras(m, 0.02, l - 0.02, 0.05, f.alto, 0, a);
   if (f.tipo === 'correr') {
-    esquadria(m, 0, l, 0.045, f.alto - 0.045, -0.018, 0.045, a, 0.012);
-    v.placa(0.04, l - 0.04, 0.09, f.alto - 0.09, -0.018, a);
-    m.caixa(0.012, 0.035, 0.95, 1.15, -0.03, 0.0, puxador, 'fted');
+    m.com({ semente: mais }, () => {
+      esquadria(m, 0, l, 0.045, f.alto - 0.045, -0.018, 0.045, a, 0.012);
+      v.placa(0.04, l - 0.04, 0.09, f.alto - 0.09, -0.018, a);
+      m.caixa(0.012, 0.035, 0.95, 1.15, -0.03, 0.0, puxador, 'fted');
+    });
     return;
   }
   const [x0, x1, y1] = [0.022, l - 0.022, f.alto - 0.022];
-  m.com({ luz: 0.6, solo: -0.3 }, () => {
-    m.caixa(x0, x1, 0.008, y1, -0.018, 0.018, a, 'ftedcb', { girar: true });
-    for (const z of [1, -1]) {
+  for (const z of [1, -1]) {
+    m.com({ solo: -0.3, semente: z > 0 ? mais : menos }, () => {
+      m.caixa(x0, x1, 0.008, y1, -0.018, 0.018, a, z > 0 ? 'fedcb' : 't', { girar: true });
       m.caixa(x1 - 0.09, x1 - 0.05, 0.94, 1.1, z > 0 ? 0.018 : -0.022, z > 0 ? 0.022 : -0.018, puxador, 'ftedcb');
       m.tubo([x1 - 0.07, 1.04, z * 0.02], [x1 - 0.07, 1.04, z * 0.06], 0.009, puxador, 5);
       m.tubo([x1 - 0.07, 1.04, z * 0.06], [x1 - 0.19, 1.035, z * 0.06], 0.009, puxador, 5, 0.008, true);
-    }
-  });
+    });
+  }
 }
 
 /** O portão, com a ponta que fecha em x = 0 e o corpo para trás dela, em x negativo. `dentro` diz de que lado, em z, fica a garagem. */

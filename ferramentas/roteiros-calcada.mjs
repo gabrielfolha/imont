@@ -51,7 +51,15 @@ const ferramentas = () => {
       aPe.suavizar = () => undefined;
       aPe.enquadrar = (camera) => { camera.fov = fov; camera.position.set(...a); camera.lookAt(...b); return true; };
     },
-    /** Um pedaço reto de calçada, perto de quem joga, todo ao sol ou todo na sombra. */
+    /** O melhor pedaço de calçada que houver: comprido e ao sol, se der; senão mais curto, e por fim com sol e sombra misturados. */
+    trecho(tamanho = 13, luz = [true, false, null]) {
+      for (const sol of luz) for (const t of [tamanho, tamanho * 0.75, tamanho * 0.5]) {
+        const q = this.calcada(sol, t);
+        if (q) return q;
+      }
+      throw new Error('não há calçada reta por perto');
+    },
+    /** Um pedaço reto de calçada, perto de quem joga, todo ao sol ou todo na sombra. Sem `sol`, tanto faz. */
     calcada(sol, tamanho = 13) {
       const { x, z } = aPe.quem;
       const l = [];
@@ -64,7 +72,7 @@ const ferramentas = () => {
         for (let s = 0; s + tamanho <= t; s += 4) {
           const c = [a[0] + ux * s, a[2] + uz * s];
           const pontos = [0.1, 0.35, 0.6, 0.9].map((q) => emSol(c[0] + ux * tamanho * q, c[1] + uz * tamanho * q));
-          if (pontos.every((q) => q === sol)) l.push({ c, ux, uz, largura: p.largura, longe: longe + Math.abs(s - t / 2) * 0.1 });
+          if (sol === null || pontos.every((q) => q === sol)) l.push({ c, ux, uz, largura: p.largura, longe: longe + Math.abs(s - t / 2) * 0.1 });
         }
       }
       return l.sort((p, q) => p.longe - q.longe)[0] ?? null;
@@ -136,15 +144,12 @@ const rosto = async (pagina, foto, nome, silhueta, cabelos) => {
 };
 
 const grupo = async (pagina, foto, sol, quais, nome) => {
-  const achou = await pagina.evaluate(([s, l]) => {
-    const { calcada, formar, olhar } = window.__cal;
-    const q = (window.__trecho = calcada(s));
-    if (!q) return false;
+  await pagina.evaluate(([s, l]) => {
+    const { formar, olhar } = window.__cal;
+    const q = (window.__trecho = window.__cal.trecho(13, [s, null]));
     formar(q, l);
     olhar([q.c[0], 1.6, q.c[1]], [q.c[0] + q.ux * 6, 1.05, q.c[1] + q.uz * 6], 42);
-    return true;
   }, [sol, quais]);
-  if (!achou) return console.log(`${nome}: não achei calçada`);
   await andarParado(pagina, 1.5);
   await foto(`calcada-${nome}`);
   await pagina.evaluate((l) => { window.__cal.formar(window.__trecho, l, { costas: true }); }, quais);
@@ -157,7 +162,7 @@ export async function calcada({ pagina, foto }) {
   await comecarNaCalcada(pagina);
   await pagina.evaluate(() => {
     const { aPe, vida } = window.__imont.jogo;
-    const q = window.__cal.calcada(true) ?? window.__cal.calcada(false);
+    const q = window.__cal.trecho();
     const rumo = Math.atan2(q.ux, q.uz);
     window.__q = { ...q, rumo };
     aPe.comecar({ x: q.c[0], z: q.c[1], rumo }, window.__cal.chao(q.c[0], q.c[1]));
@@ -187,7 +192,17 @@ export async function calcada({ pagina, foto }) {
   await grupo(pagina, foto, false, [10, 12, 13, 14, 15, 16, 17, 18, 5], 'sombra');
   // entrando num carro, visto de lado
   await pagina.evaluate(() => window.__cal.olhar(null));
-  console.log('carro', await pagina.evaluate(() => window.__imont.pertoDeUmParado()));
+  console.log('carro', await pagina.evaluate(() => {
+    const { jogo, pertoDeUmParado } = window.__imont;
+    const outro = pertoDeUmParado();
+    if (outro) return outro;
+    // sem carro parado por perto, serve o dele
+    const { pos, rot } = jogo.passeio.foto();
+    const r = 2 * Math.atan2(rot[1], rot[3]);
+    const [x, z] = [pos[0] + Math.cos(r) * 1.5, pos[2] - Math.sin(r) * 1.5];
+    jogo.aPe.comecar({ x, z, rumo: r - Math.PI / 2 }, window.__cal.chao(x, z));
+    return 'o dele';
+  }));
   await andarParado(pagina, 1.2);
   await pagina.evaluate(() => {
     const { jogo } = window.__imont;
@@ -211,7 +226,7 @@ export async function calcada({ pagina, foto }) {
   await pagina.evaluate(() => window.__cal.olhar(null));
 }
 
-/** O cliente do turno na calçada do restaurante, da chegada à entrega da chave. */
+/** O cliente do turno, da rua até a mesa: para na faixa, desce, dá a chave a quem o espera e entra. */
 export async function calcadaCliente({ pagina, foto }) {
   await comecarNaCalcada(pagina);
   await pagina.evaluate(() => {
@@ -224,14 +239,49 @@ export async function calcadaCliente({ pagina, foto }) {
   await ate(pagina, "(j) => j.historia.rotina.dica === 'começar o turno'");
   await tecla(pagina, 'KeyF');
   await ate(pagina, "(j) => j.tela === 'jogando' && j.expediente?.plantao.partida");
-  const agora = () => pagina.evaluate(() => window.__imont.jogo.expediente.recepcao.vez?.estado ?? 'ninguem');
-  for (const [estado, espera] of [['chegando', 2.2], ['comAChave', 0.3], ['entregando', 0.5]]) {
-    for (let t = 0; (await agora()) !== estado; t += 0.25) {
+  // ele espera onde se recebe quem chega
+  await pagina.evaluate(() => {
+    const { jogo } = window.__imont;
+    const { turno } = jogo.expediente;
+    const { x, z, rumo } = turno.sitio.levar(turno.posto);
+    jogo.aPe.comecar({ x, z, rumo }, window.__cal.chao(x, z));
+  });
+  /** O primeiro que apareceu, e o que está fazendo. */
+  const agora = () => pagina.evaluate(() => {
+    const { emCena } = window.__imont.jogo.expediente.recepcao;
+    window.__cliente ??= emCena.entries().next().value;
+    return window.__cliente?.[1].cliente.estado ?? 'ninguem';
+  });
+  // da rua até a faixa, o relógio corre sem desenhar
+  for (let t = 0; (await agora()) !== 'chegando'; t += 0.5) {
+    if (t > 180) throw new Error(`três minutos de turno, e o cliente ficou em ${await agora()}`);
+    await pagina.evaluate(() => {
+      window.__cal.soltar();
+      for (let i = 0; i < 30 && window.__cliente?.[1].cliente.estado !== 'chegando'; i++) window.__imont.jogo.quadro(1 / 60, false);
+    });
+    await pagina.waitForTimeout(16);
+  }
+  /** De lado, com os dois na foto. */
+  const deLado = () => pagina.evaluate(() => {
+    const { p } = window.__cliente[1].cliente.quem;
+    const { x, z } = window.__imont.jogo.aPe.quem;
+    const [dx, dz] = [p.x - x, p.z - z];
+    const d = Math.hypot(dx, dz) || 1;
+    const [mx, mz] = [(p.x + x) / 2, (p.z + z) / 2];
+    const r = Math.max(2.6, d * 0.9);
+    window.__cal.olhar([mx + (dz / d) * r, 1.55, mz - (dx / d) * r], [mx, 1.05, mz], 44);
+  });
+  for (const [estado, espera] of [['chegando', 1.9], ['comAChave', 1.2], ['entregando', 0.3]]) {
+    for (let t = 0; (await agora()) !== estado; t += 0.1) {
       if (t > 60) throw new Error(`o cliente ficou em ${await agora()}, e não chegou a ${estado}`);
-      await andarParado(pagina, 0.25);
+      await andarParado(pagina, 0.1);
     }
     await andarParado(pagina, espera);
     await foto(`calcada-cliente-${estado}`);
+    await deLado();
+    await andarParado(pagina, 0.05);
+    await foto(`calcada-cliente-${estado}-lado`);
+    await pagina.evaluate(() => window.__cal.olhar(null));
   }
 }
 
@@ -241,11 +291,12 @@ export async function calcadaModelos({ pagina, foto }) {
   await pagina.setViewportSize({ width: 800, height: 500 });
   const modelos = await pagina.evaluate(() => {
     const { expediente: e, passeio } = window.__imont.jogo;
-    const c = e.plantao.carro(e.turno.cliente);
+    const [visita, { cliente }] = window.__cliente;
+    const c = e.plantao.carro(visita.carro);
     // daqui em diante o turno não chama mais ninguém
     e.plantao.avancar = () => undefined;
     const { pos, rot } = passeio.foto(c);
-    window.__porta = { cliente: e.recepcao.vez, carro: c, pos, rot, forma: { ...c.objeto.forma } };
+    window.__porta = { cliente, carro: c, pos, rot, forma: { ...c.objeto.forma } };
     return e.turno.garagem.map((f) => f.id);
   });
   console.log(`${modelos.length} modelos`);
@@ -282,7 +333,7 @@ export async function calcadaCusto({ pagina, foto }) {
   await comecarNaCalcada(pagina);
   await pagina.evaluate(() => {
     const { jogo } = window.__imont;
-    const q = window.__cal.calcada(true, 22) ?? window.__cal.calcada(false, 22) ?? window.__cal.calcada(true);
+    const q = window.__cal.trecho(22);
     window.__cal.formar(q, Array.from({ length: 26 }, (_, i) => i), { de: 2.6, passo: 0.75 });
     window.__cal.olhar([q.c[0], 1.7, q.c[1]], [q.c[0] + q.ux * 8, 1, q.c[1] + q.uz * 8], 50);
   });

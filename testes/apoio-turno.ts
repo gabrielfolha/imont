@@ -15,10 +15,13 @@ import { assentar } from '../src/mapa/objetos';
 import type { Pose } from '../src/mapa/vaga';
 import type { Trecho } from '../src/planejador/plano';
 import { DT, NADA, jolt } from './apoio';
+import { Olhos } from './olhos';
 import { motorista } from './rota-turno';
 
 export const escalaDe = (id: string): TurnoEscalado => TURNOS.find((t) => t.id === id)!;
 export const MAO = { ...NADA, freioMao: 1 };
+/** Parado atrás de um cliente mais que isto (s), procura outro caminho. */
+const CANSOU = 6;
 
 /** O restaurante e a rua da frente assentados noutro ponto do mundo, em qualquer rumo e altura. */
 export function assentado(lugar: Lugar3D): Sitio<Mapa> {
@@ -104,16 +107,42 @@ export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[
       p.avancar(1 / 60, () => MAO);
       return c;
     },
-    /** Dirige pelo caminho do planejador, com os comandos do jogador, puxa o freio de mão e desce. */
-    dirigir(trechos: Trecho[]): void {
+    /**
+     * Dirige pelo caminho do planejador, com os comandos do jogador, puxa o freio de mão e desce. Se um cliente aparece na
+     * frente, para e espera; se ele não sai dali, pensa outro caminho com `refazer`.
+     */
+    dirigir(trechos: Trecho[], refazer?: () => Trecho[]): void {
       const c = plantao.de(p.dele)!;
-      const piloto = motorista(t, c, trechos, DT);
+      let [piloto, olhos, sentido, espera, refez, porque] = [motorista(t, c, trechos, DT), new Olhos(p.dele, p.frota), 0 as 1 | -1 | 0, 0, 0, ''];
       for (let i = 0; i * DT < 500 && !piloto.pronto; i++) {
-        p.avancar(DT, () => ({ ...NADA, ...piloto.comando(p) }));
+        const barrado = sentido !== 0 && olhos.barrado(sentido);
+        espera = barrado ? espera + DT : 0;
+        const comando = barrado ? { ...MAO, emJogo: true } : { ...NADA, ...piloto.comando(p) };
+        const v = p.dele.carro.velocidade;
+        if (comando.frente > 0.05 && v > -0.05) sentido = 1;
+        else if (comando.tras > 0.05 && v < 0.05) sentido = -1;
+        p.avancar(DT, () => comando);
         // a rua não para enquanto ele dirige: quem recebeu o carro antes já foi embora
         if (i % 4 === 0) plantao.avancar(4 * DT, null, () => olhando);
+        if (espera < CANSOU || !refazer) continue;
+        espera = 0;
+        c.pose = t.sitio.poseDe(p.dele);
+        try {
+          const refeitos = refazer();
+          piloto = motorista(t, c, refeitos, DT);
+          [olhos, sentido] = [new Olhos(p.dele, p.frota), 0];
+          refez++;
+        } catch (e) {
+          // ainda não há por onde: espera mais um pouco
+          porque = String(e);
+        }
       }
-      if (!piloto.pronto) throw new Error('o carro não chegou');
+      if (!piloto.pronto) {
+        const aqui = t.sitio.poseDe(p.dele);
+        const perto = p.frota.carros.filter((o) => o !== p.dele).map((o) => ({ o, ...t.sitio.poseDe(o) })).map(({ o, x, z }) => ({ o, x, z, d: Math.hypot(x - aqui.x, z - aqui.z) })).sort((a, b) => a.d - b.d).slice(0, 3);
+        const quem = perto.map(({ o, x, z }) => `${plantao.de(o)?.id ?? 'rua'} em ${x.toFixed(1)}, ${z.toFixed(1)}`).join('; ');
+        throw new Error(`o carro ${c.id} não chegou: parou em ${aqui.x.toFixed(1)}, ${aqui.z.toFixed(1)}; perto dele, ${quem}; refez ${refez} vezes ${porque}; pedais ${JSON.stringify(p.dele.carro.pedais)}, ${p.toques} toques`);
+      }
       esperar(0.3);
       p.largar();
     },

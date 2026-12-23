@@ -91,6 +91,17 @@ async function andarAte(pagina, alvo, chegou, segundos = 150) {
   }
 }
 
+/** Entra em casa pelo portão, sobe ao quarto e para ao lado da cama, abrindo o que estiver fechado. */
+async function subirParaDormir(pagina) {
+  await pagina.evaluate(([pontos, cama]) => { window.__ele = window.__quem.andarEmCasa(window.__imont.jogo, pontos, cama); }, [PARA_A_CAMA, CAMA]);
+  try {
+    const s = await apressar(pagina, { fim: ESTA('dormir'), segundos: 60, agora: '() => `faltam ${window.__ele.falta.toFixed(1)} m para o próximo ponto da casa`' });
+    return `${await pagina.evaluate(() => window.__ele.metros.toFixed(0))} m do portão à cama em ${s.toFixed(0)} s`;
+  } finally {
+    await largar(pagina);
+  }
+}
+
 /** Dirige até perto de um ponto, encosta e para. Fotografa o caminho de tempos em tempos. */
 async function dirigirAte(pagina, foto, nome, alvo, aoMenos) {
   await pagina.evaluate(`(() => { const { jogo } = window.__imont; window.__ele = window.__quem.dirigir(jogo, (${alvo})(jogo), ${aoMenos}); })()`);
@@ -119,6 +130,10 @@ const CASA = '(j) => j.historia.rotina.casa.porta';
 const TRABALHO = '(j) => j.historia.cidade.marco("restaurante").porta';
 /** O quadro de chaves fica na calçada do restaurante, nestas coordenadas do lote. */
 const QUADRO = '(j) => { const { x, z, rumo } = j.indice.lotes.restaurante; const [s, c] = [Math.sin(rumo), Math.cos(rumo)]; return { x: x + 1.9 * c - 1.3 * s, z: z - 1.9 * s - 1.3 * c }; }';
+/** Do portão da garagem à cama, nas coordenadas do lote de casa: garagem, sala, cozinha, escada, corredor e quarto. No último ponto ele olha para a cama. */
+const PARA_A_CAMA = [[-1.925, -1.2], [-1.925, 2], [-0.55, 6.5], [-0.55, 8.02], [1.33, 8.02], [1.33, 11.3], [0.65, 11.9], [0.5, 13], [-0.3, 13.8], [-2.9, 13.8], [-2.9, 12.65], [-0.2, 12.65], [0.9, 12.9], [0.9, 9]];
+const CAMA = [2.4, 9];
+const NO_PORTAO = `(j) => { const p = (${CASA})(j); return Math.hypot(p.x - j.aPe.quem.x, p.z - j.aPe.quem.z) < 1.3; }`;
 const ESTA = (dica) => `(j) => j.historia.rotina.dica === '${dica}'`;
 
 /** Entra no carro dele, que está ao alcance da mão. Com a cortina fechada a tecla não vale: ele espera abrir, como faria qualquer um. */
@@ -243,11 +258,15 @@ export async function diaInteiro({ pagina, foto: retrato }) {
   await etapa('marca a casa no mapa', (id) => marcar(pagina, foto, id, 'casa'), async () => undefined);
   await etapa('dirige para casa e estaciona', (id) => dirigirAte(pagina, foto, id, CASA, 0), () => pularDeCarro(pagina, CASA));
   await etapa('desce em casa', () => descer(pagina), () => pular(pagina, CASA));
-  await etapa('anda até o portão', () => andarAte(pagina, CASA, ESTA('dormir')), () => pular(pagina, CASA));
-  await etapa('dorme', async () => {
+  await etapa('anda até o portão', () => andarAte(pagina, CASA, NO_PORTAO), () => pular(pagina, CASA));
+  await etapa('dorme', async (id) => {
+    const como = await subirParaDormir(pagina);
+    await foto(`${id}-cama`);
     await tecla(pagina, 'KeyF');
     await ate(pagina, "(j) => j.historia.rotina.dia.n === 2 && j.tela === 'jogando'", 15);
     await pagina.waitForTimeout(900);
+    if (!(await pagina.evaluate(() => { const { jogo } = window.__imont; return jogo.aPe.quem.pe[1] - jogo.casa.casa.lugar.y > 2.5; }))) throw new Error('não acordou no quarto');
+    return como;
   }, async () => undefined);
   await etapa('fecha e continua no dia 2', async () => {
     await pagina.reload();

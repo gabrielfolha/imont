@@ -7,6 +7,7 @@ import type { Objeto } from '../src/mapa/objetos';
 import type { Pose } from '../src/mapa/vaga';
 import { type Forma2, distancia, vistoDeCima } from '../src/pessoas/mente/plano';
 import { type Trecho, recuar } from '../src/planejador/plano';
+import { Olhos } from './olhos';
 import { guardar, naFrente, proximo, trazer } from './rota-turno';
 
 /** O que ele quer agora: as teclas apertadas e, se for hora de olhar para a tela, o nome da foto. */
@@ -32,6 +33,8 @@ const [LADEIRA, SUBINDO] = [0.05, 1.5];
 const NO_PONTO = 0.03;
 /** Saiu do caminho por mais que isto (m, rad): para e pensa outro de onde está. */
 const [DESVIO, TORTO] = [0.09, 0.07];
+/** Quanto espera, em ms, por um cliente que está passando na frente. */
+const ESPERA_PASSAR = 6000;
 /** Quanto ele tenta deixar entre a lata e o resto, em metros: primeiro com sobra, depois como der. */
 const SOBRA = [0.22, 0.12, 0.05];
 
@@ -227,6 +230,7 @@ export class Jogador {
     if (partida.carro.pedais.freioMao > 0.5) yield* this.tocar('Space', 'KeyS');
     let de = recuar(c.pose!, l / 2);
     let parou = 0;
+    const olhos = new Olhos(partida.dele, partida.frota);
     for (const { curva, metros } of trechos) {
       const s = metros > 0 ? 1 : -1;
       const total = Math.abs(metros);
@@ -253,6 +257,14 @@ export class Jogador {
           const ladeira = girar(partida.carro.foto().rot, [0, 0, s])[1] > LADEIRA;
           const teto = Math.min(ladeira ? SUBINDO : RITMO, Math.sqrt(1.2 * falta) + 0.1);
           if (vel > teto * 0.4 || !enguicado) enguicado = performance.now();
+          // um cliente apareceu no caminho: espera ele passar e, se ele não passa, pensa outro
+          if (olhos.barrado(s)) {
+            const ate = performance.now() + ESPERA_PASSAR;
+            while (olhos.barrado(s) && performance.now() < ate) yield { teclas: ['KeyS'] };
+            if (olhos.barrado(s)) return false;
+            enguicado = 0;
+            continue;
+          }
           const parado = performance.now() - enguicado;
           if (parado > 4000 || Math.abs(lado) > DESVIO || Math.abs(volta(v.rumo - o.rumo)) > TORTO) {
             yield* this.parar();

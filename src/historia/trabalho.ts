@@ -19,6 +19,8 @@ export interface TurnoEmCurso {
   dono(c: CarroDaRua): string | null;
   readonly esperado: CarroDaRua | null;
   barra(c: CarroDaRua): string | null;
+  /** Este ponto da cidade é o restaurante, a calçada ou a rua na frente dele. */
+  emCasa(x: number, z: number): boolean;
 }
 
 /** Do jeito que o turno fecha para o que o dia quer saber. O humor do patrão sai das estrelas e dos raspões. */

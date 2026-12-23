@@ -1,8 +1,13 @@
+import { CUIDADOS, type Cuidado } from './cuidado';
+
 /** Contas do caixa: nada é proibido, mas tudo aparece aqui, quando o dono recebe o carro de volta. */
 
 export const POR_TOQUE = 3;
 export const POR_CORREDOR = 2;
 export const LONGE_DA_GUIA = 1;
+/** O que vale fazer o que o dono pediu, e o que custa não fazer. */
+export const CUIDOU = 4;
+export const NAO_CUIDOU = 3;
 /** Litros que o cliente não estranha, reais por litro a menos e até onde ele desconta. */
 export const GASOLINA = { folga: 3, porLitro: 1, maximo: 6 } as const;
 
@@ -19,6 +24,9 @@ export interface Servico {
   sumiu?: number;
   /** Segundos parado na rua, antes de entrar, porque a faixa estava cheia. */
   naRua?: number;
+  /** O que ele pediu ao largar o carro, e se não foi feito. */
+  cuidado?: Cuidado;
+  descuido?: boolean;
 }
 
 /** De quantos segundos esperando na rua o cliente se lembra na hora de pagar, e quanto desconta. */
@@ -38,6 +46,7 @@ export const paciencia = (segundos: number, calma: number, limite: number): numb
 export function gorjeta(s: Servico): Conta {
   const cheia = Math.round(s.base * (0.3 + 0.7 * s.paciencia));
   const linhas: Conta['linhas'] = [['Gorjeta', cheia]];
+  if (s.cuidado) linhas.push(s.descuido ? [CUIDADOS[s.cuidado].ruim, -NAO_CUIDOU] : [CUIDADOS[s.cuidado].bom, CUIDOU]);
   if (s.toques) linhas.push([s.toques === 1 ? 'Um raspão' : `${s.toques} raspões`, -POR_TOQUE * s.toques]);
   if (s.corredor) linhas.push(['Corredor fechado', -POR_CORREDOR]);
   if (s.longe) linhas.push(['Longe da calçada', -LONGE_DA_GUIA]);

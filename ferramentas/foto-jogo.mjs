@@ -50,7 +50,6 @@ const roteiros = {
   ...doTranco,
   ...dosPassos,
   ...doCentro,
-  ...daCasa,
 };
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));

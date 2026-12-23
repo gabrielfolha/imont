@@ -31,9 +31,10 @@ function jogarNela(escala: TurnoEscalado, cena: Awaited<ReturnType<typeof abrir>
   const mover = (id: string, porta: boolean, preso: string | null = null) => {
     const c = t.carro(id);
     cena.entrar(id);
-    const trechos = porta ? trazer(t, c) : guardar(t, c, undefined, preso ? t.carro(preso) : null);
+    const pensar = () => (porta ? trazer(t, c) : guardar(t, c, undefined, preso ? t.carro(preso) : null));
+    const trechos = pensar();
     const antes = p.tempo;
-    cena.dirigir(trechos);
+    cena.dirigir(trechos, pensar);
     console.log(`${escala.id}: ${c.dono}, ${contarManobras(trechos)} manobras, ${comprimento(trechos).toFixed(0)} m, ${(p.tempo - antes).toFixed(0)} s, toques ${batidas.join(' ') || 0}, ${fatos.at(-1)?.tipo} em ${t.onde(c)}`);
     expect([fatos.at(-1)?.tipo, batidas]).toEqual([preso || porta ? 'largou' : 'guardou', []]);
   };
