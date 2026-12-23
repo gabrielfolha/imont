@@ -121,21 +121,24 @@ export function borracharia(o: Obra): void {
     pneus(o, lado, 0.42, 5);
     pneus(o, lado + (x0 < 1 ? -0.72 : 0.72), 0.42, 3, chance(r, 0.6) ? '#d8d4c8' : undefined);
   }
+  // o ar fica ao lado do vão; onde se encosta vale nas duas versões, que é da de longe que o jogo tira as paradas
+  const ax = x0 + vao + 0.18 < L ? x0 + vao + 0.18 : x0 - 0.18;
+  if (o.recuo >= 2.6) {
+    const meio = Math.min(Math.max(ax, 2.2), Math.max(2.2, L - 2.2));
+    const [mx, mz] = m.noMapa(meio, 1.45);
+    o.feito.paradas.push({ tipo: 'calibrar', x: mx, y: o.chao(meio, 1.45), z: mz, rumo: rumoDe(m, 1, 0) });
+  }
   if (m.simples) return;
   if (c1 - c0 > 1.2) escrever(o, 'PNEUS', c0 + 0.1, c1 - 0.1, y + 0.9, y + 1.8, vaos.length > 1 ? 0.03 : 0.008, letra);
   // um pneu pendurado na ponta de um braço de ferro, que é a placa
   const px = x0 < 1 ? L - 0.6 : 0.6;
   m.tubo([px, topo + 1.3, 0], [px, topo + 1.3, 0.75], 0.03, PRETO, 6);
   m.em({ x: px, z: 0.7, dx: 0, dz: 1 }, () => pneuEmPe(o, 0, topo + 0.95, -0.08, 0.34));
-  // mangueira de ar na parede e onde encostar para usar
+  // mangueira de ar na parede
   if (o.recuo >= 2.6) {
-    const ax = x0 + vao + 0.18 < L ? x0 + vao + 0.18 : x0 - 0.18;
     const ay = o.chao(ax);
     m.caixa(ax - 0.11, ax + 0.11, ay + 1.1, ay + 1.5, 0, 0.14, ACM('#c8321f', 0.4), 'fedcb');
     escrever(o, 'CALIBRADOR', ax - 0.4, ax + 0.4, ay + 1.6, ay + 1.75, 0.01, letra);
-    const meio = Math.min(Math.max(ax, 2.2), Math.max(2.2, L - 2.2));
-    const [mx, mz] = m.noMapa(meio, 1.45);
-    o.feito.paradas.push({ tipo: 'calibrar', x: mx, y: o.chao(meio, 1.45), z: mz, rumo: rumoDe(m, 1, 0) });
   }
 }
 

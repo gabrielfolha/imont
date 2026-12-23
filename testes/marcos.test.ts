@@ -74,6 +74,19 @@ describe('comércios', () => {
     }
   });
 
+  it('a borracharia calibra igual de perto e de longe: é da versão de longe que o jogo tira as paradas', () => {
+    let com = 0;
+    for (let s = 0; s < 12; s++) for (const recuo of [0, 3, 5]) {
+      const l = lugar('borracharia', s, 0, { recuo });
+      const [perto, longe] = [erguer(l).feito, erguer(l, true).feito];
+      expect(longe.paradas).toEqual(perto.paradas);
+      expect(perto.paradas).toHaveLength(recuo >= 2.6 ? 1 : 0);
+      for (const p of perto.paradas) expect(livre(perto, p), `semente ${s}, recuo ${recuo}`).toBe(true);
+      com += perto.paradas.length;
+    }
+    expect(com).toBe(24);
+  });
+
   it('no estacionamento o carro passa pelo portão e cabe em cada vaga', () => {
     for (let s = 0; s < 16; s++) for (const [largura, fundo] of [[10, 10], [16, 10], [22, 10], [22, 20]] as const) {
       const { feito } = erguer(lugar('estacionamento', s, 0, { largura, fundo }));
