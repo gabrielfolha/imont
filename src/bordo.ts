@@ -1,0 +1,91 @@
+import { type Object3D, Vector3 } from 'three';
+import { type FichaCarro, type ItemGaragem, type ModeloCarro, carros } from './carros';
+import type { Cenario } from './cenario';
+import { PareAqui, VagaNoChao } from './cenario/vaga';
+import { pontas } from './fisica/forma';
+import type { Jolt } from './fisica/jolt';
+import type { Ajustes, Opcoes } from './jogo/ajustes';
+import { planejar } from './jogo/manobra';
+import { Partida } from './jogo/partida';
+import { alturaChao } from './mapa/terreno';
+import type { Fundo } from './tela/fundo';
+import { Minimapa } from './tela/minimapa';
+import { VisaoPneus } from './tela/pneus';
+import { Retrovisores } from './tela/retrovisores';
+
+/** O carro com esse id ou, se ele não existe mais, o primeiro da garagem. */
+export const carroDe = (id: string): ItemGaragem => carros.find((c) => c.ficha.id === id) ?? carros[0]!;
+
+/** Modelos já montados: voltar a um carro não monta de novo. */
+const prontos = new Map<string, ModeloCarro>();
+
+function modeloDe({ ficha, criar }: ItemGaragem): ModeloCarro {
+  let m = prontos.get(ficha.id);
+  if (!m) {
+    m = criar(ficha);
+    m.grupo.traverse((o) => (o.castShadow = true));
+    prontos.set(ficha.id, m);
+  }
+  return m;
+}
+
+export interface VagaDesenhada {
+  vaga: VagaNoChao;
+  parada: VagaNoChao | null;
+  pare: PareAqui;
+}
+
+/** O carro em que se dirige e tudo que é feito na medida dele: física, missões, espelhos e mapas. Trocar de carro é trocar de bordo. */
+export class Bordo {
+  readonly ficha: FichaCarro;
+  readonly modelo: ModeloCarro;
+  readonly partida: Partida;
+  readonly espelhos: Retrovisores;
+  readonly minimapa: Minimapa;
+  readonly pneus: VisaoPneus;
+  readonly vagas: VagaDesenhada[];
+  private readonly pecas: Object3D[];
+
+  constructor(J: Jolt, private readonly cenario: Cenario, fundo: Fundo, id: string, ajustes: Ajustes, cambio: Opcoes['cambio']) {
+    const item = carroDe(id);
+    const ficha = (this.ficha = item.ficha);
+    this.modelo = modeloDe(item);
+    const { grupo, retrovisores } = this.modelo;
+    // os espelhos são medidos com o carro na origem
+    grupo.position.set(0, 0, 0);
+    grupo.quaternion.identity();
+    grupo.updateMatrixWorld(true);
+    this.espelhos = new Retrovisores(this.modelo);
+    const pontos = [retrovisores.esquerdo, retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray());
+    this.partida = new Partida(J, ficha, ajustes, cambio, pontos);
+    this.minimapa = new Minimapa(fundo, this.partida.obstaculos, ficha);
+    this.pneus = new VisaoPneus(fundo, this.partida, ficha, alturaChao);
+    const { frente, traseira } = pontas(ficha);
+    this.vagas = this.partida.missoes.map((m) => {
+      const { via, pare } = planejar(m, ficha);
+      const [x, z] = via.noMapa(pare.x, pare.z);
+      return {
+        vaga: new VagaNoChao(m.vaga, m.rumo),
+        parada: m.parada ? new VagaNoChao(m.parada.vaga, 0, '#ffc425') : null,
+        pare: new PareAqui(x, z + frente, z + traseira, ficha.largura),
+      };
+    });
+    this.pecas = [grupo, ...this.vagas.flatMap((v) => [v.vaga.grupo, v.pare.grupo, ...(v.parada ? [v.parada.grupo] : [])])];
+    cenario.cena.add(...this.pecas);
+    cenario.estacionar(this.partida.obstaculos);
+  }
+
+  /** Mostra só a vaga da missão em curso. */
+  mostrarVaga(): void {
+    this.vagas.forEach((v, i) => {
+      for (const o of [v.vaga, v.parada, v.pare]) if (o) o.grupo.visible = i === this.partida.indice;
+    });
+  }
+
+  /** Tira o carro da rua e devolve a memória da física e dos espelhos. */
+  sair(): void {
+    this.cenario.cena.remove(...this.pecas);
+    this.espelhos.destruir();
+    this.partida.destruir();
+  }
+}

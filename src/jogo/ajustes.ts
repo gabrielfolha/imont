@@ -19,6 +19,8 @@ export interface Opcoes {
   direcao: 'teclado' | 'trackpad';
   som: boolean;
   espelhosNaTela: boolean;
+  /** Id do carro escolhido; vazio é o primeiro da garagem. */
+  carro: string;
 }
 
 export interface Controle {
@@ -44,7 +46,7 @@ export const AJUSTES_PADRAO: Ajustes = {
   alturaCamera: 2.3,
 };
 
-export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true };
+export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true, carro: '' };
 
 export const CONTROLES: Controle[] = [
   { chave: 'giroVolante', nome: 'Rapidez do volante', min: 300, max: 2000, passo: 20, unidade: '°/s' },
@@ -97,6 +99,7 @@ export function lerOpcoes(): Opcoes {
     direcao: b.direcao === 'trackpad' ? 'trackpad' : 'teclado',
     som: b.som !== false,
     espelhosNaTela: b.espelhosNaTela !== false,
+    carro: typeof b.carro === 'string' ? b.carro : '',
   };
 }
 export const salvarOpcoes = (o: Opcoes): void => gravar('imont.opcoes', o);

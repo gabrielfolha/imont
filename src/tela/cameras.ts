@@ -1,5 +1,5 @@
 import { Box3, PerspectiveCamera, Quaternion, Ray, Vector3 } from 'three';
-import type { ModeloCarro } from '../carros';
+import type { FichaCarro, ModeloCarro } from '../carros';
 import { limitar } from '../fisica/matematica';
 import { FIXOS, PREDIO } from '../mapa/obstaculos';
 import { inclinacaoRua } from '../mapa/rua';
@@ -42,12 +42,17 @@ PAREDES.push(new Box3(new Vector3(PREDIO.x0, tetoGaragem - 0.35, PREDIO.z0), new
 const OLHANDO = 1.7;
 const VOANDO = 1.5;
 
+/** Carro em que as distâncias dos ajustes foram medidas. */
+const PADRAO = { comprimento: 3.81, altura: 1.35 };
+
 const suavizar = (dt: number, tempo: number) => 1 - Math.exp(-dt / tempo);
 const menorAngulo = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Cameras {
   readonly camera = new PerspectiveCamera(55, 1, 0.05, 600);
   nome: NomeCamera = 'vitrine';
+  /** O carro da vez: as câmeras de fora recuam e sobem com o tamanho dele. */
+  ficha: Pick<FichaCarro, 'comprimento' | 'altura'> = PADRAO;
   /** Giro livre somado pelo arrasto. */
   private giro = 0;
   private altura = 0;
@@ -204,9 +209,10 @@ export class Cameras {
     this.olharY = this.pronta ? this.olharY + (espia - this.olharY) * suavizar(dt, 0.14) : espia;
     this.viradaLado += ((this.lado > 0 ? 0 : Math.PI) - this.viradaLado) * (this.pronta ? suavizar(dt, 0.35) : 1);
     const angulo = this.rumo + Math.PI + this.giro + this.olharY + this.viradaLado + (vitrine ? Math.PI + 0.55 + Math.sin(this.relogio * 0.16) * 0.2 : 0);
-    const alvo = pos.clone().add(new Vector3(0, 0.95, 0));
-    const dist = vitrine ? 5.4 : a.distanciaCamera;
-    const alto = vitrine ? 0.75 : limitar(a.alturaCamera - 0.95 + this.altura * 4, -0.5, 7);
+    const [maisLongo, maisAlto] = [this.ficha.comprimento - PADRAO.comprimento, this.ficha.altura - PADRAO.altura];
+    const alvo = pos.clone().add(new Vector3(0, 0.95 + maisAlto * 0.6, 0));
+    const dist = (vitrine ? 5.4 : a.distanciaCamera) + maisLongo * 0.8;
+    const alto = vitrine ? 0.75 : limitar(a.alturaCamera + maisAlto - 0.95 + this.altura * 4, -0.5, 7);
     const direcao = new Vector3(Math.sin(angulo) * dist, alto, Math.cos(angulo) * dist);
     const cheia = direcao.length();
     direcao.normalize();
