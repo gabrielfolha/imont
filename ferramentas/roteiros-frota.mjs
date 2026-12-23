@@ -175,3 +175,63 @@ export async function ruaCheia({ pagina, foto }) {
     await medir(pagina, nome);
   }
 }
+
+/** O instante do toque: chega devagar num carro parado e tudo congela no passo em que o jogo avisa que encostou. Uma foto de cima e duas rente ao chão. */
+export async function toque({ pagina, foto }) {
+  await pagina.evaluate(() => { window.__imont.comandar({}); window.__imont.missao(0); });
+  await pagina.waitForTimeout(500);
+  // de onde ele vem, medido do meio do carro parado (X para a esquerda, Z para a frente), e com que rumo em relação a ele
+  for (const [nome, x, z, graus] of [['quina-30', 3.1, -6.2, -30], ['traseira-15', 1.9, -6.6, -15], ['quina-45', 4.4, -5.4, -45], ['traseira-0', 0.5, -6.4, 0]]) {
+    await pagina.evaluate(() => { delete window.__imont.jogo.partida.frota.passo; delete window.__imont.jogo.cameras.atualizar; window.__imont.missao(0); window.__imont.comandar({}); });
+    await pagina.waitForTimeout(400);
+    const r = await pagina.evaluate(([dx, dz, g]) => {
+      const { jogo } = window.__imont;
+      const { partida } = jogo;
+      const { pos, rot } = partida.frota.carros[4].objeto;
+      const base = 2 * Math.atan2(rot[1], rot[3]);
+      const [s, c] = [Math.sin(base), Math.cos(base)];
+      const rumo = base + (g * Math.PI) / 180;
+      const eu = partida.dele;
+      eu.carro.colocar([pos[0] + dx * c + dz * s, pos[1] + 0.02, pos[2] - dx * s + dz * c], [0, Math.sin(rumo / 2), 0, Math.cos(rumo / 2)]);
+      const e = eu.carro.guardar();
+      const v = 2.5 / 3.6;
+      eu.carro.repor({ ...e, vel: [Math.sin(rumo) * v, 0, Math.cos(rumo) * v], rodas: e.rodas.map((q) => ({ ...q, omega: v / eu.carro.ficha.raioRoda })), dormindo: false });
+      partida.frota.saltar(eu);
+      let onde = null;
+      const avisar = partida.aoBater;
+      partida.aoBater = (b) => {
+        avisar(b);
+        onde ??= b.onde;
+        partida.frota.passo = () => undefined;
+      };
+      for (let i = 0; i < 20 * 60 && !onde; i++) jogo.quadro(1 / 60, false);
+      partida.aoBater = avisar;
+      return onde && { onde, rumo, base };
+    }, [x, z, graus]);
+    if (!r) {
+      console.log(`${nome}: não encostou`);
+      continue;
+    }
+    const olhar = (de, para, fov) => pagina.evaluate(([a, b, f]) => {
+      const { cameras } = window.__imont.jogo;
+      cameras.atualizar = () => {
+        cameras.camera.fov = f;
+        cameras.camera.updateProjectionMatrix();
+        cameras.camera.position.set(...a);
+        cameras.camera.lookAt(...b);
+      };
+    }, [de, para, fov]);
+    const [px, py, pz] = r.onde;
+    const chao = await pagina.evaluate(() => Math.min(...window.__imont.jogo.partida.foto().rodas.map((q) => window.__imont.jogo.partida.foto().pos[1] + q.centro[1])) - window.__imont.jogo.partida.ficha.raioRoda);
+    console.log(`${nome}: avisou em ${r.onde.map((v) => v.toFixed(2)).join(', ')} (altura ${(py - chao).toFixed(2)} m)`);
+    await olhar([px + 0.01 * Math.sin(r.base), py + 4.2, pz + 0.01 * Math.cos(r.base)], [px, py, pz], 34);
+    await pagina.waitForTimeout(300);
+    await foto(`toque-${nome}-cima`);
+    for (const [lado, a] of [['a', 1.25], ['b', -1.25]]) {
+      const rumo = (r.rumo + r.base) / 2 + a;
+      await olhar([px + Math.sin(rumo) * 2.1, chao + 0.3, pz + Math.cos(rumo) * 2.1], [px, chao + 0.5, pz], 38);
+      await pagina.waitForTimeout(300);
+      await foto(`toque-${nome}-chao-${lado}`);
+    }
+  }
+}

@@ -140,7 +140,7 @@ export class Motorista {
   /** A mais que isto não anda, m/s: está procurando lugar. */
   maximo = Infinity;
 
-  constructor(readonly id: number, readonly veiculo: Veiculo, readonly jeito: Jeito, private readonly rede: RedeViaria, private readonly escolher: (depois: readonly string[]) => string) {}
+  constructor(readonly id: number, readonly veiculo: Veiculo, readonly jeito: Jeito, private rede: RedeViaria, private readonly escolher: (depois: readonly string[]) => string) {}
 
   /** Começa a viagem no metro `s` desta via. */
   largar(via: string, s: number, v = 0): void {
@@ -165,6 +165,33 @@ export class Motorista {
       rota.push({ via: this.rede.vias.get(this.escolher(novas.length ? novas : via.depois))!, ini: fim });
     }
     while (rota.length > 1 && rota[1]!.ini < this.s - this.veiculo.comprimento - 3) this.passes.delete(rota.shift()!);
+  }
+
+  /**
+   * As ruas em volta mudaram: as que continuam têm o mesmo nome, mas podem começar noutro ponto ou levar a outras. Segue
+   * de onde está, no mesmo metro da viagem. Devolve falso se a rua em que está não existe mais.
+   */
+  trocarRede(rede: RedeViaria): boolean {
+    this.rede = rede;
+    const { rota, s } = this;
+    if (!rota.length) return false;
+    const aqui = this.trecho(s);
+    const via = rede.vias.get(aqui.via.id);
+    const p = aqui.via.linha.em(s - aqui.ini);
+    const onde = via?.linha.achar(p.x, p.z);
+    if (!via || onde!.longe > 0.5) return false;
+    if (Math.abs(via.linha.total - aqui.via.linha.total) > 1e-3) aqui.ini = s - onde!.s;
+    aqui.via = via;
+    const i = rota.indexOf(aqui);
+    const trocar = (k: number, ini: (v: Via) => number): boolean => {
+      const nova = rede.vias.get(rota[k]!.via.id);
+      if (nova) Object.assign(rota[k]!, { via: nova, ini: ini(nova) });
+      return !!nova;
+    };
+    for (let k = i + 1; k < rota.length; k++) if (!trocar(k, () => rota[k - 1]!.ini + rota[k - 1]!.via.linha.total)) for (const t of rota.splice(k)) this.passes.delete(t);
+    for (let k = i - 1; k >= 0; k--) if (!trocar(k, (v) => rota[k + 1]!.ini - v.linha.total)) for (const t of rota.splice(0, k + 1)) this.passes.delete(t);
+    if (!this.naVaga) this.planejar();
+    return true;
   }
 
   /** O trecho em que está o metro `s` da viagem. */

@@ -20,18 +20,24 @@ export function carroVisto(m: Motorista): CarroVisto {
  * caído na rua; quem anda vê os carros chegando e o boneco do farol.
  */
 export class Convivio {
-  private readonly areas: Map<string, ReturnType<typeof areaDaFaixa>>;
+  private areas = new Map<string, ReturnType<typeof areaDaFaixa>>();
   private readonly faixas = new Map<string, NaFaixa>();
   private readonly farolDe = new Map<string, string>();
 
   constructor(private readonly transito: Transito, private readonly gente: Multidao, travessias: readonly Travessia[]) {
-    this.areas = new Map(travessias.map((t) => [t.id, areaDaFaixa(t, 0.1)]));
-    for (const [no, f] of transito.rede.farois) for (const fase of f.fases) for (const p of fase.pes) this.farolDe.set(p, no);
+    this.trocarRede(travessias);
     transito.aPe = (t) => this.faixas.get(t) ?? 'ninguém';
     gente.farolDePe = (t) => {
       const no = this.farolDe.get(t);
       return no === undefined ? null : transito.rede.farois.get(no)!.pe(t, transito.tempo);
     };
+  }
+
+  /** As faixas de agora, e os faróis delas na rede do trânsito. */
+  trocarRede(travessias: readonly Travessia[]): void {
+    this.areas = new Map(travessias.map((t) => [t.id, areaDaFaixa(t, 0.1)]));
+    this.farolDe.clear();
+    for (const [no, f] of this.transito.rede.farois) for (const fase of f.fases) for (const p of fase.pes) this.farolDe.set(p, no);
   }
 
   /** Um quadro de rua. `jogador` são os carros que quem joga dirige, `outros` os que estão parados na rua, e `aPe` o jogador fora do carro. */

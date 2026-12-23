@@ -51,7 +51,7 @@ import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
 import { montarLeves } from '../transito/modelos';
 import { Cidade } from './cidade';
-import { adiantar } from './adiantar';
+import type { Adiantado } from './adiantar';
 import type { ConsultaCidade } from './consulta';
 import type { Indice } from './formato';
 import { Lote } from './lote';
@@ -62,7 +62,7 @@ import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Atendimento } from './frentista';
 import { Passeio } from './passeio';
 import { TurnoNaCidade } from './turno-na-cidade';
-import { LOTACAO, Vida } from './vida';
+import { Vida } from './vida';
 
 /** Em 'parado' a rua espera com um painel aberto, sem o menu. */
 type Tela = 'jogando' | 'pausado' | 'parado';
@@ -109,7 +109,7 @@ export class JogoReal {
   /** Os carros sem ninguém dentro, na versão leve. */
   private readonly naRua = new CarrosNaRua((c) => (doJogador(c) ? visualNaRua(c, lerVisuais()) : null), 40);
   /** Os carros parados que a gente da rua já viu. */
-  private vista = { versao: -1, ha: 0 };
+  private vista: { versao: number; fixos: Vida['fixos'] | null; ha: number } = { versao: -1, fixos: null, ha: 0 };
   /** As missões e o celular. Chegam pouco depois de o carro já poder andar. */
   historia: Historia | null = null;
   /** O mapa grande, com o destino marcado. Chega junto com as missões. */
@@ -145,10 +145,8 @@ export class JogoReal {
   private relogioRua = 0;
   private readonly alvo = new Vector3();
 
-  /** `historia` traz de onde a vida do personagem continua. Sem ela, o carro nasce no centro. */
-  static async abrir(fisica: Promise<Jolt>, app: HTMLElement, avisar: Avisar, historia: Promise<typeof import('../historia/comeco')> | null = null): Promise<JogoReal> {
-    const base = new URL('cidade/', document.baseURI).href;
-    const vindo = Promise.all([fisica, adiantar(base, historia)]);
+  static async abrir(fisica: Promise<Jolt>, adiantado: Promise<Adiantado>, app: HTMLElement, avisar: Avisar): Promise<JogoReal> {
+    const vindo = Promise.all([fisica, adiantado]);
     const video = new Video(app);
     const cena = new Scene();
     cena.fog = new FogExp2(COR_NEBLINA, 0.0052);
@@ -283,7 +281,8 @@ export class JogoReal {
 
   /** Trânsito, ônibus, faróis e gente a pé são montados aos pedaços, já com o menu na tela: a abertura não espera por eles. */
   private async povoar(): Promise<void> {
-    const vida = await Vida.abrir(this.consulta, this.som, LOTACAO, respirar);
+    const { pos: [x, , z] } = this.passeio.foto();
+    const vida = await Vida.abrir(this.consulta, this.som, { x, z }, respirar);
     await aquecer({ r: this.video.r, passadas: this.passadas(), so: vida.grupo, quadros: [] }, respirar);
     this.usarVida(vida);
   }
@@ -311,8 +310,8 @@ export class JogoReal {
     // a pé, o carro largado é mais um parado na rua; dos outros, só atrapalha o trânsito quem saiu do lugar
     const estorva = (c: CarroDaRua) => (c === dele ? andando : frota.andou(c) > FORA_DO_LUGAR) && Math.hypot(c.objeto.pos[0] - x, c.objeto.pos[2] - z) < ESTORVA;
     vida.passo(dt, { x, z, aPe: andando ? quem.andante : null, carros: andando ? [] : [visto(dele)], outros: frota.carros.filter(estorva).map(visto) });
-    if ((vista.ha += dt) < REPARAR || vista.versao === frota.versao) return;
-    this.vista = { versao: frota.versao, ha: 0 };
+    if ((vista.ha += dt) < REPARAR || (vista.versao === frota.versao && vista.fixos === vida.fixos)) return;
+    this.vista = { versao: frota.versao, fixos: vida.fixos, ha: 0 };
     vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...frota.carros.filter((c) => c !== dele).map(({ carro, objeto: { pos, rot } }) => formaDoCarro(carro.ficha, pos[0], pos[2], rumoDe(rot)))]));
   }
 
@@ -617,7 +616,7 @@ export class JogoReal {
     if (jogando && !fora) this.licaoOlhar.olhar(this.entrada, !this.hud.avisando, dt);
     this.relogio.mostrar(this.dia);
     this.darDica(jogando);
-    if (jogando && fora && !this.hud.avisando && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto) this.hud.avisar(CLIQUE_PARA_OLHAR, '', 0.2);
+    if (jogando && fora && !this.hud.avisando && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto && !this.porCima?.tapado) this.hud.avisar(CLIQUE_PARA_OLHAR, '', 0.2);
     const carro = { x: foto.pos[0], z: foto.pos[2], rumo: rumoDe(foto.rot) };
     if (this.loteNoMapa) this.loteNoMapa.turno = this.expediente?.noMapa ?? null;
     this.minimapa.atualizar(this.cidade.plantas(), x, z, fora ? aPe.camera.rumo : carro.rumo, fora ? 0 : p.carro.velocidade, dt, fora ? carro : undefined, this.cidade.paradas(), p.carro.nivel < RESERVA, fora ? aPe.quem.pe[1] : foto.pos[1], p.dele);

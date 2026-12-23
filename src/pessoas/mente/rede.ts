@@ -130,6 +130,9 @@ export function trajetoLivre(pontos: readonly (readonly [x: number, z: number])[
   return new Trajeto(t.pontos, [{ s0: 0, s1: t.total, meia: largura / 2, travessia: null }]);
 }
 
+/** Mais que isto, em metros, ninguém vai a pé: a procura para. */
+const LONGE_A_PE = 700;
+
 interface Aresta {
   id: string;
   pontos: readonly V3[];
@@ -184,7 +187,7 @@ export class Caminhos {
   }
 
   private acharEntre(passeios: Iterable<Passeio>, x: number, z: number): Lugar & { longe: number } {
-    let [melhor, menor]: [Lugar, number] = [{ passeio: this.rede.passeios[0]!.id, metros: 0 }, Infinity];
+    let [melhor, menor]: [Lugar, number] = [{ passeio: '', metros: 0 }, Infinity];
     for (const p of passeios) {
       let s = 0;
       for (let i = 1; i < p.pontos.length; i++) {
@@ -199,8 +202,9 @@ export class Caminhos {
     return { ...melhor, longe: menor };
   }
 
-  /** O caminho mais curto entre dois lugares. Atravessar custa um pouco mais do que os metros da faixa. */
+  /** O caminho mais curto entre dois lugares, se dá para ir a pé. Atravessar custa um pouco mais do que os metros da faixa. */
   ir(de: Lugar, ate: Lugar): Trajeto | null {
+    if (!this.arestas.has(de.passeio) || !this.arestas.has(ate.passeio)) return null;
     if (de.passeio === ate.passeio) return this.montar([[de.passeio, de.metros, ate.metros]]);
     const custo = new Map<number, number>();
     const veio = new Map<number, { de: number | null; aresta: string; volta: boolean }>();
@@ -224,7 +228,7 @@ export class Caminhos {
       for (const q of fila) if (n < 0 || custo.get(q)! < custo.get(n)!) n = q;
       fila.delete(n);
       const c = custo.get(n)!;
-      if (c >= melhor) break;
+      if (c >= melhor || c > LONGE_A_PE) break;
       for (const [f, falta] of [[f0, ate.metros], [f1, b.comprimento - ate.metros]] as const) {
         if (f === n && c + falta < melhor) [fim, melhor] = [n, c + falta];
       }

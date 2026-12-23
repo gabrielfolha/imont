@@ -20,9 +20,19 @@ export class LinhaDeOnibus {
   segura: () => boolean = () => false;
 
   /** `linhas` são as voltas que pode fazer: cada vez que entra na rua, faz a que passa mais perto de quem joga. */
-  constructor(readonly linhas: readonly (readonly string[])[], private readonly sorte: () => number) {
-    this.vias = linhas[0]!;
+  constructor(private linhas: readonly (readonly string[])[], private readonly sorte: () => number) {
+    this.vias = linhas[0] ?? [];
   }
+
+  /** As ruas em volta mudaram. A volta de agora vale até ele sair da rua. */
+  trocar(linhas: readonly (readonly string[])[], rede: RedeViaria): void {
+    this.linhas = linhas;
+    this.escolhida = { x: Infinity, z: 0 };
+    this.inteira = this.vias.every((v) => rede.vias.has(v));
+  }
+
+  /** Todas as ruas da volta ainda existem. */
+  inteira = true;
 
   /** As ruas da volta de agora. */
   vias: readonly string[];
@@ -31,10 +41,13 @@ export class LinhaDeOnibus {
 
   /** Antes de entrar na rua: a volta que passa mais perto deste ponto. */
   escolherVolta(rede: RedeViaria, { x, z }: { x: number; z: number }): void {
-    if (this.linhas.length < 2 || Math.hypot(x - this.escolhida.x, z - this.escolhida.z) < 30) return;
+    if (Math.hypot(x - this.escolhida.x, z - this.escolhida.z) < 30) return;
     this.escolhida = { x, z };
     const longe = (vias: readonly string[]) => Math.min(...vias.map((v) => rede.vias.get(v)!.linha.achar(x, z).longe));
-    this.vias = this.linhas.reduce((a, b) => (longe(b) < longe(a) - 1 ? b : a));
+    const nova = this.linhas.reduce<readonly string[]>((a, b) => (!a.length || longe(b) < longe(a) - 1 ? b : a), []);
+    this.inteira = true;
+    // a mesma de antes: quem espera nos pontos continua esperando
+    if (nova.length !== this.vias.length || nova.some((v, i) => v !== this.vias[i])) this.vias = nova;
   }
 
   /** Está parado no ponto com as portas abertas de vez. */

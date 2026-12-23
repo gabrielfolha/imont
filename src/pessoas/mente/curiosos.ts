@@ -26,9 +26,14 @@ interface Caso {
 /** Quem passa pelo carro largado na calçada ou na faixa: olha, comenta, e um deles tira foto. O desvio é de cada pessoa. */
 export class Curiosos {
   private casos: Caso[] = [];
-  private readonly faixas: readonly Forma2[];
+  private faixas: readonly Forma2[] = [];
 
-  constructor(private readonly rede: RedeAPe, private readonly avisar: (tipo: TipoEvento, quem: Pessoa, carro: CarroVisto) => void) {
+  constructor(private rede: RedeAPe, private readonly avisar: (tipo: TipoEvento, quem: Pessoa, carro: CarroVisto) => void) {
+    this.trocarRede(rede);
+  }
+
+  trocarRede(rede: RedeAPe): void {
+    this.rede = rede;
     this.faixas = rede.travessias.map((t) => areaDaFaixa(t, -0.25));
   }
 
