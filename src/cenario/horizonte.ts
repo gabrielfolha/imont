@@ -2,49 +2,70 @@ import { acabamento } from './camadas';
 import { predio } from './construcao/comercio';
 import { type Terreno, construir } from './construcao';
 import { sortearPaleta } from './construcao/paleta';
+import type { Mapa } from '../mapa/mapa';
+import { type Retangulo, trazer } from '../mapa/pedaco';
+import { type PedacoRua, ehRua } from '../mapa/pedacoRua';
 import type { Malha, P3 } from './malha';
 import { sorteio } from './ruido';
 
-/** Faixa do mapa que o carro ocupa: o relevo de longe começa fora dela. */
-export interface Miolo {
-  x: number;
-  z0: number;
-  z1: number;
-  /** Altura da rua em z, para o morro encostar nela. */
-  alturaEm(z: number): number;
-}
+/** Quanto os quintais passam do limite do mapa: o relevo de longe começa depois deles. */
+const QUINTAIS = 5.5;
 
 /** Ondas largas somadas: os morros do sudoeste, sem pico. */
 function relevo(x: number, z: number): number {
   return 0.5 + 0.22 * Math.sin(x * 0.0121 + 1.3) * Math.cos(z * 0.0093 + 0.4) + 0.18 * Math.sin(x * 0.0067 - z * 0.0104 + 2.1) + 0.1 * Math.sin(x * 0.031 + z * 0.023);
 }
 
-/** Altura do chão fora da rua: igual a ela na beira e subindo em morro conforme se afasta. */
-export function alturaLonge({ x: beira, z0, z1, alturaEm }: Miolo, x: number, z: number): number {
-  const zr = Math.min(z1, Math.max(z0, z));
-  const d = Math.hypot(Math.max(0, Math.abs(x) - beira), z - zr);
+interface Miolo extends Retangulo {
+  /** Altura da rua ali, com o que sobra dos lados na altura do trecho em frente. */
+  base(x: number, z: number): number;
+}
+
+function mioloDe(mapa: Mapa): Miolo {
+  const { x0, x1, z0, z1 } = mapa.limites;
+  const rua = mapa.pecas.find((p) => ehRua(p.pedaco))!;
+  const { config } = rua.pedaco as PedacoRua;
+  const base = (x: number, z: number) => {
+    const [, a] = trazer(rua.lugar, x, z);
+    return rua.lugar.y + config.alturaEm(Math.min(config.z1, Math.max(config.z0, a)));
+  };
+  return { x0: x0 - QUINTAIS, x1: x1 + QUINTAIS, z0: z0 - QUINTAIS, z1: z1 + QUINTAIS, base };
+}
+
+/** Altura do chão fora do mapa: igual à da rua na beira e subindo em morro conforme se afasta. */
+function alturaLonge(o: Miolo, x: number, z: number): number {
+  const [cx, cz] = [Math.min(o.x1, Math.max(o.x0, x)), Math.min(o.z1, Math.max(o.z0, z))];
+  const d = Math.hypot(x - cx, z - cz);
   const t = Math.min(1, Math.max(0, (d - 25) / 230));
   const sobe = t * t * (3 - 2 * t);
-  return alturaEm(zr) * (1 - Math.min(1, d / 260) * 0.6) - 0.35 + sobe * (6 + 58 * relevo(x, z));
+  return o.base(cx, cz) * (1 - Math.min(1, d / 260) * 0.6) - 0.35 + sobe * (6 + 58 * relevo(x, z));
 }
 
 /** Morros com pasto, mata e casas espalhadas, a segunda fileira de casas e os prédios do centro. */
-export function criarHorizonte(m: Malha, miolo: Miolo): void {
+export function criarHorizonte(m: Malha, mapa: Mapa): void {
+  const miolo = mioloDe(mapa);
   const altura = (x: number, z: number) => alturaLonge(miolo, x, z);
-  const meio = (miolo.z0 + miolo.z1) / 2;
+  const [mx, mz] = [(miolo.x0 + miolo.x1) / 2, (miolo.z0 + miolo.z1) / 2];
+  const [lx, lz] = [(miolo.x1 - miolo.x0) / 2, (miolo.z1 - miolo.z0) / 2];
   const aneis = [0, 1.2, 14, 30, 50, 75, 105, 140, 185, 240, 310];
   const N = 40;
-  // anéis em volta do retângulo da rua, cada vez maiores
+  // anéis em volta do retângulo do mapa, cada vez maiores
   const no = (k: number, i: number): P3 => {
     const t = (i / N) * Math.PI * 2;
     const [c, s] = [Math.cos(t), -Math.sin(t)];
     const q = 1 / Math.max(Math.abs(c), Math.abs(s));
     const canto = 1 - Math.min(1, aneis[k]! / 90);
     const f = q * canto + (1 - canto);
-    const x = c * f * (miolo.x + aneis[k]!);
-    const z = meio + s * f * ((miolo.z1 - miolo.z0) / 2 + aneis[k]!);
+    const [x, z] = [mx + c * f * (lx + aneis[k]!), mz + s * f * (lz + aneis[k]!)];
     return [x, altura(x, z), z];
   };
+  // por baixo de tudo, terra: nenhum vão entre quintais mostra o vazio
+  m.com({ classe: 'chao', luz: 0.7 }, () => {
+    for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) {
+      const [x0, x1, z0, z1] = [mx + lx * (i / 6 - 1), mx + lx * ((i + 1) / 6 - 1), mz + lz * (j / 6 - 1), mz + lz * ((j + 1) / 6 - 1)];
+      m.face(([[x0, z1], [x1, z1], [x1, z0], [x0, z0]] as const).map(([x, z]): P3 => [x, miolo.base(x, z) - 0.6, z]), acabamento('grama', '#ffffff', { baixo: 'terra', falha: 0.4 }));
+    }
+  });
   const pasto = acabamento('grama', '#ffffff', { baixo: 'terra', falha: 0.12 });
   const mata = acabamento('grama', '#9fb58c');
   m.marcar('longe');
@@ -62,14 +83,18 @@ export function criarHorizonte(m: Malha, miolo: Miolo): void {
   const r = sorteio(321);
   // segunda fileira: os vizinhos de trás, vistos por cima dos telhados
   m.com({ simples: true }, () => {
-    for (const lado of [1, -1] as const) {
-      for (let z = miolo.z0 + 3; z < miolo.z1 - 6; z += 11 + r() * 3) {
-        const x = lado * (miolo.x + 9 + r() * 4);
-        const y = altura(x, z);
+    // cada lado do mapa, da esquerda para a direita de quem olha para fora
+    const lados: { comprimento: number; em(a: number, fora: number): [number, number] }[] = [
+      { comprimento: lz * 2, em: (a, d) => [miolo.x1 + d, miolo.z0 + a] }, { comprimento: lz * 2, em: (a, d) => [miolo.x0 - d, miolo.z1 - a] },
+      { comprimento: lx * 2, em: (a, d) => [miolo.x1 - a, miolo.z1 + d] }, { comprimento: lx * 2, em: (a, d) => [miolo.x0 + a, miolo.z0 - d] },
+    ];
+    for (const { comprimento, em } of lados) {
+      for (let a = 3; a < comprimento - 10; a += 11 + r() * 3) {
+        const d = 9 + r() * 4;
         const [l, f] = [7.5 + r() * 2, 8 + r() * 2];
+        const y = altura(...em(a + l / 2, d + f / 2));
         const t: Terreno = {
-          frente: lado > 0 ? [[x, z], [x, z + l]] : [[x, z + l], [x, z]],
-          contorno: [[x, z], [x, z + l], [x + lado * f, z + l], [x + lado * f, z]],
+          frente: [em(a, d), em(a + l, d)], contorno: [em(a, d), em(a + l, d), em(a + l, d + f), em(a, d + f)],
           chao: () => y, uso: r() < 0.7 ? 'casa' : 'sobrado', andares: r() < 0.6 ? 1 : 2, semente: Math.floor(r() * 9999), semFrente: true,
         };
         construir(m, t);
@@ -77,8 +102,8 @@ export function criarHorizonte(m: Malha, miolo: Miolo): void {
     }
     // o centro, com os prédios de seis a quinze andares
     for (let i = 0; i < 9; i++) {
-      const x = -70 - r() * 75;
-      const z = 60 + r() * 120;
+      const x = miolo.x0 - 46 - r() * 75;
+      const z = mz + 32 + r() * 120;
       const l = 13 + r() * 7;
       const c = { m, r, p: sortearPaleta(r, 0.4), idade: 0.4, largura: l, quintal: altura(x, z), chao: () => altura(x, z) };
       m.entre([x, z + l], [x, z], () => predio(c, [[0, 0], [l, 0], [l, -14], [0, -14]], 6 + Math.floor(r() * 9)));
@@ -88,8 +113,8 @@ export function criarHorizonte(m: Malha, miolo: Miolo): void {
   m.com({ classe: 'longe' }, () => {
     for (let i = 0; i < 150; i++) {
       const [t, d] = [r() * Math.PI * 2, 60 + r() * 170];
-      const x = Math.cos(t) * d;
-      const z = meio + Math.sin(t) * (d + (miolo.z1 - miolo.z0) / 2 - 20);
+      const x = mx + Math.cos(t) * (d + lx - 20);
+      const z = mz + Math.sin(t) * (d + lz - 20);
       const y = altura(x, z);
       const p = sortearPaleta(r, 0.3);
       const [l, f, h] = [3.6 + r() * 2.5, 3.4 + r() * 2, r() < 0.7 ? 3 : 5.8];

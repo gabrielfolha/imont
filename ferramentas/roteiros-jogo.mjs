@@ -1,4 +1,5 @@
 // Roteiros de foto e medição do jogo. Cada um recebe a página já aberta no menu.
+export * from './roteiros-gente.mjs';
 
 const estado = (pagina) => pagina.evaluate(() => {
   const { x, z, rumo, velocidade, marcha, freio, acelerador, toques, tempo, tela, encaixe, resultado } = window.__imont.estado;
@@ -100,6 +101,8 @@ export async function teclas({ pagina, foto }) {
   const segurar = async (tecla, ms) => { await t.down(tecla); await pagina.waitForTimeout(ms); const r = await e(); await t.up(tecla); return r; };
   await pagina.getByRole('button', { name: 'Jogar' }).click();
   await pagina.waitForTimeout(300);
+  await t.press('KeyL'); // pula a apresentação
+  await pagina.waitForTimeout(200);
   console.log('W 1 s      ', await segurar('KeyW', 1000));
   console.log('S 0,25 s   ', await segurar('KeyS', 250));
   console.log('S 1,2 s    ', await segurar('KeyS', 1200));
@@ -137,9 +140,10 @@ export async function teclas({ pagina, foto }) {
   await t.press('Escape');
   console.log('Esc        ', await e());
   await pagina.getByRole('button', { name: 'Manual' }).click();
-  await pagina.getByRole('button', { name: 'Trackpad' }).click();
+  await pagina.getByRole('button', { name: 'Volante no trackpad' }).click();
   await pagina.getByRole('button', { name: 'Jogar' }).click();
   await pagina.waitForTimeout(500);
+  await t.press('KeyL');
   console.log('ponteiro preso', await pagina.evaluate(() => document.pointerLockElement?.tagName ?? 'não'));
   await pagina.mouse.move(700, 400);
   await pagina.mouse.move(820, 400, { steps: 6 });
@@ -158,14 +162,14 @@ export async function teclas({ pagina, foto }) {
 export async function medir({ pagina }) {
   await pagina.evaluate(() => { const t = window.__imont; t.jogo.video.automatica = false; t.comandar({}); t.missao(0); });
   const ler = async (nome, espelhos, camera) => {
-    await pagina.evaluate(([n, c]) => { const t = window.__imont; t.camera(c); t.jogo.espelhos.porQuadro = n; t.jogo.opcoes.espelhosNaTela = n > 0; }, [espelhos, camera]);
+    await pagina.evaluate(([n, c]) => { const t = window.__imont; t.camera(c); t.jogo.rodizio.fixo = n; t.jogo.opcoes.espelhosNaTela = n !== 0; }, [espelhos, camera]);
     await pagina.waitForTimeout(3500);
     const { fps, cpuMs, gpuMs, escala, desenhos, triangulos } = await pagina.evaluate(() => window.__imont.estado);
     console.log(nome.padEnd(28), `fps ${fps.toFixed(1)}  cpu ${cpuMs.toFixed(2)} ms  gpu ${gpuMs?.toFixed(2)} ms  escala ${escala}  desenhos ${desenhos}  triângulos ${triangulos}`);
   };
   for (const c of ['atras', 'motorista', 'cima']) {
+    await ler(`${c}, rodízio`, null, c);
     await ler(`${c}, 2 espelhos por quadro`, 2, c);
-    await ler(`${c}, 3 espelhos por quadro`, 3, c);
     await ler(`${c}, sem espelhos`, 0, c);
   }
 }
@@ -404,3 +408,212 @@ export async function cenario({ pagina, foto }) {
     await foto(`cenario-${nome}`);
   }
 }
+
+/** Volante e pedais no trackpad, com o ponteiro preso e movimentos de mouse de verdade. */
+export async function pedais({ pagina, foto }) {
+  const ler = (nome) => pagina.evaluate((n) => {
+    const { velocidade, marcha, freio, acelerador, volante } = window.__imont.estado;
+    return `${n.padEnd(26)} ${(velocidade * 3.6).toFixed(1)} km/h  ${marcha}  freio ${freio.toFixed(2)}  acel ${acelerador.toFixed(2)}  volante ${volante.toFixed(3)}  pé ${window.__imont.jogo.entrada.pe?.posicao.toFixed(2)}`;
+  }, nome);
+  let [x, y] = [700, 420];
+  const deslizar = async (dx, dy, passos = 12) => { x += dx; y += dy; await pagina.mouse.move(x, y, { steps: passos }); await pagina.waitForTimeout(60); };
+  await pagina.getByRole('button', { name: 'Volante e pedais no trackpad' }).click();
+  await foto('menu-pedais');
+  await pagina.getByRole('button', { name: 'Jogar' }).click();
+  await pagina.waitForTimeout(300);
+  await pagina.keyboard.press('KeyL');
+  await pagina.waitForTimeout(300);
+  await pagina.mouse.move(x, y);
+  await pagina.keyboard.press('KeyQ');
+  console.log('preso', await pagina.evaluate(() => document.pointerLockElement?.tagName ?? 'não'));
+  await deslizar(0, -90);
+  console.log(await ler('90 pontos para a frente'));
+  await pagina.waitForTimeout(700);
+  await foto('pedais-acelera');
+  await deslizar(150, 8, 6);
+  console.log(await ler('150 para a direita, torto'));
+  await pagina.mouse.down(); await pagina.mouse.up();
+  await pagina.waitForTimeout(60);
+  console.log(await ler('clique tira o pé'));
+  await deslizar(0, 110);
+  console.log(await ler('110 para trás'));
+  await foto('pedais-freia');
+  await pagina.waitForTimeout(900);
+  console.log(await ler('parado no freio'));
+  await pagina.keyboard.press('KeyR');
+  await pagina.waitForTimeout(60);
+  console.log(await ler('R'));
+  await deslizar(-60, -100);
+  await pagina.waitForTimeout(600);
+  console.log(await ler('acelera em ré, diagonal'));
+  await pagina.evaluate(() => window.__imont.camera('motorista'));
+  await pagina.waitForTimeout(500);
+  await foto('pedais-dentro');
+  await pagina.keyboard.press('KeyQ');
+  await pagina.keyboard.press('KeyT');
+  await pagina.waitForTimeout(200);
+  await foto('pedais-ajustes');
+}
+
+/** Escolhe a "Ajuda na tela" pelo painel, como o jogador. */
+const ajudar = async (pagina, nome) => {
+  await pagina.keyboard.press('KeyT');
+  await pagina.locator('.ajustes').getByRole('button', { name: nome, exact: true }).click();
+  await pagina.keyboard.press('KeyT');
+};
+
+/** As três ajudas na mesma cena, e o carro largado em outra vaga. */
+export async function ajuda({ pagina, foto }) {
+  await ligarPiloto(pagina, 0);
+  await pagina.waitForTimeout(600);
+  await foto('ajuda-normal-inicio');
+  await simular(pagina, 13);
+  await pagina.waitForTimeout(6200);
+  await foto('ajuda-normal');
+  await pagina.keyboard.press('KeyT');
+  await pagina.waitForTimeout(150);
+  await foto('ajuda-painel');
+  await pagina.keyboard.press('KeyT');
+  for (const n of ['Nenhuma', 'Completa']) {
+    await ajudar(pagina, n);
+    await pagina.waitForTimeout(700);
+    await foto(`ajuda-${n.toLowerCase()}`);
+  }
+}
+
+/** Sensor de estacionamento na ré da baliza, de fora e de dentro, e as batidas do bipe por segundo. */
+export async function sensor({ pagina, foto }) {
+  await ligarPiloto(pagina, 0);
+  await pagina.waitForTimeout(200);
+  const ler = () => pagina.evaluate(() => {
+    const { bordo, partida, ajustes } = window.__imont.jogo;
+    void ajustes;
+    const a = bordo.arredores;
+    return JSON.stringify({ t: +partida.tempo.toFixed(1), marcha: partida.cambio.marcha, setores: Object.fromEntries(Object.entries(bordo.sensor.medir(a)).filter(([, v]) => v !== null).map(([k, v]) => [k, +v.toFixed(2)])) });
+  });
+  for (const [s, camera, nome] of [[21.6, 'atras', 'sensor-1'], [0.2, 'motorista', 'sensor-2'], [3, 'atras', 'sensor-3'], [1.5, 'motorista', 'sensor-4']]) {
+    await pagina.evaluate((c) => window.__imont.camera(c), camera);
+    await simular(pagina, s);
+    await pagina.waitForTimeout(450);
+    await foto(nome);
+    console.log(await ler());
+  }
+  // o som de verdade: quantas batidas saem em 2 s para cada distância
+  await pagina.keyboard.press('Escape');
+  await pagina.waitForTimeout(100);
+  const batidas = (intervalo) => pagina.evaluate((i) => new Promise((fim) => {
+    const { som } = window.__imont.jogo;
+    const { g } = som.bipe;
+    let [n, alto, soma, vezes] = [0, false, 0, 0];
+    const ler = setInterval(() => {
+      const agora = g.gain.value > 0.03;
+      n += agora && !alto ? 1 : 0;
+      alto = agora;
+      soma += Number(agora);
+      vezes++;
+    }, 4);
+    const tocar = setInterval(() => som.sensor(i === null ? null : { onde: 'tras', intervalo: i }, 0.5), 16);
+    setTimeout(() => { clearInterval(ler); clearInterval(tocar); fim(`intervalo ${i}: ${n} batidas, ${Math.round((100 * soma) / vezes)}% do tempo tocando`); }, 2000);
+  }), intervalo);
+  await pagina.evaluate(() => { window.__imont.jogo.quadro = () => undefined; });
+  for (const i of [0.6, 0.3, 0.13, 0, null]) console.log(await batidas(i));
+}
+
+/** Espelhos em quadro na câmera do motorista: indo para a frente, na ré e com os dois. */
+export async function espelhoDireito({ pagina, foto }) {
+  await ligarPiloto(pagina, 0);
+  await pagina.evaluate(() => window.__imont.camera('motorista'));
+  await pagina.waitForTimeout(500);
+  await foto('direito-frente');
+  await simular(pagina, 22.2);
+  await pagina.waitForTimeout(1100);
+  await foto('direito-re');
+  await pagina.keyboard.press('KeyF');
+  await pagina.waitForTimeout(200);
+  await foto('direito-dois');
+  await pagina.keyboard.press('KeyT');
+  await pagina.waitForTimeout(200);
+  await foto('direito-ajustes');
+  await pagina.keyboard.press('KeyT');
+  await pagina.evaluate(() => { const t = window.__imont; t.comandar({}); t.carro('hatch91'); t.camera('motorista'); });
+  await pagina.waitForTimeout(700);
+  await foto('direito-hatch');
+}
+
+/** Freio de mão com a tecla de verdade: puxa, acelera contra ele, solta, e o puxão com o carro andando. */
+export async function alavanca({ pagina, foto }) {
+  const t = pagina.keyboard;
+  const ler = async (nome) => console.log(nome.padEnd(30), await pagina.evaluate(() => {
+    const { partida } = window.__imont.jogo;
+    return `mão ${partida.carro.pedais.freioMao}  resistindo ${partida.resistindo}  ${(partida.carro.velocidade * 3.6).toFixed(1)} km/h  ${partida.cambio.marcha}`;
+  }));
+  await pagina.getByRole('button', { name: 'Jogar' }).click();
+  await pagina.waitForTimeout(400);
+  await t.press('Space', { delay: 60 });
+  await pagina.waitForTimeout(300);
+  await ler('Espaço pula a apresentação');
+  await t.press('Space', { delay: 60 });
+  await pagina.waitForTimeout(150);
+  await ler('toque');
+  await t.down('KeyW');
+  await pagina.waitForTimeout(1500);
+  await ler('acelerando contra ele');
+  await foto('alavanca');
+  await t.press('Space', { delay: 60 });
+  await pagina.waitForTimeout(1300);
+  await ler('soltou, ainda no W');
+  await t.up('KeyW');
+  await t.down('Space');
+  await pagina.waitForTimeout(500);
+  await ler('puxão, segurando');
+  await t.up('Space');
+  await pagina.waitForTimeout(100);
+  await ler('soltou a tecla');
+}
+
+/** Painel com muitas marchas e com reduzida: empresta a caixa de uma picape ao carro da vez. */
+export async function caixas({ pagina, foto }) {
+  await pagina.evaluate(() => {
+    const { jogo } = window.__imont;
+    Object.assign(jogo.bordo.ficha.transmissao, { marchas: [4.7, 2.84, 1.91, 1.38, 1, 0.81, 0.7, 0.58, 0.48], reduzida: 2.5 });
+    jogo.partida.trocarCambio('automatico');
+    jogo.opcoes.cambio = 'manual';
+    jogo.jogar(0, false);
+  });
+  const t = pagina.keyboard;
+  await t.press('KeyL');
+  for (let i = 0; i < 4; i++) await t.press('ShiftLeft', { delay: 40 });
+  await t.down('KeyW');
+  await pagina.waitForTimeout(900);
+  await foto('caixas');
+  await t.up('KeyW');
+  console.log(await pagina.evaluate(() => { const { partida: p } = window.__imont.jogo; return `${p.cambio.posicoes.join(' ')} em ${p.cambio.marcha}, reduzida ${p.carro.trem.reduzida}, ${p.carro.trem.rpm.toFixed(0)} rpm`; }));
+}
+
+/** Céu e sombra de perto, para comparar qualidade entre versões. `NOME` separa as fotos. */
+export async function qualidade({ pagina, foto }) {
+  const n = process.env.NOME ?? 'agora';
+  await pagina.evaluate(() => { const t = window.__imont; t.comandar({}); t.missao(0); t.camera('atras'); });
+  await pagina.waitForTimeout(900);
+  await foto(`qualidade-${n}-sombra`);
+  await pagina.evaluate(() => { const { cameras } = window.__imont.jogo; cameras.arrastar(330, 260); });
+  await pagina.waitForTimeout(500);
+  await foto(`qualidade-${n}-ceu`);
+}
+
+/** Na pausa o jogo quase não desenha; ao voltar, volta inteiro e na mesma resolução. */
+export async function pausa({ pagina, foto }) {
+  const quadros = async (nome) => {
+    const n = await pagina.evaluate(async () => { const { r } = window.__imont.jogo.video; const a = r.info.render.frame; await new Promise((f) => setTimeout(f, 1000)); return r.info.render.frame - a; });
+    console.log(nome.padEnd(10), `${n} desenhos de cena por segundo, escala ${await pagina.evaluate(() => window.__imont.jogo.video.escala)}`);
+  };
+  await pagina.evaluate(() => window.__imont.jogo.jogar(0, false));
+  await quadros('jogando');
+  await pagina.keyboard.press('Escape');
+  await pagina.waitForTimeout(3500);
+  await quadros('pausado');
+  await foto('pausa');
+  await pagina.keyboard.press('Escape');
+  await quadros('voltou');
+}
+

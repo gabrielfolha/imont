@@ -2,7 +2,7 @@ import type { FichaCarro } from '../carros';
 import type { FotoCarro } from '../fisica/carro';
 import { contorno, pontas } from '../fisica/forma';
 import { rumoDe } from '../fisica/matematica';
-import { type Arredores, LADOS, type Lado, Sonda, noMapa } from '../jogo/arredores';
+import { type Arredores, LADOS, type Lado, type Sonda, noMapa } from '../jogo/arredores';
 import type { Partida } from '../jogo/partida';
 import { type Ponto, cantosDaVaga } from '../jogo/via';
 import { el } from './dom';
@@ -25,16 +25,12 @@ const medida = (m: number): string => (m < 0.995 ? `${Math.round(m * 100)} cm` :
 export class VisaoPneus {
   private readonly q = new Quadrinho(LARGURA, ALTURA);
   readonly raiz = el('div', { class: 'pneus', 'aria-hidden': 'true' }, this.q.tela);
-  readonly sonda: Sonda;
-  arredores: Arredores | null = null;
   private readonly corpo: Ponto[];
   private readonly vidro: Ponto[];
   private readonly rodas: { x: number; z: number }[];
   private antes = '';
-  private vez = 0;
 
-  constructor(private readonly fundo: Fundo, p: Partida, private readonly ficha: FichaCarro, chao: (x: number, z: number) => number) {
-    this.sonda = new Sonda(p.obstaculos, ficha, chao);
+  constructor(private readonly fundo: Fundo, private readonly sonda: Sonda, private readonly ficha: FichaCarro) {
     this.corpo = contorno(ficha);
     this.vidro = vidro(ficha);
     const [d, t, e] = [ficha.bitolaDianteira / 2, ficha.bitolaTraseira / 2, ficha.entreEixos / 2];
@@ -42,27 +38,26 @@ export class VisaoPneus {
   }
 
   /** `volante` de -1 (direita) a 1 (esquerda). */
-  atualizar(p: Partida, foto: FotoCarro, volante: number): void {
-    // meia taxa de quadros basta para os números e poupa conta
-    if (this.vez++ % 2 && this.arredores) return;
-    const [x, , z] = foto.pos;
+  atualizar(p: Partida, foto: FotoCarro, a: Arredores, volante: number): void {
+    const [x, y, z] = foto.pos;
     const rumo = rumoDe(foto.rot);
     const re = p.cambio.marcha === 'R';
     const agora = [p.indice, p.certo, re, devicePixelRatio, x.toFixed(3), z.toFixed(3), rumo.toFixed(3), volante.toFixed(3)].join();
     if (agora === this.antes) return;
     this.antes = agora;
-    const a = (this.arredores = this.sonda.medir(foto));
     const { q } = this;
     const { g } = q;
     q.limpar();
     q.noCarro(CX, CY, ESCALA, x, z, rumo);
     g.globalAlpha = 0.75;
-    this.fundo.pintar(g);
+    this.fundo.pintar(g, y);
     g.globalAlpha = 1;
     g.strokeStyle = p.certo ? COR.verde : COR.claro;
     g.lineWidth = 2 / ESCALA;
-    tracar(g, cantosDaVaga(p.missao.vaga));
-    g.stroke();
+    if (p.missao.entrada !== 'livre') {
+      tracar(g, cantosDaVaga(p.missao.vaga));
+      g.stroke();
+    }
     for (const { pontos, objeto } of a.objetos) {
       if (objeto.forma.tipo !== 'carro') continue;
       g.fillStyle = objeto.forma.cor;

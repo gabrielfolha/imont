@@ -10,16 +10,20 @@ export interface Vaga {
 }
 
 export interface Missao {
-  id: 'baliza' | 'garagem' | 'ladeira';
+  id: string;
   nome: string;
   /** O objetivo em uma frase, para o menu e a apresentação. */
   instrucao: string;
-  /** Como se entra: de lado, em S, ou de ré em ângulo reto. */
-  entrada: 'paralela' | 'reta';
+  /** Como se entra: de lado, em S, ou de ré em ângulo reto. Livre: tanto faz, quem decide é o juiz da partida. */
+  entrada: 'paralela' | 'reta' | 'livre';
   /** Por onde se guia o motorista: "passe do ..." */
   referencia: string;
-  inicio: { x: number; z: number; rumo: number };
+  /** `y` diz o andar, onde há mais de um. */
+  inicio: { x: number; z: number; rumo: number; y?: number };
+  /** O lugar marcado. Numa missão livre, a área inteira que serve. */
   vaga: Vaga;
+  /** Altura do chão da vaga, onde há mais de um andar. */
+  andar?: number;
   /** Rumo certo do carro na vaga. */
   rumo: number;
   /** Guia de referência para medir a distância, se houver. */
@@ -42,7 +46,7 @@ export function criarMissoes(f: FichaCarro): Missao[] {
     {
       id: 'baliza',
       nome: 'Baliza',
-      instrucao: 'Estacione de ré entre os dois carros parados à direita.',
+      instrucao: 'Estacione entre os carros parados, à direita.',
       entrada: 'paralela',
       referencia: 'carro branco',
       inicio: { x: -1.35, z: 3.2, rumo: 0 },
@@ -55,7 +59,7 @@ export function criarMissoes(f: FichaCarro): Missao[] {
     {
       id: 'garagem',
       nome: 'Garagem',
-      instrucao: 'Entre de ré na garagem do prédio, à direita, entre os dois pilares.',
+      instrucao: 'Guarde o carro na garagem do prédio, à direita.',
       entrada: 'reta',
       referencia: 'portão',
       inicio: { x: -1.3, z: -21.5, rumo: 0 },
@@ -68,7 +72,7 @@ export function criarMissoes(f: FichaCarro): Missao[] {
     {
       id: 'ladeira',
       nome: 'Ladeira',
-      instrucao: 'Pare na faixa amarela por 3 segundos, saia sem voltar e estacione lá em cima, à direita.',
+      instrucao: 'Pare 3 segundos na faixa amarela e estacione lá em cima, à direita.',
       entrada: 'paralela',
       referencia: 'vaga',
       inicio: { x: -1.3, z: 22, rumo: 0 },

@@ -42,7 +42,7 @@ function relato(base: Missao, quartos: number, espelhar: boolean): { i: Instruca
     const rumo = girar(rumo0, quartos, espelhar);
     const foto = { pos: [x, 0, z], rot: [0, Math.sin(rumo / 2), 0, Math.cos(rumo / 2)], rodas: [] } as unknown as FotoCarro;
     const e = medir(foto, ficha, m.vaga, m.rumo, m.guia);
-    const i = instruir({ missao: m, ficha, manobra, ...manobra.via.ver(x, z, rumo), velocidade: -0.5, marcha: 'R', manual: false, encaixe: e, parada: m.parada ? 1 : null, certo: false, faltaSeta: k % 2 === 0 });
+    const i = instruir({ missao: m, ficha, manobra, ...manobra.via.ver(x, z, rumo), velocidade: -0.5, marcha: 'R', manual: false, dedo: false, encaixe: e, parada: m.parada ? 1 : null, certo: false, faltaSeta: k % 2 === 0 });
     saida.push({ i, e });
   });
   return saida;

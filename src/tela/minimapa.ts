@@ -26,37 +26,39 @@ export function vidro(f: FichaCarro): Ponto[] {
 export class Minimapa {
   private readonly q = new Quadrinho(LARGURA, ALTURA);
   readonly raiz = el('div', { class: 'minimapa', 'aria-hidden': 'true' }, this.q.tela);
-  private readonly parados: { pontos: Ponto[]; cor: string }[] = [];
+  private readonly parados: { objeto: Objeto; pontos: Ponto[]; cor: string }[] = [];
   private readonly carro: Ponto[];
   private readonly vidro: Ponto[];
+  /** Desenha o trajeto da manobra. */
+  trajeto = false;
   private escala = PERTO;
   private antes = '';
 
   constructor(private readonly fundo: Fundo, objetos: readonly Objeto[], ficha: FichaCarro) {
-    for (const o of objetos) if (o.forma.tipo === 'carro') this.parados.push({ pontos: contornoDe(o), cor: o.forma.cor });
+    for (const o of objetos) if (o.forma.tipo === 'carro') this.parados.push({ objeto: o, pontos: contornoDe(o), cor: o.forma.cor });
     this.carro = contorno(ficha);
     this.vidro = vidro(ficha);
   }
 
   atualizar(p: Partida, foto: FotoCarro, dt: number): void {
-    const [x, , z] = foto.pos;
+    const [x, y, z] = foto.pos;
     const rumo = rumoDe(foto.rot);
     const naFaixa = p.missao.parada && p.parada !== null && p.parada < 1;
     const alvo = meioDaVaga(naFaixa ? p.missao.parada!.vaga : p.missao.vaga);
     const longe = limitar((Math.hypot(alvo[0] - x, alvo[1] - z) - 7) / 16, 0, 1);
     const querida = PERTO + (LONGE - PERTO) * longe;
     this.escala = dt > 0 ? this.escala + (querida - this.escala) * (1 - Math.exp(-dt / 0.5)) : querida;
-    const etapa = p.instrucao.total - p.instrucao.etapa;
-    const agora = [p.indice, etapa, p.certo, naFaixa, devicePixelRatio, x.toFixed(2), z.toFixed(2), rumo.toFixed(3), this.escala.toFixed(2)].join();
+    const etapa = this.trajeto ? p.instrucao.total - p.instrucao.etapa : 0;
+    const agora = [this.trajeto, p.indice, etapa, p.certo, naFaixa, devicePixelRatio, x.toFixed(2), y.toFixed(1), z.toFixed(2), rumo.toFixed(3), this.escala.toFixed(2)].join();
     if (agora === this.antes) return;
     this.antes = agora;
     this.q.limpar();
     this.q.noCarro(CX, CY, this.escala, x, z, rumo);
-    this.fundo.pintar(this.q.g);
+    this.fundo.pintar(this.q.g, y);
     if (naFaixa) this.alvo(cantosDaVaga(p.missao.parada!.vaga), COR.amarelo, 0.35);
     this.alvo(cantosDaVaga(p.missao.vaga), p.certo ? COR.verde : COR.amarelo, naFaixa ? 0.12 : 0.35);
-    this.caminho(p, x, z, etapa, alvo);
-    for (const o of this.parados) this.forma(o.pontos, o.cor);
+    if (this.trajeto) this.caminho(p, x, z, etapa, alvo);
+    for (const o of this.parados) if (this.fundo.noAndar(o.objeto, y)) this.forma(o.pontos, o.cor);
     this.forma(noMapa(this.carro, x, z, rumo), COR.claro);
     this.forma(noMapa(this.vidro, x, z, rumo), COR.fundo);
     if (!p.encaixe.perto) this.placa(alvo, x, z, rumo);

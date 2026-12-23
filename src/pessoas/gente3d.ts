@@ -1,0 +1,100 @@
+import { Group, type Vector3 } from 'three';
+import type { V3 } from '../fisica/matematica';
+import { Animador, type Corpo } from './anim/animador';
+import { type Chao, menorAngulo } from './anim/passos';
+import { Corpo3D, NIVEIS } from './corpo3d';
+import { criarEsqueleto } from './esqueleto';
+import { type Multidao, PASSO_GENTE } from './mente/multidao';
+import type { Pessoa } from './mente/pessoa';
+
+/** Longe da câmera a animação roda de vez em quando: [até quantos metros, a cada quantos quadros]. */
+const RITMOS = [[16, 1], [32, 2], [60, 3], [Infinity, 6]] as const;
+/** A partir daqui a sombra é um borrão que ninguém nota. */
+const SOMBRA_ATE = 42;
+
+interface Desenhada {
+  p: Pessoa;
+  corpo: Corpo3D;
+  animador: Animador;
+  c: Corpo;
+  /** Tempo acumulado desde a última pose calculada. */
+  dt: number;
+  centro: V3;
+}
+
+/** Desenha a multidão: cada pessoa na sua malha, com o detalhe e o ritmo de animação que a distância pede. */
+export class Gente {
+  readonly grupo = new Group();
+  private readonly todas: Desenhada[] = [];
+  private quadro = 0;
+
+  constructor(readonly multidao: Multidao, private readonly chao: Chao) {
+    this.acompanhar();
+  }
+
+  /** Cria o desenho de quem chegou à multidão desde a última vez. */
+  acompanhar(): void {
+    for (const p of this.multidao.pessoas.slice(this.todas.length)) {
+      const esqueleto = criarEsqueleto(p.aparencia);
+      const corpo = new Corpo3D(p.aparencia, esqueleto);
+      const animador = new Animador(esqueleto, p.aparencia, p.id * 17 + 3, this.chao);
+      const c = { x: p.x, y: this.chao(p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 };
+      animador.colocar(c);
+      this.grupo.add(corpo.malha);
+      this.todas.push({ p, corpo, animador, c, dt: 0, centro: [p.x, c.y + 0.9, p.z] });
+    }
+  }
+
+  /** Tece já todas as malhas, para ninguém engasgar o jogo ao chegar perto. */
+  tecer(): void {
+    for (const d of this.todas) NIVEIS.forEach((_, n) => d.corpo.preparar(n));
+  }
+
+  /** `olho` é a câmera principal: os espelhos usam o mesmo detalhe. */
+  atualizar(dt: number, olho: Vector3): void {
+    this.quadro++;
+    const u = this.multidao.resto / PASSO_GENTE;
+    this.todas.forEach((d, i) => {
+      const { p, c } = d;
+      c.x = p.antes.x + (p.x - p.antes.x) * u;
+      c.z = p.antes.z + (p.z - p.antes.z) * u;
+      c.rumo = p.antes.rumo + menorAngulo(p.rumo - p.antes.rumo) * u;
+      c.y = this.chao(c.x, c.z);
+      c.vx = p.vx;
+      c.vz = p.vz;
+      d.dt += dt;
+      const longe = Math.hypot(c.x - olho.x, c.y + 1 - olho.y, c.z - olho.z);
+      this.detalhar(d, longe);
+      const cada = RITMOS.find(([ate]) => longe < ate)![1];
+      if ((this.quadro + i) % cada === 0) this.posar(d);
+      else d.corpo.arrastar(c.x - d.centro[0], c.y + 0.9 - d.centro[1], c.z - d.centro[2]);
+    });
+  }
+
+  private detalhar({ corpo }: Desenhada, longe: number): void {
+    const n = corpo.nivelAtual;
+    // um metro de tolerância, para a malha não ficar trocando na divisa
+    let quer = NIVEIS.findIndex((x) => longe < x.ate);
+    if (quer === n + 1 && longe < NIVEIS[n]!.ate + 1) quer = n;
+    corpo.definirNivel(quer);
+    corpo.malha.castShadow = longe < SOMBRA_ATE;
+  }
+
+  private posar(d: Desenhada): void {
+    const { p, c, animador: a } = d;
+    a.fazer(p.gesto);
+    a.humor = p.humor;
+    a.sacolas.E = p.sacolas.E;
+    a.sacolas.D = p.sacolas.D;
+    a.olhar = p.olhar ? [p.olhar[0], this.chao(p.olhar[0], p.olhar[2]) + p.olhar[1], p.olhar[2]] : null;
+    a.atualizar(d.dt, c);
+    d.dt = 0;
+    d.centro = [c.x, c.y + 0.9, c.z];
+    d.corpo.mostrar(a.armacao, d.centro);
+  }
+
+  destruir(): void {
+    for (const d of this.todas) d.corpo.destruir();
+    this.grupo.removeFromParent();
+  }
+}

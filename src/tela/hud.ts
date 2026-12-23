@@ -1,10 +1,10 @@
+import type { Ajuda } from '../jogo/ajustes';
 import type { Partida } from '../jogo/partida';
-import { ROTACAO } from '../fisica/trem';
 import { el, svg } from './dom';
 import { QuadroInstrucao } from './instrucao';
 import { Marcador } from './marcador';
-
-const MARCHAS = { automatico: ['P', 'R', 'N', 'D'], manual: ['R', 'N', '1', '2', '3', '4', '5'] } as const;
+import { PainelSensor } from './sensor';
+import { ZonaDedo } from './zona-dedo';
 
 export const segundos = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -12,6 +12,7 @@ export const segundos = (s: number): string => `${Math.floor(s / 60)}:${String(M
 export class Hud {
   readonly raiz = el('div', { class: 'hud', hidden: '' });
   readonly marcador = new Marcador();
+  readonly sensor = new PainelSensor();
   private readonly quadro = new QuadroInstrucao();
   private readonly titulo = el('h2');
   private readonly objetivo = el('div', { class: 'objetivo' });
@@ -32,13 +33,21 @@ export class Hud {
   };
   private readonly acelerador = el('i');
   private readonly freio = el('i');
-  private readonly mao = el('div', { class: 'freioMao' }, 'freio de mão');
+  private readonly zona = new ZonaDedo();
+  private readonly mao = el('div', { class: 'freioMao' }, svg('0 0 40 28',
+    ['circle', { cx: '20', cy: '14', r: '9.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.6' }],
+    ['path', { d: 'M8.5 3.5 A15.5 15.5 0 0 0 8.5 24.5 M31.5 3.5 A15.5 15.5 0 0 1 31.5 24.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.6', 'stroke-linecap': 'round' }],
+    ['path', { d: 'M20 8.5 V15 M20 18.6 V19.4', stroke: 'currentColor', 'stroke-width': '2.8', 'stroke-linecap': 'round' }],
+  ), 'freio de mão');
+  private readonly reduzida = el('div', { class: 'reduzida', title: 'Tecla L' }, el('b', {}, 'L'), 'reduzida');
   private readonly rpm = el('i');
   private readonly rpmTexto = el('span');
   private readonly giro = el('div', { class: 'giro' }, this.rpm, this.rpmTexto);
   private readonly aviso = el('div', { class: 'aviso', role: 'status' });
-  private modo = '';
+  private ajuda: Ajuda = 'normal';
+  private posicoes: readonly string[] = [];
   private avisoAte = 0;
+  private resistindoDesde = 0;
   private medirEm = 0;
   private readonly escrito = new Map<HTMLElement, string>();
 
@@ -49,6 +58,7 @@ export class Hud {
       this.marcador.raiz,
       this.quadro.raiz,
       this.objetivo,
+      this.sensor.raiz,
       el('div', { class: 'missao' }, this.titulo,
         el('div', { class: 'numeros' }, el('span', {}, 'Tempo ', this.tempo), el('span', {}, 'Toques ', this.toques))),
       el('div', { class: 'cantoDireito' }, el('kbd', {}, 'T'), ' ajustes  ', el('kbd', {}, 'C'), ' câmera  ', el('kbd', {}, 'Esc'), ' menu'),
@@ -58,7 +68,7 @@ export class Hud {
         el('div', { class: 'pedais' },
           el('div', { class: 'pedal' }, this.freio, 'freio'),
           el('div', { class: 'pedal' }, this.acelerador, 'acel.')),
-        this.mao, this.marchas, this.giro,
+        this.zona.raiz, this.mao, this.marchas, this.reduzida, this.giro,
         el('div', { class: 'velocidade' }, this.velocidade, el('span', {}, 'km/h'))),
     );
   }
@@ -67,6 +77,17 @@ export class Hud {
   porMapas(...mapas: { raiz: HTMLElement }[]): void {
     this.raiz.querySelectorAll('.minimapa, .pneus').forEach((e) => e.remove());
     this.raiz.append(...mapas.map((m) => m.raiz));
+  }
+
+  /** O que fica por cima da imagem. O estilo esconde o resto pelo atributo. */
+  usarAjuda(a: Ajuda): void {
+    this.ajuda = this.raiz.dataset.ajuda = a;
+    this.quadro.reiniciar();
+  }
+
+  /** A missão começou ou recomeçou. */
+  reiniciar(): void {
+    this.quadro.reiniciar();
   }
 
   private texto(e: HTMLElement, t: string): void {
@@ -87,9 +108,11 @@ export class Hud {
     this.avisoAte = performance.now() + duracao * 1000;
   }
 
-  atualizar(p: Partida, volanteRad: number): void {
+  /** `pe` é o dedo na zona dos pedais, quando eles estão no trackpad. */
+  atualizar(p: Partida, volanteRad: number, pe: { posicao: number; zona: number } | null): void {
     this.texto(this.titulo, p.missao.nome);
-    this.quadro.mostrar(p.instrucao, p.certo);
+    if (this.ajuda === 'completa') this.quadro.mostrar(p.instrucao, p.certo);
+    else this.quadro.mostrarObjetivo(p.missao.instrucao);
     this.texto(this.tempo, segundos(p.tempo));
     this.texto(this.toques, String(p.toques));
     this.texto(this.velocidade, String(Math.round(Math.abs(p.carro.velocidade) * 3.6)));
@@ -99,7 +122,11 @@ export class Hud {
     for (const lado of ['esquerda', 'direita'] as const) this.setas[lado].classList.toggle('acesa', p.setas.luz(lado));
     this.acelerador.style.setProperty('--curso', p.pedais.acelerador.valor.toFixed(3));
     this.freio.style.setProperty('--curso', p.pedais.freio.valor.toFixed(3));
+    this.zona.mostrar(pe, -p.carro.pedais.volante);
     this.mao.classList.toggle('ligado', p.carro.pedais.freioMao > 0.5);
+    this.mao.classList.toggle('resistindo', p.resistindo);
+    if (!p.resistindo) this.resistindoDesde = performance.now();
+    else if (performance.now() - this.resistindoDesde > 700) this.avisar('Freio de mão puxado: Espaço solta', 'ruim', 0.3);
     this.atualizarMarchas(p);
     this.medirQuadro();
     if (performance.now() > this.avisoAte) this.aviso.classList.remove('visivel');
@@ -115,17 +142,20 @@ export class Hud {
   }
 
   private atualizarMarchas(p: Partida): void {
-    const { modo, marcha } = p.cambio;
-    if (this.modo !== modo) {
-      this.modo = modo;
-      this.marchas.replaceChildren(...MARCHAS[modo].map((m) => el('span', {}, m)));
+    const { modo, marcha, posicoes } = p.cambio;
+    const { rpm, corte, reduzida } = p.carro.trem;
+    if (this.posicoes !== posicoes) {
+      this.posicoes = posicoes;
+      this.marchas.replaceChildren(...posicoes.map((m) => el('span', {}, m)));
+      this.marchas.classList.toggle('muitas', posicoes.length > 7);
       this.giro.hidden = modo !== 'manual';
+      this.reduzida.hidden = !p.ficha.transmissao.reduzida;
     }
+    this.reduzida.classList.toggle('ligada', reduzida);
     for (const s of this.marchas.children) s.classList.toggle('ligada', s.textContent === marcha);
     if (modo === 'manual') {
-      const rpm = p.carro.trem.rpm;
-      this.rpm.style.setProperty('--rpm', String(Math.min(1, rpm / (ROTACAO.corte + 400))));
-      this.rpm.style.setProperty('--cor', rpm > ROTACAO.corte - 400 ? 'var(--vermelho)' : 'var(--texto)');
+      this.rpm.style.setProperty('--rpm', String(Math.min(1, rpm / (corte * 1.06))));
+      this.rpm.style.setProperty('--cor', rpm > corte * 0.94 ? 'var(--vermelho)' : 'var(--texto)');
       this.texto(this.rpmTexto, `${Math.round(rpm / 50) * 50} rpm`);
     }
   }

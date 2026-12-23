@@ -3,22 +3,47 @@ export interface Ajustes {
   giroVolante: number;
   voltaVolante: number;
   sensibilidadeTrackpad: number;
+  /** Curso do pedal, em %, que cada ponto do dedo anda. */
+  sensibilidadePedal: number;
+  /** Metade da faixa do meio em que o dedo não aperta nada, de 0 a 1. */
+  zonaNeutra: number;
+  /** 0 ou 1. */
+  inverterPedais: number;
+  inverterVolante: number;
   forcaAcelerador: number;
   forcaFreio: number;
   tempoFreio: number;
   meioPe: number;
   marchaLenta: number;
   suspensao: number;
+  /** Do bipe do sensor de estacionamento, de 0 a 1. */
+  volumeSensor: number;
   distanciaCamera: number;
   alturaCamera: number;
 }
 
+/**
+ * Completa: passo a passo da manobra, medidas, planta dos pneus, placa na vaga e trajeto.
+ * Normal: o objetivo no começo, a marca no minimapa e o sensor de estacionamento.
+ * Nenhuma: só o painel do carro.
+ */
+export type Ajuda = 'completa' | 'normal' | 'nenhuma';
+
+export type EspelhosDentro = 'direito' | 'dois' | 'nenhum';
+/** Ordem da tecla F dentro do carro. */
+export const ESPELHOS_DENTRO: readonly EspelhosDentro[] = ['direito', 'dois', 'nenhum'];
+
 export interface Opcoes {
   cambio: 'automatico' | 'manual';
-  /** Como se vira o volante. */
-  direcao: 'teclado' | 'trackpad';
+  /** Tudo no teclado, o volante no trackpad ou o volante e os pedais no trackpad. */
+  direcao: 'teclado' | 'trackpad' | 'pedais';
   som: boolean;
+  /** Os três espelhos no alto da tela, nas câmeras de fora. */
   espelhosNaTela: boolean;
+  /** Espelhos em quadro na câmera do motorista: o direito fica fora da vista de quem olha para a frente. */
+  espelhosDentro: EspelhosDentro;
+  /** Quanto o jogo ajuda por cima da imagem. */
+  ajuda: Ajuda;
   /** Id do carro escolhido; vazio é o primeiro da garagem. */
   carro: string;
 }
@@ -30,34 +55,46 @@ export interface Controle {
   max: number;
   passo: number;
   unidade: string;
+  /** Sim ou não, guardado como 1 ou 0. */
+  liga?: true;
 }
 
 export const AJUSTES_PADRAO: Ajustes = {
   giroVolante: 900,
   voltaVolante: 480,
   sensibilidadeTrackpad: 0.9,
+  sensibilidadePedal: 0.4,
+  zonaNeutra: 0.14,
+  inverterPedais: 0,
+  inverterVolante: 0,
   forcaAcelerador: 1,
   forcaFreio: 1,
   tempoFreio: 1,
   meioPe: 0.5,
   marchaLenta: 6,
   suspensao: 1,
+  volumeSensor: 0.5,
   distanciaCamera: 5.6,
   alturaCamera: 2.3,
 };
 
-export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true, carro: '' };
+export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true, espelhosDentro: 'direito', ajuda: 'normal', carro: '' };
 
 export const CONTROLES: Controle[] = [
   { chave: 'giroVolante', nome: 'Rapidez do volante', min: 300, max: 2000, passo: 20, unidade: '°/s' },
   { chave: 'voltaVolante', nome: 'Retorno do volante', min: 0, max: 1200, passo: 20, unidade: '°/s' },
-  { chave: 'sensibilidadeTrackpad', nome: 'Sensibilidade do trackpad', min: 0.2, max: 2.5, passo: 0.05, unidade: '°/ponto' },
+  { chave: 'sensibilidadeTrackpad', nome: 'Trackpad: giro do volante', min: 0.2, max: 2.5, passo: 0.05, unidade: '°/ponto' },
+  { chave: 'sensibilidadePedal', nome: 'Trackpad: curso dos pedais', min: 0.1, max: 1.2, passo: 0.05, unidade: '%/ponto' },
+  { chave: 'zonaNeutra', nome: 'Trackpad: zona neutra', min: 0.04, max: 0.4, passo: 0.02, unidade: '' },
+  { chave: 'inverterPedais', nome: 'Trackpad: inverter os pedais', min: 0, max: 1, passo: 1, unidade: '', liga: true },
+  { chave: 'inverterVolante', nome: 'Trackpad: inverter o volante', min: 0, max: 1, passo: 1, unidade: '', liga: true },
   { chave: 'forcaAcelerador', nome: 'Força do acelerador', min: 0.4, max: 1.6, passo: 0.05, unidade: 'x' },
   { chave: 'forcaFreio', nome: 'Força do freio', min: 0.4, max: 1.6, passo: 0.05, unidade: 'x' },
   { chave: 'tempoFreio', nome: 'Tempo para encher o freio', min: 0.2, max: 2.5, passo: 0.05, unidade: 's' },
   { chave: 'meioPe', nome: 'Limite do meio pé', min: 0.2, max: 0.8, passo: 0.05, unidade: '' },
   { chave: 'marchaLenta', nome: 'Marcha lenta', min: 0, max: 10, passo: 0.5, unidade: 'km/h' },
   { chave: 'suspensao', nome: 'Rigidez da suspensão', min: 0.5, max: 2.5, passo: 0.05, unidade: 'x' },
+  { chave: 'volumeSensor', nome: 'Volume do sensor', min: 0, max: 1, passo: 0.05, unidade: '' },
   { chave: 'distanciaCamera', nome: 'Distância da câmera', min: 3.5, max: 10, passo: 0.1, unidade: 'm' },
   { chave: 'alturaCamera', nome: 'Altura da câmera', min: 1, max: 6, passo: 0.1, unidade: 'm' },
 ];
@@ -96,9 +133,11 @@ export function lerOpcoes(): Opcoes {
   const b = (ler('imont.opcoes') ?? {}) as Partial<Opcoes>;
   return {
     cambio: b.cambio === 'manual' ? 'manual' : 'automatico',
-    direcao: b.direcao === 'trackpad' ? 'trackpad' : 'teclado',
+    direcao: b.direcao === 'trackpad' || b.direcao === 'pedais' ? b.direcao : 'teclado',
     som: b.som !== false,
     espelhosNaTela: b.espelhosNaTela !== false,
+    espelhosDentro: ESPELHOS_DENTRO.find((e) => e === b.espelhosDentro) ?? 'direito',
+    ajuda: b.ajuda === 'completa' || b.ajuda === 'nenhuma' ? b.ajuda : 'normal',
     carro: typeof b.carro === 'string' ? b.carro : '',
   };
 }
