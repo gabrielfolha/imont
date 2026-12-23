@@ -4,6 +4,8 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Objeto, SEM_GIRO } from '../mapa/objetos';
+import type { LuzDosCarros } from '../noite/carros';
+import { relogio } from '../noite/relogio';
 import { FIRME } from '../quebra/reacoes';
 import type { Servico } from '../vida/servicos';
 import type { PosteDeFarol } from './rede';
@@ -63,8 +65,9 @@ function desenharFiguras(): CanvasTexture {
       g.stroke();
     }
   });
-  // a malha de LEDs aparece de perto
+  // a malha de LEDs aparece de perto, sem tirar metade da luz de quem olha de longe
   g.globalCompositeOperation = 'destination-out';
+  g.globalAlpha = 0.4;
   g.lineWidth = 1;
   for (let i = 0; i <= c.width; i += 4) {
     g.fillRect(i, 0, 1, L);
@@ -95,13 +98,21 @@ function materialDasLuzes(): MeshBasicMaterial {
   return m;
 }
 
-const CORES = { vermelho: new Color(3.4, 0.16, 0.08), amarelo: new Color(3.1, 1.35, 0.05), verde: new Color(0.1, 2.5, 0.95), apagada: new Color(0.028, 0.026, 0.024), branco: new Color(2.3, 2.3, 2.2) };
+/** Mais fortes que isto, o tom do filme desbota o vermelho para salmão. */
+const CORES = { vermelho: new Color(2.2, 0.03, 0.02), amarelo: new Color(2.3, 0.95, 0.02), verde: new Color(0.04, 1.9, 0.72), apagada: new Color(0.028, 0.026, 0.024), branco: new Color(2.3, 2.3, 2.2) };
+
+/** Quanto acima do meio da caixa fica cada cor. */
+const ALTURA_DA_COR = { vermelho: 0.31, amarelo: 0, verde: -0.31 } as const;
 
 /** Uma luz do farol: a cópia dela na malha e o que ela mostra agora. */
 interface Luz {
   i: number;
   mostra(t: number): { cor: Color; quadro?: number };
 }
+
+/** O clarão da lâmpada à noite: a cor, e o raio dela em metros. É ele que se vê a uma quadra de distância. */
+const CLARAO = { vermelho: [1, 0.035, 0.02], amarelo: [1, 0.5, 0.03], verde: [0.05, 0.95, 0.42] } as const;
+const RAIO = 0.11;
 
 const pintada = (g: BufferGeometry, cor: string): BufferGeometry => {
   const c = new Color(cor);
@@ -151,10 +162,12 @@ export class SemaforosNaRua {
   }
 
   /** Acende o que está aceso neste instante do trânsito. */
-  atualizar(t: number, olho?: { x: number; z: number }): void {
+  atualizar(t: number, olho?: { x: number; z: number }, noite?: LuzDosCarros | null): void {
     for (const { x, z, f } of this.todos.values()) {
       f.grupo.visible = !olho || Math.hypot(x - olho.x, z - olho.z) < LONGE;
-      if (f.grupo.visible) f.atualizar(t);
+      if (!f.grupo.visible) continue;
+      f.atualizar(t);
+      if (noite && relogio.noite.value > 0) f.brilhar(t, relogio.noite.value, noite);
     }
   }
 }
@@ -164,6 +177,7 @@ class FaroisDoCruzamento {
   readonly grupo = new Group();
   private readonly luzes: Luz[] = [];
   private readonly acesas: InstancedMesh;
+  private readonly doCarro: { p: Vector3; frente: Vector3; grupo: string }[] = [];
   private readonly quadros: InstancedBufferAttribute;
   private readonly partes: BufferGeometry[] = [];
   private readonly lugares: Matrix4[] = [];
@@ -196,6 +210,15 @@ class FaroisDoCruzamento {
       if (quadro !== undefined) this.quadros.setX(l.i, quadro);
     }
     this.acesas.instanceColor!.needsUpdate = this.quadros.needsUpdate = true;
+  }
+
+  /** À noite, a lâmpada acesa de cada farol de carro tem um clarão em volta. */
+  brilhar(t: number, quanto: number, noite: LuzDosCarros): void {
+    for (const { p, frente, grupo } of this.doCarro) {
+      const cor = this.farol.cor(grupo, t);
+      const [r, g, b] = CLARAO[cor];
+      noite.lampada(p.x, p.y + ALTURA_DA_COR[cor], p.z, RAIO, frente, r * quanto, g * quanto, b * quanto);
+    }
   }
 
   private erguer(p: PosteDeFarol): void {
@@ -245,9 +268,10 @@ class FaroisDoCruzamento {
     chapa(0.2, -0.004, '#17191c');
     chapa(0.2, 0.008, '#d9d6cc');
     chapa(0.15, 0.02, '#101214');
-    (['vermelho', 'amarelo', 'verde'] as const).forEach((cor, i) => {
+    this.doCarro.push({ p: meio.clone().addScaledVector(frente, CAIXA.fundo / 2 + 0.03), frente, grupo });
+    (['vermelho', 'amarelo', 'verde'] as const).forEach((cor) => {
       const c = meio.clone().addScaledVector(frente, CAIXA.fundo / 2 + 0.006);
-      c.y += (1 - i) * 0.31;
+      c.y += ALTURA_DA_COR[cor];
       this.luz(c, olha, LENTE * 1.24, LENTE * 1.24, (t) => ({ cor: farol.cor(grupo, t) === cor ? CORES[cor] : CORES.apagada }));
       // pala
       const pala = c.clone().addScaledVector(frente, 0.08);
