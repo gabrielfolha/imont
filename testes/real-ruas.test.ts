@@ -4,7 +4,25 @@ import { gerarBloco } from '../src/real/gerar';
 import { gerar, lerCidade } from './apoio-real';
 
 const cidade = lerCidade();
-const asfalto = (g: ReturnType<typeof gerarBloco>) => g.malhas.filter((m) => m.nome === 'asfalto' || m.nome === 'paralelepipedo' || m.nome === 'bloquete').reduce((s, m) => s + m.indices.length / 3, 0);
+/**
+ * Área de asfalto (e dos outros pisos de pista) do bloco, em m². É área e não contagem de triângulos: a calçada corta a
+ * rua em fileiras onde muda o dono dela, e o dono pode ser um prédio do bloco vizinho; a fileira a mais divide o mesmo
+ * asfalto em mais triângulos sem mudar a forma.
+ */
+const asfalto = (g: ReturnType<typeof gerarBloco>): number => {
+  let area = 0;
+  for (const m of g.malhas) {
+    if (m.nome !== 'asfalto' && m.nome !== 'paralelepipedo' && m.nome !== 'bloquete') continue;
+    const p = m.posicoes;
+    for (let t = 0; t < m.indices.length; t += 3) {
+      const [a, b, c] = [m.indices[t]! * 3, m.indices[t + 1]! * 3, m.indices[t + 2]! * 3];
+      const [ux, uy, uz] = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!];
+      const [vx, vy, vz] = [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!];
+      area += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+    }
+  }
+  return area;
+};
 
 describe('ruas da cidade: o que nunca pode acontecer', () => {
   it('nenhuma parte falha ao gerar os blocos do centro', () => {
@@ -15,11 +33,15 @@ describe('ruas da cidade: o que nunca pode acontecer', () => {
   });
 
   it('um bloco gerado sem os vizinhos sai com a rua inteira e sem exceção', () => {
+    // (no jogo o obreiro sempre entrega os vizinhos que existem: a rua não muda ao dirigir; aqui é o caso extremo)
     // é o caso da rua comprida de que só se conhece um pedaço: a calçada pode não saber medir, a rua não pode sumir
     for (const [k, b] of cidade.blocos) {
       const completo = gerar(cidade, b.i, b.j);
       const sozinho = gerarBloco(b.i, b.j, cidade.indice.lado, [b], cidade.relevo.altura, []);
-      expect(asfalto(sozinho), `bloco ${k}`).toBe(asfalto(completo));
+      const [so, tudo] = [asfalto(sozinho), asfalto(completo)];
+      expect(tudo, `bloco ${k}`).toBeGreaterThan(100);
+      // a mesma pista, a menos de dois milésimos (as fileiras a mais mexem na área de um remendo de curva, não na rua)
+      expect(Math.abs(so - tudo) / tudo, `bloco ${k}: ${so.toFixed(1)} m² sozinho, ${tudo.toFixed(1)} m² com os vizinhos`).toBeLessThan(0.002);
     }
   });
 
