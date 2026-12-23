@@ -1,7 +1,9 @@
 import type { Scene } from 'three';
 import type { ComandoAPe } from './andante';
 import { UNIFORMES } from './aparencia';
+import { type NomeGesto, type Objeto } from './anim/gestos';
 import { Ator } from './ator';
+import type { Atendente } from './elenco';
 import type { Vizinho } from './mente/desvio';
 
 export type Avisar = (texto: string, tipo?: 'ruim' | 'bom' | '') => void;
@@ -10,13 +12,41 @@ export type Avisar = (texto: string, tipo?: 'ruim' | 'bom' | '') => void;
 const ALCANCE = 2.4;
 
 /** O personagem do jogador: dirige sentado ao volante, desce, anda, corre e volta para o carro. */
-export class Manobrista extends Ator {
+export class Manobrista extends Ator implements Atendente {
   /** Uma cena curta em que o jogador não manda nele: entregar a chave, receber a gorjeta. */
   ocupado = false;
 
   constructor(cena: Scene, private readonly avisar: Avisar) {
     super(cena, UNIFORMES.manobrista, 41);
     this.modo = 'dentro';
+  }
+
+  get aPe(): boolean {
+    return this.modo === 'aPe';
+  }
+
+  get x(): number {
+    return this.aPe ? this.andante.x : this.porta.onde.x;
+  }
+
+  get z(): number {
+    return this.aPe ? this.andante.z : this.porta.onde.z;
+  }
+
+  get rumo(): number {
+    return this.andante.rumo;
+  }
+
+  get rapidez(): number {
+    return this.andante.rapidez;
+  }
+
+  virar(dt: number, rumo: number): void {
+    this.andante.virar(dt, rumo);
+  }
+
+  fazer(nome: NomeGesto, objeto?: Objeto): void {
+    this.animador.fazer(nome, objeto);
   }
 
   /** O carro está parado e preso pelo freio de mão. */
@@ -47,7 +77,8 @@ export class Manobrista extends Ator {
   /** Move tudo. `comando` só vale a pé. */
   passo(dt: number, comando: ComandoAPe, camera: number, gente: readonly Vizinho[]): void {
     if (this.modo === 'aPe') {
-      if (!this.ocupado) this.andante.mandar(dt, comando, camera, gente);
+      if (this.ocupado) this.andante.esperar(dt, gente);
+      else this.andante.mandar(dt, comando, camera, gente);
     } else if (this.modo === 'indo') this.irParaAPorta(dt, comando, gente);
     else this.embarcar(dt);
   }
