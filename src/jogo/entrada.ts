@@ -53,6 +53,10 @@ export class Entrada {
   /** Quem soltou foi o jogo, e não o Esc. */
   private larguei = false;
   private soltouEm = -1e4;
+  /** O ponteiro estava preso até agora. */
+  private vinhaPreso = false;
+  /** O navegador ainda vai responder se prende o ponteiro. */
+  private pedindo = false;
 
   constructor(private readonly alvo: HTMLElement, public ajustes: Ajustes, public opcoes: Opcoes) {
     addEventListener('keydown', (e) => this.apertar(e));
@@ -73,10 +77,12 @@ export class Entrada {
     addEventListener('pointerup', () => (this.arrastando = false));
     addEventListener('mousemove', (e) => this.mover(e));
     document.addEventListener('pointerlockchange', () => {
-      const { larguei } = this;
+      const { larguei, vinhaPreso } = this;
       this.larguei = false;
+      this.vinhaPreso = this.preso;
       if (this.preso) return void (this.querPreso = true);
-      if (larguei) return;
+      // só é o Esc se havia ponteiro preso: quem volta de outra página recebe um aviso de solto antes do primeiro preso
+      if (larguei || !vinhaPreso) return;
       this.querPreso = this.prendeuNoClique = false;
       this.soltouEm = performance.now();
       // Esc solta o ponteiro: a pé, e com o volante nele, vira pausa. Dirigindo pelo teclado o jogo segue
@@ -121,7 +127,9 @@ export class Entrada {
 
   /** Prende o ponteiro com movimento bruto; se o navegador recusar, prende do jeito comum. */
   async prender(): Promise<void> {
-    if (this.preso) return;
+    // o segundo pedido soltaria o primeiro
+    if (this.preso || this.pedindo) return;
+    this.pedindo = true;
     try {
       await this.alvo.requestPointerLock({ unadjustedMovement: true });
     } catch {
@@ -130,6 +138,8 @@ export class Entrada {
       } catch {
         // sem ponteiro preso o volante fica no teclado; um novo clique tenta de novo
       }
+    } finally {
+      this.pedindo = false;
     }
   }
 
