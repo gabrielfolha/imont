@@ -2,6 +2,7 @@ import type { FichaCarro } from '../carros';
 import type { Piso } from '../fisica/pisos';
 import { contorno } from '../fisica/forma';
 import { emPisoDeMarco } from '../marcos/bloco';
+import type { Parada } from '../marcos/tipos';
 import { noMapa } from '../jogo/arredores';
 import { el } from '../tela/dom';
 import { COR, Quadrinho, tracar } from '../tela/fundo';
@@ -12,6 +13,9 @@ const [LARGURA, ALTURA] = [236, 190];
 const [CX, CY] = [LARGURA / 2, ALTURA * 0.62];
 /** Pontos de tela por metro: devagar vê-se de perto, depressa vê-se longe. */
 const [PERTO, LONGE] = [3.2, 1.25];
+/** Meio lado da placa do posto, em pontos, e a distância (m) em que duas bombas são do mesmo posto. */
+const PLACA = 9;
+const MESMO_POSTO = 30;
 
 /** A rua mais perto de um ponto, entre as plantas carregadas. */
 export function ruaEm(plantas: Iterable<PlantaBloco>, x: number, z: number): ViaNaPlanta | null {
@@ -81,7 +85,8 @@ export class MinimapaReal {
     this.vidro = vidro(ficha);
   }
 
-  atualizar(plantas: Iterable<PlantaBloco>, x: number, z: number, rumo: number, velocidade: number, dt: number): void {
+  /** `reserva`: o tanque está no fim, e o posto fora do mapa aparece na beira, para o lado dele. */
+  atualizar(plantas: Iterable<PlantaBloco>, x: number, z: number, rumo: number, velocidade: number, dt: number, paradas: Iterable<Parada> = [], reserva = false): void {
     const querida = PERTO + (LONGE - PERTO) * Math.min(1, Math.abs(velocidade) / 14);
     this.escala += (querida - this.escala) * (1 - Math.exp(-dt / 0.8));
     // um quadro sim, um não: o mapa não precisa de mais
@@ -116,12 +121,46 @@ export class MinimapaReal {
         }
       }
     }
+    this.marcarPostos(paradas, reserva);
+    this.q.noCarro(CX, CY, this.escala, x, z, rumo);
     for (const [pontos, cor] of [[this.carro, COR.claro], [this.vidro, COR.fundo]] as const) {
       g.lineWidth = 1 / this.escala;
       g.strokeStyle = COR.contorno;
       g.fillStyle = cor;
       tracar(g, noMapa(pontos, x, z, rumo));
       g.fill();
+      g.stroke();
+    }
+  }
+
+  /** Uma placa com uma bomba em cada posto, sempre em pé. */
+  private marcarPostos(paradas: Iterable<Parada>, reserva: boolean): void {
+    const { g, densidade } = this.q;
+    const mapa = g.getTransform();
+    const feitos: Parada[] = [];
+    for (const p of paradas) {
+      if (p.tipo !== 'abastecer' || feitos.some((f) => Math.hypot(f.x - p.x, f.z - p.z) < MESMO_POSTO)) continue;
+      feitos.push(p);
+      const o = mapa.transformPoint(new DOMPoint(p.x, p.z));
+      const [px, py] = [o.x / densidade, o.y / densidade];
+      const [bx, by] = [Math.min(LARGURA - PLACA - 4, Math.max(PLACA + 4, px)), Math.min(ALTURA - PLACA - 4, Math.max(PLACA + 4, py))];
+      if ((bx !== px || by !== py) && !reserva) continue;
+      this.q.naTela(bx, by);
+      g.fillStyle = COR.amarelo;
+      g.beginPath();
+      g.roundRect(-PLACA, -PLACA, PLACA * 2, PLACA * 2, 4);
+      g.fill();
+      g.strokeStyle = g.fillStyle = COR.fundo;
+      g.lineWidth = 1.5;
+      g.strokeRect(-4.5, -5, 6, 10);
+      g.fillRect(-3, -3.5, 3, 2.5);
+      g.beginPath();
+      g.moveTo(1.5, 0);
+      g.lineTo(3.4, 0);
+      g.lineTo(3.4, 3.6);
+      g.lineTo(5.4, 3.6);
+      g.lineTo(5.4, -2.4);
+      g.lineTo(3.4, -4.4);
       g.stroke();
     }
   }

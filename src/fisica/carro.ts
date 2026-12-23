@@ -14,6 +14,7 @@ import {
 } from './matematica';
 import { type Chao, type MolhadoEm, PISOS, type PisoEm, aspereza, misturar, semChuva } from './pisos';
 import { type EntradaPneu, type SaidaPneu, calcularPneu } from './pneu';
+import { capacidadeDe, gasto } from './tanque';
 import { type AjustesTrem, type Marcha, TremDeForca, relacaoTotal } from './trem';
 
 /*
@@ -101,6 +102,7 @@ export interface EstadoCarro {
   ang: V3;
   pedais: Pedais;
   pressao: [number, number, number, number];
+  tanque: number;
   travas: Record<Trava, boolean>;
   rodas: Pick<Roda, (typeof DA_RODA)[number]>[];
   dormindo: boolean;
@@ -155,6 +157,10 @@ const TORQUE_FREIO_MAO = [1500, 0.35] as const;
 const TORQUE_P = [2200, 0.5] as const;
 /** Motor desligado e engatado: quantas vezes o atrito dele na lenta os cilindros seguram antes de girar. */
 const COMPRESSAO = 4;
+/** Quem empurra: parte do peso do carro que os braços movem, até que velocidade (m/s) as pernas acompanham e o máximo, em newtons. */
+const BRACOS = 0.045;
+const PASSO_DE_GENTE = 1.35;
+const BRACOS_NO_MAXIMO = 1200;
 /** O carro gira um pouco mais fácil que uma caixa cheia: a cabine é oca. */
 const OCO = 0.92;
 export const AMORTECE_GIRO = 0.05;
@@ -178,8 +184,12 @@ export class Carro implements Movel {
   molhadoEm: MolhadoEm = semChuva;
   /** Pressão de agora em cada pneu, em libras: frente esquerda, frente direita, trás esquerda, trás direita. */
   pressao: [number, number, number, number];
-  /** Alguém no volante, com o motor ligado. */
+  /** Litros no tanque. */
+  tanque: number;
+  /** Alguém no volante. O motor está ligado, se houver gasolina. */
   ocupado = true;
+  /** Sem gasolina e com gente empurrando: o acelerador vira a força dos braços. */
+  empurrado = false;
   /** O maior dos movimentos da carroceria no último passo, em m/s ou rad/s. */
   agito = 0;
   /** Diferenciais travados agora. Quem oferece o botão olha `ficha.transmissao.travas`. */
@@ -188,7 +198,7 @@ export class Carro implements Movel {
   private readonly forma: JoltModulo.Shape;
   private readonly centroMassa: V3;
   private readonly temp;
-  private readonly calibragem: readonly [number, number];
+  readonly calibragem: readonly [number, number];
   /** Quanto o acoplamento do meio está fechado, de 0 a 1. */
   private acoplado = 0;
   /** Ângulo que o chão põe a mais nas rodas da frente, em rad. */
@@ -207,6 +217,7 @@ export class Carro implements Movel {
     this.trem = new TremDeForca(f);
     this.calibragem = f.calibragem ?? [32, 32];
     this.pressao = [this.calibragem[0], this.calibragem[0], this.calibragem[1], this.calibragem[1]];
+    this.tanque = 0.6 * capacidadeDe(f);
     this.centroMassa = [0, f.alturaCG, f.entreEixos * (f.pesoDianteiro - 0.5)];
     const J = mundo.J;
     this.forma = mundo.formaDe(f, retrovisores);
@@ -289,6 +300,7 @@ export class Carro implements Movel {
       torque = soma(torque, cruz(sub(onde, cm), forcaV));
     };
 
+    if (this.empurrado && this.ocupado && !this.ligado) total = soma(total, vezes(frente, this.empurrao()));
     this.puxarVolante(dt);
     const apoios = this.rodas.map((r, i) => {
       r.esterco = i === 0 ? de + this.puxao : i === 1 ? dd + this.puxao : 0;
@@ -338,15 +350,38 @@ export class Carro implements Movel {
     this.puxao += (alvo - this.puxao) * (1 - Math.exp(-dt / 0.15));
   }
 
+  /** O motor está funcionando. */
+  get ligado(): boolean {
+    return this.ocupado && this.tanque > 0;
+  }
+
+  /** Quanto do tanque está cheio, de 0 a 1. */
+  get nivel(): number {
+    return this.tanque / capacidadeDe(this.ficha);
+  }
+
+  /** Os braços vencem o plano e uma rampinha, em passo de caminhada. */
+  private empurrao(): number {
+    const sentido = this.pedais.marcha === 'R' ? -1 : 1;
+    const folego = limitar(1 - (this.velocidade * sentido) / PASSO_DE_GENTE, 0, 1);
+    return sentido * this.pedais.acelerador * folego * Math.min(BRACOS_NO_MAXIMO, BRACOS * this.ficha.massa * G);
+  }
+
   /** Motor -> câmbio -> eixos -> diferenciais -> rodas. Roda sem tração não recebe motor. */
   private transmitir(apoios: Apoio[], dt: number): SaidaPneu[] {
     // sem ninguém, o motor está desligado e a marcha só segura: ela já entrou na conta do freio
-    if (!this.ocupado) return this.rodas.map((r, i) => calcularPneu({ ...apoios[i]!.entrada, inercia: this.inerciaDaRoda(r), torqueMotor: 0 }));
+    if (!this.ligado) {
+      if (this.ocupado) this.trem.apagar(dt);
+      return this.rodas.map((r, i) => calcularPneu({ ...apoios[i]!.entrada, inercia: this.inerciaDaRoda(r), torqueMotor: 0 }));
+    }
+    if (this.trem.apagado) this.trem.zerar();
+    this.empurrado = false;
     const [de, dd, te, td] = this.rodas.map((r) => r.omega) as [number, number, number, number];
     const { dianteiro, traseiro } = this.tracao;
     const { marcha, acelerador, freio } = this.pedais;
     const omega = ((de + dd) * dianteiro + (te + td) * traseiro) / 2;
     const { torque, inercia } = this.trem.passo({ marcha, acelerador, freio, omega, velocidade: this.velocidade, ajustes: this.ajustes, dt });
+    this.tanque = Math.max(0, this.tanque - gasto(this.trem.queima, dt));
     this.frearQuemPatina(apoios, dt);
     this.soltarQuemTrava(apoios, dt);
 
@@ -611,7 +646,7 @@ export class Carro implements Movel {
   guardar(): EstadoCarro {
     const { pos, rot, vel, ang } = this.lerCorpo();
     return {
-      pos, rot, vel, ang, pedais: { ...this.pedais }, pressao: [...this.pressao], travas: { ...this.travas }, dormindo: this.dormindo,
+      pos, rot, vel, ang, pedais: { ...this.pedais }, pressao: [...this.pressao], tanque: this.tanque, travas: { ...this.travas }, dormindo: this.dormindo,
       rodas: this.rodas.map((r) => Object.fromEntries(DA_RODA.map((k) => [k, r[k]])) as unknown as EstadoCarro['rodas'][number]),
     };
   }
@@ -626,6 +661,7 @@ export class Carro implements Movel {
     J.destroy(w);
     this.pedais = { ...e.pedais };
     this.pressao = [...e.pressao];
+    this.tanque = e.tanque;
     this.travas = { ...e.travas };
     this.rodas.forEach((r, i) => Object.assign(r, e.rodas[i]));
     if (e.dormindo) this.dormir();

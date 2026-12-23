@@ -1,6 +1,8 @@
 import './estilo-real.css';
 import { FogExp2, Scene, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
+import { Cuidado, type Rua } from '../cuidado';
+import { RESERVA } from '../fisica/tanque';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from '../cenario/ceu';
 import { materiaisDaMalha } from '../cenario';
 import { criarMateriaisMarcos } from '../marcos';
@@ -35,7 +37,8 @@ import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Passeio } from './passeio';
 
-type Tela = 'jogando' | 'pausado';
+/** Em 'parado' a rua espera com um painel aberto, sem o menu. */
+type Tela = 'jogando' | 'pausado' | 'parado';
 
 /** Quem fica por cima da rua no mundo único: o menu, a garagem e os painéis. */
 export interface PorCima {
@@ -64,6 +67,8 @@ export class JogoReal {
   readonly cameras = new Cameras();
   readonly som = new Som();
   readonly hud = new Hud();
+  /** Tanque, pneus e bolso. */
+  readonly cuidado: Cuidado;
   readonly entrada: Entrada;
   readonly medidor: Medidor;
   tela: Tela = 'jogando';
@@ -150,7 +155,9 @@ export class JogoReal {
     this.hud.raiz.append(this.relogio.raiz, this.rua, el('div', { class: 'creditoMapa' }, '© colaboradores do OpenStreetMap · Microsoft · Copernicus'));
     this.hud.raiz.hidden = false;
     this.pausa = this.criarPausa();
-    this.app.append(this.hud.raiz, this.pausa);
+    this.cuidado = new Cuidado(this.lugar);
+    this.cuidado.receber();
+    this.app.append(this.hud.raiz, this.pausa, ...this.cuidado.telas);
     this.som.ligado = this.opcoes.som;
     passeio.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
     addEventListener('pointerdown', () => this.som.iniciar(), { once: true });
@@ -167,7 +174,37 @@ export class JogoReal {
     return raiz;
   }
 
+  /** O que o tanque e os pneus precisam daqui. Na cidade ainda não se desce do carro: o frentista atende na janela. */
+  private readonly lugar: Rua = ((jogo: JogoReal) => ({
+    get carro() {
+      return jogo.passeio.carro;
+    },
+    get modelo() {
+      return jogo.modelo;
+    },
+    get entrada() {
+      return jogo.entrada;
+    },
+    de: 'personagem' as const,
+    aPe: null,
+    descer: null,
+    paradas: () => jogo.cidade.paradas(),
+    esperar: (sim: boolean) => jogo.esperar(sim),
+    avisar: (texto: string, tipo: 'ruim' | 'bom' | '', s: number) => jogo.hud.avisar(texto, tipo, s),
+  }))(this);
+
+  private esperar(sim: boolean): void {
+    this.tela = sim ? 'parado' : 'jogando';
+    this.entrada.ativo = !sim;
+    if (sim) this.entrada.soltar();
+    else {
+      (document.activeElement as HTMLElement | null)?.blur();
+      if (this.entrada.peloTrackpad && !this.entrada.imposto) void this.entrada.prender();
+    }
+  }
+
   pausar(sim: boolean): void {
+    if (sim) this.cuidado.fechar();
     this.tela = sim ? 'pausado' : 'jogando';
     if (this.porCima) this.porCima.pausou(sim);
     else this.pausa.hidden = !sim;
@@ -184,7 +221,9 @@ export class JogoReal {
     vestir(montado, visual);
     const { espelhos, pontos } = espelhar(this.modelo);
     this.espelhos = espelhos;
+    this.cuidado.guardar();
     trocar(pontos);
+    this.cuidado.receber();
     this.cena.add(this.modelo.grupo);
     posicionar(this.modelo, this.passeio.foto(), 0);
     this.entrada.usarVolante(this.passeio.carro.geometria.volanteMaximo);
@@ -196,7 +235,7 @@ export class JogoReal {
   }
 
   private agir(a: Acao): void {
-    if (this.porCima?.agir(a)) return;
+    if (this.porCima?.agir(a) || this.cuidado.agir(a, this.tela === 'jogando')) return;
     if (a === 'pausar') return this.pausar(this.tela === 'jogando');
     if (a === 'som') {
       this.som.ligado = this.opcoes.som = !this.opcoes.som;
@@ -247,6 +286,7 @@ export class JogoReal {
     const comoMissao = p as unknown as Partida;
     posicionar(this.modelo, foto, volante);
     acenderLuzes(this.modelo, comoMissao, dt);
+    this.cuidado.quadro(dt, this.tela === 'jogando');
     this.som.atualizar(comoMissao, this.tela === 'jogando', this.cameras.nome === 'motorista');
     if (!desenhar) return;
     moverPainel(this.modelo, comoMissao);
@@ -256,9 +296,10 @@ export class JogoReal {
     this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
     const dentro = this.cameras.nome === 'motorista';
     this.hud.atualizar(comoMissao, volante, this.entrada.pe, dentro);
+    this.hud.dica.mostrar(this.tela === 'jogando' ? this.cuidado.dica : null);
     this.relogio.mostrar(this.dia);
     const rumo = rumoDe(foto.rot);
-    this.minimapa.atualizar(this.cidade.plantas(), x, z, rumo, p.carro.velocidade, dt);
+    this.minimapa.atualizar(this.cidade.plantas(), x, z, rumo, p.carro.velocidade, dt, this.cidade.paradas(), p.carro.nivel < RESERVA);
     this.relogioRua -= dt;
     if (this.relogioRua <= 0) {
       this.relogioRua = 0.4;

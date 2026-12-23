@@ -1,4 +1,5 @@
 import type { PecaCrua } from '../marcos/bloco';
+import type { Parada } from '../marcos/tipos';
 import { type PlanoCalcadas, desenharCalcadas, planejarCalcadas, tecerCalcadas } from './calcadas';
 import { LOTES_DOS_MARCOS, comercioDeLonge, comercioDePerto } from './comercio';
 import { type Bloco, chaveBloco } from './formato';
@@ -24,6 +25,8 @@ export interface BlocoGerado {
   predios: MalhaCrua[];
   /** Comércios e pontos conhecidos, também na versão de longe. */
   comercio: PecaCrua[];
+  /** Bombas e calibradores, nas coordenadas da cidade. */
+  paradas: Parada[];
 }
 
 /** O terreno desta vizinhança: é uma função só das ruas em volta e do morro, então emenda de bloco a bloco. */
@@ -61,7 +64,7 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
     }
     for (const p of comercio.fechados) tecerColisao(t, p, chao.altura);
   }
-  return { i, j, x0, z0, malhas: t.malhas(), predios: construirPredios(comercio.resto, chao, x0, z0, true, (m) => calcadas && desenharCalcadas(m, calcadas)).malhas, comercio: comercio.pecas };
+  return { i, j, x0, z0, malhas: t.malhas(), predios: construirPredios(comercio.resto, chao, x0, z0, true, (m) => calcadas && desenharCalcadas(m, calcadas)).malhas, comercio: comercio.pecas, paradas: comercio.paradas };
 }
 
 /** Os prédios do bloco com tudo: janelas, grades, muros e quintais. É pesado, então só se pede para o que está perto. */

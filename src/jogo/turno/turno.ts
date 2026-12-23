@@ -9,7 +9,7 @@ import type { Juiz, Partida } from '../partida';
 import { corredorLivre } from './corredor';
 import type { PedidoDoTurno, TurnoEscalado } from './escala';
 import { type CarroDoTurno, carrosDaRua, comoObjeto, montarFrota } from './frota';
-import { type Conta, estrelasDoTurno, gorjeta, paciencia } from './gorjeta';
+import { type Conta, daGasolina, estrelasDoTurno, gorjeta, paciencia } from './gorjeta';
 import { EMBARQUE, NO_QUADRO, PATIO, aPe, chegada, inteiroNoPatio, naRampa, noEmbarque, ondeEsta, vagaEm } from './lugar';
 
 /** Do pneu à calçada, daqui para lá o cliente reclama do pulo. */
@@ -183,14 +183,14 @@ export class Turno implements Juiz {
     if (pedido.tipo === 'buscar') {
       if (!noEmbarque(pose)) return recusar('O cliente espera na porta do restaurante');
       const { direita, esquerda } = p.sonda.medir(p.foto()).guia;
-      return this.fechar({ corredor: false, longe: Math.min(direita ?? 9, esquerda ?? 9) > LONGE });
+      return this.fechar({ corredor: false, longe: Math.min(direita ?? 9, esquerda ?? 9) > LONGE, sumiu: (atual.recebido ?? p.carro.tanque) - p.carro.tanque });
     }
     if (naRampa(pose)) return recusar(NA_RAMPA);
     if (!inteiroNoPatio(atual.ficha, pose)) return recusar('Carro de cliente fica no estacionamento');
     this.fechar({ corredor: !corredorLivre(this.mapa, this.palco().soltos, comoObjeto(atual, this.mapa.altura)), longe: false });
   }
 
-  private fechar(s: { corredor: boolean; longe: boolean }): void {
+  private fechar(s: { corredor: boolean; longe: boolean; sumiu?: number }): void {
     const { atual, pedido } = this;
     const conta = gorjeta({ ...s, base: pedido.base, paciencia: this.paciencia, toques: this.toquesNoPedido });
     this.ganho += conta.valor;
@@ -200,11 +200,12 @@ export class Turno implements Juiz {
   }
 
   /** Uma frase sobre o serviço: o que doeu mais primeiro. */
-  private comentario({ corredor, longe }: { corredor: boolean; longe: boolean }): string {
+  private comentario({ corredor, longe, sumiu = 0 }: { corredor: boolean; longe: boolean; sumiu?: number }): string {
     const { atual, pedido, toquesNoPedido: t } = this;
     const preso = this.prendeu(atual!);
     if (t > 1) return `${atual!.dono} contou os raspões. Em voz alta.`;
     if (t === 1) return 'Um raspão. "Já estava assim", disse você, sem ninguém perguntar.';
+    if (daGasolina(sumiu)) return `${atual!.dono} olhou o ponteiro, olhou para você, olhou o ponteiro de novo.`;
     if (corredor) return 'Fechou o corredor. O próximo vai ter que sair voando.';
     if (preso) return `Prendeu o carro da vaga ${preso}. Reze para ele pedir sobremesa.`;
     if (longe) return 'Longe da calçada: o cliente teve que pegar impulso.';

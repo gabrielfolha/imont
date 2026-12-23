@@ -114,6 +114,7 @@ export class Plantao implements Juiz {
       this.sentou = poseDe(p.dele);
       this.ultima = null;
       this.naMao.add(turno.atual);
+      turno.atual.recebido ??= p.carro.tanque;
       turno.valendo = true;
     }
     turno.passo(p, dt);

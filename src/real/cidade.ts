@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Group, type Material, Mesh } from 'thr
 import { type MateriaisMalha, montarClasse } from '../cenario/malha';
 import type { MateriaisColados } from '../marcos';
 import { pendurar } from '../marcos/bloco';
+import type { Parada } from '../marcos/tipos';
 import { CAMADA, type JoltModulo } from '../fisica/jolt';
 import type { Mundo } from '../fisica/mundo';
 import { ChaoEmBlocos } from './chao-blocos';
@@ -272,6 +273,11 @@ export class Cidade {
   /** As plantas dos blocos carregados, para o minimapa e o nome da rua. */
   *plantas(): Iterable<PlantaBloco> {
     for (const b of this.blocos.values()) if (b.planta) yield b.planta;
+  }
+
+  /** As bombas e os calibradores dos blocos carregados. */
+  *paradas(): Iterable<Parada> {
+    for (const b of this.blocos.values()) if (b.resposta) yield* b.resposta.paradas;
   }
 
   get carregados(): number {
