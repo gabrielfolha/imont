@@ -140,7 +140,7 @@ function vaos(t: Trecho, lado: 1 | -1, contornos: readonly Contorno[]): Vao[] {
     const { x, z, dx, dz } = t.pe(s, lado, t.calcada(s, lado) - 1.5);
     let perto: { c: Contorno; d: number; aresta: number } | null = null;
     for (const c of contornos) {
-      if (Math.hypot(c.x - x, c.z - z) > c.raio + RECUO + 2) continue;
+      if ((c.x - x) ** 2 + (c.z - z) ** 2 > (c.raio + RECUO + 2) ** 2) continue;
       if (dentro(c.p.contorno, x, z)) return undefined;
       const e = encontra(c.p.contorno, x, z, dx, dz);
       if (e && e.d < RECUO + 1.5 && e.d < (perto?.d ?? Infinity)) perto = { c, ...e };

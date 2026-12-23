@@ -1,4 +1,4 @@
-import { contornoDeFora } from './cruzamentos';
+import { alturaNoCruzamento, contornoDeFora } from './cruzamentos';
 import { MARCOS, acertoDosMarcos } from '../marcos';
 import { emPisoDeMarco } from '../marcos/bloco';
 import { cobertura, onda, terraVermelha } from './cobertura';
@@ -38,9 +38,10 @@ function naPraca(p: Praca, x: number, z: number): number {
     if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) dentro = !dentro;
     const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
     const f = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-    perto = Math.min(perto, Math.hypot(x - a[0] - dx * f, z - a[1] - dz * f));
+    const [ex, ez] = [x - a[0] - dx * f, z - a[1] - dz * f];
+    perto = Math.min(perto, ex * ex + ez * ez);
   }
-  return dentro ? -perto : perto;
+  return Math.sqrt(perto) * (dentro ? -1 : 1);
 }
 
 /** Eixos de todas as ruas e cruzamentos destes blocos. */
@@ -57,12 +58,20 @@ export function eixosDe(blocos: readonly Bloco[]): Eixo[] {
     for (const c of b.cruzamentos) {
       const praca: Praca = { pts: contornoDeFora(c) };
       if (c.tipo === 2 && c.raio !== undefined) {
-        // a praça redonda da rotatória: um anel de eixos a meio raio cobre o disco inteiro, com a calçada em volta
+        // a praça redonda da rotatória: um anel de eixos a meio raio cobre o asfalto, e outro, no meio da calçada de
+        // fora, dá ao terreno a altura certa da beira (a praça acompanha a ladeira das ruas que chegam)
         const calcada = Math.max(...c.bracos.flatMap((q) => q.calcada));
-        const [meio, fora] = [c.raio / 2, c.raio / 2 + (calcada > 0 ? calcada : 0.6) + 0.3];
-        for (let k = 0; k < 12; k++) {
-          const [a0, a1] = [(k / 12) * Math.PI * 2, ((k + 1) / 12) * Math.PI * 2];
-          saida.push({ ax: c.x + Math.sin(a0) * meio, ay: c.y, az: c.z + Math.cos(a0) * meio, bx: c.x + Math.sin(a1) * meio, by: c.y, bz: c.z + Math.cos(a1) * meio, raioE: fora, raioD: fora, bordaE: alturaBorda(calcada), bordaD: alturaBorda(calcada), praca });
+        const faixa = calcada > 0 ? calcada : 0.6;
+        const aneis: [raio: number, meia: number][] = [[c.raio / 2, c.raio / 2 + 0.2], [c.raio + faixa / 2, faixa / 2 + 0.15]];
+        for (const [raio, meia] of aneis) {
+          const pts = Array.from({ length: 17 }, (_, k): [number, number, number] => {
+            const [x, z] = [c.x + Math.sin((k / 16) * Math.PI * 2) * raio, c.z + Math.cos((k / 16) * Math.PI * 2) * raio];
+            return [x, alturaNoCruzamento(c, x, z), z];
+          });
+          for (let k = 0; k < 16; k++) {
+            const [p, q] = [pts[k]!, pts[k + 1]!];
+            saida.push({ ax: p[0], ay: p[1], az: p[2], bx: q[0], by: q[1], bz: q[2], raioE: meia, raioD: meia, bordaE: alturaBorda(calcada), bordaD: alturaBorda(calcada), praca });
+          }
         }
       }
       for (const q of c.bracos) {
@@ -134,10 +143,13 @@ export class Chao {
       const f = Math.min(1, Math.max(0, ao));
       const [px, pz] = [e.ax + dx * f, e.az + dz * f];
       const esquerda = (x - px) * dz - (z - pz) * dx >= 0;
-      const borda = Math.hypot(x - px, z - pz) - (esquerda ? e.raioE : e.raioD);
+      // `Math.hypot` custa várias vezes a raiz, e esta conta roda umas cem mil vezes por bloco
+      const borda = Math.sqrt((x - px) ** 2 + (z - pz) ** 2) - (esquerda ? e.raioE : e.raioD);
       if (borda >= BERMA + TALUDE) continue;
       const y = e.ay + (e.by - e.ay) * f;
-      const topo = y + (esquerda ? e.bordaE : e.bordaD) - FOLGA;
+      // em volta de um cruzamento a altura é só aproximada (a esquina acompanha duas ruas): o terreno fica um palmo
+      // mais baixo, escondido pela saia da calçada, para nunca morder a beira dela
+      const topo = y + (esquerda ? e.bordaE : e.bordaD) - FOLGA - (e.praca ? 0.14 : 0);
       if (borda <= 0 && e.praca) {
         // no cruzamento o que manda é o contorno do que ele desenha: fora dele fica o chão, um palmo abaixo, para não abrir buraco nem furar o asfalto
         if (e.praca !== praca) [praca, naBeira] = [e.praca, naPraca(e.praca, x, z)];
@@ -173,6 +185,23 @@ export class Chao {
   }
 
   altura = (x: number, z: number): number => this.medir(x, z).y;
+
+  /** O mesmo `fundo` de `medir`, sem a altura: para na primeira rua que cobre o ponto. */
+  coberto(x: number, z: number): boolean {
+    for (const e of this.grade.get(Math.floor(x / CELULA) * 65536 + Math.floor(z / CELULA)) ?? []) {
+      const [dx, dz] = [e.bx - e.ax, e.bz - e.az];
+      const ao = ((x - e.ax) * dx + (z - e.az) * dz) / (dx * dx + dz * dz || 1);
+      const f = Math.min(1, Math.max(0, ao));
+      const [lx, lz] = [x - e.ax - dx * f, z - e.az - dz * f];
+      const raio = lx * dz - lz * dx >= 0 ? e.raioE : e.raioD;
+      const longe = lx * lx + lz * lz;
+      if (longe > raio * raio) continue;
+      if (e.praca) {
+        if (naPraca(e.praca, x, z) < -1.1) return true;
+      } else if (raio > 0.6 && longe < (raio - 0.6) ** 2 && !(e.cortaA && ao < 0) && !(e.cortaB && ao > 1)) return true;
+    }
+    return false;
+  }
 }
 
 /** Se algum ponto conhecido encosta neste quadrado. */
@@ -244,7 +273,7 @@ export function tecerTerreno(t: Tecelao, chao: Chao, x0: number, z0: number, lad
     // só some o triângulo inteiro por baixo: os três cantos e o meio dele
     if (fundo[a]! && fundo[b]! && fundo[c]!) {
       const [p, q, r] = [lugar(a), lugar(b), lugar(c)];
-      const embaixo = (u: number, v: number) => chao.medir(p[0] + (q[0] - p[0]) * u + (r[0] - p[0]) * v, p[1] + (q[1] - p[1]) * u + (r[1] - p[1]) * v).fundo;
+      const embaixo = (u: number, v: number) => chao.coberto(p[0] + (q[0] - p[0]) * u + (r[0] - p[0]) * v, p[1] + (q[1] - p[1]) * u + (r[1] - p[1]) * v);
       // o contorno de um cruzamento tem reentrâncias finas (o bico entre duas ruas): ali confere mais pontos
       if (embaixo(1 / 3, 1 / 3) && embaixo(0.5, 0) && embaixo(0, 0.5) && embaixo(0.5, 0.5) && embaixo(0.17, 0.17) && embaixo(0.66, 0.17) && embaixo(0.17, 0.66)) return;
     }
