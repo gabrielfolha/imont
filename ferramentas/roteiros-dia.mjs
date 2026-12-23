@@ -182,13 +182,10 @@ const pular = (pagina, alvo) => pagina.evaluate(`(async () => {
   jogo.aPe.comecar({ x: p.x, z: p.z, rumo: 0 }, jogo.passeio.mundo.alturaAbaixo(p.x, 600, p.z, 800));
   jogo.indoPara = null;
 })()`);
-/** Encosta o carro perto deste ponto, com ele dentro: uns metros adiante na mesma rua, para não ficar na frente da porta. */
-const pularDeCarro = (pagina, alvo, adiante = 0) => pagina.evaluate(`(async () => {
+/** Encosta o carro, com ele dentro, na vaga em que quem joga pararia para ir a este ponto. */
+const pularDeCarro = (pagina, alvo, aoMenos = 0) => pagina.evaluate(`(async () => {
   const { jogo } = window.__imont;
-  const { cidade } = jogo.historia;
-  const p = (${alvo})(jogo);
-  const perto = cidade.junto(p.x, p.z);
-  const l = cidade.junto(perto.x + Math.sin(perto.rumo) * ${adiante}, perto.z + Math.cos(perto.rumo) * ${adiante});
+  const l = window.__quem.vagaPara(jogo, (${alvo})(jogo), ${aoMenos});
   jogo.aPe.zerar();
   await window.__imont.ir(l.x, l.z, l.rumo);
   jogo.passeio.cambio.estacionar();
@@ -246,7 +243,7 @@ export async function diaInteiro({ pagina, foto: retrato }) {
     await entrar(pagina);
     return como;
   }, () => pagina.evaluate(() => window.__imont.jogo.aPe.zerar()));
-  await etapa('dirige e estaciona perto do trabalho', (id) => dirigirAte(pagina, foto, id, TRABALHO, 16), () => pularDeCarro(pagina, TRABALHO, 22));
+  await etapa('dirige e estaciona perto do trabalho', (id) => dirigirAte(pagina, foto, id, TRABALHO, 16), () => pularDeCarro(pagina, TRABALHO, 16));
   await etapa('desce', () => descer(pagina), () => pular(pagina, TRABALHO));
   await etapa('anda até o quadro de chaves', () => andarAte(pagina, QUADRO, ESTA('começar o turno')), () => pular(pagina, QUADRO));
   await etapa('trabalha', async () => {
