@@ -548,7 +548,7 @@ export class JogoReal {
     this.cameraRe.filmar(r, this.cena, this.modelo, vez.re);
     const naTela = jogando && !fora ? espelhosNaTela(this.opcoes, dentro) : null;
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
-    this.espelhos.tombar(p.cambio.marcha === 'R', dt);
+    this.espelhos.engatar(p.cambio.marcha === 'R', this.opcoes.espelhoBaixa, dt);
     if (naTela || dentro) this.espelhos.desenhar(r, this.cena, this.modelo, vez.espelhos);
     r.render(this.cena, camera);
     if (naTela) this.espelhos.desenharNaTela(r, largura, altura, naTela, this.porCima?.tapado ?? 0, this.cameras.acimaDoEspelho, this.hud.livreEsquerda);

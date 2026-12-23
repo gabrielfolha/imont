@@ -836,7 +836,7 @@ export class Jogo {
     const naTela = this.tela === 'jogando' && !this.aPe.fora ? espelhosNaTela(this.opcoes, dentro) : null;
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
     this.cameraRe.filmar(r, this.cenario.cena, this.modelo, vez.re);
-    this.espelhos.tombar(p.cambio.marcha === 'R', dt);
+    this.espelhos.engatar(p.cambio.marcha === 'R', this.opcoes.espelhoBaixa, dt);
     if (naTela || dentro) this.espelhos.desenhar(r, this.cenario.cena, this.modelo, vez.espelhos);
     this.cenario.telhados.visible = !cima;
     this.cenario.mostrarFolhas(!cima);

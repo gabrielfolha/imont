@@ -44,9 +44,14 @@ const VISTA = 860;
  * Na câmera do motorista: largura do quadro (parte da tela, com teto em pontos), onde ele começa e entre que alturas da tela acaba, para não cobrir o espelho de dentro nem o para-brisa.
  */
 const NO_CANTO = { parte: 0.22, teto: 420, alto: 18, margem: 20, fim: [0.19, 0.262] } as const;
-/** Na ré o espelho direito baixa este tanto (radianos), para mostrar a roda e a guia sem perder quem está logo atrás, e leva este tempo (s). */
-const TOMBO = 0.16;
-const TEMPO_TOMBO = 0.35;
+/**
+ * Carros em que o espelho direito baixa sozinho na ré: só os modernos e caros têm isso. Ele para no meio do caminho
+ * (radianos): mostra a guia perto da roda sem perder o para-choque de quem está atrás.
+ */
+export const BAIXAM: ReadonlySet<string> = new Set(['lumiar-s5', 'major', 'sterna', 'tufao']);
+const TOMBO = 0.08;
+/** Tempo para os quadros crescerem e o espelho baixar (s). */
+const TEMPO_RE = 0.35;
 
 /** A câmera fica na beira de fora do espelho (m): do meio dele, a porta esconderia a roda de trás. */
 const BEIRA = 0.15;
@@ -72,9 +77,13 @@ export class Retrovisores {
   private readonly paineis: Malha[] = [];
   private readonly brilhantes: { m: MeshPhysicalMaterial; resto: number }[] = [];
   private vez = 0;
-  private tombo = 0;
+  /** Quanto da mudança da ré já aconteceu, de 0 a 1: o tamanho dos quadros e o espelho direito. */
+  private cresceu = 0;
+  private baixou = 0;
+  private readonly baixa: boolean;
 
   constructor(modelo: ModeloCarro, ficha: FichaCarro) {
+    this.baixa = BAIXAM.has(ficha.id);
     const { esquerdo, interno, direito } = modelo.retrovisores;
     modelo.grupo.updateMatrixWorld(true);
     const criar = (vidro: Mesh, direcao: Vector3, larguraGraus: number, larguraNaTela: number, l: number, a: number): Espelho => {
@@ -118,9 +127,11 @@ export class Retrovisores {
     return [{ cena, camera, alvo }, { cena: this.quadros, camera: this.cameraTela, alvo: null }];
   }
 
-  /** Baixa o espelho direito com a ré engatada, como nos carros que fazem isso sozinhos. */
-  tombar(re: boolean, dt: number): void {
-    this.tombo += ((re ? TOMBO : 0) - this.tombo) * (1 - Math.exp(-dt / TEMPO_TOMBO));
+  /** Com a ré engatada os quadros crescem e, nos carros que têm isso, o espelho direito baixa se o jogador quiser. */
+  engatar(re: boolean, quer: boolean, dt: number): void {
+    const parte = 1 - Math.exp(-dt / TEMPO_RE);
+    this.cresceu += (Number(re) - this.cresceu) * parte;
+    this.baixou += (Number(re && quer && this.baixa) - this.baixou) * parte;
   }
 
   /** Redesenha os próximos `quantos` espelhos da fila. O carro precisa estar com as matrizes em dia. */
@@ -140,7 +151,7 @@ export class Retrovisores {
       e.camera.position.copy(olho);
       e.camera.up.set(0, 1, 0).applyQuaternion(modelo.grupo.quaternion);
       e.camera.lookAt(ponto);
-      if (e === this.espelhos[2]) e.camera.rotateX(-this.tombo);
+      if (e === this.espelhos[2]) e.camera.rotateX(-TOMBO * this.baixou);
       r.setRenderTarget(e.alvo);
       r.render(cena, e.camera);
     }
@@ -190,8 +201,7 @@ export class Retrovisores {
     // cabem entre o quadro da missão e a borda, em qualquer largura
     const escala = Math.max(0.45, Math.min(1, (largura / 2 - 294) / 424));
     const { l, a } = NA_TELA[2];
-    const cresceu = this.tombo / TOMBO;
-    const tamanhos = NA_TELA.map((q) => escala * (1 + (q.re - 1) * cresceu));
+    const tamanhos = NA_TELA.map((q) => escala * (1 + (q.re - 1) * this.cresceu));
     // de ré os três se juntam a partir da beira esquerda, e quem cresce avança para a direita
     let x = -MEIO_DOS_TRES * escala;
     const meios = NA_TELA.map((q, i) => {

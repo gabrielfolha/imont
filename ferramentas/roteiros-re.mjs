@@ -38,10 +38,10 @@ const comoAntes = (pagina) => pagina.evaluate(() => {
   });
   const mostrar = r.desenharNaTela.bind(r);
   r.desenharNaTela = (...a) => {
-    const { tombo } = r;
-    r.tombo = 0;
+    const { cresceu } = r;
+    r.cresceu = 0;
     mostrar(...a);
-    r.tombo = tombo;
+    r.cresceu = cresceu;
   };
 });
 
