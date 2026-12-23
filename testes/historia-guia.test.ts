@@ -32,11 +32,11 @@ describe('o destino marcado no mapa', () => {
     expect(mudou).toEqual([null, 'restaurante']);
   });
 
-  it('quem sai do caminho ganha outro, e um ponto qualquer leva o nome da rua', () => {
+  it('quem sai do caminho ganha outro, e um ponto qualquer leva o nome da rua e o número', () => {
     const g = novo();
     const l = cidade.marco('banco');
     expect(g.marcarEm(l.x, l.z)).toBe(true);
-    expect(g.marcado!.nome).toBe(l.rua);
+    expect(g.marcado!.nome).toMatch(new RegExp(`^${l.rua}, \\d+$`));
     g.passo(1, casa, false, 5);
     const antes = g.rota;
     const outro = cidade.marco('escola');

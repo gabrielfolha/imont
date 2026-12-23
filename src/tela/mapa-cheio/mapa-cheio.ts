@@ -4,6 +4,7 @@ import { escreverMetros, quantoFalta } from '../../jogo/falta';
 import type { Pose } from '../../mapa/vaga';
 import { botao, el } from '../dom';
 import { COR } from '../fundo';
+import { CampoDeBusca, type Sugestao } from './campo';
 import { FundoDaCidade } from './fundo-da-cidade';
 import { type LugarNoMapa, alfinete, escrever, jogador, lugarEm, pintarLugares } from './lugares';
 import { Ocupados, escolherNomes } from './nomes';
@@ -25,6 +26,8 @@ export interface AcoesDoMapa {
   marcar(l: LugarNoMapa | null): void;
   /** Marca um ponto qualquer. Falso se não há rua a menos de `alcance` metros. */
   marcarEm(x: number, z: number, alcance: number): boolean;
+  /** As ruas e os lugares que parecem com o que se escreveu. */
+  procurar(texto: string): readonly Sugestao[];
   fechar(): void;
 }
 
@@ -38,7 +41,7 @@ const DEDO = 16;
 const [RODA, PINCA] = [0.0024, 0.011];
 /** Escala de quem abre o mapa sem destino, em pontos por metro. */
 const EM_VOLTA = 0.85;
-const DICA = 'Clique num lugar ou em qualquer rua. Arraste para andar pelo mapa e role para aproximar.';
+const DICA = 'Ou clique num lugar ou em qualquer rua. Arraste para andar pelo mapa e role para aproximar.';
 const FONTES = ['640 13px', '640 13px', '560 12px', '500 11.5px'].map((f) => `${f} system-ui, sans-serif`);
 const TINTAS = ['#f0e6cb', '#eceff0', '#cfd6d8', '#b4bdc0'];
 
@@ -50,7 +53,8 @@ export class MapaCheio {
   private readonly vista = new Vista();
   private readonly fundo: FundoDaCidade;
   private readonly destino = el('div', { class: 'destinoMapa', hidden: '' });
-  private readonly lista = el('ul');
+  private readonly lista = el('ul', { class: 'lugaresMapa' });
+  private readonly campo: CampoDeBusca;
   private readonly nota = el('p', { class: 'notaMapa' }, DICA);
   private readonly regua = el('div', { class: 'reguaMapa' }, el('i'), el('span'));
   private readonly larguras = new Map<string, number>();
@@ -70,10 +74,11 @@ export class MapaCheio {
       return b;
     };
     const fechar = botao('Fechar', () => acoes.fechar(), 'botao leve fecharMapa');
-    fechar.append(el('kbd', {}, 'M'));
+    fechar.append(el('kbd', {}, 'Esc'));
+    this.campo = new CampoDeBusca((t) => acoes.procurar(t), (s) => this.achou(s));
     this.raiz = el('section', { class: 'mapaCheio', hidden: '', role: 'dialog', 'aria-label': 'Mapa da cidade' },
       this.tela,
-      el('aside', { class: 'painelMapa' }, el('h2', {}, 'Para onde?'), this.destino, this.nota, this.lista),
+      el('aside', { class: 'painelMapa' }, el('h2', {}, 'Para onde?'), this.campo.raiz, this.destino, this.nota, this.lista),
       fechar,
       el('div', { class: 'aproximarMapa' },
         redondo('+', 'Aproximar', () => this.aproximar(1.8)),
@@ -98,7 +103,9 @@ export class MapaCheio {
   mostrar(sim: boolean): void {
     this.raiz.hidden = !sim;
     this.pego = this.sobre = null;
+    this.campo.limpar();
     if (!sim) return;
+    this.campo.focar();
     this.nota.textContent = DICA;
     this.medir();
     this.reler();
@@ -180,6 +187,15 @@ export class MapaCheio {
     const achou = this.acoes.marcarEm(x, z, Math.max(40, DEDO / this.vista.escala));
     this.nota.textContent = achou ? '' : 'Não tem rua aí perto.';
     this.reler();
+  }
+
+  /** Escolheu na busca: marca e mostra o caminho inteiro. */
+  private achou(s: Sugestao): void {
+    s.marcar();
+    this.nota.textContent = '';
+    this.reler();
+    const { marcado, rota, jogador: j } = this.dados;
+    if (marcado) this.vista.enquadrar([j, marcado, ...rota]);
   }
 
   private escolher(l: LugarNoMapa | null): void {

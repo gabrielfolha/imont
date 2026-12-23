@@ -679,7 +679,9 @@ export class JogoReal {
     if (this.relogioRua <= 0) {
       this.relogioRua = 0.4;
       this.consulta.seguir(x, z);
-      const nome = ruaEm(this.cidade.plantas(), x, z)?.nome ?? '';
+      const rua = ruaEm(this.cidade.plantas(), x, z)?.nome ?? '';
+      const numero = historia?.cidade.enderecos.altura(rua, x, z);
+      const nome = numero ? `${rua}, ${numero}` : rua;
       if (nome !== this.nomeRua) {
         this.nomeRua = nome;
         this.rua.replaceChildren(nome || 'Rua sem nome no mapa');
