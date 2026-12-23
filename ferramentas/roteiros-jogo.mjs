@@ -149,7 +149,7 @@ export async function teclas({ pagina, foto }) {
   await pagina.getByRole('button', { name: 'Copiar ajustes' }).click();
   await pagina.waitForTimeout(200);
   console.log('copiado    ', (await pagina.evaluate(() => navigator.clipboard.readText())).replace(/\s+/g, ' '));
-  console.log('salvo      ', await pagina.evaluate(() => localStorage.getItem('imont.ajustes')));
+  console.log('salvo      ', await pagina.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('imont')).ajustes)));
   await pagina.getByRole('button', { name: 'Voltar ao padrão' }).click();
   await t.press('KeyT');
   await t.press('Escape');
@@ -714,7 +714,7 @@ export async function turno({ pagina, foto }) {
   await foto('turno-recado');
   await pagina.waitForTimeout(3600);
   await foto('turno-fim');
-  console.log((await estado(pagina)).tela, await pagina.evaluate(() => localStorage.getItem('imont.progresso')));
+  console.log((await estado(pagina)).tela, await pagina.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('imont')).progresso)));
 }
 
 /** Garagem pelo menu: cor, acabamento, rodas, troca de carro, e a volta para a rua com a escolha. */
@@ -745,7 +745,7 @@ export async function garagem({ pagina, foto }) {
   await pagina.evaluate(() => window.__imont.missao(0));
   await pagina.waitForTimeout(600);
   await foto('box-5');
-  console.log(await pagina.evaluate(() => JSON.stringify([localStorage.getItem('imont.garagem'), JSON.parse(localStorage.getItem('imont.opcoes')).carro])));
+  console.log(await pagina.evaluate(() => JSON.stringify([JSON.parse(localStorage.getItem('imont')).garagem, JSON.parse(localStorage.getItem('imont')).opcoes.carro])));
 }
 
 /** Tela de teclas pelo menu e no meio do jogo, onde ela pausa e devolve. */
@@ -803,5 +803,71 @@ export async function frota({ pagina, foto }) {
     await pagina.waitForTimeout(500);
     await foto(`frota-${i}-c`);
     console.log(nome.padEnd(14), `trouxe em ${trouxe} ms, saiu em ${saiu} ms`, await pagina.evaluate(() => { const { velocidade, marcha } = window.__imont.estado; return `${(velocidade * 3.6).toFixed(1)} km/h ${marcha}`; }));
+  }
+}
+
+/** Quanto cada passada desenha (chamadas e triângulos) e quem pesa em cada uma. */
+export async function passadas({ pagina }) {
+  await pagina.evaluate(() => { window.__imont.comandar({}); window.__imont.missao(0); });
+  await pagina.waitForTimeout(500);
+  const linhas = await pagina.evaluate(() => {
+    const { jogo } = window.__imont;
+    const { r } = jogo.video;
+    const { cena } = jogo.cenario;
+    const contar = (f) => { const { calls, triangles } = r.info.render; f(); return [r.info.render.calls - calls, Math.round((r.info.render.triangles - triangles) / 1000)]; };
+    const saida = [];
+    const passada = (nome, sombra, f) => {
+      const medir = () => { r.shadowMap.needsUpdate = sombra; return contar(f); };
+      medir();
+      const [c, t] = medir();
+      const partes = cena.children.flatMap((o) => {
+        if (!o.visible) return [];
+        o.visible = false;
+        const [c2, t2] = medir();
+        o.visible = true;
+        return c === c2 ? [] : [`${o.name || o.type}:${c - c2}/${t - t2}k`];
+      });
+      saida.push(`${nome}: ${c} chamadas, ${t} mil triângulos | ${partes.join(' ')}`);
+    };
+    const { espelhos, cameras } = jogo;
+    for (const [i, n] of ['esquerdo', 'interno', 'direito'].entries()) passada(`espelho ${n}`, false, () => { espelhos.vez = i; espelhos.desenhar(r, cena, jogo.modelo, 1); });
+    for (const n of ['atras', 'motorista', 'cima']) {
+      cameras.trocar(n);
+      jogo.quadro(0);
+      passada(`tela ${n}`, false, () => r.render(cena, cameras.camera));
+      if (n === 'atras') passada('com sombra', true, () => r.render(cena, cameras.camera));
+    }
+    return saida;
+  });
+  console.log(linhas.join('\n'));
+}
+
+/** Onde o espelho de dentro cai na tela do motorista, em cada carro (partes da largura e da altura). */
+export async function espelhoInterno({ pagina, foto }) {
+  await pagina.evaluate(() => { window.__imont.comandar({}); window.__imont.missao(0); });
+  const ids = (process.env.IDS ?? 'lumiar4 hatch91 carreto cerrado major norte picolo quadradinho sterna tufao vertice').split(' ');
+  for (const id of ids) {
+    const l = await pagina.evaluate(async (i) => {
+      const t = window.__imont;
+      await t.carro(i);
+      t.jogo.continuar();
+      t.camera('motorista');
+      t.jogo.quadro(0);
+      t.jogo.quadro(1);
+      const { camera } = t.jogo.cameras;
+      const v = t.jogo.modelo.retrovisores.interno;
+      const p = v.geometry.attributes.position;
+      const q = camera.position.clone();
+      const xs = [], ys = [];
+      for (let k = 0; k < p.count; k++) {
+        q.fromBufferAttribute(p, k);
+        v.localToWorld(q).project(camera);
+        xs.push(q.x / 2 + 0.5);
+        ys.push(0.5 - q.y / 2);
+      }
+      return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map((n) => n.toFixed(3)).join('  ');
+    }, id);
+    console.log(id.padEnd(12), l);
+    if (process.env.FOTO) await foto(`interno-${id}`);
   }
 }

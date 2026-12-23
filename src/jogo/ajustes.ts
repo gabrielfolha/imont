@@ -1,3 +1,5 @@
+import { gaveta } from './gaveta';
+
 /** Tudo que o jogador pode regular no painel (tecla T). */
 export interface Ajustes {
   giroVolante: number;
@@ -112,21 +114,9 @@ export function limparAjustes(bruto: unknown): Ajustes {
   return saida;
 }
 
-export const ler = (chave: string): unknown => {
-  try {
-    return JSON.parse(localStorage.getItem(chave) ?? 'null');
-  } catch {
-    return null;
-  }
-};
-
-export const gravar = (chave: string, valor: unknown): void => {
-  try {
-    localStorage.setItem(chave, JSON.stringify(valor));
-  } catch {
-    // navegação privada ou armazenamento cheio: o jogo segue, só não lembra
-  }
-};
+/** Cada um guarda a sua parte na gaveta, que é uma chave só no navegador. */
+export const ler = (parte: string): unknown => gaveta.ler(parte);
+export const gravar = (parte: string, valor: unknown): void => gaveta.gravar(parte, valor);
 
 export const lerAjustes = (): Ajustes => limparAjustes(ler('imont.ajustes'));
 export const salvarAjustes = (a: Ajustes): void => gravar('imont.ajustes', a);

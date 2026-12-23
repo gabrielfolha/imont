@@ -1,5 +1,6 @@
 import { Mesh, type MeshPhysicalMaterial } from 'three';
 import { type FichaCarro, type ItemGaragem, type ModeloCarro, rodas } from '../carros';
+import { SombraDeContato } from '../tela/contato';
 import type { Visual } from './visual';
 
 /** Um carro montado, com o visual com que saiu de fábrica. */
@@ -29,6 +30,7 @@ export function montarCarro({ ficha, criar }: ItemGaragem, exemplar = ''): Carro
   if (!c) {
     const modelo = criar(ficha);
     modelo.grupo.traverse((o) => (o.castShadow = true));
+    modelo.grupo.add(new SombraDeContato(ficha));
     prontos.set(chave, (c = { ficha, modelo, fabrica: visualDeFabrica(modelo) }));
   }
   return c;
