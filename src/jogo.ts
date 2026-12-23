@@ -1,11 +1,12 @@
-import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
+import { Frustum, Matrix4, PerspectiveCamera, Sphere, Vector3 } from 'three';
 import { Bordo } from './bordo';
 import { type FichaCarro, type ModeloCarro, carros } from './carros';
 import { criarCenario, type Cenario } from './cenario';
+import { adiantarMolde, adiantaveis } from './cenario/carros';
 import { type Casa, Expediente } from './expediente';
 import type { FotoCarro } from './fisica/carro';
 import type { CarroDaRua } from './fisica/frota';
-import { carregarCarro, carroDe } from './garagem/catalogo';
+import { carregarCarro, carroDe, catalogo } from './garagem/catalogo';
 import { montarCarro } from './garagem/modelos';
 import { lerVisuais } from './garagem/visual';
 import type { Jolt } from './fisica/jolt';
@@ -20,6 +21,8 @@ import { Progresso } from './jogo/progresso';
 import type { TurnoEscalado } from './jogo/turno/escala';
 import { meioDaVaga } from './jogo/via';
 import type { Vaga } from './mapa/missoes';
+import { mapaDe } from './lugares/mapas';
+import { moradores } from './mapa/moradores';
 import type { Mapa } from './mapa/mapa';
 import { alturaChao, olharAndar, usarMapa } from './mapa/terreno';
 import { TOQUE, buzina } from './som/rua';
@@ -62,6 +65,9 @@ const RAIO_DE_CARRO = 2.8;
 
 /** Em 'chaves' o carro espera com o quadro aberto; em 'trocando' a tela está coberta. */
 type Tela = 'menu' | 'garagem' | 'apresentando' | 'jogando' | 'pausado' | 'resultado' | 'chaves' | 'trocando';
+
+/** Espera entre montar o modelo inteiro de um carro da rua e o do seguinte, em ms. */
+const FOLGA = 300;
 
 /** Junta física, tela, som e comandos, e roda o laço de quadros. */
 export class Jogo {
@@ -118,20 +124,43 @@ export class Jogo {
   private pausouEm = 0;
   private antesDaGaragem: Tela = 'menu';
 
+  /** O que não precisa da física nem da placa: o carro dele e os da rua, um de cada vez. Os que não vêm com o jogo só entram se já baixaram e se `sobra` tempo. */
+  static async adiantar(sobra: () => boolean): Promise<void> {
+    const carro = carregarCarro(lerOpcoes().carro);
+    const outros = moradores(() => 0, (id) => catalogo.find((c) => c.id === id)?.ficha).flatMap((o) => (o.forma.tipo === 'carro' ? [o.forma.ficha.id] : []));
+    const vindo = [...new Set(outros)].filter((id) => !adiantaveis.includes(id));
+    for (const id of vindo) carregarCarro(id).catch(() => null);
+    for (const id of adiantaveis) {
+      await respirar();
+      adiantarMolde(id);
+    }
+    await respirar();
+    montarCarro(await carro);
+    for (const id of vindo) {
+      await respirar();
+      if (!sobra()) return;
+      adiantarMolde(id);
+    }
+  }
+
   /** Monta tudo por partes, avisando o andamento, e só devolve com os shaders prontos. */
   static async abrir(J: Jolt, app: HTMLElement, avisar: Avisar): Promise<Jogo> {
     const trecho = (de: number, ate: number): Avisar => (p, texto) => avisar(de + (ate - de) * p, texto);
     const video = new Video(app);
-    // o carro começa a baixar antes das texturas, que são muito mais pesadas
-    const carro = carregarCarro(lerOpcoes().carro);
-    const cenario = await criarCenario(video.r, trecho(0.1, 0.35));
-    fixarCeu(video.r, cenario.cena);
+    const cenario = await criarCenario(video.r, trecho(0.1, 0.35), mapaDe('jabuticabas'), ({ cena }) => {
+      fixarCeu(video.r, cena);
+      // a placa compila em paralelo: o que já está na cena vai ficando pronto enquanto o resto é montado
+      const daqui = new PerspectiveCamera();
+      cena.add(montarCarro(carroDe(lerOpcoes().carro)).modelo.grupo);
+      video.r.compile(cena, daqui);
+    });
     await avisar(0.38, 'Montando o carro');
-    await carro;
     const jogo = new Jogo(J, app, video, cenario);
+    // os outros carros entram na cena antes: o que faltar na hora de compilar trava o primeiro quadro
+    jogo.bordo.mover();
     await jogo.aquecer(trecho(0.45, 0.72));
     // com o menu já na tela: a abertura não espera os carros dos outros
-    void jogo.bordo.preparar(respirar);
+    void jogo.bordo.preparar(() => jogo.folga());
     return jogo;
   }
 
@@ -356,6 +385,15 @@ export class Jogo {
     this.bordo.sair();
     this.bordo = this.embarcar(id, palco);
     this.aPe.assumir(this.bordo);
+  }
+
+  /** Espera um momento em que uma parada de uns décimos não aparece: num menu, na pausa ou a pé e sem andar. */
+  private async folga(): Promise<void> {
+    for (;;) {
+      await new Promise((ok) => setTimeout(ok, FOLGA));
+      const { tela, aPe } = this;
+      if (tela === 'jogando' ? aPe.fora && aPe.quem.andante.rapidez < 0.05 : tela !== 'apresentando') return;
+    }
   }
 
   /** Compila e desenha uma vez cada câmera, com as vagas acesas, atrás da tela de abertura. */

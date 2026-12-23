@@ -2,7 +2,7 @@ import { type BufferGeometry, Color, Euler, Group, InstancedMesh, type Material,
 import { type FabricaCarro, type FichaCarro, type ModeloCarro, criarHatch91Estacionado, criarLumiar4Estacionado } from '../carros';
 import type { FotoCarro } from '../fisica/carro';
 import type { CarroDaRua } from '../fisica/frota';
-import { baixado, carregarCarro } from '../garagem/catalogo';
+import { baixado, carregarCarro, catalogo } from '../garagem/catalogo';
 import type { Visual } from '../garagem/visual';
 import { posicionar } from '../tela/carro';
 import { SombraDeContato } from '../tela/contato';
@@ -65,6 +65,14 @@ function moldeDe(ficha: FichaCarro, criar: FabricaCarro): Parte[] {
   for (const m of pintadas) m.color.set('#ffffff');
   moldes.set(ficha.id, (partes = lista));
   return partes;
+}
+
+/** Os que já vêm com o jogo. */
+export const adiantaveis: readonly string[] = Object.keys(PRONTOS);
+/** Desmonta um carro já baixado antes de alguém o ver. */
+export function adiantarMolde(id: string): void {
+  const [c, criar] = [catalogo.find((x) => x.id === id), fabricaLeve(id)];
+  if (c && criar) moldeDe(c.ficha, criar);
 }
 
 /** Lado do quadrado em que carros vizinhos são desenhados juntos: o que está fora da vista não custa nada. */

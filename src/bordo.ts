@@ -16,6 +16,7 @@ import { planejar } from './jogo/manobra';
 import type { Palco } from './jogo/palco';
 import { DO_JOGADOR, Partida } from './jogo/partida';
 import { SensorEstacionamento } from './jogo/sensor';
+import { respirar } from './tela/carregando';
 import type { Fundo } from './tela/fundo';
 import { Minimapa } from './tela/minimapa';
 import { VisaoPneus } from './tela/pneus';
@@ -83,16 +84,25 @@ export class Bordo {
     return this.montado.modelo;
   }
 
-  /** Baixa e monta o modelo inteiro de cada carro da rua, um de cada vez, antes de alguém precisar: entrar num deles depois não engasga. */
-  async preparar(respirar: () => Promise<void>): Promise<void> {
+  /**
+   * Baixa e monta o modelo inteiro de cada carro da rua antes de alguém precisar: entrar num deles depois não engasga.
+   * Montar um para tudo por uns décimos de segundo, então cada um espera a `vez` dele.
+   */
+  async preparar(vez: () => Promise<void>): Promise<void> {
+    const vieram: string[] = [];
     for (const id of new Set(this.partida.frota.carros.map((c) => c.carro.ficha.id))) {
       try {
         await carregarCarro(id);
-        montarCarro(carroDe(id));
+        vieram.push(id);
       } catch {
         // sem rede para este: ele fica fora de alcance até ser baixado
       }
+      // o próximo quadro monta a versão leve dele: uma por quadro
       await respirar();
+    }
+    for (const id of vieram) {
+      await vez();
+      montarCarro(carroDe(id));
     }
   }
 
