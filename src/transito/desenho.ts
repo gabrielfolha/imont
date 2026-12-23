@@ -84,7 +84,7 @@ export class TransitoNaTela {
     return this.novo(this.transito.porOnibus(veiculoDe(fichaOnibus, true), linhas), new ModeloSo(fichaOnibus, modelo), modelo.portas);
   }
 
-  /** Gente que espera no ponto, sobe e desce deste ônibus. Precisa ser posta para andar pelo elenco. */
+  /** Gente que espera no ponto, sobe e desce deste ônibus. Precisa ser posta para andar pelo elenco, e quem vai sentado ainda está por tecer. */
   passageiros(m: Motorista, elenco: Elenco, escondido?: (x: number, z: number) => boolean): Passageiros {
     const p = new Passageiros(elenco, m, this.transito.rede, this.altura, escondido);
     (this.todos.find((d) => d.m === m)!.lataria as ModeloSo).modelo.grupo.add(p.sentados);
