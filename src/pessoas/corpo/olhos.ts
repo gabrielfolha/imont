@@ -87,7 +87,7 @@ const curvaDaSobrancelha = (x: number) => 0.8185 + 0.0062 * Math.sin(degrau(0.00
 const sobrancelha: Linha = ({ p: [px, y, z], parte }) => {
   const x = Math.abs(px);
   if (parte !== P.cabeca || z < 0.07) return -0.05;
-  const meia = mistura(0.0046, 0.0022, degrau(0.03, 0.056, x)) * degrau(0.004, 0.02, x) ** 0.5;
+  const meia = mistura(0.0042, 0.0019, degrau(0.03, 0.056, x)) * degrau(0.004, 0.02, x) ** 0.5;
   return Math.min(meia - Math.abs(y - curvaDaSobrancelha(x)), (x - 0.0095) * 0.7, (0.0565 - x) * 0.7);
 };
 
@@ -97,7 +97,11 @@ export function tecerSobrancelhas(o: Obra): void {
   const corte = cortar(o, 'sobrancelha', () => ({ cabe: (p) => p === P.cabeca, cortes: [sobrancelha], fino: 1, pano: ({ p }) => ['fios', (p[1] - Math.abs(p[0]) * 0.3) / 0.04, 0.3 + Math.abs(p[0]) * 3] }));
   const mulher = a.silhueta === 'f';
   // a da mulher é mais rala e mais clara
-  t.vestir({ cor: `#${new Color(a.idade === 'idoso' ? '#77716b' : a.corCabelo).lerp(new Color(a.pele), mulher ? 0.4 : 0).getHexString()}`, estampa: 'fios', aspereza: 0.7 });
-  const f = mulher ? 0.95 : 1.15;
-  costurar(o, corte, m, { extra: (i) => 0.0004 + 0.0011 * degrau(0, 0.002, corte.r.ate[0]![i]!), quanto: (i) => Math.min(1, (0.42 + 0.58 * degrau(0, 0.0018, corte.r.ate[0]![i]!)) * f), luz: () => 0.9, beira: 1 });
+  const pele = new Color(a.pele);
+  const fio = new Color(a.idade === 'idoso' ? '#77716b' : a.corCabelo).lerp(pele, mulher ? 0.38 : 0.1);
+  const c = new Color();
+  t.vestir({ cor: a.corCabelo, estampa: 'fios', aspereza: 0.8 });
+  // na beirada o fio é ralo e a pele aparece por baixo: a cor vai da pele para o cabelo, sem recorte duro
+  const dentro = (i: number) => degrau(-0.0006, 0.0019, corte.r.ate[0]![i]!);
+  costurar(o, corte, m, { extra: (i) => 0.0004 + 0.0007 * dentro(i), quanto: (i) => 0.5 + 0.55 * dentro(i), tinta: (i) => t.tingir(c.copy(pele).lerp(fio, 0.4 + 0.6 * dentro(i)), fio), luz: () => 0.9, beira: 1 });
 }

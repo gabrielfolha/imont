@@ -11,18 +11,22 @@ import type { Linha } from './recorte';
 
 /** Altura da raiz em volta da cabeça (0 na testa, π na nuca), no corpo médio. Contorna a orelha e tem costeleta. */
 const RAIZ = curva([[0, 0.8685], [0.35, 0.866], [0.66, 0.851], [0.95, 0.838], [1.07, 0.806], [1.14, 0.778], [1.34, 0.776], [1.4, 0.806], [1.56, 0.8155], [1.74, 0.8125], [1.9, 0.782], [2.2, 0.748], [2.7, 0.731], [Math.PI, 0.7285]]);
+/** No corte de máquina a testa tem canto: a linha vai reta até a entrada, recua e desce de uma vez na frente da orelha. */
+const RAIZ_RENTE = curva([[0, 0.871], [0.3, 0.8725], [0.52, 0.8705], [0.68, 0.862], [0.84, 0.853], [0.94, 0.842], [1.01, 0.818], [1.07, 0.786], [1.14, 0.777], [1.34, 0.776], [1.4, 0.806], [1.56, 0.8155], [1.74, 0.8125], [1.9, 0.782], [2.2, 0.748], [2.7, 0.731], [Math.PI, 0.7285]]);
 /** Metros para dentro da linha do cabelo; negativo na testa e no pescoço. */
-export const raizDoCabelo = ([x, y, z]: V3): number => {
+export const raizDoCabelo = ([x, y, z]: V3, rente = false): number => {
   const g = Math.atan2(Math.abs(x), z - 0.045);
   // a linha não é régua: tem fio mais comprido e mais curto
-  return y - RAIZ(g) + 0.0016 * Math.sin(g * 31) + 0.0012 * Math.sin(g * 53 + 2);
+  return y - (rente ? RAIZ_RENTE : RAIZ)(g) + 0.0016 * Math.sin(g * 31) + 0.0012 * Math.sin(g * 53 + 2);
 };
+/** Até onde a pele entra por baixo do cabelo. Na têmpora a linha é quase em pé, e a mesma altura dá menos fundo. */
+export const porBaixo = ([x, , z]: V3): number => 0.045 + 0.04 * Math.exp(-(((Math.atan2(Math.abs(x), z - 0.045) - 0.95) / 0.3) ** 2));
 const linhaDoCabelo: Linha = ({ p, parte }) => (parte === P.cabeca || p[1] > 0.7 ? raizDoCabelo(p) : -1);
 /** Corte de máquina: dos lados e na nuca o cabelo só ganha volume mais acima, e daí até a raiz ele é raspado na pele. */
 const SOBE = curva([[0, 0], [0.72, 0], [1, 0.018], [1.2, 0.034], [1.5, 0.014], [1.9, 0.02], [2.4, 0.026], [Math.PI, 0.026]]);
 /** Quanto o volume começa acima da raiz naquele lugar da cabeça, em metros. */
 export const raspado = ([x, , z]: V3): number => SOBE(Math.atan2(Math.abs(x), z - 0.045));
-const linhaAparada: Linha = (q) => linhaDoCabelo(q) - raspado(q.p);
+const linhaAparada: Linha = ({ p, parte }) => (parte === P.cabeca || p[1] > 0.7 ? raizDoCabelo(p, true) - raspado(p) : -1);
 
 interface Corte {
   alto: number;
@@ -39,7 +43,7 @@ interface Corte {
   puxado?: boolean;
 }
 const CORTES: Record<Exclude<EstiloCabelo, 'careca' | 'raspado'> | 'joaozinho', Corte> = {
-  curto: { alto: 0.021, frente: 0.019, lado: 0.006, atras: 0.01, nuca: 0.0035, mecha: 0.0035, rente: true },
+  curto: { alto: 0.0155, frente: 0.0175, lado: 0.004, atras: 0.0065, nuca: 0.0025, mecha: 0.0028, rente: true },
   joaozinho: { alto: 0.028, frente: 0.024, lado: 0.015, atras: 0.018, nuca: 0.007, mecha: 0.0035 },
   cacheado: { alto: 0.04, frente: 0.034, lado: 0.024, atras: 0.032, nuca: 0.016, mecha: 0.009, cacho: true },
   black: { alto: 0.075, frente: 0.056, lado: 0.055, atras: 0.064, nuca: 0.03, mecha: 0.007, cacho: true },
@@ -72,10 +76,10 @@ export function espessura(c: Corte, p: V3, dentro: number): number {
   const lados = g < 1.4 ? mistura(c.frente, c.lado, degrau(0.35, 1.1, g)) : mistura(c.lado, c.atras, degrau(1.7, 2.7, g));
   const cheio = mistura(mistura(c.nuca, lados, degrau(0.74, 0.79, y)), c.alto, degrau(0.835, 0.895, y));
   const [a, r] = noRedemoinho(p);
-  return (cheio + c.mecha * (c.cacho ? bolhas(p) : ondas(a, r))) * mistura(c.cacho ? 0 : c.rente || c.puxado ? 0.04 : 0.12, 1, c.cacho ? degrau(0, 1, Math.max(0, Math.min(1, dentro / 0.034)) ** 0.7) : degrau(0, c.puxado ? mistura(0.042, 0.026, dosLados(p)) : c.rente ? 0.034 : 0.026, dentro));
+  return (cheio * (c.cacho || c.rente || c.puxado ? 1 : mistura(1, 0.7, Math.exp(-(((g - 1) / 0.28) ** 2)))) + c.mecha * (c.cacho ? bolhas(p) : ondas(a, r))) * mistura(c.cacho ? 0 : c.rente || c.puxado ? 0.04 : 0.06, 1, c.cacho ? degrau(0, 1, Math.max(0, Math.min(1, dentro / 0.034)) ** 0.7) : degrau(0, c.puxado ? mistura(0.042, 0.026, dosLados(p)) : c.rente ? 0.034 : 0.026, dentro));
 }
 
-export const tintaDoCabelo = (a: Aparencia) => ({ cor: a.corCabelo, cor2: `#${new Color(a.corCabelo).lerp(new Color('#b98f62'), 0.2).getHexString()}`, estampa: 'fios', aspereza: 0.5 }) as const;
+export const tintaDoCabelo = (a: Aparencia) => ({ cor: a.corCabelo, cor2: `#${new Color(a.corCabelo).lerp(new Color('#b98f62'), 0.2).getHexString()}`, estampa: 'fios', aspereza: 0.7 }) as const;
 
 /** O curto de homem é de máquina, raspado dos lados; o de mulher é de tesoura, com volume até a raiz. */
 export const cortado = (a: Aparencia): 'rente' | 'macio' | null => (a.cabelo !== 'curto' ? null : a.silhueta === 'm' ? 'rente' : 'macio');
@@ -103,7 +107,7 @@ export function tecerCabelo(o: Obra, roupa: Casca): void {
   costurar(o, corte, m, {
     extra: grossa,
     // na beirada só alguns fios aparecem
-    quanto: (i) => (c.cacho ? 0.74 + 0.26 * degrau(-0.001, 0.004, ate[i]!) : degrau(-0.002, c.puxado ? mistura(0.02, 0.006, dosLados(corte.r.mapa[i]!.p)) : c.rente ? 0.012 : 0.008, ate[i]!)),
+    quanto: (i) => (c.cacho ? 0.74 + 0.26 * degrau(-0.001, 0.004, ate[i]!) : degrau(-0.002, c.puxado ? mistura(0.02, 0.006, dosLados(corte.r.mapa[i]!.p)) : c.rente ? mistura(0.006, 0.012, dosLados(corte.r.mapa[i]!.p)) : mistura(0.007, 0.002, dosLados(corte.r.mapa[i]!.p)), ate[i]!)),
     luz: (i, luz) => (0.55 + 0.45 * luz) * mistura(0.8, 1, degrau(0, 0.02, ate[i]!)),
     beira: 1,
   });
