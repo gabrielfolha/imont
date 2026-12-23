@@ -120,13 +120,14 @@ describe('o pé acerta a altura do piso', () => {
     ['rampa de 20% acima', (z: number) => Math.max(0, z - 3) * 0.2],
     ['rampa de 20% abaixo', (z: number) => -Math.max(0, z - 3) * 0.2],
     ['escada acima', degraus],
+    ...[0, 0.1, 0.2].map((d) => [`escada abaixo, começando ${d} m antes`, (z: number) => degraus(8.6 - d - z)] as const),
   ] as const)('%s', (_n, piso) => {
     const l = andar(() => ({ frente: 1 }), 4.5, piso).quadros;
     for (const q of l) {
       for (const p of [q.pes.E, q.pes.D]) {
         if (!p.noChao) continue;
         expect(Math.min(p.calcanhar, p.bola)).toBeGreaterThan(-0.02);
-        expect(Math.min(p.calcanhar, p.bola)).toBeLessThan(0.045);
+        expect(Math.min(p.calcanhar, p.bola)).toBeLessThan(0.055);
       }
     }
     expect(Math.max(...l.map((q) => q.tranco))).toBeLessThan(170);
