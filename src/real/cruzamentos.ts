@@ -261,7 +261,8 @@ export function invasao(c: Cruzamento): { metros: number; x: number; z: number }
   let pior = { metros: 0, x: c.x, z: c.z };
   for (const b of bs) {
     const e = b.braco.estacao;
-    const meia = b.braco.g - 0.6;
+    // o miolo da pista: o último metro junto à guia não conta (ali encosta o bico de qualquer canteiro)
+    const meia = b.braco.g - 1.2;
     const ate = Math.min(8, Math.hypot(e.x - c.x, e.z - c.z) - (c.ilha ?? 0) - 1);
     for (const canto of cantos) {
       // do pé da guia (a segunda linha) para fora
@@ -284,7 +285,9 @@ export function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cant
   // na rotatória as ruas chegam de lado: a ordem em volta é a da posição da boca, não a da direção
   const redonda = c.tipo === 2 && c.raio !== undefined;
   const volta = (b: Chegada) => angulo(b.braco.estacao.x, b.braco.estacao.z, c);
-  const bs = c.bracos.map(chegada).sort((p, q) => (redonda ? volta(p) - volta(q) : p.rumo - q.rumo));
+  // (no cruzamento largo, um ponto da rua 10 m adiante da boca: duas pistas lado a lado ficam na ordem certa)
+  const adiante = (b: Chegada) => angulo(b.braco.estacao.x + b.dx * 10, b.braco.estacao.z + b.dz * 10, c);
+  const bs = c.bracos.map(chegada).sort((p, q) => (redonda ? volta(p) - volta(q) : c.largo ? adiante(p) - adiante(q) : p.rumo - q.rumo));
   const cantos = bs.map((bi, i) => {
     const bj = bs[(i + 1) % bs.length]!;
     // a esquina entre a esquerda deste braço e a direita do seguinte; um braço só dá a volta em si mesmo (rua sem saída)

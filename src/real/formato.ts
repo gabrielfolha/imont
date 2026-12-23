@@ -122,6 +122,8 @@ export interface Cruzamento {
   tipo: 0 | 1 | 2;
   ilha?: number;
   raio?: number;
+  /** Cruzamento largo (nós do mapa colados num só): as ruas não apontam para o meio, e a ordem em volta é a do lugar de cada boca. */
+  largo?: true;
   /** Em volta, em rumo crescente (para a esquerda). */
   bracos: Braco[];
 }
@@ -176,7 +178,7 @@ interface ViaCrua { t: number; k: TipoVia; g: number; c: [number, number]; m: nu
 interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; t?: number; ro?: number; cd?: number }
 interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
-  cruzamentos: { x: number; z: number; y: number; s: number; no?: number; rt?: [number, number]; b: BracoCru[] }[];
+  cruzamentos: { x: number; z: number; y: number; s: number; no?: number; rt?: [number, number]; lg?: number; b: BracoCru[] }[];
   predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number }[];
   arvores: number[];
 }
@@ -210,7 +212,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
       return { ...medidas(v), trecho: v.t, ...(v.ca && { canteiro: v.ca > 0 ? (1 as const) : (-1 as const), par: v.pa! }), estacoes, rebaixos, livres, defeitos, pontas: [ponta(v.x[0]), ponta(v.x[1])] };
     }),
     cruzamentos: b.cruzamentos.map((c) => ({
-      x: (c.x + ox) / 100, y: c.y / 100, z: (c.z + oz) / 100, semaforo: c.s === 1, no: c.no ?? -1, tipo: c.s === 1 ? (1 as const) : c.rt ? (2 as const) : (0 as const), ...(c.rt && { raio: c.rt[0] / 100, ilha: c.rt[1] / 100 }),
+      x: (c.x + ox) / 100, y: c.y / 100, z: (c.z + oz) / 100, semaforo: c.s === 1, no: c.no ?? -1, tipo: c.s === 1 ? (1 as const) : c.rt ? (2 as const) : (0 as const), ...(c.rt && { raio: c.rt[0] / 100, ilha: c.rt[1] / 100 }), ...(c.lg === 1 && { largo: true as const }),
       bracos: c.b.map((q) => ({ ...medidas(q), estacao: estacao(q.e, 0, 0), sai: q.sai === 1, rampa: q.i / 1e4, trecho: q.t ?? -1, ponta: q.sai === 1 ? (0 as const) : (1 as const), ...(q.cd === 1 && { cede: true as const }) })),
     })),
     predios: b.predios.map((p) => {

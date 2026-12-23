@@ -146,6 +146,14 @@ if (op.invasoes) {
   }
   achados.sort((a, b) => b.metros - a.metros);
   console.log(`invasões: ${achados.length} de ${vistos} cruzamentos têm esquina entrando mais de 15 cm na faixa`);
+  // no caminho de casa ao trabalho (da casa do personagem ao restaurante, pelo grafo): a menos de 25 m dele
+  if (indice.lotes?.casa && indice.lotes?.restaurante) {
+    const { lerGrafo, caminho } = await import('../roteiros-cidade.mjs');
+    const { linha } = caminho(lerGrafo(), [indice.lotes.casa.x, indice.lotes.casa.z], [indice.lotes.restaurante.x, indice.lotes.restaurante.z]);
+    const noCaminho = achados.filter((q) => linha.some(([x, z]) => Math.hypot(x - q.x, z - q.z) < 25));
+    console.log(`no caminho de casa ao trabalho: ${noCaminho.length}`);
+    for (const q of noCaminho) console.log(`  CAMINHO ${q.metros.toFixed(2)} m em (${q.x.toFixed(0)}, ${q.z.toFixed(0)}) ${q.tipo === 2 ? 'rotatória ' : ''}${q.ruas || 'sem nome'}`);
+  }
   for (const q of achados.slice(0, 40)) console.log(`  ${q.metros.toFixed(2)} m em (${q.x.toFixed(0)}, ${q.z.toFixed(0)}) ${q.tipo === 2 ? 'rotatória ' : ''}${q.ruas || 'sem nome'}`);
   await vite.close();
   process.exit(0);

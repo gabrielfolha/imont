@@ -145,7 +145,8 @@ function parametros(tags) {
     if (alca) largura = c.largura[mao];
     // mão única: uma faixa e vaga dos dois lados (6,2 m) ou as faixas e uma fila de vagas; mão dupla: a tabela, mais as faixas além de duas
     else if (mao) largura = faixas === 1 ? 6.2 : faixas * FAIXA + VAGA;
-    else largura = c.largura[0] + Math.max(0, faixas - 2) * FAIXA;
+    // mão dupla com quatro faixas ou mais é avenida de passagem: faixas de 3,1 m e nada de fila de vagas na conta
+    else largura = faixas >= 4 ? faixas * 3.1 + 0.6 : c.largura[0] + Math.max(0, faixas - 2) * FAIXA;
     const parar = (lado) => tags[`parking:${lado}`] ?? tags['parking:both'] ?? tags[`parking:lane:${lado}`] ?? tags['parking:lane:both'];
     const lados = ['left', 'right'].map(parar);
     if (lados.every((v) => v !== undefined)) largura = faixas * FAIXA + 0.5 + lados.filter((v) => v !== 'no' && v !== 'separate').length * VAGA;
@@ -260,6 +261,56 @@ const rotatorias = new Map();
   // o anel some; quem ligava dois pontos do mesmo anel (um retorno curto) some junto
   trechos = trechos.filter((t) => !(t.par.rot && rotatorias.has(t.a)) && !(t.a === t.b && rotatorias.has(t.a)));
   console.log(`rotatórias: ${juntadas} pequenas viraram praça redonda com ilha; as outras continuam em anel`);
+}
+
+// ── cruzamentos largos: dois nós colados viram um só ──
+// Onde uma rua cruza uma avenida de duas pistas (ou uma avenida larga com a marginal ao lado), o mapa tem um nó em cada
+// pista e uma ligação de poucos metros entre eles. Essa ligação é mais curta que a largura das ruas que ela corta: as
+// bocas cairiam dentro do asfalto da outra e as esquinas se atropelariam. Então os nós se juntam num só, no meio, e a
+// ligação some: fica um cruzamento largo, com as ruas chegando cada uma no seu lugar e o asfalto cobrindo o miolo.
+const largos = new Map();
+{
+  const comprimento = (t) => t.pts.reduce((m, p, i) => (i ? m + Math.hypot(p[0] - t.pts[i - 1][0], p[1] - t.pts[i - 1][1]) : 0), 0);
+  const doNo = new Map();
+  for (const t of trechos) for (const k of [t.a, t.b]) (doNo.get(k) ?? doNo.set(k, []).get(k)).push(t);
+  const lugar = (k) => {
+    const t = doNo.get(k)[0];
+    return t.a === k ? t.pts[0] : t.pts.at(-1);
+  };
+  // a maior meia largura (com a calçada) do que chega ao nó, sem contar a ligação
+  const largura = (k, menos) => Math.max(0, ...doNo.get(k).filter((t) => t !== menos && t.par.tipo !== 'servico').map((t) => t.par.g + Math.max(t.par.cE, t.par.cD, 1)));
+  const dono = new Map();
+  const raiz = (k) => {
+    while (dono.has(k)) k = dono.get(k);
+    return k;
+  };
+  const membros = new Map();
+  const curtas = trechos.filter((t) => !t.par.rot && t.par.tipo !== 'servico' && !rotatorias.has(t.a) && !rotatorias.has(t.b) && t.a !== t.b && doNo.get(t.a).length >= 3 && doNo.get(t.b).length >= 3)
+    .map((t) => ({ t, l: comprimento(t) })).filter(({ t, l }) => l < 30 && l < largura(t.a, t) + largura(t.b, t) + 2.5).sort((p, q) => p.l - q.l);
+  for (const { t } of curtas) {
+    const [ra, rb] = [raiz(t.a), raiz(t.b)];
+    if (ra === rb) continue;
+    const junto = [...(membros.get(ra) ?? [ra]), ...(membros.get(rb) ?? [rb])];
+    // o cruzamento largo não passa de 34 m de ponta a ponta
+    if (junto.some((p) => junto.some((q) => Math.hypot(lugar(p)[0] - lugar(q)[0], lugar(p)[1] - lugar(q)[1]) > 34))) continue;
+    dono.set(rb, ra);
+    membros.set(ra, junto);
+    membros.delete(rb);
+  }
+  let n = 0;
+  const novo = new Map();
+  for (const [, lista] of membros) {
+    const k = `largo ${n++}`;
+    largos.set(k, { x: lista.reduce((m, p) => m + lugar(p)[0], 0) / lista.length, z: lista.reduce((m, p) => m + lugar(p)[1], 0) / lista.length });
+    for (const p of lista) novo.set(p, k);
+  }
+  for (const t of trechos) {
+    t.a = novo.get(t.a) ?? t.a;
+    t.b = novo.get(t.b) ?? t.b;
+  }
+  const antes = trechos.length;
+  trechos = trechos.filter((t) => !(t.a === t.b && largos.has(t.a)));
+  console.log(`cruzamentos largos: ${largos.size} (nós colados que viraram um só); ${antes - trechos.length} ligações curtas sumiram dentro deles`);
 }
 
 /** Arredonda as quinas do traçado (Chaikin) e marca pontos a cada ~4 m com a distância percorrida. */
@@ -446,7 +497,7 @@ trechos.forEach((t, i) => (t.id = i));
   {
     const pontos = new Map();
     for (const t of trechos) {
-      if (!t.par.mao || t.par.tipo === 'servico') continue;
+      if (t.par.tipo === 'servico') continue;
       for (let d = 2; d < t.fino.comprimento; d += 5) {
         const q = noTracado(t, d);
         const k = `${Math.floor(q.x / 20)},${Math.floor(q.z / 20)}`;
@@ -455,7 +506,7 @@ trechos.forEach((t, i) => (t.id = i));
     }
     for (const t of trechos) {
       const p = t.par;
-      if (!p.mao || p.tipo === 'servico') continue;
+      if (p.tipo === 'servico') continue;
       for (const lado of [1, -1]) {
         const achados = [];
         let amostras = 0;
@@ -467,10 +518,13 @@ trechos.forEach((t, i) => (t.id = i));
           for (let j = cj - 1; j <= cj + 1; j++) {
             for (let i = ci - 1; i <= ci + 1; i++) {
               for (const o of pontos.get(`${i},${j}`) ?? []) {
-                if (o.t === t || o.t.a === t.a || o.t.b === t.b || o.t.a === t.b || o.t.b === t.a) continue;
+                if (o.t === t) continue;
+                // duas ruas que saem do mesmo nó só contam como pistas lado a lado longe dele (perto, é a esquina)
+                if ((o.t.a === t.a || o.t.b === t.a) && d < 14) continue;
+                if ((o.t.a === t.b || o.t.b === t.b) && t.fino.comprimento - d < 14) continue;
                 if (Math.abs(o.dx * q.dx + o.dz * q.dz) < 0.85 || Math.abs((o.x - q.x) * q.dx + (o.z - q.z) * q.dz) > 4) continue;
                 const fora = ((o.x - q.x) * q.dz - (o.z - q.z) * q.dx) * lado;
-                if (fora > 2 && fora < 16 && (!menor || fora < menor.fora)) menor = { fora, g: o.t.par.g, t: o.t };
+                if (fora > 2 && fora < 16 && (!menor || fora < menor.fora) && (p.mao || o.t.par.mao || fora < p.g + o.t.par.g + 1)) menor = { fora, g: o.t.par.g, t: o.t };
               }
             }
           }
@@ -488,6 +542,16 @@ trechos.forEach((t, i) => (t.id = i));
         const { fora, g } = achados[achados.length >> 1];
         const calcada = lado > 0 ? 'cE' : 'cD';
         if (p.g + p[calcada] + g <= fora) continue;
+        if (!p.mao || !achados[0].t.par.mao) {
+          // uma das duas é de mão dupla (a avenida larga com a marginal colada): o mapa dá mais largura do que cabe entre
+          // os dois eixos. Cada uma fica com a sua parte do vão, com meio metro de guia entre elas, e sem calçada ali.
+          t.par = { ...p };
+          const sobra = fora - 0.5;
+          t.par.g = Math.round(Math.max(Math.min(p.g, (sobra * p.g) / (p.g + g)), Math.max(2.4, p.faixas * 1.3)) * 100) / 100;
+          t.par[calcada] = 0.25;
+          canteiros++;
+          continue;
+        }
         // meio canteiro para cada pista, com pelo menos meio metro; se nem assim couber, a pista cede
         const meio = Math.max(0.5, (fora - p.g - g) / 2);
         p[calcada] = Math.round(Math.min(p[calcada], meio) * 100) / 100;
@@ -522,11 +586,15 @@ for (const t of trechos) {
   for (const ponta of ['a', 'b']) {
     const k = t[ponta];
     const rot = rotatorias.get(k);
-    const [x, z] = rot ? [rot.x, rot.z] : ponta === 'a' ? t.pts[0] : t.pts.at(-1);
-    const no = nos.get(k) ?? nos.set(k, { k, x, z, bracos: [], sinal: 0, ...(rot && { rot }) }).get(k);
+    const largo = largos.get(k);
+    const fim = ponta === 'a' ? t.pts[0] : t.pts.at(-1);
+    const [x, z] = rot ? [rot.x, rot.z] : largo ? [largo.x, largo.z] : fim;
+    const no = nos.get(k) ?? nos.set(k, { k, x, z, bracos: [], sinal: 0, ...(rot && { rot }), ...(largo && { largo: 1 }) }).get(k);
     const longe = noTracado(t, ponta === 'a' ? Math.min(6, t.fino.comprimento / 2) : t.fino.comprimento - Math.min(6, t.fino.comprimento / 2));
-    const n = Math.hypot(longe.x - x, longe.z - z) || 1;
-    no.bracos.push({ t, sai: ponta === 'a' ? 1 : 0, dx: (longe.x - x) / n, dz: (longe.z - z) / n, corte: 0, faixa: 0, pare: 0 });
+    // no cruzamento largo a rua não acaba no meio do nó: a direção é a dela, a partir de onde ela acaba
+    const [ox, oz] = largo ? fim : [x, z];
+    const n = Math.hypot(longe.x - ox, longe.z - oz) || 1;
+    no.bracos.push({ t, sai: ponta === 'a' ? 1 : 0, dx: (longe.x - ox) / n, dz: (longe.z - oz) / n, ex: ox, ez: oz, corte: 0, faixa: 0, pare: 0 });
   }
 }
 [...nos.values()].forEach((n, i) => (n.id = i));
@@ -635,7 +703,9 @@ for (const no of nos.values()) {
     praca(no);
     continue;
   }
-  bs.sort((p, q) => Math.atan2(p.dx, p.dz) - Math.atan2(q.dx, q.dz));
+  // em volta do nó: pela direção; no cruzamento largo, pelo lugar de onde cada rua chega (um ponto dela 10 m adiante)
+  const volta = (b) => (no.largo ? Math.atan2(b.ex + b.dx * 10 - no.x, b.ez + b.dz * 10 - no.z) : Math.atan2(b.dx, b.dz));
+  bs.sort((p, q) => volta(p) - volta(q));
   // largura à esquerda e à direita de quem olha para fora do cruzamento
   for (const b of bs) {
     const { g, cE, cD } = b.t.par;
@@ -649,13 +719,32 @@ for (const no of nos.values()) {
       if (abre <= 0) abre += Math.PI * 2;
       if (abre > (150 * Math.PI) / 180) return;
       // canto de fora da calçada: a borda esquerda de um braço com a direita do seguinte
-      const c = cruzar(no.x + bi.dz * bi.fora.e, no.z - bi.dx * bi.fora.e, bi.dx, bi.dz, no.x - bj.dz * bj.fora.d, no.z + bj.dx * bj.fora.d, bj.dx, bj.dz);
+      // (as bordas passam por onde cada rua acaba: no nó, ou, no cruzamento largo, no lugar dela)
+      const c = cruzar(bi.ex + bi.dz * bi.fora.e, bi.ez - bi.dx * bi.fora.e, bi.dx, bi.dz, bj.ex - bj.dz * bj.fora.d, bj.ez + bj.dx * bj.fora.d, bj.dx, bj.dz);
       if (!c) return;
-      bi.quer = Math.max(bi.quer, (c[0] - no.x) * bi.dx + (c[1] - no.z) * bi.dz + 0.6);
-      bj.quer = Math.max(bj.quer, (c[0] - no.x) * bj.dx + (c[1] - no.z) * bj.dz + 0.6);
+      bi.quer = Math.max(bi.quer, (c[0] - bi.ex) * bi.dx + (c[1] - bi.ez) * bi.dz + 0.6);
+      bj.quer = Math.max(bj.quer, (c[0] - bj.ex) * bj.dx + (c[1] - bj.ez) * bj.dz + 0.6);
     });
   }
-  for (const b of bs) b.corte = limitar(b.quer, 0.3, Math.min(0.45 * b.t.fino.comprimento, 26));
+  if (no.largo) {
+    // no cruzamento largo as ruas chegam intercaladas (a pista, a alça, a marginal): cada boca fica para fora das
+    // bordas de TODAS as ruas que a cruzam, não só das vizinhas
+    for (const bi of bs) {
+      for (const bj of bs) {
+        const cruza = Math.abs(bi.dx * bj.dx + bi.dz * bj.dz);
+        if (bi === bj || cruza > 0.82) continue;
+        for (const li of [bi.fora.e, -bi.fora.d]) {
+          for (const lj of [bj.fora.e, -bj.fora.d]) {
+            const c = cruzar(bi.ex + bi.dz * li, bi.ez - bi.dx * li, bi.dx, bi.dz, bj.ex + bj.dz * lj, bj.ez - bj.dx * lj, bj.dx, bj.dz);
+            if (!c || Math.hypot(c[0] - no.x, c[1] - no.z) > 30) continue;
+            const adiante = (c[0] - bi.ex) * bi.dx + (c[1] - bi.ez) * bi.dz;
+            if (adiante > 0 && adiante < 30) bi.quer = Math.max(bi.quer, adiante + 0.6);
+          }
+        }
+      }
+    }
+  }
+  for (const b of bs) b.corte = limitar(b.quer, 0.3, Math.min(0.45 * b.t.fino.comprimento, no.largo ? 32 : 26));
 }
 
 // semáforos, faixas e placas de pare vêm de pontos do mapa: valem para o nó mais perto
@@ -1246,7 +1335,7 @@ for (const no of nos.values()) {
   if (!b) continue;
   const [ox, oz] = [b.i * LADO * 100, b.j * LADO * 100];
   b.cruzamentos.push({
-    x: Math.round(no.x * 100) - ox, z: Math.round(no.z * 100) - oz, y: Math.round(no.y * 100), s: no.sinal, no: no.id, ...(no.rot && { rt: [Math.round(no.rot.raio * 100), Math.round(no.rot.ilha * 100)] }),
+    x: Math.round(no.x * 100) - ox, z: Math.round(no.z * 100) - oz, y: Math.round(no.y * 100), s: no.sinal, no: no.id, ...(no.largo && { lg: 1 }), ...(no.rot && { rt: [Math.round(no.rot.raio * 100), Math.round(no.rot.ilha * 100)] }),
     b: no.bracos.map((q) => {
       const p = q.t.par;
       let nome = b.nomes.indexOf(p.nome);
@@ -1333,6 +1422,8 @@ if (process.env.IMONT_DIAG) {
 //   nos     [x, z, x, z, ...] um par por nó; o índice do nó é o `no` do cruzamento nos blocos
 //   sinais  um por nó: 0 nada, 1 semáforo, 2 rotatória pequena (praça redonda com ilha no meio do nó)
 //   ilhas   [nó, raio da ilha, raio de fora do asfalto, ...] das rotatórias pequenas
+//   largos  nós que são cruzamento largo (dois ou mais nós do mapa colados): como na rotatória pequena, cada rua
+//           acaba no lugar dela, a alguns metros do meio do nó, e esse ponto vem em `p`
 //   vias    uma por trecho entre dois nós; o ÍNDICE é o `t` das peças e dos braços dos blocos (PecaVia.trecho)
 //     a, b  nós das pontas; as estações dos blocos correm de a para b
 //     n     índice do nome; k tipo: 0 rodovia, 1 avenida, 2 coletora, 3 rua, 4 serviço; t 1 piso de terra
@@ -1396,7 +1487,8 @@ function gravarGrafo() {
     if (t.bb.faixa) via.fb = 1;
     // na ponta que dá numa rotatória pequena a rua acaba no anel antigo, não no centro do nó: esse ponto fica em `p`
     const inteiro = simplificar(t.fino.p, 0.5);
-    const meio = inteiro.slice(nos.get(t.a).rot ? 0 : 1, nos.get(t.b).rot ? inteiro.length : -1);
+    const solta = (no) => no.rot || no.largo;
+    const meio = inteiro.slice(solta(nos.get(t.a)) ? 0 : 1, solta(nos.get(t.b)) ? inteiro.length : -1);
     if (meio.length) via.p = meio.flatMap(([x, z]) => [dm(x), dm(z)]);
     if (t.reb.length) via.e = t.reb.flatMap((r) => [dm(r.s), r.lado, dm(r.largura)]);
     return via;
@@ -1410,7 +1502,7 @@ function gravarGrafo() {
     const [a, b] = [q.pts[q.frente], q.pts[(q.frente + 1) % q.pts.length]];
     pontos.push(u, q.regra ? 1 : 0, dm((a[0] + b[0]) / 2), dm((a[1] + b[1]) / 2));
   }
-  return { v: 1, nomes, nos: lista.flatMap((n) => [dm(n.x), dm(n.z)]), sinais: lista.map((n) => (n.sinal ? 1 : n.rot ? 2 : 0)), ilhas: lista.flatMap((n, i) => (n.rot ? [i, dm(n.rot.ilha), dm(n.rot.raio)] : [])), vias, proibido: [], usos, pontos };
+  return { v: 1, nomes, nos: lista.flatMap((n) => [dm(n.x), dm(n.z)]), sinais: lista.map((n) => (n.sinal ? 1 : n.rot ? 2 : 0)), largos: lista.flatMap((n, i) => (n.largo ? [i] : [])), ilhas: lista.flatMap((n, i) => (n.rot ? [i, dm(n.rot.ilha), dm(n.rot.raio)] : [])), vias, proibido: [], usos, pontos };
 }
 
 await rm(saida, { recursive: true, force: true });
