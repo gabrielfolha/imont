@@ -17,6 +17,13 @@ export interface EmVolta {
   /** Quem anda por ali sem ser da multidão: o jogador a pé. */
   outros: readonly Vizinho[];
   avisar(tipo: TipoEvento, quem: Pessoa, carro?: CarroVisto): void;
+  /** O boneco do farol desta faixa e os segundos até ele mudar; nulo onde não tem farol. */
+  farolDePe(travessia: string): FarolDePe | null;
+}
+
+export interface FarolDePe {
+  cor: 'verde' | 'pisca' | 'vermelho';
+  resta: number;
 }
 
 export type TipoEvento = 'susto' | 'encostou' | 'reclamou' | 'agradeceu' | 'atropelado' | 'levantou';
@@ -110,6 +117,8 @@ export class Pessoa implements Vizinho {
   private quer = { vx: 0, vz: 0 };
   private liberada: string | null = null;
   private livreHa = 0;
+  /** Desta vez não espera o boneco verde. */
+  private atrevida = false;
   private reclamou = -99;
   /** Do que vai reclamar na próxima bronca. */
   private assunto: Ocasiao = 'susto';
@@ -339,7 +348,9 @@ export class Pessoa implements Vizinho {
     const lado = this.lado * Math.max(0.1, trecho.meia - 0.32);
     const [ax, az] = [olhe.x + olhe.dz * lado - this.x, olhe.z - olhe.dx * lado - this.z];
     const d = Math.hypot(ax, az) || 1;
-    const passo = this.ritmo * (this.distraida ? 0.84 : 1) * (1 - 0.45 * this.manca) * (this.liberada && trecho.travessia ? 1.12 : 1);
+    // na faixa aperta o passo, ainda mais com o boneco piscando
+    const pressa = this.liberada && trecho.travessia ? (m.farolDePe(this.liberada)?.cor ?? 'verde') === 'verde' ? 1.12 : 1.4 : 1;
+    const passo = this.ritmo * (this.distraida ? 0.84 : 1) * (1 - 0.45 * this.manca) * pressa;
     const v = Math.min(passo, Math.sqrt(Math.max(0, falta - 0.05) * 2.2));
     const rumo = para !== null && falta < 0.5 ? Math.atan2(olhe.dx, olhe.dz) : null;
     if (falta < 0.12) return { vx: 0, vz: 0, rumo };
@@ -365,13 +376,20 @@ export class Pessoa implements Vizinho {
     const t = this.trajeto!;
     const aqui = t.trecho(this.s);
     if (aqui.travessia && this.liberada === aqui.travessia.id) return null;
-    const p = t.proximaTravessia(this.s);
+    // empurrada para dentro da faixa antes da hora, continua esperando na beira
+    const p = aqui.travessia && this.s - aqui.s0 < 1 ? aqui : t.proximaTravessia(this.s);
     if (!p || p.s0 - this.s > 2.4) return null;
-    const { vez, carro } = vezDeAtravessar(p.travessia!, (p.s1 - p.s0) / this.ritmo + 0.4, m.carros);
+    const leva = (p.s1 - p.s0) / this.ritmo + 0.4;
+    const farol = m.farolDePe(p.travessia!.id);
+    const fechado = !!farol && (farol.cor === 'vermelho' || farol.resta < leva);
+    // um ou outro atravessa com o boneco vermelho, se a rua está vazia mesmo
+    const { vez, carro } = vezDeAtravessar(p.travessia!, fechado ? leva * 1.7 : leva, m.carros);
     this.livreHa = vez === 'livre' ? this.livreHa + dt : 0;
     const chegou = p.s0 - this.s < 0.5;
     this.esperando = chegou ? this.esperando + dt : 0;
+    if (chegou && farol && this.esperando - dt <= 0) this.atrevida = this.sorte() < 0.1;
     if (chegou) this.olharOsDoisLados(p.travessia!.pontos, carro);
+    if (fechado && !(this.atrevida && this.esperando > 3)) return p.s0;
     if (vez === 'parado em cima' && this.esperando > 1.2) {
       if (this.relogio - this.reclamou > 14) {
         this.assunto = 'faixa';
