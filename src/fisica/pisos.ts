@@ -24,7 +24,7 @@ export interface Chao {
  */
 export const PISOS = {
   /** Asfalto novo ou bem conservado. */
-  asfalto: { atrito: [0.95, 0.62], rolagem: 0.013, tremida: 0.0003, passo: 0.12, onda: 0.004, fundura: [0, 0] },
+  asfalto: { atrito: [1.02, 0.64], rolagem: 0.013, tremida: 0.0003, passo: 0.12, onda: 0.004, fundura: [0, 0] },
   /** Asfalto velho, remendado e trincado. */
   asfaltoGasto: { atrito: [0.88, 0.55], rolagem: 0.015, tremida: 0.0015, passo: 0.2, onda: 0.024, fundura: [0, 0] },
   /** Piso de garagem, pátio e corredor de ônibus. */
