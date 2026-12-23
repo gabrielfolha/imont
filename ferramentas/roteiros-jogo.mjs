@@ -375,7 +375,7 @@ export async function pedais({ pagina, foto }) {
   await pagina.keyboard.press('KeyL');
   await pagina.waitForTimeout(300);
   await pagina.mouse.move(x, y);
-  await pagina.keyboard.press('KeyQ');
+  await pagina.keyboard.press('KeyB');
   console.log('preso', await pagina.evaluate(() => document.pointerLockElement?.tagName ?? 'não'));
   await deslizar(0, -90);
   console.log(await ler('90 pontos para a frente'));
@@ -400,7 +400,7 @@ export async function pedais({ pagina, foto }) {
   await pagina.evaluate(() => window.__imont.camera('motorista'));
   await pagina.waitForTimeout(500);
   await foto('pedais-dentro');
-  await pagina.keyboard.press('KeyQ');
+  await pagina.keyboard.press('KeyB');
   await pagina.keyboard.press('KeyT');
   await pagina.waitForTimeout(200);
   await foto('pedais-ajustes');
@@ -479,7 +479,7 @@ export async function espelhoDireito({ pagina, foto }) {
   await simular(pagina, 22.2);
   await pagina.waitForTimeout(1100);
   await foto('direito-re');
-  await pagina.keyboard.press('KeyF');
+  await pagina.keyboard.press('KeyG');
   await pagina.waitForTimeout(200);
   await foto('direito-dois');
   await pagina.keyboard.press('KeyT');

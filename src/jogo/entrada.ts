@@ -5,12 +5,11 @@ import type { ComandoCompleto } from './partida';
 import { VolanteTeclado, volantePorDedo } from './volante';
 
 /** Coisas que acontecem uma vez a cada toque de tecla. */
-export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'tirarPe' | 'reduzida';
+export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'tirarPe' | 'reduzida' | 'porta';
 
-/** A tecla E fica livre: é de entrar e sair do carro. */
 export const ACOES: Readonly<Record<string, Acao>> = {
-  KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyF: 'espelhos', Enter: 'seguir',
-  Comma: 'setaEsquerda', Period: 'setaDireita', KeyP: 'alerta', KeyQ: 'tirarPe', KeyL: 'reduzida',
+  KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyG: 'espelhos', Enter: 'seguir',
+  KeyQ: 'setaEsquerda', KeyE: 'setaDireita', Comma: 'setaEsquerda', Period: 'setaDireita', KeyP: 'alerta', KeyB: 'tirarPe', KeyL: 'reduzida', KeyF: 'porta',
   ShiftLeft: 'subir', ShiftRight: 'subir', ControlLeft: 'descer', ControlRight: 'descer',
 };
 
@@ -27,6 +26,8 @@ export class Entrada {
   /** Comando imposto por teste automático, chamado a cada passo da física; nulo = jogador de verdade. */
   imposto: (() => Partial<ComandoCompleto>) | null = null;
   ativo = false;
+  /** O jogador está fora do carro: o ponteiro gira a câmera, e as teclas andam. */
+  aPe = false;
   aoAgir: (a: Acao) => void = () => undefined;
   /** Arrastar o ponteiro na tela, para o olhar livre. */
   aoArrastar: (dx: number, dy: number) => void = () => undefined;
@@ -41,7 +42,7 @@ export class Entrada {
     });
     addEventListener('blur', () => this.teclas.clear());
     alvo.addEventListener('pointerdown', () => {
-      if (!this.ativo || !this.peloTrackpad) this.arrastando = true;
+      if (!this.ativo || !(this.peloTrackpad || this.aPe)) this.arrastando = true;
       else if (this.preso) this.dedo.soltar();
       else void this.prender();
     });
@@ -49,7 +50,7 @@ export class Entrada {
     addEventListener('mousemove', (e) => this.mover(e));
     document.addEventListener('pointerlockchange', () => {
       // Esc solta o ponteiro: vira pausa
-      if (!this.preso && this.ativo && this.peloTrackpad) this.aoAgir('pausar');
+      if (!this.preso && this.ativo && (this.peloTrackpad || this.aPe)) this.aoAgir('pausar');
     });
   }
 
@@ -69,7 +70,7 @@ export class Entrada {
     return this.opcoes.direcao === 'pedais' ? { posicao: this.dedo.pe, zona: this.ajustes.zonaNeutra } : null;
   }
 
-  /** Tira o dedo dos pedais: a tecla Q, um clique, a troca de marcha para a ré. */
+  /** Tira o dedo dos pedais: a tecla B, um clique, a troca de marcha para a ré. */
   tirarPe(): void {
     this.dedo.soltar();
   }
@@ -114,6 +115,7 @@ export class Entrada {
   private mover(e: MouseEvent): void {
     if (this.preso && this.ativo) {
       if (Math.abs(e.movementX) > SALTO || Math.abs(e.movementY) > SALTO) return;
+      if (this.aPe) return this.aoArrastar(e.movementX, e.movementY);
       const { inverterPedais, inverterVolante, sensibilidadePedal } = this.ajustes;
       const x = inverterVolante ? -e.movementX : e.movementX;
       const y = inverterPedais ? -e.movementY : e.movementY;
@@ -124,6 +126,18 @@ export class Entrada {
 
   tecla(...codigos: string[]): boolean {
     return codigos.some((c) => this.teclas.has(c));
+  }
+
+  /** Teclas de quem está a pé. */
+  andar(): { frente: number; lado: number; correr: boolean } {
+    if (!this.ativo) return { frente: 0, lado: 0, correr: false };
+    const t = (...c: string[]) => Number(this.tecla(...c));
+    return { frente: t('KeyW', 'ArrowUp') - t('KeyS', 'ArrowDown'), lado: t('KeyA', 'ArrowLeft') - t('KeyD', 'ArrowRight'), correr: this.tecla('ShiftLeft', 'ShiftRight') };
+  }
+
+  /** O carro sozinho, com o freio de mão puxado e o volante onde ficou. */
+  largado(): ComandoCompleto {
+    return { frente: 0, tras: 0, volante: this.volante.angulo / this.maximo, freioMao: 1, analogico: true, meioPe: false };
   }
 
   /** Chamado uma vez por passo da física. */

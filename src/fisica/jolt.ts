@@ -4,10 +4,10 @@ import type JoltModulo from 'jolt-physics';
 export type Jolt = typeof JoltModulo;
 export type { JoltModulo };
 
-export const CAMADA = { chao: 0, obstaculo: 1, carro: 2 } as const;
-const TOTAL_CAMADAS = 3;
+export const CAMADA = { chao: 0, obstaculo: 1, carro: 2, pessoa: 3 } as const;
+const TOTAL_CAMADAS = 4;
 
-/** Cria o mundo do Jolt em um único thread, com as três camadas do jogo. */
+/** Cria o mundo do Jolt em um único thread, com as camadas do jogo. */
 export function criarInterface(J: Jolt): JoltModulo.JoltInterface {
   const cfg = new J.JoltSettings();
   cfg.mMaxWorkerThreads = 0;
@@ -17,6 +17,7 @@ export function criarInterface(J: Jolt): JoltModulo.JoltInterface {
   const pares = new J.ObjectLayerPairFilterTable(TOTAL_CAMADAS);
   pares.EnableCollision(CAMADA.chao, CAMADA.carro);
   pares.EnableCollision(CAMADA.obstaculo, CAMADA.carro);
+  for (const c of [CAMADA.chao, CAMADA.obstaculo, CAMADA.carro]) pares.EnableCollision(c, CAMADA.pessoa);
   const fases = new J.BroadPhaseLayerInterfaceTable(TOTAL_CAMADAS, TOTAL_CAMADAS);
   for (let i = 0; i < TOTAL_CAMADAS; i++) {
     const fase = new J.BroadPhaseLayer(i);
