@@ -1,5 +1,6 @@
 import { conjuntos } from '../conjuntos';
 import type { FichaCarro } from '../tipos';
+import { lataria } from './lataria';
 
 /** Hatch compacto e alto de cinco portas, de 2010: capô curto, teto em arco e grade em dois andares. */
 export const ficha: FichaCarro = {
@@ -16,6 +17,7 @@ export const ficha: FichaCarro = {
   raioRoda: 0.302,
   larguraPneu: 0.185,
   espelho: [0.872, 1.072, 0.5],
+  lataria,
   vaoLivre: 0.16,
   massa: 1075,
   alturaCG: 0.55,

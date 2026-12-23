@@ -1,5 +1,6 @@
 import { conjuntos } from '../conjuntos';
 import type { FichaCarro } from '../tipos';
+import { lataria } from './lataria';
 
 export const ficha: FichaCarro = {
   ...conjuntos.cerrado,
@@ -15,6 +16,7 @@ export const ficha: FichaCarro = {
   raioRoda: 0.362,
   larguraPneu: 0.225,
   espelho: [0.962, 1.222, 0.44],
+  lataria,
   vaoLivre: 0.22,
   massa: 1728,
   alturaCG: 0.66,

@@ -1,5 +1,6 @@
 import { conjuntos } from '../conjuntos';
 import type { FichaCarro } from '../tipos';
+import { lataria } from './lataria';
 
 /** Cupê médio de luxo de 2018: duas portas sem moldura de vidro, capô comprido e tração traseira. */
 export const ficha: FichaCarro = {
@@ -16,6 +17,7 @@ export const ficha: FichaCarro = {
   raioRoda: 0.331,
   larguraPneu: 0.225,
   espelho: [0.905, 1.03, 0.36],
+  lataria,
   vaoLivre: 0.13,
   massa: 1505,
   alturaCG: 0.52,

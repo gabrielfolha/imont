@@ -187,6 +187,13 @@ export class Sonda {
     return Math.abs(k) < 1e-5 ? { x: 0, z: eixo + metros, giro: 0 } : { x: (1 - Math.cos(giro)) / k, z: eixo + Math.sin(giro) / k, giro };
   }
 
+  /** O ponto da frente que passa mais longe do centro da curva: é ele que raspa na manobra. */
+  quinaDeFora(volante: number): Ponto {
+    const centro = this.ficha.entreEixos / Math.tan(volante * this.estercoMaximo);
+    const raio = ([x, z]: Ponto) => (z < 0 ? 0 : Math.hypot(x - centro, z + this.ficha.entreEixos / 2));
+    return this.carro.reduce((m, p) => (raio(p) > raio(m) ? p : m));
+  }
+
   /** Um ponto do carro levado pela pose (que é do eixo traseiro). */
   levar(p: Pose, [x, z]: Ponto): Ponto {
     const [s, c] = [Math.sin(p.giro), Math.cos(p.giro)];

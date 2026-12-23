@@ -3,7 +3,7 @@ import { type Dono, type Identidade, type Parada, comoParou, identificar } from 
 import type { Objeto } from '../mapa/objetos';
 import { AMORTECE_GIRO, Carro, type EstadoCarro, type FotoCarro, misturarFotos } from './carro';
 import type { Impacto, Pancada } from './impacto';
-import { pontas } from './forma';
+import { ateLataria } from './forma';
 import { type Quat, type V3, girar, rumoDe, sub, vezes } from './matematica';
 import type { EspelhoTocado, Mundo } from './mundo';
 import type { PisoEm } from './pisos';
@@ -306,6 +306,7 @@ export class Frota {
     for (const c of this.lista) {
       const { pos, rot } = c.objeto;
       if (y !== undefined && Math.abs(pos[1] - y) > OUTRO_ANDAR) continue;
+      if (Math.hypot(x - pos[0], z - pos[2]) > alcance + c.carro.ficha.comprimento) continue;
       const d = daLataria(c.carro.ficha, x - pos[0], z - pos[2], rumoDe(rot));
       if (d >= alcance) continue;
       const nota = d + estorvo(c);
@@ -366,13 +367,10 @@ export class Frota {
   }
 }
 
-/** Metros do ponto (a partir do meio do carro) até a caixa da carroceria, vista de cima. */
+/** Metros do ponto (a partir do meio do carro) até a lataria, vista de cima. */
 function daLataria(f: FichaCarro, dx: number, dz: number, rumo: number): number {
-  const { frente, traseira } = pontas(f);
   const [s, k] = [Math.sin(rumo), Math.cos(rumo)];
-  const lado = Math.abs(dx * k - dz * s) - f.largura / 2;
-  const longo = dx * s + dz * k;
-  return Math.hypot(Math.max(0, lado), Math.max(0, longo - frente, traseira - longo));
+  return ateLataria(f, dx * k - dz * s, dx * s + dz * k);
 }
 
 function marcar(c: CarroDaRua, { onde: noMundo, direcao, velocidade, impulso, energia }: Pancada): void {
