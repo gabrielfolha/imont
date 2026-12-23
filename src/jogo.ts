@@ -2,7 +2,9 @@ import { Vector3 } from 'three';
 import { Bordo } from './bordo';
 import type { ModeloCarro } from './carros';
 import { criarCenario, type Cenario } from './cenario';
+import type { FotoCarro } from './fisica/carro';
 import type { Jolt } from './fisica/jolt';
+import { rumoDe } from './fisica/matematica';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
 import { type Acao, Entrada } from './jogo/entrada';
 import { PASSO, type Partida } from './jogo/partida';
@@ -11,6 +13,9 @@ import type { Vaga } from './mapa/missoes';
 import { FIXOS } from './mapa/obstaculos';
 import { alturaChao } from './mapa/terreno';
 import { Som } from './som/som';
+import { Gente } from './pessoas/gente3d';
+import { formaDoCarro } from './pessoas/mente/plano';
+import { estorvosDe, povoarRua } from './pessoas/rua';
 import { aquecer } from './tela/aquecer';
 import { Cameras, type Manobrando, type NomeCamera } from './tela/cameras';
 import type { Avisar } from './tela/carregando';
@@ -37,6 +42,8 @@ export class Jogo {
   readonly som = new Som();
   readonly hud = new Hud();
   readonly menu: Menu;
+  /** Quem anda pela calçada. */
+  readonly gente: Gente;
   tela: Tela = 'menu';
   private readonly fundo: Fundo;
   private readonly alvo = new Vector3();
@@ -61,6 +68,9 @@ export class Jogo {
     this.fundo = new Fundo(plantaDaRua(), FIXOS);
     this.entrada = new Entrada(this.video.r.domElement, this.ajustes, this.opcoes);
     this.bordo = this.embarcar(this.opcoes.carro);
+    this.gente = new Gente(povoarRua(this.partida.obstaculos), alturaChao);
+    this.gente.tecer();
+    cenario.cena.add(this.gente.grupo);
     this.entrada.aoAgir = (a) => this.agir(a);
     this.entrada.aoArrastar = (dx, dy) => this.cameras.arrastar(dx, dy);
     this.medidor = new Medidor(this.video.r.getContext() as WebGL2RenderingContext);
@@ -114,6 +124,7 @@ export class Jogo {
     const { indice } = this.partida;
     this.bordo.sair();
     this.bordo = this.embarcar(id);
+    this.gente.multidao.trocarEstorvos(estorvosDe(this.partida.obstaculos));
     this.opcoes.carro = this.bordo.ficha.id;
     salvarOpcoes(this.opcoes);
     this.partida.comecar(indice);
@@ -267,6 +278,15 @@ export class Jogo {
     return { re: cambio.marcha === 'R', lado, vao: a?.vaos[lado > 0 ? 'esquerda' : 'direita']?.distancia ?? 9 };
   }
 
+  /** A gente da rua anda e vê o carro do jogador. */
+  private viver(dt: number, { pos, rot }: FotoCarro): void {
+    const rumo = rumoDe(rot);
+    const v = this.partida.carro.velocidade;
+    const { multidao } = this.gente;
+    multidao.foco = { x: pos[0], z: pos[2], raio: 38 };
+    multidao.avancar(dt, [{ forma: formaDoCarro(this.bordo.ficha, pos[0], pos[2], rumo), vx: Math.sin(rumo) * v, vz: Math.cos(rumo) * v }]);
+  }
+
   /** Placa em cima do próximo alvo: a faixa da ladeira ou a vaga. */
   private marcar(): void {
     const p = this.partida;
@@ -289,6 +309,7 @@ export class Jogo {
     const foto = p.foto();
     posicionar(this.modelo, foto, volante);
     acenderLuzes(this.modelo, p, dt);
+    if (this.tela !== 'pausado') this.viver(dt, foto);
     if (desenhar) moverPainel(this.modelo, p);
     this.som.atualizar(p, this.tela === 'jogando', this.cameras.nome === 'motorista');
     if (!desenhar) return;
@@ -296,6 +317,7 @@ export class Jogo {
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     if (this.tela === 'apresentando' && this.cameras.apresentou) this.comecar();
     this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, this.manobrando(), dt);
+    this.gente.atualizar(this.tela === 'pausado' ? 0 : dt, camera.position);
     this.acenderVaga(dt);
     this.hud.atualizar(p, volante, this.entrada.pe);
     if (this.tela !== 'menu') {
