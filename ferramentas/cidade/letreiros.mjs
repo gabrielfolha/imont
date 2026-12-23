@@ -183,6 +183,9 @@ export function letreiro(nome, tipo, religioso = false) {
   const p = corrigir(nome).split(' ').filter((q, i, l) => q && !SOBRA.has(q) && (q !== 'GABRIEL' || l[i - 1] === 'SAO'));
   const n = p.join(' ');
   if (RESERVADO.test(n)) return { situacao: 'comum', texto: '' };
+  // lugar de adulto: o motel mostra só a palavra, e a loja fica com a fachada sem letreiro
+  if (/\bMOTEL\b/.test(n)) return { situacao: 'ramo', texto: 'Motel' };
+  if (/\bSEX ?SHOP\b/.test(n)) return { situacao: 'comum', texto: '' };
   const crianca = deCrianca(n, tipo);
   if (crianca !== null) return { situacao: 'ramo', texto: crianca };
   // casa religiosa sem palavra de igreja pode ser abrigo ou retiro
