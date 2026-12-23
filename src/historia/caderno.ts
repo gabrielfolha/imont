@@ -82,6 +82,8 @@ export interface Caderno {
   marcas: Record<string, number>;
   /** Onde mora. Escolha do jogador: fica só aqui, no navegador dele. */
   casa: Lugar | null;
+  /** Escolheu um portão. Sem isto ele mora no lote que o mapa reservou, e muda junto se o mapa mudar. */
+  mudou: boolean;
   dia: Dia;
   /** Onde ele parou de jogar; nulo é acordando em casa. */
   onde: Onde | null;
@@ -101,7 +103,7 @@ export interface Caderno {
 }
 
 export const cadernoNovo = (): Caderno => ({
-  v: 1, dinheiro: 60, relacoes: {}, feitas: {}, marcas: {}, casa: null, dia: diaNovo(), onde: null, ativa: null, paradas: [], convites: [], recados: [], naoLidos: 0, extrato: [],
+  v: 1, dinheiro: 60, relacoes: {}, feitas: {}, marcas: {}, casa: null, mudou: false, dia: diaNovo(), onde: null, ativa: null, paradas: [], convites: [], recados: [], naoLidos: 0, extrato: [],
   sujeira: 0.2, aplicativo: { corridas: 0, estrelas: 0 }, usadas: {}, geradas: 0,
 });
 
@@ -146,7 +148,7 @@ export function limparCaderno(bruto: unknown): Caderno {
     dinheiro: Math.round(numero(b.dinheiro, novo.dinheiro, -1e6, 1e7) * 100) / 100,
     relacoes: Object.fromEntries(Object.entries(relacoes).map(([k, v]) => [k, numero(v, RELACAO_INICIAL, 0, 100)])),
     feitas: objeto(b.feitas), marcas: objeto(b.marcas),
-    casa: typeof casa.x === 'number' && typeof casa.z === 'number' && casa.porta ? (b.casa as Lugar) : null,
+    casa: typeof casa.x === 'number' && typeof casa.z === 'number' && casa.porta ? (b.casa as Lugar) : null, mudou: b.mudou === true,
     dia: limparDia(b.dia), onde: lerOnde(b.onde),
     ativa: inteiro(b.ativa) ? completar(b.ativa) : null,
     paradas: lista<Andamento>(b.paradas).filter(inteiro).map(completar),
@@ -157,6 +159,16 @@ export function limparCaderno(bruto: unknown): Caderno {
     aplicativo: { corridas: numero(app.corridas, 0, 0), estrelas: numero(app.estrelas, 0, 0) },
     usadas: objeto(b.usadas), geradas: numero(b.geradas, 0, 0),
   };
+}
+
+/** A calçada em frente ao lote fica a menos disto dele; e a esta distância da casa ele ainda está em casa, em metros. */
+const [NO_LOTE, EM_CASA] = [2, 90];
+
+/** O mapa pode ter reservado outro lote desde a última vez. Quem nunca escolheu portão muda junto, e quem parou de jogar em frente à casa velha acorda na nova, com o carro. */
+export function naCasaDeHoje(c: Caderno, lote: { x: number; z: number }): Caderno {
+  const { casa, onde } = c;
+  if (!casa || c.mudou || Math.hypot(casa.porta.x - lote.x, casa.porta.z - lote.z) < NO_LOTE) return c;
+  return { ...c, casa: null, onde: onde && Math.hypot(onde.carro.x - casa.x, onde.carro.z - casa.z) < EM_CASA ? null : onde };
 }
 
 const CHAVE = 'imont.historia';
