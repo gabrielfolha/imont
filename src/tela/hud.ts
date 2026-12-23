@@ -108,6 +108,7 @@ export class Hud {
   /** `pe` é o dedo na zona dos pedais, quando eles estão no trackpad. `dentro`: a câmera é a do motorista. */
   atualizar(p: Partida, volanteRad: number, pe: { posicao: number; zona: number } | null, dentro: boolean): void {
     this.raiz.classList.toggle('dentro', dentro);
+    this.raiz.classList.toggle('re', p.cambio.marcha === 'R');
     this.texto(this.titulo, p.missao.nome);
     if (this.ajuda === 'completa') this.quadro.mostrar(p.instrucao, p.certo);
     else this.quadro.mostrarObjetivo(p.missao.instrucao);

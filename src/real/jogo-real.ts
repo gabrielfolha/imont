@@ -51,12 +51,12 @@ export interface PorCima {
 }
 
 /** Os espelhos são medidos com o carro na origem. */
-function espelhar(modelo: ModeloCarro): { espelhos: Retrovisores; pontos: V3[] } {
+function espelhar(modelo: ModeloCarro, ficha: FichaCarro): { espelhos: Retrovisores; pontos: V3[] } {
   const { grupo, retrovisores } = modelo;
   grupo.position.set(0, 0, 0);
   grupo.quaternion.identity();
   grupo.updateMatrixWorld(true);
-  return { espelhos: new Retrovisores(modelo), pontos: [retrovisores.esquerdo, retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray()) };
+  return { espelhos: new Retrovisores(modelo, ficha), pontos: [retrovisores.esquerdo, retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray()) };
 }
 
 /** A cidade real, dirigível: junta o carregamento por blocos, a física, a tela e os comandos. */
@@ -108,7 +108,7 @@ export class JogoReal {
     const montado = montarCarro(item);
     vestir(montado, lerVisuais()[item.ficha.id]);
     const { modelo } = montado;
-    const { espelhos, pontos } = espelhar(modelo);
+    const { espelhos, pontos } = espelhar(modelo, item.ficha);
     const passeio = new Passeio(J, item.ficha, lerAjustes(), opcoes.cambio, pontos);
     await avisar(0.55, 'Levantando a cidade');
     const cidade = new Cidade(indice, new Gerador(indice, base), materiais, unicos, criarMateriaisMarcos(), passeio.mundo);
@@ -187,7 +187,7 @@ export class JogoReal {
     this.espelhos.destruir();
     this.modelo = montado.modelo;
     vestir(montado, visual);
-    const { espelhos, pontos } = espelhar(this.modelo);
+    const { espelhos, pontos } = espelhar(this.modelo, ficha);
     this.espelhos = espelhos;
     trocar(pontos);
     this.cena.add(this.modelo.grupo);
@@ -287,6 +287,7 @@ export class JogoReal {
     this.cameraRe.filmar(r, this.cena, this.modelo, vez.re);
     const naTela = this.tela === 'jogando' ? espelhosNaTela(this.opcoes, dentro) : null;
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
+    this.espelhos.tombar(p.cambio.marcha === 'R', dt);
     if (naTela || dentro) this.espelhos.desenhar(r, this.cena, this.modelo, vez.espelhos);
     r.render(this.cena, camera);
     if (naTela) this.espelhos.desenharNaTela(r, largura, altura, naTela, this.porCima?.tapado ?? 0, this.cameras.acimaDoEspelho, this.hud.livreEsquerda);

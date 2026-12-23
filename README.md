@@ -9,6 +9,14 @@ Roda no navegador com Three.js e Jolt Physics.
 
 Os carros do jogo são criações próprias e não têm relação com nenhuma montadora.
 
+## Enxergar
+
+- Câmera de ré: `src/jogo/guias-re.ts` tira as guias dos ângulos das rodas da frente, `src/tela/lente-re.ts` é a grande-angular e
+  `src/tela/olho-da-re.ts` acha na tampa de trás de cada carro o lugar de onde o para-choque aparece embaixo. Carro novo não precisa de nada.
+- Espelhos: o do motorista mostra 21 graus e o do passageiro 30, com a lateral do carro na beirada. O rodízio entre eles e a câmera está em `src/tela/rodizio.ts`.
+- Mouse: um clique na rua prende o ponteiro, a pé e ao volante, e Esc solta (`src/jogo/entrada.ts`).
+- Para conferir: `node ferramentas/foto-jogo.mjs cameraRe`, `espelhosDistancia`, `medirRe` e `mouse`.
+
 ## Cidade (experimental)
 
 O botão "Cidade (experimental)" do menu abre um pedaço do centro de Pato Branco (PR) feito só de dados abertos:

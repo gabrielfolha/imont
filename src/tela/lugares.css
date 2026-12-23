@@ -21,6 +21,10 @@
 .hud.dentro { --pe: 122px; --topo: calc(36px + min(260px, 13.6vw, 26.2vh - 18px)); }
 .hud.semEspelhos { --topo: 62px; }
 .hud.aPe { --pe: 64px; }
+/* de ré os espelhos de fora crescem, e o da direita passa por cima do canto das teclas */
+.hud.re:not(.dentro, .semEspelhos, .aPe) { --topo: calc(36px + 1.4 * clamp(66px, 17.2vw - 101px, 146px)); }
+.hud.re:not(.dentro, .semEspelhos, .aPe) .cantoDireito { opacity: 0; }
+.hud.re:not(.dentro, .semEspelhos, .aPe) .instrucao { top: var(--topo); }
 .hud:not(.dentro):has(.dicaTecla.visivel) { --dica: 50px; }
 .hud:has(.aviso.visivel) { --recado: 44px; }
 

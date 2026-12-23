@@ -97,7 +97,7 @@ const porPecas = (pagina) => pagina.evaluate(() => {
 const medirLugares = (pagina) => pagina.evaluate(() => {
   const { jogo } = window.__imont;
   const [w, h] = [innerWidth, innerHeight];
-  const nomes = ['.missao.turno', '.cantoDireito', '.minimapa', '.relogioDia', '.ruaAtual', '.quadro', '.maos', '.sensor', '.aviso', '.dicaTecla', '.legenda > div', '.bilhetes > div', '.celular'];
+  const nomes = ['.missao.turno', '.cantoDireito', '.minimapa', '.relogioDia', '.ruaAtual', '.quadro', '.maos', '.sensor', '.cameraRe.ligada', '.aviso', '.dicaTecla', '.legenda > div', '.bilhetes > div', '.celular'];
   const pecas = [];
   for (const n of nomes) {
     const e = document.querySelector(`.hud ${n}`);
@@ -125,11 +125,12 @@ const medirLugares = (pagina) => pagina.evaluate(() => {
   return { tapam, fora, rua: `${Math.round((cobertos / todos) * 100)}%`, pecas: pecas.map(([n, ...r]) => `${n} ${r.map(Math.round).join(',')}`).join(' | ') };
 });
 
-/** O turno, o dia, as mensagens e o celular na tela ao mesmo tempo, de fora e ao volante, com o celular guardado e na mão. */
+/** O turno, o dia, as mensagens e o celular na tela ao mesmo tempo, de fora e ao volante, com o celular guardado e na mão. RE=1 engata a ré. */
 export async function lugares({ pagina, foto }) {
   await pagina.evaluate(() => window.__imont.comandar({}));
   await pagina.keyboard.press('Enter');
   await porPecas(pagina);
+  if (process.env.RE) await pagina.evaluate(() => window.__imont.jogo.passeio.cambio.alternarRe(0));
   const { width, height } = pagina.viewportSize();
   for (const camera of ['atras', 'motorista']) {
     for (const celular of [false, true]) {
@@ -151,7 +152,7 @@ export async function lugares({ pagina, foto }) {
       const { tapam, fora, rua, pecas } = await medirLugares(pagina);
       console.log(`${width}x${height} ${camera}${celular ? ' com o celular' : ''}: do meio da tela, ${rua} coberto; ${tapam.length ? `TAPAM: ${tapam.join('; ')}` : 'nada tapa nada'}${fora.length ? `; FORA DA TELA: ${fora}` : ''}`);
       if (process.env.DETALHE) console.log(pecas);
-      await foto(`lugares-${width}x${height}-${camera}${celular ? '-celular' : ''}`);
+      await foto(`lugares-${process.env.RE ? 're-' : ''}${width}x${height}-${camera}${celular ? '-celular' : ''}`);
     }
   }
 }

@@ -77,7 +77,8 @@ describe('o mouse na rua', () => {
   });
 
   it('a pé e no trackpad, o Esc continua pausando', async () => {
-    for (const j of [abrir({ direcao: 'trackpad' }), Object.assign(abrir(), {})]) {
+    for (const direcao of ['trackpad', 'teclado'] as const) {
+      const j = abrir({ direcao });
       j.e.aPe = !j.e.peloTrackpad;
       j.clicar();
       await Promise.resolve();

@@ -111,7 +111,7 @@ export class Bordo {
       if (this.montado) this.recolher();
       this.montado = montado;
       naOrigem(modelo);
-      this.espelhos = new Retrovisores(modelo);
+      this.espelhos = new Retrovisores(modelo, ficha);
       this.sensor = new SensorEstacionamento(ficha);
       this.cenario.cena.add(modelo.grupo);
     }
