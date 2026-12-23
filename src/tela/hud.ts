@@ -68,7 +68,7 @@ export class Hud {
       this.sensor.raiz,
       el('div', { class: 'missao' }, this.titulo,
         el('div', { class: 'numeros' }, el('span', {}, 'Tempo ', this.tempo), el('span', {}, 'Toques ', this.toques))),
-      el('div', { class: 'cantoDireito' }, el('kbd', {}, 'H'), ' teclas  ', el('kbd', {}, 'T'), ' ajustes  ', el('kbd', {}, 'C'), ' câmera  ', el('kbd', {}, 'Esc'), ' menu'),
+      el('div', { class: 'cantoDireito' }, el('kbd', {}, 'H'), ' teclas  ', el('span', {}, el('kbd', {}, 'T'), ' ajustes  ', el('kbd', {}, 'C'), ' câmera  ', el('kbd', {}, 'Esc'), ' menu')),
       this.aviso,
       this.dica.raiz,
       el('div', { class: 'painelCarro' },
@@ -85,6 +85,13 @@ export class Hud {
   porMapas(...mapas: { raiz: HTMLElement }[]): void {
     this.raiz.querySelectorAll('.minimapa, .pneus').forEach((e) => e.remove());
     this.raiz.append(...mapas.map((m) => m.raiz));
+  }
+
+  /** No turno do manobrista, o pedido do cliente toma o lugar do tempo e dos toques. */
+  porTurno(painel: { raiz: HTMLElement } | null): void {
+    this.raiz.querySelector('.turno')?.remove();
+    this.raiz.classList.toggle('emTurno', painel !== null);
+    if (painel) this.raiz.append(painel.raiz);
   }
 
   /** O que fica por cima da imagem. O estilo esconde o resto pelo atributo. */

@@ -1,0 +1,125 @@
+import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RepeatWrapping, SRGBColorSpace, Texture, Vector3, type WebGLRenderer } from 'three';
+import { CAMADAS } from './camadas';
+
+/** Tom de cada camada até a imagem chegar, na ordem delas. */
+const PROVISORIO = ['#eee', '#ddd', '#777a6c', '#a8573a', '#74442f', '#b0afa4', '#cfcdc0', '#7c4a36', '#767271', '#cacaca', '#666', '#565650', '#7d7667', '#6b645d', '#7f7a70', '#78736a', '#77777a', '#62635f', '#66605a', '#5a5f2c', '#5f3527', '#5c574d', '#5e574c', '#c8c8c8'];
+
+const LADO_COR = 1024;
+const LADO_NORMAL = 512;
+/** Com o jogo aberto, refazer as versões reduzidas de uma pilha inteira a cada imagem daria tranco: no máximo uma vez neste tempo, em ms. */
+const RESPIRO = 400;
+
+export interface Texturas {
+  cores: DataArrayTexture;
+  normais: DataArrayTexture;
+  manchas: Texture;
+}
+
+async function imagem(nome: string): Promise<ImageBitmap> {
+  // o carro e o resto do jogo passam na frente
+  const r = await fetch(`${import.meta.env.BASE_URL}texturas/${nome}.webp`, { priority: 'low' });
+  if (!r.ok) throw new Error(`textura ${nome}: ${r.status}`);
+  return createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
+
+function pilha(lado: number, srgb: boolean): DataArrayTexture {
+  const t = new DataArrayTexture(null, lado, lado, CAMADAS.length);
+  t.format = RGBAFormat;
+  if (srgb) t.colorSpace = SRGBColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = srgb ? 4 : 2;
+  // só reserva a memória: as camadas entram uma a uma, direto da imagem para a placa
+  t.source.dataReady = false;
+  t.needsUpdate = true;
+  return t;
+}
+
+const pintada = (lado: number, tom: string): ImageBitmap => {
+  const c = new OffscreenCanvas(lado, lado);
+  const g = c.getContext('2d')!;
+  g.fillStyle = tom;
+  g.fillRect(0, 0, lado, lado);
+  return c.transferToImageBitmap();
+};
+
+const solta = (srgb: boolean): Texture => {
+  const t = new Texture();
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.flipY = false;
+  if (srgb) t.colorSpace = SRGBColorSpace;
+  return t;
+};
+
+/**
+ * Baixa tudo em paralelo e espera no máximo `paciencia` segundos, o bastante para quem já visitou o jogo ou tem
+ * internet rápida. Nas outras vezes o jogo abre com cores lisas e as imagens entram conforme chegam. `avisar` recebe quanto já chegou, de 0 a 1.
+ */
+export async function carregarTexturas(r: WebGLRenderer, avisar: (parte: number) => void, paciencia = 0.6): Promise<Texturas> {
+  const cores = pilha(LADO_COR, true);
+  const normais = pilha(LADO_NORMAL, false);
+  const manchas = solta(false);
+  for (const t of [cores, normais]) {
+    r.initTexture(t);
+    t.mipmapsAutoUpdate = false;
+  }
+  const por = (t: DataArrayTexture, i: number, img: ImageBitmap) => {
+    const origem = new Texture(img);
+    origem.flipY = false;
+    r.copyTextureToTexture(origem, t, null, new Vector3(0, 0, i));
+    img.close();
+  };
+  let abriu = false;
+  let prontas = 0;
+  const total = CAMADAS.length * 2 + 1;
+  const faltam = new Set<string>();
+  const ultima = new Map<DataArrayTexture, number>();
+  /** As versões reduzidas saem de uma vez, quando todas as camadas daquela pilha chegaram, ou de tempo em tempo depois da abertura. */
+  const reduzida = new Map<DataArrayTexture, number>();
+  const reduzir = (t: DataArrayTexture, i: number, img: ImageBitmap) => {
+    const agora = performance.now();
+    t.mipmapsAutoUpdate = ultima.get(t) === 1 || (abriu && agora - (reduzida.get(t) ?? 0) > RESPIRO);
+    if (t.mipmapsAutoUpdate) reduzida.set(t, agora);
+    ultima.set(t, (ultima.get(t) ?? CAMADAS.length) - 1);
+    por(t, i, img);
+  };
+  const chegar = async (nome: string, usar: (img: ImageBitmap) => void) => {
+    faltam.add(nome);
+    try {
+      usar(await imagem(nome));
+      faltam.delete(nome);
+    } catch (e) {
+      console.warn(e);
+    }
+    avisar(++prontas / total);
+  };
+  for (const t of [cores, normais]) ultima.set(t, CAMADAS.length);
+  const simples = (t: Texture) => (img: ImageBitmap) => {
+    // a placa reserva o tamanho na primeira imagem: a de verdade é maior que a provisória
+    t.dispose();
+    t.image = img;
+    t.needsUpdate = true;
+  };
+  const todas = Promise.all([
+    ...CAMADAS.map((n, i) => chegar(`c-${n}`, (img) => reduzir(cores, i, img))),
+    ...CAMADAS.map((n, i) => chegar(`n-${n}`, (img) => reduzir(normais, i, img))),
+    chegar('manchas', simples(manchas)),
+  ]);
+  await Promise.race([todas, new Promise((ok) => setTimeout(ok, paciencia * 1000))]);
+  if (faltam.size) {
+    CAMADAS.forEach((n, i) => {
+      if (faltam.has(`c-${n}`)) por(cores, i, pintada(LADO_COR, PROVISORIO[i]!));
+      if (faltam.has(`n-${n}`)) por(normais, i, pintada(LADO_NORMAL, 'rgb(128,128,225)'));
+    });
+    for (const [n, t, tom] of [['manchas', manchas, 'rgb(0,0,128)']] as const) if (faltam.has(n)) simples(t)(pintada(16, tom));
+    abriu = true;
+    for (const t of [cores, normais]) {
+      t.mipmapsAutoUpdate = true;
+      const i = CAMADAS.findIndex((n) => faltam.has(`${t === cores ? 'c' : 'n'}-${n}`));
+      if (i >= 0) por(t, i, pintada(t.image.width, t === cores ? PROVISORIO[i]! : 'rgb(128,128,225)'));
+    }
+  }
+  return { cores, normais, manchas };
+}

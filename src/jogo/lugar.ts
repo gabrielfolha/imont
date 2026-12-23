@@ -4,8 +4,7 @@ import { contorno } from '../fisica/forma';
 import { rumoDe } from '../fisica/matematica';
 import type { Missao } from '../mapa/missoes';
 import type { Objeto } from '../mapa/objetos';
-import { PREDIO } from '../mapa/obstaculos';
-import { GARAGEM, RUA } from '../mapa/rua';
+import { GARAGEM, PREDIO, RUA } from '../mapa/rua';
 import { type Sonda, contornoDe, noMapa } from './arredores';
 import type { Encaixe } from './avaliacao';
 import { type Passagem, type Pisos, medirPassagem } from './passagem';
@@ -49,6 +48,6 @@ export function avaliarLugar(foto: FotoCarro, ficha: FichaCarro, m: Missao, e: E
   const carro = noMapa(contorno(ficha), x, z, rumoDe(foto.rot));
   const { esquerda, direita } = sonda.medir(foto).guia;
   const encostado = Math.min(esquerda ?? 9, direita ?? 9) < ENCOSTADO || carro.some(([a, b]) => pisos.calcada(a, b)) || Math.abs(x) > RUA.meiaLargura;
-  const { carros, pedestres } = medirPassagem(carro, obstaculos.map(contornoDe), pisos);
+  const { carros, pedestres } = medirPassagem(carro, obstaculos.filter((o) => o.nome !== 'laje').map(contornoDe), pisos);
   return { vale: encostado && carros !== 'fechada', onde: 'outra', distancia, passagem: carros, calcada: pedestres };
 }

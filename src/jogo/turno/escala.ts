@@ -1,0 +1,115 @@
+/** Os turnos do manobrista: quem está no estacionamento, quem chega e quem pede a conta. Só dados. */
+
+export interface CorDeCarro {
+  nome: string;
+  cor: string;
+}
+
+const cor = (nome: string, c: string): CorDeCarro => ({ nome, cor: c });
+export const CORES = {
+  prata: cor('prata', '#b4b8ba'), branco: cor('branco', '#e4e1d8'), preto: cor('preto', '#23262a'), cinza: cor('cinza', '#6d7276'),
+  vermelho: cor('vermelho', '#94302a'), azul: cor('azul', '#23466b'), verde: cor('verde', '#2e5d57'), bege: cor('bege', '#b79a63'),
+  vinho: cor('vinho', '#5a2230'), amarelo: cor('amarelo', '#c79a2c'),
+} as const;
+
+export interface CarroEscalado {
+  id: string;
+  dono: string;
+  cor: CorDeCarro;
+  /** Posição na garagem. Se a garagem é menor, dá a volta. */
+  modelo: number;
+  /** Vaga em que já está; nulo é quem ainda vai chegar. */
+  vaga: string | null;
+}
+
+export interface PedidoDoTurno {
+  tipo: 'guardar' | 'buscar';
+  carro: string;
+  /** O que o cliente diz, sem aspas. */
+  fala: string;
+  /** Gorjeta de quem saiu contente, em reais. */
+  base: number;
+  /** Segundos com a paciência inteira e segundos até ela acabar. */
+  calma: number;
+  limite: number;
+}
+
+export interface TurnoEscalado {
+  id: string;
+  nome: string;
+  /** Uma linha para o menu: o que se espera, não como fazer. */
+  resumo: string;
+  /** Sorteia os outros carros: mesma semente, mesmo estacionamento. */
+  semente: number;
+  /** Vagas que começam vazias, além das dos carros que ainda vão chegar. */
+  vazias: readonly string[];
+  carros: readonly CarroEscalado[];
+  pedidos: readonly PedidoDoTurno[];
+}
+
+export const TURNOS: readonly TurnoEscalado[] = [
+  {
+    id: 'primeiro-cliente',
+    nome: 'Primeiro cliente',
+    resumo: 'Guarde o carro no estacionamento. Onde couber está bom.',
+    semente: 11,
+    vazias: ['3', '4', '8', '9', '12', '18', '14', '20', '24', '103', '104', '108', '113', '116', '117', '121', '124'],
+    carros: [{ id: 'marlene', dono: 'Dona Marlene', cor: CORES.vermelho, modelo: 1, vaga: null }],
+    pedidos: [{ tipo: 'guardar', carro: 'marlene', fala: 'Cuidado com a lataria, que esse carro é de estimação.', base: 10, calma: 70, limite: 240 }],
+  },
+  {
+    id: 'casa-cheia',
+    nome: 'Casa cheia',
+    resumo: 'O térreo lotou. Guarde o carro lá em cima.',
+    semente: 23,
+    vazias: ['105', '106', '118', '125'],
+    carros: [{ id: 'nonato', dono: 'Seu Nonato', cor: CORES.verde, modelo: 0, vaga: null }],
+    pedidos: [{ tipo: 'guardar', carro: 'nonato', fala: 'Pode deixar na sombra? Tem um queijo no banco de trás.', base: 14, calma: 110, limite: 330 }],
+  },
+  {
+    id: 'a-conta',
+    nome: 'A conta, por favor',
+    resumo: 'O cliente está na porta. Traga o carro dele, que está no andar de cima.',
+    semente: 37,
+    vazias: ['2', '7', '19', '25', '102', '109', '119', '123', '122'],
+    carros: [{ id: 'celia', dono: 'Dra. Célia', cor: CORES.azul, modelo: 1, vaga: '116' }],
+    pedidos: [{ tipo: 'buscar', carro: 'celia', fala: 'Já paguei, já me despedi e já me arrependi da sobremesa. Meu carro, por favor.', base: 14, calma: 120, limite: 340 }],
+  },
+  {
+    id: 'vaga-dupla',
+    nome: 'Vaga dupla',
+    resumo: 'O carro pedido está preso atrás de outro. Resolva como quiser.',
+    semente: 41,
+    vazias: ['6', '107', '120'],
+    carros: [
+      { id: 'osvaldo', dono: 'Seu Osvaldo', cor: CORES.bege, modelo: 1, vaga: '19' },
+      { id: 'rita', dono: 'Rita do 302', cor: CORES.vinho, modelo: 0, vaga: '13' },
+    ],
+    pedidos: [{ tipo: 'buscar', carro: 'osvaldo', fala: 'Tenho novela às nove. Você tem até a vinheta.', base: 18, calma: 190, limite: 480 }],
+  },
+  {
+    id: 'sexta-a-noite',
+    nome: 'Sexta à noite',
+    resumo: 'Três clientes seguidos. Onde você deixa um carro muda o trabalho do próximo.',
+    semente: 59,
+    vazias: ['14', '10', '106', '118'],
+    carros: [
+      { id: 'juninho', dono: 'Juninho', cor: CORES.amarelo, modelo: 1, vaga: null },
+      { id: 'lurdes', dono: 'Dona Lurdes', cor: CORES.branco, modelo: 0, vaga: '20' },
+      { id: 'ademir', dono: 'Tio Ademir', cor: CORES.cinza, modelo: 0, vaga: null },
+    ],
+    pedidos: [
+      { tipo: 'guardar', carro: 'juninho', fala: 'Não mexe no som, que eu demorei pra achar essa rádio.', base: 10, calma: 80, limite: 260 },
+      { tipo: 'buscar', carro: 'lurdes', fala: 'Meu filho, já é tarde. Tarde são oito horas.', base: 14, calma: 150, limite: 420 },
+      { tipo: 'guardar', carro: 'ademir', fala: 'Vim só comer um pastel. Volto daqui a três horas.', base: 12, calma: 110, limite: 330 },
+    ],
+  },
+];
+
+/** Donos dos outros carros, para o quadro de chaves. */
+export const DONOS = [
+  'Mesa 4', 'Mesa 7', 'Mesa 9', 'Mesa 12', 'Mesa 15', 'Mesa 18', 'Mesa 21', 'O cozinheiro', 'A gerente', 'O violonista', 'Aniversário', 'Formatura', 'Turma do vôlei', 'Primeiro encontro',
+  'Bodas de prata', 'Mesa 23', 'Mesa 2', 'Mesa 11', 'Família do interior', 'O sommelier', 'Mesa 30', 'Mesa 31', 'O contador', 'Mesa 6', 'Mesa 8', 'A nutricionista', 'Time de futsal', 'Mesa 14',
+  'Mesa 16', 'Mesa 17', 'Reunião de condomínio', 'Mesa 19', 'Mesa 20', 'Vizinha do lado', 'Mesa 22', 'Mesa 24', 'Mesa 25', 'Mesa 26', 'O garçom de folga', 'Mesa 27', 'Mesa 28', 'Mesa 29',
+  'Mesa 1', 'Mesa 3', 'Mesa 5', 'Mesa 10', 'Mesa 13', 'Mesa 32', 'Mesa 33', 'Mesa 34',
+] as const;

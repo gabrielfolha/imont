@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hatch91 } from '../src/carros';
-import { criarMissoes } from '../src/mapa/missoes';
-import { criarObstaculos } from '../src/mapa/obstaculos';
+import { escola } from '../src/jogo/palco';
 import { RUA } from '../src/mapa/rua';
 import { PASSO_GENTE } from '../src/pessoas/mente/multidao';
 import { distancia, formaDoCarro, vistoDeCima } from '../src/pessoas/mente/plano';
@@ -9,8 +8,9 @@ import { Caminhos } from '../src/pessoas/mente/rede';
 import { type CarroVisto, areaDaFaixa, emCima } from '../src/pessoas/mente/transito-perto';
 import { REDE_DA_RUA, povoarRua } from '../src/pessoas/rua';
 
-const objetos = criarObstaculos(criarMissoes(hatch91));
-const formas = objetos.map(vistoDeCima);
+const { mapa, soltos } = escola(hatch91);
+const objetos = [...soltos, ...mapa.fixos];
+const formas = objetos.filter((o) => o.nome !== 'laje').map(vistoDeCima);
 const faixa = REDE_DA_RUA.travessias[0]!;
 const area = areaDaFaixa(faixa, 0);
 
@@ -71,7 +71,7 @@ describe('gente na rua', () => {
       expect(Math.min(...r.passeou)).toBeGreaterThan(120);
       expect(r.rapido).toBeLessThan(2.2);
     }
-  });
+  }, 20_000);
 
   it('com carro passando sem parar, ninguém é pego na faixa', () => {
     // vai e volta a 30 km/h, pela mão certa

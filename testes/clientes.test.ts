@@ -5,8 +5,9 @@ import { type ModeloCarro, carros, hatch91 } from '../src/carros';
 import type { Jolt } from '../src/fisica/jolt';
 import type { V3 } from '../src/fisica/matematica';
 import type { Partida } from '../src/jogo/partida';
+import { mapaDe } from '../src/lugares/mapas';
 import { assentar } from '../src/mapa/objetos';
-import { alturaChao } from '../src/mapa/terreno';
+import { alturaChao, usarMapa } from '../src/mapa/terreno';
 import { PARADO } from '../src/pessoas/andante';
 import { sortearAparencia } from '../src/pessoas/aparencia';
 import { Cliente, Elenco, type Estado, type Fachada } from '../src/pessoas/elenco';
@@ -18,6 +19,8 @@ import type { CarroComPortas } from '../src/pessoas/pela-porta';
 import { REDE_DA_RUA, estorvosDe } from '../src/pessoas/rua';
 import { posicionar } from '../src/tela/carro';
 import { NADA, jolt, novaPartida } from './apoio';
+
+usarMapa(mapaDe('jabuticabas'));
 
 const DT = 1 / 60;
 /** Um trecho da guia sem carro parado. */
@@ -52,7 +55,7 @@ class Cena {
 
   constructor(semente = 3) {
     p.comecar(0);
-    const { pos, rot } = assentar(p.ficha, -3.45, Z, 0);
+    const { pos, rot } = assentar(p.ficha, -3.45, Z, 0, p.palco.mapa.altura);
     p.carro.colocar(pos, rot);
     for (let t = 0; t < 0.4; t += DT) p.avancar(DT, () => ({ ...NADA, freioMao: 1 }));
     posicionar(modelo, p.foto(), 0);

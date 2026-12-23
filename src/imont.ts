@@ -25,12 +25,18 @@ export function portaDeTeste(j: Jogo) {
       j.entrada.imposto = c === null || typeof c === 'function' ? c : () => c;
     },
     missao: (indice: number, apresentar = false) => j.jogar(indice, apresentar),
+    /** Põe o carro parado em outro lugar do mapa. `y` escolhe o andar. */
+    por(x: number, z: number, rumo: number, y = 0) {
+      const p = j.partida;
+      const { pos, rot } = assentar(p.ficha, x, z, rumo, (a, b) => p.palco.mapa.altura(a, b, y));
+      p.carro.colocar(pos, rot);
+    },
     carro: (id: string) => j.trocarCarro(id),
     camera: (n: NomeCamera) => j.cameras.trocar(n),
     /** Cena de um cliente do restaurante com o carro do jogador, parado na guia em frente ao portão da esquerda. */
     cliente(semente = 3) {
       const { partida: p, modelo, aPe, elenco } = j;
-      const { pos, rot } = assentar(p.ficha, 3.45, 16.4, Math.PI);
+      const { pos, rot } = assentar(p.ficha, 3.45, 16.4, Math.PI, p.palco.mapa.altura);
       p.carro.colocar(pos, rot);
       aPe.quem.porEm(6.2, 21.1, Math.PI);
       const portas = { ficha: p.ficha, modelo, foto: () => p.foto() };

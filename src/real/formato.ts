@@ -1,0 +1,177 @@
+/*
+ * Formato dos blocos da cidade real, gravados em public/cidade/ por ferramentas/cidade/preparar.mjs.
+ *
+ * Convenção: metros e radianos, Y para cima, LESTE = +X e NORTE = -Z. Rumo 0 olha para +Z (sul) e rumo positivo
+ * vira para +X, a esquerda de quem dirige, como no resto do jogo. A origem é o meio do centro da cidade.
+ * Cada bloco é um quadrado de `lado` metros: o bloco (i, j) cobre x de i*lado a (i+1)*lado e z de j*lado a (j+1)*lado.
+ * Nos arquivos tudo é inteiro: centímetros a partir do canto do bloco, altura em centímetros acima da base do relevo
+ * e rumo em décimos de milésimo de radiano. Aqui dentro tudo já está em metros e em coordenadas da cidade.
+ *
+ * Dos dados abertos só chegam aqui forma, nome de rua e TIPO de lugar. Nenhum nome de comércio nem dado de pessoa.
+ */
+
+export type TipoVia = 'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico';
+export type PisoVia = 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra';
+export type UsoPredio =
+  | 'casa' | 'sobrado' | 'edicula' | 'comercio' | 'predio' | 'galpao' | 'escola' | 'igreja' | 'posto' | 'mercado' | 'farmacia'
+  | 'restaurante' | 'banco' | 'saude' | 'hotel' | 'loja' | 'escritorio' | 'esporte' | 'publico';
+
+/** Corte transversal da via num ponto do eixo. Quem anda no sentido das estações tem a esquerda em (cos rumo, -sin rumo). */
+export interface Estacao {
+  x: number;
+  y: number;
+  z: number;
+  rumo: number;
+  /** Distância percorrida desde o começo do trecho inteiro (não da peça). */
+  s: number;
+}
+
+export type TipoDefeito = 'buraco' | 'remendo' | 'tampa' | 'lombada' | 'valeta';
+export const DEFEITOS: readonly TipoDefeito[] = ['buraco', 'remendo', 'tampa', 'lombada', 'valeta'];
+
+/** Irregularidade da pista, com altura de verdade. Medidas em metros; `lado` é a distância do eixo, positiva para a esquerda. */
+export interface Defeito {
+  tipo: TipoDefeito;
+  s: number;
+  lado: number;
+  /** Raio (buraco, tampa), largura (remendo) ou comprimento ao longo da rua (lombada, valeta). */
+  a: number;
+  /** Comprimento do remendo ao longo da rua. */
+  b: number;
+  /** Altura da lombada e do remendo (este pode ser negativo) ou fundura do buraco, da tampa e da valeta. */
+  h: number;
+}
+
+export interface Rebaixo {
+  s: number;
+  largura: number;
+  /** 1: calçada da esquerda de quem segue as estações; -1: da direita. */
+  lado: 1 | -1;
+}
+
+/** Medidas de uma via, iguais na peça e no braço do cruzamento em que ela chega. */
+export interface MedidasVia {
+  tipo: TipoVia;
+  /** Do eixo até a face da guia. */
+  g: number;
+  /** Largura da calçada à esquerda e à direita de quem segue as estações; 0 é sem guia. */
+  calcada: [esquerda: number, direita: number];
+  /** Mão única, no sentido das estações. */
+  maoUnica: boolean;
+  faixas: number;
+  piso: PisoVia;
+  nome: string;
+}
+
+/** Pedaço de rua de até ~50 m entre duas estações de ponta, que ele divide com o vizinho ou com um cruzamento. */
+export interface PecaVia extends MedidasVia {
+  /** Trecho a que pertence (de cruzamento a cruzamento). */
+  trecho: number;
+  estacoes: Estacao[];
+  rebaixos: Rebaixo[];
+  defeitos: Defeito[];
+  /** O que há pintado junto a cada ponta, quando ela dá num cruzamento. */
+  pontas: [inicio: Ponta, fim: Ponta];
+}
+
+export interface Ponta {
+  cruzamento: boolean;
+  faixaPedestre: boolean;
+  linhaPare: boolean;
+}
+
+export interface Braco extends MedidasVia {
+  /** A estação da ponta da peça, exatamente a mesma. */
+  estacao: Estacao;
+  /** A peça sai do cruzamento (as estações andam para longe dele). */
+  sai: boolean;
+}
+
+export interface Cruzamento {
+  x: number;
+  y: number;
+  z: number;
+  semaforo: boolean;
+  /** Em volta, em rumo crescente (para a esquerda). */
+  bracos: Braco[];
+}
+
+/** Contorno de um prédio e o que se deduziu dele. É o que o gerador de fachadas recebe. */
+export interface Predio {
+  /** Sentido anti-horário visto de cima. */
+  contorno: [x: number, z: number][];
+  /** A frente vai de contorno[frente] a contorno[frente + 1]. */
+  frente: number;
+  /** Altura do chão na frente (a calçada). */
+  yFrente: number;
+  uso: UsoPredio;
+  andares: number;
+  semente: number;
+  /** Lote completado por regra onde as fontes não têm contorno: não é um prédio medido. */
+  porRegra: boolean;
+}
+
+export interface Bloco {
+  i: number;
+  j: number;
+  vias: PecaVia[];
+  cruzamentos: Cruzamento[];
+  predios: Predio[];
+  arvores: [x: number, z: number][];
+}
+
+export interface Indice {
+  v: number;
+  lado: number;
+  blocos: string[];
+  relevo: { x0: number; z0: number; passo: number; nx: number; nz: number; base: number };
+  partida: { x: number; z: number; rumo: number };
+  creditos: string[];
+}
+
+interface ViaCrua { t: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; s: number; e: number[]; d: number[]; r: number[]; q: number[]; x: [number, number] }
+interface BracoCru { e: number[]; sai: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number }
+interface BlocoCru {
+  i: number; j: number; nomes: string[]; vias: ViaCrua[];
+  cruzamentos: { x: number; z: number; y: number; s: number; b: BracoCru[] }[];
+  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number }[];
+  arvores: number[];
+}
+
+/** Do arquivo para metros da cidade. Estações iguais em dois lugares saem com exatamente os mesmos números. */
+export function lerBloco(cru: unknown, lado: number): Bloco {
+  const b = cru as BlocoCru;
+  const [ox, oz] = [b.i * lado * 100, b.j * lado * 100];
+  const estacao = (e: number[], k: number, s: number): Estacao => ({ x: (e[k]! + ox) / 100, z: (e[k + 1]! + oz) / 100, y: e[k + 2]! / 100, rumo: e[k + 3]! / 1e4, s });
+  const medidas = (v: ViaCrua | BracoCru): MedidasVia => ({ tipo: v.k, g: v.g / 100, calcada: [v.c[0] / 100, v.c[1] / 100], maoUnica: v.m === 1, faixas: v.f, piso: v.p, nome: b.nomes[v.n] ?? '' });
+  const ponta = (bits: number): Ponta => ({ cruzamento: (bits & 1) !== 0, faixaPedestre: (bits & 2) !== 0, linhaPare: (bits & 4) !== 0 });
+  return {
+    i: b.i,
+    j: b.j,
+    vias: b.vias.map((v) => {
+      let s = v.s;
+      const estacoes: Estacao[] = [];
+      for (let k = 0; k < v.e.length; k += 4) {
+        if (k > 0) s += v.d[k / 4 - 1]!;
+        estacoes.push(estacao(v.e, k, s / 100));
+      }
+      const rebaixos: Rebaixo[] = [];
+      for (let k = 0; k < v.r.length; k += 3) rebaixos.push({ s: v.r[k]! / 100, largura: v.r[k + 1]! / 100, lado: v.r[k + 2]! > 0 ? 1 : -1 });
+      const defeitos: Defeito[] = [];
+      for (let k = 0; k < v.q.length; k += 6) defeitos.push({ tipo: DEFEITOS[v.q[k]!]!, s: v.q[k + 1]! / 100, lado: v.q[k + 2]! / 100, a: v.q[k + 3]! / 100, b: v.q[k + 4]! / 100, h: v.q[k + 5]! / 1000 });
+      return { ...medidas(v), trecho: v.t, estacoes, rebaixos, defeitos, pontas: [ponta(v.x[0]), ponta(v.x[1])] };
+    }),
+    cruzamentos: b.cruzamentos.map((c) => ({
+      x: (c.x + ox) / 100, y: c.y / 100, z: (c.z + oz) / 100, semaforo: c.s === 1,
+      bracos: c.b.map((q) => ({ ...medidas(q), estacao: estacao(q.e, 0, 0), sai: q.sai === 1 })),
+    })),
+    predios: b.predios.map((p) => {
+      const contorno: [number, number][] = [];
+      for (let k = 0; k < p.p.length; k += 2) contorno.push([(p.p[k]! + ox) / 100, (p.p[k + 1]! + oz) / 100]);
+      return { contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1 };
+    }),
+    arvores: Array.from({ length: b.arvores.length / 2 }, (_, k): [number, number] => [(b.arvores[k * 2]! + ox) / 100, (b.arvores[k * 2 + 1]! + oz) / 100]),
+  };
+}
+
+export const chaveBloco = (i: number, j: number): string => `${i}_${j}`;

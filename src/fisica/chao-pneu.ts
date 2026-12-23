@@ -1,4 +1,4 @@
-import type { MalhaFaixa } from '../mapa/terreno';
+import type { MalhaFaixa } from '../mapa/malha';
 import { type V3, limitar, ponto, soma, somaVezes, sub, tamanho, unitario, vezes, cruz } from './matematica';
 
 /** Um ponto em que o pneu toca o chão. A normal aponta do chão para o pneu. */
@@ -39,7 +39,7 @@ export class ChaoDosPneus {
   private readonly visto: Uint32Array;
   private vez = 0;
 
-  constructor(terreno: MalhaFaixa[]) {
+  constructor(terreno: readonly MalhaFaixa[]) {
     const total = terreno.reduce((s, f) => s + f.indices.length / 3, 0);
     this.vertices = new Float64Array(total * 9);
     this.normais = new Float64Array(total * 3);

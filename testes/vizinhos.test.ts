@@ -1,14 +1,17 @@
 import { Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hatch91 } from '../src/carros';
+import { mapaDe } from '../src/lugares/mapas';
 import { SEM_GIRO } from '../src/mapa/objetos';
-import { alturaChao } from '../src/mapa/terreno';
+import { alturaChao, usarMapa } from '../src/mapa/terreno';
 import { sortearAparencia } from '../src/pessoas/aparencia';
 import { Elenco, type Reclamacao, Vizinhos } from '../src/pessoas/elenco';
 import { Gente } from '../src/pessoas/gente3d';
 import { Multidao } from '../src/pessoas/mente/multidao';
 import { distancia, formaDoCarro } from '../src/pessoas/mente/plano';
 import { REDE_DA_RUA, estorvosDe } from '../src/pessoas/rua';
+
+usarMapa(mapaDe('jabuticabas'));
 
 const DT = 1 / 60;
 const Z = 21;

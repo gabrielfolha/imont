@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { hatch91 } from '../src/carros';
-import { criarMissoes } from '../src/mapa/missoes';
-import { criarObstaculos } from '../src/mapa/obstaculos';
+import { escola } from '../src/jogo/palco';
 import { FALAS } from '../src/pessoas/falas';
 import { PASSO_GENTE } from '../src/pessoas/mente/multidao';
 import { distancia, formaDoCarro } from '../src/pessoas/mente/plano';
 import type { CarroVisto } from '../src/pessoas/mente/transito-perto';
 import { povoarRua } from '../src/pessoas/rua';
 
-const objetos = criarObstaculos(criarMissoes(hatch91));
+const { mapa, soltos } = escola(hatch91);
+const objetos = [...soltos, ...mapa.fixos];
 
 /** Oito minutos com um carro largado ali: quem passa, o que diz, quem fotografa. */
 function largar(x: number, z: number, rumo: number) {

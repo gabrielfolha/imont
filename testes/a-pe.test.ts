@@ -92,7 +92,7 @@ describe('descer e voltar para o carro', () => {
   function por(x: number, z: number, rumo: number, vizinhos: Forma2[] = []) {
     avisos = [];
     parados = vizinhos;
-    const { pos, rot } = assentar(p.ficha, x, z, rumo);
+    const { pos, rot } = assentar(p.ficha, x, z, rumo, p.palco.mapa.altura);
     p.comecar(0);
     p.carro.colocar(pos, rot);
     m = new Manobrista(new Scene(), (t) => avisos.push(t));
