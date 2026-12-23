@@ -638,7 +638,11 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
       const limites = [[rente.esquerda ? inteira.x0 + 0.02 : -Infinity, rente.direita ? inteira.x1 - 0.02 : Infinity], [-Infinity, Infinity], [rente.fundo ? inteira.z0 + 0.02 : -Infinity, Infinity]] as const;
       const deCa = (v: number, eixo: number): number => Math.min(limites[eixo]![1], Math.max(limites[eixo]![0], v));
       m.com({ classe: 'miudo' }, () => {
-        for (const c of alto0.contornos()) for (const [px, pz] of c) for (const [dx, dz] of [[-0.06, -0.06], [0.06, -0.06], [-0.06, 0.06], [0.06, 0.06]] as const) m.tubo([px + dx, topo, pz + dz].map(deCa) as unknown as P3, [px + dx * entre(s, 0.6, 2.2), topo + entre(s, 0.7, 1.0), pz + dz * entre(s, 0.6, 2.2)].map(deCa) as unknown as P3, 0.008, ferrugem, 3);
+        for (const c of alto0.contornos()) for (const [px, pz] of c) {
+          // onde o barranco sobe até a laje o ferro fica na altura do carro: ali ele não abre para fora do pilar
+          const abre = chao(px, pz) > topo - LIVRE ? 1 : 2.2;
+          for (const [dx, dz] of [[-0.06, -0.06], [0.06, -0.06], [-0.06, 0.06], [0.06, 0.06]] as const) m.tubo([px + dx, topo, pz + dz].map(deCa) as unknown as P3, [px + dx * entre(s, 0.6, abre), topo + entre(s, 0.7, 1.0), pz + dz * entre(s, 0.6, abre)].map(deCa) as unknown as P3, 0.008, ferrugem, 3);
+        }
       });
       // pilar e viga à mostra na frente
       m.entre([f.x0, f.z], [f.x1, f.z], (l) => {
