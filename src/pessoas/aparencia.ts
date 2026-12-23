@@ -49,7 +49,7 @@ export interface Aparencia {
   sacola: string;
 }
 
-const PELES = ['#f6d2b4', '#eebf9b', '#dfa87f', '#cd9168', '#b97d53', '#a0663f', '#845030', '#643b25'] as const;
+const PELES = ['#e8bf9d', '#deae87', '#d39f76', '#cd9168', '#b97d53', '#a0663f', '#845030', '#643b25'] as const;
 const CABELOS = ['#17110e', '#1f1511', '#2b1b13', '#3b2416', '#54351f', '#7a4f2a', '#a87b45'] as const;
 const GRISALHOS = ['#8d8a86', '#b9b6b0', '#dcd9d2', '#6f6a66'] as const;
 const VIVAS = ['#d8453a', '#f0b429', '#2f9e63', '#2b6fc2', '#e86f2c', '#7d4fb3', '#d95f8d', '#23a5a5', '#f4f1e8', '#f4f1e8', '#2a2d33', '#8fbf4d'] as const;
@@ -75,12 +75,12 @@ export function sortearAparencia(semente: number): Aparencia {
   const corCabelo = idade === 'idoso' ? um(GRISALHOS) : CABELOS[Math.min(CABELOS.length - 1, Math.floor(r() * (tom > 3 ? 3 : CABELOS.length)))]!;
   const cabelo = m
     ? um<EstiloCabelo>(idade === 'idoso' ? ['curto', 'careca', 'curto', 'raspado'] : ['curto', 'curto', 'raspado', 'cacheado', 'black', 'careca'])
-    : um<EstiloCabelo>(idade === 'idoso' ? ['chanel', 'coque', 'curto', 'cacheado'] : ['longo', 'rabo', 'coque', 'cacheado', 'black', 'longo', 'chanel']);
-  const calor = chance(0.62);
+    : um<EstiloCabelo>(idade === 'idoso' ? ['chanel', 'coque', 'curto', 'cacheado'] : ['longo', 'rabo', 'longo', 'cacheado', 'black', 'longo', 'chanel']);
+  const calor = chance(0.5);
   const vestido = !m && chance(0.3);
-  const cima = vestido ? 'regata' : um<PecaDeCima>(m ? (calor ? ['camiseta', 'camiseta', 'regata', 'polo'] : ['camiseta', 'polo', 'social', 'manga-longa']) : calor ? ['regata', 'camiseta', 'camiseta'] : ['camiseta', 'social', 'manga-longa']);
-  const baixo = vestido ? 'vestido' : m ? (calor ? um<PecaDeBaixo>(['bermuda', 'bermuda', 'calca']) : 'calca') : calor ? um<PecaDeBaixo>(['short', 'saia', 'calca']) : um<PecaDeBaixo>(['calca', 'calca', 'saia']);
-  const calcado = baixo === 'calca' ? um<Calcado>(['tenis', 'tenis', 'sapato', 'chinelo']) : um<Calcado>(['chinelo', 'chinelo', 'tenis']);
+  const cima = vestido ? 'regata' : um<PecaDeCima>(m ? (calor ? ['camiseta', 'camiseta', 'regata', 'polo'] : ['camiseta', 'polo', 'social', 'manga-longa']) : calor ? ['regata', 'camiseta', 'camiseta', 'camiseta'] : ['camiseta', 'social', 'manga-longa']);
+  const baixo = vestido ? 'vestido' : m ? (calor ? um<PecaDeBaixo>(['bermuda', 'calca']) : 'calca') : calor ? um<PecaDeBaixo>(['short', 'saia', 'calca', 'calca']) : um<PecaDeBaixo>(['calca', 'calca', 'saia']);
+  const calcado = baixo === 'calca' ? um<Calcado>(['tenis', 'tenis', 'sapato', 'tenis', 'sapato', 'tenis', 'chinelo']) : um<Calcado>(['chinelo', 'tenis']);
   const corCima = um<string>(cima === 'social' ? SOBRIAS : VIVAS);
   const estampa: Estampa = vestido ? um(['flores', 'flores', 'lisa', 'listras']) : cima === 'social' ? um(['lisa', 'xadrez', 'lisa']) : um(['lisa', 'lisa', 'lisa', 'listras', 'faixa']);
   const corBaixo = vestido ? corCima : um<string>(baixo === 'calca' ? CALCAS : BERMUDAS);
@@ -93,7 +93,7 @@ export function sortearAparencia(semente: number): Aparencia {
     barba: m && chance(idade === 'jovem' ? 0.8 : 0.45) ? um<Barba>(['cheia', 'bigode', 'rala']) : 'nenhuma',
     cima, corCima, corDetalhe: um(VIVAS.filter((c) => c !== corCima)), estampa,
     baixo, corBaixo, estampaBaixo: vestido ? estampa : JEANS.includes(corBaixo) ? 'jeans' : 'lisa',
-    calcado, corCalcado: calcado === 'chinelo' ? um(['#2b6fc2', '#f4f1e8', '#1d1e21', '#d8453a', '#2f9e63', '#f0b429']) : calcado === 'tenis' ? um(['#f4f1e8', '#2a2d33', '#d8453a', '#5b6673']) : um(['#3a261a', '#17181a']),
+    calcado, corCalcado: calcado === 'chinelo' ? um(['#2b6fc2', '#f4f1e8', '#1d1e21', '#d8453a', '#2f9e63', '#f0b429']) : calcado === 'tenis' ? um(['#f4f1e8', '#2a2d33', '#f4f1e8', '#5b6673', '#2a2d33', '#d8453a']) : um(['#3a261a', '#17181a']),
     oculos: chance(idade === 'idoso' ? 0.5 : 0.14) ? 'grau' : chance(0.08) ? 'sol' : 'nenhum',
     chapeu, corChapeu: chapeu === 'palha' ? '#d9bd7c' : um(VIVAS),
     ...SEM_EXTRAS,

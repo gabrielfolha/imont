@@ -1,5 +1,6 @@
 import type { V3 } from '../../fisica/matematica';
 import type { Aparencia } from '../aparencia';
+import { altura } from './achar';
 import { type Casca, amassar, arredondar, assentar, ehPerna, refazerNormais } from './casca';
 import { alturaDoCos, porDentro } from './camisa';
 import { curva, degrau, mistura, norma } from './contas';
@@ -99,7 +100,10 @@ function barra(o: Obra, corte: Corte, g: { pos: V3[]; nor: V3[] }, peca: Peca): 
   const k = e.escala;
   const fina = k * (a.silhueta === 'f' ? 0.88 : 1) * (peca === 'jeans' ? 0.96 : 1);
   // o sapato tem calcanhar mais fundo que o pé
-  const [largo, fundo] = [0.0585 * fina, a.calcado === 'chinelo' ? 0.067 * fina : 0.0785 * k];
+  const descalco = a.calcado === 'chinelo';
+  const [largo, fundo] = [0.0585 * fina, descalco ? 0.074 * fina : 0.0785 * k];
+  // o peito do pé descalço é mais alto que o do sapato
+  const peito = descalco ? 0.072 : 0.045;
   const filas = nivel === 0 ? 3 : nivel === 1 ? 2 : 1;
   const v0 = naPeca(FIM.calca);
   const forca = peca === 'jeans' ? 0.6 : 1;
@@ -130,7 +134,7 @@ function barra(o: Obra, corte: Corte, g: { pos: V3[]; nor: V3[] }, peca: Peca): 
       const [az, ax] = [em(z), em(x)];
       const frente = Math.max(0, az);
       // atrás a barra cobre o calcanhar do sapato; na frente descansa no peito do pé
-      const alto = (0.042 + 0.045 * frente ** 1.5 - 0.02 * Math.max(0, -az)) * k;
+      const alto = (0.042 + peito * frente ** 1.5 - 0.02 * Math.max(0, -az)) * k;
       const desceu = (falta + e.medidas.tornozelo - alto) * f - (dentro ? 0.018 : 0);
       const w = degrau(0, 1, f);
       const encolhe = dentro ? 0.94 : 1;
@@ -165,14 +169,14 @@ function barra(o: Obra, corte: Corte, g: { pos: V3[]; nor: V3[] }, peca: Peca): 
 function tecerCinto(o: Obra, c: Casca): void {
   const { t, a, nivel, e } = o;
   const meio = cos(a) - 0.012;
-  const corte = cortar(o, `cinto-${cos(a)}`, () => ({ cabe: (p) => p === P.tronco, cortes: [({ p }) => 0.0165 - Math.abs(p[1] - meio)], pano: (q) => ['camiseta', Math.atan2(q.p[0], q.p[2]) / VOLTA, 0] }));
+  const corte = cortar(o, `cinto-${cos(a)}`, () => ({ cabe: (p) => p === P.tronco, cortes: [({ p }) => p[1] - meio + 0.0165, ({ p }) => meio + 0.0165 - p[1]], pano: (q) => ['camiseta', Math.atan2(q.p[0], q.p[2]) / VOLTA, 0] }));
   t.vestir({ cor: a.corCalcado === '#f4f1e8' ? '#3a261a' : a.corCalcado, aspereza: 0.45 });
   const g = costurar(o, corte, c, { extra: 0.0035 * e.escala, forca: 0 });
-  virarBarra(o, corte, g, 0, 0.004, 0, () => [0, 1, 0]);
+  for (const beira of [0, 1]) virarBarra(o, corte, g, beira, 0.004, 0, () => [0, 1, 0]);
   if (nivel > 1) return;
   // fivela
   const frente = assentado(corte.r, c).pos.filter((p) => p[2] > 0).sort((p, q) => Math.abs(p[0]) - Math.abs(q[0]))[0]!;
-  const y = (meio - e.coxa[1]) * e.escala + e.yCoxa;
+  const y = altura(o, meio);
   t.vestir({ cor: '#c9c3b2', aspereza: 0.3 });
   const osso = [['quadril', 0.7], ['cintura', 0.3]] as const;
   const z = frente[2] + 0.0055;

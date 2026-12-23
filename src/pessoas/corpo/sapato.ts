@@ -12,6 +12,9 @@ const TENIS: Perfil = [[-0.084, 0.014, 0.058, 0.004], [-0.077, 0.031, 0.086, 0.0
 /** Contorno da sola do chinelo. */
 const CHINELO: Perfil = [[-0.078, 0.012, 0, 0.004], [-0.066, 0.028, 0, 0.004], [-0.03, 0.036, 0, 0.004], [0.03, 0.039, 0, 0.003], [0.08, 0.045, 0, 0], [0.13, 0.0515, 0, -0.005], [0.17, 0.049, 0, -0.008], [0.2, 0.037, 0, -0.011], [0.217, 0.014, 0, -0.014]];
 
+/** Cor dos reforços do tênis, por cor do tênis. */
+const REFORCO: Readonly<Record<string, string>> = { '#f4f1e8': '#8f9bb0', '#2a2d33': '#6b7078', '#d8453a': '#f1ece0', '#5b6673': '#2f353f' };
+
 const tom = (c: string, f: number, para = '#000000') => `#${new Color(c).lerp(new Color(para), f).getHexString()}`;
 
 /** Sapato, tênis, bota ou chinelo, tecido com o pé no chão. O pé descalço é a própria pele. */
@@ -48,10 +51,19 @@ export function tecerCalcado(t: Tecelao, a: Aparencia, e: Esqueleto, l: Lado, ni
   t.vestir({ cor: a.corCalcado, aspereza: tenis ? 0.82 : bota ? 0.6 : 0.34 });
   const corpo = perfil.map(([z, w, h, dx]): Anel => ({ c: [x0 + s * dx * k, base + h * 0.4 * k, z * k], rx: w * k, rf: h * 0.6 * k, rt: h * 0.6 * k }));
   // o cano abre um pouco e o peito do pé é mais fino em cima que embaixo
-  t.tubo(corpo.filter((_, i) => pula(i, corpo.length)), pesar, { lados: [12, 8, 6][nivel]! / t.detalhe, meios: 0, eixo: 'z', quina: 2.5, fechaInicio: true, fechaFim: true, moldar: ([x, y, z]) => {
+  const cabedal = (aneis: Anel[], inicio: boolean, fim: boolean) => t.tubo(aneis, pesar, { lados: [12, 8, 6][nivel]! / t.detalhe, meios: 0, eixo: 'z', quina: 2.5, fechaInicio: inicio, fechaFim: fim, moldar: ([x, y, z]) => {
     const alto = degrau(base + 0.03 * k, base + 0.085 * k, y);
     return [x0 + (x - x0) * (1 - 0.2 * alto), Math.max(base - 0.002, y), z];
   } });
+  cabedal(corpo.filter((_, i) => pula(i, corpo.length)), true, true);
+  if (tenis && nivel === 0) {
+    // biqueira e reforço do calcanhar, de outra cor
+    t.vestir({ cor: REFORCO[a.corCalcado] ?? tom(a.corCalcado, 0.3), aspereza: 0.7 });
+    const g = 0.0016 * k;
+    const maior = (r: Anel, i: number): Anel => ({ c: [r.c[0], r.c[1], r.c[2] + (i === 0 ? -g : i === corpo.length - 1 ? g : 0)], rx: r.rx + g, rf: r.rf + g, rt: r.rt + g });
+    cabedal(corpo.map(maior).slice(8), false, true);
+    if (a.baixo !== 'calca') cabedal(corpo.map(maior).slice(0, 3), true, false);
+  }
   t.vestir({ cor: tenis ? '#e4e0d6' : tom(a.corCalcado, 0.5), aspereza: tenis ? 0.8 : 0.55 });
   sola(perfil, (tenis ? 0.0035 : 0.004) * k, solado, tenis ? 0 : solado * 0.6, pesar);
   if (nivel > 0) return;

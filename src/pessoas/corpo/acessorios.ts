@@ -9,6 +9,7 @@ import { P } from './molde';
 import { type Obra, assentado, cortar, costurar } from './obra';
 import type { Linha } from './recorte';
 import { type Pesar, type Pesos, type Tecelao, anel } from './tecelao';
+import { norma } from './contas';
 
 type Lado = 'E' | 'D';
 const CABECA: Pesar = [['cabeca', 1]];
@@ -125,11 +126,35 @@ function colado(o: Obra, c: Casca, l: readonly (readonly [x: number, y: number, 
     return q ? [{ ...q, p: [0, 1, 2].map((i) => q.p[i]! + q.n[i]! * folga) as unknown as V3 }] : [];
   });
 }
-/** O ponto mais alto da roupa nesta distância do meio. */
-function noOmbro(o: Obra, c: Casca, x: number, folga: number): { p: V3; n: V3; pesos: Pesos } {
-  let alto: V3 = [0, -1, 0];
-  for (const p of pontosDe(o, c, (parte, y) => parte === P.tronco && y > 0.55)) if (Math.abs(p[0] - x * o.e.escala) < 0.022 && p[1] > alto[1]) alto = p;
-  return { p: [x * o.e.escala, alto[1] + folga, alto[2]], n: [0, 1, 0], pesos: [['peito', 0.7], [x > 0 ? 'ombroE' : 'ombroD', 0.3]] };
+/** A alça por cima do ombro, da frente para as costas, esticada em volta da roupa nesta distância do meio. */
+function noOmbro(o: Obra, c: Casca, x: number, folga: number): { p: V3; n: V3; pesos: Pesos }[] {
+  const px = x * o.e.escala;
+  const { faces } = o.m.d.niveis[o.nivel]!;
+  // a roupa cortada nesta distância do meio: cada aresta que atravessa dá um ponto
+  const fatia: { p: V3; n: V3 }[] = [];
+  for (let t = 0; t < faces.length; t += 3) {
+    if ([0, 1, 2].some((q) => o.m.mapa.p[faces[t + q]! * 3 + 1]! < 0.5 || o.m.mapa.parte[faces[t + q]!] !== P.tronco)) continue;
+    for (let q = 0; q < 3; q++) {
+      const [a, b] = [faces[t + q]! * 3, faces[t + ((q + 1) % 3)]! * 3];
+      const u = (px - c.pos[a]!) / (c.pos[b]! - c.pos[a]!);
+      if (!(u >= 0 && u <= 1)) continue;
+      const entre = (l: Float32Array) => [0, 1, 2].map((e) => mistura(l[a + e]!, l[b + e]!, u)) as unknown as V3;
+      fatia.push({ p: entre(c.pos), n: norma(entre(c.nor)) });
+    }
+  }
+  if (!fatia.length) return [];
+  const alto = fatia.reduce((m, q) => (q.p[1] > m.p[1] ? q : m)).p;
+  const [y0, z0] = [alto[1] - 0.045 * o.e.escala, alto[2]];
+  // o contorno é de fita esticada, de pé: 0 é a frente e um quarto de volta, o alto do ombro
+  const r = fita(fatia.map(({ p }) => [p[1] - y0, 0, p[2] - z0] as V3), 0, 1);
+  return [0.14, 0.24, 0.35, 0.45, 0.55, 0.65, 0.76, 0.86].map((u) => {
+    const [cy, cz] = [Math.sin(u * Math.PI), Math.cos(u * Math.PI)];
+    const d = r(u * Math.PI);
+    const p: V3 = [px, y0 + cy * d, z0 + cz * d];
+    const longe = (q: V3) => (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2;
+    const { n } = fatia.reduce((m, q) => (longe(q.p) < longe(m.p) ? q : m));
+    return { p: [0, 1, 2].map((e) => p[e]! + n[e]! * folga) as unknown as V3, n, pesos: [['peito', 0.7], [x > 0 ? 'ombroE' : 'ombroD', 0.3]] };
+  });
 }
 function alca(o: Obra, caminho: { p: V3; n: V3; pesos: Pesos }[], largura: number, grossura: number): void {
   const perto = (p: V3) => caminho.reduce((x, y) => (Math.hypot(y.p[0] - p[0], y.p[1] - p[1], y.p[2] - p[2]) < Math.hypot(x.p[0] - p[0], x.p[1] - p[1], x.p[2] - p[2]) ? y : x));
@@ -154,7 +179,7 @@ export function tecerBolsas(o: Obra, c: Casca, baixo: Casca | null): void {
     t.vestir({ cor: tom(a.mochila, 0.22), aspereza: 0.88 });
     t.tubo([no(0.185, 0.075, 0.018, -0.062), no(0.2, 0.09, 0.027, -0.06), no(0.33, 0.09, 0.027, -0.06), no(0.36, 0.068, 0.016, -0.06)], PEITO, { lados: 14, meios: 0, quina: 3.4, fechaInicio: true, fechaFim: true });
     for (const s of [1, -1]) {
-      const l = [...colado(o, c, [[s * 0.07, 0.5, false], [s * 0.082, 0.57, false]], 0.004), noOmbro(o, c, s * 0.092, 0.005), ...colado(o, c, [[s * 0.098, 0.565, true], [s * 0.104, 0.5, true], [s * 0.112, 0.43, true], [s * 0.128, 0.36, true], [s * 0.135, 0.32, true]], 0.005), noLado(o, roupa, s, 0.29, 0.02, 0.005), noLado(o, roupa, s, 0.265, -0.04, 0.002), ...colado(o, c, [[s * 0.09, 0.24, false]], 0.006)];
+      const l = [...colado(o, c, [[s * 0.07, 0.5, false], [s * 0.082, 0.57, false]], 0.004), ...noOmbro(o, c, s * 0.092, 0.0165).reverse(), ...colado(o, c, [[s * 0.098, 0.555, true], [s * 0.104, 0.5, true], [s * 0.112, 0.43, true], [s * 0.128, 0.36, true], [s * 0.135, 0.32, true]], 0.008), noLado(o, roupa, s, 0.29, 0.02, 0.005), noLado(o, roupa, s, 0.265, -0.04, 0.002), ...colado(o, c, [[s * 0.09, 0.24, false]], 0.006)];
       if (nivel < 2 || s > 0) alca(o, l, 0.038 * k, 0.007 * k);
     }
   }
@@ -171,7 +196,7 @@ export function tecerBolsas(o: Obra, c: Casca, baixo: Casca | null): void {
       t.tubo([no(-0.03, 0.033, 0.094), no(-0.026, 0.0345, 0.1), no(0.05, 0.029, 0.095)], presa, { lados: 16, meios: 0, quina: 3.4 });
     }
     const ponta = (z: number) => ({ p: [x, y + 0.06 * k, z * k] as V3, n: [-1, 0.2, 0] as V3, pesos: presa as Pesos });
-    const l = [ponta(0.055), ...colado(o, c, [[-0.13, 0.27, true], [-0.098, 0.34, true], [-0.06, 0.405, true], [-0.015, 0.47, true], [0.03, 0.53, true], [0.062, 0.575, true]], 0.006), noOmbro(o, c, 0.082, 0.005), ...colado(o, c, [[0.07, 0.58, false], [0.03, 0.51, false], [-0.015, 0.44, false], [-0.06, 0.365, false], [-0.1, 0.295, false], [-0.125, 0.25, false]], 0.005), ponta(-0.02)];
+    const l = [ponta(0.055), ...colado(o, c, [[-0.13, 0.27, true], [-0.098, 0.34, true], [-0.06, 0.405, true], [-0.015, 0.465, true], [0.035, 0.52, true], [0.072, 0.552, true]], 0.006), ...noOmbro(o, c, 0.092, 0.01), ...colado(o, c, [[0.075, 0.555, false], [0.035, 0.5, false], [-0.015, 0.44, false], [-0.06, 0.365, false], [-0.1, 0.295, false], [-0.125, 0.25, false]], 0.005), ponta(-0.02)];
     t.vestir({ cor: tom(a.bolsa, 0.25), aspereza: 0.55 });
     alca(o, l, 0.016 * k, 0.0045 * k);
   }

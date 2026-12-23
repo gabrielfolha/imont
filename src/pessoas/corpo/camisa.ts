@@ -38,7 +38,7 @@ const alcas = (a: Aparencia) => (a.silhueta === 'm' ? { largo: 0.088, frente: 0.
 export function linhasDeCima(a: Aparencia, nivel = 0): Linha[] {
   // de longe a saia tem poucos lados e a camisa por baixo dela escaparia
   const saia = a.baixo === 'saia' || a.baixo === 'vestido';
-  const barra = LINHAS.barra(saia && nivel > 0 ? 0.234 : porDentro(a) ? 0.19 : 0.068);
+  const barra = LINHAS.barra(saia ? (nivel > 0 ? 0.234 : 0.19) : a.cima === 'social' ? alturaDoCos(a) - 0.005 : 0.068);
   if (a.cima === 'regata') {
     const q = alcas(a);
     return [decote(q), barra, LINHAS.cavada(q.alca)];
@@ -70,13 +70,13 @@ export function cascaDeCima(o: Obra, embaixo: Casca | null): Casca {
   const { a, e, m } = o;
   const { mapa } = m;
   const dentro = porDentro(a);
-  const justa = a.silhueta === 'f' ? (a.cima === 'social' ? 0.55 : 0.72) : 1;
+  const justa = a.silhueta === 'f' ? 0.72 : 1;
   const tronco = a.baixo === 'vestido'
     ? curva([[0.2, 0.004], [0.32, 0.005], [0.5, 0.006], [0.62, 0.004]])
     : a.baixo === 'saia'
       ? curva([[0.19, 0.003], [0.228, 0.003], [0.258, 0.02], [0.32, 0.016], [0.42, 0.013], [0.55, 0.01], [0.66, 0.006]])
       : dentro
-      ? curva([[0.19, 0.0035], [0.215, 0.006], [0.245, 0.026], [0.3, 0.019], [0.42, 0.014], [0.55, 0.011], [0.66, 0.006]])
+      ? curva([[0.19, 0.0145], [0.217, 0.015], [0.25, 0.024], [0.3, 0.019], [0.42, 0.014], [0.55, 0.011], [0.66, 0.006]])
       : curva([[0.05, 0.02], [0.2, 0.021], [0.3, 0.02], [0.45, 0.014], [0.6, 0.009], [0.66, 0.005]]);
   const fim = fimDaManga(a);
   const c = assentar(m, e, {
@@ -112,7 +112,7 @@ export function cascaDeCima(o: Obra, embaixo: Casca | null): Casca {
     const parte = mapa.parte[i]!;
     if (parte === P.tronco) {
       const [u, v] = noTronco([mapa.p[i * 3]!, mapa.p[i * 3 + 1]!, mapa.p[i * 3 + 2]!]);
-      return [pecaDoTronco, u, v, (a.baixo === 'vestido' ? 0.25 : a.colete ? 0.5 : 0.9) * (dentro ? degrau(0.2, 0.24, mapa.p[i * 3 + 1]!) : 1)];
+      return [pecaDoTronco, u, v, (a.baixo === 'vestido' ? 0.25 : a.colete ? 0.5 : 0.9) * (dentro ? degrau(0.215, 0.25, mapa.p[i * 3 + 1]!) : 1)];
     }
     if (!ehBraco(parte) || a.cima === 'regata') return null;
     const s = mapa.s[i]!;
@@ -120,13 +120,6 @@ export function cascaDeCima(o: Obra, embaixo: Casca | null): Casca {
   });
   const noTorso = (i: number) => (mapa.parte[i] === P.tronco || ehPerna(mapa.parte[i]!)) && mapa.p[i * 3 + 1]! > 0.015;
   segurar(m, c, noTorso, m.pos, 0.003 * e.escala);
-  if (a.cima === 'social') {
-    // para dentro da calça a camisa fica rente, debaixo do cós
-    for (let i = 0; i < m.d.pontos; i++) {
-      const w = degrau(alturaDoCos(a) + 0.014, alturaDoCos(a) - 0.002, mapa.p[i * 3 + 1]!);
-      if (noTorso(i) && w > 0) for (let q = i * 3; q < i * 3 + 3; q++) c.pos[q] = mistura(c.pos[q]!, m.pos[q]! + m.nor[q]! * 0.003 * e.escala, w);
-    }
-  }
   if (embaixo && !dentro) segurar(m, c, (i) => noTorso(i) && mapa.p[i * 3 + 1]! < 0.29, embaixo.pos, 0.005 * e.escala);
   refazerNormais(m, c);
   return c;
@@ -154,7 +147,7 @@ export function tecerCamisa(o: Obra, c: Casca): void {
     luz: (i, luz) => (0.5 + 0.5 * luz) * (temGola(a) ? mistura(0.6, 1, degrau(0.004, 0.05, corte.r.ate[0]![i]!)) : 1),
   });
   const cima = (): V3 => [0, 1, 0];
-  if (!porDentro(a)) virarBarra(o, corte, g, 1, 0.005, 0.012, cima);
+  if (!porDentro(a) || a.cima === 'social') virarBarra(o, corte, g, 1, 0.005, 0.012, cima);
   if (a.cima === 'regata') {
     virarBarra(o, corte, g, 0, 0.004, -0.006, cima);
     virarBarra(o, corte, g, 2, 0.004, 0, cima);
@@ -175,7 +168,7 @@ const paraOOmbro = (o: Obra) => ([x]: V3): V3 => {
 /** Bordas do colete: V na frente, gola atrás, cava e barra com duas pontas. Positivas onde há colete. */
 export const COLETE: readonly Linha[] = [
   ({ p: [x, y, z] }) => Math.min((Math.abs(x) - (y - 0.392) * 0.315) * 0.95 + Math.max(0, 0.03 - z) * 3, 0.634 - 0.42 * z - y + Math.max(0, z - 0.03) * 3),
-  ({ p }) => Math.min(-cava(p) - 0.012, mistura(0.3, 0.15, degrau(0.47, 0.54, p[1])) - Math.abs(p[0])),
+  ({ p }) => Math.min(-cava(p) - 0.012, mistura(0.3, 0.14, degrau(0.47, 0.54, p[1])) - Math.abs(p[0])),
   ({ p: [x, y, z] }) => {
     const g = Math.abs(x);
     const frente = degrau(0, 0.06, z);

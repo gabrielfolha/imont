@@ -85,7 +85,7 @@ const curvaDaSobrancelha = (x: number) => 0.8185 + 0.0062 * Math.sin(degrau(0.00
 const sobrancelha: Linha = ({ p: [px, y, z], parte }) => {
   const x = Math.abs(px);
   if (parte !== P.cabeca || z < 0.07) return -0.05;
-  const meia = mistura(0.0041, 0.0015, degrau(0.026, 0.055, x)) * degrau(0.004, 0.02, x) ** 0.5;
+  const meia = mistura(0.0046, 0.0022, degrau(0.03, 0.056, x)) * degrau(0.004, 0.02, x) ** 0.5;
   return Math.min(meia - Math.abs(y - curvaDaSobrancelha(x)), (x - 0.0095) * 0.7, (0.0565 - x) * 0.7);
 };
 
@@ -95,5 +95,5 @@ export function tecerSobrancelhas(o: Obra): void {
   const corte = cortar(o, 'sobrancelha', () => ({ cabe: (p) => p === P.cabeca, cortes: [sobrancelha], fino: 1, pano: ({ p }) => ['fios', (p[1] - Math.abs(p[0]) * 0.3) / 0.04, 0.3 + Math.abs(p[0]) * 3] }));
   t.vestir({ cor: a.idade === 'idoso' ? '#77716b' : a.corCabelo, estampa: 'fios', aspereza: 0.7 });
   const f = a.silhueta === 'f' ? 0.85 : 1.15;
-  costurar(o, corte, m, { extra: (i) => 0.0004 + 0.0011 * degrau(0, 0.002, corte.r.ate[0]![i]!), quanto: (i) => Math.min(1, (0.3 + 0.6 * degrau(0, 0.0022, corte.r.ate[0]![i]!)) * f), luz: () => 0.9, beira: 1 });
+  costurar(o, corte, m, { extra: (i) => 0.0004 + 0.0011 * degrau(0, 0.002, corte.r.ate[0]![i]!), quanto: (i) => Math.min(1, (0.42 + 0.58 * degrau(0, 0.0018, corte.r.ate[0]![i]!)) * f), luz: () => 0.9, beira: 1 });
 }

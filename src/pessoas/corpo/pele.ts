@@ -1,7 +1,7 @@
 import { Color } from 'three';
 import type { V3 } from '../../fisica/matematica';
 import type { Aparencia } from '../aparencia';
-import { linhasDeCima } from './camisa';
+import { curta, linhasDeCima } from './camisa';
 import { linhasDeBaixo, temSaia } from './calca';
 import { ehBraco, ehPerna } from './casca';
 import { raizDoCabelo } from './cabelo';
@@ -30,8 +30,10 @@ function coberta(a: Aparencia, nivel: number): (q: PontoDoMapa) => number {
     const { parte, p, s } = q;
     let c = -1;
     if (parte === P.tronco || ehBraco(parte)) c = Math.min(...cima.map((f) => f(q)));
+    // dentro da manga curta, da bermuda e da calça com chinelo se vê a pele
+    if (ehBraco(parte) && curta(a)) c -= 0.1;
     if (saia) c = Math.max(c, parte === P.tronco ? 0.235 - p[1] : ehPerna(parte) ? (0.5 - s) * 0.4 : -1);
-    else if (parte === P.tronco || ehPerna(parte)) c = Math.max(c, calcado && a.baixo === 'calca' && s > 1 ? 0.1 : Math.min(...baixo.map((f) => f(q))));
+    else if (parte === P.tronco || ehPerna(parte)) c = Math.max(c, calcado && a.baixo === 'calca' && s > 1 ? 0.1 : Math.min(...baixo.map((f) => f(q))) - (!ehPerna(parte) ? 0 : a.baixo === 'calca' ? 0.09 : 0.05));
     if (calcado && a.baixo === 'calca' && (parte === P.peE || parte === P.peD)) return 0.1;
     // dentro do sapato só fica o tornozelo
     if (calcado && (parte === P.peE || parte === P.peD)) c = Math.max(c, p[2] > 0.065 || p[1] < -0.775 ? 0.1 : p[1] < -0.755 ? 0.0125 : -1);
@@ -125,13 +127,13 @@ export function tecerPele(o: Obra): void {
   const pele = new Color(a.pele);
   const claro = pele.r * 0.3 + pele.g * 0.59 + pele.b * 0.11;
   const corada = new Color(pele.r * 1.1, pele.g * 0.78, pele.b * 0.72);
-  const labio = new Color(pele.r * 0.86, pele.g * 0.55, pele.b * 0.52).lerp(new Color(homem ? '#8a4a44' : '#a63a3e'), homem ? 0.25 : 0.45);
+  const labio = new Color(pele.r * 0.86, pele.g * 0.55, pele.b * 0.52).lerp(new Color(homem ? '#8a4a44' : '#a63a3e'), homem ? 0.25 : 0.36);
   const palma = pele.clone().lerp(new Color('#d9a184'), 0.65 * degrau(0.32, 0.05, claro) + 0.12);
   const olheira = new Color(pele.r * 0.78, pele.g * 0.68, pele.b * 0.7);
   const cabelo = new Color(a.corCabelo);
   const cilio = new Color(pele.r * 0.12, pele.g * 0.09, pele.b * 0.08);
   const meia = new Color(a.calcado === 'tenis' ? '#d9d6cf' : '#1c1d21');
-  const comMeia = a.calcado !== 'chinelo' && (a.calcado !== 'tenis' || a.baixo === 'calca');
+  const comMeia = a.calcado !== 'chinelo' && (a.calcado === 'bota' || a.baixo === 'calca');
   const c = new Color();
   const barba = { nenhuma: 0.13, rala: 0.85, cheia: 1, bigode: 0.2 }[a.barba];
   const bigode = a.barba === 'nenhuma' ? 0.13 : a.barba === 'rala' ? 0.8 : 1;

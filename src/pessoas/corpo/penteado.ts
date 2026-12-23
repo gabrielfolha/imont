@@ -66,7 +66,7 @@ export function tecerMechas(o: Obra, c: Corte, m: Casca, grossa: (i: number) => 
         const h = alto;
         const onde = [0, 1, 2].map((e) => p[e]! + d[e]! * anda + n[e]! * h + l[e]! * w * lado) as unknown as V3;
         // a luz é a do cabelo embaixo, um pouco virada para o lado e para a ponta
-        const luz = norma([0, 1, 2].map((e) => n[e]! + l[e]! * lado * 0.45 + d[e]! * anda * 9) as unknown as V3);
+        const luz = norma([0, 1, 2].map((e) => n[e]! + l[e]! * lado * 0.3 + d[e]! * anda * 6) as unknown as V3);
         return t.pontoPronto(onde, luz, [O.cabeca], [255], j * 0.137 + lado * 0.012, naFaixa('fios', 0.1 + 0.4 * q), 0.9 + 0.1 * q, q === 1 ? 0.12 : q > 0.7 ? 0.62 : 1, 1);
       });
     });

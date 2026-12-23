@@ -64,7 +64,7 @@ const normais = (p, t) => {
   for (let i = 0; i < N; i++) {
     const d = Math.hypot((Math.abs(antes[i * 3]) - 0.255) * 0.9, antes[i * 3 + 1] - canto[1], (antes[i * 3 + 2] - canto[2]) * 0.6);
     const w = Math.exp(-((d / 0.11) ** 2));
-    homem[i * 3 + 1] += 0.026 * w;
+    homem[i * 3 + 1] += 0.044 * w;
     homem[i * 3] += Math.sign(antes[i * 3]) * 0.012 * w;
   }
   moldar(campos, 'm', {}).forEach((x, i) => { mulher[i] = x; });

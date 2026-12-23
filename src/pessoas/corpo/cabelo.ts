@@ -82,7 +82,7 @@ export function tecerCabelo(o: Obra, roupa: Casca): void {
   costurar(o, corte, m, {
     extra: grossa,
     // na beirada só alguns fios aparecem
-    quanto: (i) => (c.cacho ? 0.35 + 0.65 * degrau(-0.001, 0.004, ate[i]!) : degrau(-0.002, 0.011, ate[i]!)),
+    quanto: (i) => (c.cacho ? 0.74 + 0.26 * degrau(-0.001, 0.004, ate[i]!) : degrau(-0.002, 0.008, ate[i]!)),
     luz: (i, luz) => (0.55 + 0.45 * luz) * mistura(0.8, 1, degrau(0, 0.02, ate[i]!)),
     beira: 1,
   });
