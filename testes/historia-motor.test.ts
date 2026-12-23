@@ -47,11 +47,11 @@ describe('malha de ruas', () => {
   });
 
   it('onde a história manda parar não há carro que a cidade já deixou ali, se a quadra tem vaga', () => {
-    const carros = ruas.pecas.flatMap(({ via }) => carrosParados(via));
+    const carros = ruas.pecas.flatMap(({ via, medida = [via] }) => medida.flatMap((v) => carrosParados(v)));
     expect(carros.length).toBeGreaterThan(50);
     const livre = (l: { x: number; z: number }) => carros.every((c) => Math.hypot(c.x - l.x, c.z - l.z) > 4.6);
     expect(livre(cidade.casa())).toBe(true);
-    const lugares = [...cidade.marcos.map((m) => cidade.marco(m.tipo)), ...cidade.moradias];
+    const lugares = [...cidade.marcos.map((m) => cidade.marco(m.tipo)), ...cidade.moradiasPerto(0, 0, 250)];
     const cheios = lugares.filter((l) => !livre(l)).length;
     console.log(`${lugares.length} lugares de parar, ${cheios} em quadra sem vaga nenhuma`);
     expect(cheios / lugares.length).toBeLessThan(0.1);
@@ -60,8 +60,9 @@ describe('malha de ruas', () => {
   it('a casa do personagem é um lote inventado, igual para todo mundo', () => {
     expect(cidade.casa()).toEqual(cidade.casa());
     const { x, z, porta } = cidade.casa();
-    const lotes = [...lerCidade().blocos.values()].flatMap((b) => b.predios).filter((p) => p.porRegra).map((p) => cidade.frente(p));
-    expect(lotes.some((l) => l && l.x === x && l.z === z)).toBe(true);
+    const lote = lerCidade().indice.lotes!.casa!;
+    expect(Math.hypot(porta.x - lote.x, porta.z - lote.z)).toBeCloseTo(0.6, 3);
+    expect(Math.hypot(x - porta.x, z - porta.z)).toBeLessThan(16);
     expect(cidade.marcos.every((m) => Math.hypot(m.x - porta.x, m.z - porta.z) > 25)).toBe(true);
   });
 

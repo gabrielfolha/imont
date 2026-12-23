@@ -85,3 +85,56 @@ export async function entrega({ pagina, foto }) {
   console.log('carro parado escolhido:', modelo);
   await linha('no estacionado');
 }
+
+/**
+ * Uma volta de 3 minutos dirigindo sozinho pelas ruas (segue o eixo da rua mais perto, sempre em frente), com a
+ * memória, os quadros e o maior serviço de montagem anotados a cada 15 s. Serve para ver se bloco que ficou para trás
+ * devolve a memória. Rodar em 1440x900, proporção 1.
+ */
+export async function volta({ pagina, foto }) {
+  await pagina.evaluate(() => {
+    const t = window.__imont;
+    const j = t.jogo;
+    // mira um ponto 9 m à frente no eixo da rua mais perto, no sentido em que o carro já olha
+    t.comandar(() => {
+      const f = j.passeio.foto();
+      const [x, , z] = f.pos;
+      const rumo = t.estado.rumo;
+      const [fx, fz] = [Math.sin(rumo), Math.cos(rumo)];
+      let melhor = null;
+      for (const p of j.cidade.plantas()) {
+        for (const v of p.vias) {
+          const q = v.pontos;
+          for (let k = 2; k < q.length; k += 2) {
+            const [ax, az, bx, bz] = [q[k - 2], q[k - 1], q[k], q[k + 1]];
+            const [dx, dz] = [bx - ax, bz - az];
+            const l = Math.hypot(dx, dz) || 1;
+            const s = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (l * l)));
+            const d = Math.hypot(x - ax - dx * s, z - az - dz * s);
+            const alinhado = Math.abs((dx * fx + dz * fz) / l);
+            // prefere a rua em que já está e que segue em frente
+            const nota = d + (1 - alinhado) * 12;
+            if (!melhor || nota < melhor.nota) melhor = { nota, ax, az, dx: dx / l, dz: dz / l, s: s * l };
+          }
+        }
+      }
+      if (!melhor) return { frente: 0.3 };
+      const sentido = melhor.dx * fx + melhor.dz * fz >= 0 ? 1 : -1;
+      const [mx, mz] = [melhor.ax + melhor.dx * (melhor.s + 9 * sentido), melhor.az + melhor.dz * (melhor.s + 9 * sentido)];
+      const erro = Math.atan2(mx - x, mz - z) - rumo;
+      const v = t.estado.velocidade;
+      return { frente: v < 9 ? 0.5 : 0, tras: v > 11 ? 0.3 : 0, volante: Math.max(-1, Math.min(1, Math.atan2(Math.sin(erro), Math.cos(erro)) * 2)) };
+    });
+  });
+  const partida = await medidas(pagina);
+  let andou = 0;
+  let antes = partida;
+  for (let s = 15; s <= 180; s += 15) {
+    await pagina.waitForTimeout(15_000);
+    const m = await medidas(pagina);
+    andou += Math.hypot(m.x - antes.x, m.z - antes.z);
+    antes = m;
+    console.log(`${s} s`, JSON.stringify({ memoriaMB: Math.round(m.memoria / 1e6), fps: Math.round(m.fps), cpuMs: +m.cpuMs.toFixed(1), gpuMs: m.gpuMs && +m.gpuMs.toFixed(1), blocos: m.blocos, geometrias: m.geometrias, texturas: m.texturas, triangulos: m.triangulos, msQuadroMaior: +m.carregamento.msQuadroMaior.toFixed(1), msPorMaior: +m.carregamento.msPorMaior.toFixed(1), kmh: Math.round(m.velocidade * 3.6), rua: m.rua, andou: Math.round(andou) }));
+  }
+  await foto('volta-fim');
+}

@@ -6,7 +6,7 @@ import type { Bloco, Predio } from './formato';
  * posto neste bloco, vale o do mapa.
  */
 const BLOCO = { i: -1, j: 1 } as const;
-const PERTO_DE = { x: -102, z: 232 } as const;
+export const PERTO_DE = { x: -102, z: 232 } as const;
 const ATE = 45;
 /** Menor que isto (m) não cabe a cobertura com uma ilha. */
 const MINIMO = 14;

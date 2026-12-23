@@ -14,7 +14,6 @@
  * Tudo é JSON: o andamento salvo no navegador guarda a cena, as marcas e o estado das coisas, e continua de onde parou.
  */
 
-import type { UsoPredio } from '../real/formato';
 
 /** Lugares inventados que a cidade oferece: quem os desenha é o ramo dos marcos. */
 export type TipoMarco = 'mercado' | 'posto' | 'padaria' | 'farmacia' | 'lavagem' | 'borracharia' | 'confeitaria' | 'restaurante' | 'banco' | 'escola' | 'hospital' | 'salao';
@@ -25,7 +24,7 @@ export type RegraLugar =
   /** A casa inventada do personagem. */
   | { casa: true }
   /** Um ponto junto à guia, a tantos metros de rua (dirigindo) de outro lugar. */
-  | { de: string; metros: readonly [de: number, ate: number]; uso?: readonly UsoPredio[] }
+  | { de: string; metros: readonly [de: number, ate: number] }
   /** O pé e o alto da rua mais íngreme que dá para subir de carro. */
   | { ladeira: 'pe' | 'alto' }
   /** Perto do miolo da cidade. */

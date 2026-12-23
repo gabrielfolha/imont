@@ -1,5 +1,4 @@
 import './celular.css';
-import type { Predio } from '../../real/formato';
 import { botao, el } from '../../tela/dom';
 import { relacao } from '../caderno';
 import { RECEITAS, contar } from '../coisas';
@@ -38,8 +37,8 @@ export class Celular {
   private velho = true;
   private vivos: { e: HTMLElement; ler: () => string }[] = [];
 
-  constructor(private readonly motor: Motor, private readonly correio: Correio, cidade: CidadeDaHistoria, predios: readonly Predio[], private readonly rotina: Pick<Rotina, 'relogio' | 'agenda' | 'casa'>) {
-    this.mapa = new MapaDoCelular(cidade, predios);
+  constructor(private readonly motor: Motor, private readonly correio: Correio, cidade: CidadeDaHistoria, private readonly rotina: Pick<Rotina, 'relogio' | 'agenda' | 'casa'>) {
+    this.mapa = new MapaDoCelular(cidade);
     const aba = (p: Pagina, nome: string) => {
       const b = botao(nome, () => this.virar(p), 'aba');
       this.abas.set(p, b);

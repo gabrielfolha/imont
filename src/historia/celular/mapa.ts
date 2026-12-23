@@ -1,14 +1,16 @@
-import type { Predio } from '../../real/formato';
 import { type Marca, porMarca } from '../../real/minimapa-real';
 import { el } from '../../tela/dom';
 import { COR, Quadrinho } from '../../tela/fundo';
 import type { CidadeDaHistoria } from '../lugares';
 import type { Pose } from '../../mapa/vaga';
 import type { TipoMarco } from '../tipos';
+import { type Janela, RuasNoMapa } from './ruas-no-mapa';
 
 const [LARGURA, ALTURA] = [292, 214];
 /** Pontos de tela por metro: passeando, e até onde o mapa se afasta para o destino caber. */
-const [PASSEANDO, LONGE, PERTO] = [0.62, 0.24, 1.1];
+const [PASSEANDO, LONGE, PERTO] = [0.62, 0.085, 1.1];
+/** Abaixo destas escalas não se desenham os prédios e só se escrevem as ruas mais compridas. */
+const [COM_PREDIOS, COM_NOMES] = [0.4, 0.2];
 /** Destino, carro e nomes não encostam na borda. */
 const MARGEM = 34;
 
@@ -30,46 +32,23 @@ export interface NoMapa {
   marcas: readonly Marca[];
 }
 
-interface Nome {
-  texto: string;
-  x: number;
-  z: number;
-  giro: number;
-}
-
 /** O mapa do celular: norte para cima, as ruas de verdade, o carro e onde a história está esperando. Mostra o caminho, não manda. */
 export class MapaDoCelular {
   private readonly q = new Quadrinho(LARGURA, ALTURA);
   readonly raiz = el('div', { class: 'mapaCelular' }, this.q.tela, el('small', {}, '© colaboradores do OpenStreetMap'));
-  private readonly ruas: { meia: number; caminho: Path2D }[];
-  private readonly predios = new Path2D();
-  private readonly nomes: Nome[] = [];
+  private readonly ruas: RuasNoMapa;
   private escala = PASSEANDO;
   private centro: { x: number; z: number } | null = null;
 
-  constructor(private readonly cidade: CidadeDaHistoria, predios: readonly Predio[]) {
-    const { ruas } = cidade;
-    const porLargura = new Map<number, Path2D>();
-    const melhores = new Map<string, Nome & { tamanho: number }>();
-    ruas.pecas.forEach((_, i) => {
-      const via = ruas.via(i);
-      const meia = Math.round(via.g * 2) / 2;
-      let c = porLargura.get(meia);
-      if (!c) porLargura.set(meia, (c = new Path2D()));
-      via.estacoes.forEach((e, k) => (k ? c.lineTo(e.x, e.z) : c.moveTo(e.x, e.z)));
-      const [a, b] = [via.estacoes[0]!, via.estacoes.at(-1)!];
-      const tamanho = Math.hypot(b.x - a.x, b.z - a.z);
-      if (!via.nome || tamanho < 50 || (melhores.get(via.nome)?.tamanho ?? 0) >= tamanho) return;
-      let giro = Math.atan2(b.z - a.z, b.x - a.x);
-      if (Math.abs(giro) > Math.PI / 2) giro -= Math.sign(giro) * Math.PI;
-      melhores.set(via.nome, { texto: via.nome.replace(/^Rua /, 'R. ').replace(/^Avenida /, 'Av. '), x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, giro, tamanho });
-    });
-    this.ruas = [...porLargura].map(([meia, caminho]) => ({ meia, caminho }));
-    this.nomes = [...melhores.values()];
-    for (const p of predios) {
-      p.contorno.forEach(([x, z], k) => (k ? this.predios.lineTo(x, z) : this.predios.moveTo(x, z)));
-      this.predios.closePath();
-    }
+  constructor(private readonly cidade: CidadeDaHistoria) {
+    this.ruas = new RuasNoMapa(cidade);
+  }
+
+  /** O que cabe na tela agora. */
+  private get janela(): Janela {
+    const { escala, centro } = this;
+    const [l, a] = [LARGURA / 2 / escala, ALTURA / 2 / escala];
+    return { x0: centro!.x - l, x1: centro!.x + l, z0: centro!.z - a, z1: centro!.z + a };
   }
 
   private enquadrar({ jogador, destinos }: NoMapa, dt: number): void {
@@ -94,14 +73,14 @@ export class MapaDoCelular {
     q.limpar();
     // virado meia volta, o mapa fica com o leste à direita e o norte em cima
     q.noCarro(LARGURA / 2, ALTURA / 2, escala, centro!.x, centro!.z, Math.PI);
-    g.fillStyle = '#2d3438';
-    g.fill(this.predios);
+    if (escala > COM_PREDIOS) {
+      g.fillStyle = '#2d3438';
+      g.fill(this.ruas.prediosEm(centro!.x, centro!.z, Math.hypot(LARGURA, ALTURA) / 2 / escala));
+    }
     g.lineCap = g.lineJoin = 'round';
     g.strokeStyle = '#59646b';
-    for (const { meia, caminho } of this.ruas) {
-      g.lineWidth = Math.max(meia * 2, 3 / escala);
-      g.stroke(caminho);
-    }
+    // de longe, traço fino: grosso, as quadras se fechariam
+    this.ruas.riscar(g, this.janela, Math.min(3, 1 + escala * 8) / escala);
     if (m.rota.length > 1) {
       g.beginPath();
       m.rota.forEach((p, i) => (i ? g.lineTo(p.x, p.z) : g.moveTo(p.x, p.z)));
@@ -139,12 +118,13 @@ export class MapaDoCelular {
     g.font = '500 9.5px system-ui, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const usados: [number, number][] = [];
-    for (const n of this.nomes) {
+    const usados: { x: number; y: number; texto: string }[] = [];
+    for (const n of this.ruas.nomes(this.janela)) {
       const [x, y] = this.naTela(n);
-      // dois nomes em cima um do outro não se leem
-      if (x < 20 || x > LARGURA - 20 || y < 14 || y > ALTURA - 14 || usados.some(([a, b]) => Math.abs(a - x) < 60 && Math.abs(b - y) < 26)) continue;
-      usados.push([x, y]);
+      // dois nomes em cima um do outro não se leem, e o mesmo nome duas vezes não ajuda
+      if (x < 20 || x > LARGURA - 20 || y < 14 || y > ALTURA - 14 || usados.some((u) => (Math.abs(u.x - x) < 60 && Math.abs(u.y - y) < 26) || (u.texto === n.texto && Math.hypot(u.x - x, u.y - y) < 170))) continue;
+      usados.push({ x, y, texto: n.texto });
+      if (usados.length > (this.escala < COM_NOMES ? 5 : 14)) break;
       g.save();
       g.translate(x, y);
       g.rotate(n.giro);

@@ -40,6 +40,8 @@ interface Peca {
   via: PecaVia;
   s0: number;
   tamanho: number;
+  /** A rua medida, em pedaços, se já chegou; `via` é ela inteira. */
+  medida?: readonly PecaVia[];
   /** Estado seguinte de cada sentido: peças em que se pode entrar no fim dela. */
   sai: Record<Sentido, { estado: number; custo: number }[]>;
 }
@@ -49,6 +51,9 @@ const DO_LADO = 1.3;
 /** Velocidade de cruzeiro por tipo de via, em m/s. */
 const RITMO = { rodovia: 15, avenida: 11, coletora: 10, rua: 9, servico: 5 } as const;
 const chave = (x: number, z: number) => `${Math.round(x * 100)},${Math.round(z * 100)}`;
+/** Lado do quadrado da grade, em metros, e o número do quadrado de um ponto. */
+const CELULA = 40;
+const celula = (x: number, z: number) => Math.floor(x / CELULA) * 4096 + Math.floor(z / CELULA) + 2048 * 4097;
 const estadoDe = (peca: number, sentido: Sentido) => peca * 2 + (sentido > 0 ? 0 : 1);
 const pecaDe = (estado: number): [number, Sentido] => [estado >> 1, estado & 1 ? -1 : 1];
 const volta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -58,25 +63,44 @@ export class Ruas {
   readonly meio: { x: number; z: number };
   /** Peças do maior pedaço em que de qualquer rua se chega em qualquer outra. */
   readonly ligadas: ReadonlySet<number>;
-  private readonly grade = new Map<string, number[]>();
+  private readonly grade = new Map<number, number[]>();
 
   constructor(vias: readonly PecaVia[], readonly cruzamentos: readonly Cruzamento[]) {
     this.pecas = vias.map((via) => ({ via, s0: via.estacoes[0]!.s, tamanho: via.estacoes.at(-1)!.s - via.estacoes[0]!.s, sai: { [1]: [], [-1]: [] } as unknown as Peca['sai'] }));
     this.ligar();
     this.ligadas = this.maiorPedaco();
     this.pecas.forEach((p, i) => {
-      for (const e of p.via.estacoes) this.naGrade(e.x, e.z, i);
+      let antes = -1;
+      for (const { x, z } of p.via.estacoes) {
+        if (celula(x, z) === antes) continue;
+        antes = celula(x, z);
+        this.naGrade(x, z, i);
+      }
     });
+    // a cidade inteira é medida a partir do centro; um pedaço dela, do meio que ele tem
     const e = this.pecas.map((p) => p.via.estacoes[0]!);
-    this.meio = { x: e.reduce((s, v) => s + v.x, 0) / (e.length || 1), z: e.reduce((s, v) => s + v.z, 0) / (e.length || 1) };
+    this.meio = this.perto(0, 0) ? { x: 0, z: 0 } : { x: e.reduce((s, v) => s + v.x, 0) / (e.length || 1), z: e.reduce((s, v) => s + v.z, 0) / (e.length || 1) };
+  }
+
+  /** Troca a forma aproximada de uma rua pela medida, com os pedaços na ordem. As ligações são as mesmas. */
+  afinar(peca: number, medida: readonly PecaVia[]): void {
+    const p = this.pecas[peca]!;
+    const [a, b] = [medida[0]!, medida.at(-1)!];
+    p.via = {
+      ...a, estacoes: medida.flatMap((v, k) => (k ? v.estacoes.slice(1) : v.estacoes)), pontas: [a.pontas[0], b.pontas[1]],
+      rebaixos: medida.flatMap((v) => v.rebaixos), livres: medida.flatMap((v) => v.livres), defeitos: medida.flatMap((v) => v.defeitos),
+    };
+    p.medida = medida;
+    p.s0 = a.estacoes[0]!.s;
+    p.tamanho = b.estacoes.at(-1)!.s - p.s0;
   }
 
   private naGrade(x: number, z: number, i: number): void {
-    const [a, b] = [Math.floor(x / 40), Math.floor(z / 40)];
-    for (let u = a - 1; u <= a + 1; u++) {
-      for (let v = b - 1; v <= b + 1; v++) {
-        const l = this.grade.get(`${u},${v}`);
-        if (!l) this.grade.set(`${u},${v}`, [i]);
+    for (const u of [-CELULA, 0, CELULA]) {
+      for (const v of [-CELULA, 0, CELULA]) {
+        const k = celula(x + u, z + v);
+        const l = this.grade.get(k);
+        if (!l) this.grade.set(k, [i]);
         else if (l.at(-1) !== i) l.push(i);
       }
     }
@@ -189,7 +213,7 @@ export class Ruas {
   /** A rua mais perto do ponto, até 40 m, e a distância até o asfalto dela (0 em cima dele). */
   perto(x: number, z: number, vale: (peca: number) => boolean = () => true): (NaRua & { longe: number }) | null {
     let melhor: (NaRua & { longe: number }) | null = null;
-    for (const i of this.grade.get(`${Math.floor(x / 40)},${Math.floor(z / 40)}`) ?? []) {
+    for (const i of this.grade.get(celula(x, z)) ?? []) {
       if (!vale(i)) continue;
       const { via, s0 } = this.pecas[i]!;
       const e = via.estacoes;
