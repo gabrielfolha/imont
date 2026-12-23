@@ -29,12 +29,19 @@ export interface Ajustes {
  */
 export type Ajuda = 'completa' | 'normal' | 'nenhuma';
 
+export type EspelhosDentro = 'direito' | 'dois' | 'nenhum';
+/** Ordem da tecla F dentro do carro. */
+export const ESPELHOS_DENTRO: readonly EspelhosDentro[] = ['direito', 'dois', 'nenhum'];
+
 export interface Opcoes {
   cambio: 'automatico' | 'manual';
   /** Tudo no teclado, o volante no trackpad ou o volante e os pedais no trackpad. */
   direcao: 'teclado' | 'trackpad' | 'pedais';
   som: boolean;
+  /** Os três espelhos no alto da tela, nas câmeras de fora. */
   espelhosNaTela: boolean;
+  /** Espelhos em quadro na câmera do motorista: o direito fica fora da vista de quem olha para a frente. */
+  espelhosDentro: EspelhosDentro;
   /** Quanto o jogo ajuda por cima da imagem. */
   ajuda: Ajuda;
   /** Id do carro escolhido; vazio é o primeiro da garagem. */
@@ -71,7 +78,7 @@ export const AJUSTES_PADRAO: Ajustes = {
   alturaCamera: 2.3,
 };
 
-export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true, ajuda: 'normal', carro: '' };
+export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true, espelhosDentro: 'direito', ajuda: 'normal', carro: '' };
 
 export const CONTROLES: Controle[] = [
   { chave: 'giroVolante', nome: 'Rapidez do volante', min: 300, max: 2000, passo: 20, unidade: '°/s' },
@@ -129,6 +136,7 @@ export function lerOpcoes(): Opcoes {
     direcao: b.direcao === 'trackpad' || b.direcao === 'pedais' ? b.direcao : 'teclado',
     som: b.som !== false,
     espelhosNaTela: b.espelhosNaTela !== false,
+    espelhosDentro: ESPELHOS_DENTRO.find((e) => e === b.espelhosDentro) ?? 'direito',
     ajuda: b.ajuda === 'completa' || b.ajuda === 'nenhuma' ? b.ajuda : 'normal',
     carro: typeof b.carro === 'string' ? b.carro : '',
   };

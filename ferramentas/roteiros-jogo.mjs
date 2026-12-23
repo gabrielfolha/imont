@@ -468,3 +468,24 @@ export async function sensor({ pagina, foto }) {
   await pagina.evaluate(() => { window.__imont.jogo.quadro = () => undefined; });
   for (const i of [0.6, 0.3, 0.13, 0, null]) console.log(await batidas(i));
 }
+
+/** Espelhos em quadro na câmera do motorista: indo para a frente, na ré e com os dois. */
+export async function espelhoDireito({ pagina, foto }) {
+  await ligarPiloto(pagina, 0);
+  await pagina.evaluate(() => window.__imont.camera('motorista'));
+  await pagina.waitForTimeout(500);
+  await foto('direito-frente');
+  await simular(pagina, 22.2);
+  await pagina.waitForTimeout(1100);
+  await foto('direito-re');
+  await pagina.keyboard.press('KeyF');
+  await pagina.waitForTimeout(200);
+  await foto('direito-dois');
+  await pagina.keyboard.press('KeyT');
+  await pagina.waitForTimeout(200);
+  await foto('direito-ajustes');
+  await pagina.keyboard.press('KeyT');
+  await pagina.evaluate(() => { const t = window.__imont; t.comandar({}); t.carro('hatch91'); t.camera('motorista'); });
+  await pagina.waitForTimeout(700);
+  await foto('direito-hatch');
+}

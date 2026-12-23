@@ -28,6 +28,11 @@ kbd { font: 600 12px/1 ui-monospace, 'SF Mono', Menlo, monospace; padding: 3px 6
 /* dentro do carro os instrumentos de verdade ficam livres */
 .dentro .painelCarro { left: auto; right: 20px; transform: none; }
 body:has(.ajustes:not([hidden])) .dentro .painelCarro { right: 344px; }
+/* e o canto de cima à direita fica para o espelho */
+.dentro .missao { width: 196px; }
+.dentro .cantoDireito { right: auto; left: 226px; }
+.dentro.semEspelhos .cantoDireito { left: auto; right: 20px; }
+@media (max-width: 1240px) { .dentro:not(.semEspelhos) .cantoDireito { display: none; } }
 .missao { transition: opacity 0.15s; }
 .olhando .missao { opacity: 0; }
 .minimapa { position: absolute; left: 20px; bottom: 20px; width: 236px; height: 190px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 3px rgba(17, 20, 22, 0.86); }

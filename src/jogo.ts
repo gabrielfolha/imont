@@ -4,7 +4,7 @@ import type { ModeloCarro } from './carros';
 import { criarCenario, type Cenario } from './cenario';
 import type { Jolt } from './fisica/jolt';
 import type { Encaixe } from './jogo/avaliacao';
-import { lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
+import { ESPELHOS_DENTRO, lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
 import { type Acao, Entrada } from './jogo/entrada';
 import { PASSO, type Partida } from './jogo/partida';
 import { meioDaVaga } from './jogo/via';
@@ -23,6 +23,9 @@ import { Fundo } from './tela/fundo';
 import { plantaDaRua } from './tela/planta';
 import type { Retrovisores } from './tela/retrovisores';
 import { Video } from './tela/video';
+
+/** Pontos que o painel de ajustes ocupa na borda direita. */
+const LARGURA_AJUSTES = 324;
 
 type Tela = 'menu' | 'apresentando' | 'jogando' | 'pausado' | 'resultado';
 
@@ -228,8 +231,7 @@ export class Jogo {
     else if (a === 'camera') this.cameras.proxima();
     else if (a === 'recomecar') this.jogar(this.partida.indice, false);
     else if (a === 'espelhos') {
-      this.opcoes.espelhosNaTela = !this.opcoes.espelhosNaTela;
-      salvarOpcoes(this.opcoes);
+      this.trocarEspelhos();
     } else if (a === 're') {
       if (cambio.alternarRe(v)) this.entrada.tirarPe();
       else this.hud.avisar('Pare o carro para engatar a ré');
@@ -237,6 +239,17 @@ export class Jogo {
       if (cambio.modo === 'automatico') return;
       if (!cambio.trocar(a === 'subir' ? 1 : -1, v) && cambio.marcha === 'N') this.hud.avisar('Pare o carro para engatar a ré');
     } else if (a === 'neutro') cambio.marcha = 'N';
+  }
+
+  /** Tecla F. De fora, mostra ou esconde os três; dentro do carro, só o direito, os dois de fora ou nenhum. */
+  private trocarEspelhos(): void {
+    const o = this.opcoes;
+    if (this.cameras.nome !== 'motorista') o.espelhosNaTela = !o.espelhosNaTela;
+    else {
+      o.espelhosDentro = ESPELHOS_DENTRO[(ESPELHOS_DENTRO.indexOf(o.espelhosDentro) + 1) % ESPELHOS_DENTRO.length]!;
+      this.hud.avisar({ direito: 'Espelho direito', dois: 'Os dois espelhos de fora', nenhum: 'Sem espelho na tela' }[o.espelhosDentro]);
+    }
+    salvarOpcoes(o);
   }
 
   /** Enter: joga, continua ou vai para a próxima missão. */
@@ -346,15 +359,18 @@ export class Jogo {
     r.info.reset();
     this.cenario.sol.seguir(this.modelo.grupo.position);
     r.shadowMap.needsUpdate = true;
-    const naTela = this.opcoes.espelhosNaTela && this.tela === 'jogando' && this.cameras.nome !== 'motorista';
+    const dentro = this.cameras.nome === 'motorista';
+    const { espelhosNaTela, espelhosDentro } = this.opcoes;
+    const naTela = this.tela === 'jogando' && (dentro ? espelhosDentro !== 'nenhum' : espelhosNaTela);
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
-    if (naTela || this.cameras.nome === 'motorista') this.espelhos.desenhar(r, this.cenario.cena, this.modelo);
+    this.espelhos.tombar(p.cambio.marcha === 'R', dt);
+    if (naTela || dentro) this.espelhos.desenhar(r, this.cenario.cena, this.modelo);
     this.cenario.telhados.visible = !cima;
     this.cenario.mostrarFolhas(!cima);
     r.render(this.cenario.cena, camera);
     this.cenario.telhados.visible = true;
     this.cenario.mostrarFolhas(true);
-    if (naTela) this.espelhos.desenharNaTela(r, largura, altura);
+    if (naTela) this.espelhos.desenharNaTela(r, largura, altura, dentro ? (espelhosDentro === 'dois' ? 'dois' : 'direito') : 'tres', this.painel.hidden ? 0 : LARGURA_AJUSTES);
   }
 
   iniciar(): void {
