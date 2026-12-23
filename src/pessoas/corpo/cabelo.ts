@@ -4,7 +4,7 @@ import type { Aparencia, EstiloCabelo } from '../aparencia';
 import { curva, degrau, mistura } from './contas';
 import { P } from './molde';
 import { type Obra, cortar, costurar } from './obra';
-import { tecerCoque, tecerMechas, tecerRabo, tecerSolto } from './penteado';
+import { tecerCoque, tecerMechas, tecerRabo, tecerSolto, tecerTemporas } from './penteado';
 import { acimaDoChapeu } from './acessorios';
 import type { Casca } from './casca';
 import type { Linha } from './recorte';
@@ -36,12 +36,13 @@ interface Corte {
   /** Corte de máquina, que nasce rente à pele. */
   rente?: boolean;
 }
-const CORTES: Record<Exclude<EstiloCabelo, 'careca' | 'raspado'>, Corte> = {
+const CORTES: Record<Exclude<EstiloCabelo, 'careca' | 'raspado'> | 'joaozinho', Corte> = {
   curto: { alto: 0.021, frente: 0.019, lado: 0.006, atras: 0.01, nuca: 0.0035, mecha: 0.0035, rente: true },
+  joaozinho: { alto: 0.028, frente: 0.024, lado: 0.015, atras: 0.018, nuca: 0.007, mecha: 0.0035 },
   cacheado: { alto: 0.04, frente: 0.034, lado: 0.024, atras: 0.032, nuca: 0.016, mecha: 0.009, cacho: true },
   black: { alto: 0.075, frente: 0.056, lado: 0.055, atras: 0.064, nuca: 0.03, mecha: 0.007, cacho: true },
-  coque: { alto: 0.013, frente: 0.01, lado: 0.007, atras: 0.012, nuca: 0.006, mecha: 0.0015 },
-  rabo: { alto: 0.013, frente: 0.01, lado: 0.007, atras: 0.012, nuca: 0.006, mecha: 0.0015 },
+  coque: { alto: 0.02, frente: 0.014, lado: 0.01, atras: 0.014, nuca: 0.006, mecha: 0.0022 },
+  rabo: { alto: 0.02, frente: 0.014, lado: 0.01, atras: 0.014, nuca: 0.006, mecha: 0.0022 },
   longo: { alto: 0.021, frente: 0.014, lado: 0.014, atras: 0.02, nuca: 0.02, mecha: 0.0025 },
   chanel: { alto: 0.024, frente: 0.016, lado: 0.018, atras: 0.024, nuca: 0.022, mecha: 0.0025 },
 };
@@ -71,10 +72,13 @@ export function espessura(c: Corte, p: V3, dentro: number): number {
 
 export const tintaDoCabelo = (a: Aparencia) => ({ cor: a.corCabelo, cor2: `#${new Color(a.corCabelo).lerp(new Color('#b98f62'), 0.2).getHexString()}`, estampa: 'fios', aspereza: 0.5 }) as const;
 
+/** O curto de homem é de máquina, raspado dos lados; o de mulher é de tesoura, com volume até a raiz. */
+export const cortado = (a: Aparencia): 'rente' | 'macio' | null => (a.cabelo !== 'curto' ? null : a.silhueta === 'm' ? 'rente' : 'macio');
+
 export function tecerCabelo(o: Obra, roupa: Casca): void {
   const { t, a, m } = o;
   if (a.cabelo === 'careca' || a.cabelo === 'raspado') return;
-  const c = CORTES[a.cabelo];
+  const c = CORTES[cortado(a) === 'macio' ? 'joaozinho' : a.cabelo];
   const corte = cortar(o, `cabelo-${Boolean(c.cacho)}-${Boolean(c.rente)}`, () => ({
     cabe: (p) => p === P.cabeca || p === P.tronco, cortes: [c.rente ? linhaAparada : linhaDoCabelo], fino: c.cacho ? 1 : 0, periodo: c.cacho ? 3 : 4,
     pano: ({ p }) => {
@@ -102,6 +106,9 @@ export function tecerCabelo(o: Obra, roupa: Casca): void {
   if (c.rente && a.chapeu === 'nenhum') tecerMechas(o, corte, m, grossa);
   else if (a.cabelo === 'longo') tecerSolto(o, roupa, a.idade === 'jovem' ? 0.49 : 0.56, 0.017);
   else if (a.cabelo === 'chanel') tecerSolto(o, roupa, 0.7, 0.02);
-  else if (a.cabelo === 'rabo') tecerRabo(o);
-  else if (a.cabelo === 'coque' && a.chapeu === 'nenhum') tecerCoque(o);
+  else if (a.cabelo === 'rabo' || a.cabelo === 'coque') {
+    tecerTemporas(o);
+    if (a.cabelo === 'rabo') tecerRabo(o);
+    else if (a.chapeu === 'nenhum') tecerCoque(o);
+  }
 }

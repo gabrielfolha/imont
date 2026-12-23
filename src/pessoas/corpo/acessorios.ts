@@ -117,6 +117,31 @@ export function tecerOculos(o: Obra): void {
 }
 
 /** Caminho encostado na roupa, por pontos do peito e das costas; `cima` passa por cima do ombro. */
+/** Brinco pequeno: uma bolinha, ou uma argola em quem é jovem. */
+export function tecerBrincos(o: Obra): void {
+  const { t, a, e, nivel } = o;
+  if (a.silhueta !== 'f' || nivel > 1) return;
+  const k = e.escala;
+  const argola = a.idade === 'jovem';
+  t.vestir({ cor: a.oculos === 'grau' ? '#e9e4da' : '#c9a052', aspereza: 0.25 });
+  for (const s of [1, -1]) {
+    const c = naPessoa(o, [s * 0.0795, 0.756, 0.0515]);
+    const n = nivel === 0 ? 10 : 6;
+    const aneis = argola
+      ? [-1, 0, 1].map((l) => Array.from({ length: n }, (_, i) => {
+        const g = (i / n) * Math.PI * 2;
+        const r = (0.0085 + (l === 0 ? 0.0011 : 0)) * k;
+        return t.ponto([c[0] + s * (0.001 + l * s * 0.0009) * k, c[1] - 0.007 * k + Math.cos(g) * r, c[2] + Math.sin(g) * r], CABECA);
+      }))
+      : [0.0006, 0.0034, 0.0026, 0.0004].map((r, f) => Array.from({ length: n }, (_, i) => {
+        const g = (i / n) * Math.PI * 2;
+        return t.ponto([c[0] + s * (f * 0.0019 - 0.002) * k, c[1] + Math.cos(g) * r * k, c[2] + Math.sin(g) * r * k], CABECA);
+      }));
+    for (let i = 0; i + 1 < aneis.length; i++) s > 0 || argola ? t.coser(aneis[i + 1]!, aneis[i]!, true) : t.coser(aneis[i]!, aneis[i + 1]!, true);
+    if (argola) t.coser(aneis[0]!, aneis[2]!, true);
+  }
+}
+
 function colado(o: Obra, c: Casca, l: readonly (readonly [x: number, y: number, frente: boolean])[], folga: number): { p: V3; n: V3; pesos: Pesos }[] {
   // mais pontos no meio, para a tira não cortar caminho por dentro do peito
   const fino = l.flatMap(([x, y, frente], i) => {

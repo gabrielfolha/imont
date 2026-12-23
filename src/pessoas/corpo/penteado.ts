@@ -147,13 +147,35 @@ function afastar(p: V3, l: readonly V3[], min: number): V3 {
   return [p[0] + d[0] * sai, p[1], p[2] + d[2] * sai];
 }
 
-/** Rabo de cavalo: um feixe que sobe do elástico e cai atrás. */
+/** Quem prende o cabelo deixa uma mecha solta de cada lado, na frente da orelha. */
+export function tecerTemporas(o: Obra): void {
+  const { t, nivel } = o;
+  if (nivel > 1) return;
+  const k = o.e.escala;
+  const caminho = [[0.0675, 0.846, 0.06], [0.0735, 0.822, 0.067], [0.0775, 0.79, 0.0725], [0.0785, 0.762, 0.0725], [0.0745, 0.736, 0.07], [0.0665, 0.715, 0.0735]] as const;
+  for (const s of [1, -1]) {
+    for (const [j, [larga, sai, curta]] of ([[0.0062, 0, 0], [0.0036, 0.0022, 1]] as const).entries()) {
+      const linha = caminho.slice(0, caminho.length - curta);
+      const filas = linha.map(([x, y, z], i) => {
+        const q = i / (linha.length - 1);
+        const p = naPessoa(o, [s * (x + sai * q), y, z + (j ? 0.004 : -0.002)]);
+        const w = larga * k * (0.75 + 0.5 * Math.sin(q * Math.PI)) * (q === 1 ? 0.25 : 1);
+        // virada um pouco para a frente, para aparecer também de cara
+        return [-1, 1].map((l) => t.ponto([p[0] + s * (0.003 * Math.sin(q * Math.PI) * k - l * w * 0.7), p[1], p[2] + l * w * 0.75], CABECA, 0, 0, fio(0.31 * (j + 1) + l * w * 3, 0.08 + 0.62 * q, q === 0 ? 0.4 : q === 1 ? 0.25 : q > 0.7 ? 0.75 : 1)));
+      });
+      for (let i = 0; i + 1 < filas.length; i++) s > 0 ? t.coser(filas[i]!, filas[i + 1]!, false) : t.coser(filas[i + 1]!, filas[i]!, false);
+    }
+  }
+}
+
+/** Rabo de cavalo: um feixe que sobe do elástico e cai atrás. Quem é jovem prende mais alto. */
 export function tecerRabo(o: Obra): void {
   const { t, a, e, nivel } = o;
   const k = e.escala;
-  const base = naPessoa(o, [0, 0.862, -0.05]);
+  const alto = a.idade === 'jovem' && a.chapeu === 'nenhum';
+  const base = naPessoa(o, alto ? [0, 0.893, -0.033] : [0, 0.862, -0.05]);
   const n = [12, 8, 5][nivel]!;
-  const caminho = ([[0, 0.004, 0.012], [0.004, -0.01, 0.0115], [0.004, -0.03, 0.022], [-0.022, -0.05, 0.029], [-0.075, -0.056, 0.03], [-0.13, -0.05, 0.026], [-0.18, -0.043, 0.018], [-0.215, -0.04, 0.006]] as const).filter((_, i) => nivel < 2 || i % 2 === 1);
+  const caminho = (alto ? [[-0.002, 0.004, 0.012], [0.012, -0.008, 0.0115], [0.032, -0.024, 0.023], [0.02, -0.055, 0.03], [-0.04, -0.078, 0.031], [-0.11, -0.076, 0.028], [-0.175, -0.066, 0.02], [-0.225, -0.06, 0.006]] as const : [[0, 0.004, 0.012], [0.004, -0.01, 0.0115], [0.004, -0.03, 0.022], [-0.022, -0.05, 0.029], [-0.075, -0.056, 0.03], [-0.13, -0.05, 0.026], [-0.18, -0.043, 0.018], [-0.215, -0.04, 0.006]] as const).filter((_, i) => nivel < 2 || i % 2 === 1);
   const filas = caminho.map(([y, z, r], i) => {
     const [ay, az] = caminho[Math.max(0, i - 1)]!;
     const [by, bz] = caminho[Math.min(caminho.length - 1, i + 1)]!;
@@ -175,14 +197,15 @@ export function tecerRabo(o: Obra): void {
   for (let i = 0; i + 1 < aro.length; i++) t.coser(aro[i]!, aro[i + 1]!, true);
 }
 
-/** Coque no alto de trás, enrolado. */
+/** Coque enrolado: no cocuruto, ou mais baixo nas senhoras. */
 export function tecerCoque(o: Obra): void {
-  const { t, e, nivel } = o;
+  const { t, a, e, nivel } = o;
   const k = e.escala;
-  const c = naPessoa(o, [0, 0.877, -0.043]);
+  const alto = a.idade !== 'idoso';
+  const c = naPessoa(o, alto ? [0, 0.909, -0.018] : [0, 0.877, -0.043]);
   const [n, m] = [[16, 9], [10, 6], [6, 4]][nivel] as [number, number];
   const raio = curva([[0, 0], [0.2, 0.6], [0.5, 1], [0.8, 0.72], [1, 0]]);
-  const eixo = norma([0, 0.62, -0.78]);
+  const eixo = norma(alto ? [0, 0.93, -0.36] : [0, 0.62, -0.78]);
   const ao: V3 = [0, eixo[2], -eixo[1]];
   const filas = Array.from({ length: m + 1 }, (_, f) => Array.from({ length: n + 1 }, (_, i) => {
     const [q, g] = [f / m, (i / n) * Math.PI * 2];

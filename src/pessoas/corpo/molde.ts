@@ -140,6 +140,18 @@ export function normaisDe(pos: ArrayLike<number>, faces: ArrayLike<number>, n = 
   return r;
 }
 
+/** O canto da boca um pouco para cima e para trás: em repouso a cara é simpática, não emburrada. */
+function sorrir(meio: Float32Array, base: ArrayLike<number>, quanto: number): void {
+  for (let i = 0; i < meio.length; i += 3) {
+    const [x, y, z] = [base[i]!, base[i + 1]!, base[i + 2]!];
+    if (z < 0.07 || Math.abs(y - 0.732) > 0.03 || Math.abs(x - 0.026) > 0.03) continue;
+    const g = quanto * Math.exp(-(((x - 0.026) / 0.0115) ** 2) - ((y - 0.7325) / 0.0095) ** 2);
+    meio[i]! += 0.0014 * g;
+    meio[i + 1]! += 0.0032 * g;
+    meio[i + 2]! -= 0.0008 * g;
+  }
+}
+
 /** Soma as variações desta pessoa. Nulo enquanto o corpo não chegou. */
 export function moldar(a: Aparencia, e: Esqueleto, nivel: number): Molde | null {
   const d = dadosDoCorpo();
@@ -149,6 +161,7 @@ export function moldar(a: Aparencia, e: Esqueleto, nivel: number): Molde | null 
     const c = d.campos[campo];
     for (let i = 0; i < meio.length; i++) meio[i]! += c[i]! * w;
   }
+  sorrir(meio, d.campos.hBase, a.silhueta === 'f' ? 1 : 0.7);
   const pos = new Float32Array(d.pontos * 3);
   const { escala: k, coxa, yCoxa } = e;
   for (let i = 0; i < d.pontos; i++) {

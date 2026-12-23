@@ -96,7 +96,7 @@ export function tecerSobrancelhas(o: Obra): void {
   const corte = cortar(o, 'sobrancelha', () => ({ cabe: (p) => p === P.cabeca, cortes: [sobrancelha], fino: 1, pano: ({ p }) => ['fios', (p[1] - Math.abs(p[0]) * 0.3) / 0.04, 0.3 + Math.abs(p[0]) * 3] }));
   const mulher = a.silhueta === 'f';
   // a da mulher é mais rala e mais clara
-  t.vestir({ cor: `#${new Color(a.idade === 'idoso' ? '#77716b' : a.corCabelo).lerp(new Color(a.pele), mulher ? 0.16 : 0).getHexString()}`, estampa: 'fios', aspereza: 0.7 });
-  const f = mulher ? 0.68 : 1.15;
+  t.vestir({ cor: `#${new Color(a.idade === 'idoso' ? '#77716b' : a.corCabelo).lerp(new Color(a.pele), mulher ? 0.4 : 0).getHexString()}`, estampa: 'fios', aspereza: 0.7 });
+  const f = mulher ? 0.95 : 1.15;
   costurar(o, corte, m, { extra: (i) => 0.0004 + 0.0011 * degrau(0, 0.002, corte.r.ate[0]![i]!), quanto: (i) => Math.min(1, (0.42 + 0.58 * degrau(0, 0.0018, corte.r.ate[0]![i]!)) * f), luz: () => 0.9, beira: 1 });
 }

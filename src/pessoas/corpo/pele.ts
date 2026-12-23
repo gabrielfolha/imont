@@ -4,7 +4,7 @@ import type { Aparencia } from '../aparencia';
 import { curta, linhasDeCima } from './camisa';
 import { linhasDeBaixo, temSaia } from './calca';
 import { ehBraco, ehPerna } from './casca';
-import { raizDoCabelo, raspado } from './cabelo';
+import { cortado, raizDoCabelo, raspado } from './cabelo';
 import { degrau } from './contas';
 import { M, P, cruzar, esc, normaisDe, sub, unir } from './molde';
 import { type Obra, cortar, costurar } from './obra';
@@ -115,7 +115,7 @@ const misturada = (c: Color, para: Color, q: number) => c.lerp(para, Math.min(1,
 export function tecerPele(o: Obra): void {
   const { t, a, m } = o;
   // no corte de máquina o cabelo começa mais acima, e a pele tem de entrar por baixo dele
-  const rente = a.cabelo === 'curto';
+  const rente = cortado(a) === 'rente';
   const nome = `pele-${a.cima}-${a.baixo}-${a.silhueta}-${a.calcado === 'chinelo'}-${a.cabelo === 'careca' || a.cabelo === 'raspado'}-${rente}`;
   const escondida = coberta(a, o.nivel);
   const comVolume = a.cabelo !== 'careca' && a.cabelo !== 'raspado';
