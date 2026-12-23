@@ -122,21 +122,33 @@ export class Som {
 
   /** Relé da seta: um estalo seco, mais agudo ao acender. Dentro do carro ouve-se mais. */
   rele(acendeu: boolean, dentro: boolean): void {
+    this.estalo(0, acendeu ? 2700 : 1900, 3.5, dentro ? 0.5 : 0.28, 0.028);
+  }
+
+  /** Alavanca do freio de mão: subindo, os dentes da catraca; descendo, o botão e a batida no fim do curso. */
+  freioDeMao(puxou: boolean): void {
+    if (puxou) for (let i = 0; i < 6; i++) this.estalo(i * 0.032, 1500 + i * 130, 4, 0.5 + i * 0.05, 0.02);
+    else this.estalo(0, 2300, 4, 0.35, 0.02);
+    this.estalo(puxou ? 0.2 : 0.11, 210, 1.2, 1.1, 0.07);
+  }
+
+  /** Um pedacinho de ruído filtrado, daqui a `espera` segundos. */
+  private estalo(espera: number, frequencia: number, q: number, ganho: number, duracao: number): void {
     const c = this.ctx;
     if (!c || !this.ligado) return;
-    const t = c.currentTime;
+    const t = c.currentTime + espera;
     const f = c.createBufferSource();
     f.buffer = this.ruido;
     const filtro = c.createBiquadFilter();
     filtro.type = 'bandpass';
-    filtro.frequency.value = acendeu ? 2700 : 1900;
-    filtro.Q.value = 3.5;
+    filtro.frequency.value = frequencia;
+    filtro.Q.value = q;
     const g = c.createGain();
-    g.gain.setValueAtTime(dentro ? 0.5 : 0.28, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
+    g.gain.setValueAtTime(ganho, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + duracao);
     f.connect(filtro).connect(g).connect(this.geral);
     f.start(t, Math.random());
-    f.stop(t + 0.04);
+    f.stop(t + duracao + 0.01);
   }
 
   batida(velocidade: number): void {

@@ -8,7 +8,7 @@ const TECLAS: [string[], string][] = [
   [['W', 'S'], 'acelerar e frear (ou setas)'],
   [['A', 'D'], 'volante'],
   [['Alt'], 'segurar: meio pé no pedal'],
-  [['Espaço'], 'freio de mão; com o carro estacionado, termina a missão'],
+  [['Espaço'], 'freio de mão: um toque puxa, outro solta; estacionado, termina a missão'],
   [['Q'], 'nos pedais do trackpad: tirar o pé (um clique também)'],
   [['R'], 'engatar a ré; de novo, volta para a frente'],
   [['Shift', 'Ctrl'], 'no manual: subir e descer marcha'],

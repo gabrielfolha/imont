@@ -75,8 +75,12 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .velocidade { min-width: 66px; text-align: right; line-height: 1; }
 .velocidade b { font-size: 34px; font-weight: 650; letter-spacing: -0.02em; }
 .velocidade span { display: block; margin-top: 3px; font-size: 12px; color: var(--apagado); }
-.freioMao { font-size: 12px; font-weight: 700; color: #77756f; width: 34px; text-align: center; line-height: 1.15; }
-.freioMao.ligado { color: var(--vermelho); }
+.freioMao { display: grid; justify-items: center; gap: 4px; width: 68px; font-size: 11px; color: var(--apagado); white-space: nowrap; }
+.freioMao svg { width: 44px; height: 31px; color: rgba(255, 255, 255, 0.2); }
+/* a luz do painel: vermelha com a alavanca puxada, piscando quando o motor briga com ela */
+.freioMao.ligado svg { color: #ff4433; filter: drop-shadow(0 0 5px rgba(255, 68, 51, 0.6)); }
+.freioMao.resistindo svg { animation: piscar 0.42s steps(2, jump-none) infinite; }
+@keyframes piscar { from { opacity: 1; } to { opacity: 0.15; } }
 .giro { width: 58px; }
 .giro i { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.13); overflow: hidden; }
 .giro i::after { content: ''; display: block; height: 100%; width: calc(var(--rpm, 0) * 100%); background: var(--cor, var(--texto)); }
