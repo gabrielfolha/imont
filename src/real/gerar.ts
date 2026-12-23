@@ -1,0 +1,46 @@
+import { type Bloco, chaveBloco } from './formato';
+import { type Malha, Tecelao } from './malha';
+import { tecerCruzamento } from './cruzamentos';
+import { tecerArvore, tecerMobiliario } from './mobiliario';
+import { tecerPredio } from './predios';
+import { Chao, eixosDe, tecerTerreno } from './terreno';
+import { tecerVia } from './vias';
+
+/** Passo da grade do terreno, em metros. */
+export const PASSO_TERRENO = 2;
+
+/** Tudo de um bloco pronto para desenhar e para a física. As posições são relativas ao canto (x0, z0) do bloco. */
+export interface BlocoGerado {
+  i: number;
+  j: number;
+  x0: number;
+  z0: number;
+  malhas: Malha[];
+}
+
+/** O terreno desta vizinhança: é uma função só das ruas em volta e do morro, então emenda de bloco a bloco. */
+export function chaoDe(vizinhos: readonly Bloco[], morro: (x: number, z: number) => number): Chao {
+  return new Chao(morro, eixosDe(vizinhos));
+}
+
+/**
+ * Gera o bloco (i, j). `vizinhos` são os blocos em volta que existem (o próprio incluído): as ruas deles puxam o terreno
+ * perto da divisa. Um bloco sem arquivo sai só com o terreno: é o campo em volta da cidade.
+ */
+export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number): BlocoGerado {
+  const [x0, z0] = [i * lado, j * lado];
+  const t = new Tecelao(x0, z0);
+  const chao = chaoDe(vizinhos, morro);
+  tecerTerreno(t, chao, x0, z0, lado, PASSO_TERRENO);
+  const bloco = vizinhos.find((b) => chaveBloco(b.i, b.j) === chaveBloco(i, j));
+  if (bloco) {
+    for (const v of bloco.vias) {
+      tecerVia(t, v);
+      tecerMobiliario(t, v);
+    }
+    for (const c of bloco.cruzamentos) tecerCruzamento(t, c);
+    for (const p of bloco.predios) tecerPredio(t, p, chao.altura);
+    bloco.arvores.forEach(([x, z], k) => tecerArvore(t, x, chao.altura(x, z), z, (i * 7717 + j * 911 + k) >>> 0));
+  }
+  return { i, j, x0, z0, malhas: t.malhas() };
+}

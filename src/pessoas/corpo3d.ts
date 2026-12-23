@@ -69,6 +69,12 @@ export class Corpo3D {
     this.malha.matrixWorld.makeTranslation(...centro);
   }
 
+  /** Pose resolvida no espaço de outra coisa (o carro): `centro` é onde a pessoa está nele e `onde` a matriz dele no mundo. */
+  mostrarEm(a: Armacao, centro: V3, onde: Matrix4): void {
+    this.mostrar(a, centro);
+    this.malha.matrixWorld.premultiply(onde);
+  }
+
   /** Leva a última pose um pouco adiante, nos quadros em que ela não é calculada. */
   arrastar(dx: number, dy: number, dz: number): void {
     const { x, y, z } = this.centro;

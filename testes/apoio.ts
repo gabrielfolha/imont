@@ -7,7 +7,7 @@ import { Mundo } from '../src/fisica/mundo';
 import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
 import { type ComandoCompleto, Partida } from '../src/jogo/partida';
 import type { Objeto } from '../src/mapa/objetos';
-import type { MalhaFaixa } from '../src/mapa/terreno';
+import type { MalhaFaixa } from '../src/mapa/malha';
 import { Piloto, ladeira, paralela, reta } from './piloto';
 
 export const DT = 1 / 240;

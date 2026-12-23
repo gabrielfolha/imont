@@ -1,0 +1,24 @@
+iMont: créditos dos dados da cidade
+====================================
+
+O modo "Cidade (experimental)" é feito só de dados abertos. Nada vem de Street View, Google Earth ou Google Maps.
+
+Ruas, mão única, faixas, piso, semáforos, faixas de pedestre, lombadas, árvores, tipo de cada lugar e parte dos
+contornos de prédios:
+  © colaboradores do OpenStreetMap. Dados sob a Open Database License (ODbL) 1.0.
+  https://www.openstreetmap.org/copyright
+  Dos pontos de interesse o jogo guarda só o TIPO (escola, posto, farmácia...). Nome, telefone e site de comércio
+  não são guardados nem publicados. Os nomes de comércio que aparecerem no jogo são inventados.
+
+Contornos de prédios onde o OpenStreetMap não tem:
+  Microsoft, Global ML Building Footprints. Dados sob a Open Database License (ODbL) 1.0.
+  https://github.com/microsoft/GlobalMLBuildingFootprints
+
+Relevo:
+  Copernicus DEM GLO-30. © DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, cedido sob o programa
+  COPERNICUS pela União Europeia e pela ESA; todos os direitos reservados.
+  https://doi.org/10.5270/ESA-c5d3d65
+
+O que é gerado por regra, e não medido: a altura, o uso e a fachada de cada prédio; os lotes que completam as quadras
+onde as fontes não têm contorno; buracos, remendos, valetas e tampas da pista; árvores e postes de calçada; e o campo
+em volta da área mapeada. Os blocos derivados (public/cidade/) são distribuídos sob a mesma ODbL.

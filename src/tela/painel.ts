@@ -106,7 +106,7 @@ export class PainelCarro {
     this.freio.style.setProperty('--curso', p.pedais.freio.valor.toFixed(3));
     this.zona.mostrar(pe, -p.carro.pedais.volante);
     this.mao.classList.toggle('ligado', p.carro.pedais.freioMao > 0.5);
-    this.mao.classList.toggle('resistindo', p.resistindo);
+    this.mao.classList.toggle('resistindo', !!p.resistindo);
     if (!p.resistindo) this.resistindoDesde = agora;
     else if (agora - this.resistindoDesde > TEIMOSIA * 1000) this.avisar('Freio de mão puxado: Espaço solta');
     this.atualizarMarchas(p);

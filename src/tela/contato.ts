@@ -1,11 +1,18 @@
-import { DataTexture, Group, LinearFilter, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, RGBAFormat } from 'three';
+import { DataTexture, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Quaternion, RGBAFormat, Vector3 } from 'three';
 import type { FichaCarro } from '../carros';
 import type { Objeto } from '../mapa/objetos';
+
+type Medidas = Pick<FichaCarro, 'largura' | 'comprimento' | 'entreEixos' | 'balancoDianteiro' | 'raioRoda' | 'bitolaDianteira'>;
 
 /** Quanto a mancha passa da lataria, em metros. */
 const BEIRA = 0.22;
 const [L, C] = [64, 128];
 const NOME = 'contato';
+/** Quanto a mancha fica acima do chão, em metros. */
+const ALTURA = 0.012;
+const UNIDADE = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+/** A origem do carro é o meio do entre-eixos, e não o meio da lataria. */
+const meioDaLataria = (f: Medidas): number => f.entreEixos / 2 + f.balancoDianteiro - f.comprimento / 2;
 
 let material: MeshBasicMaterial | null = null;
 
@@ -31,15 +38,10 @@ function mancha(): MeshBasicMaterial {
   return (material = new MeshBasicMaterial({ map: t, transparent: true, opacity: 0.8, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 }
 
-type Medidas = Pick<FichaCarro, 'largura' | 'comprimento' | 'entreEixos' | 'balancoDianteiro' | 'raioRoda' | 'bitolaDianteira'>;
-
 /** A sombra que todo carro tem embaixo, mesmo onde o sol não bate. Vai deitada no chão, filha do carro. */
 export class SombraDeContato extends Mesh {
   constructor(private readonly f: Medidas) {
-    const g = new PlaneGeometry(f.largura + 2 * BEIRA, f.comprimento + 2 * BEIRA).rotateX(-Math.PI / 2);
-    // a origem do carro é o meio do entre-eixos, e não o meio da lataria
-    g.translate(0, 0.012, f.entreEixos / 2 + f.balancoDianteiro - f.comprimento / 2);
-    super(g, mancha());
+    super(UNIDADE.clone().scale(f.largura + 2 * BEIRA, 1, f.comprimento + 2 * BEIRA).translate(0, ALTURA, meioDaLataria(f)), mancha());
     this.name = NOME;
     this.renderOrder = 1;
   }
@@ -56,15 +58,17 @@ export class SombraDeContato extends Mesh {
 
 export const contatoDe = (grupo: Object3D): SombraDeContato | undefined => grupo.getObjectByName(NOME) as SombraDeContato | undefined;
 
-/** As sombras dos carros parados da rua, que não têm quem as leve. */
-export function sombrasDosParados(objetos: readonly Objeto[]): Group {
-  const grupo = new Group();
-  for (const o of objetos) {
-    if (o.forma.tipo !== 'carro') continue;
-    const s = new SombraDeContato(o.forma.ficha);
-    s.position.set(...o.pos);
-    s.quaternion.set(...o.rot);
-    grupo.add(s);
-  }
-  return grupo;
+/** As sombras dos carros parados da rua, num desenho só. Quem as põe na cena chama `dispose` ao tirar. */
+export function sombrasDosParados(objetos: readonly Objeto[]): InstancedMesh {
+  const carros = objetos.flatMap(({ forma, pos, rot }) => (forma.tipo === 'carro' ? [{ f: forma.ficha, pos, rot }] : []));
+  const malha = new InstancedMesh(UNIDADE, mancha(), carros.length);
+  const [m, meio] = [new Matrix4(), new Vector3()];
+  carros.forEach(({ f, pos, rot }, i) => {
+    const giro = new Quaternion(...rot);
+    meio.set(0, ALTURA, meioDaLataria(f)).applyQuaternion(giro).add(new Vector3(...pos));
+    malha.setMatrixAt(i, m.compose(meio, giro, new Vector3(f.largura + 2 * BEIRA, 1, f.comprimento + 2 * BEIRA)));
+  });
+  malha.name = 'contatos';
+  malha.renderOrder = 1;
+  return malha;
 }

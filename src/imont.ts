@@ -2,6 +2,7 @@ import type { Jogo } from './jogo';
 import { PASSO, type ComandoCompleto } from './jogo/partida';
 import type { NomeCamera } from './tela/cameras';
 import { rumoDe } from './fisica/matematica';
+import { assentar } from './mapa/objetos';
 
 /** Porta de teste em `window.__imont`: lê o estado, simula comandos e pula de missão. */
 export function portaDeTeste(j: Jogo) {
@@ -22,6 +23,12 @@ export function portaDeTeste(j: Jogo) {
       j.entrada.imposto = c === null || typeof c === 'function' ? c : () => c;
     },
     missao: (indice: number, apresentar = false) => j.jogar(indice, apresentar),
+    /** Põe o carro parado em outro lugar do mapa. `y` escolhe o andar. */
+    por(x: number, z: number, rumo: number, y = 0) {
+      const p = j.partida;
+      const { pos, rot } = assentar(p.ficha, x, z, rumo, (a, b) => p.palco.mapa.altura(a, b, y));
+      p.carro.colocar(pos, rot);
+    },
     carro: (id: string) => j.trocarCarro(id),
     camera: (n: NomeCamera) => j.cameras.trocar(n),
     /** Avança a física sem desenhar, mais rápido que o relógio. */

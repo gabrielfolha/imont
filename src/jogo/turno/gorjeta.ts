@@ -1,0 +1,36 @@
+/** Contas do caixa: nada é proibido, mas tudo aparece aqui. */
+
+export const POR_TOQUE = 3;
+export const POR_CORREDOR = 2;
+export const LONGE_DA_GUIA = 1;
+
+export interface Servico {
+  base: number;
+  /** De 1 (contente) a 0 (já reclamou com o gerente). */
+  paciencia: number;
+  toques: number;
+  /** Deixou o carro onde os outros não passam. */
+  corredor: boolean;
+  /** Entregou longe da calçada. */
+  longe: boolean;
+}
+
+export interface Conta {
+  valor: number;
+  linhas: [texto: string, reais: number][];
+}
+
+/** A paciência fica inteira por um tempo e depois cai até acabar. Nunca reprova: só esvazia o bolso. */
+export const paciencia = (segundos: number, calma: number, limite: number): number => Math.min(1, Math.max(0, 1 - (segundos - calma) / (limite - calma)));
+
+export function gorjeta(s: Servico): Conta {
+  const cheia = Math.round(s.base * (0.3 + 0.7 * s.paciencia));
+  const linhas: Conta['linhas'] = [['Gorjeta', cheia]];
+  if (s.toques) linhas.push([s.toques === 1 ? 'Um raspão' : `${s.toques} raspões`, -POR_TOQUE * s.toques]);
+  if (s.corredor) linhas.push(['Corredor fechado', -POR_CORREDOR]);
+  if (s.longe) linhas.push(['Longe da calçada', -LONGE_DA_GUIA]);
+  return { linhas, valor: Math.max(0, linhas.reduce((t, l) => t + l[1], 0)) };
+}
+
+/** Estrelas do turno pela parte da gorjeta possível que entrou no bolso. */
+export const estrelasDoTurno = (ganho: number, possivel: number): 1 | 2 | 3 => (ganho >= possivel * 0.8 ? 3 : ganho >= possivel * 0.45 ? 2 : 1);

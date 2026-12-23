@@ -81,7 +81,7 @@ export class Retrovisores {
     this.criarPaineis();
     modelo.grupo.traverse((o) => {
       const m = (o as Mesh).material;
-      if (m instanceof MeshPhysicalMaterial && (m.name === 'pintura' || m.name === 'vidro')) this.brilhantes.push({ m, resto: BRILHO_RENTE[m.name] });
+      if (m instanceof MeshPhysicalMaterial && (m.name === 'pintura' || m.name === 'vidro') && !this.brilhantes.some((b) => b.m === m)) this.brilhantes.push({ m, resto: BRILHO_RENTE[m.name] });
     });
   }
 
@@ -146,7 +146,7 @@ export class Retrovisores {
    * (câmera do motorista). `direita` é o que já está ocupado na borda direita, em pontos; `livre`, a parte da altura
    * da tela acima do espelho de dentro.
    */
-  desenharNaTela(r: WebGLRenderer, largura: number, altura: number, quais: Quais, direita: number, livre: number): void {
+  desenharNaTela(r: WebGLRenderer, largura: number, altura: number, quais: Quais, direita = 0, livre = 0.25): void {
     const c = this.cameraTela;
     c.left = -largura / 2;
     c.right = largura / 2;
