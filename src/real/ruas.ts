@@ -4,7 +4,8 @@
  *
  *   const ruas = await carregarRuas(new URL('cidade/', document.baseURI).href);
  *
- *   ruas.nos[i]        { x, z, tipo: 0 comum | 1 semáforo | 2 rotatória pequena, vias: índices das vias que chegam ali }
+ *   ruas.nos[i]        { x, z, tipo: 0 comum | 1 semáforo | 2 rotatória pequena (com `ilha` e `raio`), vias: índices das vias que chegam ali }
+ *                      rotatória pequena: uma praça redonda num nó só; roda-se em volta da ilha no sentido anti-horário
  *   ruas.vias[t]       o ÍNDICE é o `trecho` das peças (PecaVia.trecho) e dos braços (Braco.trecho) dos blocos
  *     a, b             nós das pontas: o sentido de a para b é o das estações dos blocos (e o da mão única)
  *     nome, tipo       'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico'; terra: piso de terra
@@ -26,6 +27,9 @@ export interface NoDaRua {
   x: number;
   z: number;
   tipo: 0 | 1 | 2;
+  /** Na rotatória pequena: raio da ilha e raio de fora do asfalto da praça, em metros. */
+  ilha?: number;
+  raio?: number;
   vias: number[];
 }
 
@@ -67,7 +71,7 @@ export interface Ruas {
 }
 
 interface ViaCrua { a: number; b: number; n: number; k: number; f: number; g: number; cal: [number, number]; ba: number; bb: number; t?: 1; m?: 1; r?: 1; c?: 1; v?: number; pa?: 1; pb?: 1; fa?: 1; fb?: 1; p?: number[]; e?: number[] }
-interface RuasCruas { v: number; nomes: string[]; nos: number[]; sinais: number[]; vias: ViaCrua[]; proibido: [number, number, number][]; usos: UsoPredio[]; pontos: number[] }
+interface RuasCruas { v: number; nomes: string[]; nos: number[]; sinais: number[]; ilhas?: number[]; vias: ViaCrua[]; proibido: [number, number, number][]; usos: UsoPredio[]; pontos: number[] }
 
 const TIPOS: readonly TipoVia[] = ['rodovia', 'avenida', 'coletora', 'rua', 'servico'];
 
@@ -76,6 +80,7 @@ export function lerRuas(cru: unknown): Ruas {
   const r = cru as RuasCruas;
   const nos: NoDaRua[] = [];
   for (let k = 0; k < r.nos.length; k += 2) nos.push({ x: r.nos[k]! / 10, z: r.nos[k + 1]! / 10, tipo: (r.sinais[k / 2] ?? 0) as 0 | 1 | 2, vias: [] });
+  for (let k = 0; k < (r.ilhas?.length ?? 0); k += 3) Object.assign(nos[r.ilhas![k]!]!, { ilha: r.ilhas![k + 1]! / 10, raio: r.ilhas![k + 2]! / 10 });
   const vias = r.vias.map((v, trecho): ViaDoGrafo => {
     const [a, b] = [nos[v.a]!, nos[v.b]!];
     const pontos: [number, number][] = [[a.x, a.z]];

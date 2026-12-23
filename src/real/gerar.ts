@@ -5,7 +5,7 @@ import { LOTES_DOS_MARCOS, comercioDeLonge, comercioDePerto } from './comercio';
 import { type Bloco, type LoteReservado, chaveBloco } from './formato';
 import { type Malha, Tecelao } from './malha';
 import { tecerCruzamento } from './cruzamentos';
-import { tecerSemaforos } from './mobiliario';
+import { tecerPlacas, tecerSemaforos } from './mobiliario';
 import { type MalhaCrua, construirPredios } from './fachadas';
 import { type Parado, carrosParados } from './parados';
 import { tecerColisao } from './predios';
@@ -64,6 +64,7 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
     for (const c of bloco.cruzamentos) {
       tecerCruzamento(t, c);
       tecerSemaforos(t, c);
+      tecerPlacas(t, c);
     }
     for (const p of comercio.fechados) tecerColisao(t, p, chao.altura);
   }
