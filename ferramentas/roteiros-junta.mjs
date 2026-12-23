@@ -191,7 +191,7 @@ export async function pantufa({ pagina, foto }) {
 /** A pé ao lado do quadro de chaves, o F abre as chaves e a chave escolhida leva a outro carro. */
 export async function quadro({ pagina, foto }) {
   const onde = () => pagina.evaluate(() => { const { aPe, tela, bordo } = window.__imont.jogo; return `${tela}, fora: ${aPe.fora}, ${bordo.ficha.nome}`; });
-  await pagina.evaluate(() => window.__imont.missao(3));
+  await pagina.evaluate(() => { window.__imont.missao(3); window.__imont.sentar(); });
   await pagina.waitForTimeout(800);
   await pagina.keyboard.press('KeyF');
   await pagina.waitForTimeout(3500);
