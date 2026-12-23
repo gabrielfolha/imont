@@ -46,6 +46,9 @@ function fita(pontos: readonly P2[], largura: number, y: number, ladrilho: numbe
   return plana;
 }
 
+/** As duas calçadas da rua de teste são iguais. */
+const naCalcada = (r: Rua): number => (typeof r.calcada === 'number' ? r.calcada : r.calcada[0]);
+
 const plano = (p: readonly V3[]): P2[] => p.map(([x, , z]) => [x, z]);
 
 /** Altura do chão num mapa de quadradinhos: calçada mais alta que a pista. */
@@ -96,7 +99,7 @@ export function desenharBairro(b: Bairro, nos: readonly No[], ruas: readonly Rua
       }
     }
     for (const lado of [1, -1]) {
-      const fora = r.pista / 2 + r.calcada;
+      const fora = r.pista / 2 + naCalcada(r);
       const beira = Array.from({ length: Math.ceil(l.total / 4) - 3 }, (_, i): P2 => {
         const p = l.em(8 + i * 4, lado * (fora + 5));
         return [p.x, p.z];
@@ -105,7 +108,7 @@ export function desenharBairro(b: Bairro, nos: readonly No[], ruas: readonly Rua
       for (let s = 13; s < l.total - 12; s += 8.4) {
         const p = l.em(s, lado * (fora + 3.6));
         // não constrói em cima de outra rua
-        if (eixos.some((o) => o.r !== r && o.l.achar(p.x, p.z).longe < o.r.pista / 2 + o.r.calcada + 5.4)) continue;
+        if (eixos.some((o) => o.r !== r && o.l.achar(p.x, p.z).longe < o.r.pista / 2 + naCalcada(o.r) + 5.4)) continue;
         const alto = 3 + Math.floor(sorte() * 3) * 1.5 + (sorte() < 0.15 ? 9 : 0);
         const g = caixaEmMetros(8, alto, 7, 3).rotateY(p.rumo + Math.PI / 2);
         casas.por(m.parede(CORES[Math.floor(sorte() * CORES.length)]!), g, p.x, alto / 2 + GUIA, p.z);
