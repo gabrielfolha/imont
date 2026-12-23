@@ -32,13 +32,38 @@ export function contorno(f: FichaCarro, folga = 0): [x: number, z: number][] {
   return [...lado, ...lado.map(([x, z]): [number, number] => [-x, z]).reverse()];
 }
 
+/** Ângulos de entrada e de saída de um carro de passeio, para ficha que não diz os seus. */
+const ANGULOS: readonly [number, number] = [15, 19];
+
+/**
+ * Por onde passa o fundo embaixo de uma ponta do carro: reto até `reto` metros depois do eixo e daí
+ * subindo até a altura `ponta` no para-choque, para o carro raspar na rampa do ângulo da ficha.
+ */
+function fundoDaPonta(f: FichaCarro, balanco: number, graus: number): { reto: number; ponta: number } {
+  const a = (graus * Math.PI) / 180;
+  const fundo = f.vaoLivre + 0.03;
+  // altura, a `d` metros do eixo, da rampa que encosta no pneu
+  const rampa = (d: number) => f.raioRoda + d * Math.tan(a) - f.raioRoda / Math.cos(a);
+  const reto = (fundo - rampa(0)) / Math.tan(a);
+  return reto >= balanco ? { reto: balanco, ponta: fundo } : { reto, ponta: rampa(balanco) };
+}
+
 /** Pontos dos cascos convexos: carroceria de baixo e cabine. */
 function cascos(f: FichaCarro): V3[][] {
   const cintura = f.altura * 0.62;
   const baixo: V3[] = [];
+  const eixo = f.entreEixos / 2;
+  const [entrada, saida] = f.angulos ?? ANGULOS;
+  const naFrente = fundoDaPonta(f, pontas(f).frente * 0.985 - eixo, entrada);
+  const atras = fundoDaPonta(f, -pontas(f).traseira * 0.985 - eixo, saida);
   for (const [x, z] of contorno(f)) {
+    const { reto, ponta } = z > 0 ? naFrente : atras;
+    const sinal = Math.sign(z);
     // laterais levemente fechadas embaixo e no alto; o ponto mais largo fica na altura do para-choque
-    baixo.push([x * 0.94, f.vaoLivre + 0.03, z * 0.985], [x, 0.36, z], [x, 0.58, z], [x * 0.95, cintura, z * 0.96]);
+    baixo.push(
+      [x * 0.94, f.vaoLivre + 0.03, sinal * Math.min(Math.abs(z * 0.985), eixo + reto)], [x * 0.94, ponta, z * 0.985],
+      [x, Math.max(0.36, ponta + 0.04), z], [x, 0.58, z], [x * 0.95, cintura, z * 0.96],
+    );
   }
   const { frente, traseira } = pontas(f);
   const m = f.largura / 2;
