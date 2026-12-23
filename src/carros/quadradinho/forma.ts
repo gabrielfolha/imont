@@ -5,7 +5,7 @@
  * esquerdo até a traseira (x = 0); `t` é a altura nominal. As janelas e o teto são quase retas de `t`
  * constante, porque a linha de cintura e a calha sobem e descem junto com `yDeT`.
  */
-import { Curva, raiz } from '../comum/curva';
+import { Curva } from '../comum/curva';
 import { limitar, misturar, normalDe, Perfil, soma, suave } from '../comum/malha';
 import type { Mapa, P2, P3 } from '../comum/malha';
 
@@ -15,8 +15,7 @@ export const Y_ARCO = 0.312;
 export const RAIO_ARCO = 0.34;
 export const ANEL_ARCO = 0.043;
 
-/** Alturas nominais: vinco da porta, canaleta sob os vidros, base dos vidros e calha do teto. */
-export const FRISO = 0.565;
+/** Alturas nominais: canaleta sob os vidros, base dos vidros e calha do teto. */
 export const VINCO = 0.902;
 export const CINTURA = 0.975;
 export const TOPO = 1.42;
@@ -239,14 +238,14 @@ export const LARGURA_PB = [0.638, 0.446] as const;
 /** Beirada lateral do para-brisa. */
 export const beiraParabrisa = (v: number): P3 => {
   const k = 4 * v * (1 - v);
-  return [misturar(LARGURA_PB[0], LARGURA_PB[1], v), misturar(0.994, 1.396, v) + 0.009 * k, misturar(0.716, 0.284, v) + 0.009 * k];
+  return [misturar(LARGURA_PB[0], LARGURA_PB[1], v), misturar(0.987, 1.396, v) + 0.009 * k, misturar(0.716, 0.284, v) + 0.009 * k];
 };
 export const parabrisa: Mapa = {
   sinal: 1,
   p(a, v) {
     const e = beiraParabrisa(v);
     const k = 4 * v * (1 - v) * 0.013;
-    const [cy, cz] = [misturar(1.004, 1.414, v) + k * 0.7, misturar(0.796, 0.302, v) + k * 0.7];
+    const [cy, cz] = [misturar(0.996, 1.414, v) + k * 0.7, misturar(0.796, 0.302, v) + k * 0.7];
     const f = Math.abs(a) ** 2.1;
     return [a * e[0], misturar(cy, e[1], f), misturar(cz, e[2], f)];
   },
@@ -293,15 +292,11 @@ export const tampa: Mapa = {
     return [misturar(p0[0], p1[0], v) * l, misturar(p0[1], p1[1], v) + bojo * 0.66, misturar(p0[2], p1[2], v) - bojo * 0.75];
   },
 };
-/** v da tampa em que a altura no centro vale y. */
-export const vTampa = (y: number) => raiz((v) => tampa.p(0, v)[1] - y, 0, 1);
 
 export const normalCorpo = (s: number, t: number) => normalDe(corpo, s, t);
 
 // ------------------------------------------------------------ para-choques
 
-/** Quanto a planta aponta para a frente ou para trás: 0 na lateral, 1 nas pontas. */
-export const pontaDe = (s: number) => suave((Math.abs(naPlanta(s).nz) - 0.05) / 0.75);
 export const deslocaPlanta = (s: number, d: number, y: number): P3 => {
   const o = naPlanta(s);
   return soma([o.x, y, o.z], [o.nx, 0, o.nz], d);

@@ -1,12 +1,13 @@
 /** Faróis, fenda da grade, lanternas, para-choques, espelhos, limpadores, caixas de roda e fundo do carro. */
 import { Euler, Matrix4 } from 'three';
-import { braco, caixaDeRoda, presoEm, risco } from '../comum/lataria';
+import { braco, presoEm, risco } from '../comum/lataria';
 import { arredondar, deslocar, faixa, fundo, linhas, misturar, misturar3, normalDe, retArredondado, soma, suave } from '../comum/malha';
 import type { Malha, Mapa, P2, P3 } from '../comum/malha';
 import { JANELA, T } from '../comum/materiais';
 import type { PoseEspelho } from '../comum/montagem';
 import { ambos, base, circulo } from '../comum/pecas';
 import type { Pecas } from '../comum/pecas';
+import { caixa } from './arcos';
 import { FENDA, MACANETAS, S_LINHAS, X_FAROL, X_LANTERNA, Y_LANTERNA, Z_LANTERNA, Z_PISCA, discoNaChapa, tComY, tintaVidro } from './carroceria';
 import {
   EIXO_D, EIXO_T, S_FIM, VINCO, Y_ARCO, capo, corpo, deFrente, deslocaPlanta, lado, naPlanta, noLado, normalCorpo, parabrisa, sDeZ, sFrente, sTras,
@@ -25,8 +26,9 @@ export function construirDetalhes(p: Pecas, completo: boolean) {
     paraChoques(m);
     canaleta(m);
     macanetas(p, completo);
-    caixaDeRoda(m, { eixo: EIXO_D, y0: Y_ARCO, raio: 0.352, xFora: 0.757, xDentro: 0.37, chapa: (z, y) => noLado(z, y)[0] });
-    caixaDeRoda(m, { eixo: EIXO_T, y0: Y_ARCO, raio: 0.352, xFora: 0.757, xDentro: 0.5, chapa: (z, y) => noLado(z, y)[0] });
+    const chapa = (z: number, y: number) => noLado(z, y)[0];
+    caixa(m, { eixo: EIXO_D, y0: Y_ARCO, raio: 0.352, xFora: 0.757, xDentro: 0.37, de: -5, ate: 194, chapa });
+    caixa(m, { eixo: EIXO_T, y0: Y_ARCO, raio: 0.352, xFora: 0.757, xDentro: 0.5, de: -14, ate: 182, chapa });
   });
   placas(p);
   bocal(m, completo);
@@ -47,8 +49,9 @@ function frente(p: Pecas, l: 1 | -1, completo: boolean) {
   const [y0, y1] = Y_FAROL;
   const [s0, s1] = [sFrente(X_FAROL + 0.003), sFrente(0.583)];
   const [s2, s3] = [sFrente(0.59), sDeZ(Z_PISCA + 0.003)];
+  const lados = completo ? 4 : 2;
   const quadro = (a: number, b: number, folga: number): P2[] => arredondar(
-    [...faixa(a, b, 4).map((s, i): [number, number, number?] => [s, tComY(s, y0 + folga), i % 4 ? 0 : 0.006]), ...faixa(b, a, 4).map((s, i): [number, number, number?] => [s, tComY(s, y1 - folga), i % 4 ? 0 : 0.006])], 0, 2);
+    [...faixa(a, b, lados).map((s, i): [number, number, number?] => [s, tComY(s, y0 + folga), i % lados ? 0 : 0.006]), ...faixa(b, a, lados).map((s, i): [number, number, number?] => [s, tComY(s, y1 - folga), i % lados ? 0 : 0.006])], 0, completo ? 2 : 1);
   const farol = quadro(s0, s1, 0);
   const pisca = quadro(s2, s3, 0);
 
@@ -161,13 +164,13 @@ function traseira(p: Pecas, l: 1 | -1, completo: boolean) {
   const ss = S_LINHAS.filter((s) => s > sb && s < sa);
   const lente = (malha: Malha, a: number, b: number, ya: number, yb: number, furo?: P2[]) => {
     const c = arredondar([[a, tComY(a, ya), 0.006], [b, tComY(b, ya), 0.006], [b, tComY(b, yb), 0.006], [a, tComY(a, yb), 0.006]], 0, 2);
-    malha.painel(canelado, deslocar(c, -0.0008), { us: ss, vs: completo ? faixa(0.62, 0.92, 40) : [0.7, 0.8], borda: [[0, 0], [0.0014, 0.0008], [0.002, 0.012]], uv: uvLente, furos: furo ? [furo] : undefined });
+    malha.painel(canelado, deslocar(c, -0.0008), { us: ss, vs: completo ? faixa(0.62, 0.92, 30) : [], borda: [[0, 0], [0.0014, 0.0008], [0.002, 0.012]], uv: uvLente, furos: furo ? [furo] : undefined });
   };
   const re = [sTras(X_LANTERNA + 0.012), sTras(0.575)] as const;
   const vaoRe = arredondar([[re[0], tComY(re[0], 0.7), 0.005], [re[1], tComY(re[1], 0.7), 0.005], [re[1], tComY(re[1], corte - 0.006), 0.005], [re[0], tComY(re[0], corte - 0.006), 0.005]], 0, 2);
   lente(p.freio, sa, sb, y0, corte, vaoRe);
   lente(l === 1 ? p.setaEsquerda : p.setaDireita, sa, sb, corte, y1);
-  p.re.painel(canelado, deslocar(vaoRe, -0.001), { us: [], vs: completo ? faixa(0.62, 0.92, 40) : [], uv: uvLente, borda: [[0, 0], [0.0012, 0.0008], [0.0016, 0.006]] });
+  p.re.painel(canelado, deslocar(vaoRe, -0.001), { us: [], vs: completo ? faixa(0.62, 0.92, 30) : [], uv: uvLente, borda: [[0, 0], [0.0012, 0.0008], [0.0016, 0.006]] });
 }
 
 function placas(p: Pecas) {
@@ -220,7 +223,7 @@ function paraChoques(m: Malha) {
     const reto = sDeZ(zReto);
     const colunas = [
       ...[-0.05, -0.004, 0, ...(m.leve ? [] : [0.35, 0.7])].map((u) => (y: number) => {
-        const r = misturar(0.341, 0.38, suave((y - yBase + 0.1) / 0.1));
+        const r = misturar(0.341, 0.346, suave((y - yBase + 0.1) / 0.1));
         const fim = sDeZ(eixo + dir * Math.sqrt(r * r - (y - Y_ARCO) ** 2));
         return { s: misturar(fim, reto, Math.max(0, u)), some: Math.min(0, u) };
       }),
@@ -245,7 +248,7 @@ function paraChoques(m: Malha) {
 /** Canaleta estampada que corre abaixo dos vidros, da ponta da porta até a tampa. */
 function canaleta(m: Malha) {
   m.tinta(T.vazio, 0.3);
-  const trecho = (a: number, b: number, n: number) => risco(m, corpo, faixa(a, b, m.leve ? 1 : n).map((z): P2 => [sDeZ(z), VINCO]), 0.0034, 0.0004);
+  const trecho = (a: number, b: number, n: number) => risco(m, corpo, faixa(a, b, m.leve ? 3 : n).map((z): P2 => [sDeZ(z), VINCO]), 0.0034, m.leve ? 0.0012 : 0.0004);
   trecho(0.695, -0.095, 6);
   trecho(-0.245, -0.94, 5);
   trecho(-1.09, zTampa(VINCO) + 0.012, 3);
@@ -257,12 +260,13 @@ function macanetas(p: Pecas, completo: boolean) {
     if (completo) {
       // concha redonda na cor do carro
       const r = 0.036;
-      const aneis = [[1, 0.0135], [0.97, 0.014], [0.8, 0.0165], [0.45, 0.019], [0.02, 0.0195]].map(([k, d]) => discoNaChapa(z, y, r * k!, 18).map(([a, b]) => fundo(corpo, a, b, d!)));
+      const aneis = [[1, 0.0105], [0.96, 0.0112], [0.75, 0.0125], [0.4, 0.013], [0.02, 0.0132]].map(([k, d]) => discoNaChapa(z, y, r * k!, 18).map(([a, b]) => fundo(corpo, a, b, d!)));
       p.pintura.grade(aneis, { fechaJ: true, fora: [1, 0, 0], limiar: 60, ao: (i) => [0.1, 0.35, 0.55, 0.75, 0.8][i]! });
     }
     // alavanca preta atravessada, presa atrás
     m.com(presoEm(corpo, ...lado(z, y)), () => {
       m.tinta(T.plastico, 1);
+      if (!completo) return m.grade([[0.002, 0.0002], [0.011, 0.012], [-0.007, 0.012], [-0.011, 0.0002]].map(([b, d]) => [-0.06, 0.058].map((x): P3 => [x, b! + 0.004, d!])), { fora: [0, 0, 1], limiar: 30 });
       m.loft([[-0.062, 0.018, 0.01, 0.002], [-0.056, 0.027, 0.015, 0.0035], [-0.03, 0.026, 0.015, 0.005], [0.03, 0.02, 0.011, 0.0065], [0.054, 0.016, 0.009, 0.006], [0.06, 0.009, 0.006, 0.005]].map(([x, h, e, d]) => retArredondado(e!, h!, 0.0045, 2).map(([a, b]): P3 => [x!, b + 0.004, d! + a])), 45);
       if (completo) {
         m.tinta(T.aco, 0.8);
@@ -329,17 +333,17 @@ export function espelhoExterno(p: Pecas, l: 1 | -1, pose: PoseEspelho, completo:
   m.com(lad, () => m.painel(corpo, esquadro, { us: [], vs: [], prof: -0.006, borda: [[0, 0], [0.004, 0.0025], [0.005, 0.014]] }));
   if (completo) {
     m.tinta(T.painel, 0.75);
-    m.com(lad, () => m.painel(corpo, deslocar(esquadro, 0.006), { us: [], vs: [], prof: 0.018, avesso: true }));
+    m.com(lad, () => m.painel(corpo, deslocar(esquadro, 0.001), { us: [], vs: [], prof: -0.0035, avesso: true }));
   }
   // braço curto que engrossa até a concha
   const x = Math.abs(c[0]);
-  const pe = noLado(0.515, 0.985);
+  const pe = noLado(0.535, 0.985);
   m.tinta(T.plastico, 1);
   m.com(lad, () =>
     m.loft(
       [0, 0.35, 0.7, 1].map((k) => {
-        const o = misturar3(soma(pe, [-0.012, 0, 0]), [x - pose.largura * 0.36, c[1] - 0.012, c[2] + 0.034], k);
-        const [h, d] = [misturar(0.052, 0.078, k), misturar(0.07, 0.05, k)];
+        const o = misturar3(soma(pe, [-0.012, 0, 0]), [x - pose.largura * 0.3, c[1] - 0.012, c[2] + 0.052], k);
+        const [h, d] = [misturar(0.052, 0.078, k), misturar(0.07, 0.042, k)];
         return retArredondado(d, h, 0.016, 2).map(([a, b]): P3 => [o[0], o[1] + b, o[2] + a]);
       }),
       60, false,
@@ -350,6 +354,7 @@ export function espelhoExterno(p: Pecas, l: 1 | -1, pose: PoseEspelho, completo:
     const anel = (k: number, z: number, r = 0.03): P3[] => retArredondado(L * k, A * k, r * k, m.leve ? 2 : 4).map(([a, b]) => [a, b, z]);
     const camadas: P3[][] = [anel(0.93, -0.001), anel(0.93, 0.008), anel(0.965, 0.011), anel(1, 0.007), anel(1.01, -0.014), anel(0.98, -0.036), anel(0.86, -0.056), anel(0.62, -0.069), anel(0.02, -0.074)];
     m.grade(m.leve ? camadas.filter((_, i) => [1, 3, 5, 8].includes(i)) : camadas, { fechaJ: true, fora: [0, 0, -1], limiar: 55 });
+    m.tampa(anel(0.02, -0.074), [0, 0, -1]);
   });
 }
 
@@ -372,9 +377,9 @@ export function conchaInterna(m: Malha, pose: PoseEspelho) {
 function fundoDoCarro(m: Malha, completo: boolean) {
   const cx = (c: P3, t: P3, r = 0.01, rot?: [number, number, number]) => m.caixa(c, t, r, rot);
   m.tinta(T.vazio, 0.25);
-  cx([0, 0.225, -0.02], [1.38, 0.03, 1.64]);
-  cx([0, 0.255, -1.3], [0.98, 0.03, 0.84]);
-  cx([0, 0.24, 1.29], [0.7, 0.03, 0.94]);
+  cx([0, 0.225, -0.02], [1.28, 0.03, 1.64]);
+  cx([0, 0.255, -1.2], [0.98, 0.03, 0.62]);
+  cx([0, 0.24, 1.2], [0.7, 0.03, 0.78]);
   // fecho escuro atrás dos para-choques
   m.tinta(T.vazio, 0.1);
   cx([0, 0.45, 1.75], [1.24, 0.3, 0.05]);
