@@ -66,11 +66,11 @@ export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): { topo: number
       if (lado > 0.1 && lado < f.largura - 0.7) interfone(m, lado, f.chao(lado), 0);
     }
   }
-  // o padrão de luz fica num pilar próprio, na divisa
+  // o padrão de luz fica num pilar próprio, na divisa; toco de muro entre dois prédios não tem
   const xp = chance(r, 0.5) ? 0.2 : f.largura - 0.2;
   const y = f.chao(xp);
   let padrao: readonly [number, number] | undefined;
-  if (!vaos.some((v) => xp > v[0] - 0.45 && xp < v[1] + 0.45)) {
+  if (f.largura > 3.5 && !vaos.some((v) => xp > v[0] - 0.45 && xp < v[1] + 0.45)) {
     const t = y + 2.45;
     padrao = [xp + 0.1, t + 1.75];
     m.com({ solo: y }, () => {

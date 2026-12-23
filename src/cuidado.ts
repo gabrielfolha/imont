@@ -27,8 +27,8 @@ export interface Rua {
   readonly de: 'personagem' | 'aula' | 'cliente';
   /** Onde ele está, se está de pé na rua. */
   readonly aPe: { x: number; z: number } | null;
-  /** Abre a porta do carro; nulo onde ele não desce. */
-  readonly descer: (() => void) | null;
+  /** Abre a porta do carro. */
+  descer(): void;
   paradas(): Iterable<Parada>;
   /** O jogo espera com um painel aberto, e depois segue. */
   esperar(sim: boolean): void;
@@ -54,8 +54,8 @@ export class Cuidado {
   private servico: ((dt: number) => boolean) | null = null;
   /** Fecha a conta do que já entrou. */
   private encerrar: (() => void) | null = null;
-  /** A pé, já fechou o painel desta parada: ali o F volta a ser a porta do carro. */
-  private dispensada: Parada | null = null;
+  /** Já olhou o painel desta parada, sentado ou de pé: ali o F volta a ser a porta do carro. Depois de servido, vale para os dois. */
+  private vista: { parada: Parada; aPe: boolean; servido: boolean } | null = null;
   private ultimaFala = '';
   /** A tela está coberta, com a gasolina a caminho. */
   private trazendo = false;
@@ -69,7 +69,7 @@ export class Cuidado {
   receber(): void {
     const { carro, de } = this.rua;
     this.avisou = { reserva: false, seco: false, murcho: false };
-    this.dispensada = null;
+    this.vista = null;
     carro.empurrado = false;
     if (de === 'cliente') return;
     const { tanque, pressao } = this.posses.carro(carro.ficha);
@@ -117,7 +117,7 @@ export class Cuidado {
     murchar(modelo, carro);
     if (this.servico && !this.servico(dt)) this.servico = null;
     if (!jogando) return;
-    if (this.dispensada && !paradaDe([this.dispensada], this.noMapa)) this.dispensada = null;
+    if (this.vista && !paradaDe([this.vista.parada], this.noMapa)) this.vista = null;
     if (de === 'personagem' && carro.ligado) vazar(carro.pressao, carro.ficha.id, dt / 60);
     this.avisar();
     if ((this.relogio -= dt) <= 0) this.guardar();
@@ -141,12 +141,12 @@ export class Cuidado {
   }
 
   private get oferta(): Oferta | null {
-    const { carro, aPe, descer } = this.rua;
-    if (Math.abs(carro.velocidade) > PARADO) return null;
-    // onde ele pode descer, é de pé ao lado da bomba que se abastece
-    const p = aPe || !descer ? paradaDe(this.rua.paradas(), this.noMapa, aPe) : null;
-    if (p && !(aPe && this.dispensada === p)) return p.tipo === 'abastecer' ? { dica: 'abastecer', abrir: () => this.naBomba(p) } : { dica: 'calibrar os pneus', abrir: () => this.noCalibrador(p) };
-    return !aPe && carro.ocupado && !carro.ligado ? { dica: 'dar um jeito na pane', abrir: () => this.naPane() } : null;
+    const { vista, rua: { carro, aPe } } = this;
+    // passando pela porta ele não está nem sentado nem de pé
+    if (Math.abs(carro.velocidade) > PARADO || (!aPe && !carro.ocupado)) return null;
+    const p = paradaDe(this.rua.paradas(), this.noMapa, aPe);
+    if (p && !(vista?.parada === p && (vista.servido || vista.aPe === !!aPe))) return p.tipo === 'abastecer' ? { dica: 'abastecer', abrir: () => this.naBomba(p) } : { dica: 'calibrar os pneus', abrir: () => this.noCalibrador(p) };
+    return !aPe && !carro.ligado ? { dica: 'dar um jeito na pane', abrir: () => this.naPane() } : null;
   }
 
   /** Fecha o painel aberto, pagando o que já entrou. */
@@ -172,7 +172,7 @@ export class Cuidado {
 
   private naBomba(p: Parada): void {
     const { carro, aPe } = this.rua;
-    if (aPe) this.dispensada = p;
+    this.vista = { parada: p, aPe: !!aPe, servido: false };
     this.rua.esperar(true);
     this.painel.bomba((pedido) => this.abastecer(pedido), () => this.soltar());
     this.painel.mostrarBomba(0, carro.nivel);
@@ -186,6 +186,7 @@ export class Cuidado {
     if (ida.total < 0.3) return this.dizer('cheio');
     painel.ocupar(true);
     this.encerrar = () => {
+      if (this.vista) this.vista.servido = true;
       posses.dinheiro -= ida.valor;
       this.dizer(posses.dinheiro < 0 ? 'fiado' : ocasiaoDe(ida));
       painel.mostrarBolso(posses.dinheiro);
@@ -204,12 +205,13 @@ export class Cuidado {
 
   private noCalibrador(p: Parada): void {
     const { carro, aPe } = this.rua;
-    if (aPe) this.dispensada = p;
+    this.vista = { parada: p, aPe: !!aPe, servido: false };
     const certa = calibragemDe(carro.ficha);
     this.rua.esperar(true);
     this.painel.calibrador([certa[0], certa[2]], (alvo) => {
       this.painel.ocupar(true);
       this.encerrar = () => {
+        if (this.vista) this.vista.servido = true;
         this.dizer(maisMurcho(carro.pressao, certa) > 1.12 || Math.max(...alvo) >= LIBRAS.max - 3 ? 'quicando' : 'calibrou');
         this.painel.ocupar(false);
         this.guardar();
@@ -228,7 +230,7 @@ export class Cuidado {
   // ------------------------------------------------------------ pane seca
 
   private naPane(): void {
-    const { carro, descer } = this.rua;
+    const { carro } = this.rua;
     const posto = maisPerto([...this.rua.paradas()].filter((p) => p.tipo === 'abastecer'), this.noMapa);
     const minutos = posto ? Math.max(1, Math.round(posto.distancia / PASSO_A_PE)) : 0;
     const saidas: (Saida | null)[] = [
@@ -240,7 +242,7 @@ export class Cuidado {
       carro.empurrado
         ? { nome: 'Parar de empurrar', detalhe: 'Volta para dentro e pensa na vida', fazer: () => this.empurrar(false) }
         : { nome: 'Empurrar', detalhe: 'W empurra, A e D viram, S segura. Na subida forte não vai', fazer: () => this.empurrar(true) },
-      descer && { nome: 'Descer do carro', detalhe: 'Fica aí. Depois se vê', fazer: () => { this.fechar(); descer(); } },
+      { nome: 'Descer do carro', detalhe: 'Fica aí. Depois se vê', fazer: () => { this.fechar(); this.rua.descer(); } },
     ];
     this.rua.esperar(true);
     this.painel.pane('O ponteiro deitou e o motor calou.', saidas.filter((s) => s !== null), this.posses.dinheiro);
