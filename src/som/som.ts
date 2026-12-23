@@ -87,7 +87,7 @@ export class Som {
     const carga = p.pedais.acelerador.valor;
     for (const { o, razao } of this.osc) o.frequency.setTargetAtTime((rpm / 30) * razao, t, 0.03);
     this.filtroMotor.frequency.setTargetAtTime((dentro ? 260 : 420) + rpm * 0.12 + carga * 700, t, 0.05);
-    this.ganhoMotor.gain.setTargetAtTime(0.05 + carga * 0.06 + (rpm / 6000) * 0.05, t, 0.06);
+    this.ganhoMotor.gain.setTargetAtTime(!p.dirigindo ? 0 : 0.05 + carga * 0.06 + (rpm / 6000) * 0.05, t, 0.06);
     const { uso, guia } = p.pneus;
     const v = Math.abs(p.carro.velocidade);
     // com o ABS o pneu só reclama baixinho; travado, canta

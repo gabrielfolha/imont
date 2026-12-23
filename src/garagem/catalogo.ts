@@ -45,5 +45,8 @@ export async function carregarCarro(id: string): Promise<ModuloCarro> {
   return m;
 }
 
+/** O que já foi baixado deste carro. */
+export const baixado = (id: string): ModuloCarro | undefined => baixados.get(id);
+
 /** O mesmo, sem esperar: só vale para carro que já passou por `carregarCarro`. */
 export const carroDe = (id: string): ItemGaragem => baixados.get(id) ?? carros.find((c) => c.ficha.id === id) ?? carros[0]!;

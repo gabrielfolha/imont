@@ -201,7 +201,8 @@ describe.each(parados)('versão estacionada %s', (id, criar, ficha, limite) => {
     for (const d of ENXUTOS.has(id) ? rodas : [null]) {
       if (d) c.definirRoda(d.id);
       const l = malhas(c);
-      expect(l.length).toBeLessThanOrEqual(14);
+      // fora a placa, que tem o seu próprio desenho para cada carro ter a dele
+      expect(l.filter((m) => m.name !== 'placa').length).toBeLessThanOrEqual(14);
       expect(triangulos(l), d?.id).toBeLessThanOrEqual(limite);
     }
     expect(c.retrovisores.interno).toBeInstanceOf(Mesh);

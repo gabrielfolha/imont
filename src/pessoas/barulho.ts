@@ -44,7 +44,8 @@ export class Barulho {
     }
   }
 
-  private tocar(p: Pessoa, volume: number, f: (s: Saida) => void): void {
+  /** Um som que sai deste ponto da rua, na altura da câmera. */
+  tocar(p: { x: number; z: number }, volume: number, f: (s: Saida) => void): void {
     const { camera } = this;
     if (!camera) return;
     const onde: V3 = [p.x, camera.position.y, p.z];

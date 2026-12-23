@@ -31,6 +31,8 @@ export function portaDeTeste(j: Jogo) {
       const { pos, rot } = assentar(p.ficha, x, z, rumo, (a, b) => p.palco.mapa.altura(a, b, y));
       p.carro.colocar(pos, rot);
     },
+    /** Senta de uma vez no carro que está com ele. */
+    sentar: () => j.assumir(j.partida.dele),
     carro: (id: string) => j.trocarCarro(id),
     camera: (n: NomeCamera) => j.cameras.trocar(n),
     /** Cena de um cliente do restaurante com o carro do jogador, parado na guia em frente ao portão da esquerda. */

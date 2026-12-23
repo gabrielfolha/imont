@@ -160,6 +160,36 @@ export function desenharPlaca(g: CanvasRenderingContext2D, texto: string) {
   }
 }
 
+/**
+ * Placa de um carro só. A malha dela tem o UV da janela do atlas, e a textura se encaixa ali: o resto do atlas
+ * continua sendo um só para todos os carros iguais.
+ */
+const daPlaca = new Map<string, MeshStandardMaterial>();
+export function materialPlaca(texto: string): MeshStandardMaterial {
+  let m = daPlaca.get(texto);
+  if (m) return m;
+  let t: Texture;
+  if (typeof document === 'undefined') t = textura(new Uint8Array([201, 204, 201, 255]), 1, 1, true);
+  else {
+    const tela = document.createElement('canvas');
+    tela.width = 256;
+    tela.height = 64;
+    const g = tela.getContext('2d')!;
+    g.scale(0.5, 0.5);
+    desenharPlaca(g, texto);
+    t = new CanvasTexture(tela);
+    t.colorSpace = SRGBColorSpace;
+    t.anisotropy = 8;
+  }
+  const [u0, v0, u1, v1] = JANELA.placa;
+  t.repeat.set(1 / (u1 - u0), 1 / (v1 - v0));
+  t.offset.set(-u0 / (u1 - u0), -v0 / (v1 - v0));
+  m = materialAtlas(t);
+  m.name = `placa ${texto}`;
+  daPlaca.set(texto, m);
+  return m;
+}
+
 /** Atlas de 1024 x 512 pintado por `pintar`. Sem navegador (testes), um ponto cinza. */
 export function criarAtlas(pintar: (g: CanvasRenderingContext2D) => void): Texture {
   if (typeof document === 'undefined') return textura(new Uint8Array([120, 120, 120, 255]), 1, 1, true);

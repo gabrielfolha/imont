@@ -1,16 +1,19 @@
 import type { FichaCarro } from '../carros';
+import { catalogo } from '../garagem/catalogo';
 import { mapaDe } from '../lugares/mapas';
 import type { V3 } from '../fisica/matematica';
 import type { Mundo } from '../fisica/mundo';
+import type { Dono } from '../mapa/identidade';
 import type { MalhaFaixa } from '../mapa/malha';
 import type { Mapa } from '../mapa/mapa';
 import { type Missao, criarMissoes } from '../mapa/missoes';
 import type { Objeto } from '../mapa/objetos';
+import { moradores } from '../mapa/moradores';
 import { estacionados } from '../mapa/obstaculos';
 import type { Peca } from '../mapa/pedaco';
 import type { Piso } from '../mapa/pisos';
 import type { Area } from '../mapa/planta';
-import type { Vaga } from '../mapa/vaga';
+import type { Pose, Vaga } from '../mapa/vaga';
 
 /*
  * O PALCO é a única porta por onde um lugar entra no jogo. Rua de bairro, restaurante e cidade respondem às mesmas perguntas:
@@ -82,6 +85,10 @@ export interface Palco {
   missoes: readonly Missao[];
   /** Carros parados e o que mais a missão espalha pelo mapa. */
   soltos: readonly Objeto[];
+  /** De quem é o carro da missão, com a cor e a placa dele. Sem isto, é o do jogador. */
+  carro?: { cor: string; placa: string; dono: Dono };
+  /** Onde o jogador começa a pé. Sem isto, começa ao volante. */
+  aPe?: Pose;
   /** Vagas com nome. Sem nenhuma, para-se onde der. */
   vagas?: readonly VagaDoPalco[];
 }
@@ -90,5 +97,6 @@ export interface Palco {
 export function escola(f: FichaCarro): Palco {
   const mapa = mapaDe('jabuticabas');
   const missoes = criarMissoes(f);
-  return { mapa, missoes, soltos: estacionados(missoes, mapa.altura) };
+  const ficha = (id: string) => catalogo.find((c) => c.id === id)?.ficha;
+  return { mapa, missoes, soltos: [...estacionados(missoes, mapa.altura), ...moradores(mapa.altura, ficha)] };
 }

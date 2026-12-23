@@ -244,7 +244,7 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .chave.pedida { border-color: var(--amarelo); background: rgba(244, 178, 35, 0.17); }
 .chave.minha { opacity: 0.55; cursor: default; }
 .chave.minha small { font-size: 0; }
-.chave.minha small::after { content: 'você está neste'; font-size: 12px; }
+.chave.minha small::after { content: 'com você'; font-size: 12px; }
 
 .cortina { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; background: #0d0f11; opacity: 0; pointer-events: none; transition: opacity 0.17s; }
 .cortina.fechada { opacity: 1; pointer-events: auto; }
