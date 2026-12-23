@@ -4,7 +4,7 @@ import type { Comando } from '../src/jogo/cambio';
 import { type CarroDoTurno, carrosDaRua, comoObjeto } from '../src/jogo/turno/frota';
 import { em, metros } from '../src/jogo/turno/caminho';
 import { lugarNaFaixa } from '../src/jogo/turno/faixa';
-import { PATIO, chegada, dentroDo, pelaRampa } from '../src/jogo/turno/lugar';
+import { PATIO, SAIDA, chegada, dentroDo, pelaRampa } from '../src/jogo/turno/lugar';
 import { ateAFaixa, nascente } from '../src/jogo/turno/rua';
 import { type Sitio, noDesenho } from '../src/jogo/turno/sitio';
 import type { MundoDoTurno } from '../src/jogo/turno/mundo';
@@ -113,9 +113,17 @@ export function naFrente(t: Turno, c: CarroDoTurno): string[] | null {
   return quemMexer(viagem(t, c, naPorta(t, c)), suspeitos)?.mexer ?? null;
 }
 
-/** Caminho deste carro até a porta, com `folga` metros entre a lata e o resto. */
+/** De frente para a rua, no portão de saída. */
+const NA_SAIDA: Pose = { x: SAIDA.x, z: 2.6, rumo: Math.PI };
+/**
+ * Caminho deste carro até a porta, com `folga` metros entre a lata e o resto. Do pátio ele sai pelo portão de saída, no
+ * sentido da rua; pelo de entrada, na cara de quem chega, só se não houver outro jeito.
+ */
 export function trazer(t: Turno, c: CarroDoTurno, folga?: number): Trecho[] {
-  const trechos = ir({ ...viagem(t, c, naPorta(t, c)), ...(folga !== undefined && { folga }) });
+  const v = { ...viagem(t, c, naPorta(t, c)), ...(folga !== undefined && { folga }) };
+  const noPatio = dentroDo(PATIO, c.pose!.x, c.pose!.z) && c.pose!.z > NA_SAIDA.z + 1;
+  const pelaSaida = noPatio ? ir({ ...v, por: (v.por?.length ? v.por : [[]]).map((fila) => [...fila, NA_SAIDA]) }) : null;
+  const trechos = pelaSaida ?? ir(v);
   if (!trechos) throw new Error('não há caminho até a porta');
   return trechos;
 }

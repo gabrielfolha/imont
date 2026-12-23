@@ -16,6 +16,8 @@ const FREADA = 1.3;
 const DE_LADO = 1.2;
 /** Metros que deixa entre ele e o que estiver na frente, na rua e na fila. */
 const RESPEITO = { rua: 1.4, dentro: 0.6 } as const;
+/** E a mais, de frente para o carro que o manobrista está manobrando: ele precisa de lugar para dar ré. */
+const PARA_MANOBRAR = 1.8;
 /** Até onde olha. */
 const VISTA = 14;
 /** Quanto sobra de cada lado do carro para ele passar sem parar. */
@@ -67,7 +69,7 @@ export class Chofer {
   private readonly frente: number;
 
   /** Nos últimos `calma` metros ele já está dentro do lote. */
-  constructor(readonly quem: CarroDaRua, caminho: Caminho, calma: number, private readonly mundo: Pick<MundoDoTurno, 'frota' | 'naRua'>) {
+  constructor(readonly quem: CarroDaRua, caminho: Caminho, calma: number, private readonly mundo: Pick<MundoDoTurno, 'frota' | 'naRua' | 'dirigindo' | 'dele'>) {
     const { ficha } = quem.carro;
     this.estercoMaximo = geometriaDirecao(ficha).estercoMaximo;
     this.frente = ficha.entreEixos / 2 + pontas(ficha).frente;
@@ -108,7 +110,8 @@ export class Chofer {
   /** Metros livres à frente do para-choque, até onde ele olha. `pes` é gente que ele precisa ver. */
   private livre(pes: Pose | null): number {
     const { objeto: { pos }, carro: { ficha } } = this.quem;
-    const { frota, naRua = [] } = this.mundo;
+    const { frota, naRua = [], dirigindo, dele } = this.mundo;
+    const doManobrista = dirigindo && dele !== this.quem && Math.abs(dele.objeto.pos[1] - pos[1]) < 2 ? contornoDe(dele.objeto) : null;
     const rodando = naRua.filter((o) => Math.hypot(o.x - pos[0], o.z - pos[2]) < VISTA + 8);
     const perto = frota.carros.filter((o) => o !== this.quem && Math.abs(o.objeto.pos[1] - pos[1]) < 2 && Math.hypot(o.objeto.pos[0] - pos[0], o.objeto.pos[2] - pos[2]) < VISTA + 6).map((o) => contornoDe(o.objeto));
     const meia = ficha.largura / 2 + APERTO;
@@ -119,6 +122,7 @@ export class Chofer {
       const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
       for (const l of [-meia, 0, meia]) {
         const p: [number, number] = [x + c * l, z - s * l];
+        if (doManobrista && dentroDe(p, doManobrista)) return Math.max(0, d - 0.6 - PARA_MANOBRAR);
         if (perto.some((o) => dentroDe(p, o)) || rodando.some((o) => noMeio(o, p))) return d - 0.6;
         if (pes && Math.hypot(pes.x - p[0], pes.z - p[1]) < 0.75) return d - 0.6;
       }
