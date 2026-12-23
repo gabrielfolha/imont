@@ -28,7 +28,10 @@ describe('ruas da cidade', () => {
       const r = cidade.ruaPerto(m.x, m.z, (q) => q.tipo !== 'servico')!;
       expect(r.onde, v.id).toBe('pista');
       expect(r.distancia + 1, v.id).toBeLessThan(r.via.g);
-      if (v.linha.total > 12) expect(Math.cos(m.rumo - cidade.sentidoEm(m.x, m.z)!), v.id).toBeGreaterThan(0.95);
+      if (v.linha.total <= 12) continue;
+      const segue = Math.cos(m.rumo - cidade.sentidoEm(m.x, m.z)!);
+      // na mão dupla estreita, com carro parado dos dois lados, o trânsito vai por cima do eixo: ali não há lado, e valem as duas mãos
+      expect(!r.via.maoUnica && r.distancia < 0.3 ? Math.abs(segue) : segue, v.id).toBeGreaterThan(0.95);
     }
   });
 
