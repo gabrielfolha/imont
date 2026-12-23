@@ -2,7 +2,7 @@ name: Testes
 
 on:
   push:
-    branches: [noite]
+    branches: ['noite*']
 
 permissions:
   contents: read
