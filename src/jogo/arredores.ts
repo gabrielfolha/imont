@@ -64,6 +64,12 @@ function alturasDe({ forma, pos: [, y] }: Objeto): { base: number; topo: number 
   return { base: y - meia, topo: y + meia };
 }
 
+/** Um carro deste tamanho, com os pneus na altura `y`, bate nisto? Laje e galho passam por cima, e outro andar não conta. */
+export function naAltura(o: Objeto, y: number, { vaoLivre, altura }: FichaCarro): boolean {
+  const { base, topo } = alturasDe(o);
+  return topo > y + vaoLivre && base < y + altura;
+}
+
 interface Visto {
   objeto: Objeto;
   /** Onde ele estava quando foi medido: carro empurrado troca de lugar. */
