@@ -1,3 +1,4 @@
+import './lugares.css';
 import type { Ajuda } from '../jogo/ajustes';
 import type { Partida } from '../jogo/partida';
 import { DicaTecla } from './dica-tecla';
@@ -21,13 +22,17 @@ export class Hud {
   private readonly tempo = el('b');
   private readonly toques = el('b');
   readonly painel = new PainelCarro((t) => this.avisar(t, 'ruim', 0.3));
+  private readonly canto = el('div', { class: 'cantoDireito' });
   private readonly aviso = el('div', { class: 'aviso', role: 'status' });
+  /** Daqui para baixo, em pontos, o canto da esquerda está livre: é onde cabe o espelho desse lado. */
+  livreEsquerda = 92;
   private ajuda: Ajuda = 'normal';
   private avisoAte = 0;
   private medirEm = 0;
   private readonly escrito = new Map<HTMLElement, string>();
 
   constructor() {
+    this.lembrarTeclas([['H', 'teclas'], ['T', 'ajustes'], ['C', 'câmera'], ['Esc', 'menu']]);
     this.raiz.append(
       this.marcador.raiz,
       this.quadro.raiz,
@@ -35,11 +40,17 @@ export class Hud {
       this.sensor.raiz,
       el('div', { class: 'missao' }, this.titulo,
         el('div', { class: 'numeros' }, el('span', {}, 'Tempo ', this.tempo), el('span', {}, 'Toques ', this.toques))),
-      el('div', { class: 'cantoDireito' }, el('kbd', {}, 'H'), ' teclas  ', el('span', {}, el('kbd', {}, 'T'), ' ajustes  ', el('kbd', {}, 'C'), ' câmera  ', el('kbd', {}, 'Esc'), ' menu')),
+      this.canto,
       this.aviso,
       this.painel.raiz,
       this.dica.raiz,
     );
+  }
+
+  /** As teclas que ficam no alto, à direita. Com pouco espaço, só a primeira. */
+  lembrarTeclas(teclas: readonly [tecla: string, faz: string][]): void {
+    const [primeira, ...outras] = teclas.map(([t, faz]) => [el('kbd', {}, t), ` ${faz}  `]);
+    this.canto.replaceChildren(...primeira!, el('span', {}, ...outras.flat()));
   }
 
   /** Troca o minimapa e a visão dos pneus: cada mapa e cada carro tem os seus. */
@@ -79,6 +90,7 @@ export class Hud {
   }
 
   avisar(t: string, tipo: 'ruim' | 'bom' | '' = '', duracao = 1.6): void {
+    if (!t) return;
     this.texto(this.aviso, t);
     this.aviso.className = `aviso visivel ${tipo}`;
     this.avisoAte = performance.now() + duracao * 1000;
@@ -104,5 +116,7 @@ export class Hud {
     const { raiz } = this.quadro;
     this.marcador.quadro.meiaLargura = raiz.offsetWidth / 2;
     this.marcador.quadro.pe = raiz.offsetTop + raiz.offsetHeight;
+    const pedido = this.raiz.querySelector<HTMLElement>('.missao.turno') ?? this.raiz.querySelector<HTMLElement>('.missao')!;
+    this.livreEsquerda = pedido.offsetHeight ? pedido.offsetTop + pedido.offsetHeight + 14 : 18;
   }
 }

@@ -115,6 +115,19 @@ export class Cameras {
     return (this.cena?.destino ?? this.nome) === 'atras';
   }
 
+  /** Largura do menu aberto por cima da vitrine, em pontos. */
+  menu = 540;
+
+  /** Proporção da tela e o desvio que tira o carro de trás do que está na frente dele: o menu à esquerda ou, visto de trás, o quadro de instrumentos. */
+  usarTela(largura: number, altura: number, aPe = false): void {
+    const c = this.camera;
+    c.aspect = largura / altura;
+    if (this.nome === 'vitrine') c.setViewOffset(largura, altura, -Math.min(this.menu / 2, largura * 0.2), 0, largura, altura);
+    else if (this.deTras && !aPe) c.setViewOffset(largura, altura, 0, altura * 0.035, largura, altura);
+    else if (c.view) c.clearViewOffset();
+    c.updateProjectionMatrix();
+  }
+
   encerrarApresentacao(): void {
     if (this.cena) this.trocar(this.cena.destino);
     this.cena = null;

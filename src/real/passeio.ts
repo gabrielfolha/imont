@@ -15,7 +15,7 @@ import { Setas } from '../jogo/setas';
  */
 export class Passeio {
   readonly mundo: Mundo;
-  readonly carro: Carro;
+  carro: Carro;
   readonly pedais = new Pedais();
   readonly setas = new Setas();
   cambio: Cambio;
@@ -26,16 +26,16 @@ export class Passeio {
   private antes: FotoCarro;
   private agora: FotoCarro;
 
-  constructor(J: Jolt, readonly ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
+  constructor(J: Jolt, public ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
     this.mundo = new Mundo(J, [], []);
     this.carro = new Carro(this.mundo, ficha, [0, 400, 0], [0, 0, 0, 1], retrovisores);
     this.cambio = new Cambio(modo, ficha.transmissao);
     this.antes = this.agora = this.carro.foto();
   }
 
-  /** Põe o carro em pé em cima do chão que houver em (x, z), olhando para `rumo`. Devolve falso se ali ainda não há chão. */
-  colocar(x: number, z: number, rumo: number): boolean {
-    const y = this.mundo.alturaAbaixo(x, 600, z, 800);
+  /** Põe o carro em pé em cima do primeiro chão abaixo de `topo` em (x, z), olhando para `rumo`. Devolve falso se ali ainda não há chão. */
+  colocar(x: number, z: number, rumo: number, topo = 600): boolean {
+    const y = this.mundo.alturaAbaixo(x, topo, z, 800);
     if (y === null) return false;
     this.carro.colocar([x, y + 0.12, z], emVolta([0, 1, 0], rumo));
     this.cambio.zerar();
@@ -44,6 +44,16 @@ export class Passeio {
     this.sobra = 0;
     this.antes = this.agora = this.carro.foto();
     return true;
+  }
+
+  /** O jogador passa para o volante de outro carro deste mundo. */
+  assumir(carro: Carro): void {
+    this.carro = carro;
+    this.ficha = carro.ficha;
+    this.cambio = new Cambio(this.cambio.modo, carro.ficha.transmissao);
+    this.pedais.zerar();
+    this.setas.zerar();
+    this.antes = this.agora = carro.foto();
   }
 
   trocarCambio(modo: ModoCambio): void {

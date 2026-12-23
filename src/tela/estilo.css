@@ -150,9 +150,8 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .apresentando > * { display: none; }
 .apresentando > .objetivo { display: block; }
 
-.aviso { position: absolute; left: 50%; bottom: 208px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: var(--fundo); font-weight: 600; opacity: 0; transition: opacity 0.18s; }
+.aviso { position: absolute; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: var(--fundo); font-weight: 600; opacity: 0; transition: opacity 0.18s; }
 .aviso.visivel { opacity: 1; }
-.dentro .aviso { bottom: 122px; }
 .aviso.ruim { color: var(--vermelho); }
 .aviso.bom { color: var(--verde); }
 
@@ -175,8 +174,8 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .teclado { place-self: center; width: min(960px, 100%); padding: 24px 28px; border-radius: 14px; background: #1b2024; display: grid; gap: 7px; }
 .teclado header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-bottom: 8px; }
 .teclado h2 { margin: 0; font-size: 24px; }
-.teclado .legenda { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
-.teclado .legenda span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: var(--do); }
+.teclado .grupos { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+.teclado .grupos span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: var(--do); }
 .teclado .linha { display: flex; gap: 7px; }
 .teclado .linha:nth-of-type(3) { padding-left: 16px; }
 .teclado .tecla, .teclado .vao { flex: 1 1 0; min-width: 0; min-height: 62px; }
@@ -215,7 +214,7 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .turno .numeros { margin-top: 7px; justify-content: space-between; }
 .turno .depois { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--linha); color: #cfccc4; font-size: 13px; }
 .turno .depois:empty { display: none; }
-.paciencia { height: 6px; margin: 9px 0 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.turno .paciencia { position: static; width: auto; height: 6px; margin: 9px 0 3px; border: 0; border-radius: 3px; background: rgba(255, 255, 255, 0.14); box-shadow: none; overflow: hidden; }
 .paciencia i { display: block; height: 100%; width: calc(var(--resta, 1) * 100%); border-radius: 3px; background: var(--verde); }
 .paciencia i[data-humor='medio'] { background: var(--amarelo); }
 .paciencia i[data-humor='ruim'] { background: var(--vermelho); }
