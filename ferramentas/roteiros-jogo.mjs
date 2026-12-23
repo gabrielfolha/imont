@@ -147,7 +147,7 @@ export async function teclas({ pagina, foto }) {
   await pagina.getByRole('button', { name: 'Copiar ajustes' }).click();
   await pagina.waitForTimeout(200);
   console.log('copiado    ', (await pagina.evaluate(() => navigator.clipboard.readText())).replace(/\s+/g, ' '));
-  console.log('salvo      ', await pagina.evaluate(() => localStorage.getItem('imont.ajustes')));
+  console.log('salvo      ', await pagina.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('imont')).ajustes)));
   await pagina.getByRole('button', { name: 'Voltar ao padrão' }).click();
   await t.press('KeyT');
   await t.press('Escape');
@@ -712,7 +712,7 @@ export async function turno({ pagina, foto }) {
   await foto('turno-recado');
   await pagina.waitForTimeout(3600);
   await foto('turno-fim');
-  console.log((await estado(pagina)).tela, await pagina.evaluate(() => localStorage.getItem('imont.progresso')));
+  console.log((await estado(pagina)).tela, await pagina.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('imont')).progresso)));
 }
 
 /** Garagem pelo menu: cor, acabamento, rodas, troca de carro, e a volta para a rua com a escolha. */
@@ -743,7 +743,7 @@ export async function garagem({ pagina, foto }) {
   await pagina.evaluate(() => window.__imont.missao(0));
   await pagina.waitForTimeout(600);
   await foto('box-5');
-  console.log(await pagina.evaluate(() => JSON.stringify([localStorage.getItem('imont.garagem'), JSON.parse(localStorage.getItem('imont.opcoes')).carro])));
+  console.log(await pagina.evaluate(() => JSON.stringify([JSON.parse(localStorage.getItem('imont')).garagem, JSON.parse(localStorage.getItem('imont')).opcoes.carro])));
 }
 
 /** Tela de teclas pelo menu e no meio do jogo, onde ela pausa e devolve. */
