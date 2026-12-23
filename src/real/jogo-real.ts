@@ -224,6 +224,8 @@ export class JogoReal {
     const jogo = new JogoReal(app, video, cena, vistas, sol, luz, cidade, lote, soltas, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await fotos;
+    // enquanto a placa de vídeo compila, o processador espera: é a hora de abrir a de som
+    setTimeout(() => jogo.som.preparar());
     await jogo.aquecer(avisar);
     if (comeco?.pe) await jogo.descerEm(comeco.pe);
     jogo.dia = comeco?.dia ?? null;
