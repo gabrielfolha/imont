@@ -35,9 +35,9 @@ export class Passeio {
     this.antes = this.agora = this.carro.foto();
   }
 
-  /** Põe o carro em pé em cima do chão que houver em (x, z), olhando para `rumo`. Devolve falso se ali ainda não há chão. */
-  colocar(x: number, z: number, rumo: number): boolean {
-    const y = this.mundo.alturaAbaixo(x, 600, z, 800);
+  /** Põe o carro em pé em cima do primeiro chão abaixo de `topo` em (x, z), olhando para `rumo`. Devolve falso se ali ainda não há chão. */
+  colocar(x: number, z: number, rumo: number, topo = 600): boolean {
+    const y = this.mundo.alturaAbaixo(x, topo, z, 800);
     if (y === null) return false;
     this.carro.colocar([x, y + 0.12, z], emVolta([0, 1, 0], rumo));
     this.cambio.zerar();

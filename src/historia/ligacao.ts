@@ -6,19 +6,19 @@ import type { Objeto } from '../mapa/objetos';
 import { Estorvos } from '../pessoas/mente/plano';
 import { type ConsultaCidade, carregarCidade } from '../real/consulta';
 import type { JogoReal } from '../real/jogo-real';
-import { el } from '../tela/dom';
 import { type Caderno, lerCaderno, salvarCaderno } from './caderno';
 import { CarrosParados } from './carros-parados';
-import { Bilhete, Legenda, Ponteiro, Relogio, corDe } from './celular/avisos';
+import { Bilhete, Legenda, Ponteiro, corDe } from './celular/avisos';
 import { Celular } from './celular/celular';
 import type { NoMapa } from './celular/mapa';
 import { Correio } from './correio';
-import { livre } from './dia';
+import { livre, naTela } from './dia';
 import { GenteDaHistoria } from './gente';
 import { CidadeDaHistoria } from './lugares';
 import { Motor } from './motor';
-import { type AoVolante, MundoFisico, type Pose } from './mundo-fisico';
+import { type AoVolante, MundoFisico } from './mundo-fisico';
 import { Placas } from './placas';
+import { type Pose, topo } from './pose';
 import { type JogoDoDia, Rotina } from './rotina';
 import { Ruas } from './ruas';
 import { TurnoEmOutroMapa } from './turno-fora';
@@ -29,7 +29,7 @@ const ALCANCE = 2.4;
 const [GUARDAR, REFAZER_ROTA] = [5, 1.5];
 
 /** O que a história usa de quem roda a cidade. */
-export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'multidao' | 'minimapa' | 'pinturaDe' | 'trocarDeCarro' | 'soltarPonteiro' | 'noEscuro' | 'luz'>;
+export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'multidao' | 'minimapa' | 'pinturaDe' | 'trocarDeCarro' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia'>;
 
 /** A história dentro da cidade: junta o motor, os convites, a gente, os carros e o celular, e conversa com o jogo por um lugar só. */
 export class Historia {
@@ -45,7 +45,6 @@ export class Historia {
   private readonly legenda = new Legenda();
   private readonly bilhete = new Bilhete();
   private readonly ponteiro = new Ponteiro();
-  private readonly relogioNaTela = new Relogio();
   private desenhados: ReturnType<typeof criarEstacionados> | null = null;
   /** Pintura do carro em uso, se ele é de uma missão. */
   private corDaVez: string | null = null;
@@ -91,7 +90,7 @@ export class Historia {
       },
       mudou: () => this.mudou(),
     };
-    jogo.hud.raiz.append(el('div', { class: 'cantoDoDia' }, this.relogioNaTela.raiz, this.ponteiro.raiz), this.legenda.raiz, this.bilhete.raiz, this.celular.raiz);
+    jogo.hud.raiz.append(this.ponteiro.raiz, this.legenda.raiz, this.bilhete.raiz, this.celular.raiz);
     addEventListener('keydown', (e) => this.tecla(e));
     addEventListener('pagehide', () => this.salvar());
     // botão com foco responderia ao Espaço, que é o freio de mão
@@ -115,8 +114,9 @@ export class Historia {
       return h.parados.meu;
     },
     levarCarro: (onde: Pose) => h.parados.levarMeu(onde),
-    porDePe: ({ x, z, rumo }: Pose) => {
-      const y = h.jogo.passeio.mundo.alturaAbaixo(x, 600, z, 800);
+    porDePe: (onde: Pose) => {
+      const { x, z, rumo } = onde;
+      const y = h.jogo.passeio.mundo.alturaAbaixo(x, topo(onde), z, 800);
       if (y !== null) h.jogo.aPe.porEm({ x, z, rumo, y });
     },
     noEscuro: (texto: string, trocar: () => void) => h.jogo.noEscuro(texto, () => {
@@ -132,11 +132,11 @@ export class Historia {
     const { aPe: { fora, quem } } = this.jogo;
     const { meu, aoVolante } = this.parados;
     const c: Caderno = this.motor.caderno;
-    const andando = fora ? { x: quem.x, z: quem.z, rumo: quem.andante.rumo } : null;
+    const andando = fora ? { x: quem.x, y: quem.pe[1], z: quem.z, rumo: quem.andante.rumo } : null;
     // quem para de jogar no carro dos outros volta de pé, ao lado dele
     const { pos, rot } = this.jogo.passeio.foto();
     const [rumo, lado] = [rumoDe(rot), this.jogo.passeio.ficha.largura / 2 + 0.7];
-    c.onde = { carro: meu, pe: andando ?? (aoVolante === 'meu' ? null : { x: pos[0] + Math.cos(rumo) * lado, z: pos[2] - Math.sin(rumo) * lado, rumo }) };
+    c.onde = { carro: meu, pe: andando ?? (aoVolante === 'meu' ? null : { x: pos[0] + Math.cos(rumo) * lado, y: pos[1], z: pos[2] - Math.sin(rumo) * lado, rumo }) };
     salvarCaderno(c);
   }
 
@@ -200,11 +200,15 @@ export class Historia {
     const visual: Visual = posto.cor ? { cor: posto.cor } : (lerVisuais()[posto.ficha.id] ?? {});
     this.jogo.trocarDeCarro(posto.ficha, visual, (retrovisores) => void this.parados.assumir(id, deAntes, retrovisores));
     this.corDaVez = posto.cor;
+    return true;
+  }
+
+  /** O carro em uso é outro, por ter entrado nele ou por tê-lo trazido da garagem. */
+  trocouDeCarro(): void {
     this.gente.assumir(this.jogo.bordo);
     this.mundo.saltou();
     this.mundo.calibrar();
     this.medir();
-    return true;
   }
 
   /** Os parados mudaram: o desenho deles se refaz, e quem anda a pé fica sabendo. */
@@ -262,7 +266,7 @@ export class Historia {
     const { motor, jogo } = this;
     this.gente.desenhar(dt);
     this.ponteiro.mostrar(motor.caderno.tanque);
-    this.relogioNaTela.mostrar(this.rotina.relogio);
+    jogo.dia = naTela(motor.caderno.dia, motor.caderno.dinheiro);
     jogo.luz.mostrar(motor.caderno.dia.minuto);
     this.ponteiro.raiz.hidden = this.parados.aoVolante !== 'meu' || jogo.aPe.fora;
     if (!this.celular.aberto) return;

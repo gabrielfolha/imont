@@ -140,11 +140,18 @@ const noDia = (pagina) => pagina.evaluate(() => {
   return JSON.stringify({ relogio: rotina.relogio, turno: rotina.dia.turno, dica: rotina.dica, dinheiro: motor.caderno.dinheiro, recados: motor.caderno.recados.map((r) => r.texto) });
 });
 
-/** Um dia: acorda, vai trabalhar, volta e dorme. Abrir com IMONT_CONSULTA='?cidade=casa'. */
+/** Um dia: acorda, vai trabalhar, volta e dorme. Abrir com IMONT_CONSULTA='?mundo'. */
 export async function dia({ pagina, foto }) {
   const pausa = (ms) => pagina.waitForTimeout(ms);
+  const jogar = async () => {
+    await pagina.keyboard.press('Enter');
+    await esperar(pagina, () => window.__imont.jogo.tela === 'jogando');
+    await pausa(1500);
+  };
   await historia(pagina);
-  await pausa(1500);
+  await pausa(900);
+  await foto('dia-0-menu');
+  await jogar();
   await foto('dia-1-acorda');
   await pagina.keyboard.press('Tab');
   await pausa(700);
@@ -168,9 +175,9 @@ export async function dia({ pagina, foto }) {
   await esperar(pagina, () => window.__imont?.jogo.expediente && window.__imont.jogo.tela === 'jogando');
   await pausa(1200);
   await foto('dia-5-turno');
-  await Promise.all([pagina.waitForURL(/cidade=casa/), pagina.evaluate(() => window.__imont.jogo.casa.fechou({ id: 'x', ganho: 10, possivel: 10, estrelas: 3, tempo: 90, toques: 0, servicos: [1] }))]);
+  await Promise.all([pagina.waitForURL(/mundo/), pagina.evaluate(() => window.__imont.jogo.casa.fechou({ id: 'x', ganho: 10, possivel: 10, estrelas: 3, tempo: 90, toques: 0, servicos: [1] }))]);
   await esperar(pagina, () => window.__imont?.jogo.historia, 60_000);
-  await pausa(1500);
+  await jogar();
   console.log(await noDia(pagina));
   await foto('dia-6-voltou');
   await aPeEm(pagina, 'casa');

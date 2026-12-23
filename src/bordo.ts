@@ -1,4 +1,4 @@
-import { type Object3D, Vector3 } from 'three';
+import { type InstancedMesh, type Object3D, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from './carros';
 import type { Cenario } from './cenario';
 import { descartarGeometrias } from './cenario/carros';
@@ -14,6 +14,7 @@ import { planejar } from './jogo/manobra';
 import type { Palco } from './jogo/palco';
 import { Partida } from './jogo/partida';
 import { SensorEstacionamento } from './jogo/sensor';
+import { sombrasDosParados } from './tela/contato';
 import type { Fundo } from './tela/fundo';
 import { Minimapa } from './tela/minimapa';
 import { VisaoPneus } from './tela/pneus';
@@ -43,6 +44,7 @@ export class Bordo {
   /** O que é só deste bordo: some da placa junto com ele. */
   private readonly marcas: Object3D[];
   private readonly pecas: Object3D[];
+  private readonly sombras: InstancedMesh;
 
   constructor(J: Jolt, private readonly cenario: Cenario, fundo: Fundo, id: string, palco: Palco, ajustes: Ajustes, cambio: Opcoes['cambio'], exemplar?: string) {
     this.montado = montarCarro(carroDe(id), exemplar);
@@ -72,7 +74,7 @@ export class Bordo {
       };
     });
     this.marcas = this.vagas.flatMap((v) => [v.vaga, v.pare, v.parada].flatMap((o) => (o ? [o.grupo] : [])));
-    this.pecas = [grupo, ...this.marcas];
+    this.pecas = [grupo, (this.sombras = sombrasDosParados(this.partida.obstaculos)), ...this.marcas];
     cenario.cena.add(...this.pecas);
     cenario.estacionar(this.partida.obstaculos);
   }
@@ -94,6 +96,7 @@ export class Bordo {
   sair(): void {
     this.cenario.cena.remove(...this.pecas);
     this.marcas.forEach(descartarGeometrias);
+    this.sombras.dispose();
     this.espelhos.destruir();
     this.partida.destruir();
   }

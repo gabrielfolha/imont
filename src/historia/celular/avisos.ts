@@ -105,16 +105,6 @@ export function respostas(q: PerguntaAberta, responder: (id: string) => void): H
 
 export const dinheiro = (v: number, comSinal = false): string => `${v < 0 ? '−' : comSinal ? '+' : ''}R$ ${Math.abs(Math.round(v))}`;
 
-/** O dia da semana e a hora, no canto. */
-export class Relogio {
-  readonly raiz = el('div', { class: 'relogioDoDia' });
-  private antes = '';
-
-  mostrar(texto: string): void {
-    if (texto !== this.antes) this.raiz.textContent = this.antes = texto;
-  }
-}
-
 /** O ponteiro do combustível, enquanto o painel de cada carro não tem o dele. */
 export class Ponteiro {
   private readonly barra = el('u');

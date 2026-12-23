@@ -1,5 +1,7 @@
 /** O dia do personagem: acorda em casa, trabalha se quiser, tem o tempo livre e dorme. Só regras: não sabe de tela, de física nem de onde se guarda. */
 
+import type { Dia as DiaNaTela } from '../tela/relogio-dia';
+
 /** Minutos do jogo por segundo de quem joga: das dez da manhã às dez da noite são 24 minutos. */
 export const RITMO = 0.5;
 /** Quantos turnos já vêm prontos, um por dia de trabalho da primeira semana. Depois são por regra. */
@@ -67,6 +69,9 @@ const amanhecer = (n: number): Pick<Dia, 'n' | 'minuto' | 'turno' | 'atraso' | '
 };
 
 export const diaNovo = (): Dia => ({ ...amanhecer(1), feitos: [], extras: 0, faltas: 0 });
+
+/** O dia como a tela do jogo o escreve. */
+export const naTela = (d: Dia, dinheiro: number): DiaNaTela => ({ numero: d.n, semana: horarioDe(d.n).nome.toLowerCase(), minutos: d.minuto, dinheiro });
 
 /** "11h30". */
 export function hora(minuto: number): string {

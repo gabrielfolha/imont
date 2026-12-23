@@ -1,5 +1,7 @@
+import { gaveta } from '../jogo/gaveta';
 import { type Dia, diaNovo, limparDia } from './dia';
 import type { Animo } from './passageiro';
+import type { Pose } from './pose';
 import type { Lugar } from './tipos';
 
 /** Mensagem no celular. `minha` é a resposta do jogador. */
@@ -68,8 +70,8 @@ export interface Andamento {
 
 /** O carro dele e, se está a pé, ele. */
 export interface Onde {
-  carro: { x: number; z: number; rumo: number };
-  pe: { x: number; z: number; rumo: number } | null;
+  carro: Pose;
+  pe: Pose | null;
 }
 
 export interface Caderno {
@@ -124,9 +126,9 @@ const ZERADO = { durou: 0, passou: 0, previsto: 0, desde: 0, batidas: 0, saldo: 
 /** Missão guardada por uma versão mais velha: o que ela não tinha começa do zero. */
 const completar = (a: Andamento): Andamento => ({ ...ZERADO, ...a });
 
-const lerPose = (v: unknown): Onde['carro'] | null => {
-  const { x, z, rumo } = objeto<unknown>(v);
-  return [x, z, rumo].every(Number.isFinite) ? { x: x as number, z: z as number, rumo: rumo as number } : null;
+const lerPose = (v: unknown): Pose | null => {
+  const { x, z, rumo, y } = objeto<unknown>(v);
+  return [x, z, rumo].every(Number.isFinite) ? { x: x as number, z: z as number, rumo: rumo as number, ...(Number.isFinite(y) && { y: y as number }) } : null;
 };
 function lerOnde(v: unknown): Onde | null {
   const o = objeto<unknown>(v);
@@ -165,21 +167,15 @@ export function limparCaderno(bruto: unknown): Caderno {
 
 const CHAVE = 'imont.historia';
 
-export function lerCaderno(guarda: Pick<Storage, 'getItem'> | null = globalThis.localStorage ?? null): Caderno {
+export function lerCaderno(guarda: Pick<Storage, 'getItem'> = gaveta.comoArmazenamento): Caderno {
   try {
-    return limparCaderno(JSON.parse(guarda?.getItem(CHAVE) ?? 'null'));
+    return limparCaderno(JSON.parse(guarda.getItem(CHAVE) ?? 'null'));
   } catch {
     return cadernoNovo();
   }
 }
 
-export function salvarCaderno(c: Caderno, guarda: Pick<Storage, 'setItem'> | null = globalThis.localStorage ?? null): void {
-  try {
-    guarda?.setItem(CHAVE, JSON.stringify(c));
-  } catch {
-    // navegação privada ou armazenamento cheio: a história segue, só não lembra
-  }
-}
+export const salvarCaderno = (c: Caderno, guarda: Pick<Storage, 'setItem'> = gaveta.comoArmazenamento): void => guarda.setItem(CHAVE, JSON.stringify(c));
 
 export function anotarRecado(c: Caderno, r: Recado): void {
   c.recados.push(r);

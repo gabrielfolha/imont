@@ -1,5 +1,5 @@
-/* O celular do personagem e o que aparece dele com a tela no bolso. Cores e cantos do painel do jogo. */
-.celular { position: fixed; right: 22px; bottom: 18px; z-index: 3; width: 316px; height: min(660px, calc(100% - 36px)); display: flex; flex-direction: column; padding: 11px 11px 8px; border: 1px solid var(--linha); border-radius: 30px; background: #14181a; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); pointer-events: auto; transform: translateY(calc(100% + 30px)) rotate(3deg); transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); font-variant-numeric: tabular-nums; }
+/* O celular do personagem e o que aparece dele com a tela no bolso. Cores e cantos do painel do jogo; o lugar de cada um é de tela/lugares.css. */
+.celular { z-index: 3; display: flex; flex-direction: column; padding: 11px 11px 8px; border: 1px solid var(--linha); border-radius: 30px; background: #14181a; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); pointer-events: auto; transform: translateY(calc(100% + 30px)) rotate(3deg); transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); font-variant-numeric: tabular-nums; }
 .celular.aberto { transform: none; }
 .celular > header { display: flex; justify-content: space-between; align-items: baseline; padding: 1px 12px 8px; font-size: 12px; color: var(--apagado); }
 .celular > header b { font-size: 15px; color: var(--texto); }
@@ -45,11 +45,10 @@
 .entrou { color: var(--verde); font-weight: 650; }
 .saiu { color: var(--vermelho); font-weight: 650; }
 
-.legenda { position: absolute; left: 50%; bottom: 218px; transform: translateX(-50%); max-width: min(620px, calc(100% - 700px)); min-width: 280px; margin: 0; padding: 9px 18px 10px; border-radius: 10px; background: var(--fundo); text-align: center; text-wrap: balance; font-size: 17px; line-height: 1.35; opacity: 0; transition: opacity 0.16s; }
+.legenda { transform: translateX(-50%); min-width: 280px; margin: 0; padding: 9px 18px 10px; border-radius: 10px; background: var(--fundo); text-align: center; text-wrap: balance; font-size: 17px; line-height: 1.35; opacity: 0; transition: opacity 0.16s; }
 .legenda.visivel { opacity: 1; }
 .legenda b { display: block; font-size: 13px; font-weight: 680; }
-.bilhetes { position: absolute; right: 22px; top: 186px; display: grid; gap: 8px; width: 316px; transition: opacity 0.15s; }
-.semEspelhos .bilhetes { top: 62px; }
+.bilhetes { display: grid; gap: 8px; }
 .bilhete { display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; border-radius: 13px; background: rgba(17, 20, 22, 0.92); animation: bilhete 0.28s ease-out; pointer-events: auto; }
 @keyframes bilhete { from { transform: translateX(26px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .bilhete { animation: none; } .celular { transition: none; } }
@@ -62,17 +61,12 @@
 .notas { display: flex; gap: 5px; }
 .notas i { width: 26px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); }
 .notas i.cheia { background: var(--amarelo); }
-.cantoDoDia { position: absolute; left: 20px; bottom: 262px; display: flex; gap: 6px; }
-.relogioDoDia { padding: 5px 11px; border-radius: 8px; background: var(--fundo); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.combustivel { display: flex; align-items: center; gap: 9px; padding: 6px 11px; border-radius: 8px; background: var(--fundo); color: var(--apagado); }
+.combustivel { position: absolute; left: 20px; bottom: 312px; display: flex; align-items: center; gap: 9px; padding: 6px 11px; border-radius: 8px; background: var(--fundo); color: var(--apagado); }
 .combustivel svg { width: 17px; height: 17px; }
 .combustivel span { display: block; width: 92px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
 .combustivel u { display: block; height: 100%; background: var(--texto); }
 .combustivel.reserva { color: var(--amarelo); }
 .combustivel.reserva u { background: var(--amarelo); }
-.dentro .cantoDoDia { bottom: 222px; }
+.dentro .combustivel { bottom: 272px; }
 /* com o celular na mão, o que mora naquele canto sai de baixo dele */
 .comCelular .cantoDireito { visibility: hidden; }
-.comCelular .creditoMapa { right: 352px; }
-@media (max-width: 1420px) { .comCelular:not(.dentro) .painelCarro { left: calc(50% - 170px); } }
-.comCelular.dentro .painelCarro { right: 356px; }

@@ -5,13 +5,13 @@ import type { PedidoDeTurno, ResultadoDoTurno } from './dia';
 import { type Trabalho, resultadoDe } from './trabalho';
 
 const CHAVE = 'imont.turno';
-/** Onde a cidade começa pelo dia do personagem, e não por um ponto do mapa. */
-export const NA_CIDADE = '?cidade=casa';
 const ALCANCE = 2.6;
 
 interface Bolso {
   pedido?: PedidoDeTurno;
   resultado?: ResultadoDoTurno;
+  /** Com que endereço a cidade estava aberta. */
+  volta?: string;
 }
 
 function ler(): Bolso {
@@ -34,7 +34,7 @@ export class TurnoEmOutroMapa implements Trabalho {
   }
 
   comecar(p: PedidoDeTurno): void {
-    guardar({ pedido: p });
+    guardar({ pedido: p, volta: location.search });
     location.assign('?turno');
   }
 
@@ -48,12 +48,12 @@ export class TurnoEmOutroMapa implements Trabalho {
 
 /** A página do turno: joga o que o dia pediu e volta para a cidade com o resultado. */
 export function fazerTurno(jogo: Jogo): void {
-  const { pedido } = ler();
+  const { pedido, volta = '' } = ler();
   if (!pedido) return;
   const turno = TURNOS[(pedido.n - 1) % TURNOS.length]!;
   jogo.aoFecharTurno = (f) => {
     guardar({ resultado: resultadoDe(f) });
-    location.assign(NA_CIDADE);
+    location.assign(location.pathname + volta);
   };
   jogo.jogar(FASES.findIndex((f) => f.turno === turno), false);
 }

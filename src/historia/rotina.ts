@@ -3,7 +3,7 @@ import { type Aviso, type Dia, type ResultadoDoTurno, acabarTurno, andar, comeca
 import { falar } from './falas';
 import type { CidadeDaHistoria } from './lugares';
 import type { Motor } from './motor';
-import type { Pose } from './mundo-fisico';
+import type { Pose } from './pose';
 import type { Trabalho } from './trabalho';
 import type { Lugar } from './tipos';
 

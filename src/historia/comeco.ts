@@ -1,9 +1,16 @@
 import { carregarCidade } from '../real/consulta';
+import type { Dia as DiaNaTela } from '../tela/relogio-dia';
 import { type Onde, lerCaderno } from './caderno';
+import { naTela } from './dia';
 import { CidadeDaHistoria } from './lugares';
 import { olhandoOCarro } from './rotina';
 import { Ruas } from './ruas';
 import type { Lugar } from './tipos';
+
+/** De onde a vida dele continua. */
+export interface Comeco extends Onde {
+  dia: DiaNaTela;
+}
 
 /** Quem acorda em casa: de pé na calçada, dois passos para o lado do portão, com o carro em frente. */
 export function emCasa(casa: Lugar): Onde {
@@ -11,12 +18,13 @@ export function emCasa(casa: Lugar): Onde {
   return { carro: { x, z, rumo }, pe: { x: porta.x + Math.sin(rumo) * 2, z: porta.z + Math.cos(rumo) * 2, rumo: olhandoOCarro(casa) } };
 }
 
-/** Onde o jogo começa: de onde ele parou ou, na primeira vez, em casa. */
-export async function ondeComecar(base: string): Promise<Onde> {
-  const { onde, casa } = lerCaderno();
+/** De onde ele parou ou, na primeira vez, de casa. */
+export async function ondeComecar(): Promise<Comeco> {
+  const { onde, casa, dia, dinheiro } = lerCaderno();
+  const hoje = naTela(dia, dinheiro);
   // com o carro longe demais, só um dos dois teria chão: ele acorda dentro do carro
-  if (onde) return onde.pe && Math.hypot(onde.pe.x - onde.carro.x, onde.pe.z - onde.carro.z) > 380 ? { ...onde, pe: null } : onde;
-  if (casa) return emCasa(casa);
-  const { vias, cruzamentos, predios } = await carregarCidade(base);
-  return emCasa(new CidadeDaHistoria(new Ruas(vias, cruzamentos), predios).casa());
+  if (onde) return { ...onde, ...(onde.pe && Math.hypot(onde.pe.x - onde.carro.x, onde.pe.z - onde.carro.z) > 380 && { pe: null }), dia: hoje };
+  if (casa) return { ...emCasa(casa), dia: hoje };
+  const { vias, cruzamentos, predios } = await carregarCidade(new URL('cidade/', document.baseURI).href);
+  return { ...emCasa(new CidadeDaHistoria(new Ruas(vias, cruzamentos), predios).casa()), dia: hoje };
 }

@@ -5,13 +5,14 @@ import { CAMADA } from '../fisica/jolt';
 import { type Quat, type V3, rumoDe } from '../fisica/matematica';
 import { assentar } from '../mapa/objetos';
 import { type Forma2, distancia, formaDoCarro } from '../pessoas/mente/plano';
-import type { AoVolante, CarrosDaMissao, Pose } from './mundo-fisico';
+import type { AoVolante, CarrosDaMissao } from './mundo-fisico';
+import { type Pose, topo } from './pose';
 import type { CarroDaMissao } from './tipos';
 
 /** Um carro sem ninguém dentro: um corpo parado na física e uma versão leve na tela. */
 export interface Posto {
   readonly id: string;
-  readonly ficha: FichaCarro;
+  ficha: FichaCarro;
   /** Sem cor, é o do jogador, com a pintura que ele escolheu. */
   readonly cor: string | null;
   onde: Pose;
@@ -51,17 +52,17 @@ export class CarrosParados implements CarrosDaMissao {
   }
 
   /** O último lugar em que o carro em uso estava no chão. */
-  private firme: (Pose & { y: number }) | null = null;
+  private firme: Required<Pose> | null = null;
 
   /** Longe de quem joga, o chão debaixo do carro sai da física e ele despenca. Quando o chão volta, ele volta para onde estava. */
   private segurar(): void {
-    const { passeio } = this;
-    const chao = (p: { x: number; z: number }) => passeio.mundo.alturaAbaixo(p.x, 600, p.z, 800);
+    const { passeio, firme } = this;
+    const chao = (p: Pose) => passeio.mundo.alturaAbaixo(p.x, topo(p), p.z, 800);
     const { pos, rot } = passeio.carro.foto();
-    const y = chao({ x: pos[0], z: pos[2] });
-    if (y !== null && pos[1] > y - 1) this.firme = { x: pos[0], y: pos[1], z: pos[2], rumo: rumoDe(rot) };
-    else if (this.firme && chao(this.firme) !== null) {
-      passeio.colocar(this.firme.x, this.firme.z, this.firme.rumo);
+    const agora = { x: pos[0], y: pos[1], z: pos[2], rumo: rumoDe(rot) };
+    if (chao(agora) !== null) this.firme = agora;
+    else if (firme && chao(firme) !== null) {
+      passeio.colocar(firme.x, firme.z, firme.rumo, topo(firme));
       passeio.cambio.estacionar();
     }
   }
@@ -73,9 +74,20 @@ export class CarrosParados implements CarrosDaMissao {
     if (this.aoVolante !== 'meu') outros.push(this.deAgora());
     if (outros.some((o) => Math.hypot(o.x - onde.x, o.z - onde.z) < 5.5)) return false;
     const p = this.postos.get('meu');
-    if (!p) return passeio.colocar(onde.x, onde.z, onde.rumo);
+    if (!p) return passeio.colocar(onde.x, onde.z, onde.rumo, topo(onde));
     this.soltar(p);
-    p.onde = { x: onde.x, z: onde.z, rumo: onde.rumo };
+    p.onde = { x: onde.x, z: onde.z, rumo: onde.rumo, ...(onde.y !== undefined && { y: onde.y }) };
+    this.assentar(p);
+    this.aoMudar();
+    return true;
+  }
+
+  /** O jogador escolheu outro carro na garagem. Falso se o dele não está parado, e sim em uso. */
+  trocarMeu(ficha: FichaCarro): boolean {
+    const p = this.postos.get('meu');
+    if (!p) return false;
+    this.soltar(p);
+    p.ficha = ficha;
     this.assentar(p);
     this.aoMudar();
     return true;
@@ -83,8 +95,7 @@ export class CarrosParados implements CarrosDaMissao {
 
   private deAgora(): Pose {
     const { pos, rot } = this.passeio.carro.foto();
-    if (this.firme && pos[1] < this.firme.y - 30) return { x: this.firme.x, z: this.firme.z, rumo: this.firme.rumo };
-    return { x: pos[0], z: pos[2], rumo: rumoDe(rot) };
+    return this.firme && pos[1] < this.firme.y - 30 ? this.firme : { x: pos[0], y: pos[1], z: pos[2], rumo: rumoDe(rot) };
   }
 
   por(id: string, carro: CarroDaMissao, onde: Pose): void {
@@ -118,8 +129,9 @@ export class CarrosParados implements CarrosDaMissao {
   private assentar(p: Posto): void {
     const { mundo } = this.passeio;
     const { x, z, rumo } = p.onde;
-    if (mundo.alturaAbaixo(x, 600, z, 800) === null) return;
-    const { pos, rot } = assentar(p.ficha, x, z, rumo, (a, b) => mundo.alturaAbaixo(a, 600, b, 800) ?? 0);
+    const chao = (a: number, b: number) => mundo.alturaAbaixo(a, topo(p.onde), b, 800);
+    if (chao(x, z) === null) return;
+    const { pos, rot } = assentar(p.ficha, x, z, rumo, (a, b) => chao(a, b) ?? 0);
     this.fincar(p, pos, rot);
   }
 
@@ -175,7 +187,7 @@ export class CarrosParados implements CarrosDaMissao {
     const novo = new Carro(passeio.mundo, p.ficha, aqui, assim, retrovisores);
     [novo.pisoEm, novo.molhadoEm] = [velho.pisoEm, velho.molhadoEm];
     passeio.mundo.tirar(velho.corpo);
-    const deixado: Posto = { id: this.aoVolante, ficha: velho.ficha, cor: corDeAntes, onde: { x: pos[0], z: pos[2], rumo: rumoDe(rot) }, assentado: null, sobrando: this.emprestado };
+    const deixado: Posto = { id: this.aoVolante, ficha: velho.ficha, cor: corDeAntes, onde: { x: pos[0], y: pos[1], z: pos[2], rumo: rumoDe(rot) }, assentado: null, sobrando: this.emprestado };
     this.postos.set(deixado.id, deixado);
     passeio.assumir(novo);
     this.aoVolante = id;

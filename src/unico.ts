@@ -1,0 +1,201 @@
+import { Carro } from './fisica/carro';
+import { rumoDe } from './fisica/matematica';
+import { carregarCarro, carroDe } from './garagem/catalogo';
+import { montarCarro } from './garagem/modelos';
+import { lerVisuais } from './garagem/visual';
+import { salvarOpcoes } from './jogo/ajustes';
+import type { Acao } from './jogo/entrada';
+import { gaveta } from './jogo/gaveta';
+import { type Onde, lerOnde, salvarOnde } from './jogo/onde';
+import type { JogoReal, PorCima } from './real/jogo-real';
+import { el } from './tela/dom';
+import { Garagem } from './tela/garagem';
+import { LARGURA_AJUSTES, painelAjustes } from './tela/menus';
+import { MenuUnico } from './tela/menu-unico';
+import { TelaTeclas } from './tela/teclado';
+
+/** De quanto em quanto tempo o lugar do carro é guardado, em segundos, e quanto ele precisa ter andado, em metros. */
+const [GUARDAR, ANDOU] = [5, 0.5];
+/** O que é da vida do personagem e some ao começar do zero. */
+const VIDA = ['historia', 'lugar'];
+
+/** O mundo único: põe o menu, a garagem, os ajustes e as teclas por cima da cidade e guarda onde o carro ficou. */
+export class MundoUnico implements PorCima {
+  private readonly menu: MenuUnico;
+  private readonly painel: HTMLElement;
+  private readonly teclas = new TelaTeclas(() => this.verTeclas(false));
+  private readonly visuais = lerVisuais();
+  private garagem: Garagem | null = null;
+  private naGaragem = false;
+  /** A tela de teclas parou o jogo: fechar volta a jogar. */
+  private teclasPausaram = false;
+  private comecou: boolean;
+  private pausouEm = 0;
+  private relogio = GUARDAR;
+  private guardado: Onde | null = lerOnde();
+
+  constructor(private readonly jogo: JogoReal, private readonly app: HTMLElement) {
+    this.comecou = this.guardado !== null;
+    this.menu = new MenuUnico(jogo.opcoes, jogo.indice.creditos, {
+      jogar: () => jogo.pausar(false),
+      garagem: () => this.abrirGaragem(),
+      teclas: () => this.verTeclas(true),
+      opcoesMudaram: () => this.usarOpcoes(),
+      doZero: () => this.doZero(),
+    });
+    this.painel = painelAjustes(jogo.ajustes, jogo.opcoes, () => this.usarOpcoes());
+    jogo.hud.lembrarTeclas([['H', 'teclas'], ['Tab', 'celular'], ['C', 'câmera'], ['Esc', 'menu']]);
+    app.append(this.menu.raiz, this.painel, this.teclas.raiz);
+    jogo.passeio.ajustes = jogo.ajustes;
+    this.usarOpcoes();
+    addEventListener('pagehide', () => this.guardar());
+    document.addEventListener('visibilitychange', () => document.hidden && this.guardar());
+    // o jogo começa no menu, com o carro na vitrine
+    jogo.porCima = this;
+    jogo.cameras.menu = 420;
+    jogo.cameras.trocar('vitrine');
+    jogo.pausar(true);
+  }
+
+  get tapado(): number {
+    return this.painel.hidden ? 0 : LARGURA_AJUSTES;
+  }
+
+  private usarOpcoes(): void {
+    const { opcoes, passeio, hud, som } = this.jogo;
+    passeio.trocarCambio(opcoes.cambio);
+    som.ligado = opcoes.som;
+    // sem vaga marcada não há passo a passo
+    hud.usarAjuda(opcoes.ajuda === 'completa' ? 'normal' : opcoes.ajuda);
+  }
+
+  pausou(sim: boolean): void {
+    const { jogo } = this;
+    this.painel.hidden = true;
+    // a janela pode ser escondida com a garagem aberta: ela continua lá
+    if (this.naGaragem) return;
+    if (sim) {
+      this.pausouEm = performance.now();
+      this.guardar();
+      this.mostrarMenu();
+    } else {
+      this.comecou = true;
+      this.menu.esconder();
+      jogo.som.iniciar();
+      if (jogo.cameras.nome === 'vitrine') {
+        jogo.cameras.trocar('atras');
+        jogo.hud.painel.ligar();
+      }
+      (document.activeElement as HTMLElement | null)?.blur();
+      if (jogo.entrada.peloTrackpad && !jogo.entrada.imposto) void jogo.entrada.prender();
+    }
+    // no começo a rua aparece limpa atrás do menu
+    jogo.hud.raiz.hidden = sim && jogo.cameras.nome === 'vitrine';
+  }
+
+  private mostrarMenu(): void {
+    const { ficha, fabrica } = montarCarro(carroDe(this.jogo.opcoes.carro));
+    this.menu.mostrar({ comecou: this.comecou, dia: this.jogo.dia, carro: ficha.nome, cor: this.visuais[ficha.id]?.cor ?? fabrica.cor });
+  }
+
+  agir(a: Acao): boolean {
+    // Esc com o ponteiro preso chega duas vezes: soltou o ponteiro e apertou a tecla
+    const repetida = a === 'pausar' && performance.now() - this.pausouEm < 250;
+    const fecha = a === 'pausar' || a === 'seguir';
+    if (this.teclas.aberta) {
+      if ((fecha || a === 'teclas') && !repetida) this.verTeclas(false);
+      return true;
+    }
+    if (this.naGaragem) {
+      if (fecha) this.garagem!.sair();
+      return true;
+    }
+    if (a === 'teclas') this.verTeclas(true);
+    else if (a === 'ajustes') this.painel.hidden = this.jogo.tela !== 'jogando' || !this.painel.hidden;
+    else if (a === 'pausar' && !this.painel.hidden) this.painel.hidden = true;
+    else if (this.jogo.tela !== 'pausado' || a === 'som') return false;
+    else if (a === 'seguir') this.jogo.pausar(false);
+    // no menu do começo não há jogo para onde voltar com o Esc
+    else if (a === 'pausar' && !repetida && !this.menu.voltar() && this.jogo.cameras.nome !== 'vitrine') this.jogo.pausar(false);
+    return true;
+  }
+
+  private verTeclas(sim: boolean): void {
+    if (sim) {
+      this.teclasPausaram = this.jogo.tela === 'jogando';
+      if (this.teclasPausaram) this.jogo.pausar(true);
+    } else if (this.teclasPausaram) this.jogo.pausar(false);
+    this.teclas.mostrar(sim);
+  }
+
+  quadro(dt: number): boolean {
+    if (this.naGaragem) {
+      const { largura, altura } = this.jogo.video;
+      this.garagem!.quadro(largura, altura, dt);
+      return true;
+    }
+    if (this.jogo.tela === 'jogando' && (this.relogio -= dt) <= 0) this.guardar();
+    return false;
+  }
+
+  /** O lugar do carro: na pausa, ao sair da página e de tempos em tempos. */
+  private guardar(): void {
+    this.relogio = GUARDAR;
+    if (!this.comecou) return;
+    const { pos: [x, y, z], rot } = this.jogo.passeio.foto();
+    const g = this.guardado;
+    if (g && Math.hypot(g.x - x, g.z - z) < ANDOU) return;
+    salvarOnde((this.guardado = { x, y, z, rumo: rumoDe(rot) }));
+  }
+
+  private abrirGaragem(): void {
+    if (!this.garagem) {
+      this.garagem = new Garagem(this.jogo.video.r, this.visuais, (id) => void this.sairDaGaragem(id));
+      this.app.append(this.garagem.raiz);
+    }
+    this.menu.esconder();
+    this.jogo.hud.raiz.hidden = true;
+    this.naGaragem = true;
+    void this.garagem.abrir(this.jogo.opcoes.carro);
+  }
+
+  private async sairDaGaragem(id: string): Promise<void> {
+    const { jogo } = this;
+    // o modelo volta do prato para a rua
+    jogo.cena.add(jogo.modelo.grupo);
+    if (id && id !== jogo.opcoes.carro) await this.trocarCarro(id);
+    this.naGaragem = false;
+    jogo.hud.raiz.hidden = jogo.cameras.nome === 'vitrine';
+    this.mostrarMenu();
+  }
+
+  /** O carro escolhido entra no lugar do que estava na rua. */
+  async trocarCarro(id: string): Promise<void> {
+    const cobre = el('div', { class: 'trazendo', role: 'status' }, 'Trazendo o carro');
+    this.app.append(cobre);
+    try {
+      const { ficha } = await carregarCarro(id);
+      const { jogo } = this;
+      const { passeio } = jogo;
+      jogo.opcoes.carro = ficha.id;
+      salvarOpcoes(jogo.opcoes);
+      // ao volante do carro de outra pessoa, o dele é um dos que estão parados
+      if (jogo.historia?.parados.trocarMeu(ficha)) return;
+      jogo.trocarDeCarro(ficha, this.visuais[ficha.id] ?? {}, (retrovisores) => {
+        const velho = passeio.carro;
+        const { pos, rot } = velho.foto();
+        // um palmo acima, para um carro mais baixo ou mais alto assentar sozinho
+        passeio.assumir(new Carro(passeio.mundo, ficha, [pos[0], pos[1] + 0.12, pos[2]], rot, retrovisores));
+        passeio.mundo.tirar(velho.corpo);
+      });
+      this.usarOpcoes();
+    } finally {
+      cobre.remove();
+    }
+  }
+
+  private doZero(): void {
+    gaveta.esquecer(...VIDA);
+    location.reload();
+  }
+}

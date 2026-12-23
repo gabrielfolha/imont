@@ -2,7 +2,7 @@ import type { Predio } from '../../real/formato';
 import { el } from '../../tela/dom';
 import { COR, Quadrinho } from '../../tela/fundo';
 import type { CidadeDaHistoria } from '../lugares';
-import type { Pose } from '../mundo-fisico';
+import type { Pose } from '../pose';
 import type { TipoMarco } from '../tipos';
 
 const [LARGURA, ALTURA] = [292, 214];
