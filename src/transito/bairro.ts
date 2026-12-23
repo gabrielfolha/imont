@@ -1,7 +1,7 @@
 import type { V3 } from '../fisica/matematica';
 import type { Passeio, RedeAPe, Travessia } from '../pessoas/mente/rede';
 import { Linha, type NaLinha, type P2, anguloEntre, curva } from './linha';
-import type { Bairro, Passagem, Via } from './rede';
+import type { Bairro, Passagem, PosteDeFarol, Via } from './rede';
 import { type Fase, Semaforo } from './semaforo';
 
 /** Onde ruas se encontram, ou onde uma acaba. */
@@ -71,6 +71,7 @@ class Construtor {
   private readonly farois = new Map<string, Semaforo>();
   private readonly passeios: Passeio[] = [];
   private readonly travessias: Travessia[] = [];
+  private readonly postes: PosteDeFarol[] = [];
   private readonly meios = new Map<string, Linha>();
   private readonly bracos = new Map<string, Braco[]>();
 
@@ -87,7 +88,7 @@ class Construtor {
     for (const n of this.nos) this.cruzar(n);
     for (const n of this.nos) this.calcar(n);
     const aPe: RedeAPe = { passeios: this.passeios, travessias: this.travessias };
-    return { vias: this.vias, farois: this.farois, aPe };
+    return { vias: this.vias, farois: this.farois, aPe, postes: this.postes };
   }
 
   private bracosDe(n: No): Braco[] {
@@ -189,6 +190,16 @@ class Construtor {
       fases.push({ verdes: par.map(grupo), pes: [], verde });
     }
     fases.push({ verdes: [], pes: bracos.map((b) => `faixa:${b.rua.id}:${n.id}`), verde: pes });
+    for (const b of bracos) {
+      const l = this.meios.get(b.rua.id)!;
+      const d = b.corte + ATE_FAIXA - 0.35;
+      const [fora, chega] = [b.rua.pista / 2 + 0.42, b.comeca ? -1 : 1];
+      const lado = (k: number): P2 => {
+        const p = l.em(b.comeca ? d : l.total - d, k * chega * fora);
+        return [p.x, p.z];
+      };
+      this.postes.push({ cruzamento: n.id, grupo: b.rua.maoUnica && b.comeca ? null : grupo(b), faixa: `faixa:${b.rua.id}:${n.id}`, direita: lado(-1), esquerda: lado(1), rumo: b.rumo + Math.PI });
+    }
     const s = new Semaforo(fases, atraso);
     this.farois.set(n.id, s);
     return s;

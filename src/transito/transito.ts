@@ -1,6 +1,7 @@
 import { sorteio } from '../cenario/ruido';
 import { type Forma2, distancia } from '../pessoas/mente/plano';
 import { CARRO, type Frente, type Jeito, Motorista, OLHA, type Trecho, type Veiculo } from './motorista';
+import { LinhaDeOnibus } from './onibus';
 import type { RedeViaria, Via } from './rede';
 import type { Cor } from './semaforo';
 
@@ -47,6 +48,11 @@ export class Transito {
   private readonly sorte: () => number;
   private sobra = 0;
   tempo = 0;
+  /** Segundos que já passaram desde o último passo: o desenho adianta os carros por eles. */
+  get resto(): number {
+    return this.sobra;
+  }
+
   estorvos: readonly Estorvo[] = [];
   /** Tem alguém a pé na faixa, ou esperando para atravessar? */
   aPe: (travessia: string) => 'ninguém' | 'espera' | 'passa' = () => 'ninguém';
@@ -66,9 +72,16 @@ export class Transito {
   }
 
   por(veiculo: Veiculo = CARRO, jeito = this.jeito()): Motorista {
-    const m = new Motorista(this.motoristas.length, veiculo, jeito, this.rede, (d) => d[Math.floor(this.sorte() * d.length)]!);
+    const m: Motorista = new Motorista(this.motoristas.length, veiculo, jeito, this.rede, (d) => m.linha?.escolher(d, this.rede) ?? d[Math.floor(this.sorte() * d.length)]!);
     this.motoristas.push(m);
     this.fora.add(m);
+    return m;
+  }
+
+  /** Um ônibus que faz sempre estas ruas, na ordem, e para nos pontos delas. */
+  porOnibus(veiculo: Veiculo, vias: readonly string[]): Motorista {
+    const m = this.por(veiculo, { pressa: 0.85, folga: 1.6, paciencia: 5 });
+    m.linha = new LinhaDeOnibus(vias, this.sorte);
     return m;
   }
 
@@ -77,7 +90,8 @@ export class Transito {
     const ruas = [...this.rede.vias.values()].filter((v) => !v.passa && v.linha.total > 16);
     for (const m of [...this.fora]) {
       for (let i = 0; i < 40 && this.fora.has(m); i++) {
-        const via = ruas[Math.floor(this.sorte() * ruas.length)]!;
+        const minhas = m.linha ? ruas.filter((v) => m.linha!.vias.includes(v.id)) : ruas;
+        const via = minhas[Math.floor(this.sorte() * minhas.length)]!;
         const c = m.veiculo.comprimento;
         const s = c + this.sorte() * Math.max(0, via.linha.total - c - 6);
         this.medir();
@@ -130,7 +144,7 @@ export class Transito {
 
   private entrar(m: Motorista): void {
     if (!this.entradas.length) return;
-    const via = this.entradas[Math.floor(this.sorte() * this.entradas.length)]!;
+    const via = m.linha ? this.rede.vias.get(m.linha.vias[0]!)! : this.entradas[Math.floor(this.sorte() * this.entradas.length)]!;
     const c = m.veiculo.comprimento;
     const { x, z } = via.linha.em(c / 2);
     if (this.quem(via.id).some((o) => o.tras < c + 9) || !this.escondido(x, z)) return;
@@ -150,6 +164,8 @@ export class Transito {
     if (faixa !== null) frente.push({ metros: faixa, v: 0, sobra: 0.35 });
     const barreira = this.barreira(m);
     if (barreira) frente.push(barreira);
+    const ponto = m.linha?.passo(m, this.rede, dt) ?? null;
+    if (ponto !== null) frente.push({ metros: ponto, v: 0, sobra: 0.25 });
     m.naVez = vez !== null && vez < 4 && m.v < 0.3 ? m.naVez + dt : 0;
     const v = m.v;
     m.passo(dt, frente);
@@ -366,6 +382,7 @@ export class Transito {
       if (Math.abs(m.lado) < 0.05) m.contorna = 0;
       return m.lado > 0 ? -1 : 1;
     }
+    if (m.linha?.seta) return m.linha.seta;
     for (const { via, ini } of m.rota) {
       if (!via.passa || ini + via.linha.total * 0.7 < m.s) continue;
       return ini - m.s < 28 ? via.passa.vira : 0;

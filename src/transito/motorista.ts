@@ -1,4 +1,5 @@
 import type { NaLinha } from './linha';
+import type { LinhaDeOnibus } from './onibus';
 import type { RedeViaria, Via } from './rede';
 
 /** Medidas de quem anda na rua, em metros. */
@@ -73,7 +74,8 @@ export class Motorista {
   /** Pisca para que lado: 1 esquerda, -1 direita. */
   seta: -1 | 0 | 1 = 0;
   freando = false;
-  alerta = false;
+  /** Só o ônibus tem linha: as paradas dele, e quanto as portas estão abertas. */
+  linha: LinhaDeOnibus | null = null;
 
   constructor(readonly id: number, readonly veiculo: Veiculo, readonly jeito: Jeito, private readonly rede: RedeViaria, private readonly escolher: (depois: readonly string[]) => string) {}
 

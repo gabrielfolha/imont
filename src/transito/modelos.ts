@@ -1,0 +1,17 @@
+import { type FabricaCarro, carros, criarHatch91Estacionado, criarLumiar4Estacionado } from '../carros';
+import { carregarCarro, catalogo } from '../garagem/catalogo';
+import type { ModeloDaRua } from './desenho';
+
+const PRONTOS: Record<string, FabricaCarro> = { hatch91: criarHatch91Estacionado, lumiar4: criarLumiar4Estacionado };
+
+/** Os carros da garagem que têm versão leve: os que já vieram com o jogo e, com `todos`, os que ainda precisam baixar. */
+export async function modelosDaRua(todos = true): Promise<ModeloDaRua[]> {
+  const lista: ModeloDaRua[] = carros.flatMap(({ ficha }) => (PRONTOS[ficha.id] ? [{ ficha, leve: PRONTOS[ficha.id]! }] : []));
+  if (!todos) return lista;
+  for (const c of catalogo) {
+    if (PRONTOS[c.id]) continue;
+    const { criarEstacionado } = await carregarCarro(c.id);
+    if (criarEstacionado) lista.push({ ficha: c.ficha, leve: criarEstacionado });
+  }
+  return lista;
+}
