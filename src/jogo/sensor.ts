@@ -1,5 +1,5 @@
 import type { FichaCarro } from '../carros';
-import { pontas } from '../fisica/forma';
+import { contorno } from '../fisica/forma';
 import type { Marcha } from '../fisica/trem';
 import { type Arredores, dentroDe } from './arredores';
 import type { Ponto } from './via';
@@ -66,6 +66,23 @@ function ateLado(o: Olho, a: Ponto, b: Ponto): number {
   return menor;
 }
 
+/** Na pele do para-choque da frente (`s` 1) ou de trás (-1), a `x` do meio do carro. */
+function naPonta(corpo: readonly Ponto[], x: number, s: 1 | -1): Ponto {
+  let z = -Infinity;
+  corpo.forEach((a, i) => {
+    const b = corpo[(i + 1) % corpo.length]!;
+    if (Math.min(a[0], b[0]) <= x && Math.max(a[0], b[0]) >= x && a[0] !== b[0]) z = Math.max(z, s * (a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0])));
+  });
+  return [x, s * z];
+}
+
+/** O que mais avança para esse rumo, três dedos para dentro: a quina que encosta lê zero. */
+function naQuina(corpo: readonly Ponto[], rumo: number): Ponto {
+  const [dx, dz] = direcao(rumo);
+  const [x, z] = corpo.reduce((m, p) => (p[0] * dx + p[1] * dz > m[0] * dx + m[1] * dz ? p : m));
+  return [x - dx * 0.04, z - dz * 0.04];
+}
+
 /** Sensor de estacionamento: oito olhos nos para-choques, seis setores no painel e um bipe. Só enxerga o que tem altura; guia, não. */
 export class SensorEstacionamento {
   private readonly olhos: Olho[];
@@ -73,16 +90,16 @@ export class SensorEstacionamento {
   private parado = 0;
 
   constructor(f: FichaCarro) {
-    const { frente, traseira } = pontas(f);
-    const l = f.largura / 2;
+    const corpo = contorno(f);
     const G = Math.PI / 180;
     this.olhos = [];
-    for (const [nome, z, giro, s] of [['frente', frente, 0, 1], ['tras', traseira, Math.PI, -1]] as const) {
+    for (const [nome, giro, s] of [['frente', 0, 1], ['tras', Math.PI, -1]] as const) {
       for (const lado of [1, -1] as const) {
         const quina = `${nome}${lado > 0 ? 'Esquerda' : 'Direita'}` as Setor;
+        const rumo = giro + lado * s * 52 * G;
         this.olhos.push(
-          { setor: nome, onde: [lado * l * 0.45, z], rumo: giro, abre: 42 * G, alcance: ALCANCE.meio },
-          { setor: quina, onde: [lado * (l - 0.06), z - s * 0.1], rumo: giro + lado * s * 52 * G, abre: 44 * G, alcance: ALCANCE.quina },
+          { setor: nome, onde: naPonta(corpo, lado * f.largura * 0.22, s), rumo: giro, abre: 42 * G, alcance: ALCANCE.meio },
+          { setor: quina, onde: naQuina(corpo, rumo), rumo, abre: 44 * G, alcance: ALCANCE.quina },
         );
       }
     }

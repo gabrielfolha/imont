@@ -4,7 +4,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { COR_NEBLINA, criarAmbiente, criarCeu, criarSol } from '../src/cenario/ceu';
 import { materiaisDaMalha } from '../src/cenario/index';
 import { criarMateriais } from '../src/cenario/materiais';
-import { criarMestre } from '../src/cenario/superficie';
 import { carregarTexturas } from '../src/cenario/texturas';
 import { criarComPortas } from '../src/carros/onibus';
 import { sortearAparencia } from '../src/pessoas/aparencia';
@@ -48,7 +47,7 @@ giro.target.set(1, 0.5, 1);
 
 const bairro = bairroDeTeste();
 const altura = alturaDoBairro(bairro);
-cena.add(desenharBairro(bairro, NOS, RUAS, criarMateriais(), materiaisDaMalha(criarMestre(await carregarTexturas(r, () => undefined)))));
+cena.add(desenharBairro(bairro, NOS, RUAS, criarMateriais(), materiaisDaMalha(await carregarTexturas(r, () => undefined))));
 
 const pontos = pontosNaRua(bairro, altura);
 cena.add(pontos.grupo);

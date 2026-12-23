@@ -1,4 +1,5 @@
 import type { ModeloCarro } from '../carros';
+import { dobrarEspelhos } from '../carros/comum/espelhos';
 import type { FotoCarro } from '../fisica/carro';
 import type { Partida } from '../jogo/partida';
 import { contatoDe } from './contato';
@@ -19,6 +20,7 @@ export function posicionar(m: ModeloCarro, f: FotoCarro, volante: number): void 
     roda.rotation.set(r.giro, r.esterco, 0, 'YXZ');
   });
   m.volante.rotation.z = -volante;
+  dobrarEspelhos(m, f.espelhos);
   const y = (i: number) => f.rodas[i]!.centro[1];
   contatoDe(m.grupo)?.assentar([y(0), y(1), y(2), y(3)]);
   m.grupo.updateMatrixWorld(true);

@@ -51,6 +51,7 @@ import { cartaoTurno } from './tela/cartao-turno';
 import { Cortina } from './tela/cortina';
 import { el } from './tela/dom';
 import { espelhosNaTela, trocarEspelhos } from './tela/espelhos-na-tela';
+import { EstaloDoEspelho } from './tela/estalo-do-espelho';
 import { Garagem } from './tela/garagem';
 import { Hud } from './tela/hud';
 import { LicaoRe } from './tela/licao';
@@ -95,6 +96,7 @@ export class Jogo {
   readonly hud = new Hud();
   /** Tanque, pneus e bolso. */
   private readonly cuidado: Cuidado;
+  private readonly estalo = new EstaloDoEspelho(this.som, (t) => this.hud.avisar(t, '', 2.4));
   private readonly licaoRe = new LicaoRe((t, s) => this.hud.avisar(t, '', s));
   private readonly licaoOlhar = new LicaoOlhar((t, s) => this.hud.avisar(t, '', s));
   readonly menu: Menu;
@@ -259,6 +261,7 @@ export class Jogo {
       const { objeto } = b.partida.dele;
       if (i.em.forma.tipo === 'carro' && i.quem !== objeto && i.em !== objeto) this.som.batida(i.velocidade / (1 + this.cameras.camera.position.distanceTo(this.alvo.fromArray(i.onde)) / 8));
     };
+    this.estalo.ligar(b.partida.frota, () => b.partida.dele, () => this.cameras.camera);
     b.partida.frota.aoSoltarFreio = () => this.hud.avisar('A pancada soltou o freio de mão do outro carro', 'ruim');
     this.ligar(b);
     b.mostrarVaga();
@@ -749,7 +752,7 @@ export class Jogo {
     else if (a === 'setaDireita') setas.alternar('direita');
     else if (a === 'alerta') setas.alternarAlerta();
     else if (a === 'camera') this.cameras.proxima();
-    else if (a === 'espelhos') this.hud.avisar(trocarEspelhos(this.opcoes, this.cameras.nome === 'motorista'));
+    else if (a === 'espelhos') this.partida.frota.abrirEspelhos(this.partida.dele) || this.hud.avisar(trocarEspelhos(this.opcoes, this.cameras.nome === 'motorista'));
     else if (a === 're') {
       if (!cambio.alternarRe(v)) return this.hud.avisar('Devagar: a ré só engata com o carro quase parado');
       this.entrada.tirarPe();

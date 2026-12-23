@@ -1,6 +1,7 @@
 import './estilo-real.css';
 import { FogExp2, Scene, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
+import { centrosDosEspelhos } from '../carros/comum/espelhos';
 import { CarrosNaRua } from '../cenario/carros';
 import { Cuidado, type Rua } from '../cuidado';
 import { RESERVA } from '../fisica/tanque';
@@ -39,6 +40,7 @@ import { Cortina } from '../tela/cortina';
 import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
 import { botao, el } from '../tela/dom';
 import { espelhosNaTela, trocarEspelhos } from '../tela/espelhos-na-tela';
+import { EstaloDoEspelho } from '../tela/estalo-do-espelho';
 import { Hud } from '../tela/hud';
 import { CLIQUE_PARA_OLHAR, LicaoOlhar } from '../tela/licao-olhar';
 import { Medidor } from '../tela/medidor';
@@ -82,15 +84,6 @@ export interface PorCima {
   readonly tapado: number;
 }
 
-/** Os espelhos são medidos com o carro na origem. */
-function espelhar(modelo: ModeloCarro, ficha: FichaCarro): { espelhos: Retrovisores; pontos: V3[] } {
-  const { grupo, retrovisores } = modelo;
-  grupo.position.set(0, 0, 0);
-  grupo.quaternion.identity();
-  grupo.updateMatrixWorld(true);
-  return { espelhos: new Retrovisores(modelo, ficha), pontos: [retrovisores.esquerdo, retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray()) };
-}
-
 /** A cidade real, dirigível: junta o carregamento por blocos, a física, a tela e os comandos. */
 export class JogoReal {
   readonly ajustes = lerAjustes();
@@ -100,6 +93,7 @@ export class JogoReal {
   readonly hud = new Hud();
   /** Tanque, pneus e bolso. */
   readonly cuidado: Cuidado;
+  private readonly estalo = new EstaloDoEspelho(this.som, (t) => this.hud.avisar(t, '', 2.4));
   readonly entrada: Entrada;
   readonly medidor: Medidor;
   tela: Tela = 'jogando';
@@ -171,8 +165,7 @@ export class JogoReal {
     const montado = montarCarro(await carregarCarro(opcoes.carro));
     const { ficha, modelo } = montado;
     vestir(montado, lerVisuais()[ficha.id]);
-    const { espelhos, pontos } = espelhar(modelo, ficha);
-    const passeio = new Passeio(J, ficha, lerAjustes(), opcoes.cambio, pontos);
+    const passeio = new Passeio(J, ficha, lerAjustes(), opcoes.cambio, centrosDosEspelhos(modelo));
     await avisar(0.5, 'Estacionando os carros da rua');
     await aquecerFrota();
     // entrar em qualquer carro da rua pede o modelo inteiro dele à mão
@@ -197,7 +190,7 @@ export class JogoReal {
     await cidade.esperar(x, z);
     passeio.colocar(x, z, rumo, comeco ? topo(comeco.carro) : undefined);
     await avisar(0.8, 'Aquecendo a placa de vídeo');
-    const jogo = new JogoReal(app, video, cena, sol, luz, cidade, lote, passeio, modelo, espelhos, indice, mapas);
+    const jogo = new JogoReal(app, video, cena, sol, luz, cidade, lote, passeio, modelo, new Retrovisores(modelo, ficha), indice, mapas);
     jogo.usarVida(await Vida.abrir(mapas, jogo.som));
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await jogo.aquecer(avisar);
@@ -222,7 +215,10 @@ export class JogoReal {
     this.aPe = new APe(cena, new Multidao({ passeios: [], travessias: [] }, new Estorvos([]), 1), (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
     this.aPe.assumir(this.bordo);
     this.aPe.aoTrocar = (fora) => this.trocarDeLugar(fora);
-    this.aPe.aoEscolher = (c) => this.passarPara(c);
+    this.aPe.aoEscolher = (c) => {
+      this.passarPara(c);
+      this.hud.avisar(`${c.carro.ficha.nome}, placa ${c.identidade.placa}`, '', 2.4);
+    };
     this.atendimento = new Atendimento(cena, () => this.bordo);
     cena.add(this.naRua.grupo);
     passeio.aoTirar = (c) => this.naRua.tirar(c);
@@ -253,6 +249,7 @@ export class JogoReal {
     this.cuidado.receber();
     this.app.append(this.hud.raiz, this.pausa, ...this.cuidado.telas, this.teclas.raiz, this.cortina.raiz);
     this.som.ligado = this.opcoes.som;
+    this.estalo.ligar(passeio.frota, () => passeio.dele, () => this.cameras.camera);
     passeio.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
     addEventListener('pointerdown', () => this.som.iniciar(), { once: true });
     addEventListener('keydown', () => this.som.iniciar(), { once: true });
@@ -472,11 +469,10 @@ export class JogoReal {
     this.cena.remove(this.modelo.grupo);
     this.espelhos.destruir();
     this.modelo = montado.modelo;
-    const { espelhos, pontos } = espelhar(this.modelo, ficha);
-    this.espelhos = espelhos;
+    this.espelhos = new Retrovisores(this.modelo, ficha);
     this.cuidado.guardar();
     this.aPe.quem.largar();
-    trocar(pontos);
+    trocar(centrosDosEspelhos(this.modelo));
     this.cuidado.receber();
     this.cena.add(this.modelo.grupo);
     this.vestir();
@@ -526,7 +522,7 @@ export class JogoReal {
     else if (a === 'setaDireita') setas.alternar('direita');
     else if (a === 'alerta') setas.alternarAlerta();
     else if (a === 'camera') this.cameras.proxima();
-    else if (a === 'espelhos') this.hud.avisar(trocarEspelhos(this.opcoes, this.cameras.nome === 'motorista'));
+    else if (a === 'espelhos') this.passeio.frota.abrirEspelhos(this.passeio.dele) || this.hud.avisar(trocarEspelhos(this.opcoes, this.cameras.nome === 'motorista'));
     else if (a === 'recomecar') {
       // desvira o carro onde ele está
       const f = this.passeio.foto();

@@ -147,11 +147,11 @@ function cercaEletrica(m: Malha, x0: number, x1: number, y: number): void {
 /** Cerca de ripa pintada, com a ponta cortada e uma ou outra fora de prumo. */
 function ripas(m: Malha, x0: number, x1: number, y0: number, y1: number, a: Acabamento, r: Sorte): void {
   const n = Math.round((x1 - x0) / 0.135);
-  for (const y of [y0 + 0.22, y1 - 0.25]) m.caixa(x0, x1, y, y + 0.07, -0.09, -0.05, a, 'ftcb');
+  for (const y of [y0 + 0.22, y1 - 0.25]) m.caixa(x0, x1, y, y + 0.07, -0.058, -0.018, a, 'ftcb');
   for (let i = 0; i < n; i++) {
     const x = x0 + ((x1 - x0) * (i + 0.5)) / n;
     const [t, h] = [(r() - 0.5) * 0.018, y1 + (r() - 0.5) * 0.04];
-    const [e, z] = [0.042, -0.045];
+    const [e, z] = [0.042, -0.013];
     m.face([[x - e, y0 + 0.03, z], [x + e, y0 + 0.03, z], [x + e + t, h - 0.05, z], [x + t, h, z], [x - e + t, h - 0.05, z]], a, { topo: h });
     m.face([[x + e, y0 + 0.03, z - 0.02], [x - e, y0 + 0.03, z - 0.02], [x - e + t, h - 0.05, z - 0.02], [x + t, h, z - 0.02], [x + e + t, h - 0.05, z - 0.02]], a);
     m.face([[x + e, y0 + 0.03, z], [x + e, y0 + 0.03, z - 0.02], [x + e + t, h - 0.05, z - 0.02], [x + e + t, h - 0.05, z]], a);

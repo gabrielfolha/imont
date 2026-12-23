@@ -223,6 +223,8 @@ export class Partida {
     this.volanteAntes = volante;
     this.peNoFreio = this.sentou = true;
     this.fim = 0;
+    // quem senta ajeita os retrovisores que alguém dobrou
+    this.frota.abrirEspelhos(quem);
     const comandos = { volante, freioMao };
     this.aoAssumir(quem, comandos);
     return comandos;
