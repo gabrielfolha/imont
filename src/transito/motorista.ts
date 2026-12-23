@@ -1,4 +1,6 @@
-import type { NaLinha } from './linha';
+import type { Voz } from '../som/vozes';
+import type { NaLinha, P2 } from './linha';
+import type { Manobra, Plano } from './manobra';
 import type { LinhaDeOnibus } from './onibus';
 import type { RedeViaria, Via } from './rede';
 
@@ -42,12 +44,49 @@ const PASSANDO = 3.2;
 /** Aceleração de lado confortável numa curva. */
 const DE_LADO = 2.3;
 
+/** De 1 a 0, macio nas duas pontas, enquanto `x` vai de 0 a `ate`. */
+const sumindo = (x: number, ate: number): number => {
+  const u = Math.min(1, Math.max(0, x / ate));
+  return 1 - u * u * (3 - 2 * u);
+};
+
 /** O que manda na aceleração: alguma coisa à frente, a tantos metros, andando a tanto. */
 export interface Frente {
   metros: number;
   v: number;
   /** Quanto sobra quando os dois param. */
   sobra: number;
+}
+
+/** Onde está um carro que levou uma batida e agora só obedece à física. `x, z` é o meio dele. */
+export interface Solto extends NaLinha {
+  vx: number;
+  vz: number;
+}
+
+/** A volta ao caminho depois de uma batida: o que cada eixo tinha de sobra, no metro `de` da viagem, some em `metros`. */
+interface Desvio {
+  frente: P2;
+  tras: P2;
+  de: number;
+  metros: number;
+}
+
+/** Pedaço de uma via que este carro toma para si, em metros dela. */
+export interface Ocupa {
+  via: string;
+  de: number;
+  ate: number;
+}
+
+/** A vaga em que vai estacionar: por que faixa chega, o caminho da manobra e quem a começa quando o carro chega lá. */
+export interface Chegada {
+  via: string;
+  plano: Plano;
+  /** Para que lado dá seta: 1 esquerda, -1 direita. */
+  lado: 1 | -1;
+  /** Devolve falso se daqui não dá mais para entrar. */
+  comecar: (m: Motorista) => boolean;
 }
 
 /**
@@ -76,6 +115,28 @@ export class Motorista {
   freando = false;
   /** Só o ônibus tem linha: as paradas dele, e quanto as portas estão abertas. */
   linha: LinhaDeOnibus | null = null;
+  /** Fora do comando da rua: quem manda nele é a física. */
+  solto: Solto | null = null;
+  /** Segundos que ainda fica parado onde está, reclamando de um esbarrão. */
+  espera = 0;
+  alerta = false;
+  /** O que está dizendo, e até que segundo do trânsito. */
+  fala: { texto: string; ate: number } | null = null;
+  voz: Voz = { tom: 120, boca: 1 };
+  private desvio: Desvio | null = null;
+  /** Estacionando ou saindo da vaga: enquanto dura, o carro segue este caminho e não a rota. */
+  manobra: Manobra | null = null;
+  /** O que a manobra tira dos outros. */
+  ocupa: readonly Ocupa[] = [];
+  chegada: Chegada | null = null;
+  /** Para onde quer ir: escolhe a saída de cada cruzamento. Sem isto, qualquer uma serve. */
+  guia: ((depois: readonly string[]) => string | undefined) | null = null;
+  /** Metros andados fora da rota, com os de ré para menos: é por eles que a roda gira na manobra. */
+  rodou = 0;
+  /** O carro dele: modelo, cor e quem está ao volante. */
+  carro: { ficha: string; cor: string; cara: number } | null = null;
+  /** A mais que isto não anda, m/s: está procurando lugar. */
+  maximo = Infinity;
 
   constructor(readonly id: number, readonly veiculo: Veiculo, readonly jeito: Jeito, private readonly rede: RedeViaria, private readonly escolher: (depois: readonly string[]) => string) {}
 
@@ -83,7 +144,7 @@ export class Motorista {
   largar(via: string, s: number, v = 0): void {
     this.rota.length = 0;
     this.rota.push({ via: this.rede.vias.get(via)!, ini: 0 });
-    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0 });
+    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, fala: null, desvio: null, manobra: null, ocupa: [], chegada: null, guia: null, maximo: Infinity });
     this.passes.clear();
     this.rastro.length = 0;
     this.planejar();
@@ -134,14 +195,54 @@ export class Motorista {
     return via.depois.length === 0 && this.s > ini + via.linha.total - 0.5;
   }
 
-  /** Meio do carro e para onde ele aponta, com os dois eixos na linha. */
+  /**
+   * Volta a seguir a rota daqui, com a frente no metro `s` dela. O carro sai de onde a batida o deixou e entra no
+   * caminho andando, primeiro o eixo da frente e depois o de trás.
+   */
+  retomar(s: number, frente: P2, tras: P2): void {
+    const { balanco, entreEixos } = this.veiculo;
+    Object.assign(this, { s, v: 0, a: 0, lado: 0, querLado: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, desvio: null, manobra: null, ocupa: [] });
+    this.rastro.length = 0;
+    const [f, t] = [this.em(s - balanco), this.em(s - balanco - entreEixos)];
+    const sobra = (p: P2, q: NaLinha): P2 => [p[0] - q.x, p[1] - q.z];
+    const [sf, st] = [sobra(frente, f), sobra(tras, t)];
+    this.desvio = { frente: sf, tras: st, de: s, metros: 5 + 2.6 * Math.max(Math.hypot(...sf), Math.hypot(...st)) };
+    this.planejar();
+  }
+
+  /** Onde estão os dois eixos com o para-choque da frente no metro `s`: na linha, ou voltando para ela. */
+  eixos(s = this.s): [frente: NaLinha, tras: NaLinha] {
+    if (this.manobra) return this.manobra.eixos(s - this.s);
+    const { balanco, entreEixos } = this.veiculo;
+    const [f, t] = [this.em(s - balanco), this.em(s - balanco - entreEixos)];
+    const d = this.desvio;
+    if (d) {
+      const andou = s - d.de;
+      const [kf, kt] = [sumindo(andou, d.metros), sumindo(andou - entreEixos * 0.6, d.metros)];
+      f.x += d.frente[0] * kf;
+      f.z += d.frente[1] * kf;
+      t.x += d.tras[0] * kt;
+      t.z += d.tras[1] * kt;
+      // a roda aponta para onde o eixo anda, e não para onde a rua vai
+      const puxa = (sumindo(andou + 0.1, d.metros) - kf) * 10;
+      f.rumo = Math.atan2(Math.sin(f.rumo) + d.frente[0] * puxa, Math.cos(f.rumo) + d.frente[1] * puxa);
+    }
+    return [f, t];
+  }
+
+  /** Meio do carro e para onde ele aponta. */
   get pose(): NaLinha {
-    const { comprimento, balanco, entreEixos } = this.veiculo;
-    const f = this.em(this.s - balanco);
-    const t = this.em(this.s - balanco - entreEixos);
+    if (this.solto) return this.solto;
+    const { comprimento, balanco } = this.veiculo;
+    const [f, t] = this.eixos();
     const rumo = Math.atan2(f.x - t.x, f.z - t.z);
     const atras = comprimento / 2 - balanco;
     return { x: f.x - Math.sin(rumo) * atras, z: f.z - Math.cos(rumo) * atras, rumo };
+  }
+
+  /** Velocidade para onde o carro aponta: de ré é negativa. */
+  get anda(): number {
+    return this.manobra?.re ? -this.v : this.v;
   }
 
   /** Metros para parar sem susto, contando a reação. */
@@ -152,7 +253,7 @@ export class Motorista {
   /** A mais rápida que a via e as curvas adiante deixam. */
   private teto(): number {
     const { freia } = this.veiculo;
-    let teto = this.contorna > this.s - this.veiculo.comprimento ? PASSANDO : Infinity;
+    let teto = this.contorna > this.s - this.veiculo.comprimento ? PASSANDO : this.maximo;
     for (const { via, ini } of this.rota) {
       const fim = ini + via.linha.total;
       if (fim < this.s - this.veiculo.comprimento || ini > this.s + OLHA) continue;
@@ -190,6 +291,7 @@ export class Motorista {
       this.rastro.push({ s: eixo, lado: this.lado });
       if (this.rastro.length > 60) this.rastro.shift();
     }
+    if (this.desvio && this.s > this.desvio.de + this.desvio.metros + this.veiculo.entreEixos) this.desvio = null;
     this.freando = this.a < -0.7 || (this.v < 0.1 && frente.length > 0);
     this.planejar();
   }

@@ -11,7 +11,8 @@ type NaFaixa = 'ninguém' | 'espera' | 'passa';
 /** Um carro do trânsito, como quem está a pé o vê. */
 export function carroVisto(m: Motorista): CarroVisto {
   const { x, z, rumo } = m.pose;
-  return { forma: { tipo: 'caixa', x, z, rumo, hx: m.veiculo.largura / 2, hz: m.veiculo.comprimento / 2 }, vx: Math.sin(rumo) * m.v, vz: Math.cos(rumo) * m.v };
+  const { vx, vz } = m.solto ?? { vx: Math.sin(rumo) * m.anda, vz: Math.cos(rumo) * m.anda };
+  return { forma: { tipo: 'caixa', x, z, rumo, hx: m.veiculo.largura / 2, hz: m.veiculo.comprimento / 2 }, vx, vz };
 }
 
 /**
@@ -33,17 +34,18 @@ export class Convivio {
     };
   }
 
-  /** Um quadro de rua. `jogador` são os carros que não são do trânsito, e `aPe` o jogador fora do carro. */
-  avancar(dt: number, jogador: readonly CarroVisto[], aPe: { x: number; z: number; vx: number; vz: number } | null): void {
+  /** Um quadro de rua. `jogador` são os carros que quem joga dirige, `outros` os que estão parados na rua, e `aPe` o jogador fora do carro. */
+  avancar(dt: number, jogador: readonly CarroVisto[], aPe: { x: number; z: number; vx: number; vz: number } | null, outros: readonly CarroVisto[] = []): void {
     const { transito, gente } = this;
     this.olharFaixas(aPe);
-    const estorvos: Estorvo[] = jogador.map((c) => ({ ...c, jogador: true }));
+    const estorvos: Estorvo[] = [...jogador.map((c) => ({ ...c, jogador: true })), ...outros.map((c) => ({ ...c, jogador: false }))];
+    for (const m of transito.motoristas) if (m.solto && transito.naRua(m)) estorvos.push({ ...carroVisto(m), jogador: false, quem: m });
     const alguem = (p: { x: number; z: number; vx: number; vz: number }): Estorvo => ({ forma: { tipo: 'circulo', x: p.x, z: p.z, r: 0.4 }, vx: p.vx, vz: p.vz, jogador: false });
     for (const p of gente.pessoas) if (p.caida || p.manca > 0) estorvos.push(alguem(p));
     if (aPe) estorvos.push(alguem(aPe));
     transito.estorvos = estorvos;
     transito.avancar(dt);
-    gente.avancar(dt, [...jogador, ...this.carros()]);
+    gente.avancar(dt, [...jogador, ...outros, ...this.carros()]);
   }
 
   /** Os carros do trânsito que estão na rua. */

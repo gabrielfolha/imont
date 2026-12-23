@@ -11,6 +11,8 @@ export interface Via {
   guia: number;
   /** Largura da calçada da direita. */
   calcada: number;
+  /** Do meio dela até o carro parado ou a guia de cada lado; infinito onde há outra faixa no meio. */
+  livre?: { esquerda: number; direita: number };
   /** As vias do lado, na mesma rua. */
   aoLado?: { esquerda: string | null; direita: string | null; mesmoSentido: boolean };
   /** Velocidade de quem tem a pista livre, m/s. */
@@ -33,6 +35,8 @@ export interface Passagem {
   cruza: readonly { via: string; cede: boolean }[];
   /** Vias que saem da mesma faixa, e por quantos metros vão uma em cima da outra. */
   junto: readonly { via: string; ate: number }[];
+  /** Só na rotatória: em que metro começa a dar seta para a direita, para sair. */
+  saiEm?: number;
 }
 
 export interface RedeViaria {

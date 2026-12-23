@@ -35,6 +35,13 @@ export interface Movel {
   cede(onde: V3, direcao: V3): number;
 }
 
+/** Quem mexe em corpos a cada passo da física, venha o passo de onde vier. */
+export interface NoPasso {
+  antes(dt: number): void;
+  /** As batidas deste passo já estão em `impactos` e `juntos`. */
+  depois(dt: number): void;
+}
+
 /** Chão, obstáculos e os contatos de tudo que anda. */
 export class Mundo {
   readonly jolt: JoltModulo.JoltInterface;
@@ -52,7 +59,10 @@ export class Mundo {
   raspoes: Raspao[] = [];
   /** Gente derrubada e o que ela deixou cair: o carro bate neles e não sente. */
   readonly soltos = new Set<number>();
+  readonly noPasso = new Set<NoPasso>();
   private readonly objetos = new Map<number, Objeto>();
+  /** O número do corpo de cada coisa parada que pode sair. */
+  private readonly parados = new Map<Objeto, number>();
   private readonly moveis = new Map<number, Movel>();
   private readonly formas = new Map<string, JoltModulo.Shape>();
   private readonly ouvinte: JoltModulo.ContactListenerJS;
@@ -79,7 +89,26 @@ export class Mundo {
     this.raspoes = [];
     this.impactos = [];
     this.juntos = [];
+    for (const q of this.noPasso) q.antes(dt);
     this.jolt.Step(dt, 1);
+    for (const q of this.noPasso) q.depois(dt);
+  }
+
+  /** Põe uma coisa parada com o mundo já rodando. */
+  porObjeto(o: Objeto): void {
+    if (!this.parados.has(o)) this.parados.set(o, this.criarObjeto(o));
+  }
+
+  /** Tira uma coisa posta por `porObjeto`, se ela ainda está lá. */
+  tirarObjeto(o: Objeto): void {
+    const n = this.parados.get(o);
+    if (n === undefined) return;
+    this.parados.delete(o);
+    this.objetos.delete(n);
+    const id = new this.J.BodyID(n);
+    this.corpos.RemoveBody(id);
+    this.corpos.DestroyBody(id);
+    this.J.destroy(id);
   }
 
   /** Passa a avisar dos contatos deste corpo. */
@@ -95,11 +124,12 @@ export class Mundo {
     this.corpos.DestroyBody(id);
   }
 
-  /** A carroceria deste modelo. Carros iguais usam a mesma: montar cada uma leva uns 2 ms. */
+  /** A carroceria deste modelo. Carros iguais usam a mesma: montar cada uma leva uns 2 ms. Com a lista vazia, vem sem os espelhos. */
   formaDe(ficha: FichaCarro, retrovisores?: V3[]): JoltModulo.Shape {
-    if (retrovisores) return formaCarro(this.J, ficha, retrovisores);
-    let f = this.formas.get(ficha.id);
-    if (!f) this.formas.set(ficha.id, (f = formaCarro(this.J, ficha)));
+    if (retrovisores?.length) return formaCarro(this.J, ficha, retrovisores);
+    const chave = retrovisores ? `${ficha.id} sem espelhos` : ficha.id;
+    let f = this.formas.get(chave);
+    if (!f) this.formas.set(chave, (f = formaCarro(this.J, ficha, retrovisores)));
     return f;
   }
 
@@ -209,8 +239,7 @@ export class Mundo {
     v.forEach((x) => J.destroy(x));
   }
 
-  /** Põe no mundo uma coisa que nunca sai do lugar. */
-  porObjeto(o: Objeto): void {
+  private criarObjeto(o: Objeto): number {
     const J = this.J;
     let forma: JoltModulo.Shape;
     if (o.forma.tipo === 'caixa') {
@@ -224,6 +253,7 @@ export class Mundo {
     }
     const id = this.corpoEstatico(forma, o.pos, o.rot, CAMADA.obstaculo, 0.3);
     this.objetos.set(id, o);
+    return id;
   }
 
   private ouvirContatos(): JoltModulo.ContactListenerJS {
