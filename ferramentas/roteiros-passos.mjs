@@ -21,7 +21,7 @@ const CASOS = {
 const palco = () => {
   const { jogo } = window.__imont;
   const { aPe, vida } = jogo;
-  const q = window.__cal.calcada(true, 16) ?? window.__cal.calcada(true) ?? window.__cal.calcada(false);
+  const q = window.__cal.trecho(16);
   const rumo = Math.atan2(q.ux, q.uz);
   vida.gente.grupo.visible = false;
   aPe.multidao = { pessoas: [], outros: [], parados: () => [] };
@@ -98,8 +98,8 @@ export const passosVirando = ({ pagina }) => filmar(pagina, ['freando', 'virando
 export async function passosPerto({ pagina, foto }) {
   await comecarNaCalcada(pagina);
   await pagina.evaluate(() => {
-    const { calcada, olhar } = window.__cal;
-    const q = (window.__trecho = calcada(true) ?? calcada(false));
+    const { olhar } = window.__cal;
+    const q = (window.__trecho = window.__cal.trecho());
     window.__imont.jogo.video.r.domElement.dataset.mundo = '';
     document.head.append(Object.assign(document.createElement('style'), { textContent: 'body *{visibility:hidden!important}body [data-mundo]{visibility:visible!important}' }));
     olhar([q.c[0], 1.55, q.c[1]], [q.c[0] + q.ux * 6, 1.35, q.c[1] + q.uz * 6], 56);

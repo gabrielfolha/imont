@@ -51,7 +51,15 @@ const ferramentas = () => {
       aPe.suavizar = () => undefined;
       aPe.enquadrar = (camera) => { camera.fov = fov; camera.position.set(...a); camera.lookAt(...b); return true; };
     },
-    /** Um pedaço reto de calçada, perto de quem joga, todo ao sol ou todo na sombra. */
+    /** O melhor pedaço de calçada que houver: comprido e ao sol, se der; senão mais curto, e por fim com sol e sombra misturados. */
+    trecho(tamanho = 13) {
+      for (const t of [tamanho, tamanho * 0.75, tamanho * 0.5]) for (const sol of [true, false, null]) {
+        const q = this.calcada(sol, t);
+        if (q) return q;
+      }
+      throw new Error('não há calçada reta por perto');
+    },
+    /** Um pedaço reto de calçada, perto de quem joga, todo ao sol ou todo na sombra. Sem `sol`, tanto faz. */
     calcada(sol, tamanho = 13) {
       const { x, z } = aPe.quem;
       const l = [];
@@ -64,7 +72,7 @@ const ferramentas = () => {
         for (let s = 0; s + tamanho <= t; s += 4) {
           const c = [a[0] + ux * s, a[2] + uz * s];
           const pontos = [0.1, 0.35, 0.6, 0.9].map((q) => emSol(c[0] + ux * tamanho * q, c[1] + uz * tamanho * q));
-          if (pontos.every((q) => q === sol)) l.push({ c, ux, uz, largura: p.largura, longe: longe + Math.abs(s - t / 2) * 0.1 });
+          if (sol === null || pontos.every((q) => q === sol)) l.push({ c, ux, uz, largura: p.largura, longe: longe + Math.abs(s - t / 2) * 0.1 });
         }
       }
       return l.sort((p, q) => p.longe - q.longe)[0] ?? null;
@@ -157,7 +165,7 @@ export async function calcada({ pagina, foto }) {
   await comecarNaCalcada(pagina);
   await pagina.evaluate(() => {
     const { aPe, vida } = window.__imont.jogo;
-    const q = window.__cal.calcada(true) ?? window.__cal.calcada(false);
+    const q = window.__cal.trecho();
     const rumo = Math.atan2(q.ux, q.uz);
     window.__q = { ...q, rumo };
     aPe.comecar({ x: q.c[0], z: q.c[1], rumo }, window.__cal.chao(q.c[0], q.c[1]));
@@ -282,7 +290,7 @@ export async function calcadaCusto({ pagina, foto }) {
   await comecarNaCalcada(pagina);
   await pagina.evaluate(() => {
     const { jogo } = window.__imont;
-    const q = window.__cal.calcada(true, 22) ?? window.__cal.calcada(false, 22) ?? window.__cal.calcada(true);
+    const q = window.__cal.trecho(22);
     window.__cal.formar(q, Array.from({ length: 26 }, (_, i) => i), { de: 2.6, passo: 0.75 });
     window.__cal.olhar([q.c[0], 1.7, q.c[1]], [q.c[0] + q.ux * 8, 1, q.c[1] + q.uz * 8], 50);
   });
