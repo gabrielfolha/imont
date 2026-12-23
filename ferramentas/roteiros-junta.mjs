@@ -76,6 +76,9 @@ export async function mao({ pagina, foto }) {
   await pagina.keyboard.press('KeyF'); await pagina.waitForTimeout(6500);
   console.log('fora do carro:', await pagina.evaluate(() => window.__imont.jogo.aPe.fora));
   await foto('junta-de-volta');
+  await pagina.keyboard.press('KeyH');
+  await pagina.waitForTimeout(400);
+  await foto('junta-teclas');
 }
 
 /** Cada carro na rua: de trás, por dentro, com a porta aberta, e o que custa. CARROS=a,b escolhe. */
