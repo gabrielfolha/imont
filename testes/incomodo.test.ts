@@ -5,9 +5,10 @@ import type { Jolt } from '../src/fisica/jolt';
 import { type Queixa, PACIENCIA } from '../src/jogo/incomodo';
 import type { Partida } from '../src/jogo/partida';
 import type { Ponto } from '../src/jogo/via';
-import { noMapa } from '../src/jogo/arredores';
-import { type Parado, consegueSair } from '../src/jogo/sair';
+import { contornoDe, naAltura, noMapa } from '../src/jogo/arredores';
+import { type Parado, consegueSair, tocam } from '../src/jogo/sair';
 import { contorno } from '../src/fisica/forma';
+import { rumoDe } from '../src/fisica/matematica';
 import { casaEm } from '../src/mapa/identidade';
 import { assentar } from '../src/mapa/objetos';
 import { GARAGEM, RUA } from '../src/mapa/rua';
@@ -37,12 +38,21 @@ describe('o que incomoda na rua', () => {
     p = novaPartida(J, lumiar4);
     c = p.frota.carros[3]!;
     p.largar();
-    // o carro da missão começa no meio da rua: sai do caminho
-    levar(p, p.daMissao, 3.4, 88, Math.PI);
+    // o carro da missão começa no meio da rua: vai para um lugar livre da guia, sem ninguém embaixo
+    levar(p, p.daMissao, -3.4, 91, 0);
   });
 
   it('do jeito que o mapa vem, ninguém tapa garagem, tranca a rua ou prende outro', () => {
     for (const x of p.frota.carros) expect(p.incomodo!.olhar(x).map((a) => a.motivo).filter((m) => m !== 'vaga'), x.identidade.placa).toEqual([]);
+  });
+
+  it('ninguém nasce em cima de outro carro, de caçamba ou de cone, e todos conseguem sair de onde estão', () => {
+    for (const { objeto, carro: { ficha }, identidade } of p.frota.carros) {
+      const [x, y, z] = objeto.pos;
+      const emVolta = [...p.palco.mapa.fixosPerto(x, z, 22), ...p.frota.carros.map((o) => o.objeto).filter((o) => o !== objeto)].filter((o) => naAltura(o, y, ficha));
+      expect(emVolta.filter((o) => tocam(contornoDe(objeto), contornoDe(o))).map((o) => o.nome), identidade.placa).toEqual([]);
+      expect(consegueSair({ ficha, x, z, rumo: rumoDe(objeto.rot) }, emVolta.map(contornoDe), p.incomodo!.lugar.pisos), identidade.placa).toBe(true);
+    }
   });
 
   it('na frente da garagem: quem reclama é quem mora ali', () => {

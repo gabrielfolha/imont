@@ -4,7 +4,7 @@ import { rumoDe } from '../fisica/matematica';
 import type { Dono } from '../mapa/identidade';
 import type { Vaga } from '../mapa/missoes';
 import type { Objeto } from '../mapa/objetos';
-import { contornoDe, noMapa } from './arredores';
+import { contornoDe, naAltura, noMapa } from './arredores';
 import { type Pisos, medirPassagem } from './passagem';
 import { type Parado, consegueSair, rodasNoChao } from './sair';
 import type { Ponto } from './via';
@@ -210,8 +210,9 @@ export class Incomodo {
     for (const b of bocas) {
       if (b.dono.id !== c.identidade.dono.id && tapa(b, corpo)) saida.push({ motivo: 'garagem', quem: b.dono, onde: [b.x, b.z] });
     }
-    const outros = this.frota.carros.filter((o) => o !== c && Math.hypot(o.objeto.pos[0] - eu.x, o.objeto.pos[2] - eu.z) < EM_VOLTA);
-    const fixos = this.fixosPerto(eu.x, eu.z, EM_VOLTA).map(contornoDe);
+    const noCaminho = (o: Objeto) => naAltura(o, c.objeto.pos[1], eu.ficha);
+    const outros = this.frota.carros.filter((o) => o !== c && noCaminho(o.objeto) && Math.hypot(o.objeto.pos[0] - eu.x, o.objeto.pos[2] - eu.z) < EM_VOLTA);
+    const fixos = this.fixosPerto(eu.x, eu.z, EM_VOLTA).filter(noCaminho).map(contornoDe);
     const contornos = new Map(outros.map((o) => [o, contornoDe(o.objeto)]));
     for (const o of outros) {
       if (o.carro.ocupado || o.identidade.dono.id === c.identidade.dono.id) continue;
