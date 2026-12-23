@@ -88,7 +88,7 @@ function pilares(b: Montador, m: Materiais): void {
 }
 
 function lajes(b: Montador, m: Materiais): void {
-  const forro = sombrio(m.parede('#cfc8b8'), m);
+  const forro = sombrio(m.liso('#bdb6a6', 0.95), m);
   for (const [x0, x1, z0, z1] of [[LOTE.x0 + e, LOTE.x1 - e, ANDAR.z0, RAMPA.z0 - 0.2], [RAMPA.boca, LOTE.x1 - e, RAMPA.z0 - 0.2, LOTE.z1 - e], [LOTE.x0 + e, RAMPA.x1, RAMPA.z0 - 0.2, LOTE.z1 - e]] as const) {
     b.caixa(forro, x0, x1, TETO, ANDAR.y - 0.03, z0, z1);
   }

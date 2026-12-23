@@ -80,6 +80,7 @@ export class Expediente {
   }
 
   private abrirChaves(): void {
+    this.painel.atualizar(this.turno);
     this.quadro.abrir();
     this.casa.chaves(true);
   }

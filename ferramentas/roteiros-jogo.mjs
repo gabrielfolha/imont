@@ -616,14 +616,45 @@ export async function turno({ pagina, foto }) {
   await pagina.waitForTimeout(200);
   console.log('E de novo:', (await estado(pagina)).tela);
   // entrega com o carro posto na porta e o freio de mão na tecla
-  await pagina.evaluate(() => { const j = window.__imont.jogo; j.expediente.escolher; j.jogar(3); });
+  await pagina.evaluate(() => { window.__imont.jogo.jogar(3); });
   await pagina.waitForTimeout(1500);
   await pagina.evaluate((p) => window.__imont.por(...p), [14.45, 7.2, -LADO]);
   await pagina.waitForTimeout(600);
-  await pagina.keyboard.press('Space');
+  await pagina.keyboard.press('Space', { delay: 90 });
   await pagina.waitForTimeout(1200);
   await foto('turno-recado');
   await pagina.waitForTimeout(3600);
   await foto('turno-fim');
   console.log((await estado(pagina)).tela, await pagina.evaluate(() => localStorage.getItem('imont.progresso')));
+}
+
+/** Garagem pelo menu: cor, acabamento, rodas, troca de carro, e a volta para a rua com a escolha. */
+export async function garagem({ pagina, foto }) {
+  const botao = (nome) => pagina.getByRole('button', { name: nome, exact: true });
+  const tempo = async (nome, f) => { const a = Date.now(); await f(); console.log(nome.padEnd(34), `${Date.now() - a} ms`); };
+  await foto('box-0');
+  await tempo('abrir a garagem', async () => { await botao('Abrir garagem').click(); await pagina.waitForFunction(() => document.querySelector('.garagem .resumo').textContent.includes('comprimento')); });
+  await pagina.waitForTimeout(700);
+  await foto('box-1');
+  await botao('Vermelho').click();
+  await botao('Sólido').click();
+  await botao('Diamante 19').click();
+  await pagina.mouse.move(900, 420);
+  await pagina.mouse.down();
+  await pagina.mouse.move(1130, 400, { steps: 8 });
+  await pagina.mouse.up();
+  await pagina.waitForTimeout(500);
+  await foto('box-2');
+  const outro = process.env.CARRO ?? 'Hatch 91';
+  await tempo(`trazer ${outro}`, async () => { await botao(outro).click(); await pagina.waitForFunction((n) => window.__imont.jogo.garagem.montado?.ficha.nome === n, outro); });
+  await botao('Azul-marinho').click();
+  await pagina.waitForTimeout(400);
+  await foto('box-3');
+  await tempo('sair com outro carro', async () => { await pagina.keyboard.press('Escape'); await pagina.waitForFunction(() => window.__imont.jogo.tela === 'menu'); });
+  await pagina.waitForTimeout(600);
+  await foto('box-4');
+  await pagina.evaluate(() => window.__imont.missao(0));
+  await pagina.waitForTimeout(600);
+  await foto('box-5');
+  console.log(await pagina.evaluate(() => JSON.stringify([localStorage.getItem('imont.garagem'), JSON.parse(localStorage.getItem('imont.opcoes')).carro])));
 }

@@ -8,7 +8,7 @@ import type { Via } from '../jogo/via';
 
 export type NomeCamera = 'atras' | 'motorista' | 'roda' | 'cima' | 'vitrine' | 'apresentacao';
 /** A câmera de cima só mostra o que está até esta altura (m) acima do chão do carro. */
-const CORTE_CIMA = 2.55;
+const CORTE_CIMA = 2.2;
 const ORDEM: NomeCamera[] = ['atras', 'motorista', 'roda', 'cima'];
 
 /** Lados para onde o motorista olha com as teclas. */

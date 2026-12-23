@@ -1,9 +1,12 @@
 import { Vector3 } from 'three';
-import { Bordo, carroDe } from './bordo';
+import { Bordo } from './bordo';
 import { type ModeloCarro, carros } from './carros';
 import { criarCenario, type Cenario } from './cenario';
 import { type Casa, Expediente } from './expediente';
 import type { FotoCarro } from './fisica/carro';
+import { carregarCarro, carroDe } from './garagem/catalogo';
+import { montarCarro, vestir } from './garagem/modelos';
+import { lerVisuais } from './garagem/visual';
 import type { Jolt } from './fisica/jolt';
 import { rumoDe } from './fisica/matematica';
 import type { Encaixe } from './jogo/avaliacao';
@@ -25,11 +28,13 @@ import { formaDoCarro } from './pessoas/mente/plano';
 import { estorvosDe, povoarMapa } from './pessoas/rua';
 import { aquecer } from './tela/aquecer';
 import { Cameras, type Manobrando, type NomeCamera } from './tela/cameras';
-import type { Avisar } from './tela/carregando';
+import { type Avisar, respirar } from './tela/carregando';
 import { fixarCeu } from './tela/ceu';
 import { acenderLuzes, moverPainel, posicionar } from './tela/carro';
 import { cartaoTurno } from './tela/cartao-turno';
 import { Cortina } from './tela/cortina';
+import { el } from './tela/dom';
+import { Garagem } from './tela/garagem';
 import { Hud } from './tela/hud';
 import { Medidor } from './tela/medidor';
 import { Menu, cartaoResultado, painelAjustes } from './tela/menus';
@@ -42,12 +47,14 @@ import { Video } from './tela/video';
 const LARGURA_AJUSTES = 324;
 
 /** Em 'chaves' o carro espera com o quadro aberto; em 'trocando' a tela está coberta. */
-type Tela = 'menu' | 'apresentando' | 'jogando' | 'pausado' | 'resultado' | 'chaves' | 'trocando';
+type Tela = 'menu' | 'garagem' | 'apresentando' | 'jogando' | 'pausado' | 'resultado' | 'chaves' | 'trocando';
 
 /** Junta física, tela, som e comandos, e roda o laço de quadros. */
 export class Jogo {
   readonly ajustes = lerAjustes();
   readonly opcoes = lerOpcoes();
+  /** Cor, acabamento e rodas escolhidos, por carro. */
+  readonly visuais = lerVisuais();
   /** O carro da vez e o que é feito na medida dele. */
   bordo: Bordo;
   readonly cameras = new Cameras();
@@ -57,6 +64,7 @@ export class Jogo {
   readonly som = new Som();
   readonly hud = new Hud();
   readonly menu: Menu;
+  private garagem: Garagem | null = null;
   /** Quem anda pela calçada. */
   gente!: Gente;
   tela: Tela = 'menu';
@@ -77,6 +85,7 @@ export class Jogo {
   private cartao: HTMLElement | null = null;
   private ultimo = 0;
   private pausouEm = 0;
+  private antesDaGaragem: Tela = 'menu';
 
   /** Monta tudo por partes, avisando o andamento, e só devolve com os shaders prontos. */
   static async abrir(J: Jolt, app: HTMLElement, avisar: Avisar): Promise<Jogo> {
@@ -85,6 +94,7 @@ export class Jogo {
     const cenario = await criarCenario(video.r, trecho(0.1, 0.35));
     fixarCeu(video.r, cenario.cena);
     await avisar(0.38, 'Montando o carro');
+    await carregarCarro(lerOpcoes().carro);
     const jogo = new Jogo(J, app, video, cenario);
     await jogo.aquecer(trecho(0.45, 0.72));
     return jogo;
@@ -94,13 +104,16 @@ export class Jogo {
     this.entrada = new Entrada(this.video.r.domElement, this.ajustes, this.opcoes);
     this.bordo = this.embarcar(this.opcoes.carro);
     this.entrada.aoAgir = (a) => this.agir(a);
-    this.entrada.aoArrastar = (dx, dy) => this.cameras.arrastar(dx, dy);
+    this.entrada.aoArrastar = (dx, dy) => (this.tela === 'garagem' ? this.garagem!.estudio : this.cameras).arrastar(dx, dy);
+    this.video.r.domElement.addEventListener('wheel', (e) => this.tela === 'garagem' && this.garagem!.estudio.aproximar(e.deltaY), { passive: true });
     this.medidor = new Medidor(this.video.r.getContext() as WebGL2RenderingContext);
     this.menu = new Menu(FASES, this.progresso, this.opcoes, {
       jogar: (i) => this.jogar(i),
       continuar: () => this.continuar(),
+      garagem: () => this.abrirGaragem(),
       opcoesMudaram: () => this.partida.trocarCambio(this.opcoes.cambio),
     });
+    this.mostrarCarro();
     this.painel = painelAjustes(this.ajustes, this.opcoes, () => this.usarAjuda());
     this.app.append(this.hud.raiz, this.menu.raiz, this.painel, this.cortina.raiz);
     this.som.ligado = this.opcoes.som;
@@ -128,7 +141,7 @@ export class Jogo {
 
   /** Põe na rua o carro com esse id e liga nele tudo que não depende da medida do carro. */
   private embarcar(id: string, palco: Palco = escola(carroDe(id).ficha), cor?: string): Bordo {
-    const b = new Bordo(this.J, this.cenario, this.irPara(palco.mapa), id, palco, this.ajustes, this.opcoes.cambio, cor);
+    const b = new Bordo(this.J, this.cenario, this.irPara(palco.mapa), id, palco, this.ajustes, this.opcoes.cambio, cor && 'cliente');
     this.povoar(palco.mapa, b.partida.obstaculos);
     b.partida.aoBater = (e) => {
       this.som.batida(e.velocidade);
@@ -138,6 +151,7 @@ export class Jogo {
     b.partida.aoFreioDeMao = (puxou) => this.som.freioDeMao(puxou);
     b.partida.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
     this.entrada.usarVolante(b.partida.carro.geometria.volanteMaximo);
+    vestir(b.montado, cor ? { cor } : this.visuais[b.ficha.id]);
     this.cameras.ficha = b.ficha;
     this.hud.porMapas(b.minimapa, b.pneus);
     this.usarAjuda(b);
@@ -173,12 +187,53 @@ export class Jogo {
     this.hud.usarAjuda(ajuda);
   }
 
+  private mostrarCarro(): void {
+    const { ficha, fabrica } = montarCarro(carroDe(this.opcoes.carro));
+    this.menu.mostrarCarro(ficha.nome, this.visuais[ficha.id]?.cor ?? fabrica.cor);
+  }
+
+  /** Vai do menu ou da pausa para a garagem e, ao sair dela, volta para onde estava. */
+  abrirGaragem(): void {
+    const { tela } = this;
+    if (tela !== 'menu' && tela !== 'pausado') return;
+    if (!this.garagem) {
+      this.garagem = new Garagem(this.video.r, this.visuais, (id) => void this.fecharGaragem(id));
+      this.app.append(this.garagem.raiz);
+    }
+    this.antesDaGaragem = tela;
+    this.menu.esconder();
+    this.hud.raiz.hidden = true;
+    this.tela = 'garagem';
+    void this.garagem.abrir(this.opcoes.carro);
+  }
+
+  private async fecharGaragem(id: string): Promise<void> {
+    // o modelo volta do prato para a rua
+    this.cenario.cena.add(this.modelo.grupo);
+    if (id && id !== this.opcoes.carro) await this.trocarCarro(id);
+    this.mostrarCarro();
+    this.tela = this.antesDaGaragem;
+    this.hud.raiz.hidden = this.tela === 'menu';
+    this.menu.mostrar(this.tela === 'pausado');
+  }
+
   /** Troca o carro que se dirige, na mesma missão, que recomeça com as vagas na medida dele. */
-  trocarCarro(id: string): void {
-    this.opcoes.carro = carroDe(id).ficha.id;
-    salvarOpcoes(this.opcoes);
-    // no turno, o carro é o do cliente
-    if (this.expediente) return;
+  async trocarCarro(id: string): Promise<void> {
+    const cobre = el('div', { class: 'trazendo', role: 'status' }, 'Trazendo o carro');
+    this.app.append(cobre);
+    try {
+      await carregarCarro(id);
+      await respirar();
+      this.opcoes.carro = carroDe(id).ficha.id;
+      salvarOpcoes(this.opcoes);
+      // no turno, o carro da vez é o do cliente
+      if (!this.expediente) this.embarcarEm(id);
+    } finally {
+      cobre.remove();
+    }
+  }
+
+  private embarcarEm(id: string): void {
     const { indice } = this.partida;
     this.bordo.sair();
     this.bordo = this.embarcar(id);
@@ -321,6 +376,7 @@ export class Jogo {
   }
 
   private agir(a: Acao): void {
+    if (this.tela === 'garagem') return void ((a === 'pausar' || a === 'seguir') && this.garagem!.sair());
     // a tecla que pula a apresentação não faz mais nada, a não ser ligar e desligar o som
     if (this.tela === 'apresentando' && a !== 'som') return;
     if (a === 'ajustes') return void (this.painel.hidden = !this.painel.hidden);
@@ -455,6 +511,7 @@ export class Jogo {
 
   /** Um quadro. `dt` vem de fora para os testes poderem andar mais rápido que o relógio. */
   quadro(dt: number, desenhar = true): void {
+    if (this.tela === 'garagem') return void (desenhar && this.garagem!.quadro(this.video.largura, this.video.altura, dt));
     const p = this.partida;
     const { camera } = this.cameras;
     if (this.tela === 'jogando' || this.tela === 'resultado') {

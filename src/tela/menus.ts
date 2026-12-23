@@ -3,6 +3,7 @@ import { PONTOS_SETA, type Resultado } from '../jogo/avaliacao';
 import type { Fase } from '../jogo/fases';
 import type { Progresso } from '../jogo/progresso';
 import { botao, el } from './dom';
+import { escolha } from './escolha';
 import { estrelas } from './estrelas';
 import { segundos } from './hud';
 
@@ -26,21 +27,10 @@ const TECLAS: [string[], string][] = [
 
 const teclado = () => el('dl', { class: 'teclas' }, ...TECLAS.flatMap(([ks, t]) => [el('dt', {}, ...ks.map((k) => el('kbd', {}, k))), el('dd', {}, t)]));
 
-/** Grupo de botões em que um fica marcado. */
-function escolha<T extends string>(titulo: string, itens: { valor: T; nome: string; nota: string }[], atual: () => T, mudar: (v: T) => void): { raiz: HTMLElement; marcar(): void } {
-  const nota = el('small');
-  const botoes = itens.map((i) => botao(i.nome, () => { mudar(i.valor); marcar(); }, ''));
-  const marcar = () => itens.forEach((i, k) => {
-    botoes[k]!.setAttribute('aria-pressed', String(i.valor === atual()));
-    if (i.valor === atual()) nota.textContent = i.nota;
-  });
-  marcar();
-  return { raiz: el('fieldset', { class: 'escolha' }, el('legend', {}, titulo), el('div', { class: 'fila' }, ...botoes), nota), marcar };
-}
-
 export interface AcoesMenu {
   jogar(fase: number): void;
   continuar(): void;
+  garagem(): void;
   opcoesMudaram(): void;
 }
 
@@ -50,6 +40,8 @@ export class Menu {
   private readonly retomar: HTMLButtonElement;
   private readonly fases: HTMLButtonElement[];
   private readonly nota = el('small');
+  private readonly carro = el('b');
+  private readonly tinta = el('i');
   private fase = 0;
 
   constructor(private readonly lista: readonly Fase[], private readonly progresso: Progresso, opcoes: Opcoes, acoes: AcoesMenu) {
@@ -63,6 +55,7 @@ export class Menu {
     this.raiz.append(el('div', { class: 'menu' },
       el('header', {}, el('h1', {}, 'iMont'), el('p', { class: 'sub' }, 'Estacione de verdade numa rua de bairro brasileira.')),
       el('div', { class: 'escolha fases' }, ...capitulos, this.nota),
+      el('div', { class: 'carroDaVez' }, this.tinta, el('span', {}, 'Carro ', this.carro), botao('Abrir garagem', () => acoes.garagem(), 'botao leve')),
       escolha('Câmbio', [
         { valor: 'automatico', nome: 'Automático', nota: 'W anda para a frente, S freia. Parado, solte e aperte S de novo para a ré.' },
         { valor: 'manual', nome: 'Manual', nota: 'W é acelerador e S é freio. Shift sobe a marcha e Ctrl desce. A embreagem é automática.' },
@@ -73,7 +66,7 @@ export class Menu {
         { valor: 'pedais', nome: 'Volante e pedais no trackpad', nota: 'Deslize para os lados para girar, para a frente para acelerar e para trás para frear. Tudo fica onde o dedo parou. Um clique ou Q tira o pé na hora. R engata a ré.' },
       ], () => opcoes.direcao, (v) => { opcoes.direcao = v; salvar(); }).raiz,
       el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.fase))),
-      teclado(),
+      el('details', {}, el('summary', {}, 'Teclas'), teclado()),
     ));
     this.mostrar(false);
   }
@@ -86,6 +79,12 @@ export class Menu {
 
   esconder(): void {
     this.raiz.hidden = true;
+  }
+
+  /** O carro com que se vai jogar. */
+  mostrarCarro(nome: string, cor: string): void {
+    this.carro.textContent = nome;
+    this.tinta.style.background = cor;
   }
 
   get escolhida(): number {

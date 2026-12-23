@@ -48,7 +48,7 @@ export class QuadroDeChaves {
     const numero = el('b', {}, lugar);
     if (!c) return el('div', { class: 'chave vazia' }, numero);
     const b = el('button', { type: 'button', class: 'chave', 'data-carro': c.id, style: `--cor: ${c.cor.cor}`, 'aria-label': `${lugar}: ${c.ficha.nome} ${c.cor.nome}, ${c.dono}` },
-      numero, el('i'), el('span', {}, `${c.ficha.nome} ${c.cor.nome}`), el('small', {}, c.dono));
+      numero, el('i'), el('span', {}, c.ficha.nome), el('small', {}, c.dono));
     if (c === this.turno.cliente) b.classList.add('pedida');
     if (c === this.turno.atual) {
       b.classList.add('minha');
