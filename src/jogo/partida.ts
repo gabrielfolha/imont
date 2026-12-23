@@ -3,10 +3,8 @@ import { Carro, type FotoCarro, misturarFotos } from '../fisica/carro';
 import type { Jolt } from '../fisica/jolt';
 import { type V3, rumoDe } from '../fisica/matematica';
 import { type Encosto, Mundo } from '../fisica/mundo';
-import { type Missao, criarMissoes } from '../mapa/missoes';
+import type { Missao } from '../mapa/missoes';
 import { type Objeto, assentar } from '../mapa/objetos';
-import { criarObstaculos } from '../mapa/obstaculos';
-import { alturaChao, gerarTerreno } from '../mapa/terreno';
 import type { Ajustes } from './ajustes';
 import { Sonda } from './arredores';
 import { ANGULO_ACEITO, type Encaixe, type Resultado, medir, pontuar } from './avaliacao';
@@ -14,6 +12,7 @@ import { Cambio, type Comando, type ModoCambio } from './cambio';
 import { type Instrucao, instruir } from './guia';
 import { type Lugar, avaliarLugar } from './lugar';
 import { type Manobra, planejar } from './manobra';
+import { type Palco, escola } from './palco';
 import { Pedais } from './pedais';
 import { type LadoSeta, Setas } from './setas';
 
@@ -30,6 +29,14 @@ export interface ComandoCompleto extends Comando {
   /** Pedais vindos de algo analógico: vão direto, sem encher aos poucos. */
   analogico: boolean;
   meioPe: boolean;
+}
+
+/** Quem julga uma missão livre, em que só o resultado importa. Sem juiz, vale a avaliação de vaga da autoescola. */
+export interface Juiz {
+  /** Chamado a cada passo da física. */
+  passo(p: Partida, dt: number): void;
+  /** O jogador parou e puxou o freio de mão: é aqui que o carro fica. Uma vez por puxão. */
+  ficou(p: Partida): void;
 }
 
 /** Uma missão em andamento: física, câmbio, pedais, contagem de toques e avaliação. Não sabe de tela. */
@@ -50,6 +57,9 @@ export class Partida {
   manobras = 0;
   encaixe!: Encaixe;
   resultado: Resultado | null = null;
+  juiz: Juiz | null = null;
+  /** Acabou para quem dirige: o carro segura o freio e não obedece mais. */
+  encerrada = false;
   /** Progresso da parada obrigatória da ladeira, de 0 a 1; nulo se a missão não tem. */
   parada: number | null = null;
   recuo: number | null = null;
@@ -78,13 +88,14 @@ export class Partida {
   private antes: FotoCarro;
   private agora: FotoCarro;
 
-  constructor(J: Jolt, readonly ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
-    this.missoes = criarMissoes(ficha);
+  constructor(J: Jolt, readonly ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[], readonly palco: Palco = escola(ficha)) {
+    this.missoes = palco.missoes;
     this.missao = this.missoes[0]!;
     this.manobra = planejar(this.missao, ficha);
-    this.obstaculos = criarObstaculos(this.missoes);
-    this.sonda = new Sonda(this.obstaculos, ficha, alturaChao);
-    this.mundo = new Mundo(J, gerarTerreno(), [...this.obstaculos]);
+    const { mapa } = palco;
+    this.obstaculos = [...palco.soltos, ...mapa.fixos];
+    this.sonda = new Sonda(this.obstaculos, ficha, (x, z) => mapa.altura(x, z, this.agora.pos[1] + 0.3));
+    this.mundo = new Mundo(J, mapa.malhas(), [...this.obstaculos]);
     this.carro = new Carro(this.mundo, ficha, [0, 1, 0], [0, 0, 0, 1], retrovisores);
     this.cambio = new Cambio(modo);
     this.antes = this.agora = this.carro.foto();
@@ -95,8 +106,8 @@ export class Partida {
     this.indice = indice;
     this.missao = this.missoes[indice]!;
     this.manobra = planejar(this.missao, this.ficha);
-    const { x, z, rumo } = this.missao.inicio;
-    const { pos, rot } = assentar(this.ficha, x, z, rumo);
+    const { x, z, rumo, y } = this.missao.inicio;
+    const { pos, rot } = assentar(this.ficha, x, z, rumo, (a, b) => this.palco.mapa.altura(a, b, y));
     this.carro.colocar(pos, rot);
     this.cambio.zerar();
     this.pedais.zerar();
@@ -104,7 +115,7 @@ export class Partida {
     this.sinalizou = this.ladoDaSeta ? false : null;
     this.comSeta = 0;
     this.tempo = this.toques = this.manobras = this.fim = this.sentido = this.andou = this.sobra = 0;
-    this.comecou = this.recusou = false;
+    this.comecou = this.recusou = this.encerrada = false;
     this.resultado = null;
     this.parada = this.missao.parada ? 0 : null;
     this.recuo = null;
@@ -129,7 +140,7 @@ export class Partida {
   private passo(c: ComandoCompleto): void {
     const a = this.ajustes;
     this.pes = c.pes === true;
-    const terminou = this.resultado !== null;
+    const terminou = this.resultado !== null || this.encerrada;
     const v = this.carro.velocidade;
     const decisao = this.cambio.passo(terminou ? { ...c, frente: 0, tras: 0, freioMao: 1 } : c, v, PASSO);
     const pes = this.pedais.passo(terminou ? { acelerador: 0, freio: 0.5 } : decisao, c.analogico, c.meioPe, a, PASSO);
@@ -146,6 +157,7 @@ export class Partida {
     this.comecou ||= c.frente > 0.05 || c.tras > 0.05 || Math.abs(v) > 0.1;
     if (this.comecou) this.tempo += PASSO;
     this.contarManobras(v);
+    this.juiz?.passo(this, PASSO);
     this.medirVaga();
     this.conferirSeta();
     this.conferirParada(v);
@@ -220,9 +232,13 @@ export class Partida {
     const puxou = c.freioMao > 0.5;
     if (!puxou) this.recusou = false;
     const chegou = this.comecou || this.encaixe.dentro;
-    if (!chegou || Math.abs(v) >= 0.05 || this.recusou || !(puxou || (this.certo && !mexeu))) return void (this.fim = 0);
+    if (!chegou || Math.abs(v) >= 0.05 || this.recusou || !(puxou || (!this.juiz && this.certo && !mexeu))) return void (this.fim = 0);
     this.fim += PASSO / (puxou ? TEMPO_FREIO_MAO : TEMPO_LARGADO);
     if (this.fim < 1) return;
+    if (this.juiz) {
+      this.recusou = true;
+      return this.juiz.ficou(this);
+    }
     const lugar = avaliarLugar(this.agora, this.ficha, this.missao, this.encaixe, this.obstaculos, this.sonda);
     if (lugar.vale) return void (this.resultado = this.pontuar(lugar));
     this.recusou = true;
@@ -243,6 +259,7 @@ export class Partida {
   /** O que o jogador deve fazer agora. */
   get instrucao(): Instrucao {
     const { missao, ficha, manobra, encaixe, parada, certo, cambio } = this;
+    if (missao.entrada === 'livre') return { etapa: 1, total: 1, texto: missao.instrucao, nota: '', icone: 'frente' };
     const faltaSeta = this.sinalizou === false && !this.setas.indica(this.ladoDaSeta!);
     return instruir({ missao, ficha, manobra, encaixe, parada, certo, faltaSeta, ...this.visao, velocidade: this.carro.velocidade, marcha: cambio.marcha, manual: cambio.modo === 'manual' || this.pes, dedo: this.pes });
   }

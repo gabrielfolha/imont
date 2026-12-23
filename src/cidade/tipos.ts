@@ -112,7 +112,7 @@ export interface MalhaDeRuas {
   passeios: readonly Passeio[];
 }
 
-export type IdLugar = 'rua' | 'garagem' | 'mercado' | 'posto' | 'borracharia' | 'casa';
+export type IdLugar = 'rua' | 'garagem' | 'restaurante' | 'mercado' | 'posto' | 'borracharia' | 'casa';
 
 /** Boca por onde o carro sai do lugar para a rua, nas coordenadas do próprio lugar. */
 export interface Entrada {
@@ -125,7 +125,7 @@ export interface Entrada {
   largura: number;
 }
 
-export type TipoPonto = 'porta' | 'espera' | 'bomba' | 'calibrador' | 'elevador' | 'caixa' | 'doca';
+export type TipoPonto = 'porta' | 'embarque' | 'chaves' | 'escada' | 'espera' | 'bomba' | 'calibrador' | 'elevador' | 'caixa' | 'doca';
 
 /** Ponto com nome dentro de um lugar: onde alguém espera, por onde entra, onde se para o carro para um serviço. */
 export interface PontoDoLugar {

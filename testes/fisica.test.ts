@@ -4,7 +4,7 @@ import { esterco, geometriaDirecao } from '../src/fisica/direcao';
 import type { Jolt } from '../src/fisica/jolt';
 import { rumoDe } from '../src/fisica/matematica';
 import { SEM_GIRO } from '../src/mapa/objetos';
-import { gerarTerreno } from '../src/mapa/terreno';
+import { mapaDe } from '../src/lugares/mapas';
 import { Ensaio, distancia, jolt, planoInclinado } from './apoio';
 
 let J: Jolt;
@@ -127,7 +127,7 @@ describe('andar e parar', () => {
 
   it('duas rodadas iguais terminam no mesmo lugar', () => {
     const rodada = () => {
-      const e = new Ensaio(J, gerarTerreno());
+      const e = new Ensaio(J, [...mapaDe('jabuticabas').malhas()]);
       e.rodar(1, { marcha: 'D' });
       e.rodar(3, { acelerador: 0.4, volante: 0.3 });
       e.rodar(2, { acelerador: 0, freio: 0.5, volante: -0.6 });
@@ -142,7 +142,7 @@ describe('andar e parar', () => {
 describe('guia e batida', () => {
   it('sobe a guia devagar com um pouco de motor, sem pular', () => {
     const rumo: [number, number, number, number] = [0, -Math.SQRT1_2, 0, Math.SQRT1_2]; // olhando para a calçada direita
-    const e = new Ensaio(J, gerarTerreno(), [], [-1.8, 0.05, -2], rumo);
+    const e = new Ensaio(J, [...mapaDe('jabuticabas').malhas()], [], [-1.8, 0.05, -2], rumo);
     e.rodar(1, { marcha: 'P' });
     let maiorSalto = 0;
     e.rodar(5, { marcha: 'D', acelerador: 0.62 }, () => {
@@ -157,7 +157,7 @@ describe('guia e batida', () => {
   });
 
   it('raspar o pneu de lado na guia segura o carro na rua', () => {
-    const e = new Ensaio(J, gerarTerreno(), [], [-3.2, 0.03, -2], SEM_GIRO);
+    const e = new Ensaio(J, [...mapaDe('jabuticabas').malhas()], [], [-3.2, 0.03, -2], SEM_GIRO);
     e.rodar(1, { marcha: 'P' });
     e.rodar(4, { marcha: 'D', volante: -0.12 });
     const f = e.carro.foto();

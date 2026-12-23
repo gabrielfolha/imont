@@ -1,7 +1,9 @@
 import { BufferAttribute, BufferGeometry, CylinderGeometry, type Material } from 'three';
-import { RUA } from '../mapa/rua';
-import { PREDIO } from '../mapa/obstaculos';
-import { alturaChao } from '../mapa/terreno';
+import { rumoDe } from '../fisica/matematica';
+import type { Lote } from '../mapa/configRua';
+import type { Mapa } from '../mapa/mapa';
+import type { Lugar3D } from '../mapa/pedaco';
+import { type PedacoRua, alturasDoLote } from '../mapa/pedacoRua';
 import type { Materiais } from './materiais';
 import type { Montador } from './montador';
 import { sorteio } from './ruido';
@@ -13,57 +15,56 @@ const PORTAS = ['#3e4a4f', '#6b4226', '#2f5d50', '#5a5e60', '#7a2f28'];
 const VENEZIANAS = ['#4f6f52', '#6b4226', '#39566b', '#e9e4d8'];
 const ENFEITE = { solido: false } as const;
 
-interface Lote {
-  /** 1 = lado esquerdo da rua (x positivo), -1 = direito. */
-  lado: 1 | -1;
-  z0: number;
-  z1: number;
-  portao?: number;
-}
-
 /** Caixa medida a partir do eixo da rua: d0 é a face virada para ela. */
 type CaixaLado = (mat: Material, d0: number, d1: number, y0: number, y1: number, z0: number, z1: number, ladrilho?: number, op?: { solido?: boolean }) => void;
 
-/** Fatia os dois lados da rua em terrenos, desviando do prédio. */
-function lotes(): Lote[] {
-  const saida: Lote[] = [];
-  const fatiar = (lado: 1 | -1, a: number, b: number, passo: number, portoes: number[] = []) => {
-    const n = Math.max(1, Math.round((b - a) / passo));
-    for (let i = 0; i < n; i++) {
-      const z0 = a + ((b - a) * i) / n;
-      const z1 = a + ((b - a) * (i + 1)) / n;
-      saida.push({ lado, z0, z1, portao: portoes.find((p) => p > z0 + 1.4 && p < z1 - 1.4) });
-    }
-  };
-  const l = RUA.ladeira.inicio;
-  fatiar(1, RUA.zInicio, l, 9.2, [-27, 21]);
-  fatiar(-1, RUA.zInicio, PREDIO.z0, 9.2);
-  fatiar(-1, PREDIO.z1, l, 8.6);
-  fatiar(1, l, RUA.zFim, 5);
-  fatiar(-1, l, RUA.zFim, 5);
-  return saida;
+/** Os terrenos da rua, nas coordenadas dela: muro na frente e casa recuada atrás. */
+export function criarCasas(b: Montador, m: Materiais, rua: PedacoRua): void {
+  const r = sorteio(rua.config.semente);
+  rua.config.lotes.forEach((l, i) => lote(b, m, rua, l, i, r));
 }
 
-export function criarCasas(b: Montador, m: Materiais): void {
-  const r = sorteio(1234);
-  lotes().forEach((l, i) => lote(b, m, l, i, r));
-  // muros que fecham as pontas da rua
-  for (const [z, frente] of [[RUA.zInicio + 2.15, 1], [RUA.zFim - 2.85, -1]] as const) {
-    const y = alturaChao(0, z);
-    b.caixa(m.parede('#c9b48f'), -RUA.linhaMuro, RUA.linhaMuro, y - 0.3, y + 2.6, z - 0.15, z + 0.15);
-    b.caixa(m.cimento, -RUA.linhaMuro, RUA.linhaMuro, y + 2.6, y + 2.67, z - 0.2, z + 0.2, 3, ENFEITE);
-    for (let x = -6; x <= 6; x += 2.4) cachoPrimavera(b, m, x + r(), y + 2.5 + r() * 0.3, z + frente * 0.2, r, x > 0 ? m.folhaPrimavera : m.folhaVerde);
+/** Muros que fecham as ruas que não levam a lugar nenhum. Já vêm em coordenadas do mapa. */
+export function criarFechos(b: Montador, m: Materiais, mapa: Mapa): void {
+  const r = sorteio(1235);
+  for (const { forma, rot, pos: [x, y, z] } of mapa.fechos) {
+    if (forma.tipo !== 'caixa') continue;
+    const h = forma.meia[1];
+    const [a, c] = Math.abs(Math.sin(rumoDe(rot))) > 0.5 ? [forma.meia[2], forma.meia[0]] : [forma.meia[0], forma.meia[2]];
+    b.caixa(m.parede('#c9b48f'), x - a, x + a, y - h, y + h, z - c, z + c);
+    b.caixa(m.cimento, x - a - 0.05, x + a + 0.05, y + h, y + h + 0.07, z - c - 0.05, z + c + 0.05, 3, ENFEITE);
+    const deitado = a > c;
+    const meia = Math.max(a, c) - 1.4;
+    for (let d = -meia; d <= meia; d += 2.4) {
+      const [px, pz] = deitado ? [d + r(), r() * 0.3 - 0.15] : [r() * 0.3 - 0.15, d + r()];
+      cachoPrimavera(b, m, x + px, y + h - 0.1 + r() * 0.3, z + pz, r, d > 0 ? m.folhaPrimavera : m.folhaVerde);
+    }
   }
 }
 
-function lote(b: Montador, m: Materiais, l: Lote, i: number, r: () => number): void {
-  const naLadeira = l.z0 >= RUA.ladeira.inicio - 0.1;
+/** Casas dos vizinhos em volta de um terreno que vai até o miolo da quadra: só se veem de longe, por cima do muro. */
+export function criarFundos(b: Montador, m: Materiais, l: { x0: number; x1: number; z0: number; z1: number }): void {
+  const r = sorteio(171);
+  const fila = (lugar: Lugar3D, ate: number, i0: number) => b.em(lugar, () => {
+    const n = Math.round(ate / 8.5);
+    for (let k = 0; k < n; k++) {
+      const [z0, z1] = [(k * ate) / n, ((k + 1) * ate) / n];
+      casa(b, m, { lado: 'esquerdo', z0, z1, tipo: 'casa' }, 1, 0.2, i0 + k, 0, r, (mat, d0, d1, y0, y1, a, c, ladrilho = 3) => b.caixa(mat, d0, d1, y0, y1, a, c, ladrilho, ENFEITE));
+    }
+  });
+  b.caixa(m.patio, l.x0 - 14, l.x1 + 14, -0.4, -0.05, l.z0 + 11.1, l.z1 + 16, 3, ENFEITE);
+  // atrás e, dos lados, só para lá das casas que dão para a rua
+  fila({ x: l.x1 + 9, y: 0, z: l.z1, rumo: -Math.PI / 2 }, l.x1 - l.x0 + 18, 3);
+  fila({ x: l.x1, y: 0, z: l.z0 + 12, rumo: 0 }, l.z1 - l.z0 - 12, 8);
+  fila({ x: l.x0, y: 0, z: l.z1, rumo: Math.PI }, l.z1 - l.z0 - 12, 14);
+}
+
+function lote(b: Montador, m: Materiais, rua: PedacoRua, l: Lote, i: number, r: () => number): void {
+  const lado = l.lado === 'esquerdo' ? 1 : -1;
+  const { baixo: chaoBaixo, alto: chaoAlto, ladeira: naLadeira } = alturasDoLote(rua.perfil, l);
   const cx: CaixaLado = (mat, d0, d1, y0, y1, z0, z1, ladrilho = 3, op = {}) =>
-    b.caixa(mat, Math.min(l.lado * d0, l.lado * d1), Math.max(l.lado * d0, l.lado * d1), y0, y1, z0, z1, ladrilho, op);
-  const chaos = [alturaChao(l.lado * 7.4, l.z0), alturaChao(l.lado * 7.4, l.z1)];
-  const chaoBaixo = Math.min(...chaos);
-  const chaoAlto = Math.max(...chaos);
-  const muro = RUA.linhaMuro;
+    b.caixa(mat, Math.min(lado * d0, lado * d1), Math.max(lado * d0, lado * d1), y0, y1, z0, z1, ladrilho, op);
+  const muro = rua.perfil.muro;
   const topo = chaoAlto + (naLadeira ? 2.2 : 2.4) - (i % 3 === 0 && !naLadeira ? 0.35 : 0);
 
   cx(m.parede(MUROS[(i * 5 + 3) % MUROS.length]!), muro, muro + 0.3, chaoBaixo - 0.4, topo, l.z0, l.z1);
@@ -82,9 +83,9 @@ function lote(b: Montador, m: Materiais, l: Lote, i: number, r: () => number): v
     cx(m.metalEscuro, muro + 0.13, muro + 0.17, topo + 0.3, topo + 0.33, l.z0, l.z1, 1, ENFEITE);
   } else if (i % 3 === 1) {
     const flor = i % 2 === 0 ? m.folhaPrimavera : m.folhaVerde;
-    for (let k = 0; k < 4; k++) cachoPrimavera(b, m, l.lado * (muro + 0.1), topo + 0.05 + r() * 0.2, l.z0 + 0.8 + r() * (l.z1 - l.z0 - 1.6), r, flor);
+    for (let k = 0; k < 4; k++) cachoPrimavera(b, m, lado * (muro + 0.1), topo + 0.05 + r() * 0.2, l.z0 + 0.8 + r() * (l.z1 - l.z0 - 1.6), r, flor);
   }
-  casa(b, m, l, i, chaoAlto, r, cx);
+  casa(b, m, l, lado, muro, i, chaoAlto, r, cx);
 }
 
 function portaoDeRipas(cx: CaixaLado, mat: Material, muro: number, chao: number, z: number, largura: number, altura: number): void {
@@ -99,9 +100,9 @@ function portaoDeRipas(cx: CaixaLado, mat: Material, muro: number, chao: number,
 }
 
 /** Casa recuada atrás do muro: um ou dois andares, janelas, telhado de barro ou laje com caixa d'água. */
-function casa(b: Montador, m: Materiais, l: Lote, i: number, chao: number, r: () => number, cx: CaixaLado): void {
+function casa(b: Montador, m: Materiais, l: Lote, lado: 1 | -1, muro: number, i: number, chao: number, r: () => number, cx: CaixaLado): void {
   const andares = (i * 7) % 5 < 3 ? 2 : 1;
-  const recuo = 9.6 + r() * 1.2;
+  const recuo = muro + 2.1 + r() * 1.2;
   const fundo = recuo + 6.4;
   const [z0, z1] = [l.z0 + 0.35, l.z1 - 0.35];
   const zc = (z0 + z1) / 2;
@@ -112,12 +113,12 @@ function casa(b: Montador, m: Materiais, l: Lote, i: number, chao: number, r: ()
   for (let a = 0; a < andares; a++) {
     for (let k = 0; k < n; k++) janela(m, cx, recuo, chao + 1.3 + a * 2.9, z0 + ((k + 0.5) / n) * (z1 - z0), 1.2, 1.15, VENEZIANAS[i % 4]!);
   }
-  const x = l.lado * ((recuo + fundo) / 2);
+  const x = lado * ((recuo + fundo) / 2);
   if (i % 4 === 3) {
     cx(m.cimento, recuo - 0.15, fundo, alt, alt + 0.35, z0 - 0.05, z1 + 0.05, 3, ENFEITE);
     const zCaixa = zc + (r() - 0.5) * 2;
-    b.por(m.caixaDagua, new CylinderGeometry(0.72, 0.58, 0.95, 20), l.lado * (recuo + 2), alt + 0.83, zCaixa, ENFEITE);
-    b.por(m.caixaDagua, new CylinderGeometry(0.3, 0.76, 0.14, 20), l.lado * (recuo + 2), alt + 1.37, zCaixa, ENFEITE);
+    b.por(m.caixaDagua, new CylinderGeometry(0.72, 0.58, 0.95, 20), lado * (recuo + 2), alt + 0.83, zCaixa, ENFEITE);
+    b.por(m.caixaDagua, new CylinderGeometry(0.3, 0.76, 0.14, 20), lado * (recuo + 2), alt + 1.37, zCaixa, ENFEITE);
     return;
   }
   const beiral = 0.45;

@@ -3,6 +3,8 @@ export interface Pose {
   x: number;
   z: number;
   rumo: number;
+  /** Altura do piso, onde há mais de um andar; sem ela, vale o térreo. */
+  y?: number;
 }
 
 /** Retângulo no chão, em qualquer ângulo. O centro é (x, z) e `rumo` é para onde o carro fica olhando. */

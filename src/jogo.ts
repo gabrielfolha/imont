@@ -1,16 +1,17 @@
 import { Vector3 } from 'three';
-import { Bordo } from './bordo';
+import { Bordo, carroDe } from './bordo';
 import type { ModeloCarro } from './carros';
 import { criarCenario, type Cenario } from './cenario';
 import type { Jolt } from './fisica/jolt';
 import type { Encaixe } from './jogo/avaliacao';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
 import { type Acao, Entrada } from './jogo/entrada';
+import { type Palco, escola } from './jogo/palco';
 import { PASSO, type Partida } from './jogo/partida';
 import { meioDaVaga } from './jogo/via';
 import type { Vaga } from './mapa/missoes';
-import { FIXOS } from './mapa/obstaculos';
-import { alturaChao } from './mapa/terreno';
+import type { Mapa } from './mapa/mapa';
+import { alturaChao, olharAndar, usarMapa } from './mapa/terreno';
 import { Som } from './som/som';
 import { aquecer } from './tela/aquecer';
 import { Cameras, type Manobrando, type NomeCamera } from './tela/cameras';
@@ -20,7 +21,6 @@ import { Hud } from './tela/hud';
 import { Medidor } from './tela/medidor';
 import { Menu, cartaoResultado, painelAjustes } from './tela/menus';
 import { Fundo } from './tela/fundo';
-import { plantaDaRua } from './tela/planta';
 import type { Retrovisores } from './tela/retrovisores';
 import { Video } from './tela/video';
 
@@ -39,7 +39,8 @@ export class Jogo {
   readonly hud = new Hud();
   readonly menu: Menu;
   tela: Tela = 'menu';
-  private readonly fundo: Fundo;
+  /** O chão de cada mapa visto de cima, desenhado na primeira visita. */
+  private readonly fundos = new Map<Mapa, Fundo>();
   private readonly alvo = new Vector3();
   private relogio = 0;
   /** A parada obrigatória já foi cumprida no quadro anterior. */
@@ -61,7 +62,6 @@ export class Jogo {
   }
 
   private constructor(private readonly J: Jolt, private readonly app: HTMLElement, readonly video: Video, readonly cenario: Cenario) {
-    this.fundo = new Fundo(plantaDaRua(), FIXOS);
     this.entrada = new Entrada(this.video.r.domElement, this.ajustes, this.opcoes);
     this.bordo = this.embarcar(this.opcoes.carro);
     this.entrada.aoAgir = (a) => this.agir(a);
@@ -98,8 +98,8 @@ export class Jogo {
   }
 
   /** Põe na rua o carro com esse id e liga nele tudo que não depende da medida do carro. */
-  private embarcar(id: string): Bordo {
-    const b = new Bordo(this.J, this.cenario, this.fundo, id, this.ajustes, this.opcoes.cambio);
+  private embarcar(id: string, palco: Palco = escola(carroDe(id).ficha)): Bordo {
+    const b = new Bordo(this.J, this.cenario, this.irPara(palco.mapa), id, palco, this.ajustes, this.opcoes.cambio);
     b.partida.aoBater = (e) => {
       this.som.batida(e.velocidade);
       this.hud.avisar(`Encostou: ${e.nome}`, 'ruim');
@@ -112,6 +112,16 @@ export class Jogo {
     this.usarAjuda(b);
     b.mostrarVaga();
     return b;
+  }
+
+  /** Troca o mundo inteiro, se for outro, e devolve a planta dele. */
+  private irPara(mapa: Mapa): Fundo {
+    usarMapa(mapa);
+    this.cenario.vestir(mapa);
+    this.cameras.usarMapa(mapa);
+    let f = this.fundos.get(mapa);
+    if (!f) this.fundos.set(mapa, (f = new Fundo(mapa)));
+    return f;
   }
 
   /** Leva a "Ajuda na tela" dos ajustes para quem mostra alguma coisa. */
@@ -263,13 +273,15 @@ export class Jogo {
     const { vaga, parada, pare } = this.bordo.vagas[p.indice]!;
     const guiar = this.opcoes.ajuda === 'completa';
     const chegou = guiar && p.encaixe.perto && (p.parada === null || p.parada === 1);
-    vaga.acender(!guiar ? 'vazia' : p.certo ? 'certo' : chegou ? 'dentro' : 'vazia', chegou ? this.linhasDaVaga() : undefined);
+    vaga?.acender(!guiar ? 'vazia' : p.certo ? 'certo' : chegou ? 'dentro' : 'vazia', chegou ? this.linhasDaVaga() : undefined);
     if (parada && p.parada !== null) parada.acender(p.parada === 1 ? 'certo' : p.parada > 0 ? 'dentro' : 'vazia');
     if (parada && !guiar && p.parada === 1 && !this.podeSair) this.hud.avisar('Pode subir', 'bom', 2);
     this.podeSair = p.parada === 1;
     this.relogio += dt;
-    pare.pulsar(this.relogio);
-    pare.grupo.visible = guiar && this.tela === 'jogando' && p.instrucao.total - p.instrucao.etapa === 3;
+    if (pare) {
+      pare.pulsar(this.relogio);
+      pare.grupo.visible = guiar && this.tela === 'jogando' && p.instrucao.total - p.instrucao.etapa === 3;
+    }
     if (this.tela !== 'jogando') return;
     if (this.entrada.peloTrackpad && !this.entrada.preso && !this.entrada.imposto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
   }
@@ -312,6 +324,7 @@ export class Jogo {
     }
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
     const foto = p.foto();
+    olharAndar(foto.pos[1] + 0.3);
     posicionar(this.modelo, foto, volante);
     acenderLuzes(this.modelo, p, dt);
     if (desenhar) moverPainel(this.modelo, p);
@@ -342,6 +355,7 @@ export class Jogo {
     this.marcar();
     r.info.reset();
     this.cenario.sol.seguir(this.modelo.grupo.position);
+    this.cenario.lampadas.seguir(this.modelo.grupo.position);
     r.shadowMap.needsUpdate = true;
     const naTela = this.opcoes.espelhosNaTela && this.tela === 'jogando' && this.cameras.nome !== 'motorista';
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);

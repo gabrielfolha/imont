@@ -6,7 +6,7 @@ import { pontas } from '../src/fisica/forma';
 import { Sonda } from '../src/jogo/arredores';
 import { type Objeto, SEM_GIRO } from '../src/mapa/objetos';
 import { RUA } from '../src/mapa/rua';
-import { alturaChao } from '../src/mapa/terreno';
+import { mapaDe } from '../src/lugares/mapas';
 
 const { frente, traseira } = pontas(ficha);
 const caixa = (x: number, z: number, mx = 0.5, mz = 0.5): Objeto => ({ nome: 'muro', forma: { tipo: 'caixa', meia: [mx, 1, mz] }, pos: [x, 1, z], rot: SEM_GIRO });
@@ -27,7 +27,7 @@ describe('sonda: o espaço em volta do carro', () => {
   });
 
   it('acha a guia pelo degrau do chão e não confunde com a ladeira nem com a guia rebaixada', () => {
-    const s = new Sonda([], ficha, alturaChao);
+    const s = new Sonda([], ficha, mapaDe('jabuticabas').altura);
     const pneu = (ficha.bitolaTraseira + ficha.larguraPneu) / 2;
     expect(s.medir(em(-RUA.meiaLargura + 0.3 + pneu, 8)).guia.direita!).toBeCloseTo(0.3, 1);
     expect(s.medir(em(-RUA.meiaLargura + 0.3 + pneu, 55)).guia.direita!).toBeCloseTo(0.3, 1);

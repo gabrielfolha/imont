@@ -60,17 +60,19 @@ const caixaEspelho = (x: number, z: number): P2[] => [[x - ESPELHO.x, z + 0.03 -
 
 /** O chão visto pelo planejador: alturas e onde o pneu pode pisar sem subir em guia. */
 export interface Piso2D {
-  altura(x: number, z: number): number;
-  rodavel(x: number, z: number): boolean;
+  altura(x: number, z: number, y?: number): number;
+  rodavel(x: number, z: number, y?: number): boolean;
 }
 
 const CELULA = 3;
+/** Quanto o eixo da frente pode estar acima do de trás no alto da rampa, sem deixar de ser o mesmo andar. */
+const SUBIDA_POR_CARRO = 0.55;
 
 /**
  * Mapa visto de cima, com os mesmos objetos e o mesmo contorno de carro que a física usa.
  * As poses são do meio do eixo traseiro.
  */
-export class Planta {
+export class Colisao {
   private readonly grade = new Map<number, Figura[]>();
   private readonly corpo: Map<number, { pontos: P2[]; eixos: P2[] }> = new Map();
   private readonly espelhos: P2[][];
@@ -78,9 +80,12 @@ export class Planta {
   private readonly meio: number;
   private readonly alcance: number;
   private readonly centro: number;
+  /** Há um piso em cima do outro: cada pose traz a altura dela e só esbarra no que está nesse andar. */
+  readonly andares: boolean;
 
-  constructor(readonly ficha: FichaCarro, objetos: readonly Objeto[], private readonly piso: Piso2D) {
+  constructor(readonly ficha: FichaCarro, objetos: readonly Objeto[], readonly piso: Piso2D) {
     const f = ficha;
+    this.andares = objetos.some((o) => o.nome === 'laje');
     this.meio = f.entreEixos / 2;
     const { frente, traseira } = pontas(f);
     this.centro = (frente + traseira) / 2 + this.meio;
@@ -89,8 +94,14 @@ export class Planta {
     const pneu = (bitola: number, z: number): P2[] => [[(bitola + f.larguraPneu) / 2, z], [-(bitola + f.larguraPneu) / 2, z]];
     this.pneus = [...pneu(f.bitolaTraseira, 0), ...pneu(f.bitolaDianteira, f.entreEixos)];
     for (const o of objetos) {
+      // o carro passa por cima e por baixo da laje: o pé-direito é garantido pelo desenho do lugar
+      if (o.nome === 'laje') continue;
       for (const g of figurasDe(o)) {
         const chao = piso.altura(g.cx, g.cz);
+        if (this.andares) {
+          this.guardar(g);
+          continue;
+        }
         if (g.topo < chao + f.vaoLivre || g.base > chao + f.altura + 0.1) continue;
         this.guardar(g);
       }
@@ -125,26 +136,52 @@ export class Planta {
   /** O carro cabe nesta pose, com `folga` metros sobrando em volta e os pneus fora da guia? */
   livre(p: Pose, folga: number): boolean {
     const [s, c] = [Math.sin(p.rumo), Math.cos(p.rumo)];
-    for (const [x, z] of this.pneus) if (!this.piso.rodavel(p.x + x * c + z * s, p.z - x * s + z * c)) return false;
+    for (const [x, z] of this.pneus) if (!this.piso.rodavel(p.x + x * c + z * s, p.z - x * s + z * c, p.y)) return false;
+    let [baixo, alto] = [-Infinity, Infinity];
+    if (this.andares) {
+      const atras = p.y ?? this.piso.altura(p.x, p.z);
+      const e = this.ficha.entreEixos;
+      const frente = this.piso.altura(p.x + e * s, p.z + e * c, atras + SUBIDA_POR_CARRO);
+      [baixo, alto] = [Math.min(atras, frente) + this.ficha.vaoLivre, Math.max(atras, frente) + this.ficha.altura + 0.05];
+    }
     const [mx, mz] = [p.x + this.centro * s, p.z + this.centro * c];
     const perto = this.grade.get((Math.floor(mx / CELULA) + 500) * 1000 + Math.floor(mz / CELULA) + 500);
     if (!perto) return true;
     const casco = this.casco(folga);
     for (const g of perto) {
+      if (g.topo < baixo || g.base > alto) continue;
       if (Math.hypot(g.cx - mx, g.cz - mz) > g.alcance + this.alcance + folga) continue;
       if (encosta(casco.pontos, casco.eixos, p, s, c, g, 0)) return false;
-      if (g.topo < this.piso.altura(g.cx, g.cz) + ESPELHO.baixo) continue;
+      if (g.topo < (this.andares ? baixo - this.ficha.vaoLivre : this.piso.altura(g.cx, g.cz)) + ESPELHO.baixo) continue;
       // espelho com espelho ou com parede: a folga vai no obstáculo
       for (const e of this.espelhos) if (encosta(e, EIXOS_CAIXA, p, s, c, g, folga * 0.6)) return false;
     }
     return true;
   }
 
+  /** A mesma pose com a altura do piso, vindo de quem estava em `y`. */
+  pousar<T extends Pose>(p: T, y: number | undefined): T {
+    return this.andares ? { ...p, y: this.piso.altura(p.x, p.z, y) } : p;
+  }
+
+  /** Pousa um caminho inteiro, ponto a ponto. */
+  pousarTodos<T extends Pose>(de: Pose, poses: readonly T[]): T[] {
+    if (!this.andares) return [...poses];
+    let y = de.y ?? this.piso.altura(de.x, de.z);
+    return poses.map((p) => {
+      const q = this.pousar(p, y);
+      y = q.y!;
+      return q;
+    });
+  }
+
   /** Um disco no chão está longe de tudo? Serve de guia grosseiro para a busca. */
-  discoLivre(x: number, z: number, raio: number): boolean {
-    if (!this.piso.rodavel(x, z)) return false;
+  discoLivre(x: number, z: number, raio: number, y?: number): boolean {
+    if (!this.piso.rodavel(x, z, y)) return false;
+    const chao = this.andares ? (y ?? this.piso.altura(x, z)) : 0;
     const perto = this.grade.get((Math.floor(x / CELULA) + 500) * 1000 + Math.floor(z / CELULA) + 500);
     return !perto?.some((g) => {
+      if (this.andares && (g.topo < chao + 0.3 || g.base > chao + 1.2)) return false;
       const [dx, dz] = [x - g.cx, z - g.cz];
       if (Math.hypot(dx, dz) > g.alcance + raio) return false;
       if (g.raio > 0) return true;

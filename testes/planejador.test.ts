@@ -4,7 +4,7 @@ import { geometriaDirecao } from '../src/fisica/direcao';
 import type { Objeto } from '../src/mapa/objetos';
 import { type Pose, difRumo } from '../src/mapa/vaga';
 import { buscar } from '../src/planejador/busca';
-import { Planta } from '../src/planejador/planta';
+import { Colisao } from '../src/planejador/colisao';
 import { andar, comprimento, contarManobras, percorrer } from '../src/planejador/plano';
 import { reedsShepp } from '../src/planejador/reedsShepp';
 
@@ -30,7 +30,7 @@ describe('Reeds-Shepp', () => {
 describe.each(carros.map((c) => [c.ficha.id, c.ficha] as const))('busca com %s', (_id, f) => {
   const raio = geometriaDirecao(f).raioMinimo * 1.06;
   const conferir = (objetos: Objeto[], inicio: Pose, fim: Pose, folga: number) => {
-    const planta = new Planta(f, objetos, PLANO);
+    const planta = new Colisao(f, objetos, PLANO);
     const t0 = performance.now();
     const t = buscar({ planta, inicio, fim, raio, folga })!;
     const ms = performance.now() - t0;

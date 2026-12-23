@@ -8,6 +8,7 @@ import type { Jolt } from './fisica/jolt';
 import type { Ajustes, Opcoes } from './jogo/ajustes';
 import type { Arredores } from './jogo/arredores';
 import { planejar } from './jogo/manobra';
+import type { Palco } from './jogo/palco';
 import { Partida } from './jogo/partida';
 import type { Fundo } from './tela/fundo';
 import { Minimapa } from './tela/minimapa';
@@ -30,10 +31,11 @@ function modeloDe({ ficha, criar }: ItemGaragem): ModeloCarro {
   return m;
 }
 
+/** As marcas no chão de uma missão. Numa missão livre não há lugar marcado, e nada é pintado. */
 export interface VagaDesenhada {
-  vaga: VagaNoChao;
+  vaga: VagaNoChao | null;
   parada: VagaNoChao | null;
-  pare: PareAqui;
+  pare: PareAqui | null;
 }
 
 /** O carro em que se dirige e tudo que é feito na medida dele: física, missões, espelhos e mapas. Trocar de carro é trocar de bordo. */
@@ -50,7 +52,7 @@ export class Bordo {
   private vez = 0;
   private readonly pecas: Object3D[];
 
-  constructor(J: Jolt, private readonly cenario: Cenario, fundo: Fundo, id: string, ajustes: Ajustes, cambio: Opcoes['cambio']) {
+  constructor(J: Jolt, private readonly cenario: Cenario, fundo: Fundo, id: string, palco: Palco, ajustes: Ajustes, cambio: Opcoes['cambio']) {
     const item = carroDe(id);
     const ficha = (this.ficha = item.ficha);
     this.modelo = modeloDe(item);
@@ -61,11 +63,12 @@ export class Bordo {
     grupo.updateMatrixWorld(true);
     this.espelhos = new Retrovisores(this.modelo);
     const pontos = [retrovisores.esquerdo, retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray());
-    this.partida = new Partida(J, ficha, ajustes, cambio, pontos);
+    this.partida = new Partida(J, ficha, ajustes, cambio, pontos, palco);
     this.minimapa = new Minimapa(fundo, this.partida.obstaculos, ficha);
     this.pneus = new VisaoPneus(fundo, this.partida.sonda, ficha);
     const { frente, traseira } = pontas(ficha);
     this.vagas = this.partida.missoes.map((m) => {
+      if (m.entrada === 'livre') return { vaga: null, parada: null, pare: null };
       const { via, pare } = planejar(m, ficha);
       const [x, z] = via.noMapa(pare.x, pare.z);
       return {
@@ -74,7 +77,7 @@ export class Bordo {
         pare: new PareAqui(x, z + frente, z + traseira, ficha.largura),
       };
     });
-    this.pecas = [grupo, ...this.vagas.flatMap((v) => [v.vaga.grupo, v.pare.grupo, ...(v.parada ? [v.parada.grupo] : [])])];
+    this.pecas = [grupo, ...this.vagas.flatMap((v) => [v.vaga, v.pare, v.parada].flatMap((o) => (o ? [o.grupo] : [])))];
     cenario.cena.add(...this.pecas);
     cenario.estacionar(this.partida.obstaculos);
   }

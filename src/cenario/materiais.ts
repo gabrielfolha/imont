@@ -1,4 +1,5 @@
 import { DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, type Texture, Vector2 } from 'three';
+import { concretoRanhurado, digitos, tampaDeFerro, terraBatida } from './pisos';
 import { type Amostra, type Trio, desenhar, pintarLadrilho } from './pintura';
 import { nuvem, ruidoRepetido, sorteio } from './ruido';
 
@@ -211,7 +212,7 @@ export type Materiais = Awaited<ReturnType<typeof criarMateriais>>;
 
 /** Pinta as texturas uma a uma: `pausa` recebe quanto já foi (0 a 1) e deixa a tela respirar entre elas. */
 export async function criarMateriais(pausa: (parte: number) => Promise<void>) {
-  const TOTAL = 9;
+  const TOTAL = 10;
   let feitas = 0;
   const pintar = async (f: () => Trio): Promise<Trio> => {
     const t = f();
@@ -229,6 +230,8 @@ export async function criarMateriais(pausa: (parte: number) => Promise<void>) {
   const contrapiso = await pintar(() => concreto(0.42, false));
   const cimento = await pintar(() => concreto(0.6, false));
   const barro = await pintar(telha);
+  const ranhurado = await pintar(concretoRanhurado);
+  const gasta = tintaGasta();
   const lisos = new Map<string, MeshStandardMaterial>();
   const liso = (color: string, roughness = 0.7, metalness = 0) => {
     const chave = `${color}|${roughness}|${metalness}`;
@@ -236,7 +239,15 @@ export async function criarMateriais(pausa: (parte: number) => Promise<void>) {
     if (!mat) lisos.set(chave, (mat = new MeshStandardMaterial({ color, roughness, metalness })));
     return mat;
   };
-  const cores = new Map<string, MeshStandardMaterial>();
+  /** Um material por cor, feito na primeira vez: trocar de mapa não cria outros. */
+  const porCor = (criar: (cor: string) => MeshStandardMaterial) => {
+    const prontos = new Map<string, MeshStandardMaterial>();
+    return (cor: string) => {
+      let mat = prontos.get(cor);
+      if (!mat) prontos.set(cor, (mat = criar(cor)));
+      return mat;
+    };
+  };
   const folha = (cs: string[], s: number) =>
     new MeshStandardMaterial({ map: folhas(cs, s), alphaTest: 0.5, side: DoubleSide, roughness: 0.75 });
   return {
@@ -248,13 +259,16 @@ export async function criarMateriais(pausa: (parte: number) => Promise<void>) {
     piso: doTrio(contrapiso),
     cimento: doTrio(cimento),
     telha: doTrio(barro, 1.4),
-    /** Parede rebocada na cor pedida, reaproveitada. */
-    parede(cor: string): MeshStandardMaterial {
-      let m = cores.get(cor);
-      if (!m) cores.set(cor, (m = doTrio(paredes, 1, { color: cor })));
-      return m;
-    },
-    pastilha: (cor: string) => doTrio(ladrilhoPastilha, 0.7, { color: cor }),
+    /** Piso de estacionamento a céu aberto e o de baixo da laje. */
+    patio: doTrio(contrapiso, 1, { color: '#e4ddd0' }),
+    ranhurado: doTrio(ranhurado, 1.2),
+    tampa: new MeshStandardMaterial({ map: tampaDeFerro(), roughness: 0.55, metalness: 0.45, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    terra: new MeshStandardMaterial({ map: terraBatida(), roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    /** Algarismos de 0 a 9 lado a lado, para os números das vagas. */
+    numeros: new MeshStandardMaterial({ map: digitos(), transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    /** Parede rebocada na cor pedida. */
+    parede: porCor((color) => doTrio(paredes, 1, { color })),
+    pastilha: porCor((color) => doTrio(ladrilhoPastilha, 0.7, { color })),
     cobogo: new MeshStandardMaterial({ map: cobogo(), alphaTest: 0.5, side: DoubleSide, roughness: 0.9 }),
     folhaVerde: folha(['#2f5122', '#3d6529', '#4b7a30', '#5c8b3a', '#345a2a'], 91),
     folhaClara: folha(['#4c7030', '#5f8638', '#739a45', '#46692c'], 92),
@@ -263,8 +277,7 @@ export async function criarMateriais(pausa: (parte: number) => Promise<void>) {
     petala: new MeshStandardMaterial({ map: folhas(['#f2b705', '#ffcf2b', '#e0a008'], 95), alphaTest: 0.5, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 }),
     tronco: liso('#5a4a3b', 0.95),
     troncoIpe: liso('#6d5f50', 0.95),
-    tinta: (cor: string) =>
-      new MeshStandardMaterial({ color: cor, map: tintaGasta(), transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    tinta: porCor((color) => new MeshStandardMaterial({ color, map: gasta, transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })),
     poste: liso('#8f8b84', 0.9),
     fio: liso('#17181a', 0.8),
     metalEscuro: liso('#24272a', 0.5, 0.6),
@@ -277,5 +290,7 @@ export async function criarMateriais(pausa: (parte: number) => Promise<void>) {
     longe: new MeshStandardMaterial({ map: janelasLonge(), roughness: 0.9 }),
     lampada: new MeshStandardMaterial({ color: '#ffffff', emissive: '#fff3dc', emissiveIntensity: 5 }),
     liso,
+    /** Luz do céu, para quem precisa dela em outra força. */
+    ambiente: null as Texture | null,
   };
 }

@@ -1,8 +1,9 @@
 import { type Ponto } from '../jogo/via';
 import { contornoDe } from '../jogo/arredores';
+import type { Mapa } from '../mapa/mapa';
 import type { Objeto } from '../mapa/objetos';
+import type { TipoArea } from '../mapa/planta';
 import { el } from './dom';
-import type { Planta, TipoArea } from './planta';
 
 const CORES: Record<TipoArea, string> = { calcada: '#6d6a64', rua: '#33393d', piso: '#454b4f', guia: '#a5a199', amarela: '#b98f2a', branca: '#b9b9b2' };
 export const COR = { fundo: '#22282b', amarelo: '#f4b223', verde: '#4fd37a', vermelho: '#ef6a4c', claro: '#f3f0ea', contorno: 'rgba(10, 12, 13, 0.75)' } as const;
@@ -13,12 +14,16 @@ export function tracar(g: CanvasRenderingContext2D, pontos: readonly Ponto[], fe
   if (fechar) g.closePath();
 }
 
-/** Tudo que não se mexe, visto de cima, desenhado uma vez só numa imagem que depois só gira. */
+/** Altura do carro acima do piso até onde ele ainda está naquele andar. */
+const FOLGA_ANDAR = 0.6;
+
+/** Tudo que não se mexe, visto de cima, desenhado uma vez só numa imagem por andar que depois só gira. */
 export class Fundo {
-  private readonly tela = el('canvas');
+  private readonly andares: { y: number; tela: HTMLCanvasElement }[];
   private readonly caixa: [x: number, z: number, l: number, c: number];
 
-  constructor(planta: Planta, objetos: readonly Objeto[]) {
+  constructor(private readonly mapa: Mapa) {
+    const { planta, fixos } = mapa;
     const xs = planta.flatMap((a) => a.pontos.map((p) => p[0]));
     const zs = planta.flatMap((a) => a.pontos.map((p) => p[1]));
     const [x0, z0] = [Math.min(...xs) - 1, Math.min(...zs) - 1];
@@ -26,16 +31,33 @@ export class Fundo {
     this.caixa = [x0, z0, l, c];
     // nítido de perto, sem passar de uns 3 milhões de pontos num mapa grande
     const escala = Math.min(18, Math.sqrt(3e6 / (l * c)));
-    this.tela.width = Math.ceil(l * escala);
-    this.tela.height = Math.ceil(c * escala);
-    const g = this.tela.getContext('2d')!;
-    g.setTransform(escala, 0, 0, escala, -x0 * escala, -z0 * escala);
-    for (const a of planta) {
-      g.fillStyle = CORES[a.tipo];
-      tracar(g, a.pontos);
-      g.fill();
-    }
-    for (const o of objetos) if (o.forma.tipo !== 'carro') this.obstaculo(g, o);
+    const niveis = [...new Set(planta.map((a) => a.y ?? 0))].sort((p, q) => p - q);
+    this.andares = niveis.map((y) => {
+      const tela = el('canvas');
+      tela.width = Math.ceil(l * escala);
+      tela.height = Math.ceil(c * escala);
+      const g = tela.getContext('2d')!;
+      g.setTransform(escala, 0, 0, escala, -x0 * escala, -z0 * escala);
+      // o andar de baixo aparece onde o de cima não tapa; as linhas das vagas dele, não
+      for (const a of planta) {
+        const nivel = a.y ?? 0;
+        if (nivel > y || (nivel < y && a.y !== undefined && a.tipo === 'branca')) continue;
+        g.fillStyle = CORES[a.tipo];
+        tracar(g, a.pontos);
+        g.fill();
+      }
+      for (const o of fixos) if (o.nome !== 'laje' && this.noAndar(o, y)) this.obstaculo(g, o);
+      return { y, tela };
+    });
+  }
+
+  /** O objeto está no andar de quem está na altura `y`? Onde só há um piso, sempre está. */
+  noAndar({ forma, pos: [x, yo, z] }: Objeto, y: number): boolean {
+    const [baixo, alto] = [this.mapa.altura(x, z), this.mapa.altura(x, z, 1e3)];
+    if (alto - baixo < 1.5) return true;
+    const [base, topo] = forma.tipo === 'carro' ? [yo, yo + 1.4] : ((m: number) => [yo - m, yo + m])(forma.tipo === 'caixa' ? forma.meia[1] : forma.altura / 2);
+    const piso = y > alto - FOLGA_ANDAR ? alto : baixo;
+    return topo! > piso + 0.3 && base! < piso + 1.5;
   }
 
   private obstaculo(g: CanvasRenderingContext2D, o: Objeto): void {
@@ -55,9 +77,10 @@ export class Fundo {
     g.fill();
   }
 
-  /** Desenha com a transformação do contexto em metros do mapa. */
-  pintar(g: CanvasRenderingContext2D): void {
-    g.drawImage(this.tela, ...this.caixa);
+  /** Desenha o andar da altura `y` com a transformação do contexto em metros do mapa. */
+  pintar(g: CanvasRenderingContext2D, y: number): void {
+    const andar = this.andares.filter((a) => a.y <= y + FOLGA_ANDAR).at(-1) ?? this.andares[0]!;
+    g.drawImage(andar.tela, ...this.caixa);
   }
 }
 
