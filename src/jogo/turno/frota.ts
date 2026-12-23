@@ -4,9 +4,9 @@ import { PITANGUEIRA } from '../../lugares/pitangueira';
 import type { ObjetoCarro } from '../../fisica/frota';
 import { type Dono, placaDe } from '../../mapa/identidade';
 import { type Objeto, assentar } from '../../mapa/objetos';
-import type { Mapa } from '../../mapa/mapa';
 import type { Pose } from '../../mapa/vaga';
 import { CORES, type CorDeCarro, DONOS, type TurnoEscalado } from './escala';
+import type { Sitio } from './sitio';
 
 /** Um carro do turno, com a chave dele no quadro. */
 export interface CarroDoTurno {
@@ -15,7 +15,7 @@ export interface CarroDoTurno {
   cor: CorDeCarro;
   dono: string;
   placa: string;
-  /** Meio do entre-eixos. Nulo: ainda não chegou ou já foi embora. */
+  /** Meio do entre-eixos, nas coordenadas do restaurante. Nulo: ainda não chegou ou já foi embora. */
   pose: Pose | null;
 }
 
@@ -55,22 +55,23 @@ export function montarFrota(t: TurnoEscalado, garagem: readonly FichaCarro[]): C
   return frota;
 }
 
-export const comoObjeto = (c: CarroDoTurno, altura: Mapa['altura'], dono: Dono = { tipo: 'cliente', id: c.id }): ObjetoCarro => {
-  const { x, z, rumo, y } = c.pose!;
-  const { pos, rot } = assentar(c.ficha, x, z, rumo, (a, b) => altura(a, b, y));
+/** O carro no mundo, assentado no chão, com o restaurante onde ele estiver. */
+export const comoObjeto = (c: CarroDoTurno, sitio: Sitio, dono: Dono = { tipo: 'cliente', id: c.id }): ObjetoCarro => {
+  const { x, z, rumo, y } = sitio.levar(c.pose!);
+  const { pos, rot } = assentar(c.ficha, x, z, rumo, (a, b) => sitio.mapa.altura(a, b, y));
   return { nome: 'carro', forma: { tipo: 'carro', ficha: c.ficha, cor: c.cor.cor, placa: c.placa, dono }, pos, rot };
 };
 
 /** Onde param os carros da rua: do lado esquerdo, longe da boca dos portões. */
 const NA_RUA = [-37, -30.5, -14.4, -8.6, -2.9, 2.8, 17.6, 23.2, 28.4, 40.5, 46.2];
 
-/** Carros de quem mora na rua, parados do outro lado. */
-export function carrosDaRua(garagem: readonly FichaCarro[], altura: Mapa['altura']): Objeto[] {
+/** Carros de quem mora na Rua Pitangueira, parados do outro lado. Na cidade, a rua já tem os dela. */
+export function carrosDaRua(garagem: readonly FichaCarro[], sitio: Sitio): Objeto[] {
   const r = sorteio(5);
   const cores = Object.values(CORES);
   return NA_RUA.map((x, i) => {
     const ficha = dar(garagem, Math.floor(r() * garagem.length));
     const z = PITANGUEIRA.z - (2.75 - 0.2 - (ficha.bitolaTraseira + ficha.larguraPneu) / 2);
-    return comoObjeto({ id: `rua-${i}`, ficha, cor: dar(cores, Math.floor(r() * cores.length)), dono: 'Vizinho', placa: placa(i), pose: { x, z, rumo: PITANGUEIRA.rumo } }, altura, { tipo: 'casa', id: `pitangueira-${i}` });
+    return comoObjeto({ id: `rua-${i}`, ficha, cor: dar(cores, Math.floor(r() * cores.length)), dono: 'Vizinho', placa: placa(i), pose: { x, z, rumo: PITANGUEIRA.rumo } }, sitio, { tipo: 'casa', id: `pitangueira-${i}` });
   });
 }

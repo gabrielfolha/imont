@@ -6,7 +6,7 @@ import type { Gente } from '../gente3d';
 import type { Pessoa } from '../mente/pessoa';
 import { type Forma2, distancia, formaDoCarro } from '../mente/plano';
 import { trajetoLivre } from '../mente/rede';
-import type { Vao } from '../mente/vao';
+import { type Vao, darAVolta } from '../mente/vao';
 import type { CarroComPortas, Parados } from '../pela-porta';
 import type { LadoCarro } from '../portas';
 import type { Maos } from './troca';
@@ -18,6 +18,8 @@ export type Ponto = readonly [x: number, z: number];
 /** Com quantos segundos a mais do que o caminho pede ela desiste de desviar e vai reto. */
 const ATRASO = 9;
 const UM_PASSO = 0.6;
+/** Quem ela segue andou mais que isto (m): o caminho é outro. */
+const MUDOU = 0.7;
 
 /**
  * Alguém com papel na história: nome, cara fixa e uma fila de coisas a fazer. Por baixo é uma pessoa como as da
@@ -27,6 +29,8 @@ export class Personagem {
   private fila: Afazer[] = [];
   /** O carro em que está sentada. */
   carro: CarroComPortas | null = null;
+  /** Atrás de que ponto ela vai em `encostar`. */
+  private alvo: Ponto | null = null;
 
   constructor(readonly nome: string, readonly p: Pessoa, private readonly gente: Gente, private readonly parados: Parados) {}
 
@@ -63,14 +67,18 @@ export class Personagem {
     [this.p.x, this.p.z] = [pos[0], pos[2]];
   }
 
-  /** Vai chegando a um ponto que pode mudar a cada quadro. Devolve se está nele. */
-  encostar(dt: number, x: number, z: number): boolean {
-    const longe = Math.hypot(x - this.p.x, z - this.p.z);
-    if (longe > 1.4) {
-      if (this.p.guia === 'cena') this.p.guia = 'mente';
-      if (!this.p.trajeto) this.p.parada = null, this.p.seguir(trajetoLivre([[this.p.x, this.p.z], [x, z]]));
+  /** Vai chegando a um ponto que pode mudar a cada quadro, dando a volta neste carro. Devolve se está nele. */
+  encostar(dt: number, x: number, z: number, carro: CarroComPortas | null = null): boolean {
+    const { p } = this;
+    if (Math.hypot(x - p.x, z - p.z) > 1.4) {
+      if (p.guia === 'cena') p.guia = 'mente';
+      if (p.trajeto && this.alvo && Math.hypot(x - this.alvo[0], z - this.alvo[1]) < MUDOU) return false;
+      this.alvo = [x, z];
+      p.parada = null;
+      p.seguir(trajetoLivre([[p.x, p.z], ...(carro ? darAVolta(this.formaDe(carro), [p.x, p.z], [x, z]) : [this.alvo])]));
       return false;
     }
+    this.alvo = null;
     return this.conduzir(dt, [x, z]) && (this.p.guia = 'mente', true);
   }
 

@@ -2,6 +2,7 @@ import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
 import { Bordo } from './bordo';
 import { type FichaCarro, type ModeloCarro, carros } from './carros';
 import { criarCenario, type Cenario } from './cenario';
+import { Pisca } from './cenario/pisca';
 import { type Casa, Expediente } from './expediente';
 import type { FotoCarro } from './fisica/carro';
 import type { CarroDaRua } from './fisica/frota';
@@ -23,6 +24,7 @@ import type { Vaga } from './mapa/missoes';
 import type { Mapa } from './mapa/mapa';
 import { alturaChao, olharAndar, usarMapa } from './mapa/terreno';
 import { Som } from './som/som';
+import { alarme, moedas } from './som/turno';
 import { APe } from './pessoas/a-pe';
 import { Barulho } from './pessoas/barulho';
 import { Elenco } from './pessoas/elenco';
@@ -99,6 +101,7 @@ export class Jogo {
   private readonly fundos = new Map<Mapa, Fundo>();
   private povoado: Mapa | null = null;
   private barulho!: Barulho;
+  private readonly pisca = new Pisca();
   private readonly alvo = new Vector3();
   private readonly quemAnda = new Vector3();
   /** O que a câmera enxerga. */
@@ -135,6 +138,7 @@ export class Jogo {
 
   private constructor(private readonly J: Jolt, private readonly app: HTMLElement, readonly video: Video, readonly cenario: Cenario) {
     this.entrada = new Entrada(this.video.r.domElement, this.ajustes, this.opcoes);
+    cenario.cena.add(this.pisca.grupo);
     this.bordo = this.embarcar(this.opcoes.carro);
     this.aPe = new APe(cenario.cena, this.gente.multidao, (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
     this.aPe.assumir(this.bordo);
@@ -400,7 +404,7 @@ export class Jogo {
   }
 
   private fecharExpediente(): void {
-    this.expediente?.quadro.raiz.remove();
+    this.expediente?.zerar();
     this.expediente = null;
     this.aPe.barrar = () => null;
     this.hud.porTurno(null);
@@ -415,23 +419,30 @@ export class Jogo {
       const { modo, andante } = jogo.aPe.quem;
       return modo === 'aPe' ? { x: andante.x, z: andante.z, y: andante.corpo.y, rumo: andante.rumo } : null;
     },
-    abrir(carro, palco, aoAbrir) {
+    get elenco() {
+      return jogo.elenco;
+    },
+    get manobrista() {
+      return jogo.aPe.quem;
+    },
+    comPortas(c) {
+      const { bordo } = jogo;
+      return { ficha: c.carro.ficha, modelo: bordo.modelo, foto: () => bordo.partida.foto(c) };
+    },
+    abrir(carro, palco, pronto) {
       const trocar = () => {
         jogo.trocarBordo(carro, palco);
         jogo.partida.trocarCambio(jogo.opcoes.cambio);
         jogo.aoComeco();
         jogo.hud.raiz.hidden = false;
+        pronto();
         void jogo.bordo.preparar(respirar);
       };
-      const pronto = () => {
-        if (jogo.tela !== 'trocando') return;
-        jogo.continuar();
-        aoAbrir();
-      };
+      const aberto = () => jogo.tela === 'trocando' && jogo.continuar();
       jogo.parar('trocando');
-      if (!jogo.entrada.imposto) return jogo.cortina.passar('', trocar, pronto);
+      if (!jogo.entrada.imposto) return jogo.cortina.passar('', trocar, aberto);
       trocar();
-      pronto();
+      aberto();
     },
     aVista: (onde) => jogo.aVista(onde),
     chaves(aberto) {
@@ -439,6 +450,12 @@ export class Jogo {
       else jogo.continuar();
     },
     avisar: (texto, tipo, s) => jogo.hud.avisar(texto, tipo, s),
+    destravar(c) {
+      const { pos, rot } = c.objeto;
+      jogo.pisca.piscar(c.carro.ficha, pos, rot);
+      jogo.barulho.de(pos[0], pos[2], 1, alarme);
+    },
+    ganhou: (valor) => jogo.som.em(1, 0, (s) => moedas(s, valor)),
     fechou: (f) => {
       jogo.progresso.anotar(f.id, f.estrelas);
       const { fase } = jogo;
@@ -705,6 +722,7 @@ export class Jogo {
       else if (this.tela === 'jogando' && this.opcoes.pedais === 'carro') this.licaoRe.olhar(p, dt);
       if (this.tela === 'jogando' && p.resultado) this.terminou();
       if (this.tela === 'jogando') this.expediente?.avancar(dt);
+      this.pisca.passo(dt);
     }
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
     const foto = p.foto();

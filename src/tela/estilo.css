@@ -202,32 +202,44 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .turno .numeros { margin-top: 7px; justify-content: space-between; }
 .turno .depois { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--linha); color: #cfccc4; font-size: 13px; }
 .turno .depois:empty { display: none; }
-.paciencia { height: 6px; margin: 9px 0 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
-.paciencia i { display: block; height: 100%; width: calc(var(--resta, 1) * 100%); border-radius: 3px; background: var(--verde); }
-.paciencia i[data-humor='medio'] { background: var(--amarelo); }
-.paciencia i[data-humor='ruim'] { background: var(--vermelho); }
+.turno h2 { text-wrap: balance; }
+.chaveiro { display: inline-flex; align-items: center; gap: 7px; padding: 3px 9px 3px 5px; border-radius: 5px; background: #f1ede1; color: #1c1b18; font-size: 13px; font-weight: 720; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.chaveiro i { width: 13px; height: 13px; border-radius: 50%; background: var(--cor); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.turno > div > .chaveiro { margin-top: 6px; }
+.animo { height: 6px; margin: 9px 0 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.animo i { display: block; height: 100%; width: calc(var(--resta, 1) * 100%); border-radius: 3px; background: var(--verde); }
+.animo i[data-humor='medio'] { background: var(--amarelo); }
+.animo i[data-humor='ruim'] { background: var(--vermelho); }
 .emTurno .aviso { max-width: min(620px, calc(100% - 40px)); text-align: center; font-size: 16px; }
 
-.chaves { place-self: center; width: min(980px, calc(100% - 32px)); padding: 20px 24px 16px; border-radius: 14px; background: rgba(17, 20, 22, 0.96); }
+.chaves { --m: min(12.2px, 1.34vh); place-self: center; width: min(960px, calc(100% - 32px)); padding: 14px 20px 14px; border-radius: 14px; background: rgba(17, 20, 22, 0.96); }
 .cobertura:has(> .chaves) { background: rgba(10, 12, 13, 0.55); }
-.chaves header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.chaves header { display: flex; align-items: center; gap: 18px; }
 .chaves h2 { margin: 0; font-size: 22px; }
-.chaves header p { margin: 2px 0 0; font-size: 15px; }
-.chaves header .botao { flex: none; }
-.chaves h3 { margin: 14px 0 6px; font-size: 13px; font-weight: 600; color: var(--apagado); }
-.chaves footer { margin-top: 14px; font-size: 13px; color: var(--apagado); }
-.ganchos { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
-.chave { position: relative; display: grid; align-content: start; min-height: 62px; padding: 6px 6px 6px 17px; border: 1px solid transparent; border-radius: 7px; background: rgba(255, 255, 255, 0.085); text-align: left; line-height: 1.25; overflow: hidden; }
-.chave b { font-size: 16px; font-weight: 720; }
-.chave i { position: absolute; left: 0; top: 0; bottom: 0; width: 9px; background: var(--cor); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.3); }
-.chave span, .chave small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chave small { color: var(--apagado); }
-.chave:hover:not(:disabled) { background: rgba(255, 255, 255, 0.17); }
-.chave.vazia { border: 1px dashed var(--linha); background: none; color: var(--apagado); }
-.chave.pedida { border-color: var(--amarelo); background: rgba(244, 178, 35, 0.17); }
-.chave.minha { opacity: 0.55; cursor: default; }
-.chave.minha small { font-size: 0; }
-.chave.minha small::after { content: 'com você'; font-size: 12px; }
+.chaves header p { margin: 0; font-size: 15px; }
+.chaves header .botao { flex: none; margin-left: auto; }
+.chaves h3 { margin: 8px 0 4px; font-size: 13px; font-weight: 600; color: var(--apagado); }
+.chaves footer { display: flex; align-items: center; gap: 10px; min-height: 26px; margin-top: 10px; font-size: 14.5px; color: #cfccc4; }
+.chaves footer b { color: #fff; font-weight: 650; }
+.chaves footer .teclas { margin-left: auto; color: var(--apagado); font-size: 13px; }
+/* a planta: tudo no lugar em que está de verdade */
+.planta { position: relative; border-radius: 6px; background: #31363a; }
+.planta > * { position: absolute; display: grid; place-content: center; font-size: 12px; }
+.planta .salao { border-radius: 3px; background: #5d2f2a; color: #f1d9cf; font-size: 15px; font-weight: 650; }
+.planta .rampa { background: repeating-linear-gradient(90deg, #3d4347 0 12px, #454c50 12px 24px); color: #b9bdc0; }
+.planta .ruaDaPlanta { border-radius: 0 0 6px 6px; background: #1d2023; }
+.planta .portao { color: #b9bdc0; white-space: nowrap; }
+.planta .gancho { border: 1px dashed rgba(143, 214, 150, 0.55); border-radius: 5px; color: #8fd696; font-size: 13px; }
+.chave { grid-auto-flow: row; gap: 2px; justify-items: center; padding: 0; border: 2px solid transparent; border-radius: 6px; background: color-mix(in srgb, var(--cor) 46%, #23282b); color: #fff; line-height: 1.1; overflow: hidden; }
+.chave b { font-size: 13px; font-weight: 720; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); }
+.chave b:empty { display: none; }
+.chave .chaveiro { gap: 3px; padding: 2px 4px 2px 3px; font-size: 10px; letter-spacing: 0; }
+.chave .chaveiro i { width: 9px; height: 9px; }
+.chave:focus-visible, .chave:focus { outline: none; border-color: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); z-index: 1; }
+.chave.pedida { border-color: var(--amarelo); box-shadow: 0 0 0 2px rgba(244, 178, 35, 0.45); }
+.chave.pedida:focus { border-color: #fff; box-shadow: 0 0 0 4px var(--amarelo); }
+.chave.fora { opacity: 0.62; }
+.chave.deitada { grid-auto-flow: column; align-items: center; gap: 8px; }
 
 .cortina { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; background: #0d0f11; opacity: 0; pointer-events: none; transition: opacity 0.17s; }
 .cortina.fechada { opacity: 1; pointer-events: auto; }

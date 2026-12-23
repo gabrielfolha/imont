@@ -1,64 +1,74 @@
 import { describe, expect, it } from 'vitest';
-import { type FichaCarro, carros } from '../src/carros';
-import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
-import { Partida } from '../src/jogo/partida';
+import { type FichaCarro, carros, hatch91 } from '../src/carros';
 import { type TurnoEscalado, TURNOS } from '../src/jogo/turno/escala';
-import type { CarroDoTurno } from '../src/jogo/turno/frota';
-import { type Fato, Turno } from '../src/jogo/turno/turno';
-import { type Trecho, comprimento, contarManobras } from '../src/planejador/plano';
-import { DT, NADA, jolt } from './apoio';
-import { guardar, motorista, naFrente, trazer } from './rota-turno';
+import { chegada } from '../src/jogo/turno/lugar';
+import type { Sitio } from '../src/jogo/turno/sitio';
+import type { Turno } from '../src/jogo/turno/turno';
+import type { Lugar3D } from '../src/mapa/pedaco';
+import type { Pose } from '../src/mapa/vaga';
+import { ir } from '../src/planejador/vagas';
+import { comprimento, contarManobras } from '../src/planejador/plano';
+import { abrir, assentado, escalaDe } from './apoio-turno';
+import { guardar, naFrente, trazer } from './rota-turno';
 
-/** Dirige o caminho com os comandos do jogador, puxa o freio de mão e devolve o que o turno achou. */
-async function dirigir(t: Turno, c: CarroDoTurno, trechos: Trecho[]): Promise<{ fato: Fato; toques: number }> {
-  t.entrar(c.id);
-  const p = new Partida(await jolt(), c.ficha, { ...AJUSTES_PADRAO }, 'automatico', undefined, t.palco());
-  p.juiz = t;
-  const piloto = motorista(c, trechos, DT);
-  let fato: Fato | null = null;
-  t.aoAcontecer = (f) => piloto.pronto && (fato = f);
+/** Joga o turno inteiro, num mundo só, do jeito que o planejador mandar. */
+async function jogar(escala: TurnoEscalado, f: FichaCarro, sitio?: Sitio): Promise<Turno> {
+  const cena = await abrir(escala, [f], sitio);
+  const { p, t, fatos, fim, plantao } = cena;
   const batidas: string[] = [];
-  p.aoBater = (e) => batidas.push(`${e.nome} em ${p.foto().pos.map((v) => v.toFixed(1)).join()}`);
-  for (let s = 0; s < 500 && !fato; s += DT) {
-    p.avancar(DT, () => (piloto.pronto ? { ...NADA, freioMao: 1 } : { ...NADA, ...piloto.comando(p) }));
-  }
-  const { pos } = p.foto();
-  console.log(`${t.escala.id}: ${c.dono}, ${contarManobras(trechos)} manobras, ${comprimento(trechos).toFixed(0)} m, ${p.tempo.toFixed(0)} s, toques ${batidas.join(' ') || 0}, ${JSON.stringify(fato)} em ${pos.map((v) => v.toFixed(1)).join()}`);
-  if (!fato) throw new Error('o carro não chegou');
-  t.largar(p);
-  p.destruir();
-  return { fato, toques: batidas.length };
-}
-
-/** Joga o turno inteiro do jeito que o planejador mandar. */
-async function jogar(escala: TurnoEscalado, f: FichaCarro): Promise<Turno> {
-  const t = new Turno(escala, [f]);
+  p.aoBater = (e) => batidas.push(`${e.nome} em ${t.sitio.trazer({ x: p.foto().pos[0], z: p.foto().pos[2], rumo: 0 }).x.toFixed(1)}`);
+  const mover = (id: string, porta: boolean) => {
+    const c = t.carro(id);
+    cena.chave(id);
+    cena.entrar(id);
+    const trechos = porta ? trazer(t) : guardar(t, c);
+    const antes = p.tempo;
+    cena.dirigir(trechos);
+    console.log(`${escala.id}: ${c.dono}, ${contarManobras(trechos)} manobras, ${comprimento(trechos).toFixed(0)} m, ${(p.tempo - antes).toFixed(0)} s, toques ${batidas.join(' ') || 0}, ${fatos.at(-1)?.tipo} em ${t.onde(c)}`);
+    expect([fatos.at(-1)?.tipo, batidas]).toEqual([porta ? 'entregou' : c === t.cliente ? 'guardou' : 'largou', []]);
+  };
   for (;;) {
-    const { cliente, pedido } = t;
-    if (pedido.tipo === 'guardar') {
-      const { fato, toques } = await dirigir(t, cliente, guardar(t, cliente));
-      expect([fato.tipo, toques]).toEqual(['fechou', 0]);
-    } else {
+    const { pedido } = t;
+    if (pedido.tipo === 'buscar') {
       const mexer = naFrente(t);
       expect(mexer).not.toBeNull();
-      for (const id of mexer!) {
-        const { fato, toques } = await dirigir(t, t.carro(id), guardar(t, t.carro(id)));
-        expect([fato.tipo, toques]).toEqual(['largou', 0]);
-      }
-      const { fato, toques } = await dirigir(t, cliente, trazer(t));
-      expect([fato.tipo, toques]).toEqual(['fechou', 0]);
+      for (const id of mexer!) mover(id, false);
     }
-    if (t.acabou) return t;
-    t.chamar();
+    mover(pedido.carro, pedido.tipo === 'buscar');
+    cena.esperar(40, undefined, () => t.pedido !== pedido || fim.length > 0);
+    if (fim.length) break;
+    expect(t.pedido).not.toBe(pedido);
   }
+  expect(plantao.partida.toques).toBe(0);
+  p.destruir();
+  return t;
 }
 
+const conferir = (t: Turno, f: FichaCarro) => {
+  const { ganho, possivel, estrelas, toques } = t.fechamento;
+  console.log(`${t.escala.id} com ${f.id}: R$ ${ganho} de ${possivel}, ${estrelas} estrelas, ${t.tempo.toFixed(0)} s`);
+  expect(toques).toBe(0);
+  expect(ganho).toBeGreaterThan(0);
+};
+
 describe.each(carros.map((c) => [c.ficha.id, c.ficha] as const))('com %s, o planejador acha o caminho e o carro de verdade faz sem encostar', (_id, f) => {
-  it.each(TURNOS.map((t) => [t.id, t] as const))('%s', async (_n, escala) => {
-    const t = await jogar(escala, f);
-    const { ganho, possivel, estrelas, toques } = t.fechamento;
-    console.log(`${escala.id} com ${f.id}: R$ ${ganho} de ${possivel}, ${estrelas} estrelas, ${t.tempo.toFixed(0)} s`);
-    expect(toques).toBe(0);
-    expect(ganho).toBeGreaterThan(0);
+  it.each(TURNOS.map((t) => [t.id, t] as const))('%s', async (_n, escala) => conferir(await jogar(escala, f), f));
+});
+
+/** Quarteirões inventados: rumo qualquer, longe da origem e noutra cota. */
+const LOTES: Lugar3D[] = [{ x: 412.6, y: 11.8, z: -233.1, rumo: 0.71 }, { x: -188.3, y: -6.4, z: 951.9, rumo: -2.36 }];
+
+describe('com o restaurante noutro ponto do mundo, girado e noutra altura', () => {
+  it.each(LOTES)('a vaga dupla se resolve igual em %o', async (lugar) => conferir(await jogar(escalaDe('vaga-dupla'), hatch91, assentado(lugar)), hatch91));
+
+  it.each(LOTES)('o planejador também acha o caminho direto nas coordenadas do mundo, em %o', (lugar) => {
+    const { mapa, lugar: l } = assentado(lugar);
+    const sitio = assentado(l);
+    const daRua: Pose = chegada(hatch91, []);
+    const vagas: Pose[] = [{ x: 14.45, z: 7.2, rumo: -Math.PI / 2 }, { x: -2, z: 27.4, y: 1.4, rumo: -Math.PI / 2 }];
+    const la = ir({ mapa, ficha: hatch91, de: sitio.levar(daRua), ate: sitio.levar(vagas[0]!), parados: [], limite: 120_000 });
+    expect(la).not.toBeNull();
+    const rampa = ir({ mapa, ficha: hatch91, de: sitio.levar(daRua), ate: sitio.levar(vagas[1]!), parados: [], limite: 120_000 });
+    expect(rampa).not.toBeNull();
   });
 });

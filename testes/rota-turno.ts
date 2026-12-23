@@ -1,9 +1,9 @@
 import { geometriaDirecao } from '../src/fisica/direcao';
-import { rumoDe } from '../src/fisica/matematica';
 import type { Comando } from '../src/jogo/cambio';
 import type { Partida } from '../src/jogo/partida';
-import { type CarroDoTurno, comoObjeto } from '../src/jogo/turno/frota';
+import { type CarroDoTurno, carrosDaRua, comoObjeto } from '../src/jogo/turno/frota';
 import { chegada, pelaRampa } from '../src/jogo/turno/lugar';
+import { noDesenho } from '../src/jogo/turno/sitio';
 import type { Turno } from '../src/jogo/turno/turno';
 import { RAMPA } from '../src/lugares/restaurante/medidas';
 import { VAGAS, centrado, vagaDe } from '../src/lugares/restaurante/vagas';
@@ -12,12 +12,11 @@ import { type Trecho, recuar } from '../src/planejador/plano';
 import { type Parado, ir, quemMexer } from '../src/planejador/vagas';
 import { Piloto, seguir } from './piloto';
 
-/** O que o planejador sabe do turno agora: carros parados, menos o que vai andar. */
+/** O que o planejador sabe do turno agora: carros parados, menos o que vai andar. As contas são no desenho do restaurante, onde quer que ele esteja. */
 function viagem(t: Turno, c: CarroDoTurno, ate: Pose) {
-  t.atual = c;
-  const parados: Parado[] = t.carros.filter((o) => o.pose && o !== c).map((o) => ({ id: o.id, objeto: comoObjeto(o, t.mapa.altura) }));
-  const rua = t.palco().soltos.filter((o) => o.pos[2] < -6);
-  return { mapa: t.mapa, ficha: c.ficha, de: c.pose!, ate, por: pelaRampa(c.pose!, ate), parados, soltos: rua, limite: 120_000 };
+  const sitio = noDesenho();
+  const parados: Parado[] = t.carros.filter((o) => o.pose && o !== c).map((o) => ({ id: o.id, objeto: comoObjeto(o, sitio) }));
+  return { mapa: sitio.mapa, ficha: c.ficha, de: c.pose!, ate, por: pelaRampa(c.pose!, ate), parados, soltos: carrosDaRua(t.garagem, sitio), limite: 120_000 };
 }
 
 /** Caminho até a primeira vaga vazia em que dá para entrar, de ré ou de frente. */
@@ -51,7 +50,7 @@ export function trazer(t: Turno): Trecho[] {
 }
 
 /** Alguém que segue o caminho com os comandos do jogador; `pronto` é o carro parado no fim dele. */
-export function motorista(c: CarroDoTurno, trechos: readonly Trecho[], dt: number): { readonly pronto: boolean; comando(p: Partida): Comando } {
+export function motorista(t: Turno, c: CarroDoTurno, trechos: readonly Trecho[], dt: number): { readonly pronto: boolean; comando(p: Partida): Comando } {
   const { entreEixos: l } = c.ficha;
   const eixo = recuar(c.pose!, l / 2);
   const naLadeira = (v: { x: number; z: number }) => v.z > RAMPA.z0 - 0.5 && v.x > RAMPA.x1 - 1.5 && v.x < RAMPA.x0 + 2;
@@ -61,8 +60,7 @@ export function motorista(c: CarroDoTurno, trechos: readonly Trecho[], dt: numbe
       return piloto.pronto;
     },
     comando(p) {
-      const { pos, rot } = p.carro.foto();
-      return piloto.comando({ ...recuar({ x: pos[0], z: pos[2], rumo: rumoDe(rot) }, l / 2), velocidade: p.carro.velocidade });
+      return piloto.comando({ ...recuar(t.sitio.poseDe(p.dele), l / 2), velocidade: p.carro.velocidade });
     },
   };
 }
