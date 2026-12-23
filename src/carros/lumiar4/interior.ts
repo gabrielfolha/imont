@@ -433,13 +433,14 @@ function bancoDianteiro(m: Malha, completo: boolean) {
 function bancoTraseiro(m: Malha, completo: boolean) {
   const cima: P3 = normalizar([0, 1, -0.16]);
   const s = (z: number, y: number, l: number, e: number, aba = 0): SecaoAlmofada => ({ c: [0, y, z], frente: cima, l, e, aba });
-  almofada(m, [s(-1.06, 0.45, 1.14, 0.06), s(-1.0, 0.45, 1.24, 0.15), s(-0.76, 0.465, 1.3, 0.17, 0.008), s(-0.64, 0.472, 1.28, 0.15), s(-0.6, 0.46, 1.22, 0.08)], 0.88, 6, 0.5, PANO);
+  almofada(m, [s(-1.06, 0.45, 1.04, 0.06), s(-0.95, 0.453, 1.08, 0.155), s(-0.87, 0.458, 1.27, 0.165), s(-0.76, 0.465, 1.3, 0.17, 0.008), s(-0.64, 0.472, 1.28, 0.15), s(-0.6, 0.46, 1.22, 0.08)], 0.88, 6, 0.5, PANO);
   const inc = 0.42;
   const f: P3 = [0, Math.sin(inc), Math.cos(inc)];
   const sobe: P3 = [0, Math.cos(inc), -Math.sin(inc)];
   const pe: P3 = [0, 0.47, -1.02];
   const e = (h: number, l: number, g: number): SecaoAlmofada => ({ c: soma(pe, sobe, h), frente: f, l, e: g, aba: 0 });
-  almofada(m, [e(0, 1.16, 0.06), e(0.04, 1.22, 0.13), e(0.25, 1.22, 0.14), e(0.42, 1.18, 0.12), e(0.5, 1.12, 0.09), e(0.52, 1.06, 0.04)], 0.88, 6, 0.6, PANO);
+  // estreito embaixo para não entrar na caixa de roda
+  almofada(m, [e(0, 1.02, 0.06), e(0.04, 1.07, 0.13), e(0.25, 1.09, 0.14), e(0.42, 1.18, 0.12), e(0.5, 1.12, 0.09), e(0.52, 1.06, 0.04)], 0.88, 6, 0.6, PANO);
   // três apoios de cabeça baixos
   for (const x of completo ? [-0.38, 0, 0.38] : [-0.38, 0.38]) {
     const c0 = soma(soma(pe, sobe, 0.565), f, 0.01);
