@@ -3,6 +3,12 @@ import type { TipoComercio } from './nomes';
 
 export type { Ponto, TipoComercio };
 
+/** Uma loja embaixo de um prédio, com o que se lê na testeira dela. */
+export interface LojaDoTerreo {
+  tipo: TipoComercio;
+  nome: string;
+}
+
 /** Onde e como erguer um comércio. Tudo nas coordenadas do mapa: x e z em metros, y para cima. */
 export interface Lugar {
   tipo: TipoComercio;
@@ -20,8 +26,10 @@ export interface Lugar {
   calcada?: number;
   /** Metros de um ponto até a calçada mais perto, medido como em `chao`: diz que lado do prédio dá para outra rua. */
   borda?(a: number, d?: number): number;
+  /** O que vai no letreiro. Sem isto, um nome inventado do tipo. */
+  nome?: string;
   /** Lojas do térreo, da esquerda para a direita, quando se sabe quais são. */
-  terreo?: readonly TipoComercio[];
+  terreo?: readonly LojaDoTerreo[];
   /** No centro da cidade: loja embaixo e construção colada na calçada. */
   centro?: boolean;
 }

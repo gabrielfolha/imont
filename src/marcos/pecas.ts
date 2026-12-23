@@ -7,9 +7,9 @@ import { type Ponto, type Vao, areaDe } from '../cenario/construcao/paredes';
 import type { Malha, P3 } from '../cenario/malha';
 import type { Colados } from './colados';
 import { INTERIORES, type Interior } from './interiores';
-import { type Recorte, recorteIcone, recorteTexto } from './letras';
-import type { Icone, TipoComercio } from './nomes';
-import type { Erguido } from './tipos';
+import { type Recorte, letreiroDe, recorteIcone } from './letras';
+import type { Icone } from './nomes';
+import type { Erguido, LojaDoTerreo } from './tipos';
 
 /** Tudo que se sabe da obra. Base local: x ao longo da frente, z para a rua, y a altura do mapa. */
 export interface Obra {
@@ -33,7 +33,7 @@ export interface Obra {
   olhares: readonly Olhar[];
   /** O mesmo sorteio para o lado `i` na versão de longe e na de perto. */
   sorteLado(i: number): Sorte;
-  terreo: readonly TipoComercio[];
+  terreo: readonly LojaDoTerreo[];
   centro: boolean;
 }
 
@@ -57,7 +57,8 @@ export function legivel(fundo: Acabamento, ...cores: readonly string[]): string 
 
 /** Escreve centrado num retângulo, com o maior corpo que cabe. Devolve onde ficou. */
 export function escrever(o: Pick<Obra, 'm' | 'x'>, texto: string, x0: number, x1: number, y0: number, y1: number, z: number, c: string, e: { icone?: Icone; brilho?: number; relevo?: number; lado?: 'meio' | 'esquerda'; corIcone?: string; /** Quanto a placa deita para trás a cada metro que sobe. */ deita?: number } = {}): readonly [number, number] {
-  const t = recorteTexto(texto);
+  if (!texto) return [x0, x0];
+  const t = letreiroDe(texto);
   const vaoIcone = e.icone ? 1.3 : 0;
   const h = Math.min(y1 - y0, (x1 - x0) / (t.razao + vaoIcone));
   const l = h * (t.razao + vaoIcone);
@@ -68,9 +69,11 @@ export function escrever(o: Pick<Obra, 'm' | 'x'>, texto: string, x0: number, x1
   const por = (qual: Recorte, a: number, b: number, zi: number, tom: Cor, brilho: number) =>
     o.x.letraEm(o.m, qual, [[a, y, zi - (y - y0) * k], [b, y, zi - (y - y0) * k], [b, y + h, zi - (y + h - y0) * k], [a, y + h, zi - (y + h - y0) * k]], tom, brilho);
   const escura = misturarCor(cor(c), [0.05, 0.05, 0.05], 0.55);
-  // letra caixa: fatias escuras por trás fazem a lateral
-  for (let i = 0; i < (relevo ? 3 : 0); i++) por(t, x + h * vaoIcone, x + l, z + (relevo * i) / 3, escura, 0);
-  por(t, x + h * vaoIcone, x + l, z + relevo, cor(c), e.brilho ?? 0);
+  const a0 = x + h * vaoIcone;
+  // letra caixa: fatias escuras por trás fazem a lateral. No texto composto, que são muitas letras, basta uma e só de perto
+  const fatias = !relevo ? [] : t.pedacos.length === 1 ? [0, 1 / 3, 2 / 3] : o.m.simples ? [] : [0.4];
+  for (const f of fatias) for (const q of t.pedacos) por(q.r, a0 + q.x0 * h, a0 + q.x1 * h, z + relevo * f, escura, 0);
+  for (const q of t.pedacos) por(q.r, a0 + q.x0 * h, a0 + q.x1 * h, z + relevo, cor(c), e.brilho ?? 0);
   if (e.icone) por(recorteIcone(e.icone), x, x + h, z + relevo, cor(e.corIcone ?? c), e.brilho ?? 0);
   return [x, x + l];
 }

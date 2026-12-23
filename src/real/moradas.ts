@@ -112,7 +112,7 @@ export function moradaDe(p: Predio, chao: Chao, viz: Vizinhanca): Morada | null 
 const COLADO = 2.2;
 /** Prédio que é das lojas do térreo para cima: quem o ergue é src/marcos/comercios/predio.ts. */
 function temLoja(p: Predio, comercio: string | null, chao: Chao): boolean {
-  if ((p as { terreo?: readonly unknown[] }).terreo?.length) return true;
+  if (p.terreo) return p.terreo.length > 0;
   const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
   const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   // sem saber o que há embaixo, seis em cada dez no centro têm loja; o resto é garagem e portaria

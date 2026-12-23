@@ -24,7 +24,7 @@ export interface MalhaCrua {
 
 const USO: Record<UsoPredio, Uso> = {
   casa: 'casa', sobrado: 'casa', edicula: 'casa', comercio: 'loja', loja: 'loja', farmacia: 'loja', restaurante: 'loja', banco: 'loja', mercado: 'loja', posto: 'loja',
-  predio: 'predio', hotel: 'predio', escritorio: 'predio', saude: 'predio', galpao: 'sobrado', esporte: 'sobrado', escola: 'sobrado', igreja: 'sobrado', publico: 'sobrado', terreno: 'muro',
+  predio: 'predio', hotel: 'predio', escritorio: 'predio', saude: 'predio', galpao: 'sobrado', esporte: 'sobrado', escola: 'sobrado', igreja: 'sobrado', publico: 'sobrado', terreno: 'muro', obra: 'obra',
 };
 
 /** Do contorno do mapa para o terreno que a construção entende. */
