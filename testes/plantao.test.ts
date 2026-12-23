@@ -1,5 +1,8 @@
+import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
+import type { Bordo } from '../src/bordo';
 import { carros } from '../src/carros';
+import { rumoDe } from '../src/fisica/matematica';
 import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
 import { Partida } from '../src/jogo/partida';
 import { type TurnoEscalado, TURNOS } from '../src/jogo/turno/escala';
@@ -9,6 +12,9 @@ import { type Fato, type Fechamento, Turno } from '../src/jogo/turno/turno';
 import { centrado, vagaDe } from '../src/lugares/restaurante/vagas';
 import { assentar } from '../src/mapa/objetos';
 import type { Pose } from '../src/mapa/vaga';
+import { APe } from '../src/pessoas/a-pe';
+import { PARADO } from '../src/pessoas/andante';
+import type { Multidao } from '../src/pessoas/mente/multidao';
 import { DT, NADA, jolt } from './apoio';
 import { guardar, motorista } from './rota-turno';
 
@@ -94,6 +100,35 @@ describe('o turno num mundo só, a pé e de carro', () => {
       p.largar();
       expect(t.resolvido).toBe(false);
     }
+    p.destruir();
+  });
+
+  it('entre carros lado a lado, F pega o do cliente, ou o que ele está olhando quando não há cliente esperando', async () => {
+    const { p, plantao, t, entrar, levar } = await abrir('vaga-dupla');
+    entrar('rita');
+    levar({ x: 14.6, z: 14.4, rumo: 0 });
+    p.largar();
+    const modelo = carros.find((c) => c.ficha.id === p.ficha.id)!;
+    const aPe = new APe(new Scene(), { parados: () => [], pessoas: [], outros: [] } as unknown as Multidao, () => undefined);
+    aPe.assumir({ partida: p, ficha: p.ficha, modelo: modelo.criar(modelo.ficha), pronto: () => true } as unknown as Bordo);
+    const osvaldo = plantao.carro(t.cliente)!;
+    const [x, , z] = osvaldo.objeto.pos;
+    const rumo = rumoDe(osvaldo.objeto.rot);
+    // onde estava o carro da frente: os vizinhos dos dois lados estão mais perto que o do cliente
+    aPe.comecar({ x: x + 3.6 * Math.sin(rumo), z: z + 3.6 * Math.cos(rumo), rumo: rumo + Math.PI }, 0);
+    aPe.esperado = () => plantao.esperado;
+    aPe.dono = (c) => plantao.de(c)?.dono ?? null;
+    aPe.passo(1 / 60, PARADO);
+    expect(aPe.alvo).toBe(osvaldo);
+    expect(aPe.dica).toBe('entrar no carro: Seu Osvaldo');
+    aPe.esperado = () => null;
+    const vizinhos = [1, -1].map((lado) => {
+      aPe.camera.comecar(rumo + Math.PI + (lado * Math.PI) / 2);
+      aPe.passo(1 / 60, PARADO);
+      return aPe.alvo;
+    });
+    expect(new Set(vizinhos).size).toBe(2);
+    for (const c of vizinhos) expect(c).not.toBe(osvaldo);
     p.destruir();
   });
 
