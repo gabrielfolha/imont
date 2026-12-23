@@ -3,6 +3,8 @@ import { hatch91 } from '../src/carros';
 import type { Jolt } from '../src/fisica/jolt';
 import { rumoDe } from '../src/fisica/matematica';
 import type { Pose } from '../src/mapa/vaga';
+import type { Objeto } from '../src/mapa/objetos';
+import { ladosCheios } from '../src/real/parados';
 import type { Passeio } from '../src/real/passeio';
 import { NADA, jolt } from './apoio';
 import { cidadeDaHistoria, consultaDaHistoria } from './apoio-historia';
@@ -10,7 +12,8 @@ import { cidadeSolida } from './apoio-rua-fisica';
 import { Motorista, type Vivo, vagasPerto } from './motorista';
 
 /*
- * O motorista do dia inteiro na rua de verdade, com os carros parados e sem trânsito: sai da vaga, chega, encosta e não bate.
+ * O motorista do dia inteiro na rua de verdade, com os carros parados: sai da vaga, chega, encosta e não bate. O trânsito aqui
+ * é de mentira, um carro por vez, para os apertos em que uma pessoa sabe o que fazer.
  * O roteiro do navegador (ferramentas/roteiros-dia.mjs) usa este mesmo motorista.
  */
 
@@ -26,9 +29,9 @@ function chegar(p: Passeio, { x, z, rumo }: Pose): void {
   for (let i = 0; i < 240; i++) p.passo({ ...NADA, freioMao: 1 });
 }
 
-function viajar(p: Passeio, de: Pose, destino: { x: number; z: number }, aoMenos: number, vivos: () => Vivo[] = () => []) {
+function viajar(p: Passeio, de: Pose, destino: { x: number; z: number }, aoMenos: number, vivos: (m: Motorista) => Vivo[] = () => []) {
   chegar(p, de);
-  const m = new Motorista({ passeio: p, cidade, consulta, vivos, fechados: () => [] }, destino, aoMenos);
+  const m: Motorista = new Motorista({ passeio: p, cidade, consulta, vivos: () => vivos(m), fechados: () => [] }, destino, aoMenos);
   let [batidas, pior] = [0, 0];
   for (let i = 0; i < 240 * 600 && !m.pronto && !m.desistiu; i++) {
     p.passo({ ...NADA, ...m.comando() });
@@ -42,6 +45,23 @@ function viajar(p: Passeio, de: Pose, destino: { x: number; z: number }, aoMenos
   const torto = Math.abs(Math.sin(rumoDe(rot) - cidade.ruas.eixo(r.peca, r.s).rumo));
   process.stdout.write(`MOTORISTA ${m.resumo}; ${guia.toFixed(2)} m da guia, torto ${torto.toFixed(2)}, ${batidas} batidas, a pior a ${pior.toFixed(2)} m/s\n`);
   return { m, batidas, guia, torto, longe: Math.hypot(pos[0] - destino.x, pos[2] - destino.z) };
+}
+
+/** Um hatch do trânsito, visto por ele. */
+const deMentira = (x: number, z: number, rumo: number, v: number): Vivo[] =>
+  [-1.4, 0, 1.4].map((k) => ({ x: x + Math.sin(rumo) * k, z: z + Math.cos(rumo) * k, vx: Math.sin(rumo) * v, vz: Math.cos(rumo) * v, raio: 0.9, rumo }));
+
+const RECORTE = { i0: -1, j0: -1, i1: 2, j1: 2 };
+/** Uma rua comum de mão dupla do recorte, comprida e com carro parado, em que ele começa andando na faixa dele. */
+function ruaComum(): { peca: number; tamanho: number; de: Pose; em(s: number, fora: number): { x: number; z: number }; rumo(s: number): number } {
+  const { ruas } = cidade;
+  const { lado } = consulta.indice;
+  const dentro = ({ x, z }: { x: number; z: number }) => x > (RECORTE.i0 + 0.5) * lado && x < (RECORTE.i1 + 0.5) * lado && z > (RECORTE.j0 + 0.5) * lado && z < (RECORTE.j1 + 0.5) * lado;
+  const peca = ruas.pecas.findIndex(({ via: v, tamanho }, i) => ruas.ligadas.has(i) && v.tipo === 'rua' && !v.maoUnica && !v.rotatoria && v.piso === 'asfalto' && tamanho > 95 && v.g > 3.4 && v.g < 4.6 && ladosCheios(v).length > 0 && v.estacoes.every(dentro));
+  expect(peca).toBeGreaterThanOrEqual(0);
+  const em = (s: number, fora: number) => ruas.ponto({ peca, s, fora });
+  const rumo = (s: number) => ruas.eixo(peca, s).rumo;
+  return { peca, tamanho: ruas.pecas[peca]!.tamanho, de: { ...em(14, ruas.faixa(peca, 1)), rumo: rumo(14) }, em, rumo };
 }
 
 beforeAll(async () => void (J = await jolt()), 60_000);
@@ -81,6 +101,84 @@ describe('quem dirige sozinho pela cidade', () => {
     const volta = viajar(p, ida.m.aqui, casa.porta, 0);
     expect(volta.m.fase, volta.m.porque).toBe('encostado');
     expect(ida.batidas + volta.batidas).toBe(0);
+    p.destruir();
+  }, 240_000);
+
+  it('de frente com quem vem pelo meio da rua, encosta à direita, deixa passar e segue', () => {
+    const p = cidadeSolida(J, hatch91, undefined, RECORTE);
+    const { tamanho, de, em, rumo } = ruaComum();
+    let [s, v, sumiu, menor] = [Math.min(tamanho - 6, 70), 0, false, Infinity];
+    // vem pelo meio a 5 m/s e só para se ele estiver na frente
+    const vem = (m: Motorista): Vivo[] => {
+      if (sumiu) return [];
+      const [c, r] = [em(s, 0), rumo(s) + Math.PI];
+      const [dx, dz] = [m.aqui.x - c.x, m.aqui.z - c.z];
+      const [longe, lado] = [dx * Math.sin(r) + dz * Math.cos(r), Math.abs(dx * Math.cos(r) - dz * Math.sin(r))];
+      menor = Math.min(menor, Math.hypot(dx, dz));
+      v = longe > -3 && longe < 9 && lado < 2 ? 0 : 5;
+      // é chamado sessenta vezes por segundo
+      s -= v / 60;
+      sumiu = s < 1;
+      return deMentira(c.x, c.z, r, v);
+    };
+    let [ultimo, quando]: [Vivo[], number] = [[], -1];
+    const r = viajar(p, de, em(tamanho - 8, 0), 0, (m) => {
+      const agora = Math.floor(m.conta.segundos * 60);
+      if (agora !== quando) [quando, ultimo] = [agora, vem(m)];
+      return ultimo;
+    });
+    expect(sumiu).toBe(true);
+    expect(r.m.fase, r.m.porque).toBe('encostado');
+    expect(r.m.conta.cedeu).toBeGreaterThan(0);
+    expect(r.m.conta.res).toBeLessThan(2);
+    expect(r.batidas).toBe(0);
+    expect(menor).toBeGreaterThan(1.9);
+    p.destruir();
+  }, 240_000);
+
+  it('na fila da esquina espera a vez dele, sem dar a volta em ninguém', () => {
+    const p = cidadeSolida(J, hatch91, undefined, RECORTE);
+    const { peca, tamanho, de, em, rumo } = ruaComum();
+    const s = tamanho - 7;
+    const parado = em(s, cidade.ruas.faixa(peca, 1));
+    let manobras = -1;
+    const r = viajar(p, de, trabalho, 16, (m) => {
+      if (m.conta.segundos > 60) {
+        if (manobras < 0) manobras = m.conta.manobras;
+        return [];
+      }
+      return deMentira(parado.x, parado.z, rumo(s), 0);
+    });
+    expect(manobras).toBe(0);
+    expect(r.m.fase, r.m.porque).toBe('encostado');
+    expect(r.batidas).toBe(0);
+    p.destruir();
+  }, 240_000);
+
+  it('se toca em alguma coisa dá ré e espera, em vez de ir empurrando', () => {
+    const p = cidadeSolida(J, hatch91, undefined, RECORTE);
+    const { peca, tamanho, de, em, rumo } = ruaComum();
+    const s = 24;
+    const { x, z } = em(s, cidade.ruas.faixa(peca, 1));
+    // um muro que ele não vê, e que some no segundo toque
+    const muro: Objeto = { nome: 'muro', forma: { tipo: 'caixa', meia: [1.2, 0.6, 0.2] }, pos: [x, consulta.altura(x, z) + 0.6, z], rot: [0, Math.sin(rumo(s) / 2), 0, Math.cos(rumo(s) / 2)] };
+    p.mundo.por(muro);
+    let [encostado, pior, la, antes] = [0, 0, true, 0];
+    const r = viajar(p, de, em(tamanho - 8, 0), 0, (m) => {
+      const longe = Math.hypot(m.aqui.x - x, m.aqui.z - z) - hatch91.comprimento / 2;
+      encostado = longe < 0.5 ? encostado + m.conta.segundos - antes : 0;
+      antes = m.conta.segundos;
+      pior = Math.max(pior, encostado);
+      if (la && m.conta.res > 1) {
+        p.mundo.tirarObjeto(muro);
+        la = false;
+      }
+      return [];
+    });
+    expect(la).toBe(false);
+    expect(r.m.conta.res).toBe(2);
+    expect(pior).toBeLessThan(5);
+    expect(r.m.fase, r.m.porque).toBe('encostado');
     p.destruir();
   }, 240_000);
 });
