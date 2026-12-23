@@ -33,15 +33,16 @@ eu.onmessage = async (e) => {
     return;
   }
   const antes = performance.now();
+  const lotes = Object.values(indice.lotes ?? {});
   const pedidos: Promise<Bloco | null>[] = [];
   for (let b = m.j - 1; b <= m.j + 1; b++) for (let a = m.i - 1; a <= m.i + 1; a++) pedidos.push(bloco(a, b));
   const vizinhos = (await Promise.all(pedidos)).filter((b): b is Bloco => b !== null);
   if (m.tipo === 'detalhar') {
-    const d = detalharBloco(m.i, m.j, indice.lado, vizinhos, (await relevo).altura);
+    const d = detalharBloco(m.i, m.j, indice.lado, vizinhos, (await relevo).altura, lotes);
     eu.postMessage({ ...d, ms: performance.now() - antes, senha: m.senha }, soltarCruas(d.malhas) as ArrayBuffer[]);
     return;
   }
-  const gerado = gerarBloco(m.i, m.j, indice.lado, vizinhos, (await relevo).altura);
+  const gerado = gerarBloco(m.i, m.j, indice.lado, vizinhos, (await relevo).altura, lotes);
   const meu = vizinhos.find((b) => b.i === m.i && b.j === m.j);
   const resposta: Resposta = { ...gerado, planta: meu ? plantaDe(meu) : null, ms: performance.now() - antes };
   const soltar = gerado.malhas.flatMap((x) => [x.posicoes.buffer, x.normais.buffer, x.uvs.buffer, x.indices.buffer, ...(x.cores ? [x.cores.buffer] : [])]).concat(soltarCruas(gerado.predios));

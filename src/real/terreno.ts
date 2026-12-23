@@ -1,4 +1,4 @@
-import type { Bloco } from './formato';
+import type { Bloco, LoteReservado } from './formato';
 import type { Tecelao } from './malha';
 import { alturaBorda, raioVia } from './perfil';
 
@@ -54,7 +54,8 @@ const suave = (t: number) => {
 export class Chao {
   private readonly grade = new Map<number, Eixo[]>();
 
-  constructor(private readonly morro: (x: number, z: number) => number, eixos: readonly Eixo[]) {
+  /** `lotes` são os terrenos reservados: ali o chão fica assentado logo abaixo do piso do lote, que traz o piso dele. */
+  constructor(private readonly morro: (x: number, z: number) => number, eixos: readonly Eixo[], private readonly lotes: readonly LoteReservado[] = []) {
     for (const e of eixos) {
       const alcance = Math.max(e.raioE, e.raioD) + BERMA + TALUDE;
       const [i0, i1] = [Math.floor((Math.min(e.ax, e.bx) - alcance) / CELULA), Math.floor((Math.max(e.ax, e.bx) + alcance) / CELULA)];
@@ -96,6 +97,17 @@ export class Chao {
     if (pesos > 0) {
       const rua = soma / pesos;
       y = rua + (y - rua) * suave((perto - BERMA) / TALUDE);
+    }
+    for (const l of this.lotes) {
+      // no lote: u corre ao longo da frente e v entra nele
+      const [sen, cos] = [Math.sin(l.rumo), Math.cos(l.rumo)];
+      const u = (x - l.x) * cos - (z - l.z) * sen;
+      const v = (x - l.x) * sen + (z - l.z) * cos;
+      const fora = Math.hypot(Math.max(Math.abs(u) - l.frente / 2, 0), Math.max(-v, v - l.fundo, 0));
+      if (fora > 7) continue;
+      // em volta, o terreno chega na altura do lote em poucos metros: o muro dele segura o resto
+      const alvo = l.y - 0.15;
+      y = alvo + (y - alvo) * suave((fora - 0.6) / 6);
     }
     return { y: Math.min(y, teto), borda: perto };
   }

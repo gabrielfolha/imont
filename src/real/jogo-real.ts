@@ -30,6 +30,8 @@ import type { Indice } from './formato';
 import { Gerador } from './gerador';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
+import { FROTA_DA_RUA } from './parados';
+import { aquecerFrota } from './frota-parada';
 import { Passeio } from './passeio';
 
 type Tela = 'jogando' | 'pausado';
@@ -78,6 +80,8 @@ export class JogoReal {
     const espelhos = new Retrovisores(modelo);
     const pontos = [modelo.retrovisores.esquerdo, modelo.retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray());
     const passeio = new Passeio(J, item.ficha, lerAjustes(), opcoes.cambio, pontos);
+    await avisar(0.5, 'Estacionando os carros da rua');
+    await aquecerFrota(FROTA_DA_RUA.map((c) => c.id));
     await avisar(0.55, 'Levantando a cidade');
     const cidade = new Cidade(indice, new Gerador(indice, base), materiais, unicos, passeio.mundo);
     cena.add(cidade.grupo, modelo.grupo);

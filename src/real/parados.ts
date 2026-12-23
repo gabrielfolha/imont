@@ -16,15 +16,35 @@ export interface Parado {
   z: number;
   /** Assentado na rampa e no caimento da rua. */
   rot: Quat;
-  /** De 0 a 1: escolhe o modelo entre os que houver. */
+  /** De 0 a 1: para quem quiser sortear outra coisa com a mesma semente. */
   modelo: number;
+  /** Id da ficha do carro, já sorteado com o peso de cada modelo na rua e sem repetir o vizinho. */
+  ficha: string;
   cor: string;
 }
 
 /** Comprimento de cada vaga ao longo da guia e largura que o carro parado toma da pista. */
-export const VAGA = { comprimento: 5.4, largura: 2.1 } as const;
-/** Cores de carro como se vê na rua: muito branco, prata e preto, algum vermelho e azul. */
-const CORES = ['#e9e8e4', '#e9e8e4', '#e9e8e4', '#b9bcc0', '#b9bcc0', '#8d9196', '#1b1c1e', '#1b1c1e', '#5b5f66', '#8c1f1c', '#23466b', '#7a2a2a', '#c9b48f', '#2e5d57'];
+export const VAGA = { comprimento: 5.8, largura: 2.1 } as const;
+/**
+ * O que se vê parado numa cidade do interior: muito popular e hatch, picape, SUV e sedã na medida, e carro antigo em
+ * no máximo 15%. `peso` é a parte de cada modelo; a largura (m) serve para encostar o carro na guia.
+ */
+export const FROTA_DA_RUA: readonly { id: string; peso: number; largura: number }[] = [
+  { id: 'quadradinho', peso: 20, largura: 1.55 }, { id: 'picolo', peso: 18, largura: 1.68 }, { id: 'lumiar4', peso: 10, largura: 1.77 },
+  { id: 'hatch91', peso: 12, largura: 1.6 }, { id: 'vertice', peso: 10, largura: 1.82 }, { id: 'carreto', peso: 9, largura: 1.73 },
+  { id: 'tufao', peso: 7, largura: 1.93 }, { id: 'cerrado', peso: 6, largura: 1.89 }, { id: 'norte', peso: 5, largura: 1.82 },
+  { id: 'major', peso: 2, largura: 1.86 }, { id: 'sterna', peso: 1, largura: 1.81 },
+];
+const PESO_TOTAL = FROTA_DA_RUA.reduce((s, m) => s + m.peso, 0);
+const modeloPor = (acaso: number) => {
+  let resto = acaso * PESO_TOTAL;
+  return FROTA_DA_RUA.find((m) => (resto -= m.peso) < 0) ?? FROTA_DA_RUA[0]!;
+};
+/** Cores de carro como se vê na rua: branco, prata, preto e cinza são quatro em cada cinco. */
+const CORES = [
+  '#e9e8e4', '#e9e8e4', '#e9e8e4', '#e9e8e4', '#e9e8e4', '#e9e8e4', '#b9bcc0', '#b9bcc0', '#b9bcc0', '#b9bcc0', '#1b1c1e', '#1b1c1e', '#1b1c1e',
+  '#5b5f66', '#5b5f66', '#5b5f66', '#8c1f1c', '#8c1f1c', '#23466b', '#7a2a2a', '#c9b48f', '#2e5d57',
+];
 
 const sorte = (a: number, b: number, c: number): number => {
   let n = Math.imul(a + 1, 374761393) ^ Math.imul(b + 7, 668265263) ^ Math.imul(c + 3, 2246822519);
@@ -61,6 +81,7 @@ export function carrosParados(via: PecaVia): Parado[] {
   const longeDaPonta = (ponta: PecaVia['pontas'][number]) => (!ponta.cruzamento ? 0 : ponta.faixaPedestre ? 9 : 5) + VAGA.comprimento / 2;
   const [ini, fim] = [p.s0 + longeDaPonta(via.pontas[0]), p.s1 - longeDaPonta(via.pontas[1])];
   for (const lado of ladosComVaga(via)) {
+    let vizinho = '';
     for (let k = Math.ceil(p.s0 / VAGA.comprimento); (k + 0.5) * VAGA.comprimento < p.s1; k++) {
       const meio = (k + 0.5) * VAGA.comprimento;
       // a vaga é da peça em que cai o meio dela
@@ -71,8 +92,12 @@ export function carrosParados(via: PecaVia): Parado[] {
       if (via.defeitos.some((d) => (d.tipo === 'lombada' || d.tipo === 'valeta') && Math.abs(d.s - meio) < 4.5)) continue;
       const acaso = (n: number) => sorte(via.trecho * 31 + n, k, lado);
       const s = meio + (acaso(1) - 0.5) * 0.5;
-      // de 15 a 45 cm da guia, contando meia largura de um carro comum
-      const u = lado * (via.g - 0.88 - 0.15 - acaso(2) * 0.3);
+      // de 15 a 45 cm da guia
+      // nunca dois iguais em seguida: se saiu o mesmo do vizinho, sorteia de novo
+      let carro = modeloPor(acaso(4));
+      for (let vez = 6; carro.id === vizinho && vez < 12; vez++) carro = modeloPor(acaso(vez));
+      vizinho = carro.id;
+      const u = lado * (via.g - carro.largura / 2 - 0.15 - acaso(2) * 0.3);
       // mão dupla: do lado esquerdo o carro olha para trás; um grau e meio de torto para cada lado
       const sentido = via.maoUnica || lado < 0 ? 1 : -1;
       const torto = (acaso(3) - 0.5) * 0.05;
@@ -82,7 +107,7 @@ export function carrosParados(via: PecaVia): Parado[] {
       const paraEsquerda = unitario([q.nx * sentido, ((p.alto(s, u + 0.8) - p.alto(s, u - 0.8)) / 1.6) * sentido, q.nz * sentido]);
       const cima = unitario(cruz(frente, paraEsquerda));
       const [x, y, z] = p.em(s, u);
-      saida.push({ id: ((via.trecho * 4096 + (k & 2047)) * 2 + (lado > 0 ? 1 : 0)) >>> 0, x, y, z, rot: deEixos(cruz(cima, frente), cima, frente), modelo: acaso(4), cor: CORES[Math.floor(acaso(5) * CORES.length)]! });
+      saida.push({ id: ((via.trecho * 4096 + (k & 2047)) * 2 + (lado > 0 ? 1 : 0)) >>> 0, x, y, z, rot: deEixos(cruz(cima, frente), cima, frente), modelo: acaso(4), ficha: carro.id, cor: CORES[Math.floor(acaso(5) * CORES.length)]! });
     }
   }
   return saida;

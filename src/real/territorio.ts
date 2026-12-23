@@ -49,7 +49,7 @@ export class TerritorioCidade {
 
   /** Os prédios por perto como caixas giradas (a caixa que envolve o contorno, alinhada à frente): para sensor, câmera e gente. */
   fixosPerto(x: number, z: number, raio: number): readonly Objeto[] {
-    return this.consulta.prediosPerto(x, z, raio + 20).map((p) => this.caixaDe(p));
+    return this.consulta.prediosPerto(x, z, raio + 20).filter((p) => p.uso !== 'terreno').map((p) => this.caixaDe(p));
   }
 
   private caixaDe(p: Predio): Objeto {

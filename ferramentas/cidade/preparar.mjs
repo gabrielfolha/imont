@@ -935,11 +935,66 @@ for (const t of trechos) {
   }
 }
 
+// ── no miolo do centro não sobra terreno aberto na beira da calçada ──
+// Onde nem as fontes nem os lotes por regra puseram prédio, a testada é fechada por um terreno murado (uso 'terreno':
+// muro, tapume ou grade com portão, quem desenha escolhe pela semente). Também é lote por regra, marcado com `r: 1`.
+{
+  let fechados = 0;
+  const quadrado = (x, z) => [[x - 0.4, z - 0.4], [x + 0.4, z - 0.4], [x + 0.4, z + 0.4], [x - 0.4, z + 0.4]];
+  for (const t of trechos) {
+    const p = t.par;
+    if (p.tipo === 'servico' || p.tipo === 'rodovia' || p.ponte) continue;
+    const meio = noTracado(t, t.fino.comprimento / 2);
+    if (Math.hypot(meio.x, meio.z) > 800) continue;
+    for (const lado of [1, -1]) {
+      const calcada = lado > 0 ? p.cE : p.cD;
+      // canteiro central não tem lote
+      if (calcada < 1.2) continue;
+      const borda = p.g + calcada + 0.15;
+      const naBeira = (d, fundo) => {
+        const q = noTracado(t, d);
+        return [q.x + q.dz * lado * (borda + fundo), q.z - q.dx * lado * (borda + fundo)];
+      };
+      const vazio = (d) => [2.5, 6].every((fundo) => {
+        const [x, z] = naBeira(d, fundo);
+        const r = viaPerto(x, z);
+        return !ocupado(quadrado(x, z)) && (!r || r.d - r.t.par.g - (r.lado > 0 ? r.t.par.cE : r.t.par.cD) > 0.3);
+      });
+      const [ini, fim] = [t.est[0].s + 1, t.est.at(-1).s - 1];
+      let comeco = null;
+      for (let d = ini; d <= fim + 2; d += 2) {
+        const livre = d <= fim && vazio(d);
+        if (livre && comeco === null) comeco = d;
+        const acabou = comeco !== null && (!livre || d - comeco >= 22);
+        if (!acabou) continue;
+        const [d0, d1] = [comeco, livre ? d : d - 2];
+        comeco = livre ? d : null;
+        if (d1 - d0 < 5) continue;
+        for (const fundo of [10, 6, 3.5]) {
+          let pts = [naBeira(d0, 0), naBeira(d1, 0), naBeira(d1, fundo), naBeira(d0, fundo)];
+          let area = 0;
+          pts.forEach((a, i) => {
+            const b = pts[(i + 1) % 4];
+            area += a[0] * b[1] - b[0] * a[1];
+          });
+          if (area > 0) pts = [pts[1], pts[0], pts[3], pts[2]];
+          if (invasao(pts) || ocupado(pts)) continue;
+          const [mx, mz] = [(pts[0][0] + pts[2][0]) / 2, (pts[0][1] + pts[2][1]) / 2];
+          guardar({ pts, frente: 0, y: alturaNoTrecho(t, (d0 + d1) / 2) + 0.165, uso: 'terreno', andares: 1, semente: misturar(mx, mz) % 65536, mx, mz, regra: 1 });
+          fechados++;
+          break;
+        }
+      }
+    }
+  }
+  console.log(`terrenos murados no centro: ${fechados}`);
+}
+
 // entrada de carro: guia rebaixada em frente, onde a frente dá para a calçada
 for (const predio of predios) {
   const { pts, frente, uso } = predio;
   const s = sorteio(predio.semente ^ 0x77aa);
-  const chance = { casa: 0.75, sobrado: 0.8, predio: 1, comercio: 0.2, posto: 1, galpao: 0.8, mercado: 0.6 }[uso] ?? 0.15;
+  const chance = { casa: 0.75, sobrado: 0.8, predio: 1, comercio: 0.2, posto: 1, galpao: 0.8, mercado: 0.6, terreno: 0.5 }[uso] ?? 0.15;
   const [p, q] = [pts[frente], pts[(frente + 1) % pts.length]];
   const f = 0.3 + s() * 0.4;
   const [ex, ez] = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];

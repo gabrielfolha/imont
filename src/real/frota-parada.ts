@@ -1,113 +1,131 @@
-import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
-import { criarEstacionados } from '../cenario/carros';
+import { type BufferGeometry, Color, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Sphere, Vector3 } from 'three';
+import { carregarMeio, geometriaDeLonge, geometriaDoMeio, idsDeLonge, materialDeLonge } from '../carros/longe';
+import { carregarCarro } from '../garagem/catalogo';
 import type { Objeto } from '../mapa/objetos';
 
-/** A que distância (m) entra o modelo leve do carro no lugar da forma simples, e a partir de qual ela volta. */
-const PERTO = 27;
-const LONGE = 33;
+/*
+ * Os carros parados na tela, em três distâncias:
+ *   longe (mais de 60 m)   a malha de uns 340 triângulos de cada modelo, uma cópia por carro num desenho só;
+ *   meio (de 27 a 60 m)    a de uns 2.100 triângulos, do mesmo jeito;
+ *   perto (menos de 27 m)  o modelo leve do carro, para no máximo LIMITE carros de uma vez.
+ * Cada carro aparece numa só das três, e a troca é feita no mesmo quadro: nada pisca.
+ */
+const MEIO = { entra: 60, sai: 68 };
+const PERTO = { entra: 27, sai: 33 };
 /** Quantos modelos leves podem estar na rua de uma vez, somando todos os blocos. */
 const LIMITE = 14;
 let emUso = 0;
 
-let forma: BufferGeometry | null = null;
+/** Uma malha do modelo leve de um carro, com o lugar dela no carro. `pintada` recebe a cor de cada um. */
+interface Parte {
+  geometria: BufferGeometry;
+  material: Material | Material[];
+  lugar: Matrix4;
+  pintada: boolean;
+}
+const COR_TESTE = '#12a4b6';
+const moldes = new Map<string, Parte[] | null>();
+
 /**
- * Carro para ver de longe, com uns 200 triângulos: carroceria com capô e porta-malas, cabine de vidro escuro com teto
- * e quatro rodas. Vem num cubo de lado 1 (largura, altura, comprimento) que cada cópia estica para o tamanho da ficha.
- * A cor do vértice é 1 na lataria (que recebe a cor do carro) e escura no vidro e no pneu.
+ * Deixa pronta a frota da rua atrás da tela de abertura: baixa a malha do meio de todos e desmonta o modelo leve de
+ * cada carro, uma vez. Depois disso pôr um deles perto do jogador é só copiar. Carro que não baixar fica com a malha do meio.
  */
-function formaDeCarro(): BufferGeometry {
-  if (forma) return forma;
-  const pos: number[] = [];
-  const cor: number[] = [];
-  const tri = (a: number[], b: number[], c: number[], tom: number) => {
-    pos.push(...a, ...b, ...c);
-    for (let i = 0; i < 9; i++) cor.push(tom);
-  };
-  const quadro = (a: number[], b: number[], c: number[], d: number[], tom: number) => {
-    tri(a, b, c, tom);
-    tri(a, c, d, tom);
-  };
-  /** Perfil (z, y) visto de lado, no sentido horário de quem olha da esquerda, esticado de -meia a +meia na largura. */
-  const prisma = (perfil: [number, number][], meia: number, lado: number, volta: (i: number) => number) => {
-    const n = perfil.length;
-    for (let i = 0; i < n; i++) {
-      const [a, b] = [perfil[i]!, perfil[(i + 1) % n]!];
-      quadro([meia, a[1], a[0]], [meia, b[1], b[0]], [-meia, b[1], b[0]], [-meia, a[1], a[0]], volta(i));
-    }
-    for (let i = 1; i + 1 < n; i++) {
-      const [a, b, c] = [perfil[0]!, perfil[i]!, perfil[i + 1]!];
-      tri([meia, a[1], a[0]], [meia, c[1], c[0]], [meia, b[1], b[0]], lado);
-      tri([-meia, a[1], a[0]], [-meia, b[1], b[0]], [-meia, c[1], c[0]], lado);
-    }
-  };
-  // lataria: para-choque traseiro, porta-malas, base da cabine, capô caindo para a frente
-  prisma([[-0.5, 0.2], [-0.5, 0.56], [-0.44, 0.62], [0.14, 0.62], [0.46, 0.55], [0.5, 0.46], [0.5, 0.2]], 0.5, 1, () => 1);
-  // cabine: vidro traseiro, teto, para-brisa; as laterais são vidro
-  prisma([[-0.44, 0.62], [-0.33, 0.97], [-0.04, 1], [0.14, 0.62]], 0.44, 0.1, (i) => (i === 1 ? 1 : 0.1));
-  // rodas: discos de dez lados, um pouco para fora da lataria
-  for (const z of [-0.31, 0.31]) {
-    for (const lado of [-1, 1]) {
-      const [x0, x1] = [lado * 0.4, lado * 0.52];
-      const ponto = (k: number, x: number) => [x, 0.23 + Math.sin((k / 10) * Math.PI * 2) * 0.23, z + Math.cos((k / 10) * Math.PI * 2) * 0.08];
-      for (let k = 0; k < 10; k++) {
-        quadro(ponto(k, x0), ponto(k + 1, x0), ponto(k + 1, x1), ponto(k, x1), 0.06);
-        tri([x1, 0.23, z], ponto(k, x1), ponto(k + 1, x1), 0.2);
-      }
+export async function aquecerFrota(ids: readonly string[]): Promise<void> {
+  await carregarMeio();
+  for (const id of ids) {
+    if (moldes.has(id)) continue;
+    moldes.set(id, null);
+    try {
+      const modulo = await carregarCarro(id);
+      if (modulo.ficha.id !== id) continue;
+      const modelo = (modulo.criarEstacionado ?? modulo.criar)(modulo.ficha);
+      modelo.definirCor(COR_TESTE);
+      modelo.grupo.position.set(0, 0, 0);
+      modelo.grupo.quaternion.identity();
+      modelo.grupo.updateMatrixWorld(true);
+      const teste = new Color(COR_TESTE);
+      const partes: Parte[] = [];
+      const pintadas = new Set<MeshStandardMaterial>();
+      modelo.grupo.traverseVisible((o) => {
+        if (!(o instanceof Mesh)) return;
+        const material = o.material as Material | Material[];
+        const pintada = material instanceof MeshStandardMaterial && material.color.equals(teste);
+        if (pintada) pintadas.add(material);
+        partes.push({ geometria: o.geometry as BufferGeometry, material, lugar: o.matrixWorld.clone(), pintada });
+      });
+      // a cor de cada carro vem por cima do branco
+      for (const m of pintadas) m.color.set('#ffffff');
+      moldes.set(id, partes);
+    } catch {
+      // sem o modelo leve, o carro continua aparecendo com a malha do meio
     }
   }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('color', new BufferAttribute(new Float32Array(cor), 3));
-  g.computeVertexNormals();
-  return (forma = g);
 }
-// faces dos dois lados: a conta acima não se preocupa com o sentido de cada triângulo
-const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35, side: 2 });
+
+type Copia = { grupo: Group; descartar(): void };
+
+/** Um carro parado com o modelo leve dele, na cor dele. Nulo se o modelo ainda não foi desmontado. */
+function copiar(o: Objeto): Copia | null {
+  const partes = o.forma.tipo === 'carro' ? moldes.get(o.forma.ficha.id) : null;
+  if (!partes || o.forma.tipo !== 'carro') return null;
+  const grupo = new Group();
+  const lugar = new Matrix4().compose(new Vector3(...o.pos), new Quaternion(...o.rot), new Vector3(1, 1, 1));
+  const cor = new Color(o.forma.cor);
+  const copias = partes.map((p) => {
+    const malha = new InstancedMesh(p.geometria, p.material, 1);
+    malha.setMatrixAt(0, lugar.clone().multiply(p.lugar));
+    if (p.pintada) malha.setColorAt(0, cor);
+    malha.castShadow = malha.receiveShadow = true;
+    malha.computeBoundingSphere();
+    grupo.add(malha);
+    return malha;
+  });
+  return { grupo, descartar: () => copias.forEach((c) => c.dispose()) };
+}
+
 const SUMIDO = new Matrix4().makeScale(0, 0, 0);
+type Nivel = 'longe' | 'meio' | 'perto';
 
-/**
- * De onde vem a forma de longe de cada carro, pelo id da ficha. Hoje é uma forma PROVISÓRIA igual para todos; o ramo
- * dos carros de longe entrega uma por modelo (`geometriaDeLonge(id)` e `materialDeLonge()`), e basta trocar aqui.
- * As geometrias são de todos: ninguém as descarta.
- */
-export const formas = {
-  geometria: (_id: string): BufferGeometry => formaDeCarro(),
-  material: (): MeshStandardMaterial => material,
-  /** A forma provisória vem num cubo de lado 1 e é esticada para o tamanho da ficha; as de verdade já vêm em metros. */
-  emMetros: false,
-};
-
-/**
- * Os carros parados de um bloco na tela. Todos têm a forma de longe, na cor de cada um, num desenho por modelo. Os
- * mais próximos do jogador trocam para o modelo leve do carro, um por chamada e até um limite, sem piscar: a forma
- * de longe só some no mesmo quadro em que o modelo entra.
- */
+/** Os carros parados de um bloco na tela. */
 export class FrotaParada {
   readonly grupo = new Group();
-  /** Onde cada carro está desenhado de longe: em que malha e em que cópia dela. */
-  private readonly copias: { malha: InstancedMesh; k: number; lugar: Matrix4 }[] = [];
-  private readonly modelos = new Map<number, ReturnType<typeof criarEstacionados>>();
+  /** Onde cada carro está desenhado: a cópia dele na malha de longe e na do meio do modelo, e em qual das três distâncias aparece agora. */
+  private readonly copias: { longe: InstancedMesh; meio: InstancedMesh; k: number; lugar: Matrix4; nivel: Nivel }[] = [];
+  private readonly modelos = new Map<number, Copia>();
+  private readonly noMeio = new Map<InstancedMesh, number>();
 
   constructor(private readonly carros: readonly Objeto[]) {
     const porModelo = new Map<string, number[]>();
     carros.forEach((o, n) => {
-      const id = o.forma.tipo === 'carro' ? o.forma.ficha.id : '';
+      const id = o.forma.tipo === 'carro' && idsDeLonge.includes(o.forma.ficha.id) ? o.forma.ficha.id : 'hatch91';
       (porModelo.get(id) ?? porModelo.set(id, []).get(id)!).push(n);
     });
     for (const [id, lista] of porModelo) {
-      const malha = new InstancedMesh(formas.geometria(id), formas.material(), lista.length);
+      const longe: InstancedMesh = new InstancedMesh(geometriaDeLonge(id), materialDeLonge(), lista.length);
+      const meio: InstancedMesh = new InstancedMesh(geometriaDoMeio(id), materialDeLonge(), lista.length);
       lista.forEach((n, k) => {
         const o = carros[n]!;
-        const ficha = o.forma.tipo === 'carro' ? o.forma.ficha : null;
-        const escala = formas.emMetros ? new Vector3(1, 1, 1) : new Vector3(ficha?.largura ?? 1.7, ficha?.altura ?? 1.4, ficha?.comprimento ?? 4);
-        const lugar = new Matrix4().compose(new Vector3(...o.pos), new Quaternion(...o.rot), escala);
-        malha.setMatrixAt(k, lugar);
-        malha.setColorAt(k, new Color(o.forma.tipo === 'carro' ? o.forma.cor : '#888888'));
-        this.copias[n] = { malha, k, lugar };
+        const lugar = new Matrix4().compose(new Vector3(...o.pos), new Quaternion(...o.rot), new Vector3(1, 1, 1));
+        const cor = new Color(o.forma.tipo === 'carro' ? o.forma.cor : '#888888');
+        longe.setMatrixAt(k, lugar);
+        meio.setMatrixAt(k, SUMIDO);
+        longe.setColorAt(k, cor);
+        meio.setColorAt(k, cor);
+        this.copias[n] = { longe, meio, k, lugar, nivel: 'longe' };
       });
-      malha.castShadow = malha.receiveShadow = true;
-      malha.computeBoundingSphere();
-      this.grupo.add(malha);
+      // a esfera é a dos lugares de verdade: as cópias escondidas (de tamanho zero) não podem enganar o corte de vista
+      const centro = new Vector3();
+      for (const n of lista) centro.add(new Vector3(...carros[n]!.pos));
+      centro.divideScalar(lista.length);
+      const raio = Math.max(...lista.map((n) => centro.distanceTo(new Vector3(...carros[n]!.pos)))) + 7;
+      for (const malha of [longe, meio]) {
+        malha.castShadow = malha.receiveShadow = true;
+        malha.boundingSphere = new Sphere(centro, raio);
+        this.grupo.add(malha);
+      }
+      // a malha do meio só é desenhada enquanto tiver algum carro nela
+      meio.visible = false;
+      this.noMeio.set(meio, 0);
     }
   }
 
@@ -116,44 +134,56 @@ export class FrotaParada {
     return this.modelos.size > 0;
   }
 
-  private mostrarForma(n: number, sim: boolean): void {
+  private por(n: number, nivel: Nivel): void {
     const c = this.copias[n]!;
-    c.malha.setMatrixAt(c.k, sim ? c.lugar : SUMIDO);
-    c.malha.instanceMatrix.needsUpdate = true;
+    if (c.nivel === nivel) return;
+    const conta = (this.noMeio.get(c.meio) ?? 0) + (nivel === 'meio' ? 1 : 0) - (c.nivel === 'meio' ? 1 : 0);
+    this.noMeio.set(c.meio, conta);
+    c.meio.visible = conta > 0;
+    c.nivel = nivel;
+    c.longe.setMatrixAt(c.k, nivel === 'longe' ? c.lugar : SUMIDO);
+    c.meio.setMatrixAt(c.k, nivel === 'meio' ? c.lugar : SUMIDO);
+    c.longe.instanceMatrix.needsUpdate = c.meio.instanceMatrix.needsUpdate = true;
   }
 
-  /** Troca uma forma de longe por modelo perto do ponto (x, z), ou um modelo por forma longe dele. Uma troca por chamada. */
+  /** Acerta em que distância cada carro aparece, vista do ponto (x, z). Entre longe e meio troca todos; modelo leve, um por chamada. */
   seguir(x: number, z: number): void {
-    for (const [n, m] of this.modelos) {
-      const o = this.carros[n]!;
-      if (Math.hypot(o.pos[0] - x, o.pos[2] - z) < LONGE) continue;
-      this.tirarModelo(n, m);
-      this.mostrarForma(n, true);
-      return;
-    }
-    if (emUso >= LIMITE) return;
-    let [perto, menor] = [-1, PERTO];
+    let [perto, menor] = [-1, PERTO.entra];
     this.carros.forEach((o, n) => {
       const d = Math.hypot(o.pos[0] - x, o.pos[2] - z);
-      if (d < menor && !this.modelos.has(n)) [perto, menor] = [n, d];
+      const c = this.copias[n]!;
+      if (c.nivel === 'perto') {
+        if (d > PERTO.sai) {
+          this.tirarModelo(n);
+          this.por(n, 'meio');
+        }
+        return;
+      }
+      if (c.nivel === 'longe' && d < MEIO.entra) this.por(n, 'meio');
+      else if (c.nivel === 'meio' && d > MEIO.sai) this.por(n, 'longe');
+      if (d < menor && o.forma.tipo === 'carro' && moldes.get(o.forma.ficha.id)) [perto, menor] = [n, d];
     });
-    if (perto < 0) return;
-    const m = criarEstacionados([this.carros[perto]!]);
+    if (perto < 0 || emUso >= LIMITE) return;
+    const m = copiar(this.carros[perto]!);
+    if (!m) return;
     this.modelos.set(perto, m);
     emUso++;
     this.grupo.add(m.grupo);
-    this.mostrarForma(perto, false);
+    this.por(perto, 'perto');
   }
 
-  private tirarModelo(n: number, m: ReturnType<typeof criarEstacionados>): void {
+  private tirarModelo(n: number): void {
+    const m = this.modelos.get(n);
+    if (!m) return;
     this.grupo.remove(m.grupo);
     m.descartar();
     this.modelos.delete(n);
     emUso--;
   }
 
+  /** Devolve a memória das cópias. As geometrias e o material são de todos e ficam. */
   descartar(): void {
-    for (const [n, m] of this.modelos) this.tirarModelo(n, m);
-    for (const malha of new Set(this.copias.map((c) => c.malha))) malha.dispose();
+    for (const n of [...this.modelos.keys()]) this.tirarModelo(n);
+    for (const malha of new Set(this.copias.flatMap((c) => [c.longe, c.meio]))) malha.dispose();
   }
 }

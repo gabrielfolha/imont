@@ -14,7 +14,9 @@ export type TipoVia = 'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico';
 export type PisoVia = 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra';
 export type UsoPredio =
   | 'casa' | 'sobrado' | 'edicula' | 'comercio' | 'predio' | 'galpao' | 'escola' | 'igreja' | 'posto' | 'mercado' | 'farmacia'
-  | 'restaurante' | 'banco' | 'saude' | 'hotel' | 'loja' | 'escritorio' | 'esporte' | 'publico';
+  | 'restaurante' | 'banco' | 'saude' | 'hotel' | 'loja' | 'escritorio' | 'esporte' | 'publico'
+  /** Terreno sem prédio, fechado na calçada por muro, tapume ou grade: só no centro, por regra. O contorno é o do lote. */
+  | 'terreno';
 
 /** Corte transversal da via num ponto do eixo. Quem anda no sentido das estações tem a esquerda em (cos rumo, -sin rumo). */
 export interface Estacao {

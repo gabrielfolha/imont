@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, LOD, type Material, Mesh } from 'three';
-import { hatch91, lumiar4 } from '../carros';
+import { hatch91 } from '../carros';
+import { catalogo } from '../garagem/catalogo';
 import type { MateriaisMalha } from '../cenario/malha';
 import type { Objeto } from '../mapa/objetos';
 import { CAMADA, type JoltModulo } from '../fisica/jolt';
@@ -38,8 +39,8 @@ interface Carregado {
 /** Até quantos blocos de distância se desenha e até quantos há chão sólido. */
 const VER = 2;
 const PISAR = 1;
-/** Modelos que têm versão leve para ficar parados na rua. */
-const FROTA = [hatch91, hatch91, lumiar4] as const;
+/** A ficha de cada carro que pode estar parado na rua, pelo id. */
+const FICHAS = new Map(catalogo.map((c) => [c.id, c.ficha]));
 /** A que distância do bloco (m) os prédios ganham os detalhes, e a partir de qual os perdem. */
 const DETALHAR = 90;
 const SIMPLIFICAR = 150;
@@ -297,10 +298,7 @@ export class Cidade {
       this.medidas.triangulos += m.indices.length / 3;
     }
     // carros parados: os modelos leves, em cópias; a física deles entra com o chão do bloco
-    b.parados = r.parados.map((c): Objeto => {
-      const ficha = FROTA[Math.floor(c.modelo * FROTA.length)]!;
-      return { nome: 'carro', forma: { tipo: 'carro', ficha, cor: c.cor }, pos: [c.x, c.y, c.z], rot: c.rot };
-    });
+    b.parados = r.parados.map((c): Objeto => ({ nome: 'carro', forma: { tipo: 'carro', ficha: FICHAS.get(c.ficha) ?? hatch91, cor: c.cor }, pos: [c.x, c.y, c.z], rot: c.rot }));
     b.frota = new FrotaParada(b.parados);
     this.frota.add(b.frota.grupo);
     b.longe = montarCruas(r.predios, this.unicos);

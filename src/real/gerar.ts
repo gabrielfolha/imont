@@ -1,4 +1,4 @@
-import { type Bloco, chaveBloco } from './formato';
+import { type Bloco, type LoteReservado, chaveBloco } from './formato';
 import { type Malha, Tecelao } from './malha';
 import { tecerCruzamento } from './cruzamentos';
 import { tecerArvore, tecerMobiliario, tecerSemaforos } from './mobiliario';
@@ -25,18 +25,18 @@ export interface BlocoGerado {
 }
 
 /** O terreno desta vizinhança: é uma função só das ruas em volta e do morro, então emenda de bloco a bloco. */
-export function chaoDe(vizinhos: readonly Bloco[], morro: (x: number, z: number) => number): Chao {
-  return new Chao(morro, eixosDe(vizinhos));
+export function chaoDe(vizinhos: readonly Bloco[], morro: (x: number, z: number) => number, lotes: readonly LoteReservado[] = []): Chao {
+  return new Chao(morro, eixosDe(vizinhos), lotes);
 }
 
 /**
  * Gera o bloco (i, j). `vizinhos` são os blocos em volta que existem (o próprio incluído): as ruas deles puxam o terreno
  * perto da divisa. Um bloco sem arquivo sai só com o terreno: é o campo em volta da cidade.
  */
-export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number): BlocoGerado {
+export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number, lotes: readonly LoteReservado[] = []): BlocoGerado {
   const [x0, z0] = [i * lado, j * lado];
   const t = new Tecelao(x0, z0);
-  const chao = chaoDe(vizinhos, morro);
+  const chao = chaoDe(vizinhos, morro, lotes);
   tecerTerreno(t, chao, x0, z0, lado, PASSO_TERRENO);
   const bloco = vizinhos.find((b) => chaveBloco(b.i, b.j) === chaveBloco(i, j));
   if (bloco) {
@@ -55,8 +55,8 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
 }
 
 /** Os prédios do bloco com tudo: janelas, grades, muros e quintais. É pesado, então só se pede para o que está perto. */
-export function detalharBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number): { malhas: MalhaCrua[]; falhas: number } {
+export function detalharBloco(i: number, j: number, lado: number, vizinhos: readonly Bloco[], morro: (x: number, z: number) => number, lotes: readonly LoteReservado[] = []): { malhas: MalhaCrua[]; falhas: number } {
   const bloco = vizinhos.find((b) => b.i === i && b.j === j);
   if (!bloco) return { malhas: [], falhas: 0 };
-  return construirPredios(bloco.predios, chaoDe(vizinhos, morro), i * lado, j * lado, false);
+  return construirPredios(bloco.predios, chaoDe(vizinhos, morro, lotes), i * lado, j * lado, false);
 }
