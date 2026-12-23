@@ -108,6 +108,55 @@ describe('o caminho', () => {
     expect(contramaos).toBeGreaterThan(10);
   });
 
+  it('marcar um lugar a mais de 5 km cabe num quadro', () => {
+    const longe = pares(400).filter(([a, b]) => Math.hypot(a.x - b.x, a.z - b.z) > 5000).slice(0, 40);
+    expect(longe.length).toBeGreaterThan(20);
+    const tempos = longe.map(([a, b]) => {
+      const g = novo();
+      const t = performance.now();
+      g.marcarEm(b.x, b.z);
+      g.passo(0, { ...a, rumo: 0 }, false, Infinity);
+      const ms = performance.now() - t;
+      expect(g.rota.length).toBeGreaterThan(1000);
+      return ms;
+    }).sort((a, b) => a - b);
+    console.log(`${longe.length} destinos a mais de 5 km: ${tempos[longe.length >> 1]!.toFixed(1)} ms no meio, ${tempos.at(-1)!.toFixed(1)} no pior`);
+    expect(tempos[longe.length >> 1]).toBeLessThan(16);
+  });
+
+  // espera o ruas.json com a ponta das ruas no anel: hoje ela cai perto da ilha, e a conta não fecha
+  it.skip('na rotatória, roda em volta da ilha com ela à esquerda, e a volta inteira serve de retorno', () => {
+    let [passagens, retornos] = [0, 0];
+    for (const c of ruas.cruzamentos.filter(({ ilha }) => ilha)) {
+      for (const a of c.bracos) {
+        for (const b of c.bracos) {
+          const [sa, sb] = [a.ponta ? 1 : -1, b.ponta ? -1 : 1] as const;
+          if ((a.maoUnica && sa < 0) || (b.maoUnica && sb < 0)) continue;
+          expect(ruas.pecas[a.trecho]!.sai[sa].some(({ estado }) => estado === b.trecho * 2 + (sb > 0 ? 0 : 1))).toBe(true);
+          const [ta, tb] = [a, b].map((q) => ruas.pecas[q.trecho]!.tamanho) as [number, number];
+          const p = ruas.pontos({ metros: 0, segundos: 0, pecas: [
+            { peca: a.trecho, sentido: sa, de: sa > 0 ? ta - 1 : 1, ate: sa > 0 ? ta : 0 },
+            { peca: b.trecho, sentido: sb, de: sb > 0 ? 0 : tb, ate: sb > 0 ? 1 : tb - 1 },
+          ] });
+          let girou = 0;
+          p.forEach((q, i) => {
+            expect(Math.hypot(q.x - c.x, q.z - c.z)).toBeGreaterThan(c.ilha! + 0.5);
+            if (!i) return;
+            const [de, para] = [p[i - 1]!, q].map((v) => Math.atan2(v.x - c.x, v.z - c.z)) as [number, number];
+            girou += Math.atan2(Math.sin(para - de), Math.cos(para - de));
+            expect(Math.hypot(q.x - p[i - 1]!.x, q.z - p[i - 1]!.z)).toBeLessThan(2.6);
+          });
+          expect(girou).toBeGreaterThan(0);
+          passagens++;
+          if (a === b) retornos += girou > Math.PI ? 1 : 0;
+        }
+      }
+    }
+    console.log(`${passagens} passagens por rotatória, ${retornos} delas voltando pela mesma rua`);
+    expect(passagens).toBeGreaterThan(100);
+    expect(retornos).toBeGreaterThan(10);
+  });
+
   it('quem erra ganha outro caminho em menos de um segundo, e quem desce do carro também', () => {
     const g = novo();
     const [[a, b]] = pares(1) as [[{ x: number; z: number }, { x: number; z: number }]];
