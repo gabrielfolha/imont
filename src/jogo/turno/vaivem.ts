@@ -105,6 +105,11 @@ export class VaiVem {
     ];
   }
 
+  /** Quem está parado na faixa, olhando para o manobrista, sem saber onde larga o carro. */
+  get pergunta(): Visita | null {
+    return this.vindo.find((o) => o.olha > 0 && !o.aqui && !o.vaga)?.v ?? null;
+  }
+
   private noMundo(c: readonly Ponto[]): Ponto[] {
     return c.map((p) => this.turno.sitio.ponto(p));
   }
