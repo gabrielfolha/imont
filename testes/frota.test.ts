@@ -229,7 +229,8 @@ describe('assumir e largar', () => {
     const p = novaPartida(await jolt(), lumiar4);
     p.avancar(DT, () => NADA);
     const { carros } = p.frota;
-    expect(carros.length).toBe(9);
+    // todos os do mapa e mais o da missão
+    expect(carros.length).toBe(p.palco.soltos.filter((o) => o.forma.tipo === 'carro').length + 1);
     let maior = 0;
     let deriva = 0;
     const tempo = () => p.tempo;
@@ -238,7 +239,7 @@ describe('assumir e largar', () => {
     for (let t = 0; t < 2; t += DT) p.avancar(DT, () => ({ ...NADA, freioMao: 1 }));
     const [vaga, corrido] = [p.missao.vaga, tempo()];
     for (let k = 1; k <= 10; k++) {
-      const quem = carros[(k * 4) % 9]!;
+      const quem = carros[(k * 7) % carros.length]!;
       const saiu = p.dele;
       const [antes, dela] = [p.foto(quem), p.foto(saiu)];
       const { volante, freioMao } = p.assumir(quem);
@@ -309,15 +310,15 @@ describe('assumir e largar', () => {
     const p = novaPartida(await jolt(), hatch91);
     const livre = p.portas();
     expect([livre.E.livre, livre.D.livre]).toEqual([true, true]);
-    // encosta o lado esquerdo no carro bege
+    // encosta o lado direito no carro bege, pela rua: do outro lado há calçada, com orelhão
     const { pos, rot } = p.frota.carros[0]!.objeto;
-    p.carro.colocar([pos[0] - hatch91.largura - 0.3, pos[1], pos[2]], rot);
+    p.carro.colocar([pos[0] + hatch91.largura + 0.3, pos[1], pos[2]], rot);
     p.avancar(DT, () => NADA);
     const presa = p.portas();
     console.log('portas', JSON.stringify(presa));
-    expect([presa.E.livre, presa.D.livre]).toEqual([false, true]);
-    expect(presa.E.folga).toBeCloseTo(0.3, 1);
-    expect(p.portas(p.frota.carros[0]!).D.livre).toBe(false);
+    expect([presa.E.livre, presa.D.livre]).toEqual([true, false]);
+    expect(presa.D.folga).toBeCloseTo(0.3, 1);
+    expect(p.portas(p.frota.carros[0]!).E.livre).toBe(false);
     p.destruir();
   });
 });

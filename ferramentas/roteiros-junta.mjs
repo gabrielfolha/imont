@@ -208,3 +208,80 @@ export async function quadro({ pagina, foto }) {
   await pagina.waitForTimeout(400);
   console.log('F de novo:', await onde());
 }
+
+/** "Vaga dupla" pelas teclas: a pé desde o começo, entra no carro da frente sem pegar chave, desce com as duas portas presas e vai buscar o do cliente. */
+export async function vagaDupla({ pagina, foto }) {
+  const tecla = async (c, ms = 90) => { await pagina.keyboard.down(c); await pagina.waitForTimeout(ms); await pagina.keyboard.up(c); };
+  const diz = async (n) => console.log(n.padEnd(30), await pagina.evaluate(() => {
+    const { jogo, estado } = window.__imont;
+    const { aPe, partida, expediente: e } = jogo;
+    const c = partida.dele;
+    const [x, , z] = aPe.fora ? aPe.quem.pe : c.objeto.pos;
+    const dono = e?.plantao.de(c)?.dono ?? 'da rua';
+    const aviso = document.querySelector('.aviso.visivel')?.textContent ?? '';
+    return `${estado.tela}, ${aPe.quem.modo}, em ${x.toFixed(1)} ${z.toFixed(1)}, ${partida.dirigindo ? `dirigindo ${c.identidade.placa} (${dono})` : 'a pé'}, chaves ${[...(e?.plantao.naMao ?? [])].map((k) => k.dono)}, alvo ${e?.destino?.que ?? 'nenhum'} | ${aviso}`;
+  }));
+  /** Um lugar livre a uns passos da porta do carro deste cliente, olhando para ela. */
+  const perto = (id) => pagina.evaluate((quem) => {
+    const { jogo } = window.__imont;
+    const { plantao, turno } = jogo.expediente;
+    const c = plantao.carro(turno.carro(quem));
+    const [x, y, z] = c.objeto.pos;
+    const rumo = 2 * Math.atan2(c.objeto.rot[1], c.objeto.rot[3]);
+    jogo.aPe.quem.porEm(x + 5 * Math.sin(rumo), z + 5 * Math.cos(rumo), rumo + Math.PI, y + 1);
+    jogo.aPe.camera.comecar(rumo + Math.PI);
+  }, id);
+  await pagina.getByRole('button', { name: 'Vaga dupla' }).click();
+  await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
+  await pagina.waitForTimeout(2600);
+  await diz('começo');
+  await foto('dupla-0-comeco');
+  await tecla('KeyB');
+  await pagina.waitForTimeout(400);
+  await diz('fechou o quadro sem chave');
+  await tecla('KeyW', 1500);
+  await diz('andou');
+  await foto('dupla-1-a-pe');
+  await perto('rita');
+  await tecla('KeyW', 900);
+  await diz('ao lado do carro da frente');
+  await foto('dupla-2-ao-lado');
+  await tecla('KeyF');
+  await pagina.waitForTimeout(6500);
+  await diz('entrou sem chave');
+  await foto('dupla-3-dentro');
+  await tecla('KeyW', 1300);
+  await tecla('KeyS', 1500);
+  await diz('andou e freou');
+  // um carro de cada lado, a um palmo da lata
+  await pagina.evaluate(() => {
+    const { partida } = window.__imont.jogo;
+    const { pos: [x, y, z], rot } = partida.dele.objeto;
+    const rumo = 2 * Math.atan2(rot[1], rot[3]);
+    const outros = partida.frota.carros.filter((c) => c !== partida.dele && !window.__imont.jogo.expediente.plantao.de(c)).slice(0, 2);
+    outros.forEach((c, i) => {
+      const d = (i ? -1 : 1) * (partida.ficha.largura / 2 + c.carro.ficha.largura / 2 + 0.22);
+      c.carro.colocar([x + d * Math.cos(rumo), y + 0.01, z - d * Math.sin(rumo)], rot);
+      partida.frota.saltar(c);
+    });
+  });
+  await pagina.waitForTimeout(700);
+  await foto('dupla-4-apertado');
+  await tecla('KeyF');
+  await pagina.waitForTimeout(900);
+  await diz('desceu apertado');
+  await foto('dupla-5-janela');
+  await pagina.waitForTimeout(1800);
+  await tecla('KeyW', 900);
+  await diz('segue andando');
+  await perto('osvaldo');
+  await tecla('KeyW', 900);
+  await foto('dupla-6-cliente');
+  await tecla('KeyF');
+  await pagina.waitForTimeout(6500);
+  await diz('no carro do cliente');
+  await foto('dupla-7-dirigindo');
+  await tecla('KeyW', 900);
+  await tecla('KeyS', 1200);
+  await diz('dirigiu');
+}

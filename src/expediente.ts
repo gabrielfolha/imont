@@ -89,6 +89,11 @@ export class Expediente implements Plateia {
     this.parede.atualizar(dt, this.plantao);
   }
 
+  /** O carro que ele deveria pegar agora. */
+  get esperado(): CarroDaRua | null {
+    return this.plantao.esperado;
+  }
+
   /** O que não deixa ele entrar neste carro. */
   barra(c: CarroDaRua): string | null {
     return this.plantao.barra(c);

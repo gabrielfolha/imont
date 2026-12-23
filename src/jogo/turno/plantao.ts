@@ -192,7 +192,7 @@ export class Plantao implements Juiz {
 
   private get marcas(): Marca[] {
     const { presos, turno } = this;
-    const pedido = turno.resolvido ? null : this.carro(turno.cliente);
+    const pedido = this.partida && !turno.resolvido ? this.carro(turno.cliente) : null;
     return [...presos.map(({ objeto }): Marca => ({ objeto, papel: 'prende' })), ...(pedido ? [{ objeto: pedido.objeto, papel: 'pedido' } as const] : [])];
   }
 
@@ -211,7 +211,8 @@ export class Plantao implements Juiz {
   get destino(): Destino | null {
     const { turno, partida: p } = this;
     const { cliente, pedido, sitio } = turno;
-    if (turno.resolvido) return null;
+    // enquanto a cortina fecha, o mundo do turno ainda não existe e o jogo já pergunta
+    if (!p || turno.resolvido) return null;
     if (p.dirigindo) {
       if (this.de(p.dele) !== cliente) return null;
       if (pedido.tipo === 'buscar') return { que: 'vaga', onde: sitio.levar({ x: (EMBARQUE.x0 + EMBARQUE.x1) / 2, z: EMBARQUE.z1 - 1.6, rumo: 0 }) };
@@ -219,8 +220,18 @@ export class Plantao implements Juiz {
       // do portão para dentro, quem escolhe a vaga é ele
       return dentroDo(PATIO, x, z) ? null : { que: 'vaga', onde: sitio.levar(ENTRADA) };
     }
-    const pose = this.procurado?.pose ?? cliente.pose;
+    const { pose } = this.proximoCarro;
     return pose && { que: 'carro', onde: sitio.levar(pose) };
+  }
+
+  /** O carro que ele vai pegar: o que procurou no quadro ou o do cliente. */
+  private get proximoCarro(): CarroDoTurno {
+    return this.procurado ?? this.turno.cliente;
+  }
+
+  /** O mesmo, na rua. Nulo enquanto não há o que buscar. */
+  get esperado(): CarroDaRua | null {
+    return this.partida && !this.turno.resolvido ? this.carro(this.proximoCarro) : null;
   }
 
   get noMapa(): NoMapa {
