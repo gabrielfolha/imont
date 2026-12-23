@@ -153,7 +153,8 @@ function parametros(tags) {
   if (medida > 2.5 && medida < 25) largura = medida;
   const piso = PISOS[tags.surface] ?? (tags.highway === 'track' ? 'terra' : 'asfalto');
   const calcada = tags.sidewalk === 'no' || piso === 'terra' ? 0 : c.calcada;
-  return { tipo: c.tipo, g: Math.round(largura * 50) / 100, cE: calcada, cD: calcada, mao, faixas, piso, nome: typeof tags.name === 'string' ? tags.name : '', inverter: tags.oneway === '-1', ponte: tags.bridge ? 1 : 0, rot: rotatoria ? 1 : 0 };
+  // no anel de rotatória a ilha fica à esquerda de quem roda: guia e grama, sem calçada
+  return { tipo: c.tipo, g: Math.round(largura * 50) / 100, cE: rotatoria ? 0.3 : calcada, cD: calcada, mao, faixas, piso, nome: typeof tags.name === 'string' ? tags.name : '', inverter: tags.oneway === '-1', ponte: tags.bridge ? 1 : 0, rot: rotatoria ? 1 : 0 };
 }
 const assinatura = (p) => [p.tipo, p.g, p.cE, p.cD, p.mao, p.faixas, p.piso, p.nome, p.ponte, p.rot].join('|');
 
@@ -214,6 +215,49 @@ for (const { g, par } of vias) {
     l[l.indexOf(q)] = p;
   }
   trechos = trechos.filter((t) => !morto.has(t));
+}
+
+// ── rotatórias pequenas: o anel inteiro vira um nó só, redondo, com a ilha no meio ──
+// No mapa a rotatória é um anel de mão única (junction=roundabout) com as ruas chegando em pontos diferentes dele.
+// Quando o anel é fechado e pequeno (raio do eixo até 14 m) ele não cabe como rua: cada chegada comeria um pedaço.
+// Então o anel some e todas as ruas dele passam a chegar a um nó no centro, que o jogo desenha como praça redonda de
+// asfalto com ilha de guia e grama. As rotatórias grandes continuam sendo rua em anel, sem calçada por dentro.
+const rotatorias = new Map();
+{
+  const doAnel = new Map();
+  for (const t of trechos) if (t.par.rot) for (const k of [t.a, t.b]) (doAnel.get(k) ?? doAnel.set(k, []).get(k)).push(t);
+  const visto = new Set();
+  let juntadas = 0;
+  for (const semente of trechos) {
+    if (!semente.par.rot || visto.has(semente)) continue;
+    const grupo = [];
+    const fila = [semente];
+    visto.add(semente);
+    while (fila.length) {
+      const t = fila.pop();
+      grupo.push(t);
+      for (const k of [t.a, t.b]) for (const q of doAnel.get(k)) if (!visto.has(q)) fila.push(q) && visto.add(q);
+    }
+    const chaves = new Set(grupo.flatMap((t) => [t.a, t.b]));
+    const fechado = [...chaves].every((k) => doAnel.get(k).length === 2);
+    const pts = grupo.flatMap((t) => t.pts.slice(1));
+    const [x, z] = [pts.reduce((m, q) => m + q[0], 0) / pts.length, pts.reduce((m, q) => m + q[1], 0) / pts.length];
+    const raios = pts.map((q) => Math.hypot(q[0] - x, q[1] - z));
+    const raio = raios.reduce((m, r) => m + r, 0) / raios.length;
+    // tem de ser redonda de verdade: o anel oval ou comprido continua sendo rua
+    if (!fechado || raio > 14 || Math.max(...raios) - Math.min(...raios) > 3.5) continue;
+    const meia = Math.min(3.4, Math.max(2.9, raio * 0.42));
+    const no = { k: `rotatoria ${rotatorias.size}`, x, z, raio: raio + meia, ilha: Math.max(1.8, raio - meia) };
+    rotatorias.set(no.k, no);
+    for (const t of trechos) {
+      if (chaves.has(t.a)) t.a = no.k;
+      if (chaves.has(t.b)) t.b = no.k;
+    }
+    juntadas++;
+  }
+  // o anel some; quem ligava dois pontos do mesmo anel (um retorno curto) some junto
+  trechos = trechos.filter((t) => !(t.par.rot && rotatorias.has(t.a)) && !(t.a === t.b && rotatorias.has(t.a)));
+  console.log(`rotatórias: ${juntadas} pequenas viraram praça redonda com ilha; as outras continuam em anel`);
 }
 
 /** Arredonda as quinas do traçado (Chaikin) e marca pontos a cada ~4 m com a distância percorrida. */
@@ -459,8 +503,9 @@ const nos = new Map();
 for (const t of trechos) {
   for (const ponta of ['a', 'b']) {
     const k = t[ponta];
-    const [x, z] = ponta === 'a' ? t.pts[0] : t.pts.at(-1);
-    const no = nos.get(k) ?? nos.set(k, { k, x, z, bracos: [], sinal: 0 }).get(k);
+    const rot = rotatorias.get(k);
+    const [x, z] = rot ? [rot.x, rot.z] : ponta === 'a' ? t.pts[0] : t.pts.at(-1);
+    const no = nos.get(k) ?? nos.set(k, { k, x, z, bracos: [], sinal: 0, ...(rot && { rot }) }).get(k);
     const longe = noTracado(t, ponta === 'a' ? Math.min(6, t.fino.comprimento / 2) : t.fino.comprimento - Math.min(6, t.fino.comprimento / 2));
     const n = Math.hypot(longe.x - x, longe.z - z) || 1;
     no.bracos.push({ t, sai: ponta === 'a' ? 1 : 0, dx: (longe.x - x) / n, dz: (longe.z - z) / n, corte: 0, faixa: 0, pare: 0 });
@@ -515,8 +560,63 @@ const cruzar = (px, pz, dx, dz, qx, qz, ex, ez) => {
   const u = ((qx - px) * ez - (qz - pz) * ex) / det;
   return [px + dx * u, pz + dz * u];
 };
+/**
+ * A praça redonda de uma rotatória pequena: cada rua para onde as duas guias dela já estão fora do círculo do asfalto,
+ * chegando na direção em que vinha (quase sempre de lado, na tangente), e os braços ficam em ordem pela posição da boca.
+ */
+function praca(no) {
+  const { x, z, raio } = no.rot;
+  const angulo = (px, pz) => Math.atan2(px - x, pz - z);
+  const boca = (b, d) => {
+    const q = noTracado(b.t, b.sai ? d : b.t.fino.comprimento - d);
+    // para fora do nó, e a esquerda de quem olha para fora
+    const [dx, dz] = b.sai ? [q.dx, q.dz] : [-q.dx, -q.dz];
+    return { x: q.x, z: q.z, dx, dz, e: [q.x + dz * b.fora.e, q.z - dx * b.fora.e], d: [q.x - dz * b.fora.d, q.z + dx * b.fora.d], ge: [q.x + dz * b.t.par.g, q.z - dx * b.t.par.g], gd: [q.x - dz * b.t.par.g, q.z + dx * b.t.par.g] };
+  };
+  for (const b of no.bracos) {
+    const { g, cE, cD } = b.t.par;
+    b.fora = { e: g + (b.sai ? cE : cD), d: g + (b.sai ? cD : cE) };
+    b.teto = Math.min(0.45 * b.t.fino.comprimento, 34);
+    b.corte = 0.5;
+    for (; b.corte < b.teto; b.corte += 0.5) {
+      const q = boca(b, b.corte);
+      if (Math.min(Math.hypot(q.ge[0] - x, q.ge[1] - z), Math.hypot(q.gd[0] - x, q.gd[1] - z)) >= raio + 0.4) break;
+    }
+    b.minimo = b.corte;
+  }
+  const ordenar = () => no.bracos.sort((p, q) => angulo(boca(p, p.corte).x, boca(p, p.corte).z) - angulo(boca(q, q.corte).x, boca(q, q.corte).z));
+  ordenar();
+  // entrada e saída vizinhas (a ilha divisora): recuam juntas até as calçadas de dentro não se cruzarem
+  for (let vez = 0; vez < 40; vez++) {
+    let mexeu = false;
+    no.bracos.forEach((bi, i) => {
+      const bj = no.bracos[(i + 1) % no.bracos.length];
+      if (bi === bj) return;
+      const [qi, qj] = [boca(bi, bi.corte), boca(bj, bj.corte)];
+      let abre = angulo(qj.d[0], qj.d[1]) - angulo(qi.e[0], qi.e[1]);
+      abre = Math.atan2(Math.sin(abre), Math.cos(abre));
+      // as duas pistas de uma avenida chegam encostadas (o canteiro é metade de cada uma): encostar pode, cruzar não
+      if (abre > -0.012) return;
+      for (const b of [bi, bj]) {
+        if (b.corte + 1 > b.teto || b.corte + 1 > b.minimo + 9) continue;
+        b.corte += 1;
+        mexeu = true;
+      }
+    });
+    if (!mexeu) break;
+  }
+  ordenar();
+  for (const b of no.bracos) {
+    const q = boca(b, b.corte);
+    [b.dx, b.dz] = [q.dx, q.dz];
+  }
+}
 for (const no of nos.values()) {
   const bs = no.bracos;
+  if (no.rot) {
+    praca(no);
+    continue;
+  }
   bs.sort((p, q) => Math.atan2(p.dx, p.dz) - Math.atan2(q.dx, q.dz));
   // largura à esquerda e à direita de quem olha para fora do cruzamento
   for (const b of bs) {
@@ -576,8 +676,21 @@ const extras = await lerJson('extras.json');
       b.pare = 1;
     }
   }
+  // rotatória: sem semáforo, sem faixa atravessando a praça e sem pare; quem entra dá a preferência a quem já roda
+  // (linha tracejada e placa). No anel grande, que continua rua, vale o mesmo para quem chega a ele.
+  for (const n of lista) {
+    const anel = n.bracos.some((b) => b.t.par.rot);
+    if (!n.rot && !anel) continue;
+    n.sinal = 0;
+    for (const b of n.bracos) {
+      b.faixa = 0;
+      b.pare = 0;
+      b.cede = b.t.par.rot || (b.sai && b.t.par.mao) || b.t.par.tipo === 'servico' ? 0 : 1;
+    }
+  }
   // quem chega por uma via menor para; quem só sai do cruzamento (mão única) não tem linha
   for (const n of lista) {
+    if (n.rot || n.bracos.some((b) => b.t.par.rot)) continue;
     const maior = Math.max(...n.bracos.map((b) => PESO[b.t.par.tipo]));
     for (const b of n.bracos) {
       if (n.bracos.length > 2 && !n.sinal && PESO[b.t.par.tipo] < maior && b.t.par.tipo !== 'servico') b.pare = 1;
@@ -1088,8 +1201,8 @@ for (const t of trechos) {
       t: t.id, k: p.tipo, g: Math.round(p.g * 100), c: [Math.round(p.cE * 100), Math.round(p.cD * 100)], m: p.mao, f: p.faixas, p: p.piso, n: nome,
       ...(p.rot && { ro: 1 }), ...(t.canteiro && { ca: t.canteiro, pa: Math.min(t.id, t.outra.id) }),
       s: Math.round(sa * 100),
-      // o que há em cada ponta: 1 cruzamento, 2 faixa de pedestre, 4 linha de pare
-      x: [i0 === 0 ? 1 | (t.ba.faixa * 2) | (t.ba.pare * 4) : 0, i0 + MAX_INTERVALOS >= t.est.length - 1 ? 1 | (t.bb.faixa * 2) | (t.bb.pare * 4) : 0],
+      // o que há em cada ponta: 1 cruzamento, 2 faixa de pedestre, 4 linha de pare, 8 dê a preferência (entrada de rotatória)
+      x: [i0 === 0 ? 1 | (t.ba.faixa * 2) | (t.ba.pare * 4) | ((t.ba.cede ?? 0) * 8) : 0, i0 + MAX_INTERVALOS >= t.est.length - 1 ? 1 | (t.bb.faixa * 2) | (t.bb.pare * 4) | ((t.bb.cede ?? 0) * 8) : 0],
       // estações: x, z (cm dentro do bloco), y (cm acima da base do relevo) e rumo (décimos de milésimo de radiano)
       e: est.flatMap((q) => [q.x - ox, q.z - oz, q.y, q.r]),
       // diferença das distâncias já arredondadas: somadas, dão exatamente a distância da última estação, igual à da peça seguinte
@@ -1109,12 +1222,12 @@ for (const no of nos.values()) {
   if (!b) continue;
   const [ox, oz] = [b.i * LADO * 100, b.j * LADO * 100];
   b.cruzamentos.push({
-    x: Math.round(no.x * 100) - ox, z: Math.round(no.z * 100) - oz, y: Math.round(no.y * 100), s: no.sinal, no: no.id,
+    x: Math.round(no.x * 100) - ox, z: Math.round(no.z * 100) - oz, y: Math.round(no.y * 100), s: no.sinal, no: no.id, ...(no.rot && { rt: [Math.round(no.rot.raio * 100), Math.round(no.rot.ilha * 100)] }),
     b: no.bracos.map((q) => {
       const p = q.t.par;
       let nome = b.nomes.indexOf(p.nome);
       if (nome < 0) nome = b.nomes.push(p.nome) - 1;
-      return { e: [q.est.x - ox, q.est.z - oz, q.est.y, q.est.r], sai: q.sai, k: p.tipo, g: Math.round(p.g * 100), c: [Math.round(p.cE * 100), Math.round(p.cD * 100)], m: p.mao, f: p.faixas, p: p.piso, n: nome, fx: q.faixa, pr: q.pare, i: Math.round(q.rampa * 1e4), t: q.t.id, ...(p.rot && { ro: 1 }) };
+      return { e: [q.est.x - ox, q.est.z - oz, q.est.y, q.est.r], sai: q.sai, k: p.tipo, g: Math.round(p.g * 100), c: [Math.round(p.cE * 100), Math.round(p.cD * 100)], m: p.mao, f: p.faixas, p: p.piso, n: nome, fx: q.faixa, pr: q.pare, ...(q.cede && { cd: 1 }), i: Math.round(q.rampa * 1e4), t: q.t.id, ...(p.rot && { ro: 1 }) };
     }),
   });
 }
@@ -1162,7 +1275,8 @@ if (process.env.IMONT_DIAG) {
 // Formato (decímetros; x leste, z sul; mesma origem dos blocos):
 //   nomes   lista de nomes de rua
 //   nos     [x, z, x, z, ...] um par por nó; o índice do nó é o `no` do cruzamento nos blocos
-//   sinais  um por nó: 0 nada, 1 semáforo, 2 rotatória pequena
+//   sinais  um por nó: 0 nada, 1 semáforo, 2 rotatória pequena (praça redonda com ilha no meio do nó)
+//   ilhas   [nó, raio da ilha, raio de fora do asfalto, ...] das rotatórias pequenas
 //   vias    uma por trecho entre dois nós; o ÍNDICE é o `t` das peças e dos braços dos blocos (PecaVia.trecho)
 //     a, b  nós das pontas; as estações dos blocos correm de a para b
 //     n     índice do nome; k tipo: 0 rodovia, 1 avenida, 2 coletora, 3 rua, 4 serviço; t 1 piso de terra
@@ -1211,15 +1325,15 @@ function gravarGrafo() {
     const passagem = (p.mao ? p.faixas : Math.max(1, p.faixas - 1)) * 2.7;
     // a mesma regra de quem estaciona os carros (ladosComVaga): primeiro a direita, depois a esquerda
     const v = p.tipo === 'servico' || p.tipo === 'rodovia' || p.rot ? 0 : (p.cD > 0 && largura - 2.1 >= passagem ? 2 : 0) | (p.cE > 0 && largura - 4.2 >= passagem ? 1 : 0);
-    const cede = (b, no) => (b.pare || (!p.rot && no.bracos.some((q) => q.t.par.rot)) ? 1 : 0);
+    const cede = (b) => (b.pare || b.cede ? 1 : 0);
     const via = { a: nos.get(t.a).id, b: nos.get(t.b).id, n, k: TIPOS_GRAFO[p.tipo], f: p.faixas, g: dm(p.g), cal: [dm(p.cE), dm(p.cD)], ba: dm(t.ba.corte), bb: dm(t.bb.corte) };
     if (p.piso === 'terra') via.t = 1;
     if (p.mao) via.m = 1;
     if (p.rot) via.r = 1;
     if (t.canteiro) via.c = 1;
     if (v) via.v = v;
-    if (!p.mao && cede(t.ba, nos.get(t.a))) via.pa = 1;
-    if (cede(t.bb, nos.get(t.b))) via.pb = 1;
+    if (!p.mao && cede(t.ba)) via.pa = 1;
+    if (cede(t.bb)) via.pb = 1;
     if (t.ba.faixa) via.fa = 1;
     if (t.bb.faixa) via.fb = 1;
     const meio = simplificar(t.fino.p, 0.5).slice(1, -1);
@@ -1236,7 +1350,7 @@ function gravarGrafo() {
     const [a, b] = [q.pts[q.frente], q.pts[(q.frente + 1) % q.pts.length]];
     pontos.push(u, q.regra ? 1 : 0, dm((a[0] + b[0]) / 2), dm((a[1] + b[1]) / 2));
   }
-  return { v: 1, nomes, nos: lista.flatMap((n) => [dm(n.x), dm(n.z)]), sinais: lista.map((n) => (n.sinal ? 1 : 0)), vias, proibido: [], usos, pontos };
+  return { v: 1, nomes, nos: lista.flatMap((n) => [dm(n.x), dm(n.z)]), sinais: lista.map((n) => (n.sinal ? 1 : n.rot ? 2 : 0)), ilhas: lista.flatMap((n, i) => (n.rot ? [i, dm(n.rot.ilha), dm(n.rot.raio)] : [])), vias, proibido: [], usos, pontos };
 }
 
 await rm(saida, { recursive: true, force: true });

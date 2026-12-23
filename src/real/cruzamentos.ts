@@ -32,7 +32,7 @@ function chegada(b: Braco): Chegada {
   return { braco: b, dx, dz, rumo: Math.atan2(dx, dz), esquerda: lado(true), direita: lado(false), guiaEsquerda: c(true), guiaDireita: c(false) };
 }
 
-const PASSOS = 6;
+const PASSOS_DA_ESQUINA = 6;
 const VOLTAS = 6;
 
 /** Ponto a uma fração `f` do caminho do meio até um ponto da beira, numa curva suave de altura (Hermite). */
@@ -106,7 +106,10 @@ function quina(a: P3, da: readonly [number, number], b: P3, db: readonly [number
 
 /** Asfalto do miolo e as esquinas (sarjeta, guia, calçada) de um cruzamento, casados ponto a ponto com as peças de rua. */
 export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
-  const bs = c.bracos.map(chegada).sort((p, q) => p.rumo - q.rumo);
+  // na rotatória as ruas chegam de lado: a ordem em volta é a da posição da boca, não a da direção
+  const redonda = c.tipo === 2 && c.raio !== undefined;
+  const volta = (b: Chegada) => Math.atan2(b.braco.estacao.x - c.x, b.braco.estacao.z - c.z);
+  const bs = c.bracos.map(chegada).sort((p, q) => (redonda ? volta(p) - volta(q) : p.rumo - q.rumo));
   if (bs.length === 0) return;
   const piso = (bs.find((b) => b.braco.tipo !== 'servico') ?? bs[0]!).braco.piso;
   const plano = planoDoMeio(c.x, c.z, bs.map((b) => b.esquerda[0]!));
@@ -124,7 +127,32 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
     const pontas = [1, 2, 3, 4, 5, 6, 7].map((k) => quina(A[k]!, [bi.dx, bi.dz], B[k]!, [bj.dx, bj.dz]));
     const dobra = pontas.every((q) => q !== null);
     const curvas: P3[][] = [];
-    for (let k = 1; k <= 8; k++) {
+    // rotatória: entre duas ruas a guia acompanha o círculo da praça; entre a entrada e a saída da mesma rua (a ilha
+    // divisora, que quase não abre) fica a esquina comum
+    const angulo = (p: P3) => Math.atan2(p[0] - c.x, p[2] - c.z);
+    let abre = angulo(B[2]!) - angulo(A[2]!);
+    while (abre <= 0) abre += Math.PI * 2;
+    const arco = redonda && (bi === bj || abre > 0.3) && abre < Math.PI * 1.95;
+    const PASSOS = arco ? Math.max(6, Math.ceil(abre / 0.17)) : PASSOS_DA_ESQUINA;
+    for (let k = 1; k <= 8 && arco; k++) {
+      const [a, b] = [A[k]!, B[k]!];
+      const [ra, rb] = [Math.hypot(a[0] - c.x, a[2] - c.z), Math.hypot(b[0] - c.x, b[2] - c.z)];
+      // a linha 2 (pé da guia) roda no raio da praça; as outras, à mesma distância dela que têm na rua
+      const fora = (lado: P3[]) => Math.hypot(lado[k]![0] - lado[2]![0], lado[k]![2] - lado[2]![2]) * (k < 2 ? -1 : 1);
+      const [ta, tb] = [angulo(a), angulo(a) + (((angulo(b) - angulo(a)) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)];
+      const curva: P3[] = [];
+      for (let n = 0; n <= PASSOS; n++) {
+        const f = n / PASSOS;
+        const alvo = c.raio! + fora(A) + (fora(B) - fora(A)) * f;
+        const reto = ra + (rb - ra) * f;
+        // entra no círculo logo depois de sair da boca e fica nele até a outra
+        const w = Math.min(1, Math.sin(Math.PI * f) * 2.2);
+        const [r, ang] = [reto + (alvo - reto) * w, ta + (tb - ta) * f];
+        curva.push(n === 0 ? a : n === PASSOS ? b : [c.x + Math.sin(ang) * r, a[1] + (b[1] - a[1]) * f, c.z + Math.cos(ang) * r]);
+      }
+      curvas.push(curva);
+    }
+    for (let k = 1; k <= 8 && !arco; k++) {
       const [a, b] = [A[k]!, B[k]!];
       let q: [number, number];
       if (dobra) q = pontas[Math.min(k, 7) - 1]!;
@@ -160,6 +188,22 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
     return t.ponto(piso, noRaio(meio, plano, p, rampas[k]!, (v + 1) / VOLTAS));
   }));
   const n = contorno.length;
+  if (redonda && c.ilha !== undefined) {
+    // a ilha: guia em volta e grama abaulada por cima, assentada no asfalto da praça
+    const ilha = c.ilha;
+    const roda = (raio: number, alto: number): P3[] => [...contorno, contorno[0]!].map((p, k) => {
+      const longe = Math.hypot(p[0] - c.x, p[2] - c.z) || 1;
+      const q = noRaio(meio, plano, p, rampas[k % n]!, Math.min(1, raio / longe));
+      return [q[0], q[1] + alto, q[2]];
+    });
+    const [pe, face, topo, dentro] = [roda(ilha, -0.03), roda(ilha - 0.02, 0.15), roda(ilha - 0.16, 0.16), roda(ilha * 0.55, 0.34)];
+    t.fita('guia', pe, face, [0, 1, 0]);
+    t.fita('guia', face, topo);
+    t.fita('canteiro', topo, dentro);
+    const cume = t.ponto('canteiro', [c.x, meio[1] + 0.42, c.z]);
+    const ids = dentro.map((p) => t.ponto('canteiro', p));
+    for (let k = 0; k + 1 < ids.length; k++) t.tri('canteiro', cume, ids[k]!, ids[k + 1]!);
+  }
   for (let k = 0; k < n; k++) {
     const q = (k + 1) % n;
     t.tri(piso, centro, voltas[0]![k]!, voltas[0]![q]!);
