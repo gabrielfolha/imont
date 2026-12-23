@@ -8,6 +8,7 @@ import { type Area, type TipoArea, retangulo } from '../../mapa/planta';
 import { cantos } from '../../mapa/vaga';
 import { calcadaDoRestaurante as calcada } from '../morro';
 import { ANDAR, DEPOSITO, ESCADA, LOTE, PILAR, PILARES, PORTA, PORTOES, POSTES_ALTOS, QUADRO, RAMPA, SALAO } from './medidas';
+import { MOVEIS, TUBOS } from './moveis';
 import { VAGAS } from './vagas';
 
 const rampa = subidaSuave(0, RAMPA.x0 - RAMPA.x1, 0, ANDAR.y, RAMPA.curva);
@@ -72,6 +73,7 @@ function corpos(): Corpos {
     c.caixa('vaso', x - 0.3, x + 0.3, -0.67, -0.07, calcada(x) + 1.5, calcada(x) - 0.1);
   }
   for (const [x, z] of POSTES_ALTOS) c.cilindro('poste', x, z, 0.07, 4.6, ANDAR.y);
+  for (const f of MOVEIS) c.caixa(f.nome, f.x0, f.x1, f.z0, f.z1, f.topo, f.base);
   return c;
 }
 
@@ -157,7 +159,7 @@ export function criarRestaurante(): Pedaco {
     ],
     passeios: passeios(),
     lampadas: [
-      [9.6, 2.3, 13], [9.6, 2.3, 22], [-2.4, 2.3, 13.2], [-12.6, 2.3, 13.2], [-2.4, 2.3, 20.6], [-1, 4.9, 27.4],
+      ...TUBOS.filter((t) => !t.pisca).map(({ x, z }): V3 => [x, 2.25, z]), [-1, 4.9, 27.4],
       [9.9, 3.2, 3.5], [-12.8, 3.2, 3.5], [PORTA.x, 2.6, -1.2],
       ...POSTES_ALTOS.map(([x, z, vira]): V3 => [x, ANDAR.y + 4.4, z + vira * 0.9]),
     ],

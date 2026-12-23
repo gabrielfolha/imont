@@ -9,7 +9,12 @@ interface Opcoes {
   recebe?: boolean;
   /** Falso só para folha, fio e enfeite sem corpo. O resto precisa ter colisão (há um teste para isso). */
   solido?: boolean;
+  /** Vez de desenhar entre os transparentes: antes dos vidros é negativo. */
+  ordem?: number;
 }
+
+/** O que se guarda de cada ponto. Cor e luz só têm os decalques. */
+const ATRIBUTOS: readonly string[] = ['position', 'normal', 'uv', 'color', 'luz'];
 
 /** Lado do quadrado de chão que vira uma malha só: o que está fora da vista não é desenhado. */
 const TRECHO = 26;
@@ -40,7 +45,7 @@ export class Montador {
 
   por(material: Material | Acabamento, geometria: BufferGeometry, x = 0, y = 0, z = 0, op: Opcoes = {}, giro?: Euler): void {
     const g = geometria.index ? geometria.toNonIndexed() : geometria.clone();
-    for (const nome of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(nome)) g.deleteAttribute(nome);
+    for (const nome of Object.keys(g.attributes)) if (!ATRIBUTOS.includes(nome)) g.deleteAttribute(nome);
     g.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(giro ?? new Euler()), new Vector3(1, 1, 1)));
     if (!(material instanceof Material)) this.malha.calado(() => this.malha.com({ classe: op.sombra === false ? 'tinta' : 'grosso' }, () => this.malha.geometria(g, material)));
     if (this.lugar) g.applyMatrix4(this.lugar);
@@ -66,6 +71,7 @@ export class Montador {
       const m = new Mesh(mergeGeometries(l.partes), l.material);
       m.castShadow = l.op.sombra ?? true;
       m.receiveShadow = l.op.recebe ?? true;
+      m.renderOrder = l.op.ordem ?? 0;
       m.matrixAutoUpdate = false;
       grupo.add(m);
     }
