@@ -24,10 +24,10 @@ const menorAngulo = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 const direitaDe = (rumo: number): V3 => [-Math.cos(rumo), 0, Math.sin(rumo)];
 
-/** Quanto cabe entre a cabeça e a parede deste lado, até onde o ombro vai. */
+/** Quanto sobra entre a cabeça e a parede deste lado, com a folga da câmera. */
 const aoLado = (cabeca: V3, rumo: number, lado: 1 | -1, livre: Livre): number => {
   const d = direitaDe(rumo);
-  return Math.max(0, livre(cabeca, [d[0] * lado, 0, d[2] * lado], OMBRO + 0.2) - 0.2);
+  return Math.max(0, livre(cabeca, [d[0] * lado, 0, d[2] * lado], 1) - 0.2);
 };
 
 /** De onde ela gira, para que lado se afasta e até onde dá para se afastar. `ombro` é quanto ela sai para a direita da cabeça. */
@@ -71,7 +71,7 @@ export class CameraAPe {
   /** O rumo mais perto deste em que ela cabe atrás de quem está de pé em `pe`. De costas para um muro, ela ficaria na nuca. */
   static comEspaco(rumo: number, pe: V3, livre: Livre): number {
     const cabeca: V3 = [pe[0], pe[1] + PIVO, pe[2]];
-    const cabe = (r: number) => atrasDe(cabeca, r, ALTURA, aoLado(cabeca, r, 1, livre), livre).cabe;
+    const cabe = (r: number) => atrasDe(cabeca, r, ALTURA, Math.min(OMBRO, aoLado(cabeca, r, 1, livre)), livre).cabe;
     const rumos = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5].map((k) => menorAngulo(rumo + k * 0.35));
     return rumos.find((r) => cabe(r) > FOLGADA) ?? rumos.reduce((a, b) => (cabe(b) > cabe(a) + 0.1 ? b : a));
   }
@@ -127,8 +127,9 @@ export class CameraAPe {
     const { rumo, pivo } = this;
     const cabeca: V3 = [pivo[0], pivo[1] + PIVO, pivo[2]];
     const [direita, esquerda] = [aoLado(cabeca, rumo, 1, livre), aoLado(cabeca, rumo, -1, livre)];
-    if (this.lado > 0 ? direita < 0.24 && esquerda > 0.3 : direita > 0.33) this.lado = this.lado > 0 ? -1 : 1;
-    this.ombro += ((this.lado > 0 ? direita : -esquerda) - this.ombro) * suavizar(dt, 0.16);
+    // só volta para o ombro de sempre com folga: andando rente ao muro ela não fica trocando
+    if (this.lado > 0 ? direita < 0.33 && esquerda > direita + 0.1 : direita > 0.65 || (esquerda < 0.33 && direita > esquerda + 0.1)) this.lado = this.lado > 0 ? -1 : 1;
+    this.ombro += (limitar(this.lado * OMBRO, -esquerda, direita) - this.ombro) * suavizar(dt, 0.16);
     this.ombro = limitar(this.ombro, -esquerda, direita);
     const costas = livre(cabeca, [-Math.sin(rumo), 0, -Math.cos(rumo)], DISTANCIA);
     this.aperto += (limitar((APERTADO - costas) / (APERTADO - 0.8), 0, 1) - this.aperto) * suavizar(dt, 0.25);

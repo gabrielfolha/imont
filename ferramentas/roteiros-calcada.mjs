@@ -52,8 +52,8 @@ const ferramentas = () => {
       aPe.enquadrar = (camera) => { camera.fov = fov; camera.position.set(...a); camera.lookAt(...b); return true; };
     },
     /** O melhor pedaço de calçada que houver: comprido e ao sol, se der; senão mais curto, e por fim com sol e sombra misturados. */
-    trecho(tamanho = 13) {
-      for (const t of [tamanho, tamanho * 0.75, tamanho * 0.5]) for (const sol of [true, false, null]) {
+    trecho(tamanho = 13, luz = [true, false, null]) {
+      for (const sol of luz) for (const t of [tamanho, tamanho * 0.75, tamanho * 0.5]) {
         const q = this.calcada(sol, t);
         if (q) return q;
       }
@@ -144,15 +144,12 @@ const rosto = async (pagina, foto, nome, silhueta, cabelos) => {
 };
 
 const grupo = async (pagina, foto, sol, quais, nome) => {
-  const achou = await pagina.evaluate(([s, l]) => {
-    const { calcada, formar, olhar } = window.__cal;
-    const q = (window.__trecho = calcada(s));
-    if (!q) return false;
+  await pagina.evaluate(([s, l]) => {
+    const { formar, olhar } = window.__cal;
+    const q = (window.__trecho = window.__cal.trecho(13, [s, null]));
     formar(q, l);
     olhar([q.c[0], 1.6, q.c[1]], [q.c[0] + q.ux * 6, 1.05, q.c[1] + q.uz * 6], 42);
-    return true;
   }, [sol, quais]);
-  if (!achou) return console.log(`${nome}: não achei calçada`);
   await andarParado(pagina, 1.5);
   await foto(`calcada-${nome}`);
   await pagina.evaluate((l) => { window.__cal.formar(window.__trecho, l, { costas: true }); }, quais);
@@ -195,7 +192,17 @@ export async function calcada({ pagina, foto }) {
   await grupo(pagina, foto, false, [10, 12, 13, 14, 15, 16, 17, 18, 5], 'sombra');
   // entrando num carro, visto de lado
   await pagina.evaluate(() => window.__cal.olhar(null));
-  console.log('carro', await pagina.evaluate(() => window.__imont.pertoDeUmParado()));
+  console.log('carro', await pagina.evaluate(() => {
+    const { jogo, pertoDeUmParado } = window.__imont;
+    const outro = pertoDeUmParado();
+    if (outro) return outro;
+    // sem carro parado por perto, serve o dele
+    const { pos, rot } = jogo.passeio.foto();
+    const r = 2 * Math.atan2(rot[1], rot[3]);
+    const [x, z] = [pos[0] + Math.cos(r) * 1.5, pos[2] - Math.sin(r) * 1.5];
+    jogo.aPe.comecar({ x, z, rumo: r - Math.PI / 2 }, window.__cal.chao(x, z));
+    return 'o dele';
+  }));
   await andarParado(pagina, 1.2);
   await pagina.evaluate(() => {
     const { jogo } = window.__imont;
