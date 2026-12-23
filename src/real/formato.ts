@@ -172,7 +172,7 @@ export interface Indice {
   relevo: { x0: number; z0: number; passo: number; nx: number; nz: number; base: number };
   partida: { x: number; z: number; rumo: number };
   /** Lotes inventados que o preparo reservou. Pose do meio da frente, na divisa com a calçada: +Z entra no lote e +X corre no sentido do trânsito; `y` é o piso. */
-  lotes?: Partial<Record<'restaurante' | 'casa', LoteReservado>>;
+  lotes?: Partial<Record<'restaurante' | 'casa' | 'posto' | 'mercado', LoteReservado>>;
   creditos: string[];
 }
 
