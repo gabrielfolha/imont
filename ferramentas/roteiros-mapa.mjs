@@ -42,6 +42,16 @@ const rolar = async (pagina, y, vezes) => {
 export async function mapaDestino({ pagina, foto }) {
   const saiu = (ok, frase) => console.log(ok ? 'certo ' : 'ERRADO', frase);
   await jogo(pagina, () => window.__imont.comandar({ freioMao: 1 }));
+  // do primeiro quadro da rua em diante, segundo a segundo
+  const comecou = await jogo(pagina, () => window.__quadros.findIndex((q) => q[2] !== undefined));
+  await pagina.waitForFunction((i) => performance.now() - window.__quadros[i][0] > 5200, comecou, { timeout: 15_000 });
+  console.log('primeiros 5 s, pior intervalo de cada:', await jogo(pagina, (i) => {
+    const q = window.__quadros.slice(i);
+    return [0, 1, 2, 3, 4].map((s) => {
+      const l = q.flatMap(([t], k) => (k && t - q[0][0] >= s * 1000 && t - q[0][0] < (s + 1) * 1000 ? [t - q[k - 1][0]] : []));
+      return `${Math.max(0, ...l).toFixed(0)} ms (${l.length} quadros)`;
+    }).join(', ');
+  }, comecou));
   await esperarMapa(pagina);
   await medir(pagina, 'abrir pela primeira vez', async () => {
     await pagina.keyboard.press('KeyM');
