@@ -10,6 +10,8 @@ const VISTAS = [
   { nome: 'silo', olho: [-2379.5, 156.3, 1684.3], alvo: [-2419.7, 150, 1669.8], fov: 62, carro: [-2371.4, 1688.3, -0.493] },
   { nome: 'centro', olho: [-400, 129.3, 900], alvo: [300, 153.4, -600], fov: 60, carro: [-354.9, 928.2, 0.48] },
   { nome: 'saida', olho: [-1500, 96, -2600], alvo: [-600, 85.8, -1500], fov: 60, carro: [-1506.8, -2643.7, 1.622] },
+  // a câmera de sempre, atrás do carro, na frente do restaurante: só para medir
+  { nome: 'restaurante', carro: [136, 250, -0.078], medir: true },
 ];
 
 /** Põe a câmera onde o roteiro mandar, só no desenho da tela: espelhos, física e som seguem com o carro. */
@@ -19,7 +21,7 @@ const soltarCamera = (pagina) => pagina.evaluate(() => {
   const desenhar = r.render;
   r.render = (cena, camera) => {
     const v = window.__vista;
-    if (v && camera === jogo.cameras.camera) {
+    if (v?.olho && camera === jogo.cameras.camera) {
       camera.position.set(...v.olho);
       camera.up.set(0, 1, 0);
       camera.lookAt(...v.alvo);
@@ -52,7 +54,7 @@ async function irPara(pagina, vista) {
 
 const escolhidas = () => {
   const quais = process.env.VISTAS?.split(',');
-  return quais ? VISTAS.filter((v) => quais.includes(v.nome)) : VISTAS;
+  return VISTAS.filter((v) => (quais ? quais.includes(v.nome) : !v.medir));
 };
 
 /** As oito fotos, sem nada por cima. */
