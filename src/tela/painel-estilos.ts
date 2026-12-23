@@ -20,6 +20,8 @@ export const ESTILO_COMUM: EstiloPainel = { luz: '#f3f0ea', moldura: '#15181a', 
 
 const ESTILOS: Readonly<Record<string, Partial<EstiloPainel>>> = {
   lumiar4: { luz: '#e39a26', moldura: '#1b1d1f', fonte: DIGITAL, canto: 18, numero: true },
+  // três telas digitais: letra branca em fundo quase preto; o vermelho da faixa de giros já vem na tela dele
+  'lumiar-s5': { luz: '#ffffff', moldura: '#0b0c0e', canto: 10, numero: true },
   hatch91: { luz: '#f0672f', moldura: '#211f1c', canto: 5 },
   quadradinho: { luz: '#e4e5e1', moldura: '#2b2e31', canto: 4 },
   carreto: { luz: '#d9964a', moldura: '#17181a', canto: 14 },
