@@ -72,7 +72,13 @@ describe('só com as teclas', () => {
   it.each(['vaga-dupla', 'primeiro-cliente', 'casa-cheia'])('%s: vai do começo ao fim sem ficar preso e sem encostar em nada', async (id) => {
     const { entrada, apertar } = teclado();
     const cena = await abrir(escalaDe(id), catalogo.map((c) => c.ficha));
-    const { p, t, plantao, fim } = cena;
+    const { p, t, plantao, fim, fatos } = cena;
+    /** Onde o turno está, para quem lê o registro de uma falha. */
+    const situacao = () => {
+      const { x, z } = t.sitio.poseDe(p.dele);
+      return `${plantao.de(p.dele)?.id ?? 'ninguém'} em ${x.toFixed(1)}, ${z.toFixed(1)} (${t.onde(t.carros.find((c) => c.placa === p.dele.identidade.placa) ?? t.cliente)}); já houve ${fatos.map((f) => f.tipo).join(', ') || 'nada'}`;
+    };
+    let vistos = 0;
     try {
       const batidas: string[] = [];
       p.aoBater = (e) => batidas.push(`${e.nome} aos ${p.tempo.toFixed(0)} s`);
@@ -96,7 +102,9 @@ describe('só com as teclas', () => {
       // o dedo chega à tecla um quadro depois de ele querer
       let quer: readonly string[] = [];
       for (let s = 0; !fim.length; s += QUADRO) {
-        expect(s, `o turno não acabou; toques ${batidas.join(', ')}`).toBeLessThan(900);
+        if (s >= 900) throw new Error(`o turno não acabou; toques ${batidas.join(', ') || 0}; ${situacao()}`);
+        if (fatos.length > vistos) console.log(`${id}, ${s.toFixed(0)} s: ${situacao()}`);
+        vistos = fatos.length;
         apertar(quer);
         const { value, done } = vontades.next();
         quer = done ? [] : value.teclas;

@@ -67,15 +67,28 @@ const naPorta = (t: Turno): Pose => chegada(t.cliente.ficha, estranhos.map(({ po
 
 /** Quanto ele pensa em cada vaga antes de passar à seguinte: primeiro as fáceis, e só sem nenhuma dessas insiste. */
 const INSISTE = [2_500, 12_000, 40_000];
-/** Uma vaga vazia em que dá para entrar, de ré ou de frente, e o caminho até ela. */
-function vagaPara(t: Turno, c: CarroDoTurno, folga?: number): { ate: Pose; trechos: Trecho[] } {
+/** Com esta sobra (m) ainda se entra devagar: vale mais que atravessar a rampa atrás de uma vaga folgada. */
+const JUSTA = 0.12;
+/** Uma vaga vazia em que dá para entrar, de ré ou de frente, e o caminho até ela: antes as do andar em que o carro está. */
+function vagaPara(t: Turno, c: CarroDoTurno, folga = 0.1): { ate: Pose; trechos: Trecho[] } {
   const ocupadas = new Set(t.carros.filter((o) => o.pose).map((o) => t.onde(o)));
-  const lugares = VAGAS.filter(({ id }) => !ocupadas.has(id)).flatMap(({ vaga }) => [vaga, { ...vaga, rumo: vaga.rumo + Math.PI }].map((v) => centrado(v, c.ficha)));
-  for (const limite of INSISTE) {
-    for (const ate of lugares) {
-      const trechos = ir({ ...viagem(t, c, ate), limite, ...(folga !== undefined && { folga }) });
+  // quem sai da frente do carro pedido não volta para a frente dele: já no corredor, a vaga de onde saiu também está livre
+  const preso = t.pedido.tipo === 'buscar' && c !== t.cliente ? t.onde(t.cliente) : null;
+  const serve = (id: string) => !ocupadas.has(id) && !(preso !== null && vagaDe(id).prende.includes(preso));
+  const daqui = ({ vaga }: { vaga: Pose }) => Math.abs((vaga.y ?? 0) - (c.pose?.y ?? 0)) < 1.5;
+  const lugares = (quais: typeof VAGAS) => quais.flatMap(({ vaga }) => [vaga, { ...vaga, rumo: vaga.rumo + Math.PI }].map((v) => centrado(v, c.ficha)));
+  const livres = VAGAS.filter(({ id }) => serve(id));
+  const [perto, longe] = [lugares(livres.filter(daqui)), lugares(livres.filter((v) => !daqui(v)))];
+  const tentar = (onde: readonly Pose[], sobra: number, limite: number): { ate: Pose; trechos: Trecho[] } | null => {
+    for (const ate of onde) {
+      const trechos = ir({ ...viagem(t, c, ate), limite, folga: sobra });
       if (trechos) return { ate, trechos };
     }
+    return null;
+  };
+  for (const limite of INSISTE) {
+    const achou = tentar(perto, folga, limite) ?? (folga > JUSTA ? tentar(perto, JUSTA, limite) : null) ?? tentar(longe, folga, limite);
+    if (achou) return achou;
   }
   throw new Error('não coube em vaga nenhuma');
 }
