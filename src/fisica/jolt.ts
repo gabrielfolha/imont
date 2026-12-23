@@ -8,11 +8,14 @@ export type { JoltModulo };
 export const CAMADA = { chao: 0, obstaculo: 1, carro: 2, pessoa: 3, solto: 4, arrancado: 5 } as const;
 const TOTAL_CAMADAS = 6;
 
+/** Quantos corpos cabem no mundo. Passou disso, o Jolt devolve um corpo vazio, e a primeira pergunta a ele derruba o jogo. */
+export const CORPOS = 8192;
+
 /** Cria o mundo do Jolt em um único thread, com as camadas do jogo. */
 export function criarInterface(J: Jolt): JoltModulo.JoltInterface {
   const cfg = new J.JoltSettings();
   cfg.mMaxWorkerThreads = 0;
-  cfg.mMaxBodies = 4096;
+  cfg.mMaxBodies = CORPOS;
   cfg.mMaxBodyPairs = 2048;
   cfg.mMaxContactConstraints = 1024;
   const pares = new J.ObjectLayerPairFilterTable(TOTAL_CAMADAS);
