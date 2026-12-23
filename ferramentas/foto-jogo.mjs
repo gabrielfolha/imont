@@ -106,6 +106,10 @@ try {
       else quadros.push([t, cpu, window.__imont?.jogo.video.escala]);
     });
   });
+  // os roteiros dirigem só com os pedais, e o carro deles é manual; IMONT_CAIXA=carro deixa como quem abre o jogo pela primeira vez
+  await pagina.addInitScript((caixa) => {
+    if (localStorage.getItem('imont') === null) localStorage.setItem('imont', JSON.stringify({ opcoes: { caixa } }));
+  }, process.env.IMONT_CAIXA ?? 'automatico');
   if (process.env.IMONT_FRIO) {
     await pagina.addInitScript((semente) => {
       const P = WebGL2RenderingContext.prototype;

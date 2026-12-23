@@ -175,7 +175,7 @@ export class JogoReal {
     const [J, { indice, gerador, mapas, comeco, onde: { x, z, rumo } }] = await vindo.finally(() => (baixando = false));
     const { ficha, modelo } = montado;
     vestir(montado, lerVisuais()[ficha.id]);
-    const passeio = new Passeio(J, ficha, lerAjustes(), lerOpcoes().cambio, centrosDosEspelhos(modelo));
+    const passeio = new Passeio(J, ficha, lerAjustes(), lerOpcoes().caixa, centrosDosEspelhos(modelo));
     await avisar(0.55, 'Levantando a cidade');
     // as fotos do chão e das construções entram conforme chegam: quem volta já as tem, e quem chega agora vê cores lisas por um instante
     const materiais = criarMateriaisReais();
@@ -284,6 +284,10 @@ export class JogoReal {
     addEventListener('pointerdown', () => this.som.iniciar(), { once: true });
     addEventListener('keydown', () => this.som.iniciar(), { once: true });
     document.addEventListener('visibilitychange', () => document.hidden && !this.entrada.imposto && this.pausar(true));
+    addEventListener('beforeunload', (e) => {
+      // Ctrl desce marcha: sem isto, Ctrl+W fecharia a aba no meio da rua
+      if (this.tela === 'jogando' && passeio.dirigindo && passeio.cambio.modo === 'manual' && !this.entrada.imposto) e.preventDefault();
+    });
   }
 
   /** Começa a pé, com o carro parado onde estiver. */

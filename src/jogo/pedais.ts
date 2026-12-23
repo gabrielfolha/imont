@@ -42,6 +42,11 @@ export class Pedais {
     };
   }
 
+  /** O pé já estava no freio, com pelo menos esta força: o carro não escorrega enquanto o pedal desce. */
+  pousarNoFreio(forca: number): void {
+    this.freio.valor = Math.max(this.freio.valor, forca);
+  }
+
   zerar(): void {
     this.acelerador.valor = this.freio.valor = 0;
   }

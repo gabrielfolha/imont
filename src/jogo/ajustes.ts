@@ -1,3 +1,4 @@
+import type { EscolhaCambio } from './cambio';
 import { gaveta } from './gaveta';
 
 /** Tudo que o jogador pode regular no painel (tecla T). */
@@ -32,11 +33,13 @@ export interface Ajustes {
 export type Ajuda = 'completa' | 'normal' | 'nenhuma';
 
 export type EspelhosDentro = 'direito' | 'dois' | 'nenhum';
+const ESCOLHAS_CAMBIO: readonly EscolhaCambio[] = ['carro', 'automatico', 'manual'];
 /** Ordem da tecla G dentro do carro. */
 export const ESPELHOS_DENTRO: readonly EspelhosDentro[] = ['direito', 'dois', 'nenhum'];
 
 export interface Opcoes {
-  cambio: 'automatico' | 'manual';
+  /** De cada carro, tudo automático ou tudo manual. */
+  caixa: EscolhaCambio;
   /** Tudo no teclado, o volante no trackpad ou o volante e os pedais no trackpad. */
   direcao: 'teclado' | 'trackpad' | 'pedais';
   /** Como no carro: W sempre acelera e S sempre freia. Como em jogo: parado, S dá ré e os dois trocam de papel. */
@@ -86,7 +89,7 @@ export const AJUSTES_PADRAO: Ajustes = {
   alturaCamera: 2.3,
 };
 
-export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', pedais: 'carro', som: true, espelhosNaTela: true, espelhosDentro: 'direito', cameraRe: true, espelhoBaixa: true, ajuda: 'normal', carro: '' };
+export const OPCOES_PADRAO: Opcoes = { caixa: 'carro', direcao: 'teclado', pedais: 'carro', som: true, espelhosNaTela: true, espelhosDentro: 'direito', cameraRe: true, espelhoBaixa: true, ajuda: 'normal', carro: '' };
 
 export const CONTROLES: Controle[] = [
   { chave: 'giroVolante', nome: 'Rapidez do volante', min: 300, max: 2000, passo: 20, unidade: '°/s' },
@@ -126,9 +129,10 @@ export const lerAjustes = (): Ajustes => limparAjustes(ler('imont.ajustes'));
 export const salvarAjustes = (a: Ajustes): void => gravar('imont.ajustes', a);
 
 export function lerOpcoes(): Opcoes {
-  const b = (ler('imont.opcoes') ?? {}) as Partial<Opcoes>;
+  const b = (ler('imont.opcoes') ?? {}) as Partial<Opcoes> & { cambio?: unknown };
   return {
-    cambio: b.cambio === 'manual' ? 'manual' : 'automatico',
+    // antes se guardava `cambio`, e o automático era o de quem nunca escolheu: só o manual foi de propósito
+    caixa: ESCOLHAS_CAMBIO.find((e) => e === b.caixa) ?? (b.cambio === 'manual' ? 'manual' : 'carro'),
     direcao: b.direcao === 'trackpad' || b.direcao === 'pedais' ? b.direcao : 'teclado',
     pedais: b.pedais === 'jogo' ? 'jogo' : 'carro',
     som: b.som !== false,

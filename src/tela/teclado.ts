@@ -17,7 +17,7 @@ const LINHAS: readonly Tecla[][] = [
 
 const NOTAS = [
   'W sempre acelera e S sempre freia. Para dar ré, aperte R e acelere.',
-  'Shift, Ctrl e N são do câmbio manual. L é das picapes com reduzida.',
+  'Shift, Ctrl e N são dos carros manuais; com W eles saem em primeira. Nos ajustes dá para deixar tudo automático ou tudo manual. L é das picapes com reduzida.',
   'No trackpad, o dedo gira o volante; com os pedais nele, para a frente acelera, para trás freia e um clique tira o pé.',
   'Para descer, aperte F: ele para o carro e puxa o freio de mão. A pé, W, A, S e D andam, Shift corre e o ponteiro olha em volta.',
   'No carro, clique na rua e o mouse olha em volta; Esc solta. Andando para a frente, a câmera volta sozinha.',

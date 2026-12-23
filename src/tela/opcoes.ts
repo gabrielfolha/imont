@@ -14,10 +14,11 @@ export function gruposDeOpcoes(o: Opcoes, mudou: () => void): Record<'cambio' | 
     mudou();
   };
   const grupos = {
-    cambio: escolha<Opcoes['cambio']>('Câmbio', [
-      { valor: 'automatico', nome: 'Automático', nota: 'Só acelerar e frear. R engata a ré e, de novo, volta para a frente.' },
-      { valor: 'manual', nome: 'Manual', nota: 'Shift sobe a marcha e Ctrl desce. R engata a ré. A embreagem é automática.' },
-    ], () => o.cambio, trocar('cambio')),
+    cambio: escolha<Opcoes['caixa']>('Câmbio', [
+      { valor: 'carro', nome: 'De cada carro', nota: 'Os mais novos são automáticos. Os antigos e os simples são manuais: Shift sobe a marcha e Ctrl desce.' },
+      { valor: 'automatico', nome: 'Tudo automático', nota: 'Só acelerar e frear, em qualquer carro. R engata a ré e, de novo, volta para a frente.' },
+      { valor: 'manual', nome: 'Tudo manual', nota: 'Shift sobe a marcha e Ctrl desce, até nos automáticos. R engata a ré. A embreagem é com o jogo.' },
+    ], () => o.caixa, trocar('caixa')),
     comandos: escolha<Opcoes['direcao']>('Comandos', [
       { valor: 'teclado', nome: 'Teclado', nota: 'A e D giram. O volante fica onde está com o carro parado.' },
       { valor: 'trackpad', nome: 'Volante no trackpad', nota: 'Clique na rua para prender o ponteiro e deslize o dedo para girar. O volante fica onde o dedo parou. W e S nos pedais. Esc solta.' },
