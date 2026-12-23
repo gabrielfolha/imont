@@ -11,7 +11,19 @@ export class Firmes {
   private readonly dentro = new Set<Objeto>();
   private olhou = { x: Infinity, z: 0 };
 
-  constructor(private readonly mundo: Mundo, private readonly todos: readonly Objeto[]) {}
+  constructor(private readonly mundo: Mundo, private todos: readonly Objeto[]) {}
+
+  /** A lista mudou: sai da física o que não está mais nela. */
+  trocar(todos: readonly Objeto[]): void {
+    this.todos = todos;
+    this.olhou = { x: Infinity, z: 0 };
+    const ficam = new Set(todos);
+    for (const o of this.dentro) {
+      if (ficam.has(o)) continue;
+      this.mundo.tirarObjeto(o);
+      this.dentro.delete(o);
+    }
+  }
 
   get quantos(): number {
     return this.dentro.size;

@@ -2,8 +2,8 @@ import { BoxGeometry, type BufferGeometry, CanvasTexture, Color, CylinderGeometr
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { emVolta } from '../fisica/matematica';
 import { type NomeObjeto, type Objeto, SEM_GIRO } from '../mapa/objetos';
-import { type Forma2, vistoDeCima } from '../pessoas/mente/plano';
-import type { RedeViaria } from './rede';
+import type { Servico } from '../vida/servicos';
+import type { RedeViaria, Via } from './rede';
 
 /** Abrigo: comprimento ao longo da rua, fundo, altura; e quanto fica atrás da frente do ônibus e longe da guia. */
 const ABRIGO = { comprimento: 3.6, fundo: 1.15, alto: 2.45, atras: 4.1, guia: 1.72 };
@@ -158,30 +158,67 @@ function abrigo(no: Lugar, firmes: Objeto[]): Pecas {
   return p;
 }
 
-/** As placas de todos os pontos de ônibus, e um abrigo onde a calçada deixa. `firmes` é o que segura um carro, e `estorvos` o mesmo para quem anda. */
-export function pontosNaRua(rede: RedeViaria, altura: (x: number, z: number) => number): { grupo: Group; firmes: Objeto[]; estorvos: Forma2[] } {
-  const grupo = new Group();
-  const firmes: Objeto[] = [];
-  const ferro = new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 });
-  const papel = new MeshStandardMaterial({ map: cartazes(), roughness: 0.6 });
-  const vidro = new MeshStandardMaterial({ color: '#9fb7b4', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.28 });
-  for (const [id, s] of rede.pontos ?? []) {
-    const via = rede.vias.get(id)!;
+interface Ponto {
+  malhas: Mesh[];
+  firmes: Objeto[];
+}
+
+/** As placas dos pontos de ônibus em volta de quem joga, e um abrigo onde a calçada deixa. */
+export class PontosNaRua {
+  readonly grupo = new Group();
+  private readonly todos = new Map<string, Ponto>();
+  private readonly materiais = {
+    ferros: new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 }),
+    papeis: new MeshStandardMaterial({ map: cartazes(), roughness: 0.6 }),
+    vidros: new MeshStandardMaterial({ color: '#9fb7b4', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.28 }),
+  };
+
+  constructor(private readonly altura: (x: number, z: number) => number) {}
+
+  /** Ergue os que faltam e tira os que não são desta rede, um de cada vez. */
+  *trocar(rede: RedeViaria): Servico {
+    const ficam = new Set<string>();
+    for (const [id, s] of rede.pontos ?? []) {
+      const via = rede.vias.get(id)!;
+      const { x, z } = via.linha.em(s);
+      const nome = `${x.toFixed(0)},${z.toFixed(0)}`;
+      ficam.add(nome);
+      if (this.todos.has(nome)) continue;
+      const ponto = this.erguer(via, s);
+      this.todos.set(nome, ponto);
+      this.grupo.add(...ponto.malhas);
+      yield;
+    }
+    for (const [nome, { malhas }] of this.todos) {
+      if (ficam.has(nome)) continue;
+      this.todos.delete(nome);
+      this.grupo.remove(...malhas);
+      for (const m of malhas) m.geometry.dispose();
+    }
+  }
+
+  /** O que segura um carro. */
+  get firmes(): Objeto[] {
+    return [...this.todos.values()].flatMap((p) => p.firmes);
+  }
+
+  private erguer(via: Via, s: number): Ponto {
+    const firmes: Objeto[] = [];
     const no: Lugar = (atras, dentro) => {
       const p = via.linha.em(s - atras, -via.guia - dentro);
-      const y = altura(p.x, p.z);
+      const y = this.altura(p.x, p.z);
       return { ...p, y, m: new Matrix4().makeRotationY(p.rumo).setPosition(p.x, y, p.z) };
     };
     const partes = [placa(no, firmes), ...(via.calcada >= CABE_ABRIGO ? [abrigo(no, firmes)] : [])];
     // cada ponto é um conjunto: o que está fora do quadro nem se desenha
-    for (const [k, m] of [['ferros', ferro], ['papeis', papel], ['vidros', vidro]] as const) {
+    const malhas = (['ferros', 'papeis', 'vidros'] as const).flatMap((k) => {
       const l = partes.flatMap((p) => p[k]);
-      if (!l.length) continue;
-      const malha = new Mesh(mergeGeometries(l), m);
+      if (!l.length) return [];
+      const malha = new Mesh(mergeGeometries(l), this.materiais[k]);
       malha.castShadow = k === 'ferros';
       malha.receiveShadow = true;
-      grupo.add(malha);
-    }
+      return [malha];
+    });
+    return { malhas, firmes };
   }
-  return { grupo, firmes, estorvos: firmes.map(vistoDeCima) };
 }
