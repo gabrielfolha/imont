@@ -584,10 +584,11 @@ trechos.forEach((t, i) => (t.id = i));
           canteiros++;
           continue;
         }
-        // meio canteiro para cada pista, com pelo menos meio metro; se nem assim couber, a pista cede
-        const meio = Math.max(0.5, (fora - p.g - g) / 2);
+        // meio canteiro para cada pista, com pelo menos 80 cm (o canteiro inteiro tem de 1,6 m para cima: cabe grama e
+        // árvore, e de longe se vê que são duas pistas); se a pista não deixa, é ela que cede, até 5,4 m
+        const meio = Math.max(0.8, (fora - p.g - g) / 2);
         p[calcada] = Math.round(Math.min(p[calcada], meio) * 100) / 100;
-        if (p.g + meio > fora / 2) p.g = Math.round(Math.max(2.6, fora / 2 - 0.5) * 100) / 100;
+        if (p.g + meio > fora / 2) p.g = Math.round(Math.max(2.7, fora / 2 - 0.8) * 100) / 100;
         canteiros++;
       }
     }
