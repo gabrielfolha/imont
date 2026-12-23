@@ -76,4 +76,11 @@ describe('o ritmo de uma noite', () => {
     expect(bem.valor).toBeGreaterThan(sem.valor);
     expect(mal.valor).toBeLessThan(sem.valor);
   });
+
+  it('quem disse que era rapidinho paga mais se não esperou, e um pouco menos se esperou', () => {
+    const conta = { base: 14, paciencia: 1, toques: 0, corredor: false, longe: false, sumiu: 0, naRua: 0 };
+    const [sem, foi, demorou] = [gorjeta(conta), gorjeta({ ...conta, comPressa: 20 }), gorjeta({ ...conta, comPressa: 80 })];
+    expect(foi.valor).toBeGreaterThan(sem.valor);
+    expect(demorou.valor).toBeLessThan(sem.valor);
+  });
 });

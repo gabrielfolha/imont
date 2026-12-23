@@ -34,7 +34,7 @@ export interface Jantar {
   chega: number | null;
   /** O que diz ao largar o carro, sem aspas. */
   entra?: string;
-  /** O que essa frase conta de quanto ele vai ficar: serve para escolher a vaga pensando em quem sai primeiro. */
+  /** O que essa frase conta de quanto ele vai ficar: serve para escolher a vaga. Quem é rapidinho paga mais se não esperar na porta. */
   pista?: 'rapido' | 'demora';
   /** O que ele pede com o carro. */
   cuidado?: Cuidado;
