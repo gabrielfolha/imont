@@ -126,8 +126,15 @@ const CLASSES = {
 const PESO = { rodovia: 4, avenida: 3, coletora: 2, rua: 1, servico: 0 };
 
 function parametros(tags) {
-  const c = CLASSES[tags.highway];
+  let c = CLASSES[tags.highway];
   if (!c || tags.area === 'yes' || tags.access === 'no') return null;
+  // rodovia é rodovia, chame o mapa de primary, secondary ou o que for: tem número de estrada (BR-, PR-, PRC-) ou
+  // "Rodovia" no nome. Sai com acostamento, sem calçada, sem vaga e sem carro parado. A via lateral dela continua rua,
+  // mas também sem vaga: ali ninguém estaciona.
+  const nomeDaVia = typeof tags.name === 'string' ? tags.name : '';
+  const estrada = /\b(BR|PRC?|PRT)-? ?\d/.test(String(tags.ref ?? '')) || /^Rodovia\b/i.test(nomeDaVia);
+  const lateral = /\bVia Lateral\b/i.test(nomeDaVia);
+  if (estrada && c.tipo !== 'servico') c = CLASSES.trunk;
   const rotatoria = tags.junction === 'roundabout' || tags.junction === 'circular';
   const mao = rotatoria || tags.oneway === 'yes' || tags.oneway === '-1' ? 1 : 0;
   // faixas que a regra supõe quando o mapa não diz: duas, ou uma na rua de mão única
@@ -151,15 +158,16 @@ function parametros(tags) {
     const lados = ['left', 'right'].map(parar);
     if (lados.every((v) => v !== undefined)) largura = faixas * FAIXA + 0.5 + lados.filter((v) => v !== 'no' && v !== 'separate').length * VAGA;
     largura = Math.max(largura, faixas * FAIXA + 0.5);
+    if (lateral) largura = faixas * 3.1 + 0.6;
   }
   const medida = Number.parseFloat(tags.width);
   if (medida > 2.5 && medida < 25) largura = medida;
   const piso = PISOS[tags.surface] ?? (tags.highway === 'track' ? 'terra' : 'asfalto');
   const calcada = tags.sidewalk === 'no' || piso === 'terra' ? 0 : c.calcada;
   // no anel de rotatória a ilha fica à esquerda de quem roda: guia e grama, sem calçada
-  return { tipo: c.tipo, g: Math.round(largura * 50) / 100, cE: rotatoria ? 0.3 : calcada, cD: calcada, mao, faixas, piso, nome: typeof tags.name === 'string' ? tags.name : '', inverter: tags.oneway === '-1', ponte: tags.bridge ? 1 : 0, rot: rotatoria ? 1 : 0 };
+  return { tipo: c.tipo, g: Math.round(largura * 50) / 100, cE: rotatoria ? 0.3 : calcada, cD: calcada, mao, faixas, piso, nome: typeof tags.name === 'string' ? tags.name : '', inverter: tags.oneway === '-1', ponte: tags.bridge ? 1 : 0, rot: rotatoria ? 1 : 0, semVaga: lateral || c.tipo === 'rodovia' ? 1 : 0 };
 }
-const assinatura = (p) => [p.tipo, p.g, p.cE, p.cD, p.mao, p.faixas, p.piso, p.nome, p.ponte, p.rot].join('|');
+const assinatura = (p) => [p.tipo, p.g, p.cE, p.cD, p.mao, p.faixas, p.piso, p.nome, p.ponte, p.rot, p.semVaga].join('|');
 
 const brutas = [...(await lerJson('ruas.json')), ...(await lerJson('extras.json')).filter((e) => e.type === 'way' && e.tags?.highway)];
 const chave = (p) => `${p.lat},${p.lon}`;
@@ -1312,7 +1320,7 @@ for (const t of trechos) {
     const p = t.par;
     b.vias.push({
       t: t.id, k: p.tipo, g: Math.round(p.g * 100), c: [Math.round(p.cE * 100), Math.round(p.cD * 100)], m: p.mao, f: p.faixas, p: p.piso, n: nome,
-      ...(p.rot && { ro: 1 }), ...(t.canteiro && { ca: t.canteiro, pa: Math.min(t.id, t.outra.id) }),
+      ...(p.rot && { ro: 1 }), ...(p.semVaga && { sv: 1 }), ...(t.canteiro && { ca: t.canteiro, pa: Math.min(t.id, t.outra.id) }),
       s: Math.round(sa * 100),
       // o que há em cada ponta: 1 cruzamento, 2 faixa de pedestre, 4 linha de pare, 8 dê a preferência (entrada de rotatória)
       x: [i0 === 0 ? 1 | (t.ba.faixa * 2) | (t.ba.pare * 4) | ((t.ba.cede ?? 0) * 8) : 0, i0 + MAX_INTERVALOS >= t.est.length - 1 ? 1 | (t.bb.faixa * 2) | (t.bb.pare * 4) | ((t.bb.cede ?? 0) * 8) : 0],
@@ -1473,7 +1481,7 @@ function gravarGrafo() {
     const largura = p.g * 2;
     const passagem = (p.mao ? p.faixas : Math.max(1, p.faixas - 1)) * 2.7;
     // a mesma regra de quem estaciona os carros (ladosComVaga): primeiro a direita, depois a esquerda
-    const v = p.tipo === 'servico' || p.tipo === 'rodovia' || p.rot ? 0 : (p.cD > 0 && largura - 2.1 >= passagem ? 2 : 0) | (p.cE > 0 && largura - 4.2 >= passagem ? 1 : 0);
+    const v = p.tipo === 'servico' || p.tipo === 'rodovia' || p.rot || p.semVaga ? 0 : (p.cD > 0 && largura - 2.1 >= passagem ? 2 : 0) | (p.cE > 0 && largura - 4.2 >= passagem ? 1 : 0);
     const cede = (b) => (b.pare || b.cede ? 1 : 0);
     const via = { a: nos.get(t.a).id, b: nos.get(t.b).id, n, k: TIPOS_GRAFO[p.tipo], f: p.faixas, g: dm(p.g), cal: [dm(p.cE), dm(p.cD)], ba: dm(t.ba.corte), bb: dm(t.bb.corte) };
     if (p.piso === 'terra') via.t = 1;

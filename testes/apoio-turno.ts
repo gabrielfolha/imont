@@ -90,7 +90,11 @@ export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[
     dirigir(trechos: Trecho[]): void {
       const c = plantao.de(p.dele)!;
       const piloto = motorista(t, c, trechos, DT);
-      for (let s = 0; s < 500 && !piloto.pronto; s += DT) p.avancar(DT, () => ({ ...NADA, ...piloto.comando(p) }));
+      for (let i = 0; i * DT < 500 && !piloto.pronto; i++) {
+        p.avancar(DT, () => ({ ...NADA, ...piloto.comando(p) }));
+        // a rua não para enquanto ele dirige: quem recebeu o carro antes já foi embora
+        if (i % 4 === 0) plantao.avancar(4 * DT, null, () => olhando);
+      }
       if (!piloto.pronto) throw new Error('o carro não chegou');
       esperar(0.3);
       p.largar();

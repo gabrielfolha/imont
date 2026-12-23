@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { carros, hatch91 } from '../src/carros';
 import type { FichaCarro } from '../src/carros';
 import { Frota, type NovoCarro, type ObjetoCarro } from '../src/fisica/frota';
-import type { Jolt } from '../src/fisica/jolt';
+import type { Jolt, JoltModulo } from '../src/fisica/jolt';
 import { type V3, girar } from '../src/fisica/matematica';
 import { type Plantada, raioDoTronco } from '../src/mapa/arvores';
 import { type NomeObjeto, type Objeto, SEM_GIRO } from '../src/mapa/objetos';
@@ -225,6 +225,32 @@ describe('o que é pesado', () => {
     expect(m.solto !== null).toBe(true);
     expect(foraDePrumo(m.agora.rot)).toBeGreaterThan(1.1);
     expect(m.reacao.fica).toBe(true);
+  });
+
+  it('o assoalho que raspa no pé do poste não esconde a pancada do para-choque no mesmo passo', () => {
+    const b = batida([poste(0, PERTO + 0.1)], 95);
+    const { mundo, carro } = b.e;
+    // subindo a guia: o carro também vai para cima
+    const v = new J.Vec3(0, 2, 95 / 3.6);
+    carro.corpo.SetLinearVelocity(v);
+    J.destroy(v);
+    const v3 = ([x, y, z]: V3) => ({ GetX: () => x, GetY: () => y, GetZ: () => z });
+    const ajustes = new J.ContactSettings();
+    /** O Jolt avisando que a lataria encostou no poste em `onde`, empurrando para `normal`. */
+    const encostar = (normal: V3, onde: V3) => {
+      const pontos = { size: () => 1, at: () => v3([0, 0, 0]) };
+      const contato = { mWorldSpaceNormal: v3(normal), mBaseOffset: v3(onde), mPenetrationDepth: 0.02, mRelativeContactPointsOn1: pontos, mRelativeContactPointsOn2: pontos };
+      return mundo.aoEncostar!(carro.corpo, mundo.corpoDe(b.objetos[0]!)!, contato as unknown as JoltModulo.ContactManifold, J.getPointer(ajustes));
+    };
+    expect(encostar([0, 1, 0], [0, 0.25, b.frente])).toBe(false);
+    expect(encostar([0, 0, 1], [0, 0.5, b.frente])).toBe(true);
+    // depois da forte, o que mais encostar neste passo também passa
+    expect(encostar([0, 1, 0], [0, 0.25, b.frente])).toBe(true);
+    b.quebra.passo(DT);
+    J.destroy(ajustes);
+    expect(b.mexido()!.solto !== null).toBe(true);
+    expect(b.impactos.length).toBe(1);
+    expect(b.impactos[0]!.velocidade * 3.6).toBeCloseTo(95, 0);
   });
 
   it('muro não sai do lugar em velocidade nenhuma, mas avisa onde pegou', () => {
