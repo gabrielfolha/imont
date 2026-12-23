@@ -9,6 +9,7 @@ import { criarPonteiros } from '../comum/ponteiros';
 import { EIXO_D, EIXO_T, U_FIM, U_FRENTE, U_TRAS, casca, frente, lado } from './forma';
 import { JANELAS_D, JANELAS_E, PORTAS, PORTA_V, adesivo, espelhar, saia, vao, vaoMotorista, vaoParabrisa, vaoVidroTras } from './carroceria';
 import { B, J } from './materiais';
+import type { Servico } from '../../vida/servicos';
 
 export const EIXO_VOLANTE: P3 = [0.66, 1.07, 5.0];
 export const INCLINACAO_VOLANTE = 0.98;
@@ -18,12 +19,15 @@ const PISO = 0.42;
 const PISO_ALTO = 0.74;
 const TETO = 2.74;
 
-export function construirInterior(p: Pecas, completo: boolean) {
+export function* construirInterior(p: Pecas, completo: boolean): Servico {
   const m = p.paleta;
   forros(p);
+  yield;
   assoalho(m);
   bancos(m, completo);
+  yield;
   posto(p, completo);
+  yield;
   if (completo) {
     balaustres(m);
     catraca(p);

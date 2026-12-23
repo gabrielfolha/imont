@@ -40,7 +40,7 @@ import { Cortina } from '../tela/cortina';
 import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
 import { botao, el } from '../tela/dom';
 import { espelhosNaTela, trocarEspelhos } from '../tela/espelhos-na-tela';
-import { estrear } from '../tela/estreia';
+import { OlhadaEmVolta, estrear } from '../tela/estreia';
 import { EstaloDoEspelho } from '../tela/estalo-do-espelho';
 import { Hud } from '../tela/hud';
 import { CLIQUE_PARA_OLHAR, LicaoOlhar } from '../tela/licao-olhar';
@@ -137,6 +137,7 @@ export class JogoReal {
   /** Dia, hora e dinheiro na tela. Quem cuida do dia escreve aqui. */
   dia: Dia | null = null;
   private readonly relogio = new RelogioDoDia();
+  private readonly emVolta = new OlhadaEmVolta();
   minimapa: MinimapaReal;
   private readonly rua = el('div', { class: 'ruaAtual' });
   private readonly pausa: HTMLElement;
@@ -741,6 +742,7 @@ export class JogoReal {
       if (naTela || dentro) this.espelhos.desenhar(r, this.cena, this.modelo, vez.espelhos);
     }, () => {
       if (this.cameras.nome === 'cima' && !fora) this.lote?.destelhar();
+      if (this.cameras.nome === 'vitrine') this.emVolta.desenhar(r, this.cena, camera);
       r.render(this.cena, camera);
     });
     if (naTela) this.espelhos.desenharNaTela(r, largura, altura, naTela, this.porCima?.tapado ?? 0, this.cameras.acimaDoEspelho, this.hud.livreEsquerda);
