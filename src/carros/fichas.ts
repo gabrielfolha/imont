@@ -39,6 +39,7 @@ export const hatch91: FichaCarro = {
   diametroGiro: 10.3,
   voltasVolante: 3.8,
   semAbs: true,
+  aderencia: 0.94,
 };
 
 /** Hatch médio de cinco portas de 2011, teto em arco. É o carro principal do jogo. */
@@ -75,4 +76,6 @@ export const lumiar4: FichaCarro = {
   arrasto: 0.66,
   diametroGiro: 11.3,
   voltasVolante: 2.88,
+  aderencia: 1.04,
+  assistenteFreio: true,
 };

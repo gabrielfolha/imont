@@ -21,7 +21,7 @@ function parar(ficha: FichaCarro, kmh: number, { volante = 0, molhado = false } 
   const pe = new Pedais();
   let [passos, presas, abs] = [0, 0, false];
   while (e.carro.velocidade > 0.3 && passos < 15 / DT) {
-    const { freio } = pe.passo({ acelerador: 0, freio: 1 }, false, false, { tempoFreio: 1, meioPe: 0.5 }, DT, e.carro.velocidade);
+    const { freio } = pe.passo({ acelerador: 0, freio: 1 }, false, false, { tempoFreio: 1, meioPe: 0.5 }, DT, e.carro.velocidade, ficha.assistenteFreio);
     e.rodar(DT, { acelerador: 0, freio, volante });
     passos++;
     abs ||= e.carro.absAgindo;
@@ -33,11 +33,12 @@ function parar(ficha: FichaCarro, kmh: number, { volante = 0, molhado = false } 
 }
 
 describe('freio', () => {
-  it.each([['lumiar4', lumiar4], ['major', major], ['sterna', sterna]] as const)('%s para de 100 km/h como na ficha de revista, sem travar roda', (nome, ficha) => {
+  // cada carro tem o seu pneu: o esportivo para uns 10% antes
+  it.each([['lumiar4', lumiar4, 37, 44], ['major', major, 37, 44], ['sterna', sterna, 33, 38]] as const)('%s para de 100 km/h como na ficha de revista, sem travar roda', (nome, ficha, de, ate) => {
     const p = parar(ficha, 100);
     console.log(`${nome}: 100 a 0 em ${p.metros.toFixed(1)} m`);
-    expect(p.metros).toBeGreaterThan(37);
-    expect(p.metros).toBeLessThan(46);
+    expect(p.metros).toBeGreaterThan(de);
+    expect(p.metros).toBeLessThan(ate);
     expect(p.travadas).toBeLessThan(0.02);
     expect(p.abs).toBe(true);
   });

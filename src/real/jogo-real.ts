@@ -237,7 +237,7 @@ export class JogoReal {
   ) {
     this.meioDia = { sol: sol.luz.intensity, cor: sol.luz.color.clone(), ambiente: cena.environmentIntensity };
     this.entrada = new Entrada(video.r.domElement, this.ajustes, this.opcoes);
-    this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo);
+    this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo, passeio.ficha.freioEletrico);
     this.entrada.aoAgir = (a) => this.agir(a);
     this.entrada.podePrender = () => this.tela === 'jogando' && !this.historia?.celular.aberto;
     this.entrada.aoArrastar = (dx, dy) => (this.aPe.fora ? this.aPe.camera : this.cameras).arrastar(dx, dy);
@@ -539,7 +539,7 @@ export class JogoReal {
     this.vestir();
     posicionar(this.modelo, this.passeio.foto(), 0);
     this.aPe.assumir(this.bordo);
-    this.entrada.usarVolante(this.passeio.carro.geometria.volanteMaximo);
+    this.entrada.usarVolante(this.passeio.carro.geometria.volanteMaximo, this.passeio.ficha.freioEletrico);
     const { marcas } = this.minimapa;
     this.minimapa = this.novoMapa(ficha);
     this.minimapa.marcas = marcas;

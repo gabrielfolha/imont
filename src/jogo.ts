@@ -273,7 +273,7 @@ export class Jogo {
 
   /** Volante, câmera e mapas na medida do carro que está no bordo. */
   private ligar(b: Bordo): void {
-    this.entrada.usarVolante(b.partida.carro.geometria.volanteMaximo);
+    this.entrada.usarVolante(b.partida.carro.geometria.volanteMaximo, b.ficha.freioEletrico);
     this.cameras.ficha = b.ficha;
     this.cameraRe.usarCarro(b.modelo, b.ficha);
     this.hud.porMapas(b.minimapa, b.pneus);

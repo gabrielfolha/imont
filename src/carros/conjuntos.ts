@@ -2,12 +2,12 @@ import { suspensoes } from './suspensoes';
 import type { FichaCarro, Motor } from './tipos';
 
 /** Tudo o que faz o carro andar e o que o segura no chão, para espalhar na ficha: `{ ...conjuntos.norte, id: 'norte', ... }`. */
-export type Conjunto = Pick<FichaCarro, 'tracao' | 'motor' | 'transmissao' | 'arrasto' | 'suspensao' | 'angulos' | 'calibragem' | 'pneuMisto'>;
+export type Conjunto = Pick<FichaCarro, 'tracao' | 'motor' | 'transmissao' | 'arrasto' | 'suspensao' | 'angulos' | 'calibragem' | 'pneuMisto' | 'aderencia' | 'assistenteFreio' | 'freioEletrico'>;
 
 /**
  * Potência e torque máximos, relações e diferencial vêm de ficha técnica. São valores típicos da
  * categoria: o resto da curva, a inércia, o freio-motor, o rendimento, o conversor, o arrasto, a
- * divisão entre eixos, o acoplamento, a suspensão, a calibragem e os
+ * divisão entre eixos, o acoplamento, a suspensão, a calibragem, a aderência do pneu e os
  * ângulos (só os do norte e do tufao vêm de ficha).
  */
 const motor = (lenta: number, corte: number, inercia: number, freioMotor: Motor['freioMotor'], curva: Motor['curva'], turbo?: number): Motor => ({
@@ -29,6 +29,7 @@ export const conjuntos = {
     arrasto: 0.72,
     angulos: [14, 17],
     suspensao: suspensoes.passeio,
+    aderencia: 1.08, assistenteFreio: true, freioEletrico: true,
   },
   /** 2.0 16V flex com etanol: 221 Nm a 4500 rpm, 178 cv a 6500. São dois diferenciais (3,850 e 4,278): 3ª, 4ª e ré já vêm corrigidas para um só. */
   vertice: {
@@ -40,6 +41,7 @@ export const conjuntos = {
     arrasto: 0.67,
     angulos: [14, 17],
     suspensao: suspensoes.passeio,
+    aderencia: 1.08, assistenteFreio: true, freioEletrico: false,
   },
   /** 1.4 8V flex com etanol: 132 Nm a 3200 rpm, 102 cv a 6000. */
   picolo: {
@@ -50,6 +52,7 @@ export const conjuntos = {
     angulos: [17, 24],
     suspensao: suspensoes.popular,
     calibragem: [30, 30],
+    aderencia: 0.98, assistenteFreio: false, freioEletrico: false,
   },
   /** 2.2 turbodiesel: 450 Nm a 1500 rpm, 200 cv a 3500. Sem caixa de reduzida: a primeira já é bem curta. */
   major: {
@@ -63,6 +66,7 @@ export const conjuntos = {
     angulos: [21, 24],
     suspensao: suspensoes.suv,
     calibragem: [35, 35],
+    aderencia: 1.04, assistenteFreio: true, freioEletrico: true,
   },
   norte: {
     tracao: 'dianteira',
@@ -75,6 +79,7 @@ export const conjuntos = {
     angulos: [21.5, 30.7],
     suspensao: suspensoes.suv,
     calibragem: [35, 35],
+    aderencia: 1.08, assistenteFreio: true, freioEletrico: true,
   },
   /** 2.4 biturbo diesel: 470 Nm a 1500 rpm, 205 cv a 3500. Reduzida de 2,566, sempre com o diferencial central travado. */
   tufao: {
@@ -89,6 +94,7 @@ export const conjuntos = {
     suspensao: suspensoes.picape,
     calibragem: [32, 32],
     pneuMisto: true,
+    aderencia: 0.99, assistenteFreio: true, freioEletrico: false,
   },
   /** 2.0 turbo a gasolina: 380 Nm a 3000 rpm, 253 cv a 5500. Sem caixa de reduzida: a primeira já é bem curta. */
   cerrado: {
@@ -103,6 +109,7 @@ export const conjuntos = {
     suspensao: suspensoes.suv,
     calibragem: [33, 33],
     pneuMisto: true,
+    aderencia: 1.08, assistenteFreio: true, freioEletrico: true,
   },
   /** 2.0 turbo a gasolina: 350 Nm a 1200 rpm, 211 cv a 5500. */
   sterna: {
@@ -116,6 +123,7 @@ export const conjuntos = {
     angulos: [13, 14],
     suspensao: suspensoes.esportivo,
     calibragem: [34, 37],
+    aderencia: 1.17, assistenteFreio: true, freioEletrico: true,
   },
   /** 1.6 16V flex com etanol: 158 Nm a 4000 rpm, 116 cv a 5750. */
   carreto: {
@@ -126,6 +134,7 @@ export const conjuntos = {
     angulos: [17, 22],
     suspensao: suspensoes.picapeLeve,
     calibragem: [30, 32],
+    aderencia: 0.95, assistenteFreio: true, freioEletrico: false,
   },
   /**
    * 1.0 8V flex: 89 Nm a 2500 rpm, 65 cv a 6000. As relações vêm de resumo de busca sobre anos
@@ -139,6 +148,7 @@ export const conjuntos = {
     angulos: [18, 24],
     suspensao: suspensoes.popular,
     calibragem: [28, 28],
+    aderencia: 0.94, assistenteFreio: false, freioEletrico: false,
   },
   /** Diesel de 6 cilindros atrás: 900 Nm a 1200 rpm, 256 cv a 2200. */
   onibus: {
@@ -152,5 +162,6 @@ export const conjuntos = {
     angulos: [7, 7],
     suspensao: suspensoes.onibus,
     calibragem: [105, 105],
+    aderencia: 0.7, assistenteFreio: false, freioEletrico: false,
   },
 } as const satisfies Record<string, Conjunto>;
