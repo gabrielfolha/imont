@@ -53,7 +53,7 @@ describe('o centro da cidade', () => {
       expect(perto.finito && longe.finito).toBe(true);
       expect(longe.feito.corpo).toEqual(perto.feito.corpo);
       expect(longe.feito.solidos).toEqual(perto.feito.solidos);
-      expect(perto.tri, `semente ${s}`).toBeLessThanOrEqual(15000);
+      expect(perto.tri, `semente ${s}`).toBeLessThanOrEqual(14000);
       expect(longe.tri, `semente ${s}`).toBeLessThanOrEqual(1500);
       expect(longe.tri).toBeLessThan(perto.tri);
     }

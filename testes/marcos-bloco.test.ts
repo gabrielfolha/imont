@@ -102,7 +102,7 @@ describe('marcos e comércios por bloco', () => {
       for (const p of b.predios.filter((q) => !naVagaDeMarco(q))) {
         for (const simples of [false, true]) {
           const { pecas } = erguerComercios([p], 0, 0, chao, borda, simples);
-          expect(triangulos(pecas), `${p.uso} de ${p.andares} andares`).toBeLessThanOrEqual(p.andares > 3 ? (simples ? 2000 : 14000) : simples ? 1500 : 6000);
+          expect(triangulos(pecas), `${p.uso} de ${p.andares} andares`).toBeLessThanOrEqual(simples ? 1500 : 6000);
           for (const q of pecas) for (const a of q.atributos) expect((a.vetor as Float32Array).every(Number.isFinite)).toBe(true);
         }
       }

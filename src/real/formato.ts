@@ -153,6 +153,8 @@ export interface Predio {
   nome?: string;
   /** Lojas embaixo de um prédio conhecido, na ordem da calçada. Vazio: o cadastro diz que não há. */
   terreo?: LojaDoTerreo[];
+  /** Lados do contorno (o lado k vai de contorno[k] a contorno[k + 1]) que são parede de divisa, colada no vizinho: sem beiral nem janela. */
+  divisas?: number[];
 }
 
 export interface Bloco {
@@ -192,7 +194,7 @@ interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
   cruzamentos: { x: number; z: number; y: number; s: number; no?: number; rt?: [number, number]; lg?: number; b: BracoCru[] }[];
   /** `c` é o ramo, `n` o letreiro (só quando não é a palavra do ramo) e `t` as lojas do térreo, cada uma "ramo" ou "ramo:letreiro". */
-  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number; c?: NonNullable<Predio['comercio']>; n?: string; t?: string[] }[];
+  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number; dv?: number[]; c?: NonNullable<Predio['comercio']>; n?: string; t?: string[] }[];
   arvores: number[];
 }
 
@@ -239,7 +241,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
       const contorno: [number, number][] = [];
       for (let k = 0; k < p.p.length; k += 2) contorno.push([(p.p[k]! + ox) / 100, (p.p[k + 1]! + oz) / 100]);
       return {
-        contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1,
+        contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1, ...(p.dv && { divisas: p.dv }),
         ...(p.c && { comercio: p.c, nome: p.n ?? letreiroDoRamo(p.c), terreo: (p.t ?? []).map(lojaCrua) }),
       };
     }).filter((p) => !naVagaDeMarco(p)),
