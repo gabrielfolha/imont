@@ -33,6 +33,7 @@ export const hatch91: FichaCarro = {
   arrasto: 0.83,
   diametroGiro: 10.3,
   voltasVolante: 3.8,
+  semAbs: true,
 };
 
 /** Hatch médio de cinco portas de 2011, teto em arco. É o carro principal do jogo. */
