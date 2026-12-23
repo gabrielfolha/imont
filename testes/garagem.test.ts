@@ -28,7 +28,7 @@ describe('catálogo da garagem', () => {
   it('nenhum carro repetido, e o primeiro é o que abre o jogo', () => {
     expect(new Set(catalogo.map((c) => c.id)).size).toBe(catalogo.length);
     expect(catalogo[0]!.id).toBe('lumiar4');
-    expect(catalogo.map((c) => c.id)).toEqual(expect.arrayContaining(['quadradinho', 'carreto', 'tufao', 'cerrado', 'norte', 'major', 'sterna', 'vertice']));
+    expect(catalogo.map((c) => c.id)).toEqual(expect.arrayContaining(['quadradinho', 'carreto', 'tufao', 'cerrado', 'norte', 'major', 'sterna', 'vertice', 'picolo']));
   });
 });
 

@@ -118,7 +118,9 @@ export function alturaFrente(x: number, z: number): number {
   const w = 0.012;
   const queda = d <= -w ? 0 : d >= w ? d : (d + w) ** 2 / (4 * w);
   const coroa = 0.008 * (a / 0.62) ** 2 + 0.085 * queda;
-  return YB + base - coroa * suave(base / 0.34);
+  // o meio do capô é estufado, e é essa barriga que o motorista enxerga por cima do painel
+  const barriga = 0.016 * suave((z - 1.22) / 0.24) * suave((1.79 - z) / 0.2) * Math.max(0, 1 - (a / 0.6) ** 2);
+  return YB + base - coroa * suave(base / 0.34) + barriga;
 }
 
 const zFoco = (z: number) => (z < 1.1 ? z : 1.1 + 0.25 * (z - 1.1));
@@ -317,6 +319,9 @@ export const parabrisa: Mapa = {
     return [a * e[0], misturar(cy, e[1], f), misturar(cz, e[2], f)];
   },
 };
+
+/** Pé do vidro: no meio desce até quase encostar no capô e sobe para os cantos. */
+export const peVidro = (a: number) => -0.075 + 0.085 * Math.abs(a) ** 4;
 
 const centroTeto = porZ([[-1.4, 1.396], [-1.2, 1.418], [-1.0, 1.4385], [-0.8, 1.456], [-0.6, 1.4685], [-0.4, 1.474], [-0.2, 1.4695], [0, 1.455], [0.2, 1.4265], [0.395, 1.363], [0.54, 1.309]]);
 const xCalha = new Curva([-1.28, -1.1, -0.85, -0.6, -0.35, -0.1, 0.12, 0.36].map((z): P2 => [z, noLado(z, calha.em(z))[0]]));

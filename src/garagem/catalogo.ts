@@ -1,6 +1,5 @@
 import { type FabricaCarro, type FichaCarro, type ItemGaragem, carros } from '../carros';
 import { type Conjunto, conjuntos } from '../carros/conjuntos';
-import { emObra } from '../carros/obra';
 
 /** O que a pasta de um carro entrega: `src/carros/<id>/index.ts`. */
 export interface ModuloCarro extends ItemGaragem {
@@ -33,7 +32,7 @@ export function montarCatalogo(prontos: readonly ItemGaragem[], modulos: Record<
   for (const [caminho, baixar] of Object.entries(modulos)) {
     const id = pasta(caminho);
     const bruta = ficha.get(id);
-    if (!bruta || DO_TRANSITO.has(id) || emObra.has(id) || lista.some((c) => c.id === id)) continue;
+    if (!bruta || DO_TRANSITO.has(id) || lista.some((c) => c.id === id)) continue;
     const f = equipar(bruta);
     lista.push({ id, nome: f.nome, ficha: f, carregar: async () => {
       const { criar, criarEstacionado } = await baixar();

@@ -152,6 +152,13 @@ function portas(m: Malha, completo: boolean) {
   m.tinta(T.painelEscuro, 0.85);
   folha([lado(0.84, cinta(0.84)), ...faixa(0.84, -0.19, n).map((z) => lado(z, alto(z))), lado(-0.19, cinta(-0.19))], P + 0.009);
   folha([lado(-0.24, cinta(-0.24)), ...faixa(-0.24, -1.13, n).map((z) => lado(z, alto(z))), lado(-1.11, cinta(-1.1))], P + 0.009);
+  if (!completo) {
+    // forro de baixo num pano só, para não se ver o chão pela janela
+    m.tinta(T.painelMedio, 0.5);
+    m.grade([0.92, 0.3, -0.35, -0.86, -0.95, -1.34].map((z) => [z > -0.9 ? 0.25 : 0.68, baseVidro.em(z) - 0.01].map((y) => fundo(corpo, ...lado(z, y), P + 0.004))), { fora: [-1, 0, 0], limiar: 60 });
+    // caixa de roda de trás, em dois planos
+    m.grade([[0.24, -0.9], [0.72, -0.98], [0.72, -1.34]].map(([y, z]) => [0.5, 0.88].map((x): P3 => [x, y!, z!])), { fora: [0, 1, 1], limiar: 30 });
+  }
   if (completo) {
     m.tinta(T.painelMedio, 0.7);
     folha([lado(0.84, 0.25), lado(0.84, cinta(0.84) + 0.012), lado(-0.19, cinta(-0.19) + 0.012), lado(-0.19, 0.29)], P);
@@ -579,8 +586,9 @@ function bancoTraseiro(m: Malha, completo: boolean) {
   // tampão atrás do encosto, até o pé do vidro
   m.tinta(T.carpete, 0.85);
   m.grade([-1.27, -1.42, -1.57, -1.7, -1.83].map((z) => {
-    const x = z > -1.72 ? fundo(corpo, ...lado(z, 1.078), 0.04)[0] : 0.62;
-    return [-1, 0, 1].map((k): P3 => [k * x, 1.078 + (z < -1.6 ? 0.012 : 0), z]);
+    const y = z < -1.6 ? 1.106 : 1.078;
+    const x = z > -1.72 ? fundo(corpo, ...lado(z, y), 0.04)[0] : 0.6;
+    return [-1, 0, 1].map((k): P3 => [k * x, y, z]);
   }), { fora: [0, 1, 0] });
   m.tinta(T.carpete, 0.35);
   // parede atrás do encosto: estreita entre as caixas de roda, até a chapa acima delas
@@ -609,7 +617,7 @@ function coluna(m: Malha) {
 /** Volante que gira inteiro: almofada em trapézio com filete prata, raios de cima prateados e os de baixo em V. */
 export function construirVolante(m: Malha) {
   const R = 0.184;
-  const nA = m.leve ? 18 : 32;
+  const nA = m.leve ? 18 : 30;
   const nB = m.leve ? 4 : 7;
   m.tinta(T.plastico, 0.9);
   m.grade(
