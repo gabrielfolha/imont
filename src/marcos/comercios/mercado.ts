@@ -4,7 +4,7 @@ import type { Vao } from '../../cenario/construcao/paredes';
 import { recorteIcone } from '../letras';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, type Obra, PRETO, anotarSolido, embasamento, escrever, fachadaDeVidro, marquise, painel, portaDeAco, subida, vagasNaFrente,
+  ACM, ALUMINIO, type Obra, PRETO, anotarSolido, embasamento, escrever, fachadaDeVidro, marquise, painel, pontas, portaDeAco, subida, vagasNaFrente,
 } from '../pecas';
 
 const MARCAS = [['#c8321f', '#ffffff', '#f2c22e'], ['#1f6a3f', '#ffe36a', '#e8e4d8'], ['#f0a81e', '#7a1f14', '#c8321f'], ['#1f4f9a', '#ffffff', '#e4482f'], ['#e9e6dc', '#c8321f', '#1f6a3f']] as const;
@@ -34,8 +34,8 @@ export function mercado(o: Obra): void {
   });
   // testeira de chapa com a parte da entrada mais alta
   const [t0, t1] = [piso + altoVidro + 0.35, topo + 1.5];
-  painel(o, -0.05, L + 0.05, t0 + 0.55, t1 - 0.4, 0, 0.35, ACM(fundo), 'fedcb', 1.6);
-  painel(o, -0.05, L + 0.05, t0, t0 + 0.55, 0, 0.35, ACM(detalhe), 'fedb', 1.6);
+  painel(o, ...pontas(o, 0.05), t0 + 0.55, t1 - 0.4, 0, 0.35, ACM(fundo), 'fedcb', 1.6);
+  painel(o, ...pontas(o, 0.05), t0, t0 + 0.55, 0, 0.35, ACM(detalhe), 'fedb', 1.6);
   const pl = Math.min(L - 1, Math.max(9, L * 0.5));
   const p0 = Math.min(Math.max((porta[0] + porta[1] - pl) / 2, 0.3), L - pl - 0.3);
   painel(o, p0, p0 + pl, t0 - 0.2, t1 + 0.7, 0, 0.75, ACM(fundo), 'fedcb', 1.6);

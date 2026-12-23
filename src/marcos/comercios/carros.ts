@@ -6,7 +6,7 @@ import { recorteIcone } from '../letras';
 import type { Aviso } from '../nomes';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BORRACHA, BRANCO, type Obra, PRETO, anotarSolido, bandeira, embasamento, escrever, fachadaDeVidro, marquise, noChao, painel, portaDeAco, rumoDe, subida, vagasNaFrente,
+  ACM, ALUMINIO, BORRACHA, BRANCO, type Obra, PRETO, anotarSolido, bandeira, embasamento, escrever, fachadaDeVidro, marquise, noChao, painel, pontas, portaDeAco, rumoDe, subida, vagasNaFrente,
 } from '../pecas';
 
 const OLEO = acabamento('cimentadoVelho', '#ffffff', { sujeira: 0.5, baixo: 'asfaltoVelho', falha: 0.14 });
@@ -164,9 +164,9 @@ export function concessionaria(o: Obra): void {
   });
   const y0 = piso + alto;
   const y1 = o.andares > 1 ? y0 + 1.15 : topo + 1.5;
-  painel(o, -0.05, L + 0.05, y0, y1, 0, s, ACM(fundo), 'fedcb', 1.8);
-  m.caixa(-0.05, L + 0.05, y0 - 0.12, y0, 0, s + 0.02, ACM(detalhe), 'fedb');
-  for (const [a, b] of [[-0.05, 0.4], [L - 0.4, L + 0.05]] as const) {
+  painel(o, ...pontas(o, 0.05), y0, y1, 0, s, ACM(fundo), 'fedcb', 1.8);
+  m.caixa(...pontas(o, 0.05), y0 - 0.12, y0, 0, s + 0.02, ACM(detalhe), 'fedb');
+  for (const [a, b] of [[pontas(o, 0.05)[0], 0.4], [L - 0.4, pontas(o, 0.05)[1]]] as const) {
     m.caixa(a, b, baixo - 0.3, y0 - 0.12, 0, s, ACM(fundo), 'fed');
     anotarSolido(o, a, b, baixo - 0.3, y0 - 0.12, 0, s);
   }
