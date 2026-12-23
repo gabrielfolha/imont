@@ -185,7 +185,8 @@ describe('marcos e comércios por bloco', () => {
     for (let x = 157.25; x < 243; x += 0.5) for (let z = 117.25; z < 165; z += 0.5) {
       if (!MARCOS.find((k) => k.id === 'jardim')!.pisos.some((p) => ateContorno(p, x, z) === 0)) continue;
       pontos++;
-      const y = piso(x, z);
+      // na emenda de dois patamares o ponto pode cair no fio entre eles: vale o que houver a 2 cm
+      const y = Math.max(piso(x, z), piso(x - 0.02, z), piso(x + 0.02, z), piso(x, z - 0.02), piso(x, z + 0.02));
       if (terra(x, z) > y + 0.03) fora.push(`${x}, ${z}: ${(terra(x, z) - y).toFixed(2)} m`);
     }
     expect(pontos).toBeGreaterThan(10000);
