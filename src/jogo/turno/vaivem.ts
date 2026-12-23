@@ -22,6 +22,8 @@ import type { Visita } from './visita';
 const DE_PERTO = 14;
 /** O carro que chega espera até isto (s) para não aparecer do nada na frente de quem olha. */
 const SEM_OLHAR = 6;
+/** Do eixo de trás de quem aparece ao meio do cliente que vai na frente, no mínimo, em metros. */
+const ATRAS_DELE = 9;
 /** Do fim do caminho, os metros em que ele já está no lote, devagar. */
 const DO_PORTAO = FIM_DA_FAIXA + 6;
 /** Encostado na guia, chama com um toquinho; dali em diante, de tempos em tempos, cada vez mais bravo. */
@@ -199,7 +201,9 @@ export class VaiVem {
     if (!v) return void (this.escondido = 0);
     const { ficha } = v.carro;
     const andando = [...this.vindo.map((o) => o.carro), ...this.indo, ...(partida.dirigindo ? [partida.dele] : [])].map((c) => sitio.poseDe(c));
-    const lugares = nascentes(sitio, [...this.parados.map((c) => sitio.poseDe(c)), ...this.encalhados], [...andando, ...this.transito.andando.map((p) => sitio.trazer(p))]);
+    // nunca na frente de quem ainda vem pela rua: o lugar dele na faixa é antes
+    const ultimo = Math.min(Infinity, ...this.vindo.map((o) => sitio.poseDe(o.carro)).filter((p) => p.z < 0).map((p) => p.x)) - ATRAS_DELE;
+    const lugares = nascentes(sitio, [...this.parados.map((c) => sitio.poseDe(c)), ...this.encalhados], [...andando, ...this.transito.andando.map((p) => sitio.trazer(p))]).filter(([x]) => x < ultimo);
     if (!lugares.length) return void (this.segura = 'rua tomada');
     const meioDe = ([x, z]: Ponto): Pose => ({ x: x + ficha.entreEixos / 2, z, rumo: Math.PI / 2 });
     // de onde ninguém olha; sem lugar assim, depois de um tempo, do mais longe

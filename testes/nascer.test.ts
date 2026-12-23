@@ -44,6 +44,19 @@ describe.each([['no desenho', noDesenho()], ['na avenida', new Sitio(casa, casa.
   });
 });
 
+it('quem chega depois aparece atrás de quem ainda vem pela rua, e a fila entra na ordem', async () => {
+  const escala = escalaDe('a-conta');
+  const { p, plantao, t, esperar } = await abrir({ ...escala, jantares: escala.jantares.map((j) => (j.chega === null ? j : { ...j, chega: 2 })) }, GARAGEM);
+  const vem = t.visitas.filter((v) => v.fase === 'porVir');
+  const x = (id: string) => t.sitio.poseDe(plantao.carro(t.carro(id))!).x;
+  const [um, dois] = vem;
+  esperar(60, { x: 11, z: 6, rumo: Math.PI }, () => dois!.fase === 'chegando');
+  expect(um!.fase === 'chegando' ? x(um!.id) - x(dois!.id) : 9).toBeGreaterThan(8);
+  esperar(120, undefined, () => vem.every((v) => v.chaveNaCasa));
+  expect(vem.map((v) => v.fase)).toEqual(['jantando', 'jantando', 'jantando']);
+  expect(p.toques).toBe(0);
+});
+
 describe('o trânsito parado', () => {
   it('quem não sai do lugar deixa de ser trânsito e vira obstáculo, até andar', () => {
     const e = new Encalhados();
