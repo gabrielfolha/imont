@@ -498,6 +498,22 @@ trechos.forEach((t, i) => (t.id = i));
   console.log(`vão entre fachadas: ${medidos} trechos medidos, ${apertados} estreitados, ${alargados} com a calçada alargada no centro`);
 }
 
+// ── ligação curta entre dois cruzamentos (o lado de uma ilha de canalização): sem calçada, só a guia ──
+// Num trecho de menos de 24 m entre dois cruzamentos as duas calçadas não cabem: as esquinas dos dois lados se
+// encontram e a calçada acabava atravessando a pista. Fica a guia com um palmo de canteiro, como nas ilhas de verdade.
+{
+  const grau = new Map();
+  for (const t of trechos) for (const k of [t.a, t.b]) grau.set(k, (grau.get(k) ?? 0) + 1);
+  let curtas = 0;
+  for (const t of trechos) {
+    if (t.fino.comprimento >= 24 || t.par.tipo === 'servico' || t.par.tipo === 'rodovia' || t.par.rot) continue;
+    if (grau.get(t.a) < 3 || grau.get(t.b) < 3 || (!t.par.cE && !t.par.cD)) continue;
+    t.par = { ...t.par, cE: Math.min(t.par.cE, 0.5), cD: Math.min(t.par.cD, 0.5) };
+    curtas++;
+  }
+  console.log(`ligações curtas entre cruzamentos: ${curtas} ficaram só com a guia`);
+}
+
 // nós com os braços em volta
 const nos = new Map();
 for (const t of trechos) {
@@ -580,7 +596,7 @@ function praca(no) {
     b.corte = 0.5;
     for (; b.corte < b.teto; b.corte += 0.5) {
       const q = boca(b, b.corte);
-      if (Math.min(Math.hypot(q.ge[0] - x, q.ge[1] - z), Math.hypot(q.gd[0] - x, q.gd[1] - z)) >= raio + 0.4) break;
+      if (Math.min(Math.hypot(q.ge[0] - x, q.ge[1] - z), Math.hypot(q.gd[0] - x, q.gd[1] - z)) >= raio + 2.6) break;
     }
     b.minimo = b.corte;
   }
@@ -1178,8 +1194,10 @@ for (const t of trechos) {
 
 const CODIGO_DEFEITO = { buraco: 0, remendo: 1, tampa: 2, lombada: 3, valeta: 4 };
 const blocos = new Map();
-const blocoDe = (x, z) => {
-  const [i, j] = [Math.floor(x / LADO), Math.floor(z / LADO)];
+const blocoDe = (x, z, naBorda = false) => {
+  let [i, j] = [Math.floor(x / LADO), Math.floor(z / LADO)];
+  // a rua que sai um pouco da área gravada fica com o bloco da borda: sem ela sobrava um buraco no fim do mundo
+  if (naBorda && i >= I0 - 1 && i <= I1 + 1 && j >= J0 - 1 && j <= J1 + 1) [i, j] = [limitar(i, I0, I1), limitar(j, J0, J1)];
   if (i < I0 || i > I1 || j < J0 || j > J1) return null;
   const k = `${i}_${j}`;
   return blocos.get(k) ?? blocos.set(k, { i, j, nomes: [], vias: [], cruzamentos: [], predios: [], arvores: [] }).get(k);
@@ -1190,7 +1208,7 @@ for (const t of trechos) {
   for (let i0 = 0; i0 < t.est.length - 1; i0 += MAX_INTERVALOS) {
     const est = t.est.slice(i0, i0 + MAX_INTERVALOS + 1);
     const meio = est[est.length >> 1];
-    const b = blocoDe(meio.x / 100, meio.z / 100);
+    const b = blocoDe(meio.x / 100, meio.z / 100, true);
     if (!b) continue;
     const [ox, oz] = [b.i * LADO * 100, b.j * LADO * 100];
     const [sa, sb] = [est[0].s, est.at(-1).s];
@@ -1218,7 +1236,7 @@ for (const t of trechos) {
   }
 }
 for (const no of nos.values()) {
-  const b = blocoDe(no.x, no.z);
+  const b = blocoDe(no.x, no.z, true);
   if (!b) continue;
   const [ox, oz] = [b.i * LADO * 100, b.j * LADO * 100];
   b.cruzamentos.push({
@@ -1236,6 +1254,38 @@ for (const p of predios) {
   if (!b) continue;
   const [ox, oz] = [b.i * LADO * 100, b.j * LADO * 100];
   b.predios.push({ p: p.pts.flatMap(([x, z]) => [Math.round(x * 100) - ox, Math.round(z * 100) - oz]), f: p.frente, y: Math.round(p.y * 100), u: p.uso, a: p.andares, s: p.semente, ...(p.regra && { r: 1 }) });
+}
+// ── o miolo das rotatórias: árvore por regra ──
+// Na praça pequena, uma no meio da ilha (quando cabe). No anel grande, fileiras para dentro da guia de dentro, a cada
+// sete metros, enquanto o anel ainda for a rua mais perto: o meio fica arborizado e a beira fica livre para se ver quem vem.
+{
+  const s = sorteio(4242);
+  let plantadas = 0;
+  for (const no of nos.values()) {
+    if (!no.rot || no.rot.ilha < 2.4) continue;
+    arvores.push([no.x, no.z]);
+    plantadas++;
+  }
+  const ocupada = new Set();
+  for (const t of trechos) {
+    if (!t.par.rot) continue;
+    for (let d = 2; d < t.fino.comprimento; d += 7) {
+      const q = noTracado(t, d);
+      // a ilha fica à esquerda de quem roda: (dz, -dx)
+      for (let k = 0; k < 9; k++) {
+        const fora = t.par.g + 3.5 + k * 7 + s() * 2;
+        const [x, z] = [q.x + q.dz * fora + (s() - 0.5) * 3, q.z - q.dx * fora + (s() - 0.5) * 3];
+        const v = viaPerto(x, z);
+        if (!v || !v.t.par.rot || v.lado < 0 || v.d < v.t.par.g + 3 || v.d < fora * 0.75) break;
+        const casa = `${Math.round(x / 6)},${Math.round(z / 6)}`;
+        if (ocupada.has(casa) || ocupado([[x - 1, z - 1], [x + 1, z - 1], [x + 1, z + 1], [x - 1, z + 1]])) continue;
+        ocupada.add(casa);
+        arvores.push([x, z]);
+        plantadas++;
+      }
+    }
+  }
+  console.log(`rotatórias: ${plantadas} árvores por regra nas ilhas`);
 }
 for (const [x, z] of arvores) {
   const b = blocoDe(x, z);
@@ -1285,7 +1335,9 @@ if (process.env.IMONT_DIAG) {
 //     v     vagas na guia: 1 à esquerda, 2 à direita de quem vai de a para b, 3 nas duas
 //     pa, pb  1 quando quem CHEGA àquela ponta dá a preferência (pare, dê a preferência ou entrada de rotatória)
 //     fa, fb  1 quando há faixa de pedestre naquela ponta; ba, bb distância do nó até a boca da rua (a estação da ponta)
-//     p     [x, z, ...] pontos do meio, sem as pontas, simplificados a meio metro
+//     p     [x, z, ...] pontos do meio, sem as pontas, simplificados a meio metro. Na ponta que toca uma rotatória
+//           pequena o primeiro (ou o último) ponto é onde a rua acaba, na beira da pista da praça, e não o centro do
+//           nó: as distâncias (ba, bb, e, e os s das peças) contam a partir dele
 //     e     [s, lado, largura, ...] entradas de lote (guia rebaixada): distância desde a, lado 1 esquerda / -1 direita
 //   proibido  [via, nó, via] conversões proibidas (os dados de hoje não trazem nenhuma)
 //   usos, pontos  o meio da frente de cada prédio que não é moradia: [índice em usos, 1 se é lote por regra, x, z, ...]
@@ -1336,7 +1388,9 @@ function gravarGrafo() {
     if (cede(t.bb)) via.pb = 1;
     if (t.ba.faixa) via.fa = 1;
     if (t.bb.faixa) via.fb = 1;
-    const meio = simplificar(t.fino.p, 0.5).slice(1, -1);
+    // na ponta que dá numa rotatória pequena a rua acaba no anel antigo, não no centro do nó: esse ponto fica em `p`
+    const inteiro = simplificar(t.fino.p, 0.5);
+    const meio = inteiro.slice(nos.get(t.a).rot ? 0 : 1, nos.get(t.b).rot ? inteiro.length : -1);
     if (meio.length) via.p = meio.flatMap(([x, z]) => [dm(x), dm(z)]);
     if (t.reb.length) via.e = t.reb.flatMap((r) => [dm(r.s), r.lado, dm(r.largura)]);
     return via;
