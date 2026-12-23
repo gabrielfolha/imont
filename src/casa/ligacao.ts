@@ -87,7 +87,7 @@ export class CasaNoJogo {
     const { position: p, matrixWorld: { elements: e } } = this.jogo!.cameras.camera;
     // a câmera olha para o -z dela
     this.casa.sons?.ouvir(p.x, p.z, Math.atan2(-e[8]!, -e[10]!));
-    this.casa.desenhar(x, z);
+    this.casa.desenhar(x, z, [p.x, p.y, p.z]);
   }
 
   /** O que a tecla F faz aqui. */
