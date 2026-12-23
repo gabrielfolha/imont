@@ -24,7 +24,16 @@ kbd { font: 600 12px/1 ui-monospace, 'SF Mono', Menlo, monospace; padding: 3px 6
 .missao .numeros { display: flex; gap: 16px; font-size: 14px; }
 .missao .numeros b { font-weight: 650; }
 .cantoDireito { position: absolute; right: 20px; top: 18px; padding: 5px 12px; background: var(--fundo); border-radius: 10px; font-size: 13px; line-height: 2; }
-.painelCarro { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 20px; padding: 10px 20px; background: var(--fundo); border-radius: 12px; }
+.painelCarro { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 10px; }
+.maos { display: flex; align-items: center; gap: 14px; padding: 9px 14px; background: var(--fundo); border-radius: 12px; }
+/* o quadro do carro: a arte dos mostradores é do modelo; moldura, luz e letra vêm de painel-estilos.ts */
+.quadro { padding: 9px 12px 8px; border-radius: calc(var(--canto) + 7px); background: linear-gradient(color-mix(in srgb, var(--moldura) 88%, white), var(--moldura) 28%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09), 0 6px 18px rgba(0, 0, 0, 0.35); font-family: var(--fonte); }
+.mostradores canvas { position: static; display: block; margin: 0 auto 7px; width: auto; height: 112px; border-radius: var(--canto); }
+.dentro .mostradores { display: none; }
+.hud:not(.dentro) .comNumero .velocidade { display: none; }
+/* com espaço, os mostradores ficam bem atrás do carro, e o volante e os pedais ao lado */
+@media (min-width: 1420px) { .hud:not(.dentro) .maos { position: absolute; right: calc(100% + 10px); bottom: 0; } }
+.espias { display: flex; align-items: center; justify-content: space-between; gap: 13px; }
 /* dentro do carro os instrumentos de verdade ficam livres */
 .dentro .painelCarro { left: auto; right: 20px; transform: none; }
 body:has(.ajustes:not([hidden])) .dentro .painelCarro { right: 344px; }
@@ -53,13 +62,13 @@ body:has(.ajustes:not([hidden])) .pneus { right: 344px; }
 .dentro .sensor { bottom: 126px; }
 body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 @media (max-width: 1000px) { .minimapa, .pneus { transform: scale(0.72); transform-origin: left bottom; } .pneus { transform-origin: right bottom; } }
-.volante { display: grid; grid-template-columns: 20px 54px 20px; place-items: center; gap: 1px 7px; }
-.volante svg { width: 54px; height: 54px; color: var(--texto); }
-.seta { display: grid; justify-items: center; gap: 5px; }
-.seta svg { width: 20px; height: 20px; color: rgba(255, 255, 255, 0.2); }
-.seta svg.acesa { color: var(--verde); }
-.seta kbd { padding: 2px 5px; font-size: 11px; color: var(--apagado); }
-.volante span { grid-column: 1 / -1; font-size: 12px; color: var(--apagado); }
+.volante { display: grid; justify-items: center; gap: 1px; min-width: 60px; }
+.volante svg { width: 50px; height: 50px; color: var(--texto); }
+.seta { display: grid; justify-items: center; gap: 4px; }
+.seta svg { width: 21px; height: 21px; color: rgba(255, 255, 255, 0.2); }
+.seta svg.acesa { color: var(--verde); filter: drop-shadow(0 0 5px rgba(79, 211, 122, 0.65)); }
+.espias kbd { padding: 2px 5px; font-size: 10.5px; color: var(--apagado); }
+.volante span { font-size: 12px; color: var(--apagado); }
 .pedais { display: flex; gap: 7px; }
 .pedal { display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--apagado); }
 .pedal i { position: relative; display: block; width: 11px; height: 50px; border-radius: 3px; background: rgba(255, 255, 255, 0.13); overflow: hidden; }
@@ -72,25 +81,28 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .zonaDedo u { position: absolute; left: 0; right: 0; top: calc(50% - var(--zona) / 2); height: var(--zona); background: rgba(255, 255, 255, 0.16); }
 .zonaDedo i { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--pe); }
 .marchas { display: flex; gap: 3px; }
-.marchas span { width: 25px; height: 29px; display: grid; place-items: center; border-radius: 5px; font-weight: 650; color: #77756f; }
+.marchas span { width: 23px; height: 25px; display: grid; place-items: center; border-radius: 5px; font-weight: 650; color: #77756f; }
 .marchas.muitas span { width: 20px; font-size: 14px; }
-.marchas span.ligada { background: var(--texto); color: #15181a; }
+.marchas span.ligada { background: var(--luz); color: #101214; }
 .marchas.deRe span.ligada { background: var(--amarelo); }
 .marchas span.pedida { animation: pedida 0.5s steps(2, jump-none) infinite; }
 @keyframes pedida { from { background: var(--amarelo); color: #15181a; } }
-.alavanca { display: grid; justify-items: center; gap: 5px; }
+.alavanca { display: grid; justify-items: center; gap: 4px; }
 .alavanca small { min-width: 116px; text-align: center; font-size: 11px; color: var(--apagado); }
-.velocidade { min-width: 66px; text-align: right; line-height: 1; }
-.velocidade b { font-size: 34px; font-weight: 650; letter-spacing: -0.02em; }
-.velocidade span { display: block; margin-top: 3px; font-size: 12px; color: var(--apagado); }
-.freioMao { display: grid; justify-items: center; gap: 4px; width: 68px; font-size: 11px; color: var(--apagado); white-space: nowrap; }
-.freioMao svg { width: 44px; height: 31px; color: rgba(255, 255, 255, 0.2); }
+.velocidade { display: flex; align-items: baseline; gap: 4px; min-width: 62px; justify-content: flex-end; line-height: 1; }
+.velocidade b { font-size: 27px; font-weight: 650; letter-spacing: -0.03em; color: var(--luz); }
+.velocidade span { font-size: 11px; color: var(--apagado); }
+.tanque { display: flex; align-items: center; gap: 5px; color: var(--luz); }
+.tanque svg { width: 17px; height: 17px; opacity: 0.85; }
+.tanque i { width: 7px; height: 26px; border-radius: 2px; background: linear-gradient(to top, currentColor calc(var(--nivel) * 100%), rgba(255, 255, 255, 0.14) 0); }
+.freioMao { display: grid; justify-items: center; gap: 4px; }
+.freioMao svg { width: 34px; height: 24px; color: rgba(255, 255, 255, 0.2); }
 /* a luz do painel: vermelha com a alavanca puxada, piscando quando o motor briga com ela */
 .freioMao.ligado svg { color: #ff4433; filter: drop-shadow(0 0 5px rgba(255, 68, 51, 0.6)); }
 .freioMao.resistindo svg { animation: piscar 0.42s steps(2, jump-none) infinite; }
 @keyframes piscar { from { opacity: 1; } to { opacity: 0.15; } }
 .reduzida { display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--apagado); }
-.reduzida b { display: grid; place-items: center; width: 25px; height: 29px; border: 1px solid var(--linha); border-radius: 5px; font-size: 14px; color: #77756f; }
+.reduzida b { display: grid; place-items: center; width: 23px; height: 25px; border: 1px solid var(--linha); border-radius: 5px; font-size: 14px; color: #77756f; }
 .reduzida.ligada b { border-color: var(--amarelo); background: var(--amarelo); color: #17140c; }
 .giro { width: 58px; }
 .giro i { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.13); overflow: hidden; }
@@ -136,8 +148,9 @@ body:has(.ajustes:not([hidden])) .sensor { right: 344px; }
 .apresentando > * { display: none; }
 .apresentando > .objetivo { display: block; }
 
-.aviso { position: absolute; left: 50%; bottom: 122px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: var(--fundo); font-weight: 600; opacity: 0; transition: opacity 0.18s; }
+.aviso { position: absolute; left: 50%; bottom: 208px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: var(--fundo); font-weight: 600; opacity: 0; transition: opacity 0.18s; }
 .aviso.visivel { opacity: 1; }
+.dentro .aviso { bottom: 122px; }
 .aviso.ruim { color: var(--vermelho); }
 .aviso.bom { color: var(--verde); }
 

@@ -89,6 +89,11 @@ export class Cameras {
     return !this.cena || this.cena.t >= OLHANDO + VOANDO;
   }
 
+  /** Vendo o carro de trás, ou voando para lá. */
+  get deTras(): boolean {
+    return (this.cena?.destino ?? this.nome) === 'atras';
+  }
+
   encerrarApresentacao(): void {
     if (this.cena) this.trocar(this.cena.destino);
     this.cena = null;
