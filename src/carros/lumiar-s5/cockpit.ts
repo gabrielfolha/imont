@@ -122,12 +122,12 @@ export function saidaDoCanto(m: Malha, l: 1 | -1) {
 /** Régua de metal escovado, o relógio em pé e o botão de partida, seguindo a curva da beirada. */
 function relogioEPartida(p: Pecas) {
   const m = p.paleta;
-  const regua = arredondar([[-0.0735, 0.0935], [-0.0585, 0.0935], [-0.0495, 0.1635], [-0.0665, 0.1635]], 0.0015, 1);
+  const regua = arredondar([[-0.0692, 0.0935], [-0.0585, 0.0935], [-0.0495, 0.1635], [-0.0603, 0.1635]], 0.0015, 1);
   estampa(p.placas, PLANO, regua, JANELAS.escovado, -0.0045, true);
   m.tinta(T.metalEscovado, 0.95);
   m.beirada(PLANO, regua, [[0, -0.0045], [0.0008, -0.0038], [0.001, 0.0004]], { escurecer: false });
-  nas(p, em(-0.0925, 0.127, 0, -0.13), () => {
-    const c = arredondar([[-0.0185, -0.033], [0.0185, -0.033], [0.0185, 0.033], [-0.0185, 0.033]], 0.0025, 2);
+  nas(p, em(-0.0898, 0.1275, 0, -0.13), () => {
+    const c = arredondar([[-0.0212, -0.0355], [0.0212, -0.0355], [0.0212, 0.0355], [-0.0212, 0.0355]], 0.0025, 2);
     m.tinta(T.metalEscovado, 0.95);
     m.beirada(PLANO, c, [[-0.0016, 0.0002], [-0.0014, -0.0026], [0, -0.0032], [0.0009, -0.0024], [0.001, 0.0002]], { paraDentro: true, escurecer: false });
     estampa(p.placas, PLANO, deslocar(c, -0.0008), JANELAS.relogio, -0.0004);

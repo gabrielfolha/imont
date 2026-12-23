@@ -81,7 +81,7 @@ function puxador(p: Pecas, onde: Matrix4, k: number) {
   const local = new Matrix4().makeScale(k, k, 1);
   const fazer = (q: Malha, f: () => void) => q.com(onde.clone().multiply(local), f);
   fazer(m, () => {
-    m.tinta(T.metalEscovado, 0.95);
+    m.tinta(T.aco, 0.95);
     m.painel(curvo, contorno, { us: faixa(-0.07, 0.09, 4), vs: faixa(-0.11, 0.12, 6), furos: [vao, bico], prof: -0.001 });
     m.beirada(curvo, contorno, [[0, -0.001], [0.0035, 0.0006], [0.0068, 0.0046], [0.008, 0.012], [0.008, 0.05]], { escurecer: false });
     m.beirada(curvo, vao, [[0, -0.001], [0.0035, 0.0008], [0.0062, 0.0048], [0.007, 0.028]], { paraDentro: true });

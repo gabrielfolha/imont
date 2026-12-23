@@ -176,7 +176,7 @@ function pintar(g: G, luz: boolean) {
   em('radio', (l, a) => radio(g, l, a, luz));
   em('seletor', (l, a) => seletor(g, l, a, luz));
   em('cambio', (l, a) => {
-    fundo('#2f2d2d')(l, a);
+    fundo('#292725')(l, a);
     g.font = `600 27px ${FONTE}`;
     ['P', 'R', 'N', 'D', 'M'].forEach((t, i) => {
       g.fillStyle = t === 'D' ? '#ff5a45' : GELO;
@@ -201,7 +201,7 @@ function pintar(g: G, luz: boolean) {
     g.rect(0, 0, 62, 62);
     g.clip();
     if (!luz) {
-      g.fillStyle = s === 'sos' ? '#b8180f' : s === 'triangulo' ? '#b3160f' : '#2f2d2d';
+      g.fillStyle = s === 'sos' ? '#b8180f' : s === 'triangulo' ? '#b3160f' : '#292725';
       g.fillRect(0, 0, 62, 62);
     } else if (s === 'sos' || s === 'triangulo') {
       g.fillStyle = '#4a0a06';
@@ -214,13 +214,13 @@ function pintar(g: G, luz: boolean) {
   if (luz) return;
   em('som', (l, a) => tela(g, l, a));
   em('fendas', (l, a) => {
-    fundo('#4b4846')(l, a);
+    fundo('#625b54')(l, a);
     for (let i = 0; i < 6; i++) bloco(g, 10, 8 + i * 14.5, l - 20, 6, 2, '#0a0a0a');
   });
   em('escama', (l, a) => escamas(g, l, a));
   em('couro', (l, a) => couro(g, l, a));
   em('escovado', (l, a) => {
-    g.fillStyle = '#b3aca4';
+    g.fillStyle = '#c6c3be';
     g.fillRect(0, 0, l, a);
     // riscos finos e irregulares no sentido do comprimento
     for (let y = 0; y < a; y++) {
@@ -273,45 +273,48 @@ function mapa(g: G, l: number, a: number) {
   g.fillText('vire em 60 m', l / 2, a - 15);
 }
 
-/** Relógio de ponteiros em pé: tecido escuro, faixa funda no meio e números grandes só em 12, 3, 6 e 9. */
+/** Relógio de ponteiros em pé: tecido escuro dos lados, faixa funda no meio, 12 e 6 em janelas pretas e só quatro números grandes. */
 function relogio(g: G, l: number, a: number, luz: boolean) {
-  if (!luz) {
-    g.fillStyle = '#3a2d25';
-    g.fillRect(0, 0, l, a);
-    g.fillStyle = 'rgba(12,8,6,0.55)';
-    for (let y = 0; y < a; y += 6) for (let x = (y / 6) % 2 ? 0 : 3; x < l; x += 6) g.fillRect(x, y, 3, 3);
-    g.fillStyle = degrade(g, 34, 0, 90, 0, [[0, '#0d0a09'], [0.35, '#2a211c'], [0.65, '#2a211c'], [1, '#0d0a09']]);
-    g.fillRect(36, 0, 52, a);
-    g.fillStyle = degrade(g, 0, 0, l, a * 0.7, [[0, 'rgba(112,110,190,0.4)'], [0.35, 'rgba(112,110,190,0)'], [1, 'rgba(70,90,190,0.16)']]);
-    g.fillRect(0, 0, l, a);
-  }
   const [cx, cy] = [l / 2, a / 2];
-  g.globalAlpha = luz ? 0.45 : 1;
+  if (!luz) {
+    g.fillStyle = '#33261d';
+    g.fillRect(0, 0, l, a);
+    g.fillStyle = '#1d1510';
+    for (let y = 0; y < a; y += 6) for (let x = (y / 6) % 2 ? 0 : 3; x < l; x += 6) g.fillRect(x, y, 3, 3);
+    g.fillStyle = degrade(g, cx - 24, 0, cx + 24, 0, [[0, '#080605'], [0.35, '#1c1512'], [0.65, '#1c1512'], [1, '#080605']]);
+    g.fillRect(cx - 24, 0, 48, a);
+    bloco(g, cx - 27, 6, 54, 46, 5, '#030303');
+    bloco(g, cx - 27, a - 52, 54, 46, 5, '#030303');
+    // tracinhos no lugar das outras horas
+    g.fillStyle = '#c9bfb4';
+    for (const y of [48, 80, 144, 176]) for (const x of [5, l - 21]) g.fillRect(x, y - 1.5, 16, 3);
+  }
+  g.globalAlpha = luz ? 0.6 : 1;
   g.fillStyle = '#ffffff';
-  g.font = `700 32px ${FONTE}`;
-  g.fillText('12', cx, 30);
+  g.font = `700 42px ${FONTE}`;
+  g.fillText('12', cx, 31);
   g.fillText('6', cx, a - 28);
-  g.fillText('3', l - 19, cy + 2);
-  g.fillText('9', 19, cy + 2);
-  g.font = `500 14px ${FONTE}`;
-  for (const [t, x, y] of [['11', 22, 44], ['1', l - 22, 44], ['10', 20, 78], ['2', l - 20, 78], ['8', 20, 148], ['4', l - 20, 148], ['7', 22, 182], ['5', l - 22, 182]] as const) g.fillText(t, x, y);
-  g.globalAlpha = 1;
-  if (luz) return;
-  g.fillStyle = '#e3e0dc';
-  for (const [q, r, e] of [[-1.05, 34, 6.5], [1.05, 46, 5]] as const) {
+  g.font = `700 36px ${FONTE}`;
+  g.fillText('3', l - 16, cy + 2);
+  g.fillText('9', 16, cy + 2);
+  g.globalAlpha = luz ? 0.35 : 1;
+  g.fillStyle = '#f1eeea';
+  for (const [q, r, e] of [[-1.0, 36, 8.5], [0.72, 56, 7]] as const) {
     const [s, c] = [Math.sin(q), -Math.cos(q)];
-    traco(g, [[cx - c * e, cy + s * e], [cx + s * r - c * 1.6, cy + c * r + s * 1.6], [cx + s * r + c * 1.6, cy + c * r - s * 1.6], [cx + c * e, cy - s * e]], true);
+    traco(g, [[cx - c * e, cy + s * e], [cx + s * r - c * 2.4, cy + c * r + s * 2.4], [cx + s * r + c * 2.4, cy + c * r - s * 2.4], [cx + c * e, cy - s * e]], true);
     g.fill();
   }
-  g.fillStyle = '#8f8a85';
-  traco(g, [[cx - 11, cy + 2], [cx, cy - 6], [cx + 11, cy + 2], [cx, cy + 13]], true);
+  g.globalAlpha = 1;
+  if (luz) return;
+  g.fillStyle = '#9d9790';
+  traco(g, [[cx - 12, cy + 2], [cx, cy - 7], [cx + 12, cy + 2], [cx, cy + 14]], true);
   g.fill();
 }
 
 /** Frente do rádio: letreiros, o rasgo do disco e a linha que separa o ar. As teclas são malha por cima. */
 function radio(g: G, l: number, a: number, luz: boolean) {
   if (!luz) {
-    g.fillStyle = '#5a5550';
+    g.fillStyle = '#4a4540';
     g.fillRect(0, 0, l, a);
     bloco(g, 118, 44, 300, 9, 3, '#060606');
     g.strokeStyle = 'rgba(20,18,17,0.8)';
@@ -404,11 +407,11 @@ function pintarAcabamento(g: G) {
   area('som', 0.8, 0);
   area('fendas', 0.96, 0);
   area('escama', 0.34, 0.85);
-  area('escovado', 0.34, 0.88);
+  area('escovado', 0.32, 0.82);
   area('couro', 0.54, 0);
   area('costura', 0.75, 0);
   area('costuraClara', 0.56, 0);
-  area('radio', 0.44, 0.5);
+  area('radio', 0.38, 0.55);
   area('seletor', 0.5, 0.15);
 }
 
@@ -555,12 +558,12 @@ function escamas(g: G, l: number, a: number) {
 
 /** Couro em pulseira de relógio: gomos largos dos lados, elos estreitos no meio, desencontrados. */
 function couro(g: G, l: number, a: number) {
-  g.fillStyle = '#24170e';
+  g.fillStyle = '#190e07';
   g.fillRect(0, 0, l, a);
   const gomo = (x: number, y: number, c: number, h: number) => {
-    bloco(g, x + 1.5, y + 1.5, c - 3, h - 3, 9, degrade(g, 0, y, 0, y + h, [[0, '#5e412c'], [0.14, '#946a4b'], [0.5, '#8b6143'], [0.85, '#775238'], [1, '#452f20']]));
+    bloco(g, x + 1.5, y + 1.5, c - 3, h - 3, 9, degrade(g, 0, y, 0, y + h, [[0, '#4b3120'], [0.14, '#785136'], [0.5, '#704a30'], [0.85, '#603f29'], [1, '#372316']]));
     bloco(g, x + 1.5, y + 1.5, c - 3, h - 3, 9, degrade(g, x, 0, x + c, 0, [[0, 'rgba(24,12,5,0.45)'], [0.12, 'rgba(24,12,5,0)'], [0.88, 'rgba(24,12,5,0)'], [1, 'rgba(24,12,5,0.45)']]));
-    g.fillStyle = '#cfab87';
+    g.fillStyle = '#c29b74';
     for (let q = x + 8; q < x + c - 10; q += 7) g.fillRect(q, y + h - 7.5, 4.2, 1.8);
   };
   const F = a / 4;

@@ -41,9 +41,11 @@ export interface Barbatana {
   vies?: number;
   /** Tamanho em relação à tecla padrão, de 33 mm. */
   k?: number;
+  /** Tinta da ponta; no teto ela é mais clara, porque só recebe a luz que sobe do chão. */
+  metal?: number;
 }
 /** Tecla de avião: rampa escura com símbolo aceso e uma lâmina de metal levantada na ponta. */
-export function barbatana(p: Pecas, onde: Matrix4, { l, icone, frente, vies = 0, k = 1 }: Barbatana) {
+export function barbatana(p: Pecas, onde: Matrix4, { l, icone, frente, vies = 0, k = 1, metal: tinta = T.metalEscovado }: Barbatana) {
   const m = p.paleta;
   const q = (y: number, z: number): P2 => [y * frente * k, z * k];
   // rampa do pé (a) até a crista (c); a emenda com o metal corre enviesada
@@ -56,7 +58,7 @@ export function barbatana(p: Pecas, onde: Matrix4, { l, icone, frente, vies = 0,
   m.com(onde, () => {
     m.tinta(T.plasticoFosco, 0.9);
     m.grade(xs.map((x, i) => [baixa(i, a), baixa(i, corte(x))]), { fora: [0, -frente * 0.5, 1], limiar: 50 });
-    m.tinta(T.metalEscovado, 0.95);
+    m.tinta(tinta, 0.95);
     m.grade(xs.map((x, i) => [corte(x), c, ...metal].map((r) => baixa(i, r))), { fora: [0, frente * 0.5, 1], limiar: 38 });
     for (const [i, s] of [[0, -1], [3, 1]] as const) {
       m.tinta(vies * s > 0 ? T.metalEscovado : T.plasticoFosco, 0.7);

@@ -82,6 +82,7 @@ const FOTOS = {
   porta: { de: [0.05, 1.08, -0.15], para: [0.85, 0.76, 0.23], fov: 55 },
   bancos: { de: [0.35, 1.15, 0.35], para: [-0.4, 0.73, -0.2], fov: 58 },
   bancoTras: { de: [-0.1, 1.2, -0.45], para: [0.25, 0.72, -1.1], fov: 62 },
+  coluna: { motorista: true, para: [-0.285, -0.315, 0.62], fov: 24 },
   quadro: { de: [0.385, 1.2, 0.05], para: [0.385, 0.92, 0.65], fov: 48 },
   luzes: { de: [2.6, 1.2, -4.4], para: [0.2, 0.7, -1.4], fov: 26, acesas: ['freio', 're', 'setaEsquerda', 'setaDireita', 'farol'], ambiente: 'estudio', intensidade: 0.35 },
   luzesFrente: { de: [2.2, 1.0, 4.6], para: [0.2, 0.62, 1.5], fov: 26, acesas: ['farol', 'setaEsquerda', 'setaDireita'], ambiente: 'estudio', intensidade: 0.35 },

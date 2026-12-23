@@ -120,7 +120,7 @@ export function consoleTeto(p: Pecas) {
     m.painel(face, deslocar(c, -0.0028), { us: [], vs: [], prof: 0.0185 });
   });
   ([[-0.0675, 0.217, 'cortinaE', -1], [-0.0675, 0.263, 'luzTeto', -1], [0, 0.231, 'cortinaT', 0], [0, 0.277, 'projLuz', 0], [0.0675, 0.217, 'cortinaD', 1], [0.0675, 0.263, 'projSobe', 1]] as const).forEach(([u, s, icone, vies]) =>
-    barbatana(p, baseEm(face, u, s, -0.0035), { l: vies ? 0.044 : 0.046, icone, frente: -1, vies: vies * 1.25 }),
+    barbatana(p, baseEm(face, u, s, -0.0035), { l: vies ? 0.044 : 0.046, icone, frente: -1, vies: vies * 1.25, metal: T.cromado }),
   );
   // chamada de emergência e ajuda, no fim dos trilhos de fora
   botao(p, baseEm(face, -0.0675, 0.374, -0.006), 0.045, 0.022, 0.006, 'sos', T.pecaVermelha);
@@ -157,7 +157,7 @@ function ponta(p: Pecas) {
     const cai = 1 - 0.55 * Math.abs(k) ** 14;
     return noMeio(-k * larg(s, d), misturar(0.012, s, 1 - 0.2 * Math.abs(k) ** 14), j === 0 ? d * misturar(1, cai, 0.4) : d * cai);
   })), { fora: [0, -1, 0], limiar: 46 });
-  for (const l of [1, -1]) m.tampa(perfil.map(([s, d]) => noMeio(l * larg(s, d * 0.45), misturar(0.012, s, 0.8), d * 0.45)), [l, 0, 0]);
+  for (const l of [1, -1]) m.tampa(perfil.map(([s, d]) => noMeio(l * larg(s, d), misturar(0.012, s, 0.8), d * 0.45)), [l, 0, 0]);
   const visor: Mapa = { sinal: 1, p: (u, v) => noMeio(-u, misturar(0.0145, 0.031, v), misturar(0.0545, 0.041, v)) };
   m.tinta(T.pretoBrilho, 0.9);
   m.painel(visor, arredondar([[-0.058, 0.08], [0.058, 0.08], [0.058, 0.95], [-0.058, 0.95]], 0, 1), { us: [], vs: [], prof: -0.0004 });

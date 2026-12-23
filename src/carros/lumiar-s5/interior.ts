@@ -168,7 +168,9 @@ function tetoInterno(m: Malha, completo: boolean) {
   const beira = (w: number, l: number, a = 1): P3[] => {
     const q = teto.p(l * a, w);
     const z = limitar(q[2], Z_FIM_CALHA + 0.02, 1);
-    return [soma(q, normalDe(teto, l * 0.999 * a, w), -FUNDO_TETO), ...atrasDaMoldura(z, l, q[2])];
+    // no dirigido a tira entra um pouco por trás do forro, para a emenda não deixar passar luz
+    const topo = completo ? fundo(teto, l * a * 0.972, w, FUNDO_TETO - 0.0015) : soma(q, normalDe(teto, l * 0.999 * a, w), -FUNDO_TETO);
+    return [topo, ...atrasDaMoldura(z, l, q[2])];
   };
   // e, na frente, do para-brisa até o forro da coluna, pela coluna inteira
   const pilar = (v: number, l: number): P3[] => {

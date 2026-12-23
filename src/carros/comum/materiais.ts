@@ -62,14 +62,14 @@ const TINTAS = {
   couro: ['#6b4a33', 0.62, 0],
   couroLado: ['#1f2023', 0.6, 0],
   escama: ['#8d9194', 0.38, 0.75],
-  forroEscuro: ['#4b4846', 0.96, 0],
-  metalEscovado: ['#b3aca4', 0.36, 0.88],
-  metalFosco: ['#5a5550', 0.44, 0.5],
-  plasticoFosco: ['#2f2d2d', 0.86, 0],
-  caramelo: ['#8b6143', 0.56, 0],
-  carameloFundo: ['#3a2213', 0.8, 0],
+  forroEscuro: ['#625b54', 0.96, 0],
+  metalEscovado: ['#c6c3be', 0.32, 0.82],
+  metalFosco: ['#4a4540', 0.38, 0.55],
+  plasticoFosco: ['#292725', 0.84, 0],
+  caramelo: ['#704a30', 0.54, 0],
+  carameloFundo: ['#24150c', 0.8, 0],
   cortina: ['#a9a296', 0.98, 0],
-  painelGrafite: ['#3d3936', 0.78, 0],
+  painelGrafite: ['#2f2b28', 0.74, 0],
 } as const satisfies Record<string, readonly [string, number, number]>;
 
 export type Tinta = keyof typeof TINTAS;
