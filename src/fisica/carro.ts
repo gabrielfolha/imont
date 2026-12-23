@@ -1,4 +1,5 @@
 import type { FichaCarro } from '../carros';
+import type { Objeto } from '../mapa/objetos';
 import { suspensoes } from '../carros/suspensoes';
 import type { EixoSuspensao, Trava } from '../carros/tipos';
 import { pisoDaRua } from '../mapa/pisos';
@@ -6,15 +7,14 @@ import { type EfeitoPressao, efeitoPressao } from './calibragem';
 import { type ContatoPneu, type MedidaPneu, repartir } from './chao-pneu';
 import { eixo as girarEixo, forcaPorEixo, travar } from './diferencial';
 import { type Geometria, esterco, geometriaDirecao } from './direcao';
-import { formaCarro } from './forma';
 import { CAMADA, type JoltModulo } from './jolt';
-import type { Mundo } from './mundo';
+import type { Movel, Mundo } from './mundo';
 import {
   type Quat, type V3, cruz, emVolta, girar, juntar, limitar, misturarQuat, ponto, soma, somaVezes, sub, unitario, vezes,
 } from './matematica';
 import { type Chao, type MolhadoEm, PISOS, type PisoEm, aspereza, misturar, semChuva } from './pisos';
 import { type EntradaPneu, type SaidaPneu, calcularPneu } from './pneu';
-import { type AjustesTrem, type Marcha, TremDeForca } from './trem';
+import { type AjustesTrem, type Marcha, TremDeForca, relacaoTotal } from './trem';
 
 /*
  * Por que não o WheeledVehicle do Jolt: foi testado antes (120 Hz, curvas de atrito padrão e plana).
@@ -88,6 +88,22 @@ interface Roda {
   arrasta: number;
 }
 
+/** O que muda numa roda de um passo para o outro. */
+const DA_RODA = ['subida', 'velocidade', 'omega', 'giro', 'estica', 'esterco', 'carga', 'afundada', 'cavado', 'amassado'] as const;
+
+/** Tudo que é preciso para deixar um carro exatamente como ele estava. */
+export interface EstadoCarro {
+  pos: V3;
+  rot: Quat;
+  vel: V3;
+  ang: V3;
+  pedais: Pedais;
+  pressao: [number, number, number, number];
+  travas: Record<Trava, boolean>;
+  rodas: Pick<Roda, (typeof DA_RODA)[number]>[];
+  dormindo: boolean;
+}
+
 /** A roda no chão neste passo: o que segura o peso e o que falta para calcular o atrito. */
 interface Apoio {
   centro: V3;
@@ -128,8 +144,18 @@ const FREIO_NA_FRENTE = 0.82;
 /** Por roda, em Nm. Carro pesado tem freio de mão e trava maiores: o segundo número é fração do peso. */
 const TORQUE_FREIO_MAO = [1500, 0.35] as const;
 const TORQUE_P = [2200, 0.5] as const;
+/** Motor desligado e engatado: quantas vezes o atrito dele na lenta os cilindros seguram antes de girar. */
+const COMPRESSAO = 4;
+/** O carro gira um pouco mais fácil que uma caixa cheia: a cabine é oca. */
+const OCO = 0.92;
+export const AMORTECE_GIRO = 0.05;
 
-export class Carro {
+/**
+ * Um carro do mundo, dirigido ou parado. Os dois são o mesmo corpo, com a mesma suspensão e o mesmo pneu:
+ * por isso entrar num carro parado ou largar o que se dirige não mexe nele nem um milímetro. O que muda é
+ * `ocupado`: sem ninguém, o motor fica desligado e o carro dorme, sem custo, até alguma coisa tocar nele.
+ */
+export class Carro implements Movel {
   readonly geometria: Geometria;
   readonly corpo: JoltModulo.Body;
   readonly trem: TremDeForca;
@@ -143,6 +169,10 @@ export class Carro {
   molhadoEm: MolhadoEm = semChuva;
   /** Pressão de agora em cada pneu, em libras: frente esquerda, frente direita, trás esquerda, trás direita. */
   pressao: [number, number, number, number];
+  /** Alguém no volante, com o motor ligado. */
+  ocupado = true;
+  /** O maior dos movimentos da carroceria no último passo, em m/s ou rad/s. */
+  agito = 0;
   /** Diferenciais travados agora. Quem oferece o botão olha `ficha.transmissao.travas`. */
   travas: Record<Trava, boolean> = { dianteira: false, central: false, traseira: false };
   private readonly tracao: { dianteiro: number; traseiro: number };
@@ -154,9 +184,15 @@ export class Carro {
   private acoplado = 0;
   /** Ângulo que o chão põe a mais nas rodas da frente, em rad. */
   private puxao = 0;
+  private dorme = false;
+  /** Quanto cada eixo do corpo cede a um torque, em 1/(kg·m²). */
+  private readonly giroCede: V3;
+  /** O carro para quem só quer saber onde ele está. */
+  readonly objeto: Objeto;
 
-  constructor(private readonly mundo: Mundo, readonly ficha: FichaCarro, pos: V3, rot: Quat, retrovisores?: V3[]) {
+  constructor(private readonly mundo: Mundo, readonly ficha: FichaCarro, pos: V3, rot: Quat, retrovisores?: V3[], objeto?: Objeto) {
     const f = ficha;
+    this.objeto = objeto ?? { nome: 'carro', forma: { tipo: 'carro', ficha, cor: '#8d9396' }, pos, rot };
     this.geometria = geometriaDirecao(f);
     this.tracao = forcaPorEixo(f.tracao, f.transmissao.divisaoFrente);
     this.trem = new TremDeForca(f);
@@ -164,13 +200,18 @@ export class Carro {
     this.pressao = [this.calibragem[0], this.calibragem[0], this.calibragem[1], this.calibragem[1]];
     this.centroMassa = [0, f.alturaCG, f.entreEixos * (f.pesoDianteiro - 0.5)];
     const J = mundo.J;
-    this.forma = formaCarro(J, f, retrovisores);
-    this.corpo = this.criarCorpo(pos, rot);
+    this.forma = mundo.formaDe(f, retrovisores);
+    // inércia de caixa com o tamanho do carro
+    const caixa = (a: number, b: number) => (f.massa * (a * a + b * b) * OCO) / 12;
+    const inercia: V3 = [caixa(f.altura, f.comprimento), caixa(f.largura, f.comprimento), caixa(f.largura, f.altura)];
+    this.giroCede = [1 / inercia[0], 1 / inercia[1], 1 / inercia[2]];
+    this.corpo = this.criarCorpo(pos, rot, inercia);
+    mundo.seguir(this.corpo, this);
     this.rodas = [0, 1, 2, 3].map((i) => this.criarRoda(i));
     this.temp = { forca: new J.Vec3(), torque: new J.Vec3(), pos: new J.RVec3(), rot: new J.Quat(0, 0, 0, 1) };
   }
 
-  private criarCorpo(pos: V3, rot: Quat): JoltModulo.Body {
+  private criarCorpo(pos: V3, rot: Quat, inercia: V3): JoltModulo.Body {
     const J = this.mundo.J;
     const f = this.ficha;
     const c = this.forma.GetCenterOfMass();
@@ -179,14 +220,12 @@ export class Carro {
     const p = new J.RVec3(...pos);
     const q = new J.Quat(...rot);
     const cfg = new J.BodyCreationSettings(forma, p, q, J.EMotionType_Dynamic, CAMADA.carro);
-    // inércia de caixa com o tamanho do carro, um pouco reduzida porque a cabine é oca
-    const caixa = (a: number, b: number) => (f.massa * (a * a + b * b) * 0.92) / 12;
-    const diag = new J.Vec3(caixa(f.altura, f.comprimento), caixa(f.largura, f.comprimento), caixa(f.largura, f.altura));
+    const diag = new J.Vec3(...inercia);
     cfg.mOverrideMassProperties = J.EOverrideMassProperties_MassAndInertiaProvided;
     cfg.mMassPropertiesOverride.mMass = f.massa;
     cfg.mMassPropertiesOverride.mInertia = J.Mat44.prototype.sScaleVec3(diag);
     cfg.mLinearDamping = 0;
-    cfg.mAngularDamping = 0.05;
+    cfg.mAngularDamping = AMORTECE_GIRO;
     cfg.mAllowSleeping = false;
     cfg.mFriction = 0.3;
     cfg.mRestitution = 0;
@@ -231,6 +270,7 @@ export class Carro {
     const cm = soma(b.pos, girar(b.rot, this.centroMassa));
     const velEm = (p: V3): V3 => soma(b.vel, cruz(b.ang, sub(p, cm)));
     this.velocidade = ponto(b.vel, frente);
+    this.agito = Math.max(Math.hypot(...b.vel), Math.hypot(...b.ang));
 
     const { de, dd } = esterco(f, this.geometria, this.pedais.volante);
     let total: V3 = vezes(b.vel, -0.5 * DENSIDADE_AR * f.arrasto * Math.hypot(...b.vel));
@@ -291,6 +331,8 @@ export class Carro {
 
   /** Motor -> câmbio -> eixos -> diferenciais -> rodas. Roda sem tração não recebe motor. */
   private transmitir(apoios: Apoio[], dt: number): SaidaPneu[] {
+    // sem ninguém, o motor está desligado e a marcha só segura: ela já entrou na conta do freio
+    if (!this.ocupado) return this.rodas.map((r, i) => calcularPneu({ ...apoios[i]!.entrada, inercia: this.inerciaDaRoda(r), torqueMotor: 0 }));
     const [de, dd, te, td] = this.rodas.map((r) => r.omega) as [number, number, number, number];
     const { dianteiro, traseiro } = this.tracao;
     const { marcha, acelerador, freio } = this.pedais;
@@ -299,11 +341,10 @@ export class Carro {
     this.frearQuemPatina(apoios, dt);
 
     const rodas = this.rodas.map((r, i) => {
-      const propria = INERCIA_RODA * r.porte * Math.max(1, this.ficha.raioRoda / 0.34) ** 2;
       const { entrada } = apoios[i]!;
       const e = {
         ...entrada,
-        inercia: propria + (inercia * (r.dianteira ? dianteiro : traseiro)) / 2,
+        inercia: this.inerciaDaRoda(r) + (inercia * (r.dianteira ? dianteiro : traseiro)) / 2,
         torqueFreio: entrada.torqueFreio + r.freioTracao,
       };
       return (t: number) => calcularPneu({ ...e, torqueMotor: t });
@@ -319,6 +360,10 @@ export class Carro {
       const saida = [...frente(torque * dianteiro - t), ...tras(torque * traseiro + t)];
       return { sobra: (saida[0]!.omega + saida[1]!.omega - saida[2]!.omega - saida[3]!.omega) / 2, saida };
     });
+  }
+
+  private inerciaDaRoda(r: Roda): number {
+    return INERCIA_RODA * r.porte * Math.max(1, this.ficha.raioRoda / 0.34) ** 2;
   }
 
   /** Acoplamento do meio da integral: fecha sozinho quando um eixo gira mais que o outro. Devolve o torque que ele aguenta. */
@@ -355,8 +400,17 @@ export class Carro {
     const totalFreio = pe * FREIO_MAXIMO_G * f.massa * G * f.raioRoda;
     let t = (totalFreio * (r.dianteira ? FREIO_NA_FRENTE : 1 - FREIO_NA_FRENTE)) / 2;
     if (!r.dianteira) t = Math.max(t, p.freioMao * this.trava(TORQUE_FREIO_MAO));
-    if (p.marcha === 'P' && (r.dianteira ? this.tracao.dianteiro : this.tracao.traseiro) > 0) t = Math.max(t, this.trava(TORQUE_P));
+    const puxa = r.dianteira ? this.tracao.dianteiro : this.tracao.traseiro;
+    if (p.marcha === 'P' && puxa > 0) t = Math.max(t, this.trava(TORQUE_P));
+    else if (!this.ocupado) t = Math.max(t, (puxa * this.compressao(p.marcha)) / 2);
     return t + rolagem * carga * f.raioRoda;
+  }
+
+  /** Quanto o motor desligado segura as rodas pela marcha que ficou engatada, em Nm. */
+  private compressao(marcha: Marcha): number {
+    if (marcha === 'N' || marcha === 'P') return 0;
+    const engatada = marcha === 'R' ? -1 : marcha === 'D' ? 1 : Number(marcha);
+    return COMPRESSAO * this.ficha.motor.freioMotor[0] * Math.abs(relacaoTotal(this.ficha, engatada));
   }
 
   /** Move a roda para cima e para baixo e devolve a força que chega à carroceria. */
@@ -499,6 +553,68 @@ export class Carro {
     return { pos, rot, rodas: rodas as FotoCarro['rodas'] };
   }
 
+  cede(onde: V3, direcao: V3): number {
+    const { pos, rot } = this.lerCorpo();
+    const cm = soma(pos, girar(rot, this.centroMassa));
+    // o giro que o empurrão dá, nos eixos do carro
+    const g = girar([-rot[0], -rot[1], -rot[2], rot[3]], cruz(sub(onde, cm), direcao));
+    return 1 / this.ficha.massa + g[0] ** 2 * this.giroCede[0] + g[1] ** 2 * this.giroCede[1] + g[2] ** 2 * this.giroCede[2];
+  }
+
+  /** Ainda dorme? Quem acorda o carro é o Jolt, quando outro corpo encosta nele. */
+  get dormindo(): boolean {
+    if (this.dorme && this.corpo.IsActive()) this.dorme = false;
+    return this.dorme;
+  }
+
+  /** Congela o carro como está. A suspensão e os pneus ficam guardados e voltam a segurar no mesmo ponto. */
+  dormir(): void {
+    for (const r of this.rodas) r.velocidade = r.omega = 0;
+    this.velocidade = this.agito = 0;
+    this.mundo.corpos.DeactivateBody(this.corpo.GetID());
+    this.dorme = true;
+  }
+
+  acordar(): void {
+    this.mundo.corpos.ActivateBody(this.corpo.GetID());
+    this.dorme = false;
+  }
+
+  guardar(): EstadoCarro {
+    const { pos, rot, vel, ang } = this.lerCorpo();
+    return {
+      pos, rot, vel, ang, pedais: { ...this.pedais }, pressao: [...this.pressao], travas: { ...this.travas }, dormindo: this.dormindo,
+      rodas: this.rodas.map((r) => Object.fromEntries(DA_RODA.map((k) => [k, r[k]])) as unknown as EstadoCarro['rodas'][number]),
+    };
+  }
+
+  /** Deixa o carro como estava quando `guardar` foi chamado. */
+  repor(e: EstadoCarro): void {
+    this.colocar(e.pos, e.rot);
+    const J = this.mundo.J;
+    const [v, w] = [new J.Vec3(...e.vel), new J.Vec3(...e.ang)];
+    this.mundo.corpos.SetLinearAndAngularVelocity(this.corpo.GetID(), v, w);
+    J.destroy(v);
+    J.destroy(w);
+    this.pedais = { ...e.pedais };
+    this.pressao = [...e.pressao];
+    this.travas = { ...e.travas };
+    this.rodas.forEach((r, i) => Object.assign(r, e.rodas[i]));
+    if (e.dormindo) this.dormir();
+  }
+
+  /** Amortece o corpo inteiro, para o carro assentar depressa antes de alguém ver. */
+  amortecer(linear: number, angular: number): void {
+    const m = this.corpo.GetMotionProperties();
+    m.SetLinearDamping(linear);
+    m.SetAngularDamping(angular);
+  }
+
+  /** Tira o carro do mundo para sempre. */
+  destruir(): void {
+    this.mundo.tirar(this.corpo);
+  }
+
   /** Põe o carro parado numa posição nova. */
   colocar(pos: V3, rot: Quat): void {
     const J = this.mundo.J;
@@ -512,6 +628,7 @@ export class Carro {
     this.puxao = 0;
     this.trem.zerar();
     this.velocidade = 0;
+    this.dorme = false;
   }
 }
 

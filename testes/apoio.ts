@@ -58,6 +58,7 @@ export class Ensaio {
   constructor(J: Jolt, terreno: MalhaFaixa[], objetos: Objeto[] = [], pos: V3 = [0, 0, 0], rot = deEixos([1, 0, 0], [0, 1, 0], [0, 0, 1]), ficha: FichaCarro = hatch91) {
     this.mundo = new Mundo(J, terreno, objetos);
     this.carro = new Carro(this.mundo, ficha, pos, rot);
+    this.mundo.dirigido = this.carro;
   }
 
   static naLadeira(J: Jolt, inclinacao: number, ficha?: FichaCarro, meio?: number): Ensaio {
