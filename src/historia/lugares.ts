@@ -17,7 +17,7 @@ export interface Marco {
 }
 
 /** Lotes inventados que o preparo da cidade reservou: o meio da frente, na divisa com a calçada, e o rumo de quem entra. */
-export type Lotes = Partial<Record<'restaurante' | 'casa', { x: number; z: number; rumo: number }>>;
+export type Lotes = Partial<Record<'restaurante' | 'casa' | 'posto' | 'mercado', { x: number; z: number; rumo: number }>>;
 
 /** A frente de um prédio que não é moradia: só o tipo, que é o que o dado aberto dá. */
 export interface Comercio {
@@ -105,7 +105,10 @@ export class CidadeDaHistoria {
     this.ruas = new Ruas(vias, cruzamentos);
     this.enderecos = new Enderecos(this.ruas);
     const comercios = pontos ?? predios.filter((p) => !MORADIAS.includes(p.uso)).map((p) => ({ uso: p.uso, porRegra: p.porRegra, ...meioDaFrente(p) }));
-    const prontos: Marco[] = lotes?.restaurante ? [{ tipo: 'restaurante', nome: COMERCIOS.restaurante.nome, ...naCalcada(lotes.restaurante), porta: true }] : [];
+    const prontos = (['restaurante', 'posto', 'mercado'] as const).flatMap((tipo): Marco[] => {
+      const l = lotes?.[tipo];
+      return l ? [{ tipo, nome: COMERCIOS[tipo].nome, ...naCalcada(l), porta: true }] : [];
+    });
     this.marcos = [...prontos, ...this.inventar(comercios, semente, prontos)];
   }
 

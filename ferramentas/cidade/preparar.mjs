@@ -14,7 +14,6 @@ import { casar, lerCadastro, repartir, tipoDoNome } from './enderecos.mjs';
 import { lerGeoTiff } from './tiff.mjs';
 import './ler-jogo.mjs';
 
-const { INVENTADOS } = await import('../../src/real/lotes-inventados.ts');
 const { tipoDoMapa } = await import('../../src/marcos/ramo.ts');
 
 const [pasta, ...numeros] = process.argv.slice(2);
@@ -1537,8 +1536,6 @@ const lotes = {};
         // sentido anti-horário visto de cima, com a frente na primeira aresta
         if (pts.reduce((v, q, i) => v + q[0] * pts[(i + 1) % 4][1] - pts[(i + 1) % 4][0] * q[1], 0) > 0) pts = [pts[1], pts[0], pts[3], pts[2]];
         const [mx, mz] = [(pts[0][0] + pts[2][0]) / 2, (pts[0][1] + pts[2][1]) / 2];
-        // os lotes que a história usa para os lugares inventados dela continuam vagos
-        if (INVENTADOS.some((v) => Math.hypot(v.x - mx, v.z - mz) < 16 + w / 2)) continue;
         if (invasao(pts)) continue;
         const no = quemOcupa(pts.map(([x, z]) => [mx + (x - mx) * 1.03, mz + (z - mz) * 1.03]));
         if ([...no].some((o) => !cede(o))) continue;

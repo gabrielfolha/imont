@@ -1,12 +1,17 @@
 /// <reference types="node" />
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { Mesh } from 'three';
+import { type Mesh, ShaderLib } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hatch91 } from '../src/carros';
 import { assentar } from '../src/casa/assentar';
+import { Claridade, Vidro, ambientar, salaEm } from '../src/casa/claridade';
+import { numerar } from '../src/casa/obra';
 import { ESPERA } from '../src/casa/portao';
 import { sobrado } from '../src/casa/sobrado';
+import { CLASSES } from '../src/cenario/camadas';
+import type { MateriaisMalha } from '../src/cenario/malha';
+import { criarMestre } from '../src/cenario/superficie';
 import { catalogo } from '../src/garagem/catalogo';
 import { levar, trazer } from '../src/mapa/pedaco';
 import { EnsaioDeCasa, QUADRO } from './apoio-casa';
@@ -226,6 +231,54 @@ it('por dentro é montada aos poucos, cabe na placa de vídeo e some de longe', 
   expect(fora.triangulos).toBeLessThan(dentro.triangulos);
   casa.desenhar(x + 100, z);
   expect([casa.montada, conta()]).toEqual([false, fora]);
+});
+
+describe('a luz de dentro', () => {
+  const mestre = criarMestre({} as Parameters<typeof criarMestre>[0]);
+  const claridade = new Claridade(planta, Object.fromEntries(CLASSES.map((c) => [c, mestre])) as unknown as MateriaisMalha);
+
+  it('o material de debaixo do teto se monta em cima do da rua, com as tabelas do tamanho da planta', () => {
+    for (const m of [claridade.materiais.grosso, claridade.materiais.tinta, new Vidro({ opaco: 0.4, brilho: 0.2 }, { opaco: 0.1, brilho: 0 }, '#ffffff').material]) {
+      const s = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
+      m.onBeforeCompile(s as never, null as never);
+      const tabelas = [...s.fragmentShader.matchAll(/uniform vec4 (\w+)\[(\d+)\]/g)].filter(([, nome]) => nome! in s.uniforms);
+      expect(tabelas.length).toBe(m === claridade.materiais.grosso || m === claridade.materiais.tinta ? 5 : 0);
+      for (const [, nome, n] of tabelas) expect((s.uniforms[nome!]!.value as unknown[]).length, nome).toBe(Number(n));
+    }
+  });
+
+  it('todo cômodo tem janela ou lâmpada, e onde se fica há janela', () => {
+    const { salas, janelas } = ambientar(planta);
+    const numeros = numerar(planta);
+    expect(salas.length).toBe(numeros.size + 1);
+    expect(janelas.length % 2).toBe(0);
+    const comodos = [...numeros.keys()];
+    for (const [c, n] of numeros) {
+      if (/quarto|sala|cozinha|garagem|sacada/.test(c.nome)) expect(claridade.temJanela(n), c.nome).toBe(true);
+      else expect(claridade.temJanela(n) || comodos.some((o) => o.lampada && (o === c || (!!c.junto && o.junto === c.junto))), c.nome).toBe(true);
+      const [x0, z0, x1, z1] = c.area;
+      const y = planta.andares.find((a) => a.comodos.includes(c))!.y;
+      expect(salaEm(planta, (x0 + x1) / 2, y + 1, (z0 + z1) / 2), c.nome).toBe(n);
+    }
+    expect(salaEm(planta, 0, 1, 2)).toBe(numeros.size);
+  });
+
+  it('de dia só acende onde não há janela; de noite, por onde se passa, e a frente da casa espera acesa', async () => {
+    e = await EnsaioDeCasa.abrir(hatch91);
+    const { casa, cena } = e;
+    const numeros = [...numerar(planta)];
+    const parado = { olha: 0, carroNaMao: false, carro: { x: 900, z: 900, rumo: 0, velocidade: 0, re: false }, carros: () => [] };
+    const acesas = (u: number, y: number, v: number) => {
+      for (let t = 0; t < 14; t += 0.1) casa.passo(0.1, { ...parado, pe: e.noMapa(u, v, y) });
+      return numeros.filter(([, n]) => casa.claridade.lampadas.value[n]!.w > 0).map(([c]) => c.nome);
+    };
+    const [quarto, corredor] = [[1.9, 2.8, 9.3], [0.9, 2.8, 13.2]] as const;
+    expect(acesas(...quarto)).toEqual([]);
+    expect(acesas(...corredor)).toEqual(['corredor']);
+    cena.environmentIntensity = 0.2;
+    expect(acesas(0, 0, -3)).toEqual(['varanda', 'garagem', 'sala', 'sacada']);
+    expect(acesas(...quarto)).toEqual(['varanda', 'garagem', 'sala', 'sacada', 'quarto da frente']);
+  });
 });
 
 it('num lote mais comprido ou mais curto a casa fica no lugar, e o quintal estica até o muro do fundo', () => {

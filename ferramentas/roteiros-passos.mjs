@@ -21,7 +21,7 @@ const CASOS = {
 const palco = () => {
   const { jogo } = window.__imont;
   const { aPe, vida } = jogo;
-  const q = window.__cal.trecho(16);
+  const q = window.__cal.calcada(null, 16) ?? window.__cal.trecho();
   const rumo = Math.atan2(q.ux, q.uz);
   vida.gente.grupo.visible = false;
   aPe.multidao = { pessoas: [], outros: [], parados: () => [] };
