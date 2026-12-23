@@ -48,6 +48,13 @@ body:has(.ajustes:not([hidden])) .pneus { right: 344px; }
 .pedal { display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--apagado); }
 .pedal i { position: relative; display: block; width: 11px; height: 50px; border-radius: 3px; background: rgba(255, 255, 255, 0.13); overflow: hidden; }
 .pedal i::after { content: ''; position: absolute; inset: auto 0 0; height: calc(var(--curso, 0) * 100%); background: var(--cor); }
+.zonaDedo { display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--apagado); --pe: var(--texto); }
+.zonaDedo[hidden] { display: none; }
+.zonaDedo[data-pe='acelera'] { --pe: var(--verde); }
+.zonaDedo[data-pe='freia'] { --pe: var(--vermelho); }
+.zonaDedo .area { position: relative; width: 76px; height: 50px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.zonaDedo u { position: absolute; left: 0; right: 0; top: calc(50% - var(--zona) / 2); height: var(--zona); background: rgba(255, 255, 255, 0.16); }
+.zonaDedo i { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--pe); }
 .marchas { display: flex; gap: 3px; }
 .marchas span { width: 25px; height: 29px; display: grid; place-items: center; border-radius: 5px; font-weight: 650; color: #77756f; }
 .marchas span.ligada { background: var(--texto); color: #15181a; }
@@ -133,6 +140,7 @@ body:has(.ajustes:not([hidden])) .pneus { right: 344px; }
 .ajustes label { display: grid; grid-template-columns: 1fr auto; font-size: 14px; margin-bottom: 9px; }
 .ajustes output { color: var(--amarelo); font-variant-numeric: tabular-nums; }
 .ajustes input { grid-column: 1 / -1; width: 100%; accent-color: var(--amarelo); }
+.ajustes input[type='checkbox'] { grid-column: auto; width: 18px; height: 18px; margin: 0; }
 .ajustes .fila { margin-top: 12px; }
 .ajustes .botao { padding: 9px 13px; font-size: 14px; }
 .carregando { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: #14171a; color: var(--apagado); transition: opacity 0.3s; }

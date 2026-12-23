@@ -171,7 +171,7 @@ export class Jogo {
     this.tela = 'jogando';
     this.entrada.ativo = true;
     (document.activeElement as HTMLElement | null)?.blur();
-    if (this.opcoes.direcao === 'trackpad' && !this.entrada.imposto) void this.entrada.prender();
+    if (this.entrada.peloTrackpad && !this.entrada.imposto) void this.entrada.prender();
   }
 
   pausar(): void {
@@ -209,13 +209,15 @@ export class Jogo {
     if (a === 'setaEsquerda') setas.alternar('esquerda');
     else if (a === 'setaDireita') setas.alternar('direita');
     else if (a === 'alerta') setas.alternarAlerta();
+    else if (a === 'tirarPe') this.entrada.tirarPe();
     else if (a === 'camera') this.cameras.proxima();
     else if (a === 'recomecar') this.jogar(this.partida.indice, false);
     else if (a === 'espelhos') {
       this.opcoes.espelhosNaTela = !this.opcoes.espelhosNaTela;
       salvarOpcoes(this.opcoes);
     } else if (a === 're') {
-      if (!cambio.alternarRe(v)) this.hud.avisar('Pare o carro para engatar a ré');
+      if (cambio.alternarRe(v)) this.entrada.tirarPe();
+      else this.hud.avisar('Pare o carro para engatar a ré');
     } else if (a === 'subir' || a === 'descer') {
       if (cambio.modo === 'automatico') return;
       if (!cambio.trocar(a === 'subir' ? 1 : -1, v) && cambio.marcha === 'N') this.hud.avisar('Pare o carro para engatar a ré');
@@ -251,7 +253,7 @@ export class Jogo {
     pare.pulsar(this.relogio);
     pare.grupo.visible = this.tela === 'jogando' && p.instrucao.total - p.instrucao.etapa === 3;
     if (this.tela !== 'jogando') return;
-    if (this.opcoes.direcao === 'trackpad' && !this.entrada.preso && !this.entrada.imposto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
+    if (this.entrada.peloTrackpad && !this.entrada.preso && !this.entrada.imposto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
   }
 
   /** Que lado interessa ver de perto: o que está apertado ou, com folga dos dois, para onde o volante leva. */
@@ -295,7 +297,7 @@ export class Jogo {
     if (this.tela === 'apresentando' && this.cameras.apresentou) this.comecar();
     this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, this.manobrando(), dt);
     this.acenderVaga(dt);
-    this.hud.atualizar(p, volante);
+    this.hud.atualizar(p, volante, this.entrada.pe);
     if (this.tela !== 'menu') {
       this.bordo.minimapa.atualizar(p, foto, dt);
       this.bordo.pneus.atualizar(p, foto, p.carro.pedais.volante);

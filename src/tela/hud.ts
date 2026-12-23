@@ -3,6 +3,7 @@ import { ROTACAO } from '../fisica/trem';
 import { el, svg } from './dom';
 import { QuadroInstrucao } from './instrucao';
 import { Marcador } from './marcador';
+import { ZonaDedo } from './zona-dedo';
 
 const MARCHAS = { automatico: ['P', 'R', 'N', 'D'], manual: ['R', 'N', '1', '2', '3', '4', '5'] } as const;
 
@@ -32,6 +33,7 @@ export class Hud {
   };
   private readonly acelerador = el('i');
   private readonly freio = el('i');
+  private readonly zona = new ZonaDedo();
   private readonly mao = el('div', { class: 'freioMao' }, 'freio de mão');
   private readonly rpm = el('i');
   private readonly rpmTexto = el('span');
@@ -58,7 +60,7 @@ export class Hud {
         el('div', { class: 'pedais' },
           el('div', { class: 'pedal' }, this.freio, 'freio'),
           el('div', { class: 'pedal' }, this.acelerador, 'acel.')),
-        this.mao, this.marchas, this.giro,
+        this.zona.raiz, this.mao, this.marchas, this.giro,
         el('div', { class: 'velocidade' }, this.velocidade, el('span', {}, 'km/h'))),
     );
   }
@@ -87,7 +89,8 @@ export class Hud {
     this.avisoAte = performance.now() + duracao * 1000;
   }
 
-  atualizar(p: Partida, volanteRad: number): void {
+  /** `pe` é o dedo na zona dos pedais, quando eles estão no trackpad. */
+  atualizar(p: Partida, volanteRad: number, pe: { posicao: number; zona: number } | null): void {
     this.texto(this.titulo, p.missao.nome);
     this.quadro.mostrar(p.instrucao, p.certo);
     this.texto(this.tempo, segundos(p.tempo));
@@ -99,6 +102,7 @@ export class Hud {
     for (const lado of ['esquerda', 'direita'] as const) this.setas[lado].classList.toggle('acesa', p.setas.luz(lado));
     this.acelerador.style.setProperty('--curso', p.pedais.acelerador.valor.toFixed(3));
     this.freio.style.setProperty('--curso', p.pedais.freio.valor.toFixed(3));
+    this.zona.mostrar(pe, -p.carro.pedais.volante);
     this.mao.classList.toggle('ligado', p.carro.pedais.freioMao > 0.5);
     this.atualizarMarchas(p);
     this.medirQuadro();

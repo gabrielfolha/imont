@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ROTACAO, forcaManual } from '../src/fisica/trem';
 import { AJUSTES_PADRAO, limparAjustes } from '../src/jogo/ajustes';
 import { Cambio } from '../src/jogo/cambio';
+import { Dedo } from '../src/jogo/dedo';
 import { ACOES } from '../src/jogo/entrada';
 import { VolanteTeclado, volantePorDedo } from '../src/jogo/volante';
 import { DT, Ensaio, jolt, planoInclinado } from './apoio';
@@ -10,9 +11,9 @@ const TREM = { acelerador: 1, freio: 1, marchaLenta: 6 };
 const nada = { frente: 0, tras: 0, volante: 0, freioMao: 0 };
 
 describe('câmbio manual', () => {
-  it('Shift sobe, Ctrl desce; E e Q ficam livres para outras coisas', () => {
+  it('Shift sobe, Ctrl desce; E fica livre para entrar e sair do carro', () => {
     expect([ACOES.ShiftLeft, ACOES.ShiftRight, ACOES.ControlLeft, ACOES.ControlRight]).toEqual(['subir', 'subir', 'descer', 'descer']);
-    expect([ACOES.KeyE, ACOES.KeyQ]).toEqual([undefined, undefined]);
+    expect(ACOES.KeyE).toBeUndefined();
   });
 
   it('sobe e desce em sequência, passando pelo N, sem pular marcha', () => {
@@ -103,6 +104,54 @@ describe('volante', () => {
     expect(volantePorDedo(1, -50, 1, 11)).toBeCloseTo(1 + (50 * Math.PI) / 180, 6);
     expect(volantePorDedo(-10.9, 500, 1, 11)).toBe(-11);
     expect(volantePorDedo(2, 0, 1, 11)).toBe(2);
+  });
+});
+
+describe('pedais no trackpad', () => {
+  const zona = AJUSTES_PADRAO.zonaNeutra;
+  const andar = (d: Dedo, dx: number, dy: number, vezes: number) => {
+    let giro = 0;
+    for (let i = 0; i < vezes; i++) giro += d.mover(dx, dy, AJUSTES_PADRAO.sensibilidadePedal);
+    return giro;
+  };
+
+  it('frente acelera, trás freia, aos poucos, com neutro no meio', () => {
+    const d = new Dedo();
+    andar(d, 0, -5, 5);
+    expect(d.pedais(zona)).toEqual({ frente: 0, tras: 0 });
+    andar(d, 0, -5, 15);
+    const meio = d.pedais(zona).frente;
+    expect(meio).toBeGreaterThan(0.2);
+    expect(meio).toBeLessThan(0.5);
+    andar(d, 0, -5, 60);
+    expect(d.pedais(zona)).toEqual({ frente: 1, tras: 0 });
+    andar(d, 0, 5, 100);
+    expect(d.pedais(zona)).toEqual({ frente: 0, tras: 1 });
+    d.soltar();
+    expect(d.pedais(zona)).toEqual({ frente: 0, tras: 0 });
+  });
+
+  it('girar o volante torto não mexe no pedal, e a diagonal faz os dois', () => {
+    const d = new Dedo();
+    expect(andar(d, 8, 1, 60)).toBeCloseTo(480, 0);
+    expect(d.pe).toBe(0);
+    expect(Math.abs(andar(d, 1, -8, 20))).toBeLessThan(6);
+    d.soltar();
+    expect(andar(d, 5, -5, 20)).toBeGreaterThan(80);
+    expect(d.pe).toBeGreaterThan(0.3);
+  });
+
+  it('no automático os pedais não trocam de papel na ré, e a ré é pela tecla R', () => {
+    const c = new Cambio();
+    const pes = { ...nada, pes: true };
+    c.passo(pes, 0, DT);
+    expect(c.passo({ ...pes, tras: 1 }, 0, DT)).toMatchObject({ acelerador: 0, freio: 1 });
+    expect(c.passo({ ...pes, frente: 0.4 }, 0, DT)).toMatchObject({ marcha: 'D', acelerador: 0.4, freio: 0 });
+    expect(c.alternarRe(0)).toBe(true);
+    for (let i = 0; i < 480; i++) c.passo({ ...pes, tras: 1 }, 0, DT);
+    expect(c.passo({ ...pes, frente: 0.3 }, 0, DT)).toMatchObject({ marcha: 'R', acelerador: 0.3, freio: 0 });
+    for (let i = 0; i < 480; i++) c.passo({ ...pes, freioMao: 1 }, 0, DT);
+    expect(c.marcha).toBe('P');
   });
 });
 

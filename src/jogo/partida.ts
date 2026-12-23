@@ -61,6 +61,8 @@ export class Partida {
   private comecou = false;
   private fim = 0;
   private volanteAntes = 0;
+  /** Os pedais vêm do trackpad. */
+  private pes = false;
   private sentido = 0;
   private andou = 0;
   private zMaisAlto = 0;
@@ -117,6 +119,7 @@ export class Partida {
 
   private passo(c: ComandoCompleto): void {
     const a = this.ajustes;
+    this.pes = c.pes === true;
     const terminou = this.resultado !== null;
     const v = this.carro.velocidade;
     const decisao = this.cambio.passo(terminou ? { ...c, frente: 0, tras: 0, freioMao: 1 } : c, v, PASSO);
@@ -220,7 +223,7 @@ export class Partida {
   get instrucao(): Instrucao {
     const { missao, ficha, manobra, encaixe, parada, certo, cambio } = this;
     const faltaSeta = this.sinalizou === false && !this.setas.indica(this.ladoDaSeta!);
-    return instruir({ missao, ficha, manobra, encaixe, parada, certo, faltaSeta, ...this.visao, velocidade: this.carro.velocidade, marcha: cambio.marcha, manual: cambio.modo === 'manual' });
+    return instruir({ missao, ficha, manobra, encaixe, parada, certo, faltaSeta, ...this.visao, velocidade: this.carro.velocidade, marcha: cambio.marcha, manual: cambio.modo === 'manual' || this.pes, dedo: this.pes });
   }
 
   /** O carro nas medidas da via da manobra. */

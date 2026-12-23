@@ -9,6 +9,7 @@ const TECLAS: [string[], string][] = [
   [['A', 'D'], 'volante'],
   [['Alt'], 'segurar: meio pé no pedal'],
   [['Espaço'], 'freio de mão; dentro da vaga, termina a missão'],
+  [['Q'], 'nos pedais do trackpad: tirar o pé (um clique também)'],
   [['R'], 'engatar a ré; de novo, volta para a frente'],
   [['Shift', 'Ctrl'], 'no manual: subir e descer marcha'],
   [[',', '.', 'P'], 'seta para a esquerda, para a direita e pisca-alerta'],
@@ -60,9 +61,10 @@ export class Menu {
         { valor: 'automatico', nome: 'Automático', nota: 'W anda para a frente, S freia. Parado, solte e aperte S de novo para a ré.' },
         { valor: 'manual', nome: 'Manual', nota: 'W é acelerador e S é freio. Shift sobe a marcha e Ctrl desce. A embreagem é automática.' },
       ], () => opcoes.cambio, (v) => { opcoes.cambio = v; salvar(); }).raiz,
-      escolha('Volante', [
+      escolha('Comandos', [
         { valor: 'teclado', nome: 'Teclado', nota: 'A e D giram. O volante fica onde está com o carro parado.' },
-        { valor: 'trackpad', nome: 'Trackpad', nota: 'Clique na rua para prender o ponteiro e deslize o dedo para girar. O volante fica onde o dedo parou. Esc solta.' },
+        { valor: 'trackpad', nome: 'Volante no trackpad', nota: 'Clique na rua para prender o ponteiro e deslize o dedo para girar. O volante fica onde o dedo parou. W e S nos pedais. Esc solta.' },
+        { valor: 'pedais', nome: 'Volante e pedais no trackpad', nota: 'Deslize para os lados para girar, para a frente para acelerar e para trás para frear. Tudo fica onde o dedo parou. Um clique ou Q tira o pé na hora. R engata a ré.' },
       ], () => opcoes.direcao, (v) => { opcoes.direcao = v; salvar(); }).raiz,
       el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.missao))),
       teclado(),
@@ -122,14 +124,15 @@ export function cartaoResultado(r: Resultado, nome: string, deNovo: () => void, 
 export function painelAjustes(ajustes: Ajustes, mudou: () => void): HTMLElement {
   const atualizar: (() => void)[] = [];
   const linhas = CONTROLES.map((c) => {
-    const saida = el('output');
-    const barra = el('input', { type: 'range', min: String(c.min), max: String(c.max), step: String(c.passo) });
+    const saida = c.liga ? null : el('output');
+    const barra = c.liga ? el('input', { type: 'checkbox' }) : el('input', { type: 'range', min: String(c.min), max: String(c.max), step: String(c.passo) });
     const mostrar = () => {
+      if (!saida) return void (barra.checked = ajustes[c.chave] === 1);
       barra.value = String(ajustes[c.chave]);
       saida.textContent = `${virgula(ajustes[c.chave], c.passo < 0.1 ? 2 : c.passo < 1 ? 1 : 0)} ${c.unidade}`;
     };
     barra.addEventListener('input', () => {
-      ajustes[c.chave] = Number(barra.value);
+      ajustes[c.chave] = c.liga ? Number(barra.checked) : Number(barra.value);
       mostrar();
       salvarAjustes(ajustes);
       mudou();
