@@ -383,7 +383,7 @@ export class Jogo {
       // no turno, os carros são os dos clientes
       if (this.expediente) return;
       this.embarcarEm(id);
-      void this.bordo.preparar(respirar);
+      void this.bordo.preparar(() => this.folga());
     } finally {
       cobre.remove();
     }
@@ -514,7 +514,7 @@ export class Jogo {
         jogo.aoComeco();
         jogo.hud.raiz.hidden = false;
         pronto();
-        void jogo.bordo.preparar(respirar);
+        void jogo.bordo.preparar(() => jogo.folga());
       };
       const aberto = () => jogo.tela === 'trocando' && jogo.continuar();
       const abrirCortina = () => {
@@ -532,7 +532,7 @@ export class Jogo {
       const aberto = () => jogo.tela === 'trocando' && jogo.continuar();
       const mudar = () => {
         trocar();
-        void jogo.bordo.preparar(respirar);
+        void jogo.bordo.preparar(() => jogo.folga());
       };
       jogo.parar('trocando');
       if (!jogo.entrada.imposto) return jogo.cortina.passar('', mudar, aberto);
