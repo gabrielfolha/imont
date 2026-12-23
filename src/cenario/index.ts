@@ -1,4 +1,4 @@
-import { FogExp2, type Group, type MeshStandardMaterial, Scene, type WebGLRenderer } from 'three';
+import { FogExp2, type Group, type Material, Scene, type WebGLRenderer } from 'three';
 import type { Mapa } from '../mapa/mapa';
 import type { Objeto } from '../mapa/objetos';
 import { ehRua } from '../mapa/pedacoRua';
@@ -16,8 +16,9 @@ import { Montador } from './montador';
 import { criarPredio } from './predio';
 import { criarRestaurante } from './restaurante';
 import { criarMestre, criarVidro, olhar } from './superficie';
-import { carregarTexturas } from './texturas';
-import { criarArvores } from './vegetacao';
+import { type Texturas, carregarTexturas } from './texturas';
+import { criarFolhagem } from './plantas/folhagem';
+import { criarArvores, criarMato } from './vegetacao';
 
 export interface Cenario {
   cena: Scene;
@@ -34,12 +35,12 @@ export interface Cenario {
 }
 
 /** Um material só para quase tudo; o que é colado no chão ganha folga para não brigar com ele. */
-function materiaisDaMalha(mestre: MeshStandardMaterial): MateriaisMalha {
-  const tinta = mestre.clone();
-  tinta.onBeforeCompile = mestre.onBeforeCompile;
-  tinta.customProgramCacheKey = mestre.customProgramCacheKey;
-  Object.assign(tinta, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  return { grosso: mestre, miudo: mestre, chao: mestre, longe: mestre, tinta, vidro: criarVidro(), folha: mestre, folhaBaixa: mestre, decalque: mestre };
+function materiaisDaMalha(texturas: Texturas): MateriaisMalha {
+  const mestre = criarMestre(texturas);
+  const folha = criarFolhagem(texturas.folhas);
+  const copiar = <T extends Material>(de: T): T => Object.assign(de.clone(), { onBeforeCompile: de.onBeforeCompile, customProgramCacheKey: de.customProgramCacheKey });
+  const noChao = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+  return { grosso: mestre, miudo: mestre, chao: mestre, longe: mestre, tinta: Object.assign(copiar(mestre), noChao), vidro: criarVidro(), folha, folhaBaixa: copiar(folha), mato: copiar(folha), folhaLonge: copiar(folha), caidas: Object.assign(copiar(folha), noChao) };
 }
 
 export interface MapaMontado {
@@ -57,11 +58,13 @@ export function montarMapa(m: Materiais, unicos: MateriaisMalha, mapa: Mapa, reg
   for (const { pedaco, lugar } of mapa.pecas) {
     const montar = () => {
       if (ehRua(pedaco)) {
-        criarCalcadas(b.malha, pedaco, criarCasas(b.malha, pedaco));
+        const lotes = criarCasas(b.malha, pedaco);
+        criarCalcadas(b.malha, pedaco, lotes);
+        criarMato(b.malha, pedaco, lotes);
         criarPostes(b, m, pedaco);
         criarPlacas(b, m, pedaco);
         criarLixeiras(b, m, pedaco);
-        criarArvores(b, m, pedaco);
+        criarArvores(b.malha, pedaco);
         pintarRua(b, m, pedaco);
       }
       if (pedaco.id === 'jabuticabas') criarPredio(b.malha, alto.malha);
@@ -89,7 +92,7 @@ export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Ce
   const texturas = await carregarTexturas(r, (p) => void avisar(p * 0.8, 'Pintando o asfalto e os muros'));
   await avisar(0.85, 'Montando as casas');
   const m = criarMateriais();
-  const unicos = materiaisDaMalha(criarMestre(texturas));
+  const unicos = materiaisDaMalha(texturas);
   const lampadas = new Lampadas();
   cena.add(criarCeu(), lampadas.grupo);
   let montado: { mapa: Mapa; grupos: Group[] } | null = null;
@@ -122,7 +125,7 @@ export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Ce
       cena.add(parados.grupo);
     },
     mostrarFolhas(sim) {
-      for (const f of [m.folhaVerde, m.folhaClara, m.folhaIpe, m.folhaPrimavera]) f.colorWrite = f.depthWrite = sim;
+      unicos.folha.colorWrite = unicos.folha.depthWrite = sim;
     },
   };
   return cenario;

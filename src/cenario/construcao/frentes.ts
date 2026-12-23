@@ -25,8 +25,11 @@ const PILAR = 0.24;
 const ESPESSURA = 0.16;
 const PASSO_DEGRAU = 2.5;
 
-/** Muro, grade ou cerca na frente do terreno, em degraus onde a rua sobe, com os portões abertos nele. */
-export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): void {
+/**
+ * Muro, grade ou cerca na frente do terreno, em degraus onde a rua sobe, com os portões abertos nele.
+ * Devolve a altura do topo quando ele é fechado e reto, para a trepadeira passar por cima.
+ */
+export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): number | null {
   const vaos = [f.carro, f.gente].filter((v) => v !== undefined).sort((a, b) => a[0] - b[0]);
   const alturas = { gradeBaixa: entre(r, 0.35, 0.8), muroAlto: entre(r, 1.85, 2.35), pedra: entre(r, 0.5, 0.9), cerca: 0.12, mureta: entre(r, 0.75, 1.05), tijolo: entre(r, 1.8, 2.2) };
   const h = alturas[f.tipo];
@@ -74,6 +77,9 @@ export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): void {
       m.tubo([xp + 0.1, t, 0], [xp + 0.1, t + 1.75, 0], 0.03, ZINCO, 6);
     });
   }
+  const [c0, c1] = [f.chao(0.05), f.chao(f.largura - 0.05)];
+  const reto = alto === h && h > 1.5 && Math.abs(c0 - c1) < 0.12;
+  return reto ? Math.max(c0, c1, f.quintal > Math.max(c0, c1) + 0.15 ? f.quintal : -Infinity) + h : null;
 }
 
 function corrida(m: Malha, f: Frente, p: Paleta, r: Sorte, a: number, b: number, h: number, alto: number, corpo: Acabamento): void {

@@ -19,12 +19,12 @@ export interface Quadro {
 export type MateriaisMalha = Record<Classe, Material>;
 
 const SOMBRA: Record<Classe, readonly [faz: boolean, recebe: boolean]> = {
-  grosso: [true, true], miudo: [false, true], chao: [false, true], tinta: [false, true], longe: [false, false], vidro: [false, true], folha: [true, true], folhaBaixa: [true, true], decalque: [false, true],
+  grosso: [true, true], miudo: [false, true], chao: [false, true], tinta: [false, true], longe: [false, false], vidro: [false, true], folha: [true, true], folhaBaixa: [true, true], mato: [false, true], caidas: [false, true], folhaLonge: [false, false],
 };
-/** Até onde o miúdo aparece, a partir do meio do trecho. */
-const ALCANCE_MIUDO = 48;
+/** Até onde o miúdo e o capim aparecem, a partir do meio do trecho. */
+const ALCANCE: Partial<Record<Classe, number>> = { miudo: 48, mato: 42 };
 /** Lado do pedaço de chão que vira uma malha só: o que está fora da vista não é desenhado. */
-const TRECHO: Record<Classe, number> = { grosso: 32, miudo: 32, chao: 52, tinta: 52, longe: 240, vidro: 32, folha: 40, folhaBaixa: 40, decalque: 52 };
+const TRECHO: Record<Classe, number> = { grosso: 32, miudo: 32, chao: 52, tinta: 52, longe: 240, vidro: 32, folha: 40, folhaBaixa: 40, mato: 32, caidas: 52, folhaLonge: 240 };
 
 /** Vértices que crescem conforme se desenha. */
 class Balde {
@@ -33,13 +33,13 @@ class Balde {
   nor = new Int8Array(4 * 2048);
   uv = new Float32Array(2 * 2048);
   camada = new Uint8Array(4 * 2048);
-  cor = new Uint8Array(4 * 2048);
+  cor = new Uint8ClampedArray(4 * 2048);
   gasto = new Float32Array(4 * 2048);
   idx: number[] = [];
 
   abrir(mais: number): void {
     if ((this.n + mais) * 4 <= this.nor.length) return;
-    const dobro = <T extends Float32Array | Int8Array | Uint8Array>(v: T): T => {
+    const dobro = <T extends Float32Array | Int8Array | Uint8Array | Uint8ClampedArray>(v: T): T => {
       const novo = new (v.constructor as new (n: number) => T)(v.length * 2);
       novo.set(v);
       return novo;
@@ -155,8 +155,8 @@ export class Malha {
   /** Face plana e convexa. A textura se encaixa sozinha, em metros, com o v subindo a face. */
   face(pontos: readonly P3[], a: Acabamento, o: OpcoesFace = {}): void {
     const { q } = this;
-    if (this.simples && this.classe === 'miudo') return;
     const pedida = a.classe ?? this.classe;
+    if (this.simples && (pedida === 'miudo' || pedida === 'mato')) return;
     const classe = this.simples && pedida === 'grosso' ? 'longe' : pedida;
     const p0 = pontos[0]!;
     let [nx, ny, nz] = [0, 0, 0];
@@ -284,16 +284,16 @@ export class Malha {
       const malha = new Mesh(b.geometria(), m[classe]);
       [malha.castShadow, malha.receiveShadow] = SOMBRA[classe];
       malha.matrixAutoUpdate = false;
-      if (classe === 'decalque') malha.renderOrder = 1;
       let objeto: Object3D = malha;
-      if (classe === 'miudo') {
+      const alcance = ALCANCE[classe];
+      if (alcance) {
         malha.geometry.computeBoundingSphere();
         const { center } = malha.geometry.boundingSphere!;
         const lod = new LOD();
         lod.position.copy(center);
         malha.position.copy(center).negate();
         malha.updateMatrix();
-        lod.addLevel(malha, 0).addLevel(new Group(), ALCANCE_MIUDO);
+        lod.addLevel(malha, 0).addLevel(new Group(), alcance);
         objeto = lod;
       }
       grupo.add(objeto);

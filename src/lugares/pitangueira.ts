@@ -52,8 +52,10 @@ export const RUA_PITANGUEIRA: ConfigRua = {
   ],
   postes: [{ x: 3, z: -34 }, { x: 3, z: -8.5 }, { x: 3, z: 17 }, { x: 3, z: 40 }],
   arvores: [
-    { x: -3.25, z: -31, porte: 0.85, flor: 'amarela' }, { x: -3.25, z: -20.2, porte: 0.8, flor: 'verde' },
-    { x: -3.25, z: 25, porte: 0.8, flor: 'verde' }, { x: -3.25, z: 37.5, porte: 0.9, flor: 'amarela' },
+    { x: -3.25, z: -31, porte: 0.85, flor: 'amarela' }, { x: -3.25, z: -20.2, porte: 0.8, flor: 'verde', especie: 'ligustro' },
+    { x: -3.25, z: 25, porte: 0.8, flor: 'verde', especie: 'extremosa' }, { x: -3.25, z: 37.5, porte: 0.9, flor: 'amarela' }, { x: -3.25, z: 52, porte: 0.9, flor: 'verde', especie: 'sibipiruna' },
+    // de frente para os portões não tem árvore: é onde o carro abre para entrar
+    { x: 3.3, z: -30.6, porte: 0.8, flor: 'verde', especie: 'extremosa' }, { x: 3.3, z: 25.2, porte: 0.85, flor: 'verde', especie: 'ligustro' },
   ],
   placas: [{ x: -3.05, z: -24, texto: 'maoUnica' }, { x: 3.05, z: -27.5, texto: 'rua' }],
   lixeiras: [{ x: 3.3, z: -16 }, { x: 3.3, z: 21 }, { x: -3.35, z: 30 }],

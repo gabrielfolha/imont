@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, type Material, PlaneGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, type Material } from 'three';
 import type { Mapa } from '../mapa/mapa';
 import { type NomeFaixa, cortar } from '../mapa/malha';
 import { type PedacoRua, tracos } from '../mapa/pedacoRua';
@@ -136,11 +136,11 @@ function normalDoChao(altura: Altura, x: number, z: number): P3 {
 }
 
 /** Pano deitado com vértice em cada cruzamento das linhas pedidas, na altura do chão. */
-export function pano(m: Malha, xs: readonly number[], zs: readonly number[], altura: Altura, a: Acabamento, folga = 0): void {
+export function pano(m: Malha, xs: readonly number[], zs: readonly number[], altura: Altura, a: Acabamento): void {
   for (let j = 0; j + 1 < zs.length; j++) {
     for (let i = 0; i + 1 < xs.length; i++) {
       const cantos = [[xs[i]!, zs[j + 1]!], [xs[i + 1]!, zs[j + 1]!], [xs[i + 1]!, zs[j]!], [xs[i]!, zs[j]!]] as const;
-      m.face(cantos.map(([x, z]): P3 => [x, altura(x, z) + folga, z]), a, { normais: cantos.map(([x, z]) => normalDoChao(altura, x, z)) });
+      m.face(cantos.map(([x, z]): P3 => [x, altura(x, z), z]), a, { normais: cantos.map(([x, z]) => normalDoChao(altura, x, z)) });
     }
   }
 }
@@ -229,7 +229,7 @@ export function criarCalcadas(m: Malha, rua: PedacoRua, lotes: readonly LoteMont
   });
 }
 
-/** Tinta, remendos, tampas e flores caídas de uma rua, nas coordenadas dela. */
+/** Tinta, remendos e tampas de uma rua, nas coordenadas dela. */
 export function pintarRua(b: Montador, m: Materiais, rua: PedacoRua): void {
   const { config: c, altura } = rua;
   const por = (g: BufferGeometry, mat: Material | Acabamento) => b.por(mat, g, 0, 0, 0, NO_CHAO);
@@ -257,7 +257,6 @@ export function pintarRua(b: Montador, m: Materiais, rua: PedacoRua): void {
       for (let z = p.z0; z < p.z1 - 0.1; z += 0.6) faixa(s * (meia - 0.48), s * (meia - 1.4), z, z + 0.14, amarela);
     } else por(setaNoChao(p.x, p.z, p.sentido, altura), branca);
   }
-  petalas(b, m, rua);
 }
 
 /** Seta de 2,6 m pintada no chão, apontando para +Z (ou -Z). */
@@ -271,24 +270,4 @@ export function setaNoChao(x: number, z: number, sentido: 1 | -1, altura: Altura
     uv.push(px / 1.7, pz / 1.7);
   }
   return geometria(pos, uv, [0, 1, 2, 2, 1, 3, 4, 5, 6]);
-}
-
-function petalas(b: Montador, m: Materiais, rua: PedacoRua): void {
-  const r = sorteio(7);
-  const { meiaLargura } = rua.config;
-  for (const a of rua.config.arvores.filter((v) => v.flor === 'amarela')) {
-    for (let i = 0; i < 26; i++) {
-      const ang = r() * Math.PI * 2;
-      const d = Math.sqrt(r()) * 2.7;
-      const [x, z] = [a.x + Math.cos(ang) * d, a.z + Math.sin(ang) * d];
-      const [l, giro] = [0.4 + r() * 0.4, r() * 6];
-      if (Math.abs(x) > rua.perfil.muro - 0.3 || Math.abs(Math.abs(x) - meiaLargura) < 0.45) continue;
-      // flor não fica pendurada na quina de um degrau
-      if ([-1, 1].some((s) => Math.abs(rua.altura(x, z + s * l * 0.7) - rua.altura(x, z)) > 0.07)) continue;
-      const g = new PlaneGeometry(l, l);
-      g.rotateX(-Math.PI / 2);
-      g.rotateY(giro);
-      b.por(m.petala, g, x, rua.altura(x, z) + 0.012, z, NO_CHAO);
-    }
-  }
 }

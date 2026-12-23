@@ -6,6 +6,7 @@ import { deMadeira, obra, sobrado, terrea } from './casas';
 import { generica, loja, predio } from './comercio';
 import type { Canteiro } from './corpo';
 import { type TipoFrente, fechar } from './frentes';
+import { plantarTerreno } from './jardim';
 import { CONCRETO, type Sorte, NOVA, TIJOLO, chance, entre, escolher, sortearIdade, sortearPaleta } from './paleta';
 import type { Ponto } from './paredes';
 
@@ -81,8 +82,10 @@ export function construir(m: Malha, t: Terreno): Implantacao {
         return [dx * ux + dz * uz, dz * ux - dx * uz];
       });
       if (comMuro) {
-        fechar(m, { tipo: tipoDeFrente(t.uso, r), largura, chao: c.chao, quintal, carro, gente, portao: sortearTipoPortao(r) }, paleta, r);
+        const tipo = tipoDeFrente(t.uso, r);
+        const topo = fechar(m, { tipo, largura, chao: c.chao, quintal, carro, gente, portao: sortearTipoPortao(r) }, paleta, r);
         terreno(m, c, fundo, t.uso, r);
+        if (!t.contorno) plantarTerreno(c, t.uso, tipo, topo, fundo, t.semente);
       }
       if (contorno && t.uso !== 'loja' && t.uso !== 'predio') generica(c, contorno, t.andares ?? 1, t.uso === 'casa' || t.uso === 'madeira');
       else if (t.uso === 'casa') terrea(c);
