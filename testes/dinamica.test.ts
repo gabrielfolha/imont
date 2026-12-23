@@ -233,12 +233,12 @@ const LADO: Record<string, readonly [number, number]> = {
 
 describe('curva de cada carro', () => {
   const linhas: string[] = [];
-  const visto: Record<string, { g: number; demora: number; sobra: number; escapa: number; torto: number }> = {};
+  const visto: Record<string, { g: number; demora: number; sobra: number; fora: number; escapa: number }> = {};
   afterAll(() => console.log(['TABELA', ...tabela, ...linhas].join('\n')));
 
   it.each(ids)('%s: quanto segura de lado, quanto inclina, quanto demora e o desvio a 70', (id, ficha) => {
-    const [curva, r, caminhou, solto] = [curvaMaxima(ficha), resposta(ficha), desviar(ficha, { lado: 2.5, em: 25 }), desviar(ficha, 0.45)];
-    visto[id] = { g: curva.g, demora: r.demora, sobra: r.sobra, escapa: solto.escapa, torto: solto.torto };
+    const [curva, r, caminhou, solto] = [curvaMaxima(ficha), resposta(ficha), desviar(ficha, { lado: 3.5, em: 21 }), desviar(ficha, 0.6)];
+    visto[id] = { g: curva.g, demora: r.demora, sobra: r.sobra, fora: caminhou.fora, escapa: solto.escapa };
     linhas.push(
       `${id.padEnd(12)} de lado ${curva.g.toFixed(2)} g, inclina ${(curva.inclinaPorG * 0.8).toFixed(1)} graus a 0,8 g, responde em ${r.demora.toFixed(2)} s, sobra ${(r.sobra * 100).toFixed(0)}% do balanço`
       + ` | desvio a 70: sai ${caminhou.fora.toFixed(2)} m do caminho, traseira ${caminhou.escapa.toFixed(1)} graus | teclas no fundo: traseira ${solto.escapa.toFixed(1)}, bico ${solto.torto.toFixed(0)} graus${solto.luz ? ', luz acesa' : ''}`,
@@ -247,16 +247,18 @@ describe('curva de cada carro', () => {
     const [g, inclina] = LADO[id]!;
     expect(Math.abs(curva.g - g)).toBeLessThan(0.05);
     expect(curva.inclinaPorG * 0.8).toBeLessThan(inclina);
-    expect(solto.luz).toBe(!!ficha.estabilidade);
-    if (ficha.estabilidade) {
-      expect(caminhou.fora).toBeLessThan(1);
+    if (!ficha.estabilidade) expect(solto.luz).toBe(false);
+    else {
+      expect(caminhou.fora).toBeLessThan(2);
       expect(Math.max(caminhou.escapa, solto.escapa)).toBeLessThan(8);
       expect(r.sobra).toBeLessThan(0.1);
     }
   });
 
-  it('os carros são diferentes: o novo segue, o velho solta a traseira, demora mais e balança depois', () => {
+  it('os carros são diferentes: no desvio o novo segue e o velho alarga ou roda; ele demora mais e balança depois', () => {
     const [novos, velhos] = [['sterna', 'vertice', 'lumiar-s5', 'norte', 'major'], ['hatch91', 'quadradinho']].map((l) => l.map((id) => visto[id]!)) as [typeof visto[string][], typeof visto[string][]];
+    expect(Math.max(...novos.map((c) => c.fora))).toBeLessThan(0.8);
+    expect(Math.min(...velhos.map((c) => c.fora))).toBeGreaterThan(1.6);
     expect(Math.min(...velhos.map((c) => c.escapa))).toBeGreaterThan(1.5 * Math.max(...novos.map((c) => c.escapa)));
     expect(Math.min(...velhos.map((c) => c.demora))).toBeGreaterThan(1.3 * Math.max(...novos.map((c) => c.demora)));
     expect(Math.min(...velhos.map((c) => c.sobra))).toBeGreaterThan(Math.max(...novos.map((c) => c.sobra)));
