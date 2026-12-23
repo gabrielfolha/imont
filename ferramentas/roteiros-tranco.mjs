@@ -168,7 +168,7 @@ async function visitar(pagina, cdp, visita, foto) {
     if (!vida) return 'rua vazia';
     const [x, , z] = passeio.foto().pos;
     const perto = (l) => l.filter((p) => Math.hypot(p.x - x, p.z - z) < 60).length;
-    return `${vida.rodando.length} carros na rua, ${perto(vida.rodando)} a menos de 60 m; ${perto(vida.gente.multidao.pessoas.filter((p) => p.guia !== 'fora'))} pessoas a menos de 60 m`;
+    return `${vida.rodando.length} carros na rua, ${perto(vida.rodando)} a menos de 60 m, com ${vida.transito.entradas.ruasPerto().length} faixas de trânsito em volta; ${perto(vida.gente.multidao.pessoas.filter((p) => p.guia !== 'fora'))} pessoas a menos de 60 m`;
   });
   if (visita.foto) await foto('tranco-rua');
 
