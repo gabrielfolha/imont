@@ -61,7 +61,7 @@ const COMERCIOS: Record<TipoMarco, { nome: string; usos: readonly UsoPredio[] }>
   banco: { nome: 'Banco Cofrinho', usos: ['banco', 'comercio'] },
   escola: { nome: 'Escolinha Giz e Merenda', usos: ['escola', 'publico', 'comercio'] },
   hospital: { nome: 'Pronto-Socorro Boa Hora', usos: ['saude', 'predio', 'comercio'] },
-  salao: { nome: 'Salão Pé de Valsa', usos: ['igreja', 'esporte', 'galpao', 'comercio'] },
+  salao: { nome: 'Salão Pé de Valsa', usos: ['esporte', 'galpao', 'comercio'] },
 };
 
 /** Onde se mora. */
@@ -75,8 +75,12 @@ const ATE_O_VIZINHO = 5.4;
 
 const ladoDe = (fora: number): 1 | -1 => (fora >= 0 ? 1 : -1);
 
-/** As missões acontecem até esta distância do restaurante, em metros. */
-const EM_VOLTA = 1700;
+/** Até quantos metros do meio de uma fachada ainda se está na frente dela. */
+const NA_FRENTE = 9;
+
+/** Os lugares das missões ficam até esta distância do restaurante, em metros, e a ladeira mais forte se procura mais longe. */
+const EM_VOLTA = 900;
+const ATE_A_LADEIRA = 1700;
 
 interface Ladeira {
   pe: Lugar;
@@ -108,12 +112,13 @@ export class CidadeDaHistoria {
     return this.mapa.lotes?.restaurante ?? this.ruas.meio;
   }
 
-  /** Em que comércio da cidade cada missão acontece: de preferência num lote completado por regra, longe um do outro. */
+  /** Em que comércio da cidade cada missão acontece: no inventado para isso ou num prédio desse tipo, longe um do outro. */
   private inventar(comercios: readonly Comercio[], semente: number, prontos: readonly Marco[]): Marco[] {
     const r = sorteio(semente);
     const { miolo } = this;
     const deLonge = (c: { x: number; z: number }) => Math.hypot(c.x - miolo.x, c.z - miolo.z);
-    const perto = comercios.filter((c) => deLonge(c) < EM_VOLTA);
+    // lote murado não tem porta em que se entre
+    const perto = comercios.filter((c) => c.uso !== 'terreno' && deLonge(c) < EM_VOLTA);
     const saida: Marco[] = [];
     for (const [tipo, { nome, usos }] of Object.entries(COMERCIOS) as [TipoMarco, (typeof COMERCIOS)[TipoMarco]][]) {
       if (prontos.some((m) => m.tipo === tipo)) continue;
@@ -121,16 +126,20 @@ export class CidadeDaHistoria {
       const nota = (c: Comercio): number => {
         const vizinho = Math.min(400, ...outros.map((m) => Math.hypot(m.x - c.x, m.z - c.z)));
         const uso = usos.indexOf(c.uso);
-        // só o TIPO vem do dado aberto; o lote inventado ganha para não parecer que é o comércio de alguém.
-        // onde há bombas de verdade para abastecer, é ali
-        return (tipo === 'posto' && c.uso === 'posto' ? 500 : 0) + (c.porRegra ? 60 : 0) + (uso < 0 ? -80 : 40 - uso * 10) + Math.min(vizinho, 160) * 0.6 - Math.max(0, deLonge(c) - 600) * 0.06 + r() * 60;
+        // o que se ergueu para a história ganha de todos. Dos outros só o TIPO vem do dado aberto, e o nome é inventado
+        return (c.uso === tipo && c.porRegra ? 500 : 0) + (uso === 0 ? 60 : 0) + (uso < 0 ? -80 : 40 - uso * 10) + Math.min(vizinho, 160) * 0.6 - Math.max(0, deLonge(c) - 500) * 0.1 + r() * 60;
       };
+      let achado: Lugar | null = null;
       for (const { c } of perto.map((c) => ({ c, n: nota(c) })).sort((a, b) => b.n - a.n)) {
         const l = this.junto(c.x, c.z, 18);
         if (!l) continue;
-        saida.push({ tipo, nome, x: l.porta.x, z: l.porta.z });
+        achado ??= l;
+        // a vaga pode cair na frente do vizinho, que às vezes é um muro
+        if (Math.hypot(l.porta.x - c.x, l.porta.z - c.z) > NA_FRENTE) continue;
+        achado = l;
         break;
       }
+      if (achado) saida.push({ tipo, nome, x: achado.porta.x, z: achado.porta.z });
     }
     return saida;
   }
@@ -296,7 +305,7 @@ export class CidadeDaHistoria {
     let melhor: Ladeira | null = null;
     this.ruas.pecas.forEach((p, i) => {
       const e = p.via.estacoes[0]!;
-      if (p.tamanho < 30 || Math.hypot(e.x - miolo.x, e.z - miolo.z) > EM_VOLTA || !this.serve(i)) return;
+      if (p.tamanho < 30 || Math.hypot(e.x - miolo.x, e.z - miolo.z) > ATE_A_LADEIRA || !this.serve(i)) return;
       const sobe = this.ruas.rampa(i);
       const sentido = sobe > 0 ? 1 : -1;
       if (sentido < 0 && p.via.maoUnica) return;

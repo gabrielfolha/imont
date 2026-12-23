@@ -4,7 +4,7 @@ import { cadernoNovo } from '../src/historia/caderno';
 import { Ensaio, type Plano, TOCADAS } from '../src/historia/ensaio';
 import { MISSOES } from '../src/historia/missoes';
 import type { Fim } from '../src/historia/motor';
-import type { Missao } from '../src/historia/tipos';
+import type { Lugar, Missao } from '../src/historia/tipos';
 import type { Objeto } from '../src/mapa/objetos';
 import { buscar } from '../src/planejador/busca';
 import { Colisao } from '../src/planejador/colisao';
@@ -28,6 +28,14 @@ const seguir: Roteiro = (e) => e.seguir();
 const adiante = (e: Ensaio, lugar: string, metros: number) => {
   const l = e.motor.ativa!.lugares[lugar]!;
   return { x: l.x + Math.sin(l.rumo) * metros, z: l.z + Math.cos(l.rumo) * metros, rumo: l.rumo };
+};
+
+/** Um lugar de parar a umas quadras deste, e não só do outro lado da esquina. */
+const longeDe = (l: Lugar): Lugar => {
+  const r = sorteio(5);
+  let p = l;
+  while (Math.hypot(p.x - l.porta.x, p.z - l.porta.z) < 145) p = cidade.aMetros(l, [170, 420], r);
+  return p;
 };
 
 /** Tira o carro do lado, sai com o da noiva e leva para o salão. */
@@ -91,7 +99,7 @@ const CASOS: Record<string, Caso> = {
     outros: [
       { final: 'fechou', roteiro: enrolar },
       // para longe e termina a pé
-      { final: 'caminhada', roteiro: (e) => (e.ir(cidade.aMetros(e.motor.destinos[0]!, [170, 420], sorteio(5))), e.andar(e.motor.destinos[0]!.porta), e.esperar(() => false, 1), e.pegar('meu'), e.fim) },
+      { final: 'caminhada', roteiro: (e) => (e.ir(longeDe(e.motor.destinos[0]!)), e.andar(e.motor.destinos[0]!.porta), e.esperar(() => false, 1), e.pegar('meu'), e.fim) },
       // deixa o carro atravessado
       { final: 'torto', roteiro: (e) => (e.ir(adiante(e, 'banco', 0)), Object.assign(e.aqui, { rumo: e.aqui.rumo + 0.7 }), e.esperar(() => false, 1), e.andar(e.motor.destinos[0]!.porta), e.esperar(() => false, 1), e.pegar('meu'), e.fim) },
     ],
