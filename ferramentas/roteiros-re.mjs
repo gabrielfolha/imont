@@ -1,7 +1,9 @@
 // A câmera de ré, os espelhos e o mouse. Mesmo formato de roteiros-jogo.mjs.
+import { fluidez } from './roteiros-jogo.mjs';
+import { lugares, mundoUnico } from './roteiros-unico.mjs';
 
-/** Um carro de cada lado e atrás do que se dirige, com a frente a `longe` metros do para-choque dele. */
-const porAtras = (pagina, longe, lado) => pagina.evaluate(([d, l]) => {
+/** Dois carros atrás do que se dirige, com a frente a `longe` metros do para-choque dele, cada um tantos metros para a esquerda. */
+const porAtras = (pagina, longe, lados = [1.5, -1.5]) => pagina.evaluate(([d, l]) => {
   const { partida } = window.__imont.jogo;
   const { pos: [x, y, z], rot } = partida.dele.objeto;
   const rumo = 2 * Math.atan2(rot[1], rot[3]);
@@ -9,11 +11,11 @@ const porAtras = (pagina, longe, lado) => pagina.evaluate(([d, l]) => {
   const f = partida.ficha;
   partida.frota.carros.filter((o) => o !== partida.dele).slice(0, 2).forEach((o, i) => {
     const g = o.carro.ficha;
-    const [a, b] = [(i ? -1 : 1) * l, -(f.comprimento - f.entreEixos / 2 - f.balancoDianteiro) - d - g.entreEixos / 2 - g.balancoDianteiro];
+    const [a, b] = [l[i], -(f.comprimento - f.entreEixos / 2 - f.balancoDianteiro) - d - g.entreEixos / 2 - g.balancoDianteiro];
     o.carro.colocar([x + a * c + b * s, y + 0.01, z - a * s + b * c], rot);
     partida.frota.saltar(o);
   });
-}, [longe, lado]);
+}, [longe, lados]);
 
 /** Põe o carro no meio da rua, parado e com o volante assim, na ré ou para a frente. */
 const parar = (pagina, volante, re) => pagina.evaluate(([v, r]) => {
@@ -51,7 +53,7 @@ export async function espelhosDistancia({ pagina, foto }) {
     for (const re of [false, true]) {
       await parar(pagina, 0, re);
       for (const longe of [1, 3]) {
-        await porAtras(pagina, longe, 1.9);
+        await porAtras(pagina, longe);
         await pagina.waitForTimeout(1300);
         await foto(`espelhos-${quando}-${re ? 're' : 'frente'}-${longe}m`);
       }
@@ -66,9 +68,10 @@ export async function espelhosDistancia({ pagina, foto }) {
 /** A câmera de ré com o volante reto, a meio curso e no batente, de fora e ao volante, e um pedaço de cada carro. */
 export async function cameraRe({ pagina, foto }) {
   await pagina.evaluate(() => { const t = window.__imont; t.comandar({}); t.missao(0); t.por(0, 6, 0); });
-  await porAtras(pagina, 1.6, 1.9);
-  for (const [volante, camera, nome] of [[0, 'atras', 'reta'], [0.5, 'atras', 'meio'], [-1, 'motorista', 'batente']]) {
+  for (const [volante, camera, nome, carro] of [[0, 'atras', 'reta', false], [0.6, 'atras', 'volante', false], [0, 'atras', 'carro-1m', true], [-1, 'motorista', 'batente', true]]) {
     await pagina.evaluate((c) => window.__imont.camera(c), camera);
+    // um bem atrás, a 1 m, e o outro longe, fora da conta
+    await porAtras(pagina, carro ? 1 : 14, [0.25, carro ? -1.8 : -1.5]);
     await parar(pagina, volante, true);
     await pagina.waitForTimeout(1300);
     await foto(`re-${nome}`);
@@ -84,7 +87,7 @@ export async function cameraRe({ pagina, foto }) {
   const carros = (process.env.CARROS ?? 'hatch91,major,norte,carreto,picolo,tufao').split(',');
   for (const id of carros) {
     await pagina.evaluate(async (c) => { const t = window.__imont; await t.carro(c); t.missao(0); t.por(0, 6, 0); }, id);
-    await porAtras(pagina, 1.6, 1.9);
+    await porAtras(pagina, 1.6);
     await parar(pagina, 0.6, true);
     await pagina.waitForTimeout(1500);
     const caixa = await pagina.evaluate(() => { const { x, y, width, height } = document.querySelector('.cameraRe').getBoundingClientRect(); return { x, y, width, height }; });
@@ -155,4 +158,42 @@ export async function mouse({ pagina, foto }) {
   await pagina.keyboard.press('Escape');
   await pagina.waitForTimeout(300);
   await diz('outro Esc');
+}
+
+/**
+ * Tudo numa ida só: a abertura, a placa de vídeo, as fotos da ré e dos espelhos, o mouse e, com o tempo que sobrar até
+ * MINUTOS, o mundo único com a ré engatada em duas janelas. Uma parte que falha não leva as outras.
+ */
+export async function conferirRe({ pagina, foto }) {
+  const inicio = Date.now();
+  const sobra = () => Number(process.env.MINUTOS ?? 5) - (Date.now() - inicio) / 60_000;
+  const parte = async (nome, fazer, precisa = 0.3) => {
+    if (sobra() < precisa) return console.log(`== ${nome}: pulado, faltam ${sobra().toFixed(1)} min`);
+    console.log(`== ${nome}`);
+    try {
+      await fazer();
+    } catch (e) {
+      console.log(`FALHOU: ${e.message.split('\n')[0]}`);
+      await foto(`falhou-${nome}`);
+    }
+  };
+  const abrir = async (consulta = '') => {
+    await pagina.goto(new URL(`/imont/${consulta}`, pagina.url()).href);
+    await pagina.waitForFunction(() => window.__imont, null, { timeout: 60_000 });
+    await pagina.waitForTimeout(800);
+  };
+  await parte('abertura', () => fluidez({ pagina, foto }));
+  await parte('placa', async () => { await abrir(); await medirRe({ pagina }); });
+  await parte('camera', () => cameraRe({ pagina, foto }));
+  await parte('espelhos', async () => { await abrir(); await espelhosDistancia({ pagina, foto }); });
+  await parte('mouse', async () => { await abrir(); await mouse({ pagina, foto }); });
+  await parte('lugares', async () => {
+    process.env.RE = '1';
+    for (const [width, height] of [[1280, 705], [1440, 900]]) {
+      await pagina.setViewportSize({ width, height });
+      await abrir('?mundo');
+      await lugares({ pagina, foto });
+    }
+  }, 1);
+  await parte('mundo', async () => { await abrir('?mundo'); await mundoUnico({ pagina, foto }); }, 1);
 }
