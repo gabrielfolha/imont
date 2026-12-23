@@ -125,7 +125,10 @@ const diamante: DesenhoRoda = {
   },
 };
 
-export const rodas: readonly DesenhoRoda[] = [acoCalota, ligaNove, diamante];
+/** As de fábrica de cada carro, em `src/carros/<id>/rodas.ts`. As do ônibus são duplas e só servem nele. */
+const deFabrica = Object.values(import.meta.glob<{ rodasNovas?: readonly DesenhoRoda[] }>(['../*/rodas.ts', '!../onibus/rodas.ts'], { eager: true })).flatMap((m) => m.rodasNovas ?? []);
+
+export const rodas: readonly DesenhoRoda[] = [acoCalota, ligaNove, diamante, ...deFabrica];
 
 const prontas = new Map<string, BufferGeometry>();
 
@@ -141,6 +144,7 @@ export function geometriaRoda(id: string, raio: number, largura: number, leve = 
     construirPneu(m, med);
     d.construir(m, med);
     g = m.geometria();
+    g.name = id;
     prontas.set(chave, g);
   }
   return g;

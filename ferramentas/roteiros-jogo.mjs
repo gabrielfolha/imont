@@ -590,14 +590,14 @@ export async function garagem({ pagina, foto }) {
   await foto('box-1');
   await botao('Vermelho').click();
   await botao('Sólido').click();
-  await botao('Diamante 19').click();
+  await botao('Rodas: próxima').click();
   await pagina.mouse.move(900, 420);
   await pagina.mouse.down();
   await pagina.mouse.move(1130, 400, { steps: 8 });
   await pagina.mouse.up();
   await pagina.waitForTimeout(500);
   await foto('box-2');
-  const outro = process.env.CARRO ?? 'Hatch 91';
+  const outro = process.env.OUTRO ?? 'Hatch 91';
   await tempo(`trazer ${outro}`, async () => { await botao(outro).click(); await pagina.waitForFunction((n) => window.__imont.jogo.garagem.montado?.ficha.nome === n, outro); });
   await botao('Azul-marinho').click();
   await pagina.waitForTimeout(400);
@@ -638,4 +638,33 @@ export async function teclado({ pagina, foto }) {
   await foto('seta-q');
   await t.press('KeyE');
   console.log('E                ', await pagina.evaluate(() => window.__imont.jogo.partida.setas.lado));
+}
+
+/** Cada carro da garagem no prato e, na rua, por dentro e por trás. CARROS="a,b" limita os ids. */
+export async function frota({ pagina, foto }) {
+  const todos = await pagina.evaluate(async () => { window.__imont.jogo.abrirGaragem(); return [...document.querySelectorAll('.garagem .escolha')][0].querySelectorAll('button').length; });
+  const nomes = await pagina.evaluate(() => [...document.querySelector('.garagem .escolha').querySelectorAll('button')].map((b) => b.textContent));
+  console.log(todos, 'carros');
+  const quais = process.env.CARROS?.split(',');
+  for (const [i, nome] of nomes.entries()) {
+    if (quais && !quais.includes(nome)) continue;
+    if (await pagina.evaluate(() => window.__imont.jogo.tela !== 'garagem')) await pagina.evaluate(() => { window.__imont.jogo.pausar(); window.__imont.jogo.abrirGaragem(); });
+    const a = Date.now();
+    await pagina.evaluate((n) => [...document.querySelector('.garagem .escolha').querySelectorAll('button')].find((b) => b.textContent === n).click(), nome);
+    await pagina.waitForFunction((n) => window.__imont.jogo.garagem.montado?.ficha.nome === n, nome);
+    const trouxe = Date.now() - a;
+    await pagina.waitForTimeout(250);
+    await foto(`frota-${i}-a`);
+    const b = Date.now();
+    await pagina.evaluate(() => window.__imont.jogo.garagem.sair());
+    await pagina.waitForFunction(() => window.__imont.jogo.tela !== 'garagem');
+    const saiu = Date.now() - b;
+    await pagina.evaluate(() => { window.__imont.comandar({ frente: 0.5 }); window.__imont.missao(0); window.__imont.camera('motorista'); });
+    await pagina.waitForTimeout(900);
+    await foto(`frota-${i}-b`);
+    await pagina.evaluate(() => window.__imont.camera('atras'));
+    await pagina.waitForTimeout(500);
+    await foto(`frota-${i}-c`);
+    console.log(nome.padEnd(14), `trouxe em ${trouxe} ms, saiu em ${saiu} ms`, await pagina.evaluate(() => { const { velocidade, marcha } = window.__imont.estado; return `${(velocidade * 3.6).toFixed(1)} km/h ${marcha}`; }));
+  }
 }
