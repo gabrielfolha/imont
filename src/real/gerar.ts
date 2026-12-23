@@ -4,7 +4,6 @@ import { LOTES_DOS_MARCOS, comercioDeLonge, comercioDePerto } from './comercio';
 import { type Bloco, type LoteReservado, chaveBloco } from './formato';
 import { type Malha, Tecelao } from './malha';
 import { tecerCruzamento } from './cruzamentos';
-import { tecerSemaforos } from './mobiliario';
 import { type MalhaCrua, construirPredios } from './fachadas';
 import { type Parado, carrosParados } from './parados';
 import { tecerColisao } from './predios';
@@ -58,10 +57,7 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   if (calcadas) tecerCalcadas(t, calcadas, 'colisao', 'canteiro');
   if (bloco) {
     for (const v of bloco.vias) tecerVia(t, v);
-    for (const c of bloco.cruzamentos) {
-      tecerCruzamento(t, c);
-      tecerSemaforos(t, c);
-    }
+    for (const c of bloco.cruzamentos) tecerCruzamento(t, c);
     for (const p of comercio.fechados) tecerColisao(t, p, chao.altura);
   }
   // a entrada dos lotes abertos tem 4,4 m: carro parado a menos de 6 m do meio dela, do lado da rua em que ela fica, sai

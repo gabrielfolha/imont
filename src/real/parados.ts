@@ -1,4 +1,5 @@
 import { type Quat, cruz, deEixos, unitario } from '../fisica/matematica';
+import { pontoDaRua } from '../transito/ponto-da-rua';
 import type { PecaVia } from './formato';
 import { Pista } from './vias';
 
@@ -72,12 +73,13 @@ export function ladosComVaga(via: PecaVia): (1 | -1)[] {
   return lados;
 }
 
-/** Os carros parados desta peça de rua: longe de esquina, de faixa de pedestre, de entrada de garagem e de lombada. */
+/** Os carros parados desta peça de rua: longe de esquina, de faixa de pedestre, de entrada de garagem, de lombada e do ponto de ônibus. */
 export function carrosParados(via: PecaVia): Parado[] {
   const cheio = ocupacao(via);
   if (cheio === 0) return [];
   const p = new Pista(via);
   const saida: Parado[] = [];
+  const ponto = pontoDaRua(via);
   const longeDaPonta = (ponta: PecaVia['pontas'][number]) => (!ponta.cruzamento ? 0 : ponta.faixaPedestre ? 9 : 5) + VAGA.comprimento / 2;
   const [ini, fim] = [p.s0 + longeDaPonta(via.pontas[0]), p.s1 - longeDaPonta(via.pontas[1])];
   for (const lado of ladosComVaga(via)) {
@@ -90,6 +92,7 @@ export function carrosParados(via: PecaVia): Parado[] {
       if (sorte(via.trecho, k, lado) > cheio) continue;
       if (via.livres.some((l) => l.lado === lado && meio > l.s0 - 2.4 && meio < l.s1 + 2.4)) continue;
       if (via.rebaixos.some((r) => r.lado === lado && Math.abs(r.s - meio) < r.largura / 2 + 0.6 + 2.3)) continue;
+      if (ponto && lado < 0 && meio > ponto.de - 2.4 && meio < ponto.ate + 2.4) continue;
       if (via.defeitos.some((d) => (d.tipo === 'lombada' || d.tipo === 'valeta') && Math.abs(d.s - meio) < 4.5)) continue;
       const acaso = (n: number) => sorte(via.trecho * 31 + n, k, lado);
       const s = meio + (acaso(1) - 0.5) * 0.5;
