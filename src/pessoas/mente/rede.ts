@@ -27,6 +27,35 @@ export interface RedeAPe {
   travessias: readonly Travessia[];
 }
 
+const QUADRA = 24;
+const grades = new WeakMap<RedeAPe, Map<string, Passeio[]>>();
+
+/** As calçadas que passam a menos de `raio` metros deste ponto, e às vezes uma ou outra a mais. */
+export function passeiosPerto(rede: RedeAPe, x: number, z: number, raio: number): Set<Passeio> {
+  let g = grades.get(rede);
+  if (!g) {
+    grades.set(rede, (g = new Map()));
+    for (const p of rede.passeios) {
+      p.pontos.forEach((b, i) => {
+        const a = p.pontos[Math.max(0, i - 1)]!;
+        for (let q = Math.floor(Math.min(a[0], b[0]) / QUADRA); q <= Math.floor(Math.max(a[0], b[0]) / QUADRA); q++) {
+          for (let r = Math.floor(Math.min(a[2], b[2]) / QUADRA); r <= Math.floor(Math.max(a[2], b[2]) / QUADRA); r++) {
+            const k = `${q} ${r}`;
+            const l = g!.get(k);
+            if (!l) g!.set(k, [p]);
+            else if (l.at(-1) !== p) l.push(p);
+          }
+        }
+      });
+    }
+  }
+  const saida = new Set<Passeio>();
+  for (let q = Math.floor((x - raio) / QUADRA); q <= Math.floor((x + raio) / QUADRA); q++) {
+    for (let r = Math.floor((z - raio) / QUADRA); r <= Math.floor((z + raio) / QUADRA); r++) for (const p of g.get(`${q} ${r}`) ?? []) saida.add(p);
+  }
+  return saida;
+}
+
 /** Um ponto na calçada: em que passeio, a quantos metros do começo, e quanto para o lado do meio. */
 export interface Lugar {
   passeio: string;
@@ -148,10 +177,15 @@ export class Caminhos {
     return this.arestas.get(id)!.comprimento;
   }
 
-  /** O ponto da calçada mais perto de (x, z). */
-  achar(x: number, z: number): Lugar {
+  /** O ponto da calçada mais perto de (x, z), e a quantos metros dele. */
+  achar(x: number, z: number): Lugar & { longe: number } {
+    const perto = this.acharEntre(passeiosPerto(this.rede, x, z, 12), x, z);
+    return perto.longe < 12 ? perto : this.acharEntre(this.rede.passeios, x, z);
+  }
+
+  private acharEntre(passeios: Iterable<Passeio>, x: number, z: number): Lugar & { longe: number } {
     let [melhor, menor]: [Lugar, number] = [{ passeio: this.rede.passeios[0]!.id, metros: 0 }, Infinity];
-    for (const p of this.rede.passeios) {
+    for (const p of passeios) {
       let s = 0;
       for (let i = 1; i < p.pontos.length; i++) {
         const [a, b] = [p.pontos[i - 1]!, p.pontos[i]!];
@@ -162,7 +196,7 @@ export class Caminhos {
         s += l;
       }
     }
-    return melhor;
+    return { ...melhor, longe: menor };
   }
 
   /** O caminho mais curto entre dois lugares. Atravessar custa um pouco mais do que os metros da faixa. */

@@ -53,6 +53,10 @@ function beiras(f: Forma2 & { tipo: 'caixa' }): [number, number][] {
   return saida;
 }
 
+/** Dois carros a menos de `folga` metros um do outro? */
+export const encostados = (a: Forma2 & { tipo: 'caixa' }, b: Forma2, folga = 0.25): boolean =>
+  beiras(a).some(([x, z]) => distancia(b, x, z).d < folga) || (b.tipo === 'caixa' && beiras(b).some(([x, z]) => distancia(a, x, z).d < folga));
+
 export const emCima = (c: CarroVisto, area: Forma2, t = 0): boolean => beiras(c.forma).some(([x, z]) => distancia(area, x + c.vx * t, z + c.vz * t).d < 0);
 
 export type Vez = 'livre' | 'carro' | 'parado em cima';

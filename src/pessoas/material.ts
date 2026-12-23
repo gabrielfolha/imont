@@ -1,4 +1,5 @@
-import { type IUniform, MeshStandardMaterial } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping } from 'three';
+import { ALTO, INCLINA, LARGO, PECAS, mapaDePregas } from './corpo/pregas';
 
 /** Estampas desenhadas pela conta, em metros do pano, sem textura. A ordem é a de ESTAMPAS. */
 const PANO = /* glsl */ `
@@ -24,51 +25,85 @@ const PANO = /* glsl */ `
       return base * (1.0 + (t - 0.5) * 0.28 * longe + m * 0.07);
     }
     if (tipo == 5.0) return mix(base, outra, smoothstep(0.004, 0.0, abs(abs(p.y - 0.29) - 0.018) - 0.012));
-    if (tipo == 6.0) { float f = smoothstep(0.003, 0.0, abs(abs(p.y - 0.24) - 0.085) - 0.024); return mix(base, outra * 1.25, f); }
-    if (tipo == 7.0) {
-      float f = sin(p.x * 610.0 + sin(p.y * 31.0 + p.x * 90.0) * 2.6) * 0.45 + sin(p.x * 1370.0 + p.y * 47.0) * 0.35 + sin(p.x * 173.0 - p.y * 21.0) * 0.4;
-      return mix(base, outra, clamp(0.4 + f * 0.42 * longe, 0.0, 1.0));
-    }
+    // duas faixas no peito e na manga, e duas na canela
+    if (tipo == 6.0) { float y = p.y > 0.5 ? p.y - 0.47 : p.y; return mix(base, outra * 1.25, smoothstep(0.003, 0.0, abs(abs(y - 0.24) - 0.085) - 0.024)); }
     return base;
   }`;
 
-/** Dobras largas e trama fina do pano: mexem só na normal, e somem de longe. */
-const DOBRA = /* glsl */ `
-  float relevoPano(vec2 p) {
-    float a = sin(p.y * 46.0 + sin(p.x * 21.0) * 1.7) * sin(p.x * 17.0 + p.y * 13.0);
-    float b = sin(p.x * 39.0 - p.y * 57.0 + a * 1.4);
-    return a * 0.0019 + b * 0.0011;
-  }
-  vec3 amassar(vec3 n, vec3 olho, vec2 p, float quanto) {
-    vec3 dx = dFdx(olho), dy = dFdy(olho);
-    float h = relevoPano(p);
-    vec2 d = vec2(dFdx(h), dFdy(h)) * quanto;
-    vec3 r1 = cross(dy, n), r2 = cross(n, dx);
-    float det = dot(dx, r1);
-    vec3 g = sign(det) * (d.x * r1 + d.y * r2);
-    return normalize(abs(det) * n - g);
+/**
+ * De perto: pregas, costura e trama do pano, poros e barba, fios de cabelo. Tudo vem de uma textura só (corpo/pregas.ts), que traz a
+ * inclinação em volta e ao longo do pano, o tom e uma máscara. `vDobra` é o lugar nela, a força e os metros até a barra.
+ */
+const PREGAS = /* glsl */ `
+  uniform sampler2D pregas;
+  vec3 enrugar(vec3 n, vec3 olho, vec2 lugar, vec2 inclina) {
+    vec3 px = dFdx(olho), py = dFdy(olho);
+    vec2 a = dFdx(lugar), b = dFdy(lugar);
+    vec3 r = cross(py, n), s = cross(n, px);
+    vec3 volta = r * a.x + s * b.x, longo = r * a.y + s * b.y;
+    float tv = dot(volta, volta), tl = dot(longo, longo);
+    if (tv == 0.0 || tl == 0.0) return n;
+    return normalize(n - volta * inversesqrt(tv) * inclina.x - longo * inversesqrt(tl) * inclina.y);
   }`;
 
-const uniformes: Record<string, IUniform> = {};
+const COR_DE_PERTO = /* glsl */ `
+  float tipo = floor(vPano.x + 0.5);
+  vec4 prega = texture2D(pregas, vDobra.xy);
+  bool ehPele = tipo == 8.0, ehFio = tipo == 7.0;
+  // fio de cabelo acaba em fio, não em linha
+  if (ehFio && prega.a > vDobra.z * 1.02 + 0.0001) discard;
+  float tomDoPano = vDobra.z > 0.0 ? prega.b * 2.0 : 1.0;
+  vec3 cor = ehPele || ehFio ? vColor.rgb : estampar(vColor.rgb, vCor2, vPano.xyz);
+  float segunda = ehPele ? min(1.0, vDobra.z * (0.25 + 0.75 * prega.a)) : ehFio ? 0.0 : vDobra.z > 0.0 ? prega.a : 0.0;
+  if (!ehPele && !ehFio) {
+    float fino = max(0.0016, fwidth(vDobra.w));
+    tomDoPano *= 1.0 - 0.3 * max(0.0, 1.0 - abs(vDobra.w - 0.017) / fino) * 0.0016 / fino - 0.25 * max(0.0, 1.0 - vDobra.w / 0.003);
+    // trama: só a um palmo do olho
+    vec2 t = vPano.yz * 3600.0;
+    tomDoPano *= 1.0 + 0.09 * sin(t.x) * sin(t.y) * clamp(1.0 - fwidth(t.y) * 0.5, 0.0, 1.0);
+  }
+  diffuseColor.rgb = mix(cor, vCor2, segunda) * tomDoPano;`;
+const COR_DE_LONGE = /* glsl */ `
+  float tipo = floor(vPano.x + 0.5);
+  diffuseColor.rgb = tipo == 8.0 ? mix(vColor.rgb, vCor2, min(1.0, vDobra.z * 0.55)) : tipo == 7.0 ? vColor.rgb : estampar(vColor.rgb, vCor2, vPano.xyz);`;
+const NORMAL_DE_PERTO = /* glsl */ `
+  float forcaDaPrega = ehPele ? 0.6 : ehFio ? 1.0 : vDobra.z;
+  if (forcaDaPrega > 0.0) normal = enrugar(normal, -vViewPosition, vDobra.xy, (prega.rg * 2.0 - 1.0) * ${INCLINA.toFixed(2)} * forcaDaPrega);`;
+/** Contorno claro de luz do céu, que destaca a pessoa do fundo; na pele ele é quente, da luz que passa por dentro dela. */
+const CONTORNO = /* glsl */ `
+  outgoingLight += diffuseColor.rgb * (tipo == 8.0 ? vec3(0.95, 0.5, 0.42) : vec3(0.55, 0.62, 0.75)) * 0.3 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
+  #include <opaque_fragment>`;
 
-/** Um material só para todo mundo: cor no ponto, estampa e aspereza no atributo `pano`. */
-export function criarMaterialPessoa(): MeshStandardMaterial {
+let textura: DataTexture | null = null;
+/** Só é chamada quando já há malha para desenhar, com as pregas pintadas. */
+function texturaDePregas(): DataTexture {
+  if (textura) return textura;
+  textura = new DataTexture(mapaDePregas(), LARGO, ALTO * PECAS.length);
+  textura.wrapS = RepeatWrapping;
+  textura.magFilter = LinearFilter;
+  textura.minFilter = LinearMipmapLinearFilter;
+  textura.generateMipmaps = true;
+  textura.anisotropy = 4;
+  textura.needsUpdate = true;
+  return textura;
+}
+
+/** Dois materiais para todo mundo: o de perto, com pregas e fios, e o de longe, que não lê textura nenhuma. */
+export function criarMaterialPessoa(perto: boolean): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
-  m.name = 'pessoa';
+  m.name = perto ? 'pessoa' : 'pessoa-longe';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniformes);
+    if (perto) s.uniforms.pregas = { value: texturaDePregas() };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 cor2; attribute vec4 pano; varying vec3 vCor2; varying vec4 vPano;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCor2 = cor2; vPano = pano;');
+      .replace('#include <common>', '#include <common>\nattribute vec3 cor2; attribute vec4 pano; attribute vec4 dobra; varying vec3 vCor2; varying vec4 vPano; varying vec4 vDobra;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCor2 = cor2; vPano = pano; vDobra = dobra;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vCor2; varying vec4 vPano;\n${PANO}\n${DOBRA}`)
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = estampar(vColor.rgb, vCor2, vPano.xyz);')
+      .replace('#include <common>', `#include <common>\nvarying vec3 vCor2; varying vec4 vPano; varying vec4 vDobra;\n${PANO}\n${perto ? PREGAS : ''}`)
+      .replace('#include <color_fragment>', perto ? COR_DE_PERTO : COR_DE_LONGE)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vPano.w, 0.05, 1.0);')
-      // pano tem aspereza de 0,84 para cima; pele, cabelo e plástico ficam lisos
-      .replace('#include <normal_fragment_maps>', 'if (vPano.w > 0.84) normal = amassar(normal, -vViewPosition, vPano.yz, clamp(1.0 - vViewPosition.z / 16.0, 0.0, 1.0));')
-      // contorno claro de luz do céu: destaca a pessoa do fundo sem mudar a cor
-      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.55, 0.62, 0.75) * 0.32 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);\n#include <opaque_fragment>');
+      .replace('#include <normal_fragment_maps>', perto ? NORMAL_DE_PERTO : '')
+      .replace('#include <opaque_fragment>', CONTORNO);
   };
-  m.customProgramCacheKey = () => 'pessoa-1';
+  m.customProgramCacheKey = () => (perto ? 'pessoa-perto-2' : 'pessoa-longe-2');
   return m;
 }

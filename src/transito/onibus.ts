@@ -47,6 +47,14 @@ export class LinhaDeOnibus {
     return depois.find((id) => this.vias.includes(id) || rede.vias.get(id)!.depois.some((d) => this.vias.includes(d)));
   }
 
+  /** Numa rua estreita ele vai um palmo para o lado livre, longe dos carros parados. */
+  private aperto(m: Motorista): number {
+    const { livre } = m.trecho(m.s + 4).via;
+    if (!livre) return 0;
+    const falta = (d: number) => Math.max(0, m.veiculo.largura / 2 + 0.12 - d);
+    return Math.max(-0.35, Math.min(0.35, falta(livre.direita) - falta(livre.esquerda)));
+  }
+
   /** Metros até onde precisa parar no ponto, ou nulo se não há ponto à frente. */
   passo(m: Motorista, rede: RedeViaria, dt: number): number | null {
     // voltou ao começo da linha: os metros recomeçam
@@ -61,9 +69,10 @@ export class LinhaDeOnibus {
     }
     if (falta === null) {
       this.seta = m.lado < -0.1 ? 1 : 0;
+      m.querLado = this.aperto(m);
       return null;
     }
-    m.querLado = falta < 16 ? -encosta : 0;
+    m.querLado = falta < 16 ? -encosta : this.aperto(m);
     this.seta = falta < 30 ? -1 : 0;
     if (this.parado === 'não' && m.v < 0.05 && falta < 1.2) this.parado = 'abrindo';
     if (this.parado === 'abrindo' && (this.portas = Math.min(1, this.portas + dt / PORTA)) === 1) {

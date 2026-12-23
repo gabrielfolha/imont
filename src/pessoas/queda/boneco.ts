@@ -12,6 +12,9 @@ const SEM: Quat = [0, 0, 0, 1];
 
 type NomeParte = 'quadril' | 'peito' | 'cabeca' | 'bracoE' | 'bracoD' | 'antebracoE' | 'antebracoD' | 'coxaE' | 'coxaD' | 'canelaE' | 'canelaD';
 
+/** Dedos e calcanhar, a partir do tornozelo. */
+const PONTAS_DO_PE: readonly V3[] = [[0, -0.05, 0.17], [0, -0.06, -0.06]];
+
 interface Parte {
   nome: NomeParte;
   corpo: CorpoSolto;
@@ -64,14 +67,14 @@ export class Boneco {
       this.por[nome] = p;
     };
     const topo = (em('pescoco')[1] - em('peito')[1]) / 2;
-    cria('quadril', { forma: { tipo: 'caixa', meia: [m.ombro * 0.74, 0.1 * k, 0.098 * k + gordo] }, massa: 15, inercia: 1.6 }, [0, 0.03 * k, 0]);
-    cria('peito', { forma: { tipo: 'caixa', meia: [m.ombro * 0.82, topo + 0.03 * k, 0.1 * k + gordo] }, massa: 20, inercia: 1.4 }, [0, topo - 0.02 * k, 0.012 * k]);
-    cria('cabeca', { forma: { tipo: 'bola', raio: 0.112 * m.cabeca }, massa: 5, inercia: 2, amortece: 1.5 }, [0, 0.075 * m.cabeca, 0.01 * k]);
+    cria('quadril', { forma: { tipo: 'caixa', meia: [m.ombro * 0.74, 0.1 * k, 0.118 * k + gordo] }, massa: 15, inercia: 1.6 }, [0, 0.03 * k, 0.016 * k]);
+    cria('peito', { forma: { tipo: 'caixa', meia: [m.ombro * 0.82, topo + 0.03 * k, 0.108 * k + gordo] }, massa: 20, inercia: 1.4 }, [0, topo - 0.02 * k, 0.045 * k]);
+    cria('cabeca', { forma: { tipo: 'bola', raio: 0.13 * m.cabeca }, massa: 5, inercia: 2, amortece: 1.5 }, [0, 0.085 * m.cabeca, 0.02 * k]);
     for (const l of LADOS) {
       this.membro(a, cria, `braco${l}`, null, m.braco, 0.047 * k, 2.6, 6);
       this.membro(a, cria, `antebraco${l}`, `braco${l}`, m.antebraco + 0.11 * k, 0.036 * k, 2, 7);
       this.membro(a, cria, `coxa${l}`, null, m.coxa, 0.07 * k, 8, 2);
-      this.membro(a, cria, `canela${l}`, `coxa${l}`, m.canela + m.tornozelo * 0.5, 0.05 * k, 4.5, 3);
+      this.membro(a, cria, `canela${l}`, `coxa${l}`, m.canela + m.tornozelo * 0.5, 0.056 * k, 4.5, 3);
     }
   }
 
@@ -249,16 +252,22 @@ export class Boneco {
     pose.por(o, misturarQuat(pose.ler(O[o]), alvo, t));
   }
 
-  /** Dobra do tornozelo que não enfia a ponta do pé no chão. */
+  /** Dobra do tornozelo que não enfia nem a ponta nem o calcanhar no chão. */
   private doPe(l: 'E' | 'D', canela: Quat): number {
     const { medidas: m } = this.e;
     const p = this.por[`canela${l}`].corpo;
     const tornozelo = p.ponto([0, (m.canela + m.tornozelo * 0.5) / 2 - m.canela, 0]);
-    for (const a of [0.45, 0.1, 0.9, -0.25, 1.35]) {
-      const ponta = soma(tornozelo, girar(juntar(canela, giro(a)), [0, -0.05 * m.k, 0.17 * m.k]));
-      if (ponta[1] > this.chao(ponta[0], ponta[2]) + 0.01) return a;
+    let [melhor, folga] = [0.45, -Infinity];
+    for (const a of [0.4, 0.1, 0.8, -0.25, 1.2]) {
+      const q = juntar(canela, giro(a));
+      const livre = Math.min(...PONTAS_DO_PE.map((v) => {
+        const p = soma(tornozelo, girar(q, vezes(v, m.k)));
+        return p[1] - this.chao(p[0], p[2]);
+      }));
+      if (livre > 0) return a;
+      if (livre > folga) [melhor, folga] = [a, livre];
     }
-    return 0.1;
+    return melhor;
   }
 
   destruir(): void {
