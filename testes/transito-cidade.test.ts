@@ -104,7 +104,7 @@ describe('vida em volta de quem joga', () => {
     olhar();
     const arredor = gente.acompanharFoco(visao.escondido, (p) => {
       mudancas++;
-      if (!visao.escondido(p.x, p.z)) aVista.push(`pessoa ${p.id} surge em ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
+      if (!visao.escondido(p.x, p.z)) aVista.push(`pessoa ${p.id} surge a ${Math.hypot(p.x - gente.foco!.x, p.z - gente.foco!.z).toFixed(0)} m, em ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
     });
     t.entradas.escondido = visao.escondido;
     t.espalhar();
