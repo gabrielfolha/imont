@@ -24,6 +24,15 @@ const lendo = (pagina) => pagina.evaluate(() => {
   });
 });
 
+/** Tempo (ms) sem sair do lugar que já é estar travado. */
+const PACIENCIA = 20_000;
+const parado = (pagina) => pagina.evaluate(() => {
+  const { jogo, estado: { x, z, marcha, tela, velocidade } } = window.__imont;
+  const { modo, andante } = jogo.aPe.quem;
+  const { volante, freio, freioMao } = jogo.partida.carro.pedais;
+  return { onde: [tela, modo, marcha, ...[x, z, andante?.x ?? 0, andante?.z ?? 0].map((v) => v.toFixed(2))].join(' '), volante: [volante, freio, freioMao, velocidade].map((v) => v.toFixed(3)).join(' ') };
+});
+
 /** Aperta e solta no teclado o que ele quer, instante a instante, até ele terminar. */
 async function jogar(pagina, foto) {
   const apertadas = new Set();
@@ -32,8 +41,13 @@ async function jogar(pagina, foto) {
     for (const t of quer) if (!apertadas.has(t)) { apertadas.add(t); await pagina.keyboard.down(t); }
   };
   await pagina.evaluate(() => void window.__jogador.comecar());
+  let [onde, mudou] = ['', Date.now()];
   try {
     for (;;) {
+      // nem ele nem o carro saem do lugar: travou, e o roteiro não pode ficar com o navegador para sempre
+      const agora = await parado(pagina);
+      if (agora.onde !== onde) [onde, mudou] = [agora.onde, Date.now()];
+      else if (Date.now() - mudou > PACIENCIA) throw new Error(`parado há ${PACIENCIA / 1000} s: ${agora.onde}, volante ${agora.volante}, teclas ${[...apertadas]}`);
       const { value, done } = await pagina.evaluate(() => window.__jogador.agora());
       await deixar(done ? [] : value.teclas);
       if (done) return;
