@@ -1,5 +1,6 @@
 import type { FichaCarro } from '../../carros';
 import { contorno, pontas } from '../../fisica/forma';
+import { type Frente, NA_PITANGUEIRA } from '../../lugares/restaurante/frente';
 import { ANDAR, LOTE, PORTA, PORTOES, QUADRO, RAMPA } from '../../lugares/restaurante/medidas';
 import { alturaRampa } from '../../lugares/restaurante/pedaco';
 import { VAGAS, type VagaMarcada } from '../../lugares/restaurante/vagas';
@@ -8,7 +9,7 @@ import { type Pose, visto } from '../../mapa/vaga';
 import { noMapa } from '../arredores';
 
 /** Trecho da rua, junto à calçada do restaurante, onde o cliente entra e sai do carro. */
-export const EMBARQUE: Retangulo = { x0: PORTA.x - 6.6, x1: PORTA.x + 6, z0: -5.8, z1: -1.4 };
+export const embarque = ({ guia }: Frente): Retangulo => ({ x0: PORTA.x - 6.6, x1: PORTA.x + 6, z0: -guia - 3.6, z1: 0.8 - guia });
 export const PATIO: Retangulo = { x0: LOTE.x0, x1: LOTE.x1, z0: LOTE.z0, z1: LOTE.z1 };
 /** Onde o cliente larga o carro, na ordem em que se tenta. */
 const CHEGADAS = [PORTA.x, PORTA.x - 6.4, PORTA.x + 5.4, -20.5, -27];
@@ -19,7 +20,9 @@ export const noAlto = (y: number | undefined): boolean => (y ?? 0) > ANDAR.y - 0
 export const cantosDo = (f: FichaCarro, p: Pose) => noMapa(contorno(f), p.x, p.z, p.rumo);
 export const inteiroNoPatio = (f: FichaCarro, p: Pose): boolean => cantosDo(f, p).every(([x, z]) => dentroDo(PATIO, x, z, 0.05));
 export const naRampa = (p: Pose): boolean => p.z > RAMPA.z0 && p.x > RAMPA.x1 - 1 && p.x < RAMPA.x0 + 2 && (p.y ?? 0) < ANDAR.y + 0.2 && !(p.x > RAMPA.boca && noAlto(p.y));
-export const noEmbarque = (p: Pose): boolean => dentroDo(EMBARQUE, p.x, p.z);
+export const noEmbarque = (p: Pose, frente: Frente): boolean => dentroDo(embarque(frente), p.x, p.z);
+/** Metros de rua entre a lataria e a guia do restaurante. */
+export const daGuia = (f: FichaCarro, p: Pose, { guia }: Frente): number => -guia - Math.max(...cantosDo(f, p).map(([, z]) => z));
 
 /** A vaga em que o carro ficou, se ficou em alguma. */
 export function vagaEm(f: FichaCarro, p: Pose): VagaMarcada | null {
@@ -50,8 +53,8 @@ export function ondeEsta(f: FichaCarro, p: Pose): string {
 }
 
 /** O primeiro lugar livre na frente do restaurante para um carro que chega. */
-export function chegada(f: FichaCarro, outros: readonly Pose[]): Pose {
-  const z = -2.2 - 0.35 - f.largura / 2;
+export function chegada(f: FichaCarro, outros: readonly Pose[], { guia }: Frente = NA_PITANGUEIRA): Pose {
+  const z = -guia - 0.35 - f.largura / 2;
   const x = CHEGADAS.find((c) => outros.every((o) => (o.y ?? 0) > 1 || Math.hypot(o.x - c, o.z - z) > 5.6)) ?? CHEGADAS.at(-1)!;
   return { x, z, rumo: Math.PI / 2 };
 }
@@ -63,7 +66,7 @@ export const RECEBENDO: Pose = { x: 0.35, z: -1.45, rumo: -Math.PI / 2 - 0.35 };
 /** Quem está a pé aqui alcança as chaves. */
 export const pertoDoQuadro = (x: number, z: number): boolean => Math.hypot(x - NO_QUADRO.x, z - NO_QUADRO.z) < 1.4;
 /** Por onde os clientes entram e saem, e onde esperam o carro. */
-export const FACHADA = { dentro: [PORTA.x, 0.9], fora: [PORTA.x, -0.75], espera: [PORTA.x + 1.3, -1.5], rumo: Math.PI } as const;
+export const fachada = ({ guia }: Frente) => ({ dentro: [PORTA.x, 0.9], fora: [PORTA.x, -0.75], espera: [PORTA.x + 1.3, 0.7 - guia], rumo: Math.PI }) as const;
 /** A calçada em frente à porta. */
 export const PORTA_DA_CASA: Pose = { x: PORTA.x, z: -1.2, rumo: Math.PI };
 export const ENTRADA: Pose = { x: (PORTOES.entrada.x0 + PORTOES.entrada.x1) / 2, z: 1.6, rumo: 0 };

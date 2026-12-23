@@ -93,7 +93,7 @@ export class Som {
     const carga = p.pedais.acelerador.valor;
     for (const { o, razao } of this.osc) o.frequency.setTargetAtTime((rpm / 30) * razao, t, 0.03);
     this.filtroMotor.frequency.setTargetAtTime((dentro ? 260 : 420) + rpm * 0.12 + carga * 700, t, 0.05);
-    this.ganhoMotor.gain.setTargetAtTime(!p.dirigindo ? 0 : 0.05 + carga * 0.06 + (rpm / 6000) * 0.05, t, 0.06);
+    this.ganhoMotor.gain.setTargetAtTime(!p.dirigindo || !p.carro.ligado ? 0 : 0.05 + carga * 0.06 + (rpm / 6000) * 0.05, t, 0.06);
     const { uso, guia } = p.pneus;
     const v = Math.abs(p.carro.velocidade);
     // com o ABS o pneu só reclama baixinho; travado, canta
@@ -146,6 +146,23 @@ export class Som {
     this.estalo(puxou ? 0.2 : 0.11, 210, 1.2, 1.1, 0.07);
   }
 
+  /** Mensagem no celular: ele treme no bolso e dá duas notas baixas. */
+  celular(): void {
+    const c = this.ctx;
+    if (!c || !this.ligado) return;
+    [[0, 740, 0.05], [0.11, 988, 0.05], [0, 92, 0.12], [0.16, 92, 0.12]].forEach(([espera, f, ganho]) => {
+      const [t, o, g] = [c.currentTime + espera!, c.createOscillator(), c.createGain()];
+      o.type = f! < 200 ? 'triangle' : 'sine';
+      o.frequency.value = f!;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(ganho!, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 0.14);
+      o.connect(g).connect(this.geral);
+      o.start(t);
+      o.stop(t + 0.16);
+    });
+  }
+
   /** Um pedacinho de ruído filtrado, daqui a `espera` segundos. */
   private estalo(espera: number, frequencia: number, q: number, ganho: number, duracao: number): void {
     const c = this.ctx;
@@ -168,6 +185,11 @@ export class Som {
   /** Um som que vem de um ponto da rua, já com o volume e o lado de quem ouve. */
   em(volume: number, lado: number, tocar: (s: Saida) => void): void {
     if (this.ctx && this.ligado && volume > 0.02) tocar({ c: this.ctx, destino: this.geral, ruido: this.ruido, volume, lado });
+  }
+
+  /** A mesa de som, para quem mantém sons contínuos; nula antes do primeiro clique. */
+  get saida(): Saida | null {
+    return this.ctx && { c: this.ctx, destino: this.geral, ruido: this.ruido, volume: 1, lado: 0 };
   }
 
   /** Lata contra lata, entre dois carros. */

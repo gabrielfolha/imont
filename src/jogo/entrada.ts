@@ -6,16 +6,18 @@ import { Setinha } from './setinha';
 import { VolanteTeclado, volantePorDedo } from './volante';
 
 /** Coisas que acontecem uma vez a cada toque de tecla. */
-export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'reduzida' | 'teclas' | 'porta' | 'chaves';
+export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'reduzida' | 'teclas' | 'porta' | 'chaves' | 'mapa';
 
 export const ACOES: Readonly<Record<string, Acao>> = {
-  KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyG: 'espelhos', Enter: 'seguir',
+  KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'mapa', KeyO: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyG: 'espelhos', Enter: 'seguir',
   KeyQ: 'setaEsquerda', KeyE: 'setaDireita', KeyP: 'alerta', KeyL: 'reduzida', KeyH: 'teclas', KeyF: 'porta', KeyB: 'chaves',
   ShiftLeft: 'subir', ShiftRight: 'subir', ControlLeft: 'descer', ControlRight: 'descer',
 };
 
 /** Pontos num evento só. Nenhum dedo anda isto: é o salto que o navegador dá às vezes ao prender o ponteiro. */
 const SALTO = 250;
+/** Parte da rapidez do volante que sobra com o motor apagado. */
+const VOLANTE_PESADO = 0.35;
 /** O Esc que solta o ponteiro ainda pode chegar como tecla até este tempo (ms) depois: não é outro toque. */
 const MESMO_ESC = 300;
 
@@ -31,6 +33,8 @@ export class Entrada {
   ativo = false;
   /** O jogador está fora do carro: o ponteiro gira a câmera, e as teclas andam. */
   aPe = false;
+  /** Com o motor apagado não há direção hidráulica: o volante gira devagar. */
+  pesado = false;
   aoAgir: (a: Acao) => void = () => undefined;
   /** Mexer o ponteiro preso, ou arrastar solto, para o olhar livre. */
   aoArrastar: (dx: number, dy: number) => void = () => undefined;
@@ -85,6 +89,10 @@ export class Entrada {
   usarVolante(maximo: number): void {
     this.maximo = maximo;
     this.volante = new VolanteTeclado(maximo);
+  }
+
+  private get leveza(): number {
+    return this.pesado ? VOLANTE_PESADO : 1;
   }
 
   /** O dedo vira o volante, com ou sem os pedais. */
@@ -164,7 +172,7 @@ export class Entrada {
       const x = inverterVolante ? -e.movementX : e.movementX;
       const y = inverterPedais ? -e.movementY : e.movementY;
       const giro = this.opcoes.direcao === 'pedais' ? this.dedo.mover(x, y, sensibilidadePedal) : x;
-      this.volante.angulo = volantePorDedo(this.volante.angulo, giro, this.ajustes.sensibilidadeTrackpad, this.maximo);
+      this.volante.angulo = volantePorDedo(this.volante.angulo, giro, this.ajustes.sensibilidadeTrackpad * this.leveza, this.maximo);
       return;
     }
     if (e.movementX || e.movementY) this.mexeuEm = performance.now();
@@ -198,7 +206,7 @@ export class Entrada {
     const lado = Number(this.tecla('KeyA', 'ArrowLeft')) - Number(this.tecla('KeyD', 'ArrowRight'));
     const pelaTecla = !this.peloTrackpad || lado !== 0;
     if (pelaTecla) {
-      this.volante.passo(lado, velocidade, { rapidez: this.ajustes.giroVolante, retorno: this.ajustes.voltaVolante }, dt);
+      this.volante.passo(lado, velocidade, { rapidez: this.ajustes.giroVolante * this.leveza, retorno: this.ajustes.voltaVolante }, dt);
     }
     const teclas = { frente: Number(this.tecla('KeyW', 'ArrowUp')), tras: Number(this.tecla('KeyS', 'ArrowDown')) };
     // uma tecla de pedal manda no dedo, e o dedo recomeça do meio

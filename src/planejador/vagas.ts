@@ -1,6 +1,6 @@
 import type { FichaCarro } from '../carros';
 import { geometriaDirecao } from '../fisica/direcao';
-import type { Mapa } from '../mapa/mapa';
+import type { Territorio } from '../jogo/palco';
 import type { Objeto } from '../mapa/objetos';
 import type { Pose } from '../mapa/vaga';
 import { buscar } from './busca';
@@ -14,7 +14,7 @@ export interface Parado {
 }
 
 export interface Viagem {
-  mapa: Mapa;
+  mapa: Pick<Territorio, 'fixos' | 'altura' | 'rodavel'>;
   ficha: FichaCarro;
   /** Poses do meio do entre-eixos, como no resto do jogo. */
   de: Pose;

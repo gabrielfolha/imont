@@ -10,14 +10,23 @@ let indice: Indice;
 let base = '';
 let relevo: Promise<Relevo>;
 const blocos = new Map<string, Promise<Bloco | null>>();
+let gravados = new Set<string>();
+/** Quantos blocos lidos ficam guardados: os mais antigos saem, a memória não cresce com o passeio. */
+const GUARDADOS = 120;
 
 /** Lê um bloco uma vez só; quem não tem arquivo é campo. */
 function bloco(i: number, j: number): Promise<Bloco | null> {
   const k = chaveBloco(i, j);
   let p = blocos.get(k);
+  // quem foi pedido agora vai para o fim da fila
+  if (p) blocos.delete(k);
   if (!p) {
-    p = indice.blocos.includes(k) ? fetch(`${base}b_${k}.json`).then((r) => r.json()).then((cru) => lerBloco(cru, indice.lado)) : Promise.resolve(null);
-    blocos.set(k, p);
+    p = gravados.has(k) ? fetch(`${base}b_${k}.json`).then((r) => r.json()).then((cru) => lerBloco(cru, indice.lado)) : Promise.resolve(null);
+  }
+  blocos.set(k, p);
+  for (const velho of blocos.keys()) {
+    if (blocos.size <= GUARDADOS) break;
+    blocos.delete(velho);
   }
   return p;
 }
@@ -30,6 +39,7 @@ eu.onmessage = async (e) => {
   const m = e.data;
   if (m.tipo === 'abrir') {
     ({ indice, base } = m);
+    gravados = new Set(indice.blocos);
     relevo = fetch(`${base}relevo.bin`).then((r) => r.arrayBuffer()).then((b) => new Relevo(indice.relevo, b));
     return;
   }

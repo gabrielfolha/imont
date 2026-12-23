@@ -5,6 +5,7 @@ import { catalogo } from '../garagem/catalogo';
 import type { Objeto } from '../mapa/objetos';
 import type { MateriaisColados } from '../marcos';
 import { pendurar } from '../marcos/bloco';
+import type { Parada } from '../marcos/tipos';
 import { CAMADA, type JoltModulo } from '../fisica/jolt';
 import type { Estacionados } from '../fisica/estacionados';
 import type { Mundo } from '../fisica/mundo';
@@ -58,8 +59,31 @@ function montarCruas(malhas: readonly MalhaCrua[], unicos: MateriaisMalha): Grou
     g.setIndex(new BufferAttribute(m.indices, 1));
     grupo.add(montarClasse(m.classe, g, unicos));
   }
+  return soltarVetores(grupo);
+}
+
+/**
+ * Prédio, comércio e calçada não precisam dos números na memória depois que a placa de vídeo os recebeu: só o chão
+ * e a colisão voltam a ser lidos (pela física). Guardar tudo custava dezenas de megabytes por bloco visto de perto.
+ */
+function soltarVetores<T extends Group>(grupo: T): T {
+  grupo.traverse((o) => {
+    const g = (o as Mesh).geometry as BufferGeometry | undefined;
+    if (!g) return;
+    // o corte de vista usa a esfera: tem de ser medida antes de os vetores irem embora
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    if (!g.boundingBox) g.computeBoundingBox();
+    for (const a of [...Object.values(g.attributes), g.index]) (a as BufferAttribute | null)?.onUpload(function (this: BufferAttribute) {
+      (this as unknown as { array: null }).array = null;
+    });
+  });
   return grupo;
 }
+
+/** Quanto serviço de montagem cabe num quadro, em milissegundos. Cada serviço é pequeno; vários rodam até dar isto. */
+const FOLGA_DO_QUADRO = 5;
+/** Malhas de prédio montadas por serviço. */
+const FATIA = 6;
 
 /** Passa tudo de um grupo para o outro. */
 function mudar(de: Group, para: Group): void {
@@ -105,7 +129,7 @@ export class Cidade {
   /** O chão dos pneus: os mesmos triângulos que vão para o Jolt e para a tela. */
   private readonly pneus = new ChaoEmBlocos();
   /** Medidas do carregamento, para o relatório de desempenho. */
-  readonly medidas = { gerados: 0, msGerar: 0, msMaior: 0, msPor: 0, msPorMaior: 0, triangulos: 0, msDetalhar: 0, msDetalharMaior: 0, falhas: 0 };
+  readonly medidas = { gerados: 0, msGerar: 0, msMaior: 0, msPor: 0, msPorMaior: 0, triangulos: 0, msDetalhar: 0, msDetalharMaior: 0, falhas: 0, msQuadroMaior: 0 };
 
   constructor(private readonly indice: Indice, private readonly gerador: Gerador, private readonly materiais: Record<NomeMalha, Material>, private readonly unicos: MateriaisMalha, private readonly colados: MateriaisColados, private mundo: Mundo) {
     this.grupo.matrixAutoUpdate = false;
@@ -166,7 +190,7 @@ export class Cidade {
         b.fisica = null;
         const [mato, ruas] = [chao.filter((m) => m.nome === 'grama'), chao.filter((m) => m.nome !== 'grama')];
         this.tarefas.push(
-          () => this.pisar(b, ruas), () => this.pisar(b, mato),
+          ...[...ruas, ...mato].map((m) => () => this.pisar(b, [m])),
           () => this.solidificar(b, ruas, CAMADA.chao, 0.6), () => this.solidificar(b, mato, CAMADA.chao, 0.6), () => this.solidificar(b, obstaculo, CAMADA.obstaculo, 0.3), () => this.estacionar(b), () => void (b.firme = true),
         );
       } else if (b.corpos.length > 0 && longe > PISAR + 1 && b.resposta) {
@@ -182,14 +206,17 @@ export class Cidade {
     // um bloco por quadro acerta se os carros parados dele aparecem com a malha de longe ou com a do meio
     const perto = [...this.blocos.values()].filter((b) => Math.abs(b.i - ci) <= 1 && Math.abs(b.j - cj) <= 1);
     perto[this.vezFrota++ % (perto.length || 1)]?.frota?.seguir(x, z);
-    const tarefa = this.tarefas.shift();
-    if (tarefa) {
-      const antes = performance.now();
-      tarefa();
-      const ms = performance.now() - antes;
-      this.medidas.msPor += ms;
-      this.medidas.msPorMaior = Math.max(this.medidas.msPorMaior, ms);
+    // serviços pequenos, um atrás do outro, até a folga do quadro acabar: nenhum sozinho pode engasgar a tela
+    const comeco = performance.now();
+    let agora = comeco;
+    while (this.tarefas.length > 0 && agora - comeco < FOLGA_DO_QUADRO) {
+      this.tarefas.shift()!();
+      const depois = performance.now();
+      this.medidas.msPor += depois - agora;
+      this.medidas.msPorMaior = Math.max(this.medidas.msPorMaior, depois - agora);
+      agora = depois;
     }
+    this.medidas.msQuadroMaior = Math.max(this.medidas.msQuadroMaior, agora - comeco);
   }
 
   /** Prédios completos só perto do carro: pede ao obreiro quando o bloco chega perto e devolve a memória quando se afasta. */
@@ -210,8 +237,8 @@ export class Cidade {
           const perto = new Group();
           perto.visible = false;
           const vale = () => this.blocos.get(chaveBloco(b.i, b.j)) === b && b.grupo !== null && b.longe !== null;
-          for (let k = 0; k < r.malhas.length; k += 24) this.tarefas.push(() => vale() && mudar(montarCruas(r.malhas.slice(k, k + 24), this.unicos), perto));
-          for (let k = 0; k < r.comercio.length; k += 24) this.tarefas.push(() => vale() && mudar(pendurar(r.comercio.slice(k, k + 24), this.unicos, this.colados), perto));
+          for (let k = 0; k < r.malhas.length; k += FATIA) this.tarefas.push(() => vale() && mudar(montarCruas(r.malhas.slice(k, k + FATIA), this.unicos), perto));
+          for (let k = 0; k < r.comercio.length; k += FATIA) this.tarefas.push(() => vale() && mudar(soltarVetores(pendurar(r.comercio.slice(k, k + FATIA), this.unicos, this.colados)), perto));
           this.tarefas.push(() => {
             if (!vale()) return void descartar(perto);
             b.perto = perto;
@@ -294,11 +321,26 @@ export class Cidade {
     b.parados = r.parados.map((c): Objeto => ({ nome: 'carro', forma: { tipo: 'carro', ficha: FICHAS.get(c.ficha) ?? hatch91, cor: c.cor }, pos: [c.x, c.y, c.z], rot: c.rot }));
     b.ids = r.parados.map((c) => c.id);
     b.ids.forEach((id, n) => this.vagas.set(id, { b, n }));
-    b.frota = new FrotaParada(b.parados);
-    this.frota.add(b.frota.grupo);
-    b.longe = montarCruas(r.predios, this.unicos);
-    mudar(pendurar(r.comercio, this.unicos, this.colados), b.longe);
-    grupo.add(b.longe);
+    // os carros parados e os prédios de longe entram nos quadros seguintes, aos poucos
+    const longe = (b.longe = new Group());
+    grupo.add(longe);
+    const vale = () => this.blocos.get(chaveBloco(b.i, b.j)) === b && b.longe === longe;
+    const encaixar = (g: Group) => {
+      mudar(g, longe);
+      longe.updateMatrixWorld(true);
+    };
+    this.tarefas.push(() => {
+      if (!vale()) return;
+      b.frota = new FrotaParada(b.parados);
+      this.frota.add(b.frota.grupo);
+    });
+    for (let k = 0; k < r.predios.length; k += FATIA) this.tarefas.push(() => vale() && encaixar(montarCruas(r.predios.slice(k, k + FATIA), this.unicos)));
+    for (let k = 0; k < r.comercio.length; k += FATIA) this.tarefas.push(() => vale() && encaixar(soltarVetores(pendurar(r.comercio.slice(k, k + FATIA), this.unicos, this.colados))));
+    // montados os prédios de longe, os números deles não são mais de ninguém: sem isto a resposta do obreiro os seguraria
+    this.tarefas.push(() => {
+      r.predios = [];
+      r.comercio = [];
+    });
     grupo.updateMatrixWorld(true);
     b.grupo = grupo;
     this.grupo.add(grupo);
@@ -362,6 +404,11 @@ export class Cidade {
   /** As plantas dos blocos carregados, para o minimapa e o nome da rua. */
   *plantas(): Iterable<PlantaBloco> {
     for (const b of this.blocos.values()) if (b.planta) yield b.planta;
+  }
+
+  /** As bombas e os calibradores dos blocos carregados. */
+  *paradas(): Iterable<Parada> {
+    for (const b of this.blocos.values()) if (b.resposta) yield* b.resposta.paradas;
   }
 
   get carregados(): number {

@@ -1,25 +1,26 @@
 import type { FichaCarro } from '../../carros';
+import { Mapa } from '../../mapa/mapa';
 import type { Missao } from '../../mapa/missoes';
 import type { Pose } from '../../mapa/vaga';
 import type { Palco } from '../palco';
-import type { Partida } from '../partida';
 import { corredorLivre } from './corredor';
 import type { Buscar, PedidoDoTurno, TurnoEscalado } from './escala';
 import { type CarroDoTurno, carrosDaRua, comoObjeto, montarFrota } from './frota';
-import { type Conta, estrelasDoTurno, gorjeta, paciencia } from './gorjeta';
-import { EMBARQUE, NO_QUADRO, PATIO, RECEBENDO, chegada, inteiroNoPatio, naRampa, noEmbarque, ondeEsta, vagaEm } from './lugar';
+import { type Conta, daGasolina, estrelasDoTurno, gorjeta, paciencia } from './gorjeta';
+import { NO_QUADRO, PATIO, RECEBENDO, chegada, daGuia, embarque, inteiroNoPatio, naRampa, noEmbarque, ondeEsta, vagaEm } from './lugar';
+import type { MundoDoTurno } from './mundo';
 import { lugarEmPalavras, nomeDaVaga } from './rotulo';
-import { Sitio } from './sitio';
+import { type Sitio, noDesenho } from './sitio';
 
-/** Do pneu à calçada, daqui para lá o cliente reclama do pulo. */
-const LONGE = 0.85;
+/** Da lataria à calçada, em metros: daqui para lá o cliente reclama do pulo. */
+const LONGE = 0.8;
 const NA_RAMPA = 'Na rampa, não: ninguém mais sobe nem desce';
 
 export type Fato =
   /** O carro do cliente ficou no estacionamento. */
   | { tipo: 'guardou'; texto: string }
   /** O carro está na porta, e o dono vai pagar. `toques` são os raspões no carro dele. */
-  | { tipo: 'entregou'; conta: Conta; toques: number; paciencia: number }
+  | { tipo: 'entregou'; conta: Conta; toques: number; paciencia: number; /** Voltou com o tanque mais vazio do que ele deixou. */ gasolina: boolean }
   | { tipo: 'largou'; texto: string }
   | { tipo: 'recusou'; texto: string };
 
@@ -54,7 +55,7 @@ export class Turno {
   resolvido = false;
   /** Raspões no turno inteiro, só com carro de cliente. */
   toques = 0;
-  /** Os que a partida já tinha contado. */
+  /** Os que já tinham sido contados. */
   private vistos: number | null = null;
   /** Raspões na conta de cada dono, e os que são no carro dele mesmo. */
   private readonly cobrados = new Map<string, number>();
@@ -66,7 +67,7 @@ export class Turno {
   aoAcontecer: (f: Fato) => void = () => undefined;
 
   /** `jaLa` são os lugares, no restaurante, dos carros que já estavam ali ou na rua em frente e não são do turno. */
-  constructor(readonly escala: TurnoEscalado, readonly garagem: readonly FichaCarro[], readonly sitio = new Sitio(), jaLa: readonly Pose[] = []) {
+  constructor(readonly escala: TurnoEscalado, readonly garagem: readonly FichaCarro[], readonly sitio: Sitio = noDesenho(), jaLa: readonly Pose[] = []) {
     this.carros = montarFrota(escala, garagem, jaLa);
     this.receber(jaLa);
   }
@@ -121,7 +122,7 @@ export class Turno {
   private receber(outros: readonly Pose[] = []): void {
     const { cliente } = this;
     if (this.pedido.tipo !== 'guardar' || cliente.pose) return;
-    cliente.pose = chegada(cliente.ficha, [...outros, ...this.carros.flatMap((c) => c.pose ?? [])]);
+    cliente.pose = chegada(cliente.ficha, [...outros, ...this.carros.flatMap((c) => c.pose ?? [])], this.sitio.frente);
   }
 
   /** O pedido em curso para quem está com este carro, em coordenadas do mundo. */
@@ -132,7 +133,7 @@ export class Turno {
     return {
       id: this.escala.id, nome: this.escala.nome, instrucao: `${this.cliente.dono}: ${pedido.fala}`, entrada: 'livre', referencia: '',
       inicio: { x, z, rumo, ...(y !== undefined && { y }) },
-      vaga: sitio.area(pedido.tipo === 'guardar' ? PATIO : EMBARQUE), rumo: 0, guia: null, tempoBom: 0, manobrasBoas: 99,
+      vaga: sitio.area(pedido.tipo === 'guardar' ? PATIO : embarque(sitio.frente)), rumo: 0, guia: null, tempoBom: 0, manobrasBoas: 99,
     };
   }
 
@@ -140,12 +141,13 @@ export class Turno {
   palco(carro: CarroDoTurno): Palco {
     const { sitio, garagem } = this;
     const { mapa } = sitio;
+    if (!(mapa instanceof Mapa)) throw new Error('Na cidade o turno começa no mundo que já está aberto');
     const outros = this.carros.filter((c) => c !== carro && c.pose).map((c) => comoObjeto(c, sitio));
     return { mapa, missoes: [this.missao(carro)], soltos: [...outros, ...carrosDaRua(garagem, sitio)] };
   }
 
   /** Um passo da física. */
-  passo(p: Partida, dt: number): void {
+  passo(p: MundoDoTurno, dt: number): void {
     if (this.valendo) {
       this.tempo += dt;
       if (!this.resolvido) this.relogio += dt;
@@ -165,9 +167,9 @@ export class Turno {
   }
 
   /** O manobrista desceu do carro em que estava, e ele fica aqui. */
-  ficou(p: Partida): void {
+  ficou(p: MundoDoTurno): void {
     if (this.resolvido || !this.atual) return;
-    const { atual, cliente, pedido } = this;
+    const { atual, cliente, pedido, sitio: { frente } } = this;
     const recusar = (texto: string) => this.aoAcontecer({ tipo: 'recusou', texto });
     const pose = (atual.pose = this.sitio.poseDe(p.dele));
     if (naRampa(pose)) return recusar(NA_RAMPA);
@@ -176,9 +178,9 @@ export class Turno {
       return this.aoAcontecer({ tipo: 'largou', texto: '' });
     }
     if (pedido.tipo === 'buscar') {
-      if (!noEmbarque(pose)) return recusar(`${cliente.dono} espera na porta do restaurante`);
-      const { direita, esquerda } = p.sonda.medir(p.foto()).guia;
-      return this.entregar(pedido, Math.min(direita ?? 9, esquerda ?? 9) > LONGE);
+      if (!noEmbarque(pose, frente)) return recusar(`${cliente.dono} espera na porta do restaurante`);
+      const { tanque } = p.dele.carro;
+      return this.entregar(pedido, daGuia(atual.ficha, pose, frente) > LONGE, (atual.recebido ?? tanque) - tanque);
     }
     if (!inteiroNoPatio(atual.ficha, pose)) return recusar('Carro de cliente fica no estacionamento');
     const fechado = this.atrapalha(atual);
@@ -188,7 +190,7 @@ export class Turno {
 
   /** Está parado onde o dono entra nele? */
   naPorta(c: CarroDoTurno): boolean {
-    return !!c.pose && noEmbarque(c.pose);
+    return !!c.pose && noEmbarque(c.pose, this.sitio.frente);
   }
 
   /** Vê se este carro ficou no meio do corredor, e guarda para a conta do dono. */
@@ -199,13 +201,13 @@ export class Turno {
     return fechado;
   }
 
-  private entregar(pedido: Buscar, longe: boolean): void {
+  private entregar(pedido: Buscar, longe: boolean, sumiu: number): void {
     const { id, dono } = this.cliente;
-    const conta = gorjeta({ base: pedido.base, paciencia: this.paciencia, toques: this.cobrados.get(id) ?? 0, corredor: this.noCaminho.has(id), longe });
+    const conta = gorjeta({ base: pedido.base, paciencia: this.paciencia, toques: this.cobrados.get(id) ?? 0, corredor: this.noCaminho.has(id), longe, sumiu });
     this.aReceber = conta.valor;
     this.resolvido = true;
     this.servicos.push({ dono, conta });
-    this.aoAcontecer({ tipo: 'entregou', conta, toques: this.raspoes.get(id) ?? 0, paciencia: this.paciencia });
+    this.aoAcontecer({ tipo: 'entregou', conta, toques: this.raspoes.get(id) ?? 0, paciencia: this.paciencia, gasolina: daGasolina(sumiu) > 0 });
   }
 
   /** O dinheiro trocou de mão. Devolve quanto. */

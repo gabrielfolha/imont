@@ -8,13 +8,13 @@ import type { CarroDaRua } from './fisica/frota';
 import { pontas } from './fisica/forma';
 import type { Jolt } from './fisica/jolt';
 import { carregarCarro, carroDe } from './garagem/catalogo';
-import { type CarroMontado, montarCarro, vestir } from './garagem/modelos';
-import type { Visual, Visuais } from './garagem/visual';
+import { type CarroMontado, doJogador, montarCarro, vestir, visualNaRua } from './garagem/modelos';
+import type { Visuais } from './garagem/visual';
 import type { Ajustes, Opcoes } from './jogo/ajustes';
 import type { Arredores } from './jogo/arredores';
 import { planejar } from './jogo/manobra';
 import type { Palco } from './jogo/palco';
-import { DO_JOGADOR, Partida } from './jogo/partida';
+import { Partida } from './jogo/partida';
 import { SensorEstacionamento } from './jogo/sensor';
 import { respirar } from './tela/carregando';
 import type { Fundo } from './tela/fundo';
@@ -58,7 +58,7 @@ export class Bordo {
     const { esquerdo, direito } = modelo.retrovisores;
     const pontos = [esquerdo, direito].map((e) => e.getWorldPosition(new Vector3()).toArray());
     this.partida = new Partida(J, ficha, ajustes, cambio, pontos, palco);
-    this.naRua = new CarrosNaRua((c) => (doJogador(c) ? this.visualDe(c) : null));
+    this.naRua = new CarrosNaRua((c) => (doJogador(c) ? visualNaRua(c, this.visuais) : null));
     this.partida.aoTirar = (c) => this.naRua.tirar(c);
     const { frente, traseira } = pontas(ficha);
     this.vagas = this.partida.missoes.map((m) => {
@@ -136,19 +136,11 @@ export class Bordo {
     const { dele, frota } = this.partida;
     const meu = frota.carros.find(doJogador);
     if (meu) {
-      frota.pintar(meu, this.visualDe(meu).cor!);
+      frota.pintar(meu, visualNaRua(meu, this.visuais).cor!);
       this.naRua.refazer(meu);
     }
-    vestir(this.montado, this.visualDe(dele));
+    vestir(this.montado, visualNaRua(dele, this.visuais));
     this.modelo.definirPlaca?.(dele.identidade.placa);
-  }
-
-  private visualDe(c: CarroDaRua): Visual {
-    if (!doJogador(c)) return { cor: c.identidade.cor };
-    const { ficha, fabrica } = montarCarro(carroDe(c.carro.ficha.id));
-    const v = this.visuais[ficha.id] ?? {};
-    // a roda de fábrica não se repete aqui: a versão leve tem a dela
-    return { cor: v.cor ?? fabrica.cor, acabamento: v.acabamento ?? fabrica.acabamento, ...(v.roda && v.roda !== fabrica.roda && { roda: v.roda }) };
   }
 
   /** Leva à tela a pose de todos os carros sem ninguém dentro. */
@@ -184,9 +176,6 @@ export class Bordo {
     this.espelhos.destruir();
   }
 }
-
-/** O carro que ele escolheu na garagem: usa a pintura e as rodas dele, dirigido ou não. */
-const doJogador = (c: CarroDaRua): boolean => c.identidade.dono.id === DO_JOGADOR.id;
 
 /** Os espelhos são medidos com o carro na origem. */
 function naOrigem({ grupo }: ModeloCarro): void {

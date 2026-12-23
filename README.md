@@ -13,9 +13,15 @@ Os carros do jogo são criações próprias e não têm relação com nenhuma mo
 
 - Câmera de ré: `src/jogo/guias-re.ts` tira as guias dos ângulos das rodas da frente, `src/tela/lente-re.ts` é a grande-angular e
   `src/tela/olho-da-re.ts` acha na tampa de trás de cada carro o lugar de onde o para-choque aparece embaixo. Carro novo não precisa de nada.
-- Espelhos: o do motorista mostra 21 graus e o do passageiro 30, com a lateral do carro na beirada. O rodízio entre eles e a câmera está em `src/tela/rodizio.ts`.
+- Espelhos: o do motorista mostra 21 graus e o do passageiro 30, com a lateral do carro na beirada. Na ré, o direito baixa um pouco só nos carros modernos (`BAIXAM`, em `src/tela/retrovisores.ts`). O rodízio entre eles e a câmera está em `src/tela/rodizio.ts`.
 - Mouse: um clique na rua prende o ponteiro, a pé e ao volante, e Esc solta (`src/jogo/entrada.ts`).
 - Para conferir: `node ferramentas/foto-jogo.mjs cameraRe`, `espelhosDistancia`, `medirRe` e `mouse`, ou `conferirRe` para tudo numa ida só.
+
+## Mapa e destino
+
+- M, um clique no mapa pequeno ou no do celular abre a cidade inteira (`src/tela/mapa-cheio/`), e o jogo espera. Clicar num lugar ou numa rua marca o destino.
+- `src/historia/guia.ts` guarda o destino e o caminho, que se refaz quando ele sai dele: de carro na mão certa, a pé sem mão. `src/real/mapa-na-cidade.ts` liga tudo ao jogo.
+- Para conferir: `IMONT_CONSULTA='?cidade' node ferramentas/foto-jogo.mjs mapaDestino`.
 
 ## Cidade (experimental)
 
@@ -29,6 +35,13 @@ Os créditos e as licenças estão em `public/CREDITOS.txt`.
 - Para refazer os blocos: `node ferramentas/cidade/baixar.mjs <pasta>` (uma vez) e
   `node ferramentas/cidade/preparar.mjs <pasta> <i0> <j0> <i1> <j1>`. A pasta das fontes fica fora do repositório.
 
+## Tanque, pneus e posto
+
+- `src/fisica/tanque.ts` diz quanto o motor gasta. `SEDE` é o ritmo: quantas vezes o tanque anda mais depressa que na vida.
+- `src/cuidado.ts` liga tanque, pneus e bolso à tela, igual em qualquer mapa: quem chama só entrega o que está em `Rua`.
+- `src/jogo/posto.ts` tem preços, libras, vazamento e falas; `src/jogo/posses.ts` guarda o que sobrou na parte `posses` da gaveta.
+- Os mapas abertos não têm posto neste pedaço da cidade: `src/real/posto-inventado.ts` ergue um num lote que já era por regra.
+
 ## Mundo único (em construção)
 
 O jogo vai abrir direto na cidade, sem escolha de fase. A chave está em `src/mundo-unico.ts`, desligada; `?mundo` no endereço liga para olhar.
@@ -36,9 +49,10 @@ O jogo vai abrir direto na cidade, sem escolha de fase. A chave está em `src/mu
 - `src/unico.ts` põe o menu, a garagem, os ajustes e as teclas por cima da cidade, por um ponto só (`JogoReal.porCima`).
 - `src/jogo/gaveta.ts` guarda tudo que o jogo lembra numa chave só do navegador, em partes. Quem já lê e escreve texto usa `gaveta.comoArmazenamento`.
   Nada disso pode ir para registro, relatório ou foto: diz onde o jogador está e onde escolheu morar.
+- `src/historia/` é o dia do personagem: acordar, trabalhar, atender quem chama e dormir. `dia.ts` tem as regras, `rotina.ts` o que a tecla F faz a pé, `comeco.ts` de onde a vida continua. O restaurante entra por `trabalho.ts`.
 - `JogoReal.dia` recebe o dia, a hora e o dinheiro; a tela mostra em cima do mapa pequeno e no menu.
 - `src/tela/lugares.css` diz onde fica cada coisa por cima da rua e quanto pode crescer.
-- Para conferir: `IMONT_CONSULTA='?mundo' node ferramentas/foto-jogo.mjs mundoUnico` e `lugares`.
+- Para conferir: `IMONT_CONSULTA='?mundo' node ferramentas/foto-jogo.mjs mundoUnico` e `lugares`. Com `IMONT_LIMITE=900`, `diaInteiro` joga do menu até dormir sem ninguém no teclado e diz em que etapa parou.
 
 ## Cenário que quebra
 

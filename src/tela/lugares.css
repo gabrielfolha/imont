@@ -42,9 +42,6 @@
 .hud.dentro:has(.relogioDia:not([hidden])) .ruaAtual { bottom: 220px; }
 /* o crédito do mapa cabe na fresta embaixo do mapa pequeno, longe dos instrumentos */
 .hud .creditoMapa { left: 20px; right: auto; bottom: 3px; }
-/* na cidade, a pé, o mapa é o do celular */
-.hud.real.aPe .relogioDia { bottom: 20px; }
-.hud.real.aPe:has(.relogioDia:not([hidden])) .ruaAtual { bottom: 58px; }
 
 .hud .bilhetes { position: absolute; right: 20px; top: var(--topo); width: 300px; }
 /* ao volante, embaixo do espelho de dentro */

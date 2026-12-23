@@ -16,7 +16,7 @@ export const carreto: FichaCarro = {
   raioRoda: 0.314,
   larguraPneu: 0.205,
   vaoLivre: 0.196,
-  massa: 1135,
+  massa: 1135, tanque: 55,
   alturaCG: 0.58,
   pesoDianteiro: 0.59,
   diametroGiro: 12.3,

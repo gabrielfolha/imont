@@ -4,6 +4,7 @@ import type { FichaCarro, ModeloCarro } from './carros';
 import { criarCenario, type Cenario } from './cenario';
 import { adiantarMolde, adiantaveis } from './cenario/carros';
 import { Pisca } from './cenario/pisca';
+import { Cuidado, type Rua } from './cuidado';
 import { type Casa, Expediente } from './expediente';
 import type { FotoCarro } from './fisica/carro';
 import type { CarroDaRua } from './fisica/frota';
@@ -13,7 +14,7 @@ import { lerVisuais } from './garagem/visual';
 import type { Jolt } from './fisica/jolt';
 import { type V3, rumoDe } from './fisica/matematica';
 import type { Encaixe } from './jogo/avaliacao';
-import { lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
+import { gravar, ler, lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
 import { type Acao, Entrada } from './jogo/entrada';
 import { FASES } from './jogo/fases';
 import { type Palco, escola } from './jogo/palco';
@@ -21,6 +22,7 @@ import { PASSO, type Partida } from './jogo/partida';
 import { Progresso } from './jogo/progresso';
 import type { TurnoEscalado } from './jogo/turno/escala';
 import type { Sitio } from './jogo/turno/sitio';
+import type { Fechamento } from './jogo/turno/turno';
 import { meioDaVaga } from './jogo/via';
 import type { Vaga } from './mapa/missoes';
 import { mapaDe } from './lugares/mapas';
@@ -34,6 +36,7 @@ import { alarme, moedas } from './som/turno';
 import { APe } from './pessoas/a-pe';
 import { Barulho } from './pessoas/barulho';
 import { Elenco, type Ponto, Vizinhos } from './pessoas/elenco';
+import { baralho } from './pessoas/falas';
 import { Gente } from './pessoas/gente3d';
 import { formaDoCarro } from './pessoas/mente/plano';
 import { ruaDasQueixas } from './pessoas/queixas';
@@ -69,7 +72,7 @@ const REPARAR = 0.5;
 /** Metros do meio até a ponta de um carro grande. */
 const RAIO_DE_CARRO = 2.8;
 
-/** Em 'chaves' o carro espera com o quadro aberto; em 'trocando' a tela está coberta. */
+/** Em 'chaves' o carro espera com o quadro de chaves ou um painel do posto aberto; em 'trocando' a tela está coberta. */
 type Tela = 'menu' | 'garagem' | 'apresentando' | 'jogando' | 'pausado' | 'resultado' | 'chaves' | 'trocando';
 
 /** Espera entre montar o modelo inteiro de um carro da rua e o do seguinte, em ms. */
@@ -90,6 +93,8 @@ export class Jogo {
   readonly rodizio = new Rodizio();
   readonly som = new Som();
   readonly hud = new Hud();
+  /** Tanque, pneus e bolso. */
+  private readonly cuidado: Cuidado;
   private readonly licaoRe = new LicaoRe((t, s) => this.hud.avisar(t, '', s));
   private readonly licaoOlhar = new LicaoOlhar((t, s) => this.hud.avisar(t, '', s));
   readonly menu: Menu;
@@ -177,6 +182,7 @@ export class Jogo {
     this.entrada = new Entrada(this.video.r.domElement, this.ajustes, this.opcoes);
     cenario.cena.add(this.pisca.grupo);
     this.bordo = this.embarcar(this.opcoes.carro);
+    baralho.lembrar({ ler: () => ler('imont.falas'), gravar: (d) => gravar('imont.falas', d) });
     this.aPe = new APe(cenario.cena, this.gente.multidao, (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
     this.aPe.assumir(this.bordo);
     this.aPe.aoTrocar = (fora) => this.trocarDeLugar(fora);
@@ -200,7 +206,9 @@ export class Jogo {
     this.mostrarCarro();
     this.hud.raiz.append(this.cameraRe.raiz);
     this.painel = painelAjustes(this.ajustes, this.opcoes, () => this.usarAjuda());
-    this.app.append(this.hud.raiz, this.menu.raiz, this.painel, this.teclas.raiz, this.cortina.raiz);
+    this.cuidado = new Cuidado(this.lugar);
+    this.cuidado.receber();
+    this.app.append(this.hud.raiz, ...this.cuidado.telas, this.menu.raiz, this.painel, this.teclas.raiz, this.cortina.raiz);
     this.som.ligado = this.opcoes.som;
     for (const tipo of ['keydown', 'pointerdown']) addEventListener(tipo, () => this.tela === 'apresentando' && this.comecar());
     addEventListener('beforeunload', (e) => {
@@ -396,6 +404,7 @@ export class Jogo {
     this.elenco.zerar();
     this.trocarBordo(id);
     this.partida.comecar(indice);
+    this.cuidado.receber();
     this.aPe.zerar();
     this.bordo.mostrarVaga();
     this.chamarVizinhos();
@@ -458,6 +467,7 @@ export class Jogo {
 
   /** Outra partida ou outro carro: comandos no zero e cada um no seu lugar, ao volante ou a pé. */
   private aoComeco(): void {
+    this.cuidado.receber();
     this.hud.painel.ligar();
     const { aPe: pe, mapa } = this.partida.palco;
     if (pe) this.aPe.comecar(pe, mapa.altura(pe.x, pe.z, pe.y));
@@ -487,6 +497,9 @@ export class Jogo {
     this.aPe.barrar = this.aPe.esperado = () => null;
     this.hud.porTurno(null);
   }
+
+  /** Quem chamou o turno quer saber como ele foi, no lugar do cartão do fim. */
+  aoFecharTurno: ((f: Fechamento) => void) | null = null;
 
   /** O que o turno do manobrista pede ao jogo. */
   private readonly casa: Casa = ((jogo: Jogo) => ({
@@ -552,10 +565,42 @@ export class Jogo {
     },
     ganhou: (valor) => jogo.som.em(1, 0, (s) => moedas(s, valor)),
     fechou: (f) => {
+      if (jogo.aoFecharTurno) {
+        jogo.parar('trocando');
+        return jogo.aoFecharTurno(f);
+      }
       jogo.progresso.anotar(f.id, f.estrelas);
+      jogo.cuidado.ganhar(f.ganho);
       const { fase } = jogo;
       jogo.mostrarCartao(cartaoTurno(f, FASES[fase]!.nome, () => jogo.jogar(fase, false), fase + 1 < FASES.length ? () => jogo.jogar(fase + 1) : null));
     },
+  }))(this);
+
+  /** O que o tanque e os pneus precisam daqui. Nestes dois quarteirões não há posto. */
+  private readonly lugar: Rua = ((jogo: Jogo) => ({
+    get carro() {
+      return jogo.partida.carro;
+    },
+    get modelo() {
+      return jogo.modelo;
+    },
+    get entrada() {
+      return jogo.entrada;
+    },
+    get de() {
+      const { dele, daMissao } = jogo.partida;
+      return jogo.expediente || dele !== daMissao ? 'cliente' as const : 'aula' as const;
+    },
+    get aPe() {
+      return jogo.aPe.quem.modo === 'aPe' ? jogo.aPe.quem.andante : null;
+    },
+    descer: () => jogo.descerDoCarro(),
+    paradas: () => [],
+    esperar(sim: boolean) {
+      if (sim) jogo.parar('chaves');
+      else jogo.continuar();
+    },
+    avisar: (texto: string, tipo: 'ruim' | 'bom' | '', s: number) => jogo.hud.avisar(texto, tipo, s),
   }))(this);
 
   /** Fim da apresentação: devolve a câmera e os comandos. */
@@ -601,6 +646,7 @@ export class Jogo {
     const { alvo, dica, quem } = this.aPe;
     if (this.tela !== 'jogando') return this.hud.dica.mostrar(null);
     if (this.noQuadro) return this.hud.dica.mostrar('ver as chaves');
+    if (this.cuidado.dica) return this.hud.dica.mostrar(this.cuidado.dica);
     this.hud.dica.mostrar(dica, (quem.modo === 'aPe' && alvo && this.expediente?.rotulo(alvo)) || null);
   }
 
@@ -672,6 +718,7 @@ export class Jogo {
     if (this.tela === 'garagem') return void ((a === 'pausar' || a === 'seguir') && this.garagem!.sair());
     // a tecla que pula a apresentação não faz mais nada, a não ser ligar e desligar o som
     if (this.tela === 'apresentando' && a !== 'som') return;
+    if (this.cuidado.agir(a, this.tela === 'jogando')) return;
     if (a === 'ajustes') return this.verPainel(!!this.painel.hidden);
     if (a === 'teclas') return this.verTeclas(true);
     if (a === 'pausar') {
@@ -833,6 +880,7 @@ export class Jogo {
     if (desenhar) this.bordo.mover();
     acenderLuzes(this.modelo, p, dt);
     this.cenario.quebrados.atualizar(this.tela === 'pausado' ? 0 : dt, p.entrePassos);
+    this.cuidado.quadro(dt, this.tela === 'jogando');
     if (this.tela !== 'pausado') this.viver(dt, foto);
     if (desenhar) moverPainel(this.modelo, p);
     this.som.atualizar(p, this.tela === 'jogando', this.cameras.nome === 'motorista' && !this.aPe.fora);
@@ -884,7 +932,7 @@ export class Jogo {
     const naTela = this.tela === 'jogando' && !this.aPe.fora ? espelhosNaTela(this.opcoes, dentro) : null;
     this.hud.raiz.classList.toggle('semEspelhos', !naTela);
     this.cameraRe.filmar(r, this.cenario.cena, this.modelo, vez.re);
-    this.espelhos.tombar(p.cambio.marcha === 'R', dt);
+    this.espelhos.engatar(p.cambio.marcha === 'R', this.opcoes.espelhoBaixa, dt);
     if (naTela || dentro) this.espelhos.desenhar(r, this.cenario.cena, this.modelo, vez.espelhos);
     this.cenario.telhados.visible = !cima;
     this.cenario.mostrarFolhas(!cima);

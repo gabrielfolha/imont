@@ -19,6 +19,8 @@ export interface CarroDoTurno {
   placa: string;
   /** Meio do entre-eixos, nas coordenadas do restaurante. Nulo: ainda não chegou ou já foi embora. */
   pose: Pose | null;
+  /** Litros no tanque quando o manobrista sentou nele pela primeira vez. */
+  recebido?: number;
 }
 
 /** Sorteio com semente: a mesma lista em qualquer computador. */

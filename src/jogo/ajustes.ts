@@ -48,6 +48,8 @@ export interface Opcoes {
   espelhosDentro: EspelhosDentro;
   /** A telinha da traseira, com a ré engatada. */
   cameraRe: boolean;
+  /** O espelho direito baixa sozinho na ré, nos carros que têm isso. */
+  espelhoBaixa: boolean;
   /** Quanto o jogo ajuda por cima da imagem. */
   ajuda: Ajuda;
   /** Id do carro escolhido; vazio é o primeiro da garagem. */
@@ -84,7 +86,7 @@ export const AJUSTES_PADRAO: Ajustes = {
   alturaCamera: 2.3,
 };
 
-export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', pedais: 'carro', som: true, espelhosNaTela: true, espelhosDentro: 'direito', cameraRe: true, ajuda: 'normal', carro: '' };
+export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', pedais: 'carro', som: true, espelhosNaTela: true, espelhosDentro: 'direito', cameraRe: true, espelhoBaixa: true, ajuda: 'normal', carro: '' };
 
 export const CONTROLES: Controle[] = [
   { chave: 'giroVolante', nome: 'Rapidez do volante', min: 300, max: 2000, passo: 20, unidade: '°/s' },
@@ -133,6 +135,7 @@ export function lerOpcoes(): Opcoes {
     espelhosNaTela: b.espelhosNaTela !== false,
     espelhosDentro: ESPELHOS_DENTRO.find((e) => e === b.espelhosDentro) ?? 'direito',
     cameraRe: b.cameraRe !== false,
+    espelhoBaixa: b.espelhoBaixa !== false,
     ajuda: b.ajuda === 'completa' || b.ajuda === 'nenhuma' ? b.ajuda : 'normal',
     carro: typeof b.carro === 'string' ? b.carro : '',
   };

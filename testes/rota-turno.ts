@@ -1,23 +1,70 @@
 import { geometriaDirecao } from '../src/fisica/direcao';
+import type { CarroDaRua } from '../src/fisica/frota';
 import type { Comando } from '../src/jogo/cambio';
-import type { Partida } from '../src/jogo/partida';
 import { type CarroDoTurno, carrosDaRua, comoObjeto } from '../src/jogo/turno/frota';
-import { chegada, pelaRampa } from '../src/jogo/turno/lugar';
-import { noDesenho } from '../src/jogo/turno/sitio';
+import { PATIO, chegada, dentroDo, pelaRampa } from '../src/jogo/turno/lugar';
+import { type Sitio, noDesenho } from '../src/jogo/turno/sitio';
+import type { MundoDoTurno } from '../src/jogo/turno/mundo';
 import type { Turno } from '../src/jogo/turno/turno';
+import { NA_PITANGUEIRA, ehRestaurante } from '../src/lugares/restaurante/frente';
 import { RAMPA } from '../src/lugares/restaurante/medidas';
 import { VAGAS, centrado, vagaDe } from '../src/lugares/restaurante/vagas';
+import { Mapa } from '../src/mapa/mapa';
+import { type Objeto, assentar } from '../src/mapa/objetos';
+import { NO_LUGAR } from '../src/mapa/pedaco';
 import type { Pose } from '../src/mapa/vaga';
 import { type Trecho, recuar } from '../src/planejador/plano';
-import { type Parado, ir, quemMexer } from '../src/planejador/vagas';
+import { type Parado, type Viagem, ir, quemMexer } from '../src/planejador/vagas';
 import { Piloto, seguir } from './piloto';
 
-/** O que o planejador sabe do turno agora: carros parados, menos o que vai andar. As contas são no desenho do restaurante, onde quer que ele esteja. */
-function viagem(t: Turno, c: CarroDoTurno, ate: Pose) {
-  const sitio = noDesenho();
-  const parados: Parado[] = t.carros.filter((o) => o.pose && o !== c).map((o) => ({ id: o.id, objeto: comoObjeto(o, sitio) }));
-  return { mapa: sitio.mapa, ficha: c.ficha, de: c.pose!, ate, por: pelaRampa(c.pose!, ate), parados, soltos: carrosDaRua(t.garagem, sitio), limite: 120_000 };
+/** Pergunta uma vez só por quadradinho de `lado` metros: a cidade procura a rua mais perto a cada resposta, e o planejador pergunta milhões de vezes. */
+function deCor<T>(lado: number, responder: (x: number, z: number) => T): (x: number, z: number) => T {
+  const sabe = new Map<number, T>();
+  return (x, z) => {
+    const [i, j] = [Math.round(x / lado), Math.round(z / lado)];
+    const k = (i + 32768) * 65536 + j + 32768;
+    let r = sabe.get(k);
+    if (r === undefined) sabe.set(k, (r = responder(i * lado, j * lado)));
+    return r;
+  };
 }
+
+/** O lote sem rumo nem altura, com a calçada e a rua que há diante dele: na cidade elas não são as do desenho. */
+const lotes = new WeakMap<Sitio, Viagem['mapa']>();
+function semRumo(sitio: Sitio): Viagem['mapa'] {
+  if (sitio.frente === NA_PITANGUEIRA) return noDesenho().mapa;
+  let m = lotes.get(sitio);
+  if (!m) {
+    const pedaco = sitio.mapa.pecas.map((p) => p.pedaco).find(ehRestaurante)!;
+    const { fixos } = new Mapa('lote', '', [{ pedaco, lugar: NO_LUGAR }]);
+    const altura = (x: number, z: number, y?: number) => sitio.noChao({ x, z, rumo: 0, ...(y !== undefined && { y }) })[1] - sitio.lugar.y;
+    const fora = { altura: deCor(0.25, altura), rodavel: deCor(0.03, (x, z) => sitio.rodavel(x, z)) };
+    const dentro = (x: number, z: number) => dentroDo(PATIO, x, z, 0.3);
+    lotes.set(sitio, (m = { fixos, altura: (x, z, y) => (dentro(x, z) ? altura(x, z, y) : fora.altura(x, z)), rodavel: (x, z, y) => (dentro(x, z) ? sitio.rodavel(x, z, y) : fora.rodavel(x, z)) }));
+  }
+  return m;
+}
+
+/** Os carros que não são do turno, parados no caminho. */
+let estranhos: Objeto[] = [];
+export function verEstranhos(t: Turno, carros: readonly CarroDaRua[]): void {
+  const { altura } = semRumo(t.sitio);
+  estranhos = carros.filter((c) => !t.carros.some((o) => o.placa === c.identidade.placa)).map((c) => {
+    const { x, z, rumo } = t.sitio.poseDe(c);
+    return { nome: 'carro', forma: c.objeto.forma, ...assentar(c.carro.ficha, x, z, rumo, altura) };
+  });
+}
+
+/** O que o planejador sabe do turno agora: carros parados, menos o que vai andar. As contas são nas coordenadas do restaurante, onde quer que ele esteja. */
+function viagem(t: Turno, c: CarroDoTurno, ate: Pose): Viagem & { de: Pose } {
+  const desenho = noDesenho();
+  const parados: Parado[] = t.carros.filter((o) => o.pose && o !== c).map((o) => ({ id: o.id, objeto: comoObjeto(o, desenho) }));
+  const soltos = [...estranhos, ...(t.sitio.frente === NA_PITANGUEIRA ? carrosDaRua(t.garagem, desenho) : [])];
+  return { mapa: semRumo(t.sitio), ficha: c.ficha, de: c.pose!, ate, por: pelaRampa(c.pose!, ate), parados, soltos, limite: 120_000 };
+}
+
+/** Onde o carro do cliente para na frente da porta. */
+const naPorta = (t: Turno): Pose => chegada(t.cliente.ficha, estranhos.map(({ pos: [x, y, z] }) => ({ x, y, z, rumo: 0 })), t.sitio.frente);
 
 /** A primeira vaga vazia em que dá para entrar, de ré ou de frente, e o caminho até ela. */
 function vagaPara(t: Turno, c: CarroDoTurno): { ate: Pose; trechos: Trecho[] } {
@@ -40,13 +87,13 @@ export const guardar = (t: Turno, c: CarroDoTurno): Trecho[] => vagaPara(t, c).t
 export function naFrente(t: Turno): string[] | null {
   const { cliente } = t;
   const suspeitos = t.carros.filter((o) => o.pose && /^\d+$/.test(t.onde(o)) && vagaDe(t.onde(o)).prende.includes(t.onde(cliente))).map((o) => o.id);
-  return quemMexer(viagem(t, cliente, chegada(cliente.ficha, [])), suspeitos)?.mexer ?? null;
+  return quemMexer(viagem(t, cliente, naPorta(t)), suspeitos)?.mexer ?? null;
 }
 
 /** Caminho do carro do cliente até a porta. */
 export function trazer(t: Turno): Trecho[] {
   const { cliente } = t;
-  const trechos = ir(viagem(t, cliente, chegada(cliente.ficha, [])));
+  const trechos = ir(viagem(t, cliente, naPorta(t)));
   if (!trechos) throw new Error('não há caminho até a porta');
   return trechos;
 }
@@ -77,7 +124,7 @@ export function provar(t: Turno): number {
 }
 
 /** Alguém que segue o caminho com os comandos do jogador; `pronto` é o carro parado no fim dele. */
-export function motorista(t: Turno, c: CarroDoTurno, trechos: readonly Trecho[], dt: number): { readonly pronto: boolean; comando(p: Partida): Comando } {
+export function motorista(t: Turno, c: CarroDoTurno, trechos: readonly Trecho[], dt: number): { readonly pronto: boolean; comando(p: Pick<MundoDoTurno, 'dele'>): Comando } {
   const { entreEixos: l } = c.ficha;
   const eixo = recuar(c.pose!, l / 2);
   const naLadeira = (v: { x: number; z: number }) => v.z > RAMPA.z0 - 0.5 && v.x > RAMPA.x1 - 1.5 && v.x < RAMPA.x0 + 2;
@@ -87,7 +134,7 @@ export function motorista(t: Turno, c: CarroDoTurno, trechos: readonly Trecho[],
       return piloto.pronto;
     },
     comando(p) {
-      return piloto.comando({ ...recuar(t.sitio.poseDe(p.dele), l / 2), velocidade: p.carro.velocidade });
+      return piloto.comando({ ...recuar(t.sitio.poseDe(p.dele), l / 2), velocidade: p.dele.carro.velocidade });
     },
   };
 }

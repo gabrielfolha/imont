@@ -38,10 +38,10 @@ const comoAntes = (pagina) => pagina.evaluate(() => {
   });
   const mostrar = r.desenharNaTela.bind(r);
   r.desenharNaTela = (...a) => {
-    const { tombo } = r;
-    r.tombo = 0;
+    const { cresceu } = r;
+    r.cresceu = 0;
     mostrar(...a);
-    r.tombo = tombo;
+    r.cresceu = cresceu;
   };
 });
 
@@ -62,6 +62,18 @@ export async function espelhosDistancia({ pagina, foto }) {
     await pagina.waitForTimeout(900);
     await foto(`espelhos-${quando}-motorista`);
     await pagina.evaluate(() => window.__imont.camera('atras'));
+  }
+}
+
+/** O espelho direito na ré: num carro que o inclina, no mesmo com a opção desligada e num que não tem isso. */
+export async function espelhoNaRe({ pagina, foto }) {
+  for (const [id, quer, nome] of [['lumiar-s5', true, 'inclina'], ['lumiar-s5', false, 'desligado'], ['lumiar4', true, 'normal']]) {
+    await pagina.evaluate(async ([c, q]) => { const t = window.__imont; t.comandar({}); t.missao(0); await t.carro(c); t.missao(0); t.por(0, 6, 0); t.jogo.opcoes.espelhoBaixa = q; }, [id, quer]);
+    await porAtras(pagina, 1);
+    await parar(pagina, 0, true);
+    await pagina.waitForTimeout(1600);
+    console.log(nome.padEnd(10), 'inclinou', await pagina.evaluate(() => window.__imont.jogo.espelhos.baixou.toFixed(2)));
+    await foto(`espelho-re-${nome}`);
   }
 }
 

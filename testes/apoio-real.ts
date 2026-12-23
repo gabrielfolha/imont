@@ -7,9 +7,16 @@ import { Relevo } from '../src/real/relevo';
 
 const pasta = fileURLToPath(new URL('../public/cidade/', import.meta.url));
 
-/** A cidade gravada, lida do disco como o jogo lê pela rede. */
-export function lerCidade(): { indice: Indice; relevo: Relevo; blocos: Map<string, Bloco> } {
+/** O recorte do centro em que os testes medem: a cidade inteira tem mais de mil blocos. */
+export const CENTRO = { i0: -2, j0: -1, i1: 0, j1: 1 };
+
+/** A cidade gravada, lida do disco como o jogo lê pela rede: só os blocos do recorte (o índice sai só com eles). */
+export function lerCidade(recorte = CENTRO): { indice: Indice; relevo: Relevo; blocos: Map<string, Bloco> } {
   const indice = JSON.parse(readFileSync(`${pasta}indice.json`, 'utf8')) as Indice;
+  indice.blocos = indice.blocos.filter((k) => {
+    const [i, j] = k.split('_').map(Number) as [number, number];
+    return i >= recorte.i0 && i <= recorte.i1 && j >= recorte.j0 && j <= recorte.j1;
+  });
   const bin = readFileSync(`${pasta}relevo.bin`);
   const relevo = new Relevo(indice.relevo, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer);
   const blocos = new Map<string, Bloco>();

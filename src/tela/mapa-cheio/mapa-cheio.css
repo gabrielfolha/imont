@@ -1,0 +1,42 @@
+/* O mapa da cidade por cima de tudo: o desenho ocupa a janela inteira e o painel fica à esquerda. */
+.mapaCheio { position: fixed; inset: 0; z-index: 5; background: #232929; user-select: none; }
+.mapaCheio[hidden] { display: none; }
+.mapaCheio canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.painelMapa { position: absolute; left: 20px; top: 20px; width: 296px; max-height: calc(100% - 84px); display: flex; flex-direction: column; padding: 16px 8px 8px; border-radius: 14px; background: rgba(17, 20, 22, 0.94); }
+.painelMapa h2 { margin: 0 10px 10px; font-size: 21px; font-weight: 700; letter-spacing: -0.015em; }
+.notaMapa { margin: 0 10px 12px; color: var(--apagado); font-size: 13px; line-height: 1.4; }
+.notaMapa:empty { display: none; }
+.destinoMapa { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 2px 12px; padding: 11px 10px 11px 12px; border-radius: 10px; background: var(--amarelo); color: #17140c; }
+.destinoMapa[hidden] { display: none; }
+.destinoMapa b { display: block; font-size: 15px; line-height: 1.25; }
+.destinoMapa span { display: block; margin-top: 2px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.destinoMapa .botao { flex: none; padding: 8px 12px; background: rgba(23, 20, 12, 0.13); color: inherit; font-size: 13px; }
+.destinoMapa .botao:hover { background: rgba(23, 20, 12, 0.22); }
+.painelMapa ul { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent; }
+.painelMapa li button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: none; text-align: left; }
+.painelMapa li button:hover { background: rgba(255, 255, 255, 0.08); }
+.painelMapa li button[aria-pressed='true'] { background: rgba(244, 178, 35, 0.17); }
+.painelMapa li i { flex: none; width: 11px; height: 11px; border-radius: 50%; background: #8fd0c4; }
+.painelMapa [data-especie='casa'] i { background: #9fc6e8; }
+.painelMapa [data-especie='trabalho'] i { background: #f0a07a; }
+.painelMapa [data-especie='posto'] i { background: var(--amarelo); }
+.painelMapa [data-especie='carro'] i { background: #f3f0ea; }
+.painelMapa [data-especie='conhecido'] i { background: #a8cf94; }
+.painelMapa [data-especie='chamou'] i { background: var(--verde); }
+.painelMapa li span { flex: 1; min-width: 0; }
+.painelMapa li b { display: block; font-size: 14.5px; font-weight: 620; line-height: 1.25; }
+.painelMapa li small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--apagado); }
+.painelMapa li em { flex: none; font-style: normal; font-size: 13px; color: var(--apagado); font-variant-numeric: tabular-nums; }
+.fecharMapa { position: absolute; right: 20px; top: 20px; display: flex; align-items: center; gap: 10px; background: rgba(17, 20, 22, 0.94); }
+.fecharMapa:hover { background: #2a3034; }
+.aproximarMapa { position: absolute; right: 20px; bottom: 48px; display: grid; border-radius: 11px; overflow: hidden; background: rgba(17, 20, 22, 0.94); }
+.aproximarMapa button { width: 44px; height: 44px; border: 0; background: none; color: var(--texto); font-size: 22px; line-height: 1; }
+.aproximarMapa button + button { border-top: 1px solid var(--linha); }
+.aproximarMapa button:hover { background: rgba(255, 255, 255, 0.1); }
+.reguaMapa { position: absolute; right: 78px; bottom: 48px; display: grid; justify-items: end; gap: 3px; font-size: 12px; color: #cfd6d8; pointer-events: none; }
+.reguaMapa i { order: 2; height: 5px; border: 1.5px solid #cfd6d8; border-top: 0; }
+.creditoDoMapa { position: absolute; right: 20px; bottom: 16px; font-size: 11.5px; color: #a9b2b4; pointer-events: none; }
+/* na cidade, o mapa pequeno e o do celular abrem o grande */
+.hud.real .minimapa { pointer-events: auto; }
+.hud.real :is(.minimapa, .mapaCelular) { cursor: pointer; }
+.hud.real :is(.minimapa, .mapaCelular):hover { filter: brightness(1.16); }

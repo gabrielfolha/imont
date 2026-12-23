@@ -31,6 +31,8 @@ export interface Acerto {
   toques: number;
   /** Quanta paciência tinha sobrado, de 1 a 0. */
   paciencia: number;
+  /** O ponteiro do tanque voltou mais baixo. */
+  gasolina?: boolean;
 }
 
 /** A que distância o cliente vai até o manobrista, e a que distância o chama. */
@@ -239,8 +241,8 @@ export class Cliente {
     quem.depois((dt) => this.dar(dt, 'chave', 'manobrista'));
     if (a.valor > 0) {
       quem.chamar(() => {
-        p.humor = a.toques || a.paciencia < 0.3 ? -0.2 : 0.8;
-        if (!a.toques) this.dizer(a.paciencia < 0.5 ? 'demorou' : 'contente');
+        p.humor = a.toques || a.gasolina || a.paciencia < 0.3 ? -0.2 : 0.8;
+        if (!a.toques) this.dizer(a.gasolina ? 'gasolina' : a.paciencia < 0.5 ? 'demorou' : 'contente');
       }).depois((dt) => this.dar(dt, 'nota')).fazer('agradecer');
     } else quem.dizer(frase('semGorjeta', p.sorte)).fazer('reclamar');
     quem.chamar(() => this.ir('indo')).entrarEm(carro).chamar(() => this.ir('aoVolante'));
