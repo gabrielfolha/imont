@@ -96,6 +96,7 @@ export function estacionamento(o: Obra): void {
       const [s0, s1] = [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n];
       const y = Math.max(o.chao(s0, z1), o.chao(s1, z1)) + 0.6;
       grade(m, s0, s1, y, y + 1.25, z1 - 0.08, pintura, 0.15);
+      anotarSolido(o, s0, s1, y - 0.05, y + 1.25, z1 - 0.1, z1 - 0.06);
       m.com({ classe: 'miudo' }, () => m.caixa(s1 - 0.05, s1 + 0.05, y - 0.05, y + 1.35, z1 - 0.15, z1 - 0.05, pintura, 'ftedc'));
     }
   };
@@ -117,10 +118,11 @@ export function estacionamento(o: Obra): void {
   if (D > 8.2 && coberta) telheiro(o, x0 + 0.25, x1 - 0.25, z0 + 0.2, detalhe);
   // no lote fundo cabe outra fila, de costas para a rua
   if (D > 16.4) fila(o, ...par(g0 + vao + 0.4, W - 0.25), z1 - 0.35, true, vagas);
-  if (!m.simples && !coberta && D > 5) {
+  if (!coberta && D > 5) {
     const [px, pz] = [vx(W - 0.35), z0 + 0.35];
     const y = o.chao(px, pz);
     m.tubo([px, y - 0.2, pz], [px, y + 5.4, pz], 0.06, CONCRETO, 6, 0.045);
+    anotarSolido(o, px - 0.06, px + 0.06, y - 0.2, y + 5.4, pz - 0.06, pz + 0.06);
     m.com({ classe: 'miudo' }, () => m.tubo([px, y + 5.2, pz], [px + (virado ? 0.9 : -0.9), y + 5.4, pz + 0.5], 0.025, ALUMINIO, 5));
     luminaria(o, px + (virado ? 0.95 : -0.95), y + 5.38, pz + 0.53, 0.34);
   }
@@ -183,7 +185,7 @@ function telheiro(o: Obra, a: number, b: number, z: number, tom: string): void {
       if (zz === f) {
         m.com({ classe: 'miudo' }, () => m.caixa(x - 0.14, x + 0.14, p - 0.1, p + 0.45, zz - 0.14, zz + 0.14, AMARELO, 'ftedc'));
         anotarSolido(o, x - 0.14, x + 0.14, p - 0.2, h, zz - 0.14, zz + 0.14);
-      }
+      } else anotarSolido(o, x - 0.05, x + 0.05, p - 0.2, h, zz - 0.05, zz + 0.05);
     }
   });
 }
@@ -227,7 +229,8 @@ function guarita(o: Obra, a: number, b: number, z: number, fundo: string, letra:
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) m.em({ x: mx, z: mz, dx, dz }, () => vidro(m, -w + 0.1, w - 0.1, y + 1, y + 2.02, w - 0.05, r, 0.25));
   m.em({ x: 0, z: 0, dx: 1, dz: 0 }, () => escrever(o, '1ª HORA 8,00', a + 0.08, b - 0.08, y + 0.3, y + 0.75, z + 0.012, letra));
   luminaria(o, mx, y + 2.29, z + 0.15, 0.16);
-  anotarSolido(o, a - 0.08, b + 0.08, baixo, y + 2.4, f - 0.08, z + 0.08);
+  anotarSolido(o, a - 0.08, b + 0.08, baixo, y, f - 0.08, z + 0.08);
+  anotarSolido(o, a, b, y, y + 2.3, f, z);
 }
 
 /** Cancela erguida: caixa do motor e a haste zebrada quase em pé. */
@@ -256,6 +259,10 @@ function corrente(o: Obra, a: number, b: number, z: number, tom: string): void {
     const [x, y] = no(i);
     m.tubo([x, y - 0.1, z], [x, y + 0.85, z], 0.055, ACM(tom, 0.4), 6, 0.055, true);
     anotarSolido(o, x - 0.06, x + 0.06, y - 0.1, y + 0.85, z - 0.06, z + 0.06);
+    if (!i) continue;
+    // a barriga da corrente entre este poste e o de antes
+    const [ax, ay] = no(i - 1);
+    anotarSolido(o, ax, x, Math.min(ay, y) + 0.5, Math.max(ay, y) + 0.8, z - 0.02, z + 0.02);
   }
   m.com({ classe: 'miudo' }, () => {
     for (let i = 0; i < n; i++) {

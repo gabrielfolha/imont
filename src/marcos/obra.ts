@@ -7,14 +7,14 @@ import type { Malha } from '../cenario/malha';
 import { sorteio } from '../cenario/ruido';
 import type { Colados } from './colados';
 import { NOMES } from './nomes';
-import type { Obra } from './pecas';
+import { type Obra, anotarCorpo } from './pecas';
 import type { Erguido, Lugar } from './tipos';
 
 /** Vira a base para o lado do contorno que dá para a rua e chama `erguer` com a obra pronta para começar. */
 export function abrirObra(m: Malha, x: Colados, t: Lugar, erguer: (o: Obra) => void): Erguido {
   const r = sorteio(t.semente * 7919 + 101);
   const nome = escolher(r, NOMES[t.tipo]);
-  const feito: Erguido = { nome, tipo: t.tipo, fechado: true, paradas: [], vagas: [], solidos: [], porta: { x: 0, y: 0, z: 0 } };
+  const feito: Erguido = { nome, tipo: t.tipo, fechado: true, corpo: [], paradas: [], vagas: [], solidos: [], porta: { x: 0, y: 0, z: 0 } };
   const [p, q] = t.frente;
   const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
   const [ux, uz] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
@@ -40,7 +40,7 @@ export function abrirObra(m: Malha, x: Colados, t: Lugar, erguer: (o: Obra) => v
   m.com({ semente: m0 }, () => m.entre(p, q, () => m.entre(a, b, () => {
     const amostras = [0.02, 0.25, 0.5, 0.75, 0.98].map((k) => chao(L * k));
     const c = { m, r, p: sortearPaleta(r, idade), idade, largura: L, quintal: Math.max(...amostras), chao: (u: number) => chao(u) };
-    erguer({ m, x, r, c, L, contorno, chao, andares: Math.max(1, Math.round(t.andares)), recuo: t.recuo ?? 0, livre: (t.recuo ?? 0) + (t.calcada ?? 0), nome, feito });
+    erguer({ m, x, r, sorteRua: sorteio(t.semente * 7919 + 211), c, L, contorno, chao, andares: Math.max(1, Math.round(t.andares)), recuo: t.recuo ?? 0, livre: (t.recuo ?? 0) + (t.calcada ?? 0), nome, feito });
   })));
   return feito;
 }
@@ -98,6 +98,7 @@ export function levantarCasco(o: Obra, k: Casco): number {
       else o.x.janelas(m, 0, l, laje, topo, 0.01, n, o.andares - 1, 1, cor, o.c.idade + i * 0.31, o.c.idade > 0.4);
     });
   });
+  anotarCorpo(o, contorno, base, topo + h, k.vaosTerreo);
   if (h > 0.05) platibanda(m, contorno, topo, h, k.parede, CONCRETO);
   const t = k.telhado ?? 'fibrocimento';
   cobertura(m, contorno, topo + 0.06, t === 'laje' ? CONCRETO : t === 'zinco' ? { ...ZINCO, camada: 'fibrocimento' } : FIBROCIMENTO, t === 'laje' ? 0 : 0.035);

@@ -5,17 +5,19 @@ Posição e contorno da praça, da matriz, da prefeitura, da rodoviária, do par
   © colaboradores do OpenStreetMap. Dados sob a Open Database License (ODbL) 1.0.
   https://www.openstreetmap.org/copyright
 
-Forma e cores dos pontos conhecidos: modelados à mão, em código, só olhando fotos de licença livre (Creative Commons BY e
-BY-SA) da Wikimedia Commons e da galeria pública do legislativo da cidade. Nenhuma foto, textura ou modelo foi copiado
-para o jogo. Nada vem de Street View, Google Earth ou Google Maps.
+Forma, medidas e cores dos pontos conhecidos: modelados à mão, em código, só olhando as fotos abaixo. Nenhuma foto, pedaço
+de foto, textura ou modelo foi copiado para o jogo. Nada vem de Street View, Google Earth ou Google Maps.
 
-Fotos consultadas, todas sob CC BY-SA 4.0 ou licença livre equivalente:
-  Praça central: https://www.patobranco.pr.leg.br/institucional/fotos/praca-central-de-pato-branco
+Fotos consultadas no Wikimedia Commons, com a licença escrita na página de cada uma:
+  Matriz, CC BY-SA 4.0: https://commons.wikimedia.org/wiki/File:Igreja_em_Pato_Branco-PR_01.jpg
+  Centro visto do alto, CC BY-SA 4.0: https://commons.wikimedia.org/wiki/File:Pato_Branco_-_Centro.jpg
+  Estádio, CC BY 3.0: https://commons.wikimedia.org/wiki/File:Est%C3%A1dio_Os_Pioneiros.jpg
+  Parque, CC BY-SA 4.0: as da categoria do parque estadual da cidade
+
+Fotos consultadas na galeria da Câmara Municipal. Não há licença nem autor escritos em cada foto: o que vale é o aviso geral
+no rodapé do site, que põe o conteúdo dele sob Creative Commons Atribuição-CompartilhaIgual 4.0:
+  Praça central: https://www.patobranco.pr.leg.br/institucional/fotos/praca-central-de-pato-branco/view
   Terminal rodoviário: https://www.patobranco.pr.leg.br/institucional/fotos/terminal-rodoviario-de-pato-branco
-  Matriz: https://commons.wikimedia.org/wiki/File:Igreja_em_Pato_Branco-PR_01.jpg
-  Estádio: https://commons.wikimedia.org/wiki/File:Est%C3%A1dio_Os_Pioneiros.jpg
-  Centro visto do alto: https://commons.wikimedia.org/wiki/File:Pato_Branco_-_Centro.jpg
-  Parque: a categoria do parque estadual da cidade no Wikimedia Commons
 
 Sem foto livre da fachada: a prefeitura. O contorno é do mapa; a fachada é palpite de época.
 

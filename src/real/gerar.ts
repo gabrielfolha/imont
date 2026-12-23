@@ -79,7 +79,7 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
       tecerCruzamento(t, c);
       placas.push(...tecerPlacas(t, c));
     }
-    for (const p of comercio.fechados) {
+    for (const p of comercio.resto) {
       const obra = obraDe(p, chao, viz);
       if (obra) {
         tecerObra(t, obra);

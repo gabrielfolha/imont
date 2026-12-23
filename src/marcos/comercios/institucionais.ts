@@ -8,7 +8,7 @@ import { cruz, disco, janelaArco } from '../conhecidos/arcos';
 import { recorteIcone } from '../letras';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BRANCO, type Obra, anotarSolido, escrever, fachadaDeVidro, janelaAlta, legivel, marquise, noChao, painel, piso as chaoDe, portaDeAco, retanguloDentro, subida, vagasNaFrente, vidroRaso,
+  ACM, ALUMINIO, BRANCO, type Obra, anotarCorpo, anotarSolido, embasamento, escrever, fachadaDeVidro, janelaAlta, legivel, marquise, noChao, painel, piso as chaoDe, portaDeAco, retanguloDentro, subida, vagasNaFrente, vidroRaso,
 } from '../pecas';
 
 const PATIO = acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.2, sujeira: 0.3 });
@@ -85,14 +85,17 @@ export function escola(o: Obra): void {
   const cheios = [0, ...vaos.filter((v) => v.y0 < piso + 0.9).flatMap((v) => [v.x0, v.x1]), L];
   for (let i = 0; i < cheios.length; i += 2) m.placa(cheios[i]!, cheios[i + 1]!, Math.min(baixo, o.chao(cheios[i]!), o.chao(cheios[i + 1]!)) - 0.2, piso + 0.95, 0.01, barra);
   for (let k = 1; k < o.andares; k++) m.caixa(0, L, piso + 3.3 * k - 0.15, piso + 3.3 * k + 0.12, 0, 0.12, ACM(segunda, 0.35), 'fedcb');
-  if (!m.simples) for (const v of vaos.slice(1)) for (let k = 0; k < o.andares; k++) {
+  for (const v of vaos.slice(1)) for (let k = 0; k < o.andares; k++) {
     const y = piso + k * 3.3 + 0.85;
-    m.caixa(v.x0 - 0.2, v.x0 - 0.08, y, y + 1.85, 0, 0.5, ACM([forte, segunda, '#e8e6df'][(k + Math.round(v.x0)) % 3]!, 0.3), 'fedcb');
+    if (k === 0) anotarSolido(o, v.x0 - 0.2, v.x0 - 0.08, y, y + 1.85, 0, 0.5);
+    if (!m.simples) m.caixa(v.x0 - 0.2, v.x0 - 0.08, y, y + 1.85, 0, 0.5, ACM([forte, segunda, '#e8e6df'][(k + Math.round(v.x0)) % 3]!, 0.3), 'fedcb');
   }
   // corpo da entrada: caixa colorida até em cima, com o nome
   const alto = topo + 1.5;
-  m.caixa(e0, porta[0] - 0.05, baixo - 0.3, alto, 0, 0.6, ACM(segunda, 0.3), 'fed', { topo: alto });
-  m.caixa(porta[1] + 0.05, e1, baixo - 0.3, alto, 0, 0.6, ACM(segunda, 0.3), 'fed', { topo: alto });
+  for (const [a, b] of [[e0, porta[0] - 0.05], [porta[1] + 0.05, e1]] as const) {
+    m.caixa(a, b, baixo - 0.3, alto, 0, 0.6, ACM(segunda, 0.3), 'fed', { topo: alto });
+    anotarSolido(o, a, b, baixo - 0.3, alto, 0, 0.6);
+  }
   painel(o, porta[0] - 0.05, porta[1] + 0.05, piso + 2.6, alto, 0, 0.6, ACM(segunda, 0.3), 'fb', 1.5);
   m.piso(e0, e1, alto, 0, 0.6, CONCRETO);
   // nome na faixa entre a última janela e o alto da parede, no lado que tem mais espaço
@@ -163,6 +166,7 @@ export function ginasio(o: Obra): void {
       const x = Math.min(l - 0.2, Math.max(0.2, (l * k) / n));
       if (i === 0 && x > porta[0] - 0.4 && x < porta[1] + 0.4) continue;
       m.caixa(x - 0.2, x + 0.2, baixo - 0.4, topo, 0, 0.28, CONCRETO, 'fed', { topo });
+      anotarSolido(o, x - 0.2, x + 0.2, baixo - 0.4, topo, 0, 0.28);
       if (k === n || m.simples || (i === 0 && (l < 12 || !cheio))) continue;
       const [p, q] = [x + 0.5, (l * (k + 1)) / n - 0.5];
       m.caixa(p, q, topo - 1.7, topo - 0.7, 0, 0.05, ACM('#8e969a', 0.4), 'fedcb');
@@ -205,6 +209,7 @@ export function igreja(o: Obra): void {
     const n = Math.max(1, Math.round(l / 3.6));
     for (let k = 0; k < n; k++) janelaArco(m, (l * (k + 0.5)) / n, piso + 1.5, 0.95, 1.5, 0.012, { cor: branco, grade: [2, 3], moldura: 0.14 });
   }));
+  anotarCorpo(o, retangulo(x0, x1, z0, z1), base, topo + 0.2, []);
   duasAguas(m, x0, x1, z0, z1 - 0.02, topo, { telha, beirada: branco, forro: BRANCO, caimento: cai, beiral: 0.4 }, 'z', parede);
   // empena da frente um pouco acima do telhado, com o friso claro
   const bico = topo + (w / 2) * cai + 1.0;
@@ -218,7 +223,9 @@ export function igreja(o: Obra): void {
     m.face(s < 0 ? f : f.reverse(), branco);
     const t: P3[] = [[p[0], p[1], z1 + 0.18], [q[0], q[1], z1 + 0.18], [q[0], q[1], z1 - 0.3], [p[0], p[1], z1 - 0.3]];
     m.face(s < 0 ? t : t.reverse(), branco);
-    m.caixa(s > 0 ? e - 0.3 : e, s > 0 ? e : e + 0.3, base, topo + 0.75, z1, z1 + 0.18, branco, 'fed');
+    const [q0, q1] = s > 0 ? [e - 0.3, e] : [e, e + 0.3];
+    m.caixa(q0, q1, base, topo + 0.75, z1, z1 + 0.18, branco, 'fed');
+    anotarSolido(o, q0, q1, base, topo + 0.75, z1, z1 + 0.18);
   }
   const [px, pw] = [X, Math.min(1.9, w * 0.25)];
   const zf = noMeio ? z1 + 1.6 : z1 + 0.06;
@@ -256,9 +263,15 @@ export function igreja(o: Obra): void {
       m.tubo([px + s * 0.1, piso + 0.95, zf + 0.08], [px + s * 0.1, piso + 1.2, zf + 0.08], 0.018, ALUMINIO, 5);
     }
   });
+  // a moldura da porta sai um palmo da parede
+  anotarSolido(o, px - pw / 2 - 0.2, px + pw / 2 + 0.2, piso, piso + 2.1, noMeio ? zf : z1, zf + 0.07);
   const chaoPorta = o.chao(px, zf + 0.6);
   const n = Math.max(1, Math.min(14, Math.round((piso - chaoPorta) / 0.17)));
-  for (let i = 0; i < n; i++) m.caixa(px - pw / 2 - 0.5 - i * 0.12, px + pw / 2 + 0.5 + i * 0.12, chaoPorta - 0.5, piso - ((piso - chaoPorta) * i) / n, zf - 0.01, zf + 0.6 + i * 0.3, CONCRETO, 'fted');
+  for (let i = 0; i < n; i++) {
+    const [meia, alto, fim] = [pw / 2 + 0.5 + i * 0.12, piso - ((piso - chaoPorta) * i) / n, zf + 0.6 + i * 0.3];
+    m.caixa(px - meia, px + meia, chaoPorta - 0.5, alto, zf - 0.01, fim, CONCRETO, 'ftedc');
+    anotarSolido(o, px - meia, px + meia, chaoPorta - 0.5, alto, zf - 0.01, fim);
+  }
   marcarPorta(o, px, zf + 0.9 + n * 0.3);
   // o nome ao lado da torre ou por cima da porta
   const placaX = X - w / 2 + 0.5;
@@ -322,7 +335,7 @@ export function hospital(o: Obra): void {
       anotarSolido(o, px - 0.13, px + 0.13, o.chao(px, sai - 0.3), y, sai - 0.43, sai - 0.17);
     }
   }
-  if (piso - baixo > 0.25) m.com({ solo: baixo }, () => m.caixa(0, L, baixo - 0.4, piso - 0.02, 0, 0.04, CONCRETO, 'fedc'));
+  embasamento(o, piso, baixo, 0.04, CONCRETO);
   const livres: [number, number] = temPS ? [Math.min(porta[0], g0), Math.max(porta[1], g1)] : [porta[0], porta[1]];
   vagasNaFrente(o, 0, L, livres, acabamento('asfaltoVelho', '#ffffff'));
   if (m.simples) return;
