@@ -1,11 +1,16 @@
 import { BoxGeometry, BufferAttribute, type BufferGeometry, CylinderGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import type { MateriaisMalha } from '../src/cenario/malha';
+import { acabamento } from '../src/cenario/camadas';
 import { Montador } from '../src/cenario/montador';
 import { devolver, esconder, extrair } from '../src/cenario/quebra/fatias';
 import { FiosSoltos } from '../src/cenario/quebra/fios';
 import { amassar, cortar, dobrar, vincar } from '../src/cenario/quebra/talho';
 import type { V3 } from '../src/fisica/matematica';
 import { criarFiacao } from '../src/mapa/fiacao';
+
+const m0 = new MeshStandardMaterial();
+const unicos: MateriaisMalha = { grosso: m0, miudo: m0, chao: m0, tinta: m0, longe: m0, vidro: m0, folha: m0, folhaBaixa: m0, decalque: m0 };
 
 const area = (g: BufferGeometry): number => {
   const p = g.attributes.position as BufferAttribute;
@@ -31,7 +36,7 @@ describe('fatias', () => {
       b.caixa(m2, 4.7, 5.3, 1, 1.2, 2.8, 3.2);
     });
     b.caixa(m1, 8, 9, 0, 1, 3, 4);
-    const grupo = b.montar();
+    const grupo = b.montar(unicos);
     return { grupo, peca: b.derrubaveis[0]! };
   };
 
@@ -55,6 +60,36 @@ describe('fatias', () => {
     expect([...p.array.slice(0, 36 * 3)]).toEqual([...antes.slice(0, 36 * 3)]);
     devolver(f, guardado);
     expect([...p.array]).toEqual([...antes]);
+  });
+
+  it('a peça da malha única leva junto o acabamento, com a normal inteira', () => {
+    const b = new Montador();
+    const ferro = acabamento('liso', '#2b2e30', { aspereza: 0.6, metal: true });
+    b.em({ x: 10, y: 1, z: 20, rumo: Math.PI / 2 }, () => {
+      b.caixa(ferro, -3, -2, 0, 1, 0, 1);
+      b.peca('lixeira', 4, 2, () => b.caixa(ferro, 3.8, 4.2, 0, 1, 1.9, 2.1));
+      b.caixa(ferro, 6, 7, 0, 1, 0, 1);
+    });
+    b.montar(unicos);
+    const [peca] = b.derrubaveis as [(typeof b.derrubaveis)[number]];
+    expect([peca.x, peca.z].map((v) => +v.toFixed(3))).toEqual([12, 16]);
+    const total = peca.fatias.reduce((s, f) => s + f.total, 0);
+    expect(total).toBe(36);
+    for (const f of peca.fatias) {
+      const g = extrair(f, [12, 1, 16]);
+      g.computeBoundingBox();
+      expect(g.boundingBox!.min.toArray().every((v) => v > -0.21)).toBe(true);
+      expect(g.boundingBox!.max.toArray().every((v) => v < 1.01)).toBe(true);
+      expect(g.attributes.normal!.array).toBeInstanceOf(Float32Array);
+      const de = f.malha.geometry;
+      const i = de.index!.getX(f.inicio);
+      for (const nome of ['camada', 'cor', 'gasto', 'uv']) {
+        const [x, y] = [g.attributes[nome] as BufferAttribute, de.attributes[nome] as BufferAttribute];
+        for (let k = 0; k < x.itemSize; k++) expect(x.getComponent(0, k)).toBeCloseTo(y.getComponent(i, k), 5);
+      }
+      const cortada = cortar(g, 0.5);
+      expect((cortada.cima!.attributes.camada as BufferAttribute).getX(0)).toBe((g.attributes.camada as BufferAttribute).getX(0));
+    }
   });
 
   it('vale também para malha com índice', () => {

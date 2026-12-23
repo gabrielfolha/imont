@@ -1,3 +1,5 @@
+import { gaveta } from './gaveta';
+
 /** Tudo que o jogador pode regular no painel (tecla T). */
 export interface Ajustes {
   giroVolante: number;
@@ -30,13 +32,15 @@ export interface Ajustes {
 export type Ajuda = 'completa' | 'normal' | 'nenhuma';
 
 export type EspelhosDentro = 'direito' | 'dois' | 'nenhum';
-/** Ordem da tecla F dentro do carro. */
+/** Ordem da tecla G dentro do carro. */
 export const ESPELHOS_DENTRO: readonly EspelhosDentro[] = ['direito', 'dois', 'nenhum'];
 
 export interface Opcoes {
   cambio: 'automatico' | 'manual';
   /** Tudo no teclado, o volante no trackpad ou o volante e os pedais no trackpad. */
   direcao: 'teclado' | 'trackpad' | 'pedais';
+  /** Como no carro: W sempre acelera e S sempre freia. Como em jogo: parado, S dá ré e os dois trocam de papel. */
+  pedais: 'carro' | 'jogo';
   som: boolean;
   /** Os três espelhos no alto da tela, nas câmeras de fora. */
   espelhosNaTela: boolean;
@@ -78,7 +82,7 @@ export const AJUSTES_PADRAO: Ajustes = {
   alturaCamera: 2.3,
 };
 
-export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true, espelhosDentro: 'direito', ajuda: 'normal', carro: '' };
+export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', pedais: 'carro', som: true, espelhosNaTela: true, espelhosDentro: 'direito', ajuda: 'normal', carro: '' };
 
 export const CONTROLES: Controle[] = [
   { chave: 'giroVolante', nome: 'Rapidez do volante', min: 300, max: 2000, passo: 20, unidade: '°/s' },
@@ -110,21 +114,9 @@ export function limparAjustes(bruto: unknown): Ajustes {
   return saida;
 }
 
-const ler = (chave: string): unknown => {
-  try {
-    return JSON.parse(localStorage.getItem(chave) ?? 'null');
-  } catch {
-    return null;
-  }
-};
-
-const gravar = (chave: string, valor: unknown): void => {
-  try {
-    localStorage.setItem(chave, JSON.stringify(valor));
-  } catch {
-    // navegação privada ou armazenamento cheio: o jogo segue, só não lembra
-  }
-};
+/** Cada um guarda a sua parte na gaveta, que é uma chave só no navegador. */
+export const ler = (parte: string): unknown => gaveta.ler(parte);
+export const gravar = (parte: string, valor: unknown): void => gaveta.gravar(parte, valor);
 
 export const lerAjustes = (): Ajustes => limparAjustes(ler('imont.ajustes'));
 export const salvarAjustes = (a: Ajustes): void => gravar('imont.ajustes', a);
@@ -134,6 +126,7 @@ export function lerOpcoes(): Opcoes {
   return {
     cambio: b.cambio === 'manual' ? 'manual' : 'automatico',
     direcao: b.direcao === 'trackpad' || b.direcao === 'pedais' ? b.direcao : 'teclado',
+    pedais: b.pedais === 'jogo' ? 'jogo' : 'carro',
     som: b.som !== false,
     espelhosNaTela: b.espelhosNaTela !== false,
     espelhosDentro: ESPELHOS_DENTRO.find((e) => e === b.espelhosDentro) ?? 'direito',

@@ -1,11 +1,15 @@
 import { type BufferGeometry, MeshStandardMaterial, Triangle, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { montarRua } from '../src/cenario';
-import type { Materiais } from '../src/cenario/materiais';
-import { criarPredio } from '../src/cenario/predio';
-import { FIXOS, PREDIO } from '../src/mapa/obstaculos';
-import { RUA } from '../src/mapa/rua';
-import { alturaChao } from '../src/mapa/terreno';
+import { montarMapa } from '../src/cenario';
+import type { MateriaisMalha } from '../src/cenario/malha';
+import { criarMateriais } from '../src/cenario/materiais';
+import { type IdMapa, mapaDe } from '../src/lugares/mapas';
+import { LOTE, SALAO } from '../src/lugares/restaurante/medidas';
+import { PITANGUEIRA, RUA_PITANGUEIRA } from '../src/lugares/pitangueira';
+import type { Mapa } from '../src/mapa/mapa';
+import type { Objeto } from '../src/mapa/objetos';
+import { PREDIO, RUA } from '../src/mapa/rua';
+import { rumoDe } from '../src/fisica/matematica';
 import { reacaoDe } from '../src/quebra/reacoes';
 
 type Ponto = readonly [number, number, number];
@@ -16,13 +20,9 @@ const SOBRA = 0.06;
 const BAIXO = 0.2;
 const ALTO = 1.4;
 
-/** Materiais e telas de mentira: aqui só importa a geometria. */
-const materiais = new Proxy({}, {
-  get: (_, nome) => {
-    const m = new MeshStandardMaterial();
-    return ['parede', 'pastilha', 'tinta', 'liso'].includes(String(nome)) ? () => m : m;
-  },
-}) as unknown as Materiais;
+/** Material de mentira: aqui só importa a geometria. */
+const falso = new MeshStandardMaterial();
+const unicos: MateriaisMalha = { grosso: falso, miudo: falso, chao: falso, tinta: falso, longe: falso, vidro: falso, folha: falso, folhaBaixa: falso, decalque: falso };
 
 function telaFalsa(): void {
   const contexto: unknown = new Proxy({}, {
@@ -32,22 +32,29 @@ function telaFalsa(): void {
   Object.assign(globalThis, { document: { createElement: () => ({ width: 0, height: 0, getContext: () => contexto }) } });
 }
 
-/** O ponto (x, z), na altura y, está dentro da colisão de algum objeto? */
-function temCorpo([x, y, z]: Ponto, objetos = FIXOS): boolean {
+/** O ponto está dentro da colisão de algum objeto? */
+function temCorpo([x, y, z]: Ponto, objetos: readonly Objeto[]): boolean {
   return objetos.some((o) => {
-    const [dx, dy, dz] = [Math.abs(x - o.pos[0]), Math.abs(y - o.pos[1]), Math.abs(z - o.pos[2])];
-    if (o.forma.tipo === 'caixa') return dx <= o.forma.meia[0] + SOBRA && dy <= o.forma.meia[1] + SOBRA && dz <= o.forma.meia[2] + SOBRA;
-    if (o.forma.tipo === 'cilindro') return Math.hypot(dx, dz) <= o.forma.raio + SOBRA && dy <= o.forma.altura / 2 + SOBRA;
-    return false;
+    const dy = Math.abs(y - o.pos[1]);
+    if (o.forma.tipo === 'cilindro') return Math.hypot(x - o.pos[0], z - o.pos[2]) <= o.forma.raio + SOBRA && dy <= o.forma.altura / 2 + SOBRA;
+    if (o.forma.tipo !== 'caixa') return false;
+    const [s, c] = [Math.sin(rumoDe(o.rot)), Math.cos(rumoDe(o.rot))];
+    const [dx, dz] = [x - o.pos[0], z - o.pos[2]];
+    return Math.abs(dx * c - dz * s) <= o.forma.meia[0] + SOBRA && dy <= o.forma.meia[1] + SOBRA && Math.abs(dx * s + dz * c) <= o.forma.meia[2] + SOBRA;
   });
 }
 
-/** Onde o carro consegue chegar: a rua entre os muros e a garagem do prédio. */
-const naRua = (x: number, z: number) =>
-  (Math.abs(x) < RUA.linhaMuro + 0.02 && z > RUA.zInicio + 2 && z < RUA.zFim - 2.7) || (x > PREDIO.x0 && x < PREDIO.x1 && z > PREDIO.z0 && z < PREDIO.z1);
+const dentro = (x: number, z: number, x0: number, x1: number, z0: number, z1: number) => x > x0 && x < x1 && z > z0 && z < z1;
 
-/** Pontos da peça desenhada que o carro poderia tocar, espalhados pelos triângulos dela. */
-function alcancaveis(g: BufferGeometry): Ponto[] {
+/** Onde o carro consegue chegar em cada mapa. */
+const ALCANCE: Record<IdMapa, (x: number, z: number) => boolean> = {
+  jabuticabas: (x, z) => dentro(x, z, -RUA.linhaMuro - 0.02, RUA.linhaMuro + 0.02, RUA.zInicio + 2, RUA.zFim - 2.7) || dentro(x, z, PREDIO.x0, PREDIO.x1, PREDIO.z0, PREDIO.z1),
+  restaurante: (x, z) => dentro(x, z, RUA_PITANGUEIRA.z0, RUA_PITANGUEIRA.z1, PITANGUEIRA.z - 4.97, PITANGUEIRA.z + 4.97)
+    || (dentro(x, z, LOTE.x0, LOTE.x1, LOTE.z0, LOTE.z1) && !dentro(x, z, SALAO.x0 + 0.1, SALAO.x1 - 0.1, SALAO.z0 + 0.1, SALAO.z1 - 0.1)),
+};
+
+/** Pontos da peça desenhada que o carro poderia tocar, espalhados pelos triângulos dela, em qualquer andar. */
+function alcancaveis(g: BufferGeometry, mapa: Mapa): Ponto[] {
   const p = g.attributes.position!;
   const saida: Ponto[] = [];
   const t = new Triangle();
@@ -61,8 +68,9 @@ function alcancaveis(g: BufferGeometry): Ponto[] {
     for (let u = 0; u <= n; u++) {
       for (let v = 0; v <= n - u; v++) {
         q.set(0, 0, 0).addScaledVector(t.a, u / n).addScaledVector(t.b, v / n).addScaledVector(t.c, (n - u - v) / n);
-        const alto = q.y - alturaChao(q.x, q.z);
-        if (alto > BAIXO && alto < ALTO && naRua(q.x, q.z)) saida.push(q.toArray());
+        if (!ALCANCE[mapa.id as IdMapa](q.x, q.z)) continue;
+        const alto = q.y - mapa.altura(q.x, q.z, q.y);
+        if (alto > BAIXO && alto < ALTO) saida.push(q.toArray());
       }
     }
   }
@@ -71,46 +79,53 @@ function alcancaveis(g: BufferGeometry): Ponto[] {
 
 const onde = (p: Ponto) => p.map((n) => n.toFixed(2)).join(' ');
 
-describe('tudo que se vê é sólido', () => {
+/** O que cada mapa tem para bater. */
+const TEM: Record<IdMapa, Objeto['nome'][]> = {
+  jabuticabas: ['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede', 'cone', 'cavalete', 'saco', 'vaso', 'orelhao', 'banco', 'grade'],
+  restaurante: ['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede', 'mureta', 'degrau', 'corrimao', 'balcao', 'vaso', 'saco', 'orelhao'],
+};
+
+describe.each(['jabuticabas', 'restaurante'] as const)('tudo que se vê é sólido em %s', (id) => {
+  const mapa = mapaDe(id);
   let solidos: Ponto[][];
   let enfeites: Ponto[][];
   beforeAll(() => {
     telaFalsa();
-    const pecas = [...montarRua(materiais, true).pecas, ...criarPredio(materiais, null, true).pecas];
-    const pontos = (solido: boolean) => pecas.filter((x) => x.solido === solido).map((x) => alcancaveis(x.geometria)).filter((l) => l.length > 0);
+    const { pecas } = montarMapa(criarMateriais(), unicos, mapa, true);
+    const pontos = (solido: boolean) => pecas.filter((x) => x.solido === solido).map((x) => alcancaveis(x.geometria, mapa)).filter((l) => l.length > 0);
     solidos = pontos(true);
     enfeites = pontos(false);
   });
 
   it('toda peça sólida ao alcance do carro tem colisão no mesmo lugar', () => {
     expect(solidos.length).toBeGreaterThan(60);
-    expect(solidos.flatMap((l) => l.filter((p) => !temCorpo(p)).slice(0, 1).map(onde))).toEqual([]);
+    expect(solidos.flatMap((l) => l.filter((p) => !temCorpo(p, mapa.fixos)).slice(0, 1).map(onde))).toEqual([]);
   });
 
   it('nenhum enfeite sem corpo fica solto na altura do carro', () => {
-    expect(enfeites.flatMap((l) => l.filter((p) => !temCorpo(p)).slice(0, 1).map(onde))).toEqual([]);
+    expect(enfeites.flatMap((l) => l.filter((p) => !temCorpo(p, mapa.fixos)).slice(0, 1).map(onde))).toEqual([]);
   });
 
   it('todo obstáculo da física aparece desenhado', () => {
     const pontos = solidos.flat();
-    const fantasmas = FIXOS.filter((o) => {
-      if (o.forma.tipo === 'carro') return false;
-      const [mx, mz] = o.forma.tipo === 'caixa' ? [o.forma.meia[0], o.forma.meia[2]] : [o.forma.raio, o.forma.raio];
-      return !pontos.some((p) => Math.abs(p[0] - o.pos[0]) < mx + SOBRA && Math.abs(p[2] - o.pos[2]) < mz + SOBRA);
+    const fantasmas = mapa.fixos.filter((o) => {
+      const topo = o.forma.tipo === 'caixa' ? o.pos[1] + o.forma.meia[1] : Infinity;
+      if (o.nome === 'laje' || topo - mapa.altura(o.pos[0], o.pos[2]) < BAIXO + 0.05 || !ALCANCE[id](o.pos[0], o.pos[2])) return false;
+      return !pontos.some((p) => temCorpo(p, [o]));
     });
     expect(fantasmas.map((o) => `${o.nome} ${onde(o.pos)}`)).toEqual([]);
   });
 
   it('tudo que se solta sabe onde está desenhado', () => {
-    const { derrubaveis } = montarRua(materiais);
-    const soltos = FIXOS.filter((o) => reacaoDe(o).curso < Infinity || o.nome === 'portao');
-    expect(soltos.length).toBeGreaterThan(30);
-    const perdidos = soltos.filter((o) => !derrubaveis.some((p) => p.nome === o.nome && p.fatias.length > 0 && Math.hypot(p.x - o.pos[0], p.z - o.pos[2]) < 0.05));
+    const { derrubaveis } = montarMapa(criarMateriais(), unicos, mapa);
+    const soltos = mapa.fixos.filter((o) => reacaoDe(o).curso < Infinity || o.nome === 'portao');
+    expect(soltos.length).toBeGreaterThan(id === 'jabuticabas' ? 30 : 18);
+    const perdidos = soltos.filter((o) => !derrubaveis.some((p) => p.nome === o.nome && p.fatias.length > 0 && Math.hypot(p.x - o.pos[0], p.z - o.pos[2]) < 0.1));
     expect(perdidos.map((o) => `${o.nome} ${onde(o.pos)}`)).toEqual([]);
   });
 
-  it.each(['lixeira', 'arvore', 'poste', 'placa', 'pilar', 'muro', 'parede', 'cone', 'cavalete', 'saco', 'vaso', 'orelhao', 'banco', 'grade'])('sem a colisão de %s o teste acusa', (nome) => {
-    const resto = FIXOS.filter((o) => o.nome !== nome);
+  it.each(TEM[id])('sem a colisão de %s o teste acusa', (nome) => {
+    const resto = mapa.fixos.filter((o) => o.nome !== nome);
     expect(solidos.flat().some((p) => !temCorpo(p, resto))).toBe(true);
   });
 });

@@ -1,7 +1,6 @@
 import { BoxGeometry, type BufferGeometry, CylinderGeometry, DataTexture, DoubleSide, Euler, IcosahedronGeometry, MeshStandardMaterial, NearestFilter, SRGBColorSpace, SphereGeometry, TorusGeometry } from 'three';
-import { MIUDEZAS, type NomeMiudeza } from '../mapa/miudezas';
-import { alturaChao } from '../mapa/terreno';
-import type { Materiais } from './materiais';
+import type { NomeMiudeza } from '../mapa/miudezas';
+import type { PedacoRua } from '../mapa/pedacoRua';
 import type { Montador } from './montador';
 import { sorteio } from './ruido';
 
@@ -28,7 +27,7 @@ type Por = (cor: Cor, g: BufferGeometry, x: number, y: number, z: number, giro?:
 const bloco = (l: number, a: number, c: number) => new BoxGeometry(l, a, c);
 const tubo = (raio: number, altura: number, lados = 8, base = raio) => new CylinderGeometry(raio, base, altura, lados);
 
-const DESENHOS: Record<Exclude<NomeMiudeza, 'portao'>, (por: Por, r: () => number) => void> = {
+const DESENHOS: Record<NomeMiudeza, (por: Por, r: () => number) => void> = {
   cone(por) {
     por('preto', bloco(0.36, 0.035, 0.36), 0, 0.018, 0);
     // tronco do cone em cinco faixas, a partir da base
@@ -96,21 +95,21 @@ const DESENHOS: Record<Exclude<NomeMiudeza, 'portao'>, (por: Por, r: () => numbe
   },
 };
 
-export function criarMiudezas(b: Montador, _m: Materiais): void {
-  const regua = criarRegua();
+let regua: MeshStandardMaterial | undefined;
+
+export function criarMiudezas(b: Montador, rua: PedacoRua): void {
+  const material = (regua ??= criarRegua());
   const r = sorteio(733);
-  for (const o of MIUDEZAS) {
-    // o portão é da casa: quem desenha é ela
-    if (o.nome === 'portao') continue;
+  for (const o of rua.config.miudezas ?? []) {
     const desenho = DESENHOS[o.nome];
     b.peca(o.nome, o.x, o.z, () => {
-      const y0 = alturaChao(o.x, o.z);
+      const y0 = rua.altura(o.x, o.z);
       desenho((cor, g, x, y, z, giro = [0, 0, 0], enfeite = false) => {
         const u = (NOMES.indexOf(cor) + 0.5) / NOMES.length;
         const uv = g.attributes.uv!;
         for (let i = 0; i < uv.count; i++) uv.setXY(i, u, 0.5);
         g.rotateX(giro[0]).rotateY(giro[1]).rotateZ(giro[2]).translate(x, y, z);
-        b.por(regua, g, o.x, y0, o.z, enfeite ? ENFEITE : {}, new Euler(0, o.aoLongo ? (o.x > 0 ? Math.PI / 2 : -Math.PI / 2) : 0, 0));
+        b.por(material, g, o.x, y0, o.z, enfeite ? ENFEITE : {}, new Euler(0, o.rumo ?? 0, 0));
       }, r);
     });
   }

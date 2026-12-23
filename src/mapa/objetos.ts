@@ -1,11 +1,11 @@
 import type { FichaCarro } from '../carros';
 import { type Quat, type V3, cruz, deEixos, soma, sub, unitario, vezes } from '../fisica/matematica';
 import type { Reacao } from '../quebra/reacoes';
-import { alturaChao } from './terreno';
 
 export type NomeObjeto =
   | 'carro' | 'muro' | 'poste' | 'arvore' | 'placa' | 'pilar' | 'lixeira' | 'parede'
-  | 'cone' | 'cavalete' | 'saco' | 'vaso' | 'orelhao' | 'banco' | 'grade' | 'portao';
+  | 'laje' | 'mureta' | 'cone' | 'cavalete' | 'cacamba' | 'balcao' | 'vaso' | 'moto' | 'caixote' | 'portao' | 'degrau' | 'corrimao' | 'tapume' | 'toldo' | 'guarita'
+  | 'saco' | 'orelhao' | 'banco' | 'grade';
 
 export type FormaObjeto =
   | { tipo: 'caixa'; meia: V3 }
@@ -18,6 +18,8 @@ export interface Objeto {
   forma: FormaObjeto;
   pos: V3;
   rot: Quat;
+  /** Cor do desenho, para o que pode vir em várias. */
+  cor?: string;
   /** Como reage a uma batida, quando não é o que o nome dele já diz (ver `quebra/reacoes`). */
   reacao?: Reacao;
 }
@@ -25,13 +27,13 @@ export interface Objeto {
 export const SEM_GIRO: Quat = [0, 0, 0, 1];
 
 /** Assenta um carro no chão pelas quatro rodas. `rumo` 0 olha para +Z, positivo vira para +X. */
-export function assentar(f: FichaCarro, x: number, z: number, rumo: number): { pos: V3; rot: Quat } {
+export function assentar(f: FichaCarro, x: number, z: number, rumo: number, altura: (x: number, z: number) => number): { pos: V3; rot: Quat } {
   const s = Math.sin(rumo);
   const c = Math.cos(rumo);
   const chao = (lx: number, lz: number): V3 => {
     const px = x + lx * c + lz * s;
     const pz = z - lx * s + lz * c;
-    return [px, alturaChao(px, pz), pz];
+    return [px, altura(px, pz), pz];
   };
   const e = f.entreEixos / 2;
   const b = f.bitolaDianteira / 2;

@@ -1,12 +1,12 @@
 import { type BufferGeometry, CylinderGeometry, Group, type Material, Mesh, MeshStandardMaterial, type Object3D } from 'three';
-import { type V3, girar, juntar, soma, somaVezes, sub, vezes } from '../../fisica/matematica';
+import { type V3, girar, juntar, limitar, soma, somaVezes, sub, vezes } from '../../fisica/matematica';
 import { medidasDaArvore } from '../../mapa/arvores';
 import type { Vao } from '../../mapa/fiacao';
 import type { Objeto } from '../../mapa/objetos';
 import { type Impacto, type Mexido, type Quebra, foraDePrumo, giroDoTombo, peDe, poseEntre, velocidadeDe } from '../../quebra/quebra';
 import { type Reacao, energiaParaSoltar, reacaoDe } from '../../quebra/reacoes';
 import type { Materiais } from '../materiais';
-import type { Peca } from '../montador';
+import type { Alvenaria, Peca } from '../malha';
 import { desenhar } from '../pintura';
 import { sorteio } from '../ruido';
 import { type Guardado, devolver, esconder, extrair } from './fatias';
@@ -19,6 +19,8 @@ const PASSO = 1 / 240;
 /** Onde o cano da placa dobra, a partir do chão. */
 const DOBRA = [0.05, 0.4] as const;
 const MAXIMO_DE_VERTICES = 16_000;
+
+const liso = (color: string, roughness: number) => new MeshStandardMaterial({ color, roughness });
 /** Quanto o pé da placa arrancada entorta, em rad. */
 const PE_TORTO = 0.6;
 
@@ -62,7 +64,16 @@ interface Vivo {
   marcado: boolean;
 }
 
+/** Distância de um ponto ao trecho de alvenaria, vista de cima. */
+function longeDe({ a, b }: Alvenaria, x: number, z: number): number {
+  const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+  const t = limitar(((x - a[0]) * dx + (z - a[1]) * dz) / Math.max(1e-9, dx * dx + dz * dz), 0, 1);
+  return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
+}
+
 const chave = (nome: string, x: number, z: number) => `${nome}|${Math.floor(x)}|${Math.floor(z)}`;
+/** Poste de rua, com fiação: o de iluminação é de ferro e entorta como as placas. */
+const deConcreto = (v: Vivo) => v.objeto.nome === 'poste' && v.reacao.materia === 'concreto';
 const perto = (a: { x: number; z: number }, x: number, z: number) => Math.hypot(a.x - x, a.z - z) < 0.35;
 
 /** Um metro e pouco de poste, aberto em volta: concreto lascado no meio, onde o carro pegou, e trincas dando a volta. */
@@ -138,25 +149,29 @@ export class Quebrados {
   private readonly voando: Particulas;
   private readonly marcas = new Marcas();
   private readonly trinca: MeshStandardMaterial;
-  private readonly miolo: Material;
-  private readonly partido: Material;
+  /** Cores lisas do que só aparece quando quebra. */
+  private readonly miolo = liso('#c9a672', 0.95);
+  private readonly partido = liso('#aca59a', 1);
+  private readonly ferrugem = liso('#6b3a22', 0.95);
+  private readonly fio = liso('#17181a', 0.8);
+  private vaos: readonly Vao[] = [];
+  private alvenarias: readonly Alvenaria[] = [];
   private quebra: Quebra | null = null;
   private soltar: (() => void)[] = [];
   private relogio = 0;
   private ensaio: Object3D | null = null;
   private readonly sorte = sorteio(58);
 
-  constructor(private readonly m: Materiais, private readonly chao: (x: number, z: number) => number, pecas: readonly Peca[], private readonly vaos: readonly Vao[]) {
+  constructor(private readonly m: Pick<Materiais, 'lampada' | 'folhaIpe'>, private readonly chao: (x: number, z: number) => number) {
     this.voando = new Particulas(chao);
     this.trinca = new MeshStandardMaterial({ map: texturaDeTrincas(), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    this.miolo = m.liso('#c9a672', 0.95);
-    this.partido = m.liso('#aca59a', 1);
     this.grupo.add(this.voando.grupo, this.marcas.malha);
-    this.registrar(pecas);
   }
 
-  /** Peças de um pedaço do mapa que acabou de entrar. As posições são do mundo. */
-  registrar(pecas: readonly Peca[]): void {
+  /** Um pedaço do mapa acabou de entrar: as peças dele, a fiação e onde há reboco. As posições são do mundo. */
+  registrar(pecas: readonly Peca[], vaos: readonly Vao[] = [], alvenarias: readonly Alvenaria[] = []): void {
+    this.vaos = [...this.vaos, ...vaos];
+    this.alvenarias = [...this.alvenarias, ...alvenarias];
     for (const p of pecas) {
       const k = chave(p.nome, p.x, p.z);
       const lista = this.pecas.get(k);
@@ -166,7 +181,10 @@ export class Quebrados {
   }
 
   /** O pedaço do mapa saiu: esquece as peças dele, com o que delas estava caído. */
-  largar(pecas: readonly Peca[]): void {
+  largar(pecas: readonly Peca[], vaos: readonly Vao[] = [], alvenarias: readonly Alvenaria[] = []): void {
+    const [semVaos, semAlvenarias] = [new Set(vaos), new Set(alvenarias)];
+    this.vaos = this.vaos.filter((v) => !semVaos.has(v));
+    this.alvenarias = this.alvenarias.filter((v) => !semAlvenarias.has(v));
     const saem = new Set(pecas);
     for (const p of pecas) {
       const k = chave(p.nome, p.x, p.z);
@@ -174,6 +192,13 @@ export class Quebrados {
     }
     for (const v of [...this.vivos.values()]) if (saem.has(v.peca)) this.juntar(v);
     for (const [vao, f] of [...this.fios]) if (saem.has(f.peca)) this.juntarFios(vao);
+  }
+
+  /** O mapa inteiro saiu. */
+  largarTudo(): void {
+    this.reporTudo();
+    this.pecas.clear();
+    this.vaos = this.alvenarias = [];
   }
 
   /** Passa a mostrar as batidas desta partida. */
@@ -236,7 +261,7 @@ export class Quebrados {
     else if (objeto.nome === 'arvore') v.balanco = { para, amplitude: r.fica && r.cede === 1 ? 0.006 + 0.05 * Math.sqrt(parte) : 0.03 + 0.16 * Math.sqrt(parte), hora: this.relogio, ritmo: r.cede === 1 ? 1.1 : 1.8, freio: 1.1 };
     else if (objeto.nome === 'poste') v.balanco = { para, amplitude: 0.005 + 0.02 * Math.sqrt(parte), hora: this.relogio, ritmo: 2.3, freio: 1.1 };
     else if (objeto.nome === 'placa') v.balanco = { para, amplitude: 0.04 + 0.1 * parte, hora: this.relogio, ritmo: 5, freio: 3.2 };
-    if (objeto.nome === 'poste') this.sofrerPoste(v, i);
+    if (deConcreto(v)) this.sofrerPoste(v, i);
   }
 
   /** Poeira, folhas, lascas e faíscas de uma batida. */
@@ -283,7 +308,16 @@ export class Quebrados {
     if (t < 0.7) return;
     const fora: V3 = [-i.direcao[0] / t, 0, -i.direcao[2] / t];
     const v = Math.min(14, i.velocidade);
-    this.marcas.por(i.onde, fora, 0.26 + v * 0.075, 0.2 + v * 0.04);
+    const altura = 0.2 + v * 0.04;
+    // na frente dos terrenos só há reboco até certa altura: dali para cima é grade, e no vão do portão, chapa
+    const [x, y, z] = i.onde;
+    const trecho = this.alvenarias.reduce<{ a: Alvenaria; longe: number } | null>((m, a) => {
+      const longe = longeDe(a, x, z);
+      return longe < (m?.longe ?? 0.5) ? { a, longe } : m;
+    }, null);
+    const cabe = Math.min(y, (trecho?.a.topo ?? Infinity) - altura / 2);
+    if (cabe < y - 0.3) return;
+    this.marcas.por([x, cabe, z], fora, 0.26 + v * 0.075, altura);
   }
 
   /** Chapa amassa: o miolo afunda e a beirada estufa. */
@@ -312,7 +346,7 @@ export class Quebrados {
       if (r.materia === 'metal' && i.velocidade > 5) this.afundar(v, onde, i);
       return;
     }
-    const poste = v.objeto.nome === 'poste';
+    const poste = deConcreto(v);
     const toco = (v.toco = new Group());
     toco.position.set(...v.pe);
     toco.quaternion.set(...giroDoTombo(v.tombo));
@@ -352,7 +386,7 @@ export class Quebrados {
       g.translate(0, (cima ? l : -l) / 2, 0);
       g.rotateX((this.sorte() - 0.3) * 0.9).rotateZ((this.sorte() - 0.5) * 0.9);
       g.translate(x + Math.cos(a) * raio * 0.68, y, z + Math.sin(a) * raio * 0.68);
-      por(g, this.m.ferrugem, pai);
+      por(g, this.ferrugem, pai);
     }
   }
 
@@ -434,7 +468,7 @@ export class Quebrados {
     const [a, b] = vao.postes;
     const peca = this.achar('fio', (a.x + b.x) / 2, (a.z + b.z) / 2);
     if (!peca) return;
-    const solto = new FiosSoltos(vao, this.m.fio, this.chao);
+    const solto = new FiosSoltos(vao, this.fio, this.chao);
     this.grupo.add(solto.malha);
     this.fios.set(vao, { solto, peca, guardados: peca.fatias.map(esconder) });
   }

@@ -1,26 +1,21 @@
 import { type BufferAttribute, type Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { montarRua } from '../src/cenario';
-import type { Materiais } from '../src/cenario/materiais';
-import type { Peca } from '../src/cenario/montador';
+import { montarMapa } from '../src/cenario';
+import type { Fatia, MateriaisMalha, Peca } from '../src/cenario/malha';
+import { criarMateriais } from '../src/cenario/materiais';
 import { Quebrados } from '../src/cenario/quebra/quebrados';
 import type { Jolt } from '../src/fisica/jolt';
 import { emVolta } from '../src/fisica/matematica';
 import type { Partida } from '../src/jogo/partida';
-import { criarFiacao } from '../src/mapa/fiacao';
+import { mapaDe } from '../src/lugares/mapas';
+import { fiacaoDo } from '../src/mapa/fiacao';
 import type { NomeObjeto } from '../src/mapa/objetos';
-import { alturaChao } from '../src/mapa/terreno';
+import { alturaChao, usarMapa } from '../src/mapa/terreno';
 import { DT, NADA, jolt, novaPartida } from './apoio';
 
-const prontos = new Map<string, MeshStandardMaterial>();
-/** Materiais de mentira, mas um só por nome: a peça é reconhecida pelo material. */
-const materiais = new Proxy({}, {
-  get: (_, nome) => {
-    const n = String(nome);
-    if (!prontos.has(n)) prontos.set(n, new MeshStandardMaterial());
-    return ['parede', 'pastilha', 'tinta', 'liso'].includes(n) ? () => prontos.get(n) : prontos.get(n);
-  },
-}) as unknown as Materiais;
+/** Material de mentira para a malha única: aqui só importa a geometria. */
+const falso = new MeshStandardMaterial();
+const unicos: MateriaisMalha = { grosso: falso, miudo: falso, chao: falso, tinta: falso, longe: falso, vidro: falso, folha: falso, folhaBaixa: falso, decalque: falso };
 
 function telaFalsa(): void {
   const contexto: unknown = new Proxy({}, {
@@ -36,8 +31,9 @@ function limites(malhas: Mesh[], inicio = 0, total = Infinity): { min: Vector3; 
   for (const m of malhas) {
     m.updateWorldMatrix(true, false);
     const p = m.geometry.attributes.position as BufferAttribute;
-    for (let i = inicio; i < Math.min(p.count, inicio + total); i++) {
-      v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+    const indice = m.geometry.index;
+    for (let i = inicio; i < Math.min(indice?.count ?? p.count, inicio + total); i++) {
+      v.fromBufferAttribute(p, indice?.getX(i) ?? i).applyMatrix4(m.matrixWorld);
       min.min(v);
       max.max(v);
     }
@@ -51,17 +47,28 @@ const malhasDe = (g: Group): Mesh[] => {
   return saida;
 };
 
+/** Cópia do pedaço de memória da fatia. */
+const copiar = ({ malha: { geometry: g }, inicio, total }: Fatia) => {
+  const a = g.index ?? (g.attributes.position as BufferAttribute);
+  return a.array.slice(inicio * a.itemSize, (inicio + total) * a.itemSize);
+};
+
 describe('o desenho do que quebra', () => {
   let J: Jolt;
   let p: Partida;
   let q: Quebrados;
-  let pecas: Peca[];
+  let pecas: readonly Peca[];
   beforeAll(async () => {
     telaFalsa();
     J = await jolt();
     p = novaPartida(J);
-    pecas = montarRua(materiais).derrubaveis;
-    q = new Quebrados(materiais, alturaChao, pecas, criarFiacao());
+    const mapa = mapaDe('jabuticabas');
+    usarMapa(mapa);
+    const materiais = criarMateriais();
+    const montado = montarMapa(materiais, unicos, mapa);
+    pecas = montado.derrubaveis;
+    q = new Quebrados(materiais, alturaChao);
+    q.registrar(pecas, fiacaoDo(mapa), montado.alvenarias);
     q.ligar(p.quebra);
   });
   afterAll(() => p.destruir());
@@ -95,7 +102,7 @@ describe('o desenho do que quebra', () => {
   it('a árvore sai do grupo no mesmo lugar em que estava, e volta igual ao recomeçar', () => {
     const { indice, o } = bater('arvore', 40);
     const peca = pecas.find((x) => x.nome === 'arvore' && Math.hypot(x.x - o.pos[0], x.z - o.pos[2]) < 0.1)!;
-    const antes = peca.fatias.map((f) => ({ f, copia: f.malha.geometry.attributes.position!.array.slice(f.inicio * 3, (f.inicio + f.total) * 3), caixa: limites([f.malha], f.inicio, f.total) }));
+    const antes = peca.fatias.map((f) => ({ f, copia: copiar(f), caixa: limites([f.malha], f.inicio, f.total) }));
     const [min, max] = [new Vector3(Infinity, Infinity, Infinity), new Vector3(-Infinity, -Infinity, -Infinity)];
     for (const { caixa } of antes) {
       min.min(caixa.min);
@@ -116,7 +123,7 @@ describe('o desenho do que quebra', () => {
     p.comecar(0);
     q.atualizar(DT, 0);
     expect(malhasDe(q.grupo)).toHaveLength(0);
-    for (const { f, copia } of antes) expect(f.malha.geometry.attributes.position!.array.slice(f.inicio * 3, (f.inicio + f.total) * 3)).toEqual(copia);
+    for (const { f, copia } of antes) expect(copiar(f)).toEqual(copia);
   });
 
   it.each([

@@ -50,3 +50,74 @@ export async function custoGente({ pagina }) {
     console.log(sim ? 'com' : 'sem', { fps: Math.round(fps), cpuMs: +cpuMs.toFixed(2), gpuMs: +gpuMs.toFixed(2), triangulos });
   }
 }
+
+/** Aperta a tecla E do jogo. */
+const porta = (pagina) => pagina.evaluate(() => window.__imont.jogo.aPe.porta(window.__imont.jogo.cameras.camera, window.__imont.jogo.cameras.nome === 'motorista'));
+/** Teclas de quem está a pé, no lugar do teclado; nulo solta. */
+const teclas = (pagina, c) => pagina.evaluate((v) => {
+  const { entrada } = window.__imont.jogo;
+  if (v) entrada.andar = () => ({ frente: 0, lado: 0, correr: false, ...v });
+  else delete entrada.andar;
+}, c);
+
+/** Descer do carro, andar e correr. */
+export async function aPe({ pagina, foto }) {
+  await pagina.evaluate(() => { window.__imont.comandar({ freioMao: 1 }); window.__imont.missao(0); });
+  await pagina.waitForTimeout(600);
+  await foto('ape-dica');
+  await porta(pagina);
+  for (const i of [0, 1, 2, 3, 4]) {
+    await pagina.waitForTimeout(i ? 330 : 500);
+    await foto(`ape-descer-${i}`);
+  }
+  await pagina.waitForTimeout(900);
+  await foto('ape-parado');
+  await teclas(pagina, { frente: 1 });
+  await pagina.waitForTimeout(1300);
+  await foto('ape-andando');
+  await teclas(pagina, { frente: 1, lado: 0.4, correr: true });
+  await pagina.waitForTimeout(1200);
+  await foto('ape-correndo');
+  await teclas(pagina, null);
+  const { fps, cpuMs, gpuMs } = await pagina.evaluate(() => window.__imont.estado);
+  console.log({ fps, cpuMs, gpuMs });
+}
+
+/** Voltar para o carro, ver os braços no volante, e a câmera dentro da garagem e contra o muro. */
+export async function aPeVolta({ pagina, foto }) {
+  await pagina.evaluate(() => { window.__imont.comandar({ freioMao: 1 }); window.__imont.missao(0); });
+  await pagina.waitForTimeout(400);
+  const por = (x, z, rumo) => pagina.evaluate(([a, b, r]) => {
+    const { aPe } = window.__imont.jogo;
+    aPe.quem.porEm(a, b, r);
+    aPe.camera.comecar(r);
+  }, [x, z, rumo]);
+  await por(-7.05, 12, Math.PI / 2);
+  await pagina.waitForTimeout(500);
+  await foto('volta-muro');
+  await por(-9.4, -14, 0.2);
+  await pagina.waitForTimeout(500);
+  await foto('volta-garagem');
+  await por(-2.9, 1.2, 0.6);
+  await pagina.waitForTimeout(300);
+  await porta(pagina);
+  for (const i of [0, 1, 2, 3, 4, 5, 6]) {
+    await pagina.waitForTimeout(480);
+    await foto(`volta-entrar-${i}`);
+  }
+  await pagina.waitForTimeout(900);
+  await foto('volta-dentro');
+  await pagina.evaluate(() => { window.__imont.camera('motorista'); window.__imont.comandar({ frente: 0.3, volante: 0.5 }); });
+  await pagina.waitForTimeout(900);
+  await foto('volta-volante');
+}
+
+/** Os braços do motorista em vários ângulos do volante. */
+export async function volante({ pagina, foto }) {
+  await pagina.evaluate(() => { window.__imont.missao(0); window.__imont.camera('motorista'); });
+  for (const [i, v] of [0, 0.12, 0.25, 0.4, 0.6, -0.12, -0.25, -0.5, -0.9].entries()) {
+    await pagina.evaluate((w) => window.__imont.comandar({ freioMao: 1, volante: w }), v);
+    await pagina.waitForTimeout(450);
+    await foto(`volante-${i}`);
+  }
+}

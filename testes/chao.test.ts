@@ -6,7 +6,7 @@ import type { Jolt } from '../src/fisica/jolt';
 import { type V3, girar, rumoDe } from '../src/fisica/matematica';
 import { type Piso, PISOS } from '../src/fisica/pisos';
 import { buraco, degrau, lombada, tampaAfundada, valeta } from '../src/fisica/relevo';
-import type { MalhaFaixa } from '../src/mapa/terreno';
+import type { MalhaFaixa } from '../src/mapa/malha';
 import { DT, Ensaio, cortes, jolt, malha, planoInclinado } from './apoio';
 
 let J: Jolt;
@@ -140,9 +140,9 @@ describe('pisos', () => {
     expect(t).toBeGreaterThan(l * 1.5);
   });
 
-  it.each([1, -1])('um lado na terra puxa o carro para ela; freando, ele vira para o asfalto (lado %i)', (lado) => {
-    const meio = (freio: number, segundos: number) => {
-      const e = novo();
+  it.each([1, -1])('um lado na terra puxa o carro para ela; freando, o sem ABS vira para o asfalto e o com ABS segue quase reto (lado %i)', (lado) => {
+    const meio = (freio: number, segundos: number, ficha = lumiar4) => {
+      const e = novo(ficha);
       e.carro.pisoEm = (x) => (x * lado > 0 ? 'terra' : 'asfalto');
       embalar(e, 40);
       e.rodar(segundos, { freio });
@@ -150,11 +150,12 @@ describe('pisos', () => {
       e.fim();
       return r;
     };
-    const [solto, freando] = [meio(0, 2), meio(1, 3)];
-    console.log(`meio a meio: solto vira ${solto.rumo.toFixed(1)} graus e sai ${solto.x.toFixed(2)} m para a terra; freando vira ${(-freando.rumo).toFixed(1)} para o asfalto`);
+    const [solto, freando, comAbs] = [meio(0, 2), meio(1, 3, hatch91), meio(1, 3)];
+    console.log(`meio a meio: solto vira ${solto.rumo.toFixed(1)} graus e sai ${solto.x.toFixed(2)} m para a terra; freando vira ${(-freando.rumo).toFixed(1)} para o asfalto, com ABS ${(-comAbs.rumo).toFixed(1)}`);
     expect(solto.rumo).toBeGreaterThan(2);
     expect(solto.x).toBeGreaterThan(0.4);
     expect(freando.rumo).toBeLessThan(-5);
+    expect(Math.abs(comAbs.rumo)).toBeLessThan(5);
   });
 });
 

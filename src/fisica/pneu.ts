@@ -77,7 +77,7 @@ export function calcularPneu(e: EntradaPneu): SaidaPneu {
 
   const pedido = Math.hypot(forcaFrente, forcaLado);
   const deslize = Math.hypot(deslizeX, e.velLado);
-  const maximo = e.atrito * (1 - 0.15 * Math.min(1, deslize / 4)) * e.carga;
+  const maximo = e.atrito * (1 - 0.24 * Math.min(1, deslize / 6)) * e.carga;
   if (pedido > maximo) {
     const corte = maximo / pedido;
     forcaFrente *= corte;

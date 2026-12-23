@@ -4,8 +4,8 @@ import type JoltModulo from 'jolt-physics';
 export type Jolt = typeof JoltModulo;
 export type { JoltModulo };
 
-/** `solto` é o que o carro arrancou do lugar. A camada 3 é de quem anda a pé. */
-export const CAMADA = { chao: 0, obstaculo: 1, carro: 2, solto: 4 } as const;
+/** `solto` é o que o carro arrancou do lugar. */
+export const CAMADA = { chao: 0, obstaculo: 1, carro: 2, pessoa: 3, solto: 4 } as const;
 const TOTAL_CAMADAS = 5;
 
 /** Cria o mundo do Jolt em um único thread, com as camadas do jogo. */
@@ -18,7 +18,8 @@ export function criarInterface(J: Jolt): JoltModulo.JoltInterface {
   const pares = new J.ObjectLayerPairFilterTable(TOTAL_CAMADAS);
   pares.EnableCollision(CAMADA.chao, CAMADA.carro);
   pares.EnableCollision(CAMADA.obstaculo, CAMADA.carro);
-  for (const c of [CAMADA.chao, CAMADA.obstaculo, CAMADA.carro, CAMADA.solto]) pares.EnableCollision(c, CAMADA.solto);
+  for (const c of [CAMADA.chao, CAMADA.obstaculo, CAMADA.carro]) pares.EnableCollision(c, CAMADA.pessoa);
+  for (const c of [CAMADA.chao, CAMADA.obstaculo, CAMADA.carro, CAMADA.pessoa, CAMADA.solto]) pares.EnableCollision(c, CAMADA.solto);
   const fases = new J.BroadPhaseLayerInterfaceTable(TOTAL_CAMADAS, TOTAL_CAMADAS);
   for (let i = 0; i < TOTAL_CAMADAS; i++) {
     const fase = new J.BroadPhaseLayer(i);

@@ -143,8 +143,8 @@ export class Quebra {
   private readonly lugar: JoltModulo.RVec3;
   private readonly rotacao: JoltModulo.Quat;
 
-  /** `objetoDe` acha um objeto do mapa pela posição na lista e `chao` dá a altura do piso. */
-  constructor(private readonly mundo: Mundo, readonly objetoDe: (indice: number) => Objeto | undefined, private readonly chao: (x: number, z: number) => number) {
+  /** `objetoDe` acha um objeto do mapa pela posição na lista e `chao` dá a altura do piso, no andar de `y`. */
+  constructor(private readonly mundo: Mundo, readonly objetoDe: (indice: number) => Objeto | undefined, private readonly chao: (x: number, z: number, y?: number) => number) {
     const { J } = mundo;
     this.vetor = new J.Vec3(0, 0, 0);
     this.lugar = new J.RVec3(0, 0, 0);
@@ -437,7 +437,7 @@ export class Quebra {
       m.agora = { pos: lerV3(corpo.GetPosition()), rot: lerQuat(corpo.GetRotation()) };
       if (m.queda) this.guiarQueda(m, corpo);
       const [x, y, z] = lerV3(corpo.GetCenterOfMassPosition());
-      const piso = this.chao(x, z);
+      const piso = this.chao(x, z, m.pe[1] + 0.3);
       if (y < piso - 0.02) this.resgatar(m, corpo, piso - y);
       const lento = tamanho(lerV3(corpo.GetLinearVelocity())) < QUASE_PARADO && tamanho(lerV3(corpo.GetAngularVelocity())) < QUASE_PARADO * 3;
       m.calma = lento ? m.calma + this.dt : 0;

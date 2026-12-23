@@ -1,7 +1,6 @@
 import { type BufferAttribute, CylinderGeometry, Euler, type Material, Matrix4, PlaneGeometry, Vector3 } from 'three';
 import { medidasDaArvore, raioDoTronco } from '../mapa/arvores';
-import { ARVORES } from '../mapa/obstaculos';
-import { alturaChao } from '../mapa/terreno';
+import type { PedacoRua } from '../mapa/pedacoRua';
 import type { Materiais } from './materiais';
 import type { Montador } from './montador';
 import { sorteio } from './ruido';
@@ -18,7 +17,7 @@ function tufo(b: Montador, mat: Material, p: Vector3, centro: Vector3, lado: num
   b.por(mat, g, p.x, p.y, p.z, FOLHA);
 }
 
-function copa(b: Montador, mats: Material[], centro: Vector3, raio: number, n: number, r: () => number): void {
+export function copa(b: Montador, mats: Material[], centro: Vector3, raio: number, n: number, r: () => number): void {
   for (let i = 0; i < n; i++) {
     const y = 1 - 2 * r();
     const a = r() * Math.PI * 2;
@@ -29,10 +28,10 @@ function copa(b: Montador, mats: Material[], centro: Vector3, raio: number, n: n
   }
 }
 
-export function criarArvores(b: Montador, m: Materiais): void {
+export function criarArvores(b: Montador, m: Materiais, rua: PedacoRua): void {
   const r = sorteio(99);
-  for (const a of ARVORES) b.peca('arvore', a.x, a.z, () => {
-    const y = alturaChao(a.x, a.z);
+  for (const a of rua.config.arvores) b.peca('arvore', a.x, a.z, () => {
+    const y = rua.altura(a.x, a.z);
     const e = a.porte;
     const ipe = a.flor === 'amarela';
     const tronco = ipe ? m.troncoIpe : m.tronco;
@@ -40,8 +39,9 @@ export function criarArvores(b: Montador, m: Materiais): void {
     const { raio, tronco: alto, copa: meio, raioCopa } = medidasDaArvore(raioDoTronco(e, a.nova));
     const centro = new Vector3(a.x, y + meio, a.z);
     b.por(tronco, new CylinderGeometry(raio * 0.71, raio * 1.07, alto, a.nova ? 8 : 9), a.x, y + alto / 2, a.z);
-    for (let k = 0; k < (a.nova ? 4 : 5); k++) {
-      const ang = (k / (a.nova ? 4 : 5)) * Math.PI * 2 + r();
+    const galhos = a.nova ? 4 : 5;
+    for (let k = 0; k < galhos; k++) {
+      const ang = (k / galhos) * Math.PI * 2 + r();
       const l = raioCopa * 0.97;
       const g = new CylinderGeometry(raio * 0.21, raio * 0.54, l, 6);
       g.translate(0, l / 2, 0);

@@ -1,6 +1,6 @@
 import { CAMADA, type Jolt, type JoltModulo } from '../fisica/jolt';
 import { type Quat, type V3, girar } from '../fisica/matematica';
-import type { Mundo } from '../fisica/mundo';
+import { type Mundo, numeroDe } from '../fisica/mundo';
 import type { Parte } from './reacoes';
 
 const volume = (p: Parte): number =>
@@ -55,6 +55,7 @@ export function criarSolto(mundo: Mundo, { partes, massa, pe, giro, fino }: Solt
   if (fino) c.mMotionQuality = J.EMotionQuality_LinearCast;
   const corpo = corpos.CreateBody(c);
   corpos.AddBody(corpo.GetID(), J.EActivation_Activate);
+  mundo.soltos.add(numeroDe(corpo));
   // o resultado mora num lugar fixo da memória do Jolt: esvaziar já solta a forma, que passa a ser só do corpo
   feita.Clear();
   for (const o of [q, pos, reto, c, composto]) J.destroy(o);

@@ -98,8 +98,15 @@ function arvore(o: Objeto): Reacao {
   };
 }
 
+/** Poste fino é de ferro, de iluminação: dobra no pé e arranca. O grosso é de concreto, com a fiação. */
 function poste(o: Objeto): Reacao {
   const [raio, altura] = o.forma.tipo === 'cilindro' ? [o.forma.raio, o.forma.altura] : [0.15, 7.6];
+  if (raio < 0.1) {
+    return {
+      materia: 'metal', massa: 52, base: 'parafusada', forca: 14_000, curso: 1.2, jeito: 'entorta', cede: 0.06, balanca: 0.01, inclina: 0.7, toco: 0, quica: 0.1, fica: true,
+      corpo: [{ tipo: 'cilindro', raio, altura, em: [0, altura / 2, 0], peso: 1 }],
+    };
+  }
   const toco = 0.35;
   return {
     materia: 'concreto', massa: 820, base: 'engastada', forca: 110_000, curso: 2, jeito: 'parte', cede: 0.07, balanca: 0.02, inclina: 0.17, toco, quica: 0,
@@ -127,6 +134,17 @@ const ORELHAO: Reacao = {
   ],
 };
 
+/** Vaso de planta: o de barro é leve; a jardineira de alvenaria, cheia de terra, pesa mais que uma geladeira. */
+function vaso(o: Objeto): Reacao {
+  if (o.forma.tipo !== 'caixa') return leve(o, 'barro', 34, 0.05);
+  const [l, , c] = o.forma.meia;
+  const [pe, alto] = [0.12, 0.6];
+  return leve(o, 'barro', Math.round(4 * l * c * alto * 1500), 0, [
+    { tipo: 'caixa', meia: [l * 0.9, alto / 2, c * 0.9], em: [0, pe + alto / 2, 0], peso: 0.95 },
+    { tipo: 'bola', raio: l * 0.6, em: [0, pe + alto + l * 0.9, 0], peso: 0.05 },
+  ]);
+}
+
 /** Quanto cada coisa aguenta, pelo nome. Quem não está aqui é construção: fica marcada e não cai. */
 const CATALOGO: Partial<Record<string, (o: Objeto) => Reacao>> = {
   carro: () => parada('lataria', 'marca', 60_000),
@@ -147,7 +165,9 @@ const CATALOGO: Partial<Record<string, (o: Objeto) => Reacao>> = {
     { tipo: 'cilindro', raio: 0.075, altura: 0.64, em: [0, 0.36, 0], peso: 0.4 },
   ]),
   saco: (o) => leve(o, 'plastico', 7, 0),
-  vaso: (o) => leve(o, 'barro', 34, 0.05),
+  vaso,
+  balcao: (o) => leve(o, 'madeira', 46, 0.05),
+  corrimao: () => parada('metal', 'marca', 40_000),
 };
 
 export const reacaoDe = (o: Objeto): Reacao => o.reacao ?? CATALOGO[o.nome]?.(o) ?? parada('concreto', 'marca', 300_000);

@@ -1,0 +1,6 @@
+.dicaTecla { position: absolute; left: 50%; transform: translate(-50%, 6px); display: flex; align-items: center; gap: 9px; padding: 8px 14px 8px 9px; border-radius: 10px; background: var(--fundo); font-weight: 600; opacity: 0; transition: opacity 0.18s, transform 0.18s; }
+.dicaTecla.visivel { opacity: 1; transform: translate(-50%, 0); }
+.dicaTecla kbd { padding: 6px 9px; border-color: transparent; background: var(--amarelo); color: #17140c; font-size: 14px; }
+/* a pé, o que é do carro sai da tela */
+.hud.aPe :is(.painelCarro, .pneus, .sensor, .instrucao, .marcador, .objetivo) { display: none; }
+@media (prefers-reduced-motion: reduce) { .dicaTecla { transition: none; } }
