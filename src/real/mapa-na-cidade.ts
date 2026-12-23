@@ -1,10 +1,12 @@
+import { type Achado, Busca } from '../historia/busca';
 import { ROTULOS } from '../historia/celular/mapa';
 import type { PontoNoMapa } from '../historia/guia';
 import type { Historia } from '../historia/ligacao';
 import type { Acao } from '../jogo/entrada';
-import { quantoFalta } from '../jogo/falta';
+import { escreverMetros, quantoFalta } from '../jogo/falta';
 import { MARCOS } from '../marcos';
 import type { Especie, LugarNoMapa } from '../tela/mapa-cheio/lugares';
+import type { Sugestao } from '../tela/mapa-cheio/campo';
 import { MapaCheio, type NoMapaCheio } from '../tela/mapa-cheio/mapa-cheio';
 import type { JogoReal } from './jogo-real';
 
@@ -22,6 +24,7 @@ const rotuloDe = ({ tipo }: PontoNoMapa): string =>
 /** Liga o mapa grande à cidade: abre e fecha, junta os lugares, marca o destino e leva o caminho ao mapa pequeno. Com ele aberto o jogo espera. */
 export class MapaNaCidade {
   private mapa: MapaCheio | null = null;
+  private busca: Busca | null = null;
   private falta = '';
   private contar = 0;
 
@@ -85,6 +88,7 @@ export class MapaNaCidade {
         this.calcular();
         return achou;
       },
+      procurar: (texto) => this.procurar(texto),
       fechar: () => this.mostrar(false),
     });
     jogo.hud.raiz.after(mapa.raiz);
@@ -107,6 +111,36 @@ export class MapaNaCidade {
       ...pontos.filter((p) => p.especie !== 'chamou'),
       ...MARCOS.map((m): LugarNoMapa => ({ id: `conhecido:${m.id}`, nome: m.nome, rotulo: CONHECIDOS[m.id] ?? m.nome, especie: 'conhecido', x: m.centro[0], z: m.centro[1] })),
     ];
+  }
+
+  /** O que se escreveu vale só enquanto o mapa está aberto: não vai para o que o jogo grava nem para lugar nenhum. */
+  private procurar(texto: string): Sugestao[] {
+    const { cidade: { enderecos, ruas }, aqui, guia } = this.historia;
+    this.busca ??= new Busca(enderecos);
+    return this.busca.procurar(texto, this.lugares()).map((a: Achado<LugarNoMapa>, i): Sugestao => {
+      if ('lugar' in a) {
+        const { lugar: l } = a;
+        return { id: l.id, titulo: l.rotulo, detalhe: l.nome === l.rotulo ? '' : l.nome, longe: this.longe(l), marcar: () => this.marcar(l) };
+      }
+      const { rua, numero } = a;
+      const onde = numero === null ? enderecos.semNumero(rua, aqui) : enderecos.ponto(rua, numero);
+      const passou = numero !== null && numero > rua.ultimo + 1;
+      return {
+        id: `rua:${i}`,
+        titulo: numero === null ? rua.nome : enderecos.escrever(onde),
+        detalhe: passou ? `Vai só até o ${rua.ultimo}` : enderecos.referencia(rua, numero).replace(/^./, (c) => c.toUpperCase()),
+        longe: this.longe(ruas.ponto(onde)),
+        marcar: () => {
+          guia.marcarNaRua(onde);
+          this.calcular();
+        },
+      };
+    });
+  }
+
+  private longe({ x, z }: { x: number; z: number }): string {
+    const { aqui } = this.historia;
+    return escreverMetros(Math.hypot(x - aqui.x, z - aqui.z));
   }
 
   private marcar(l: LugarNoMapa | null): void {

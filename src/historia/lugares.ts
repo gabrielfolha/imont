@@ -1,6 +1,7 @@
 import { sorteio } from '../mapa/sorteio';
 import type { Cruzamento, PecaVia, Predio, UsoPredio } from '../real/formato';
 import { carrosParados } from '../real/parados';
+import { Enderecos } from './enderecos';
 import { type NaRua, Ruas } from './ruas';
 import type { Lugar, RegraLugar, TipoMarco } from './tipos';
 
@@ -87,6 +88,7 @@ interface Ladeira {
 /** A cidade como a história a vê: ruas, comércios e lugares para parar, escolhidos por regra e com semente. */
 export class CidadeDaHistoria {
   readonly ruas: Ruas;
+  readonly enderecos: Enderecos;
   readonly marcos: readonly Marco[];
   /** Os prédios em volta de um ponto, entre os que estão carregados. */
   readonly prediosPerto: MapaDaHistoria['prediosPerto'];
@@ -95,6 +97,7 @@ export class CidadeDaHistoria {
     this.prediosPerto = (x, z, raio) => mapa.prediosPerto(x, z, raio);
     const { vias, cruzamentos, lotes, pontos, predios = [] } = mapa;
     this.ruas = new Ruas(vias, cruzamentos);
+    this.enderecos = new Enderecos(this.ruas);
     const comercios = pontos ?? predios.filter((p) => !MORADIAS.includes(p.uso)).map((p) => ({ uso: p.uso, porRegra: p.porRegra, ...meioDaFrente(p) }));
     const prontos: Marco[] = lotes?.restaurante ? [{ tipo: 'restaurante', nome: COMERCIOS.restaurante.nome, ...naCalcada(lotes.restaurante), porta: true }] : [];
     this.marcos = [...prontos, ...this.inventar(comercios, semente, prontos)];

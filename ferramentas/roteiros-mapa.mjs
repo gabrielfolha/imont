@@ -129,7 +129,9 @@ export async function mapaDestino({ pagina, foto }) {
   console.log(await painel(pagina));
   saiu(await jogo(pagina, () => !!document.querySelector('.mapaCheio [data-ponto="carro"]')), 'o celular abriu o mapa grande, e a pé o carro dele está na lista');
   await foto('mapa-9-a-pe');
-  await pagina.keyboard.press('KeyM');
+  // o primeiro Esc sai do campo de busca, o segundo fecha
+  await pagina.keyboard.press('Escape');
+  await pagina.keyboard.press('Escape');
 }
 
 /** O mapa e, na mesma página, a câmera de ré e o espelho. */
@@ -137,3 +139,5 @@ export async function mapaERe(tudo) {
   await mapaDestino(tudo);
   await reNaCidade(tudo);
 }
+
+export { mapaBusca } from './roteiros-busca.mjs';
