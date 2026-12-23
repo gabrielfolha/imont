@@ -43,10 +43,14 @@ export class MundoUnico implements PorCima {
       doZero: () => this.doZero(),
     });
     this.painel = painelAjustes(jogo.ajustes, jogo.opcoes, () => this.usarOpcoes());
-    jogo.hud.lembrarTeclas([['H', 'teclas'], ['Tab', 'celular'], ['C', 'câmera'], ['Esc', 'menu']]);
+    jogo.hud.lembrarTeclas([['H', 'teclas'], ['Tab', 'celular'], ['Esc', 'menu']]);
     app.append(this.menu.raiz, this.painel, this.teclas.raiz);
     jogo.passeio.ajustes = jogo.ajustes;
     this.usarOpcoes();
+    // na garagem, o ponteiro e a roda dele são do prato
+    const naRua = jogo.entrada.aoArrastar;
+    jogo.entrada.aoArrastar = (dx, dy) => (this.naGaragem ? this.garagem!.estudio.arrastar(dx, dy) : naRua(dx, dy));
+    jogo.video.r.domElement.addEventListener('wheel', (e) => this.naGaragem && this.garagem!.estudio.aproximar(e.deltaY), { passive: true });
     addEventListener('pagehide', () => this.guardar());
     document.addEventListener('visibilitychange', () => document.hidden && this.guardar());
     // o jogo começa no menu, com o carro na vitrine
