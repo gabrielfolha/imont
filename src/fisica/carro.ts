@@ -5,7 +5,7 @@ import { suspensoes } from '../carros/suspensoes';
 import type { EixoSuspensao, Trava } from '../carros/tipos';
 import { pisoDaRua } from '../mapa/pisos';
 import { type EfeitoPressao, efeitoPressao } from './calibragem';
-import { type ContatoPneu, type MedidaPneu, repartir } from './chao-pneu';
+import { type ContatoPneu, type MedidaPneu, RASPA, encostar, repartir, subindo } from './chao-pneu';
 import { eixo as girarEixo, forcaPorEixo, travar } from './diferencial';
 import { type Geometria, esterco, geometriaDirecao } from './direcao';
 import { retrovisoresDe } from './forma';
@@ -15,7 +15,7 @@ import {
   type Quat, type V3, cruz, emVolta, girar, juntar, limitar, misturarQuat, ponto, soma, somaVezes, sub, unitario, vezes,
 } from './matematica';
 import { type Chao, type MolhadoEm, PISOS, type PisoEm, aspereza, misturar, semChuva } from './pisos';
-import { type EntradaPneu, type SaidaPneu, calcularPneu } from './pneu';
+import { type EntradaPneu, PNEU, type SaidaPneu, calcularPneu } from './pneu';
 import { capacidadeDe, gasto } from './tanque';
 import { type AjustesTrem, type Marcha, TremDeForca, relacaoTotal } from './trem';
 
@@ -82,6 +82,8 @@ interface Roda {
   carga: number;
   uso: number;
   naGuia: boolean;
+  /** A banda está em cima de um degrau: daqui ela termina de subir, mesmo que a roda vire. */
+  subindo: boolean;
   /** Quanto a roda está enterrada no chão mole, em metros, e quanto ela já cavou, de 0 a 1. */
   afundada: number;
   cavado: number;
@@ -89,6 +91,12 @@ interface Roda {
   freioTracao: number;
   /** Quanto do freio o ABS está tirando desta roda, de 0 a 1. */
   alivioAbs: number;
+  /** Freio que o controle de estabilidade pôs nesta roda, em Nm. */
+  freioEstavel: number;
+  /** Força do chão nesta roda no passo passado, para a frente do carro, em newtons. */
+  forca: number;
+  /** Velocidade da roda subindo contra a carroceria, em m/s. */
+  curso: number;
   /** Quanto o pneu está amassado, em metros. */
   amassado: number;
   /** Quanto o chão segura esta roda rolando, em newtons. */
@@ -96,7 +104,7 @@ interface Roda {
 }
 
 /** O que muda numa roda de um passo para o outro. */
-const DA_RODA = ['subida', 'velocidade', 'omega', 'giro', 'estica', 'esterco', 'carga', 'afundada', 'cavado', 'amassado'] as const;
+const DA_RODA = ['subida', 'velocidade', 'omega', 'giro', 'estica', 'esterco', 'carga', 'afundada', 'cavado', 'amassado', 'subindo'] as const;
 
 /** Tudo que é preciso para deixar um carro exatamente como ele estava. */
 export interface EstadoCarro {
@@ -127,10 +135,19 @@ interface Apoio {
   direcoes: { frente: V3; lado: V3 }[];
   frente: V3;
   lado: V3;
-  entrada: Omit<EntradaPneu, 'torqueMotor'>;
+  entrada: Omit<EntradaPneu, 'torqueMotor' | 'torqueFreio'>;
+  freada: Freada;
+}
+
+/** O que segura uma roda, em Nm: o freio que a eletrônica consegue aliviar, o que prende de vez e a rolagem. */
+interface Freada {
+  pedal: number;
+  preso: number;
+  rolagem: number;
 }
 
 const G = 9.81;
+const NEUTRA = { lateral: 1, abre: 0, firmeza: 1 } as const;
 const DENSIDADE_AR = 1.2;
 /** Carga por roda até onde servem os valores de carro de passeio; acima dela roda, pneu e batente crescem juntos. */
 const CARGA_LEVE = 4100;
@@ -143,6 +160,16 @@ const FOLGA_BATENTE = 0.03;
 /** O aro encosta no chão quando o pneu amassa mais que esta fração da largura dele. */
 const FLANCO = 0.5;
 const RIGIDEZ_ARO = 700_000;
+/**
+ * Quina de guia ou de buraco, na banda: o pneu amassa em volta dela, então cede mais que no chão e a
+ * borracha morde. É isto que faz a roda subir 13 cm quase parada.
+ */
+const QUINA = { cede: 0.4, morde: 0.7 } as const;
+/** A lateral do pneu na guia: cede até o aro, que quase não cede, mata o embalo sem quicar e esfrega. */
+const LATERAL = { borracha: 0.025, aro: 700_000, amortece: 8_000, esfrega: 0.25 } as const;
+/** Correndo, a roda precisa chegar mais de frente para subir: seno do ângulo de 50 km/h em diante. */
+const RASPA_CORRENDO = 0.34;
+const RASPA_SUBINDO = 0.07;
 /** Metros patinando para a roda cavar tudo, e metros andando para sair da própria cova. */
 const PATINA_ATE_CAVAR = 6;
 const ANDA_ATE_SAIR = 0.7;
@@ -151,16 +178,34 @@ const EMPURRA_LAMA = 1.35;
 /** Quanto a roda da frente mais presa puxa o volante, em rad por newton, e o máximo que ele cede, em rad. */
 const PUXA_VOLANTE = 2.2e-4;
 const PUXAO_MAXIMO = 0.035;
-/** Pé no fundo: quanto os freios seguram, em vezes o peso do carro. Os dois passam do que o pneu aguenta. */
-const FREIO_FUNDO = { comAbs: 1.25, semAbs: 1.05 } as const;
+/**
+ * Quanto os freios seguram, em vezes o peso do carro. Com ABS, o fim do curso do pedal ganha um reforço:
+ * pé no fundo sempre passa do que o melhor pneu aguenta, e quem decide é o ABS.
+ */
+const FREIO_FUNDO = { comAbs: 1.25, reforco: 0.45, semAbs: 1.05 } as const;
 /** Sem ABS a divisão é fixa, quase tudo na frente: freando forte o peso vai para lá, e a traseira não pode travar primeiro. */
 const FREIO_NA_FRENTE = 0.82;
 /**
- * ABS: a roda que passa de `folga` de escorregamento com a borracha no limite perde freio, e recupera
- * assim que volta a agarrar. Segundos para soltar e para devolver o freio todo. Abaixo de `minima`, em
- * m/s, o sistema dorme e a roda pode travar, como no carro de verdade.
+ * ABS: segura cada roda escorregando `alem` vezes o ponto em que o pneu agarra mais, entre `menor` e
+ * `maior`. Um pouco depois do pico quase não perde freio, e sobra pneu para o volante. Abaixo de
+ * `minima`, em m/s, o sistema dorme e a roda pode travar, como no carro de verdade.
  */
-const ABS = { folga: 0.13, demais: 0.24, solta: 0.12, devolve: 0.3, minima: 1.6 } as const;
+const ABS = { alem: 1.3, menor: 0.05, maior: 0.2, minima: 1.6 } as const;
+/**
+ * Controle de estabilidade, acima de `minima` (m/s). Compara o giro do carro com o que o volante pede e o
+ * que o chão deixa; passou da folga, ou o eixo de trás escorregou mais que `deriva` (rad), ele corrige com o freio
+ * de um lado só. `tempo` e `volta` dizem a força: em quantos segundos quer zerar o erro e quanto a deriva pesa.
+ */
+const ESTAVEL = { minima: 5, folga: 0.06, parte: 0.1, tempo: 0.12, deriva: 0.07, volta: 10, atraso: 0.08, corte: 3 } as const;
+/** Segundos que a luz fica acesa depois do último acerto. */
+const LUZ_ESTAVEL = 0.25;
+/** Freio de mão de botão, puxado andando: freada de emergência nas quatro rodas, em vezes o peso. */
+const EMERGENCIA = 0.66;
+/**
+ * O que o pneu perde arrastando depressa. Quem puxa a alavanca dosa no limite de travar: a roda de trás
+ * para, solta a lateral e a traseira sai na curva, mas o freio não perde força com a velocidade.
+ */
+const PERDE = { solto: 0.24, naAlavanca: 0 } as const;
 /** Por roda, em Nm. Carro pesado tem freio de mão e trava maiores: o segundo número é fração do peso. */
 const TORQUE_FREIO_MAO = [1500, 0.35] as const;
 const TORQUE_P = [2200, 0.5] as const;
@@ -215,6 +260,14 @@ export class Carro implements Movel {
   private acoplado = 0;
   /** Ângulo que o chão põe a mais nas rodas da frente, em rad. */
   private puxao = 0;
+  /** O volante como as rodas já o sentem, de -1 a 1. */
+  private coluna = 0;
+  /** Giro que o volante pede, em rad/s, e quanto o chão agarra de lado, para o controle de estabilidade. */
+  private giroPedido = 0;
+  private agarra = 1;
+  /** Parte do motor que o controle de estabilidade tira agora, e segundos que faltam para a luz apagar. */
+  private corteEstavel = 0;
+  private luzEstavel = 0;
   private dorme = false;
   /** Para onde cada retrovisor de fora vai e onde ele está, em rad: esquerdo e direito. */
   private dobras: [Dobra, Dobra] = [0, 0];
@@ -294,8 +347,8 @@ export class Carro implements Movel {
       medida: { raio, meiaLargura: f.larguraPneu / 2 },
       mola: massa * w * w,
       amortecedor: 2 * suspensao.amortecimento * massa * w,
-      subida: 0, velocidade: 0, omega: 0, giro: 0, estica: [0, 0, 0], esterco: 0, carga: cargaNominal, uso: 0, naGuia: false,
-      afundada: 0, cavado: 0, freioTracao: 0, alivioAbs: 0, amassado: 0, arrasta: 0,
+      subida: 0, velocidade: 0, omega: 0, giro: 0, estica: [0, 0, 0], esterco: 0, carga: cargaNominal, uso: 0, naGuia: false, subindo: false,
+      afundada: 0, cavado: 0, freioTracao: 0, alivioAbs: 0, freioEstavel: 0, forca: 0, curso: 0, amassado: 0, arrasta: 0,
     };
   }
 
@@ -310,7 +363,9 @@ export class Carro implements Movel {
     this.velocidade = ponto(b.vel, frente);
     this.agito = Math.max(Math.hypot(...b.vel), Math.hypot(...b.ang));
 
-    const { de, dd } = esterco(f, this.geometria, this.pedais.volante);
+    const { atraso = 0 } = f.direcao ?? {};
+    this.coluna += (this.pedais.volante - this.coluna) * (atraso > 0 ? 1 - Math.exp(-dt / atraso) : 1);
+    const { de, dd } = esterco(f, this.geometria, this.coluna);
     let total: V3 = vezes(b.vel, -0.5 * DENSIDADE_AR * f.arrasto * Math.hypot(...b.vel));
     let torque: V3 = [0, 0, 0];
     const aplicar = (forcaV: V3, onde: V3) => {
@@ -325,9 +380,11 @@ export class Carro implements Movel {
       const centro = soma(b.pos, girar(b.rot, [r.x, f.raioRoda + r.subida, r.z]));
       const rotRoda = r.esterco === 0 ? b.rot : juntar(b.rot, emVolta([0, 1, 0], r.esterco));
       const velCorpo = velEm(centro);
-      const velCentro = somaVezes(velCorpo, cima, r.velocidade - ponto(velCorpo, cima));
+      r.curso = r.velocidade - ponto(velCorpo, cima);
+      const velCentro = somaVezes(velCorpo, cima, r.curso);
       return { ...this.apoiar(r, i, centro, rotRoda, velCentro, b.ang, dt), centro, velCorpo };
     });
+    this.estabilizar(ponto(b.ang, cima), ponto(b.vel, girar(b.rot, [1, 0, 0])), dt);
     const pneus = this.transmitir(apoios, dt);
 
     this.rodas.forEach((r, i) => {
@@ -337,6 +394,7 @@ export class Carro implements Movel {
       r.estica = soma(vezes(paraFrente, p.esticaFrente), vezes(lado, p.esticaLado));
       r.omega = p.omega;
       r.uso = p.uso;
+      r.forca = p.forcaFrente;
       r.carga = entrada.carga;
       const doAtrito = banda.map((c, n) => {
         const parte = c.carga / entrada.carga;
@@ -368,6 +426,49 @@ export class Carro implements Movel {
     this.puxao += (alvo - this.puxao) * (1 - Math.exp(-dt / 0.15));
   }
 
+  /**
+   * Controle de estabilidade. `giro` é a guinada e `deLado` a velocidade do centro de massa, positivos para a
+   * esquerda. Rodando demais, freia a roda da frente do lado de fora; abrindo a curva, a de trás do lado de
+   * dentro. Os dois cortam o motor. A alavanca puxada desliga: quem puxou quer a traseira solta.
+   */
+  private estabilizar(giro: number, deLado: number, dt: number): void {
+    const f = this.ficha;
+    const v = this.velocidade;
+    this.luzEstavel = Math.max(0, this.luzEstavel - dt);
+    for (const r of this.rodas) r.freioEstavel = 0;
+    const naAlavanca = this.pedais.freioMao > 0.5 && !f.freioEletrico;
+    const pede = (Math.max(0, v) * Math.tan((this.rodas[0]!.esterco + this.rodas[1]!.esterco) / 2)) / f.entreEixos;
+    const deixa = (0.95 * this.agarra * G) / Math.max(1, v);
+    this.giroPedido += (limitar(pede, -deixa, deixa) - this.giroPedido) * (1 - Math.exp(-dt / ESTAVEL.atraso));
+    this.corteEstavel *= Math.exp(-dt / 0.1);
+    if (!f.estabilidade || !this.ligado || naAlavanca || v < ESTAVEL.minima) return;
+    const passa = (x: number, folga: number) => Math.sign(x) * Math.max(0, Math.abs(x) - folga);
+    const erro = passa(giro - this.giroPedido, ESTAVEL.folga + ESTAVEL.parte * Math.abs(this.giroPedido));
+    // para que lado o eixo de trás escorrega: numa curva apertada e devagar ele segue reto e isto é zero
+    const deriva = Math.atan2(deLado - giro * f.entreEixos * f.pesoDianteiro, v);
+    // aceleração de guinada que falta, em rad/s²
+    const falta = -erro / ESTAVEL.tempo + ESTAVEL.volta * passa(deriva, ESTAVEL.deriva);
+    if (Math.abs(falta) < 0.2) return;
+    const momento = Math.abs(falta) / this.giroCede[1];
+    const lado = falta > 0 ? 0 : 1;
+    const naFrente = falta * giro < 0 ? 0.75 : 0.2;
+    for (const [i, parte, bitola] of [[lado, naFrente, f.bitolaDianteira], [lado + 2, 1 - naFrente, f.bitolaTraseira]] as const) {
+      this.rodas[i]!.freioEstavel = Math.min((2 * momento * parte) / bitola, 1.1 * this.rodas[i]!.carga) * f.raioRoda;
+    }
+    this.corteEstavel = Math.max(this.corteEstavel, 0.9 * Math.min(1, Math.abs(falta) / ESTAVEL.corte));
+    this.luzEstavel = LUZ_ESTAVEL;
+  }
+
+  /** O carro tem controle de estabilidade? */
+  get temEstabilidade(): boolean {
+    return !!this.ficha.estabilidade;
+  }
+
+  /** O controle de estabilidade ou o de tração está freando uma roda ou cortando o motor agora? Serve para a luz do painel. */
+  get estabilidadeAgindo(): boolean {
+    return this.temEstabilidade && this.ligado && (this.luzEstavel > 0 || this.trem.cortando || this.rodas.some((r) => r.freioTracao > 60));
+  }
+
   /** O motor está funcionando. */
   get ligado(): boolean {
     return this.ocupado && this.tanque > 0;
@@ -390,26 +491,28 @@ export class Carro implements Movel {
     // sem ninguém, o motor está desligado e a marcha só segura: ela já entrou na conta do freio
     if (!this.ligado) {
       if (this.ocupado) this.trem.apagar(dt);
-      return this.rodas.map((r, i) => calcularPneu({ ...apoios[i]!.entrada, inercia: this.inerciaDaRoda(r), torqueMotor: 0 }));
+      return this.rodas.map((r, i) => {
+        const inercia = this.inerciaDaRoda(r);
+        return calcularPneu({ ...apoios[i]!.entrada, inercia, torqueMotor: 0, torqueFreio: this.frear(r, apoios[i]!, inercia, 0, dt) });
+      });
     }
     if (this.trem.apagado) this.trem.zerar();
     this.empurrado = false;
     const [de, dd, te, td] = this.rodas.map((r) => r.omega) as [number, number, number, number];
     const { dianteiro, traseiro } = this.tracao;
-    const { marcha, acelerador, freio } = this.pedais;
+    const { marcha } = this.pedais;
+    const { acelerador, freio } = this.pesNoMotor();
     const omega = ((de + dd) * dianteiro + (te + td) * traseiro) / 2;
+    this.agarra = apoios.reduce((s, { entrada: e }) => s + (e.atrito * e.lado) / 4, 0);
     const { torque, inercia } = this.trem.passo({ marcha, acelerador, freio, omega, velocidade: this.velocidade, ajustes: this.ajustes, dt });
     this.tanque = Math.max(0, this.tanque - gasto(this.trem.queima, dt, this.ficha));
     this.frearQuemPatina(apoios, dt);
-    this.soltarQuemTrava(apoios, dt);
 
     const rodas = this.rodas.map((r, i) => {
       const { entrada } = apoios[i]!;
-      const e = {
-        ...entrada,
-        inercia: this.inerciaDaRoda(r) + (inercia * (r.dianteira ? dianteiro : traseiro)) / 2,
-        torqueFreio: entrada.torqueFreio + r.freioTracao,
-      };
+      const parte = (r.dianteira ? dianteiro : traseiro) / 2;
+      const total = this.inerciaDaRoda(r) + inercia * parte;
+      const e = { ...entrada, inercia: total, torqueFreio: this.frear(r, apoios[i]!, total, torque * parte, dt) + r.freioTracao };
       return (t: number) => calcularPneu({ ...e, torqueMotor: t });
     });
     // mais torque que isto nenhum pneu segura: é o mesmo que uma trava de aço
@@ -449,15 +552,36 @@ export class Carro implements Movel {
     });
   }
 
-  /** ABS: solta e devolve o freio de cada roda várias vezes por segundo, para ela não travar e o volante continuar obedecendo. */
-  private soltarQuemTrava(apoios: Apoio[], dt: number): void {
-    if (this.ficha.semAbs) return;
-    this.rodas.forEach((r, i) => {
-      const chao = Math.abs(apoios[i]!.entrada.velFrente);
-      const escorrega = chao < ABS.minima || this.pedais.freio < 0.05 ? 0 : 1 - Math.abs(r.omega * this.ficha.raioRoda) / chao;
-      const soltar = escorrega > ABS.demais || (escorrega > ABS.folga && r.uso >= 1);
-      r.alivioAbs = limitar(r.alivioAbs + (soltar ? dt / ABS.solta : -dt / ABS.devolve), 0, 0.95);
-    });
+  /**
+   * Os pés como o motor os sente. Puxar o freio de mão pisa na embreagem ou tira o empurrão do
+   * automático: a marcha lenta não briga com o freio. O de botão, andando, corta também o acelerador.
+   */
+  private pesNoMotor(): { acelerador: number; freio: number } {
+    const { freio, freioMao } = this.pedais;
+    const acelerador = this.pedais.acelerador * (1 - this.corteEstavel);
+    if (freioMao < 0.1) return { acelerador, freio };
+    const pe = this.ficha.freioEletrico && Math.abs(this.velocidade) > 1 ? 0 : acelerador;
+    return { acelerador: pe, freio: pe < 0.1 ? 1 : freio };
+  }
+
+  /** O freio que chega a esta roda agora, em Nm, já com o ABS. `motor` é o torque que vem do câmbio para ela. */
+  private frear(r: Roda, { entrada, freada }: Apoio, inercia: number, motor: number, dt: number): number {
+    const { pedal, preso, rolagem } = freada;
+    const passa = this.ficha.semAbs ? pedal : Math.min(pedal + r.freioEstavel, this.limiteAbs(r, entrada, inercia, motor, dt));
+    r.alivioAbs = pedal > 0 ? Math.max(0, 1 - passa / pedal) : 0;
+    return Math.max(passa, preso) + rolagem;
+  }
+
+  /** Mais freio que isto, em Nm, e a roda passaria do ponto em que o pneu ainda freia bem e obedece ao volante. */
+  private limiteAbs(r: Roda, e: Apoio['entrada'], inercia: number, motor: number, dt: number): number {
+    const chao = Math.abs(e.velFrente);
+    if (chao < ABS.minima) return Infinity;
+    const sentido = Math.sign(e.velFrente);
+    const pico = (e.atrito * e.cargaNominal) / (e.rigidez * (PNEU.rigidez * PNEU.relaxLongo + PNEU.amortecimento * chao));
+    const escorrega = limitar(ABS.alem * pico, ABS.menor, ABS.maior);
+    // quanto a roda ainda pode perder de giro; o resto é o que o chão e o motor já fazem nela
+    const sobra = r.omega * sentido - (chao * (1 - escorrega)) / e.raio;
+    return Math.max(0, sentido * (motor - e.raio * r.forca) + ((sobra > 0 ? 1.5 : 0.5) * inercia * sobra) / dt);
   }
 
   /** O ABS está trabalhando agora? Serve para o som e para a luz do painel. */
@@ -469,7 +593,7 @@ export class Carro implements Movel {
     return Math.max(minimo, fracao * this.ficha.massa * G * this.ficha.raioRoda);
   }
 
-  private torqueFreio(r: Roda, carga: number, rolagem: number): number {
+  private pisar(r: Roda, carga: number, rolagem: number): Freada {
     const f = this.ficha;
     const p = this.pedais;
     const v = Math.abs(this.velocidade);
@@ -477,14 +601,17 @@ export class Carro implements Movel {
     const alivio = v < 0.03 ? 1 : 0.42 + 0.58 * limitar(v / 0.9, 0, 1);
     const pe = p.freio ** 1.25 * alivio * this.ajustes.freio;
     // com ABS vem junto a divisão eletrônica: cada roda freia conforme o peso que está nela
-    let t = f.semAbs
+    let pedal = f.semAbs
       ? (pe * FREIO_FUNDO.semAbs * f.massa * G * f.raioRoda * (r.dianteira ? FREIO_NA_FRENTE : 1 - FREIO_NA_FRENTE)) / 2
-      : pe * FREIO_FUNDO.comAbs * carga * f.raioRoda * (1 - r.alivioAbs);
-    if (!r.dianteira) t = Math.max(t, p.freioMao * this.trava(TORQUE_FREIO_MAO));
+      : pe * (FREIO_FUNDO.comAbs + FREIO_FUNDO.reforco * limitar((p.freio - 0.8) / 0.2, 0, 1)) * carga * f.raioRoda;
+    // o de botão, com alguém dirigindo, freia as quatro; quase parado, prende as de trás como a alavanca
+    const deBotao = !!f.freioEletrico && this.ocupado;
+    if (deBotao) pedal = Math.max(pedal, p.freioMao * EMERGENCIA * limitar((v - 0.3) / 0.7, 0, 1) * carga * f.raioRoda);
+    let preso = r.dianteira || (deBotao && v > 1) ? 0 : p.freioMao * this.trava(TORQUE_FREIO_MAO);
     const puxa = r.dianteira ? this.tracao.dianteiro : this.tracao.traseiro;
-    if (p.marcha === 'P' && puxa > 0) t = Math.max(t, this.trava(TORQUE_P));
-    else if (!this.ocupado) t = Math.max(t, (puxa * this.compressao(p.marcha)) / 2);
-    return t + rolagem * carga * f.raioRoda;
+    if (p.marcha === 'P' && puxa > 0) preso = Math.max(preso, this.trava(TORQUE_P));
+    else if (!this.ocupado) preso = Math.max(preso, (puxa * this.compressao(p.marcha)) / 2);
+    return { pedal, preso, rolagem: rolagem * carga * f.raioRoda };
   }
 
   /** Quanto o motor desligado segura as rodas pela marcha que ficou engatada, em Nm. */
@@ -496,13 +623,15 @@ export class Carro implements Movel {
 
   /** Move a roda para cima e para baixo e devolve a força que chega à carroceria. */
   private mexerSuspensao(r: Roda, vizinha: Roda, naRoda: number, velCima: number, dt: number): number {
-    const { sobe, desce, barra, batente } = r.suspensao;
+    const { sobe, desce, barra, batente, firma = 0 } = r.suspensao;
     const massa = MASSA_RODA * r.porte;
     const k = r.mola * this.ajustes.suspensao;
     const c = r.amortecedor * Math.sqrt(this.ajustes.suspensao);
     const passou = Math.max(0, r.subida - sobe);
     let forca = r.cargaNominal + k * r.subida + c * (r.velocidade - velCima);
     forca += k * barra * (r.subida - vizinha.subida);
+    // só inclinando: as duas rodas do eixo em sentidos opostos
+    forca += 0.5 * c * firma * (r.curso - vizinha.curso);
     // a borracha do batente endurece conforme amassa
     forca += passou * r.mola * batente * (1 + (3 * passou) / FOLGA_BATENTE);
     forca = Math.max(0, forca);
@@ -531,18 +660,33 @@ export class Carro implements Movel {
     const pressao = efeitoPressao(this.pressao[i]! / this.calibragem[r.dianteira ? 0 : 1]);
     const altura = aspereza(nome, centro[0], centro[2]) - r.afundada;
 
-    const contatos = this.mundo.chao.contatos(r.medida, centro, eixo)
+    r.medida.raspa = r.subindo ? RASPA_SUBINDO : RASPA + (RASPA_CORRENDO - RASPA) * limitar((Math.abs(this.velocidade) - 5.5) / 8, 0, 1);
+    const pe = centro[1] - r.medida.raio;
+    const contatos = encostar(this.mundo.chao.contatos(r.medida, centro, eixo), pe)
       .map((c) => ({ ...c, profundidade: c.profundidade + altura * Math.max(0, c.normal[1]) }))
       .filter((c) => c.profundidade > 0);
+    r.subindo = subindo(contatos, pe);
     repartir(contatos);
     const forcas: Apoio['forcas'] = [];
     const banda: Apoio['banda'] = [];
+    let [esfrega, morde] = [0, 0];
     r.naGuia = false;
     for (const c of contatos) {
       if (c.profundidade < 1e-7) continue;
       const vel = soma(velCentro, cruz(ang, sub(c.onde, centro)));
-      const carga = this.cargaNoPonto(r, c, pressao, ponto(vel, c.normal));
+      if (c.parede !== undefined) {
+        const aperta = this.cargaDeLado(r, c.profundidade, ponto(vel, c.normal));
+        const ao = unitario(cruz(c.normal, [0, 1, 0]));
+        const v = ponto(vel, ao);
+        esfrega += LATERAL.esfrega * aperta;
+        forcas.push({ forca: soma(vezes(c.normal, aperta), vezes(ao, (-LATERAL.esfrega * aperta * v) / Math.max(Math.abs(v), 0.3))), onde: c.onde });
+        r.naGuia = true;
+        continue;
+      }
+      const quina = limitar((0.93 - c.normal[1]) / 0.2, 0, 1);
+      const carga = (1 - QUINA.cede * quina) * this.cargaNoPonto(r, c, pressao, ponto(vel, c.normal));
       if (carga === 0) continue;
+      morde += QUINA.morde * quina * carga;
       forcas.push({ forca: vezes(c.normal, carga), onde: c.onde });
       if (Math.abs(ponto(c.normal, eixo)) < 0.6) banda.push({ carga, normal: c.normal, onde: c.onde, vel });
       else r.naGuia = true;
@@ -567,12 +711,14 @@ export class Carro implements Movel {
     const rolagem = piso.rolagem * pressao.rolagem;
     const lama = r.afundada > 0.001 ? carga * EMPURRA_LAMA * (r.afundada / this.ficha.raioRoda) ** 1.3 : 0;
     r.amassado = contatos.reduce((m, c) => Math.max(m, c.profundidade), 0);
-    r.arrasta = rolagem * carga + lama;
+    r.arrasta = rolagem * carga + lama + esfrega;
     if (lama > 0) {
       const resiste = lama / Math.max(Math.hypot(velFrente, velLado), 0.15);
       forcas.push({ forca: soma(vezes(frente, -resiste * velFrente), vezes(lado, -resiste * velLado)), onde: centro });
     }
     const amassado = r.cargaNominal / (RIGIDEZ_PNEU_VERTICAL * r.porte);
+    const { lateral, abre, firmeza } = this.ficha.direcao ?? NEUTRA;
+    const parte = r.dianteira ? 1 - abre : 1 + abre;
     return {
       forcas, banda, direcoes, frente, lado,
       entrada: {
@@ -585,9 +731,12 @@ export class Carro implements Movel {
         inercia: INERCIA_RODA,
         cargaNominal: r.cargaNominal,
         rigidez: r.porte * pressao.firmeza,
-        atrito: misturar(piso.atrito, molhado) * pressao.atrito * this.borracha(piso),
-        torqueFreio: this.torqueFreio(r, carga, rolagem),
+        atrito: misturar(piso.atrito, molhado) * pressao.atrito * this.borracha(piso) * (carga > 0 ? 1 + morde / carga : 1),
+        lado: lateral * parte,
+        firme: firmeza * parte,
+        perde: this.ocupado && !r.dianteira && !this.ficha.freioEletrico && this.pedais.freioMao > 0.5 ? PERDE.naAlavanca : PERDE.solto,
       },
+      freada: this.pisar(r, carga, rolagem),
     };
   }
 
@@ -597,9 +746,16 @@ export class Carro implements Movel {
     return Math.max(0, r.porte * (mola + aro - AMORT_PNEU_VERTICAL * velNormal));
   }
 
+  /** A lateral do pneu espremida contra a guia, em newtons. */
+  private cargaDeLado(r: Roda, fundo: number, velNormal: number): number {
+    const mola = RIGIDEZ_PNEU_VERTICAL * fundo + LATERAL.aro * Math.max(0, fundo - LATERAL.borracha);
+    return Math.max(0, r.porte * (mola - LATERAL.amortece * Math.min(1, fundo / 0.01) * velNormal));
+  }
+
   private borracha(piso: Chao): number {
-    if (!this.ficha.pneuMisto) return 1;
-    return piso.fundura[0] > 0 ? 1.25 : 0.96;
+    const { pneuMisto, aderencia = 1 } = this.ficha;
+    if (piso.fundura[0] > 0) return pneuMisto ? 1.25 : 1;
+    return aderencia * (pneuMisto ? 0.96 : 1);
   }
 
   /** No chão mole a roda desce com o peso, cava quando patina e sai da cova quando anda. */
@@ -700,6 +856,7 @@ export class Carro implements Movel {
     J.destroy(v);
     J.destroy(w);
     this.pedais = { ...e.pedais };
+    this.coluna = e.pedais.volante;
     this.pressao = [...e.pressao];
     this.tanque = e.tanque;
     this.travas = { ...e.travas };
@@ -729,9 +886,10 @@ export class Carro implements Movel {
     this.temp.forca.Set(0, 0, 0);
     this.mundo.corpos.SetPositionAndRotation(this.corpo.GetID(), this.temp.pos, this.temp.rot, J.EActivation_Activate);
     this.mundo.corpos.SetLinearAndAngularVelocity(this.corpo.GetID(), this.temp.forca, this.temp.forca);
-    for (const r of this.rodas) Object.assign(r, { subida: 0, velocidade: 0, omega: 0, giro: 0, estica: [0, 0, 0], uso: 0, afundada: 0, cavado: 0, freioTracao: 0, alivioAbs: 0, amassado: 0, arrasta: 0 });
+    for (const r of this.rodas) Object.assign(r, { subida: 0, velocidade: 0, omega: 0, giro: 0, estica: [0, 0, 0], uso: 0, subindo: false, afundada: 0, cavado: 0, freioTracao: 0, alivioAbs: 0, freioEstavel: 0, forca: 0, curso: 0, amassado: 0, arrasta: 0 });
     this.acoplado = 0;
-    this.puxao = 0;
+    this.puxao = this.giroPedido = this.corteEstavel = this.luzEstavel = 0;
+    this.coluna = this.pedais.volante;
     this.trem.zerar();
     this.velocidade = 0;
     this.dorme = false;

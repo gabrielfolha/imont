@@ -1,10 +1,13 @@
+import { type Achado, Busca } from '../historia/busca';
 import { ROTULOS } from '../historia/celular/mapa';
 import type { PontoNoMapa } from '../historia/guia';
 import type { Historia } from '../historia/ligacao';
+import { carregarNumeros } from '../historia/numeros';
 import type { Acao } from '../jogo/entrada';
-import { quantoFalta } from '../jogo/falta';
+import { escreverMetros, quantoFalta } from '../jogo/falta';
 import { MARCOS } from '../marcos';
 import type { Especie, LugarNoMapa } from '../tela/mapa-cheio/lugares';
+import type { Sugestao } from '../tela/mapa-cheio/campo';
 import { MapaCheio, type NoMapaCheio } from '../tela/mapa-cheio/mapa-cheio';
 import type { JogoReal } from './jogo-real';
 
@@ -22,6 +25,7 @@ const rotuloDe = ({ tipo }: PontoNoMapa): string =>
 /** Liga o mapa grande à cidade: abre e fecha, junta os lugares, marca o destino e leva o caminho ao mapa pequeno. Com ele aberto o jogo espera. */
 export class MapaNaCidade {
   private mapa: MapaCheio | null = null;
+  private busca: Busca | null = null;
   private falta = '';
   private contar = 0;
 
@@ -77,7 +81,7 @@ export class MapaNaCidade {
 
   private criar(): MapaCheio {
     const { jogo, historia: { cidade } } = this;
-    const mapa = new MapaCheio(cidade, '© colaboradores do OpenStreetMap · Copernicus', {
+    const mapa = new MapaCheio(cidade, '© colaboradores do OpenStreetMap · Copernicus · IBGE, Cadastro Nacional de Endereços, Censo 2022', {
       ler: () => this.ler(),
       marcar: (l) => this.marcar(l),
       marcarEm: (x, z, alcance) => {
@@ -85,11 +89,21 @@ export class MapaNaCidade {
         this.calcular();
         return achou;
       },
+      procurar: (texto) => this.procurar(texto),
       fechar: () => this.mostrar(false),
     });
     jogo.hud.raiz.after(mapa.raiz);
     setTimeout(() => mapa.usarRelevo(jogo.consulta.relevo.altura), 80);
+    void this.numerar(mapa);
     return mapa;
+  }
+
+  /** Os números das ruas só vêm quando o mapa abre pela primeira vez. Sem eles, vale a regra dos metros. */
+  private async numerar(mapa: MapaCheio): Promise<void> {
+    const { cidade: { enderecos }, guia } = this.historia;
+    enderecos.usar(await carregarNumeros(new URL('cidade/', document.baseURI).href).catch(() => null));
+    guia.numerar();
+    mapa.numerar();
   }
 
   private ler(): NoMapaCheio {
@@ -107,6 +121,38 @@ export class MapaNaCidade {
       ...pontos.filter((p) => p.especie !== 'chamou'),
       ...MARCOS.map((m): LugarNoMapa => ({ id: `conhecido:${m.id}`, nome: m.nome, rotulo: CONHECIDOS[m.id] ?? m.nome, especie: 'conhecido', x: m.centro[0], z: m.centro[1] })),
     ];
+  }
+
+  /** O que se escreveu vale só enquanto o mapa está aberto: não vai para o que o jogo grava nem para lugar nenhum. */
+  private procurar(texto: string): Sugestao[] {
+    const { cidade: { enderecos, ruas }, aqui, guia } = this.historia;
+    this.busca ??= new Busca(enderecos);
+    return this.busca.procurar(texto, this.lugares()).map((a: Achado<LugarNoMapa>, i): Sugestao => {
+      if ('lugar' in a) {
+        const { lugar: l } = a;
+        return { id: l.id, titulo: l.rotulo, detalhe: l.nome === l.rotulo ? '' : l.nome, longe: this.longe(l), marcar: () => this.marcar(l) };
+      }
+      const { rua, numero } = a;
+      const onde = numero === null ? enderecos.semNumero(rua, aqui) : enderecos.ponto(rua, numero);
+      // os números são redondos: um pouco além da ponta ainda é nela
+      const nome = enderecos.escrever(onde, numero);
+      const passou = numero !== null && (numero > rua.ultimo + 12 || numero < rua.primeiro - 12);
+      return {
+        id: `rua:${i}`,
+        titulo: numero === null ? rua.nome : nome,
+        detalhe: passou ? `Vai do ${rua.primeiro} ao ${rua.ultimo}` : enderecos.referencia(rua, numero).replace(/^./, (c) => c.toUpperCase()),
+        longe: this.longe(ruas.ponto(onde)),
+        marcar: () => {
+          guia.marcarNaRua(onde, { id: 'ponto', nome });
+          this.calcular();
+        },
+      };
+    });
+  }
+
+  private longe({ x, z }: { x: number; z: number }): string {
+    const { aqui } = this.historia;
+    return escreverMetros(Math.hypot(x - aqui.x, z - aqui.z));
   }
 
   private marcar(l: LugarNoMapa | null): void {

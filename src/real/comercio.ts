@@ -79,21 +79,21 @@ export function comercioDePerto(i: number, j: number, lado: number, bloco: Bloco
   return { pecas: [...erguerMarcos(i, j, lado, chao.altura, false).pecas, ...c.pecas], resto: [...c.resto, ...doBairro] };
 }
 
-/** Versão de ver de longe, e tudo o que é sólido vai para `t`. Devolve também os prédios em que não se entra, as portas, onde se abastece e calibra e onde cabe gente. */
-export function comercioDeLonge(t: Tecelao, i: number, j: number, lado: number, bloco: Bloco | undefined, chao: Chao): Comercio & { fechados: Predio[]; portas: Porta[]; paradas: Parada[]; gente: PontoDeGente[] } {
+/** Versão de ver de longe, e tudo o que é sólido vai para `t`. Devolve também as portas, onde se abastece e calibra e onde cabe gente. */
+export function comercioDeLonge(t: Tecelao, i: number, j: number, lado: number, bloco: Bloco | undefined, chao: Chao): Comercio & { portas: Porta[]; paradas: Parada[]; gente: PontoDeGente[] } {
   const [x0, z0] = [i * lado, j * lado];
   // o chão e os sólidos dos pontos conhecidos saem da versão inteira, a mesma que se vê de perto
   const inteiro = erguerMarcos(i, j, lado, chao.altura, false);
   tecerPiso(t, inteiro.chao, x0, z0);
-  for (const q of inteiro.paredes) tecerMuro(t, q.contorno, q.base, q.topo);
   const { doBairro, daRua } = repartir(bloco, chao);
   const c = erguerComercios(daRua, x0, z0, chao.altura, bordaDe(chao), true);
   const resto = [...c.resto, ...doBairro];
+  for (const q of [...inteiro.paredes, ...c.feitos.flatMap((f) => f.corpo)]) tecerMuro(t, q.contorno, q.base, q.topo);
   // na beira da calçada a terra mergulha, e só o piso do pátio segura as rodas
   tecerPiso(t, chaoDasPecas(c.pecas), x0, z0);
   for (const s of [...inteiro.solidos, ...c.feitos.flatMap((f) => f.solidos)]) tecerSolido(t, s);
   const pecas = inteiro.pecas.length ? erguerMarcos(i, j, lado, chao.altura, true).pecas : [];
-  return { pecas: [...pecas, ...c.pecas], resto, fechados: [...resto, ...c.feitos.filter((f) => f.fechado).map((f) => f.predio)],
+  return { pecas: [...pecas, ...c.pecas], resto,
     portas: portasDoComercio(c.feitos),
     paradas: c.feitos.flatMap((f) => f.paradas),
     gente: inteiro.gente,

@@ -1,7 +1,7 @@
 import { rumoDe } from '../fisica/matematica';
 import { encostados } from '../pessoas/mente/transito-perto';
 import type { Cruzamento, PecaVia, TipoVia } from '../real/formato';
-import { VAGA, ladosCheios, naVaga, ocupacao, vagasDaRua } from '../real/parados';
+import { VAGA, ladosCheios, naVaga, paraNaRua, vagasDaRua } from '../real/parados';
 import { type Servico, ateOFim } from '../vida/servicos';
 import { MEIA_VOLTA, type No, type Rua, tecerBairro } from './bairro';
 import { type P2, anguloEntre } from './linha';
@@ -38,7 +38,7 @@ const BEIRA = 150;
 
 /** Quanto da pista fica para os carros parados de cada lado. */
 function vagasDe(v: PecaVia): [esquerda: number, direita: number] {
-  const lados = ocupacao(v) > 0 ? ladosCheios(v) : [];
+  const lados = paraNaRua(v) ? ladosCheios(v) : [];
   return [lados.includes(1) ? VAGA.largura : 0, lados.includes(-1) ? VAGA.largura : 0];
 }
 

@@ -6,7 +6,7 @@ import type { Interior } from '../interiores';
 import type { Aviso, Icone } from '../nomes';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BRANCO, type Obra, PRETO, bandeira, bandeiraDeVento, escrever, fachadaDeVidro, janelaAlta, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, toldo, vagasNaFrente,
+  ACM, ALUMINIO, BRANCO, type Obra, PRETO, anotarSolido, bandeira, bandeiraDeVento, embasamento, escrever, fachadaDeVidro, janelaAlta, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, toldo, vagasNaFrente,
 } from '../pecas';
 
 /** Jeitos de frente que se vê na cidade: caixa de chapa, parede pintada com toldo, marquise de concreto e moldura saltada. */
@@ -105,7 +105,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
       }
     }
   }
-  if (piso - baixo > 0.25) m.com({ solo: baixo }, () => m.caixa(0, L, baixo - 0.4, piso - 0.02, 0, 0.03, acabamento('pedra', '#a29c90', { sujeira: 0.6 }), 'fedc'));
+  embasamento(o, piso, baixo, 0.03, acabamento('pedra', '#a29c90', { sujeira: 0.6 }));
 
   // letreiro
   const [fundo, letra, detalhe] = marca;
@@ -121,7 +121,10 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
   } else if (modo === 'moldura') {
     const s = 0.4;
     painel(o, 0, L, y0, y1, 0, s, chapa);
-    for (const [a, b] of [[0, 0.5], [L - 0.5, L]] as const) m.caixa(a, b, baixo - 0.2, y0, 0, s, ACM(detalhe), 'fed');
+    for (const [a, b] of [[0, 0.5], [L - 0.5, L]] as const) {
+      m.caixa(a, b, baixo - 0.2, y0, 0, s, ACM(detalhe), 'fed');
+      anotarSolido(o, a, b, baixo - 0.2, y0, 0, s);
+    }
     texto(0.7, L - 0.7, y0 + letreiroH * 0.16, y1 - letreiroH * 0.16, s + 0.005, 0.06);
   } else if (modo === 'marquise') {
     marquise(o, 0, L, y0 - 0.3, Math.min(1.5, 1 + o.recuo), 0.16, CONCRETO);
@@ -139,10 +142,9 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
   if (e.bandeira && chance(r, e.bandeira)) bandeira(o, porta[0] > L / 2 ? 0.35 : L - 0.35, y1 + 0.15, modo === 'moldura' ? 0.4 : modo === 'chapa' ? 0.32 : 0, chapa, e.icone, letra);
   const patio = escolher(r, [acabamento('bloquete', '#ffffff', { sujeira: 0.3 }), acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.22 }), acabamento('asfaltoVelho', '#ffffff')]);
   const comVagas = vagasNaFrente(o, 0, L, porta, patio);
-  if (m.simples) return;
 
   // adesivos na vitrine e cartaz na parede
-  m.com({ classe: 'miudo' }, () => {
+  if (!m.simples) m.com({ classe: 'miudo' }, () => {
     const zv = modo === 'moldura' ? -0.43 : -0.16;
     const livres = [[quina + 0.2, porta[0] - 0.3], [porta[1] + 0.3, L - quina - 0.2]].filter(([a, b]) => b! - a! > 1.2) as [number, number][];
     livres.forEach(([a, b], i) => {
@@ -155,13 +157,18 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
       escrever(o, 'PROMOÇÃO', a + 0.03, a + 0.39, piso + 1.2, piso + 1.5, zv + 0.01, '#ffffff');
     }
   });
-  if (o.andares > 1 && chance(r, 0.7)) arCondicionado(m, chance(r, 0.5) ? 0.15 : L - 1, piso + pe + 0.35 + (o.andares > 2 ? 2.95 : 0), 0);
+  if (!m.simples && o.andares > 1 && chance(r, 0.7)) arCondicionado(m, chance(r, 0.5) ? 0.15 : L - 1, piso + pe + 0.35 + (o.andares > 2 ? 2.95 : 0), 0);
+  // o que fica na calçada vale também na versão de longe: não se desenha, mas é dela que sai a física
   e.extras?.(o, { piso, pe, porta, marca, modo, topo, comVagas });
   // bandeira de vento ou vaso ao lado da porta
   const bx = porta[1] + 0.75 < L - 0.3 ? porta[1] + 0.75 : porta[0] - 0.75;
   if (comVagas || o.livre < 1.4 || bx < 0.3) return;
-  if (e.vento && chance(r, e.vento)) bandeiraDeVento(o, bx, 0.55, fundo, e.icone, letra);
-  else if (chance(r, 0.25)) vaso(m, bx, o.chao(bx, 0.3), 0.32, entre(r, 0.9, 1.3));
+  if (e.vento && chance(o.sorteRua, e.vento)) bandeiraDeVento(o, bx, 0.55, fundo, e.icone, letra);
+  else if (chance(o.sorteRua, 0.25)) {
+    const [y, k] = [o.chao(bx, 0.3), entre(o.sorteRua, 0.9, 1.3)];
+    anotarSolido(o, bx - 0.17 * k, bx + 0.17 * k, y, y + 0.39 * k, 0.32 - 0.17 * k, 0.32 + 0.17 * k);
+    if (!m.simples) vaso(m, bx, y, 0.32, k);
+  }
 }
 
 /** Mesas na faixa livre, se houver, sem entupir a porta. */
@@ -185,7 +192,7 @@ export const ESTILOS = {
     avisos: ['PÃO QUENTE TODA HORA', 'BOLOS E SALGADOS', 'CAFÉ COLONIAL'],
     extras(o, f) {
       const { m, r, L } = o;
-      if (chance(r, 0.8)) chamine(m, entre(r, 1.2, L - 1.2), f.topo - 0.1, f.topo + 2.1, -3.2, r);
+      if (!m.simples && chance(r, 0.8)) chamine(m, entre(r, 1.2, L - 1.2), f.topo - 0.1, f.topo + 2.1, -3.2, r);
       mesas(o, f, '#e9e4d8');
       // cavalete com a promessa do dia
       if (!f.comVagas && o.livre > 1.4) cavalete(o, f.porta[0] > L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9, 'PÃO QUENTE TODA HORA');
@@ -202,8 +209,9 @@ export const ESTILOS = {
       const { m } = o;
       const x = f.porta[1] + 0.25;
       if (x + 0.1 > o.L) return;
+      const y = o.chao(x, 0.4);
+      anotarSolido(o, x - 0.025, x + 0.025, y, y + 0.92, 0.05, 0.9);
       m.com({ classe: 'miudo' }, () => {
-        const y = o.chao(x, 0.4);
         for (const z of [0.12, 0.85]) m.tubo([x, y, z], [x, y + 0.9, z], 0.022, ALUMINIO, 6);
         m.tubo([x, y + 0.9, 0.05], [x, y + 0.9, 0.9], 0.022, ALUMINIO, 6);
       });
@@ -216,7 +224,7 @@ export const ESTILOS = {
     frente: [['tijolinho', '#ffffff'], ['madeira', '#8d6440'], ['reboco', '#d9b98c'], ['pedra', '#ffffff'], ['reboco', '#b5764a']],
     avisos: ['BUFFET POR QUILO', 'MARMITEX'],
     extras(o, f) {
-      if (chance(o.r, 0.9)) chamine(o.m, entre(o.r, 1, o.L - 1), f.topo - 0.1, f.topo + 1.8, -4, o.r);
+      if (!o.m.simples && chance(o.r, 0.9)) chamine(o.m, entre(o.r, 1, o.L - 1), f.topo - 0.1, f.topo + 1.8, -4, o.r);
       mesas(o, f, '#7a4a2a');
       if (!f.comVagas && o.livre > 1.4) cavalete(o, f.porta[0] > o.L / 2 ? f.porta[0] - 0.9 : f.porta[1] + 0.9, 'BUFFET POR QUILO');
     },
@@ -243,6 +251,8 @@ export const ESTILOS = {
       for (const x of [f.porta[0] - 1.1, f.porta[1] + 1.1]) {
         if (f.comVagas || o.recuo < 1.2 || x < 0.5 || x > o.L - 0.5) continue;
         const y = o.chao(x, 0.9);
+        anotarSolido(o, x - 0.4, x + 0.4, y, y + 0.55, 0.5, 1.3);
+        if (m.simples) continue;
         m.caixa(x - 0.4, x + 0.4, y, y + 0.55, 0.5, 1.3, CONCRETO, 'ftedc');
         m.piso(x - 0.34, x + 0.34, y + 0.56, 0.56, 1.24, acabamento('grama'));
       }
@@ -337,6 +347,7 @@ export const ESTILOS = {
       // casinha de cachorro à venda na calçada
       const { m } = o;
       const y = o.chao(x + 0.45, 0.4) + 0.01;
+      anotarSolido(o, x - 0.03, x + 0.83, y, y + 0.7, 0.06, 0.79);
       const [a, telha] = [acabamento('madeira', '#b98a54'), ACM('#b5342f')];
       m.com({ classe: 'miudo' }, () => {
         m.caixa(x, x + 0.8, y, y + 0.55, 0.08, 0.75, a, 'fed');
@@ -365,9 +376,13 @@ export const ESTILOS = {
     avisos: ['CIMENTO, CAL E AREIA', 'TINTAS', 'ENTREGA GRÁTIS'],
     extras(o, f) {
       sacaria(o, f, ['#b9b4a6', '#c9c4b6']);
-      // tubos encostados na parede
+      // tubos encostados na parede, do lado da porta que ficou sem os sacos
       const { m, r } = o;
-      const x = f.porta[0] > o.L / 2 ? 0.35 : o.L - 0.9;
+      const [antes, depois] = [f.porta[0], o.L - f.porta[1]];
+      if (f.comVagas || o.livre < 0.9 || Math.min(antes, depois) < 2.1) return;
+      const x = antes > depois ? o.L - 0.9 : 0.35;
+      const pe = o.chao(x + 0.24, 0.35);
+      anotarSolido(o, x - 0.05, x + 0.53, pe, pe + 2, 0.18, 0.41);
       m.com({ classe: 'miudo' }, () => {
         for (let i = 0; i < 5; i++) {
           const [q, y] = [x + i * 0.12, o.chao(x + i * 0.12, 0.35)];
@@ -401,12 +416,14 @@ function sacaria(o: Obra, f: FrentePronta, cores: readonly string[]): void {
   if (x === null) return;
   const y = Math.max(o.chao(x, 0.3), o.chao(x + largo, 0.3));
   const n = Math.max(1, Math.round(largo / 0.75));
+  // quantos sacos em cada pilha
+  const pilhas = Array.from({ length: n }, () => 3 + Math.floor(o.sorteRua() * 3));
+  pilhas.forEach((k, i) => anotarSolido(o, x + (largo * i) / n, x + (largo * (i + 1)) / n, y - 0.3, y + 0.115 + k * 0.155, 0.07, 0.575));
   m.com({ classe: 'miudo' }, () => {
     m.caixa(x, x + largo, y - 0.3, y + 0.12, 0.05, 0.6, acabamento('madeira', '#9a7a52'), 'fted');
     for (let i = 0; i < n; i++) {
       const cor = acabamento('liso', escolher(r, cores), { aspereza: 0.95, sujeira: 0.3 });
-      const altos = 3 + Math.floor(r() * 3);
-      for (let k = 0; k < altos; k++) {
+      for (let k = 0; k < pilhas[i]!; k++) {
         const [a, d] = [x + (largo * i) / n + entre(r, 0.01, 0.04), entre(r, -0.03, 0.03)];
         m.caixa(a, a + largo / n - 0.05, y + 0.125 + k * 0.155, y + 0.27 + k * 0.155, 0.08 + d, 0.56 + d, cor, 'fted');
       }
@@ -419,6 +436,8 @@ function cavalete(o: Obra, x: number, texto: Aviso): void {
   if (x < 0.5 || x > o.L - 0.5) return;
   const { m } = o;
   const [y, z] = [o.chao(x, 0.6) + 0.01, 0.6];
+  anotarSolido(o, x - 0.34, x + 0.34, y, y + 1, z - 0.2, z + 0.2);
+  if (m.simples) return;
   const lousa = acabamento('liso', '#2a2c2a', { aspereza: 0.95 });
   m.com({ classe: 'miudo' }, () => {
     m.face([[x - 0.32, y, z + 0.28], [x + 0.32, y, z + 0.28], [x + 0.32, y + 1, z + 0.03], [x - 0.32, y + 1, z + 0.03]], lousa);

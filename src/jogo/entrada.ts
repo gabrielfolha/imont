@@ -1,16 +1,17 @@
+import type { FichaCarro } from '../carros';
 import type { Ajustes, Opcoes } from './ajustes';
 import { Dedo } from './dedo';
 import { FreioDeMao } from './freio-mao';
 import type { ComandoCompleto, ComandosDeixados } from './partida';
 import { Setinha } from './setinha';
-import { VolanteTeclado, volantePorDedo } from './volante';
+import { VolanteTeclado, jeitoDoVolante, volantePorDedo } from './volante';
 
 /** Coisas que acontecem uma vez a cada toque de tecla. */
-export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'reduzida' | 'teclas' | 'porta' | 'chaves' | 'mapa';
+export type Acao = 'camera' | 'recomecar' | 're' | 'subir' | 'descer' | 'neutro' | 'som' | 'ajustes' | 'pausar' | 'espelhos' | 'seguir' | 'setaEsquerda' | 'setaDireita' | 'alerta' | 'reduzida' | 'teclas' | 'porta' | 'chaves' | 'mapa' | 'marcar';
 
 export const ACOES: Readonly<Record<string, Acao>> = {
   KeyC: 'camera', Backspace: 'recomecar', KeyR: 're', KeyM: 'mapa', KeyO: 'som', KeyT: 'ajustes', Escape: 'pausar', KeyN: 'neutro', KeyG: 'espelhos', Enter: 'seguir',
-  KeyQ: 'setaEsquerda', KeyE: 'setaDireita', KeyP: 'alerta', KeyL: 'reduzida', KeyH: 'teclas', KeyF: 'porta', KeyB: 'chaves',
+  KeyQ: 'setaEsquerda', KeyE: 'setaDireita', KeyP: 'alerta', KeyL: 'reduzida', KeyH: 'teclas', KeyF: 'porta', KeyB: 'chaves', KeyK: 'marcar',
   ShiftLeft: 'subir', ShiftRight: 'subir', ControlLeft: 'descer', ControlRight: 'descer',
 };
 
@@ -91,10 +92,11 @@ export class Entrada {
     new Setinha(alvo, () => this.ativo && !this.preso);
   }
 
-  /** Cada carro tem o seu curso de volante, em radianos do centro ao batente. */
-  usarVolante(maximo: number): void {
+  /** Cada carro tem o seu curso de volante, em radianos do centro ao batente, o seu jeito de virar e o seu freio de mão. */
+  usarVolante(maximo: number, ficha?: FichaCarro): void {
+    this.freioDeMao.eletrico = !!ficha?.freioEletrico;
     this.maximo = maximo;
-    this.volante = new VolanteTeclado(maximo);
+    this.volante = new VolanteTeclado(maximo, ficha && jeitoDoVolante(ficha));
   }
 
   private get leveza(): number {

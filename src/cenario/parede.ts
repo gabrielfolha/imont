@@ -44,7 +44,8 @@ export class Parede {
   atualizar(dt: number, { turno, pendurada, livres, presos, de }: Pick<Plantao, 'turno' | 'pendurada' | 'livres' | 'presos' | 'de'>): void {
     if ((this.falta -= dt) > 0) return;
     this.falta = 0.25;
-    const pedida = turno.pedido.tipo === 'buscar' && !turno.resolvido ? turno.cliente : null;
+    const { pedido } = turno;
+    const pedida = pedido?.tipo === 'buscar' ? pedido.visita.carro : null;
     const prendem = presos.map((c) => de(c));
     const naVaga = new Map(turno.carros.filter((c) => c.pose && pendurada(c)).map((c) => [turno.onde(c), c]));
     const agora = [pedida?.id, ...prendem.map((c) => c?.id), livres.length, ...[...naVaga].map(([v, c]) => v + c.id)].join();

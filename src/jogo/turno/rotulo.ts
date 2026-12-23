@@ -26,6 +26,9 @@ export function doDono(dono: string): string {
   return `${HOMEM.test(dono) ? 'do' : 'da'} ${dono}`;
 }
 
+/** "agora mesmo", "há 40 s", "há 12 min". */
+export const haQuanto = (s: number): string => (s < 10 ? 'agora mesmo' : s < 60 ? `há ${Math.floor(s / 10) * 10} s` : `há ${Math.floor(s / 60)} min`);
+
 /** Como está pintada no chão: "B 19". Vazio para quem não está em vaga. */
 export const nomeDaVaga = (onde: string): string => (/^\d+$/.test(onde) ? vagaDe(onde).nome : '');
 

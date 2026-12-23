@@ -132,7 +132,9 @@ async function mapaEPonteiro(pagina, foto) {
   await pagina.keyboard.press('KeyM');
   await pagina.waitForTimeout(900);
   await foto('vistas-0-mapa');
-  await pagina.keyboard.press('KeyM');
+  // o primeiro Esc sai do campo de busca, o segundo fecha
+  await pagina.keyboard.press('Escape');
+  await pagina.keyboard.press('Escape');
   await pagina.waitForTimeout(400);
   await pagina.mouse.click(720, 330);
   await pagina.waitForTimeout(600);

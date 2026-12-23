@@ -52,6 +52,7 @@ import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
 import { montarLeves } from '../transito/modelos';
 import { vestirJuntos } from './chao-junto';
+import { Contramao } from './contramao';
 import { Cidade } from './cidade';
 import { carroNoLugar, lugarDaPessoa, lugarDoCarro, lugarNovoDoCarro } from './lugar-livre';
 import type { Adiantado } from './adiantar';
@@ -144,6 +145,7 @@ export class JogoReal {
   indoPara: { x: number; z: number } | null = null;
   private readonly rodizio = new Rodizio();
   readonly cameraRe = new CameraRe();
+  private readonly contramao = new Contramao();
   private readonly licaoOlhar = new LicaoOlhar((t, s) => this.hud.avisar(t, '', s));
   /** A cidade e os morros até o horizonte. */
   private paisagem: Paisagem | null = null;
@@ -176,7 +178,7 @@ export class JogoReal {
     const [J, { indice, gerador, mapas, comeco, onde: { x, z, rumo } }] = await vindo.finally(() => (baixando = false));
     const { ficha, modelo } = montado;
     vestir(montado, lerVisuais()[ficha.id]);
-    const passeio = new Passeio(J, ficha, lerAjustes(), lerOpcoes().cambio, centrosDosEspelhos(modelo));
+    const passeio = new Passeio(J, ficha, lerAjustes(), lerOpcoes().caixa, centrosDosEspelhos(modelo));
     await avisar(0.55, 'Levantando a cidade');
     // as fotos do chão e das construções entram conforme chegam: quem volta já as tem, e quem chega agora vê cores lisas por um instante
     const materiais = criarMateriaisReais();
@@ -191,6 +193,7 @@ export class JogoReal {
     luz.aoEscurecer = colados.anoitecer;
     const vistas = new VariasVistas(cena, materiais, unicos);
     const cidade = new Cidade(indice, gerador, materiais, unicos, colados, passeio.mundo);
+    if (comeco?.dia) cidade.passarHora(comeco.dia.minutos);
     cidade.entrarNa(cena);
     cena.add(modelo.grupo);
     const { restaurante } = mapas.lotes;
@@ -238,7 +241,7 @@ export class JogoReal {
   ) {
     this.meioDia = { sol: sol.luz.intensity, cor: sol.luz.color.clone(), ambiente: cena.environmentIntensity };
     this.entrada = new Entrada(video.r.domElement, this.ajustes, this.opcoes);
-    this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo);
+    this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo, passeio.ficha);
     this.entrada.aoAgir = (a) => this.agir(a);
     this.entrada.podePrender = () => this.tela === 'jogando' && !this.historia?.celular.aberto;
     this.entrada.aoArrastar = (dx, dy) => (this.aPe.fora ? this.aPe.camera : this.cameras).arrastar(dx, dy);
@@ -285,6 +288,10 @@ export class JogoReal {
     addEventListener('pointerdown', () => this.som.iniciar(), { once: true });
     addEventListener('keydown', () => this.som.iniciar(), { once: true });
     document.addEventListener('visibilitychange', () => document.hidden && !this.entrada.imposto && this.pausar(true));
+    addEventListener('beforeunload', (e) => {
+      // Ctrl desce marcha: sem isto, Ctrl+W fecharia a aba no meio da rua
+      if (this.tela === 'jogando' && passeio.dirigindo && passeio.cambio.modo === 'manual' && !this.entrada.imposto) e.preventDefault();
+    });
   }
 
   /** Começa a pé, com o carro parado onde estiver. */
@@ -357,7 +364,9 @@ export class JogoReal {
       ha: (id) => cidade.temParado(id) && !passeio.estacionados.mexeram(id),
       levar: (id) => passeio.estacionados.levar(id),
       devolver: (id) => passeio.estacionados.devolver(id),
+      parado: (id) => (passeio.estacionados.mexeram(id) ? null : cidade.parado(id)),
     });
+    cidade.vagaTomada = (id) => vida.visitas.vagas.tomada(id);
     vida.usarCanteiro(this.soltas);
     this.aPe.multidao = vida.gente.multidao;
   }
@@ -547,7 +556,7 @@ export class JogoReal {
     this.vestir();
     posicionar(this.modelo, this.passeio.foto(), 0);
     this.aPe.assumir(this.bordo);
-    this.entrada.usarVolante(this.passeio.carro.geometria.volanteMaximo);
+    this.entrada.usarVolante(this.passeio.carro.geometria.volanteMaximo, this.passeio.ficha);
     const { marcas } = this.minimapa;
     this.minimapa = this.novoMapa(ficha);
     this.minimapa.marcas = marcas;
@@ -641,6 +650,7 @@ export class JogoReal {
     const { fora } = aPe;
     const [x, z] = fora ? [aPe.quem.x, aPe.quem.z] : [foto.pos[0], foto.pos[2]];
     const perto = this.indoPara ?? { x, z };
+    if (this.dia) this.cidade.passarHora(this.dia.minutos);
     this.cidade.atualizar(perto.x, perto.z);
     this.soltas.atualizar(jogando ? dt : 0, p.entrePassos);
     this.paisagem?.seguir(perto.x, perto.z, this.cidade.temVista);
@@ -661,6 +671,7 @@ export class JogoReal {
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     const { camera } = this.cameras;
     const dosOlhos = this.cameras.nome === 'motorista';
+    this.cameras.balanco.sentir(p.carro, this.opcoes.balanco, dt);
     // na vitrine do menu a câmera é a do carro, mesmo com ele de pé na calçada
     if (this.cameras.nome === 'vitrine' || !aPe.enquadrar(camera, dt, dosOlhos)) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
     aPe.suavizar(camera, dt);
@@ -685,13 +696,16 @@ export class JogoReal {
     this.darDica(jogando);
     if (jogando && fora && !this.hud.avisando && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto && !this.porCima?.tapado) this.hud.avisar(CLIQUE_PARA_OLHAR, '', 0.2);
     const carro = { x: foto.pos[0], z: foto.pos[2], rumo: rumoDe(foto.rot) };
+    this.hud.painel.avisarContramao(!fora && this.contramao.olhar(this.consulta, carro.x, carro.z, carro.rumo, jogando ? p.carro.velocidade : 0, dt));
     if (this.loteNoMapa) this.loteNoMapa.turno = this.expediente?.noMapa ?? null;
     this.minimapa.atualizar(this.cidade.plantas(), x, z, fora ? aPe.camera.rumo : carro.rumo, fora ? 0 : p.carro.velocidade, dt, fora ? carro : undefined, this.cidade.paradas(), p.carro.nivel < RESERVA, fora ? aPe.quem.pe[1] : foto.pos[1], p.dele);
     this.relogioRua -= dt;
     if (this.relogioRua <= 0) {
       this.relogioRua = 0.4;
       this.consulta.seguir(x, z);
-      const nome = ruaEm(this.cidade.plantas(), x, z)?.nome ?? '';
+      const rua = ruaEm(this.cidade.plantas(), x, z)?.nome ?? '';
+      const numero = historia?.cidade.enderecos.altura(rua, x, z);
+      const nome = numero ? `${rua}, ${numero}` : rua;
       if (nome !== this.nomeRua) {
         this.nomeRua = nome;
         this.rua.replaceChildren(nome || 'Rua sem nome no mapa');

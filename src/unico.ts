@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { rumoDe } from './fisica/matematica';
 import { carregarCarro, carroDe } from './garagem/catalogo';
 import { montarCarro } from './garagem/modelos';
@@ -7,6 +8,8 @@ import type { Acao } from './jogo/entrada';
 import { gaveta } from './jogo/gaveta';
 import { type Onde, lerOnde, salvarOnde } from './jogo/onde';
 import type { JogoReal, PorCima } from './real/jogo-real';
+import { LIMITE, Marcas } from './real/marcas';
+import { ruaEm } from './real/minimapa-real';
 import { el } from './tela/dom';
 import { Garagem } from './tela/garagem';
 import { LARGURA_AJUSTES, painelAjustes } from './tela/menus';
@@ -17,6 +20,8 @@ import { TelaTeclas } from './tela/teclado';
 const [GUARDAR, ANDOU] = [5, 0.5];
 /** O que é da vida do personagem e some ao começar do zero. */
 const VIDA = ['historia', 'lugar', 'posses'];
+
+const graus = (r: number): number => (((r * 180) / Math.PI) % 360 + 360) % 360;
 
 /** O mundo único: põe o menu, a garagem, os ajustes e as teclas por cima da cidade e guarda onde o carro ficou. */
 export class MundoUnico implements PorCima {
@@ -32,10 +37,11 @@ export class MundoUnico implements PorCima {
   private pausouEm = 0;
   private relogio = GUARDAR;
   private guardado: Onde | null = lerOnde();
+  private readonly marcas = new Marcas(gaveta);
 
   constructor(private readonly jogo: JogoReal, private readonly app: HTMLElement) {
     this.comecou = this.guardado !== null;
-    this.menu = new MenuUnico(jogo.opcoes, jogo.indice.creditos, {
+    this.menu = new MenuUnico(jogo.opcoes, jogo.indice.creditos, this.marcas, {
       jogar: () => jogo.pausar(false),
       garagem: () => this.abrirGaragem(),
       teclas: () => this.verTeclas(true),
@@ -66,7 +72,7 @@ export class MundoUnico implements PorCima {
 
   private usarOpcoes(): void {
     const { opcoes, passeio, hud, som } = this.jogo;
-    passeio.trocarCambio(opcoes.cambio);
+    passeio.trocarCambio(opcoes.caixa);
     som.ligado = opcoes.som;
     // sem vaga marcada não há passo a passo
     hud.usarAjuda(opcoes.ajuda === 'completa' ? 'normal' : opcoes.ajuda);
@@ -116,11 +122,25 @@ export class MundoUnico implements PorCima {
     if (a === 'teclas') this.verTeclas(true);
     else if (a === 'ajustes') this.verPainel(this.jogo.tela === 'jogando' && !!this.painel.hidden);
     else if (a === 'pausar' && !this.painel.hidden) this.verPainel(false);
+    else if (a === 'marcar' && this.jogo.tela === 'jogando') this.marcar();
     else if (this.jogo.tela !== 'pausado' || a === 'som') return false;
     else if (a === 'seguir') this.jogo.pausar(false);
     // no menu do começo não há jogo para onde voltar com o Esc
     else if (a === 'pausar' && !repetida && !this.menu.voltar() && this.jogo.cameras.nome !== 'vitrine') this.jogo.pausar(false);
     return true;
+  }
+
+  /** Tecla K: guarda onde ele está, para contar depois o que viu ali. O jogo segue, e a tela só diz quantos são. */
+  private marcar(): void {
+    const { aPe: { fora, quem }, passeio, cameras, cidade, dia, hud } = this.jogo;
+    const { pos, rot } = passeio.foto();
+    const [x, y, z, rumo] = fora ? [quem.x, quem.pe[1], quem.z, quem.andante.rumo] : [...pos, rumoDe(rot)];
+    const olhar = cameras.camera.getWorldDirection(new Vector3());
+    const coube = this.marcas.marcar({
+      x, y, z, rumo: graus(rumo), olhar: graus(Math.atan2(olhar.x, olhar.z)), rua: ruaEm(cidade.plantas(), x, z)?.nome ?? '',
+      carro: fora ? null : passeio.ficha.nome, kmh: (fora ? quem.andante.rapidez : Math.abs(passeio.carro.velocidade)) * 3.6, dia: dia?.numero ?? 0, minutos: dia?.minutos ?? 0,
+    });
+    hud.avisar(coube ? `Lugar marcado: ${this.marcas.lista.length}` : `Já são ${LIMITE} lugares: copie e limpe no menu`, coube ? '' : 'ruim', 2);
   }
 
   /** Aberto por cima do jogo andando, a setinha é do painel, e o volante no trackpad fica como estava até ele fechar. */

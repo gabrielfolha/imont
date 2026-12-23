@@ -34,6 +34,11 @@ export interface EntradaPneu {
   rigidez: number;
   /** Atrito do piso debaixo desta roda. */
   atrito: number;
+  /** Parte do atrito que se perde arrastando a 6 m/s ou mais. */
+  perde: number;
+  /** De lado, contra o de frente: a força máxima e a firmeza da borracha. */
+  lado: number;
+  firme: number;
   dt: number;
 }
 
@@ -73,11 +78,11 @@ export function calcularPneu(e: EntradaPneu): SaidaPneu {
   let esticaFrente = sx + deslizeX * dt;
   let esticaLado = sy + e.velLado * dt;
   let forcaFrente = -(k * esticaFrente + c * deslizeX);
-  let forcaLado = -(k * esticaLado + c * e.velLado);
+  let forcaLado = -e.firme * (k * esticaLado + c * e.velLado);
 
-  const pedido = Math.hypot(forcaFrente, forcaLado);
+  const pedido = Math.hypot(forcaFrente, forcaLado / e.lado);
   const deslize = Math.hypot(deslizeX, e.velLado);
-  const maximo = e.atrito * (1 - 0.24 * Math.min(1, deslize / 6)) * e.carga;
+  const maximo = e.atrito * (1 - e.perde * Math.min(1, deslize / 6)) * e.carga;
   if (pedido > maximo) {
     const corte = maximo / pedido;
     forcaFrente *= corte;
@@ -88,7 +93,7 @@ export function calcularPneu(e: EntradaPneu): SaidaPneu {
     if ((e.omega - chao) * (omega - chao) < 0 && e.torqueFreio === 0) omega = chao;
     deslizeX = e.velFrente - omega * raio;
     esticaFrente = -forcaFrente / k;
-    esticaLado = -forcaLado / k;
+    esticaLado = -forcaLado / (k * e.firme);
   }
   return { forcaFrente, forcaLado, esticaFrente, esticaLado, omega, uso: Math.min(1, pedido / maximo) };
 }

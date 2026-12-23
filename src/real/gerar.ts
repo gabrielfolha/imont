@@ -8,10 +8,13 @@ import { type Bloco, type LoteReservado, chaveBloco } from './formato';
 import { type Malha, Tecelao } from './malha';
 import { tecerCruzamento } from './cruzamentos';
 import { tecerPlacas } from './mobiliario';
+import { esquinasDe, pintar, tomDoAsfalto } from './pintura';
+import { tecerSinais } from './sinalizacao';
 import { type PecasCruas, type PlacaNaMalha, type Soltas, recolher, soltasDe } from './soltas';
 import { type MalhaCrua, construirPredios } from './fachadas';
 import { Vizinhanca, carrosGuardados, obraDe, tecerObra } from './moradas';
-import { COLADOS, type Parado, carrosParados } from './parados';
+import { HoraDaGuia } from './hora-da-guia';
+import { COLADOS, type Parado, ruaDe } from './parados';
 import type { Porta } from './portas';
 import { tecerColisao } from './predios';
 import { Chao, eixosDe, tecerTerreno } from './terreno';
@@ -38,7 +41,7 @@ export interface BlocoGerado {
   avisos: string[];
   /** Bombas e calibradores, nas coordenadas da cidade. */
   paradas: Parada[];
-  /** Carros estacionados nas ruas do bloco, em coordenadas da cidade. */
+  /** Carros estacionados nas ruas do bloco, em coordenadas da cidade: os do dia inteiro, cada um com as horas em que está ali (`estaNaHora`). */
   parados: Parado[];
   /** Por onde se entra em cada prédio. */
   portas: Porta[];
@@ -82,19 +85,24 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   const donos = vizinhos.flatMap((b) => b.predios);
   tentar('terreno', () => tecerTerreno(t, chao, x0, z0, lado, PASSO_TERRENO, donos), undefined);
   const bloco = vizinhos.find((b) => chaveBloco(b.i, b.j) === chaveBloco(i, j));
-  const comercio = tentar('comércios', () => comercioDeLonge(t, i, j, lado, bloco, chao), { pecas: [], resto: bloco?.predios ?? [], fechados: [], portas: [], paradas: [], gente: [] });
+  const comercio = tentar('comércios', () => comercioDeLonge(t, i, j, lado, bloco, chao), { pecas: [], resto: bloco?.predios ?? [], portas: [], paradas: [], gente: [] });
   const calcadas = tentar('calçadas', () => calcadasDe(i, j, bloco, vizinhos, chao, lado), semRua());
   tentar('calçadas (malha)', () => tecerCalcadas(t, calcadas, 'colisao', 'canteiro'), undefined);
   const placas: PlacaNaMalha[] = [];
   const viz = new Vizinhanca(vizinhos);
   const guardados: Parado[] = [];
   if (bloco) {
-    for (const v of bloco.vias) tentar(`rua ${v.nome || v.trecho}`, () => tecerVia(t, v, donos), undefined);
+    const esquinas = esquinasDe(vizinhos);
+    for (const v of bloco.vias) {
+      const fileiras = tentar(`rua ${v.nome || v.trecho}`, () => tecerVia(t, v, donos, tomDoAsfalto(v)), null);
+      if (fileiras) tentar(`pintura de ${v.nome || v.trecho}`, () => pintar(t, v, fileiras, esquinas), undefined);
+    }
     for (const c of bloco.cruzamentos) {
       tentar(`cruzamento ${c.no}`, () => tecerCruzamento(t, c), undefined);
       placas.push(...tentar(`placas ${c.no}`, () => tecerPlacas(t, c), []));
+      placas.push(...tentar(`sinais ${c.no}`, () => tecerSinais(t, c, esquinas), []));
     }
-    for (const p of comercio.fechados) {
+    for (const p of comercio.resto) {
       tentar('parede de prédio', () => {
         const obra = obraDe(p, chao, viz);
         if (obra) {
@@ -107,8 +115,9 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
   // a entrada dos lotes abertos tem 4,4 m: carro parado a menos de 6 m do meio dela, do lado da rua em que ela fica, sai
   // e na esquina torta a fila de uma rua não entra na da outra
   const parados: Parado[] = [];
-  for (const c of [...(bloco?.vias.flatMap((v) => tentar(`carros parados ${v.trecho}`, () => carrosParados(v), [])) ?? []), ...guardados]) {
-    if (comercio.portas.some((q) => q.aberto && Math.hypot(q.x - c.x, q.z - c.z) < 6) || parados.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < COLADOS)) continue;
+  const guia = new HoraDaGuia(donos, calcadas);
+  for (const c of [...(bloco?.vias.flatMap((v) => tentar(`carros parados ${v.trecho}`, () => guia.parados(v), [])) ?? []), ...guardados]) {
+    if (comercio.portas.some((q) => q.aberto && Math.hypot(q.x - c.x, q.z - c.z) < 6) || parados.some((o) => ruaDe(o) !== ruaDe(c) && Math.hypot(o.x - c.x, o.z - c.z) < COLADOS)) continue;
     parados.push(c);
   }
   const casas = tentar('prédios', () => construirPredios(comercio.resto, chao, x0, z0, lado, true, viz, (m) => desenharCalcadas(m, calcadas)), { malhas: [], falhas: 0, portas: [], pecas: { coisas: recolher([], []), vaos: recolher([], []) } });

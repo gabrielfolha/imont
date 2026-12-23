@@ -53,9 +53,9 @@ export class Bordo {
   private readonly marcas: Object3D[];
   private readonly pecas: Object3D[];
 
-  constructor(J: Jolt, private readonly cenario: Cenario, private readonly fundo: Fundo, id: string, palco: Palco, ajustes: Ajustes, cambio: Opcoes['cambio'], private readonly visuais: Visuais) {
+  constructor(J: Jolt, private readonly cenario: Cenario, private readonly fundo: Fundo, id: string, palco: Palco, ajustes: Ajustes, caixa: Opcoes['caixa'], private readonly visuais: Visuais) {
     const { ficha, modelo } = montarCarro(carroDe(id));
-    this.partida = new Partida(J, ficha, ajustes, cambio, centrosDosEspelhos(modelo), palco);
+    this.partida = new Partida(J, ficha, ajustes, caixa, centrosDosEspelhos(modelo), palco);
     this.naRua = new CarrosNaRua((c) => (doJogador(c) ? visualNaRua(c, this.visuais) : null));
     this.partida.aoTirar = (c) => this.naRua.tirar(c);
     const { frente, traseira } = pontas(ficha);

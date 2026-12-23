@@ -2,7 +2,7 @@ import { type Quat, rumoDe } from '../fisica/matematica';
 import { type Forma2, distancia } from '../pessoas/mente/plano';
 import { encostados } from '../pessoas/mente/transito-perto';
 import type { PecaVia } from '../real/formato';
-import { COLADOS, type Vaga, VAGA, naVaga, vagasDaRua } from '../real/parados';
+import { COLADOS, type Parado, type Vaga, VAGA, naVaga, noPortao, vagasDaRua } from '../real/parados';
 import { Pista } from '../real/vias';
 import { type NaLinha, type P2, anguloEntre } from '../transito/linha';
 import { type Bate, type Caixa, type Plano, caixaNoEixo, planejar } from '../transito/manobra';
@@ -39,6 +39,8 @@ export interface Parados {
   /** Ele deixa de ser um parado do mapa: vai para a rua. Devolve falso se não dá. */
   levar(id: number): boolean;
   devolver(id: number): void;
+  /** Quem a cidade pôs mesmo nesta vaga: a conta da rua não sabe de quem veio pelo prédio da frente, nem de quem desceu da calçada porque ali há árvore. */
+  parado?(id: number): Parado | null;
 }
 
 /**
@@ -60,7 +62,9 @@ export class Vagas {
   entradas: readonly { x: number; z: number }[] = [];
   /** Coisas que estão na rua e o mapa não sabe: o carro do jogador, o que alguém empurrou. */
   soltos: () => readonly Forma2[] = () => [];
-  private readonly daPeca = new WeakMap<PecaVia, Vaga[]>();
+  private readonly daPeca = new WeakMap<PecaVia, { vagas: Vaga[]; portoes: Parado[] }>();
+  /** Os carros parados na frente do próprio portão: não são vaga de ninguém, mas estão no caminho de quem manobra. */
+  private portoes: readonly Parado[] = [];
   private olhou: { x: number; z: number; vias: readonly PecaVia[] | null } = { x: Infinity, z: 0, vias: null };
   private readonly porTrecho = new WeakMap<RedeViaria, Map<string, Via[]>>();
 
@@ -73,10 +77,12 @@ export class Vagas {
     const perto = vias.filter((v) => v.estacoes.some((e, i) => (i % 4 === 0 || i === v.estacoes.length - 1) && Math.hypot(e.x - x, e.z - z) < RAIO));
     this.meio.clear();
     const lista: Vaga[] = [];
+    const portoes: Parado[] = [];
     for (const via of perto) {
       let l = this.daPeca.get(via);
-      if (!l) this.daPeca.set(via, (l = vagasDaRua(via)));
-      for (const v of l) {
+      if (!l) this.daPeca.set(via, (l = { vagas: vagasDaRua(via), portoes: noPortao(via).map((q) => q.parado) }));
+      portoes.push(...l.portoes);
+      for (const v of l.vagas) {
         const p = this.ponto(v, 0, -1);
         if ([...this.meio.values()].some((o) => Math.hypot(o[0] - p[0], o[1] - p[1]) < COLADOS)) continue;
         this.meio.set(v.id, p);
@@ -84,10 +90,19 @@ export class Vagas {
       }
     }
     this.lista = lista;
+    this.portoes = portoes;
   }
 
   em(v: Vaga): CarroParado | null {
-    return v.parado && !this.foram.has(v.id) && this.mapa.ha(v.id) ? v.parado : null;
+    const daCidade = this.mapa.parado?.(v.id) ?? null;
+    if (!v.parado) return daCidade;
+    if (this.foram.has(v.id) || !this.mapa.ha(v.id)) return null;
+    return daCidade && daCidade.jeito !== v.parado.jeito ? daCidade : v.parado;
+  }
+
+  /** Alguém da rua está nela, ou vindo. */
+  tomada(id: number): boolean {
+    return this.ocupantes.has(id) || this.reservadas.has(id);
   }
 
   /** O carro do mapa sai da vaga e vira um da rua. Devolve falso se alguém mexeu nele. */
@@ -159,6 +174,8 @@ export class Vagas {
       if (c) formas.push(this.forma(c));
       if (m) formas.push(caixaNoEixo(m.veiculo, m.eixos()[1]));
     }
+    const [x, z] = this.ponto(v, 0, -1);
+    for (const c of this.portoes) if (Math.hypot(c.x - x, c.z - z) < VAGA.comprimento * 2.5 && this.mapa.ha(c.id)) formas.push(this.forma(c));
     return formas;
   }
 

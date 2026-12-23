@@ -1,6 +1,8 @@
 import { CanvasTexture, Color, DoubleSide, type Material, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture, Vector2 } from 'three';
 import { CAMADA, type Camada, LADRILHOS } from '../cenario/camadas';
+import { trocar } from '../cenario/superficie';
 import { PROVISORIO, imagem, pintada } from '../cenario/texturas';
+import { sorteio } from '../mapa/sorteio';
 import type { NomeMalha } from './malha';
 
 /** A superfície fotografada que cada malha usa, das mesmas imagens da rua de bairro. */
@@ -79,6 +81,42 @@ function galho(): CanvasTexture {
   return t;
 }
 
+/** Nuvens de 0 a 1 que se emendam nas beiradas: por onde a tinta do chão solta primeiro. */
+const falhas = () => pintar(256, (c) => {
+  const acaso = sorteio(4171);
+  const oitavas = ([[6, 0.42], [21, 0.34], [85, 0.24]] as const).map(([n, peso]) => ({ n, peso, grade: Float32Array.from({ length: n * n }, acaso) }));
+  const em = (x: number, y: number) => oitavas.reduce((soma, { n, peso, grade }) => {
+    const [u, v] = [(x / 256) * n, (y / 256) * n];
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const [f, g] = [u - i, v - j];
+    const no = (a: number, b: number) => grade[((j + b) % n) * n + ((i + a) % n)]!;
+    return soma + peso * ((no(0, 0) * (1 - f) + no(1, 0) * f) * (1 - g) + (no(0, 1) * (1 - f) + no(1, 1) * f) * g);
+  }, 0);
+  const quadro = c.createImageData(256, 256);
+  for (let k = 0; k < 256 * 256; k++) {
+    // a soma das nuvens fica perto do meio: abre-se até encher de 0 a 1
+    const tom = Math.min(255, Math.max(0, (0.5 + (em(k % 256, k >> 8) - 0.5) * 2.1) * 255));
+    quadro.data.set([tom, tom, tom, 255], k * 4);
+  }
+  c.putImageData(quadro, 0, 0);
+}, false);
+
+/** A tinta do chão. A quarta conta da cor do vértice é quanto resta dela: de perto ela falha em placas; de longe, desbota. */
+function tintaDoChao(chao: ConstructorParameters<typeof MeshStandardMaterial>[0]): MeshStandardMaterial {
+  const alphaMap = falhas();
+  alphaMap.repeat.set(0.4, 0.4);
+  const m = new MeshStandardMaterial({ color: '#f7f6f0', roughness: 0.8, alphaMap, transparent: true, depthWrite: false, ...chao });
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = trocar(s.fragmentShader, { '#include <alphamap_fragment>': /* glsl */ `
+float resta = diffuseColor.a;
+vec2 passo = fwidth(vAlphaMapUv);
+float emPlacas = clamp((texture2D(alphaMap, vAlphaMapUv).g - 1.0 + resta * 1.1) * 5.0 + 0.5, 0.0, 1.0);
+diffuseColor.a = mix(emPlacas, resta, clamp(max(passo.x, passo.y) * 24.0, 0.0, 1.0));` });
+  };
+  m.customProgramCacheKey = () => 'tinta do chão';
+  return m;
+}
+
 /**
  * Liga cada nome de malha ao material que desenha. As fotos começam a baixar aqui e entram conforme chegam.
  * A calçada e a grama saem lisas: quem tem as texturas em camadas troca pelos materiais delas (material-calcada.ts e material-terreno.ts).
@@ -89,6 +127,8 @@ export function criarMateriaisReais(): Record<NomeMalha, Material> {
   const copa = new MeshStandardMaterial({ map: galho(), color: new Color(1.6, 1.15, 1.8), vertexColors: true, side: DoubleSide, alphaTest: 0.42, roughness: 0.8 });
   const proprios: Partial<Record<NomeMalha, ConstructorParameters<typeof MeshStandardMaterial>[0]>> = {
     sarjeta: { color: '#b0aea8' }, guia: { color: '#dedbd0' }, saia: { color: '#c9c6bd' }, telhado: { vertexColors: true }, laje: { vertexColors: true }, remendo: noChao(1),
+    // o tom de cada quarteirão vem no vértice
+    asfalto: { vertexColors: true },
   };
   const prontas = new Map<Camada, { map: Texture; normalMap: Texture }>();
   const fotos = Object.fromEntries(Object.entries(FOTO).map(([n, c]) => [n, fotografar(c, prontas, proprios[n as NomeMalha])])) as unknown as Record<NomeMalha, Material>;
@@ -97,7 +137,7 @@ export function criarMateriaisReais(): Record<NomeMalha, Material> {
     calcada: new MeshStandardMaterial({ color: '#8b8880', roughness: 0.95 }),
     grama: new MeshStandardMaterial({ color: '#5e7147', roughness: 0.96 }),
     canteiro: new MeshStandardMaterial({ color: '#5e7147', roughness: 0.96 }),
-    tintaBranca: new MeshStandardMaterial({ color: '#f7f6f0', roughness: 0.8, ...noChao(2) }),
+    tintaBranca: tintaDoChao(noChao(2)),
     tintaAmarela: new MeshStandardMaterial({ color: '#f0b429', roughness: 0.8, ...noChao(2) }),
     tampa: new MeshStandardMaterial({ color: '#2b2d2f', roughness: 0.6, metalness: 0.5, ...noChao(2) }),
     parede: new MeshStandardMaterial({ map: fachada(), vertexColors: true, roughness: 0.85 }),

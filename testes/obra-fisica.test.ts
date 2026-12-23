@@ -1,6 +1,7 @@
 import { type BufferGeometry, Material, Mesh } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CAMADA, CAMADAS, CLASSES, type Classe } from '../src/cenario/camadas';
+import { CAMADA, CAMADAS, CLASSES, type Classe, acabamento } from '../src/cenario/camadas';
+import { portao } from '../src/cenario/construcao/aberturas';
 import { areaDe } from '../src/cenario/construcao/paredes';
 import { Malha, type MateriaisMalha } from '../src/cenario/malha';
 import type { Bloco, Predio } from '../src/real/formato';
@@ -25,6 +26,8 @@ const ALCANCE = 8;
 const FAIXA = [0.3, 0.4, 0.5, 0.6, 0.7] as const;
 /** O limite combinado para a batida longe da parede, com meio centímetro para o arredondamento da malha. */
 const FOLGA = 0.055;
+/** Entre uma barra e outra da grade não há desenho, mas o para-choque não passa: olha-se um palmo para cada lado. */
+const PALMO = 0.14;
 /** Acima disto o carro entra visivelmente no que está desenhado. */
 const SEM_CORPO = 0.12;
 /** Em ladeira forte uma janela pode cair na altura do para-choque, e o vidro fica uns 10 cm para dentro: até esta parte dos pontos. */
@@ -64,7 +67,7 @@ class Desenho {
   private readonly casas = new Map<string, { t: Tri; de: string }[]>();
   readonly tris: { t: Tri; de: string }[] = [];
 
-  constructor(o: Obra, readonly ox: number, readonly oz: number) {
+  constructor(o: Pick<Obra, 'desenhar'>, readonly ox: number, readonly oz: number) {
     const m = new Malha();
     m.em({ x: -ox, z: -oz, dx: 1, dz: 0 }, () => o.desenhar(m));
     m.montar(materiais).traverse((x) => {
@@ -99,21 +102,20 @@ class Desenho {
     return p.length === 2 ? { a: p[0]!, b: p[1]!, de } : null;
   }
 
-  /** Quanto falta, de um ponto da parede da física para dentro dela, até o que está desenhado. */
+  /** Quanto falta, de um ponto da parede da física para dentro dela, até o que está desenhado na largura de um palmo para cada lado. */
   falta(x: number, y: number, z: number, nx: number, nz: number): number {
     let melhor = 0.6;
     for (const c of this.casas.get(`${Math.floor(x)},${Math.floor(z)}`) ?? []) {
       const s = Desenho.cortar(c, y);
       if (!s) continue;
-      // a reta da normal e o trecho cortado, no plano do chão
-      const [ex, ez] = [s.b[0] - s.a[0], s.b[1] - s.a[1]];
-      const det = ex * nz - ez * nx;
-      if (Math.abs(det) < 1e-6) continue;
-      const [wx, wz] = [x - s.a[0], z - s.a[1]];
-      const u = (wx * nz - wz * nx) / det;
-      if (u < -0.002 || u > 1.002) continue;
-      const fora = (wx * ez - wz * ex) / det;
-      if (fora < 0.15 && fora > -melhor) melhor = Math.max(0, -fora);
+      // o trecho cortado, medido ao longo da parede (u) e para fora dela (v), só na parte que cabe no palmo
+      const naParede = ([px, pz]: XZ): XZ => [(px - x) * -nz + (pz - z) * nx, (px - x) * nx + (pz - z) * nz];
+      let [[ua, va], [ub, vb]] = [naParede(s.a), naParede(s.b)];
+      if (ua > ub) [ua, va, ub, vb] = [ub, vb, ua, va];
+      if (ub < -PALMO || ua > PALMO) continue;
+      const em = (u: number): number => (ub - ua < 1e-6 ? Math.max(va, vb) : va + ((vb - va) * (u - ua)) / (ub - ua));
+      const [v0, v1] = [em(Math.max(ua, -PALMO)), em(Math.min(ub, PALMO))];
+      if (Math.min(v0, v1) < 0.15) melhor = Math.min(melhor, Math.max(0, -Math.max(v0, v1)));
     }
     return melhor;
   }
@@ -218,6 +220,20 @@ function conferirCidade(): Map<string, Resultado> {
   }
   return saida;
 }
+
+describe('a mira do teste', () => {
+  const grade = new Desenho({ desenhar: (m) => portao(m, 0, 3, 0, 2, 0, 'tubos', acabamento('liso', '#333333')) }, 0, 0);
+
+  it('portão de barras é parede em toda a largura, dos dois lados', () => {
+    for (let x = 0.03; x < 3; x += 0.05) for (const y of FAIXA) {
+      expect(grade.falta(x, y, 0, 0, 1)).toBeLessThan(FOLGA);
+      expect(grade.falta(x, y, -0.06, 0, -1)).toBeLessThan(FOLGA);
+    }
+  });
+  it('parede sem desenho continua acusada, mesmo encostada no portão', () => {
+    for (const x of [-0.16, 3.16, 3.5]) expect(grade.falta(x, 0.5, 0, 0, 1)).toBe(0.6);
+  });
+});
 
 describe('o que se vê é onde se bate', () => {
   let feito: Map<string, Resultado>;

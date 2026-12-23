@@ -85,14 +85,24 @@ export const atlasLumiar = () =>
     g.font = '600 24px Menlo, monospace';
     g.fillText('27 C', 196, 34);
     g.restore();
-    // régua das marchas (128 x 128)
+    // desenho das marchas no topo da manopla (128 x 128)
     g.save();
     g.translate(512, 256);
     g.fillStyle = '#17191b';
     g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#dfe3e4';
-    g.font = '700 24px "Helvetica Neue", Arial, sans-serif';
-    ['P', 'R', 'N', 'D'].forEach((t, i) => g.fillText(t, 26, 20 + i * 29));
+    g.strokeStyle = g.fillStyle = '#dfe3e4';
+    g.lineWidth = 4;
+    g.beginPath();
+    for (const x of [30, 62, 94]) {
+      g.moveTo(x, 42);
+      g.lineTo(x, x === 94 ? 64 : 86);
+    }
+    g.moveTo(30, 64);
+    g.lineTo(94, 64);
+    g.stroke();
+    g.font = '700 22px "Helvetica Neue", Arial, sans-serif';
+    g.textAlign = 'center';
+    ([['1', 30, 26], ['3', 62, 26], ['5', 94, 26], ['2', 30, 104], ['4', 62, 104], ['R', 94, 104]] as const).forEach(([t, x, y]) => g.fillText(t, x, y));
     g.restore();
   });
 

@@ -154,7 +154,7 @@ export function lerGrafo() {
     for (let k = 1; k < pts.length; k++) comprimento += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
     nos[v.a].vias.push(t);
     nos[v.b].vias.push(t);
-    return { a: v.a, b: v.b, nome: g.nomes[v.n], k: v.k, mao: v.m === 1, g: v.g / 10, pts, comprimento };
+    return { a: v.a, b: v.b, nome: g.nomes[v.n], k: v.k, mao: v.m === 1, anel: v.r === 1, g: v.g / 10, pts, comprimento };
   });
   return { nos, vias };
 }
@@ -358,5 +358,64 @@ export async function travessia({ pagina, foto }) {
     const m = await medidas(pagina);
     console.log(`foto ${nome}: (${x.toFixed(0)}, ${z.toFixed(0)}) ${m.rua}; ${Math.round(m.fps)} quadros/s, placa ${m.gpuMs && m.gpuMs.toFixed(1)} ms, ${m.desenhos} desenhos, ${m.triangulos} triângulos`);
     await foto(`travessia-${nome}`);
+  }
+}
+
+/**
+ * Todas as rotatórias da cidade vistas do chão, do banco do motorista, a uns 28 m da entrada: uma foto por rotatória
+ * (rotatoria-01 ...), na ordem da distância ao centro, a mesma da folha de cima. As pequenas são os nós de praça
+ * redonda; as grandes, cada anel de mão única. Abrir em `?cidade` ou `?mundo`; leva uns 2 minutos. SO=3,7 tira só essas.
+ */
+export async function rotatorias({ pagina, foto }) {
+  const grafo = lerGrafo();
+  const { nos, vias } = grafo;
+  // de onde olhar: 28 m antes do fim de uma rua que chega (de preferência de mão dupla), virado para a rotatória
+  const olhar = (chegadas, alvo) => {
+    const t = chegadas.find((v) => !v.via.mao && v.via.comprimento > 45) ?? chegadas.find((v) => v.via.comprimento > 45) ?? chegadas[0];
+    if (!t) return null;
+    const pts = t.peloFim ? [...t.via.pts].reverse() : t.via.pts;
+    let [k, falta] = [0, 28];
+    while (k < pts.length - 2 && falta > 0) falta -= Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]), k++;
+    return naRua(vias, pts[k][0], pts[k][1], alvo[0], alvo[1]);
+  };
+  const lista = [];
+  nos.forEach((no, i) => {
+    if (no.tipo !== 2) return;
+    const chegadas = no.vias.map((t) => ({ via: vias[t], peloFim: vias[t].b === i }));
+    lista.push({ x: no.x, z: no.z, tipo: 'praça', lugar: olhar(chegadas, [no.x, no.z]) });
+  });
+  const vistos = new Set();
+  vias.forEach((v, t) => {
+    if (!v.anel || vistos.has(t)) return;
+    const grupo = [];
+    const fila = [t];
+    vistos.add(t);
+    while (fila.length) {
+      const q = fila.pop();
+      grupo.push(q);
+      for (const n of [vias[q].a, vias[q].b]) for (const o of nos[n].vias) if (vias[o].anel && !vistos.has(o)) fila.push(o) && vistos.add(o);
+    }
+    const pts = grupo.flatMap((q) => vias[q].pts);
+    const [x, z] = [pts.reduce((m, p) => m + p[0], 0) / pts.length, pts.reduce((m, p) => m + p[1], 0) / pts.length];
+    const doAnel = new Set(grupo.flatMap((q) => [vias[q].a, vias[q].b]));
+    const chegadas = [...doAnel].flatMap((n) => nos[n].vias.filter((o) => !vias[o].anel).map((o) => ({ via: vias[o], peloFim: vias[o].b === n })));
+    lista.push({ x, z, tipo: 'anel', lugar: olhar(chegadas, [x, z]) });
+  });
+  lista.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  const so = process.env.SO?.split(',').map(Number);
+  await pagina.evaluate(() => window.__imont.comandar({}));
+  if ((process.env.IMONT_CONSULTA ?? '').includes('mundo')) {
+    await pagina.getByRole('button', { name: /^(Continuar|Jogar)$/ }).first().click({ timeout: 8000 });
+    await pagina.waitForFunction(() => window.__imont.estado.tela === 'jogando', null, { timeout: 30_000 });
+  }
+  for (const [n, r] of lista.entries()) {
+    if ((so && !so.includes(n + 1)) || !r.lugar) continue;
+    const [x, z, rumo] = r.lugar;
+    await pagina.evaluate(([a, b, c]) => window.__imont.ir(a, b, c), [x, z, rumo]);
+    await pagina.evaluate(() => window.__imont.camera('motorista'));
+    await pagina.waitForTimeout(2600);
+    const m = await medidas(pagina);
+    console.log(`rotatória ${n + 1} (${r.tipo}) em (${r.x.toFixed(0)}, ${r.z.toFixed(0)}), vista de (${x.toFixed(0)}, ${z.toFixed(0)}) ${m.rua}; ${Math.round(m.fps)} quadros/s`);
+    await foto(`rotatoria-${String(n + 1).padStart(2, '0')}`);
   }
 }

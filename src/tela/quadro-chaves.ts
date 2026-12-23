@@ -4,7 +4,8 @@ import { pontas } from '../fisica/forma';
 import type { CarroDoTurno } from '../jogo/turno/frota';
 import { noAlto } from '../jogo/turno/lugar';
 import type { Plantao } from '../jogo/turno/plantao';
-import { type Rotulo, lugarEmPalavras, nomeDaVaga, porExtenso } from '../jogo/turno/rotulo';
+import { type Rotulo, haQuanto, lugarEmPalavras, nomeDaVaga, porExtenso } from '../jogo/turno/rotulo';
+import { CONTA, type Visita } from '../jogo/turno/visita';
 import { ANDAR, LOTE, PORTA, PORTOES, RAMPA, SALAO } from '../lugares/restaurante/medidas';
 import { VAGAS } from '../lugares/restaurante/vagas';
 import { botao, el, tinta } from './dom';
@@ -12,6 +13,14 @@ import { botao, el, tinta } from './dom';
 const SETAS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 /** O que cada planta mostra em Z: o térreo com um pedaço da rua, e o andar de cima. */
 const ANDARES = [{ nome: 'Andar de cima', alto: true, z0: ANDAR.z0, z1: LOTE.z1 - 3.4 }, { nome: 'Térreo', alto: false, z0: -4.6, z1: LOTE.z1 }] as const;
+
+/** O que cada cliente está fazendo, para quem olha o quadro se organizar. O que pede pressa vem primeiro. */
+const MESAS: readonly { fase: Visita['fase']; diz: (v: Visita) => string; classe?: string }[] = [
+  { fase: 'naPorta', diz: (v) => `esperando na porta ${haQuanto(v.ha)}`, classe: 'espera' },
+  { fase: 'conta', diz: (v) => `pediu a conta: na porta em ${Math.max(5, Math.ceil((CONTA - v.ha) / 5) * 5)} s`, classe: 'conta' },
+  { fase: 'chegando', diz: (v) => (v.naRua ? `esperando na rua ${haQuanto(v.naRua)}` : 'chegando agora'), classe: 'espera' },
+  { fase: 'jantando', diz: (v) => `${v.guardado ? 'à mesa' : 'carro na faixa, à mesa'} ${haQuanto(v.aMesa)}` },
+];
 
 interface Caixa { x: number; z: number; largura: number; fundo: number }
 const entre = (x0: number, x1: number, z0: number, z1: number): Caixa => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, largura: x1 - x0, fundo: z1 - z0 });
@@ -39,12 +48,13 @@ export class QuadroDeChaves {
     const { cliente } = this.plantao.turno;
     this.raiz.replaceChildren(el('section', { class: 'chaves', role: 'dialog', 'aria-label': 'Quadro de chaves' },
       el('header', {}, el('h2', {}, 'Chaves'), el('div', { class: 'deQuem' }, ...this.importantes()), botao('Voltar', this.aoFechar, 'botao leve')),
+      this.mesas(),
       ...ANDARES.map((a) => this.planta(a)),
       this.detalhe,
     ));
     this.raiz.hidden = false;
     this.detalhe.replaceChildren();
-    (this.raiz.querySelector<HTMLElement>(`[data-carro='${cliente.id}']`) ?? this.raiz.querySelector<HTMLElement>('.chave'))?.focus();
+    (this.raiz.querySelector<HTMLElement>(`[data-carro='${cliente?.id ?? ''}']`) ?? this.raiz.querySelector<HTMLElement>('.chave'))?.focus();
   }
 
   fechar(): void {
@@ -54,15 +64,23 @@ export class QuadroDeChaves {
   /** O carro pedido e, junto dele, quem está na frente. */
   private importantes(): HTMLElement[] {
     const { turno, presos } = this.plantao;
-    const { cliente, pedido, resolvido } = turno;
-    const c = resolvido ? null : this.plantao.carro(cliente);
-    if (!c) return [el('p', {}, 'Ninguém esperando agora')];
+    const { pedido } = turno;
+    const c = pedido && this.plantao.carro(pedido.visita.carro);
+    if (!c) return [el('p', {}, 'Ninguém precisa de nada agora')];
+    const { tipo, visita: { dono, fase } } = pedido;
     const linha = (papel: 'pedido' | 'prende', antes: string, r: Rotulo) => el('p', { class: papel }, tinta(r.cor), el('span', {}, antes, el('b', {}, porExtenso(r))));
     const oPedido = this.plantao.rotulo(c);
     return [
-      linha('pedido', pedido.tipo === 'buscar' ? `${cliente.dono} quer: ` : `${cliente.dono} deixou: `, oPedido),
+      linha('pedido', tipo === 'guardar' ? `${dono} deixou: ` : fase === 'conta' ? `${dono} vai querer: ` : `${dono} quer: `, oPedido),
       ...presos.map((p) => linha('prende', `Na frente do ${oPedido.carro} ${oPedido.doDono}: `, this.plantao.rotulo(p))),
     ];
+  }
+
+  /** Quem está à mesa há quanto tempo, quem já pediu a conta e quem espera. */
+  private mesas(): HTMLElement {
+    const { visitas } = this.plantao.turno;
+    return el('ul', { class: 'mesas' }, ...MESAS.flatMap(({ fase, diz, classe }) => visitas.filter((v) => v.fase === fase).sort((a, b) => b.ha - a.ha)
+      .map((v) => el('li', classe ? { class: classe } : {}, tinta(v.carro.cor.cor), el('b', {}, v.dono), ` ${diz(v)}`))));
   }
 
   private planta({ nome, alto, z0, z1 }: (typeof ANDARES)[number]): HTMLElement {

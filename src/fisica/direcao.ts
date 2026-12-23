@@ -1,4 +1,5 @@
 import type { FichaCarro } from '../carros';
+import { PISOS } from './pisos';
 
 export interface Geometria {
   /** Raio de giro mínimo do meio do eixo traseiro. */
@@ -33,4 +34,20 @@ export function esterco(f: FichaCarro, g: Geometria, volante: number): { de: num
   const raio = f.entreEixos / Math.tan(meio);
   const b = f.bitolaDianteira / 2;
   return { de: Math.atan(f.entreEixos / (raio - b)), dd: Math.atan(f.entreEixos / (raio + b)) };
+}
+
+/** Aceleração de lado que o carro aguenta no asfalto bom e seco, em m/s²: a dianteira solta primeiro. */
+export function aguentaDeLado({ aderencia = 1, pneuMisto, direcao }: FichaCarro): number {
+  const deLado = direcao ? direcao.lateral * (1 - direcao.abre) : 1;
+  return 9.4 * PISOS.asfalto.atrito[0] * aderencia * (pneuMisto ? 0.96 : 1) * deLado;
+}
+
+/**
+ * Parte do curso do volante que ainda serve para alguma coisa a `v` m/s. Acima dela o pneu só arrasta:
+ * na mão de verdade ninguém chega lá, mas a tecla é sempre um volante no fundo.
+ */
+export function volanteUtil(f: FichaCarro, g: Geometria, v: number): number {
+  if (!f.direcao) return 1;
+  const curva = Math.atan((f.entreEixos * aguentaDeLado(f)) / Math.max(1, v * v));
+  return Math.min(1, (curva + (f.direcao.exagero * Math.PI) / 180) / g.estercoMaximo);
 }

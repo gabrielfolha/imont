@@ -6,7 +6,7 @@ import { recorteIcone } from '../letras';
 import type { Aviso } from '../nomes';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BORRACHA, BRANCO, type Obra, PRETO, anotarSolido, bandeira, escrever, fachadaDeVidro, marquise, noChao, painel, portaDeAco, rumoDe, subida, vagasNaFrente,
+  ACM, ALUMINIO, BORRACHA, BRANCO, type Obra, PRETO, anotarSolido, bandeira, embasamento, escrever, fachadaDeVidro, marquise, noChao, painel, portaDeAco, rumoDe, subida, vagasNaFrente,
 } from '../pecas';
 
 const OLEO = acabamento('cimentadoVelho', '#ffffff', { sujeira: 0.5, baixo: 'asfaltoVelho', falha: 0.14 });
@@ -35,8 +35,11 @@ function pneus(o: Obra, x: number, z: number, n: number, tom?: string): void {
     m.tubo([x + dx, b + 0.01, z + dz], [x + dx, b + 0.2, z + dz], 0.31, a, 10, 0.31, i === n - 1);
     if (i === n - 1) m.com({ classe: 'miudo' }, () => m.tubo([x + dx, b + 0.2, z + dz], [x + dx, b + 0.206, z + dz], 0.17, PRETO, 8, 0.17, true));
   }
-  anotarSolido(o, x - 0.3, x + 0.3, y, y + n * 0.21, z - 0.3, z + 0.3);
+  anotarSolido(o, x - 0.28, x + 0.28, y, y + n * 0.21, z - 0.28, z + 0.28);
 }
+
+/** Na calçada livre, ou com a frente do carro parado longe da parede. */
+const cabemPneus = (o: Obra, comVagas: boolean): boolean => o.livre > 1.4 && (!comVagas || o.recuo > 5.4);
 
 /** Pneu em pé pendurado, que serve de placa. */
 function pneuEmPe(o: Obra, x: number, y: number, z: number, R: number): void {
@@ -87,14 +90,11 @@ export function oficina(o: Obra): void {
   painel(o, e, e + largura, t0, t1, 0, 0.14, ACM(fundo, 0.4), 'fedcb', 2);
   escrever(o, o.nome, e + 0.3, e + largura - 0.3, t0 + 0.22, t1 - 0.22, 0.145, letra, { icone: 'chave', brilho: 0.3 });
   if (comSala) { subida(o, porta[0], porta[1], piso); marcarPorta(o, (porta[0] + porta[1]) / 2); } else marcarPorta(o, L / 2);
-  vagasNaFrente(o, 0, L, boxes[0]! as unknown as readonly [number, number], OLEO);
+  const comVagas = vagasNaFrente(o, 0, L, boxes[0]! as unknown as readonly [number, number], OLEO);
+  if (cabemPneus(o, comVagas)) pneus(o, salaNaEsquerda ? L - 0.45 : 0.45, 0.4, 3 + Math.floor(o.sorteRua() * 3));
   if (m.simples) return;
   const [sx0, sx1] = salaNaEsquerda ? [0.4, salaL - 0.1] : [L - salaL + 0.1, L - 0.4];
   if (comSala) SERVICOS.forEach((s, i) => escrever(o, s, sx0, sx1, piso + 3.9 - i * 0.27, piso + 4.1 - i * 0.27, 0.008, detalhe, { lado: 'esquerda' }));
-  if (o.livre > 1.4) {
-    const x = salaNaEsquerda ? L - 0.45 : 0.45;
-    pneus(o, x, 0.4, 3 + Math.floor(r() * 3));
-  }
   if (chance(r, 0.6)) bandeira(o, salaNaEsquerda ? 0.25 : L - 0.25, topo - 0.6, 0, ACM(fundo), 'chave', letra, 0.9);
 }
 
@@ -115,8 +115,8 @@ export function borracharia(o: Obra): void {
   marcarPorta(o, x0 + vao / 2);
   // letreiro pintado direto na parede
   escrever(o, o.nome, 0.4, L - 0.4, topo - 0.25, topo + 0.75, 0.008, letra, { icone: 'pneu' });
-  vagasNaFrente(o, 0, L, [x0 - 0.2, x0 + vao + 0.2], OLEO);
-  if (o.livre > 1.4) {
+  const comVagas = vagasNaFrente(o, 0, L, [x0 - 0.2, x0 + vao + 0.2], OLEO);
+  if (cabemPneus(o, comVagas)) {
     const lado = x0 < 1 ? L - 0.45 : 0.45;
     pneus(o, lado, 0.42, 5);
     pneus(o, lado + (x0 < 1 ? -0.72 : 0.72), 0.42, 3, chance(r, 0.6) ? '#d8d4c8' : undefined);
@@ -157,11 +157,14 @@ export function concessionaria(o: Obra): void {
   const y1 = o.andares > 1 ? y0 + 1.15 : topo + 1.5;
   painel(o, -0.05, L + 0.05, y0, y1, 0, s, ACM(fundo), 'fedcb', 1.8);
   m.caixa(-0.05, L + 0.05, y0 - 0.12, y0, 0, s + 0.02, ACM(detalhe), 'fedb');
-  for (const [a, b] of [[-0.05, 0.4], [L - 0.4, L + 0.05]] as const) m.caixa(a, b, baixo - 0.3, y0 - 0.12, 0, s, ACM(fundo), 'fed');
+  for (const [a, b] of [[-0.05, 0.4], [L - 0.4, L + 0.05]] as const) {
+    m.caixa(a, b, baixo - 0.3, y0 - 0.12, 0, s, ACM(fundo), 'fed');
+    anotarSolido(o, a, b, baixo - 0.3, y0 - 0.12, 0, s);
+  }
   escrever(o, o.nome, 1, L - 1, y0 + 0.3, y1 - 0.3, s + 0.005, letra, { icone: 'carro', brilho: 1, relevo: 0.08 });
   subida(o, porta[0], porta[1], piso);
   marcarPorta(o, (porta[0] + porta[1]) / 2, 1.2);
-  if (piso - baixo > 0.25) m.com({ solo: baixo }, () => m.caixa(0, L, baixo - 0.4, piso - 0.02, 0, 0.05, CONCRETO, 'fedc'));
+  embasamento(o, piso, baixo, 0.05, CONCRETO);
   const comVagas = vagasNaFrente(o, 0, L, porta, acabamento('bloquete', '#ffffff', { sujeira: 0.15 }));
   if (!m.simples) escrever(o, 'COMPRO, VENDO E TROCO', 0.8, porta[0] - 0.4 > 3 ? porta[0] - 0.4 : L - 0.8, piso + 2.6, piso + 3.0, -0.28, '#ffffff', { lado: 'esquerda' });
   if (!comVagas) return;

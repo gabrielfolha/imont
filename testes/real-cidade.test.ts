@@ -9,7 +9,7 @@ import { ConsultaCidade } from '../src/real/consulta';
 import { tecerCruzamento } from '../src/real/cruzamentos';
 import type { Cruzamento, Estacao, PecaVia } from '../src/real/formato';
 import { FISICA, type Malha, Tecelao } from '../src/real/malha';
-import { DOIS_CRUZAM, VAGA, carrosParados, ladosCheios, ocupacao } from '../src/real/parados';
+import { VAGA, ateOndeVai, carrosParados, ladosCheios, noCentro, paraNaRua } from '../src/real/parados';
 import { Passeio } from '../src/real/passeio';
 import { tecerVia } from '../src/real/vias';
 import { jolt } from './apoio';
@@ -374,32 +374,36 @@ describe('cidade real: dirigindo', () => {
 });
 
 describe('cidade real: carros estacionados', () => {
-  it('ficam na pista junto à guia, longe de esquina e de garagem, sem fechar a rua e sempre nos mesmos lugares', () => {
+  // quem para e a que horas, o vão e o jeito de cada um estão em guia-irregular.test.ts
+  it('ficam junto à guia, longe de esquina e da garagem dos outros, sem fechar a rua e sempre nos mesmos lugares', () => {
     let total = 0;
     const [centro, bairro] = [{ n: 0, cabem: 0 }, { n: 0, cabem: 0 }];
+    /** Do meio da rua ao meio do carro, contado da guia: na rua, com duas rodas na calçada, inteiro nela, e na frente do portão. */
+    const faixa = { guia: [-1.65, -0.75], meio: [-0.6, 0.1], calcada: [0.85, 3], portao: [-0.6, 0.35], garagem: [0, 0] } as const;
     for (const via of consulta.vias) {
       const carros = carrosParados(via);
       expect(carrosParados(via)).toEqual(carros);
       const lados = ladosCheios(via);
-      const cabem = (Math.max(0, via.estacoes.at(-1)!.s - via.estacoes[0]!.s) / VAGA.comprimento) * lados.length;
-      const onde = Math.hypot(via.estacoes[0]!.x, via.estacoes[0]!.z) < 550 ? centro : bairro;
-      if (ocupacao(via) > 0) {
+      const onde = noCentro(via) ? centro : bairro;
+      if (paraNaRua(via)) {
         onde.n += carros.length;
-        onde.cabem += cabem;
+        onde.cabem += (Math.max(0, via.estacoes.at(-1)!.s - via.estacoes[0]!.s) / VAGA.comprimento) * lados.length;
       }
       total += carros.length;
-      // o que sobra de pista com as filas de carro parado dá para passar, e na mão dupla para dois se cruzarem
-      if (carros.length > 0) expect(via.g * 2 - lados.length * VAGA.largura).toBeGreaterThanOrEqual((via.maoUnica ? 2.7 : DOIS_CRUZAM) - 1e-6);
+      // o que sobra de pista com as filas de carro parado dá para passar, por mais torto que o pior deles esteja
+      if (carros.length > 0) expect(via.g * 2 - lados.length * ateOndeVai(via)).toBeGreaterThanOrEqual(2.7 - 1e-9);
       carros.forEach((c, k) => {
         const r = consulta.ruaPerto(c.x, c.z, (v) => v === via)!;
-        expect(r.distancia).toBeLessThan(via.g - 0.85);
-        expect(r.distancia).toBeGreaterThan(via.g - 1.5);
-        // 5 m de esquina, contados do para-choque
-        if (via.pontas[0].cruzamento) expect(r.s - via.estacoes[0]!.s).toBeGreaterThan(5 + 2);
-        if (via.pontas[1].cruzamento) expect(via.estacoes.at(-1)!.s - r.s).toBeGreaterThan(5 + 2);
-        for (const g of via.rebaixos) if (g.lado === r.lado) expect(Math.abs(g.s - r.s)).toBeGreaterThan(g.largura / 2 + 2);
+        const [de, ate] = faixa[c.jeito];
+        expect(r.distancia - via.g, c.jeito).toBeGreaterThan(de);
+        expect(r.distancia - via.g, c.jeito).toBeLessThan(ate);
+        // 5 m de esquina, contados do para-choque do menor deles
+        if (via.pontas[0].cruzamento) expect(r.s - via.estacoes[0]!.s).toBeGreaterThan(5 + 1.6);
+        if (via.pontas[1].cruzamento) expect(via.estacoes.at(-1)!.s - r.s).toBeGreaterThan(5 + 1.6);
+        // no portão só para o dono da casa
+        if (c.jeito !== 'portao') for (const g of via.rebaixos) if (g.lado === r.lado) expect(Math.abs(g.s - r.s)).toBeGreaterThan(g.largura / 2 + 1.7);
         // onde duas ruas se encostam a consulta pode responder pela outra; vale a conferência quando responde por esta
-        if (consulta.ruaPerto(c.x, c.z)!.via === via) expect(Math.abs(c.y - consulta.altura(c.x, c.z))).toBeLessThan(0.03);
+        if (c.jeito === 'guia' && consulta.ruaPerto(c.x, c.z)!.via === via) expect(Math.abs(c.y - consulta.altura(c.x, c.z))).toBeLessThan(0.03);
         for (const o of carros.slice(k + 1)) expect(Math.hypot(o.x - c.x, o.z - c.z)).toBeGreaterThan(1.9);
       });
     }

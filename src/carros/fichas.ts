@@ -20,7 +20,7 @@ export const hatch91: FichaCarro = {
   lataria: latariaHatch,
   vaoLivre: 0.14,
   angulos: [18, 24],
-  suspensao: suspensoes.popular,
+  suspensao: suspensoes.velho,
   calibragem: [28, 28],
   massa: 945,
   tanque: 50,
@@ -39,6 +39,8 @@ export const hatch91: FichaCarro = {
   diametroGiro: 10.3,
   voltasVolante: 3.8,
   semAbs: true,
+  aderencia: 0.94,
+  direcao: { lateral: 0.815, abre: 0.02, firmeza: 0.6, atraso: 0.13, rapidez: 0.75, exagero: 8 },
 };
 
 /** Hatch médio de cinco portas de 2011, teto em arco. É o carro principal do jogo. */
@@ -57,7 +59,7 @@ export const lumiar4: FichaCarro = {
   espelho: [0.888, 1.045, 0.5],
   lataria: latariaLumiar,
   vaoLivre: 0.13,
-  suspensao: suspensoes.passeio,
+  suspensao: suspensoes.hatchMedio,
   massa: 1275,
   tanque: 45,
   alturaCG: 0.54,
@@ -75,4 +77,7 @@ export const lumiar4: FichaCarro = {
   arrasto: 0.66,
   diametroGiro: 11.3,
   voltasVolante: 2.88,
+  aderencia: 1.04,
+  direcao: { lateral: 0.87, abre: 0.05, firmeza: 0.85, atraso: 0.07, rapidez: 0.95, exagero: 5 },
+  assistenteFreio: true,
 };

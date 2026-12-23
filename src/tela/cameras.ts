@@ -7,6 +7,7 @@ import { alturaChao } from '../mapa/terreno';
 import { type Lugar3D, NO_LUGAR, trazer } from '../mapa/pedaco';
 import type { Ajustes } from '../jogo/ajustes';
 import type { Via } from '../jogo/via';
+import { Balanco } from './balanco';
 import { QUEDA, assentar } from './olho';
 
 export type NomeCamera = 'atras' | 'motorista' | 'roda' | 'cima' | 'vitrine' | 'apresentacao';
@@ -68,6 +69,8 @@ const menorAngulo = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Cameras {
   readonly camera = new PerspectiveCamera(55, 1, 0.05, 600);
   nome: NomeCamera = 'vitrine';
+  /** A força do carro na cabeça de quem dirige e na câmera que vem atrás. */
+  readonly balanco = new Balanco();
   /** O carro da vez: as câmeras de fora recuam e sobem com o tamanho dele. */
   ficha: Pick<FichaCarro, 'comprimento' | 'altura'> = PADRAO;
   /** Giro livre somado pelo arrasto. */
@@ -221,9 +224,10 @@ export class Cameras {
     const olho = modelo.olhoMotorista.clone();
     olho.x += Math.sin(limitar(y, -1.6, 1.6)) * 0.07 - (Math.abs(y) > 1.7 ? (Math.abs(y) - 1.7) * 0.16 : 0);
     olho.z += (1 - Math.cos(limitar(y, -1.6, 1.6))) * 0.05 - recuo * Math.max(0, 1 - Math.abs(y));
-    this.camera.position.copy(modelo.grupo.localToWorld(olho));
+    const { sai, giro } = this.balanco.daCabeca();
+    this.camera.position.copy(modelo.grupo.localToWorld(olho.add(sai)));
     const local = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI + y).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), x));
-    this.camera.quaternion.copy(modelo.grupo.quaternion).multiply(local);
+    this.camera.quaternion.copy(modelo.grupo.quaternion).multiply(giro).multiply(local);
     this.lente((2 * Math.atan(meia / this.camera.aspect) * 180) / Math.PI, 0.045);
   }
 
@@ -278,8 +282,10 @@ export class Cameras {
     this.viradaLado += ((this.lado > 0 ? 0 : Math.PI) - this.viradaLado) * (this.pronta ? suavizar(dt, 0.35) : 1);
     const angulo = this.rumo + Math.PI + this.giro + this.olharY + this.viradaLado + (vitrine ? Math.PI + 0.55 + Math.sin(this.relogio * 0.16) * 0.2 : 0);
     const [maisLongo, maisAlto] = [this.ficha.comprimento - PADRAO.comprimento, this.ficha.altura - PADRAO.altura];
-    const alvo = pos.clone().add(new Vector3(0, 0.95 + maisAlto * 0.6, 0));
-    const dist = (vitrine ? 5.4 : a.distanciaCamera) + maisLongo * 0.8;
+    // a câmera não anda colada ao carro: assim se vê ele mergulhar na freada, pular na lombada e sair na frente dela
+    const solta = vitrine ? null : this.balanco.deFora(Math.cos(angulo - rumoCarro - Math.PI));
+    const alvo = pos.clone().add(new Vector3(0, 0.95 + maisAlto * 0.6 + (solta?.sobe ?? 0), 0));
+    const dist = (vitrine ? 5.4 : a.distanciaCamera - (solta?.perto ?? 0)) + maisLongo * 0.8;
     const alto = vitrine ? 0.75 : limitar(a.alturaCamera + maisAlto - 0.95 + this.altura * 4, -0.5, 7);
     const direcao = new Vector3(Math.sin(angulo) * dist, alto, Math.cos(angulo) * dist);
     const cheia = direcao.length();
@@ -295,7 +301,8 @@ export class Cameras {
     const chao = this.chao(this.camera.position.x, this.camera.position.z) + 0.25;
     if (this.camera.position.y < chao) this.camera.position.y = chao;
     this.camera.lookAt(alvo);
-    this.lente(vitrine ? 38 : 50, 0.1);
+    if (solta) this.camera.rotateZ(solta.deita).rotateX(solta.treme);
+    this.lente(vitrine ? 38 : 50 + solta!.abre, 0.1);
   }
 
   private viradaPronta(): boolean {
@@ -306,6 +313,7 @@ export class Cameras {
   zerar(): void {
     this.lado = 1;
     this.viradaLado = 0;
+    this.balanco.zerar();
     this.trocar(this.nome);
   }
 

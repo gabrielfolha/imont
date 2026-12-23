@@ -84,6 +84,11 @@ export class FrotaParada {
     this.por(n, 'meio');
   }
 
+  /** O carro de número `n` chegou à vaga dele, ou foi embora dela, enquanto ninguém olhava. */
+  aparecer(n: number, sim: boolean): void {
+    if (this.copias[n]) this.por(n, sim ? 'longe' : 'fisico');
+  }
+
   /** Acerta, vista do ponto (x, z), se cada carro aparece com a malha de longe ou com a do meio. */
   seguir(x: number, z: number): void {
     this.copias.forEach((c, n) => {

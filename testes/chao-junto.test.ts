@@ -37,6 +37,15 @@ describe('chão de um bloco com menos malhas', () => {
     expect(vestes.guia.vertexColors).toBe(true);
   });
 
+  it('a tinta leva no vértice quanto resta dela, e a tampa fica inteira', () => {
+    const gasta: Malha = { ...faixa('tintaAmarela', 0), cores: new Float32Array([0.25, 0, 0, 0.25, 0, 0, 1, 0, 0]) };
+    const m = montarChao([gasta, faixa('tampa', 10)], vestes).todas.get('tintaBranca')!;
+    const cor = m.geometry.attributes.color as BufferAttribute;
+    expect(cor.itemSize).toBe(4);
+    expect([0, 1, 2, 3, 4, 5].map((v) => cor.getW(v))).toEqual([0.25, 0.25, 1, 1, 1, 1]);
+    expect(cor.getX(0)).toBeLessThan(cor.getX(2));
+  });
+
   it('quem não se junta divide os números com a física', () => {
     expect((todas.get('asfalto')!.geometry.attributes.position as BufferAttribute).array).toBe(cruas[0]!.posicoes);
   });

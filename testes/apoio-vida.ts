@@ -6,7 +6,7 @@ import { Multidao } from '../src/pessoas/mente/multidao';
 import type { Pessoa } from '../src/pessoas/mente/pessoa';
 import { Estorvos } from '../src/pessoas/mente/plano';
 import { ConsultaCidade } from '../src/real/consulta';
-import { FROTA_DA_RUA } from '../src/real/parados';
+import { FROTA_DA_RUA, type Parado, estaNaHora } from '../src/real/parados';
 import type { Porta } from '../src/real/portas';
 import { Visao } from '../src/real/visao';
 import type { PontoDeGente } from '../src/marcos/conhecidos/marco';
@@ -41,14 +41,14 @@ export function cidadeViva({ x, z, semente = 1, minutos = 16 * 60, ...pedido }: 
   const [i, j] = [Math.floor(x / 200), Math.floor(z / 200)];
   const dados = lerCidade({ i0: i - 3, i1: i + 3, j0: j - 3, j1: j + 3 });
   const cidade = new ConsultaCidade(dados.indice, dados.relevo, dados.blocos.values());
-  const [portas, lugares, doMapa] = [[] as Porta[], [] as PontoDeGente[], new Set<number>()];
+  const [portas, lugares, doMapa] = [[] as Porta[], [] as PontoDeGente[], new Map<number, Parado>()];
   for (let b = j - 1; b <= j + 1; b++) {
     for (let a = i - 1; a <= i + 1; a++) {
       if (!dados.blocos.has(`${a}_${b}`)) continue;
       const g = gerar(dados, a, b);
       portas.push(...g.portas);
       lugares.push(...g.gente);
-      for (const p of g.parados) doMapa.add(p.id);
+      for (const p of g.parados) if (estaNaHora(p, Math.floor(minutos / 60) % 24)) doMapa.set(p.id, p);
     }
   }
   const { carros: quantos, gente } = { ...lotacao(portas, lugares, x, z, minutos), ...pedido };
@@ -83,7 +83,7 @@ export function cidadeViva({ x, z, semente = 1, minutos = 16 * 60, ...pedido }: 
   visitas.limite = limite;
   visitas.escondido = visao.escondido;
   visitas.portas = portas;
-  vagas.mapa = { ha: (id) => doMapa.has(id), levar: () => true, devolver: () => undefined };
+  vagas.mapa = { ha: (id) => doMapa.has(id), levar: () => true, devolver: () => undefined, parado: (id) => doMapa.get(id) ?? null };
   vagas.entradas = visitas.portas.filter((p) => p.aberto);
   vagas.olhar(cidade.vias, x, z);
   transito.espalhar();

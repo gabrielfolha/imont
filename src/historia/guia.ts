@@ -57,7 +57,7 @@ export class Guia {
     return [
       { id: 'casa', tipo: 'casa', nome: 'Casa', ...porta },
       ...marcos.map(({ tipo, nome, x, z }) => ({ id: tipo, tipo, nome, x, z })),
-      ...this.chamaram().map((l, i): PontoNoMapa => ({ id: `chamou:${i}`, tipo: 'chamou', nome: l.nome ?? l.rua, ...l.porta })),
+      ...this.chamaram().map((l, i): PontoNoMapa => ({ id: `chamou:${i}`, tipo: 'chamou', nome: l.nome ?? this.cidade.enderecos.em(l.rua, l.porta), ...l.porta })),
     ];
   }
 
@@ -70,12 +70,24 @@ export class Guia {
 
   /** Um ponto qualquer do mapa: vale a beira da rua mais perto dele. Falso se não há rua a menos de `alcance` metros. `como`: um lugar conhecido, que não fica na rua. */
   marcarEm(x: number, z: number, alcance = 40, como?: { id: string; nome: string }): boolean {
-    const { ruas } = this.cidade;
     const r = this.ruaPerto(x, z, alcance);
-    if (!r) return false;
-    const { x: bx, z: bz } = ruas.ponto({ ...r, fora: Math.sign(r.fora) * Math.min(Math.abs(r.fora), ruas.via(r.peca).g) });
-    this.marcar({ id: 'ponto', nome: ruas.nome(r.peca), ...como, tipo: 'ponto', x: bx, z: bz });
-    return true;
+    if (r) this.marcarNaRua(r, como);
+    return r !== null;
+  }
+
+  /** Um lugar que já se sabe em que rua fica, como o de um endereço: na esquina não vale a rua do lado. */
+  marcarNaRua(r: NaRua, como?: { id: string; nome: string }): void {
+    const { ruas, enderecos } = this.cidade;
+    const { x, z } = ruas.ponto({ ...r, fora: Math.sign(r.fora) * Math.min(Math.abs(r.fora), ruas.via(r.peca).g) });
+    this.marcar({ id: 'ponto', nome: enderecos.escrever(r), ...como, tipo: 'ponto', x, z });
+  }
+
+  /** Os números das ruas chegaram: o ponto já marcado passa a dizer o dele. */
+  numerar(): void {
+    const { alvo } = this;
+    if (alvo?.id !== 'ponto') return;
+    const [, rua, numero] = /^(.*?)(?:, (\d+))?$/.exec(alvo.nome)!;
+    this.alvo = { ...alvo, nome: this.cidade.enderecos.em(rua!, alvo, numero ? Number(numero) : null) };
   }
 
   /** A rua mais perto, mesmo a mais de uma quadra: procura em volta, cada vez mais longe. */

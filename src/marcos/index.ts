@@ -2,7 +2,7 @@
  * Comércios por tipo e pontos conhecidos da cidade.
  * Quem gera a cidade por blocos usa src/marcos/bloco.ts, que já aplica os passos abaixo. À mão: 1) use `chaoComMarcos` no lugar
  * da altura do mapa, no chão, na física e aqui; 2) não erga prédio com o meio dentro de algum `ocupa`, nem pinte grama ou
- * calçada dentro de `pisos`; 3) erga numa `Malha` e num `Colados` e monte os dois; 4) dê à física `paredes` e `solidos`;
+ * calçada dentro de `pisos`; 3) erga numa `Malha` e num `Colados` e monte os dois; 4) dê à física `paredes`, `corpo` e `solidos`;
  * 5) chame `anoitecer` dos materiais quando escurecer.
  */
 import type { Malha } from '../cenario/malha';

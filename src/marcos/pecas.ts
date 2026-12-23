@@ -15,6 +15,8 @@ export interface Obra {
   m: Malha;
   x: Colados;
   r: Sorte;
+  /** Só para o que fica na calçada. A versão de longe, de onde sai a física, gasta menos de `r`; daqui as duas tiram o mesmo. */
+  sorteRua: Sorte;
   /** O mesmo terreno no feitio das peças do cenário. */
   c: Canteiro;
   L: number;
@@ -91,19 +93,33 @@ export interface FachadaVidro {
   correr?: boolean;
 }
 
+/** Quanto a esquadria sai do vidro, e a mureta também. */
+const [ESQUADRIA, MURETA] = [0.05, 0.14];
+
+/** Desenho de vão que diz também onde há mureta na frente do vidro, para a física. */
+interface DesenhoDeVidro {
+  (m: Malha, v: Vao): void;
+  muretas(v: Vao): (readonly [x0: number, x1: number, alto: number])[];
+}
+
 /** Pano de vidro com a loja atrás, montantes, porta com puxador e mureta. */
-export function fachadaDeVidro(o: Obra, f: FachadaVidro): NonNullable<Vao['desenhar']> {
+export function fachadaDeVidro(o: Obra, f: FachadaVidro): DesenhoDeVidro {
   const a = f.esquadria ?? ALUMINIO;
   const interior = INTERIORES.indexOf(f.interior);
-  return (m, { x0, x1, y0, y1, recuo }) => {
+  const mureta = f.mureta ?? 0;
+  const portaDe = (v: Vao) => f.porta ?? ([v.x1, v.x1] as const);
+  const trechosDe = (v: Vao): [number, number][] => {
+    const [p0, p1] = portaDe(v);
+    return ([[v.x0, p0], [p1, v.x1]] as [number, number][]).filter(([p, q]) => q - p > 0.15);
+  };
+  const desenhar = (m: Malha, v: Vao): void => {
+    const { x0, x1, y0, y1, recuo } = v;
     const z = -recuo;
     o.x.vitrine(m, x0, x1, y0, y1, z, interior, f.piso, f.sala);
-    const mureta = f.mureta ?? 0;
-    const [p0, p1] = f.porta ?? [x1, x1];
-    const e = 0.05;
-    const trechos = [[x0, p0], [p1, x1]].filter(([p, q]) => q! - p! > 0.15) as [number, number][];
-    for (const [p, q] of trechos) {
-      if (mureta) m.caixa(p, q, y0, y0 + mureta, z, z + 0.14, f.acabamentoMureta ?? CONCRETO, 'fedc');
+    const [p0, p1] = portaDe(v);
+    const e = ESQUADRIA;
+    for (const [p, q] of trechosDe(v)) {
+      if (mureta) m.caixa(p, q, y0, y0 + mureta, z, z + MURETA, f.acabamentoMureta ?? CONCRETO, 'fedc');
       m.caixa(p, q, y0 + mureta, y0 + mureta + e, z, z + 0.05, a, 'fc');
       const n = Math.max(1, Math.round((q - p) / (f.folha ?? 1.5)));
       m.com({ classe: 'miudo' }, () => {
@@ -136,6 +152,7 @@ export function fachadaDeVidro(o: Obra, f: FachadaVidro): NonNullable<Vao['desen
     // capacho
     m.com({ classe: 'tinta' }, () => m.piso(p0 + 0.1, p1 - 0.1, f.piso + 0.02, z + 0.08, Math.max(0.05, z + 0.62), BORRACHA));
   };
+  return Object.assign(desenhar, { muretas: (v: Vao) => (mureta ? trechosDe(v).map(([p, q]) => [p, q, mureta] as const) : []) });
 }
 
 /** Toldo de lona: água reta com listras, saia na frente e as abas dos lados. */
@@ -199,11 +216,18 @@ export function subida(o: Obra, x0: number, x1: number, piso: number): void {
   const h = piso - baixo;
   if (h < 0.05) return;
   const n = Math.max(1, Math.round(h / 0.17));
-  for (let i = 0; i < n; i++) {
+  for (let i = 1; i < n; i++) {
     const topo = piso - (h * i) / n;
-    if (i === 0) continue;
     m.caixa(x0 - 0.1, x1 + 0.1, baixo - 0.3, topo, 0, 0.29 * (n - i), CONCRETO, 'fedc');
+    anotarSolido(o, x0 - 0.1, x1 + 0.1, baixo - 0.3, topo, 0, 0.29 * (n - i));
   }
+}
+
+/** O pé da parede que aparece quando a rua desce e o piso fica alto, um pouco saltado. */
+export function embasamento(o: Obra, piso: number, baixo: number, sai: number, a: Acabamento): void {
+  if (piso - baixo <= 0.25) return;
+  o.m.com({ solo: baixo }, () => o.m.caixa(0, o.L, baixo - 0.4, piso - 0.02, 0, sai, a, 'fedc'));
+  anotarSolido(o, 0, o.L, baixo - 0.4, piso - 0.02, 0, sai);
 }
 
 /** Janela de andar alto: vidro no fundo do vão, um montante e o peitoril. */
@@ -237,9 +261,32 @@ export function rumoDe(m: Malha, dx: number, dz: number): number {
   return Math.atan2(b[0] - a[0], b[1] - a[1]);
 }
 
+/** Caixa sólida na base local. O que se desenha na altura do carro tem a sua, do tamanho do desenho. */
 export function anotarSolido(o: Obra, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void {
+  if (Math.min(x1 - x0, y1 - y0, z1 - z0) < 0.01) return;
   const [x, z] = o.m.noMapa((x0 + x1) / 2, (z0 + z1) / 2);
   o.feito.solidos.push({ x, y: (y0 + y1) / 2, z, rumo: rumoDe(o.m, 0, 1), meia: [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2] });
+}
+
+/** Vão que começa mais alto que isto em cima do chão é janela, e o carro bate na parede debaixo dela. */
+const PEITORIL = 0.9;
+
+/**
+ * As paredes de um prédio para a física, com porta e vitrine recuadas até onde a peça está desenhada: o carro só para quando
+ * encosta no que se vê. O primeiro lado de `c` é a frente; os vãos são os do térreo, em x da base local.
+ */
+export function anotarCorpo(o: Obra, c: readonly Ponto[], base: number, topo: number, vaos: readonly Vao[]): void {
+  const z = c[0]![1];
+  const bocas = vaos.filter((v) => v.y0 < Math.max(o.chao(v.x0, z), o.chao(v.x1, z)) + PEITORIL).sort((a, b) => a.x0 - b.x0).map((v) => ({ v, fundo: z - v.recuo + ESQUADRIA }));
+  const erguer = (volta: readonly Ponto[], de: number, ate: number) => o.feito.corpo.push({ contorno: volta.map(([x, d]) => o.m.noMapa(x, d)), base: de, topo: ate });
+  // daqui para cima a parede é reta: carro nenhum entra num vão por cima
+  const verga = Math.min(topo, bocas.reduce((y, { v }) => Math.max(y, v.y1), -Infinity));
+  if (bocas.length) erguer([c[0]!, ...bocas.flatMap(({ v, fundo }): Ponto[] => [[v.x0, z], [v.x0, fundo], [v.x1, fundo], [v.x1, z]]), ...c.slice(1)], base, verga);
+  erguer(c, bocas.length ? verga : base, topo);
+  for (const { v, fundo } of bocas) {
+    anotarSolido(o, v.x0, v.x1, base, v.y0, fundo, z);
+    for (const [p, q, alto] of (v.desenhar as Partial<DesenhoDeVidro> | undefined)?.muretas?.(v) ?? []) anotarSolido(o, p, q, v.y0, v.y0 + alto, z - v.recuo, z - v.recuo + MURETA);
+  }
 }
 
 /** Placa de cimento, em metros. */
@@ -332,11 +379,12 @@ export function vagasNaFrente(o: Obra, x0: number, x1: number, porta: readonly [
   return n > 0;
 }
 
-/** Mesa de plástico com quatro cadeiras. */
 /** Bandeira de vento: mastro curvo com a lona em pé, na cor da casa. */
 export function bandeiraDeVento(o: Obra, x: number, z: number, fundo: string, icone: Icone, letra: string): void {
   const { m } = o;
   const y = o.chao(x, z) + 0.01;
+  anotarSolido(o, x - 0.25, x + 0.28, y, y + 2.4, z - 0.03, z + 0.03);
+  if (m.simples) return;
   const lona = ACM(fundo, 0.2);
   m.com({ classe: 'miudo' }, () => {
     m.caixa(x - 0.2, x + 0.2, y, y + 0.05, z - 0.2, z + 0.2, PRETO, 'ftedc');
@@ -351,15 +399,21 @@ export function bandeiraDeVento(o: Obra, x: number, z: number, fundo: string, ic
   o.x.letra(m, icon, x - 0.18, x + 0.22, y + 1.2, y + 1.6, z + 0.02, claro, 0.1);
 }
 
+/** Mesa de plástico com duas cadeiras. */
 export function mesaDeBar(o: Obra, x: number, y: number, z: number, tom: string): void {
   const { m } = o;
+  anotarSolido(o, x - 0.36, x + 0.36, y, y + 0.74, z - 0.36, z + 0.36);
   const a = acabamento('liso', tom, { aspereza: 0.55, sujeira: 0.2 });
-  m.caixa(x - 0.36, x + 0.36, y + 0.7, y + 0.74, z - 0.36, z + 0.36, a, 'ftedcb');
+  if (!m.simples) m.caixa(x - 0.36, x + 0.36, y + 0.7, y + 0.74, z - 0.36, z + 0.36, a, 'ftedcb');
   m.com({ classe: 'miudo' }, () => {
     for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) m.tubo([x + dx * 0.33, y, z + dz * 0.33], [x + dx * 0.28, y + 0.7, z + dz * 0.28], 0.018, a, 4);
   });
   for (const [dx, dz] of [[-1, 0], [1, 0]] as const) {
     m.em({ x: x + dx * 0.62, z: z + dz * 0.62, dx: dz, dz: -dx }, () => {
+      // assento e encosto à parte: por cima do assento o capô passa até o encosto
+      anotarSolido(o, -0.2, 0.2, y, y + 0.45, -0.2, 0.2);
+      anotarSolido(o, -0.2, 0.2, y + 0.45, y + 0.84, 0.18, 0.21);
+      if (m.simples) return;
       // o encosto fica para fora da mesa
       m.caixa(-0.2, 0.2, y + 0.41, y + 0.45, -0.2, 0.2, a, 'ftedcb');
       m.caixa(-0.2, 0.2, y + 0.45, y + 0.84, 0.18, 0.21, a, 'ftedc');
@@ -372,6 +426,7 @@ export function mesaDeBar(o: Obra, x: number, y: number, z: number, tom: string)
 export function gaiolaDeGas(o: Obra, x: number, y: number, z: number): void {
   const { m } = o;
   const azul = acabamento('liso', '#3d6d9c', { aspereza: 0.6, sujeira: 0.5 });
+  anotarSolido(o, x - 0.02, x + 1.14, y, y + 1.13, z, z + 0.46);
   m.com({ classe: 'miudo' }, () => {
     for (let k = 0; k < 2; k++) for (let i = 0; i < 3; i++) {
       const b: P3 = [x + 0.2 + i * 0.37, y + 0.05 + k * 0.5, z + 0.22];
@@ -380,6 +435,11 @@ export function gaiolaDeGas(o: Obra, x: number, y: number, z: number): void {
     }
     for (let i = 0; i <= 8; i++) m.caixa(x + i * 0.14 - 0.006, x + i * 0.14 + 0.006, y, y + 1.1, z + 0.44, z + 0.452, AMARELO, 'fed');
     for (const h of [0, 0.52, 1.08]) m.caixa(x - 0.02, x + 1.14, y + h, y + h + 0.03, z + 0.42, z + 0.46, AMARELO, 'fcb');
+    // os lados da gaiola
+    for (const h of [0.4, 0.8]) {
+      m.caixa(x - 0.02, x, y + h, y + h + 0.03, z, z + 0.44, AMARELO, 'ec');
+      m.caixa(x + 1.12, x + 1.14, y + h, y + h + 0.03, z, z + 0.44, AMARELO, 'dc');
+    }
   });
   m.caixa(x - 0.03, x + 1.15, y + 1.1, y + 1.13, z, z + 0.47, AMARELO, 'fedcb');
 }
@@ -388,6 +448,7 @@ export function gaiolaDeGas(o: Obra, x: number, y: number, z: number): void {
 export function freezer(o: Obra, x: number, y: number, z: number, tom: string): void {
   const { m } = o;
   m.caixa(x, x + 1.1, y + 0.06, y + 1.75, z, z + 0.62, ACM('#dfe5e8'), 'fedc', { topo: y + 1.75 });
+  anotarSolido(o, x, x + 1.1, y, y + 1.75, z, z + 0.62);
   m.caixa(x + 0.06, x + 1.04, y + 1.4, y + 1.7, z + 0.62, z + 0.63, ACM(tom), 'f');
   m.com({ classe: 'miudo' }, () => {
     for (const s of [0, 1]) {

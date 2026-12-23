@@ -7,7 +7,7 @@ import type { Ponto, Solido } from '../src/marcos/tipos';
 import { nivelAdro } from '../src/marcos/conhecidos/niveis';
 import { chaoVisto, emPisoDeMarco, erguerComercios, erguerMarcos, naVagaDeMarco, pendurar, soltarPecas, tipoDoPredio } from '../src/marcos/bloco';
 import { type Bloco, type Indice, type Predio, lerBloco } from '../src/real/formato';
-import { chaoDe } from '../src/real/gerar';
+import { PASSO_TERRENO, chaoDe } from '../src/real/gerar';
 import { Relevo } from '../src/real/relevo';
 
 // montar centenas de prédios passa dos 5 s quando a máquina está cheia
@@ -162,9 +162,35 @@ describe('marcos e comércios por bloco', () => {
       const onde = `${x.toFixed(1)}, ${z.toFixed(1)}`;
       if (TERRACO.some((p) => ateContorno(p, x, z) < 1)) expect(y - Math.max(adro, chao(x, z)), onde).toBeLessThan(0.5);
       else expect(y - chao(x, z), onde).toBeLessThan(1.3);
-      // o canto sudeste do jardim é cavado no morro, com muro de tijolo segurando
-      expect(chao(x, z) - y, onde).toBeLessThan(1.5);
+      expect(chao(x, z) - y, onde).toBeLessThan(1.3);
     }
+  });
+
+  it('no jardim da matriz o morro fica por baixo do piso desenhado: ninguém anda em chão que não se vê', () => {
+    const { lado } = indice;
+    // com a quadra do leste junto: o último patamar sobe até a calçada de lá
+    const leste = ['1_-1', '1_0', '1_1'].filter((k) => indice.blocos.includes(k)).map((k) => lerBloco(JSON.parse(ler(`b_${k}.json`).toString()), lado));
+    const daqui = chaoDe([...blocos, ...leste], relevo.altura);
+    const piso = alturaDoPiso(erguerMarcos(0, 0, lado, daqui.altura, false).chao);
+    const nos = new Map<string, number>();
+    const no = (a: number, b: number): number => nos.get(`${a},${b}`) ?? nos.set(`${a},${b}`, daqui.altura(a * PASSO_TERRENO, b * PASSO_TERRENO)).get(`${a},${b}`)!;
+    // a mesma malha de triângulos que vai para a física
+    const terra = (x: number, z: number): number => {
+      const [a, b] = [Math.floor(x / PASSO_TERRENO), Math.floor(z / PASSO_TERRENO)];
+      const [u, v] = [x / PASSO_TERRENO - a, z / PASSO_TERRENO - b];
+      return u + v <= 1 ? no(a, b) + (no(a + 1, b) - no(a, b)) * u + (no(a, b + 1) - no(a, b)) * v : no(a + 1, b + 1) + (no(a, b + 1) - no(a + 1, b + 1)) * (1 - u) + (no(a + 1, b) - no(a + 1, b + 1)) * (1 - v);
+    };
+    const fora: string[] = [];
+    let pontos = 0;
+    for (let x = 157.25; x < 243; x += 0.5) for (let z = 117.25; z < 165; z += 0.5) {
+      if (!MARCOS.find((k) => k.id === 'jardim')!.pisos.some((p) => ateContorno(p, x, z) === 0)) continue;
+      pontos++;
+      // na emenda de dois patamares o ponto pode cair no fio entre eles: vale o que houver a 2 cm
+      const y = Math.max(piso(x, z), piso(x - 0.02, z), piso(x + 0.02, z), piso(x, z - 0.02), piso(x, z + 0.02));
+      if (terra(x, z) > y + 0.03) fora.push(`${x}, ${z}: ${(terra(x, z) - y).toFixed(2)} m`);
+    }
+    expect(pontos).toBeGreaterThan(10000);
+    expect(fora.length, fora.slice(0, 6).join(' | ')).toBe(0);
   });
 
   it('do largo ao adro não há degrau solto nem buraco: onde o piso salta há parede, e pela escada e pela rampa se sobe', () => {
