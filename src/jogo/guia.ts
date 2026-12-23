@@ -68,8 +68,8 @@ export function capricho(m: Missao, e: Encaixe): string {
 /** Palavras do lado da vaga e do lado de fora: o mesmo texto serve à vaga da direita e à da esquerda. */
 const lados = (s: Situacao) =>
   s.manobra.via.lado === 1
-    ? { dela: 'direita', fora: 'esquerda', teclaDela: 'D', teclaFora: 'A', teclaSeta: 'ponto (.)', reDela: 'reDireita', reFora: 'reEsquerda' } as const
-    : { dela: 'esquerda', fora: 'direita', teclaDela: 'A', teclaFora: 'D', teclaSeta: 'vírgula (,)', reDela: 'reEsquerda', reFora: 'reDireita' } as const;
+    ? { dela: 'direita', fora: 'esquerda', teclaDela: 'D', teclaFora: 'A', teclaSeta: 'E', reDela: 'reDireita', reFora: 'reEsquerda' } as const
+    : { dela: 'esquerda', fora: 'direita', teclaDela: 'A', teclaFora: 'D', teclaSeta: 'Q', reDela: 'reEsquerda', reFora: 'reDireita' } as const;
 
 const girar = (s: Situacao, lado: string, tecla: string) => (s.dedo ? `Deslize o dedo para a ${lado}` : `Segure ${tecla}`);
 
