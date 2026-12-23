@@ -64,7 +64,7 @@ export class APe {
     if (quem.modo === 'dentro') quem.sair();
     else if (quem.modo === 'aPe') return this.entrar();
     if (!quem.fora || this.foraAntes) return;
-    this.camera.comecar(quem.naPorta!.rumo);
+    this.camera.comecar(quem.naPorta?.rumo ?? quem.rumo);
     if (!dosOlhos) this.voar(camera);
   }
 

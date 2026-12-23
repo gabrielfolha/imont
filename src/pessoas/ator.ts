@@ -9,7 +9,7 @@ import { Corpo3D } from './corpo3d';
 import { criarEsqueleto } from './esqueleto';
 import type { Vizinho } from './mente/desvio';
 import { distancia } from './mente/plano';
-import { type Vao, darAVolta, noCarro } from './mente/vao';
+import { type Vao, darAVolta, lugarParaEscapar, noCarro } from './mente/vao';
 import { type Parados, PelaPorta } from './pela-porta';
 import type { LadoCarro } from './portas';
 
@@ -108,6 +108,17 @@ export class Ator {
     this.porta.sair(vao);
     this.modo = 'saindo';
     return vao.lado;
+  }
+
+  /** Nenhuma porta abre: aparece de pé no chão livre mais perto, de costas para o carro. Devolve falso se não há onde. */
+  protected escapar(): boolean {
+    const { x, y, z } = this.porta.onde;
+    const { mundo } = this.bordo.partida;
+    const noNivel = (px: number, pz: number) => Math.abs(1.1 - mundo.livre([px, y + 1.1, pz], [0, -1, 0], 2)) < 0.6;
+    const onde = lugarParaEscapar(this.porta.forma, this.parados(x, z, 14), [x, z], noNivel);
+    if (!onde) return false;
+    this.porEm(...onde, Math.atan2(onde[0] - x, onde[1] - z), y + 1.1);
+    return true;
   }
 
   /** Vai até a porta melhor de usar daqui e entra. Devolve falso se nenhuma abre. */
