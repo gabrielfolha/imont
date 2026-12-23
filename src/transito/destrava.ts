@@ -66,6 +66,8 @@ export interface RuaDeTodos {
   naRua(m: Motorista): boolean;
   dirige(m: Motorista): boolean;
   cor(via: Via): Cor | null;
+  /** Quem joga estaciona logo à frente dele? */
+  manobraNaFrente(m: Motorista): boolean;
   aPe: (travessia: string) => 'ninguém' | 'espera' | 'passa';
   quietos(x: number, z: number, raio: number): Forma2[];
   /** Da passagem `i` até a primeira rua em que o carro cabe inteiro. */
@@ -107,7 +109,7 @@ export class Destrava {
     const b = m.manobra;
     const daFrente = m.v < ANDA && m.atrasDe && this.rua.dirige(m.atrasDe) ? m.atrasDe : null;
     const manobra = daFrente?.manobra && !daFrente.recua && daFrente.imovel < MANOBRANDO;
-    m.comRazao = this.noSinal(m) || !!manobra || !!daFrente?.comRazao;
+    m.comRazao = this.noSinal(m) || (m.v < ANDA && this.rua.manobraNaFrente(m)) || !!manobra || !!daFrente?.comRazao;
     m.vendoPassar = ((m.aguarda || m.naVez > 0) && this.passaAlguem(m)) || !!daFrente?.vendoPassar;
     if (m.naVaga || (b && !m.recua && b.v > 0.05) || m.s > m.avanco + ANDOU || m.s < m.avanco - OUTRA_VIAGEM || (m.linha?.portas ?? 0) > 0) {
       m.imovel = 0;
@@ -141,6 +143,11 @@ export class Destrava {
     if (!m.peloOlho) {
       if (m.imovel < CANSA.de + (m.id % CANSA.jeitos) * CANSA.mais || m.comRazao) return null;
       Object.assign(m, { peloOlho: m.s + BASTA, tenta: 0, espera: 0, cedeu: 0, encosta: false, aguarda: false, teima: 0 });
+    }
+    // atrás de quem estaciona, as regras já dizem o que fazer
+    if (!m.contorna && this.rua.manobraNaFrente(m)) {
+      Object.assign(m, { peloOlho: 0, imovel: 0 });
+      return null;
     }
     // volta às regras já no caminho dela, e não ainda a meio de um desvio
     if (m.s > m.peloOlho && !m.contorna && !m.trecho(m.s).via.passa && (Math.abs(m.puxa(0)) < 0.12 || m.s > m.peloOlho + BASTA * 2)) {

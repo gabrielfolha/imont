@@ -68,6 +68,12 @@ export class Passeio implements NaTela {
     return this.dele.carro;
   }
 
+  /** O que as lanternas de trás contam a quem vem atrás. O alerta diz que ele vai parar, mas não para que lado. */
+  get luzes(): { re: boolean; seta: -1 | 0 | 1; alerta: boolean } {
+    const { lado, alerta } = this.setas;
+    return { re: this.dirigindo && this.cambio.marcha === 'R', seta: lado === 'esquerda' ? 1 : lado === 'direita' ? -1 : 0, alerta };
+  }
+
   chegar(o: ObjetoCarro, novo?: NovoCarro): CarroDaRua {
     return this.frota.por(o, novo);
   }
