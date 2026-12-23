@@ -12,10 +12,12 @@ const prontos = new Set(['onibus', ...Object.keys(import.meta.glob('../src/carro
 const escolhido = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.CARRO;
 const novos = await Promise.all(Object.entries(pastas).filter(([c]) => { const id = c.split('/').at(-2)!; return escolhido ? id === escolhido : prontos.has(id); }).map(([, baixar]) => baixar()));
 const conferidos: readonly ItemGaragem[] = escolhido ? novos : [...carros, ...novos];
-/** Triângulos da versão parada: carro novo já nasce no limite leve. */
+/** Carros com a malha enxugada: até 60 mil triângulos dirigido e 12 mil parado, porque um pátio tem dezenas deles. */
+const ENXUTOS = new Set(['hatch91', 'lumiar4', 'lumiar-s5']);
+/** Triângulos da versão parada. */
 const parados: readonly (readonly [string, ItemGaragem['criar'], ItemGaragem['ficha'], number])[] = [
-  ...(escolhido ? [] : [['hatch91', criarHatch91Estacionado, hatch91, 43000], ['lumiar4', criarLumiar4Estacionado, lumiar4, 43000]] as const),
-  ...novos.map((m) => [m.ficha.id, m.criarEstacionado, m.ficha, 16000] as const),
+  ...(escolhido ? [] : [['hatch91', criarHatch91Estacionado, hatch91, 12000], ['lumiar4', criarLumiar4Estacionado, lumiar4, 12000]] as const),
+  ...novos.map((m) => [m.ficha.id, m.criarEstacionado, m.ficha, ENXUTOS.has(m.ficha.id) ? 12000 : 16000] as const),
 ];
 
 const malhas = (c: ModeloCarro) => {
@@ -40,6 +42,13 @@ function amostras(m: Mesh): Vector3[] {
   return r;
 }
 
+/** Erro na altura do teto, que pode ser pintado ou de vidro preto. A antena, no meio, não conta. */
+function erroDoTeto(c: ModeloCarro, altura: number) {
+  const topo = ['pintura', 'paleta'].map((n) => amostras(nome(c, n)).reduce((y, p) => (Math.abs(p.x) > 0.1 ? Math.max(y, p.y) : y), 0));
+  expect(topo[0], 'pintura acima do teto').toBeLessThan(altura + 0.02);
+  return Math.min(...topo.map((y) => Math.abs(y - altura)));
+}
+
 describe.each(conferidos.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { ficha, criar }) => {
   const c = criar(ficha);
 
@@ -58,7 +67,7 @@ describe.each(conferidos.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id
     expect(Math.abs(z1 - z0 - ficha.comprimento)).toBeLessThan(0.02);
     expect(Math.abs(z1 - (ficha.entreEixos / 2 + ficha.balancoDianteiro))).toBeLessThan(0.02);
     expect(Math.abs(x1 - x0 - ficha.largura)).toBeLessThan(0.02);
-    expect(Math.abs(lata.max.y - ficha.altura)).toBeLessThan(0.02);
+    expect(erroDoTeto(c, ficha.altura)).toBeLessThan(0.02);
     expect(Math.min(lata.min.y, abaixo.min.y)).toBeGreaterThan(ficha.vaoLivre - 0.02);
   });
 
@@ -174,6 +183,7 @@ describe.each(conferidos.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id
   });
 
   it('cabe no orçamento de triângulos e desenhos', () => {
+    if (ENXUTOS.has(ficha.id)) expect(triangulos(malhas(criar(ficha))), 'roda de fábrica').toBeLessThan(60000);
     for (const d of rodas) {
       c.definirRoda(d.id);
       const l = malhas(c);
@@ -184,14 +194,29 @@ describe.each(conferidos.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id
   });
 });
 
-describe.each(parados)('versão estacionada %s', (_id, criar, ficha, limite) => {
+describe.each(parados)('versão estacionada %s', (id, criar, ficha, limite) => {
   it('é mais leve e mantém o contrato', () => {
     const c = criar(ficha);
-    const l = malhas(c);
-    expect(l.length).toBeLessThanOrEqual(14);
-    expect(triangulos(l)).toBeLessThan(limite);
+    // os outros trazem a própria roda parada: neles só ela conta
+    for (const d of ENXUTOS.has(id) ? rodas : [null]) {
+      if (d) c.definirRoda(d.id);
+      const l = malhas(c);
+      expect(l.length).toBeLessThanOrEqual(14);
+      expect(triangulos(l), d?.id).toBeLessThanOrEqual(limite);
+    }
     expect(c.retrovisores.interno).toBeInstanceOf(Mesh);
     expect(c.volante).toBeDefined();
     expect(c.definirPainel).toBeUndefined();
+  });
+
+  it.runIf(ENXUTOS.has(id))('continua do tamanho do carro de verdade', () => {
+    const c = criar(ficha);
+    c.grupo.updateMatrixWorld(true);
+    expect(erroDoTeto(c, ficha.altura)).toBeLessThan(0.02);
+    // o para-choque pode ser pintado ou de plástico
+    const casco = ['pintura', 'paleta'].reduce((b, n) => b.expandByObject(nome(c, n)), new Box3());
+    expect(Math.abs(casco.max.z - casco.min.z - ficha.comprimento)).toBeLessThan(0.05);
+    // nenhum vértice pode sumir no infinito quando a malha é enxugada
+    for (const m of malhas(c)) for (const v of (m.geometry as BufferGeometry).attributes.position!.array) if (!Number.isFinite(v)) throw new Error(m.name);
   });
 });
