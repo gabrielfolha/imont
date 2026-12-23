@@ -127,6 +127,19 @@ export const conjuntos = {
     suspensao: suspensoes.picapeLeve,
     calibragem: [30, 32],
   },
+  /**
+   * 1.0 8V flex: 89 Nm a 2500 rpm, 65 cv a 6000. As relações vêm de resumo de busca sobre anos
+   * posteriores, sem ficha aberta: conferir se aparecer uma melhor.
+   */
+  quadradinho: {
+    tracao: 'dianteira',
+    motor: motor(850, 6400, 0.11, [11, 32], [[850, 66], [1500, 82], [2500, 89], [3500, 88], [4500, 84.5], [5200, 81], [6000, 76], [6500, 66]]),
+    transmissao: { tipo: 'manual', marchas: [4.273, 2.238, 1.444, 1.029, 0.872], re: 3.909, diferencial: 4.067, rendimento: 0.9 },
+    arrasto: 0.68,
+    angulos: [18, 24],
+    suspensao: suspensoes.popular,
+    calibragem: [28, 28],
+  },
   /** Diesel de 6 cilindros atrás: 900 Nm a 1200 rpm, 256 cv a 2200. */
   onibus: {
     tracao: 'traseira',
