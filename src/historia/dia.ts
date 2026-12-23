@@ -5,17 +5,15 @@ import type { Dia as DiaNaTela } from '../tela/relogio-dia';
 /** Minutos do jogo por segundo de quem joga: um turno de almoço são nove minutos. */
 export const RITMO = 0.5;
 /** De acordar à hora de entrar há pelo menos tantos segundos de quem joga: dá para atravessar a cidade sem correr. */
-const DA_CAMA_AO_TRABALHO = 450;
+const DA_CAMA_AO_TRABALHO = 600;
 /** Quantos turnos já vêm prontos, um por dia de trabalho da primeira semana. Depois são por regra. */
 export const PRONTOS = 5;
 /** O quinto turno é o de sexta à noite: só cabe numa sexta. */
 const DE_SEXTA = 5;
 const SEXTA = 4;
 
-/** Até quantos minutos depois da hora ninguém repara, e a partir de quantos o patrão corta meia diária. */
-const [TOLERA, CORTA] = [10, 60];
-/** Faltando isto para fechar, já não adianta chegar. */
-const FECHANDO = 90;
+/** Até quantos minutos depois da hora ninguém repara. */
+const TOLERA = 10;
 /** O recado do patrão chega isto antes da hora. */
 const LEMBRA = 75;
 /** Com menos que isto até o trabalho, ninguém chama para outra coisa. */
@@ -47,21 +45,21 @@ export interface Dia {
   n: number;
   /** Minutos desde a meia-noite em que o dia começou. Passa de 1440 na madrugada. */
   minuto: number;
-  /** O trabalho de hoje. `perdido`: não foi e já não dá tempo. */
-  turno: 'antes' | 'dentro' | 'feito' | 'perdido' | 'folga';
+  /** O trabalho de hoje. Ele espera: enquanto não dormir, dá para ir a qualquer hora. */
+  turno: 'antes' | 'dentro' | 'feito' | 'folga';
   /** Dos turnos prontos, os que já fez. */
   feitos: number[];
   /** Quantos por regra já fez. */
   extras: number;
   /** Minutos de atraso no turno em curso. */
   atraso: number;
-  /** Faltas seguidas. */
+  /** Quantas vezes seguidas dormiu sem ter ido. */
   faltas: number;
   /** O que já foi avisado hoje. */
   avisos: Aviso[];
 }
 
-export type Aviso = 'chama' | 'atrasou' | 'perdeu';
+export type Aviso = 'chama' | 'atrasou';
 
 export const horarioDe = (n: number): Horario => SEMANA[(n - 1) % 7]!;
 
@@ -98,18 +96,20 @@ export function segundosAte(d: Dia, minuto: number): number {
   return (a ? devagar / a.ritmo : 0) + (minuto - d.minuto - devagar) / RITMO;
 }
 
+/** A que horas acaba o turno em curso: quem começou tarde o faz inteiro e sai mais tarde. */
+const saida = (d: Dia): number => Math.min(MADRUGADA, (horarioDe(d.n).turno?.sai ?? 0) + d.atraso);
+
 /** Passa o tempo e devolve o que aconteceu nele. No turno o relógio espera a hora de sair. */
 export function andar(d: Dia, segundos: number): Aviso[] {
   const { turno } = horarioDe(d.n);
-  const teto = d.turno === 'dentro' && turno ? Math.max(turno.sai, d.minuto) : MADRUGADA;
+  const teto = d.turno === 'dentro' ? Math.max(saida(d), d.minuto) : MADRUGADA;
   const a = antesDeEntrar(d);
   const devagar = a ? Math.min(segundos, (a.ate - d.minuto) / a.ritmo) : 0;
   d.minuto = Math.min(teto, d.minuto + (a ? devagar * a.ritmo : 0) + (segundos - devagar) * RITMO);
   if (!turno || d.turno !== 'antes') return [];
-  const horas: Record<Aviso, number> = { chama: turno.entra - LEMBRA, atrasou: turno.entra + TOLERA, perdeu: turno.sai - FECHANDO };
+  const horas: Record<Aviso, number> = { chama: turno.entra - LEMBRA, atrasou: turno.entra + TOLERA };
   const novos = (Object.keys(horas) as Aviso[]).filter((a) => d.minuto >= horas[a] && !d.avisos.includes(a));
   d.avisos.push(...novos);
-  if (novos.includes('perdeu')) d.turno = 'perdido';
   return novos;
 }
 
@@ -132,8 +132,6 @@ export interface PedidoDeTurno {
   /** De 1 a 5 são os prontos, na ordem; daí para cima, por regra. */
   n: number;
   semente: number;
-  /** Minutos do jogo depois da hora de entrar. */
-  atraso: number;
 }
 
 /** O que o restaurante conta quando o turno acaba. */
@@ -148,14 +146,14 @@ export interface ResultadoDoTurno {
   servicos: number;
 }
 
-/** Pega no trabalho. Chegar cedo não obriga a esperar: o relógio vai até a hora de abrir. Nulo se hoje não há turno a fazer. */
+/** Pega no trabalho, a qualquer hora do dia. Chegar cedo não obriga a esperar: o relógio vai até a hora de abrir. Nulo se hoje não há turno a fazer. */
 export function comecarTurno(d: Dia): PedidoDeTurno | null {
   const { turno } = horarioDe(d.n);
   if (!turno || d.turno !== 'antes') return null;
   d.atraso = Math.max(0, Math.floor(d.minuto - turno.entra));
   d.minuto = Math.max(d.minuto, turno.entra);
   d.turno = 'dentro';
-  return { ...turnoDeHoje(d), atraso: d.atraso };
+  return turnoDeHoje(d);
 }
 
 /** Saiu no meio (fechou a página, por exemplo): o turno volta a esperar por ele. */
@@ -174,29 +172,27 @@ export interface Acerto {
   fala: Despedida;
 }
 
-/** Fim do expediente: o dinheiro, a cara do patrão e a hora de sair. */
+/** Fim do expediente: o dinheiro, a cara do patrão e a hora de sair. Chegar tarde só rende uma piada. */
 export function acabarTurno(d: Dia, r: ResultadoDoTurno): Acerto {
   const { n } = turnoDeHoje(d);
   if (n <= PRONTOS) d.feitos.push(n);
   else d.extras++;
   d.turno = 'feito';
   d.faltas = 0;
-  d.minuto = Math.max(d.minuto, horarioDe(d.n).turno?.sai ?? 0);
-  const atrasado = d.atraso > TOLERA;
-  const ivo = Math.round(r.humor * 6) + (atrasado ? -Math.min(6, 2 + Math.floor(d.atraso / 30)) : 1);
-  const fala = atrasado ? 'ivo.atraso' : r.toques > 1 ? 'ivo.raspao' : r.humor > 0.35 ? 'ivo.bom' : r.humor < -0.2 ? 'ivo.ruim' : 'ivo.meio';
-  return { diaria: d.atraso > CORTA ? DIARIA / 2 : DIARIA, gorjeta: Math.round(r.gorjeta), ivo, fala };
+  d.minuto = Math.max(d.minuto, saida(d));
+  const fala = d.atraso > TOLERA ? 'ivo.atraso' : r.toques > 1 ? 'ivo.raspao' : r.humor > 0.35 ? 'ivo.bom' : r.humor < -0.2 ? 'ivo.ruim' : 'ivo.meio';
+  return { diaria: DIARIA, gorjeta: Math.round(r.gorjeta), ivo: Math.round(r.humor * 6) + 1, fala };
 }
 
-/** Dorme e acorda no dia seguinte. Quem não trabalhou num dia de trabalho faltou: não ganha, e o patrão lembra. */
-export function dormir(d: Dia): { faltou: boolean; ivo: number } {
-  const faltou = d.turno === 'antes' || d.turno === 'perdido';
+/** Dorme e acorda no dia seguinte. Quem não foi trabalhar não ganhou, e é só isso. Verdadeiro se o patrão comenta: só na primeira de faltas seguidas. */
+export function dormir(d: Dia): boolean {
+  const faltou = d.turno === 'antes';
   if (faltou) d.faltas++;
   Object.assign(d, amanhecer(d.n + 1));
-  return { faltou, ivo: faltou ? -Math.min(12, 4 + d.faltas * 2) : 0 };
+  return faltou && d.faltas === 1;
 }
 
-const TURNOS_DO_DIA: readonly Dia['turno'][] = ['antes', 'dentro', 'feito', 'perdido', 'folga'];
+const TURNOS_DO_DIA: readonly Dia['turno'][] = ['antes', 'dentro', 'feito', 'folga'];
 
 /** Aceita só o que faz sentido; de uma versão mais velha ou de um dado estragado, começa na primeira segunda. */
 export function limparDia(bruto: unknown): Dia {
@@ -212,6 +208,6 @@ export function limparDia(bruto: unknown): Dia {
     n, minuto, turno,
     feitos: [...new Set(Array.isArray(b.feitos) ? b.feitos : [])].filter((v) => Number.isInteger(v) && v >= 1 && v <= PRONTOS),
     extras: inteiro(b.extras, 0, 0), atraso: inteiro(b.atraso, 0, 0), faltas: inteiro(b.faltas, 0, 0),
-    avisos: (Array.isArray(b.avisos) ? b.avisos : []).filter((a) => a === 'chama' || a === 'atrasou' || a === 'perdeu'),
+    avisos: (Array.isArray(b.avisos) ? b.avisos : []).filter((a) => a === 'chama' || a === 'atrasou'),
   };
 }

@@ -55,19 +55,19 @@ export class TurnoNaCidade implements Trabalho {
     return pertoDoQuadro(p.x, p.z);
   }
 
-  comecar({ n, semente, atraso }: PedidoDeTurno): void {
+  comecar({ n, semente }: PedidoDeTurno): void {
     // sem rede para um dos modelos, o turno abre assim mesmo: o carro aparece quando chegar
-    void Promise.allSettled(catalogo.map(({ id }) => carregarCarro(id))).then(() => this.abrir(turnoDoDia(n, semente), atraso));
+    void Promise.allSettled(catalogo.map(({ id }) => carregarCarro(id))).then(() => this.abrir(turnoDoDia(n, semente)));
   }
 
-  private abrir(turno: TurnoEscalado, atraso: number): void {
+  private abrir(turno: TurnoEscalado): void {
     const { jogo } = this;
     const { passeio } = jogo;
     const rua = new RuaDoTurno(passeio, (c) => jogo.passarPara(passeio.frota.carros.includes(c) ? c : this.devolverMeu()), () => jogo.vida?.rodando ?? []);
     const expediente = new Expediente(turno, catalogo.map((c) => c.ficha), this.casa(rua), this.sitio);
     this.agora = { expediente, rua };
     jogo.porExpediente(expediente);
-    expediente.comecar(atraso);
+    expediente.comecar();
   }
 
   /** O que o expediente pede ao jogo. */

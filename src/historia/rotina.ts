@@ -74,8 +74,8 @@ export class Rotina {
     const { dia } = this;
     const { turno } = horarioDe(dia.n);
     if (!turno) return 'Folga. O Panela Torta não abre aos domingos.';
-    if (dia.turno === 'antes') return `Turno às ${hora(turno.entra)} no Panela Torta.`;
-    return dia.turno === 'perdido' ? 'O turno de hoje já foi. Sem você.' : 'Turno feito. O resto do dia é seu.';
+    if (dia.turno === 'feito') return 'Turno feito. O resto do dia é seu.';
+    return dia.minuto < turno.entra ? `Turno às ${hora(turno.entra)} no Panela Torta.` : 'O turno no Panela Torta espera por você.';
   }
 
   passo(dt: number): void {
@@ -119,8 +119,10 @@ export class Rotina {
   }
 
   private avisar(a: Aviso): void {
-    if (a === 'chama') this.dizer('ivo', this.dia.n === 1 ? 'ivo.primeiro' : 'ivo.chama');
-    else this.dizer('ivo', a === 'atrasou' ? 'ivo.atrasou' : 'ivo.perdeu');
+    const { n, faltas } = this.dia;
+    if (a === 'chama') this.dizer('ivo', n === 1 ? 'ivo.primeiro' : 'ivo.chama');
+    // de quem anda faltando ele já não espera pontualidade
+    else if (faltas === 0) this.dizer('ivo', 'ivo.atrasou');
   }
 
   private trabalhar(): void {
@@ -145,14 +147,13 @@ export class Rotina {
   private dormir(): void {
     const { motor, jogo } = this;
     motor.largar();
-    const { faltou, ivo } = dormir(this.dia);
-    mexerRelacao(motor.caderno, 'ivo', ivo);
+    const comenta = dormir(this.dia);
     jogo.noEscuro(this.relogio, () => {
       const { casa } = this;
       const { x, z } = jogo.meuCarro;
       if (Math.hypot(x - casa.x, z - casa.z) > LONGE && jogo.levarCarro(casa)) this.dizer('nanda', 'casa.carro');
       jogo.porDePe({ ...casa.porta, rumo: olhandoOCarro(casa) });
-      if (faltou) this.dizer('ivo', 'ivo.faltou');
+      if (comenta) this.dizer('ivo', 'ivo.faltou');
       motor.ouvintes.mudou();
     });
   }

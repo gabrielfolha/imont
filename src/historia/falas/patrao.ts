@@ -2,10 +2,9 @@
 export const PATRAO: Record<string, readonly string[]> = {
   'ivo.primeiro': ['Bom dia, é o Seu Ivo, do Panela Torta. Você começa hoje, {hora}. As chaves ficam no quadro da porta.'],
   'ivo.chama': ['Hoje abro {hora}. O feijão já tá de pé, falta você.', '{hora} na porta. Tem reserva, tem fila e tem um cliente que já buzinou.', 'Lembrete em verso: {hora} eu abro o portão, você cuida dos carros e eu cuido do feijão.', 'Hoje é {hora}. Vem de sapato fechado e coração aberto.'],
-  'ivo.atrasou': ['Já abri. Tem três carros na calçada e um garçom tentando dar ré.', 'Cadê você? Eu mesmo estacionei um. Ficou um poema. Dos tristes.', 'Aqui já passou da hora. O teu relógio deve ser de enfeite.'],
-  'ivo.perdeu': ['Deixa. Dei teu avental pro cozinheiro. Ele raspou dois e riu.', 'Hoje não precisa mais vir. O último cliente estacionou sozinho, de raiva.', 'Já tô baixando a porta. Amanhã a gente conversa. Eu converso, você ouve.'],
-  'ivo.faltou': ['Ontem senti tua falta. Os para-choques também.', 'Ontem o garçom fez o teu serviço. Hoje ele pediu demissão.', 'Só não te mandei embora porque ninguém mais sobe aquela rampa. Vem hoje.'],
-  'ivo.atraso': ['Chegou tarde, mas chegou. A diária sentiu.', 'Serviço feito. Agora me ensina que horas são no teu relógio.', 'Trabalhou bem pra quem começou no meio.'],
+  'ivo.atrasou': ['Já abri. Tem três carros na calçada e um garçom tentando dar ré.', 'Cadê você? Eu mesmo estacionei um. Ficou um poema. Dos tristes.', 'Aqui já passou da hora. O teu relógio deve ser de enfeite.', 'Sem pressa. O teu avental tá aqui no prego, esperando.'],
+  'ivo.faltou': ['Ontem senti tua falta. Os para-choques também.', 'Ontem o garçom fez o teu serviço. Hoje ele pediu demissão.', 'Ontem dei teu avental pro cozinheiro. Ele raspou dois e riu. Aparece quando der.'],
+  'ivo.atraso': ['Chegou tarde, mas chegou. O cozinheiro já tava de luva pra manobrar.', 'Serviço feito. Agora me ensina que horas são no teu relógio.', 'Trabalhou bem pra quem começou no meio.'],
   'ivo.raspao': ['Tinta de um, para-choque do outro. Isso aqui é garagem, não é ateliê.', 'O cliente perguntou da marca nova na porta. Falei que era do modelo.', 'Raspou. Eu ouvi da cozinha. Com a coifa ligada.'],
   'ivo.bom': ['Hoje você estacionou que nem reza: baixinho e sem erro.', 'Dois clientes elogiaram você e nenhum elogiou a comida. Vou pensar nisso.', 'Que serviço bonito. Se eu chorasse, chorava. É a cebola.'],
   'ivo.meio': ['Deu tudo certo, mais ou menos na ordem.', 'Nenhuma tragédia. Já é mais do que o almoço de ontem.', 'Bom serviço. Amanhã com menos suspense.'],

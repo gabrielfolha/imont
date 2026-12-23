@@ -20,8 +20,6 @@ const jaLa = ({ frota }: MundoDoTurno, sitio: Sitio): Pose[] => frota.carros.map
 
 /** Quanto dura na tela o que se passou antes de o cliente chamar, em segundos. */
 const PASSOU = 3.2;
-/** Um minuto de atraso no relógio do jogo, em segundos da paciência do cliente. */
-const POR_MINUTO = 2;
 
 /** O que o expediente precisa do jogo. */
 export interface Casa extends Calcada {
@@ -74,10 +72,8 @@ export class Expediente implements Plateia {
     return this.plantao.noMapa;
   }
 
-  /** `atraso`, em minutos do jogo: quem já estava na porta esperou por ele. */
-  comecar(atraso = 0): void {
+  comecar(): void {
     const { plantao, turno, casa } = this;
-    if (turno.pedido.tipo === 'buscar') turno.relogio = Math.min(turno.pedido.calma, atraso * POR_MINUTO);
     if (this.naCidade) return casa.noEscuro(() => plantao.abrir(casa.partida));
     casa.abrir(turno.cliente.ficha.id, plantao.palco, () => plantao.comecar(casa.partida));
   }

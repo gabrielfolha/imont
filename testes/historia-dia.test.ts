@@ -23,22 +23,22 @@ const trabalhar = (d: Dia) => {
 };
 
 describe('o relógio', () => {
-  it('ir, trabalhar e voltar leva de 20 a 25 minutos, com o turno de 8 a 10 e tempo de atravessar a cidade', () => {
+  it('ir, trabalhar e voltar leva uns 25 minutos, com o turno de 8 a 10 e dez para atravessar a cidade', () => {
     SEMANA.forEach(({ acorda, turno }, i) => {
       if (!turno) return;
       const d: Dia = { ...diaNovo(), n: i + 1, minuto: acorda };
       const ida = segundosAte(d, turno.entra) / 60;
       const servico = (turno.sai - turno.entra) / RITMO / 60;
-      expect(ida).toBeGreaterThanOrEqual(7.5);
+      expect(ida).toBeGreaterThan(9.99);
       expect(servico).toBeGreaterThanOrEqual(8);
       expect(servico).toBeLessThanOrEqual(10);
       // a volta leva o mesmo que a ida sem folga nenhuma
-      expect(ida + servico + 6).toBeGreaterThanOrEqual(20);
-      expect(ida + servico + 6).toBeLessThanOrEqual(25);
+      expect(ida + servico + 6).toBeGreaterThan(20);
+      expect(ida + servico + 6).toBeLessThan(25.01);
       // aos pedaços ou de uma vez, chega na mesma hora
       const aos = { ...d, avisos: [] as Dia['avisos'] };
-      for (let t = 0; t < 600; t++) andar(aos, 1);
-      andar(d, 600);
+      for (let t = 0; t < 700; t++) andar(aos, 1);
+      andar(d, 700);
       expect(aos.minuto).toBeCloseTo(d.minuto, 6);
     });
   });
@@ -49,10 +49,8 @@ describe('o relógio', () => {
     expect(ate(d, 620)).toEqual(['chama']);
     expect(ate(d, 699)).toEqual([]);
     expect(ate(d, 701)).toEqual(['atrasou']);
-    expect(ate(d, 1200)).toEqual(['perdeu']);
-    expect(d.turno).toBe('perdido');
-    expect(comecarTurno(d)).toBeNull();
-    expect(ate(diaNovo(), 1200)).toEqual(['chama', 'atrasou', 'perdeu']);
+    expect(ate(d, 1200)).toEqual([]);
+    expect(ate(diaNovo(), 1200)).toEqual(['chama', 'atrasou']);
   });
 
   it('a madrugada espera ele dormir', () => {
@@ -108,7 +106,7 @@ describe('o turno', () => {
   it('chegar cedo não obriga a esperar, e o fim é a hora de sair', () => {
     const d = diaNovo();
     ate(d, 610);
-    expect(comecarTurno(d)).toMatchObject({ n: 1, atraso: 0 });
+    expect(comecarTurno(d)).toMatchObject({ n: 1 });
     expect(hora(d.minuto)).toBe('11h30');
     andar(d, 1e5);
     expect(hora(d.minuto)).toBe('16h00');
@@ -116,16 +114,18 @@ describe('o turno', () => {
     expect(comecarTurno(d)).toBeNull();
   });
 
-  it('quem chega tarde ouve, e muito tarde perde meia diária', () => {
-    const [pouco, muito] = [720, 780].map((m) => {
+  it('o turno espera: quem passeou o dia todo o faz inteiro, ganha o mesmo e ouve só uma piada', () => {
+    const naHora = diaNovo();
+    comecarTurno(naHora);
+    const { fala: _, ...igual } = acabarTurno(naHora, BOM);
+    for (const m of [720, 780, 1300]) {
       const d = diaNovo();
       ate(d, m);
-      comecarTurno(d);
-      return acabarTurno(d, BOM);
-    }) as [ReturnType<typeof acabarTurno>, ReturnType<typeof acabarTurno>];
-    expect(pouco).toMatchObject({ diaria: DIARIA, fala: 'ivo.atraso' });
-    expect(muito.diaria).toBe(DIARIA / 2);
-    expect(muito.ivo).toBeLessThan(pouco.ivo);
+      expect(comecarTurno(d)?.n, hora(m)).toBe(1);
+      andar(d, 1e5);
+      expect(Math.abs(d.minuto - m - 270), hora(m)).toBeLessThan(1.01);
+      expect(acabarTurno(d, BOM), hora(m)).toEqual({ ...igual, fala: 'ivo.atraso' });
+    }
   });
 
   it('os cinco primeiros dias são os cinco turnos, na ordem; depois, por regra', () => {
@@ -182,14 +182,11 @@ describe('o tempo livre', () => {
     expect(livre(d)).toBe(true);
   });
 
-  it('dormir vira o dia; faltar custa mais a cada vez', () => {
+  it('dormir vira o dia; de faltas seguidas o patrão comenta uma vez só', () => {
     const d = diaNovo();
-    const a = dormir(d);
-    const b = dormir(d);
-    expect([a.faltou, b.faltou]).toEqual([true, true]);
-    expect(b.ivo).toBeLessThan(a.ivo);
+    expect([dormir(d), dormir(d)]).toEqual([true, false]);
     trabalhar(d);
-    expect(dormir(d)).toEqual({ faltou: false, ivo: 0 });
+    expect(dormir(d)).toBe(false);
     expect(d).toMatchObject({ n: 4, turno: 'antes', avisos: [], faltas: 0 });
   });
 });
@@ -206,7 +203,8 @@ describe('o que fica salvo', () => {
   });
 
   it('dado estragado não quebra', () => {
-    for (const lixo of [null, 3, {}, { n: -2 }, { n: 7, turno: 'antes' }, { n: 1, turno: 'folga', minuto: NaN, feitos: [9, 'a', 2, 2], avisos: ['x'] }]) {
+    // 'perdido' existia nas primeiras versões
+    for (const lixo of [null, 3, {}, { n: -2 }, { n: 2, turno: 'perdido' }, { n: 7, turno: 'antes' }, { n: 1, turno: 'folga', minuto: NaN, feitos: [9, 'a', 2, 2], avisos: ['x'] }]) {
       const d = limparDia(lixo);
       expect(d.turno).toBe(horarioDe(d.n).turno ? 'antes' : 'folga');
       expect(d.minuto).toBe(horarioDe(d.n).acorda);
@@ -233,7 +231,7 @@ describe('a rotina na cidade', () => {
       noEscuro: (texto, trocar) => { mundo.cenas.push(texto); trocar(); },
       cartao: (...c) => mundo.cartoes.push(c),
     };
-    const pedidos: { n: number; atraso: number }[] = [];
+    const pedidos: { n: number }[] = [];
     const trabalho: Trabalho = { pertoDoQuadro: (x, z) => Math.hypot(x - quadro.x, z - quadro.z) < 2.6, comecar: (p) => pedidos.push(p), aoAcabar: () => undefined };
     const rotina = new Rotina(jogo, motor, cidade, trabalho);
     return { motor, casa, mundo, trabalho, rotina, pedidos, correio };
@@ -254,7 +252,7 @@ describe('a rotina na cidade', () => {
     expect(andarAte(m, quadro)).toBe('começar o turno');
     expect(m.rotina.agir()).toBe(true);
     expect(m.pedidos).toHaveLength(1);
-    expect(m.pedidos[0]).toMatchObject({ n: 1, atraso: 0 });
+    expect(m.pedidos[0]).toMatchObject({ n: 1 });
     m.trabalho.aoAcabar(BOM);
     expect(m.motor.caderno.dinheiro).toBe(60 + 20 + DIARIA);
     expect(relacao(m.motor.caderno, 'ivo')).toBeGreaterThan(50);
@@ -268,18 +266,19 @@ describe('a rotina na cidade', () => {
     expect(m.rotina.dica).toBeNull();
   });
 
-  it('o patrão chama de manhã e reclama de quem não foi', () => {
+  it('o patrão chama de manhã, brinca com quem não foi, e isso não custa nada', () => {
     const m = montar();
     const recados: string[] = [];
     m.motor.ouvintes = { ...m.motor.ouvintes, recado: (de) => recados.push(de) };
     m.mundo.pe = { x: 1e4, z: 1e4 };
     for (let t = 0; t < 60 * 25; t++) m.rotina.passo(1);
-    expect(recados).toEqual(['ivo', 'ivo', 'ivo']);
+    expect(recados).toEqual(['ivo', 'ivo']);
+    expect(andarAte(m, quadro)).toBe('começar o turno');
     andarAte(m, m.casa.porta);
     m.rotina.agir();
-    expect(recados).toHaveLength(4);
+    expect(recados).toHaveLength(3);
     expect(m.motor.caderno.recados.every((r) => !/[{}]/.test(r.texto))).toBe(true);
-    expect(relacao(m.motor.caderno, 'ivo')).toBeLessThan(50);
+    expect(relacao(m.motor.caderno, 'ivo')).toBe(relacao(cadernoNovo(), 'ivo'));
   });
 
   it('dá para morar em outro portão, e é lá que se dorme', () => {
@@ -325,7 +324,7 @@ describe('a rotina na cidade', () => {
   });
 
   it('toda despedida do patrão tem fala', () => {
-    for (const k of ['primeiro', 'chama', 'atrasou', 'perdeu', 'faltou', 'atraso', 'raspao', 'bom', 'meio', 'ruim']) expect(FALAS[`ivo.${k}`]?.length, k).toBeGreaterThan(0);
+    for (const k of ['primeiro', 'chama', 'atrasou', 'faltou', 'atraso', 'raspao', 'bom', 'meio', 'ruim']) expect(FALAS[`ivo.${k}`]?.length, k).toBeGreaterThan(0);
     expect(turnoDeHoje(diaNovo()).semente).toBeGreaterThan(0);
   });
 });

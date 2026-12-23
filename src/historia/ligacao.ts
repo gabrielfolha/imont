@@ -247,7 +247,8 @@ export class Historia {
       this.placas.atualizar(x, z);
       this.marcar();
       const { andando } = this.doDia;
-      if (andando && livre(motor.caderno.dia)) this.correio.passou(andando, motor);
+      // quem foi até lá quer conversa, mesmo antes do trabalho
+      if (andando && motor.caderno.dia.turno !== 'dentro') this.correio.passou(andando, motor);
     }
     if ((r.guardar -= dt) <= 0) {
       r.guardar = GUARDAR;
