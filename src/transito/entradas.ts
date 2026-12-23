@@ -31,6 +31,8 @@ const SOBRA = 25;
 export class Entradas {
   /** Quem espera um lugar para entrar. */
   readonly fora = new Set<Motorista>();
+  /** Quantos carros comuns cabem na rua agora. */
+  limite = Infinity;
   /** Nulo: o bairro inteiro. */
   foco: Foco | null = null;
   /** Dá para um carro surgir ou sumir aqui sem ninguém ver? */
@@ -47,7 +49,9 @@ export class Entradas {
 
   /** Espalha os que ainda estão fora pelas ruas, longe uns dos outros. `aoEntrar` conta cada um. */
   espalhar(aoEntrar: () => void): void {
+    let cabem = this.limite;
     for (const m of [...this.fora]) {
+      if (!m.linha && cabem-- <= 0) continue;
       const minhas = this.ruasDe(m);
       for (let i = 0; i < 60 && this.fora.has(m) && minhas.length; i++) {
         const via = this.sortear(minhas);
@@ -64,18 +68,36 @@ export class Entradas {
   /** Um passo: tira quem foi longe demais e tenta pôr na rua quem espera. */
   passo(naRua: readonly Motorista[], aoEntrar: () => void): void {
     const { foco } = this;
-    if (foco) {
-      for (const m of naRua) {
-        if (this.fora.has(m)) continue;
-        const c = m.veiculo.comprimento;
-        const p = m.em(m.s - c / 2);
-        const longe = Math.hypot(p.x - foco.x, p.z - foco.z) - foco.longe;
-        if (longe > foco.longe || (longe > SOBRA && this.sumido(c, (s) => m.em(m.s - s)))) this.fora.add(m);
+    if (!foco) {
+      for (const m of this.fora) this.tentarNaPonta(m, aoEntrar);
+      return;
+    }
+    let comuns = 0;
+    for (const m of naRua) if (!m.linha && !m.naVaga && !this.fora.has(m)) comuns++;
+    for (const m of naRua) {
+      // o batido fica até quem cuida da física dele o recolher
+      if (this.fora.has(m) || m.solto) continue;
+      const c = m.veiculo.comprimento;
+      const p = m.pose;
+      const longe = Math.hypot(p.x - foco.x, p.z - foco.z) - foco.longe;
+      const some = () => this.sumido(c, m.manobra ? () => p : (s) => m.em(m.s - s));
+      // a rua esvazia de noite sem ninguém ver: vai embora quem já está fora de vista
+      const demais = comuns > this.limite && !m.linha && !m.manobra && longe > foco.perto - foco.longe;
+      // quem vem para uma vaga pode dar uma volta por fora
+      if (longe > foco.longe || (!m.chegada && (longe > SOBRA || demais) && some())) {
+        this.fora.add(m);
+        if (!m.linha && !m.naVaga) comuns--;
       }
     }
+    const espera: Motorista[] = [];
     for (const m of this.fora) {
-      if (foco) for (let i = 0; i < TENTA && this.fora.has(m); i++) this.tentarPerto(m, foco, aoEntrar);
-      else this.tentarNaPonta(m, aoEntrar);
+      if (m.linha) for (let i = 0; i < TENTA && this.fora.has(m); i++) this.tentarPerto(m, foco, aoEntrar);
+      else espera.push(m);
+    }
+    for (let i = Math.min(TENTA * 3, (this.limite - comuns) * TENTA); i > 0 && espera.length; i--) {
+      const k = Math.floor(this.sorte() * espera.length);
+      this.tentarPerto(espera[k]!, foco, aoEntrar);
+      if (!this.fora.has(espera[k]!)) espera.splice(k, 1);
     }
   }
 

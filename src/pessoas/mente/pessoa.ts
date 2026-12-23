@@ -79,6 +79,8 @@ export class Pessoa implements Vizinho {
    * passando pela porta ou sentada, e `fora` não está à vista de ninguém.
    */
   guia: 'mente' | 'cena' | 'carro' | 'fora' = 'mente';
+  /** Anda no asfalto, ao lado de um carro parado: quem dirige tem de vê-la. */
+  naPista = false;
   /** Para onde olha: x, altura acima do chão dali, z. */
   olhar: V3 | null = null;
   humor = 0;
@@ -146,6 +148,7 @@ export class Pessoa implements Vizinho {
   /** Aparece noutro lugar de uma vez, sem nada do que estava fazendo. */
   largar(x: number, z: number, rumo: number): void {
     Object.assign(this, { x, z, rumo, vx: 0, vz: 0, trajeto: null, parada: null, destino: null, olhar: null, gesto: null, fala: null, distraida: false });
+    this.naPista = false;
     this.gestoAte = this.esperando = this.empacada = 0;
     this.broncaEm = Infinity;
     this.liberada = null;
@@ -281,7 +284,8 @@ export class Pessoa implements Vizinho {
       const v = velocidade(c);
       const longe = Math.hypot(c.forma.x - this.x, c.forma.z - this.z);
       if (longe > 32) continue;
-      const a = v > 0.25 ? aproximar(c, this.x, this.z, this.vx, this.vz, this.raio) : { d: Infinity, t: 0 };
+      // longe demais para chegar nela nos próximos instantes
+      const a = v > 0.25 && longe < v * 2.2 + 9 ? aproximar(c, this.x, this.z, this.vx, this.vz, this.raio) : { d: Infinity, t: 0 };
       if (a.d < 0.45 && a.t < 1.9 && v > 0.8) perigo = true;
       if (v > 2.2 && a.d < 0.35 && a.t < (this.distraida ? 0.55 : 1) && this.relogio - this.assustou > 5) this.assustar(m, c);
       // chama a atenção quem vem vindo, quem passa rápido e quem manobra ali do lado
