@@ -35,7 +35,7 @@ describe('câmera de ré em cada carro', () => {
     console.log(`${id}: altura ${onde.y.toFixed(2)} m, ${((onde.z - traseira) * 100).toFixed(0)} cm para dentro da ponta, ${graus(inclinacao).toFixed(0)} graus, para-choque em ${beirada.toFixed(2)}, chão a partir de ${comeca.toFixed(2)} m, guia de (${perto.map((n) => n.toFixed(2))}) a (${longe.map((n) => n.toFixed(2))}), ${levou.toFixed(0)} ms`);
     expect(lataria.point.z).toBeGreaterThan(onde.z);
     expect(beirada, 'beirada do para-choque').toBeGreaterThan(-1);
-    expect(beirada).toBeLessThan(-0.45);
+    expect(beirada).toBeLessThan(-0.5);
     expect(Math.abs(perto[0])).toBeLessThan(1);
     expect(perto[1]).toBeGreaterThan(-1);
     expect(longe[1]).toBeLessThan(0.9);

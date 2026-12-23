@@ -7,10 +7,10 @@ type NaCamera = readonly [x: number, y: number, z: number];
  * Na imagem, x e y vão de -1 a 1, com o lado esquerdo do carro à esquerda, como num espelho.
  */
 export const LENTE = {
-  /** Do meio à beira da imagem, na lente: 57 graus para cada lado. */
-  x: 2 * Math.tan((57 * Math.PI) / 360),
+  /** Do meio à beira da imagem, na lente: 62 graus para cada lado e 46 para cima e para baixo. */
+  x: 2 * Math.tan((62 * Math.PI) / 360),
   /** Largura por altura. */
-  proporcao: 1.5,
+  proporcao: 1.4,
 } as const;
 
 const [MX, MY] = [LENTE.x, LENTE.x / LENTE.proporcao];

@@ -162,12 +162,15 @@ export async function mouse({ pagina, foto }) {
 
 /**
  * Tudo numa ida só: a abertura, a placa de vídeo, as fotos da ré e dos espelhos, o mouse e, com o tempo que sobrar até
- * MINUTOS, o mundo único com a ré engatada em duas janelas. Uma parte que falha não leva as outras.
+ * MINUTOS, o mundo único com a ré engatada em duas janelas. Uma parte que falha não leva as outras. PARTES escolhe
+ * algumas, separadas por vírgula.
  */
 export async function conferirRe({ pagina, foto }) {
   const inicio = Date.now();
   const sobra = () => Number(process.env.MINUTOS ?? 5) - (Date.now() - inicio) / 60_000;
+  const pedidas = process.env.PARTES?.split(',');
   const parte = async (nome, fazer, precisa = 0.3) => {
+    if (pedidas && !pedidas.includes(nome)) return;
     if (sobra() < precisa) return console.log(`== ${nome}: pulado, faltam ${sobra().toFixed(1)} min`);
     console.log(`== ${nome}`);
     try {
@@ -186,7 +189,7 @@ export async function conferirRe({ pagina, foto }) {
   };
   await parte('abertura', () => fluidez({ pagina, foto }));
   await parte('placa', async () => { await abrir(); await medirRe({ pagina }); });
-  await parte('camera', () => cameraRe({ pagina, foto }));
+  await parte('camera', async () => { await abrir(); await cameraRe({ pagina, foto }); });
   await parte('espelhos', async () => { await abrir(); await espelhosDistancia({ pagina, foto }); });
   await parte('mouse', async () => { await abrir(); await mouse({ pagina, foto }); });
   await parte('lugares', async () => {

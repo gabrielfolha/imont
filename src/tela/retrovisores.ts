@@ -44,8 +44,8 @@ const VISTA = 860;
  * Na câmera do motorista: largura do quadro (parte da tela, com teto em pontos), onde ele começa e entre que alturas da tela acaba, para não cobrir o espelho de dentro nem o para-brisa.
  */
 const NO_CANTO = { parte: 0.22, teto: 420, alto: 18, margem: 20, fim: [0.19, 0.262] } as const;
-/** Na ré o espelho direito baixa este tanto (radianos), para mostrar a roda e a guia, e leva este tempo (s). */
-const TOMBO = 0.25;
+/** Na ré o espelho direito baixa este tanto (radianos), para mostrar a roda e a guia sem perder quem está logo atrás, e leva este tempo (s). */
+const TOMBO = 0.16;
 const TEMPO_TOMBO = 0.35;
 
 /** A câmera fica na beira de fora do espelho (m): do meio dele, a porta esconderia a roda de trás. */
