@@ -1,5 +1,5 @@
 import { type PerspectiveCamera, Quaternion, type Scene, Vector3 } from 'three';
-import type { Bordo } from '../bordo';
+import type { CarroDoAtor } from './ator';
 import type { Livre } from '../tela/camera-ape';
 import { CameraAPe } from '../tela/camera-ape';
 import type { CarroDaRua } from '../fisica/frota';
@@ -22,7 +22,7 @@ export class APe {
   readonly quem: Manobrista;
   readonly camera = new CameraAPe();
   private voo: { de: Vector3; giro: Quaternion; fov: number; t: number } | null = null;
-  private bordo!: Bordo;
+  private bordo!: CarroDoAtor;
   /** Chamada quando ele senta ao volante ou pisa na rua. */
   aoTrocar: (fora: boolean) => void = () => undefined;
   /** Vai entrar num carro que não é o último em que esteve. */
@@ -41,7 +41,7 @@ export class APe {
     this.quem = new Manobrista(cena, avisar);
   }
 
-  assumir(b: Bordo): void {
+  assumir(b: CarroDoAtor): void {
     this.bordo = b;
     this.quem.assumir(b, (x, z, raio) => this.multidao.parados(x, z, raio, []));
   }
@@ -99,10 +99,12 @@ export class APe {
     this.conferir();
   }
 
-  /** Começa de pé na rua, sem ter descido de carro nenhum. `chao` é a altura do piso ali. */
+  /** Aparece de pé, sem ter descido de carro nenhum, com a câmera atrás dele. `chao` é a altura do piso ali. É um corte: faça no escuro. */
   comecar({ x, z, rumo }: Pose, chao: number): void {
-    this.quem.porEm(x, z, rumo, chao + 1);
-    this.camera.comecar(rumo);
+    const { mundo } = this.bordo.partida;
+    const olha = CameraAPe.comEspaco(rumo, [x, chao, z], (de, direcao, ate) => mundo.livre(de, direcao, ate));
+    this.quem.porEm(x, z, olha, chao + 1);
+    this.camera.comecar(olha);
     this.voo = null;
     this.conferir();
   }

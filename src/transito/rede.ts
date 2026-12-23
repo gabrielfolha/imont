@@ -1,5 +1,5 @@
 import type { RedeAPe } from '../pessoas/mente/rede';
-import type { Linha } from './linha';
+import type { Linha, P2 } from './linha';
 import type { Semaforo } from './semaforo';
 
 /** Um pedaço de pista em que se anda numa direção só: um quarteirão ou o caminho de uma rua à outra dentro do cruzamento. */
@@ -7,6 +7,12 @@ export interface Via {
   id: string;
   linha: Linha;
   largura: number;
+  /** Do meio dela até a guia da direita. */
+  guia: number;
+  /** Largura da calçada da direita. */
+  calcada: number;
+  /** As vias do lado, na mesma rua. */
+  aoLado?: { esquerda: string | null; direita: string | null; mesmoSentido: boolean };
   /** Velocidade de quem tem a pista livre, m/s. */
   limite: number;
   /** Por onde se pode seguir no fim dela. */
@@ -32,9 +38,25 @@ export interface Passagem {
 export interface RedeViaria {
   vias: ReadonlyMap<string, Via>;
   farois: ReadonlyMap<string, Semaforo>;
+  /** Pontos de ônibus: em que metro de cada via para o para-choque da frente. */
+  pontos?: ReadonlyMap<string, number>;
+}
+
+/** Os dois postes de uma faixa com farol, vistos por quem chega de carro. */
+export interface PosteDeFarol {
+  cruzamento: string;
+  /** Farol dos carros que chegam por aqui; nulo onde só se sai do cruzamento. */
+  grupo: string | null;
+  /** Faixa de pedestre que atravessa a rua entre os dois. */
+  faixa: string;
+  direita: P2;
+  esquerda: P2;
+  /** Para onde andam os carros que chegam. */
+  rumo: number;
 }
 
 /** Ruas, faixas e calçadas de um lugar. */
 export interface Bairro extends RedeViaria {
   aPe: RedeAPe;
+  postes: readonly PosteDeFarol[];
 }

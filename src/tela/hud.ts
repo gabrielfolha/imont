@@ -35,7 +35,7 @@ export class Hud {
   private readonly escrito = new Map<HTMLElement, string>();
 
   constructor() {
-    this.lembrarTeclas([['H', 'teclas'], ['T', 'ajustes'], ['C', 'câmera'], ['Esc', 'menu']]);
+    this.lembrarTeclas([['H', 'teclas'], ['T', 'ajustes'], ['Esc', 'menu']]);
     this.raiz.append(
       this.baloes.raiz,
       this.marcador.raiz,

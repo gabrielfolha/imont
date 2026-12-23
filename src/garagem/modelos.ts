@@ -1,7 +1,10 @@
 import { Mesh, type MeshPhysicalMaterial } from 'three';
 import { type FichaCarro, type ItemGaragem, type ModeloCarro, rodas } from '../carros';
+import type { CarroDaRua } from '../fisica/frota';
+import { DO_JOGADOR } from '../jogo/partida';
 import { SombraDeContato } from '../tela/contato';
-import type { Visual } from './visual';
+import { carroDe } from './catalogo';
+import type { Visual, Visuais } from './visual';
 
 /** Um carro montado, com o visual com que saiu de fábrica. */
 export interface CarroMontado {
@@ -38,4 +41,16 @@ export function montarCarro({ ficha, criar }: ItemGaragem): CarroMontado {
 export function vestir({ modelo, fabrica }: CarroMontado, v: Visual = {}): void {
   modelo.definirCor(v.cor ?? fabrica.cor, v.acabamento ?? fabrica.acabamento);
   modelo.definirRoda(v.roda ?? fabrica.roda);
+}
+
+/** O carro que ele escolheu na garagem: usa a pintura e as rodas dele, dirigido ou não. */
+export const doJogador = (c: CarroDaRua): boolean => c.identidade.dono.id === DO_JOGADOR.id;
+
+/** Como este carro aparece na rua: o do jogador com o que ele escolheu na garagem, os outros só com a cor deles. */
+export function visualNaRua(c: CarroDaRua, visuais: Visuais): Visual {
+  if (!doJogador(c)) return { cor: c.identidade.cor };
+  const { ficha, fabrica } = montarCarro(carroDe(c.carro.ficha.id));
+  const v = visuais[ficha.id] ?? {};
+  // a roda de fábrica não se repete aqui: a versão leve tem a dela
+  return { cor: v.cor ?? fabrica.cor, acabamento: v.acabamento ?? fabrica.acabamento, ...(v.roda && v.roda !== fabrica.roda && { roda: v.roda }) };
 }

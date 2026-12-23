@@ -43,10 +43,14 @@ export class MundoUnico implements PorCima {
       doZero: () => this.doZero(),
     });
     this.painel = painelAjustes(jogo.ajustes, jogo.opcoes, () => this.usarOpcoes());
-    jogo.hud.lembrarTeclas([['H', 'teclas'], ['Tab', 'celular'], ['C', 'câmera'], ['Esc', 'menu']]);
+    jogo.hud.lembrarTeclas([['H', 'teclas'], ['Tab', 'celular'], ['Esc', 'menu']]);
     app.append(this.menu.raiz, this.painel, this.teclas.raiz);
     jogo.passeio.ajustes = jogo.ajustes;
     this.usarOpcoes();
+    // na garagem, o ponteiro e a roda dele são do prato
+    const naRua = jogo.entrada.aoArrastar;
+    jogo.entrada.aoArrastar = (dx, dy) => (this.naGaragem ? this.garagem!.estudio.arrastar(dx, dy) : naRua(dx, dy));
+    jogo.video.r.domElement.addEventListener('wheel', (e) => this.naGaragem && this.garagem!.estudio.aproximar(e.deltaY), { passive: true });
     addEventListener('pagehide', () => this.guardar());
     document.addEventListener('visibilitychange', () => document.hidden && this.guardar());
     // o jogo começa no menu, com o carro na vitrine
@@ -162,7 +166,9 @@ export class MundoUnico implements PorCima {
     const { jogo } = this;
     // o modelo volta do prato para a rua
     jogo.cena.add(jogo.modelo.grupo);
-    if (id && id !== jogo.passeio.ficha.id) await this.trocarCarro(id);
+    if (id && id !== jogo.opcoes.carro) await this.trocarCarro(id);
+    // a pintura nova é do carro dele, mesmo com ele ao volante de um igual
+    jogo.vestir();
     this.naGaragem = false;
     jogo.hud.raiz.hidden = jogo.cameras.nome === 'vitrine';
     this.mostrarMenu();
@@ -177,7 +183,9 @@ export class MundoUnico implements PorCima {
       const { jogo } = this;
       jogo.opcoes.carro = ficha.id;
       salvarOpcoes(jogo.opcoes);
-      jogo.trocarDeCarro(ficha, this.visuais[ficha.id] ?? {}, (retrovisores) => jogo.passeio.trocarCarro(ficha, retrovisores));
+      // ao volante do carro de outra pessoa, o dele é um dos que estão parados
+      if (jogo.historia?.parados.trocarMeu(ficha)) return;
+      jogo.trocarDeCarro(ficha, (retrovisores) => jogo.passeio.trocarCarro(ficha, retrovisores));
       this.usarOpcoes();
     } finally {
       cobre.remove();

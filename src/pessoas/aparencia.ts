@@ -126,6 +126,7 @@ const DE_TRABALHO = { estampaBaixo: 'lisa', calcado: 'bota', corCalcado: '#1b1c1
 /** Gente que trabalha na rua e no comércio, para a cidade não ter só passante. */
 export const UNIFORMES = {
   manobrista: aparencia({ altura: 1.74, cima: 'social', corCima: '#f4f1e8', colete: '#8f2430', gravata: '#1b1c1f', corDetalhe: '#d9a441', corBaixo: '#1f2024', estampaBaixo: 'lisa', calcado: 'sapato', corCalcado: '#17181a', pele: '#c08558', cabelo: 'curto' }),
+  motorista: aparencia({ ...DE_TRABALHO, corCima: '#8fb4d8', cima: 'social', gravata: '#1f3d5c', corDetalhe: '#f4f1e8', corBaixo: '#1f2a3a', calcado: 'sapato', oculos: 'sol', cabelo: 'curto', barba: 'bigode', peso: 0.45, pele: '#a86f47' }),
   gari: aparencia({ ...DE_TRABALHO, corCima: '#ef6c1a', estampa: 'refletiva', corDetalhe: '#e9f0c8', cima: 'manga-longa', corBaixo: '#ef6c1a', estampaBaixo: 'refletiva', chapeu: 'bone', corChapeu: '#ef6c1a', pele: '#855132' }),
   frentista: aparencia({ ...DE_TRABALHO, corCima: '#1f7a4a', corDetalhe: '#f0b429', cima: 'polo', estampa: 'faixa', corBaixo: '#2a2d33', chapeu: 'bone', corChapeu: '#1f7a4a' }),
   mercado: aparencia({ ...DE_TRABALHO, silhueta: 'f', altura: 1.62, cabelo: 'coque', corCima: '#f4f1e8', corDetalhe: '#c23a2f', cima: 'polo', avental: '#c23a2f', corBaixo: '#2a2d33', calcado: 'tenis' }),

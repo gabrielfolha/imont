@@ -5,6 +5,7 @@
 //   IMONT_REDE=1.5 entrega os arquivos a 1,5 MB por segundo, somando todos, com o código comprimido como no GitHub Pages
 //   IMONT_CONSULTA='?cidade' abre o jogo com essa consulta no endereço
 //   roteiros em ferramentas/roteiros-jogo.mjs; fotos em ferramentas/saida/jogo-*.png
+import { rmdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { mkdir, readFile, rmdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -13,11 +14,13 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { transformWithOxc } from 'vite';
 import * as daCidade from './roteiros-cidade.mjs';
+import * as daHistoria from './roteiros-historia.mjs';
 import * as dasMissoes from './roteiros-jogo.mjs';
 import * as doJogador from './roteiros-jogador.mjs';
 import * as doMundoUnico from './roteiros-unico.mjs';
+import * as daVida from './roteiros-vida.mjs';
 
-const roteiros = { ...dasMissoes, ...daCidade, ...doMundoUnico, ...doJogador };
+const roteiros = { ...dasMissoes, ...daCidade, ...daHistoria, ...doMundoUnico, ...doJogador, ...daVida };
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const [nome = 'geral', largura = '1440', altura = '900', proporcao = '1'] = process.argv.slice(2);
@@ -69,6 +72,13 @@ const servidor = createServer(async (req, res) => {
 await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
 let navegador;
 let codigo = 0;
+// um roteiro preso não segura o navegador, nem a trava dos outros
+const LIMITE = Number(process.env.IMONT_LIMITE ?? 180);
+setTimeout(() => {
+  console.error(`o roteiro ${nome} passou de ${LIMITE} segundos: desisti`);
+  if (trava) rmdirSync(trava);
+  process.exit(2);
+}, LIMITE * 1000).unref();
 try {
   navegador = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', ...(process.env.IMONT_SEM_LIMITE ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])] });
   const pagina = await navegador.newPage({ viewport: { width: Number(largura), height: Number(altura) }, deviceScaleFactor: Number(proporcao) });

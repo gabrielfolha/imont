@@ -12,7 +12,7 @@ import { lerVisuais } from './garagem/visual';
 import type { Jolt } from './fisica/jolt';
 import { type V3, rumoDe } from './fisica/matematica';
 import type { Encaixe } from './jogo/avaliacao';
-import { lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
+import { gravar, ler, lerAjustes, lerOpcoes, salvarOpcoes } from './jogo/ajustes';
 import { type Acao, Entrada } from './jogo/entrada';
 import { FASES } from './jogo/fases';
 import { type Palco, escola } from './jogo/palco';
@@ -20,6 +20,7 @@ import { PASSO, type Partida } from './jogo/partida';
 import { Progresso } from './jogo/progresso';
 import type { TurnoEscalado } from './jogo/turno/escala';
 import type { Sitio } from './jogo/turno/sitio';
+import type { Fechamento } from './jogo/turno/turno';
 import { meioDaVaga } from './jogo/via';
 import type { Vaga } from './mapa/missoes';
 import type { Mapa } from './mapa/mapa';
@@ -30,6 +31,7 @@ import { alarme, moedas } from './som/turno';
 import { APe } from './pessoas/a-pe';
 import { Barulho } from './pessoas/barulho';
 import { Elenco, type Ponto, Vizinhos } from './pessoas/elenco';
+import { baralho } from './pessoas/falas';
 import { Gente } from './pessoas/gente3d';
 import { formaDoCarro } from './pessoas/mente/plano';
 import { ruaDasQueixas } from './pessoas/queixas';
@@ -143,6 +145,7 @@ export class Jogo {
     this.entrada = new Entrada(this.video.r.domElement, this.ajustes, this.opcoes);
     cenario.cena.add(this.pisca.grupo);
     this.bordo = this.embarcar(this.opcoes.carro);
+    baralho.lembrar({ ler: () => ler('imont.falas'), gravar: (d) => gravar('imont.falas', d) });
     this.aPe = new APe(cenario.cena, this.gente.multidao, (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
     this.aPe.assumir(this.bordo);
     this.aPe.aoTrocar = (fora) => this.trocarDeLugar(fora);
@@ -429,6 +432,9 @@ export class Jogo {
     this.hud.porTurno(null);
   }
 
+  /** Quem chamou o turno quer saber como ele foi, no lugar do cartão do fim. */
+  aoFecharTurno: ((f: Fechamento) => void) | null = null;
+
   /** O que o turno do manobrista pede ao jogo. */
   private readonly casa: Casa = ((jogo: Jogo) => ({
     get partida() {
@@ -487,6 +493,10 @@ export class Jogo {
     },
     ganhou: (valor) => jogo.som.em(1, 0, (s) => moedas(s, valor)),
     fechou: (f) => {
+      if (jogo.aoFecharTurno) {
+        jogo.parar('trocando');
+        return jogo.aoFecharTurno(f);
+      }
       jogo.progresso.anotar(f.id, f.estrelas);
       const { fase } = jogo;
       jogo.mostrarCartao(cartaoTurno(f, FASES[fase]!.nome, () => jogo.jogar(fase, false), fase + 1 < FASES.length ? () => jogo.jogar(fase + 1) : null));

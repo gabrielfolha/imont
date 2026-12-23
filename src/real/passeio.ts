@@ -8,7 +8,7 @@ import { Mundo } from '../fisica/mundo';
 import type { PisoEm } from '../fisica/pisos';
 import type { Ajustes } from '../jogo/ajustes';
 import { Cambio, type ModoCambio } from '../jogo/cambio';
-import { type ComandoCompleto, DO_JOGADOR, PASSO, type Partida } from '../jogo/partida';
+import { type ComandoCompleto, type ComandosDeixados, DO_JOGADOR, PASSO, type Partida } from '../jogo/partida';
 import { Pedais } from '../jogo/pedais';
 import { Setas } from '../jogo/setas';
 
@@ -23,6 +23,7 @@ export class Passeio implements NaTela {
   readonly mundo: Mundo;
   /** Todos os carros da cidade que estão na física, com o do jogador junto. */
   readonly frota: Frota;
+  /** O carro em que o jogador está ou de que acabou de sair. */
   dele: CarroDaRua;
   /** Os carros parados na guia: viram de verdade quando o jogador chega perto. */
   readonly estacionados: Estacionados;
@@ -36,10 +37,12 @@ export class Passeio implements NaTela {
   readonly setas = new Setas();
   cambio: Cambio;
   readonly missao = { nome: 'Cidade', instrucao: 'Dirija à vontade.' };
-  /** Aqui o jogador está sempre ao volante. */
-  readonly dirigindo = true;
+  /** Há alguém ao volante. Sem ninguém, o motor fica desligado e o carro parado não custa conta. */
+  dirigindo = true;
   tempo = 0;
   toques = 0;
+  /** Chamado ao fim de cada passo da física, com os contatos dele ainda à mão. */
+  aoPassar: (dt: number) => void = () => undefined;
   private sobra = 0;
 
   constructor(J: Jolt, public ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
@@ -76,6 +79,7 @@ export class Passeio implements NaTela {
     this.pedais.zerar();
     this.setas.zerar();
     this.sobra = 0;
+    this.prender();
     this.frota.saltar(this.dele);
     return true;
   }
@@ -91,11 +95,54 @@ export class Passeio implements NaTela {
     this.cambio = new Cambio(this.cambio.modo, ficha.transmissao);
     this.pedais.zerar();
     this.setas.zerar();
+    this.prender();
+  }
+
+  /** Carro sem ninguém não pode ir embora só por ter sido posto noutro lugar. */
+  private prender(): void {
+    const { carro, ficha } = this;
+    if (!this.dirigindo) carro.pedais = { ...carro.pedais, marcha: ficha.transmissao.tipo === 'manual' ? '1' : 'P', freioMao: 1 };
+  }
+
+  /** Desce do carro. Ele fica onde está e como está: marcha, freio de mão, volante, pneus e lataria. */
+  largar(): void {
+    if (!this.dirigindo) return;
+    const { carro } = this;
+    carro.pedais = { ...carro.pedais, marcha: this.cambio.marcha, acelerador: 0, freio: 0 };
+    carro.ocupado = false;
+    carro.trem.zerar();
+    this.pedais.zerar();
+    // o pisca-alerta continua com a chave desligada; a seta, não
+    if (!this.setas.alerta) this.setas.zerar();
+    this.dirigindo = false;
+  }
+
+  /** A pé, vai entrar neste carro. Ele ainda está como o dono deixou. */
+  escolher(quem: CarroDaRua): void {
+    this.largar();
+    if (quem === this.dele) return;
+    this.setas.zerar();
+    this.dele = quem;
+    this.ficha = quem.carro.ficha;
+    this.mundo.dirigido = quem.carro;
+  }
+
+  /** Senta ao volante. Devolve os comandos como estavam neste carro. */
+  assumir(): ComandosDeixados {
+    const { carro } = this;
+    const { marcha, volante, freioMao } = carro.pedais;
+    this.dirigindo = true;
+    carro.trem.zerar();
+    carro.ocupado = true;
+    carro.acordar();
+    this.cambio = new Cambio(this.cambio.modo, this.ficha.transmissao);
+    this.cambio.receber(marcha);
+    return { volante, freioMao };
   }
 
   private nascer(ficha: FichaCarro, pos: V3, rot: Quat, retrovisores?: V3[]): CarroDaRua {
     const c = this.frota.por({ nome: 'carro', forma: { tipo: 'carro', ficha, cor: '#ffffff' }, pos, rot }, { retrovisores, dono: DO_JOGADOR });
-    c.carro.ocupado = true;
+    c.carro.ocupado = this.dirigindo;
     this.mundo.dirigido = c.carro;
     return c;
   }
@@ -114,15 +161,20 @@ export class Passeio implements NaTela {
   }
 
   passo(c: ComandoCompleto): void {
+    if (this.dirigindo) this.dirigir(c);
+    this.frota.passo(PASSO);
+    this.setas.passo(this.carro.pedais.volante * this.carro.geometria.volanteMaximo, PASSO);
+    this.tempo += PASSO;
+    this.aoPassar(PASSO);
+  }
+
+  private dirigir(c: ComandoCompleto): void {
     const a = this.ajustes;
     const v = this.carro.velocidade;
     const decisao = this.cambio.passo(c, v, PASSO);
     const pes = this.pedais.passo(decisao, c.analogico, c.meioPe, a, PASSO, v);
     this.carro.ajustes = { acelerador: a.forcaAcelerador, freio: a.forcaFreio, marchaLenta: a.marchaLenta, suspensao: a.suspensao };
     this.carro.pedais = { marcha: decisao.marcha, ...pes, freioMao: c.freioMao, volante: c.volante };
-    this.frota.passo(PASSO);
-    this.setas.passo(this.carro.pedais.volante * this.carro.geometria.volanteMaximo, PASSO);
-    this.tempo += PASSO;
   }
 
   /** Estado para desenhar agora, entre os dois últimos passos. */
@@ -132,7 +184,7 @@ export class Passeio implements NaTela {
 
   /** Acelerando com o freio de mão puxado. */
   get resistindo(): boolean {
-    return this.carro.pedais.freioMao > 0.5 && this.pedais.acelerador.valor > 0.12;
+    return this.dirigindo && this.carro.pedais.freioMao > 0.5 && this.pedais.acelerador.valor > 0.12;
   }
 
   get pneus(): { uso: number; guia: boolean } {

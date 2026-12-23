@@ -26,7 +26,7 @@ export interface FarolDePe {
   resta: number;
 }
 
-export type TipoEvento = 'susto' | 'encostou' | 'reclamou' | 'agradeceu' | 'atropelado' | 'levantou';
+export type TipoEvento = 'susto' | 'encostou' | 'reclamou' | 'agradeceu' | 'atropelado' | 'levantou' | 'fotografou';
 
 /** A pancada de um carro em alguém. */
 export interface Golpe {
@@ -143,6 +143,16 @@ export class Pessoa implements Vizinho {
     return [this.x, this.aparencia.altura * 0.92, this.z];
   }
 
+  /** Aparece noutro lugar de uma vez, sem nada do que estava fazendo. */
+  largar(x: number, z: number, rumo: number): void {
+    Object.assign(this, { x, z, rumo, vx: 0, vz: 0, trajeto: null, parada: null, destino: null, olhar: null, gesto: null, fala: null, distraida: false });
+    this.gestoAte = this.esperando = this.empacada = 0;
+    this.broncaEm = Infinity;
+    this.liberada = null;
+    this.quer = { vx: 0, vz: 0 };
+    Object.assign(this.antes, { x, z, rumo });
+  }
+
   /** Segue por um caminho novo a partir de onde está. */
   seguir(t: Trajeto): void {
     this.trajeto = t;
@@ -195,6 +205,12 @@ export class Pessoa implements Vizinho {
 
   dizer(texto: string, segundos = 1.6 + texto.length * 0.06): void {
     this.fala = { texto, resta: segundos };
+  }
+
+  /** Olha para este carro por um tempo, sem parar o que está fazendo. */
+  reparar({ forma }: CarroVisto, segundos: number): void {
+    this.olhar = [forma.x, 0.9, forma.z];
+    this.olhouAte = this.relogio + segundos;
   }
 
   /** Está caída. Enquanto se levanta, outra pancada derruba de novo. */

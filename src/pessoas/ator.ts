@@ -15,7 +15,7 @@ import type { LadoCarro } from './portas';
 
 export type Modo = 'dentro' | 'saindo' | 'aPe' | 'indo' | 'entrando';
 /** O carro como o ator precisa dele. */
-export type CarroDoAtor = Pick<Bordo, 'ficha' | 'modelo' | 'partida'>;
+export type CarroDoAtor = Pick<Bordo, 'ficha' | 'modelo' | 'partida' | 'pronto'>;
 
 /** Quem anda com a física do lugar, senta no carro e passa pela porta dele: a base do personagem do jogador. */
 export class Ator {
