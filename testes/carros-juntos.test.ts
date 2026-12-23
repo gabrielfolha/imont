@@ -52,6 +52,13 @@ describe('carros parados num desenho só', () => {
     expect(meio.malha.instanceCount).toBe(0);
   });
 
+  it('a malha do meio nasce vazia, mas já com a cor de quatro canais e a de cada carro, que o shader da abertura pede', () => {
+    const { malha } = criarMeio();
+    expect([malha.visible, malha.instanceCount]).toEqual([false, 0]);
+    expect(malha.geometry.attributes.color!.itemSize).toBe(4);
+    expect((malha as unknown as { _colorsTexture: unknown })._colorsTexture).not.toBeNull();
+  });
+
   it('bloco sem carro nenhum não desenha nada', () => {
     expect(new FrotaParada([], criarMeio()).grupo.children).toEqual([]);
   });

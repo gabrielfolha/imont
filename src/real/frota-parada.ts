@@ -23,6 +23,8 @@ export function criarMeio(): CarrosJuntos {
   // cada carro é cortado sozinho: o grupo dá a volta em quem joga e está sempre na vista
   meio.malha.frustumCulled = false;
   meio.malha.castShadow = true;
+  // um carro entra e sai: vazia, a malha não diz que dados traz em cada ponto, e o shader feito na abertura seria outro, que nem compila
+  meio.sair(meio.entrar('hatch91', new Matrix4(), new Color()));
   return meio;
 }
 

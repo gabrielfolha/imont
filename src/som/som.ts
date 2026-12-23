@@ -11,6 +11,8 @@ const BIPE = { frente: 1240, tras: 820, duracao: 0.05, antes: 0.05 };
 /** Sons sintetizados, discretos: motor, pneu e batida. Só liga depois de um clique ou tecla. */
 export class Som {
   private ctx: AudioContext | null = null;
+  /** A mesa montada, calada até o primeiro clique ou tecla. */
+  private mesa: AudioContext | null = null;
   private geral!: GainNode;
   private osc: { o: OscillatorNode; razao: number }[] = [];
   private filtroMotor!: BiquadFilterNode;
@@ -27,10 +29,19 @@ export class Som {
   private teto: DynamicsCompressorNode | null = null;
   ligado = true;
 
+  /** Abrir a placa de som leva um décimo de segundo: feito antes do clique, não trava a rua. */
+  preparar(): void {
+    this.mesa ??= this.montar();
+  }
+
   iniciar(): void {
-    if (this.ctx) return void this.ctx.resume();
+    this.preparar();
+    this.ctx = this.mesa;
+    void this.mesa!.resume();
+  }
+
+  private montar(): AudioContext {
     const c = new AudioContext();
-    this.ctx = c;
     this.geral = c.createGain();
     this.geral.gain.value = 0;
     this.geral.connect(c.destination);
@@ -65,6 +76,7 @@ export class Som {
     o.start();
     this.bipe = { o, g };
     this.rodagem = new Rodagem(c, this.geral, this.ruido, (...e) => this.estalo(...e));
+    return c;
   }
 
   atualizar(p: Partida, tocando: boolean, dentro: boolean): void {
