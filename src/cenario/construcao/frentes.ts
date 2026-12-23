@@ -22,12 +22,17 @@ export interface Frente {
   altura?: number;
 }
 
-const PILAR = 0.24;
+/** Lado do pilar em que o portão se prende. */
+export const PILAR = 0.24;
 /** O portão quase não recua: a colisão da frente do terreno é uma parede só, na linha do muro. */
 const RECUO_PORTAO = -0.02;
 /** Espessura do que está na linha da rua: cabe dentro da caixa de colisão do muro. */
 const ESPESSURA = 0.16;
 const PASSO_DEGRAU = 2.5;
+/** Em quantos degraus se corta um trecho de muro: na ladeira ele não acompanha o chão, desce aos pedaços. */
+export const degrausDoMuro = (comprimento: number, desnivel: number): number => (Math.abs(desnivel) > 0.12 ? Math.max(1, Math.round(comprimento / PASSO_DEGRAU)) : 1);
+/** Altura do portão acima da ponta mais alta da calçada dele. */
+export const altoDoPortao = (tipo: TipoFrente, muro: number, carro: boolean): number => (tipo === 'cerca' ? 1.1 : Math.max(carro ? 2.0 : 1.95, tipo === 'muroAlto' ? muro : 0));
 
 /**
  * Muro, grade ou cerca na frente do terreno, em degraus onde a rua sobe, com os portões abertos nele.
@@ -49,7 +54,7 @@ export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): { topo: number
     const [c0, c1] = [f.chao(v[0]), f.chao(v[1])];
     const base = Math.max(c0, c1);
     const carro = v === f.carro;
-    const topo = base + (f.tipo === 'cerca' ? 1.1 : Math.max(carro ? 2.0 : 1.95, f.tipo === 'muroAlto' ? h : 0));
+    const topo = base + altoDoPortao(f.tipo, h, carro);
     m.marcar('portao');
     m.com({ solo: Math.min(c0, c1) }, () => {
       const desenhar = () => portao(m, v[0] + 0.02, v[1] - 0.02, Math.min(c0, c1) + 0.03, topo, RECUO_PORTAO, f.tipo === 'cerca' ? 'tubos' : f.portao, f.tipo === 'cerca' ? p.detalhe : ferro);
@@ -92,9 +97,7 @@ export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): { topo: number
 }
 
 function corrida(m: Malha, f: Frente, p: Paleta, r: Sorte, a: number, b: number, h: number, alto: number, corpo: Acabamento): void {
-  const n = Math.max(1, Math.round((b - a) / PASSO_DEGRAU));
-  const desnivel = Math.abs(f.chao(a) - f.chao(b));
-  const partes = desnivel > 0.12 ? n : 1;
+  const partes = degrausDoMuro(b - a, f.chao(a) - f.chao(b));
   for (let i = 0; i < partes; i++) {
     const [x0, x1] = [a + ((b - a) * i) / partes, a + ((b - a) * (i + 1)) / partes];
     const [c0, c1] = [f.chao(x0), f.chao(x1)];
@@ -125,10 +128,10 @@ function corrida(m: Malha, f: Frente, p: Paleta, r: Sorte, a: number, b: number,
           const barras = Math.round((x1 - x0) / 0.12);
           for (let k = 0; k < barras; k++) {
             const q = x0 + 0.06 + ((x1 - x0 - 0.12) * k) / Math.max(1, barras - 1);
-            m.caixa(q - 0.009, q + 0.009, topo + 0.05, g1, -0.09, -0.072, p.ferro, 'fedt');
+            m.caixa(q - 0.009, q + 0.009, topo + 0.05, g1, -0.065, -0.047, p.ferro, 'fedt');
           }
         });
-        for (const y of [topo + 0.14, g1 - 0.14]) m.caixa(x0, x1, y, y + 0.03, -0.097, -0.065, p.ferro, 'ftcb');
+        for (const y of [topo + 0.14, g1 - 0.14]) m.caixa(x0, x1, y, y + 0.03, -0.072, -0.04, p.ferro, 'ftcb');
       }
     });
   }
