@@ -78,8 +78,8 @@ const juntar = (a, b) => [0, 1, 2].flatMap((i) => [0, 1, 2].map((k) => a[i * 3] 
 
 /** Quanto cada dedo dobra em repouso, em graus: junta da palma, do meio e da ponta. O mindinho dobra mais. */
 const DOBRAS = { 2: [9, 15, 9], 3: [13, 19, 10], 4: [17, 21, 11], 5: [20, 22, 12], 1: [20, 10, 14] };
-/** Quanto do leque dos dedos se fecha: mão solta não fica espalmada. */
-const JUNTA = 0.78;
+/** Quanto do leque dos dedos se fecha: na mão solta um dedo encosta no outro, e as pontas se juntam um pouco. */
+const JUNTA = 1.12;
 
 /**
  * Dobra os dedos. O giro é o mesmo para todas as variações (sai da forma do homem) e as juntas são contas lineares,

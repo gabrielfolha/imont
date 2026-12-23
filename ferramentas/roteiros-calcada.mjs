@@ -51,7 +51,15 @@ const ferramentas = () => {
       aPe.suavizar = () => undefined;
       aPe.enquadrar = (camera) => { camera.fov = fov; camera.position.set(...a); camera.lookAt(...b); return true; };
     },
-    /** Um pedaço reto de calçada, perto de quem joga, todo ao sol ou todo na sombra. */
+    /** O melhor pedaço de calçada que houver: comprido e ao sol, se der; senão mais curto, e por fim com sol e sombra misturados. */
+    trecho(tamanho = 13) {
+      for (const t of [tamanho, tamanho * 0.75, tamanho * 0.5]) for (const sol of [true, false, null]) {
+        const q = this.calcada(sol, t);
+        if (q) return q;
+      }
+      throw new Error('não há calçada reta por perto');
+    },
+    /** Um pedaço reto de calçada, perto de quem joga, todo ao sol ou todo na sombra. Sem `sol`, tanto faz. */
     calcada(sol, tamanho = 13) {
       const { x, z } = aPe.quem;
       const l = [];
@@ -64,7 +72,7 @@ const ferramentas = () => {
         for (let s = 0; s + tamanho <= t; s += 4) {
           const c = [a[0] + ux * s, a[2] + uz * s];
           const pontos = [0.1, 0.35, 0.6, 0.9].map((q) => emSol(c[0] + ux * tamanho * q, c[1] + uz * tamanho * q));
-          if (pontos.every((q) => q === sol)) l.push({ c, ux, uz, largura: p.largura, longe: longe + Math.abs(s - t / 2) * 0.1 });
+          if (sol === null || pontos.every((q) => q === sol)) l.push({ c, ux, uz, largura: p.largura, longe: longe + Math.abs(s - t / 2) * 0.1 });
         }
       }
       return l.sort((p, q) => p.longe - q.longe)[0] ?? null;
@@ -87,7 +95,7 @@ const ferramentas = () => {
   };
 };
 
-async function comecar(pagina) {
+export async function comecarNaCalcada(pagina) {
   await pagina.addInitScript(recusarPonteiro);
   await pagina.evaluate(recusarPonteiro);
   await ate(pagina, '(j) => j.historia && j.vida', 60);
@@ -113,7 +121,7 @@ async function comecar(pagina) {
 }
 
 /** Anda tantos segundos de jogo, desenhando cada quadro, e para. */
-const andar = (pagina, s) => pagina.evaluate((t) => window.__cal.andar(t), s);
+export const andarParado = (pagina, s) => pagina.evaluate((t) => window.__cal.andar(t), s);
 
 /** O rosto de quem tem o cabelo assim, bem de perto: a linha do cabelo é o que mais denuncia. */
 const rosto = async (pagina, foto, nome, silhueta, cabelos) => {
@@ -131,7 +139,7 @@ const rosto = async (pagina, foto, nome, silhueta, cabelos) => {
     return p.aparencia.cabelo;
   }, [silhueta, cabelos]);
   if (!achou) return console.log(`rosto ${nome}: ninguém assim`);
-  await andar(pagina, 0.9);
+  await andarParado(pagina, 0.9);
   await foto(`calcada-rosto-${nome}`);
 };
 
@@ -145,19 +153,19 @@ const grupo = async (pagina, foto, sol, quais, nome) => {
     return true;
   }, [sol, quais]);
   if (!achou) return console.log(`${nome}: não achei calçada`);
-  await andar(pagina, 1.5);
+  await andarParado(pagina, 1.5);
   await foto(`calcada-${nome}`);
   await pagina.evaluate((l) => { window.__cal.formar(window.__trecho, l, { costas: true }); }, quais);
-  await andar(pagina, 0.7);
+  await andarParado(pagina, 0.7);
   await foto(`calcada-${nome}-costas`);
 };
 
 /** O manobrista de costas e de rosto, o elenco na calçada e a entrada no carro. */
 export async function calcada({ pagina, foto }) {
-  await comecar(pagina);
+  await comecarNaCalcada(pagina);
   await pagina.evaluate(() => {
     const { aPe, vida } = window.__imont.jogo;
-    const q = window.__cal.calcada(true) ?? window.__cal.calcada(false);
+    const q = window.__cal.trecho();
     const rumo = Math.atan2(q.ux, q.uz);
     window.__q = { ...q, rumo };
     aPe.comecar({ x: q.c[0], z: q.c[1], rumo }, window.__cal.chao(q.c[0], q.c[1]));
@@ -165,10 +173,10 @@ export async function calcada({ pagina, foto }) {
     window.__cal.formar(q, [6, 7, 8], { de: 8, passo: 1.4 });
     vida.gente.multidao.conversas.length = 0;
   });
-  await andar(pagina, 1.3);
+  await andarParado(pagina, 1.3);
   await foto('calcada-manobrista-costas');
   await pagina.evaluate(() => { window.__imont.jogo.entrada.andar = () => ({ frente: 1, lado: 0, correr: false }); });
-  await andar(pagina, 1.1);
+  await andarParado(pagina, 1.1);
   await foto('calcada-manobrista-andando');
   await pagina.evaluate(() => {
     const { jogo } = window.__imont;
@@ -178,7 +186,7 @@ export async function calcada({ pagina, foto }) {
     const [s, c] = [Math.sin(rumo + 0.45), Math.cos(rumo + 0.45)];
     window.__cal.olhar([x + s * 1.35, 1.62, z + c * 1.35], [x, 1.5, z], 34);
   });
-  await andar(pagina, 0.9);
+  await andarParado(pagina, 0.9);
   await foto('calcada-manobrista-rosto');
   await grupo(pagina, foto, true, [0, 1, 2, 3, 4, 6, 7, 8, 9], 'sol');
   await rosto(pagina, foto, 'preso', 'f', ['rabo', 'coque']);
@@ -188,7 +196,7 @@ export async function calcada({ pagina, foto }) {
   // entrando num carro, visto de lado
   await pagina.evaluate(() => window.__cal.olhar(null));
   console.log('carro', await pagina.evaluate(() => window.__imont.pertoDeUmParado()));
-  await andar(pagina, 1.2);
+  await andarParado(pagina, 1.2);
   await pagina.evaluate(() => {
     const { jogo } = window.__imont;
     const { x, z } = jogo.aPe.quem;
@@ -204,7 +212,7 @@ export async function calcada({ pagina, foto }) {
   });
   await tecla(pagina, 'KeyF');
   for (let i = 0; i < 9; i++) {
-    await andar(pagina, 0.36);
+    await andarParado(pagina, 0.36);
     await foto(`calcada-entrando-${i}`);
   }
   console.log('modo', await pagina.evaluate(() => window.__imont.jogo.aPe.quem.modo));
@@ -213,7 +221,7 @@ export async function calcada({ pagina, foto }) {
 
 /** O cliente do turno na calçada do restaurante, da chegada à entrega da chave. */
 export async function calcadaCliente({ pagina, foto }) {
-  await comecar(pagina);
+  await comecarNaCalcada(pagina);
   await pagina.evaluate(() => {
     const { jogo } = window.__imont;
     const { x, z, rumo } = jogo.indice.lotes.restaurante;
@@ -228,9 +236,9 @@ export async function calcadaCliente({ pagina, foto }) {
   for (const [estado, espera] of [['chegando', 2.2], ['comAChave', 0.3], ['entregando', 0.5]]) {
     for (let t = 0; (await agora()) !== estado; t += 0.25) {
       if (t > 60) throw new Error(`o cliente ficou em ${await agora()}, e não chegou a ${estado}`);
-      await andar(pagina, 0.25);
+      await andarParado(pagina, 0.25);
     }
-    await andar(pagina, espera);
+    await andarParado(pagina, espera);
     await foto(`calcada-cliente-${estado}`);
   }
 }
@@ -267,10 +275,10 @@ export async function calcadaModelos({ pagina, foto }) {
       const [x, , z] = g.pos;
       window.__cal.olhar([x + c * 3.7 + s * 2.3, 1.6, z - s * 3.7 + c * 2.3], [x + c * 0.7 + s * 0.1, 0.85, z - s * 0.7 + c * 0.1], 40);
     }, i);
-    await andar(pagina, 0.4);
+    await andarParado(pagina, 0.4);
     await foto(`modelo-${id}-0`);
     for (const k of [1, 2, 3]) {
-      await andar(pagina, 0.65);
+      await andarParado(pagina, 0.65);
       await foto(`modelo-${id}-${k}`);
     }
     console.log(id, await pagina.evaluate(() => window.__porta.cliente.quem.p.guia));
@@ -279,10 +287,10 @@ export async function calcadaModelos({ pagina, foto }) {
 
 /** A placa de vídeo em escala cheia com 26 pessoas na tela, com elas e sem elas. */
 export async function calcadaCusto({ pagina, foto }) {
-  await comecar(pagina);
+  await comecarNaCalcada(pagina);
   await pagina.evaluate(() => {
     const { jogo } = window.__imont;
-    const q = window.__cal.calcada(true, 22) ?? window.__cal.calcada(false, 22) ?? window.__cal.calcada(true);
+    const q = window.__cal.trecho(22);
     window.__cal.formar(q, Array.from({ length: 26 }, (_, i) => i), { de: 2.6, passo: 0.75 });
     window.__cal.olhar([q.c[0], 1.7, q.c[1]], [q.c[0] + q.ux * 8, 1, q.c[1] + q.uz * 8], 50);
   });

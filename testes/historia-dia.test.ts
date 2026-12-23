@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cadernoNovo, limparCaderno, relacao } from '../src/historia/caderno';
+import { cadernoNovo, limparCaderno, naCasaDeHoje, relacao } from '../src/historia/caderno';
 import { emCasa } from '../src/historia/comeco';
 import { Correio } from '../src/historia/correio';
 import { DIARIA, type Dia, PRONTOS, RITMO, type ResultadoDoTurno, SEMANA, acabarTurno, andar, comecarTurno, diaNovo, dormir, hora, horarioDe, largarTurno, limparDia, livre, segundosAte, turnoDeHoje } from '../src/historia/dia';
@@ -7,7 +7,7 @@ import { FALAS } from '../src/historia/falas';
 import { farolDe, luzDe } from '../src/historia/luz';
 import { Motor } from '../src/historia/motor';
 import { CidadeDaHistoria } from '../src/historia/lugares';
-import { type JogoDoDia, Rotina, olhandoOCarro } from '../src/historia/rotina';
+import { type CasaPorDentro, type JogoDoDia, Rotina, olhandoOCarro } from '../src/historia/rotina';
 import type { Lugar, MundoDaHistoria } from '../src/historia/tipos';
 import { type Trabalho, resultadoDe } from '../src/historia/trabalho';
 import { CameraAPe } from '../src/tela/camera-ape';
@@ -215,6 +215,18 @@ describe('o que fica salvo', () => {
     }
     expect(limparCaderno({ v: 1, onde: { carro: { x: 'a' } } }).onde).toBeNull();
   });
+
+  it('o mapa reservou outro lote: quem nunca escolheu portão muda junto, e com ele o carro que estava em casa', () => {
+    const casa = { x: 10, z: 4, porta: { x: 10, z: 0 } } as Lugar;
+    const [mesmo, outro] = [{ x: 10, z: 0.6 }, { x: 300, z: 80 }];
+    const [emFrente, longe] = [{ carro: { x: 14, z: 5, rumo: 0 }, pe: null }, { carro: { x: 900, z: 5, rumo: 0 }, pe: null }];
+    const c = { ...limparCaderno({ v: 1, dinheiro: 200 }), casa, onde: emFrente };
+    expect(naCasaDeHoje(c, mesmo)).toBe(c);
+    expect(naCasaDeHoje(c, outro)).toEqual({ ...c, casa: null, onde: null });
+    expect(naCasaDeHoje({ ...c, onde: longe }, outro)).toEqual({ ...c, casa: null, onde: longe });
+    const escolheu = { ...c, mudou: true };
+    expect(naCasaDeHoje(escolheu, outro)).toBe(escolheu);
+  });
 });
 
 describe('a rotina na cidade', () => {
@@ -226,7 +238,8 @@ describe('a rotina na cidade', () => {
     const motor = new Motor(cadernoNovo(), cidade, NENHUM, correio.missaoDe);
     const casa = motor.caderno.casa!;
     const mundo = { pe: null as { x: number; z: number } | null, carro: { ...emCasa(casa).carro }, cenas: [] as string[], cartoes: [] as [string, string, number, number][], tomada: null as { x: number; z: number } | null, largou: 0 };
-    const jogo: JogoDoDia = {
+    const jogo: JogoDoDia & { interior: CasaPorDentro | null } = {
+      interior: null,
       get andando() { return mundo.pe; },
       get ateUmCarro() { return mundo.pe ? Math.max(0, Math.hypot(mundo.pe.x - mundo.carro.x, mundo.pe.z - mundo.carro.z) - 0.9) : Infinity; },
       get meuCarro() { return mundo.carro; },
@@ -238,7 +251,7 @@ describe('a rotina na cidade', () => {
     const pedidos: { n: number }[] = [];
     const trabalho: Trabalho = { pertoDoQuadro: (x, z) => Math.hypot(x - quadro.x, z - quadro.z) < 2.6, comecar: (p) => pedidos.push(p), aoAcabar: () => undefined, largar: () => void mundo.largou++ };
     const rotina = new Rotina(jogo, motor, cidade, trabalho);
-    return { motor, casa, mundo, trabalho, rotina, pedidos, correio };
+    return { motor, casa, jogo, mundo, trabalho, rotina, pedidos, correio };
   };
   const andarAte = (m: ReturnType<typeof montar>, p: { x: number; z: number } | null) => {
     m.mundo.pe = p && { x: p.x, z: p.z };
@@ -319,11 +332,63 @@ describe('a rotina na cidade', () => {
     m.rotina.agir();
     expect(andarAte(m, outra.porta)).toBe('dormir');
     expect(andarAte(m, m.casa.porta)).toBe('morar aqui');
+    // ao voltar ao jogo ele ainda mora ali; sem ter escolhido, moraria no lote do mapa
+    const guardado = limparCaderno(JSON.parse(JSON.stringify(m.motor.caderno)));
+    const voltar = (mudou: boolean) => new Motor({ ...guardado, mudou }, cidade, NENHUM, m.correio.missaoDe).caderno.casa!.porta;
+    expect(voltar(true)).toMatchObject({ x: outra.porta.x, z: outra.porta.z });
+    expect(voltar(false)).toMatchObject({ x: m.casa.porta.x, z: m.casa.porta.z });
+    // quem se arrepende e volta à primeira é como se nunca tivesse saído
+    expect(m.motor.caderno.mudou).toBe(true);
+    m.rotina.agir();
+    expect(m.motor.caderno.mudou).toBe(false);
+  });
+
+  it('na casa em que se entra dorme-se na cama, e não no portão; em qualquer outra, no portão', () => {
+    const m = montar();
+    const { x, z } = m.casa.porta;
+    const cama = { x: x + 3, z: z + 9 };
+    const interior = { naCama: false, acorda: { ...cama, rumo: 1 }, vaga: { x: x + 1, z: z + 7, rumo: 2 } };
+    m.jogo.interior = interior;
+    const deitar = () => {
+      interior.naCama = true;
+      const dica = andarAte(m, cama);
+      m.rotina.agir();
+      interior.naCama = false;
+      return dica;
+    };
+    // quem acabou de acordar não tem sono
+    interior.naCama = true;
+    expect(andarAte(m, cama)).toBeNull();
+    interior.naCama = false;
+    m.rotina.dia.minuto = 900;
+    m.mundo.carro = { ...quadro, rumo: 0 };
+    expect(andarAte(m, m.casa.porta)).toBeNull();
+    expect(deitar()).toBe('dormir');
+    expect(m.rotina.dia.n).toBe(2);
+    expect(m.mundo.pe).toEqual(cama);
+    expect(m.mundo.carro).toEqual(interior.vaga);
+    // com a garagem tomada, o carro fica na rua, como em qualquer casa
+    m.rotina.dia.minuto = 900;
+    m.mundo.carro = { ...quadro, rumo: 0 };
+    m.mundo.tomada = interior.vaga;
+    deitar();
+    expect(m.mundo.carro).not.toEqual(interior.vaga);
+    expect(Math.hypot(m.mundo.carro.x - m.casa.x, m.mundo.carro.z - m.casa.z)).toBeLessThan(30);
+    // morando noutro portão, a cama de lá não é a dele
+    const outra = cidade.moradiasPerto(x, z, 250).find((l) => Math.hypot(l.porta.x - x, l.porta.z - z) > 60)!;
+    m.rotina.dia.minuto = 900;
+    andarAte(m, outra.porta);
+    m.rotina.agir();
+    expect(andarAte(m, outra.porta)).toBe('dormir');
+    interior.naCama = true;
+    expect(andarAte(m, cama)).toBeNull();
   });
 
   it('com lotes reservados pelo preparo, a casa e o restaurante são neles', () => {
     const blocos = [...lerCidade().blocos.values()];
-    const [aqui, ali] = [cidade.moradiasPerto(0, 0, 300)[3]!, cidade.moradiasPerto(0, 0, 300).at(-5)!];
+    // em esquina de raio grande a guia livre mais próxima pode ficar longe do portão
+    const boas = cidade.moradiasPerto(0, 0, 300).filter((l) => Math.hypot(l.x - l.porta.x, l.z - l.porta.z) < 15);
+    const [aqui, ali] = [boas[3]!, boas.at(-5)!];
     const lote = (l: Lugar) => ({ ...l.porta, rumo: olhandoOCarro(l) + Math.PI });
     const c = new CidadeDaHistoria({ vias: blocos.flatMap((b) => b.vias), cruzamentos: blocos.flatMap((b) => b.cruzamentos), predios: blocos.flatMap((b) => b.predios), prediosPerto: () => [], lotes: { casa: lote(aqui), restaurante: lote(ali) } });
     for (const [l, de] of [[c.casa(), aqui], [c.marco('restaurante'), ali]] as const) {

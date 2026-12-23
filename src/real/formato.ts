@@ -14,7 +14,7 @@
 import { emPisoDeMarco, naVagaDeMarco } from '../marcos/bloco';
 import { RAMOS, type TipoComercio } from '../marcos/nomes';
 import type { LojaDoTerreo } from '../marcos/tipos';
-import { comInventados } from './lotes-inventados';
+import { type Inventado, comInventados } from './lotes-inventados';
 
 export type TipoVia = 'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico';
 export type PisoVia = 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra';
@@ -183,7 +183,7 @@ export interface Indice {
   relevo: { x0: number; z0: number; passo: number; nx: number; nz: number; base: number };
   partida: { x: number; z: number; rumo: number };
   /** Lotes inventados que o preparo reservou. Pose do meio da frente, na divisa com a calçada: +Z entra no lote e +X corre no sentido do trânsito; `y` é o piso. */
-  lotes?: Partial<Record<'restaurante' | 'casa', LoteReservado>>;
+  lotes?: Partial<Record<'restaurante' | 'casa' | 'posto' | 'mercado', LoteReservado>>;
   creditos: string[];
 }
 
@@ -208,7 +208,7 @@ const lojaCrua = (t: string): LojaDoTerreo => {
  * Do arquivo para metros da cidade. Estações iguais em dois lugares saem com exatamente os mesmos números.
  * O prédio e a árvore que ficam no lugar de um ponto conhecido (src/marcos) saem aqui, uma vez só para todo mundo.
  */
-export function lerBloco(cru: unknown, lado: number): Bloco {
+export function lerBloco(cru: unknown, lado: number, inventados?: readonly Inventado[]): Bloco {
   const b = cru as BlocoCru;
   const [ox, oz] = [b.i * lado * 100, b.j * lado * 100];
   const estacao = (e: number[], k: number, s: number): Estacao => ({ x: (e[k]! + ox) / 100, z: (e[k + 1]! + oz) / 100, y: e[k + 2]! / 100, rumo: e[k + 3]! / 1e4, s });
@@ -245,7 +245,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
       };
     }).filter((p) => !naVagaDeMarco(p)),
     arvores: Array.from({ length: b.arvores.length / 2 }, (_, k): [number, number] => [(b.arvores[k * 2]! + ox) / 100, (b.arvores[k * 2 + 1]! + oz) / 100]).filter(([x, z]) => !emPisoDeMarco(x, z)),
-  });
+  }, inventados);
 }
 
 export const chaveBloco = (i: number, j: number): string => `${i}_${j}`;

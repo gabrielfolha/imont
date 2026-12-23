@@ -10,7 +10,7 @@ import type { Mundo } from '../fisica/mundo';
 import type { Piso, PisoEm } from '../fisica/pisos';
 import type { RestauranteNaCidade } from '../lugares/restaurante/na-cidade';
 import type { MalhaFaixa } from '../mapa/malha';
-import { type Forma2, vistoDeCima } from '../pessoas/mente/plano';
+import { type Forma2, noAndar } from '../pessoas/mente/plano';
 import type { Cameras } from '../tela/cameras';
 import type { Passeio } from './passeio';
 
@@ -35,7 +35,7 @@ function juntar(malhas: readonly MalhaFaixa[]): { posicoes: Float32Array; indice
  */
 export class Lote {
   readonly montado: MapaMontado;
-  private readonly lampadas = new Lampadas();
+  readonly lampadas = new Lampadas();
   /** O alarme do carro que o controle procura. Nasce com o lote para a placa já o conhecer. */
   readonly pisca = new Pisca();
   /** O que não sai do caminho de quem anda por aqui. */
@@ -43,7 +43,7 @@ export class Lote {
 
   constructor(readonly casa: RestauranteNaCidade, cena: Scene, mundo: Mundo, unicos: MateriaisMalha) {
     const { mapa } = casa;
-    this.estorvos = mapa.fixos.filter((o) => o.nome !== 'laje').map(vistoDeCima);
+    this.estorvos = mapa.fixos.filter((o) => o.nome !== 'laje').map(noAndar);
     const { posicoes, indices } = juntar(mapa.malhas());
     mundo.porMalha(posicoes, indices, [0, 0, 0], CAMADA.chao, 0.6);
     for (const o of mapa.fixos) mundo.por(o);

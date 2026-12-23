@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { RITMO } from '../src/pessoas/andante';
+import { Animador } from '../src/pessoas/anim/animador';
+import { sortearAparencia } from '../src/pessoas/aparencia';
+import { criarEsqueleto } from '../src/pessoas/esqueleto';
 import { type Medida, type Quadro, andar } from './passada';
 
 /** A tecla apertada até onde dá 1,3 m/s, o passo de quem anda na rua. */
@@ -16,18 +19,19 @@ describe('andar como gente', () => {
 
   it('a passada e a cadência são as de quem anda a 1,3 m/s', () => {
     const ciclo = (pousos.at(-1)!.t - pousos[0]!.t) / (pousos.length - 1);
-    expect(2 / ciclo).toBeGreaterThan(1.7);
-    expect(2 / ciclo).toBeLessThan(2);
-    expect(1.3 * ciclo).toBeGreaterThan(1.3);
-    expect(1.3 * ciclo).toBeLessThan(1.55);
+    expect(2 / ciclo).toBeGreaterThan(1.85);
+    expect(2 / ciclo).toBeLessThan(2.1);
+    expect(1.3 * ciclo).toBeGreaterThan(1.22);
+    expect(1.3 * ciclo).toBeLessThan(1.42);
   });
-  it('o joelho dobra uns 60° no ar e uns 20° no apoio, e já sai do chão dobrado', () => {
+  // na gravação o joelho de apoio chega a 30°
+  it('o joelho dobra uns 60° no ar e uns 30° quando recebe o peso, e já sai do chão dobrado', () => {
     const noAr = faixa(l.filter((q) => !q.pes.E.noChao).map((q) => q.pes.E.joelho));
     expect(noAr.max).toBeGreaterThan(54);
     expect(noAr.max).toBeLessThan(68);
     const cheio = faixa(l.filter((q) => q.pes.E.noChao && q.pes.E.calcanhar < 0.01).map((q) => q.pes.E.joelho));
     expect(cheio.max).toBeGreaterThan(14);
-    expect(cheio.max).toBeLessThan(25);
+    expect(cheio.max).toBeLessThan(34);
     for (const q of trocas(l, 'sai')) expect(q.pes.E.joelho).toBeGreaterThan(28);
   });
   it('encosta o calcanhar primeiro e solta a ponta por último', () => {
@@ -50,8 +54,30 @@ describe('correr como gente', () => {
     const voa = l.filter((q) => !q.pes.E.noChao && !q.pes.D.noChao).length / l.length;
     expect(voa).toBeGreaterThan(0.25);
     expect(voa).toBeLessThan(0.6);
-    expect(faixa(l.map((q) => q.pes.E.joelho)).max).toBeGreaterThan(90);
+    expect(faixa(l.map((q) => q.pes.E.joelho)).max).toBeGreaterThan(84);
     expect(faixa(l.filter((q) => q.pes.E.noChao).map((q) => q.pes.E.joelho)).max).toBeLessThan(60);
+  });
+});
+
+describe('a gente na rua', () => {
+  it('cada um tem o seu ritmo: ninguém marcha junto', () => {
+    const passos = Array.from({ length: 12 }, (_, i) => {
+      const a = sortearAparencia(100 + i);
+      const anim = new Animador(criarEsqueleto(a), a, 100 + i, () => 0);
+      const c = { x: 0, y: 0, z: 0, rumo: 0, vx: 0, vz: 1.3 };
+      anim.colocar(c);
+      let voltas = 0;
+      for (let [t, antes] = [0, 0]; t < 12; t += 1 / 30) {
+        c.z += 1.3 / 30;
+        anim.atualizar(1 / 30, c);
+        if (anim.passos.fase < antes - 0.5) voltas++;
+        antes = anim.passos.fase;
+      }
+      return voltas + anim.passos.fase;
+    });
+    const media = passos.reduce((a, x) => a + x, 0) / passos.length;
+    expect(Math.max(...passos) - Math.min(...passos)).toBeGreaterThan(1);
+    for (const p of passos) expect(Math.abs(p / media - 1)).toBeLessThan(0.4);
   });
 });
 
@@ -69,7 +95,14 @@ describe('o pé não escorrega', () => {
     expect(m.escorregou.length).toBeGreaterThan(2);
     expect(m.escorregou.reduce((a, x) => a + x, 0) / m.escorregou.length).toBeLessThan(0.025);
     expect(Math.max(...m.escorregou)).toBeLessThan(0.03);
-    expect(Math.max(...m.quadros.map((q) => q.tranco))).toBeLessThan(150);
+    expect(Math.max(...m.quadros.map((q) => q.tranco))).toBeLessThan(110);
+  });
+  it('parar em qualquer ponto do passo não faz o corpo pular', () => {
+    for (let n = 0; n < 8; n++) {
+      const para = 1.6 + n * 0.07;
+      const l = depois(andar((t) => ({ frente: t < para ? 1 : 0 }), para + 1.4), para);
+      expect(Math.max(...l.map((q) => q.tranco))).toBeLessThan(45);
+    }
   });
   it('parado, os pés ficam onde estão e o corpo respira', () => {
     const l = andar(() => ({}), 6).quadros;

@@ -307,11 +307,20 @@ export function esquinas(c: Cruzamento): { redonda: boolean; bs: Chegada[]; cant
       const coladas = bi !== bj && (abre > Math.PI * 2 - 0.7 || abre < 0.12);
       // duas ruas coladas com menos de um passo entre as guias: ali não há ilha, é asfalto (uma lasca de guia no meio
       // da pista só serve para o carro tropeçar)
-      const fina = Math.hypot(B[2]![0] - A[2]![0], B[2]![2] - A[2]![2]) < ILHA_MINIMA;
+      // e ilha divisora só entre a entrada e a saída da MESMA rua: entre duas ruas diferentes que chegam juntas o que
+      // sobrava era uma lasca torta de guia no meio do asfalto da praça
+      const mesmaRua = bi.braco.nome !== '' && bi.braco.nome === bj.braco.nome;
+      // quanto sobra de lado entre as duas guias (não de boca a boca: as bocas podem estar longe uma da outra e a
+      // ilha, ainda assim, ser um fio)
+      const [ex, ez] = [B[2]![0] - A[2]![0], B[2]![2] - A[2]![2]];
+      const deLado = Math.min(Math.abs(ex * bi.dz - ez * bi.dx), Math.abs(ex * bj.dz - ez * bj.dx));
+      const fina = deLado < (mesmaRua ? ILHA_MINIMA : 3.2);
       if (coladas) return { curvas: nariz(c, bi, bj, c.raio!, fina), redondo: false, modo: `coladas ${abre.toFixed(2)}`, rente: fina };
       const suave = esquinaRedonda(c, c.raio!, bi, bj, abre);
       const arco = suave ?? esquinaNoCirculo(c, c.raio!, bi, bj, abre);
-      return arco ? { curvas: arco, redondo: true, modo: suave ? 'concordancia' : 'circulo' } : { curvas: nariz(c, bi, bj, c.raio!, fina), redondo: false, modo: `nariz ${abre.toFixed(2)}`, rente: fina };
+      if (arco) return { curvas: arco, redondo: true, modo: suave ? 'concordancia' : 'circulo' };
+      if (fina) return { curvas: nariz(c, bi, bj, c.raio!, true), redondo: false, modo: `nariz ${abre.toFixed(2)}`, rente: true };
+      // o arco não coube mas há esquina de verdade entre as duas ruas: vale a esquina comum, com guia e calçada
     }
     const pontas = [1, 2, 3, 4, 5, 6, 7].map((k) => quina(A[k]!, [bi.dx, bi.dz], B[k]!, [bj.dx, bj.dz]));
     const dobra = pontas.every((q) => q !== null);
@@ -385,7 +394,14 @@ export function tecerCruzamento(t: Tecelao, c: Cruzamento): void {
     const dono = (bi.guiaEsquerda && bi.braco.g >= bj.braco.g) || !bj.guiaDireita ? bi.braco : bj.braco;
     const nomes: NomeMalha[] = comGuia ? ['sarjeta', 'guia', 'guia', 'guia'] : rente ? [piso, piso, piso, piso, piso, piso] : [piso, 'terra', 'terra', 'terra', 'terra', 'terra'];
     nomes.forEach((n, k) => t.fita(n, curvas[k]!, curvas[k + 1]!));
-    if (comGuia) {
+    // entre as duas pistas de uma avenida (duas mãos únicas, cada uma com a beirada estreita do canteiro) a ponta é
+    // canteiro: grama até a guia, não cimento
+    const beirada = (b: Chegada, esquerdaDeFora: boolean) => b.braco.calcada[(esquerdaDeFora === b.braco.sai ? 1 : -1) > 0 ? 0 : 1];
+    const canteiro = comGuia && bi !== bj && bi.braco.maoUnica && bj.braco.maoUnica && bi.braco.sai !== bj.braco.sai && beirada(bi, true) <= 1.2 && beirada(bj, false) <= 1.2;
+    if (canteiro) {
+      t.fita('canteiro', curvas[4]!, curvas[5]!);
+      t.fita('canteiro', curvas[5]!, curvas[6]!);
+    } else if (comGuia) {
       // o piso da esquina é de um dono só, assentado no rumo da rua principal
       const chao = pisoDo(dono.tipo, dono.nome, c.x, c.z, Math.imul(c.no + 1, 4099) + i, dono.trecho * 2);
       const de = bs.find((b) => b.braco === dono)!;

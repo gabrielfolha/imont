@@ -1,0 +1,487 @@
+import { type Acabamento, acabamento } from '../cenario/camadas';
+import type { Malha } from '../cenario/malha';
+
+/** Com que se desenha um móvel: `v` guarda o que é de vidro, `tinta` acha um acabamento da planta. */
+export interface Lapis {
+  m: Malha;
+  v: Malha;
+  tinta(nome: string): Acabamento;
+}
+
+/** `l` é a largura, `f` a fundura e `a` a altura. Desenha-se de frente: x para a direita, z = -f/2 na parede e +f/2 para quem olha. */
+type Desenho = (p: Lapis, l: number, f: number, a: number, tinta: Acabamento | null) => void;
+
+interface FichaMovel {
+  l: number;
+  f: number;
+  a: number;
+  y?: number;
+  /** `alto` tapa a câmera; por cima do `baixo` ela passa; `nada` não segura ninguém. */
+  corpo: 'alto' | 'baixo' | 'nada';
+  desenhar: Desenho;
+}
+
+const liso = (cor: string, aspereza = 0.7, metal = false): Acabamento => acabamento('liso', cor, { aspereza, metal });
+const madeira = (cor: string): Acabamento => acabamento('madeira', cor, { aspereza: 0.7 });
+const [BRANCO, PRETO, GRANITO, INOX, LOUCA] = [liso('#ecebe6', 0.6), liso('#17181a', 0.5), liso('#26272a', 0.25), liso('#b3b6b8', 0.35, true), liso('#f4f4f1', 0.25)];
+const [NOGUEIRA, CARVALHO, RECUO] = [madeira('#7a4a2b'), madeira('#b98a58'), liso('#2b2623', 1)];
+const TECIDO = liso('#6f7277', 1.4);
+
+/** Portas de armário: um painel por folha, com um dedo de sombra entre elas. */
+function portas({ m }: Lapis, x0: number, x1: number, y0: number, y1: number, z: number, n: number, a: Acabamento, puxador = PRETO): void {
+  const l = (x1 - x0) / n;
+  for (let i = 0; i < n; i++) {
+    const [a0, a1] = [x0 + l * i + 0.004, x0 + l * (i + 1) - 0.004];
+    m.caixa(a0, a1, y0 + 0.004, y1 - 0.03, z, z + 0.018, a, 'fedcb');
+    m.placa(a0, a1, y1 - 0.03, y1 - 0.004, z + 0.004, puxador);
+  }
+}
+
+const perna = (m: Malha, x: number, z: number, a: number, e: Acabamento, r = 0.02): void => m.caixa(x - r, x + r, 0, a, z - r, z + r, e, 'fted');
+
+/** Quatro pés nos cantos. */
+const pernas = (m: Malha, l: number, f: number, a: number, e: Acabamento, r = 0.02): void => {
+  for (const x of [-l / 2 + r + 0.02, l / 2 - r - 0.02]) for (const z of [-f / 2 + r + 0.02, f / 2 - r - 0.02]) perna(m, x, z, a, e, r);
+};
+
+function cadeira(m: Malha, x: number, z: number, vira: 1 | -1, e: Acabamento, assento = TECIDO): void {
+  m.em({ x, z, dx: vira, dz: 0 }, () => {
+    pernas(m, 0.44, 0.44, 0.44, e, 0.016);
+    m.caixa(-0.21, 0.21, 0.44, 0.49, -0.21, 0.21, assento);
+    m.caixa(-0.2, 0.2, 0.62, 0.9, -0.22, -0.19, assento);
+    for (const s of [-0.18, 0.18]) m.caixa(s - 0.014, s + 0.014, 0.49, 0.9, -0.235, -0.215, e, 'fted');
+  });
+}
+
+function cama(p: Lapis, l: number, f: number, a: number, tinta: Acabamento | null): void {
+  const { m } = p;
+  const colcha = tinta ?? liso('#5c7186', 1.4);
+  m.caixa(-l / 2, l / 2, 0.06, 0.3, -f / 2 + 0.06, f / 2, NOGUEIRA);
+  m.caixa(-l / 2 + 0.02, l / 2 - 0.02, 0.3, a - 0.05, -f / 2 + 0.08, f / 2 - 0.02, LOUCA);
+  m.caixa(-l / 2 - 0.01, l / 2 + 0.01, 0.24, a, -f / 2 + 0.68, f / 2 + 0.01, colcha);
+  m.caixa(-l / 2 + 0.01, l / 2 - 0.01, a, a + 0.035, -f / 2 + 0.6, -f / 2 + 0.9, LOUCA);
+  m.caixa(-l / 2 - 0.03, l / 2 + 0.03, 0, 1.1, -f / 2, -f / 2 + 0.06, NOGUEIRA);
+  const n = l > 1.2 ? 2 : 1;
+  for (let i = 0; i < n; i++) {
+    const x = ((i + 0.5) / n - 0.5) * (l - 0.1);
+    m.caixa(x - 0.32, x + 0.32, a - 0.05, a + 0.09, -f / 2 + 0.12, -f / 2 + 0.52, liso('#f3f1ea', 1.4));
+  }
+}
+
+/** Torneira de bica alta. */
+const torneira = (m: Malha, x: number, y: number, z: number): void => {
+  m.tubo([x, y, z], [x, y + 0.2, z], 0.012, INOX, 5);
+  m.tubo([x, y + 0.2, z], [x, y + 0.17, z + 0.14], 0.01, INOX, 5);
+};
+
+/** Tudo que se pode pôr dentro de casa. Um móvel novo é uma linha aqui. */
+export const MOVEIS: Record<string, FichaMovel> = {
+  painelTv: {
+    l: 2, f: 0.42, a: 1.8, corpo: 'alto',
+    desenhar({ m }, l, f, a) {
+      const t = -f / 2;
+      m.caixa(-l / 2, l / 2, 0.42, a, t, t + 0.05, NOGUEIRA);
+      m.caixa(-l / 2, l / 2, 0.06, 0.44, t, f / 2, NOGUEIRA);
+      m.placa(-l / 2 + 0.03, l / 2 - 0.03, 0.3, 0.41, f / 2 + 0.002, RECUO);
+      m.caixa(-l / 2, l / 2, 0.29, 0.31, f / 2 - 0.03, f / 2 + 0.01, INOX, 'fcb');
+      // o ripado da porta de baixo
+      for (let x = -l / 2 + 0.05; x < l * 0.2; x += 0.045) m.caixa(x, x + 0.025, 0.09, 0.28, f / 2, f / 2 + 0.012, NOGUEIRA, 'fed');
+      m.caixa(-l / 2 + 0.1, l / 2 - 0.55, 0.78, 1.5, t + 0.05, t + 0.09, PRETO);
+      m.placa(-l / 2 + 0.115, l / 2 - 0.565, 0.795, 1.485, t + 0.092, liso('#0c0f13', 0.2));
+      m.caixa(l / 2 - 0.45, l / 2 - 0.3, 0.44, a - 0.05, t + 0.05, t + 0.055, INOX, 'f');
+      for (const y of [0.8, 1.15, 1.5]) m.caixa(l / 2 - 0.48, l / 2 - 0.02, y, y + 0.025, t + 0.05, t + 0.28, INOX);
+      m.caixa(l / 2 - 0.4, l / 2 - 0.36, 0.825, 1.03, t + 0.1, t + 0.24, liso('#a33a2c'), 'fedc');
+      m.caixa(l / 2 - 0.35, l / 2 - 0.3, 0.825, 1.0, t + 0.1, t + 0.24, liso('#d8c48a'), 'fedc');
+      m.caixa(l / 2 - 0.29, l / 2 - 0.25, 0.825, 1.05, t + 0.1, t + 0.24, liso('#2f5d62'), 'fedc');
+    },
+  },
+  sofa: {
+    l: 2.1, f: 0.92, a: 0.82, corpo: 'baixo',
+    desenhar({ m }, l, f, a, tinta) {
+      const t = tinta ?? TECIDO;
+      m.caixa(-l / 2, l / 2, 0.08, 0.3, -f / 2, f / 2 - 0.04, t);
+      m.caixa(-l / 2, l / 2, 0.3, a, -f / 2, -f / 2 + 0.2, t);
+      for (const s of [-1, 1]) m.caixa(s < 0 ? -l / 2 : l / 2 - 0.18, s < 0 ? -l / 2 + 0.18 : l / 2, 0.08, 0.6, -f / 2, f / 2, t);
+      const c = (l - 0.38) / 2;
+      for (const s of [-1, 1]) {
+        const x = (s * (c + 0.01)) / 2;
+        m.caixa(x - c / 2, x + c / 2, 0.3, 0.45, -f / 2 + 0.2, f / 2, t);
+        m.caixa(x - c / 2 + 0.02, x + c / 2 - 0.02, 0.45, a + 0.03, -f / 2 + 0.18, -f / 2 + 0.36, t);
+      }
+      m.caixa(-l / 2 + 0.22, -l / 2 + 0.62, 0.45, 0.8, -f / 2 + 0.36, -f / 2 + 0.48, liso('#c98a3b', 1.4));
+      m.caixa(-l / 2 + 0.05, -l / 2 + 0.1, 0, 0.08, f / 2 - 0.15, f / 2 - 0.1, NOGUEIRA, 'fted');
+      m.caixa(l / 2 - 0.1, l / 2 - 0.05, 0, 0.08, f / 2 - 0.15, f / 2 - 0.1, NOGUEIRA, 'fted');
+    },
+  },
+  mesinha: {
+    l: 0.9, f: 0.5, a: 0.38, corpo: 'baixo',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, a - 0.04, a, -f / 2, f / 2, CARVALHO);
+      pernas(m, l, f, a - 0.04, PRETO, 0.012);
+      m.caixa(-0.3, -0.08, a, a + 0.03, -0.12, 0.05, liso('#31485c'));
+      m.caixa(0.12, 0.27, a, a + 0.015, 0, 0.05, PRETO);
+    },
+  },
+  tapete: {
+    l: 2, f: 1.4, a: 0.012, corpo: 'nada',
+    desenhar({ m }, l, f, a, tinta) {
+      m.caixa(-l / 2, l / 2, 0, a, -f / 2, f / 2, tinta ?? liso('#b7ab98', 1.6), 'ftedc');
+    },
+  },
+  quadro: {
+    l: 0.7, f: 0.03, a: 0.5, y: 1.35, corpo: 'nada',
+    desenhar({ m }, l, f, a, tinta) {
+      m.caixa(-l / 2, l / 2, 0, a, -f / 2, f / 2, PRETO, 'fedcb');
+      m.placa(-l / 2 + 0.03, l / 2 - 0.03, 0.03, a - 0.03, f / 2 + 0.001, liso('#e9e2d2'));
+      m.placa(-l * 0.28, l * 0.05, a * 0.18, a * 0.6, f / 2 + 0.002, tinta ?? liso('#c4703f'));
+      m.placa(-l * 0.02, l * 0.3, a * 0.3, a * 0.8, f / 2 + 0.003, liso('#3f6b6f'));
+    },
+  },
+  planta: {
+    l: 0.4, f: 0.4, a: 1.1, corpo: 'baixo',
+    desenhar({ m }, l, _f, a) {
+      m.tubo([0, 0, 0], [0, 0.32, 0], l * 0.32, liso('#d9d4c8', 0.9), 8, l * 0.42, false);
+      m.tubo([0, 0.3, 0], [0, 0.305, 0], l * 0.4, liso('#3b2a1f', 1.2), 8, l * 0.4, true);
+      const folha = liso('#3f6b38', 0.8);
+      for (let i = 0; i < 9; i++) {
+        const [g, alto] = [i * 2.4, a * (0.62 + ((i * 37) % 10) / 26)];
+        const [s, c] = [Math.sin(g), Math.cos(g)];
+        const [r, w] = [0.2 + (i % 3) * 0.05, 0.055];
+        // folha comprida dos dois lados, dobrada na ponta
+        const pe = [s * 0.03, 0.3, c * 0.03] as const;
+        const meio = [s * r * 0.7, alto, c * r * 0.7] as const;
+        const fim = [s * r * 1.5, alto * 0.86, c * r * 1.5] as const;
+        const [lx, lz] = [c * w, -s * w];
+        for (const k of [1, -1]) {
+          m.face([[pe[0], pe[1], pe[2]], [meio[0] + lx * k, meio[1], meio[2] + lz * k], [meio[0] - lx * k, meio[1], meio[2] - lz * k]], folha);
+          m.face([[meio[0] - lx * k, meio[1], meio[2] - lz * k], [meio[0] + lx * k, meio[1], meio[2] + lz * k], [fim[0], fim[1], fim[2]]], folha);
+        }
+      }
+    },
+  },
+  cortina: {
+    l: 2, f: 0.1, a: 2.3, corpo: 'nada',
+    desenhar({ m }, l, _f, a, tinta) {
+      const t = tinta ?? liso('#d8d3c6', 1.5);
+      m.tubo([-l / 2 - 0.08, a, 0], [l / 2 + 0.08, a, 0], 0.012, INOX, 5);
+      // recolhida nos dois lados, em gomos
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < 5; i++) {
+          const x = s * (l / 2 - 0.02 - i * 0.06);
+          m.caixa(x - 0.028, x + 0.028, 0.04, a - 0.01, i % 2 ? -0.035 : -0.01, i % 2 ? 0.01 : 0.035, t, 'fted');
+        }
+      }
+    },
+  },
+  painel: {
+    l: 1, f: 0.012, a: 1, corpo: 'nada',
+    desenhar({ m }, l, f, a, tinta) {
+      m.caixa(-l / 2, l / 2, 0, a, -f / 2, f / 2, tinta ?? BRANCO, 'fedc');
+    },
+  },
+  azulejoDecorado: {
+    l: 1.6, f: 0.012, a: 0.6, y: 0.92, corpo: 'nada',
+    desenhar({ m }, l, f, a) {
+      const [n, k] = [Math.round(l / 0.15), Math.round(a / 0.15)];
+      const [dx, dy] = [l / n, a / k];
+      m.placa(-l / 2, l / 2, 0, a, f / 2 - 0.004, liso('#b9bbbd', 0.6));
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < k; j++) {
+          const [x, y, s] = [-l / 2 + (i + 0.5) * dx, (j + 0.5) * dy, (i * 7 + j * 13) % 5];
+          m.placa(x - dx / 2 + 0.003, x + dx / 2 - 0.003, y - dy / 2 + 0.003, y + dy / 2 - 0.003, f / 2, LOUCA);
+          if (s === 0) continue;
+          const r = [0, 0.045, 0.032, 0.05, 0.038][s]!;
+          const cinza = liso(['#c5c8ca', '#a9adb1', '#d3d5d6', '#8f959a', '#b7bbbe'][s]!, 0.5);
+          if (s % 2) m.face([[x - r, y, f / 2 + 0.001], [x, y - r, f / 2 + 0.001], [x + r, y, f / 2 + 0.001], [x, y + r, f / 2 + 0.001]], cinza);
+          else m.placa(x - r, x + r, y - r, y + r, f / 2 + 0.001, cinza);
+        }
+      }
+    },
+  },
+  balcao: {
+    l: 1.6, f: 0.6, a: 0.9, corpo: 'baixo',
+    desenhar(p, l, f, a, tinta) {
+      const { m } = p;
+      const t = tinta ?? BRANCO;
+      m.caixa(-l / 2, l / 2, 0.1, a - 0.04, -f / 2, f / 2 - 0.03, t, 'ed');
+      m.placa(-l / 2, l / 2, 0, 0.1, f / 2 - 0.08, PRETO);
+      m.placa(-l / 2, l / 2, 0.1, a - 0.04, f / 2 - 0.03, RECUO);
+      portas(p, -l / 2, l / 2, 0.1, a - 0.05, f / 2 - 0.028, Math.max(1, Math.round(l / 0.42)), t);
+      m.caixa(-l / 2, l / 2, a - 0.04, a, -f / 2, f / 2 + 0.01, GRANITO, 'fedcb');
+      m.caixa(-l / 2, l / 2, a, a + 0.08, -f / 2, -f / 2 + 0.02, GRANITO, 'fedc');
+    },
+  },
+  gaveteiro: {
+    l: 0.45, f: 0.6, a: 0.9, corpo: 'baixo',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, 0.1, a - 0.04, -f / 2, f / 2 - 0.03, BRANCO, 'fed');
+      m.placa(-l / 2, l / 2, 0, 0.1, f / 2 - 0.08, PRETO);
+      for (let i = 0; i < 4; i++) {
+        m.caixa(-l / 2 + 0.004, l / 2 - 0.004, 0.11 + i * 0.185, 0.25 + i * 0.185, f / 2 - 0.03, f / 2 - 0.01, BRANCO, 'fedcb');
+        m.placa(-l / 2 + 0.004, l / 2 - 0.004, 0.25 + i * 0.185, 0.29 + i * 0.185, f / 2 - 0.026, PRETO);
+      }
+      m.caixa(-l / 2, l / 2, a - 0.04, a, -f / 2, f / 2 + 0.01, GRANITO, 'fedcb');
+      m.caixa(-l / 2, l / 2, a, a + 0.08, -f / 2, -f / 2 + 0.02, GRANITO, 'fedc');
+    },
+  },
+  aereo: {
+    l: 1.6, f: 0.34, a: 0.72, y: 1.55, corpo: 'alto',
+    desenhar(p, l, f, a, tinta) {
+      p.m.caixa(-l / 2, l / 2, 0, a, -f / 2, f / 2 - 0.02, tinta ?? BRANCO, 'fedcb');
+      portas(p, -l / 2, l / 2, 0.02, a, f / 2 - 0.02, Math.max(1, Math.round(l / 0.45)), tinta ?? BRANCO);
+      p.m.placa(-l / 2, l / 2, 0, 0.022, f / 2 - 0.016, PRETO);
+    },
+  },
+  aereoComNicho: {
+    l: 0.8, f: 0.34, a: 1.03, y: 1.28, corpo: 'alto',
+    desenhar(p, l, f, a) {
+      const { m } = p;
+      m.caixa(-l / 2, l / 2, 0.4, a, -f / 2, f / 2 - 0.02, BRANCO, 'fedcb');
+      portas(p, -l / 2, l / 2, 0.42, a, f / 2 - 0.02, 1, BRANCO);
+      m.placa(-l / 2, l / 2, 0.4, 0.422, f / 2 - 0.016, PRETO);
+      // a prateleira aberta de baixo
+      m.caixa(-l / 2, l / 2, 0, 0.02, -f / 2, f / 2, BRANCO, 'fedcb');
+      for (const s of [-1, 1]) m.caixa(s < 0 ? -l / 2 : l / 2 - 0.018, s < 0 ? -l / 2 + 0.018 : l / 2, 0.02, 0.4, -f / 2, f / 2 - 0.02, BRANCO, 'fed');
+      m.placa(-l / 2, l / 2, 0.02, 0.4, -f / 2 + 0.002, BRANCO);
+      m.caixa(-0.26, 0.2, 0.02, 0.27, -f / 2 + 0.03, f / 2 - 0.07, liso('#2a2c2f', 0.4));
+      m.placa(-0.23, 0.08, 0.05, 0.24, f / 2 - 0.068, liso('#0c0f13', 0.15));
+    },
+  },
+  arCondicionado: {
+    l: 0.8, f: 0.2, a: 0.28, y: 2.18, corpo: 'nada',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, 0.03, a, -f / 2, f / 2, LOUCA);
+      m.caixa(-l / 2 + 0.03, l / 2 - 0.03, 0, 0.03, -f / 2, f / 2 - 0.04, liso('#cfd2d3', 0.5), 'fedb');
+      m.placa(-l / 2 + 0.04, l / 2 - 0.04, 0.045, 0.06, f / 2 + 0.002, RECUO);
+      m.placa(l / 2 - 0.12, l / 2 - 0.09, 0.09, 0.1, f / 2 + 0.002, liso('#58c06a'));
+    },
+  },
+  toalheiro: {
+    l: 0.6, f: 0.08, a: 0.7, y: 0.75, corpo: 'nada',
+    desenhar({ m }, l, f, a) {
+      m.tubo([-l / 2, a, 0], [l / 2, a, 0], 0.01, INOX, 6);
+      for (const s of [-1, 1]) m.tubo([(s * l) / 2, a, -f / 2], [(s * l) / 2, a, 0.005], 0.012, INOX, 6);
+      m.caixa(-0.22, 0.16, 0.12, a + 0.012, -0.016, 0.02, liso('#8fa9ad', 1.6));
+    },
+  },
+  cooktop: {
+    l: 0.7, f: 0.48, a: 0.03, y: 0.9, corpo: 'nada',
+    desenhar({ m }, l, f) {
+      m.caixa(-l / 2, l / 2, 0, 0.012, -f / 2, f / 2, liso('#0d0e10', 0.2), 'ftedc');
+      for (const [x, z] of [[-0.2, -0.1], [0.2, -0.1], [-0.2, 0.12], [0.2, 0.12], [0, 0.01]] as const) {
+        m.tubo([x, 0.012, z], [x, 0.028, z], 0.045, PRETO, 7, 0.045, true);
+        m.caixa(x - 0.1, x + 0.1, 0.032, 0.04, z - 0.006, z + 0.006, PRETO, 'ftc');
+        m.caixa(x - 0.006, x + 0.006, 0.032, 0.04, z - 0.1, z + 0.1, PRETO, 'edc');
+      }
+    },
+  },
+  coifa: {
+    l: 0.7, f: 0.45, a: 0.12, y: 1.43, corpo: 'nada',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, 0, a, -f / 2, f / 2, INOX);
+      m.placa(-l / 2 + 0.06, l / 2 - 0.06, 0.02, 0.05, f / 2 + 0.001, PRETO);
+    },
+  },
+  cuba: {
+    l: 0.6, f: 0.4, a: 0.02, y: 0.9, corpo: 'nada',
+    desenhar({ m }, l, f) {
+      m.caixa(-l / 2, l / 2, 0, 0.004, -f / 2, f / 2, INOX, 'ftedc');
+      m.piso(-l / 2 + 0.03, l / 2 - 0.03, 0.006, -f / 2 + 0.05, f / 2 - 0.03, liso('#6d7072', 0.4, true));
+      torneira(m, 0, 0.004, -f / 2 + 0.02);
+    },
+  },
+  geladeira: {
+    l: 0.7, f: 0.7, a: 1.8, corpo: 'alto',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, 0.03, a, -f / 2, f / 2 - 0.05, INOX);
+      m.caixa(-l / 2, l / 2, 0.03, 1.18, f / 2 - 0.045, f / 2, INOX);
+      m.caixa(-l / 2, l / 2, 1.2, a, f / 2 - 0.045, f / 2, INOX);
+      m.caixa(-l / 2 + 0.05, -l / 2 + 0.075, 0.6, 1.12, f / 2 + 0.02, f / 2 + 0.04, PRETO);
+      m.caixa(-l / 2 + 0.05, -l / 2 + 0.075, 1.26, 1.6, f / 2 + 0.02, f / 2 + 0.04, PRETO);
+      m.placa(0.1, 0.18, 1.0, 1.08, f / 2 + 0.002, liso('#c9402f'));
+      m.placa(0.05, 0.13, 0.86, 0.93, f / 2 + 0.002, liso('#e4c14a'));
+    },
+  },
+  mesaJantar: {
+    l: 1.4, f: 0.8, a: 0.76, corpo: 'baixo',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, a - 0.035, a, -f / 2, f / 2, CARVALHO);
+      pernas(m, l - 0.1, f - 0.1, a - 0.035, PRETO, 0.025);
+      for (const x of [-l / 4, l / 4]) {
+        cadeira(m, x, f / 2 - 0.02, -1, PRETO);
+        cadeira(m, x, -f / 2 + 0.02, 1, PRETO);
+      }
+      m.tubo([0, a, 0], [0, a + 0.05, 0], 0.09, LOUCA, 9, 0.15);
+      for (const [x, z, c] of [[-0.05, 0, '#d9862b'], [0.05, 0.02, '#c23b2a'], [0, -0.05, '#d8b13a']] as const) m.caixa(x - 0.035, x + 0.035, a + 0.03, a + 0.09, z - 0.035, z + 0.035, liso(c));
+    },
+  },
+  churrasqueira: {
+    l: 0.9, f: 0.06, a: 1.9, corpo: 'nada',
+    desenhar({ m }, l, f) {
+      // embutida: o que se vê é a moldura de granito, a boca escura e a grade de ventilação
+      const [x, z] = [l / 2 - 0.06, f / 2];
+      m.caixa(-x, x, 1.0, 1.72, -z, z, GRANITO, 'fedcb');
+      m.placa(-x + 0.07, x - 0.07, 1.08, 1.65, z + 0.002, liso('#0b0b0c', 1.2));
+      m.caixa(-x + 0.07, x - 0.07, 1.3, 1.315, z, z + 0.02, INOX, 'fcb');
+      m.caixa(-x, x, 0.28, 0.66, -z, z - 0.02, liso('#d5cfc0', 0.9), 'fedcb');
+      for (let i = 0; i < 5; i++) m.placa(-x + 0.05, x - 0.05, 0.325 + i * 0.065, 0.35 + i * 0.065, z - 0.018, RECUO);
+    },
+  },
+  tanque: {
+    l: 0.52, f: 0.5, a: 0.86, corpo: 'baixo',
+    desenhar({ m }, l, f, a) {
+      m.tubo([0, 0, -0.05], [0, a - 0.3, -0.05], 0.1, LOUCA, 8, 0.12);
+      m.caixa(-l / 2 + 0.05, l / 2 - 0.05, a - 0.34, a - 0.14, -f / 2, f / 2 - 0.06, LOUCA);
+      m.caixa(-l / 2, l / 2, a - 0.14, a, -f / 2, f / 2, LOUCA);
+      m.piso(-l / 2 + 0.05, l / 2 - 0.05, a + 0.002, -f / 2 + 0.08, f / 2 - 0.05, liso('#b9bbb8', 0.4));
+      m.tubo([0, a + 0.22, -f / 2], [0, a + 0.2, -f / 2 + 0.14], 0.013, INOX, 5);
+    },
+  },
+  lavadora: {
+    l: 0.6, f: 0.6, a: 0.88, corpo: 'baixo',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, 0.03, a, -f / 2, f / 2, BRANCO, 'ftedc');
+      m.placa(-l / 2 + 0.03, l / 2 - 0.03, a - 0.13, a - 0.03, f / 2 + 0.002, liso('#c9ccce', 0.5));
+      m.tubo([0, 0.42, f / 2 - 0.01], [0, 0.42, f / 2 + 0.02], 0.2, INOX, 14, 0.19, true);
+      m.tubo([0, 0.42, f / 2], [0, 0.42, f / 2 + 0.024], 0.15, liso('#1b2024', 0.15), 14, 0.15, true);
+    },
+  },
+  vasoSanitario: {
+    l: 0.38, f: 0.66, a: 0.78, corpo: 'baixo',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2 + 0.02, l / 2 - 0.02, 0.38, a, -f / 2, -f / 2 + 0.19, LOUCA);
+      m.tubo([0, 0, 0.02], [0, 0.36, 0.06], 0.11, LOUCA, 10, 0.19);
+      m.tubo([0, 0.36, 0.06], [0, 0.42, 0.06], 0.2, LOUCA, 12, 0.2, true);
+      m.caixa(-0.1, 0.1, 0.1, 0.4, -f / 2 + 0.1, 0, LOUCA, 'fted');
+      m.tubo([0, a, -f / 2 + 0.1], [0, a + 0.01, -f / 2 + 0.1], 0.03, INOX, 8, 0.03, true);
+    },
+  },
+  bancada: {
+    l: 1.1, f: 0.48, a: 0.86, corpo: 'baixo',
+    desenhar(p, l, f, a) {
+      const { m } = p;
+      m.caixa(-l / 2, l / 2, 0.14, a - 0.16, -f / 2, f / 2 - 0.03, CARVALHO, 'edb');
+      m.placa(-l / 2, l / 2, 0.14, a - 0.16, f / 2 - 0.03, RECUO);
+      portas(p, -l / 2, l / 2, 0.14, a - 0.15, f / 2 - 0.028, 2, CARVALHO, NOGUEIRA);
+      m.caixa(-l / 2, l / 2, a - 0.16, a, -f / 2, f / 2, GRANITO, 'fedcb');
+      m.caixa(-l / 2, l / 2, a, a + 0.1, -f / 2, -f / 2 + 0.02, GRANITO, 'fedc');
+      m.piso(-0.24, 0.24, a + 0.002, -f / 2 + 0.12, f / 2 - 0.08, liso('#101113', 0.3));
+      torneira(m, 0, a, -f / 2 + 0.06);
+    },
+  },
+  espelho: {
+    l: 1, f: 0.1, a: 0.85, y: 1.15, corpo: 'nada',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, 0, a, -f / 2, f / 2, CARVALHO, 'fedcb');
+      m.placa(-l / 2 + 0.03, -0.003, 0.03, a - 0.03, f / 2 + 0.002, liso('#e8eeee', 0.06, true));
+      m.placa(0.003, l / 2 - 0.03, 0.03, a - 0.03, f / 2 + 0.002, liso('#e8eeee', 0.06, true));
+    },
+  },
+  box: {
+    l: 1.85, f: 0.9, a: 2, corpo: 'nada',
+    desenhar({ m, v }, l, f, a) {
+      // só a metade de cá é de vidro: por ali se entra no chuveiro
+      m.caixa(-l / 2, l / 2, a - 0.04, a, f / 2 - 0.025, f / 2 + 0.025, LOUCA);
+      m.caixa(-l / 2, l / 2, 0, 0.03, f / 2 - 0.02, f / 2 + 0.02, LOUCA, 'ftc');
+      v.placa(-l / 2, 0.05, 0.03, a - 0.04, f / 2, BRANCO);
+      m.caixa(0.04, 0.06, 0.03, a - 0.04, f / 2 - 0.01, f / 2 + 0.01, INOX, 'fted');
+      m.tubo([l / 2 - 0.35, 2.12, -f / 2], [l / 2 - 0.35, 2.1, -f / 2 + 0.32], 0.012, LOUCA, 5);
+      m.tubo([l / 2 - 0.35, 2.12, -f / 2 + 0.32], [l / 2 - 0.35, 2.02, -f / 2 + 0.32], 0.05, LOUCA, 8, 0.08, true);
+    },
+  },
+  nicho: {
+    l: 0.4, f: 0.03, a: 0.3, y: 1.1, corpo: 'nada',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, 0, a, -f / 2, f / 2, LOUCA, 'fedcb');
+      m.placa(-l / 2 + 0.03, l / 2 - 0.03, 0.03, a - 0.03, f / 2 + 0.001, liso('#a9a59d', 0.5));
+      m.caixa(-0.1, -0.04, 0.03, 0.2, f / 2, f / 2 + 0.05, liso('#3b7f8a'), 'fedc');
+      m.caixa(0.02, 0.08, 0.03, 0.17, f / 2, f / 2 + 0.05, liso('#d98f3a'), 'fedc');
+    },
+  },
+  camaCasal: { l: 1.6, f: 2.05, a: 0.55, corpo: 'baixo', desenhar: cama },
+  camaSolteiro: { l: 0.95, f: 1.98, a: 0.52, corpo: 'baixo', desenhar: cama },
+  criado: {
+    l: 0.45, f: 0.4, a: 0.5, corpo: 'baixo',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, 0.08, a, -f / 2, f / 2, NOGUEIRA);
+      for (const y of [0.12, 0.31]) m.caixa(-l / 2 + 0.02, l / 2 - 0.02, y, y + 0.16, f / 2, f / 2 + 0.014, CARVALHO, 'fedcb');
+      m.tubo([0, a, -0.04], [0, a + 0.2, -0.04], 0.015, INOX, 5);
+      m.tubo([0, a + 0.18, -0.04], [0, a + 0.36, -0.04], 0.12, liso('#efe3c8', 1.2), 9, 0.08);
+      m.caixa(-0.18, -0.06, a, a + 0.03, 0.02, 0.16, liso('#54442f'), 'fedc');
+    },
+  },
+  guardaRoupa: {
+    l: 2, f: 0.6, a: 2.3, corpo: 'alto',
+    desenhar(p, l, f, a, tinta) {
+      const t = tinta ?? CARVALHO;
+      p.m.caixa(-l / 2, l / 2, 0, a, -f / 2, f / 2 - 0.03, t, 'fedc');
+      const n = Math.max(2, Math.round(l / 0.55));
+      portas(p, -l / 2, l / 2, 0.06, a - 0.02, f / 2 - 0.028, n, t, t);
+      for (let i = 0; i < n; i++) p.m.caixa(-l / 2 + (l / n) * i + (i % 2 ? 0.03 : l / n - 0.05), -l / 2 + (l / n) * i + (i % 2 ? 0.05 : l / n - 0.03), 0.9, 1.35, f / 2 - 0.01, f / 2 + 0.015, PRETO, 'fedcb');
+    },
+  },
+  comoda: {
+    l: 1, f: 0.45, a: 0.85, corpo: 'baixo',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, 0.06, a, -f / 2, f / 2, CARVALHO);
+      for (let i = 0; i < 4; i++) {
+        m.caixa(-l / 2 + 0.02, l / 2 - 0.02, 0.09 + i * 0.19, 0.265 + i * 0.19, f / 2, f / 2 + 0.014, BRANCO, 'fedcb');
+        m.caixa(-0.06, 0.06, 0.17 + i * 0.19, 0.185 + i * 0.19, f / 2 + 0.014, f / 2 + 0.03, PRETO, 'fcb');
+      }
+      m.tubo([0.3, a, 0], [0.3, a + 0.22, 0], 0.05, liso('#7e9aa0'), 8, 0.035);
+    },
+  },
+  escrivaninha: {
+    l: 1.2, f: 0.55, a: 0.75, corpo: 'baixo',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, a - 0.03, a, -f / 2, f / 2, CARVALHO);
+      pernas(m, l, f, a - 0.03, PRETO, 0.018);
+      m.caixa(-0.3, 0.3, a + 0.1, a + 0.45, -f / 2 + 0.1, -f / 2 + 0.13, PRETO);
+      m.placa(-0.285, 0.285, a + 0.115, a + 0.435, -f / 2 + 0.132, liso('#1d3140', 0.25));
+      m.caixa(-0.03, 0.03, a, a + 0.12, -f / 2 + 0.08, -f / 2 + 0.11, PRETO, 'fted');
+      m.caixa(-0.2, 0.2, a, a + 0.02, 0, 0.13, PRETO, 'fedc');
+      cadeira(m, 0, f / 2 + 0.1, -1, PRETO, liso('#2f3236', 1.2));
+    },
+  },
+  estante: {
+    l: 0.9, f: 0.3, a: 1.9, corpo: 'alto',
+    desenhar({ m }, l, f, a) {
+      m.caixa(-l / 2, l / 2, 0, a, -f / 2, -f / 2 + 0.02, CARVALHO, 'f');
+      for (const s of [-1, 1]) m.caixa(s < 0 ? -l / 2 : l / 2 - 0.025, s < 0 ? -l / 2 + 0.025 : l / 2, 0, a, -f / 2, f / 2, CARVALHO, 'fedc');
+      const cores = ['#8b2f2a', '#2f5d62', '#d8c48a', '#31485c', '#5e7a45', '#c98a3b', '#ddd8ca', '#4a3a52'];
+      for (let k = 0; k < 6; k++) {
+        const y = 0.06 + (k * (a - 0.1)) / 5;
+        m.caixa(-l / 2, l / 2, y - 0.025, y, -f / 2, f / 2, CARVALHO, 'fcb');
+        if (k === 5) break;
+        let x = -l / 2 + 0.05 + (k % 2) * 0.12;
+        for (let i = 0; x < l / 2 - 0.12 - ((k * 5) % 3) * 0.12; i++) {
+          const [w, h] = [0.028 + ((i * 7 + k * 3) % 4) * 0.008, 0.2 + ((i * 5 + k) % 4) * 0.025];
+          m.caixa(x, x + w, y, y + h, -f / 2 + 0.03, f / 2 - 0.08, liso(cores[(i * 3 + k * 5) % cores.length]!, 1), 'fedc');
+          x += w + 0.002;
+        }
+      }
+    },
+  },
+  espreguicadeira: {
+    l: 0.6, f: 0.7, a: 0.78, corpo: 'baixo',
+    desenhar({ m }, l, f, a, tinta) {
+      const t = tinta ?? CARVALHO;
+      pernas(m, l, f, 0.36, t, 0.02);
+      for (let i = 0; i < 6; i++) m.caixa(-l / 2, l / 2, 0.36, 0.385, -f / 2 + 0.06 + i * 0.105, -f / 2 + 0.14 + i * 0.105, t);
+      for (let i = 0; i < 4; i++) m.caixa(-l / 2, l / 2, 0.44 + i * 0.09, 0.51 + i * 0.09, -f / 2, -f / 2 + 0.025, t);
+      for (const s of [-1, 1]) m.caixa(s * (l / 2 - 0.02) - 0.02, s * (l / 2 - 0.02) + 0.02, 0.36, a, -f / 2 - 0.02, -f / 2 + 0.02, t, 'fted');
+    },
+  },
+  varal: {
+    l: 3.4, f: 0.5, a: 1.8, corpo: 'nada',
+    desenhar({ m }, l, _f, a) {
+      const roupa = ['#e6e3da', '#4b6c8a', '#b5483a', '#e0c36a', '#7b8c74', '#dcd7ec'];
+      for (const s of [-1, 1]) m.tubo([(s * l) / 2, 0, 0], [(s * l) / 2, a, 0], 0.025, INOX, 6);
+      m.tubo([-l / 2, a - 0.04, 0], [l / 2, a - 0.04, 0], 0.004, PRETO, 3);
+      roupa.forEach((c, i) => {
+        const [x, w, h] = [-l / 2 + 0.3 + i * 0.5, 0.34 + (i % 3) * 0.05, 0.5 + (i % 2) * 0.22];
+        m.caixa(x, x + w, a - 0.05 - h, a - 0.04, -0.008, 0.008, liso(c, 1.5));
+      });
+    },
+  },
+};

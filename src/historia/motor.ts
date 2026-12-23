@@ -1,4 +1,4 @@
-import { type Andamento, type Caderno, type Presenca, anotarRecado, mexerDinheiro, mexerRelacao, relacao } from './caderno';
+import { type Andamento, type Caderno, type Presenca, anotarRecado, eOLote, mexerDinheiro, mexerRelacao, relacao } from './caderno';
 import { RECEITAS, bater, contar, gastar } from './coisas';
 import { turnosFeitos } from './dia';
 import { ELENCO } from './elenco';
@@ -56,6 +56,8 @@ export class Motor {
   private toques: number | null = null;
   private leitura: Leitura | null = null;
   private jeito: Set<Parada> = new Set();
+  /** Aqui ele está trabalhando: ninguém reclama de carro na entrada do próprio serviço. */
+  noTrabalho: (x: number, z: number) => boolean = () => false;
 
   constructor(readonly caderno: Caderno, readonly cidade: CidadeDaHistoria, private readonly mundo: MundoDaHistoria, private readonly missaoDe: (id: string) => Missao | null) {
     caderno.casa = this.conferirCasa(caderno.casa);
@@ -68,15 +70,16 @@ export class Motor {
     this.abrir(VIDA, sementeDe(VIDA.id));
   }
 
-  /** A casa guardada só serve se ainda há rua ali: o mapa pode ter mudado. */
+  /** A casa guardada só vale se foi ele quem a escolheu e ainda há rua ali: o mapa pode ter mudado. */
   private conferirCasa(casa: Lugar | null): Lugar {
-    const r = casa && this.cidade.ruas.perto(casa.x, casa.z, (i) => this.cidade.ruas.ligadas.has(i));
+    const r = casa && this.caderno.mudou && this.cidade.ruas.perto(casa.x, casa.z, (i) => this.cidade.ruas.ligadas.has(i));
     return r && r.longe < 1 ? casa! : this.cidade.casa();
   }
 
-  /** O jogador escolheu outro portão. O que já estava combinado na casa velha continua lá. */
+  /** O jogador escolheu este portão; o da primeira casa o põe de volta nela. O que já estava combinado na casa velha continua lá. */
   morarEm(casa: Lugar): void {
     this.caderno.casa = casa;
+    this.caderno.mudou = !eOLote(casa, this.cidade.casa().porta);
     this.ouvintes.mudou();
   }
 
@@ -224,7 +227,7 @@ export class Motor {
     a.recuo = l.marcha !== 'R' && l.velocidade < -0.05 ? a.recuo - l.velocidade * l.dt : l.velocidade > 0.5 ? 0 : a.recuo;
     a.maiorRecuo = Math.max(a.maiorRecuo, a.recuo);
     // de meio em meio segundo parado, olha de novo como ele ficou
-    if (this.parado > 0.4 && Math.floor((this.parado + 0.1) * 2) !== Math.floor((this.parado + 0.1 - l.dt) * 2)) this.jeito = avaliarParada(this.cidade.ruas, l.x, l.z, l.rumo, this.medidas);
+    if (this.parado > 0.4 && Math.floor((this.parado + 0.1) * 2) !== Math.floor((this.parado + 0.1 - l.dt) * 2)) this.jeito = this.noTrabalho(l.x, l.z) ? new Set() : avaliarParada(this.cidade.ruas, l.x, l.z, l.rumo, this.medidas);
     for (const [id, c] of Object.entries(l.carros)) if (a.carros[id]) a.carros[id] = c;
     const pancada = novas > 0 ? Math.max(0.4, l.pancada) : 0;
     this.levarCoisas(a, l.dt, pancada);
@@ -327,7 +330,10 @@ export class Motor {
     const alvo = p.para ? a.lugares[p.para]! : null;
     const ate = alvo ? Math.hypot(alvo.porta.x - l.x, alvo.porta.z - l.z) : null;
     const t = this.pessoa(id).temperamento;
-    const reparos = t ? viajar(t, p.animo, l, this.sentido, pancada, ate, this.celularAberto) : pancada ? (['batida'] as Reparo[]) : [];
+    // com outra pessoa a deixar antes, a volta é dela: ninguém desconfia do caminho até ficar sozinho com o motorista
+    const dividida = Object.values(a.pessoas).some((o) => o !== p && o.onde === 'abordo' && o.para && o.para !== p.para);
+    if (dividida) p.animo.maisPerto = NUNCA;
+    const reparos = t ? viajar(t, p.animo, l, this.sentido, pancada, dividida ? null : ate, this.celularAberto) : pancada ? (['batida'] as Reparo[]) : [];
     for (const r of reparos) if (r !== 'conversa' || this.pessoa(id).puxaAssunto !== false) this.falou(id, t && falar.tem(`corrida.${t}.${r}`) ? `@corrida.${t}.${r}` : `@corrida.${r}`);
     if (ate === null || l.pe) return;
     const longe = ate > DESCE_ATE;

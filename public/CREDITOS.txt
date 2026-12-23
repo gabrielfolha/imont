@@ -38,5 +38,10 @@ Corpo base: MakeHuman, CC0 1.0 (domínio público).
   Do MakeHuman vêm só os dados CC0 da malha do corpo, das variações de sexo, idade, peso e músculo e dos pesos dos
   ossos, reduzidos em public/pessoas/. Nenhum código do MakeHuman é usado.
 
-As roupas, os cabelos, os sapatos, as animações e o programa que monta cada pessoa são do próprio jogo. Ninguém ali é
-uma pessoa real.
+Movimento: CMU Graphics Lab Motion Capture Database (NSF Grant 0196217), livre para qualquer uso.
+  http://mocap.cs.cmu.edu/
+  Do acervo vêm só as curvas médias do andar e do trote, convertidas em src/pessoas/anim/gravado.ts. As gravações não
+  acompanham o jogo.
+
+As roupas, os cabelos, os sapatos, as demais animações e o programa que monta cada pessoa são do próprio jogo.
+Ninguém ali é uma pessoa real.
