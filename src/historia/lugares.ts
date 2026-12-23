@@ -181,6 +181,12 @@ export class CidadeDaHistoria {
     return g;
   }
 
+  /** Do meio de um carro encostado aqui ao meio do carro parado mais perto nesta rua, em metros. */
+  vizinho(l: { x: number; z: number }): number {
+    const r = this.naRua(l);
+    return Math.min(99, ...this.estacionados(r.peca).map((p) => Math.hypot(p.s - r.s, p.fora - r.fora)));
+  }
+
   /** Perto de `s`, longe da esquina, da faixa de pedestre e de garagem, e entre um carro parado e outro, se a quadra tem vaga. */
   private livre(peca: number, s: number, lado: 1 | -1): number | null {
     const { via, tamanho, s0 } = this.ruas.pecas[peca]!;

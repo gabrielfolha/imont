@@ -117,7 +117,7 @@ export function vagasPerto(cidade: CidadeDaHistoria, alvo: { x: number; z: numbe
 }
 
 /** Em que ponto do trilho ele volta pela mesma rua num raio que carro nenhum faz; -1 se não volta. */
-const ondeVolta = (pontos: readonly PontoRota[]): number =>
+const ondeVolta = (pontos: readonly (PontoRota & { rumo: number })[]): number =>
   pontos.findIndex((p, k) => {
     const la = pontos[k + 5] ?? p;
     return k > 0 && p.m > 2 && Math.cos(la.rumo - pontos[k - 1]!.rumo) < -0.8 && Math.hypot(la.x - p.x, la.z - p.z) < 5;
