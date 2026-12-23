@@ -388,6 +388,9 @@ for (const t of trechos) {
   t.def = [];
   ba.est = t.est[0];
   bb.est = t.est.at(-1);
+  // inclinação de quem sai do cruzamento por este braço, para o asfalto da esquina chegar na rua sem quebra
+  ba.rampa = (t.est[1].y - t.est[0].y) / 100 / (t.est[1].s - t.est[0].s);
+  bb.rampa = (t.est.at(-2).y - t.est.at(-1).y) / 100 / (t.est.at(-1).s - t.est.at(-2).s);
   t.ba = ba;
   t.bb = bb;
 }
@@ -747,7 +750,7 @@ for (const no of nos.values()) {
       const p = q.t.par;
       let nome = b.nomes.indexOf(p.nome);
       if (nome < 0) nome = b.nomes.push(p.nome) - 1;
-      return { e: [q.est.x - ox, q.est.z - oz, q.est.y, q.est.r], sai: q.sai, k: p.tipo, g: Math.round(p.g * 100), c: [Math.round(p.cE * 100), Math.round(p.cD * 100)], m: p.mao, f: p.faixas, p: p.piso, n: nome, fx: q.faixa, pr: q.pare };
+      return { e: [q.est.x - ox, q.est.z - oz, q.est.y, q.est.r], sai: q.sai, k: p.tipo, g: Math.round(p.g * 100), c: [Math.round(p.cE * 100), Math.round(p.cD * 100)], m: p.mao, f: p.faixas, p: p.piso, n: nome, fx: q.faixa, pr: q.pare, i: Math.round(q.rampa * 1e4) };
     }),
   });
 }

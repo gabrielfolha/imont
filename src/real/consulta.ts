@@ -1,4 +1,5 @@
 import type { Piso } from '../fisica/pisos';
+import { alturaNoCruzamento } from './cruzamentos';
 import { type Bloco, type Cruzamento, type Indice, type PecaVia, type Predio, lerBloco } from './formato';
 import { ALTURA_CALCADA, SARJETA } from './perfil';
 import { Relevo } from './relevo';
@@ -111,16 +112,19 @@ export class ConsultaCidade {
   /** Altura do chão: o asfalto com os defeitos dele, a calçada, ou o terreno fora da rua. Nos cruzamentos vale a altura do eixo. */
   altura(x: number, z: number): number {
     const r = this.ruaPerto(x, z);
-    if (r && r.distancia <= r.via.g - SARJETA && r.s > r.via.estacoes[0]!.s && r.s < r.via.estacoes.at(-1)!.s) {
+    const naPeca = r !== null && r.s > r.via.estacoes[0]!.s && r.s < r.via.estacoes.at(-1)!.s;
+    if (r && naPeca && r.distancia <= r.via.g - SARJETA) {
       let pista = this.pistas.get(r.via);
       if (!pista) this.pistas.set(r.via, (pista = new Pista(r.via)));
       return r.y + pista.alto(r.s, r.distancia * r.lado);
     }
-    if (r && r.onde === 'calcada') return r.y + ALTURA_CALCADA;
-    if (r && r.onde === 'pista') return r.y;
+    if (r && naPeca && r.onde === 'pista') return r.y + 0.01;
+    if (r && naPeca && r.onde === 'calcada') return r.y + ALTURA_CALCADA;
     const t = this.chao.medir(x, z);
-    // dentro de um cruzamento o terreno fica por baixo do asfalto
-    return t.borda < 0 ? t.y + 0.3 : t.y;
+    if (t.borda >= 0) return t.y;
+    // dentro de um cruzamento: a altura do asfalto dele, com erro de poucos centímetros
+    const c = this.cruzamentos.reduce((m, q) => (Math.hypot(q.x - x, q.z - z) < Math.hypot(m.x - x, m.z - z) ? q : m));
+    return alturaNoCruzamento(c, x, z);
   }
 
   piso(x: number, z: number): Piso {
