@@ -5,6 +5,7 @@ import { planejarLoteMurado } from '../src/cenario/construcao/bairro/lote-murado
 import { olharDe } from '../src/cenario/construcao/empena';
 import { Malha, type MateriaisMalha } from '../src/cenario/malha';
 import { Colados, type Erguido, type Lugar, type MateriaisColados, type TipoComercio, erguerComercio } from '../src/marcos';
+import { RAMOS } from '../src/marcos/nomes';
 import { CENTRO, MIOLO, noCentro } from '../src/real/centro';
 import { type Indice, lerBloco } from '../src/real/formato';
 import { PISOS, marcaDoPiso, pisoDo } from '../src/real/pisos-calcada';
@@ -34,7 +35,7 @@ function erguer(l: Lugar, simples: boolean): { feito: Erguido; tri: number; fini
 const deEsquina = (tipo: TipoComercio, s: number, rampa = 0, terreo?: readonly TipoComercio[]): Lugar => {
   const l = lugar(tipo, s, rampa, { recuo: 0, calcada: 2 });
   const largura = l.frente[1][0];
-  return { ...l, centro: true, borda: (a, d = 0) => Math.min(0.3 - d, largura + 0.3 - a), ...(terreo && { terreo }) };
+  return { ...l, centro: true, borda: (a, d = 0) => Math.min(0.3 - d, largura + 0.3 - a), ...(terreo && { terreo: terreo.map((t) => ({ tipo: t, nome: RAMOS[t] })) }) };
 };
 
 describe('o centro da cidade', () => {
@@ -70,7 +71,7 @@ describe('o centro da cidade', () => {
     const { lado, blocos } = ler('indice.json') as Indice;
     let [murados, crus] = [0, 0];
     for (const k of ['-1_-1', '0_-1', '-1_0', '0_0'].filter((q) => blocos.includes(q))) {
-      const cru = ler(`b_${k}.json`) as { predios: { u: string }[] };
+      const { cad: _, ...cru } = ler(`b_${k}.json`) as { cad?: 1; predios: { u: string }[] };
       crus += cru.predios.filter((p) => p.u === 'terreno').length;
       const { predios } = lerBloco(cru, lado);
       murados += predios.filter((p) => p.uso === 'terreno' && Math.hypot(...p.contorno[0]!) < MIOLO).length;

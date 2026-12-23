@@ -3,7 +3,7 @@ import { grade, portao, vidro } from '../../cenario/construcao/aberturas';
 import { CIMENTO_VELHO, CONCRETO, FIBROCIMENTO, TIJOLO, ZINCO, chance, entre, escolher } from '../../cenario/construcao/paleta';
 import type { Ponto } from '../../cenario/construcao/paredes';
 import type { P3 } from '../../cenario/malha';
-import { recorteIcone, recorteTexto } from '../letras';
+import { letreiroDe, recorteIcone } from '../letras';
 import { type Icone, NOMES } from '../nomes';
 import { marcarPorta, reboco } from '../obra';
 import { ACM, ALUMINIO, AMARELO, BRANCO, type Obra, PRETO, TINTA_BRANCA, anotarSolido, escrever, faixa, legivel, luminaria, noChao, piso, retanguloDentro, rumoDe } from '../pecas';
@@ -153,7 +153,7 @@ function fila(o: Obra, a: number, b: number, z: number, daRua: boolean, conta: {
 
 /** Número pintado no chão, lido por quem entra na vaga. */
 function numero(o: Obra, texto: string, x: number, z: number, h: number, s: number): void {
-  const t = recorteTexto(texto);
+  const t = letreiroDe(texto).pedacos[0]!.r;
   const [mx, mz] = [(h * t.razao) / 2, h / 2];
   const p = (a: number, b: number): P3 => [x + a * s, o.chao(x + a * s, z + b * s) + 0.028, z + b * s];
   o.x.letraEm(o.m, t, [p(-mx, mz), p(mx, mz), p(mx, -mz), p(-mx, -mz)], cor('#d9d5c8'));

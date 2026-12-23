@@ -14,7 +14,8 @@ type Modo = 'chapa' | 'toldo' | 'marquise' | 'moldura';
 
 export interface EstiloLoja {
   interior: Interior;
-  icone: Icone;
+  /** Sem desenho quando só se sabe o nome da loja. */
+  icone?: Icone;
   /** Fundo do letreiro, letra e segunda cor da casa. */
   marcas: readonly (readonly [fundo: string, letra: string, detalhe: string])[];
   modos: readonly Modo[];
@@ -140,7 +141,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
     if (chance(r, 0.5)) toldo(m, quina - 0.1, L - quina + 0.1, y0 + 0.1, entre(r, 1.0, 1.4), cores);
     else for (const v of vaos) toldo(m, v.x0 - 0.1, v.x1 + 0.1, y0 + 0.1, 1.05, cores);
   }
-  if (e.bandeira && chance(r, e.bandeira)) bandeira(o, porta[0] > L / 2 ? 0.35 : L - 0.35, y1 + 0.15, modo === 'moldura' ? 0.4 : modo === 'chapa' ? 0.32 : 0, chapa, e.icone, letra);
+  if (e.icone && e.bandeira && chance(r, e.bandeira)) bandeira(o, porta[0] > L / 2 ? 0.35 : L - 0.35, y1 + 0.15, modo === 'moldura' ? 0.4 : modo === 'chapa' ? 0.32 : 0, chapa, e.icone, letra);
   const patio = escolher(r, [acabamento('bloquete', '#ffffff', { sujeira: 0.3 }), acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.22 }), acabamento('asfaltoVelho', '#ffffff')]);
   const comVagas = vagasNaFrente(o, 0, L, porta, patio);
 
@@ -164,7 +165,7 @@ export function lojaDeRua(o: Obra, e: EstiloLoja): void {
   // bandeira de vento ou vaso ao lado da porta
   const bx = porta[1] + 0.75 < L - 0.3 ? porta[1] + 0.75 : porta[0] - 0.75;
   if (comVagas || o.livre < 1.4 || bx < 0.3) return;
-  if (e.vento && chance(o.sorteRua, e.vento)) bandeiraDeVento(o, bx, 0.55, fundo, e.icone, letra);
+  if (e.icone && e.vento && chance(o.sorteRua, e.vento)) bandeiraDeVento(o, bx, 0.55, fundo, e.icone, letra);
   else if (chance(o.sorteRua, 0.25)) {
     const [y, k] = [o.chao(bx, 0.3), entre(o.sorteRua, 0.9, 1.3)];
     anotarSolido(o, bx - 0.17 * k, bx + 0.17 * k, y, y + 0.39 * k, 0.32 - 0.17 * k, 0.32 + 0.17 * k);

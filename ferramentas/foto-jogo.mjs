@@ -32,6 +32,7 @@ import * as daVida from './roteiros-vida.mjs';
 import * as doCentro from './roteiros-centro.mjs';
 import * as daCasa from './roteiros-casa.mjs';
 import * as dasTexturas from './roteiros-texturas.mjs';
+import * as doComercio from './roteiros-comercio.mjs';
 
 // um por linha, para dois ramos não brigarem pela mesma
 const roteiros = {
@@ -54,6 +55,7 @@ const roteiros = {
   ...dosPassos,
   ...doCentro,
   ...dasTexturas,
+  ...doComercio,
 };
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));

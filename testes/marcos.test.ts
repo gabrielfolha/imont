@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { Malha, type MateriaisMalha } from '../src/cenario/malha';
 import { Colados, type Erguido, type Lugar, MARCOS, type MateriaisColados, TIPOS, chaoComMarcos, erguerComercio, tipoDoMapa } from '../src/marcos';
 import { emPisoDeMarco } from '../src/marcos/bloco';
-import { recorteIcone, recorteTexto } from '../src/marcos/letras';
-import { AVISOS, ICONES, NOMES } from '../src/marcos/nomes';
+import { letreiroDe, recorteIcone } from '../src/marcos/letras';
+import { AVISOS, ICONES, NOMES, RAMOS } from '../src/marcos/nomes';
 import { lugar } from './apoio-comercio';
 
 // montar centenas de prédios passa dos 5 s quando a máquina está cheia
@@ -74,6 +74,19 @@ describe('comércios', () => {
     }
   });
 
+  it('a borracharia calibra igual de perto e de longe: é da versão de longe que o jogo tira as paradas', () => {
+    let com = 0;
+    for (let s = 0; s < 12; s++) for (const recuo of [0, 3, 5]) {
+      const l = lugar('borracharia', s, 0, { recuo });
+      const [perto, longe] = [erguer(l).feito, erguer(l, true).feito];
+      expect(longe.paradas).toEqual(perto.paradas);
+      expect(perto.paradas).toHaveLength(recuo >= 2.6 ? 1 : 0);
+      for (const p of perto.paradas) expect(livre(perto, p), `semente ${s}, recuo ${recuo}`).toBe(true);
+      com += perto.paradas.length;
+    }
+    expect(com).toBe(24);
+  });
+
   it('no estacionamento o carro passa pelo portão e cabe em cada vaga', () => {
     for (let s = 0; s < 16; s++) for (const [largura, fundo] of [[10, 10], [16, 10], [22, 10], [22, 20]] as const) {
       const { feito } = erguer(lugar('estacionamento', s, 0, { largura, fundo }));
@@ -104,9 +117,10 @@ describe('comércios', () => {
   it('todo nome, aviso e desenho tem lugar na folha de letreiros', () => {
     for (const t of TIPOS) {
       expect(NOMES[t].length).toBeGreaterThan(3);
-      for (const n of NOMES[t]) expect(recorteTexto(n).u1).toBeGreaterThan(0);
+      for (const n of NOMES[t]) expect(letreiroDe(n).razao).toBeGreaterThan(1);
+      if (RAMOS[t]) expect(letreiroDe(RAMOS[t]).pedacos.every((q) => q.r.u1 <= 1 && q.r.v0 >= 0)).toBe(true);
     }
-    for (const a of AVISOS) expect(recorteTexto(a).u1).toBeGreaterThan(0);
+    for (const a of AVISOS) expect(letreiroDe(a).pedacos).toHaveLength(1);
     for (const i of ICONES) expect(recorteIcone(i).u1).toBeGreaterThan(0);
   });
 });
