@@ -90,6 +90,8 @@ export class Plantao implements OuvinteDoTurno {
   private vaivem!: VaiVem;
   /** Já é do dono, que está acertando as contas ou entrando nele. */
   private entregue: CarroDaRua | null = null;
+  /** O dono já sentou, e sai no quadro seguinte: o manobrista ainda está largando o carro. */
+  private partindo = false;
   /** Onde estava o carro quando ele sentou. */
   private sentou: Pose | null = null;
   /** Quanto falta para a próxima cena e, passado isso, quanto se esperou por ela. */
@@ -262,7 +264,10 @@ export class Plantao implements OuvinteDoTurno {
     const { turno } = this;
     if (desceu) {
       this.olhar();
-      return turno.ficou(p);
+      turno.ficou(p);
+      // já não está em carro nenhum, e a chave deste volta para a parede
+      turno.atual = null;
+      return;
     }
     // só puxou o freio de mão: ainda está no carro e pode mudar de ideia, mas o dono já se anima
     const c = this.de(p.dele);
@@ -278,6 +283,7 @@ export class Plantao implements OuvinteDoTurno {
     this.presos = this.quemPrende();
     const aqui = pes && turno.sitio.trazer(pes);
     if (aqui) this.aPe(aqui);
+    if (this.partindo) this.sair();
     this.vaivem.passo(dt, pes, aVista);
     if (!turno.resolvido || this.fechado) return;
     this.espera -= dt;
@@ -368,6 +374,11 @@ export class Plantao implements OuvinteDoTurno {
 
   /** O dono está ao volante. */
   private partiu(): void {
+    this.partindo = this.entregue !== null;
+  }
+
+  private sair(): void {
+    this.partindo = false;
     if (!this.entregue) return;
     this.vaivem.levar(this.entregue);
     this.entregue = null;
