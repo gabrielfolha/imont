@@ -391,7 +391,8 @@ export class JogoReal {
   private repararNosCarros(): void {
     const { vida, soltas, passeio: { frota, dele, quebra } } = this;
     if (!vida) return;
-    this.vista = { versao: frota.versao + quebra.versao, fixos: vida.fixos, ha: 0 };
+    const versao = frota.versao + quebra.versao;
+    this.vista = { versao, fixos: vida.fixos, ha: 0 };
     vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...soltas.caidos, ...frota.carros.filter((c) => c !== dele).map(({ objeto }) => noAndar(objeto))]));
   }
 
