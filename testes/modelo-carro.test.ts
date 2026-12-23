@@ -2,7 +2,21 @@ import { Box3, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
 import type { BufferGeometry, Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { carros, criarHatch91Estacionado, criarLumiar4Estacionado, hatch91, lumiar4, rodas } from '../src/carros';
-import type { ModeloCarro } from '../src/carros';
+import type { ItemGaragem, ModeloCarro } from '../src/carros';
+
+type Modulo = ItemGaragem & { criarEstacionado: ItemGaragem['criar'] };
+const pastas = import.meta.glob<Modulo>(['../src/carros/*/index.ts', '!../src/carros/rodas/index.ts']);
+/** Pasta sem `ficha.ts` é carro em obra. O ônibus fica fora da garagem, mas está pronto. */
+const prontos = new Set(['onibus', ...Object.keys(import.meta.glob('../src/carros/*/ficha.ts')).map((c) => c.split('/').at(-2)!)]);
+/** CARRO=<id> confere só um carro, mesmo que ainda esteja em obra. */
+const escolhido = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.CARRO;
+const novos = await Promise.all(Object.entries(pastas).filter(([c]) => { const id = c.split('/').at(-2)!; return escolhido ? id === escolhido : prontos.has(id); }).map(([, baixar]) => baixar()));
+const conferidos: readonly ItemGaragem[] = escolhido ? novos : [...carros, ...novos];
+/** Triângulos da versão parada: carro novo já nasce no limite leve. */
+const parados: readonly (readonly [string, ItemGaragem['criar'], ItemGaragem['ficha'], number])[] = [
+  ...(escolhido ? [] : [['hatch91', criarHatch91Estacionado, hatch91, 43000], ['lumiar4', criarLumiar4Estacionado, lumiar4, 43000]] as const),
+  ...novos.map((m) => [m.ficha.id, m.criarEstacionado, m.ficha, 16000] as const),
+];
 
 const malhas = (c: ModeloCarro) => {
   const l: Mesh[] = [];
@@ -26,7 +40,7 @@ function amostras(m: Mesh): Vector3[] {
   return r;
 }
 
-describe.each(carros.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { ficha, criar }) => {
+describe.each(conferidos.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { ficha, criar }) => {
   const c = criar(ficha);
 
   it('tem as medidas da ficha, com erro menor que 2 cm', () => {
@@ -121,6 +135,8 @@ describe.each(carros.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { 
     };
     for (const m of Object.values(c.retrovisores)) expect(livre(m.getWorldPosition(new Vector3()), 0.005), m.name).toBe(true);
     expect(livre(new Vector3(c.olhoMotorista.x, 0, 14), 0.01), 'rua à frente').toBe(true);
+    // o ônibus não tem capô
+    if (ficha.id === 'onibus') return;
     // um palmo de capô aparece por cima do painel
     const r = new Raycaster(c.olhoMotorista, new Vector3(0, 0, 1));
     const ve = Array.from({ length: 60 }, (_, i) => {
@@ -162,20 +178,18 @@ describe.each(carros.map((c) => [c.ficha.id, c] as const))('modelo %s', (_id, { 
       c.definirRoda(d.id);
       const l = malhas(c);
       expect(l.length).toBeLessThanOrEqual(20);
-      expect(triangulos(l), d.id).toBeLessThan(66000);
+      // 66 mil é a conta do carro com a roda dele; a de outro carro pode passar um pouco
+      expect(triangulos(l), d.id).toBeLessThan(68000);
     }
   });
 });
 
-describe.each([
-  ['hatch91', criarHatch91Estacionado, hatch91],
-  ['lumiar4', criarLumiar4Estacionado, lumiar4],
-] as const)('versão estacionada %s', (_id, criar, ficha) => {
+describe.each(parados)('versão estacionada %s', (_id, criar, ficha, limite) => {
   it('é mais leve e mantém o contrato', () => {
     const c = criar(ficha);
     const l = malhas(c);
     expect(l.length).toBeLessThanOrEqual(14);
-    expect(triangulos(l)).toBeLessThan(43000);
+    expect(triangulos(l)).toBeLessThan(limite);
     expect(c.retrovisores.interno).toBeInstanceOf(Mesh);
     expect(c.volante).toBeDefined();
     expect(c.definirPainel).toBeUndefined();

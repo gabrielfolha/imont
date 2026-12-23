@@ -1,11 +1,13 @@
 import './estilo-real.css';
 import { FogExp2, Scene, Vector3 } from 'three';
-import { carroDe } from '../bordo';
 import type { ModeloCarro } from '../carros';
 import { COR_NEBLINA, type Sol, criarAmbiente, criarCeu, criarSol } from '../cenario/ceu';
 import { criarMateriais } from '../cenario/materiais';
 import type { Jolt } from '../fisica/jolt';
 import { rumoDe } from '../fisica/matematica';
+import { carregarCarro } from '../garagem/catalogo';
+import { montarCarro, vestir } from '../garagem/modelos';
+import { lerVisuais } from '../garagem/visual';
 import { lerAjustes, lerOpcoes, salvarOpcoes } from '../jogo/ajustes';
 import { type Acao, Entrada } from '../jogo/entrada';
 import { type ComandoCompleto, PASSO, type Partida } from '../jogo/partida';
@@ -63,13 +65,13 @@ export class JogoReal {
     const sol = criarSol(cena);
     await avisar(0.45, 'Montando o carro');
     const opcoes = lerOpcoes();
-    const item = carroDe(opcoes.carro);
-    const modelo = item.criar(item.ficha);
-    modelo.grupo.traverse((o) => (o.castShadow = true));
+    const montado = montarCarro(await carregarCarro(opcoes.carro));
+    const { ficha, modelo } = montado;
+    vestir(montado, lerVisuais()[ficha.id]);
     modelo.grupo.updateMatrixWorld(true);
     const espelhos = new Retrovisores(modelo);
     const pontos = [modelo.retrovisores.esquerdo, modelo.retrovisores.direito].map((e) => e.getWorldPosition(new Vector3()).toArray());
-    const passeio = new Passeio(J, item.ficha, lerAjustes(), opcoes.cambio, pontos);
+    const passeio = new Passeio(J, ficha, lerAjustes(), opcoes.cambio, pontos);
     await avisar(0.55, 'Levantando a cidade');
     const cidade = new Cidade(indice, new Gerador(indice, base), materiais, passeio.mundo);
     cena.add(cidade.grupo, modelo.grupo);
@@ -150,7 +152,6 @@ export class JogoReal {
     if (a === 'setaEsquerda') setas.alternar('esquerda');
     else if (a === 'setaDireita') setas.alternar('direita');
     else if (a === 'alerta') setas.alternarAlerta();
-    else if (a === 'tirarPe') this.entrada.tirarPe();
     else if (a === 'camera') this.cameras.proxima();
     else if (a === 'espelhos') {
       this.opcoes.espelhosNaTela = !this.opcoes.espelhosNaTela;
