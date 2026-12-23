@@ -36,11 +36,10 @@ function semRumo(sitio: Sitio): Viagem['mapa'] {
   let m = lotes.get(sitio);
   if (!m) {
     const pedaco = sitio.mapa.pecas.map((p) => p.pedaco).find(ehRestaurante)!;
-    const { fixos } = new Mapa('lote', '', [{ pedaco, lugar: NO_LUGAR }]);
-    const altura = (x: number, z: number, y?: number) => sitio.noChao({ x, z, rumo: 0, ...(y !== undefined && { y }) })[1] - sitio.lugar.y;
-    const fora = { altura: deCor(0.25, altura), rodavel: deCor(0.03, (x, z) => sitio.rodavel(x, z)) };
-    const dentro = (x: number, z: number) => dentroDo(PATIO, x, z, 0.3);
-    lotes.set(sitio, (m = { fixos, altura: (x, z, y) => (dentro(x, z) ? altura(x, z, y) : fora.altura(x, z)), rodavel: (x, z, y) => (dentro(x, z) ? sitio.rodavel(x, z, y) : fora.rodavel(x, z)) }));
+    const lote = new Mapa('lote', '', [{ pedaco, lugar: NO_LUGAR }]);
+    const rua = { altura: deCor(0.25, (x, z) => sitio.noChao({ x, z, rumo: 0 })[1] - sitio.lugar.y), rodavel: deCor(0.03, (x, z) => sitio.rodavel(x, z)) };
+    const dentro = (x: number, z: number) => dentroDo(PATIO, x, z);
+    lotes.set(sitio, (m = { fixos: lote.fixos, altura: (x, z, y) => (dentro(x, z) ? lote.altura(x, z, y) : rua.altura(x, z)), rodavel: (x, z, y) => (dentro(x, z) ? lote.rodavel(x, z, y) : rua.rodavel(x, z)) }));
   }
   return m;
 }
