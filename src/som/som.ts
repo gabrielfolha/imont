@@ -75,6 +75,25 @@ export class Som {
     this.geral.gain.setTargetAtTime(this.ligado && tocando ? 0.8 : 0, t, 0.08);
   }
 
+  /** Relé da seta: um estalo seco, mais agudo ao acender. Dentro do carro ouve-se mais. */
+  rele(acendeu: boolean, dentro: boolean): void {
+    const c = this.ctx;
+    if (!c || !this.ligado) return;
+    const t = c.currentTime;
+    const f = c.createBufferSource();
+    f.buffer = this.ruido;
+    const filtro = c.createBiquadFilter();
+    filtro.type = 'bandpass';
+    filtro.frequency.value = acendeu ? 2700 : 1900;
+    filtro.Q.value = 3.5;
+    const g = c.createGain();
+    g.gain.setValueAtTime(dentro ? 0.5 : 0.28, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
+    f.connect(filtro).connect(g).connect(this.geral);
+    f.start(t, Math.random());
+    f.stop(t + 0.04);
+  }
+
   batida(velocidade: number): void {
     const c = this.ctx;
     if (!c || !this.ligado) return;

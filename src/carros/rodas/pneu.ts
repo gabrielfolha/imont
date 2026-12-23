@@ -25,7 +25,6 @@ export function construirPneu(m: Malha, { raio: R, largura: L, aro: A }: MedidaR
   const flanco: P2[] = [
     [A - 0.001, w * 0.74],
     [A + h * 0.06, w * 0.8],
-    [A + h * 0.12, w * 0.86],
     [A + h * 0.17, w * 0.905],
     [A + h * 0.22, w * 0.908],
     [A + h * 0.38, w * 0.975],
@@ -38,20 +37,21 @@ export function construirPneu(m: Malha, { raio: R, largura: L, aro: A }: MedidaR
     [R - 0.0016, w * 0.735],
   ];
   const f = 0.0068;
-  const sulco = (x: number, l: number): P2[] => [[R - 0.0003, x + l], [R - f, x + l * 0.35], [R - f, x - l * 0.35], [R - 0.0003, x - l]];
-  const meia: P2[] = [[R - 0.0003, w * 0.6], ...sulco(w * 0.4, w * 0.055), [R, w * 0.2]];
+  const sulco = (x: number, l: number): P2[] => [[R - 0.0003, x + l], [R - f, x], [R - 0.0003, x - l]];
+  const meia: P2[] = m.leve ? [[R, w * 0.4]] : [[R - 0.0003, w * 0.6], ...sulco(w * 0.4, w * 0.05)];
   const espelhar = (p: P2[]) => p.map(([r, x]): P2 => [r, -x]).reverse();
   const N = segmentos;
   m.tinta(T.pneuLateral);
   m.torno(flanco, N, { limiar: 45, fora: [1, 0, 0] });
-  m.torno(espelhar(flanco.filter((_, i) => i % 3 !== 1)), 28, { limiar: 45, fora: [-1, 0, 0] });
+  m.torno(espelhar(flanco.filter((_, i) => i % 2 === 1)), 24, { limiar: 45, fora: [-1, 0, 0] });
   m.tinta(T.pneu);
   const lado: P2[] = [flanco[flanco.length - 1]!, ...ombro, ...meia];
-  const pista = [...lado, ...sulco(0, w * 0.05), ...espelhar(lado)];
+  const pista = [...lado, ...espelhar(lado)];
   m.torno(pista, N, { limiar: 40 });
+  if (m.leve) return;
   // cortes do ombro: riscos escuros por cima da borracha, bem mais leves que talhar a malha
   m.tinta(T.vazio, 0.3);
-  const cortes = 28;
+  const cortes = 22;
   const linha: P2[] = [ombro[1]!, ombro[2]!, [R - 0.0003, w * 0.5]];
   for (const l of [1, -1])
     for (let i = 0; i < cortes; i++) {

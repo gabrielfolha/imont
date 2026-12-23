@@ -1,6 +1,11 @@
 import type { ModeloCarro } from '../carros';
 import type { FotoCarro } from '../fisica/carro';
 import type { Partida } from '../jogo/partida';
+import { Halos } from './halos';
+
+/** Brilho da lâmpada da seta. Acima disto o tom do filme lava o âmbar para branco. */
+const SETA = 2.6;
+const halos = new WeakMap<ModeloCarro, Halos>();
 
 /** Coloca o modelo na posição que a física calculou. `volante` em radianos, positivo para a esquerda. */
 export function posicionar(m: ModeloCarro, f: FotoCarro, volante: number): void {
@@ -17,9 +22,18 @@ export function posicionar(m: ModeloCarro, f: FotoCarro, volante: number): void 
 }
 
 /** Acende e apaga as lanternas sem trocar de material. */
-export function acenderLuzes(m: ModeloCarro, freio: boolean, re: boolean): void {
-  m.luzes.freio.emissiveIntensity = freio ? 1.9 : 0.35;
-  m.luzes.re.emissiveIntensity = re ? 2.5 : 0;
+export function acenderLuzes(m: ModeloCarro, p: Partida, dt: number): void {
+  const { luzes } = m;
+  luzes.freio.emissiveIntensity = p.pedais.freio.valor > 0.03 ? 1.9 : 0.35;
+  luzes.re.emissiveIntensity = p.cambio.marcha === 'R' ? 2.5 : 0;
+  // lâmpada de filamento: não acende nem apaga de estalo
+  const k = 1 - Math.exp(-dt / 0.03);
+  for (const [luz, lado] of [[luzes.setaEsquerda, 'esquerda'], [luzes.setaDireita, 'direita']] as const) {
+    luz.emissiveIntensity += ((p.setas.luz(lado) ? SETA : 0) - luz.emissiveIntensity) * k;
+  }
+  let h = halos.get(m);
+  if (!h) halos.set(m, (h = new Halos(m, SETA)));
+  h.atualizar();
 }
 
 /** Ponteiros e marcha do painel de dentro do carro, nos carros que têm painel vivo. */

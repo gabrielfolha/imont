@@ -13,6 +13,7 @@ import { Cambio, type Comando, type ModoCambio } from './cambio';
 import { type Instrucao, instruir } from './guia';
 import { type Manobra, planejar } from './manobra';
 import { Pedais } from './pedais';
+import { type LadoSeta, Setas } from './setas';
 
 export const PASSO = 1 / 240;
 /** Certo na vaga: o freio de mão termina logo; largar tudo também termina, só que com calma para quem ainda vai acertar. */
@@ -20,6 +21,8 @@ const TEMPO_FREIO_MAO = 0.5;
 const TEMPO_LARGADO = 3.5;
 /** Encostar de novo no mesmo objeto só conta outro toque depois de desgrudar por este tempo. */
 const TEMPO_DESGRUDAR = 0.7;
+/** Seta que vale: ligada por pelo menos este tempo antes de o carro entrar na vaga. */
+const TEMPO_SETA = 0.8;
 
 export interface ComandoCompleto extends Comando {
   /** Pedais vindos de algo analógico: vão direto, sem encher aos poucos. */
@@ -31,6 +34,7 @@ export interface ComandoCompleto extends Comando {
 export class Partida {
   readonly carro: Carro;
   readonly pedais = new Pedais();
+  readonly setas = new Setas();
   cambio: Cambio;
   readonly missoes: readonly Missao[];
   /** Tudo em que se pode bater, na ordem da física. */
@@ -47,6 +51,8 @@ export class Partida {
   /** Progresso da parada obrigatória da ladeira, de 0 a 1; nulo se a missão não tem. */
   parada: number | null = null;
   recuo: number | null = null;
+  /** Deu seta para o lado da vaga antes de entrar nela; nulo nas missões que não pedem. */
+  sinalizou: boolean | null = null;
   aoBater: (e: Encosto) => void = () => undefined;
   private readonly mundo: Mundo;
   private readonly contato = new Map<number, number>();
@@ -55,9 +61,12 @@ export class Partida {
   private comecou = false;
   private fim = 0;
   private volanteAntes = 0;
+  /** Os pedais vêm do trackpad. */
+  private pes = false;
   private sentido = 0;
   private andou = 0;
   private zMaisAlto = 0;
+  private comSeta = 0;
   private antes: FotoCarro;
   private agora: FotoCarro;
 
@@ -82,6 +91,9 @@ export class Partida {
     this.carro.colocar(pos, rot);
     this.cambio.zerar();
     this.pedais.zerar();
+    this.setas.zerar();
+    this.sinalizou = this.ladoDaSeta ? false : null;
+    this.comSeta = 0;
     this.tempo = this.toques = this.manobras = this.fim = this.sentido = this.andou = this.sobra = 0;
     this.comecou = false;
     this.resultado = null;
@@ -107,6 +119,7 @@ export class Partida {
 
   private passo(c: ComandoCompleto): void {
     const a = this.ajustes;
+    this.pes = c.pes === true;
     const terminou = this.resultado !== null;
     const v = this.carro.velocidade;
     const decisao = this.cambio.passo(terminou ? { ...c, frente: 0, tras: 0, freioMao: 1 } : c, v, PASSO);
@@ -119,11 +132,13 @@ export class Partida {
     this.agora = this.carro.foto();
     this.relogio += PASSO;
     this.contarToques();
+    this.setas.passo(this.carro.pedais.volante * this.carro.geometria.volanteMaximo, PASSO);
     if (terminou) return;
     this.comecou ||= c.frente > 0.05 || c.tras > 0.05 || Math.abs(v) > 0.1;
     if (this.comecou) this.tempo += PASSO;
     this.contarManobras(v);
     this.medirVaga();
+    this.conferirSeta();
     this.conferirParada(v);
     this.conferirFim(v, c);
   }
@@ -153,15 +168,30 @@ export class Partida {
   }
 
   private medirVaga(): void {
-    this.encaixe = medir(this.agora, this.ficha, this.missao.vaga, this.missao.rumo, this.missao.guia !== null);
+    this.encaixe = medir(this.agora, this.ficha, this.missao.vaga, this.missao.rumo, this.missao.guia);
+  }
+
+  /** O lado em que a vaga está, nas missões em que se entra nela de ré. */
+  get ladoDaSeta(): LadoSeta | null {
+    const { entrada } = this.missao;
+    if (entrada !== 'paralela' && entrada !== 'reta') return null;
+    return this.manobra.via.lado === 1 ? 'direita' : 'esquerda';
+  }
+
+  private conferirSeta(): void {
+    const lado = this.ladoDaSeta;
+    if (!lado || this.sinalizou || this.visao.x < this.manobra.borda) return;
+    this.comSeta = this.setas.indica(lado) ? this.comSeta + PASSO : 0;
+    if (this.comSeta >= TEMPO_SETA) this.sinalizou = true;
   }
 
   private conferirParada(v: number): void {
     const p = this.missao.parada;
     if (!p || this.parada === null) return;
-    const z = this.agora.pos[2];
+    const { via } = this.manobra;
+    const { z } = via.ver(this.agora.pos[0], this.agora.pos[2]);
     if (this.parada < 1) {
-      const naFaixa = medir(this.agora, this.ficha, p.vaga, 0, false).dentro;
+      const naFaixa = medir(this.agora, this.ficha, p.vaga, via.direcao, null).dentro;
       // depois de parar, o balanço da suspensão não zera a contagem
       const parado = Math.abs(v) < (this.parada > 0 ? 0.15 : 0.05);
       this.parada = naFaixa && parado ? Math.min(1, this.parada + PASSO / p.segundos) : 0;
@@ -169,7 +199,7 @@ export class Partida {
         this.zMaisAlto = z;
         this.recuo = 0;
       }
-    } else if (z < p.vaga.z1 + 4) {
+    } else if (z < via.extensao(p.vaga).z1 + 4) {
       this.zMaisAlto = Math.max(this.zMaisAlto, z);
       this.recuo = Math.max(this.recuo ?? 0, (this.zMaisAlto - z) * 100);
     }
@@ -181,7 +211,7 @@ export class Partida {
     const puxou = c.freioMao > 0.5;
     if (!this.certo || Math.abs(v) >= 0.05 || (mexeu && !puxou)) this.fim = 0;
     else this.fim += PASSO / (puxou ? TEMPO_FREIO_MAO : TEMPO_LARGADO);
-    if (this.fim >= 1) this.resultado = pontuar(this.missao, this.encaixe, this.tempo, this.toques, this.manobras, this.recuo);
+    if (this.fim >= 1) this.resultado = pontuar(this.missao, this.encaixe, this.tempo, this.toques, this.manobras, this.recuo, this.sinalizou);
   }
 
   /** O carro está certo na vaga (falta só ficar parado). */
@@ -192,8 +222,14 @@ export class Partida {
   /** O que o jogador deve fazer agora. */
   get instrucao(): Instrucao {
     const { missao, ficha, manobra, encaixe, parada, certo, cambio } = this;
+    const faltaSeta = this.sinalizou === false && !this.setas.indica(this.ladoDaSeta!);
+    return instruir({ missao, ficha, manobra, encaixe, parada, certo, faltaSeta, ...this.visao, velocidade: this.carro.velocidade, marcha: cambio.marcha, manual: cambio.modo === 'manual' || this.pes, dedo: this.pes });
+  }
+
+  /** O carro nas medidas da via da manobra. */
+  get visao(): { x: number; z: number; rumo: number } {
     const { pos, rot } = this.agora;
-    return instruir({ missao, ficha, manobra, encaixe, parada, certo, x: pos[0], z: pos[2], rumo: rumoDe(rot), velocidade: this.carro.velocidade, marcha: cambio.marcha, manual: cambio.modo === 'manual' });
+    return this.manobra.via.ver(pos[0], pos[2], rumoDe(rot));
   }
 
   /** Quanto já passou da espera para concluir, de 0 a 1. */

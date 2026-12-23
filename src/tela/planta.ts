@@ -1,6 +1,6 @@
+import type { Ponto } from '../jogo/via';
 import { GARAGEM, GUIAS_REBAIXADAS, RUA } from '../mapa/rua';
 
-export type Ponto = [x: number, z: number];
 export type TipoArea = 'calcada' | 'rua' | 'piso' | 'guia' | 'amarela' | 'branca';
 
 /** Pedaço do chão visto de cima: um polígono em metros. */

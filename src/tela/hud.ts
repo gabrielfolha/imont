@@ -3,7 +3,7 @@ import { ROTACAO } from '../fisica/trem';
 import { el, svg } from './dom';
 import { QuadroInstrucao } from './instrucao';
 import { Marcador } from './marcador';
-import type { Minimapa } from './minimapa';
+import { ZonaDedo } from './zona-dedo';
 
 const MARCHAS = { automatico: ['P', 'R', 'N', 'D'], manual: ['R', 'N', '1', '2', '3', '4', '5'] } as const;
 
@@ -27,8 +27,13 @@ export class Hud {
     ['path', { d: 'M50 3 V15', stroke: '#f4b223', 'stroke-width': '7' }],
   );
   private readonly graus = el('span');
+  private readonly setas = {
+    esquerda: svg('0 0 24 24', ['path', { d: 'M2 12 L12 3 V8 H22 V16 H12 V21 Z', fill: 'currentColor' }]),
+    direita: svg('0 0 24 24', ['path', { d: 'M22 12 L12 3 V8 H2 V16 H12 V21 Z', fill: 'currentColor' }]),
+  };
   private readonly acelerador = el('i');
   private readonly freio = el('i');
+  private readonly zona = new ZonaDedo();
   private readonly mao = el('div', { class: 'freioMao' }, 'freio de mão');
   private readonly rpm = el('i');
   private readonly rpmTexto = el('span');
@@ -51,19 +56,19 @@ export class Hud {
       el('div', { class: 'cantoDireito' }, el('kbd', {}, 'T'), ' ajustes  ', el('kbd', {}, 'C'), ' câmera  ', el('kbd', {}, 'Esc'), ' menu'),
       this.aviso,
       el('div', { class: 'painelCarro' },
-        el('div', { class: 'volante' }, this.aro, this.graus),
+        el('div', { class: 'volante' }, this.setas.esquerda, this.aro, this.setas.direita, this.graus),
         el('div', { class: 'pedais' },
           el('div', { class: 'pedal' }, this.freio, 'freio'),
           el('div', { class: 'pedal' }, this.acelerador, 'acel.')),
-        this.mao, this.marchas, this.giro,
+        this.zona.raiz, this.mao, this.marchas, this.giro,
         el('div', { class: 'velocidade' }, this.velocidade, el('span', {}, 'km/h'))),
     );
   }
 
-  /** Troca o minimapa: cada mapa e cada carro tem o seu. */
-  porMinimapa(m: Minimapa): void {
-    this.raiz.querySelector('.minimapa')?.remove();
-    this.raiz.append(m.raiz);
+  /** Troca o minimapa e a visão dos pneus: cada mapa e cada carro tem os seus. */
+  porMapas(...mapas: { raiz: HTMLElement }[]): void {
+    this.raiz.querySelectorAll('.minimapa, .pneus').forEach((e) => e.remove());
+    this.raiz.append(...mapas.map((m) => m.raiz));
   }
 
   private texto(e: HTMLElement, t: string): void {
@@ -84,7 +89,8 @@ export class Hud {
     this.avisoAte = performance.now() + duracao * 1000;
   }
 
-  atualizar(p: Partida, volanteRad: number): void {
+  /** `pe` é o dedo na zona dos pedais, quando eles estão no trackpad. */
+  atualizar(p: Partida, volanteRad: number, pe: { posicao: number; zona: number } | null): void {
     this.texto(this.titulo, p.missao.nome);
     this.quadro.mostrar(p.instrucao, p.certo);
     this.texto(this.tempo, segundos(p.tempo));
@@ -93,8 +99,10 @@ export class Hud {
     const graus = Math.round((-volanteRad * 180) / Math.PI);
     this.aro.style.transform = `rotate(${graus}deg)`;
     this.texto(this.graus, graus === 0 ? 'reto' : `${Math.abs(graus)}° ${graus > 0 ? 'dir.' : 'esq.'}`);
+    for (const lado of ['esquerda', 'direita'] as const) this.setas[lado].classList.toggle('acesa', p.setas.luz(lado));
     this.acelerador.style.setProperty('--curso', p.pedais.acelerador.valor.toFixed(3));
     this.freio.style.setProperty('--curso', p.pedais.freio.valor.toFixed(3));
+    this.zona.mostrar(pe, -p.carro.pedais.volante);
     this.mao.classList.toggle('ligado', p.carro.pedais.freioMao > 0.5);
     this.atualizarMarchas(p);
     this.medirQuadro();

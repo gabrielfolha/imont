@@ -6,6 +6,11 @@ export interface Comando {
   tras: number;
   volante: number;
   freioMao: number;
+  /**
+   * Frente é sempre o acelerador e trás é sempre o freio, também no automático. A ré fica por conta da
+   * tecla R, como na alavanca de um carro de verdade.
+   */
+  pes?: boolean;
 }
 
 export const COMANDO_NEUTRO: Comando = { frente: 0, tras: 0, volante: 0, freioMao: 0 };
@@ -22,6 +27,7 @@ const SEQUENCIA: Marcha[] = ['R', 'N', '1', '2', '3', '4', '5'];
 /**
  * Automático: andando, o comando contrário freia; parado, soltar e apertar de novo inverte o
  * sentido; segurar o freio parado engata o P.
+ * Com `pes`, frente e trás são os dois pedais em qualquer marcha.
  * Manual: frente é sempre acelerador, trás é sempre freio, e as marchas sobem e descem em sequência.
  */
 export class Cambio {
@@ -45,6 +51,13 @@ export class Cambio {
     const parado = Math.abs(velocidade) < PARADO;
     this.parado = parado ? this.parado + dt : 0;
 
+    if (c.pes) {
+      if (this.marcha === 'P' && novoFrente) this.marcha = 'D';
+      // aqui o pé no freio não põe em P: ele espera o próximo comando na mesma marcha
+      if (this.parado > TEMPO_P && c.freioMao > 0.5 && c.frente < LIMIAR && this.marcha !== 'N') this.marcha = 'P';
+      const solto = this.marcha === 'P' || this.marcha === 'N';
+      return { marcha: this.marcha, acelerador: solto ? 0 : c.frente, freio: c.tras };
+    }
     if (parado || this.marcha === 'P' || this.marcha === 'N') {
       if (novoFrente && !tras) this.marcha = 'D';
       else if (novoTras && !frente) this.marcha = 'R';

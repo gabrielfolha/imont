@@ -1,5 +1,5 @@
 import {
-  type BufferAttribute, Color, HalfFloatType, LinearFilter, type Mesh, MeshBasicMaterial, Mesh as Malha, OrthographicCamera, PerspectiveCamera,
+  type BufferAttribute, Color, HalfFloatType, LinearFilter, type Mesh, MeshBasicMaterial, Mesh as Malha, MeshPhysicalMaterial, OrthographicCamera, PerspectiveCamera,
   RepeatWrapping, Scene, Shape, ShapeGeometry, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import type { ModeloCarro } from '../carros';
@@ -22,6 +22,13 @@ const NA_TELA = [
 ] as const;
 
 /**
+ * Quanto do brilho fica na lateral do próprio carro vista pelo espelho. O espelho olha rente à
+ * lataria, e ali o verniz reflete quase tudo: numa rua de verdade ele mostraria o chão e o muro, mas o reflexo
+ * do jogo é só o céu, e um carro preto apareceria claro.
+ */
+const BRILHO_RENTE = { pintura: 0.12, vidro: 0.4 };
+
+/**
  * Três retrovisores de verdade: cada um é uma câmera olhando para trás a partir do espelho.
  * A imagem sai de lado certo por causa da textura invertida na horizontal: o que está à
  * esquerda do carro aparece no lado esquerdo do espelho.
@@ -31,6 +38,7 @@ export class Retrovisores {
   private readonly quadros = new Scene();
   private readonly cameraTela = new OrthographicCamera();
   private readonly paineis: Malha[] = [];
+  private readonly brilhantes: { m: MeshPhysicalMaterial; resto: number }[] = [];
   private vez = 0;
   /** Quantos espelhos são redesenhados por quadro (0 desliga). */
   porQuadro = 2;
@@ -56,6 +64,10 @@ export class Retrovisores {
       criar(direito, new Vector3(-0.12, -0.105, -1), 36, 472, 292),
     ];
     this.criarPaineis();
+    modelo.grupo.traverse((o) => {
+      const m = (o as Mesh).material;
+      if (m instanceof MeshPhysicalMaterial && (m.name === 'pintura' || m.name === 'vidro')) this.brilhantes.push({ m, resto: BRILHO_RENTE[m.name] });
+    });
   }
 
   /** O que precisa ser compilado: a rua vista pelo espelho e a moldura na tela. */
@@ -68,6 +80,11 @@ export class Retrovisores {
   desenhar(r: WebGLRenderer, cena: Scene, modelo: ModeloCarro): void {
     if (this.porQuadro === 0) return;
     for (const e of this.espelhos) e.vidro.visible = false;
+    const vernizes = this.brilhantes.map(({ m }) => m.clearcoat);
+    for (const { m, resto } of this.brilhantes) {
+      m.clearcoat *= resto;
+      m.specularIntensity = resto;
+    }
     for (let i = 0; i < this.porQuadro; i++) {
       const e = this.espelhos[this.vez]!;
       this.vez = (this.vez + 1) % this.espelhos.length;
@@ -81,6 +98,14 @@ export class Retrovisores {
     }
     r.setRenderTarget(null);
     for (const e of this.espelhos) e.vidro.visible = true;
+    this.brilhantes.forEach(({ m }, i) => {
+      m.clearcoat = vernizes[i]!;
+      m.specularIntensity = 1;
+    });
+  }
+
+  destruir(): void {
+    for (const e of this.espelhos) e.alvo.dispose();
   }
 
   private criarPaineis(): void {

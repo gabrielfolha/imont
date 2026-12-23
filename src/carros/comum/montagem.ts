@@ -1,9 +1,9 @@
 /** Junta as malhas prontas num ModeloCarro. A geometria é uma só para todos os carros iguais. */
 import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, ShapeUtils, Vector2, Vector3 } from 'three';
-import type { Material } from 'three';
+import type { Material, Texture } from 'three';
 import { geometriaRoda } from '../rodas';
 import type { Acabamento, FichaCarro, LeituraPainel, ModeloCarro } from '../tipos';
-import { aplicarAcabamento, materiaisComuns, materiaisLuz, materialEspelho, materialPintura } from './materiais';
+import { aplicarAcabamento, materiaisComuns, materiaisLuz, materialAtlas, materialEspelho, materialPintura } from './materiais';
 import { retArredondado } from './malha';
 import type { Malha, P2, P3 } from './malha';
 import { base } from './pecas';
@@ -37,12 +37,17 @@ export interface Projeto {
   /** Leva as medidas de projeto para as da ficha. */
   ajuste?: (p: P3) => P3;
   painel?: () => PainelVivo;
+  /** Desenho da placa, do rádio e dos mostradores parados. Sem ele, vale o atlas comum. */
+  atlas?: () => Texture;
+  /** Lente das setas, quando não é âmbar. */
+  corSeta?: string;
 }
 
 interface Pronto {
   projeto: Projeto;
   corpo: Partial<Record<keyof Pecas, BufferGeometry>>;
   volante: BufferGeometry | null;
+  placas: Material;
 }
 const cache = new Map<string, Pronto>();
 
@@ -52,7 +57,7 @@ function preparar(chave: string, criar: () => Projeto): Pronto {
     const projeto = criar();
     const corpo: Pronto['corpo'] = {};
     for (const [k, m] of Object.entries(projeto.pecas) as [keyof Pecas, Malha][]) if (m.triangulos) corpo[k] = m.geometria(projeto.ajuste);
-    p = { projeto, corpo, volante: projeto.volante?.geometria() ?? null };
+    p = { projeto, corpo, volante: projeto.volante?.geometria() ?? null, placas: projeto.atlas ? materialAtlas(projeto.atlas()) : materiaisComuns().mostradores };
     cache.set(chave, p);
   }
   return p;
@@ -81,15 +86,15 @@ function planoEspelho(l: number, a: number, r: number): BufferGeometry {
  * e os grupos do contrato existem mas ficam vazios ou invisíveis.
  */
 export function montar(ficha: FichaCarro, chave: string, criar: () => Projeto, parado = false): ModeloCarro {
-  const { projeto, corpo, volante } = preparar(chave, criar);
+  const { projeto, corpo, volante, placas } = preparar(chave, criar);
   const comuns = materiaisComuns();
-  const luzes = materiaisLuz();
+  const luzes = materiaisLuz(projeto.corSeta);
   const pintura = materialPintura();
   const materiais: Record<keyof Pecas, Material> = {
     pintura,
     paleta: comuns.paleta,
     vidro: comuns.vidro,
-    placas: comuns.mostradores,
+    placas,
     freio: luzes.freio,
     re: luzes.re,
     farol: luzes.farol,

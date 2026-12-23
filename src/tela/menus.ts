@@ -1,5 +1,5 @@
 import { AJUSTES_PADRAO, type Ajustes, CONTROLES, type Opcoes, salvarAjustes, salvarOpcoes } from '../jogo/ajustes';
-import type { Resultado } from '../jogo/avaliacao';
+import { PONTOS_SETA, type Resultado } from '../jogo/avaliacao';
 import type { Missao } from '../mapa/missoes';
 import { botao, el, svg } from './dom';
 import { segundos } from './hud';
@@ -9,10 +9,12 @@ const TECLAS: [string[], string][] = [
   [['A', 'D'], 'volante'],
   [['Alt'], 'segurar: meio pé no pedal'],
   [['Espaço'], 'freio de mão; dentro da vaga, termina a missão'],
+  [['Q'], 'nos pedais do trackpad: tirar o pé (um clique também)'],
   [['R'], 'engatar a ré; de novo, volta para a frente'],
-  [['E', 'Q'], 'no manual: subir e descer marcha (ou Shift e Ctrl)'],
+  [['Shift', 'Ctrl'], 'no manual: subir e descer marcha'],
+  [[',', '.', 'P'], 'seta para a esquerda, para a direita e pisca-alerta'],
   [['Z', 'X', 'V'], 'olhar para a esquerda, direita e para trás'],
-  [['C'], 'trocar de câmera; arraste o mouse para olhar em volta'],
+  [['C'], 'trocar de câmera (de fora, motorista, roda, de cima); arraste para olhar em volta'],
   [['F'], 'mostrar ou esconder os espelhos na tela'],
   [['Backspace'], 'recomeçar'],
   [['M', 'T', 'Esc'], 'som, ajustes, menu'],
@@ -53,15 +55,16 @@ export class Menu {
     this.retomar = botao('Continuar', () => acoes.continuar());
     this.missoes = escolha('Missão', missoes.map((m, i) => ({ valor: String(i), nome: m.nome, nota: m.instrucao })), () => String(this.missao), (v) => (this.missao = Number(v)));
     this.raiz.append(el('div', { class: 'menu' },
-      el('header', {}, el('h1', {}, 'iMont'), el('p', { class: 'sub' }, 'Estacione um hatch de 1991 numa rua de bairro.')),
+      el('header', {}, el('h1', {}, 'iMont'), el('p', { class: 'sub' }, 'Estacione de verdade numa rua de bairro brasileira.')),
       this.missoes.raiz,
       escolha('Câmbio', [
         { valor: 'automatico', nome: 'Automático', nota: 'W anda para a frente, S freia. Parado, solte e aperte S de novo para a ré.' },
-        { valor: 'manual', nome: 'Manual', nota: 'W é acelerador e S é freio. Suba marcha com E e desça com Q. A embreagem é automática.' },
+        { valor: 'manual', nome: 'Manual', nota: 'W é acelerador e S é freio. Shift sobe a marcha e Ctrl desce. A embreagem é automática.' },
       ], () => opcoes.cambio, (v) => { opcoes.cambio = v; salvar(); }).raiz,
-      escolha('Volante', [
+      escolha('Comandos', [
         { valor: 'teclado', nome: 'Teclado', nota: 'A e D giram. O volante fica onde está com o carro parado.' },
-        { valor: 'trackpad', nome: 'Trackpad', nota: 'Clique na rua para prender o ponteiro e deslize o dedo para girar. O volante fica onde o dedo parou. Esc solta.' },
+        { valor: 'trackpad', nome: 'Volante no trackpad', nota: 'Clique na rua para prender o ponteiro e deslize o dedo para girar. O volante fica onde o dedo parou. W e S nos pedais. Esc solta.' },
+        { valor: 'pedais', nome: 'Volante e pedais no trackpad', nota: 'Deslize para os lados para girar, para a frente para acelerar e para trás para frear. Tudo fica onde o dedo parou. Um clique ou Q tira o pé na hora. R engata a ré.' },
       ], () => opcoes.direcao, (v) => { opcoes.direcao = v; salvar(); }).raiz,
       el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.missao))),
       teclado(),
@@ -103,13 +106,14 @@ export function cartaoResultado(r: Resultado, nome: string, deNovo: () => void, 
     ...(r.encaixe.guia !== null ? [['Distância da guia', `${virgula(r.encaixe.guia)} cm`] as [string, string]] : []),
     ['Ângulo', `${virgula(r.encaixe.angulo, 1)}°`],
     ['Manobras', String(r.manobras)],
+    ...(r.seta !== null ? [['Seta', r.seta ? 'usou' : `esqueceu, menos ${PONTOS_SETA} pontos`] as [string, string]] : []),
     ...(r.recuo !== null ? [['Recuo na ladeira', `${virgula(r.recuo)} cm`] as [string, string]] : []),
   ];
   const estrelas = el('div', { class: 'estrelas', role: 'img', 'aria-label': `${r.estrelas} de 3 estrelas` }, ...[1, 2, 3].map((n) => estrela(n <= r.estrelas)));
   const botoes = [botao('Tentar de novo', deNovo, 'botao leve'), proxima && botao('Próxima', proxima)];
   return el('div', { class: 'cobertura' }, el('section', { class: 'cartao' },
     el('h2', {}, `${nome}: estacionado`),
-    estrelas,
+    el('div', { class: 'placar' }, estrelas, el('div', { class: 'nota' }, el('b', {}, String(r.nota)), ' de 100')),
     el('dl', { class: 'medidas' }, ...linhas.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
     r.dica ? el('p', { class: 'dica' }, `Para melhorar: ${r.dica}.`) : el('p', { class: 'dica' }, 'Vaga perfeita.'),
     el('div', { class: 'fila' }, ...botoes),
@@ -120,14 +124,15 @@ export function cartaoResultado(r: Resultado, nome: string, deNovo: () => void, 
 export function painelAjustes(ajustes: Ajustes, mudou: () => void): HTMLElement {
   const atualizar: (() => void)[] = [];
   const linhas = CONTROLES.map((c) => {
-    const saida = el('output');
-    const barra = el('input', { type: 'range', min: String(c.min), max: String(c.max), step: String(c.passo) });
+    const saida = c.liga ? null : el('output');
+    const barra = c.liga ? el('input', { type: 'checkbox' }) : el('input', { type: 'range', min: String(c.min), max: String(c.max), step: String(c.passo) });
     const mostrar = () => {
+      if (!saida) return void (barra.checked = ajustes[c.chave] === 1);
       barra.value = String(ajustes[c.chave]);
       saida.textContent = `${virgula(ajustes[c.chave], c.passo < 0.1 ? 2 : c.passo < 1 ? 1 : 0)} ${c.unidade}`;
     };
     barra.addEventListener('input', () => {
-      ajustes[c.chave] = Number(barra.value);
+      ajustes[c.chave] = c.liga ? Number(barra.checked) : Number(barra.value);
       mostrar();
       salvarAjustes(ajustes);
       mudou();

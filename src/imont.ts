@@ -5,9 +5,9 @@ import { rumoDe } from './fisica/matematica';
 
 /** Porta de teste em `window.__imont`: lê o estado, simula comandos e pula de missão. */
 export function portaDeTeste(j: Jogo) {
-  const p = j.partida;
   return {
     get estado() {
+      const p = j.partida;
       const f = p.foto();
       return {
         tela: j.tela, missao: p.missao.id, x: f.pos[0], y: f.pos[1], z: f.pos[2], rumo: rumoDe(f.rot),
@@ -17,12 +17,12 @@ export function portaDeTeste(j: Jogo) {
         desenhos: j.video.r.info.render.calls, triangulos: j.video.r.info.render.triangles,
       };
     },
-    raioMinimo: p.carro.geometria.raioMinimo,
     /** Comando no lugar do teclado: fixo, ou uma função chamada a cada passo da física. Nulo devolve ao jogador. */
     comandar(c: Partial<ComandoCompleto> | (() => Partial<ComandoCompleto>) | null) {
       j.entrada.imposto = c === null || typeof c === 'function' ? c : () => c;
     },
     missao: (indice: number, apresentar = false) => j.jogar(indice, apresentar),
+    carro: (id: string) => j.trocarCarro(id),
     camera: (n: NomeCamera) => j.cameras.trocar(n),
     /** Avança a física sem desenhar, mais rápido que o relógio. */
     simular(segundos: number) {

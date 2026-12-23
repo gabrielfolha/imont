@@ -3,6 +3,13 @@ export interface Ajustes {
   giroVolante: number;
   voltaVolante: number;
   sensibilidadeTrackpad: number;
+  /** Curso do pedal, em %, que cada ponto do dedo anda. */
+  sensibilidadePedal: number;
+  /** Metade da faixa do meio em que o dedo não aperta nada, de 0 a 1. */
+  zonaNeutra: number;
+  /** 0 ou 1. */
+  inverterPedais: number;
+  inverterVolante: number;
   forcaAcelerador: number;
   forcaFreio: number;
   tempoFreio: number;
@@ -15,10 +22,12 @@ export interface Ajustes {
 
 export interface Opcoes {
   cambio: 'automatico' | 'manual';
-  /** Como se vira o volante. */
-  direcao: 'teclado' | 'trackpad';
+  /** Tudo no teclado, o volante no trackpad ou o volante e os pedais no trackpad. */
+  direcao: 'teclado' | 'trackpad' | 'pedais';
   som: boolean;
   espelhosNaTela: boolean;
+  /** Id do carro escolhido; vazio é o primeiro da garagem. */
+  carro: string;
 }
 
 export interface Controle {
@@ -28,12 +37,18 @@ export interface Controle {
   max: number;
   passo: number;
   unidade: string;
+  /** Sim ou não, guardado como 1 ou 0. */
+  liga?: true;
 }
 
 export const AJUSTES_PADRAO: Ajustes = {
   giroVolante: 900,
   voltaVolante: 480,
   sensibilidadeTrackpad: 0.9,
+  sensibilidadePedal: 0.4,
+  zonaNeutra: 0.14,
+  inverterPedais: 0,
+  inverterVolante: 0,
   forcaAcelerador: 1,
   forcaFreio: 1,
   tempoFreio: 1,
@@ -44,12 +59,16 @@ export const AJUSTES_PADRAO: Ajustes = {
   alturaCamera: 2.3,
 };
 
-export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true };
+export const OPCOES_PADRAO: Opcoes = { cambio: 'automatico', direcao: 'teclado', som: true, espelhosNaTela: true, carro: '' };
 
 export const CONTROLES: Controle[] = [
   { chave: 'giroVolante', nome: 'Rapidez do volante', min: 300, max: 2000, passo: 20, unidade: '°/s' },
   { chave: 'voltaVolante', nome: 'Retorno do volante', min: 0, max: 1200, passo: 20, unidade: '°/s' },
-  { chave: 'sensibilidadeTrackpad', nome: 'Sensibilidade do trackpad', min: 0.2, max: 2.5, passo: 0.05, unidade: '°/ponto' },
+  { chave: 'sensibilidadeTrackpad', nome: 'Trackpad: giro do volante', min: 0.2, max: 2.5, passo: 0.05, unidade: '°/ponto' },
+  { chave: 'sensibilidadePedal', nome: 'Trackpad: curso dos pedais', min: 0.1, max: 1.2, passo: 0.05, unidade: '%/ponto' },
+  { chave: 'zonaNeutra', nome: 'Trackpad: zona neutra', min: 0.04, max: 0.4, passo: 0.02, unidade: '' },
+  { chave: 'inverterPedais', nome: 'Trackpad: inverter os pedais', min: 0, max: 1, passo: 1, unidade: '', liga: true },
+  { chave: 'inverterVolante', nome: 'Trackpad: inverter o volante', min: 0, max: 1, passo: 1, unidade: '', liga: true },
   { chave: 'forcaAcelerador', nome: 'Força do acelerador', min: 0.4, max: 1.6, passo: 0.05, unidade: 'x' },
   { chave: 'forcaFreio', nome: 'Força do freio', min: 0.4, max: 1.6, passo: 0.05, unidade: 'x' },
   { chave: 'tempoFreio', nome: 'Tempo para encher o freio', min: 0.2, max: 2.5, passo: 0.05, unidade: 's' },
@@ -94,9 +113,10 @@ export function lerOpcoes(): Opcoes {
   const b = (ler('imont.opcoes') ?? {}) as Partial<Opcoes>;
   return {
     cambio: b.cambio === 'manual' ? 'manual' : 'automatico',
-    direcao: b.direcao === 'trackpad' ? 'trackpad' : 'teclado',
+    direcao: b.direcao === 'trackpad' || b.direcao === 'pedais' ? b.direcao : 'teclado',
     som: b.som !== false,
     espelhosNaTela: b.espelhosNaTela !== false,
+    carro: typeof b.carro === 'string' ? b.carro : '',
   };
 }
 export const salvarOpcoes = (o: Opcoes): void => gravar('imont.opcoes', o);
