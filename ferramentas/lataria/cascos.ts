@@ -1,6 +1,6 @@
 /** Acha os cascos convexos que, juntos, são a lataria de um carro: uma grade de fatias que se ajusta, junta e corta sozinha. */
 import type { FichaCarro, Lataria } from '../../src/carros/tipos';
-import { type Casco, type P2, type P3, ateContorno, camadas, contornoConvexo, enxugar, fatia } from './geometria';
+import { type Casco, type P2, type P3, ateContorno, camadas, casco, contornoConvexo, enxugar, fatia } from './geometria';
 import type { Vistas } from './malha';
 
 /** Um pedaço do carro: de que altura a que altura e de onde a onde no comprimento. */
@@ -46,6 +46,8 @@ class Escultor {
   /** Um ponto por casinha de 3 cm de lado, mais curta ao longo do carro, onde o para-lama começa de repente: chega para escolher os cortes. */
   private readonly poucos: P3[];
   private readonly feitas = new Map<string, Peca | null>();
+  /** No acabamento as peças são feitas com todos os pontos, como vão ser gravadas. */
+  private fino = false;
   private readonly z: [number, number];
 
   /** Os que já vêm prontos, em cada faixa. */
@@ -72,7 +74,8 @@ class Escultor {
     this.z = this.poucos.reduce((m, p) => [Math.min(m[0], p[2]), Math.max(m[1], p[2])], [FIM, -FIM]);
   }
 
-  private fazer(c: Celula, fino = false): Peca | null {
+  private fazer(c: Celula): Peca | null {
+    const { fino } = this;
     const k = [c.y0, c.y1, c.z0, c.z1].map((v) => v.toFixed(3)).join() + fino;
     let p = this.feitas.get(k);
     if (p !== undefined) return p;
@@ -193,6 +196,24 @@ class Escultor {
     }
   }
 
+  /**
+   * Uma ponta de casco que passa por cima de um rebaixo, como o do para-choque em volta da placa, recua uns milímetros:
+   * a diferença fica dividida entre o rebaixo e o que está em volta dele.
+   */
+  private aparar(): void {
+    for (const quanto of [0.006, 0.004, 0.002]) for (const i of this.pecas.keys()) for (const [e, s] of [[2, 1], [2, -1], [0, 1]] as const) {
+      const p = this.pecas[i]!;
+      const fim = Math.max(...p.casco.pontos.map((q) => q[e] * s)) - quanto;
+      if (fim < 0) continue;
+      const curto = (v: number) => (Math.abs(v) > fim && (e === 0 || v * s > 0) ? Math.sign(v) * fim : v);
+      const aparado = casco(p.casco.pontos.map((q): P3 => (e === 0 ? [curto(q[0]), q[1], q[2]] : [q[0], q[1], curto(q[2])])));
+      const nova = { ...p, casco: aparado, faixas: this.faixas.map(([a, b]) => fatia(aparado, a, b)) };
+      const pecas = this.pecas.map((o, n) => (n === i ? nova : o));
+      const erro = this.medir(pecas);
+      if (this.erro - erro > 0.002) this.trocar(pecas, erro);
+    }
+  }
+
   esculpir(): Casco[] {
     this.comecar();
     this.deslizar([0.08, 0.04]);
@@ -202,7 +223,12 @@ class Escultor {
     this.deslizar([0.05, 0.025, 0.012, 0.006]);
     this.cortar(MAXIMO);
     this.deslizar([0.05, 0.025, 0.012, 0.006]);
-    return this.pecas.map((p) => (this.fazer(p.c, true) ?? p).casco);
+    this.fino = true;
+    const finas = this.pecas.map((p) => this.fazer(p.c) ?? p);
+    this.trocar(finas, this.medir(finas));
+    this.deslizar([0.012, 0.006, 0.003]);
+    this.aparar();
+    return this.pecas.map((p) => p.casco);
   }
 }
 

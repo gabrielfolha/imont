@@ -29,9 +29,6 @@ async function malhaDe(id: string) {
 }
 beforeAll(async () => void (J = await jolt()));
 
-/** O canto do outro carro parado em cima do vão entre o pneu e o para-lama: a forma tampa esse buraco. */
-const naCaixaDeRoda = (f: FichaCarro, y: number, z: number) => Math.abs(Math.abs(z) - f.entreEixos / 2) < f.raioRoda + 0.12 && y < 2 * f.raioRoda + 0.1;
-
 describe('a forma da física é a lataria que se vê', () => {
   it.each(IDS)('%s: no máximo 1,5 cm na frente, atrás, dos lados e nos cantos, de 20 cm a 1 m do chão', async (id) => {
     const { ficha, tris } = await malhaDe(id);
@@ -61,12 +58,8 @@ describe('no toque não sobra ar entre dois carros', () => {
       const r = t.levar(a.ficha, b.ficha, de, caminho);
       expect(r !== null, `${nome} a ${graus} graus`).toBe(true);
       const { vao } = vaoEntre(a.tris, b.tris, r!.pose);
-      const [x, y, z] = r!.ponto;
-      const [s, c] = [Math.sin(de.rumo), Math.cos(de.rumo)];
-      const [dx, dz] = [x - r!.pose.x, z - r!.pose.z];
-      const roda = naCaixaDeRoda(a.ficha, y, z) || naCaixaDeRoda(b.ficha, y, dx * s + dz * c);
       vaos.push(vao);
-      expect(vao, `${nome} a ${graus} graus, em ${r!.ponto.map((v) => v.toFixed(2))}`).toBeLessThan(roda ? 0.04 : 0.02);
+      expect(vao, `${nome} a ${graus} graus, em ${r!.ponto.map((v) => v.toFixed(2))}`).toBeLessThan(0.02);
     }
     t.fim();
     console.log(`${id}: vão no toque ${vaos.map(mm).join(' ')} mm`);
@@ -108,10 +101,11 @@ describe('o aviso de batida', () => {
     const p = new Patio();
     const parado = p.por(lumiar4, { x: 0, z: 0, rumo: 0 });
     const rumo = (graus * Math.PI) / 180;
-    const longe = 5.2;
+    // solto e em ponto morto, a 2 km/h ele para sozinho em 1,2 m: a rolagem segura
+    const longe = kmh < 3 ? 3.6 : 5.2;
     const anda = p.por(hatch91, { x: 0.2 - Math.sin(rumo) * longe, z: -1 - Math.cos(rumo) * longe, rumo }, kmh);
     for (let i = 0; i < 8 / DT && !p.mundo.encostos.length; i++) p.frota.passo(DT);
-    expect(p.mundo.encostos.length).toBeGreaterThan(0);
+    expect(p.mundo.encostos.length, `acabou a ${(anda.carro.velocidade * 3.6).toFixed(2)} km/h`).toBeGreaterThan(0);
     const { vao } = vaoEntre(a.tris, b.tris, relativa(poseDe(parado), poseDe(anda)));
     console.log(`${graus} graus: avisou com ${mm(vao)} mm de vão`);
     expect(vao).toBeLessThan(0.02);

@@ -81,6 +81,8 @@ export interface PecaVia extends MedidasVia {
   /** Trechos da guia que ficam livres de carro parado, poste e árvore: a frente de um lote reservado. */
   livres: { s0: number; s1: number; lado: 1 | -1 }[];
   defeitos: Defeito[];
+  /** Rodovia e via lateral de rodovia: ninguém estaciona, não há vaga nem carro parado. */
+  semVaga?: true;
   /** Pista de avenida de duas pistas: de que lado fica o canteiro central (1 esquerda, -1 direita). */
   canteiro?: 1 | -1;
   /** Número em comum com a outra pista da mesma avenida, quando as duas se casam. */
@@ -174,7 +176,7 @@ export interface Indice {
   creditos: string[];
 }
 
-interface ViaCrua { t: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; s: number; e: number[]; d: number[]; r: number[]; q: number[]; x: [number, number]; z?: number[]; h?: number[]; ro?: number; ca?: number; pa?: number }
+interface ViaCrua { t: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; s: number; e: number[]; d: number[]; r: number[]; q: number[]; x: [number, number]; z?: number[]; h?: number[]; ro?: number; ca?: number; pa?: number; sv?: number }
 interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number; c: [number, number]; m: number; f: number; p: PisoVia; n: number; t?: number; ro?: number; cd?: number }
 interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
@@ -209,7 +211,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
       for (let k = 0; k < v.q.length; k += 6) defeitos.push({ tipo: DEFEITOS[v.q[k]!]!, s: v.q[k + 1]! / 100, lado: v.q[k + 2]! / 100, a: v.q[k + 3]! / 100, b: v.q[k + 4]! / 100, h: v.q[k + 5]! / 1000 });
       const livres: PecaVia['livres'] = [];
       for (let k = 0; k < (v.z?.length ?? 0); k += 3) livres.push({ s0: v.z![k]! / 100, s1: v.z![k + 1]! / 100, lado: v.z![k + 2]! > 0 ? 1 : -1 });
-      return { ...medidas(v), trecho: v.t, ...(v.ca && { canteiro: v.ca > 0 ? (1 as const) : (-1 as const), par: v.pa! }), estacoes, rebaixos, livres, defeitos, pontas: [ponta(v.x[0]), ponta(v.x[1])] };
+      return { ...medidas(v), ...(v.sv === 1 && { semVaga: true as const }), trecho: v.t, ...(v.ca && { canteiro: v.ca > 0 ? (1 as const) : (-1 as const), par: v.pa! }), estacoes, rebaixos, livres, defeitos, pontas: [ponta(v.x[0]), ponta(v.x[1])] };
     }),
     cruzamentos: b.cruzamentos.map((c) => ({
       x: (c.x + ox) / 100, y: c.y / 100, z: (c.z + oz) / 100, semaforo: c.s === 1, no: c.no ?? -1, tipo: c.s === 1 ? (1 as const) : c.rt ? (2 as const) : (0 as const), ...(c.rt && { raio: c.rt[0] / 100, ilha: c.rt[1] / 100 }), ...(c.lg === 1 && { largo: true as const }),
