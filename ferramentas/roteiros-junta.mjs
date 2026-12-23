@@ -60,12 +60,12 @@ export async function mao({ pagina, foto }) {
   await pagina.waitForTimeout(300);
   await tecla('KeyW', 1200); await diz('W');
   await tecla('KeyS', 1500); await diz('S até parar');
-  await pagina.keyboard.press('KeyR'); await pagina.waitForTimeout(300); await diz('R');
+  await tecla('KeyR', 80); await pagina.waitForTimeout(300); await diz('R');
   await tecla('KeyW', 1500); await diz('W na ré');
   await foto('junta-re');
-  await tecla('KeyS', 600); await diz('S na ré');
+  await tecla('KeyS', 1800); await diz('S na ré');
   await tecla('KeyS', 1500); await diz('S outra vez');
-  await pagina.keyboard.press('Space'); await pagina.waitForTimeout(500);
+  await tecla('Space', 130); await pagina.waitForTimeout(500);
   await pagina.keyboard.press('KeyF'); await pagina.waitForTimeout(1300);
   await foto('junta-descendo');
   await pagina.waitForTimeout(2200);
