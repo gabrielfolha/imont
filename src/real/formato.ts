@@ -143,6 +143,8 @@ export interface Predio {
   semente: number;
   /** Lote completado por regra onde as fontes não têm contorno: não é um prédio medido. */
   porRegra: boolean;
+  /** Lados do contorno (o lado k vai de contorno[k] a contorno[k + 1]) que são parede de divisa, colada no vizinho: sem beiral nem janela. */
+  divisas?: number[];
 }
 
 export interface Bloco {
@@ -181,7 +183,7 @@ interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number;
 interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
   cruzamentos: { x: number; z: number; y: number; s: number; no?: number; rt?: [number, number]; lg?: number; b: BracoCru[] }[];
-  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number }[];
+  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number; dv?: number[] }[];
   arvores: number[];
 }
 
@@ -220,7 +222,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
     predios: b.predios.map((p) => {
       const contorno: [number, number][] = [];
       for (let k = 0; k < p.p.length; k += 2) contorno.push([(p.p[k]! + ox) / 100, (p.p[k + 1]! + oz) / 100]);
-      return { contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1 };
+      return { contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1, ...(p.dv && { divisas: p.dv }) };
     }).filter((p) => !naVagaDeMarco(p)),
     arvores: Array.from({ length: b.arvores.length / 2 }, (_, k): [number, number] => [(b.arvores[k * 2]! + ox) / 100, (b.arvores[k * 2 + 1]! + oz) / 100]).filter(([x, z]) => !emPisoDeMarco(x, z)),
   });
