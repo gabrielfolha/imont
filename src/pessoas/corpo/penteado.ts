@@ -35,11 +35,14 @@ function escolher(c: Corte, redemoinho: V3): Mecha[] {
     const { p } = q;
     if (ate[i]! < 0.004 || l.length >= 120) continue;
     const beirada = ate[i]! < 0.02;
+    // dos lados e na nuca o corte é rente: mecha solta só do alto para a franja
+    const lado = Math.atan2(Math.abs(p[0]), p[2] - 0.045) > 0.75;
+    if (lado && ate[i]! < 0.03) continue;
     const perto = beirada ? 0.0095 : 0.019;
     if (l.some((m) => { const o = c.r.mapa[m.i]!.p; return Math.hypot(o[0] - p[0], o[1] - p[1], o[2] - p[2]) < perto; })) continue;
     // do redemoinho para fora, com um pouco de queda
     const d = norma([p[0] - redemoinho[0], p[1] - redemoinho[1] - 0.03, p[2] - redemoinho[2]]);
-    l.push({ i, desce: d, longa: (beirada ? 0.02 : 0.034) * (0.7 + 0.6 * r()), larga: 0.0026 + 0.0028 * r(), sobe: (beirada ? 0.0012 : 0.0034) * (0.3 + r()), torta: (r() - 0.5) * 0.5 });
+    l.push({ i, desce: d, longa: Math.min((beirada ? 0.02 : 0.034) * (0.7 + 0.6 * r()), lado ? ate[i]! - 0.008 : 1), larga: 0.0026 + 0.0028 * r(), sobe: (beirada ? 0.0012 : 0.0034) * (0.3 + r()), torta: (r() - 0.5) * 0.5 });
   }
   escolhidas.set(c, l);
   return l;

@@ -90,6 +90,13 @@ interface Cena {
 /** Quadril de quem está sentado: gente alta afunda no banco para a cabeça caber. */
 const assento = ({ c, tronco }: Cena): V3 => [c.banco[0], Math.max(c.banco[1] - 0.14, Math.min(c.banco[1], c.teto - tronco * 0.95)), c.banco[2]];
 
+/** Do quadril ao tornozelo, para a frente: perna quase esticada, com o joelho embaixo do volante. */
+const adiante = (cena: Cena): number => {
+  const { c, m } = cena;
+  const desce = assento(cena)[1] - c.piso - m.tornozelo;
+  return Math.min(0.74, Math.max(0.52, Math.sqrt(Math.max(0, ((m.coxa + m.canela) * 0.925) ** 2 - desce * desce - 0.015))));
+};
+
 /** Medidas de quem embarca, tiradas do esqueleto. */
 export const quemEmbarca = ({ medidas: m, lugar }: Esqueleto): Pick<Cena, 'm' | 'alto' | 'tronco'> => ({ m, alto: lugar[0]![1] - 0.012, tronco: lugar[O.cabeca]![1] - lugar[0]![1] + 0.215 * m.cabeca });
 
@@ -102,7 +109,7 @@ function entrando(cena: Cena, u: number): Instante {
   const [sx, sy, sz] = assento(cena);
   const porta = canal([[0.32, 0], [0.92, abre], [2.18, abre], [2.72, 0]], t)[0]!;
   const y = fora + alto;
-  const [qx, qy, qz] = canal([[0, a.x, y, a.z], [0.6, a.x, y, a.z], [1.12, bx, y - 0.02, bz], [1.62, mistura(bx, sx, 0.62), sy + 0.12, mistura(bz, sz, 0.35)], [2.0, sx, sy, sz], [T, sx, sy, sz]], t);
+  const [qx, qy, qz] = canal([[0, a.x, y, a.z], [0.6, a.x, y, a.z], [1.12, bx, y - 0.02, bz], [1.6, mistura(bx, sx, 0.52), sy + 0.045, mistura(bz, sz, 0.75)], [2.0, sx, sy, sz], [T, sx, sy, sz]], t);
   const [rumo] = canal([[0.45, a.rumo], [1.12, -0.3], [1.7, 0.12], [2.05, 0]], t);
   const [inclina, tomba, curva] = canal([[0.7, 0, 0, 0.02], [1.12, 0.05, 0, 0.12], [1.55, 0.02, 0.3, 0.78], [1.78, -0.16, 0.22, 0.86], [2.0, -0.3, 0.05, 0.45], [2.25, -0.38, 0, 0.12], [T, -0.38, 0, 0.12]], t);
   const [sentado] = canal([[1.12, 0], [1.7, 1]], t);
@@ -111,18 +118,19 @@ function entrando(cena: Cena, u: number): Instante {
   const base = m.bacia;
   const [ca, sa] = [Math.cos(a.rumo), Math.sin(a.rumo)];
   const dentro = c.piso + m.tornozelo + 0.015;
-  const soleira = Math.max(c.piso, fora) + m.tornozelo + 0.16;
+  const soleira = Math.max(c.piso, fora) + m.tornozelo + 0.1;
+  const longe = sz + adiante(cena);
   const [dx, dy, dz, dr, di] = canal([
     [0.62, a.x - ca * base, chao, a.z + sa * base, a.rumo - 0.1, 0], [0.78, mistura(a.x, bx, 0.5), chao + 0.06, mistura(a.z, bz, 0.5), -0.6, 0.2], [0.95, bx - base, chao, bz + 0.02, -0.25, 0],
-    [1.12, bx - base, chao, bz + 0.02, -0.25, 0], [1.34, c.lata - 0.12, soleira + 0.05, bz + 0.22, -0.1, 0.25], [1.62, sx - 0.12, dentro, sz + 0.62, 0.02, -0.3],
+    [1.1, bx - base, chao, bz + 0.02, -0.25, 0], [1.23, c.lata + 0.03, soleira, bz + 0.16, -0.2, 0.15], [1.38, c.lata - 0.1, soleira + 0.03, bz + 0.36, -0.1, 0.1], [1.56, mistura(sx, c.lata, 0.5), dentro + 0.02, longe + 0.03, 0, -0.15], [1.76, mistura(sx, c.lata, 0.22), dentro + 0.01, longe + 0.075, 0, -0.2], [1.98, sx - 0.12, dentro, longe, 0.02, -0.3],
   ], t);
   const [ex, ey, ez, er, ei] = canal([
     [0.8, a.x + ca * base, chao, a.z - sa * base, a.rumo + 0.1, 0], [0.98, mistura(a.x, bx, 0.5) + 0.06, chao + 0.06, mistura(a.z, bz, 0.5), -0.5, 0.2], [1.14, bx + base * 0.8, chao, bz + 0.02, -0.05, 0],
-    [1.72, bx + base * 0.8, chao, bz + 0.02, -0.05, 0.12], [1.96, c.lata - 0.04, soleira + 0.08, bz + 0.2, 0.05, 0.3], [2.24, sx + 0.14, dentro, sz + 0.6, 0.06, -0.26],
+    [1.72, bx + base * 0.8, chao, bz + 0.02, -0.05, 0.12], [1.98, c.lata - 0.05, soleira + 0.05, bz + 0.3, 0.05, 0.1], [2.26, sx + 0.14, dentro, longe - 0.02, 0.06, -0.26],
   ], t);
-  // mão esquerda: maçaneta por fora, depois o puxador por dentro; a direita se apoia no banco
+  // mão esquerda: maçaneta por fora, a própria coxa enquanto senta, depois o puxador por dentro; a direita se apoia no banco
   const fora1 = degrau(0.12, 0.34, t) * degrau(0.95, 0.74, t);
-  const dentro1 = degrau(1.98, 2.2, t) * degrau(2.88, 2.7, t);
+  const dentro1 = degrau(1, 1.26, t) * degrau(2.88, 2.7, t);
   const macaneta = naPorta(c, porta, c.lata + 0.05, c.macaneta, c.tras + 0.13);
   const puxador = naPorta(c, porta, c.lata - 0.15, c.macaneta - 0.06, mistura(c.tras, c.dobradica.z, 0.42));
   const pe = (p: V3, r: number, inc: number): PeLivre => ({ p, rumo: r, inclina: inc });
@@ -131,7 +139,7 @@ function entrando(cena: Cena, u: number): Instante {
     corpo: {
       quadril: [qx!, qy!, qz!], rumo: rumo!, inclina: inclina!, tomba: tomba!, curva: curva!, sentado: sentado!,
       pes: { D: pe([dx!, dy!, dz!], dr!, di!), E: pe([ex!, ey!, ez!], er!, ei!) },
-      maos: { E: t < 1.5 ? { p: macaneta, forca: fora1 } : { p: puxador, forca: dentro1 }, D: { p: [sx + 0.12, sy + 0.02, sz + 0.1], forca: degrau(1.3, 1.55, t) * degrau(2.05, 1.85, t) * 0.8 } },
+      maos: { E: t < 0.98 ? { p: macaneta, forca: fora1 } : { p: puxador, forca: dentro1, naCoxa: degrau(2.2, 1.94, t) }, D: { p: [sx + 0.12, sy + 0.02, sz + 0.1], forca: degrau(1.3, 1.55, t) * degrau(2.05, 1.85, t) * 0.8 } },
     },
   };
 }
@@ -141,7 +149,7 @@ const espelharV = ([x, y, z]: V3): V3 => [-x, y, z];
 /** O mesmo movimento feito pela porta do outro lado: troca a esquerda pela direita. */
 function espelhar({ corpo: e, porta }: Instante): Instante {
   const pe = (p: PeLivre): PeLivre => ({ p: espelharV(p.p), rumo: -p.rumo, inclina: p.inclina });
-  const mao = (h: Encaixe['maos']['E']) => ({ p: espelharV(h.p), forca: h.forca });
+  const mao = (h: Encaixe['maos']['E']) => ({ ...h, p: espelharV(h.p) });
   return { porta, corpo: { ...e, quadril: espelharV(e.quadril), rumo: -e.rumo, tomba: -e.tomba, pes: { E: pe(e.pes.D), D: pe(e.pes.E) }, maos: { E: mao(e.maos.D), D: mao(e.maos.E) } } };
 }
 
@@ -154,7 +162,7 @@ function trocandoDeBanco(cena: Cena, u: number): Encaixe {
   const dentro = c.piso + m.tornozelo + 0.015;
   const pe = (s: number, de: number, ate: number): PeLivre => {
     const v = degrau(de, ate, u);
-    return { p: [mistura(sx, -sx, v) + s * 0.13, dentro + Math.sin(Math.PI * v) * 0.16, sz + 0.6], rumo: 0, inclina: -0.28 };
+    return { p: [mistura(sx, -sx, v) + s * 0.13, dentro + Math.sin(Math.PI * v) * 0.16, sz + adiante(cena) - 0.02], rumo: 0, inclina: -0.28 };
   };
   return {
     quadril: [x, sy + meio * 0.13, sz], rumo: 0, inclina: -0.38 + meio * 0.26, tomba: 0, curva: 0.12 + meio * 0.8, sentado: 1,

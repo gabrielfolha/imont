@@ -27,7 +27,7 @@ export function porPregas(b: Uint8Array): void {
 
 /** Altura da prega, em metros. `u` dá a volta; `v` vai de 0 a 1. */
 export function relevo(p: Peca, u: number, v: number): number {
-  const k = relevos?.pecas.indexOf(p) ?? -1;
+  const k = relevos?.pecas.indexOf(p === 'moletom' ? 'camiseta' : p) ?? -1;
   if (k < 0) return 0;
   const { colunas: N, fileiras: F, h } = relevos!;
   const [x, y] = [(u - Math.floor(u)) * N, Math.min(1, Math.max(0, v)) * (F - 1)];
@@ -39,7 +39,8 @@ export function relevo(p: Peca, u: number, v: number): number {
 
 /** Aumenta o relevo guardado com uma curva macia, sem degraus. */
 function ampliar(p: Peca, h: Float32Array): void {
-  const k = relevos?.pecas.indexOf(p) ?? -1;
+  // o moletom cai com as pregas da camiseta
+  const k = relevos?.pecas.indexOf(p === 'moletom' ? 'camiseta' : p) ?? -1;
   if (k < 0) return;
   const { colunas: N, fileiras: F, h: l } = relevos!;
   const peso = (t: number) => [((1 - t) ** 3) / 6, (3 * t ** 3 - 6 * t * t + 4) / 6, (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6, t ** 3 / 6] as const;

@@ -1,3 +1,4 @@
+import { Color } from 'three';
 import type { V3 } from '../../fisica/matematica';
 import { O } from '../esqueleto';
 import { degrau, mistura, norma } from './contas';
@@ -33,21 +34,21 @@ export function tecerOlhos(o: Obra): void {
     });
     // a pálpebra faz sombra em cima; o canto é um pouco mais escuro
     const sombra = (d: V3) => mistura(1, 0.42, degrau(0.05, 0.4, d[1])) * mistura(1, 0.7, degrau(0.45, 0.8, Math.abs(d[0])));
-    t.vestir({ cor: '#e2dad2', aspereza: 0.18 });
+    t.vestir({ cor: '#cdc3ba', aspereza: 0.22 });
     const branco = (nivel > 1 ? [0.3, 1.2] : [0.3, 0.7, 1.3]).map((q) => volta(q, raio, 'cabeca', sombra));
     for (let k = 0; k + 1 < branco.length; k++) t.coser(branco[k + 1]!, branco[k]!, true);
     const r = raio * 1.02;
     if (nivel > 1) {
       // de longe só o escuro do olho aparece
       t.vestir({ cor: '#1a110d', aspereza: 0.2 });
-      const l = volta(0.42, r, 'olhos', () => 1);
+      const l = volta(0.46, r, 'olhos', () => 1);
       for (let i = 1; i + 1 < lados; i++) t.tri(l[0]!, l[i]!, l[i + 1]!);
       continue;
     }
     t.vestir({ cor: '#120c0a', aspereza: 0.1 });
-    const borda = volta(0.53, r, 'olhos', sombra);
+    const borda = volta(0.575, r, 'olhos', sombra);
     t.vestir({ cor, aspereza: 0.08 });
-    const iris = [volta(0.46, r * 1.012, 'olhos', (d) => sombra(d) * 0.9), volta(0.24, r * 1.018, 'olhos', (d) => sombra(d) * 1.5)];
+    const iris = [volta(0.5, r * 1.012, 'olhos', (d) => sombra(d) * 0.9), volta(0.24, r * 1.018, 'olhos', (d) => sombra(d) * 1.5)];
     t.coser(borda, iris[0]!, true);
     t.coser(iris[0]!, iris[1]!, true);
     t.vestir({ cor: '#050404', aspereza: 0.05 });
@@ -93,7 +94,9 @@ export function tecerSobrancelhas(o: Obra): void {
   const { t, a, m, nivel } = o;
   if (nivel > 1) return;
   const corte = cortar(o, 'sobrancelha', () => ({ cabe: (p) => p === P.cabeca, cortes: [sobrancelha], fino: 1, pano: ({ p }) => ['fios', (p[1] - Math.abs(p[0]) * 0.3) / 0.04, 0.3 + Math.abs(p[0]) * 3] }));
-  t.vestir({ cor: a.idade === 'idoso' ? '#77716b' : a.corCabelo, estampa: 'fios', aspereza: 0.7 });
-  const f = a.silhueta === 'f' ? 0.85 : 1.15;
+  const mulher = a.silhueta === 'f';
+  // a da mulher é mais rala e mais clara
+  t.vestir({ cor: `#${new Color(a.idade === 'idoso' ? '#77716b' : a.corCabelo).lerp(new Color(a.pele), mulher ? 0.16 : 0).getHexString()}`, estampa: 'fios', aspereza: 0.7 });
+  const f = mulher ? 0.68 : 1.15;
   costurar(o, corte, m, { extra: (i) => 0.0004 + 0.0011 * degrau(0, 0.002, corte.r.ate[0]![i]!), quanto: (i) => Math.min(1, (0.42 + 0.58 * degrau(0, 0.0018, corte.r.ate[0]![i]!)) * f), luz: () => 0.9, beira: 1 });
 }
