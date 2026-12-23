@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type FichaCarro, carros, hatch91 } from '../src/carros';
+import { catalogo } from '../src/garagem/catalogo';
 import { type TurnoEscalado, TURNOS } from '../src/jogo/turno/escala';
 import { chegada } from '../src/jogo/turno/lugar';
 import type { Sitio } from '../src/jogo/turno/sitio';
@@ -12,8 +13,8 @@ import { abrir, assentado, escalaDe } from './apoio-turno';
 import { guardar, naFrente, trazer } from './rota-turno';
 
 /** Joga o turno inteiro, num mundo só, do jeito que o planejador mandar. */
-async function jogar(escala: TurnoEscalado, f: FichaCarro, sitio?: Sitio): Promise<Turno> {
-  const cena = await abrir(escala, [f], sitio);
+async function jogar(escala: TurnoEscalado, garagem: readonly FichaCarro[], sitio?: Sitio): Promise<Turno> {
+  const cena = await abrir(escala, garagem, sitio);
   const { p, t, fatos, fim, plantao } = cena;
   const batidas: string[] = [];
   p.aoBater = (e) => batidas.push(`${e.nome} em ${t.sitio.trazer({ x: p.foto().pos[0], z: p.foto().pos[2], rumo: 0 }).x.toFixed(1)}`);
@@ -44,22 +45,27 @@ async function jogar(escala: TurnoEscalado, f: FichaCarro, sitio?: Sitio): Promi
   return t;
 }
 
-const conferir = (t: Turno, f: FichaCarro) => {
+const conferir = (t: Turno, com: string) => {
   const { ganho, possivel, estrelas, toques } = t.fechamento;
-  console.log(`${t.escala.id} com ${f.id}: R$ ${ganho} de ${possivel}, ${estrelas} estrelas, ${t.tempo.toFixed(0)} s`);
+  console.log(`${t.escala.id} com ${com}: R$ ${ganho} de ${possivel}, ${estrelas} estrelas, ${t.tempo.toFixed(0)} s`);
   expect(toques).toBe(0);
   expect(ganho).toBeGreaterThan(0);
 };
 
 describe.each(carros.map((c) => [c.ficha.id, c.ficha] as const))('com %s, o planejador acha o caminho e o carro de verdade faz sem encostar', (_id, f) => {
-  it.each(TURNOS.map((t) => [t.id, t] as const))('%s', async (_n, escala) => conferir(await jogar(escala, f), f));
+  it.each(TURNOS.map((t) => [t.id, t] as const))('%s', async (_n, escala) => conferir(await jogar(escala, [f]), f.id));
+});
+
+describe('com os carros de todo dia, um de cada tipo', () => {
+  const garagem = catalogo.map((c) => c.ficha);
+  it.each(TURNOS.map((t) => [t.id, t] as const))('%s', async (_n, escala) => conferir(await jogar(escala, garagem), 'a garagem inteira'));
 });
 
 /** Quarteirões inventados: rumo qualquer, longe da origem e noutra cota. */
 const LOTES: Lugar3D[] = [{ x: 412.6, y: 11.8, z: -233.1, rumo: 0.71 }, { x: -188.3, y: -6.4, z: 951.9, rumo: -2.36 }];
 
 describe('com o restaurante noutro ponto do mundo, girado e noutra altura', () => {
-  it.each(LOTES)('a vaga dupla se resolve igual em %o', async (lugar) => conferir(await jogar(escalaDe('vaga-dupla'), hatch91, assentado(lugar)), hatch91));
+  it.each(LOTES)('a vaga dupla se resolve igual em %o', async (lugar) => conferir(await jogar(escalaDe('vaga-dupla'), [hatch91], assentado(lugar)), hatch91.id));
 
   it.each(LOTES)('o planejador também acha o caminho direto nas coordenadas do mundo, em %o', (lugar) => {
     const { mapa, lugar: l } = assentado(lugar);

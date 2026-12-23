@@ -2,6 +2,7 @@ import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Bordo } from '../src/bordo';
 import { carros } from '../src/carros';
+import { catalogo } from '../src/garagem/catalogo';
 import type { CarroDaRua } from '../src/fisica/frota';
 import { rumoDe } from '../src/fisica/matematica';
 import { TURNOS } from '../src/jogo/turno/escala';
@@ -17,7 +18,7 @@ import type { Multidao } from '../src/pessoas/mente/multidao';
 import { NADA } from './apoio';
 import { MAO, abrir as montar, assentado, escalaDe, semTurno } from './apoio-turno';
 
-const GARAGEM = carros.map((c) => c.ficha);
+const GARAGEM = catalogo.map((c) => c.ficha);
 const abrir = (id: string) => montar(escalaDe(id), GARAGEM);
 const naVaga = (id: string, f = GARAGEM[0]!) => centrado(vagaDe(id).vaga, f);
 
