@@ -1,0 +1,39 @@
+import type { FichaCarro } from '../carros';
+import { type Quat, type V3, cruz, deEixos, soma, sub, unitario, vezes } from '../fisica/matematica';
+import { alturaChao } from './terreno';
+
+export type NomeObjeto = 'carro' | 'muro' | 'poste' | 'arvore' | 'placa' | 'pilar' | 'portao' | 'parede';
+
+export type FormaObjeto =
+  | { tipo: 'caixa'; meia: V3 }
+  | { tipo: 'cilindro'; raio: number; altura: number }
+  | { tipo: 'carro'; ficha: FichaCarro; cor: string };
+
+/** Coisa parada em que o carro pode bater. `pos` é o centro (caixa, cilindro) ou o chão (carro). */
+export interface Objeto {
+  nome: NomeObjeto;
+  forma: FormaObjeto;
+  pos: V3;
+  rot: Quat;
+}
+
+export const SEM_GIRO: Quat = [0, 0, 0, 1];
+
+/** Assenta um carro no chão pelas quatro rodas. `rumo` 0 olha para +Z, positivo vira para +X. */
+export function assentar(f: FichaCarro, x: number, z: number, rumo: number): { pos: V3; rot: Quat } {
+  const s = Math.sin(rumo);
+  const c = Math.cos(rumo);
+  const chao = (lx: number, lz: number): V3 => {
+    const px = x + lx * c + lz * s;
+    const pz = z - lx * s + lz * c;
+    return [px, alturaChao(px, pz), pz];
+  };
+  const e = f.entreEixos / 2;
+  const b = f.bitolaDianteira / 2;
+  const [de, dd, te, td] = [chao(b, e), chao(-b, e), chao(b, -e), chao(-b, -e)];
+  const media = (p: V3, q: V3) => vezes(soma(p, q), 0.5);
+  const frente = unitario(sub(media(de, dd), media(te, td)));
+  const lado = sub(media(de, te), media(dd, td));
+  const cima = unitario(cruz(frente, lado));
+  return { pos: media(media(de, dd), media(te, td)), rot: deEixos(cruz(cima, frente), cima, frente) };
+}

@@ -1,0 +1,38 @@
+import type JoltModulo from 'jolt-physics';
+
+/** O módulo do Jolt já carregado. Quem carrega é o jogo (arquivo .wasm) ou o teste (embutido). */
+export type Jolt = typeof JoltModulo;
+export type { JoltModulo };
+
+export const CAMADA = { chao: 0, obstaculo: 1, carro: 2 } as const;
+const TOTAL_CAMADAS = 3;
+
+/** Cria o mundo do Jolt em um único thread, com as três camadas do jogo. */
+export function criarInterface(J: Jolt): JoltModulo.JoltInterface {
+  const cfg = new J.JoltSettings();
+  cfg.mMaxWorkerThreads = 0;
+  cfg.mMaxBodies = 512;
+  cfg.mMaxBodyPairs = 2048;
+  cfg.mMaxContactConstraints = 1024;
+  const pares = new J.ObjectLayerPairFilterTable(TOTAL_CAMADAS);
+  pares.EnableCollision(CAMADA.chao, CAMADA.carro);
+  pares.EnableCollision(CAMADA.obstaculo, CAMADA.carro);
+  const fases = new J.BroadPhaseLayerInterfaceTable(TOTAL_CAMADAS, TOTAL_CAMADAS);
+  for (let i = 0; i < TOTAL_CAMADAS; i++) {
+    const fase = new J.BroadPhaseLayer(i);
+    fases.MapObjectToBroadPhaseLayer(i, fase);
+    J.destroy(fase);
+  }
+  cfg.mObjectLayerPairFilter = pares;
+  cfg.mBroadPhaseLayerInterface = fases;
+  cfg.mObjectVsBroadPhaseLayerFilter = new J.ObjectVsBroadPhaseLayerFilterTable(fases, TOTAL_CAMADAS, pares, TOTAL_CAMADAS);
+  const jolt = new J.JoltInterface(cfg);
+  J.destroy(cfg);
+  const fisica = jolt.GetPhysicsSystem();
+  const s = fisica.GetPhysicsSettings();
+  // folgas de contato apertadas: aqui 1 cm faz diferença
+  s.mSpeculativeContactDistance = 0.005;
+  s.mPenetrationSlop = 0.002;
+  fisica.SetPhysicsSettings(s);
+  return jolt;
+}
