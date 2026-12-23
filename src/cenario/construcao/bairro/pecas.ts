@@ -146,8 +146,12 @@ export function tapete(r: Ret, altura: (x: number, z: number) => number, passo =
 }
 
 /** Guarda-corpo de vidro com corrimão de inox, como nos sobrados novos. */
-export function guardaCorpoVidro(m: Malha, x0: number, x1: number, y: number, z: number, fume: boolean): void {
+export function guardaCorpoVidro(m: Malha, x0: number, x1: number, y: number, z: number, fume: boolean, noAlto = false): void {
   const a = fume ? FUME : VERDE;
+  if (noAlto) {
+    m.placa(x0, x1, y + 0.04, y + 0.98, z, a);
+    return m.placa(x0, x1, y + 0.98, y + 1.03, z + 0.01, INOX);
+  }
   m.caixa(x0, x1, y + 0.04, y + 0.98, z - 0.012, z, a, 'ft');
   m.caixa(x0, x1, y + 0.98, y + 1.03, z - 0.035, z + 0.02, INOX, 'ftcb');
   m.com({ classe: 'miudo' }, () => {

@@ -51,6 +51,34 @@ export function parede(m: Malha, x0: number, x1: number, y0: number, y1: number,
   }
 }
 
+/**
+ * A mesma parede com os mesmos vãos fundos, para o alto do prédio: cada tira entre janelas é uma face só, e o que só se veria
+ * de cima fica de fora. As tiras não casam vértice com vértice, por isso vai um forro atrás do vidro: sem ele piscaria o céu na emenda.
+ */
+export function paredeDoAlto(m: Malha, x0: number, x1: number, y0: number, y1: number, vaos: readonly Vao[], a: Acabamento, topo = y1): void {
+  const xs = [x0, ...[...new Set(vaos.flatMap((v) => [v.x0, v.x1]))].filter((x) => x > x0 + EPS && x < x1 - EPS).sort((p, q) => p - q), x1];
+  m.placa(x0 + 0.02, x1 - 0.02, y0, y1, -Math.max(0, ...vaos.map((v) => v.recuo)) - 0.03, a, { topo });
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const [a0, a1] = [xs[i]!, xs[i + 1]!];
+    const nesta = vaos.filter((v) => v.x0 < a1 - EPS && v.x1 > a0 + EPS).sort((p, q) => p.y0 - q.y0);
+    let de = y0;
+    for (const v of nesta) {
+      if (v.y0 > de + EPS) m.placa(a0, a1, de, v.y0, 0, a, { topo: v.y0 });
+      de = Math.max(de, v.y1);
+    }
+    if (de < y1 - EPS) m.placa(a0, a1, de, y1, 0, a, { topo });
+  }
+  for (const v of vaos) {
+    const f = -v.recuo;
+    m.com({ luz: m.luz * 0.8 }, () => {
+      m.face([[v.x0, v.y0, 0], [v.x0, v.y0, f], [v.x0, v.y1, f], [v.x0, v.y1, 0]], a, { topo: v.y1 });
+      m.face([[v.x1, v.y0, f], [v.x1, v.y0, 0], [v.x1, v.y1, 0], [v.x1, v.y1, f]], a, { topo: v.y1 });
+      m.piso(v.x0, v.x1, v.y1, f, 0, a, true);
+    });
+    v.desenhar?.(m, v);
+  }
+}
+
 const area = (c: readonly Ponto[]) => c.reduce((s, p, i) => s + p[0] * c[(i + 1) % c.length]![1] - c[(i + 1) % c.length]![0] * p[1], 0) / 2;
 
 /** Contorno na ordem em que as paredes são vistas de fora, da esquerda para a direita, sem pontos repetidos nem alinhados. */

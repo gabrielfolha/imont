@@ -621,17 +621,17 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
   return { solidos, pisos, apoios, carros, p, idade, garagem: tipoVao === 'garagem' ? { x: (vao!.x0 + vao!.x1) / 2, z: vao!.z1, larga: vao!.x1 - vao!.x0 > 5 } : null, entrada: { x: portaX, z: f.z + Math.max(0, Math.ceil((piso - chaoPorta) / 0.18) - 1) * 0.3 }, frente: f, piso, desenhar };
 }
 
-type Fechamento = TipoFrente | 'aberta' | 'tapume';
+export type Fechamento = TipoFrente | 'aberta' | 'tapume';
 
 /** A linha da frente de um lote: x ao longo dela, da esquerda para a direita de quem olha da rua, e z para a rua. */
-interface Linha {
+export interface Linha {
   comeco: Ponto;
   fim: Ponto;
   l: number;
   /** Um ponto dela no quadro da casa. */
   em(x: number, z: number): Ponto;
 }
-const linhaDe = (comeco: Ponto, fim: Ponto): Linha => {
+export const linhaDe = (comeco: Ponto, fim: Ponto): Linha => {
   const l = Math.hypot(fim[0] - comeco[0], fim[1] - comeco[1]);
   const [dx, dz] = [(fim[0] - comeco[0]) / l, (fim[1] - comeco[1]) / l];
   return { comeco, fim, l, em: (x, z) => [comeco[0] + x * dx - z * dz, comeco[1] + x * dz + z * dx] };
@@ -719,7 +719,7 @@ const FUNDO_DO_FECHO: Record<Exclude<Fechamento, 'aberta'>, number> = { gradeBai
 const FUNDO_DO_PORTAO = 0.08;
 
 /** O corpo do que `fechar` e `tapume` desenham na frente do lote, no quadro da linha: muro em degraus, portões, os pilares deles e o do padrão de luz. */
-function corposDoFecho(f: Exclude<Fechamento, 'aberta'>, h: number, padrao: 'esquerda' | 'direita', { linha, carro, gente, chao }: Pick<Quintal, 'linha' | 'carro' | 'gente' | 'chao'>): Caixa[] {
+export function corposDoFecho(f: Exclude<Fechamento, 'aberta'>, h: number, padrao: 'esquerda' | 'direita' | null, { linha, carro, gente, chao }: Pick<Quintal, 'linha' | 'carro' | 'gente' | 'chao'>): Caixa[] {
   const alt = (x: number): number => chao(...linha.em(x, -0.2));
   const caixas: Caixa[] = [];
   const por = (x0: number, x1: number, y0: number, y1: number, fundo: number): void => void caixas.push({ x0, x1, y0, y1, z0: -fundo, z1: 0 });
@@ -738,7 +738,7 @@ function corposDoFecho(f: Exclude<Fechamento, 'aberta'>, h: number, padrao: 'esq
     por(v[0], v[1], baixo, topo, FUNDO_DO_PORTAO);
     for (const q of [v[0] - PILAR, v[1]]) if (q >= -0.01 && q + PILAR <= linha.l + 0.01) por(q, q + PILAR, baixo - 0.4, topo + 0.08, PILAR);
   }
-  const p = f === 'tapume' ? null : lugarDoPadrao(linha.l, vaos, padrao);
+  const p = f === 'tapume' || !padrao ? null : lugarDoPadrao(linha.l, vaos, padrao);
   if (p !== null) caixas.push({ x0: p - PADRAO.meio, x1: p + PADRAO.meio, y0: alt(p) - 0.4, y1: alt(p) + PADRAO.alto, z0: PADRAO.z0, z1: PADRAO.z1 });
   return caixas;
 }
