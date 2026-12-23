@@ -59,8 +59,8 @@ export class Garagem {
       this.carros.raiz, this.resumo,
       el('fieldset', { class: 'escolha' }, el('legend', {}, 'Cor'), el('div', { class: 'cores' }, ...this.botoesCor, el('label', { class: 'cor livre', title: 'Outra cor' }, this.livre)), this.nomeCor),
       ...this.partes.map((p) => p.raiz),
-      el('div', { class: 'fila' }, pronto, fabrica),
       el('small', { class: 'dica' }, 'Arraste o carro para girar. Role para chegar perto.'),
+      el('div', { class: 'fila rodape' }, pronto, fabrica),
     );
   }
 

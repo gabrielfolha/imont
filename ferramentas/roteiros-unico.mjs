@@ -13,6 +13,7 @@ export async function mundoUnico({ pagina, foto }) {
   await foto('unico-menu');
   await clicar(pagina, 'Ajustes');
   await foto('unico-ajustes');
+  console.log('ajustes    ', await pagina.evaluate(() => { const c = document.querySelector('.menu.unico'), t = c.querySelector('.pagina:not([hidden]) h2').getBoundingClientRect(); return `título em ${Math.round(t.top)}, painel de ${c.offsetHeight} numa janela de ${innerHeight}, rolagem ${c.parentElement.scrollTop}`; }));
   await pagina.keyboard.press('Escape');
   await clicar(pagina, 'Créditos');
   await foto('unico-creditos');
@@ -77,7 +78,7 @@ const porPecas = (pagina) => pagina.evaluate(() => {
   const papel = 'background: rgba(17,20,22,0.92); border-radius: 13px; padding: 11px 13px; font-size: 14px;';
   jogo.hud.raiz.append(
     peca('bilhetes', `<div style="${papel}"><b>Irmã</b><br>Acabei as compras. Consegue passar aqui no mercado?</div>`),
-    peca('legenda', `<div style="${papel} text-align: center"><b>Cliente</b><br>Moço, cuidado com a roda, que eu ralei ontem.</div>`),
+    peca('legenda', `<div style="${papel} text-align: center; translate: -50%"><b>Cliente</b><br>Moço, cuidado com a roda, que eu ralei ontem.</div>`),
     peca('celular', '<b>19:40</b><div style="height: 214px; margin: 8px 0; border-radius: 18px; background: #39423c"></div><b>Agora</b><br>Guardar o carro da cliente<br>Mercado, 640 m', 'display: none; background: #14181a; border-radius: 30px; padding: 11px; border: 1px solid #444'));
 });
 
