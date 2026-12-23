@@ -49,7 +49,7 @@ const icones = new Map<Icone, { x: number; y: number }>();
     return aqui;
   };
   // nome de prédio é escrito pequeno em cima da porta: letra simples; o pincel e a serifa ficam para as lojas
-  const PREDIAIS = new Set<string>([...NOMES.escritorios, ...NOMES.apartamentos, ...NOMES.galeria, ...NOMES.hospital, ...NOMES.clinica, ...NOMES.escola]);
+  const PREDIAIS = new Set<string>([...NOMES.escritorios, ...NOMES.apartamentos, ...NOMES.galeria, ...NOMES.hospital, ...NOMES.clinica, ...NOMES.escola, ...NOMES.igreja]);
   const nomes = Object.values(NOMES).flat();
   const textos = [...nomes.map((texto, i) => ({ texto, fonte: PREDIAIS.has(texto) ? 1 : i % 4 })), ...AVISOS.map((texto) => ({ texto, fonte: texto === 'Parque do Alvorecer' ? 3 : 1 }))]
     .map((t) => ({ ...t, l: Math.round(t.texto.length * ALTO * LARGURAS[t.fonte]! + ALTO * 0.35) }));
