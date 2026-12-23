@@ -56,7 +56,8 @@ export class Minimapa {
     this.q.noCarro(CX, CY, this.escala, x, z, rumo);
     this.fundo.pintar(this.q.g, y);
     if (naFaixa) this.alvo(cantosDaVaga(p.missao.parada!.vaga), COR.amarelo, 0.35);
-    this.alvo(cantosDaVaga(p.missao.vaga), p.certo ? COR.verde : COR.amarelo, naFaixa ? 0.12 : 0.35);
+    const livre = p.missao.entrada === 'livre';
+    this.alvo(cantosDaVaga(p.missao.vaga), p.certo && !livre ? COR.verde : COR.amarelo, naFaixa || livre ? 0.12 : 0.35);
     if (this.trajeto) this.caminho(p, x, z, etapa, alvo);
     for (const o of this.parados) if (this.fundo.noAndar(o.objeto, y)) this.forma(o.pontos, o.cor);
     this.forma(noMapa(this.carro, x, z, rumo), COR.claro);

@@ -617,3 +617,93 @@ export async function pausa({ pagina, foto }) {
   await quadros('voltou');
 }
 
+const LADO = Math.PI / 2;
+/** Onde fotografar o restaurante e o que se quer ver em cada lugar. */
+const PONTOS_RESTAURANTE = {
+  embarque: [-2.4, -3.4, LADO], portao: [9.6, 1.5, 0], corredor: [9.7, 13, 0], dupla: [7, 13, -LADO], rampa: [-1, 27.45, -LADO, 1.2], alto: [-4, 18, LADO, 2.75], saida: [-12.75, 5, 2 * LADO], subida: [27, -4.2, LADO], comeco: [-31, -4.2, LADO],
+};
+
+/** O restaurante em cada ponto e câmera pedidos: IMONT_PONTOS=rampa,alto IMONT_CAMERAS=atras,motorista,cima */
+export async function restaurante({ pagina, foto }) {
+  const pontos = (process.env.IMONT_PONTOS ?? Object.keys(PONTOS_RESTAURANTE).join()).split(',');
+  const cameras = (process.env.IMONT_CAMERAS ?? 'atras,motorista,cima').split(',');
+  await pagina.evaluate(() => { window.__imont.comandar({ freioMao: 0 }); window.__imont.missao(3); });
+  for (const n of pontos) {
+    await pagina.evaluate((p) => window.__imont.por(...p), PONTOS_RESTAURANTE[n]);
+    await simular(pagina, 0.6);
+    for (const c of cameras) {
+      await pagina.evaluate((k) => window.__imont.camera(k), c);
+      await pagina.waitForTimeout(700);
+      await foto(`restaurante-${n}-${c}`);
+    }
+    const e = await estado(pagina);
+    console.log(n, `fps ${e.fps?.toFixed(0)} cpu ${e.cpuMs?.toFixed(1)} gpu ${e.gpuMs?.toFixed(1)} escala ${e.escala} desenhos ${e.desenhos} triângulos ${e.triangulos}`);
+  }
+}
+
+/** Menu, quadro de chaves, troca de carro e fim do turno, com o teclado de verdade. */
+export async function turno({ pagina, foto }) {
+  await foto('turno-menu');
+  await pagina.getByRole('button', { name: 'Vaga dupla' }).click();
+  await pagina.waitForTimeout(150);
+  await foto('turno-menu-escolha');
+  await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
+  await pagina.waitForTimeout(1200);
+  await foto('turno-chaves');
+  await pagina.keyboard.press('ArrowUp');
+  await pagina.waitForTimeout(100);
+  await pagina.keyboard.press('Enter');
+  await pagina.waitForTimeout(500);
+  await foto('turno-cortina');
+  await pagina.waitForTimeout(2200);
+  await foto('turno-carro');
+  console.log(await pagina.evaluate(() => window.__imont.jogo.expediente.turno.atual?.dono), (await estado(pagina)).tela);
+  await pagina.keyboard.press('KeyE');
+  await pagina.waitForTimeout(200);
+  console.log('E:', (await estado(pagina)).tela);
+  await pagina.keyboard.press('KeyE');
+  await pagina.waitForTimeout(200);
+  console.log('E de novo:', (await estado(pagina)).tela);
+  // entrega com o carro posto na porta e o freio de mão na tecla
+  await pagina.evaluate(() => { window.__imont.jogo.jogar(3); });
+  await pagina.waitForTimeout(1500);
+  await pagina.evaluate((p) => window.__imont.por(...p), [14.45, 7.2, -LADO]);
+  await pagina.waitForTimeout(600);
+  await pagina.keyboard.press('Space', { delay: 90 });
+  await pagina.waitForTimeout(1200);
+  await foto('turno-recado');
+  await pagina.waitForTimeout(3600);
+  await foto('turno-fim');
+  console.log((await estado(pagina)).tela, await pagina.evaluate(() => localStorage.getItem('imont.progresso')));
+}
+
+/** Garagem pelo menu: cor, acabamento, rodas, troca de carro, e a volta para a rua com a escolha. */
+export async function garagem({ pagina, foto }) {
+  const botao = (nome) => pagina.getByRole('button', { name: nome, exact: true });
+  const tempo = async (nome, f) => { const a = Date.now(); await f(); console.log(nome.padEnd(34), `${Date.now() - a} ms`); };
+  await foto('box-0');
+  await tempo('abrir a garagem', async () => { await botao('Abrir garagem').click(); await pagina.waitForFunction(() => document.querySelector('.garagem .resumo').textContent.includes('comprimento')); });
+  await pagina.waitForTimeout(700);
+  await foto('box-1');
+  await botao('Vermelho').click();
+  await botao('Sólido').click();
+  await botao('Diamante 19').click();
+  await pagina.mouse.move(900, 420);
+  await pagina.mouse.down();
+  await pagina.mouse.move(1130, 400, { steps: 8 });
+  await pagina.mouse.up();
+  await pagina.waitForTimeout(500);
+  await foto('box-2');
+  const outro = process.env.CARRO ?? 'Hatch 91';
+  await tempo(`trazer ${outro}`, async () => { await botao(outro).click(); await pagina.waitForFunction((n) => window.__imont.jogo.garagem.montado?.ficha.nome === n, outro); });
+  await botao('Azul-marinho').click();
+  await pagina.waitForTimeout(400);
+  await foto('box-3');
+  await tempo('sair com outro carro', async () => { await pagina.keyboard.press('Escape'); await pagina.waitForFunction(() => window.__imont.jogo.tela === 'menu'); });
+  await pagina.waitForTimeout(600);
+  await foto('box-4');
+  await pagina.evaluate(() => window.__imont.missao(0));
+  await pagina.waitForTimeout(600);
+  await foto('box-5');
+  console.log(await pagina.evaluate(() => JSON.stringify([localStorage.getItem('imont.garagem'), JSON.parse(localStorage.getItem('imont.opcoes')).carro])));
+}

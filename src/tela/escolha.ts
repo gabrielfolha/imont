@@ -1,0 +1,20 @@
+import { botao, el } from './dom';
+
+export interface Item<T extends string> {
+  valor: T;
+  nome: string;
+  nota: string;
+}
+
+/** Grupo de botões em que um fica marcado, com a nota do marcado embaixo. */
+export function escolha<T extends string>(titulo: string, itens: readonly Item<T>[], atual: () => T, mudar: (v: T) => void): { raiz: HTMLElement; marcar(): void } {
+  const nota = el('small');
+  const botoes = itens.map((i) => botao(i.nome, () => { mudar(i.valor); marcar(); }, ''));
+  const marcar = () => itens.forEach((i, k) => {
+    const este = i.valor === atual();
+    botoes[k]!.setAttribute('aria-pressed', String(este));
+    if (este) nota.textContent = i.nota;
+  });
+  marcar();
+  return { raiz: el('fieldset', { class: 'escolha' }, el('legend', {}, titulo), el('div', { class: 'fila' }, ...botoes), nota), marcar };
+}

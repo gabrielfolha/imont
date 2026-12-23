@@ -17,12 +17,22 @@ const PORTA_ABRE = 0.38;
 /** Do pneu à calçada, daqui para lá o cliente reclama do pulo. */
 const LONGE = 0.85;
 
+const PORTA_PRESA = 'A porta não abre: falta espaço dos dois lados';
+const NA_RAMPA = 'Na rampa, não: ninguém mais sobe nem desce';
+
+const poseDe = (p: Partida): Pose => {
+  const { pos, rot } = p.foto();
+  return { x: pos[0], z: pos[2], y: pos[1], rumo: rumoDe(rot) };
+};
+
 export type Fato =
   | { tipo: 'fechou'; conta: Conta; texto: string }
   | { tipo: 'largou'; texto: string }
   | { tipo: 'recusou'; texto: string };
 
 export interface Fechamento {
+  /** Do turno. */
+  id: string;
   ganho: number;
   possivel: number;
   estrelas: 1 | 2 | 3;
@@ -116,24 +126,25 @@ export class Turno implements Juiz {
   entrar(id: string): number {
     const c = this.carro(id);
     if (!c.pose) throw new Error(`O carro ${id} não está aqui`);
-    const s = aPe(this.pes, c.pose);
+    // a chave de quem acabou de chegar está na mão do cliente; as outras, no quadro
+    const s = c === this.cliente && this.pedido.tipo === 'guardar' ? aPe(this.pes, c.pose) : aPe(this.pes, NO_QUADRO) + aPe(NO_QUADRO, c.pose);
     this.relogio += s;
     this.tempo += s;
     this.atual = c;
     return s;
   }
 
-  /** O mundo para quem dirige o carro atual: os outros carros são obstáculos. */
-  palco(): Palco {
-    const { atual, mapa, pedido } = this;
-    if (!atual?.pose) throw new Error('Ninguém ao volante');
-    const { x, z, rumo, y } = atual.pose;
+  /** O mundo para quem dirige este carro: os outros são obstáculos. */
+  palco(carro = this.atual): Palco {
+    const { mapa, pedido } = this;
+    if (!carro?.pose) throw new Error('Ninguém ao volante');
+    const { x, z, rumo, y } = carro.pose;
     const missao: Missao = {
       id: this.escala.id, nome: this.escala.nome, instrucao: `${this.cliente.dono}: ${pedido.fala}`, entrada: 'livre', referencia: '',
       inicio: { x, z, rumo, ...(y !== undefined && { y }) },
       vaga: pedido.tipo === 'guardar' ? PATIO : EMBARQUE, rumo: 0, guia: null, tempoBom: pedido.calma, manobrasBoas: 99,
     };
-    return { mapa, missoes: [missao], soltos: [...this.carros.filter((c) => c !== atual && c.pose).map((c) => comoObjeto(c, mapa.altura)), ...this.rua] };
+    return { mapa, missoes: [missao], soltos: [...this.carros.filter((c) => c !== carro && c.pose).map((c) => comoObjeto(c, mapa.altura)), ...this.rua] };
   }
 
   passo(p: Partida, dt: number): void {
@@ -145,17 +156,24 @@ export class Turno implements Juiz {
     this.toquesVistos = p.toques;
   }
 
-  /** Dá para o manobrista sair do carro onde ele está? */
-  saida(p: Partida): boolean {
+  /** A porta abre o bastante para o manobrista sair? */
+  private portaAbre(p: Partida): boolean {
     const { esquerda, direita } = p.sonda.medir(p.foto()).vaos;
     return Math.max(esquerda?.distancia ?? 9, direita?.distancia ?? 9) > PORTA_ABRE;
+  }
+
+  /** O que não deixa sair deste carro agora e ir a pé buscar outro; nulo se nada. */
+  impede(p: Partida): string | null {
+    if (Math.abs(p.carro.velocidade) > 0.1) return 'Pare o carro antes de sair dele';
+    if (p.carro.pedais.freioMao < 0.5) return 'Puxe o freio de mão antes de sair (Espaço)';
+    if (naRampa(poseDe(p))) return NA_RAMPA;
+    return this.portaAbre(p) ? null : PORTA_PRESA;
   }
 
   /** Guarda onde o carro ficou e põe o manobrista a pé ao lado dele. */
   largar(p: Partida): void {
     if (!this.atual) return;
-    const { pos, rot } = p.foto();
-    this.atual.pose = this.pes = { x: pos[0], z: pos[2], y: pos[1], rumo: rumoDe(rot) };
+    this.atual.pose = this.pes = poseDe(p);
     this.atual = null;
     this.toquesAntes += this.toquesVistos;
     this.toquesVistos = 0;
@@ -164,10 +182,9 @@ export class Turno implements Juiz {
   ficou(p: Partida): void {
     if (this.resolvido || !this.atual) return;
     const { atual, cliente, pedido } = this;
-    const { pos, rot } = p.foto();
-    const pose: Pose = { x: pos[0], z: pos[2], y: pos[1], rumo: rumoDe(rot) };
+    const pose = poseDe(p);
     const recusar = (texto: string) => this.aoAcontecer({ tipo: 'recusou', texto });
-    if (!this.saida(p)) return recusar('A porta não abre: falta espaço dos dois lados');
+    if (!this.portaAbre(p)) return recusar(PORTA_PRESA);
     atual.pose = pose;
     if (atual !== cliente) return this.aoAcontecer({ tipo: 'largou', texto: 'Carro largado aqui. E abre o quadro de chaves' });
     if (pedido.tipo === 'buscar') {
@@ -175,7 +192,7 @@ export class Turno implements Juiz {
       const { direita, esquerda } = p.sonda.medir(p.foto()).guia;
       return this.fechar({ corredor: false, longe: Math.min(direita ?? 9, esquerda ?? 9) > LONGE });
     }
-    if (naRampa(pose)) return recusar('Na rampa, não: ninguém mais sobe nem desce');
+    if (naRampa(pose)) return recusar(NA_RAMPA);
     if (!inteiroNoPatio(atual.ficha, pose)) return recusar('Carro de cliente fica no estacionamento');
     this.fechar({ corredor: !corredorLivre(this.mapa, this.palco().soltos, comoObjeto(atual, this.mapa.altura)), longe: false });
   }
@@ -229,6 +246,6 @@ export class Turno implements Juiz {
 
   get fechamento(): Fechamento {
     const possivel = this.escala.pedidos.reduce((s, p) => s + p.base, 0);
-    return { ganho: this.ganho, possivel, estrelas: estrelasDoTurno(this.ganho, possivel), tempo: this.tempo, toques: this.toques, servicos: this.servicos };
+    return { id: this.escala.id, ganho: this.ganho, possivel, estrelas: estrelasDoTurno(this.ganho, possivel), tempo: this.tempo, toques: this.toques, servicos: this.servicos };
   }
 }
