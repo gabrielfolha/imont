@@ -39,6 +39,8 @@ for (const [qual, conta] of [['descer', 'desceram'], ['entrar', 'entraram']] as 
   };
 }
 
+/** Milissegundos de processador deste fio: o relógio de parede conta também o que os outros programas tomaram. */
+const cpu = (): number => { const { user, system } = process.threadCpuUsage(); return (user + system) / 1000; };
 const camera = new PerspectiveCamera(60, 1.6, 0.1, 900);
 const custos = { passo: [] as number[], desenhar: [] as number[] };
 const dt = 1 / 60;
@@ -47,16 +49,19 @@ for (let k = 0; k < minutos * 3600; k++) {
   camera.position.set(x, cidade.altura(x, z) + 1.6, z);
   camera.lookAt(x + Math.sin(rumo) * 10, camera.position.y, z + Math.cos(rumo) * 10);
   camera.updateMatrixWorld();
-  t0 = performance.now();
+  t0 = cpu();
   vida.passo(dt, { x, z, carros: [], aPe: { x, z, vx: 0, vz: 0 } });
-  const t1 = performance.now();
+  const t1 = cpu();
   vida.desenhar(dt, camera);
   custos.passo.push(t1 - t0);
-  custos.desenhar.push(performance.now() - t1);
+  custos.desenhar.push(cpu() - t1);
+  if (process.env.VER && k > 2 && cpu() - t0 > 8) console.log(`  quadro ${k}: ${(cpu() - t0).toFixed(1)} ms`);
   for (const { dono } of vida.visitas.todas) if (dono.guia === 'carro') contas.naPorta += dt;
   if (process.env.VER && k % 1800 === 0) console.log(`${(k * dt).toFixed(0)}s`, vida.visitas.contas, contas, [...vida.visitas.todas].map((v) => `${v.dono.guia}${v.naVaga ? ' na vaga' : ''}${v.m.vazio ? ' vazio' : ''}`).join(', '));
 }
 console.log(vida.visitas.contas, contas);
+// os dois primeiros quadros são da abertura, atrás da tela
+for (const l of Object.values(custos)) l.splice(0, 2);
 for (const [nome, l] of Object.entries(custos)) {
   l.sort((a, b) => a - b);
   console.log(`${nome}: médio ${(l.reduce((a, b) => a + b, 0) / l.length).toFixed(2)} ms, 99% ${l[Math.floor(l.length * 0.99)]!.toFixed(2)}, pior ${l.at(-1)!.toFixed(1)}`);

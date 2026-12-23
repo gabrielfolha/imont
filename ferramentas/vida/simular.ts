@@ -20,13 +20,15 @@ multidao.ouvintes.add((e) => {
   atropelados++;
   if (process.env.VER) console.log(`  ${transito.tempo.toFixed(0)}s atropelado ${e.quem.id} guia ${e.quem.guia} em ${e.quem.x.toFixed(1)},${e.quem.z.toFixed(1)}`);
 });
+/** Milissegundos de processador deste fio: o relógio de parede conta também o que os outros programas tomaram. */
+const cpu = (): number => { const { user, system } = process.threadCpuUsage(); return (user + system) / 1000; };
 const custos: number[] = [];
 let naRua = 0;
 const passos = Math.round((minutos * 60) / PASSO_RUA);
 for (let k = 0; k < passos; k++) {
-  const t0 = performance.now();
+  const t0 = cpu();
   c.passo();
-  custos.push(performance.now() - t0);
+  custos.push(cpu() - t0);
   for (const m of transito.motoristas) {
     const conta = transito.naRua(m) && !m.naVaga && m.v < 0.1;
     const t = conta ? (parado.get(m.id) ?? 0) + PASSO_RUA : 0;
