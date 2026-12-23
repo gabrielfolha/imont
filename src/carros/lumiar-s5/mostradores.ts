@@ -280,7 +280,7 @@ function velocimetro(g: CanvasRenderingContext2D, kmh: number) {
   g.fillText('km/h', x + 78, 222);
 }
 
-function computador(g: CanvasRenderingContext2D, marcha: string) {
+function computador(g: CanvasRenderingContext2D, marcha: string, tanque: number) {
   g.fillStyle = '#ffffff';
   g.font = `700 74px ${FONTE}`;
   g.fillText(marcha.slice(0, 2), 602, 88);
@@ -293,7 +293,7 @@ function computador(g: CanvasRenderingContext2D, marcha: string) {
   g.fillText('2013 km', 664, 124);
   g.textAlign = 'center';
   for (let i = 0; i < 10; i++) {
-    g.fillStyle = i < 7 ? '#e8edef' : '#2b2f33';
+    g.fillStyle = i < tanque ? '#e8edef' : '#2b2f33';
     g.fillRect(560 + i * 17, 172, 13, 18);
   }
   g.fillStyle = '#8d9497';
@@ -349,17 +349,18 @@ export function criarQuadro(quadro: Tela, lamina: Tela): PainelVivo {
   let antes = '';
   return {
     malha,
-    definir({ velocidade, rpm, marcha }: LeituraPainel) {
+    definir({ velocidade, rpm, marcha, combustivel = 0.75 }: LeituraPainel) {
       const kmh = Math.round(limitar(Math.abs(velocidade), 0, 299));
       const r = Math.round(limitar(rpm, 0, 7000) / 100) * 100;
-      const agora = `${kmh}|${r}|${marcha}`;
+      const tanque = Math.ceil(limitar(combustivel) * 10);
+      const agora = `${kmh}|${r}|${marcha}|${tanque}`;
       if (agora === antes) return;
       antes = agora;
       c.fillStyle = '#08090b';
       c.fillRect(0, 0, L, Q);
       giros(c, r);
       velocimetro(c, kmh);
-      computador(c, marcha);
+      computador(c, marcha, tanque);
       projecao(c, kmh, marcha);
       mapa.needsUpdate = true;
     },

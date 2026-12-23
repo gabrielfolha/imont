@@ -1,6 +1,7 @@
 import { sorteio } from '../mapa/sorteio';
 import type { Predio, UsoPredio } from '../real/formato';
 import type { ConsultaCidade } from '../real/consulta';
+import { carrosParados } from '../real/parados';
 import { type NaRua, Ruas } from './ruas';
 import type { Lugar, RegraLugar, TipoMarco } from './tipos';
 
@@ -43,6 +44,8 @@ const MORADIAS: readonly UsoPredio[] = ['casa', 'sobrado', 'predio'];
 /** Meia largura de um carro mais a folga até a guia. */
 const DA_GUIA = 1.18;
 const MEIO_CARRO = 2.3;
+/** Do meio de um carro ao meio do que a cidade deixou parado na mesma guia, para dar para encostar. */
+const ATE_O_VIZINHO = 5.4;
 
 const ladoDe = (fora: number): 1 | -1 => (fora >= 0 ? 1 : -1);
 
@@ -73,7 +76,8 @@ export class CidadeDaHistoria {
         const perto = Math.min(400, ...outros.map((m) => Math.hypot(m.x - f.porta.x, m.z - f.porta.z)));
         const uso = usos.indexOf(p.uso);
         // só o TIPO vem do dado aberto; o lote inventado ganha para não parecer que é o comércio de alguém
-        return (p.porRegra ? 60 : 0) + (uso < 0 ? -80 : 40 - uso * 10) + Math.min(perto, 160) * 0.6 + r() * 60;
+        // onde há bombas de verdade para abastecer, é ali
+        return (tipo === 'posto' && p.uso === 'posto' ? 500 : 0) + (p.porRegra ? 60 : 0) + (uso < 0 ? -80 : 40 - uso * 10) + Math.min(perto, 160) * 0.6 + r() * 60;
       };
       const melhor = frentes.map((v) => ({ v, n: nota(v) })).sort((a, b) => b.n - a.n)[0];
       if (melhor) saida.push({ tipo, nome, x: melhor.v.f.porta.x, z: melhor.v.f.porta.z });
@@ -100,15 +104,32 @@ export class CidadeDaHistoria {
     return this.ruas.ligadas.has(peca) && v.tipo !== 'rodovia' && v.tipo !== 'servico' && this.ruas.pecas[peca]!.tamanho > 16;
   }
 
-  /** Perto de `s`, longe da esquina, da faixa de pedestre e de garagem. */
+  private readonly guias = new Map<number, readonly NaRua[]>();
+
+  /** Os carros que a cidade deixa parados nesta peça. */
+  private estacionados(peca: number): readonly NaRua[] {
+    let g = this.guias.get(peca);
+    if (!g) this.guias.set(peca, (g = carrosParados(this.ruas.via(peca)).flatMap(({ x, z }) => this.ruas.perto(x, z, (i) => i === peca) ?? [])));
+    return g;
+  }
+
+  /** Perto de `s`, longe da esquina, da faixa de pedestre e de garagem, e entre um carro parado e outro, se a quadra tem vaga. */
   private livre(peca: number, s: number, lado: 1 | -1): number | null {
     const { via, tamanho, s0 } = this.ruas.pecas[peca]!;
     const [ini, fim] = via.pontas.map((p) => (p.cruzamento ? 8 : 1)) as [number, number];
     if (tamanho - ini - fim < 2) return null;
     const presa = (v: number) => via.rebaixos.some((g) => g.lado === lado && Math.abs(v + s0 - g.s) < g.largura / 2 + MEIO_CARRO + 0.4);
     const meio = Math.min(tamanho - fim, Math.max(ini, s));
-    for (let d = 0; d < tamanho; d += 1) for (const v of [meio + d, meio - d]) if (v >= ini && v <= tamanho - fim && !presa(v)) return v;
-    return null;
+    const vizinhos = this.estacionados(peca).filter((p) => ladoDe(p.fora) === lado);
+    let cheia: number | null = null;
+    for (let d = 0; d < tamanho; d += 0.5) {
+      for (const v of [meio + d, meio - d]) {
+        if (v < ini || v > tamanho - fim || presa(v)) continue;
+        if (vizinhos.every((p) => Math.abs(p.s - v) > ATE_O_VIZINHO)) return v;
+        cheia ??= v;
+      }
+    }
+    return cheia;
   }
 
   /** Junto à guia do lado de `fora`, virado para a mão. Em mão única vale parar dos dois lados. */

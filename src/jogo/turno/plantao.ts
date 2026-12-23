@@ -252,6 +252,7 @@ export class Plantao implements OuvinteDoTurno {
     if (turno.atual && turno.atual !== antes) {
       this.sentou = turno.sitio.poseDe(p.dele);
       this.procurado = null;
+      turno.atual.recebido ??= p.dele.carro.tanque;
       turno.valendo = true;
     }
     turno.passo(p, dt);
@@ -356,7 +357,7 @@ export class Plantao implements OuvinteDoTurno {
     if (f.tipo === 'entregou') {
       this.entregue = p.dele;
       this.espera = PRAZO;
-      this.porta.entregar(p.dele, { valor: f.conta.valor, toques: f.toques, paciencia: f.paciencia });
+      this.porta.entregar(p.dele, { valor: f.conta.valor, toques: f.toques, paciencia: f.paciencia, gasolina: f.gasolina });
     }
     this.plateia.aoAcontecer(f);
   }

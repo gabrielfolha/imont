@@ -8,8 +8,9 @@ import { COMUM, VIDA } from './missoes/vida';
 import { avaliarParada } from './parada';
 import { type Reparo, animoNovo, estrelas, viajar } from './passageiro';
 import { type Sentido, Sentidos } from './sentidos';
-import { CAPACIDADE, PRECO_LITRO, gasto, litrosPara } from './tanque';
-import type { Acontecimento, Condicao, Efeito, Final, Leitura, Lugar, Missao, MundoDaHistoria, Parada, PessoaDaMissao, RodaNome } from './tipos';
+import type { Servido } from '../cuidado';
+import { litrosPara } from './tanque';
+import type { Acontecimento, Condicao, Efeito, Final, Leitura, Lugar, Missao, MundoDaHistoria, Parada, PessoaDaMissao } from './tipos';
 
 /** De quão longe a pessoa vem a pé até o carro parado, e de quão longe ela aceita descer. */
 const VEM_ATE = 45;
@@ -20,7 +21,6 @@ const PASSO_A_PE = 1.5;
 const SENTAR = 1.6;
 const DEMORA = 12;
 const NUNCA = 1e9;
-const RODAS: readonly RodaNome[] = ['de', 'dd', 'te', 'td'];
 
 export interface Fim {
   missao: Missao;
@@ -57,11 +57,9 @@ export class Motor {
   private toques: number | null = null;
   private leitura: Leitura | null = null;
   private jeito: Set<Parada> = new Set();
-  private semMotor = false;
 
   constructor(readonly caderno: Caderno, readonly cidade: CidadeDaHistoria, private readonly mundo: MundoDaHistoria, private readonly missaoDe: (id: string) => Missao | null) {
     caderno.casa = this.conferirCasa(caderno.casa);
-    RODAS.forEach((r, i) => mundo.porPressao(r, caderno.pressao[i]!));
     if (caderno.ativa) this.assumir(caderno.ativa);
     if (!this.ativa) this.viver();
   }
@@ -99,6 +97,23 @@ export class Motor {
   get destinos(): Lugar[] {
     const a = this.ativa;
     return a ? a.destinos.flatMap((d) => a.lugares[d] ?? []) : [];
+  }
+
+  /** O carro que esta cena espera que ele pegue, se espera algum. */
+  get carroEsperado(): string | null {
+    const pedido = (c: Condicao): string | null => {
+      if ('volante' in c) return c.volante;
+      for (const d of 'e' in c ? c.e : 'ou' in c ? c.ou : []) {
+        const id = pedido(d);
+        if (id) return id;
+      }
+      return null;
+    };
+    for (const { quando } of this.missao?.cenas[this.ativa?.cena ?? '']?.acontece ?? []) {
+      const id = quando && pedido(quando);
+      if (id) return id;
+    }
+    return null;
   }
 
   private assumir(a: Andamento): void {
@@ -197,7 +212,6 @@ export class Motor {
     this.parado = Math.abs(l.velocidade) < 0.25 ? this.parado + l.dt : 0;
     const novas = this.toques === null ? 0 : Math.max(0, l.toques - this.toques);
     this.toques = l.toques;
-    this.beber(l);
     this.sujar(l);
     const a = this.ativa;
     if (!a || !this.missao) return;
@@ -220,14 +234,12 @@ export class Motor {
     this.acontecer(a);
   }
 
-  private beber(l: Leitura): void {
-    const c = this.caderno;
-    // o tanque é do carro dele: o dos outros anda sempre
-    if (l.carro !== 'meu') return this.semMotor ? this.mundo.porMotor(!(this.semMotor = false)) : undefined;
-    c.tanque = Math.max(0, c.tanque - gasto(l));
-    c.pressao = [...l.pressao];
-    const seco = c.tanque <= 0;
-    if (seco !== this.semMotor) this.mundo.porMotor(!(this.semMotor = seco));
+  /** O posto atendeu o carro em uso: vale `abasteceu` ou `calibrou`, e como foi. */
+  servido(o: Servido): void {
+    const marcas = this.ativa?.marcas;
+    if (!marcas) return;
+    const como = o.tipo === 'abastecer' ? ['abasteceu', o.encheu ? 'posto:cheio' : ''] : ['calibrou', o.duro ? 'posto:duro' : ''];
+    for (const m of como) if (m) marcas[m] = (marcas[m] ?? 0) + 1;
   }
 
   /** Rua suja o carro aos poucos; valeta e buraco depressa sujam mais. */
@@ -408,7 +420,7 @@ export class Motor {
     if ('abordo' in c) return a.pessoas[c.abordo]?.onde === 'abordo' || a.coisas[c.abordo]?.abordo === true;
     if ('humor' in c) return a.pessoas[c.humor] !== undefined && entre(a.pessoas[c.humor]!.animo.humor, c);
     if ('bateu' in c) return a.batidas >= c.bateu;
-    if ('tanque' in c) return entre(this.caderno.tanque, c.tanque);
+    if ('tanque' in c) return entre(l.tanque, c.tanque);
     if ('pneu' in c) {
       const pior = l.pressao.reduce((p, v) => (Math.abs(v - 1) > Math.abs(p - 1) ? v : p), 1);
       return c.pneu === (pior < 0.86 ? 'murcho' : pior > 1.14 ? 'cheio' : 'certo');
@@ -471,16 +483,10 @@ export class Motor {
     } else if ('relacao' in e) mexerRelacao(c, e.relacao, e.soma);
     else if ('dinheiro' in e) this.pagar(e.dinheiro, e.por);
     else if ('paga' in e) this.acertarCorrida(a, m, e.de);
-    else if ('abastece' in e) {
-      const litros = Math.min(CAPACIDADE - c.tanque, e.abastece === 'cheio' ? CAPACIDADE : e.abastece / PRECO_LITRO, Math.max(0, c.dinheiro) / PRECO_LITRO);
-      c.tanque += litros;
-      this.pagar(-Math.round(litros * PRECO_LITRO), 'Combustível');
-    } else if ('tanque' in e) c.tanque = e.tanque;
-    else if ('tanquePara' in e) c.tanque = litrosPara(this.viagem(a.lugares[e.tanquePara]!).metros) * e.folga;
-    else if ('pneu' in e) {
-      RODAS.forEach((r, i) => (e.pneu === r || e.pneu === 'todos') && (c.pressao[i] = e.em));
-      this.mundo.porPressao(e.pneu, e.em);
-    } else if ('peso' in e) this.mundo.porPeso(e.peso);
+    else if ('tanque' in e) this.mundo.porTanque(e.tanque);
+    else if ('tanquePara' in e) this.mundo.porTanque(litrosPara(this.viagem(a.lugares[e.tanquePara]!).metros) * e.folga);
+    else if ('pneu' in e) this.mundo.porPressao(e.pneu, e.em);
+    else if ('peso' in e) this.mundo.porPeso(e.peso);
     else if ('sujeira' in e) {
       a.sujeira = e.sujeira;
       if (this.leitura?.carro === 'meu') c.sujeira = e.sujeira;

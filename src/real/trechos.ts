@@ -100,7 +100,7 @@ export class Trecho {
     return this.pecas.flatMap(({ pista }) => ((pista.via as ComReserva).livres ?? []).filter((q) => q.lado === lado));
   }
 
-  /** Longe `folga` da rampa de qualquer guia rebaixada, `esquina` do cruzamento e fora das frentes reservadas e do ponto de ônibus. */
+  /** Longe `folga` da rampa de qualquer guia rebaixada, `esquina` do cruzamento, fora do ponto de ônibus e das frentes reservadas. */
   livre(s: number, lado: 1 | -1, folga: number, esquina: number): boolean {
     if (!this.peca(s) || this.reservas(lado).some((q) => s > q.s0 - folga - 0.5 && s < q.s1 + folga + 0.5)) return false;
     const [a, b] = [this.pecas[0]!.pista, this.pecas.at(-1)!.pista];

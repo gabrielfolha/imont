@@ -157,7 +157,7 @@ export const atlasSterna = () =>
 
 const L = 192;
 const A = 256;
-function tela(g: CanvasRenderingContext2D, kmh: number, marcha: string) {
+function tela(g: CanvasRenderingContext2D, kmh: number, marcha: string, tanque: number) {
   const f = g.createLinearGradient(0, 0, 0, A);
   f.addColorStop(0, '#071019');
   f.addColorStop(0.55, '#0f3350');
@@ -187,6 +187,13 @@ function tela(g: CanvasRenderingContext2D, kmh: number, marcha: string) {
   g.font = `500 18px ${FONTE}`;
   g.fillStyle = '#cfe0ea';
   g.fillText('2018 km', L / 2, 24);
+  // combustível, na faixa de baixo
+  g.font = `600 14px ${FONTE}`;
+  g.fillText('C', 22, 243);
+  for (let i = 0; i < 8; i++) {
+    g.fillStyle = i < tanque ? '#cfe0ea' : '#24465e';
+    g.fillRect(36 + i * 17, 239, 14, 8);
+  }
 }
 
 /** Quadro: matriz do plano (X para a direita do motorista, Z para ele), centros dos mostradores e tamanho da tela. */
@@ -222,10 +229,11 @@ export function criarPainelVivo(quadro: Matrix4, lado: number, raio: number, l: 
     definir(q: LeituraPainel) {
       ponteiros.definir(q);
       const kmh = Math.round(limitar(Math.abs(q.velocidade), 0, 299));
-      const agora = `${kmh}|${q.marcha}`;
+      const tanque = Math.ceil(limitar(q.combustivel ?? 0.75) * 8);
+      const agora = `${kmh}|${q.marcha}|${tanque}`;
       if (!c || !mapa || agora === antes) return;
       antes = agora;
-      tela(c, kmh, q.marcha);
+      tela(c, kmh, q.marcha, tanque);
       mapa.needsUpdate = true;
     },
   };

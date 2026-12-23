@@ -13,6 +13,7 @@ import { ESTILOS, lojaDeRua } from './comercios/lojas';
 import { mercado } from './comercios/mercado';
 import { posto } from './comercios/posto';
 import { PREDIOS, edificio } from './comercios/predio';
+import { estacionamento, outdoor } from './comercios/terrenos';
 import { estadio } from './conhecidos/estadio';
 import { matriz } from './conhecidos/matriz';
 import type { Chao, Marco } from './conhecidos/marco';
@@ -41,6 +42,8 @@ const FABRICAS = {
   ginasio,
   igreja,
   hospital,
+  estacionamento,
+  outdoor,
   ...Object.fromEntries(Object.entries(ESTILOS).map(([k, e]) => [k, (o: Obra) => lojaDeRua(o, e)])),
   ...Object.fromEntries(Object.entries(PREDIOS).map(([k, p]) => [k, (o: Obra) => edificio(o, p)])),
 } as Record<TipoComercio, (o: Obra) => void>;

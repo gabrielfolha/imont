@@ -316,16 +316,17 @@ export function criarQuadro(onde: Matrix4, l: number, a: number): PainelVivo {
   let antes = '';
   return {
     malha,
-    definir({ velocidade, rpm, marcha }: LeituraPainel) {
+    definir({ velocidade, rpm, marcha, combustivel = 0.75 }: LeituraPainel) {
       const kmh = Math.round(limitar(Math.abs(velocidade), 0, 299));
       const giro = Math.round(limitar(rpm, 0, 7200) / 40);
-      const agora = `${kmh}|${giro}|${marcha}`;
+      const tanque = Math.round(limitar(combustivel) * 50) / 50;
+      const agora = `${kmh}|${giro}|${marcha}|${tanque}`;
       if (agora === antes) return;
       antes = agora;
       c.drawImage(parado, 0, 0);
       c.lineCap = 'round';
       // ponteiros curtos, vermelhos, que correm rente à escala
-      for (const q of [noKmh(kmh / 200), noRpm((giro * 40) / 7000), noTanque(0.68)]) {
+      for (const q of [noKmh(kmh / 200), noRpm((giro * 40) / 7000), noTanque(tanque)]) {
         risca(c, q, -9, 34, 'rgba(255,60,30,0.35)', 13);
         risca(c, q, -9, 34, '#ff4a2c', 6);
       }

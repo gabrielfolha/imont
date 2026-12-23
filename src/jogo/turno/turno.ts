@@ -6,7 +6,7 @@ import type { Palco } from '../palco';
 import { corredorLivre } from './corredor';
 import type { Buscar, PedidoDoTurno, TurnoEscalado } from './escala';
 import { type CarroDoTurno, carrosDaRua, comoObjeto, montarFrota } from './frota';
-import { type Conta, estrelasDoTurno, gorjeta, paciencia } from './gorjeta';
+import { type Conta, daGasolina, estrelasDoTurno, gorjeta, paciencia } from './gorjeta';
 import { NO_QUADRO, PATIO, RECEBENDO, chegada, daGuia, embarque, inteiroNoPatio, naRampa, noEmbarque, ondeEsta, vagaEm } from './lugar';
 import type { MundoDoTurno } from './mundo';
 import { lugarEmPalavras, nomeDaVaga } from './rotulo';
@@ -20,7 +20,7 @@ export type Fato =
   /** O carro do cliente ficou no estacionamento. */
   | { tipo: 'guardou'; texto: string }
   /** O carro está na porta, e o dono vai pagar. `toques` são os raspões no carro dele. */
-  | { tipo: 'entregou'; conta: Conta; toques: number; paciencia: number }
+  | { tipo: 'entregou'; conta: Conta; toques: number; paciencia: number; /** Voltou com o tanque mais vazio do que ele deixou. */ gasolina: boolean }
   | { tipo: 'largou'; texto: string }
   | { tipo: 'recusou'; texto: string };
 
@@ -179,7 +179,8 @@ export class Turno {
     }
     if (pedido.tipo === 'buscar') {
       if (!noEmbarque(pose, frente)) return recusar(`${cliente.dono} espera na porta do restaurante`);
-      return this.entregar(pedido, daGuia(atual.ficha, pose, frente) > LONGE);
+      const { tanque } = p.dele.carro;
+      return this.entregar(pedido, daGuia(atual.ficha, pose, frente) > LONGE, (atual.recebido ?? tanque) - tanque);
     }
     if (!inteiroNoPatio(atual.ficha, pose)) return recusar('Carro de cliente fica no estacionamento');
     const fechado = this.atrapalha(atual);
@@ -200,13 +201,13 @@ export class Turno {
     return fechado;
   }
 
-  private entregar(pedido: Buscar, longe: boolean): void {
+  private entregar(pedido: Buscar, longe: boolean, sumiu: number): void {
     const { id, dono } = this.cliente;
-    const conta = gorjeta({ base: pedido.base, paciencia: this.paciencia, toques: this.cobrados.get(id) ?? 0, corredor: this.noCaminho.has(id), longe });
+    const conta = gorjeta({ base: pedido.base, paciencia: this.paciencia, toques: this.cobrados.get(id) ?? 0, corredor: this.noCaminho.has(id), longe, sumiu });
     this.aReceber = conta.valor;
     this.resolvido = true;
     this.servicos.push({ dono, conta });
-    this.aoAcontecer({ tipo: 'entregou', conta, toques: this.raspoes.get(id) ?? 0, paciencia: this.paciencia });
+    this.aoAcontecer({ tipo: 'entregou', conta, toques: this.raspoes.get(id) ?? 0, paciencia: this.paciencia, gasolina: daGasolina(sumiu) > 0 });
   }
 
   /** O dinheiro trocou de mão. Devolve quanto. */

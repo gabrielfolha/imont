@@ -55,6 +55,16 @@ const passear: Roteiro = (e) => {
   return e.fim ?? e.seguir(300);
 };
 
+/** Seca no caminho e chega na bomba empurrando, antes do socorro. */
+const empurrar: Roteiro = (e) => {
+  e.tanque = 0;
+  e.esperar(() => e.motor.ativa?.cena === 'empurrar', 5);
+  e.motor.servido({ tipo: 'abastecer', encheu: true });
+  e.tanque = 40;
+  e.esperar(() => false, 1);
+  return e.fim;
+};
+
 /** Fica parado na frente de casa. */
 const enrolar: Roteiro = (e) => (e.esperar(() => false, 900), e.fim);
 
@@ -70,7 +80,7 @@ interface Caso {
 const bruta: Plano = { tocada: TOCADAS.bruta };
 const CASOS: Record<string, Caso> = {
   'ovos-na-sacola': { bem: { final: 'inteiros' }, mal: { final: ['gemada', 'omelete'], plano: bruta }, outros: [{ final: 'a-pe', roteiro: enrolar }] },
-  'no-cheiro': { bem: { final: 'cheio' }, mal: { final: 'galao', roteiro: passear }, outros: [{ final: 'vinte', plano: { responde: prefere('vinte', 'covarde') } }] },
+  'no-cheiro': { bem: { final: 'cheio' }, mal: { final: 'galao', roteiro: passear }, outros: [{ final: 'vinte', plano: { responde: prefere('vinte', 'covarde') } }, { final: 'empurrou', roteiro: empurrar }] },
   'primeira-corrida': { bem: { final: 'contratado' }, mal: { final: ['uma', 'duas', 'desistiu'], plano: bruta }, outros: [{ final: 'demorou', roteiro: enrolar }] },
   'puxando-pra-direita': { bem: { final: 'certo' }, mal: { final: 'aro', plano: bruta }, outros: [{ final: 'pipoca', plano: { responde: prefere('duro') } }] },
   'meio-dia-no-centro': {

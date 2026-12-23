@@ -23,22 +23,26 @@ export const CARRO: readonly Missao[] = [
             quando: { marca: 'abasteceu' },
             faz: [
               { julga: [{ quando: { marca: 'escolheu:aposta' }, faz: [{ dinheiro: 10, por: 'Aposta com o Bira' }, { de: 'bira', recado: 'Não acredito. Foi descida até aí, né? Toma tuas dez.' }] }] },
-              { julga: [{ quando: { marca: 'escolheu:cheio' }, faz: [{ fim: 'cheio' }] }, { faz: [{ fim: 'vinte' }] }] },
+              { julga: [{ quando: { marca: 'posto:cheio' }, faz: [{ fim: 'cheio' }] }, { faz: [{ fim: 'vinte' }] }] },
             ],
           },
           { quando: { rodou: 260 }, faz: [{ de: 'bira', recado: 'Dica de graça: pé leve. Cada arrancada é um gole.' }] },
         ],
       },
       empurrar: {
-        assunto: 'Acabou. O Bira está vindo com um galão',
+        assunto: 'Acabou no meio do caminho. O Bira diz que está vindo',
         entra: [{ julga: [{ quando: { marca: 'escolheu:aposta' }, faz: [{ dinheiro: -10, por: 'Aposta com o Bira' }] }] }],
-        acontece: [{ quando: { nao: { marca: 'semgota' } }, faz: [{ fim: 'galao' }] }],
+        acontece: [
+          { quando: { marca: 'abasteceu' }, faz: [{ fim: 'empurrou' }] },
+          { quando: { tanque: { min: 0.1 } }, faz: [{ fim: 'galao' }] },
+        ],
       },
     },
     finais: {
       cheio: { titulo: 'Tanque cheio, bolso vazio', texto: 'Chegou no posto rezando e saiu devendo. Mas saiu rodando.', nota: 3, relacao: { bira: 4 } },
       vinte: { titulo: 'Vinte de cada vez', texto: 'O frentista contou as gotas em voz alta.', nota: 2, relacao: { bira: 2 } },
-      galao: { titulo: 'O galão da vergonha', texto: 'O Bira veio, abasteceu e tirou foto. A foto já é figurinha.', nota: 0, relacao: { bira: 3 }, lembra: 'figurinha-do-galao' },
+      empurrou: { titulo: 'No muque', texto: 'Chegou na bomba empurrando. O frentista bateu palma e cobrou igual.', nota: 2, relacao: { bira: 5 } },
+      galao: { titulo: 'O galão da vergonha', texto: 'O galão chegou, e o Bira apareceu só para a foto. A foto já é figurinha.', nota: 0, relacao: { bira: 3 }, lembra: 'figurinha-do-galao' },
     },
   },
   {
@@ -58,7 +62,7 @@ export const CARRO: readonly Missao[] = [
           {
             quando: { marca: 'calibrou' },
             faz: [{ julga: [
-              { quando: { marca: 'escolheu:duro' }, faz: [{ fim: 'pipoca' }] },
+              { quando: { ou: [{ marca: 'escolheu:duro' }, { marca: 'posto:duro' }] }, faz: [{ fim: 'pipoca' }] },
               { quando: { marca: 'aro' }, faz: [{ dinheiro: -30, por: 'Desentortar o aro' }, { fim: 'aro' }] },
               { faz: [{ fim: 'certo' }] },
             ] }],

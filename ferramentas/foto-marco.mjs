@@ -1,7 +1,8 @@
 /**
  * Fotografa comércios e pontos conhecidos num estúdio com a luz do jogo.
- * Uso: node ferramentas/foto-marco.mjs <receita,receita ou arquivo.json> [--so=nome,nome] [--sufixo=x] [--relevo=pasta] [--longe]
+ * Uso: node ferramentas/foto-marco.mjs <receita,receita ou arquivo.json> [--so=nome,nome] [--sufixo=x] [--relevo=pasta] [--cidade=pasta] [--longe]
  * --relevo aponta a pasta dos dados da cidade (indice.json e relevo.bin), para os pontos conhecidos pisarem no morro certo.
+ * --cidade troca os blocos da cidade pelos de outra pasta.
  * A receita diz o que erguer e de onde olhar. Sai em ferramentas/saida/marco-<foto>.jpg.
  * IMONT_TRAVA aponta a pasta que serve de trava entre quem usa navegador ao mesmo tempo.
  */
@@ -53,6 +54,7 @@ try {
   const pag = await nav.newPage({ viewport: { width: Number(op.l ?? 1280), height: Number(op.a ?? 720) } });
   pag.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log('[pagina]', m.text().slice(0, 900)));
   pag.on('pageerror', (e) => console.log('[erro]', String(e.stack ?? e).slice(0, 1500)));
+  if (op.cidade) await pag.route('**/cidade/*', (r) => r.fulfill({ path: join(op.cidade, new URL(r.request().url()).pathname.split('/').pop()) }));
   await pag.goto(`http://localhost:${porta}/ferramentas/foto-marco.html`);
   await pag.waitForFunction('window.pronto', undefined, { timeout: 45000 });
   for (const cena of receita) {

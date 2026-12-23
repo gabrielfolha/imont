@@ -1,11 +1,14 @@
-import type { FotoCarro } from '../fisica/carro';
+import type { Carro, FotoCarro } from '../fisica/carro';
+import { capacidadeDe } from '../fisica/tanque';
 import { type Quat, type V3, girar, rumoDe, sub } from '../fisica/matematica';
+import { DO_JOGADOR } from '../jogo/partida';
+import { calibragemDe } from '../jogo/posses';
 import type { Passeio } from '../real/passeio';
 import type { Pose } from '../mapa/vaga';
 import type { CarroDaMissao, Leitura, MundoDaHistoria, RodaNome } from './tipos';
 
 /** O carro em que se está e o mundo dele. Quem roda o jogo entrega isto: hoje é o `Passeio`. */
-export type AoVolante = Pick<Passeio, 'mundo' | 'carro' | 'ficha' | 'ajustes' | 'cambio' | 'aoPassar' | 'foto' | 'colocar' | 'dele' | 'frota' | 'chegar' | 'tirar'>;
+export type AoVolante = Pick<Passeio, 'mundo' | 'carro' | 'ficha' | 'cambio' | 'aoPassar' | 'foto' | 'colocar' | 'dele' | 'frota' | 'chegar' | 'tirar'>;
 
 /** Os carros que uma missão põe na rua, no meio dos outros. */
 export interface CarrosDaMissao {
@@ -27,8 +30,6 @@ const PANCADA = 0.05;
 /** Encostado e arrastando é uma batida só, a não ser que venha outra forte destas (m/s). */
 const SOLTOU = 0.5;
 const FORTE = 1;
-/** Pressão de quem não diz a sua, em libras. */
-const CALIBRAGEM = [32, 32] as const;
 /** De quanto em quanto tempo a história olha o mundo. */
 export const PASSO_HISTORIA = 1 / 60;
 
@@ -42,7 +43,7 @@ export interface Ligacoes {
   passando?(): readonly string[];
 }
 
-/** A história em cima da física de verdade: sente as batidas e os solavancos do carro e mexe no pneu, no peso e no motor dele. */
+/** A história em cima da física de verdade: sente as batidas e os solavancos do carro e mexe no pneu, no peso e no tanque dele. */
 export class MundoFisico implements MundoDaHistoria {
   toques = 0;
   /** Tamanho da última batida, em m/s. */
@@ -52,16 +53,12 @@ export class MundoFisico implements MundoDaHistoria {
   private antes: V3 = [0, 0, 0];
   private subia: number | null = null;
   private sobra = 0;
-  private readonly normais;
   private readonly carros: CarrosDaMissao;
-  /** Pressão do carro do jogador, guardada enquanto ele dirige o de outro. */
-  private readonly doMeu: [number, number, number, number] = [1, 1, 1, 1];
   /** Os quilos da missão e em que carro eles entraram: quem troca de carro deixa a carga onde ela está. */
   private readonly carga = { quilos: 0, em: 'meu' };
 
   constructor(private readonly passeio: AoVolante, private readonly l: Ligacoes) {
     this.carros = l.carros ?? SEM_CARROS;
-    this.normais = passeio.ajustes;
     passeio.aoPassar = (dt) => this.passo(dt);
   }
 
@@ -100,8 +97,10 @@ export class MundoFisico implements MundoDaHistoria {
     return [...encostos, ...raspoes].some((e) => girar(inverso, sub(e.onde, pos))[1] > LATARIA);
   }
 
-  private get calibragem(): readonly [number, number] {
-    return this.passeio.ficha.calibragem ?? CALIBRAGEM;
+  /** O carro do personagem, mesmo com ele ao volante do de outro. */
+  private get meu(): Carro {
+    const { frota, carro } = this.passeio;
+    return frota.carros.find((c) => c.identidade.dono.id === DO_JOGADOR.id)?.carro ?? carro;
   }
 
   ler(dt: number): Leitura {
@@ -110,11 +109,11 @@ export class MundoFisico implements MundoDaHistoria {
     const vy = carro.corpo.GetLinearVelocity().GetY();
     const pulo = this.subia === null ? 0 : (vy - this.subia) / dt;
     this.subia = vy;
-    const [frente, tras] = this.calibragem;
+    const certa = calibragemDe(carro.ficha);
     return {
       dt, x: pos[0], y: pos[1], z: pos[2], rumo: rumoDe(rot), velocidade: carro.velocidade, acelerador: carro.pedais.acelerador, marcha: String(cambio.marcha), freioMao: carro.pedais.freioMao > 0.5,
       toques: this.toques, pancada: this.pancada, pulo, pe: this.l.pe?.() ?? null, passando: this.l.passando?.() ?? [], carro: this.carros.aoVolante, carros: this.carros.onde,
-      pressao: [carro.pressao[0] / frente, carro.pressao[1] / frente, carro.pressao[2] / tras, carro.pressao[3] / tras],
+      tanque: carro.tanque, pressao: carro.pressao.map((p, i) => p / certa[i]!) as [number, number, number, number],
     };
   }
 
@@ -126,15 +125,16 @@ export class MundoFisico implements MundoDaHistoria {
   }
 
   porPressao(roda: RodaNome | 'todos', relacao: number): void {
-    RODAS.forEach((r, i) => (roda === r || roda === 'todos') && (this.doMeu[i] = relacao));
-    if (this.carros.aoVolante === 'meu') this.calibrar();
+    const { meu } = this;
+    const certa = calibragemDe(meu.ficha);
+    RODAS.forEach((r, i) => (roda === r || roda === 'todos') && (meu.pressao[i] = certa[i]! * relacao));
   }
 
-  /** Põe no carro em uso o que é dele: a carga e a pressão dos pneus, que é a guardada, se é o do jogador, ou a certa, se é o de outro. */
-  calibrar(): void {
-    const meu = this.carros.aoVolante === 'meu';
-    this.passeio.carro.pressao = [0, 1, 2, 3].map((i) => this.calibragem[i < 2 ? 0 : 1]! * (meu ? this.doMeu[i]! : 1)) as [number, number, number, number];
-    this.pesar();
+  /** Quem traz gasolina põe no carro que secou, seja de quem for. */
+  porTanque(litros: number): void {
+    const { carro } = this.passeio;
+    const alvo = carro.tanque <= 0 ? carro : this.meu;
+    alvo.tanque = Math.min(capacidadeDe(alvo.ficha), litros);
   }
 
   porPeso(kg: number): void {
@@ -143,13 +143,10 @@ export class MundoFisico implements MundoDaHistoria {
     this.pesar();
   }
 
-  private pesar(): void {
+  /** Põe no carro em uso a carga que é dele. */
+  pesar(): void {
     const { carga: { quilos, em }, passeio } = this;
     passeio.carro.corpo.GetMotionProperties().SetInverseMass(1 / (passeio.ficha.massa + (em === this.carros.aoVolante ? quilos : 0)));
-  }
-
-  porMotor(ligado: boolean): void {
-    this.passeio.ajustes = ligado ? this.normais : { ...this.normais, forcaAcelerador: 0, marchaLenta: 0 };
   }
 
   porCarro(id: string, carro: CarroDaMissao, onde: Pose): void {

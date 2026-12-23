@@ -40,7 +40,7 @@ describe('missões na física de verdade', () => {
     const [antes, de] = [performance.now(), rua.tempo];
     const fim = p.jogar(id, (o) => o.at(-1)!.id);
     const a = p.motor.caderno;
-    process.stdout.write(`MEDIDA ${id} ${tocada} ${mao}: ${fim?.id} "${fim?.texto}" saldo ${fim?.saldo}, ${(rua.tempo - de).toFixed(0)} s de jogo em ${(performance.now() - antes).toFixed(0)} ms, ${JSON.stringify(p.pior, duas)}, toques ${p.mundo.toques}, tanque ${a.tanque.toFixed(1)}, sujeira ${a.sujeira.toFixed(2)}\n`);
+    process.stdout.write(`MEDIDA ${id} ${tocada} ${mao}: ${fim?.id} "${fim?.texto}" saldo ${fim?.saldo}, ${(rua.tempo - de).toFixed(0)} s de jogo em ${(performance.now() - antes).toFixed(0)} ms, ${JSON.stringify(p.pior, duas)}, toques ${p.mundo.toques}, tanque ${rua.carro.tanque.toFixed(1)}, sujeira ${a.sujeira.toFixed(2)}\n`);
     expect(fim).not.toBeNull();
   });
 });

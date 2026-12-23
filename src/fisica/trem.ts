@@ -113,6 +113,10 @@ export class TremDeForca {
   private corteTracao = 1;
   private sopro = 0;
   private forca = 0;
+  /** Watts que o motor tira da gasolina agora, com o atrito dele junto. Zero no freio-motor: a central corta. */
+  queima = 0;
+  /** Parou por falta de gasolina e ainda não deu a partida de novo. */
+  apagado = false;
   private aceleracao = 0;
   private velocidadeAntes = 0;
 
@@ -190,7 +194,9 @@ export class TremDeForca {
     const cheio = torqueCheio(m, rpm);
     const arrasto = torqueArrasto(m, rpm);
     const pedido = queima * cheio * forca - (1 - queima) * arrasto;
-    return Math.max(pedido, limitar(3 * (lenta - this.giro), -arrasto, 0.5 * cheio));
+    const torque = Math.max(pedido, limitar(3 * (lenta - this.giro), -arrasto, 0.5 * cheio));
+    this.queima = (torque + arrasto) * this.giro;
+    return torque;
   }
 
   /** A central tira motor quando a roda gira bem mais que o chão. */
@@ -285,7 +291,7 @@ export class TremDeForca {
   /** Embreagem no fundo, com o giro indo ao encontro da marcha nova. */
   private trocando(eixo: number, lenta: number, dt: number): SaidaTrem {
     this.troca -= dt;
-    this.aperto = 0;
+    this.aperto = this.queima = 0;
     const m = this.ficha.motor;
     const alvo = limitar(eixo, lenta, this.corte * RAD);
     this.girarMotor(limitar((m.inercia * (alvo - this.giro)) / 0.06, -torqueArrasto(m, this.rpm) - 25, torqueCheio(m, this.rpm)), dt);
@@ -373,7 +379,16 @@ export class TremDeForca {
     return menor;
   }
 
+  /** Sem gasolina: o giro cai a zero e nada chega às rodas. */
+  apagar(dt: number): void {
+    this.apagado = true;
+    this.giro *= Math.exp(-dt / 0.25);
+    this.colada = false;
+    this.aperto = this.queima = 0;
+  }
+
   zerar(): void {
+    this.apagado = false;
     this.giro = this.lenta * RAD;
     this.engatada = 0;
     this.colada = false;

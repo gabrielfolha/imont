@@ -1,10 +1,5 @@
-/** Quem atende: posto, borracharia, lavagem, vizinhança e o amigo que socorre. */
+/** Quem atende: borracharia, lavagem, vizinhança e o amigo que socorre. */
 export const SERVICOS: Record<string, readonly string[]> = {
-  'posto.oi': ['Opa! Completa ou só molha?', 'Boa! Etanol, gasolina ou conversa?', 'Encosta mais, que a mangueira não é elástica.'],
-  'posto.seco': ['Olha, esse tanque aí tava pedindo socorro.', 'Chegou no cheiro. No cheiro do cheiro.', 'Mais uma quadra e você vinha a pé com o galão.'],
-  'posto.cheio': ['Cheio! Agora é só não olhar o preço.', 'Tá até a boca. Passa devagar no quebra-molas pra não derramar.'],
-  'posto.pouco': ['Vinte reais? Vou pôr com conta-gotas.', 'Pronto. Dá pra ir até ali e quase voltar.'],
-
   'pneu.oi': ['Esse pneu aí tá mais murcho que festa sem gaita.', 'Dá pra ver daqui que ele tá puxando. Carro ou carroça?', 'Encosta. O compressor é velho mas tem fôlego.'],
   'pneu.certo': ['Agora sim. Vai rodar que nem sabonete em tábua.', 'Na medida. Nem pipoca, nem polenta.'],
   'pneu.cheio': ['Quarenta e cinco? Vai quicar que nem bola de bingo.', 'Tá duro que é uma pedra. Você que pediu, hein.'],
@@ -21,6 +16,7 @@ export const SERVICOS: Record<string, readonly string[]> = {
 
   'bira.seco': ['Ficou sem gasolina? No CENTRO? Tô levando um galão e uma piada.', 'Não acredito. Fica aí que eu vou. Vou devagar, pra te ensinar.', 'Tanque vazio de novo? Isso aí tem um ponteirinho no painel, sabia?'],
   'bira.chegou': ['Pronto, dez litros e a minha dignidade. A tua eu não achei.', 'Taí. São quarenta pilas: vinte da gasolina e vinte do vexame.'],
+  'bira.atoa': ['Já resolveu? Eu tava na esquina, com o galão no colo.', 'Andou sozinho? E agora eu faço o quê com cinco litros e uma piada pronta?'],
   'bira.batida': ['Me contaram que encostou num carro. Foi de amor?', 'Bateu? Traz aqui. Serviço de ouro, preço de lata.'],
 
   'espera.longa': ['Tô criando raiz aqui na calçada.', 'Você vem hoje ou eu já posso votar aqui?', 'Um moço me perguntou se eu era estátua.', 'Esfriou, escureceu na minha alma e nada de você.'],

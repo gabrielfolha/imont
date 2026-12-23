@@ -71,15 +71,13 @@ export const atlasVertice = () =>
     const dx = QUADRO.x * PX;
     mostrador(g, 320 - dx, 128, ['0', '1', '2', '3', '4', '5', '6', '7', '8'], 4, 0.81, 'rpm x1000', 26);
     mostrador(g, 320 + dx, 128, Array.from({ length: 13 }, (_, i) => String(i * 20)), 2, 2, 'km/h', 17);
-    // combustível e temperatura embaixo do visor
+    // temperatura embaixo do visor; o combustível é vivo e fica dentro dele
     g.font = `600 12px ${FONTE}`;
-    for (const [x, t] of [[290, 'C'], [350, 'T']] as const) {
-      g.fillStyle = '#cfe4ee';
-      g.fillText(t, x, 214);
-      for (let i = 0; i < 5; i++) {
-        g.fillStyle = i < 4 ? '#6cc7f2' : '#22323b';
-        g.fillRect(x - 22 + i * 9, 224, 7, 9);
-      }
+    g.fillStyle = '#cfe4ee';
+    g.fillText('T', 320, 214);
+    for (let i = 0; i < 5; i++) {
+      g.fillStyle = i < 4 ? '#6cc7f2' : '#22323b';
+      g.fillRect(298 + i * 9, 224, 7, 9);
     }
     g.restore();
     // tela do alto do console (384 x 192)
@@ -157,7 +155,7 @@ const L = 192;
 const A = 256;
 const V_VISOR = 206;
 
-function visor(g: CanvasRenderingContext2D, velocidade: number, marcha: string) {
+function visor(g: CanvasRenderingContext2D, velocidade: number, marcha: string, tanque: number) {
   const luz = g.createLinearGradient(0, 0, 0, V_VISOR);
   luz.addColorStop(0, '#2f86bd');
   luz.addColorStop(1, '#174a73');
@@ -175,6 +173,15 @@ function visor(g: CanvasRenderingContext2D, velocidade: number, marcha: string) 
   g.fillStyle = '#f2fbff';
   g.font = `700 56px ${FONTE}`;
   g.fillText(marcha.slice(0, 2), L / 2, 172);
+  // combustível: oito barrinhas em pé, à direita da marcha
+  for (let i = 0; i < 8; i++) {
+    g.fillStyle = i < tanque ? '#f2fbff' : 'rgba(255,255,255,0.18)';
+    g.fillRect(152, 192 - i * 6.6, 22, 4.6);
+  }
+  g.fillStyle = '#f2fbff';
+  g.font = `700 20px ${FONTE}`;
+  g.fillText('C', 34, 172);
+  g.fillRect(14, 182, 40, 2);
 }
 
 /** `quadro`: plano do quadro, X para a direita do motorista e Z para ele. */
@@ -222,13 +229,14 @@ export function criarPainel(quadro: Matrix4): PainelVivo {
   let antes = '';
   return {
     malha,
-    definir({ velocidade, rpm, marcha }: LeituraPainel) {
+    definir({ velocidade, rpm, marcha, combustivel = 0.75 }: LeituraPainel) {
       const v = Math.abs(velocidade);
       agulhas(v, rpm);
-      const agora = `${Math.round(Math.min(v, 299))}|${marcha}`;
+      const tanque = Math.ceil(limitar(combustivel) * 8);
+      const agora = `${Math.round(Math.min(v, 299))}|${marcha}|${tanque}`;
       if (!tinta || agora === antes) return;
       antes = agora;
-      visor(tinta, Math.round(Math.min(v, 299)), marcha);
+      visor(tinta, Math.round(Math.min(v, 299)), marcha, tanque);
       material.map!.needsUpdate = true;
     },
   };

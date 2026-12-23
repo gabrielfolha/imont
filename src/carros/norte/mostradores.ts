@@ -178,7 +178,7 @@ function relogio(g: CanvasRenderingContext2D, x: number, y: number, r: number, k
   g.stroke();
 }
 
-function pintar(g: CanvasRenderingContext2D, kmh: number, giros: number, marcha: string) {
+function pintar(g: CanvasRenderingContext2D, kmh: number, giros: number, marcha: string, tanque: number) {
   g.fillStyle = '#05060a';
   g.fillRect(0, 0, L, A);
   g.textAlign = 'center';
@@ -210,7 +210,7 @@ function pintar(g: CanvasRenderingContext2D, kmh: number, giros: number, marcha:
   // temperatura, combustível e hodômetro
   g.fillStyle = '#8e99b8';
   g.fillText('4021 km', L / 2, 208);
-  for (const [x, k, t] of [[212, 0.5, 'T'], [L - 212, 0.72, 'C']] as const) {
+  for (const [x, k, t] of [[212, 0.5, 'T'], [L - 212, tanque, 'C']] as const) {
     g.fillStyle = '#232a44';
     g.fillRect(x - 32, 204, 64, 8);
     g.fillStyle = '#6fa8ff';
@@ -249,13 +249,14 @@ export function criarQuadro(onde: Matrix4, l: number, a: number): PainelVivo {
   let antes = '';
   return {
     malha,
-    definir({ velocidade, rpm, marcha }: LeituraPainel) {
+    definir({ velocidade, rpm, marcha, combustivel = 0.75 }: LeituraPainel) {
       const kmh = Math.round(limitar(Math.abs(velocidade), 0, 299));
       const giros = Math.round(limitar(rpm / 7000) * 140) * 50;
-      const agora = `${kmh}|${giros}|${marcha}`;
+      const tanque = Math.round(limitar(combustivel) * 50) / 50;
+      const agora = `${kmh}|${giros}|${marcha}|${tanque}`;
       if (agora === antes) return;
       antes = agora;
-      pintar(ctx, kmh, giros, marcha);
+      pintar(ctx, kmh, giros, marcha, tanque);
       mapa.needsUpdate = true;
     },
   };

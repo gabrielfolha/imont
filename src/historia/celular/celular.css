@@ -61,12 +61,5 @@
 .notas { display: flex; gap: 5px; }
 .notas i { width: 26px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); }
 .notas i.cheia { background: var(--amarelo); }
-.combustivel { position: absolute; left: 20px; bottom: 312px; display: flex; align-items: center; gap: 9px; padding: 6px 11px; border-radius: 8px; background: var(--fundo); color: var(--apagado); }
-.combustivel svg { width: 17px; height: 17px; }
-.combustivel span { display: block; width: 92px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
-.combustivel u { display: block; height: 100%; background: var(--texto); }
-.combustivel.reserva { color: var(--amarelo); }
-.combustivel.reserva u { background: var(--amarelo); }
-.dentro .combustivel { bottom: 272px; }
 /* com o celular na mão, o que mora naquele canto sai de baixo dele */
 .comCelular .cantoDireito { visibility: hidden; }

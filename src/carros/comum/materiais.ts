@@ -260,7 +260,7 @@ function pintarAtlas(g: CanvasRenderingContext2D, texto: string) {
   mostrador(210, oy + 130, 112, 20, [0, 40, 80, 120, 160, 200], null);
   mostrador(558, oy + 130, 112, 14, [0, 1, 2, 3, 4, 5, 6, 7], null, 0.86);
   mostrador(384, oy + 74, 52, 8, ['F', 'Q'], 0.45, 0.86);
-  mostrador(384, oy + 186, 52, 8, ['R', 'C'], 0.62);
+  mostrador(384, oy + 186, 52, 8, ['R', 'C'], null);
   g.font = '500 15px "Helvetica Neue", Arial, sans-serif';
   g.fillStyle = '#9aa09c';
   g.fillText('km/h', 210, oy + 196);

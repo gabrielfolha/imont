@@ -46,6 +46,8 @@ describe('os carros da história na frota da rua', () => {
     expect(outro.carro.pedais.freioMao).toBe(1);
     expect(rua.frota.perto(adiante(9).x + c * 1.6, adiante(9).z - s * 1.6, 1.5)).toBe(outro);
     expect(parados.donoDe(outro)).toBe('Doutor');
+    expect(parados.carro('doutor')).toBe(outro);
+    expect(parados.donoDe(parados.carro('meu')!)).toBe('o seu');
     for (let i = 0; i < 240 * 6 && !mundo.toques; i++) rua.passo({ ...NADA, frente: 0.9 });
     expect(mundo.toques).toBe(1);
     anda(1.5, { freioMao: 1, tras: 1 });
@@ -60,7 +62,7 @@ describe('os carros da história na frota da rua', () => {
     expect(ultima.carro).toBe('meu');
     rua.escolher(outro);
     mundo.saltou();
-    mundo.calibrar();
+    mundo.pesar();
     expect(parados.aoVolante).toBe('doutor');
     // a carga ficou no porta-malas do carro que ele largou
     expect(massa()).toBeCloseTo(hatch91.massa, 0);

@@ -96,7 +96,7 @@ function jardim(o: Obrado): void {
   const calcada = acabamento('petitPave');
   const pol = (x0: number, x1: number, z0: number, z1: number): Ponto[] => [mapa(x0, z1), mapa(x1, z1), mapa(x1, z0), mapa(x0, z0)];
   forrar(o, pol(L / 2 - 4, L / 2 + 4, 4.5, JARDIM), calcada, 0.05, 4);
-  forrar(o, pol(-1, L + 1, JARDIM - 1.2, JARDIM), calcada, 0.05, 6);
+  forrar(o, pol(-1, L + 1, JARDIM - 1.2, JARDIM), calcada, 0.05, 4);
   const canteiros = [[-0.6, L / 2 - 4.3], [L / 2 + 4.3, L + 0.6]] as const;
   canteiros.forEach(([a, b], k) => {
     canteiro(o, pol(a, b, 0.3, JARDIM - 1.4), 0.16);
