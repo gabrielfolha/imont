@@ -81,7 +81,8 @@ export function carrosParados(via: PecaVia): Parado[] {
   const longeDaPonta = (ponta: PecaVia['pontas'][number]) => (!ponta.cruzamento ? 0 : ponta.faixaPedestre ? 9 : 5) + VAGA.comprimento / 2;
   const [ini, fim] = [p.s0 + longeDaPonta(via.pontas[0]), p.s1 - longeDaPonta(via.pontas[1])];
   for (const lado of ladosComVaga(via)) {
-    let vizinho = '';
+    // os últimos da fila deste lado: o próximo não repete nenhum dos três
+    const fila: string[] = [];
     for (let k = Math.ceil(p.s0 / VAGA.comprimento); (k + 0.5) * VAGA.comprimento < p.s1; k++) {
       const meio = (k + 0.5) * VAGA.comprimento;
       // a vaga é da peça em que cai o meio dela
@@ -93,10 +94,11 @@ export function carrosParados(via: PecaVia): Parado[] {
       const acaso = (n: number) => sorte(via.trecho * 31 + n, k, lado);
       const s = meio + (acaso(1) - 0.5) * 0.5;
       // de 15 a 45 cm da guia
-      // nunca dois iguais em seguida: se saiu o mesmo do vizinho, sorteia de novo
+      // nunca o mesmo modelo entre quatro vizinhos: se saiu um dos três últimos, sorteia de novo
       let carro = modeloPor(acaso(4));
-      for (let vez = 6; carro.id === vizinho && vez < 12; vez++) carro = modeloPor(acaso(vez));
-      vizinho = carro.id;
+      for (let vez = 6; fila.includes(carro.id) && vez < 16; vez++) carro = modeloPor(acaso(vez));
+      fila.push(carro.id);
+      if (fila.length > 3) fila.shift();
       const u = lado * (via.g - carro.largura / 2 - 0.15 - acaso(2) * 0.3);
       // mão dupla: do lado esquerdo o carro olha para trás; um grau e meio de torto para cada lado
       const sentido = via.maoUnica || lado < 0 ? 1 : -1;

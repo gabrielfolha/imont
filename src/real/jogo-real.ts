@@ -92,6 +92,8 @@ export class JogoReal {
   /** O jogador fora do carro. */
   readonly aPe: APe;
   private readonly alvoDoSol = new Vector3();
+  /** Carros cujo modelo inteiro já foi montado por alguém ter chegado perto. */
+  private readonly montados = new Set<string>();
   private ultimo = 0;
   private relogioRua = 0;
 
@@ -339,6 +341,15 @@ export class JogoReal {
     this.aPe.suavizar(camera, dt);
     this.aPe.desenhar(dt, dosOlhos);
     this.naRua.atualizar(p.frota.carros, p.dele, (c) => p.foto(c));
+    // chegando a pé perto de um carro da rua, o modelo inteiro dele é montado antes de a porta abrir
+    if (this.aPe.quem.modo === 'aPe') {
+      const perto = p.frota.perto(x, z, 6);
+      const id = perto && perto !== p.dele ? perto.carro.ficha.id : null;
+      if (id && !this.montados.has(id) && carroDe(id).ficha.id === id) {
+        this.montados.add(id);
+        setTimeout(() => montarCarro(carroDe(id)), 0);
+      }
+    }
     this.hud.dica.mostrar(this.tela !== 'jogando' ? null : this.aPe.dica);
     const dentro = dosOlhos && !this.aPe.fora;
     this.hud.atualizar(comoMissao, volante, this.entrada.pe, dentro);
