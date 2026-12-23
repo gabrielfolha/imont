@@ -1,0 +1,16 @@
+import type { Fechamento } from '../jogo/turno/turno';
+import type { PedidoDeTurno, ResultadoDoTurno } from './dia';
+
+/** O restaurante visto pelo dia: onde se pega no trabalho, começar e saber como foi. Quem o põe dentro da cidade implementa isto. */
+export interface Trabalho {
+  /** Quem está a pé aqui, em coordenadas da cidade, alcança o quadro de chaves. */
+  pertoDoQuadro(x: number, z: number): boolean;
+  comecar(p: PedidoDeTurno): void;
+  aoAcabar: (r: ResultadoDoTurno) => void;
+}
+
+/** Do jeito que o turno fecha para o que o dia quer saber. O humor do patrão sai das estrelas e dos raspões. */
+export const resultadoDe = (f: Pick<Fechamento, 'ganho' | 'estrelas' | 'toques' | 'servicos'>): ResultadoDoTurno => ({
+  gorjeta: f.ganho, estrelas: f.estrelas, toques: f.toques, servicos: f.servicos.length,
+  humor: Math.max(-1, Math.min(1, (f.estrelas - 1.6) * 0.6 - f.toques * 0.2)),
+});

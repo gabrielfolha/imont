@@ -20,6 +20,7 @@ import { Som } from '../som/som';
 import { aquecer } from '../tela/aquecer';
 import { Cameras, type NomeCamera } from '../tela/cameras';
 import type { Avisar } from '../tela/carregando';
+import { Cortina } from '../tela/cortina';
 import { acenderLuzes, moverPainel, posicionar } from '../tela/carro';
 import { botao, el } from '../tela/dom';
 import { Hud } from '../tela/hud';
@@ -67,10 +68,13 @@ export class JogoReal {
   private readonly teclas = new TelaTeclas(() => this.verTeclas(false));
   private pausouEm = 0;
   private soltouEm = -1e3;
-  private minimapa: MinimapaReal;
+  minimapa: MinimapaReal;
   private readonly rua = el('div', { class: 'ruaAtual' });
   private readonly pausa: HTMLElement;
   private nomeRua = '';
+  private readonly cortina = new Cortina();
+  /** Para onde o carro vai pular: enquanto o chão de lá não chega, é em volta dali que a cidade se monta. */
+  indoPara: { x: number; z: number } | null = null;
   private readonly rodizio = new Rodizio();
   private ultimo = 0;
   private relogioRua = 0;
@@ -98,9 +102,11 @@ export class JogoReal {
     await avisar(0.55, 'Levantando a cidade');
     const cidade = new Cidade(indice, new Gerador(indice, base), materiais, passeio.mundo);
     cena.add(cidade.grupo, modelo.grupo);
-    // ?cidade&x=..&z=..&rumo=.. começa em outro ponto (para testar)
+    // ?cidade=casa começa pelo dia do personagem; ?cidade&x=..&z=..&rumo=.., em outro ponto (para testar)
     const consulta = new URLSearchParams(location.search);
-    const numero = (nome: 'x' | 'z' | 'rumo') => (consulta.has(nome) ? Number(consulta.get(nome)) : indice.partida[nome]);
+    const onde = consulta.get('cidade') === 'casa' ? await (await import('../historia/comeco')).ondeComecar(base) : null;
+    const partida = onde?.carro ?? indice.partida;
+    const numero = (nome: 'x' | 'z' | 'rumo') => (consulta.has(nome) ? Number(consulta.get(nome)) : partida[nome]);
     const [x, z, rumo] = [numero('x'), numero('z'), numero('rumo')];
     await cidade.esperar(x, z);
     passeio.colocar(x, z, rumo);
@@ -108,6 +114,7 @@ export class JogoReal {
     const jogo = new JogoReal(app, video, cena, sol, cidade, passeio, modelo, espelhos, indice);
     for (let t = 0; t < 1; t += PASSO) passeio.passo(jogo.entrada.comando(0, PASSO));
     await jogo.aquecer(avisar);
+    if (onde?.pe) await jogo.descerEm(onde.pe);
     jogo.abertura = performance.now();
     return jogo;
   }
@@ -141,7 +148,7 @@ export class JogoReal {
     this.hud.raiz.append(this.rua, el('div', { class: 'creditoMapa' }, '© colaboradores do OpenStreetMap · Microsoft · Copernicus'));
     this.hud.raiz.hidden = false;
     this.pausa = this.criarPausa();
-    this.app.append(this.hud.raiz, this.pausa, this.teclas.raiz);
+    this.app.append(this.hud.raiz, this.pausa, this.teclas.raiz, this.cortina.raiz);
     this.som.ligado = this.opcoes.som;
     passeio.setas.aoBater = (acendeu) => this.som.rele(acendeu, this.cameras.nome === 'motorista');
     addEventListener('pointerdown', () => this.som.iniciar(), { once: true });
@@ -149,10 +156,22 @@ export class JogoReal {
     document.addEventListener('visibilitychange', () => document.hidden && !this.entrada.imposto && this.pausar(true));
   }
 
+  /** Começa a pé, com o carro parado onde estiver. */
+  private async descerEm({ x, z, rumo }: { x: number; z: number; rumo: number }): Promise<void> {
+    const { mundo, cambio } = this.passeio;
+    // ele pode ter largado o carro longe
+    await this.cidade.esperar(x, z);
+    const y = mundo.alturaAbaixo(x, 600, z, 800);
+    if (y === null) return;
+    cambio.estacionar();
+    this.entrada.puxarFreio();
+    this.aPe.porEm({ x, z, rumo, y });
+  }
+
   private criarPausa(): HTMLElement {
     const raiz = el('div', { class: 'cobertura', hidden: '' }, el('div', { class: 'menu' },
-      el('header', {}, el('h1', {}, 'Cidade'), el('p', { class: 'sub' }, 'Experimental: um pedaço do centro de Pato Branco (PR), com as ruas e os morros dos mapas abertos. O celular fica no Tab. Quem precisar de você, chama.')),
-      el('div', { class: 'fila' }, botao('Continuar', () => this.pausar(false)), botao('Voltar às missões', () => location.assign(location.pathname), 'botao leve')),
+      el('header', {}, el('h1', {}, 'Pausa'), el('p', { class: 'sub' }, 'Pato Branco (PR), com as ruas e os morros dos mapas abertos. O celular fica no Tab. Tudo fica salvo neste navegador.')),
+      el('div', { class: 'fila' }, botao('Continuar', () => this.pausar(false)), botao('Ver as teclas', () => this.trocarPausa(), 'botao leve'), botao('Menu inicial', () => location.assign(location.pathname), 'botao leve')),
       el('p', { class: 'creditos' }, ...this.indice.creditos.flatMap((c) => [c, el('br')]), el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Créditos completos')),
     ));
     return raiz;
@@ -168,12 +187,24 @@ export class JogoReal {
     this.pausa.hidden = !sim;
   }
 
+  private trocarPausa(): void {
+    this.pausa.hidden = true;
+    this.teclas.mostrar(true);
+  }
+
   private parar(sim: boolean): void {
     this.tela = sim ? 'pausado' : 'jogando';
     if (sim) this.pausouEm = performance.now();
     this.entrada.ativo = !sim;
     if (sim) this.entrada.soltar();
     else this.prender();
+  }
+
+  /** Cobre a tela, troca no escuro o que for preciso e descobre. O jogo espera. */
+  noEscuro(texto: string, trocar: () => void): void {
+    if (this.entrada.imposto) return trocar();
+    this.parar(true);
+    this.cortina.passar(texto, trocar, () => this.parar(false));
   }
 
   private verTeclas(sim: boolean): void {
@@ -206,6 +237,7 @@ export class JogoReal {
   /** Tecla F: desce, entra no carro dele ou no de outro que esteja mais perto. */
   private porta(): void {
     const { aPe } = this;
+    if (this.historia?.rotina.agir()) return;
     const outro = this.historia?.outroCarro;
     if (outro && !this.historia!.assumir(outro.id)) return;
     const desceu = !aPe.fora && aPe.quem.podeDescer;
@@ -307,7 +339,8 @@ export class JogoReal {
     const foto = p.foto();
     const { fora } = aPe;
     const [x, z] = fora ? [aPe.quem.x, aPe.quem.z] : [foto.pos[0], foto.pos[2]];
-    this.cidade.atualizar(x, z);
+    const perto = this.indoPara ?? { x, z };
+    this.cidade.atualizar(perto.x, perto.z);
     const volante = p.carro.pedais.volante * p.carro.geometria.volanteMaximo;
     // o painel, o som e as luzes só leem o que o passeio tem em comum com uma missão
     const comoMissao = p as unknown as Partida;
@@ -325,9 +358,10 @@ export class JogoReal {
     aPe.desenhar(jogando ? dt : 0, dosOlhos);
     historia?.desenhar(jogando ? dt : 0);
     this.hud.atualizar(comoMissao, volante, this.entrada.pe);
-    this.hud.dica.mostrar(jogando ? (historia?.outroCarro?.dica ?? aPe.dica) : null);
+    this.hud.dica.mostrar(jogando ? (historia?.rotina.dica ?? historia?.outroCarro?.dica ?? aPe.dica) : null);
     if (jogando && fora && !this.entrada.preso && !this.entrada.imposto && !historia?.celular.aberto) this.hud.avisar('Clique na rua para prender o ponteiro', '', 0.2);
-    if (!fora) this.minimapa.atualizar(this.cidade.plantas(), x, z, rumoDe(foto.rot), p.carro.velocidade, dt);
+    const carro = { x: foto.pos[0], z: foto.pos[2], rumo: rumoDe(foto.rot) };
+    this.minimapa.atualizar(this.cidade.plantas(), x, z, fora ? aPe.camera.rumo : carro.rumo, fora ? 0 : p.carro.velocidade, dt, fora ? carro : undefined);
     this.relogioRua -= dt;
     if (this.relogioRua <= 0) {
       this.relogioRua = 0.4;
@@ -398,8 +432,10 @@ export function portaDaCidade(j: JogoReal) {
     camera: (n: NomeCamera) => j.cameras.trocar(n),
     /** Leva o carro para outro ponto, depois de esperar o chão de lá. */
     async ir(x: number, z: number, rumo: number) {
+      j.indoPara = { x, z };
       await j.cidade.esperar(x, z);
       j.passeio.colocar(x, z, rumo);
+      j.indoPara = null;
     },
     simular(segundos: number) {
       for (let t = 0; t < segundos; t += PASSO) j.quadro(PASSO, false);

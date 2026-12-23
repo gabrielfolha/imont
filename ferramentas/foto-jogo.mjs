@@ -4,6 +4,7 @@
 //   IMONT_FRIO=1 muda um número em cada shader: a placa de vídeo compila tudo de novo, como na primeira visita
 //   IMONT_CONSULTA='?cidade' abre o jogo com essa consulta no endereço
 //   roteiros em ferramentas/roteiros-jogo.mjs; fotos em ferramentas/saida/jogo-*.png
+import { rmdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { mkdir, readFile, rmdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -49,6 +50,13 @@ const servidor = createServer(async (req, res) => {
 await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
 let navegador;
 let codigo = 0;
+// um roteiro preso não segura o navegador, nem a trava dos outros
+const LIMITE = Number(process.env.IMONT_LIMITE ?? 180);
+setTimeout(() => {
+  console.error(`o roteiro ${nome} passou de ${LIMITE} segundos: desisti`);
+  if (trava) rmdirSync(trava);
+  process.exit(2);
+}, LIMITE * 1000).unref();
 try {
   navegador = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', ...(process.env.IMONT_SEM_LIMITE ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])] });
   const pagina = await navegador.newPage({ viewport: { width: Number(largura), height: Number(altura) }, deviceScaleFactor: Number(proporcao) });

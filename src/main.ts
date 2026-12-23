@@ -20,6 +20,7 @@ try {
     const jogo = await Jogo.abrir(jolt, app, abertura.avisar);
     window.__imont = portaDeTeste(jogo);
     jogo.iniciar();
+    if (new URLSearchParams(location.search).has('turno')) (await import('./historia/turno-fora')).fazerTurno(jogo);
   }
   abertura.sumir();
 } catch (erro) {

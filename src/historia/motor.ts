@@ -76,6 +76,12 @@ export class Motor {
     return r && r.longe < 1 ? casa! : this.cidade.casa();
   }
 
+  /** O jogador escolheu outro portão. O que já estava combinado na casa velha continua lá. */
+  morarEm(casa: Lugar): void {
+    this.caderno.casa = casa;
+    this.ouvintes.mudou();
+  }
+
   get ativa(): Andamento | null {
     return this.caderno.ativa;
   }
@@ -552,6 +558,13 @@ export class Motor {
 
   private falou(quem: string, fala: string): void {
     this.ouvintes.falou(quem, this.texto(fala));
+  }
+
+  /** Um recado fora de missão: o patrão, a irmã. */
+  contar(de: string, texto: string): void {
+    anotarRecado(this.caderno, { de, texto });
+    this.ouvintes.recado(de, texto);
+    this.ouvintes.mudou();
   }
 
   private ligou(de: string, recado: string): void {

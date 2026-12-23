@@ -28,6 +28,9 @@ const COMERCIOS: Record<TipoMarco, { nome: string; usos: readonly UsoPredio[] }>
   salao: { nome: 'Salão Pé de Valsa', usos: ['igreja', 'esporte', 'galpao', 'comercio'] },
 };
 
+/** Onde se mora. */
+const MORADIAS: readonly UsoPredio[] = ['casa', 'sobrado', 'predio'];
+
 /** Meia largura de um carro mais a folga até a guia. */
 const DA_GUIA = 1.18;
 const MEIO_CARRO = 2.3;
@@ -122,17 +125,40 @@ export class CidadeDaHistoria {
     return { ...l, nome: m.nome };
   }
 
+  /** O portão: na calçada, em frente ao meio da fachada. */
+  private portao(p: Predio): { x: number; z: number } | null {
+    const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
+    const r = this.ruas.perto((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (i) => this.serve(i));
+    if (!r || r.longe > 18) return null;
+    const via = this.ruas.via(r.peca);
+    const lado = ladoDe(r.fora);
+    const { x, z } = this.ruas.ponto({ peca: r.peca, s: r.s, fora: lado * (via.g + via.calcada[lado > 0 ? 0 : 1] * 0.72) });
+    return { x, z };
+  }
+
+  /** Morar neste prédio: o carro na rua em frente e a porta no portão. */
+  private moradia(p: Predio): Lugar | null {
+    const [l, porta] = [this.frente(p), this.portao(p)];
+    return l && porta && { ...l, porta, nome: 'Casa' };
+  }
+
+  private todas: Lugar[] | null = null;
+  /** Todos os portões em que se pode morar. */
+  get moradias(): readonly Lugar[] {
+    return (this.todas ??= this.predios.filter((p) => MORADIAS.includes(p.uso)).map((p) => this.moradia(p)).filter((l): l is Lugar => l !== null));
+  }
+
   /**
-   * A casa do personagem. É inventada: sai por sorteio de semente fixa entre os lotes que o preparo da cidade completou por
-   * regra, onde não há prédio medido. Não depende de nada de quem joga: é a mesma para todo mundo.
+   * A casa em que o personagem começa. É inventada: sai por sorteio de semente fixa entre os lotes que o preparo da cidade
+   * completou por regra, onde não há prédio medido. Não depende de nada de quem joga: é a mesma para todo mundo.
    */
   casa(semente = 1907): Lugar {
     const r = sorteio(semente);
     const longe = (l: Lugar) => this.marcos.every((m) => Math.hypot(m.x - l.porta.x, m.z - l.porta.z) > 25);
-    const lotes = this.predios.filter((p) => p.porRegra).map((p) => this.frente(p)).filter((l): l is Lugar => l !== null && longe(l));
-    const lista = lotes.length ? lotes : this.predios.map((p) => this.frente(p)).filter((l): l is Lugar => l !== null);
-    if (!lista.length) throw new Error('Não há onde morar neste mapa');
-    return { ...lista[Math.floor(r() * lista.length)]!, nome: 'Casa' };
+    const entre = (serve: (p: Predio) => boolean) => this.predios.filter(serve).map((p) => this.moradia(p)).filter((l): l is Lugar => l !== null && longe(l));
+    const lista = [(p: Predio) => p.porRegra && (p.uso === 'casa' || p.uso === 'sobrado'), (p: Predio) => p.porRegra, () => true].map(entre).find((l) => l.length > 0);
+    if (!lista) throw new Error('Não há onde morar neste mapa');
+    return lista[Math.floor(r() * lista.length)]!;
   }
 
   /** Um ponto junto à guia a tantos metros de rua de outro; se não houver, o que mais se aproxima. */

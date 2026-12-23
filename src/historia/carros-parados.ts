@@ -51,8 +51,40 @@ export class CarrosParados implements CarrosDaMissao {
     return this.postos.get('meu')?.onde ?? this.deAgora();
   }
 
+  /** O último lugar em que o carro em uso estava no chão. */
+  private firme: (Pose & { y: number }) | null = null;
+
+  /** Longe de quem joga, o chão debaixo do carro sai da física e ele despenca. Quando o chão volta, ele volta para onde estava. */
+  private segurar(): void {
+    const { passeio } = this;
+    const chao = (p: { x: number; z: number }) => passeio.mundo.alturaAbaixo(p.x, 600, p.z, 800);
+    const { pos, rot } = passeio.carro.foto();
+    const y = chao({ x: pos[0], z: pos[2] });
+    if (y !== null && pos[1] > y - 1) this.firme = { x: pos[0], y: pos[1], z: pos[2], rumo: rumoDe(rot) };
+    else if (this.firme && chao(this.firme) !== null) {
+      passeio.colocar(this.firme.x, this.firme.z, this.firme.rumo);
+      passeio.cambio.estacionar();
+    }
+  }
+
+  /** Traz o carro do jogador para um lugar, esteja ele parado ou com o jogador dentro. Falso se há outro carro ali ou o chão não carregou. */
+  levarMeu(onde: Pose): boolean {
+    const { passeio } = this;
+    const outros = [...this.postos.values()].filter((p) => p.id !== 'meu').map((p) => p.onde);
+    if (this.aoVolante !== 'meu') outros.push(this.deAgora());
+    if (outros.some((o) => Math.hypot(o.x - onde.x, o.z - onde.z) < 5.5)) return false;
+    const p = this.postos.get('meu');
+    if (!p) return passeio.colocar(onde.x, onde.z, onde.rumo);
+    this.soltar(p);
+    p.onde = { x: onde.x, z: onde.z, rumo: onde.rumo };
+    this.assentar(p);
+    this.aoMudar();
+    return true;
+  }
+
   private deAgora(): Pose {
     const { pos, rot } = this.passeio.carro.foto();
+    if (this.firme && pos[1] < this.firme.y - 30) return { x: this.firme.x, z: this.firme.z, rumo: this.firme.rumo };
     return { x: pos[0], z: pos[2], rumo: rumoDe(rot) };
   }
 
@@ -76,6 +108,7 @@ export class CarrosParados implements CarrosDaMissao {
 
   /** De vez em quando: põe no chão quem esperava a rua carregar e recolhe quem sobrou longe da vista. */
   conferir(): void {
+    this.segurar();
     const { x, z } = this.deAgora();
     for (const p of [...this.postos.values()]) {
       if (p.sobrando && Math.hypot(p.onde.x - x, p.onde.z - z) > LONGE) this.recolher(p.id);

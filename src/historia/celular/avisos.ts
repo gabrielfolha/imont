@@ -63,10 +63,15 @@ export class Bilhete {
   }
 
   acabou(f: Fim): void {
+    this.cartao(f.final.titulo, f.texto, f.final.nota, f.saldo);
+  }
+
+  /** O cartão do fim de uma missão ou do turno: de 0 a 3 na nota e o dinheiro que ficou. */
+  cartao(titulo: string, texto: string, nota: number, saldo: number): void {
     this.final?.e.remove();
-    const pontos = el('span', { class: 'notas', role: 'img', 'aria-label': `Nota ${f.final.nota} de 3` }, ...[1, 2, 3].map((n) => el('i', n <= f.final.nota ? { class: 'cheia' } : {})));
-    const e = el('div', { class: 'bilhete final' }, el('div', {}, el('b', {}, f.final.titulo), el('p', {}, f.texto), el('div', { class: 'conta' }, pontos, f.saldo ? el('span', { class: f.saldo > 0 ? 'entrou' : 'saiu' }, dinheiro(f.saldo, true)) : null)));
-    this.final = { e, falta: 6 + leitura(f.texto) };
+    const pontos = el('span', { class: 'notas', role: 'img', 'aria-label': `Nota ${nota} de 3` }, ...[1, 2, 3].map((n) => el('i', n <= nota ? { class: 'cheia' } : {})));
+    const e = el('div', { class: 'bilhete final' }, el('div', {}, el('b', {}, titulo), el('p', {}, texto), el('div', { class: 'conta' }, pontos, saldo ? el('span', { class: saldo > 0 ? 'entrou' : 'saiu' }, dinheiro(saldo, true)) : null)));
+    this.final = { e, falta: 6 + leitura(texto) };
     this.raiz.prepend(e);
   }
 
@@ -99,6 +104,16 @@ export function respostas(q: PerguntaAberta, responder: (id: string) => void): H
 }
 
 export const dinheiro = (v: number, comSinal = false): string => `${v < 0 ? '−' : comSinal ? '+' : ''}R$ ${Math.abs(Math.round(v))}`;
+
+/** O dia da semana e a hora, no canto. */
+export class Relogio {
+  readonly raiz = el('div', { class: 'relogioDoDia' });
+  private antes = '';
+
+  mostrar(texto: string): void {
+    if (texto !== this.antes) this.raiz.textContent = this.antes = texto;
+  }
+}
 
 /** O ponteiro do combustível, enquanto o painel de cada carro não tem o dele. */
 export class Ponteiro {

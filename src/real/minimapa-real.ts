@@ -66,6 +66,21 @@ export function criarPisoEm(plantas: () => Iterable<PlantaBloco>): { pisoEm: (x:
   };
 }
 
+/** Um lugar que o mapa pequeno mostra; de longe, fica na beirada, do lado para onde ele está. */
+export interface Marca {
+  tipo: 'casa' | 'trabalho' | 'destino';
+  x: number;
+  z: number;
+}
+
+const BEIRADA = 15;
+/** Uma casinha, uma panela com o cabo torto e um alfinete, em volta de (0, 0). */
+const DESENHOS: Record<Marca['tipo'], { cor: string; tracos: Path2D }> = {
+  casa: { cor: '#9fc6e8', tracos: new Path2D('M-4.6 0.2 L0 -4.4 L4.6 0.2 M-3.1 -0.8 V4 H3.1 V-0.8') },
+  trabalho: { cor: '#f0a07a', tracos: new Path2D('M-4.6 -0.6 H2.2 M-3.9 -0.6 V2.4 Q-3.9 3.8 -2.5 3.8 H0.2 Q1.6 3.8 1.6 2.4 V-0.6 M1.8 0.4 L5 -2.6') },
+  destino: { cor: COR.amarelo, tracos: new Path2D('M0 -3.6 V1 M0 3.6 V3.7') },
+};
+
 /** Mapa que gira com o carro, desenhado das mesmas ruas e prédios que estão na cena. */
 export class MinimapaReal {
   private readonly q = new Quadrinho(LARGURA, ALTURA);
@@ -74,13 +89,16 @@ export class MinimapaReal {
   private readonly vidro: [number, number][];
   private escala = PERTO;
   private vez = 0;
+  /** Casa, trabalho e quem chamou. */
+  marcas: readonly Marca[] = [];
 
   constructor(ficha: FichaCarro) {
     this.carro = contorno(ficha);
     this.vidro = vidro(ficha);
   }
 
-  atualizar(plantas: Iterable<PlantaBloco>, x: number, z: number, rumo: number, velocidade: number, dt: number): void {
+  /** (x, z) é quem joga, no carro ou a pé; a pé, `parado` é onde ficou o carro. */
+  atualizar(plantas: Iterable<PlantaBloco>, x: number, z: number, rumo: number, velocidade: number, dt: number, parado?: { x: number; z: number; rumo: number }): void {
     const querida = PERTO + (LONGE - PERTO) * Math.min(1, Math.abs(velocidade) / 14);
     this.escala += (querida - this.escala) * (1 - Math.exp(-dt / 0.8));
     // um quadro sim, um não: o mapa não precisa de mais
@@ -115,13 +133,43 @@ export class MinimapaReal {
         }
       }
     }
+    const c = parado ?? { x, z, rumo };
     for (const [pontos, cor] of [[this.carro, COR.claro], [this.vidro, COR.fundo]] as const) {
       g.lineWidth = 1 / this.escala;
       g.strokeStyle = COR.contorno;
       g.fillStyle = cor;
-      tracar(g, noMapa(pontos, x, z, rumo));
+      tracar(g, noMapa(pontos, c.x, c.z, c.rumo));
       g.fill();
       g.stroke();
     }
+    this.q.naTela();
+    if (parado) {
+      g.beginPath();
+      g.arc(CX, CY, 4.5, 0, Math.PI * 2);
+      g.fillStyle = COR.claro;
+      g.fill();
+    }
+    for (const m of this.marcas) this.marcar(m, x, z, rumo);
+  }
+
+  private marcar({ tipo, x, z }: Marca, daqui: number, dali: number, rumo: number): void {
+    const { g } = this.q;
+    const [dx, dz, s, c] = [(x - daqui) * this.escala, (z - dali) * this.escala, Math.sin(rumo), Math.cos(rumo)];
+    const [px, py] = [dz * s - dx * c, -dx * s - dz * c];
+    // encolhe na direção do lugar até caber: a beirada aponta para ele
+    const cabe = (v: number, menos: number, mais: number) => (v < 0 ? (BEIRADA - menos) / v : v > 0 ? (mais - BEIRADA) / v : 1);
+    const f = Math.min(1, cabe(px, CX, LARGURA - CX), cabe(py, CY, ALTURA - CY));
+    const { cor, tracos } = DESENHOS[tipo];
+    g.save();
+    g.translate(CX + px * f, CY + py * f);
+    g.globalAlpha = f < 1 ? 0.82 : 1;
+    g.beginPath();
+    g.arc(0, 0, 9.5, 0, Math.PI * 2);
+    g.fillStyle = cor;
+    g.fill();
+    g.lineWidth = 1.7;
+    g.strokeStyle = '#15181a';
+    g.stroke(tracos);
+    g.restore();
   }
 }

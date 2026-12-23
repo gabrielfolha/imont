@@ -46,9 +46,9 @@ describe('malha de ruas', () => {
 
   it('a casa do personagem é um lote inventado, igual para todo mundo', () => {
     expect(cidade.casa()).toEqual(cidade.casa());
-    const { porta } = cidade.casa();
+    const { x, z, porta } = cidade.casa();
     const lotes = [...lerCidade().blocos.values()].flatMap((b) => b.predios).filter((p) => p.porRegra).map((p) => cidade.frente(p));
-    expect(lotes.some((l) => l && l.porta.x === porta.x && l.porta.z === porta.z)).toBe(true);
+    expect(lotes.some((l) => l && l.x === x && l.z === z)).toBe(true);
     expect(cidade.marcos.every((m) => Math.hypot(m.x - porta.x, m.z - porta.z) > 25)).toBe(true);
   });
 

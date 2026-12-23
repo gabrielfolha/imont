@@ -64,6 +64,14 @@ export class APe {
     this.conferir();
   }
 
+  /** Aparece de pé noutro lugar, com a câmera atrás dele. É um corte: faça no escuro. */
+  porEm({ x, z, rumo, y }: { x: number; z: number; rumo: number; y: number }): void {
+    this.quem.porEm(x, z, rumo, y + 1.2);
+    this.camera.comecar(rumo);
+    this.voo = null;
+    this.conferir();
+  }
+
   private conferir(): void {
     if (this.fora === this.foraAntes) return;
     this.foraAntes = this.fora;

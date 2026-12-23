@@ -1,3 +1,4 @@
+import { type Dia, diaNovo, limparDia } from './dia';
 import type { Animo } from './passageiro';
 import type { Lugar } from './tipos';
 
@@ -65,13 +66,23 @@ export interface Andamento {
   sujeira: number;
 }
 
+/** O carro dele e, se está a pé, ele. */
+export interface Onde {
+  carro: { x: number; z: number; rumo: number };
+  pe: { x: number; z: number; rumo: number } | null;
+}
+
 export interface Caderno {
   v: 1;
   dinheiro: number;
   relacoes: Record<string, number>;
   feitas: Record<string, { final: string; nota: number; vezes: number }>;
   marcas: Record<string, number>;
+  /** Onde mora. Escolha do jogador: fica só aqui, no navegador dele. */
   casa: Lugar | null;
+  dia: Dia;
+  /** Onde ele parou de jogar; nulo é acordando em casa. */
+  onde: Onde | null;
   ativa: Andamento | null;
   paradas: Andamento[];
   /** Missões que já mandaram o convite. */
@@ -91,7 +102,7 @@ export interface Caderno {
 }
 
 export const cadernoNovo = (): Caderno => ({
-  v: 1, dinheiro: 60, relacoes: {}, feitas: {}, marcas: {}, casa: null, ativa: null, paradas: [], convites: [], recados: [], naoLidos: 0, extrato: [], tanque: 14,
+  v: 1, dinheiro: 60, relacoes: {}, feitas: {}, marcas: {}, casa: null, dia: diaNovo(), onde: null, ativa: null, paradas: [], convites: [], recados: [], naoLidos: 0, extrato: [], tanque: 14,
   pressao: [1, 1, 1, 1], sujeira: 0.2, aplicativo: { corridas: 0, estrelas: 0 }, usadas: {}, geradas: 0,
 });
 
@@ -113,6 +124,16 @@ const ZERADO = { durou: 0, passou: 0, previsto: 0, desde: 0, batidas: 0, saldo: 
 /** Missão guardada por uma versão mais velha: o que ela não tinha começa do zero. */
 const completar = (a: Andamento): Andamento => ({ ...ZERADO, ...a });
 
+const lerPose = (v: unknown): Onde['carro'] | null => {
+  const { x, z, rumo } = objeto<unknown>(v);
+  return [x, z, rumo].every(Number.isFinite) ? { x: x as number, z: z as number, rumo: rumo as number } : null;
+};
+function lerOnde(v: unknown): Onde | null {
+  const o = objeto<unknown>(v);
+  const carro = lerPose(o.carro);
+  return carro && { carro, pe: lerPose(o.pe) };
+}
+
 /** Aceita só o que faz sentido: um progresso velho ou estragado não quebra o jogo, no pior caso começa do zero. */
 export function limparCaderno(bruto: unknown): Caderno {
   const b = objeto<unknown>(bruto);
@@ -128,6 +149,7 @@ export function limparCaderno(bruto: unknown): Caderno {
     relacoes: Object.fromEntries(Object.entries(relacoes).map(([k, v]) => [k, numero(v, RELACAO_INICIAL, 0, 100)])),
     feitas: objeto(b.feitas), marcas: objeto(b.marcas),
     casa: typeof casa.x === 'number' && typeof casa.z === 'number' && casa.porta ? (b.casa as Lugar) : null,
+    dia: limparDia(b.dia), onde: lerOnde(b.onde),
     ativa: inteiro(b.ativa) ? completar(b.ativa) : null,
     paradas: lista<Andamento>(b.paradas).filter(inteiro).map(completar),
     convites: lista<string>(b.convites).filter((c) => typeof c === 'string'),

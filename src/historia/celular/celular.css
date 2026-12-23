@@ -13,7 +13,8 @@
 .combinado .longe { flex: none; color: var(--amarelo); }
 .combinado ul { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
 .combinado li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
-.combinado em { font-style: normal; font-weight: 600; color: var(--texto); }
+.combinado em { font-style: normal; }
+.combinado li em { font-weight: 600; color: var(--texto); }
 .combinado .fila { gap: 6px; margin-top: 9px; }
 .combinado .parada { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 7px; font-size: 14px; font-weight: 600; }
 .celular .miudo { padding: 5px 10px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, 0.08); color: #cfccc4; font-size: 12.5px; }
@@ -61,13 +62,15 @@
 .notas { display: flex; gap: 5px; }
 .notas i { width: 26px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); }
 .notas i.cheia { background: var(--amarelo); }
-.combustivel { position: absolute; left: 20px; bottom: 262px; display: flex; align-items: center; gap: 9px; padding: 6px 11px; border-radius: 8px; background: var(--fundo); color: var(--apagado); }
+.cantoDoDia { position: absolute; left: 20px; bottom: 262px; display: flex; gap: 6px; }
+.relogioDoDia { padding: 5px 11px; border-radius: 8px; background: var(--fundo); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.combustivel { display: flex; align-items: center; gap: 9px; padding: 6px 11px; border-radius: 8px; background: var(--fundo); color: var(--apagado); }
 .combustivel svg { width: 17px; height: 17px; }
 .combustivel span { display: block; width: 92px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
 .combustivel u { display: block; height: 100%; background: var(--texto); }
 .combustivel.reserva { color: var(--amarelo); }
 .combustivel.reserva u { background: var(--amarelo); }
-.dentro .combustivel { bottom: 222px; }
+.dentro .cantoDoDia { bottom: 222px; }
 /* com o celular na mão, o que mora naquele canto sai de baixo dele */
 .comCelular .cantoDireito { visibility: hidden; }
 .comCelular .creditoMapa { right: 352px; }

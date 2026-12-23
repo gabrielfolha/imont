@@ -7,6 +7,7 @@ import { TOTAL, type Correio } from '../correio';
 import { ELENCO } from '../elenco';
 import type { CidadeDaHistoria } from '../lugares';
 import type { Motor } from '../motor';
+import type { Rotina } from '../rotina';
 import type { Missao } from '../tipos';
 import { corDe, dinheiro, respostas, rosto } from './avisos';
 import { MapaDoCelular, type NoMapa } from './mapa';
@@ -24,7 +25,7 @@ export class Celular {
   aoMexer: (aberto: boolean) => void = () => undefined;
   private readonly mapa: MapaDoCelular;
   private readonly saldo = el('b');
-  private readonly feitas = el('span');
+  private readonly relogio = el('span');
   private readonly missao = el('section', { class: 'combinado' });
   private readonly conversa = el('section', { class: 'conversa' });
   private readonly contatos = el('section', { class: 'contatos', hidden: '' });
@@ -37,7 +38,7 @@ export class Celular {
   private velho = true;
   private vivos: { e: HTMLElement; ler: () => string }[] = [];
 
-  constructor(private readonly motor: Motor, private readonly correio: Correio, cidade: CidadeDaHistoria, predios: readonly Predio[]) {
+  constructor(private readonly motor: Motor, private readonly correio: Correio, cidade: CidadeDaHistoria, predios: readonly Predio[], private readonly rotina: Pick<Rotina, 'relogio' | 'agenda' | 'casa'>) {
     this.mapa = new MapaDoCelular(cidade, predios);
     const aba = (p: Pagina, nome: string) => {
       const b = botao(nome, () => this.virar(p), 'aba');
@@ -45,7 +46,7 @@ export class Celular {
       return b;
     };
     this.raiz = el('aside', { class: 'celular', 'aria-label': 'Celular', inert: '' },
-      el('header', {}, this.saldo, this.feitas),
+      el('header', {}, this.saldo, this.relogio),
       this.mapa.raiz, this.missao, this.conversa, this.contatos,
       el('nav', {}, aba('agora', 'Agora'), aba('contatos', 'Contatos')),
     );
@@ -86,6 +87,8 @@ export class Celular {
     if (this.velho) this.refazer();
     this.mapa.desenhar(noMapa, dt);
     this.longe.textContent = metros === null ? '' : metros < 60 ? 'é aqui' : metros < 950 ? `${Math.round(metros / 10) * 10} m` : `${(metros / 1000).toFixed(1).replace('.', ',')} km`;
+    const { relogio } = this.rotina;
+    if (this.relogio.textContent !== relogio) this.relogio.textContent = relogio;
     for (const { e, ler } of this.vivos) {
       const t = ler();
       if (e.textContent !== t) e.textContent = t;
@@ -99,7 +102,6 @@ export class Celular {
     const c = this.motor.caderno;
     c.naoLidos = 0;
     this.saldo.textContent = dinheiro(c.dinheiro);
-    this.feitas.textContent = `${this.correio.feitas(this.motor)} de ${TOTAL} histórias`;
     if (this.pagina === 'contatos') return this.listarContatos();
     this.contarMissao();
     this.contarConversa();
@@ -135,8 +137,8 @@ export class Celular {
     }
     const paradas = motor.caderno.paradas.flatMap((p) => this.correio.missaoDe(p.missao) ?? []);
     this.missao.replaceChildren(
-      el('h2', {}, 'Nada combinado'),
-      el('p', {}, paradas.length ? 'Tem coisa que ficou pela metade:' : 'A cidade é sua. Quando alguém precisar, o celular toca.'),
+      el('h2', {}, 'Hoje'),
+      el('p', {}, this.vivo(() => this.rotina.agenda), paradas.length ? ' E tem coisa que ficou pela metade:' : ''),
       ...paradas.map((m) => el('div', { class: 'parada' }, el('span', {}, m.nome), botao('Retomar', () => motor.retomar(m.id), 'miudo claro'))),
     );
   }
@@ -194,6 +196,7 @@ export class Celular {
         return el('div', { class: 'contato' }, rosto(id, p.nome), el('div', {}, el('b', {}, p.nome), el('small', {}, p.papel), el('u', { role: 'img', 'aria-label': `Relação: ${Math.round(v)} de 100` }, el('i', { style: `width:${v}%;background:${corDe(id)}` }))));
       }),
       conhecidos.length ? '' : el('p', { class: 'vazio' }, 'Ninguém te conhece ainda.'),
+      el('p', { class: 'linha' }, 'Histórias vividas', el('span', {}, `${this.correio.feitas(this.motor)} de ${TOTAL}`)),
       c.aplicativo.corridas ? el('p', { class: 'app' }, el('b', {}, 'Chamarrão'), `${c.aplicativo.corridas} corridas, ${(c.aplicativo.estrelas / c.aplicativo.corridas).toFixed(1).replace('.', ',')} estrelas`) : '',
       c.extrato.length ? el('h3', {}, 'Carteira') : '',
       ...c.extrato.slice(-6).reverse().map((x) => el('p', { class: 'linha' }, x.por, el('span', { class: x.valor > 0 ? 'entrou' : 'saiu' }, dinheiro(x.valor, true)))),

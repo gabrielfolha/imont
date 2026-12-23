@@ -3,6 +3,4 @@
 .ruaAtual { position: absolute; left: 20px; bottom: 222px; max-width: 236px; padding: 6px 12px; border-radius: 8px; background: var(--fundo); font-size: 14px; font-weight: 600; }
 .ruaAtual small { display: block; font-size: 11px; font-weight: 500; color: var(--apagado); }
 .dentro .ruaAtual { bottom: 182px; }
-.hud.real.aPe .minimapa { display: none; }
-.hud.real.aPe .ruaAtual { bottom: 20px; }
 .creditoMapa { position: absolute; right: 12px; bottom: 8px; font-size: 11px; color: rgba(255, 255, 255, 0.78); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }

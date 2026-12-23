@@ -18,6 +18,7 @@ import { PASSO, type Partida } from './jogo/partida';
 import { Progresso } from './jogo/progresso';
 import type { TurnoEscalado } from './jogo/turno/escala';
 import { pertoDoQuadro } from './jogo/turno/lugar';
+import type { Fechamento } from './jogo/turno/turno';
 import { meioDaVaga } from './jogo/via';
 import type { Vaga } from './mapa/missoes';
 import type { Mapa } from './mapa/mapa';
@@ -327,6 +328,9 @@ export class Jogo {
     this.hud.porTurno(null);
   }
 
+  /** Quem chamou o turno quer saber como ele foi, no lugar do cartão do fim. */
+  aoFecharTurno: ((f: Fechamento) => void) | null = null;
+
   /** O que o turno do manobrista pede ao jogo. */
   private readonly casa: Casa = ((jogo: Jogo) => ({
     get partida() {
@@ -356,6 +360,10 @@ export class Jogo {
     },
     avisar: (texto, tipo, s) => jogo.hud.avisar(texto, tipo, s),
     fechou: (f) => {
+      if (jogo.aoFecharTurno) {
+        jogo.parar('trocando');
+        return jogo.aoFecharTurno(f);
+      }
       jogo.progresso.anotar(f.id, f.estrelas);
       const { fase } = jogo;
       jogo.mostrarCartao(cartaoTurno(f, FASES[fase]!.nome, () => jogo.jogar(fase, false), fase + 1 < FASES.length ? () => jogo.jogar(fase + 1) : null));

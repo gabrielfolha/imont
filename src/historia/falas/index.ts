@@ -1,9 +1,10 @@
 import { AVULSAS } from './avulsas';
 import { PASSAGEIROS } from './passageiros';
+import { PATRAO } from './patrao';
 import { SERVICOS } from './servicos';
 
 /** O banco inteiro: cada chave tem jeitos diferentes de dizer a mesma coisa. */
-export const FALAS: Readonly<Record<string, readonly string[]>> = { ...PASSAGEIROS, ...SERVICOS, ...AVULSAS };
+export const FALAS: Readonly<Record<string, readonly string[]>> = { ...PASSAGEIROS, ...SERVICOS, ...PATRAO, ...AVULSAS };
 
 /**
  * Uma fala da chave. Não repete enquanto houver outra que ainda não saiu, nem emenda a última da volta passada.
