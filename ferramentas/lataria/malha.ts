@@ -13,12 +13,12 @@ const MEIA = 7.2;
 const L = Math.round((2 * MEIA) / CASA);
 const A = 176;
 
-/** Triângulos no espaço do carro, nove números cada: sem retrovisores, cano de escape, carga do teto nem, a pedido, rodas. */
-export function lerMalha({ ficha, criar }: ItemGaragem, rodas = true): Float32Array {
+/** Triângulos no espaço do carro, nove números cada: sem retrovisores, cano de escape nem carga do teto. Os pontos das placas vão também para `placas`. */
+export function lerMalha({ ficha, criar }: ItemGaragem, placas: P3[] = []): Float32Array {
   const m = criar(ficha);
   soltarEspelhos(m, ficha);
   m.grupo.updateMatrixWorld(true);
-  const fora = new Set<Object3D>([m.volante, m.retrovisores.interno, ...(rodas ? [] : Object.values(m.rodas))]);
+  const fora = new Set<Object3D>([m.volante, m.retrovisores.interno]);
   const saida: number[] = [];
   const v = new Vector3();
   const andar = (o: Object3D) => {
@@ -29,7 +29,11 @@ export function lerMalha({ ficha, criar }: ItemGaragem, rodas = true): Float32Ar
       for (let t = 0; t < n; t += 3) {
         const vertices = [t, t + 1, t + 2].map((k) => (index ? index.getX(k) : k));
         if (o.name === 'paleta' && Math.floor(attributes.uv!.getX(vertices[0]!) * TOTAL_TINTAS) === T.metalEscapamento) continue;
-        for (const i of vertices) saida.push(...v.fromBufferAttribute(attributes.position!, i).applyMatrix4(o.matrixWorld).toArray());
+        for (const i of vertices) {
+          v.fromBufferAttribute(attributes.position!, i).applyMatrix4(o.matrixWorld);
+          if (o.name === 'placa') placas.push(v.toArray());
+          saida.push(v.x, v.y, v.z);
+        }
       }
     }
     o.children.forEach(andar);
@@ -49,6 +53,12 @@ export class Vistas {
   }
 
   static rumo = (k: number): number => (k / DIRECOES) * 2 * Math.PI;
+
+  /** Um ponto visto da direção `k`: em que casa ele cai e quanto avança. */
+  static casa(k: number, [x, z]: P2): [i: number, avanco: number] {
+    const [s, c] = [Math.sin(Vistas.rumo(k)), Math.cos(Vistas.rumo(k))];
+    return [Math.round((x * c - z * s + MEIA) / CASA - 0.5), x * s + z * c];
+  }
 
   /** O ponto da casa `i`, com este avanço, na direção `k`. */
   static ponto(k: number, i: number, avanco: number): P2 {
@@ -116,15 +126,15 @@ export class Vistas {
     return saida;
   }
 
-  /** O contorno visto entre duas alturas. Fresta mais estreita que 10 cm fica tampada: nada entra nela. O que está escondido debaixo do carro não vem. */
+  /** O contorno visto entre duas alturas. Fresta mais estreita que 12 cm fica tampada: nada entra nela. O que está escondido debaixo do carro não vem. */
   silhueta(y0: number, y1: number): P2[] {
     return this.vistas.flatMap((_, k) => {
       const [c, tudo] = [this.coluna(k, y0, y1), this.coluna(k, 0.2, 1)];
-      const vizinhas = (de: Float32Array, i: number, f: (...n: number[]) => number) => f(de[i - 2]!, de[i - 1]!, de[i]!, de[i + 1]!, de[i + 2]!);
+      const vizinhas = (de: Float32Array, i: number, f: (...n: number[]) => number) => f(de[i - 3]!, de[i - 2]!, de[i - 1]!, de[i]!, de[i + 1]!, de[i + 2]!, de[i + 3]!);
       const cheia = new Float32Array(L).fill(-Infinity);
-      for (let i = 2; i < L - 2; i++) cheia[i] = vizinhas(c, i, Math.max);
+      for (let i = 3; i < L - 3; i++) cheia[i] = vizinhas(c, i, Math.max);
       const l: P2[] = [];
-      for (let i = 4; i < L - 4; i += 2) if (c[i]! > -Infinity && (y0 >= 0.6 || c[i]! > tudo[i]! - 0.25)) l.push(Vistas.ponto(k, i, vizinhas(cheia, i, Math.min)));
+      for (let i = 6; i < L - 6; i += 2) if (c[i]! > -Infinity && (y0 >= 0.6 || c[i]! > tudo[i]! - 0.25)) l.push(Vistas.ponto(k, i, vizinhas(cheia, i, Math.min)));
       return l;
     });
   }

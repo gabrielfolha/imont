@@ -1,5 +1,6 @@
 import type { V3 } from '../fisica/matematica';
 import type { Passeio, RedeAPe, Travessia } from '../pessoas/mente/rede';
+import { type Servico, ateOFim } from '../vida/servicos';
 import { Linha, type NaLinha, type P2, anguloEntre, curva } from './linha';
 import type { Bairro, Passagem, PosteDeFarol, Via } from './rede';
 import { type Fase, Semaforo } from './semaforo';
@@ -71,6 +72,9 @@ const FAIXA_LARGA = 3.2;
 const PERTO = 2.35;
 const RUA_COMUM = 9.7;
 
+/** Quem anda e quem desenha perguntam a altura ao chão: aqui só importa o mapa. */
+const no3 = (x: number, z: number): V3 => [x, 0, z];
+
 const esquerda = (r: number): P2 => [Math.cos(r), -Math.sin(r)];
 
 /** Onde duas beiras se encontram: metros ao longo de cada rua. `a` é a meia largura da primeira; a segunda fica à esquerda dela. */
@@ -83,9 +87,10 @@ function esquina(giro: number, a: number, b: number): [number, number] | null {
 const giroAte = (a: number, b: number): number => ((b - a) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
 
 /** Faz faixas de carro, cruzamentos, faróis, calçadas e faixas de pedestre a partir do desenho das ruas, em qualquer ângulo. */
-export function montarBairro(nos: readonly No[], ruas: readonly Rua[], altura: (x: number, z: number) => number = () => 0): Bairro {
-  return new Construtor(nos, ruas, altura).fazer();
-}
+export const montarBairro = (nos: readonly No[], ruas: readonly Rua[]): Bairro => ateOFim(tecerBairro(nos, ruas));
+
+/** O mesmo, aos pedaços. */
+export const tecerBairro = (nos: readonly No[], ruas: readonly Rua[]): Servico<Bairro> => new Construtor(nos, ruas).fazer();
 
 class Construtor {
   private readonly vias = new Map<string, Via>();
@@ -97,20 +102,21 @@ class Construtor {
   private readonly bracos = new Map<string, Braco[]>();
   private readonly doNo = new Map<string, Rua[]>();
 
-  constructor(private readonly nos: readonly No[], private readonly ruas: readonly Rua[], private readonly altura: (x: number, z: number) => number) {}
+  constructor(private readonly nos: readonly No[], private readonly ruas: readonly Rua[]) {}
 
-  fazer(): Bairro {
+  *fazer(): Servico<Bairro> {
     const no = new Map(this.nos.map((n) => [n.id, n]));
     for (const r of this.ruas) {
       const [a, b] = [no.get(r.de)!, no.get(r.ate)!];
       this.meios.set(r.id, new Linha([[a.x, a.z], ...(r.meio ?? []), [b.x, b.z]]));
       for (const id of new Set([r.de, r.ate])) (this.doNo.get(id) ?? this.doNo.set(id, []).get(id)!).push(r);
+      yield;
     }
     for (const n of this.nos) this.bracos.set(n.id, this.bracosDe(n));
-    for (const r of this.ruas) this.asfaltar(r);
-    for (const n of this.nos) this.cruzar(n);
-    this.cruzarVizinhos();
-    for (const n of this.nos) this.calcar(n);
+    for (const r of this.ruas) yield this.asfaltar(r);
+    for (const n of this.nos) yield* this.cruzar(n);
+    yield* this.cruzarVizinhos();
+    for (const n of this.nos) yield this.calcar(n);
     const aPe: RedeAPe = { passeios: this.passeios, travessias: this.travessias };
     return { vias: this.vias, farois: this.farois, aPe, postes: this.postes };
   }
@@ -182,7 +188,7 @@ class Construtor {
     }
   }
 
-  private cruzar(n: No): void {
+  private *cruzar(n: No): Servico {
     const bracos = this.bracos.get(n.id)!;
     if (bracos.length < 2) return;
     const farol = n.farol && bracos.length > 2 ? this.semaforo(n, bracos) : null;
@@ -223,18 +229,22 @@ class Construtor {
       }
       const passa: Passagem = { cruzamento: n.id, vira: p.vira, grupo: farol ? p.de.rua.id + (p.de.comeca ? ':0' : ':1') : null, cruza, junto, ...(n.roda && { saiEm: p.vira < 0 ? -28 : p.via.linha.total * 0.6 }) };
       this.vias.set(p.via.id, { ...p.via, passa });
+      yield;
     }
   }
 
   /** Onde um cruzamento cola no outro (praça, rotatória), quem passa num também atravessa o caminho do outro. */
-  private cruzarVizinhos(): void {
-    const passagens = [...this.vias.values()].filter((v) => v.passa);
-    passagens.forEach((p, i) => {
-      const meio = p.linha.em(p.linha.total / 2);
-      for (const q of passagens.slice(i + 1)) {
-        if (q.passa!.cruzamento === p.passa!.cruzamento) continue;
-        const m = q.linha.em(q.linha.total / 2);
-        if (Math.hypot(m.x - meio.x, m.z - meio.z) > (p.linha.total + q.linha.total) / 2 + PERTO) continue;
+  private *cruzarVizinhos(): Servico {
+    const passagens = [...this.vias.values()].filter((v) => v.passa).map((via) => ({ via, meio: via.linha.em(via.linha.total / 2), raio: via.linha.total / 2 }));
+    // em ordem de oeste para leste, cada uma só olha as que começam perto dela
+    passagens.sort((a, b) => a.meio.x - b.meio.x);
+    const maior = passagens.reduce((m, p) => Math.max(m, p.raio), 0);
+    for (const [i, { via: p, meio, raio }] of passagens.entries()) {
+      yield;
+      for (let k = i + 1; k < passagens.length; k++) {
+        const { via: q, meio: m, raio: r } = passagens[k]!;
+        if (m.x - meio.x > raio + maior + PERTO) break;
+        if (q.passa!.cruzamento === p.passa!.cruzamento || Math.hypot(m.x - meio.x, m.z - meio.z) > raio + r + PERTO) continue;
         const segue = [p, q].some((x) => this.vias.get(x.depois[0]!)!.depois.includes((x === p ? q : p).id));
         if (segue || !seCruzam(p.linha, q.linha)) continue;
         for (const [x, y] of [[p.id, q.id], [q.id, p.id]] as const) {
@@ -242,7 +252,7 @@ class Construtor {
           this.vias.set(x, { ...v, passa: { ...v.passa!, cruza: [...v.passa!.cruza, { via: y, cede: false }] } });
         }
       }
-    });
+    }
   }
 
   /** Metros de rua entre as duas bocas. */
@@ -279,10 +289,6 @@ class Construtor {
     return s;
   }
 
-  private no3(x: number, z: number): V3 {
-    return [x, this.altura(x, z), z];
-  }
-
   /** Metros do nó até o meio da faixa de pedestre. */
   private meioDaFaixa(b: Braco, no: string): number {
     return b.corte + (this.temFaixa(no, b.rua) ? ATE_FAIXA + FAIXA / 2 : 0);
@@ -312,7 +318,7 @@ class Construtor {
       if (this.temFaixa(n.id, a.rua) && pa.largura > ESTREITA && this.passeio(a, -1).largura > ESTREITA) {
         const beira = a.rua.pista / 2 + 0.55;
         const [p, q] = [this.naCalcada(a, n.id, 1, beira), this.naCalcada(a, n.id, -1, beira)];
-        this.travessias.push({ id: faixa, pontos: [this.no3(...p), this.no3(...q)], largura: FAIXA });
+        this.travessias.push({ id: faixa, pontos: [no3(...p), no3(...q)], largura: FAIXA });
       }
       if (bracos.length > 1 && pa.largura > ESTREITA && pb.largura > ESTREITA) {
         const [ka, kb] = [pa.fora, pb.fora];
@@ -322,7 +328,7 @@ class Construtor {
         const canto: P2 = [n.x + lx * ka + Math.sin(a.rumo) * e, n.z + lz * ka + Math.cos(a.rumo) * e];
         const [sai, chega] = [this.naCalcada(a, n.id, 1), this.naCalcada(b, n.id, -1)];
         const volta = n.roda ? arco(n, n.roda.raio + MURO + Math.min(pa.largura, pb.largura) / 2, sai, chega) : [canto];
-        const pontos = [sai, ...volta, chega].map((p) => this.no3(...p));
+        const pontos = [sai, ...volta, chega].map((p) => no3(...p));
         const com = (b2: Braco) => (this.temFaixa(n.id, b2.rua) ? [`faixa:${b2.rua.id}:${n.id}`] : []);
         this.passeios.push({ id: `esquina:${n.id}:${i}`, pontos, largura: Math.min(pa.largura, pb.largura), ligaInicio: [ponta(a, 1), ...com(a)], ligaFim: [ponta(b, -1), ...com(b)] });
       }
@@ -337,7 +343,7 @@ class Construtor {
         const partes = Math.max(1, Math.ceil((s1 - s0) / 4));
         const pontos = Array.from({ length: partes + 1 }, (_, k) => {
           const p = l.em(s0 + ((s1 - s0) * k) / partes, lado * fora);
-          return this.no3(p.x, p.z);
+          return no3(p.x, p.z);
         });
         this.passeios.push({ id: `calcada:${a.rua.id}:${lado}`, pontos, largura, ligaInicio: [], ligaFim: [] });
       }
