@@ -4,12 +4,12 @@ import { RESERVA, capacidadeDe } from '../src/fisica/tanque';
 import { catalogo } from '../src/garagem/catalogo';
 import { DT, Ensaio, jolt } from './apoio';
 
-/** Um minuto e pouco de cidade: arranca, anda numa quadra, vira a esquina, anda noutra e espera no sinal. */
-const PERCURSO: readonly (readonly [ate: number, kmh: number])[] = [[20, 36], [25, 14], [44, 40], [52, 0], [62, 0]];
+/** Um minuto de cidade no passo de quem atravessa ela de casa ao trabalho (uns 30 km/h de média): três quadras, duas esquinas e um sinal. */
+const PERCURSO: readonly (readonly [ate: number, kmh: number])[] = [[14, 44], [17, 22], [32, 44], [35, 22], [48, 44], [54, 0], [62, 0]];
 /** Metade no plano, um quarto subindo e um quarto descendo. */
 const RUAS = [[0, 0.5], [0.06, 0.25], [-0.06, 0.25]] as const;
 
-/** Litros por minuto de quem dirige sem pressa. */
+/** Litros por minuto de quem dirige normal. */
 async function sede(ficha: FichaCarro): Promise<number> {
   let litros = 0;
   for (const [rampa, parte] of RUAS) {
@@ -19,7 +19,7 @@ async function sede(ficha: FichaCarro): Promise<number> {
       const alvo = PERCURSO.find(([ate]) => e.tempo <= ate + DT)?.[1] ?? 0;
       const falta = alvo / 3.6 - e.carro.velocidade;
       const { pedais } = e.carro;
-      pedais.acelerador = alvo === 0 ? 0 : Math.min(0.5, Math.max(0, 0.12 + falta * 0.12));
+      pedais.acelerador = alvo === 0 ? 0 : Math.min(0.85, Math.max(0, 0.14 + falta * 0.45));
       pedais.freio = alvo === 0 ? Math.min(0.6, 0.25 + e.carro.velocidade * 0.03) : Math.min(0.5, Math.max(0, -falta * 0.12 - 0.05));
     });
     litros += parte * (capacidadeDe(ficha) - e.carro.tanque);

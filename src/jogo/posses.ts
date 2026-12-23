@@ -16,8 +16,8 @@ type Medidas = Pick<FichaCarro, 'id' | 'tanque' | 'calibragem'>;
 const PARTE = 'imont.posses';
 /** O que ele tem no bolso no primeiro dia, em reais. */
 const COMECO = 150;
-/** Um carro que ele nunca usou: parte do tanque e da pressão certa, com um pneu mais baixo que os outros. */
-const NOVO = { tanque: 0.45, pneus: 0.98, malandro: 0.84 };
+/** Um carro que ele nunca usou: parte do tanque, que dá para ir ao trabalho e voltar, e da pressão certa, com um pneu mais baixo que os outros. */
+const NOVO = { tanque: 0.7, pneus: 0.98, malandro: 0.84 };
 
 const numero = (v: unknown, min: number, max: number): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : null);
 const objeto = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
