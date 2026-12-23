@@ -1,6 +1,8 @@
 /** Chão e casas de mentira para ensaiar o trânsito: só o bastante para ver ruas, calçadas, faixas e esquinas em qualquer ângulo. */
-import { BufferAttribute, BufferGeometry, Group, type Material, Mesh, PlaneGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Group, PlaneGeometry } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { type Acabamento, acabamento } from '../src/cenario/camadas';
+import type { MateriaisMalha } from '../src/cenario/malha';
 import type { Materiais } from '../src/cenario/materiais';
 import { Montador, caixaEmMetros } from '../src/cenario/montador';
 import { sorteio } from '../src/cenario/ruido';
@@ -67,20 +69,17 @@ export function alturaDoBairro(b: Bairro): (x: number, z: number) => number {
   };
 }
 
-export function desenharBairro(b: Bairro, nos: readonly No[], ruas: readonly Rua[], m: Materiais): Group {
+export function desenharBairro(b: Bairro, nos: readonly No[], ruas: readonly Rua[], m: Materiais, unicos: MateriaisMalha): Group {
   const grupo = new Group();
-  const por = (g: BufferGeometry[], material: Material, sombra = false) => {
-    if (!g.length) return;
-    const malha = new Mesh(mergeGeometries(g), material);
-    malha.receiveShadow = true;
-    malha.castShadow = sombra;
-    grupo.add(malha);
+  const chao = new Montador();
+  const por = (g: BufferGeometry[], a: Acabamento) => {
+    if (g.length) chao.malha.com({ classe: a.classe ?? 'chao' }, () => chao.malha.geometria(mergeGeometries(g), a));
   };
   const asfalto = new PlaneGeometry(260, 260).rotateX(-Math.PI / 2).translate(35, 0, 30);
   const uv = asfalto.attributes.uv!;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 65, uv.getY(i) * 65);
-  por([asfalto], m.asfalto);
-  por(b.aPe.passeios.map((p, i) => fita(plano(p.pontos), p.largura + 0.5, GUIA + (p.id.startsWith('esquina') ? 0.004 : 0) + (i % 3) * 0.001, 2.4, GUIA)), m.calcada);
+  por([asfalto], acabamento('asfalto', '#ffffff', { baixo: 'asfaltoVelho', falha: 0.2 }));
+  por(b.aPe.passeios.map((p, i) => fita(plano(p.pontos), p.largura + 0.5, GUIA + (p.id.startsWith('esquina') ? 0.004 : 0) + (i % 3) * 0.001, 2.4, GUIA)), acabamento('petitPave'));
 
   const no = new Map(nos.map((n) => [n.id, n]));
   const eixos = ruas.map((r) => ({ r, l: new Linha([[no.get(r.de)!.x, no.get(r.de)!.z], ...(r.meio ?? []), [no.get(r.ate)!.x, no.get(r.ate)!.z]]) }));
@@ -121,7 +120,6 @@ export function desenharBairro(b: Bairro, nos: readonly No[], ruas: readonly Rua
   }
   por(terra, m.cimento);
   por(tracos, m.tinta('#d9a521'));
-  grupo.add(casas.montar());
 
   const zebra: BufferGeometry[] = [];
   for (const t of b.aPe.travessias) {
@@ -138,5 +136,6 @@ export function desenharBairro(b: Bairro, nos: readonly No[], ruas: readonly Rua
     zebra.push(fita([[a.x, a.z], [c.x, c.z]], 0.34, 0.004, 1));
   }
   por(zebra, m.tinta('#dcdcd6'));
+  grupo.add(chao.montar(unicos), casas.montar(unicos));
   return grupo;
 }

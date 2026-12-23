@@ -2,7 +2,10 @@
 import { ACESFilmicToneMapping, FogExp2, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { COR_NEBLINA, criarAmbiente, criarCeu, criarSol } from '../src/cenario/ceu';
+import { materiaisDaMalha } from '../src/cenario/index';
 import { criarMateriais } from '../src/cenario/materiais';
+import { criarMestre } from '../src/cenario/superficie';
+import { carregarTexturas } from '../src/cenario/texturas';
 import { criarComPortas } from '../src/carros/onibus';
 import { sortearAparencia } from '../src/pessoas/aparencia';
 import { Elenco } from '../src/pessoas/elenco';
@@ -45,7 +48,7 @@ giro.target.set(1, 0.5, 1);
 
 const bairro = bairroDeTeste();
 const altura = alturaDoBairro(bairro);
-cena.add(desenharBairro(bairro, NOS, RUAS, await criarMateriais(() => Promise.resolve())));
+cena.add(desenharBairro(bairro, NOS, RUAS, criarMateriais(), materiaisDaMalha(criarMestre(await carregarTexturas(r, () => undefined)))));
 
 const pontos = pontosNaRua(bairro, altura);
 cena.add(pontos.grupo);
@@ -67,7 +70,7 @@ const transito = new Transito(bairro, 4);
 const naTela = new TransitoNaTela(transito, altura);
 const modelos = await modelosDaRua();
 for (let i = 0; i < CARROS - 1; i++) naTela.por(modelos[i % modelos.length]!);
-const onibus = naTela.porOnibus(criarComPortas(), LINHA);
+const onibus = naTela.porOnibus(criarComPortas(), [LINHA]);
 transito.espalhar();
 const elenco = new Elenco(gente);
 const passageiros = naTela.passageiros(onibus, elenco);
