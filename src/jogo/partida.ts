@@ -5,6 +5,7 @@ import type { Impacto } from '../fisica/impacto';
 import type { Jolt } from '../fisica/jolt';
 import { type V3, limitar, rumoDe } from '../fisica/matematica';
 import { type Encosto, Mundo } from '../fisica/mundo';
+import { PASSO } from '../fisica/passo';
 import type { Dono } from '../mapa/identidade';
 import type { Missao } from '../mapa/missoes';
 import { type Objeto, assentar } from '../mapa/objetos';
@@ -23,7 +24,7 @@ import { type Portas, medirPortas } from './portas';
 import { type LadoSeta, Setas } from './setas';
 import { vizinhancaDaRua } from './vizinhanca';
 
-export const PASSO = 1 / 240;
+export { PASSO };
 /** Só para quem lê a cor na lista de carros: o modelo do jogador tem a pintura dele. */
 const COR_DO_JOGADOR = '#0b0c0e';
 /** Dono do carro que se escolhe na garagem. */

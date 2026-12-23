@@ -56,7 +56,8 @@ describe('a busca', () => {
     expect(achar('tocan')).toContain('Rua Tocantins');
     expect(achar('arariboia')[0]).toBe('Rua Araribóia');
     expect(achar('guarnai')[0]).toBe('Rua Guarani');
-    expect(achar('dr beltrao')[0]).toBe('Rua Doutor Francisco Beltrão');
+    // as duas ruas existem: a de nome igual ao que se escreveu vem na frente, e a outra logo depois
+    expect([...new Set(achar('dr beltrao'))]).toEqual(['Rua Doutor Beltrão', 'Rua Doutor Francisco Beltrão']);
     expect(achar('sete de setembro')[0]).toBe('Rua 7 de Setembro');
     expect(achar('7 setembro')[0]).toBe('Rua 7 de Setembro');
   });

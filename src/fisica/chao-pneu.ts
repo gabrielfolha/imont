@@ -6,17 +6,26 @@ export interface ContatoPneu {
   normal: V3;
   onde: V3;
   profundidade: number;
+  /** Só na lateral do pneu: até que altura, contada do pé da roda, a parede vai dentro dela. */
+  parede?: number;
 }
 
 export interface MedidaPneu {
   raio: number;
   meiaLargura: number;
+  /**
+   * Seno do maior ângulo entre a roda e uma parede em que ela só encosta a lateral. Acima dele quem
+   * chega é a banda, que rola por cima do que for baixo, como a guia.
+   */
+  raspa?: number;
 }
 
 /** A banda de rodagem é lida em três fatias; as de fora ficam para dentro do ombro do pneu. */
 const FATIAS = [-0.6, 0, 0.6] as const;
-/** Chão mais de lado que isto em relação ao pneu é parede: empurra a lateral, não a banda. */
-const PAREDE = 0.6;
+/** Chão mais em pé que isto (altura da normal) é parede. */
+const EM_PE = 0.5;
+/** Uns 12 graus. */
+export const RASPA = 0.21;
 
 /** Triângulos de um mesmo tamanho, guardados pela célula do mapa em que caem. */
 interface Nivel {
@@ -108,14 +117,16 @@ export class ChaoDosPneus {
     const cantos = [canto(0), canto(3), canto(6)] as const;
     const normal: V3 = [this.normais[t * 3]!, this.normais[t * 3 + 1]!, this.normais[t * 3 + 2]!];
     const deLado = ponto(normal, eixo);
-    const contato = Math.abs(deLado) < PAREDE ? naBanda : naLateral;
-    contato(cantos, normal, deLado, pneu, eixo, (n, p, profundidade) => {
-      if (profundidade > 0) saida.push({ normal: n, onde: soma(centro, p), profundidade });
+    // o ângulo entre a roda e a parede, vistas de cima
+    const deitada = normal[0] ** 2 + normal[2] ** 2;
+    const lateral = Math.abs(normal[1]) < EM_PE && deLado * deLado > (1 - (pneu.raspa ?? RASPA) ** 2) * deitada;
+    (lateral ? naLateral : naBanda)(cantos, normal, deLado, pneu, eixo, (n, p, profundidade, parede) => {
+      if (profundidade > 0) saida.push({ normal: n, onde: soma(centro, p), profundidade, ...(parede !== undefined && { parede }) });
     });
   }
 }
 
-type Anotar = (normal: V3, onde: V3, profundidade: number) => void;
+type Anotar = (normal: V3, onde: V3, profundidade: number, parede?: number) => void;
 type Cantos = readonly [V3, V3, V3];
 
 const longe = (a: number, b: number, c: number, centro: number, alcance: number): boolean =>
@@ -154,8 +165,10 @@ function naLateral(cantos: Cantos, normal: V3, deLado: number, { raio, meiaLargu
   if (-ponto(cantos[0], normal) <= 0) return;
   const sinal = Math.sign(deLado);
   let fundo = 0;
+  let topo = -Infinity;
   let onde: V3 | undefined;
   const testar = (p: V3) => {
+    topo = Math.max(topo, p[1]);
     const entra = meiaLargura + sinal * ponto(p, eixo);
     if (entra > fundo) [fundo, onde] = [entra, p];
   };
@@ -179,11 +192,30 @@ function naLateral(cantos: Cantos, normal: V3, deLado: number, { raio, meiaLargu
   const borda = tamanho(rampa) > 1e-6 ? vezes(unitario(rampa), -raio) : ([0, 0, 0] as V3);
   const naParede = somaVezes(borda, eixo, ponto(sub(cantos[0], borda), normal) / deLado);
   if (dentro(cantos, normal, naParede)) testar(naParede);
-  if (onde && fundo < 2 * meiaLargura) anotar(normal, onde, fundo * Math.abs(deLado));
+  if (onde && fundo < 2 * meiaLargura) anotar(normal, onde, fundo * Math.abs(deLado), topo + raio);
 }
 
 const dentro = (cantos: Cantos, normal: V3, p: V3): boolean =>
   cantos.every((c, i) => ponto(cruz(sub(cantos[(i + 1) % 3]!, c), sub(p, c)), normal) >= 0);
+
+/** Parede mais baixa que isto, contada do pé da roda já amassada, não segura a lateral: o pneu passa por cima. */
+const DEGRAU = 0.07;
+
+/**
+ * A roda raspando numa guia fica na rua: some o topo da guia, que a jogaria para cima de uma vez só. A
+ * roda que já está em cima e sai pela beirada é o contrário: some a parede.
+ */
+export function encostar(contatos: ContatoPneu[], pe: number): ContatoPneu[] {
+  const topo = contatos.reduce((m, c) => Math.max(m, c.parede ?? -Infinity), -Infinity);
+  if (topo === -Infinity) return contatos;
+  if (topo < DEGRAU) return contatos.filter((c) => c.parede === undefined);
+  const limite = Math.max(DEGRAU - 0.025, topo - 0.05);
+  return contatos.filter((c) => c.parede !== undefined || c.onde[1] - pe < limite);
+}
+
+/** A banda está na quina de um degrau, com a roda ainda embaixo dele. */
+export const subindo = (contatos: readonly ContatoPneu[], pe: number): boolean =>
+  contatos.some((c) => c.parede === undefined && c.normal[1] < 0.95 && c.onde[1] - pe > DEGRAU);
 
 /**
  * Troca a profundidade de cada contato pela parte que cabe a ele no menor empurrão que tira o pneu de

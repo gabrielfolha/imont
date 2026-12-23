@@ -4,8 +4,7 @@
 //   IMONT_CEGO=1       só desenha na hora da foto: num servidor sem placa de vídeo o jogo anda na velocidade certa
 //   IMONT_PACIENCIA=4  multiplica o que cada espera aguenta, para máquina lenta
 //   IMONT_PARAR=1      para na primeira etapa que falhar; sem isto ele pula para a seguinte e diz onde parou
-import { fileURLToPath } from 'node:url';
-import { build } from 'vite';
+import { umaPeca } from './peca-unica.mjs';
 import { levarGuia, umTurno } from './roteiros-turno.mjs';
 
 const PRESSA = Number(process.env.IMONT_PRESSA ?? 0.5);
@@ -14,10 +13,7 @@ const CEGO = process.env.IMONT_CEGO === '1';
 
 /** Leva para dentro da página quem joga no lugar de uma pessoa. */
 async function levarQuemJoga(pagina) {
-  const entry = fileURLToPath(new URL('../testes/quem-joga.ts', import.meta.url));
-  const saida = await build({ configFile: false, logLevel: 'silent', build: { write: false, minify: false, lib: { entry, formats: ['es'], fileName: 'quem-joga' } } });
-  const { code } = [saida].flat()[0].output[0];
-  await pagina.evaluate(async (texto) => { window.__quem = await import(URL.createObjectURL(new Blob([texto], { type: 'text/javascript' }))); }, code);
+  await pagina.evaluate(async (texto) => { window.__quem = await import(URL.createObjectURL(new Blob([texto], { type: 'text/javascript' }))); }, await umaPeca('quem-joga.ts'));
 }
 
 /** O navegador sem janela prende o ponteiro e solta em seguida, e isso é a pausa. Aqui ele recusa, como faz quem não deixa. */
