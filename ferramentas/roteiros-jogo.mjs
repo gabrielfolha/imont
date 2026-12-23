@@ -592,6 +592,31 @@ export async function restaurante({ pagina, foto }) {
   }
 }
 
+/** Peso de cada mapa na placa e, trocando de um para o outro várias vezes, se sobra memória para trás. */
+export async function folga({ pagina }) {
+  await pagina.evaluate(() => { const t = window.__imont; t.jogo.video.automatica = false; t.comandar({ freioMao: 0 }); });
+  const ler = async (nome, camera) => {
+    await pagina.evaluate((c) => window.__imont.camera(c), camera);
+    await pagina.waitForTimeout(2600);
+    const { fps, cpuMs, gpuMs, escala, desenhos, triangulos } = await pagina.evaluate(() => window.__imont.estado);
+    console.log(`${nome}, ${camera}`.padEnd(26), `fps ${fps.toFixed(0)}  cpu ${cpuMs.toFixed(1)} ms  gpu ${gpuMs?.toFixed(1)} ms  escala ${escala}  desenhos ${desenhos}  triângulos ${triangulos}`);
+  };
+  await pagina.evaluate(() => window.__imont.missao(0));
+  for (const c of ['atras', 'motorista']) await ler('bairro', c);
+  await pagina.evaluate(() => window.__imont.missao(3));
+  for (const n of ['embarque', 'corredor', 'alto']) {
+    await pagina.evaluate((p) => window.__imont.por(...p), PONTOS_RESTAURANTE[n]);
+    for (const c of ['atras', 'motorista']) await ler(n, c);
+  }
+  for (let i = 0; i < 5; i++) {
+    for (const m of [0, 7]) {
+      await pagina.evaluate((k) => { const t = window.__imont; t.missao(k); if (t.jogo.tela === 'chaves') t.jogo.expediente.fecharChaves(); }, m);
+      await pagina.waitForTimeout(250);
+    }
+    console.log('memória', await pagina.evaluate(() => { const { memory, programs } = window.__imont.jogo.video.r.info; return JSON.stringify([memory.geometries, memory.textures, programs.length]); }));
+  }
+}
+
 /** Menu, quadro de chaves, troca de carro e fim do turno, com o teclado de verdade. */
 export async function turno({ pagina, foto }) {
   await foto('turno-menu');

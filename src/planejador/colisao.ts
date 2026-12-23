@@ -65,6 +65,8 @@ export interface Piso2D {
 }
 
 const CELULA = 3;
+/** Quanto o pneu passa longe da guia, em metros: quem raspa de lado nela não sobe, escorrega ao longo. O da frente, esterçado, põe a quina para fora. */
+const LONGE_DA_GUIA = { tras: 0.07, frente: 0.16 };
 /** Quanto o eixo da frente pode estar acima do de trás no alto da rampa, sem deixar de ser o mesmo andar. */
 const SUBIDA_POR_CARRO = 0.55;
 
@@ -91,8 +93,8 @@ export class Colisao {
     this.centro = (frente + traseira) / 2 + this.meio;
     this.alcance = Math.hypot(f.comprimento / 2, f.largura / 2 + 0.17);
     this.espelhos = retrovisoresPadrao(f).map((e) => caixaEspelho(e[0], e[2] + this.meio));
-    const pneu = (bitola: number, z: number): P2[] => [[(bitola + f.larguraPneu) / 2, z], [-(bitola + f.larguraPneu) / 2, z]];
-    this.pneus = [...pneu(f.bitolaTraseira, 0), ...pneu(f.bitolaDianteira, f.entreEixos)];
+    const pneu = (bitola: number, longe: number, z: number): P2[] => [1, -1].map((l) => [l * ((bitola + f.larguraPneu) / 2 + longe), z]);
+    this.pneus = [...pneu(f.bitolaTraseira, LONGE_DA_GUIA.tras, 0), ...pneu(f.bitolaDianteira, LONGE_DA_GUIA.frente, f.entreEixos)];
     for (const o of objetos) {
       // o carro passa por cima e por baixo da laje: o pé-direito é garantido pelo desenho do lugar
       if (o.nome === 'laje') continue;
