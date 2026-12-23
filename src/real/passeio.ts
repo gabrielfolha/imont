@@ -7,7 +7,7 @@ import { type Quat, type V3, emVolta } from '../fisica/matematica';
 import { Mundo } from '../fisica/mundo';
 import type { PisoEm } from '../fisica/pisos';
 import type { Ajustes } from '../jogo/ajustes';
-import { Cambio, type ModoCambio } from '../jogo/cambio';
+import { Cambio, type EscolhaCambio, PE_NO_FREIO, modoDe } from '../jogo/cambio';
 import { type ComandoCompleto, type ComandosDeixados, DO_JOGADOR, PASSO, type Partida } from '../jogo/partida';
 import { Pedais } from '../jogo/pedais';
 import { Setas } from '../jogo/setas';
@@ -52,13 +52,13 @@ export class Passeio implements NaTela {
   aoLargar: () => void = () => undefined;
   private sobra = 0;
 
-  constructor(J: Jolt, public ficha: FichaCarro, public ajustes: Ajustes, modo: ModoCambio, retrovisores?: V3[]) {
+  constructor(J: Jolt, public ficha: FichaCarro, public ajustes: Ajustes, private escolha: EscolhaCambio, retrovisores?: V3[]) {
     this.mundo = new Mundo(J, [], []);
     this.quebra = new Quebra(this.mundo, (x, z, y = 0) => this.chaoDe(x, z, y) ?? -Infinity);
     this.frota = new Frota(this.mundo, [], 2, (x, z) => this.pisoEm(x, z));
     this.dele = this.nascer(ficha, [0, 400, 0], [0, 0, 0, 1], retrovisores);
     this.estacionados = new Estacionados(this, (x, z) => this.firme(x, z));
-    this.cambio = new Cambio(modo, ficha.transmissao);
+    this.cambio = this.cambioDe(ficha);
   }
 
   get carro(): Carro {
@@ -100,7 +100,7 @@ export class Passeio implements NaTela {
     // um palmo acima, para um carro mais baixo ou mais alto assentar sozinho
     this.dele = this.nascer(ficha, [pos[0], pos[1] + 0.12, pos[2]], rot, retrovisores);
     this.ficha = ficha;
-    this.cambio = new Cambio(this.cambio.modo, ficha.transmissao);
+    this.cambio = this.cambioDe(ficha);
     this.pedais.zerar();
     this.setas.zerar();
     this.prender();
@@ -144,7 +144,7 @@ export class Passeio implements NaTela {
     carro.trem.zerar();
     carro.ocupado = true;
     carro.acordar();
-    this.cambio = new Cambio(this.cambio.modo, this.ficha.transmissao);
+    this.cambio = this.cambioDe(this.ficha);
     this.cambio.receber(marcha);
     this.frota.abrirEspelhos(this.dele);
     return { volante, freioMao };
@@ -157,8 +157,18 @@ export class Passeio implements NaTela {
     return c;
   }
 
-  trocarCambio(modo: ModoCambio): void {
-    if (this.cambio.modo !== modo) this.cambio = new Cambio(modo, this.ficha.transmissao);
+  /** Mudou a escolha nos ajustes, talvez com o carro andando. */
+  trocarCambio(escolha: EscolhaCambio): void {
+    this.escolha = escolha;
+    const novo = this.cambioDe(this.ficha);
+    if (novo.modo === this.cambio.modo) return;
+    if (this.dirigindo) novo.continuar(this.cambio, this.carro.trem.engatada);
+    this.cambio = novo;
+  }
+
+  /** O câmbio que este carro tem nas mãos de quem joga. */
+  private cambioDe({ transmissao }: FichaCarro): Cambio {
+    return new Cambio(modoDe(this.escolha, transmissao), transmissao);
   }
 
   /** Avança o tempo real `dt`, em passos fixos. */
@@ -183,7 +193,8 @@ export class Passeio implements NaTela {
     const a = this.ajustes;
     const v = this.carro.velocidade;
     const decisao = this.cambio.passo(c, v, PASSO);
-    const pes = this.pedais.passo(decisao, c.analogico, c.meioPe, a, PASSO, v);
+    if (this.cambio.peNoFreio) this.pedais.pousarNoFreio(PE_NO_FREIO);
+    const pes = this.pedais.passo(decisao, c.analogico, c.meioPe, a, PASSO, v, this.ficha.assistenteFreio);
     this.carro.ajustes = { acelerador: a.forcaAcelerador, freio: a.forcaFreio, marchaLenta: a.marchaLenta, suspensao: a.suspensao };
     this.carro.pedais = { marcha: decisao.marcha, ...pes, freioMao: c.freioMao, volante: c.volante };
   }

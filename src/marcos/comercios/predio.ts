@@ -9,7 +9,7 @@ import type { Interior } from '../interiores';
 import { type Aviso, type Icone, NOMES, type TipoComercio } from '../nomes';
 import { marcarPorta, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BRANCO, type Obra, PRETO, bandeira, bandeiraDeVento, escrever, fachadaDeVidro, janelaAlta, luminaria, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, vagasNaFrente,
+  ACM, ALUMINIO, BRANCO, type Obra, PRETO, anotarCorpo, bandeira, bandeiraDeVento, escrever, fachadaDeVidro, janelaAlta, luminaria, legivel, marquise, mesaDeBar, painel, portaDeAco, subida, vagasNaFrente,
 } from '../pecas';
 import { ESTILOS, type EstiloLoja } from './lojas';
 
@@ -238,7 +238,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
   }
   m.marcar('terreo');
   m.com({ solo: baixo }, () => parede(m, 0, L, base, y1, vaos, k.terreo === 'lojas' ? cor : pedra, y1));
-  torre(o, { y0: y1, pe: 2.95, andares: andares - 1, fachada, parede: cor, detalhe });
+  anotarCorpo(o, o.contorno, base, torre(o, { y0: y1, pe: 2.95, andares: andares - 1, fachada, parede: cor, detalhe }), vaos);
 
   // marquise corrida ou só na entrada
   const corrida = k.terreo === 'lojas';
@@ -257,12 +257,12 @@ export function edificio(o: Obra, k: PlanoPredio): void {
     const f = y1 - 0.98;
     painel(o, u.x0 + 0.1, u.x1 - 0.1, f, f + 0.78, 0, 0.12, ACM(u.marca[0]), 'fedcb', 2);
     escrever(o, u.texto, u.x0 + 0.3, u.x1 - 0.3, f + 0.12, f + 0.66, 0.125, u.marca[1], { icone: u.ramo.icone, brilho: chance(r, 0.6) ? 0.8 : 0.1 });
-    const naRua = !m.simples && !u.fechada && o.livre >= 1.7 && o.recuo < 5;
-    if (naRua && COM_MESA.has(u.ramo.interior) && chance(r, 0.75)) {
+    const naRua = !u.fechada && o.livre >= 1.7 && o.recuo < 4.7;
+    if (naRua && COM_MESA.has(u.ramo.interior) && chance(o.sorteRua, 0.75)) {
       // mesas encostadas na parede, uma de cada lado da porta se couber
       const tom = escolher(r, ['#d9b52c', '#c23a2c', '#e6e2d8', '#7a4a2a']);
       for (const mx of [u.x0 + 1, u.x1 - 1]) if (Math.abs(mx - (u.porta[0] + u.porta[1]) / 2) > 1.6) mesaDeBar(o, mx, o.chao(mx, 0.45) + 0.015, 0.45, tom);
-    } else if (naRua && u.ramo.vento && chance(r, u.ramo.vento * 0.6)) bandeiraDeVento(o, u.porta[0] - 0.5 > u.x0 + 0.3 ? u.porta[0] - 0.5 : u.porta[1] + 0.6, 0.55, u.marca[0], u.ramo.icone, u.marca[1]);
+    } else if (naRua && u.ramo.vento && chance(o.sorteRua, u.ramo.vento * 0.6)) bandeiraDeVento(o, u.porta[0] - 0.5 > u.x0 + 0.3 ? u.porta[0] - 0.5 : u.porta[1] + 0.6, 0.55, u.marca[0], u.ramo.icone, u.marca[1]);
     if (chance(r, 0.22) && !m.simples) escrever(o, escolher(r, ['PROMOÇÃO', 'LIQUIDA TUDO', 'ABERTO'] as const), u.x0 + 0.5, u.x1 - 0.5, u.piso + 1.7, u.piso + 1.95, -0.19, '#f4f1e8', { lado: 'esquerda' });
   }
   for (const [a, b] of garagens) {

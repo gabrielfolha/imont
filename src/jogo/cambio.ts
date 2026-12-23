@@ -17,6 +17,11 @@ export interface Comando {
 
 export const COMANDO_NEUTRO: Comando = { frente: 0, tras: 0, volante: 0, freioMao: 0 };
 export type ModoCambio = 'automatico' | 'manual';
+/** O que se escolhe nos ajustes: o câmbio que cada carro tem na ficha, ou o mesmo em todos. */
+export type EscolhaCambio = 'carro' | ModoCambio;
+
+/** Como se troca de marcha neste carro. Dupla embreagem e CVT também têm P R N D. */
+export const modoDe = (escolha: EscolhaCambio, { tipo }: Pick<Transmissao, 'tipo'>): ModoCambio => (escolha !== 'carro' ? escolha : tipo === 'manual' ? 'manual' : 'automatico');
 
 const LIMIAR = 0.08;
 const PARADO = 0.07;
@@ -30,6 +35,8 @@ const FREIO_ESPERA = 0.25;
 const INSISTIU = 0.4;
 /** Em modo de jogo, parado no freio por este tempo, o automático vai sozinho para P e segura o carro. */
 const TEMPO_P = 0.7;
+/** Freio de quem acabou de sentar ou de parar para isso e ainda não mexeu em nada. */
+export const PE_NO_FREIO = 0.6;
 
 /** As marchas da alavanca, na ordem em que aparecem no painel. No manual são as da ficha; o CVT não tem degraus. */
 export function alavanca(modo: ModoCambio, { tipo, marchas }: Pick<Transmissao, 'tipo' | 'marchas'>): Marcha[] {
@@ -39,11 +46,14 @@ export function alavanca(modo: ModoCambio, { tipo, marchas }: Pick<Transmissao, 
 
 /**
  * Frente acelera e trás freia, sempre. A marcha só muda pela alavanca: R engata a ré e volta para a
- * frente. No automático, o primeiro toque no acelerador tira do P; no manual, as marchas sobem e
- * descem em sequência. `emJogo` troca isso, no automático, pelo jeito dos jogos de ação.
+ * frente. No automático, o primeiro toque no acelerador tira do P; no manual, ele põe a primeira, e
+ * dali as marchas sobem e descem em sequência. A embreagem é do jogo: o motor não morre.
+ * `emJogo` troca os pedais, no automático, pelo jeito dos jogos de ação.
  */
 export class Cambio {
-  marcha: Marcha = 'P';
+  private agora: Marcha = 'P';
+  /** No manual não há P: até o primeiro toque no acelerador ou na alavanca, o pé segura o carro no freio. */
+  peNoFreio = false;
   private apertouFrente = false;
   private apertouTras = false;
   /** Há quanto tempo o acelerador está apertado. */
@@ -63,6 +73,21 @@ export class Cambio {
     this.zerar();
   }
 
+  get marcha(): Marcha {
+    return this.agora;
+  }
+
+  /** Quem mexe na alavanca já não está em descanso. */
+  set marcha(m: Marcha) {
+    this.agora = m;
+    this.peNoFreio = false;
+  }
+
+  /** Ainda está como quando sentou: em P ou, no manual, com o pé no freio. */
+  get descansando(): boolean {
+    return this.peNoFreio || this.agora === 'P';
+  }
+
   passo(c: Comando, velocidade: number, dt: number): { marcha: Marcha; acelerador: number; freio: number } {
     const frente = c.frente > LIMIAR;
     const tras = c.tras > LIMIAR;
@@ -75,7 +100,17 @@ export class Cambio {
       if (Math.abs(velocidade) > QUASE_PARADO) return { marcha: 'N', acelerador: 0, freio: Math.max(c.tras, FREIO_ESPERA) };
       this.engatar(this.esperando);
     }
-    if (this.modo === 'manual') return { marcha: this.marcha, acelerador: c.frente, freio: c.tras };
+    if (this.modo === 'manual') {
+      const pisou = novoFrente || this.acelerando > INSISTIU;
+      if (this.peNoFreio) {
+        if (!pisou) return { marcha: this.marcha, acelerador: 0, freio: Math.max(c.tras, PE_NO_FREIO) };
+        this.marcha = this.marcha === 'N' ? this.saida : this.marcha;
+      }
+      // quem parou em marcha alta sai em primeira, senão o carro mal se mexe
+      const alta = this.posicoes.indexOf(this.marcha) > this.posicoes.indexOf(this.saida) + 1;
+      if (novoFrente && alta && Math.abs(velocidade) < QUASE_PARADO) this.marcha = this.saida;
+      return { marcha: this.marcha, acelerador: c.frente, freio: c.tras };
+    }
     if (!c.emJogo) {
       // quem já vinha com o W apertado da tela anterior também sai, se insistir
       if ((novoFrente || this.acelerando > INSISTIU) && (this.marcha === 'P' || this.marcha === 'N')) this.marcha = 'D';
@@ -129,7 +164,20 @@ export class Cambio {
   /** A alavanca como outro motorista a deixou. Se este câmbio não tem a posição, fica no neutro ou, no automático, em P. */
   receber(marcha: Marcha): void {
     this.zerar();
-    if (this.modo === 'manual' && this.posicoes.includes(marcha)) this.marcha = marcha;
+    if (this.modo === 'manual' && this.posicoes.includes(marcha)) this.agora = marcha;
+  }
+
+  /**
+   * Toma o lugar de `velho` no mesmo carro, no meio do caminho: quem está andando continua na marcha
+   * em que está. `engatada` é a que o D tinha escolhido.
+   */
+  continuar(velho: Cambio, engatada: number): void {
+    if (velho.descansando) return;
+    const { marcha } = velho;
+    const ultima = this.posicoes.length - 1;
+    const aFrente = this.modo === 'automatico' ? 'D' : this.posicoes[Math.min(ultima, this.posicoes.indexOf('N') + Math.max(1, engatada))]!;
+    this.marcha = marcha === 'R' || marcha === 'N' ? marcha : aFrente;
+    if (velho.esperando) this.esperando = velho.esperando === 'R' ? 'R' : this.saida;
   }
 
   private engatar(marcha: Marcha): void {
@@ -146,6 +194,7 @@ export class Cambio {
 
   zerar(): void {
     this.marcha = this.modo === 'manual' ? 'N' : 'P';
+    this.peNoFreio = this.modo === 'manual';
     this.esperando = null;
     this.parado = this.acelerando = 0;
     this.apertouFrente = this.apertouTras = true;

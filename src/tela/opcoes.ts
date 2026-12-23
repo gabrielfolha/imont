@@ -1,4 +1,4 @@
-import { type Ajuda, type Opcoes, salvarOpcoes } from '../jogo/ajustes';
+import { type Ajuda, type BalancoCamera, type Opcoes, salvarOpcoes } from '../jogo/ajustes';
 import { escolha } from './escolha';
 
 type Grupo = ReturnType<typeof escolha>;
@@ -6,7 +6,7 @@ type Grupo = ReturnType<typeof escolha>;
 const naPagina: Grupo[] = [];
 
 /** As escolhas do jogador, cada uma num grupo de botões que salva na hora. `mudou` avisa o jogo. */
-export function gruposDeOpcoes(o: Opcoes, mudou: () => void): Record<'cambio' | 'comandos' | 'pedais' | 'cameraRe' | 'espelhoBaixa' | 'ajuda' | 'som', Grupo> {
+export function gruposDeOpcoes(o: Opcoes, mudou: () => void): Record<'cambio' | 'comandos' | 'pedais' | 'cameraRe' | 'espelhoBaixa' | 'balanco' | 'ajuda' | 'som', Grupo> {
   const trocar = <K extends keyof Opcoes>(chave: K) => (v: Opcoes[K]) => {
     o[chave] = v;
     salvarOpcoes(o);
@@ -14,10 +14,11 @@ export function gruposDeOpcoes(o: Opcoes, mudou: () => void): Record<'cambio' | 
     mudou();
   };
   const grupos = {
-    cambio: escolha<Opcoes['cambio']>('Câmbio', [
-      { valor: 'automatico', nome: 'Automático', nota: 'Só acelerar e frear. R engata a ré e, de novo, volta para a frente.' },
-      { valor: 'manual', nome: 'Manual', nota: 'Shift sobe a marcha e Ctrl desce. R engata a ré. A embreagem é automática.' },
-    ], () => o.cambio, trocar('cambio')),
+    cambio: escolha<Opcoes['caixa']>('Câmbio', [
+      { valor: 'carro', nome: 'De cada carro', nota: 'Os mais novos são automáticos. Os antigos e os simples são manuais: Shift sobe a marcha e Ctrl desce.' },
+      { valor: 'automatico', nome: 'Tudo automático', nota: 'Só acelerar e frear, em qualquer carro. R engata a ré e, de novo, volta para a frente.' },
+      { valor: 'manual', nome: 'Tudo manual', nota: 'Shift sobe a marcha e Ctrl desce, até nos automáticos. R engata a ré. A embreagem é com o jogo.' },
+    ], () => o.caixa, trocar('caixa')),
     comandos: escolha<Opcoes['direcao']>('Comandos', [
       { valor: 'teclado', nome: 'Teclado', nota: 'A e D giram. O volante fica onde está com o carro parado.' },
       { valor: 'trackpad', nome: 'Volante no trackpad', nota: 'Clique na rua para prender o ponteiro e deslize o dedo para girar. O volante fica onde o dedo parou. W e S nos pedais. Esc solta.' },
@@ -35,6 +36,11 @@ export function gruposDeOpcoes(o: Opcoes, mudou: () => void): Record<'cambio' | 
       { valor: 'sim', nome: 'Baixa sozinho', nota: 'Só nos carros modernos que têm isso: mostra a guia perto da roda. Nos outros ele fica parado.' },
       { valor: 'nao', nome: 'Fica parado', nota: 'Mostra sempre quem vem atrás, em todos os carros.' },
     ], () => (o.espelhoBaixa ? 'sim' : 'nao'), (v) => trocar('espelhoBaixa')(v === 'sim')),
+    balanco: escolha<BalancoCamera>('Balanço da câmera', [
+      { valor: 'desligado', nome: 'Desligado', nota: 'A câmera anda colada ao carro.' },
+      { valor: 'leve', nome: 'Leve', nota: 'Metade do balanço, para quem enjoa.' },
+      { valor: 'normal', nome: 'Normal', nota: 'Freada, curva e buraco jogam a cabeça como no carro.' },
+    ], () => o.balanco, trocar('balanco')),
     ajuda: escolha<Ajuda>('Ajuda na tela', [
       { valor: 'nenhuma', nome: 'Nenhuma', nota: 'Só o painel do carro, sem sensor nem câmera de ré. Valem os seus olhos e os espelhos.' },
       { valor: 'normal', nome: 'Normal', nota: 'O lugar no minimapa e o sensor de estacionamento. O resto é com você.' },

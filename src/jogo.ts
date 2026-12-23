@@ -203,11 +203,14 @@ export class Jogo {
       continuar: () => this.continuar(),
       garagem: () => this.abrirGaragem(),
       teclas: () => this.verTeclas(true),
-      opcoesMudaram: () => this.partida.trocarCambio(this.opcoes.cambio),
+      opcoesMudaram: () => this.partida.trocarCambio(this.opcoes.caixa),
     });
     this.mostrarCarro();
     this.hud.raiz.append(this.cameraRe.raiz);
-    this.painel = painelAjustes(this.ajustes, this.opcoes, () => this.usarAjuda());
+    this.painel = painelAjustes(this.ajustes, this.opcoes, () => {
+      this.usarAjuda();
+      this.partida.trocarCambio(this.opcoes.caixa);
+    });
     this.cuidado = new Cuidado(this.lugar);
     this.cuidado.receber();
     this.app.append(this.hud.raiz, ...this.cuidado.telas, this.menu.raiz, this.painel, this.teclas.raiz, this.cortina.raiz);
@@ -236,7 +239,7 @@ export class Jogo {
 
   /** Põe na rua o carro com esse id e liga nele tudo que não depende da medida do carro. */
   private embarcar(id: string, palco: Palco = escola(carroDe(id).ficha)): Bordo {
-    const b = new Bordo(this.J, this.cenario, this.irPara(palco.mapa), id, palco, this.ajustes, this.opcoes.cambio, this.visuais);
+    const b = new Bordo(this.J, this.cenario, this.irPara(palco.mapa), id, palco, this.ajustes, this.opcoes.caixa, this.visuais);
     this.povoar(b.partida);
     const { quebra } = b.partida;
     b.partida.aoBater = (e) => {
@@ -270,7 +273,7 @@ export class Jogo {
 
   /** Volante, câmera e mapas na medida do carro que está no bordo. */
   private ligar(b: Bordo): void {
-    this.entrada.usarVolante(b.partida.carro.geometria.volanteMaximo);
+    this.entrada.usarVolante(b.partida.carro.geometria.volanteMaximo, b.ficha.freioEletrico);
     this.cameras.ficha = b.ficha;
     this.cameraRe.usarCarro(b.modelo, b.ficha);
     this.hud.porMapas(b.minimapa, b.pneus);
@@ -454,7 +457,7 @@ export class Jogo {
     this.fecharExpediente();
     if (turno) return this.abrirExpediente(turno);
     if (this.partida.palco.mapa.id !== 'jabuticabas') this.trocarBordo(this.opcoes.carro);
-    this.partida.trocarCambio(this.opcoes.cambio);
+    this.partida.trocarCambio(this.opcoes.caixa);
     this.partida.comecar(aula!);
     this.elenco.zerar();
     this.aoComeco();
@@ -526,7 +529,7 @@ export class Jogo {
     abrir(carro, palco, pronto) {
       const trocar = () => {
         jogo.trocarBordo(carro, palco);
-        jogo.partida.trocarCambio(jogo.opcoes.cambio);
+        jogo.partida.trocarCambio(jogo.opcoes.caixa);
         jogo.aoComeco();
         jogo.hud.raiz.hidden = false;
         pronto();
@@ -895,6 +898,7 @@ export class Jogo {
     const tecla = (...c: string[]) => this.tela === 'jogando' && !this.aPe.fora && this.entrada.tecla(...c);
     const olhar = { esquerda: tecla('KeyZ'), direita: tecla('KeyX'), tras: tecla('KeyV') };
     if (this.tela === 'apresentando' && this.cameras.apresentou) this.comecar();
+    this.cameras.balanco.sentir(p.carro, this.opcoes.balanco, dt);
     if (!this.aPe.enquadrar(camera, dt, dosOlhos)) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, this.manobrando(), dt);
     this.aPe.suavizar(camera, dt);
     this.aPe.desenhar(passou, dosOlhos);

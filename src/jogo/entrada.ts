@@ -91,8 +91,9 @@ export class Entrada {
     new Setinha(alvo, () => this.ativo && !this.preso);
   }
 
-  /** Cada carro tem o seu curso de volante, em radianos do centro ao batente. */
-  usarVolante(maximo: number): void {
+  /** Cada carro tem o seu curso de volante, em radianos do centro ao batente, e o seu freio de mão. */
+  usarVolante(maximo: number, freioEletrico = false): void {
+    this.freioDeMao.eletrico = freioEletrico;
     this.maximo = maximo;
     this.volante = new VolanteTeclado(maximo);
   }

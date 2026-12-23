@@ -20,6 +20,8 @@ export interface Frente {
   portao: TipoPortao;
   /** Altura da parte cheia. Sem ela, é sorteada na medida do tipo. */
   altura?: number;
+  /** De que lado fica o padrão de luz. Sem ele, é sorteado. */
+  padrao?: 'esquerda' | 'direita';
 }
 
 /** Lado do pilar em que o portão se prende. */
@@ -33,6 +35,14 @@ const PASSO_DEGRAU = 2.5;
 export const degrausDoMuro = (comprimento: number, desnivel: number): number => (Math.abs(desnivel) > 0.12 ? Math.max(1, Math.round(comprimento / PASSO_DEGRAU)) : 1);
 /** Altura do portão acima da ponta mais alta da calçada dele. */
 export const altoDoPortao = (tipo: TipoFrente, muro: number, carro: boolean): number => (tipo === 'cerca' ? 1.1 : Math.max(carro ? 2.0 : 1.95, tipo === 'muroAlto' ? muro : 0));
+
+/** O pilar do padrão de luz: meio lado, altura e quanto entra no quintal. Sai para trás da cerca, e ali também se bate. */
+export const PADRAO = { meio: 0.2, alto: 2.45, z0: -0.26, z1: 0.005 };
+/** O meio do pilar do padrão, na divisa. Toco de muro entre dois prédios não tem, nem a frente em que ele cairia no portão. */
+export function lugarDoPadrao(largura: number, vaos: readonly (readonly [number, number])[], lado: 'esquerda' | 'direita'): number | null {
+  const x = lado === 'esquerda' ? PADRAO.meio : largura - PADRAO.meio;
+  return largura > 3.5 && !vaos.some((v) => x > v[0] - 0.45 && x < v[1] + 0.45) ? x : null;
+}
 
 /**
  * Muro, grade ou cerca na frente do terreno, em degraus onde a rua sobe, com os portões abertos nele.
@@ -78,15 +88,16 @@ export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): { topo: number
       if (lado > 0.1 && lado < f.largura - 0.7) interfone(m, lado, f.chao(lado), 0);
     }
   }
-  // o padrão de luz fica num pilar próprio, na divisa; toco de muro entre dois prédios não tem
-  const xp = chance(r, 0.5) ? 0.2 : f.largura - 0.2;
-  const y = f.chao(xp);
+  // o padrão de luz fica num pilar próprio; o sorteio sai sempre, para não mudar o que vem depois dele
+  const sorteado = chance(r, 0.5) ? 'esquerda' : 'direita';
+  const xp = lugarDoPadrao(f.largura, vaos, f.padrao ?? sorteado);
   let padrao: readonly [number, number] | undefined;
-  if (f.largura > 3.5 && !vaos.some((v) => xp > v[0] - 0.45 && xp < v[1] + 0.45)) {
-    const t = y + 2.45;
+  if (xp !== null) {
+    const y = f.chao(xp);
+    const t = y + PADRAO.alto;
     padrao = [xp + 0.1, t + 1.75];
     m.com({ solo: y }, () => {
-      m.caixa(xp - 0.2, xp + 0.2, y - 0.4, t, -0.26, 0.005, p.parede, 'ftedc', { topo: t });
+      m.caixa(xp - PADRAO.meio, xp + PADRAO.meio, y - 0.4, t, PADRAO.z0, PADRAO.z1, p.parede, 'ftedc', { topo: t });
       medidor(m, xp, y, 0.005, t + 1.7);
       m.tubo([xp + 0.1, t, 0], [xp + 0.1, t + 1.75, 0], 0.03, ZINCO, 6);
     });

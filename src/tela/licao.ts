@@ -55,5 +55,22 @@ export class LicaoRe {
   }
 }
 
+const CHAVE_MANUAL = 'imont.sabe.manual';
+
+/** As teclas da marcha, uma vez na vida: quando ele sai com o primeiro carro manual. */
+export class LicaoManual {
+  private sabe = ler(CHAVE_MANUAL) === true;
+
+  constructor(private readonly avisar: (texto: string, segundos: number) => void) {}
+
+  /** Uma vez por quadro. Antes de o carro andar a dica se perderia atrás do menu ou do aviso do freio de mão. */
+  olhar({ dirigindo, cambio, carro }: Pick<Partida, 'dirigindo' | 'cambio' | 'carro'>): void {
+    if (this.sabe || !dirigindo || cambio.modo !== 'manual' || cambio.descansando || Math.abs(carro.velocidade) < 0.6) return;
+    this.sabe = true;
+    gravar(CHAVE_MANUAL, true);
+    this.avisar('Carro manual: Shift sobe a marcha, Ctrl desce', 5);
+  }
+}
+
 /** Antes se guardava só `true`, de quem já tinha engatado a ré. */
 const lidas = (v: unknown): number => (v === true ? VEZES : typeof v === 'number' ? v : 0);

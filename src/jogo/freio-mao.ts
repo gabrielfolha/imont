@@ -5,10 +5,12 @@ const ANDANDO = 0.5;
 
 /**
  * Alavanca do freio de mão. Um toque puxa e ela fica; outro toque solta. Com o carro andando, segurar
- * puxa só enquanto se segura, para dar um puxão numa curva sem esquecer a alavanca em cima.
+ * puxa só enquanto se segura, para dar um puxão numa curva sem esquecer a alavanca em cima. Quem segura
+ * até o carro parar fica com ele puxado. No de botão, andando, soltar a tecla sempre solta o freio.
  */
 export class FreioDeMao {
   puxado = false;
+  eletrico = false;
   private apertada = false;
   private puxao = false;
   private tempo = 0;
@@ -20,7 +22,7 @@ export class FreioDeMao {
       this.puxao = this.puxado && Math.abs(velocidade) > ANDANDO;
       this.tempo = 0;
     } else if (tecla) this.tempo += dt;
-    else if (this.apertada && this.puxao && this.tempo > PUXAO) this.puxado = false;
+    else if (this.apertada && this.puxao && Math.abs(velocidade) > ANDANDO && (this.eletrico || this.tempo > PUXAO)) this.puxado = false;
     this.apertada = tecla;
     return this.puxado;
   }
