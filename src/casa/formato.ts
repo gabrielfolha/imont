@@ -42,7 +42,7 @@ export interface Tinta {
    * O que se desenha por cima: `placas` são as juntas do porcelanato, de tantos em tantos metros; `espinha` são os blocos
    * soltos em espinha de peixe; `ripado` são ripas em pé.
    */
-  relevo?: { tipo: 'placas'; lado: number; junta: string } | { tipo: 'espinha'; bloco: number; tons: readonly string[] } | { tipo: 'ripado'; passo: number };
+  relevo?: { tipo: 'placas'; lado: number; junta: string } | { tipo: 'espinha'; bloco: number; junta: string; tons: readonly string[] } | { tipo: 'ripado'; passo: number };
 }
 
 export interface Andar {
@@ -71,6 +71,10 @@ export interface Comodo {
   rodape?: string;
   /** Aberto para fora, como garagem e sacada: aparece de longe, com a fachada. */
   aberto?: boolean;
+  /** Cômodos com o mesmo nome aqui são um vão de ar só, sem porta no meio: dividem a luz da janela e a da lâmpada. */
+  junto?: string;
+  /** De noite a luz daqui fica acesa mesmo sem ninguém. */
+  acesa?: boolean;
   /** Onde fica a lâmpada do teto. */
   lampada?: readonly [x: number, z: number];
 }
