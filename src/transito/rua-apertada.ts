@@ -18,7 +18,7 @@ const PENSA = 13;
 /** Parado no canto há mais que isto, em segundos: pisca o farol para o outro vir, e liga o alerta. */
 const [CHAMA, ALERTA] = [0.6, 1.2];
 /** Devagar assim, em m/s, se passa no aperto: para saber quanto demora. */
-const PASSANDO = 3.2;
+const PASSANDO = 3.8;
 /** Segundos de frente um para o outro até alguém dar ré. */
 const TEIMA = 3;
 /** Quantos apertos colados um no outro se tomam de uma vez. */
@@ -56,16 +56,13 @@ export class RuaApertada {
   /** O que segura este carro por causa de quem vem: a vez no aperto, um lugar em que não cabe, alguém já na frente dele. */
   passo(m: Motorista, lider: number, dt: number): Frente[] {
     this.largar(m);
-    m.encosta = this.vemAlguem(m);
     const saida: Frente[] = [];
     const espera = this.vez(m, lider);
-    if (espera !== null) {
-      saida.push({ metros: Math.max(0.05, espera), v: 0, sobra: 0.3 });
-      // vai parar para o outro passar: já chega para o canto
-      if (espera < PENSA) m.encosta = true;
-    }
+    if (espera !== null) saida.push({ metros: Math.max(0.05, espera), v: 0, sobra: 0.3 });
+    // vai parar para o outro passar: já chega para o canto
+    m.encosta = ((espera !== null && espera < PENSA) || this.vemAlguem(m)) && m.vaiParaOCanto();
     const antes = m.naGuia;
-    m.naGuia = espera !== null && espera < 3 && m.v < 0.3 ? antes + dt : m.v > 0.6 ? 0 : antes;
+    this.contar(m, espera, dt);
     if (antes < CHAMA && m.naGuia >= CHAMA) m.lampejo = this.rua.tempo + 0.9;
     m.aguarda = espera !== null && m.naGuia > ALERTA;
     const naoCabe = this.naoCabe(m);
@@ -73,6 +70,11 @@ export class RuaApertada {
     const deFrente = this.deFrente(m, dt);
     if (deFrente) saida.push(deFrente);
     return saida;
+  }
+
+  /** Há quanto tempo espera a vez, parado na boca do aperto. */
+  private contar(m: Motorista, espera: number | null, dt: number): void {
+    m.naGuia = espera !== null && espera < 3 && m.v < 0.3 ? m.naGuia + dt : m.v > 0.6 ? 0 : m.naGuia;
   }
 
   /** Devolve os apertos de que já saiu. Quem ficou esperando ganha um toquinho de agradecimento. */
@@ -113,24 +115,25 @@ export class RuaApertada {
     return null;
   }
 
-  /**
-   * Quem cansou das regras não espera a vez, mas também não entra num aperto que é de outro: toma o que está livre.
-   * Metros até onde para. Com `teima`, só respeita quem está andando.
-   */
-  vezNoOlho(m: Motorista, teima: boolean): number | null {
+  /** Metros até onde para quem cansou das regras: ele ainda respeita quem está no aperto, e quem espera por ele há mais tempo. */
+  vezNoOlho(m: Motorista, dt: number): number | null {
     this.largar(m);
-    m.encosta = this.vemAlguem(m);
+    m.encosta = this.vemAlguem(m) && m.vaiParaOCanto();
+    const espera = this.boca(m);
+    this.contar(m, espera, dt);
+    return espera;
+  }
+
+  private boca(m: Motorista): number | null {
     for (const t of m.rota) {
       if (t.ini > m.s + PENSA) return null;
-      const outra = this.folgas.outra(t.via);
       for (const { a, de, ate } of this.de(t.via)) {
         if (m.s - m.veiculo.comprimento > t.ini + ate || m.apertos.has(a)) continue;
         const falta = t.ini + de - PARA - m.s;
         if (falta > PENSA) return null;
-        const dono = outra && this.rua.motoristas.some((o) => o !== m && o.apertos.has(a) && this.rua.dirige(o) && !(teima && o.v < 0.4) && o.rota.some((w) => w.via === outra));
-        // nem num aperto que não tem onde parar depois dele
-        if (falta > -PARA && (dono || (outra && !teima && !this.saida(m, a, t, SEGUIDOS)))) return falta;
-        m.apertos.add(a);
+        const leva = falta > -PARA ? this.podeEntrar(m, a, t, falta) : [a];
+        if (!leva) return falta;
+        this.entrar(m, leva, t.via);
       }
     }
     return null;
@@ -195,7 +198,7 @@ export class RuaApertada {
 
   /** Quem tem o número menor passa antes: o que chega primeiro, sem o carro parado do seu lado; quem já esperou muito passa na frente de uma fila. */
   private pressa(m: Motorista, a: Aperto, via: Via, falta: number): number {
-    return Math.max(0, falta) / Math.max(2.5, m.v) - Math.min(20, m.naGuia) * 0.4 + (a.tapa.size === 1 && a.tapa.has(via.id) ? 1.5 : 0) + (a.ultimo === via.id ? a.seguidos * 1.2 : 0) + m.id * 1e-4;
+    return Math.max(0, falta) / Math.max(2.5, m.v) - Math.min(40, m.naGuia) * 0.6 + (a.tapa.size === 1 && a.tapa.has(via.id) ? 1.5 : 0) + (a.ultimo === via.id ? a.seguidos * 2.5 : 0) + m.id * 1e-4;
   }
 
   /** Há onde parar depois deste aperto? Os outros que precisa tomar junto, ou nulo se a saída está cheia. */

@@ -50,6 +50,12 @@ const LADOS = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, 2.2, 2.7, 3.2, 3.7] as c
 const LA_LONGE = 80;
 /** Mais rápido que isto, em m/s, está andando. */
 const ANDA = 0.4;
+/** Quem espera com razão e volta a poder andar tem isto, em segundos, para sair pelas regras. */
+const SAI_JA = 4.5;
+/** Quem acabou de ganhar a vez no cruzamento já conta como quem anda nele, por tantos segundos. */
+const ENTRANDO = 3;
+/** Metros à frente em que quem tem a vez no cruzamento ainda olha quem passa por ele pelo olho. */
+const NO_MEIO = 12;
 
 /** O que a rua responde a quem vai pelo olho. */
 export interface RuaDeTodos {
@@ -89,19 +95,25 @@ interface Vista {
 }
 
 export class Destrava {
+  /** Desde quando cada um tem a vez em algum cruzamento. */
+  private readonly foi = new WeakMap<Motorista, number>();
+
   constructor(private readonly rua: RuaDeTodos) {}
 
   /** Conta há quanto tempo este carro não sai do lugar, fora do sinal fechado. */
   contar(m: Motorista, dt: number): void {
+    if (!m.passes.size) this.foi.delete(m);
+    else if (!this.foi.has(m)) this.foi.set(m, this.rua.tempo);
     const b = m.manobra;
     const daFrente = m.v < ANDA && m.atrasDe && this.rua.dirige(m.atrasDe) ? m.atrasDe : null;
     const manobra = daFrente?.manobra && !daFrente.recua && daFrente.imovel < MANOBRANDO;
     m.comRazao = this.noSinal(m) || !!manobra || !!daFrente?.comRazao;
-    m.vendoPassar = (m.aguarda && this.passaAlguem(m)) || !!daFrente?.vendoPassar;
+    m.vendoPassar = ((m.aguarda || m.naVez > 0) && this.passaAlguem(m)) || !!daFrente?.vendoPassar;
     if (m.naVaga || (b && !m.recua && b.v > 0.05) || m.s > m.avanco + ANDOU || m.s < m.avanco - OUTRA_VIAGEM || (m.linha?.portas ?? 0) > 0) {
       m.imovel = 0;
       m.avanco = m.s;
     } else if (!m.comRazao) m.imovel += m.vendoPassar ? dt * DANDO_A_VEZ : dt;
+    else if (!m.peloOlho) m.imovel = Math.min(m.imovel, CANSA.de - SAI_JA);
   }
 
   /** Vem alguém da outra mão, andando? */
@@ -142,7 +154,7 @@ export class Destrava {
     if (linha !== null) saida.push({ metros: Math.max(0.05, linha), v: 0, sobra: 0.35 });
     const faixa = this.faixa(m);
     if (faixa !== null) saida.push({ metros: Math.max(0.05, faixa), v: 0, sobra: 0.35 });
-    const aperto = this.rua.apertada.vezNoOlho(m, m.imovel > FILA_MORTA);
+    const aperto = this.rua.apertada.vezNoOlho(m, dt);
     if (aperto !== null) saida.push({ metros: Math.max(0.05, aperto), v: 0, sobra: 0.3 });
     const { livre, bate } = this.olhar(m, RENTE, OLHA);
     m.atrasDe = null;
@@ -298,11 +310,19 @@ export class Destrava {
     if (this.olhar(m, RENTE, inteiro).livre < inteiro) return falta;
     for (const o of this.rua.motoristas) {
       if (o === m || !this.rua.dirige(o)) continue;
-      const anda = o.v > ANDA;
+      const anda = o.v > ANDA || this.rua.tempo - (this.foi.get(o) ?? this.rua.tempo) < ENTRANDO;
       if (anda && [...o.passes].some((q) => cruza.has(q.via.id) && q.ini + q.via.linha.total > o.s - o.veiculo.comprimento)) return falta;
     }
     for (const v of cruza) if (this.rua.vemVindo(m, v, Math.min(tempo, 7))) return falta;
     return passes();
+  }
+
+  /** Quem tem a vez e já entra no cruzamento só não passa por cima de quem anda ali pelo olho, sem vez nenhuma. */
+  noMeio(m: Motorista): Frente | null {
+    if (![...m.passes].some((t) => t.ini < m.s + NO_MEIO && t.ini + t.via.linha.total > m.s)) return null;
+    if (!this.rua.motoristas.some((o) => o !== m && o.peloOlho > 0 && Math.hypot(o.pose.x - m.pose.x, o.pose.z - m.pose.z) < NO_MEIO + 8)) return null;
+    const { livre, bate } = this.olhar(m, RENTE, NO_MEIO, this.coisas(m).filter((c) => (c.quem?.peloOlho ?? 0) > 0));
+    return bate ? { metros: Math.max(0.05, livre), v: 0, sobra: 0.45 } : null;
   }
 
   /** Metros até a faixa em que alguém atravessa. */
