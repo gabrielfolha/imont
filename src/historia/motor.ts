@@ -328,7 +328,10 @@ export class Motor {
     const alvo = p.para ? a.lugares[p.para]! : null;
     const ate = alvo ? Math.hypot(alvo.porta.x - l.x, alvo.porta.z - l.z) : null;
     const t = this.pessoa(id).temperamento;
-    const reparos = t ? viajar(t, p.animo, l, this.sentido, pancada, ate, this.celularAberto) : pancada ? (['batida'] as Reparo[]) : [];
+    // com outra pessoa a deixar antes, a volta é dela: ninguém desconfia do caminho até ficar sozinho com o motorista
+    const dividida = Object.values(a.pessoas).some((o) => o !== p && o.onde === 'abordo' && o.para && o.para !== p.para);
+    if (dividida) p.animo.maisPerto = NUNCA;
+    const reparos = t ? viajar(t, p.animo, l, this.sentido, pancada, dividida ? null : ate, this.celularAberto) : pancada ? (['batida'] as Reparo[]) : [];
     for (const r of reparos) if (r !== 'conversa' || this.pessoa(id).puxaAssunto !== false) this.falou(id, t && falar.tem(`corrida.${t}.${r}`) ? `@corrida.${t}.${r}` : `@corrida.${r}`);
     if (ate === null || l.pe) return;
     const longe = ate > DESCE_ATE;
