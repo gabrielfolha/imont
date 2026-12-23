@@ -254,9 +254,9 @@ export class Frota {
     }
   }
 
-  /** Quem está encostado num carro acordado não dorme: o outro o acordaria no passo seguinte. */
+  /** Quem está encostado num carro acordado, ou debaixo de algo que ainda se mexe, não dorme: o outro o acordaria no passo seguinte. */
   private adormecer(acordados: readonly NaRua[]): void {
-    const prontos = new Set(acordados.filter((c) => c.quieto >= TEMPO_CALMO));
+    const prontos = new Set(acordados.filter((c) => c.quieto >= TEMPO_CALMO && !this.mundo.inquietos.has(c.carro)));
     if (prontos.size === 0) return;
     const juntos = this.mundo.juntos.map((par) => par.map((m) => this.porObjeto.get(m.objeto)));
     for (let mudou = true; mudou; ) {
