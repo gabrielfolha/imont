@@ -151,7 +151,9 @@ function parametros(tags) {
     const alca = tags.highway.endsWith('_link');
     if (alca) largura = c.largura[mao];
     // mão única: uma faixa e vaga dos dois lados (6,2 m) ou as faixas e uma fila de vagas; mão dupla: a tabela, mais as faixas além de duas
-    else if (mao) largura = faixas === 1 ? 6.2 : faixas * FAIXA + VAGA;
+    // mão única de uma faixa só (Ivaí, Paraná, Iguaçu): uma faixa de 3,3 m e vaga de um lado, não dos dois. Com 6,2 m
+    // a rua parecia de mão dupla e ninguém sabia qual era a contramão.
+    else if (mao) largura = faixas === 1 ? 3.3 + VAGA : faixas * FAIXA + VAGA;
     // mão dupla com quatro faixas ou mais é avenida de passagem: faixas de 3,1 m e nada de fila de vagas na conta
     else largura = faixas >= 4 ? faixas * 3.1 + 0.6 : c.largura[0] + Math.max(0, faixas - 2) * FAIXA;
     const parar = (lado) => tags[`parking:${lado}`] ?? tags['parking:both'] ?? tags[`parking:lane:${lado}`] ?? tags['parking:lane:both'];
