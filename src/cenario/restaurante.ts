@@ -92,12 +92,12 @@ function fachada(b: Montador, m: Materiais): void {
   // tapete da porta até a guia: é aqui que o carro para
   for (const [cor, l, z, y] of [['#c9b88e', 1.95, 1.98, 0.012], ['#7a2320', 1.7, 1.8, 0.02]] as const) b.por(m.liso(cor, 0.95), tapete(PORTA.x, l, z), 0, y, 0, NO_CHAO);
   // vasos dos lados da porta
-  for (const s of [-1, 1]) {
+  for (const s of [-1, 1]) b.peca('vaso', PORTA.x + s * 1.65, -0.37, () => {
     const x = PORTA.x + s * 1.65;
     const y = piso(x);
     b.caixa(m.parede('#a9603d'), x - 0.27, x + 0.27, y - 0.1, y + 0.6, -0.64, -0.1, 1);
     moita(b.malha, x, y + 0.6, -0.37, 0.34, 0.85, 'larga', r, 14);
-  }
+  });
 }
 
 /** Um pano retangular na frente de `x`, deitado na calçada em ladeira. */
@@ -129,9 +129,11 @@ function caixaListrada(l: number, altura: number, c: number): BoxGeometry {
 function posto(b: Montador, m: Materiais): void {
   const { x } = QUADRO;
   const y = calcada(x);
-  b.caixa(m.madeira, x - 0.35, x + 0.35, y - 0.1, y + 1.06, -1, -0.6, 1);
-  b.caixa(m.liso('#3b2416', 0.5), x - 0.4, x + 0.4, y + 1.06, y + 1.12, -1.04, -0.56, 1);
-  placa(b, 'manobrista', x, y + 0.72, -1.006, 0.66, Math.PI);
+  b.peca('balcao', x, -0.8, () => {
+    b.caixa(m.madeira, x - 0.35, x + 0.35, y - 0.1, y + 1.06, -1, -0.6, 1);
+    b.caixa(m.liso('#3b2416', 0.5), x - 0.4, x + 0.4, y + 1.06, y + 1.12, -1.04, -0.56, 1);
+    placa(b, 'manobrista', x, y + 0.72, -1.006, 0.66, Math.PI);
+  });
   b.caixa(m.liso('#3b2416', 0.6), x - 0.6, x + 0.6, y + 1.08, y + 2.12, -0.05, 0, 1, ENFEITE);
   placa(b, 'chaves', x, y + 1.6, -0.056, 1.12, Math.PI);
 }

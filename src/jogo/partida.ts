@@ -8,6 +8,7 @@ import { type Encosto, Mundo } from '../fisica/mundo';
 import type { Dono } from '../mapa/identidade';
 import type { Missao } from '../mapa/missoes';
 import { type Objeto, assentar } from '../mapa/objetos';
+import { Quebra } from '../quebra/quebra';
 import type { Ajustes } from './ajustes';
 import { Sonda } from './arredores';
 import { ANGULO_ACEITO, type Encaixe, type Resultado, medir, pontuar } from './avaliacao';
@@ -114,6 +115,9 @@ export class Partida {
   /** Mede o que há em volta do carro. */
   sonda!: Sonda;
   readonly mundo: Mundo;
+  /** O que os carros derrubam. */
+  readonly quebra: Quebra;
+  private versaoDaRua = 0;
   private readonly fixos: readonly Objeto[];
   private readonly contato = new Map<Objeto, number>();
   /** Acabou de sentar: o que já estava encostado não é toque dele. */
@@ -144,6 +148,7 @@ export class Partida {
     this.fixos = [...soltos.filter((o) => o.forma.tipo !== 'carro'), ...mapa.fixos];
     this.mundo = new Mundo(J, mapa.malhas(), [...this.fixos]);
     this.frota = new Frota(this.mundo, soltos, 1, mapa.piso);
+    this.quebra = new Quebra(this.mundo, mapa.altura);
     this.incomodo = mapa.id === 'jabuticabas' ? new Incomodo(this.frota, (x, z, raio) => mapa.fixosPerto(x, z, raio), vizinhancaDaRua(this.missoes)) : null;
     const { x, z, rumo, y } = this.missao.inicio;
     const { cor, placa, dono } = palco.carro ?? { cor: COR_DO_JOGADOR, dono: DO_JOGADOR };
@@ -229,8 +234,9 @@ export class Partida {
     return medirPortas(quem.carro.ficha, pos, rumoDe(rot), this.todosMenos(quem));
   }
 
+  /** Os outros carros e o mapa como está agora: sem o que voou, com o que ficou caído. */
   private todosMenos(quem: CarroDaRua): Objeto[] {
-    return [...this.frota.carros.filter((c) => c !== quem).map((c) => c.objeto), ...this.fixos];
+    return [...this.frota.carros.filter((c) => c !== quem).map((c) => c.objeto), ...this.fixos.flatMap((o) => this.quebra.resta(o))];
   }
 
   private porAoVolante(quem: CarroDaRua): void {
@@ -260,8 +266,10 @@ export class Partida {
     this.manobra = planejar(this.missao, ficha);
     const trocou = this.dele !== this.daMissao;
     this.frota.repor();
+    this.quebra.repor();
     this.incomodo?.zerar();
     this.porAoVolante(this.daMissao);
+    if (this.quebra.versao !== this.versaoDaRua) this.olharEmVolta();
     const { x, z, rumo, y } = this.missao.inicio;
     const { pos, rot } = assentar(ficha, x, z, rumo, (a, b) => this.palco.mapa.altura(a, b, y));
     this.carro.colocar(pos, rot);
@@ -308,7 +316,9 @@ export class Partida {
     this.aoTirar(c);
   }
 
+  /** Refaz a lista do que está no caminho: chegou ou saiu um carro, ou alguma coisa caiu ou voltou ao lugar. */
   private olharEmVolta(): void {
+    this.versaoDaRua = this.quebra.versao;
     this.obstaculos = this.todosMenos(this.dele);
     this.sonda.trocarObjetos(this.obstaculos);
   }
@@ -333,6 +343,8 @@ export class Partida {
     const v = this.carro.velocidade;
     if (this.dirigindo) this.dirigir(this.peNoFreio ? this.esperar(c) : c, terminou, v);
     this.frota.passo(PASSO);
+    this.quebra.passo(PASSO);
+    if (this.quebra.versao !== this.versaoDaRua) this.olharEmVolta();
     for (const i of this.mundo.impactos) this.aoImpacto(i);
     this.relogio += PASSO;
     if (this.dirigindo) this.contarToques();
@@ -492,9 +504,14 @@ export class Partida {
     return this.manobra.via.ver(pos[0], pos[2], rumoDe(rot));
   }
 
+  /** Quanto do último passo já se vê, de 0 a 1: tudo que anda é desenhado entre os dois últimos. */
+  get entrePassos(): number {
+    return this.sobra / PASSO;
+  }
+
   /** Estado de um carro para desenhar agora, entre os dois últimos passos. Sem dizer qual, o do jogador. */
   foto(quem: CarroDaRua = this.dele): FotoCarro {
-    return this.frota.foto(quem, this.sobra / PASSO);
+    return this.frota.foto(quem, this.entrePassos);
   }
 
   /** Maior escorregamento entre as rodas e se alguma raspa na guia, para o som. */
@@ -507,6 +524,7 @@ export class Partida {
   }
 
   destruir(): void {
+    this.quebra.destruir();
     this.mundo.destruir();
   }
 }

@@ -5,6 +5,7 @@ import type { LoteMontado } from '../lotes';
 import type { Malha, P3 } from '../malha';
 import { sorteio } from '../ruido';
 import { escrever } from './escritos';
+import { type Fio, pontoDoFio } from './fiacao';
 
 const ALTO = 9.1;
 const POSTE = acabamento('concreto', '#b9b5ab', { sujeira: 0.45, baixo: 'mofo', falha: 0.12 });
@@ -33,8 +34,9 @@ const PASSAM: readonly { lado: number; y: number; raio: number; barriga: number 
 ];
 
 /** Fio frouxo entre dois pontos. Só o cabo grosso faz sombra: a dos finos viraria uma pauta de música no asfalto. */
-function fio(m: Malha, a: P3, b: P3, barriga: number, raio: number, partes: number): void {
-  const no = (t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - barriga * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+function fio(m: Malha, f: Fio, partes: number): void {
+  const { raio } = f;
+  const no = (t: number): P3 => pontoDoFio(f, t);
   m.com({ classe: raio > 0.012 ? 'grosso' : 'longe' }, () => { for (let i = 0; i < partes; i++) m.tubo(no(i / partes), no((i + 1) / partes), raio, PRETO, 3); });
 }
 
@@ -49,12 +51,12 @@ function transformador(m: Malha): void {
     m.em({ x, z: 0, dx: Math.cos(a), dz: Math.sin(a) }, () => m.caixa(0.26, 0.36, 6.32, 6.95, -0.012, 0.012, CINZA, 'ftdcb'));
   }
   for (const z of [-0.12, 0, 0.12]) m.tubo([x, 7.12, z], [x, 7.34, z], 0.032, LOUCA, 7, 0.02);
-  for (const [z, l] of [[-0.12, -0.85], [0, 0.35], [0.12, 0.85]] as const) fio(m, [x, 7.34, z], [l, 8.55, 0.08], -0.08, 0.007, 4);
+  for (const [z, l] of [[-0.12, -0.85], [0, 0.35], [0.12, 0.85]] as const) fio(m, { de: [x, 7.34, z], ate: [l, 8.55, 0.08], barriga: -0.08, raio: 0.007 }, 4);
 }
 
 /** Um poste de concreto com cruzeta, rede baixa, braço de luz e, um a cada três, transformador. */
 export function desenharPoste(m: Malha, pe: Pe, i: number, r: Sorte): void {
-  m.em(pe, () => m.com({ solo: 0, semente: r() }, () => {
+  m.em(pe, () => m.peca('poste', 0, 0, () => m.com({ solo: 0, semente: r() }, () => {
     m.marcar('poste');
     m.tubo([0, -0.4, 0], [0, 2.4, 0], 0.15, POSTE, 12, 0.137);
     m.calado(() => {
@@ -93,7 +95,7 @@ export function desenharPoste(m: Malha, pe: Pe, i: number, r: Sorte): void {
         }
       }
     });
-  }));
+  })));
 }
 
 /** O poste visto de longe: só a haste, a cruzeta e o braço de luz. */
@@ -115,15 +117,15 @@ const preso = ({ x, y, z, dx, dz }: Pe, p: (typeof PASSAM)[number]): P3 => {
 export function ligarPostes(m: Malha, a: Pe, b: Pe): void {
   // na esquina os dois lados da rua podem estar trocados: o fio vai para a ponta mais perto, sem cruzar
   const troca = a.dx * b.dx + a.dz * b.dz < 0 ? -1 : 1;
-  m.calado(() => { for (const p of PASSAM) fio(m, preso(a, p), preso(b, { ...p, lado: p.lado * troca }), p.barriga, p.raio, p.y < 6 ? 12 : 9); });
+  const fios = PASSAM.map((p): Fio => ({ de: preso(a, p), ate: preso(b, { ...p, lado: p.lado * troca }), barriga: p.barriga, raio: p.raio }));
+  m.vao(a, b, fios, () => m.calado(() => fios.forEach((f, i) => fio(m, f, PASSAM[i]!.y < 6 ? 12 : 9))));
 }
 
 /** O ramal que desce do poste até a casa e, em algumas, o da internet. */
 export function puxarRamal(m: Malha, pe: Pe, casa: P3, r: Sorte): void {
-  m.calado(() => {
-    fio(m, preso(pe, PASSAM[4]!), casa, 0.35, 0.011, 7);
-    if (chance(r, 0.6)) fio(m, preso(pe, PASSAM[8]!), [casa[0], casa[1] - 0.35, casa[2] + 0.12], 0.45, 0.006, 7);
-  });
+  const fios: Fio[] = [{ de: preso(pe, PASSAM[4]!), ate: casa, barriga: 0.35, raio: 0.011 }];
+  if (chance(r, 0.6)) fios.push({ de: preso(pe, PASSAM[8]!), ate: [casa[0], casa[1] - 0.35, casa[2] + 0.12], barriga: 0.45, raio: 0.006 });
+  m.vao(pe, null, fios, () => m.calado(() => fios.forEach((f) => fio(m, f, 7))));
 }
 
 /** Os postes de uma rua, a fiação de um para o outro e o ramal que desce para o padrão de cada casa. */

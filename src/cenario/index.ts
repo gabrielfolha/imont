@@ -1,6 +1,7 @@
 import { FogExp2, type Group, type Material, Scene, type WebGLRenderer } from 'three';
 import type { Mapa } from '../mapa/mapa';
 import { ehRua } from '../mapa/pedacoRua';
+import { alturaChao } from '../mapa/terreno';
 import type { Avisar } from '../tela/carregando';
 import { descartarGeometrias } from './carros';
 import { criarCasas, criarFechos } from './casas';
@@ -13,6 +14,7 @@ import { type Materiais, criarMateriais } from './materiais';
 import { criarPlacas } from './mobiliario';
 import { Montador } from './montador';
 import { criarPredio } from './predio';
+import { type Desenhadas, Quebrados } from './quebra/quebrados';
 import { criarRestaurante } from './restaurante';
 import { criarCoisas } from './rua/coisas';
 import { criarEscritos } from './rua/escritos';
@@ -29,6 +31,8 @@ export interface Cenario {
   lampadas: Lampadas;
   /** Partes que atrapalham a câmera de cima. */
   telhados: Group;
+  /** O que o carro derruba. */
+  quebrados: Quebrados;
   /** Troca o mapa inteiro e devolve a memória do anterior. */
   vestir(mapa: Mapa): void;
   /** Some da câmera de cima, mas continua fazendo sombra. */
@@ -45,7 +49,7 @@ export function materiaisDaMalha(texturas: Texturas): MateriaisMalha {
   return { grosso: mestre, miudo: mestre, chao: mestre, longe: mestre, tinta: Object.assign(copiar(mestre), noChao), vidro: criarVidro(), escrito: criarEscritos(), folha, folhaBaixa: copiar(folha), mato: copiar(folha), folhaLonge: copiar(folha), caidas: Object.assign(copiar(folha), noChao) };
 }
 
-export interface MapaMontado {
+export interface MapaMontado extends Desenhadas {
   grupo: Group;
   /** O que some na câmera de cima. */
   alto: Group;
@@ -78,7 +82,7 @@ export function montarMapa(m: Materiais, unicos: MateriaisMalha, mapa: Mapa, reg
   criarFechos(b.malha, mapa);
   criarChao(b, mapa);
   const partes = () => [...b.malha.partes, ...alto.malha.partes].filter((p) => !/^(pista|calcada|quintal)/.test(p.nome)).map(({ geometria }) => ({ geometria, solido: true }));
-  return { grupo: b.montar(unicos), alto: alto.montar(unicos), pecas: [...b.pecas, ...alto.pecas, ...partes()] };
+  return { grupo: b.montar(unicos), alto: alto.montar(unicos), pecas: [...b.pecas, ...alto.pecas, ...partes()], derrubaveis: b.malha.derrubaveis, vaos: b.malha.vaos, alvenarias: b.malha.alvenarias };
 }
 
 /** `primeiro` é o mapa da abertura: ele é montado enquanto as texturas baixam, e `aoMontar` já pode mandar compilar. */
@@ -103,15 +107,18 @@ function montarCenario(cena: Scene, texturas: Texturas): Cenario {
   const m = criarMateriais();
   const unicos = materiaisDaMalha(texturas);
   const lampadas = new Lampadas();
-  cena.add(criarCeu(), lampadas.grupo);
+  const quebrados = new Quebrados(alturaChao);
+  cena.add(criarCeu(), lampadas.grupo, quebrados.grupo);
   let montado: { mapa: Mapa; grupos: Group[] } | null = null;
   const cenario: Cenario = {
     cena,
     lampadas,
+    quebrados,
     sol: criarSol(cena),
     telhados: null as unknown as Group,
     vestir(mapa) {
       if (montado?.mapa === mapa) return;
+      quebrados.largarTudo();
       for (const g of montado?.grupos ?? []) {
         cena.remove(g);
         descartarGeometrias(g);
@@ -122,6 +129,7 @@ function montarCenario(cena: Scene, texturas: Texturas): Cenario {
       cenario.telhados = novo.alto;
       montado = { mapa, grupos: [novo.grupo, novo.alto, longe.montar(unicos)] };
       cena.add(...montado.grupos);
+      quebrados.registrar(novo);
       lampadas.usar(mapa.lampadas);
     },
     mostrarFolhas(sim) {

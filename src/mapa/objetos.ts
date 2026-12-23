@@ -1,10 +1,12 @@
 import type { FichaCarro } from '../carros';
 import type { Dono } from './identidade';
 import { type Quat, type V3, cruz, deEixos, soma, sub, unitario, vezes } from '../fisica/matematica';
+import type { Reacao } from '../quebra/reacoes';
+import type { Plantada } from './arvores';
 
 export type NomeObjeto =
   | 'carro' | 'muro' | 'poste' | 'arvore' | 'placa' | 'pilar' | 'lixeira' | 'parede'
-  | 'laje' | 'mureta' | 'cone' | 'cavalete' | 'saco' | 'orelhao' | 'banco' | 'propaganda' | 'banca' | 'ponto' | 'entulho' | 'cacamba' | 'balcao' | 'vaso' | 'moto' | 'caixote' | 'portao' | 'degrau' | 'corrimao' | 'tapume' | 'toldo' | 'guarita' | 'cancela' | 'extintor';
+  | 'laje' | 'mureta' | 'cone' | 'cavalete' | 'saco' | 'orelhao' | 'banco' | 'propaganda' | 'banca' | 'ponto' | 'entulho' | 'cacamba' | 'balcao' | 'vaso' | 'moto' | 'caixote' | 'portao' | 'degrau' | 'corrimao' | 'tapume' | 'toldo' | 'guarita' | 'cancela' | 'extintor' | 'grade';
 
 export type FormaObjeto =
   | { tipo: 'caixa'; meia: V3 }
@@ -19,6 +21,10 @@ export interface Objeto {
   rot: Quat;
   /** Cor do desenho, para o que pode vir em várias. */
   cor?: string;
+  /** Que árvore é, quando é uma. */
+  arvore?: Plantada;
+  /** Como reage a uma batida, quando não é o que o nome dele já diz (ver `quebra/reacoes`). */
+  reacao?: Reacao;
 }
 
 export const SEM_GIRO: Quat = [0, 0, 0, 1];

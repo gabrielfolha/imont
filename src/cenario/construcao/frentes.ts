@@ -21,6 +21,8 @@ export interface Frente {
 }
 
 const PILAR = 0.24;
+/** O portão quase não recua: a colisão da frente do terreno é uma parede só, na linha do muro. */
+const RECUO_PORTAO = -0.02;
 /** Espessura do que está na linha da rua: cabe dentro da caixa de colisão do muro. */
 const ESPESSURA = 0.16;
 const PASSO_DEGRAU = 2.5;
@@ -48,7 +50,10 @@ export function fechar(m: Malha, f: Frente, p: Paleta, r: Sorte): { topo: number
     const topo = base + (f.tipo === 'cerca' ? 1.1 : Math.max(carro ? 2.0 : 1.95, f.tipo === 'muroAlto' ? h : 0));
     m.marcar('portao');
     m.com({ solo: Math.min(c0, c1) }, () => {
-      portao(m, v[0] + 0.02, v[1] - 0.02, Math.min(c0, c1) + 0.03, topo, -0.08, f.tipo === 'cerca' ? 'tubos' : f.portao, f.tipo === 'cerca' ? p.detalhe : ferro);
+      const desenhar = () => portao(m, v[0] + 0.02, v[1] - 0.02, Math.min(c0, c1) + 0.03, topo, RECUO_PORTAO, f.tipo === 'cerca' ? 'tubos' : f.portao, f.tipo === 'cerca' ? p.detalhe : ferro);
+      if (carro) m.peca('portao', (v[0] + v[1]) / 2, 0, desenhar);
+      else desenhar();
+      m.alvenaria(v[0], v[1], -Infinity);
       // pilares dos lados
       for (const q of [v[0] - PILAR, v[1]]) {
         if (q < -0.01 || q + PILAR > f.largura + 0.01) continue;
@@ -96,6 +101,7 @@ function corrida(m: Malha, f: Frente, p: Paleta, r: Sorte, a: number, b: number,
     const pe = Math.max(cima, f.quintal > cima + 0.15 ? f.quintal : cima);
     const topo = pe + h;
     m.marcar('muro');
+    m.alvenaria(x0, x1, f.tipo === 'cerca' ? -Infinity : topo);
     m.com({ solo: (c0 + c1) / 2 }, () => {
       m.caixa(x0, x1, baixo - 0.4, topo, -ESPESSURA, 0, corpo, 'fted', { topo });
       if (f.tipo !== 'cerca') m.caixa(x0 - 0.01, x1 + 0.01, topo, topo + 0.05, -ESPESSURA - 0.035, 0.035, f.tipo === 'tijolo' ? { ...CONCRETO, falha: 0.5 } : CONCRETO, 'ftedcb');
