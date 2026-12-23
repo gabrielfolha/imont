@@ -79,6 +79,8 @@ export interface OpcoesFace {
   aperto?: number;
   /** Vento ou outro dado por ponto, no lugar do desgaste. */
   dados?: readonly (readonly [number, number, number, number])[];
+  /** Quanto da luz do céu chega em cada ponto, quando muda dentro da face. */
+  luzes?: readonly number[];
 }
 
 const LISO_LONGE = 99;
@@ -202,7 +204,7 @@ export class Malha {
       if (o.girar) b.uv.set([v, -u], k * 2);
       else b.uv.set([u, v], k * 2);
       b.camada.set([CAMADA[a.camada], CAMADA[a.baixo], a.falha * 255, aspereza], k * 4);
-      b.cor.set([a.tinta[0] * 255, a.tinta[1] * 255, a.tinta[2] * 255, this.luz * (a.luz ?? 1) * 255], k * 4);
+      b.cor.set([a.tinta[0] * 255, a.tinta[1] * 255, a.tinta[2] * 255, this.luz * (a.luz ?? 1) * (o.luzes?.[i] ?? 1) * 255], k * 4);
       const d = o.dados?.[i];
       if (d) b.gasto.set(d, k * 4);
       else b.gasto.set([ny > 0.6 ? LISO_LONGE : p[1] - this.solo, o.topo === undefined ? LISO_LONGE : o.topo - p[1], a.sujeira, this.semente], k * 4);

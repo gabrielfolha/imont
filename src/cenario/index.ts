@@ -92,7 +92,7 @@ export async function criarCenario(r: WebGLRenderer, avisar: Avisar): Promise<Ce
     olhar.detalhe.value = (quem as WebGLRenderer).getRenderTarget() ? 0 : 1;
     olhar.tempo.value = (performance.now() / 1000) % 3600;
   };
-  cena.fog = new FogExp2(COR_NEBLINA, 0.0052);
+  cena.fog = new FogExp2(COR_NEBLINA, 0.0036);
   cena.environment = criarAmbiente(r);
   cena.environmentIntensity = 0.75;
   const texturas = await carregarTexturas(r, (p) => void avisar(p * 0.8, 'Pintando o asfalto e os muros'));

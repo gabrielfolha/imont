@@ -135,12 +135,12 @@ function normalDoChao(altura: Altura, x: number, z: number): P3 {
   return [-dx / l, 1 / l, -dz / l];
 }
 
-/** Pano deitado com vértice em cada cruzamento das linhas pedidas, na altura do chão. */
-export function pano(m: Malha, xs: readonly number[], zs: readonly number[], altura: Altura, a: Acabamento): void {
+/** Pano deitado com vértice em cada cruzamento das linhas pedidas, na altura do chão. `luz` diz quanto do céu chega em cada x. */
+export function pano(m: Malha, xs: readonly number[], zs: readonly number[], altura: Altura, a: Acabamento, luz?: (x: number) => number): void {
   for (let j = 0; j + 1 < zs.length; j++) {
     for (let i = 0; i + 1 < xs.length; i++) {
       const cantos = [[xs[i]!, zs[j + 1]!], [xs[i + 1]!, zs[j + 1]!], [xs[i + 1]!, zs[j]!], [xs[i]!, zs[j]!]] as const;
-      m.face(cantos.map(([x, z]): P3 => [x, altura(x, z), z]), a, { normais: cantos.map(([x, z]) => normalDoChao(altura, x, z)) });
+      m.face(cantos.map(([x, z]): P3 => [x, altura(x, z), z]), a, { normais: cantos.map(([x, z]) => normalDoChao(altura, x, z)), luzes: luz && cantos.map(([x]) => luz(x)) });
     }
   }
 }
@@ -158,6 +158,8 @@ export function mancha(m: Malha, altura: Altura, cx: number, cz: number, l: numb
   borda.forEach((p, i) => m.face([no([cx, cz]), no(p), no(borda[(i + 1) % n]!)], a, { normais: [cima, cima, cima] }));
 }
 
+/** Até onde a penumbra do pé do muro chega na calçada, em metros. */
+const PENUMBRA = 0.7;
 /** Dois cortes mais perto que isto são o mesmo. */
 const JUNTA = 0.002;
 const emOrdem = (xs: number[], s: number) => xs.map((x) => s * x).sort((p, q) => p - q);
@@ -178,16 +180,17 @@ export function criarCalcada(m: Malha, l: LoteMontado, r: Sorte, cortesZ: readon
   const cimento = acabamento('cimentado', '#ffffff', { baixo: 'cimentadoVelho', falha: 0.5 });
   const temGrama = l.uso !== 'loja' && chance(r, 0.3);
   const canteiro = entre(r, 0.75, 1.05);
-  const xs = (a: number, b: number) => emOrdem([a, ...[guia + 1.36].filter((v) => v > a + 0.02 && v < b - 0.02), b], s);
+  const xs = (a: number, b: number) => emOrdem([a, ...[guia + 1.36, muro - PENUMBRA].filter((v) => v > a + 0.02 && v < b - 0.02).sort((p, q) => p - q), b], s);
+  const luz = (x: number) => 0.5 + 0.5 * Math.min(1, (muro - Math.abs(x)) / PENUMBRA);
   const portoes = [l.carro, l.gente].filter((v) => v !== undefined).map(([a, b]) => [l.zDe(a), l.zDe(b)].sort((p, q) => p - q) as [number, number]).sort((a, b) => a[0] - b[0]);
   const trecho = (z0: number, z1: number, portao: boolean) => {
     if (z1 - z0 < 0.01) return;
     const zs = [z0, ...cortesZ.filter((z) => z > z0 + JUNTA && z < z1 - JUNTA), z1];
-    if (portao) pano(m, xs(guia, muro), zs, altura, cimento);
+    if (portao) pano(m, xs(guia, muro), zs, altura, cimento, luz);
     else if (temGrama) {
       pano(m, xs(guia, guia + canteiro), zs, altura, grama);
-      pano(m, xs(guia + canteiro, muro), zs, altura, piso);
-    } else pano(m, xs(guia, muro), zs, altura, piso);
+      pano(m, xs(guia + canteiro, muro), zs, altura, piso, luz);
+    } else pano(m, xs(guia, muro), zs, altura, piso, luz);
   };
   m.marcar('calcada');
   let z = l.lote.z0;
