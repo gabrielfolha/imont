@@ -27,6 +27,20 @@ export const CLIENTE = {
     'Ei, você de colete! É com você.', 'Será que é self-service?', 'Vou fazer uma mágica: some, chave!', 'Eu aceno, você vem. Combinado?',
     'O carro tá na rua e eu também.', 'Minha mão já pegou o formato.', 'Olha o aviãozinho da chave!', 'Tá todo mundo olhando, pega logo.',
   ],
+  /** Desceu, não achou o manobrista e vai entrando. */
+  noContato: [
+    'A chave tá no contato, hein!', 'Deixei a chave lá dentro!', 'Tá aberto e com a chave. Confio.', 'A chave ficou no contato, chefia!',
+    'Vou entrando! Chave no contato!', 'Cadê o rapaz? Bom, tá lá dentro.', 'Chave no contato, fome no comando.', 'Ele tá destrancado. Eu também.',
+    'Deixei ligado no charme e desligado no motor.', 'Chave no lugar de chave.', 'Fui! Se vira com ele aí.', 'A chave tá lá. O tapete é novo.',
+    'Larguei aqui na faixa, tá?', 'Não tem ninguém? Tem, tem. Fui.', 'Tá na mão. Quer dizer, no contato.', 'A chave ficou, eu não.',
+    'Vou pegar mesa! A chave tá aí!', 'Alguém cuida dele. Alguém cuida.', 'Deixei no contato, como manda a placa.', 'Que placa? Ah, inventei. Chave no contato!',
+    'Olha a chave no contato, campeão!', 'Já vi que hoje o moço tá na correria.', 'A chave tá balançando ainda.', 'Ficou aí. Ele é manso.',
+    'Tô com fome, a chave fica!', 'Deixei a porta só encostada.', 'Não some com ele, hein?', 'Chave no contato, banco no lugar.',
+    'Ô de casa! Deixei aqui!', 'Fica à vontade, a chave tá lá.', 'Vou indo que a mesa é pra agora.', 'Chave no contato e Deus no volante.',
+    'Se tocar o rádio, deixa tocar.', 'Larguei direitinho. Mais ou menos.', 'É o que tá com a chave. Boa sorte.', 'A chave tá lá, e o chaveiro é de abacaxi.',
+    'Volto já. Já de restaurante.', 'Fui jantar! Tá tudo aí dentro!', 'Não achei ninguém, achei a porta.', 'Deixei a chave e um pedaço de mim.',
+    'Chave no contato. Eu, na lasanha.',
+  ],
   /** O manobrista entrou no carro sem pegar a chave da mão. */
   jaEntrou: [
     'Já foi entrando? Gostei da atitude.', 'A chave tava na ignição mesmo.', 'Eita, que pressa! Vai com calma.', 'Nem um boa-noite antes?',

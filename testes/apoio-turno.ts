@@ -39,21 +39,28 @@ export async function semTurno(garagem: readonly FichaCarro[], sitio: Sitio<Mapa
   return new Partida(await jolt(), ficha, { ...AJUSTES_PADRAO }, 'automatico', undefined, palco);
 }
 
+/** Ninguém vem vindo, vai saindo nem está acertando as contas: dá para o relógio pular. */
+export function nadaAnda({ turno: t, carro }: Pick<Plantao, 'turno' | 'carro'>): boolean {
+  return !t.porVir.length && !t.visitas.some((v) => v.fase === 'chegando' || v.fase === 'acertando' || (v.fase === 'foi' && carro(v.carro)));
+}
+
 /** Um turno no mundo dele, sem tela nem gente, com o manobrista a pé, e tudo que ele contou. Com `em`, começa num mundo que já está andando. */
 export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[], sitio?: Sitio, em?: Partida) {
   const jaLa = em?.frota.carros.map((c) => sitio!.poseDe(c));
   const plantao = new Plantao(new Turno(escala, garagem, sitio, jaLa));
   const { turno: t } = plantao;
-  const p = em ?? new Partida(await jolt(), t.cliente.ficha, { ...AJUSTES_PADRAO }, 'automatico', undefined, plantao.palco);
+  const p = em ?? new Partida(await jolt(), t.daCasa.ficha, { ...AJUSTES_PADRAO }, 'automatico', undefined, plantao.palco);
   const fatos: Fato[] = [];
   const fim: Fechamento[] = [];
-  const pedidos: string[] = [];
+  /** Quem pediu a conta, quem apareceu na porta e quem achou a faixa cheia, na ordem. */
+  const [contas, pedidos, lotou]: [string[], string[], string[]] = [[], [], []];
+  const buzinas: { id: string; bravo: boolean }[] = [];
   const piscaram: string[] = [];
   const pagos: number[] = [];
   let olhando = false;
   plantao.plateia = {
-    aoAcontecer: (f) => fatos.push(f), aoAcabar: (f) => fim.push(f), aoPedir: () => pedidos.push(t.cliente.id),
-    aoGanhar: (v) => pagos.push(v), aoDestravar: (c) => piscaram.push(plantao.de(c)!.id),
+    aoAcontecer: (f) => fatos.push(f), aoAcabar: (f) => fim.push(f), aoPedir: (v) => (v.fase === 'conta' ? contas : pedidos).push(v.id),
+    aoLotar: (v) => lotou.push(v.id), aoBuzinar: (c, bravo) => buzinas.push({ id: plantao.de(c)!.id, bravo }), aoGanhar: (v) => pagos.push(v), aoDestravar: (c) => piscaram.push(plantao.de(c)!.id),
   };
   if (em) plantao.abrir(p);
   else plantao.comecar(p);
@@ -66,17 +73,25 @@ export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[
     }
     return s;
   };
+  /** O mesmo, com o relógio do turno correndo de segundo em segundo enquanto não há cliente ao volante. */
+  const passar = (segundos: number, ate: () => boolean = () => false): number => {
+    let s = 0;
+    while (s < segundos && !ate()) {
+      if (nadaAnda(plantao)) t.passo(p, 1), (s += 1);
+      s += esperar(1 / 60);
+    }
+    return s;
+  };
   return {
-    plantao, p, t, fatos, fim, pedidos, piscaram, pagos,
+    plantao, p, t, fatos, fim, contas, pedidos, lotou, buzinas, piscaram, pagos, passar,
     olhar: (sim: boolean) => (olhando = sim),
     /** Passa o tempo com ele a pé em `pes`, ou sem mexer em nada no carro, até `ate` ou acabarem os segundos. Devolve quantos passaram. */
     esperar,
-    /** O cliente chega dirigindo e dá a chave. */
+    /** O cliente chega dirigindo e larga a chave. */
     chave(id: string): void {
-      const antes = piscaram.length;
-      esperar(30, NO_QUADRO, () => piscaram.length > antes);
-      if (piscaram.length === antes) throw new Error(`a chave de ${id} não veio: ninguém chegou em 30 s`);
-      if (piscaram.at(-1) !== id) throw new Error(`esperava a chave de ${id}, e veio a de ${piscaram.at(-1)}`);
+      const v = t.visita(id);
+      passar(400, () => v.chaveNaCasa);
+      if (!v.chaveNaCasa) throw new Error(`a chave de ${id} não veio: ficou ${v.fase}`);
     },
     /** Entra no carro, se nada barra. */
     entrar(id: string): CarroDaRua {
@@ -84,6 +99,8 @@ export async function abrir(escala: TurnoEscalado, garagem: readonly FichaCarro[
       const nao = plantao.barra(c);
       if (nao) throw new Error(nao);
       p.assumir(c);
+      // o turno só sabe que ele sentou no passo seguinte
+      p.avancar(1 / 60, () => MAO);
       return c;
     },
     /** Dirige pelo caminho do planejador, com os comandos do jogador, puxa o freio de mão e desce. */

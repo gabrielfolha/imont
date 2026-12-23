@@ -1,6 +1,8 @@
 import type { CarroDoTurno } from '../jogo/turno/frota';
 import type { Plantao } from '../jogo/turno/plantao';
 import { porExtenso } from '../jogo/turno/rotulo';
+import type { Pedido, Turno } from '../jogo/turno/turno';
+import { CONTA } from '../jogo/turno/visita';
 import { el, tinta } from './dom';
 
 export const reais = (n: number): string => `R$ ${n}`;
@@ -8,7 +10,29 @@ export const reais = (n: number): string => `R$ ${n}`;
 /** O chaveiro de um carro: a cor dele e a placa, como na etiqueta da chave. */
 export const chaveiro = (c: CarroDoTurno): HTMLElement => el('span', { class: 'chaveiro', style: `--cor: ${c.cor.cor}` }, el('i'), c.placa);
 
-/** No canto da tela: de quem é a vez, quem está na frente do carro dele, quanta paciência ainda tem e quanto já entrou no bolso. */
+/** Quem está de pé na porta, pela paciência que ainda tem. */
+const humorDe = (p: number): string => (p === 1 ? 'Esperando sem pressa' : p > 0.6 ? 'Esperando' : p > 0.25 ? 'Olhando o relógio' : p > 0 ? 'Suspirando alto' : 'Contando para todo mundo');
+
+/** O pedido numa frase. */
+function emPalavras({ tipo, visita: { dono, fase } }: Pedido): string {
+  if (tipo === 'guardar') return `Guardar o carro de ${dono}`;
+  return fase === 'conta' ? `${dono} pediu a conta` : `${dono} quer o carro na porta`;
+}
+
+/** O que o cliente está fazendo, ou o que disse. */
+function detalhe({ tipo, visita: v }: Pedido): string {
+  if (tipo === 'guardar') return 'Está na faixa de entrega. Escolha a vaga.';
+  return v.fase === 'conta' ? `Na porta em ${Math.max(5, Math.ceil((CONTA - v.ha) / 5) * 5)} s` : `"${v.jantar.pede}"`;
+}
+
+/** Os outros que precisam de alguma coisa e, se não há nenhum, como anda a noite. */
+function outros(t: Turno): string {
+  const resto = t.pedidos.filter((p) => p.visita !== t.pedido?.visita);
+  if (!resto.length) return t.pedido ? t.movimento : '';
+  return `Também: ${resto.map(({ tipo, visita: { dono, fase } }) => `${dono} (${tipo === 'guardar' ? 'na faixa' : fase === 'conta' ? 'na conta' : 'na porta'})`).join(', ')}`;
+}
+
+/** No canto da tela: do que cuidar agora, quem está na frente do carro, a paciência de quem espera, quem vem depois e quanto já entrou no bolso. */
 export class PainelTurno {
   private readonly titulo = el('h2');
   private readonly quem = el('p');
@@ -28,22 +52,26 @@ export class PainelTurno {
   private antes = '';
 
   atualizar({ turno: t, presos, rotulo }: Pick<Plantao, 'turno' | 'presos' | 'rotulo'>): void {
-    const p = t.paciencia;
+    const { pedido } = t;
+    const naPorta = pedido?.visita.fase === 'naPorta';
+    const p = pedido ? t.paciencia(pedido.visita) : 1;
     const naFrente = presos.map((c) => rotulo(c));
-    const agora = [...naFrente.map(porExtenso), t.escala.id, t.pedido.carro, t.pedido.tipo, t.resolvido, Math.round(p * 100), t.ganho, t.resumo, t.depois].join('|');
+    const titulo = pedido ? emPalavras(pedido) : 'Tudo em ordem';
+    const quem = pedido ? detalhe(pedido) : t.movimento || 'Ninguém precisa de nada agora';
+    const depois = outros(t);
+    const agora = [...naFrente.map(porExtenso), t.escala.id, pedido?.visita.id, titulo, quem, Math.round(p * 100), t.ganho, depois].join('|');
     if (agora === this.antes) return;
     this.antes = agora;
-    const guardar = t.pedido.tipo === 'guardar';
-    this.titulo.textContent = guardar ? `Guardar o carro de ${t.cliente.dono}` : `${t.cliente.dono} quer o carro na porta`;
-    this.quem.textContent = t.resumo;
-    this.chave.replaceChildren(chaveiro(t.cliente));
+    this.titulo.textContent = titulo;
+    this.quem.textContent = quem;
+    this.chave.replaceChildren(...(pedido ? [chaveiro(pedido.visita.carro)] : []));
     this.presos.replaceChildren(...naFrente.map((r) => el('p', { class: 'prende' }, tinta(r.cor), el('span', {}, 'Na frente dele: ', el('b', {}, porExtenso(r))))));
-    this.espera.hidden = guardar;
+    this.espera.hidden = !naPorta;
     this.barra.style.setProperty('--resta', p.toFixed(2));
     this.barra.dataset.humor = p > 0.6 ? 'bom' : p > 0.25 ? 'medio' : 'ruim';
-    this.humor.textContent = p === 1 ? 'Esperando sem pressa' : p > 0.6 ? 'Esperando' : p > 0.25 ? 'Olhando o relógio' : p > 0 ? 'Suspirando alto' : 'Contando para todo mundo';
+    this.humor.textContent = humorDe(p);
     this.bolso.textContent = reais(t.ganho);
-    this.depois.textContent = t.depois ? `Depois: ${t.depois}` : '';
+    this.depois.textContent = depois;
   }
 
   /** O dinheiro sai do meio da tela, onde está o cliente, e cai no bolso. */

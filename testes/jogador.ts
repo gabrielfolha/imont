@@ -7,7 +7,7 @@ import type { Objeto } from '../src/mapa/objetos';
 import type { Pose } from '../src/mapa/vaga';
 import { type Forma2, distancia, vistoDeCima } from '../src/pessoas/mente/plano';
 import { type Trecho, recuar } from '../src/planejador/plano';
-import { guardar, naFrente, trazer } from './rota-turno';
+import { guardar, naFrente, proximo, trazer } from './rota-turno';
 
 /** O que ele quer agora: as teclas apertadas e, se for hora de olhar para a tela, o nome da foto. */
 export interface Vontade {
@@ -54,18 +54,17 @@ export class Jogador {
   *turno(): Roteiro {
     for (let n = 1; !this.acabou; n++) {
       const { turno } = this.plantao;
-      const { cliente, pedido } = turno;
-      // quem chega ainda está ao volante: espera ele descer e dar a chave
-      while (!this.acabou && this.plantao.barra(this.plantao.carro(cliente)!)) yield solto;
-      const mexer = pedido.tipo === 'buscar' ? this.semSentar(() => naFrente(turno) ?? []) : [];
-      const [id] = mexer;
-      const c = id ? turno.carro(id) : cliente;
+      // enquanto todos jantam e ninguém chega, não há o que fazer
+      let pedido = proximo(turno);
+      for (; !pedido && !this.acabou; pedido = proximo(turno)) yield solto;
+      if (!pedido) return;
+      const { tipo, visita: { carro } } = pedido;
+      const [id] = tipo === 'buscar' ? this.semSentar(() => naFrente(turno, carro) ?? []) : [];
+      const c = id ? turno.carro(id) : carro;
       yield* this.irAte(c, `${n}-${c.id}`);
-      yield* this.dirigir((folga) => (id || pedido.tipo === 'guardar' ? guardar(turno, c, folga) : trazer(turno, folga)), c, `${n}-${c.id}`);
+      yield* this.dirigir((folga) => (id ? guardar(turno, c, folga, carro) : tipo === 'guardar' ? guardar(turno, c, folga) : trazer(turno, c, folga)), c, `${n}-${c.id}`);
       yield* this.descer();
       yield { teclas: [], foto: `${n}-${c.id}-desceu` };
-      if (id) continue;
-      while (!this.acabou && turno.resolvido) yield solto;
     }
   }
 
