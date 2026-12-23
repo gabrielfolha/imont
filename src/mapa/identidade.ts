@@ -10,6 +10,11 @@ export interface Dono {
   id: string;
 }
 
+/** Dono do carro que se escolhe na garagem. */
+export const DO_JOGADOR: Dono = { tipo: 'pessoa', id: 'jogador' };
+/** O carro dele leva sempre esta placa, seja qual for o da garagem. Com vogal e sem letra no fim, nenhuma outra do jogo é igual. */
+export const PLACA_DO_JOGADOR = 'IMT 2011';
+
 export interface Identidade {
   /** Única no mundo inteiro. */
   placa: string;

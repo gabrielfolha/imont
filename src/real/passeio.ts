@@ -13,7 +13,7 @@ import { Pedais } from '../jogo/pedais';
 import { Setas } from '../jogo/setas';
 import { Quebra } from '../quebra/quebra';
 
-/** O documento do carro do jogador, seja qual for o da garagem: a placa dele é sempre a mesma. */
+/** O documento do carro do jogador, seja qual for o da garagem: ele chega sempre como o mesmo carro. */
 const DOCUMENTO = 0;
 
 /** O que o painel, o som e as luzes leem de uma missão. O compilador cobra daqui o que eles passarem a ler. */
