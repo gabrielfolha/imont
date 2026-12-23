@@ -5,9 +5,10 @@ import { Curva } from '../comum/curva';
 import { JANELA, T } from '../comum/materiais';
 import { ambos, base } from '../comum/pecas';
 import type { Pecas } from '../comum/pecas';
-import { contorno, S_LINHAS, tt } from './carroceria';
+import { contorno, ralo, S_LINHAS, tt } from './carroceria';
 import type { Par } from './carroceria';
 import { insigniaTufao, uvLisa } from './detalhes';
+import { risco } from '../comum/lataria';
 import { corpo, deTras, EIXO_T, lado, tampa, topoCacamba } from './forma';
 
 const cx = (m: Malha, c: P3, t: P3, r = 0, rot?: [number, number, number]) => m.caixa(c, t, r, rot);
@@ -102,14 +103,17 @@ function asa(m: Malha) {
   const vs = [1.47, 1.56, 1.65, 1.72];
   m.tinta(T.pretoBrilho);
   // moldura saltada e miolo rebaixado, com o vinco que acompanha a borda de trás
-  const miolo = arredondar([[1.2, 1.5, 0.015], [1.2, 1.7, 0.015], [1.3, 1.715, 0.015], [1.375, 1.645, 0.02], [1.468, 1.51, 0.015]], 0, 2);
-  m.painel(deFora, c, { us, vs, furos: [miolo], borda: [[0, 0], [0.004, 0.003], [0.006, 0.012], [0.004, 0.05]] });
+  const miolo = arredondar([[1.2, 1.5, 0.015], [1.2, 1.7, 0.015], [1.3, 1.715, 0.015], [1.375, 1.645, 0.02], [1.468, 1.51, 0.015]], 0, m.leve ? 1 : 2);
+  m.painel(deFora, c, { us, vs, furos: [miolo] });
+  m.beirada(deFora, c, m.leve ? [[0, 0], [0.004, 0.05]] : [[0, 0], [0.004, 0.003], [0.006, 0.012], [0.004, 0.05]]);
+  if (!m.leve) m.beirada(deFora, miolo, [[0, 0], [0.004, 0.003], [0.006, 0.012]], { paraDentro: true });
   m.tinta(T.plastico, 0.85);
   m.painel(deFora, miolo, { us, vs, prof: 0.01 });
   m.tinta(T.pretoBrilho);
   m.painel(deFora, c, { us, vs, prof: 0.05, avesso: true });
+  if (m.leve) return;
   // plaqueta de aço no pé
-  m.tinta(T.aco);
+  m.tinta(T.calotaEscura);
   m.painel(deFora, arredondar([[1.235, 1.41, 0.006], [1.235, 1.468, 0.006], [1.515, 1.468, 0.006], [1.558, 1.41, 0.006]], 0, 2), { us: [], vs: [], prof: -0.004, borda: [[0, 0], [0.002, 0.002], [0.002, 0.006]] });
 }
 /** Travessa que liga as duas asas por trás do teto. */
@@ -135,6 +139,7 @@ function tampaDeTras(p: Pecas) {
   m.tinta(T.pretoBrilho);
   m.com(b, () => {
     const r = (kx: number, ky: number, z: number, dy = 0): P3[] => retArredondado(0.44 * kx, 0.07 * ky, 0.014, 2).map(([x, y]) => [x, y + dy, z]);
+    if (m.leve) return m.caixa([0, 0, 0.008], [0.44, 0.07, 0.03], 0);
     m.grade([r(1, 1, -0.006), r(1, 1, 0.012), r(0.975, 0.82, 0.021, 0.003), r(0.9, 0.45, 0.023, 0.006), r(0.02, 0.05, 0.023, 0.006)], { fechaJ: true, fora: [0, 0, 1], limiar: 45 });
     m.tinta(T.vazio, 0.3);
     m.caixa([0, -0.024, 0.0205], [0.3, 0.013, 0.006], 0.002);
@@ -144,15 +149,43 @@ function tampaDeTras(p: Pecas) {
   m.com(base(T0(0, 1.277, -0.0015), [0, 0.05, -1]), () => m.caixa([0, 0, 0], [0.27, 0.024, 0.006], 0.002));
   p.freio.com(base(T0(0, 1.277, -0.005), [0, 0.05, -1]), () => p.freio.retangulo([0, 0, 0], 0.258, 0.015, [0, 0, 0], [0, 0, 4, 0.3]));
   insigniaTufao(m, T0(0, 1.09, -0.006), [0, 0, -1], 0.05);
+  if (m.leve) return;
+  letras(m, 'TUFAO', 0.6, 0.985);
+  letras(m, '4X4', -0.42, 0.93);
+}
+
+/** Traços de cada letra num quadro de 1 x 1: [x0, y0, x1, y1]. */
+const TRACOS: Record<string, readonly (readonly [number, number, number, number])[]> = {
+  T: [[0, 0.9, 1, 0.9], [0.5, 0.8, 0.5, 0]],
+  U: [[0.1, 1, 0.1, 0], [0.2, 0.1, 0.8, 0.1], [0.9, 1, 0.9, 0]],
+  F: [[0.1, 1, 0.1, 0], [0.2, 0.9, 1, 0.9], [0.2, 0.5, 0.85, 0.5]],
+  A: [[0.08, 0, 0.45, 1], [0.92, 0, 0.55, 1], [0.27, 0.32, 0.73, 0.32], [0.2, 1.3, 0.8, 1.36]],
+  O: [[0.1, 1, 0.1, 0], [0.9, 1, 0.9, 0], [0.2, 0.9, 0.8, 0.9], [0.2, 0.1, 0.8, 0.1]],
+  4: [[0.75, 1, 0.75, 0], [0.62, 0.98, 0.05, 0.36], [0, 0.28, 1, 0.28]],
+  X: [[0.1, 0, 0.9, 1], [0.1, 1, 0.9, 0]],
+};
+/** Letreiro prata na tampa, lido por quem vem atrás: começa em `x0` e anda para a direita de quem olha. */
+function letras(m: Malha, texto: string, x0: number, y0: number) {
+  const [l, a, e] = [0.036, 0.026, 0.0062];
+  m.tinta(T.liga);
+  [...texto].forEach((q, i) => {
+    for (const [ax, ay, bx, by] of TRACOS[q]!) {
+      const [p0, p1]: P2[] = [[ax * l, ay * a], [bx * l, by * a]];
+      const d = Math.hypot(p1![0] - p0![0], p1![1] - p0![1]);
+      const n: P2 = [(-(p1![1] - p0![1]) / d) * e * 0.5, ((p1![0] - p0![0]) / d) * e * 0.5];
+      const P = (c: P2, k: number) => fundo(tampa, x0 - i * l * 1.32 - c[0] - n[0] * k, y0 + c[1] + n[1] * k, -0.0022);
+      m.grade([[P(p0!, 1), P(p0!, -1)], [P(p1!, 1), P(p1!, -1)]], { fora: [0, 0, -1] });
+    }
+  });
 }
 
 /** Bocal do combustível: só do lado esquerdo. */
 function portinhola(p: Pecas) {
   const q = (e: number): P2[] => deslocar(arredondar([lado(-1.21, 1.075), lado(-1.21, 1.222), lado(-1.52, 1.23), lado(-1.52, 1.085)].map((k) => [...k, 0.022]), 0, 4), e);
   p.paleta.tinta(T.vazio, 0.1);
-  p.paleta.beirada(corpo, q(0), [[0, -0.0003], [0.0035, -0.0003]], {});
+  if (!p.paleta.leve) p.paleta.beirada(corpo, q(0), [[0, -0.0003], [0.0035, -0.0003]], {});
   p.pintura.tinta(0);
-  p.pintura.painel(corpo, q(-0.003), { us: [lado(-1.29, 1.1)[0]], vs: [1.1, 1.15], prof: -0.0011, borda: [[0, 0], [0.0014, 0.0004], [0.0024, 0.0016]] });
+  p.pintura.painel(corpo, q(-0.003), { us: [lado(-1.29, 1.1)[0]], vs: [1.1, 1.15], prof: -0.0011, borda: p.pintura.leve ? null : [[0, 0], [0.0014, 0.0004], [0.0024, 0.0016]] });
 }
 
 // ------------------------------------------------------------ lanternas
@@ -161,14 +194,15 @@ function lanterna(p: Pecas, l: 1 | -1) {
   const m = p.paleta;
   const { fora, dentro } = contorno().lanterna;
   const c = [...fora, ...dentro];
-  const vs = [0.86, 0.9, 0.96, 1.04, 1.12, 1.2, 1.24].map(tt);
+  const vs = [0.9, 1.0, 1.1, 1.2].map(tt);
   const cel = (x0: number, x1: number, y0: number, y1: number): P2[] => arredondar([deTras(x0, y0), deTras(x0, y1), deTras(x1, y1), deTras(x1, y0)].map((q) => [...q, 0.008]), 0, 2);
   const re = cel(0.722, 0.808, 0.872, 0.937);
   const seta = cel(0.722, 0.808, 0.953, 1.018);
   const freio = cel(0.718, 0.812, 1.098, 1.2);
   const us = S_LINHAS;
+  const borda: P2[] | null = m.leve ? null : [[0, 0], [0.003, 0.014]];
   // carcaça escura no fundo, guias de luz no meio e lente vermelha por cima: a profundidade aparece de lado
-  const c1 = deslocar(c, -0.003);
+  const c1 = m.leve ? ralo(deslocar(c, -0.003)) : deslocar(c, -0.003);
   m.tinta(T.vermelhoFosco, 0.35);
   m.painel(corpo, c1, { us, vs, prof: 0.016 });
   const guia = (pts: P2[], larg: number) => {
@@ -185,13 +219,19 @@ function lanterna(p: Pecas, l: 1 | -1) {
   guia([...E([[-2.735, 1.235], [-2.715, 1.15], [-2.712, 1.0], [-2.70, 0.9], [-2.66, 0.862]])], 0.009);
   guia([deTras(0.716, 1.058), deTras(0.77, 1.058), ...E([[-2.735, 1.058], [-2.66, 1.056], [-2.585, 1.052]])], 0.012);
   guia([deTras(0.716, 1.226), deTras(0.77, 1.226), ...E([[-2.735, 1.226], [-2.66, 1.224], [-2.59, 1.218]])], 0.006);
-  p.freio.painel(corpo, freio, { us, vs: [], prof: 0.004, uv: (s, t) => [s * 40, t * 40], borda: [[0, 0], [0.003, 0.012]] });
-  p.re.painel(corpo, re, { us, vs: [], prof: 0.0, uv: (s, t) => [s * 24, t * 24], borda: [[0, 0], [0.003, 0.016]] });
-  (l === 1 ? p.setaEsquerda : p.setaDireita).painel(corpo, seta, { us, vs: [], prof: 0.0, uv: (s, t) => [s * 24, t * 24], borda: [[0, 0], [0.003, 0.016]] });
-  p.vidro.corVertice(0.2, 0.004, 0.006, 0.5);
-  p.vidro.painel(corpo, c1, { us, vs, prof: -0.005, furos: [deslocar(re, 0.002), deslocar(seta, 0.002)], borda: [[0, 0], [0.0014, 0.0008], [0.0026, 0.0035], [0.0026, 0.02]] });
+  p.freio.painel(corpo, freio, { us, vs: [], prof: 0.004, uv: (s, t) => [s * 40, t * 40], borda });
+  p.re.painel(corpo, re, { us, vs: [], prof: 0.0, uv: (s, t) => [s * 24, t * 24], borda });
+  (l === 1 ? p.setaEsquerda : p.setaDireita).painel(corpo, seta, { us, vs: [], prof: 0.0, uv: (s, t) => [s * 24, t * 24], borda });
+  p.vidro.corVertice(0.15, 0.002, 0.004, 0.6);
+  p.vidro.painel(corpo, c1, { us, vs, prof: -0.005, furos: [deslocar(re, 0.002), deslocar(seta, 0.002)], borda: m.leve ? null : [[0, 0], [0.0014, 0.0008], [0.0026, 0.0035], [0.0026, 0.02]] });
+  // riscas pretas por cima da lente: separam o quadro vermelho, a travessa e as duas lentes claras
+  m.tinta(T.pretoBrilho);
+  const alto = 0.0075;
+  risco(m, corpo, [deTras(0.8155, 0.853), deTras(0.8155, 1.036)], 0.005, alto);
+  for (const y of [1.036, 1.076]) risco(m, corpo, [...[0.709, 0.74, 0.77, 0.795, 0.8155].map((x) => deTras(x, y)), ...E([[-2.735, y], [-2.71, y], [-2.68, y], [-2.63, y - 0.001]])], 0.0055, alto);
+  if (!m.leve) risco(m, corpo, [deTras(0.709, 0.945), deTras(0.8155, 0.945)], 0.005, alto);
   p.vidro.corVertice(0.02, 0.022, 0.024, 0.12);
-  for (const q of [re, seta]) p.vidro.painel(corpo, q, { us, vs: [], prof: -0.005 });
+  if (!m.leve) for (const q of [re, seta]) p.vidro.painel(corpo, q, { us, vs: [], prof: -0.005 });
   p.vidro.corVertice(0.01, 0.014, 0.014, 0.45);
 }
 
@@ -216,14 +256,14 @@ function paraChoque(m: Malha) {
     if (is[is.length - 1] === n - 1) l.push(perfil.map(([y, d]) => { const q = pele(n - 1, y, d); return [q[0] - 0.003, y, frenteChoque.em(y)] as P3; }));
     return l;
   };
-  const cantos = [2, 3, 4, 5, 6, 7, 8];
+  const cantos = m.leve ? [2, 4, 5, 6, 7, 8] : [2, 3, 4, 5, 6, 7, 8];
   // corpo preto dos cantos
   m.tinta(T.pretoBrilho);
-  const alto: Par[] = [[0.768, -0.03], [0.79, -0.018], [0.79, -0.005], [0.776, 0.0], [0.72, 0.006], [0.645, 0.008], [0.6, 0.014], [0.583, 0.015]];
+  const alto: Par[] = m.leve ? [[0.768, -0.03], [0.79, -0.01], [0.72, 0.006], [0.583, 0.015]] : [[0.768, -0.03], [0.79, -0.018], [0.79, -0.005], [0.776, 0.0], [0.72, 0.006], [0.645, 0.008], [0.6, 0.014], [0.583, 0.015]];
   m.grade(casca(cantos, alto), { fora: [0.5, 0, -1], limiar: 34 });
   // friso cor de titânio por baixo, de ponta a ponta
   m.tinta(T.consolePrata);
-  m.grade(casca([0, 1, 2, 3, 4, 5, 6, 7, 8], [[0.583, 0.004], [0.581, 0.0155], [0.555, 0.0165], [0.515, 0.004], [0.5, -0.03], [0.505, -0.09]]), { fora: [0.3, -0.2, -1], limiar: 34, ao: (_i, j) => (j > 4 ? 0.4 : 1) });
+  m.grade(casca([0, 1, ...cantos], [[0.583, 0.004], [0.581, 0.0155], [0.555, 0.0165], [0.515, 0.004], [0.5, -0.03], [0.505, -0.09]]), { fora: [0.3, -0.2, -1], limiar: 34, ao: (_i, j) => (j > 4 ? 0.4 : 1) });
   // tampo dos cantos: pisante com ranhuras por dentro e liso embaixo da lanterna
   m.tinta(T.plastico);
   const tampo = casca(cantos, [[0.768, -0.03]]).map(([q]): P3[] => {

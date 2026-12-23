@@ -10,8 +10,8 @@ import type { DesenhoRoda } from '../rodas';
 /** Blocos altos do ombro, por cima do pneu liso do catálogo: é o que dá cara de terra. */
 function blocos(m: Malha, { raio: R, largura }: MedidaRoda) {
   const w = largura / 2;
-  const n = m.leve ? 12 : 22;
-  const perfil: P2[] = [[R - 0.034, 0.985], [R - 0.017, 0.962], [R - 0.0015, 0.86], [R + 0.0028, 0.72], [R + 0.0028, 0.5], [R - 0.003, 0.47]];
+  const n = m.leve ? 12 : 18;
+  const perfil: P2[] = [[R - 0.032, 0.985], [R - 0.009, 0.94], [R + 0.0028, 0.76], [R + 0.0026, 0.48]];
   m.tinta(T.pneu, 0.95);
   for (const l of [1, -1])
     for (let i = 0; i < n; i++) {
@@ -30,7 +30,7 @@ function blocos(m: Malha, { raio: R, largura }: MedidaRoda) {
   if (m.leve) return;
   // cortes em ziguezague no miolo da banda
   m.tinta(T.vazio, 0.3);
-  const c = 30;
+  const c = 18;
   for (const l of [1, -1])
     for (let i = 0; i < c; i++) {
       const g0 = ((i + (l > 0 ? 0 : 0.5)) / c) * Math.PI * 2;
@@ -51,7 +51,7 @@ const seisDuplos: DesenhoRoda = {
       for (const l of [-1, 1]) {
         // os dois raios do par saem quase juntos do miolo e chegam separados ao aro
         const s = (f: number, frente: number, e: number): Raio => ({ r: A * f, frente: frente * med.aro, fundo: frente * med.aro * 1.45, x: w * altura(f), e, giro: l * (0.115 + 0.075 * f + 0.05 * suave((f - 0.8) / 0.2)) });
-        construirRaio(m, (i / 6) * Math.PI * 2, [s(0.24, 0.036, 0.034), s(0.45, 0.043, 0.036), s(0.72, 0.05, 0.03), s(0.9, 0.054, 0.022), s(1, 0.062, 0.014)], T.ligaPreta, T.ligaPreta, 0.004);
+        construirRaio(m, (i / 6) * Math.PI * 2, [s(0.24, 0.036, 0.034), s(0.5, 0.044, 0.035), s(0.84, 0.053, 0.026), s(1, 0.062, 0.014)], T.ligaPreta, T.ligaPreta, 0.004);
       }
     // alma rebaixada entre os dois raios do par
     m.tinta(T.ligaPreta, 0.55);
@@ -74,7 +74,7 @@ export function rodaParada(raio: number, largura: number): BufferGeometry {
   const m = new Malha('paleta', TOTAL_TINTAS);
   const w = largura / 2;
   const A = raioAro(18, raio);
-  const N = 20;
+  const N = 28;
   m.tinta(T.pneuLateral);
   m.torno([[A - 0.002, w * 0.76], [misturar(A, raio, 0.5), w], [raio - 0.02, w * 0.94]], N, { limiar: 60, fora: [1, 0, 0] });
   m.tinta(T.pneu);

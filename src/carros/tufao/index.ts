@@ -1,13 +1,17 @@
 /** Picape média de cabine dupla, geração atual: capô alto e reto, lanternas em pé, caçamba aberta. */
+import { Euler, Matrix4 } from 'three';
 import type { Mesh } from 'three';
-import { limitar, misturar, suave } from '../comum/malha';
+import { limitar, Malha, misturar, suave } from '../comum/malha';
 import type { P3 } from '../comum/malha';
 import { apontarEspelho, montar } from '../comum/montagem';
 import type { PoseEspelho, Projeto } from '../comum/montagem';
-import { criarPecas } from '../comum/pecas';
+import { T, TOTAL_TINTAS } from '../comum/materiais';
+import { base, criarPecas } from '../comum/pecas';
 import type { FabricaCarro, FichaCarro } from '../tipos';
 import { construirCarroceria } from './carroceria';
 import { conchaInterna, construirDetalhes, espelhoExterno } from './detalhes';
+import { construirInterior, construirVolante, EIXO_VOLANTE, INCLINACAO_VOLANTE, painelVivo } from './interior';
+import { atlasTufao } from './mostradores';
 import { rodaParada } from './rodas';
 import { construirTraseira, placaDeTras } from './traseira';
 
@@ -32,7 +36,7 @@ export const ficha: FichaCarro = {
   voltasVolante: 3.2,
 };
 
-const OLHO: P3 = [0.38, 1.5, -0.05];
+const OLHO: P3 = [0.38, 1.525, -0.03];
 
 function projetar(completo: boolean): Projeto {
   const pecas = criarPecas(!completo);
@@ -54,7 +58,20 @@ function projetar(completo: boolean): Projeto {
   espelhoExterno(pecas, 1, espelhos.esquerdo);
   espelhoExterno(pecas, -1, espelhos.direito);
   conchaInterna(pecas.paleta, espelhos.interno);
-  return { pecas, volante: null, eixoVolante: [0.38, 1.24, 0.55], inclinacaoVolante: -0.4, espelhos, olho: OLHO, cor: '#c4640c', acabamento: 'metalico', roda: 'diamante', corSeta: '#c2b6a4' };
+  construirInterior(pecas, completo);
+  const volante = new Malha('paleta', TOTAL_TINTAS);
+  if (completo) construirVolante(volante);
+  else {
+    const m = new Matrix4().makeRotationFromEuler(new Euler(INCLINACAO_VOLANTE, 0, 0)).setPosition(...(EIXO_VOLANTE as [number, number, number]));
+    pecas.paleta.com(m, () => construirVolante(pecas.paleta, false));
+    pecas.paleta.tinta(T.cromado, 0.9);
+    for (const e of Object.values(espelhos)) pecas.paleta.com(base(e.centro, e.normal), () => pecas.paleta.retangulo([0, 0, 0], e.largura * 0.97, e.altura * 0.94, [0, 0, 0]));
+  }
+  return {
+    pecas, volante: completo ? volante : null, eixoVolante: EIXO_VOLANTE, inclinacaoVolante: INCLINACAO_VOLANTE, espelhos, olho: OLHO,
+    cor: '#c4640c', acabamento: 'metalico', roda: 'diamante', corSeta: '#c2b6a4',
+    painel: painelVivo, atlas: atlasTufao,
+  };
 }
 
 export const criar: FabricaCarro = (f) => montar(f, 'tufao', () => projetar(true));

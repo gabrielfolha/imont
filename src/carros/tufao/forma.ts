@@ -231,9 +231,16 @@ export interface ArcoRoda {
   abre: Linha2;
   fora: Linha2;
 }
-const arco = (a: P2[], b: P2[]): ArcoRoda => ({ abre: new Linha2(a), fora: new Linha2(b) });
-export const ARCO_D = arco(ABRE_D, FORA_D);
-export const ARCO_T = arco(ABRE_T, FORA_T);
+/** O alargador da versão de trilha é mais largo que o do desenho de base: a beirada de fora cresce por igual. */
+const crescer = (l: P2[], eixo: number, d: number) =>
+  l.map(([z, y]): P2 => {
+    const [dz, dy] = [z - eixo, Math.max(0, y - 0.52)];
+    const k = d / Math.hypot(dz, dy);
+    return [z + dz * k, y + dy * k];
+  });
+const arco = (a: P2[], b: P2[], eixo: number): ArcoRoda => ({ abre: new Linha2(a), fora: new Linha2(crescer(b, eixo, 0.021)) });
+export const ARCO_D = arco(ABRE_D, FORA_D, EIXO_D);
+export const ARCO_T = arco(ABRE_T, FORA_T, EIXO_T);
 /** Passos ao longo do arco, mais juntos onde ele dobra: sem isso o canto sai facetado. */
 export function passosArco(a: ArcoRoda, n: number): number[] {
   const N = 160;
@@ -282,7 +289,7 @@ const frenteCapo = tabelar((x) => bordaCapo(sDaFrente(x))[2], 0, X_QUINA, 160);
 const yFrenteCapo = tabelar((x) => bordaCapo(sDaFrente(x))[1], 0, X_QUINA, 160);
 /** z da beirada da frente do capô a cada x. */
 export const zFrenteCapo = (x: number) => frenteCapo(Math.abs(x));
-export const zFundoCapo = new Curva([[0, 1.25], [0.3, 1.238], [0.5, 1.205], [0.65, 1.15], [0.74, 1.09], [0.82, 1.03]], { de: 0 });
+export const zFundoCapo = new Curva([[0, 1.238], [0.3, 1.218], [0.5, 1.166], [0.65, 1.102], [0.74, 1.054], [0.82, 1.006]], { de: 0 });
 
 const centroCapo = porZ([[1.0, 1.312], [1.25, 1.306], [1.45, 1.2965], [1.6, 1.283], [1.8, 1.264], [2.0, 1.2395], [2.2, 1.209], [2.4, 1.17]]);
 const quedaNervura = porZ([[1.25, 0.02], [1.6, 0.02], [2.0, 0.021], [2.4, 0.022]]);
