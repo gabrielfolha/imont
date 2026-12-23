@@ -51,7 +51,7 @@ import { TelaTeclas } from '../tela/teclado';
 import { Video } from '../tela/video';
 import { montarLeves } from '../transito/modelos';
 import { Cidade } from './cidade';
-import { adiantar } from './adiantar';
+import type { Adiantado } from './adiantar';
 import type { ConsultaCidade } from './consulta';
 import type { Indice } from './formato';
 import { Lote } from './lote';
@@ -146,10 +146,8 @@ export class JogoReal {
   private relogioRua = 0;
   private readonly alvo = new Vector3();
 
-  /** `historia` traz de onde a vida do personagem continua. Sem ela, o carro nasce no centro. */
-  static async abrir(fisica: Promise<Jolt>, app: HTMLElement, avisar: Avisar, historia: Promise<typeof import('../historia/comeco')> | null = null): Promise<JogoReal> {
-    const base = new URL('cidade/', document.baseURI).href;
-    const vindo = Promise.all([fisica, adiantar(base, historia)]);
+  static async abrir(fisica: Promise<Jolt>, adiantado: Promise<Adiantado>, app: HTMLElement, avisar: Avisar): Promise<JogoReal> {
+    const vindo = Promise.all([fisica, adiantado]);
     const video = new Video(app);
     const cena = new Scene();
     cena.fog = new FogExp2(COR_NEBLINA, 0.0052);

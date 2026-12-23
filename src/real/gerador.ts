@@ -29,13 +29,14 @@ export class Gerador {
   private senha = 0;
   private readonly adiantados = new Map<string, Promise<Resposta>>();
 
-  constructor(indice: Indice, base: string) {
+  /** O obreiro já vai baixando enquanto o índice não chega. */
+  constructor(base: string, indice: Promise<Indice>) {
     this.obreiro = new Worker(new URL('./gerador.worker.ts', import.meta.url), { type: 'module' });
     this.obreiro.onmessage = (e: MessageEvent<{ senha: number }>) => {
       this.espera.get(e.data.senha)?.(e.data);
       this.espera.delete(e.data.senha);
     };
-    this.obreiro.postMessage({ tipo: 'abrir', indice, base } satisfies Pedido);
+    void indice.then((i) => this.obreiro.postMessage({ tipo: 'abrir', indice: i, base } satisfies Pedido));
   }
 
   /** Começa já os blocos em volta de um ponto, do mais perto para o mais longe, antes de haver tela ou física para eles. */
