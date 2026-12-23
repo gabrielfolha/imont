@@ -31,13 +31,6 @@ async function chegar(pagina) {
         jogo.aPe.enquadrar = enquadrar;
         jogo.aPe.suavizar = suavizar;
       },
-      /** O meio de uma frente, visto do outro lado da rua. */
-      frente(l, longe, lado, alto) {
-        const [dx, dz] = [l.porta.x - l.x, l.porta.z - l.z];
-        const t = Math.hypot(dx, dz) || 1;
-        const [fx, fz] = [dx / t, dz / t];
-        return { de: [l.porta.x + fx * longe - fz * lado, alto, l.porta.z + fz * longe + fx * lado], para: [l.porta.x - fx * 3, 1.8, l.porta.z - fz * 3], x: l.porta.x + fx * longe * 0.6, z: l.porta.z + fz * longe * 0.6, rumo: Math.atan2(fz, -fx) };
-      },
     };
   });
 }
@@ -53,13 +46,13 @@ async function lugares(pagina) {
   const carro = (nome, [x, z, rumo]) => ({ nome, x, z, rumo });
   const daqui = await na(pagina, () => {
     const { jogo } = window.__imont;
-    const { casa } = jogo.casa;
-    const { x, y, z, rumo } = casa.lugar;
-    const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
-    const noMapa = ([u, v]) => [x + u * c + v * s, z - u * s + v * c];
-    const [a, b, p] = [[4.6, -7.4], [-0.6, 4.5], [-6, -4.6]].map(noMapa);
-    const r = window.__noite.frente(jogo.historia.cidade.marco('restaurante'), 15, 7, 1.7);
-    return [{ nome: 'restaurante', ...r }, { nome: 'casa', x: p[0], z: p[1], rumo: rumo + Math.PI / 2, de: [a[0], 1.7, a[1]], para: [b[0], 2.2, b[1]] }];
+    // dos dois lotes a frente fica em z = 0, com a rua em z negativo
+    const visto = (nome, { x, z, rumo }, ...pontos) => {
+      const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
+      const [a, b, p] = pontos.map(([u, v]) => [x + u * c + v * s, z - u * s + v * c]);
+      return { nome, x: p[0], z: p[1], rumo: rumo + Math.PI / 2, de: [a[0], 1.7, a[1]], para: [b[0], 2.2, b[1]] };
+    };
+    return [visto('restaurante', jogo.lote.casa.lugar, [11, -14], [-3, 2], [-14, -9]), visto('casa', jogo.casa.casa.lugar, [4.6, -7.4], [-0.6, 4.5], [-6, -4.6])];
   });
   return [
     carro('avenida', naRua(vias, 128, 200, 128, 600)),

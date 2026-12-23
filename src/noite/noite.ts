@@ -5,8 +5,8 @@ import { brilhoDosPostes, paraOsBrilhos } from './brilhos';
 import { MapaDeLuz, ensinarNoite, quadrado } from './mapa-de-luz';
 import { ESQUENTA, acendeEm } from './poste-aceso';
 
-/** Quantos postes cabem na conta. Os blocos carregados têm uns 350 a 450. */
-const CABEM = 700;
+/** Quantos postes cabem na conta. Os blocos carregados têm de 400, no bairro, a uns 900, no centro. */
+const CABEM = 1400;
 /** A lente da luminária: quanto ela avança do poste para a rua e a que altura fica, como em `desenharPoste`. */
 export const LENTE = { avanca: 1.74, alto: 6.54 };
 

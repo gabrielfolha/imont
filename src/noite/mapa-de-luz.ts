@@ -1,5 +1,5 @@
 import {
-  AddEquation, BufferAttribute, type BufferGeometry, Camera, Color, CustomBlending, ExternalTexture, HalfFloatType, InstancedBufferGeometry, LinearFilter, Mesh, NoBlending, OneFactor, Scene, ShaderChunk,
+  AddEquation, BufferAttribute, type BufferGeometry, Camera, Color, CustomBlending, DoubleSide, ExternalTexture, HalfFloatType, InstancedBufferGeometry, LinearFilter, Mesh, NoBlending, OneFactor, Scene, ShaderChunk,
   ShaderLib, ShaderMaterial, Vector4, type WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 
@@ -110,7 +110,7 @@ export function ensinarNoite(): void {
 }
 
 /** Soma no quadro, em vez de cobrir. */
-const SOMA = { blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor, depthTest: false, depthWrite: false } as const;
+const SOMA = { blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor, depthTest: false, depthWrite: false, side: DoubleSide } as const;
 
 /** Um quadrado de -1 a 1, repetido para cada luz. */
 export function quadrado(): InstancedBufferGeometry {
