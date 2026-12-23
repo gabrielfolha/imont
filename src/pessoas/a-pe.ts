@@ -19,7 +19,7 @@ export class APe {
   aoTrocar: (fora: boolean) => void = () => undefined;
   private foraAntes = false;
 
-  constructor(cena: Scene, private readonly multidao: Multidao, avisar: Avisar) {
+  constructor(cena: Scene, public multidao: Multidao, avisar: Avisar) {
     this.quem = new Manobrista(cena, avisar);
   }
 

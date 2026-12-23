@@ -1,4 +1,4 @@
-import type { MalhaFaixa } from '../mapa/terreno';
+import type { MalhaFaixa } from '../mapa/malha';
 import type { NomeObjeto, Objeto } from '../mapa/objetos';
 import { CAMADA, type Jolt, type JoltModulo, criarInterface } from './jolt';
 import { ChaoDosPneus } from './chao-pneu';
@@ -41,7 +41,7 @@ export class Mundo {
   /** O chão que os pneus sentem; o Jolt cuida da carroceria. */
   readonly chao: ChaoDosPneus;
 
-  constructor(readonly J: Jolt, terreno: MalhaFaixa[], objetos: Objeto[]) {
+  constructor(readonly J: Jolt, terreno: readonly MalhaFaixa[], objetos: Objeto[]) {
     this.jolt = criarInterface(J);
     this.sistema = this.jolt.GetPhysicsSystem();
     this.corpos = this.sistema.GetBodyInterface();
@@ -82,7 +82,7 @@ export class Mundo {
     return id;
   }
 
-  private criarChao(terreno: MalhaFaixa[]): void {
+  private criarChao(terreno: readonly MalhaFaixa[]): void {
     const J = this.J;
     const lista = new J.TriangleList();
     const v = [new J.Vec3(), new J.Vec3(), new J.Vec3()] as const;

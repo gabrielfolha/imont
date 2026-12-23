@@ -1,12 +1,14 @@
 import { AJUSTES_PADRAO, type Ajuda, type Ajustes, CONTROLES, type Opcoes, salvarAjustes, salvarOpcoes } from '../jogo/ajustes';
 import { PONTOS_SETA, type Resultado } from '../jogo/avaliacao';
-import type { Missao } from '../mapa/missoes';
-import { botao, el, svg } from './dom';
+import type { Fase } from '../jogo/fases';
+import type { Progresso } from '../jogo/progresso';
+import { botao, el } from './dom';
 import { escolha } from './escolha';
+import { estrelas } from './estrelas';
 import { segundos } from './hud';
 
 export interface AcoesMenu {
-  jogar(missao: number): void;
+  jogar(fase: number): void;
   continuar(): void;
   garagem(): void;
   teclas(): void;
@@ -17,21 +19,23 @@ export interface AcoesMenu {
 export class Menu {
   readonly raiz = el('div', { class: 'cobertura' });
   private readonly retomar: HTMLButtonElement;
-  private readonly missoes: ReturnType<typeof escolha<string>>;
+  private readonly fases: HTMLButtonElement[];
+  private readonly nota = el('small');
   private readonly carro = el('b');
   private readonly tinta = el('i');
-  private missao = 0;
+  private fase = 0;
 
-  constructor(missoes: readonly Missao[], opcoes: Opcoes, acoes: AcoesMenu) {
+  constructor(private readonly lista: readonly Fase[], private readonly progresso: Progresso, opcoes: Opcoes, acoes: AcoesMenu) {
     const salvar = () => {
       salvarOpcoes(opcoes);
       acoes.opcoesMudaram();
     };
     this.retomar = botao('Continuar', () => acoes.continuar());
-    this.missoes = escolha('Missão', missoes.map((m, i) => ({ valor: String(i), nome: m.nome, nota: m.instrucao })), () => String(this.missao), (v) => (this.missao = Number(v)));
+    this.fases = lista.map((_, i) => botao('', () => this.selecionar(i), ''));
+    const capitulos = [...new Set(lista.map((f) => f.capitulo))].map((c) => el('fieldset', { class: 'escolha' }, el('legend', {}, c), el('div', { class: 'fila' }, ...this.fases.filter((_, i) => lista[i]!.capitulo === c))));
     this.raiz.append(el('div', { class: 'menu' },
       el('header', {}, el('h1', {}, 'iMont'), el('p', { class: 'sub' }, 'Estacione de verdade numa rua de bairro brasileira.')),
-      this.missoes.raiz,
+      el('div', { class: 'escolha fases' }, ...capitulos, this.nota),
       el('div', { class: 'carroDaVez' }, this.tinta, el('span', {}, 'Carro ', this.carro), botao('Abrir garagem', () => acoes.garagem(), 'botao leve')),
       escolha('Câmbio', [
         { valor: 'automatico', nome: 'Automático', nota: 'Só acelerar e frear. R engata a ré e, de novo, volta para a frente.' },
@@ -42,12 +46,13 @@ export class Menu {
         { valor: 'trackpad', nome: 'Volante no trackpad', nota: 'Clique na rua para prender o ponteiro e deslize o dedo para girar. O volante fica onde o dedo parou. W e S nos pedais. Esc solta.' },
         { valor: 'pedais', nome: 'Volante e pedais no trackpad', nota: 'Deslize para os lados para girar, para a frente para acelerar e para trás para frear. Tudo fica onde o dedo parou. Um clique tira o pé na hora. R engata a ré.' },
       ], () => opcoes.direcao, (v) => { opcoes.direcao = v; salvar(); }).raiz,
-      el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.missao)), botao('Ver as teclas', () => acoes.teclas(), 'botao leve')),
+      el('div', { class: 'fila' }, this.retomar, botao('Jogar', () => acoes.jogar(this.fase)), botao('Ver as teclas', () => acoes.teclas(), 'botao leve')),
     ));
     this.mostrar(false);
   }
 
   mostrar(pausado: boolean): void {
+    this.selecionar(this.fase);
     this.retomar.hidden = !pausado;
     this.raiz.hidden = false;
   }
@@ -63,20 +68,20 @@ export class Menu {
   }
 
   get escolhida(): number {
-    return this.missao;
+    return this.fase;
   }
 
-  selecionar(missao: number): void {
-    this.missao = missao;
-    this.missoes.marcar();
+  selecionar(fase: number): void {
+    this.fase = fase;
+    this.lista.forEach((f, i) => {
+      const b = this.fases[i]!;
+      const n = this.progresso.estrelas(f.id);
+      b.setAttribute('aria-pressed', String(i === fase));
+      b.replaceChildren(f.nome, ...(n ? [estrelas(n)] : []));
+    });
+    this.nota.textContent = this.lista[fase]!.nota;
   }
 }
-
-const estrela = (cheia: boolean) => {
-  const s = svg('0 0 24 24', ['path', { d: 'M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z' }]);
-  if (cheia) s.classList.add('cheia');
-  return s;
-};
 
 const caprichos = (r: Resultado): [string, string][] => [
   ...(r.encaixe.guia !== null && r.lugar.onde === 'marcada' ? [['Distância da guia', `${virgula(r.encaixe.guia)} cm`] as [string, string]] : []),
@@ -98,11 +103,10 @@ export function cartaoResultado(r: Resultado, nome: string, medidas: boolean, de
     ...(r.seta !== null ? [['Seta', r.seta ? 'usou' : `esqueceu, menos ${PONTOS_SETA} pontos`] as [string, string]] : []),
     ...(medidas ? caprichos(r) : []),
   ];
-  const estrelas = el('div', { class: 'estrelas', role: 'img', 'aria-label': `${r.estrelas} de 3 estrelas` }, ...[1, 2, 3].map((n) => estrela(n <= r.estrelas)));
   const botoes = [botao('Tentar de novo', deNovo, 'botao leve'), proxima && botao('Próxima', proxima)];
   return el('div', { class: 'cobertura' }, el('section', { class: 'cartao' },
     el('h2', {}, `${nome}: estacionado`),
-    el('div', { class: 'placar' }, estrelas, el('div', { class: 'nota' }, el('b', {}, String(r.nota)), ' de 100')),
+    el('div', { class: 'placar' }, estrelas(r.estrelas), el('div', { class: 'nota' }, el('b', {}, String(r.nota)), ' de 100')),
     el('dl', { class: 'medidas' }, ...linhas.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
     r.dica ? el('p', { class: 'dica' }, `Para melhorar: ${r.dica}.`) : el('p', { class: 'dica' }, 'Perfeito.'),
     el('div', { class: 'fila' }, ...botoes),

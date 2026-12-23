@@ -1,5 +1,6 @@
 import { BoxGeometry, type BufferGeometry, Euler, Group, type Material, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Lugar3D } from '../mapa/pedaco';
 
 interface Opcoes {
   sombra?: boolean;
@@ -8,6 +9,9 @@ interface Opcoes {
   solido?: boolean;
 }
 
+/** Lado do quadrado de chão que vira uma malha só: o que está fora da vista não é desenhado. */
+const TRECHO = 26;
+
 /** Junta tudo que é parado em poucas malhas (uma por material e trecho da rua) para desenhar rápido. */
 export class Montador {
   /** Tudo que foi desenhado, guardado só quando um teste vai conferir contra a física. */
@@ -15,15 +19,26 @@ export class Montador {
   constructor(private readonly registrar = false) {}
 
   private lotes = new Map<string, { material: Material; op: Opcoes; partes: BufferGeometry[] }>();
+  private lugar: Matrix4 | null = null;
+
+  /** Monta nas coordenadas de uma peça do mapa: o que se põe aqui dentro já cai no lugar dela. Uma dentro da outra, somam. */
+  em(l: Lugar3D, montar: () => void): void {
+    const antes = this.lugar;
+    const aqui = new Matrix4().makeRotationY(l.rumo).setPosition(l.x, l.y, l.z);
+    this.lugar = antes ? antes.clone().multiply(aqui) : aqui;
+    montar();
+    this.lugar = antes;
+  }
 
   por(material: Material, geometria: BufferGeometry, x = 0, y = 0, z = 0, op: Opcoes = {}, giro?: Euler): void {
     const g = geometria.index ? geometria.toNonIndexed() : geometria.clone();
     for (const nome of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(nome)) g.deleteAttribute(nome);
     g.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(giro ?? new Euler()), new Vector3(1, 1, 1)));
+    if (this.lugar) g.applyMatrix4(this.lugar);
     g.computeBoundingBox();
     const caixa = g.boundingBox!;
     if (this.registrar) this.pecas.push({ solido: op.solido ?? true, geometria: g });
-    const trecho = Math.floor((caixa.min.z + caixa.max.z) / 2 / 26);
+    const trecho = [(caixa.min.x + caixa.max.x) / 2, (caixa.min.z + caixa.max.z) / 2].map((v) => Math.floor(v / TRECHO)).join();
     const chave = `${material.uuid}|${op.sombra ?? true}|${op.recebe ?? true}|${trecho}`;
     let l = this.lotes.get(chave);
     if (!l) this.lotes.set(chave, (l = { material, op, partes: [] }));

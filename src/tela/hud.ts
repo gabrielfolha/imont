@@ -83,6 +83,13 @@ export class Hud {
     this.raiz.append(...mapas.map((m) => m.raiz));
   }
 
+  /** No turno do manobrista, o pedido do cliente toma o lugar do tempo e dos toques. */
+  porTurno(painel: { raiz: HTMLElement } | null): void {
+    this.raiz.querySelector('.turno')?.remove();
+    this.raiz.classList.toggle('emTurno', painel !== null);
+    if (painel) this.raiz.append(painel.raiz);
+  }
+
   /** O que fica por cima da imagem. O estilo esconde o resto pelo atributo. */
   usarAjuda(a: Ajuda): void {
     this.ajuda = this.raiz.dataset.ajuda = a;
