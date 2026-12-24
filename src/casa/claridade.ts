@@ -17,6 +17,9 @@ const SEM_FIM = 50;
 /** Quanto do lado de um cômodo tem de ter parede para ele ser fechado ali. */
 const FECHADO = 0.5;
 
+/** A tabela dos pés dos móveis cresce de tantos em tantos. */
+const PES = 40;
+
 export interface Ambientes {
   /** x0, z0, x1 e z1 de cada cômodo, na ordem de `numerar`. O último é a rua. */
   salas: Vector4[];
@@ -75,6 +78,8 @@ export function ambientar(planta: Planta): Ambientes {
   }
   salas!.push(new Vector4(-SEM_FIM, -SEM_FIM, SEM_FIM, SEM_FIM));
   alturas!.push(new Vector4(-SEM_FIM, SEM_FIM, -1, 0));
+  // o tamanho das tabelas vai no texto do material: casas da mesma planta, com mais ou menos móveis, usam um só
+  while (pes!.length % PES) pes!.push(new Vector4(0, -500, 0, 0));
   return { salas: salas!, alturas: alturas!, janelas: janelas!, pes: pes! };
 }
 
@@ -282,7 +287,7 @@ export class Claridade {
         s.vertexShader = trocar(s.vertexShader, { 'void main() {': `${VERTICE_PARS}\nvoid main() {`, [NORMAL_NO_MAPA]: `${NORMAL_NO_MAPA}${VERTICE}` });
         s.fragmentShader = porDentro(s.fragmentShader, a);
       };
-      m.customProgramCacheKey = () => 'casa';
+      m.customProgramCacheKey = () => `casa ${a.salas.length} ${a.janelas.length} ${a.pes.length}`;
       return m;
     };
     const parede = vestir(unicos.grosso);

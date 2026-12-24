@@ -166,6 +166,9 @@ export interface Bloco {
   arvores: [x: number, z: number][];
 }
 
+/** As geminadas são as duas casas coladas na do personagem, à esquerda e à direita de quem olha da rua. */
+export type NomeDoLote = 'restaurante' | 'casa' | 'geminadaEsquerda' | 'geminadaDireita' | 'posto' | 'mercado';
+
 export interface LoteReservado {
   x: number;
   y: number;
@@ -173,6 +176,8 @@ export interface LoteReservado {
   rumo: number;
   frente: number;
   fundo: number;
+  /** O carro que dorme na garagem deste lote, com a frente para a rua: onde fica o meio dele (u, v), a semente, e 1 se passa o dia fora. */
+  carro?: [u: number, v: number, semente: number, sai: 0 | 1];
   /** Nome da rua da frente. A casa do personagem não traz: a rua de qualquer lugar se pergunta ao grafo ou à consulta. */
   rua?: string;
 }
@@ -184,7 +189,7 @@ export interface Indice {
   relevo: { x0: number; z0: number; passo: number; nx: number; nz: number; base: number };
   partida: { x: number; z: number; rumo: number };
   /** Lotes inventados que o preparo reservou. Pose do meio da frente, na divisa com a calçada: +Z entra no lote e +X corre no sentido do trânsito; `y` é o piso. */
-  lotes?: Partial<Record<'restaurante' | 'casa' | 'posto' | 'mercado', LoteReservado>>;
+  lotes?: Partial<Record<NomeDoLote, LoteReservado>>;
   creditos: string[];
 }
 

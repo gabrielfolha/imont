@@ -1648,7 +1648,11 @@ const lotes = {};
     // a casa do personagem mudou de lote: sobrado geminado, estreito, colado nos vizinhos dos dois lados, com lugar
     // marcado (a âncora) como o restaurante. O prédio que os contornos trazem ali sai e os vizinhos ficam. Uma entrada
     // de carro só, à direita de quem olha da rua, e a guia livre em frente a ela.
-    { id: 'casa', frente: 7.2, fundo: 22, longe: [0, 1e9], ancora: [-1056.5, -1424.2], sobreContorno: 1, calcada: 1.5, pista: [5.5, 4.5], sobe: [-0.5, 0.5], ideal: 0, portoes: [[-1.92, 3.1]], livre: [-3.7, -0.2], piso: 0.02 },
+    // `geminadas`: são três sobrados iguais, parede com parede, e ela é o do meio. Os dois do lado têm a planta virada
+    // (a entrada de carro à esquerda de quem olha da rua), a mesma medida e o piso na altura da calçada do portão deles,
+    // que é como as três acompanham a ladeira. O que os contornos trazem nos três lotes sai. `carros` é o que dorme em
+    // cada garagem do lado: o ponto do lote, a semente dele e 1 se passa o dia fora.
+    { id: 'casa', geminadas: ['geminadaDireita', 'geminadaEsquerda'], carros: [[1.8, 9, 5107, 0], [1.8, 9, 5122, 1]], frente: 7.2, fundo: 22, longe: [0, 1e9], ancora: [-1056.5, -1424.2], sobreContorno: 1, calcada: 1.5, pista: [5.5, 4.5], sobe: [-0.5, 0.5], ideal: 0, portoes: [[-1.92, 3.1]], livre: [-3.7, -0.2], piso: 0.02 },
     // o posto e o mercado da história, também inventados e com lugar marcado: um só de cada na cidade, sempre no mesmo
     // lote, com a rua da frente no próprio trecho, as entradas de carro já rebaixadas e a guia inteira livre. Cada um
     // tenta primeiro o tamanho cheio e, se não couber ali, os menores. `predio` grava no bloco o prédio de que quem
@@ -1736,7 +1740,7 @@ const lotes = {};
     // o pedaço de cada lado do lote, colado na divisa com 2 cm de folga, com o mesmo uso e os mesmos andares, e some só
     // a faixa do lote. Pedaço com menos de 2 m de largura sai.)
     if (pedido.sobreContorno) {
-      const meia = pedido.frente / 2;
+      const meia = (pedido.frente / 2) * (pedido.geminadas ? 3 : 1);
       const [sen, cos] = [Math.sin(melhor.rumo), Math.cos(melhor.rumo)];
       // no quadro do lote: u ao longo da frente, v para dentro
       const noLote = ([x, z]) => [(x - melhor.x) * cos - (z - melhor.z) * sen, (x - melhor.x) * sen + (z - melhor.z) * cos];
@@ -1813,7 +1817,24 @@ const lotes = {};
     for (const k of celulasDe(pts)) (gradePredios.get(k) ?? gradePredios.set(k, []).get(k)).push(reserva);
     // no portão a calçada chega à divisa na altura do piso do lote: o carro entra sem degrau
     for (const [u, largura] of pedido.portoes) t.reb.push({ s: s + u * sentido, largura, lado, nivel: lotes[pedido.id].y });
-    (t.livres ??= []).push({ s0: s + Math.min(pedido.livre[0] * sentido, pedido.livre[1] * sentido), s1: s + Math.max(pedido.livre[0] * sentido, pedido.livre[1] * sentido), lado });
+    const livrar = (a, b) => (t.livres ??= []).push({ s0: s + Math.min(a * sentido, b * sentido), s1: s + Math.max(a * sentido, b * sentido), lado });
+    livrar(...pedido.livre);
+    // as duas casas coladas: o mesmo lote, um para cada lado, com tudo trocado de lado e a altura do portão de cada uma
+    for (const [k, id] of (pedido.geminadas ?? []).entries()) {
+      const meio = (k ? 1 : -1) * pedido.frente;
+      const [sen, cos] = [Math.sin(melhor.rumo), Math.cos(melhor.rumo)];
+      const canto = (u, v) => [melhor.x + (meio + u) * cos + v * sen, melhor.z - (meio + u) * sen + v * cos];
+      const [x, z] = canto(0, 0);
+      const portoes = pedido.portoes.map(([u, largura]) => [meio - u, largura]);
+      const y = portoes.reduce((h, [u]) => h + alturaNoTrecho(t, s + u * sentido) + 0.165, 0) / portoes.length + pedido.piso;
+      lotes[id] = { x: arred(x), y: arred(y), z: arred(z), rumo: lotes[pedido.id].rumo, frente: pedido.frente, fundo: pedido.fundo, carro: pedido.carros[k] };
+      const quadra = [canto(-pedido.frente / 2, 0), canto(pedido.frente / 2, 0), canto(pedido.frente / 2, pedido.fundo), canto(-pedido.frente / 2, pedido.fundo)];
+      const ali = { pts: quadra, regra: 1, mx: (quadra[0][0] + quadra[2][0]) / 2, mz: (quadra[0][1] + quadra[2][1]) / 2 };
+      for (const c of celulasDe(quadra)) (gradePredios.get(c) ?? gradePredios.set(c, []).get(c)).push(ali);
+      for (const [u, largura] of portoes) t.reb.push({ s: s + u * sentido, largura, lado, nivel: lotes[id].y });
+      livrar(meio - pedido.livre[1], meio - pedido.livre[0]);
+      console.log(`lote ${id}: piso a ${((lotes[id].y - lotes[pedido.id].y) * 100).toFixed(0)} cm do da casa`);
+    }
     console.log(`lote ${pedido.id}: ${pedido.id === 'casa' ? 'rua residencial' : t.par.nome || 'rua sem nome'} (${t.par.tipo}, pista ${(t.par.g * 2).toFixed(1)} m, calçada ${(lado > 0 ? t.par.cE : t.par.cD).toFixed(1)} m), a ${Math.hypot(melhor.x, melhor.z).toFixed(0)} m do centro; a rua sobe ${(melhor.sobe * 100).toFixed(0)} cm entre os portões; calçada nos portões a ${melhor.alturas.map((h) => `${(h * 100).toFixed(0)} cm`).join(' e ')} do piso do lote`);
   }
 }

@@ -213,9 +213,9 @@ export class JogoReal {
       assentarSalao(lote.casa.lugar);
       cidade.lojas.fixas('restaurante', luzesDoRestaurante(lote.casa.lugar, lote.casa.frente));
     }
-    const casa = loteDaCasa ? new CasaNoJogo(loteDaCasa, cena, passeio, unicos, lote?.lampadas ?? null) : null;
-    if (casa) cidade.lojas.fixas('casa', luzesDaCasa(casa.casa.lugar, casa.casa.planta));
-    const soltas = (cidade.soltas = new RuaQueQuebra(passeio.mundo, passeio.quebra, unicos, (px, pz) => (lote?.casa.dentro(px, pz) ? lote.casa.mapa.altura(px, pz, passeio.dele.objeto.pos[1] + 0.3) : (casa?.casa.altura(px, pz, passeio.dele.objeto.pos[1]) ?? null))));
+    const casa = loteDaCasa ? new CasaNoJogo(loteDaCasa, mapas.lotes, cena, passeio, unicos, lote?.lampadas ?? null) : null;
+    if (casa) cidade.lojas.fixas('casa', casa.casas.flatMap((c) => luzesDaCasa(c.lugar, c.planta)));
+    const soltas = (cidade.soltas = new RuaQueQuebra(passeio.mundo, passeio.quebra, unicos, (px, pz) => (lote?.casa.dentro(px, pz) ? lote.casa.mapa.altura(px, pz, passeio.dele.objeto.pos[1] + 0.3) : (casa?.altura(px, pz, passeio.dele.objeto.pos[1]) ?? null))));
     if (lote) soltas.quebrados.registrar(lote.montado);
     cena.add(soltas.quebrados.grupo);
     // os carros parados viram carro de verdade perto do jogador, e só onde o chão do bloco já está firme
@@ -416,7 +416,7 @@ export class JogoReal {
     if (!vida) return;
     const versao = frota.versao + quebra.versao;
     this.vista = { versao, fixos: vida.fixos, ha: 0 };
-    vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...(this.casa?.casa.estorvos ?? []), ...soltas.caidos, ...frota.carros.filter((c) => c !== dele).map(({ objeto }) => noAndar(objeto))]));
+    vida.gente.multidao.trocarEstorvos(new Estorvos([...vida.fixos, ...(this.lote?.estorvos ?? []), ...(this.casa?.estorvos ?? []), ...soltas.caidos, ...frota.carros.filter((c) => c !== dele).map(({ objeto }) => noAndar(objeto))]));
   }
 
   private criarPausa(): HTMLElement {
@@ -654,7 +654,7 @@ export class JogoReal {
       // desvira o carro onde ele está
       const f = this.passeio.foto();
       const [x, y, z] = f.pos;
-      this.passeio.colocar(x, z, rumoDe(f.rot), this.lote?.casa.dentro(x, z) || this.casa?.casa.dentro(x, z) ? y + NO_ANDAR : undefined);
+      this.passeio.colocar(x, z, rumoDe(f.rot), this.lote?.casa.dentro(x, z) || this.casa?.em(x, z) ? y + NO_ANDAR : undefined);
     } else if (a === 're') {
       if (cambio.alternarRe(v)) this.entrada.tirarPe();
       else this.hud.avisar('Pare o carro para engatar a ré');
