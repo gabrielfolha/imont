@@ -351,6 +351,16 @@ export class Cidade {
     }
   }
 
+  /** Como `esperar`, e mais os prédios inteiros de quem está perto: para quem chega de uma vez, nada surgir na frente dele. */
+  async montar(x: number, z: number): Promise<void> {
+    await this.esperar(x, z);
+    const falta = (b: Carregado) => b.longe !== null && b.grupo !== null && b.detalhe !== 'pronto' && this.ateBloco(b, x, z) < DETALHAR;
+    while ([...this.blocos.values()].some(falta) || this.tarefas.length > 0) {
+      this.atualizar(x, z, FOLGA_DA_ESPERA);
+      await new Promise((r) => setTimeout(r, 4));
+    }
+  }
+
   private pedir(i: number, j: number): void {
     const b: Carregado = { i, j, resposta: null, grupo: null, corpos: [], fisica: null, planta: null, firme: false, longe: null, perto: null, detalhe: 'nao', parados: [], frota: null, ids: [], fora: new Set(), hora: 0, montado: false, estacionado: false, caixa: new CaixaDoBloco() };
     this.blocos.set(chaveBloco(i, j), b);

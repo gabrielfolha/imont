@@ -15,15 +15,25 @@
 .buscaMapa li { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 9px; cursor: pointer; }
 .buscaMapa li[aria-selected='true'] { background: rgba(255, 255, 255, 0.13); }
 /* escrevendo, a lista de sempre dá lugar aos resultados */
-.painelMapa:has(.buscaMapa ul:not([hidden])) > :is(.destinoMapa, .notaMapa, .lugaresMapa) { display: none; }
+.painelMapa:has(.buscaMapa ul:not([hidden])) > :is(.destinoMapa, .notaMapa, .atalhosMapa, .lugaresMapa) { display: none; }
 .notaMapa { margin: 0 10px 12px; color: var(--apagado); font-size: 13px; line-height: 1.4; }
 .notaMapa:empty { display: none; }
-.destinoMapa { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 2px 12px; padding: 11px 10px 11px 12px; border-radius: 10px; background: var(--amarelo); color: #17140c; }
+.destinoMapa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 2px 12px; padding: 11px 10px 11px 12px; border-radius: 10px; background: var(--amarelo); color: #17140c; }
 .destinoMapa[hidden] { display: none; }
 .destinoMapa b { display: block; font-size: 15px; line-height: 1.25; }
 .destinoMapa span { display: block; margin-top: 2px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .destinoMapa .botao { flex: none; padding: 8px 12px; background: rgba(23, 20, 12, 0.13); color: inherit; font-size: 13px; }
 .destinoMapa .botao:hover { background: rgba(23, 20, 12, 0.22); }
+.idaMapa { flex-basis: 100%; display: grid; gap: 7px; }
+.idaMapa label { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.idaMapa input { width: 16px; height: 16px; margin: 0; accent-color: #17140c; }
+.idaMapa p { margin: 0; font-size: 13.5px; font-weight: 620; line-height: 1.35; }
+.destinoMapa .irAgora { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 10px 12px; background: #17140c; color: #fff; font-size: 14.5px; }
+.destinoMapa .irAgora:hover { background: #2c2718; }
+.atalhosMapa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 4px 10px; }
+.atalhosMapa small { flex-basis: 100%; margin: 3px 4px 0; font-size: 12px; color: var(--apagado); }
+.atalhosMapa .atalho { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 11px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.1); color: var(--texto); font: inherit; font-size: 13px; }
+.atalhosMapa .atalho:hover { background: rgba(255, 255, 255, 0.19); }
 .painelMapa ul { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent; }
 .painelMapa li button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: none; text-align: left; }
 .painelMapa li button:hover { background: rgba(255, 255, 255, 0.08); }

@@ -253,7 +253,7 @@ export class JogoReal {
   private constructor(
     private readonly app: HTMLElement, readonly video: Video, readonly cena: Scene, private readonly vistas: VariasVistas, private readonly sol: Sol, readonly luz: LuzDoDia, readonly cidade: Cidade,
     /** O restaurante e o estacionamento dele. */
-    private readonly lote: Lote | null, readonly soltas: RuaQueQuebra, readonly passeio: Passeio, public modelo: ModeloCarro, private espelhos: Retrovisores, readonly indice: Indice,
+    readonly lote: Lote | null, readonly soltas: RuaQueQuebra, readonly passeio: Passeio, public modelo: ModeloCarro, private espelhos: Retrovisores, readonly indice: Indice,
     /** O que se sabe da cidade em volta de quem joga: a janela anda com ele. */
     readonly consulta: ConsultaCidade,
     /** A casa do personagem, em que se entra. Nula se a cidade não tem o lote dela. */
@@ -492,6 +492,21 @@ export class JogoReal {
     if (this.entrada.imposto) return trocar();
     this.parar(true);
     this.cortina.passar(texto, trocar, () => this.parar(false));
+  }
+
+  /** Como `noEscuro`, para o que leva um tempo: a tela só clareia quando `trocar` acaba e a cena nova já foi desenhada. */
+  async viajar(texto: string, trocar: () => Promise<void>): Promise<void> {
+    this.parar(true);
+    const parado = this.pausouEm;
+    await this.cortina.cobrir(texto);
+    try {
+      await trocar();
+      for (let n = 0; n < 2; n++) await new Promise((r) => requestAnimationFrame(r));
+    } finally {
+      // quem pausou no meio (a página saiu da frente) continua pausado
+      await new Promise<void>((pronto) => this.cortina.descobrir(pronto));
+      if (this.pausouEm === parado) this.parar(false);
+    }
   }
 
   /** O mapa grande cobre a rua, e o jogo espera. */

@@ -25,7 +25,7 @@ export class CampoDeBusca {
   /** A tecla que abriu o mapa ainda está apertada: nem ela nem a repetição dela são escrita. */
   private apertada = false;
 
-  constructor(private readonly procurar: (texto: string) => readonly Sugestao[], private readonly escolher: (s: Sugestao) => void) {
+  constructor(private readonly procurar: (texto: string) => readonly Sugestao[], private readonly escolher: (s: Sugestao, peloEnter: boolean) => void) {
     const { campo } = this;
     campo.addEventListener('input', () => this.ler());
     campo.addEventListener('focus', () => this.ler());
@@ -67,7 +67,7 @@ export class CampoDeBusca {
       this.campo.blur();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      this.pegar(this.achados[this.qual]);
+      this.pegar(this.achados[this.qual], true);
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const n = this.achados.length;
@@ -101,11 +101,11 @@ export class CampoDeBusca {
     else this.campo.removeAttribute('aria-activedescendant');
   }
 
-  /** Marcou: o campo esvazia e as teclas voltam a ser do mapa, em que Enter fecha e ele sai dirigindo. */
-  private pegar(s: Sugestao | undefined): void {
+  /** Marcou: o campo esvazia e as teclas voltam a ser do mapa. Marcado pelo Enter, outro Enter vai direto para lá. */
+  private pegar(s: Sugestao | undefined, peloEnter = false): void {
     if (!s) return;
     this.limpar();
     this.campo.blur();
-    this.escolher(s);
+    this.escolher(s, peloEnter);
   }
 }

@@ -17,6 +17,11 @@ export interface NoMapaCheio {
   lugares: readonly LugarNoMapa[];
   marcado: (PontoDoMapa & { id: string; nome: string }) | null;
   rota: readonly PontoDoMapa[];
+  /** Os lugares de sempre e os últimos a que ele foi, a um clique. */
+  atalhos: readonly LugarNoMapa[];
+  ultimos: readonly LugarNoMapa[];
+  /** A pé e com o carro longe do destino: pode levá-lo junto. */
+  ofereceCarro: boolean;
 }
 
 export interface AcoesDoMapa {
@@ -29,6 +34,8 @@ export interface AcoesDoMapa {
   /** As ruas e os lugares que parecem com o que se escreveu. */
   procurar(texto: string): readonly Sugestao[];
   fechar(): void;
+  /** Vai direto para o destino marcado. Nulo: foi, e o mapa já fechou. */
+  ir(trazerCarro: boolean, sabendo: boolean): { texto: string; podeSeguir: boolean } | null;
 }
 
 /** Quanto o painel da esquerda tapa do mapa, em pontos. */
@@ -57,7 +64,13 @@ export class MapaCheio {
   private readonly campo: CampoDeBusca;
   private readonly nota = el('p', { class: 'notaMapa' }, DICA);
   private readonly regua = el('div', { class: 'reguaMapa' }, el('i'), el('span'));
+  private readonly atalhos = el('div', { class: 'atalhosMapa' });
   private readonly larguras = new Map<string, number>();
+  /** O que impediu ou avisa antes de ir. */
+  private impede: ReturnType<AcoesDoMapa['ir']> = null;
+  private trazer = false;
+  /** O destino foi marcado com Enter: o próximo Enter vai. */
+  armado = false;
   private dados!: NoMapaCheio;
   private sobre: LugarNoMapa | null = null;
   private velho = true;
@@ -75,10 +88,10 @@ export class MapaCheio {
     };
     const fechar = botao('Fechar', () => acoes.fechar(), 'botao leve fecharMapa');
     fechar.append(el('kbd', {}, 'Esc'));
-    this.campo = new CampoDeBusca((t) => acoes.procurar(t), (s) => this.achou(s));
+    this.campo = new CampoDeBusca((t) => acoes.procurar(t), (s, peloEnter) => this.achou(s, peloEnter));
     this.raiz = el('section', { class: 'mapaCheio', hidden: '', role: 'dialog', 'aria-label': 'Mapa da cidade' },
       this.tela,
-      el('aside', { class: 'painelMapa' }, el('h2', {}, 'Para onde?'), this.campo.raiz, this.destino, this.nota, this.lista),
+      el('aside', { class: 'painelMapa' }, el('h2', {}, 'Para onde?'), this.campo.raiz, this.destino, this.nota, this.atalhos, this.lista),
       fechar,
       el('div', { class: 'aproximarMapa' },
         redondo('+', 'Aproximar', () => this.aproximar(1.8)),
@@ -109,7 +122,8 @@ export class MapaCheio {
 
   mostrar(sim: boolean): void {
     this.raiz.hidden = !sim;
-    this.pego = this.sobre = null;
+    this.pego = this.sobre = this.impede = null;
+    this.armado = this.trazer = false;
     this.campo.limpar();
     if (!sim) return;
     this.campo.focar();
@@ -191,13 +205,16 @@ export class MapaCheio {
       if (Math.abs(px - x) < 14 && py < y + 6 && py > y - 38) return this.escolher(null);
     }
     const { x, z } = this.vista.noMapa(px, py);
+    this.esquecer();
     const achou = this.acoes.marcarEm(x, z, Math.max(40, DEDO / this.vista.escala));
     this.nota.textContent = achou ? '' : 'Não tem rua aí perto.';
     this.reler();
   }
 
   /** Escolheu na busca: marca e mostra o caminho inteiro. */
-  private achou(s: Sugestao): void {
+  private achou(s: Sugestao, peloEnter: boolean): void {
+    this.esquecer();
+    this.armado = peloEnter;
     s.marcar();
     this.nota.textContent = '';
     this.reler();
@@ -205,11 +222,50 @@ export class MapaCheio {
     if (marcado) this.vista.enquadrar([j, marcado, ...rota]);
   }
 
+  private esquecer(): void {
+    this.impede = null;
+    this.armado = false;
+  }
+
   private escolher(l: LugarNoMapa | null): void {
+    this.esquecer();
     // clicar de novo no mesmo lugar desmarca
     this.acoes.marcar(l && l.id === this.dados.marcado?.id ? null : l);
     this.nota.textContent = this.acoes.ler().marcado ? '' : DICA;
     this.reler();
+  }
+
+  /** O botão "Ir agora", ou o segundo Enter. */
+  irAgora(): void {
+    if (!this.dados.marcado) return;
+    this.impede = this.acoes.ir(this.trazer, this.impede?.podeSeguir === true);
+    if (this.impede) this.reler();
+  }
+
+  /** Embaixo do destino: levar o carro, o aviso e o botão de ir. */
+  private paraIr(): HTMLElement {
+    const { impede, dados } = this;
+    const ir = botao(impede?.podeSeguir ? 'Ir assim mesmo' : 'Ir agora', () => this.irAgora(), 'botao irAgora');
+    if (this.armado) ir.append(el('kbd', {}, 'Enter'));
+    const caixa = el('input', { type: 'checkbox' });
+    caixa.checked = this.trazer;
+    caixa.addEventListener('change', () => (this.trazer = caixa.checked));
+    return el('div', { class: 'idaMapa' },
+      dados.ofereceCarro && el('label', {}, caixa, 'Trazer meu carro junto'),
+      impede && el('p', { role: 'status' }, impede.texto),
+      (!impede || impede.podeSeguir) && ir);
+  }
+
+  /** Um clique num atalho: marca (sem desmarcar quem já está) e mostra o caminho. */
+  private atalho(l: LugarNoMapa, texto: string): HTMLElement {
+    return botao(texto, () => {
+      this.esquecer();
+      if (l.id !== this.dados.marcado?.id) this.acoes.marcar(l);
+      this.nota.textContent = '';
+      this.reler();
+      const { marcado, rota, jogador: j } = this.dados;
+      this.vista.enquadrar(marcado ? [j, marcado, ...rota] : [j, l]);
+    }, 'atalho');
   }
 
   private aproximar(vezes: number): void {
@@ -230,8 +286,12 @@ export class MapaCheio {
       const falta = quantoFalta(d.rota, d.aPe);
       this.destino.replaceChildren(
         el('div', {}, el('b', {}, d.marcado.nome), el('span', {}, falta ? `${falta.distancia}, uns ${falta.tempo}${d.aPe ? ' a pé' : ''}` : 'Sem caminho pelas ruas até aí.')),
-        botao('Tirar', () => this.escolher(null), 'botao leve'));
+        botao('Tirar', () => this.escolher(null), 'botao leve'),
+        this.paraIr());
     }
+    this.atalhos.replaceChildren(
+      ...d.atalhos.map((l) => this.atalho(l, l.rotulo)),
+      ...(d.ultimos.length ? [el('small', {}, 'Últimos'), ...d.ultimos.map((l) => this.atalho(l, l.nome))] : []));
     this.lista.replaceChildren(...d.lugares.map((l) => {
       const longe = Math.hypot(l.x - d.jogador.x, l.z - d.jogador.z);
       const b = el('button', { type: 'button', 'data-ponto': l.id, 'data-especie': l.especie, 'aria-pressed': String(l.id === d.marcado?.id) },

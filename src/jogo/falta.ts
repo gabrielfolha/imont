@@ -9,6 +9,9 @@ export function escreverMetros(m: number): string {
   return `${(m / 1000).toFixed(m < 9950 ? 1 : 0).replace('.', ',')} km`;
 }
 
+/** Segundos de quem vai dirigindo por este caminho. */
+export const segundosDeCarro = (rota: readonly { x: number; z: number }[]): number => metrosDe(rota) / DE_CARRO;
+
 /** Quanto falta de um caminho: a distância e o tempo, do jeito que se fala. */
 export function quantoFalta(rota: readonly { x: number; z: number }[], aPe: boolean): { distancia: string; tempo: string } | null {
   if (rota.length < 2) return null;
