@@ -54,14 +54,27 @@ async function juntar(pagina, foto) {
     throw e;
   }
   console.log(`ligados em ${Date.now() - antes} ms`, JSON.stringify([await naSala(pagina), await naSala(outra)]));
+  // com um comando de teste, a aba que fica atrás não pausa
+  for (const p of [pagina, outra]) await p.evaluate(() => window.__imont.comandar({ freioMao: 1, tras: 1 }));
   await pagina.bringToFront();
   await botao(pagina, /^Voltar/);
   await botao(pagina, /^(Continuar|Jogar)$/);
-  for (const p of [pagina, outra]) await p.evaluate(() => window.__imont.comandar({ freioMao: 1, tras: 1 }));
+  await outra.evaluate(() => window.__imont.jogo.pausar(false));
   return { outra, erros, fotoB, fotos: (nome) => Promise.all([foto?.(`${nome}-ana`) ?? pagina.screenshot(), fotoB(`${nome}-beto`)]) };
 }
 
-const por = (p, lugar) => p.evaluate(([x, z, r]) => window.__imont.ir(x, z, r), lugar);
+/** Põe o carro parado num lugar, e confere que ele chegou e tem chão. */
+const por = async (p, lugar) => {
+  const onde = await p.evaluate(async ([x, z, r]) => {
+    const { jogo } = window.__imont;
+    const { passeio, cidade } = jogo;
+    await window.__imont.ir(x, z, r);
+    const chao = passeio.mundo.alturaAbaixo(x, 600, z, 800);
+    const { pos } = passeio.foto();
+    return { falta: Math.hypot(pos[0] - x, pos[2] - z), y: pos[1], chao, conta: jogo.consulta.altura(x, z), tela: jogo.tela, indo: jogo.indoPara, blocos: cidade.carregados };
+  }, lugar);
+  if (onde.falta > 1 || onde.chao === null) console.log('não chegou ao lugar:', JSON.stringify(onde));
+};
 
 /** Anota a cada quadro onde o carro de cada um está e onde o outro o vê, no relógio da sala. */
 const gravar = (p) => p.evaluate(() => {
