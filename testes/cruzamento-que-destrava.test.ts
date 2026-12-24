@@ -35,22 +35,31 @@ it('dois de nariz um com o outro, sem ter para onde ir: passam um pelo outro, e 
   expect(junto).toBeLessThan(6);
 });
 
-describe('dez minutos num cruzamento com farol, com quem joga passando por ele', () => {
-  const ONDE: [string, P2][] = [['Rua Paraná', [-1026, -746]], ['Avenida Brasil', [-371, -75]], ['Rua Araribóia', [-109, 184]]];
+/** Quem joga nunca fica preso mais que isto, em segundos, por causa do trânsito. */
+const PRESO = 30;
+/** Metros de rua antes e depois do cruzamento, no caminho de quem joga. */
+const [ANTES, DEPOIS] = [70, 40];
+
+describe('dez minutos num cruzamento, com quem joga passando por ele', () => {
+  const ONDE: [string, P2][] = [['Rua Paraná', [-1026, -746]], ['Avenida Brasil', [-371, -75]], ['Rua Araribóia', [-109, 184]], ['Rua José Leonardi', [-1040, -1112]]];
 
   it.each(ONDE.flatMap(([nome, onde]) => [1, 2, 3, 4, 5].map((n) => [nome, n, onde] as const)))('%s, sorteio %i: ninguém mofa', (nome, semente, [cx, cz]) => {
     const c = cidadeViva({ x: cx, z: cz, semente, minutos: 10.3 * 60 });
     const { transito: t } = c;
     const vias = [...t.rede.vias.values()];
-    const retos = vias.filter((v) => v.passa?.grupo && v.passa.vira === 0 && Math.hypot(v.linha.em(0).x - cx, v.linha.em(0).z - cz) < 30);
+    const retos = vias.filter((v) => v.passa?.vira === 0 && Math.hypot(v.linha.em(0).x - cx, v.linha.em(0).z - cz) < 30);
     const via = retos[semente % retos.length]!;
-    const antes = vias.find((v) => v.depois.includes(via.id))!;
-    const linha = [antes, via, t.rede.vias.get(via.depois[0]!)!].flatMap((v: Via) => Array.from({ length: Math.ceil(v.linha.total / 1.5) }, (_, i): P2 => {
+    const caminho = [via];
+    const soma = (de: number, ate?: number) => caminho.slice(de, ate).reduce((s, v) => s + v.linha.total, 0);
+    const reta = (l: readonly Via[]) => l.filter((v) => !caminho.includes(v)).sort((a, b) => Math.abs(a.passa?.vira ?? 0) - Math.abs(b.passa?.vira ?? 0))[0];
+    for (let v; soma(0, caminho.indexOf(via)) < ANTES && (v = reta(vias.filter((q) => q.depois.includes(caminho[0]!.id)))); ) caminho.unshift(v);
+    for (let v; soma(caminho.indexOf(via) + 1) < DEPOIS && (v = reta(caminho.at(-1)!.depois.map((d) => t.rede.vias.get(d)!))); ) caminho.push(v);
+    const linha = caminho.flatMap((v: Via) => Array.from({ length: Math.ceil(v.linha.total / 1.5) }, (_, i): P2 => {
       const p = v.linha.em(i * 1.5);
       return [p.x, p.z];
     }));
     const eu = new QuemJoga(t, linha, 8);
-    eu.sinais = [{ s: antes.linha.total, via }];
+    eu.sinais = caminho.flatMap((v, i) => (v.passa?.grupo ? [{ s: soma(0, i), via: v }] : []));
     const r = new Relogio(t);
     let [ha, pior, vezes] = [0, 0, 0];
     const juntos = new Set<Motorista>();
@@ -80,7 +89,7 @@ describe('dez minutos num cruzamento com farol, com quem joga passando por ele',
     }
     process.stdout.write(`CRUZAMENTO ${nome} ${semente}: ele parou no máximo ${pior.toFixed(0)} s, os outros ${r.pior.toFixed(0)} s, ${eu.voltas} viagens, ${vezes} vezes passaram um pelo outro\n`);
     expect(r.problemas).toEqual([]);
-    expect(pior).toBeLessThan(MOFA);
+    expect(pior).toBeLessThan(PRESO);
     expect(eu.voltas).toBeGreaterThan(2);
     // é a última saída, não o jeito de andar
     expect(vezes).toBeLessThan(4);

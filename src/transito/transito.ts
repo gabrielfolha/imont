@@ -4,6 +4,7 @@ import { type CarroVisto, encostados } from '../pessoas/mente/transito-perto';
 import { Destrava } from './destrava';
 import { Entradas } from './entradas';
 import { Folgas } from './folgas';
+import { Licenca } from './licenca';
 import { type P2, anguloEntre } from './linha';
 import { CARRO, type Chegada, type Frente, type Jeito, Motorista, OLHA, type Solto, type Trecho, type Veiculo } from './motorista';
 import { Manobra, RETO, caixaNoEixo, manobraDeRe } from './manobra';
@@ -132,6 +133,7 @@ export class Transito {
   estorvos: readonly Estorvo[] = [];
   readonly apertada: RuaApertada;
   private readonly destrava: Destrava;
+  private readonly licenca: Licenca;
   private readonly folgas: Folgas;
   /** Quem joga está manobrando, até este segundo. */
   private manobrando = 0;
@@ -157,6 +159,7 @@ export class Transito {
     this.folgas = new Folgas(rede, (x, z, raio) => this.quietos(x, z, raio));
     this.apertada = new RuaApertada(this, this.folgas);
     this.destrava = new Destrava(this);
+    this.licenca = new Licenca(this, this.folgas);
   }
 
   /** A cidade em volta de quem joga é outra. Quem está numa rua que continua nem percebe; os das que ficaram para trás saem. */
@@ -278,13 +281,13 @@ export class Transito {
     if (!melhor) return false;
     const { t, s } = melhor;
     // na fila os outros estão a dois metros dele: só não pode haver ninguém no mesmo lugar
-    if (this.quem(t.via.id).some((o) => o.tras < s + 0.4 && o.frente > s - comprimento - 0.4)) return false;
+    if (this.quem(t.via.id).some((o) => !m.atravessa.has(o.m) && o.tras < s + 0.4 && o.frente > s - comprimento - 0.4)) return false;
     const { solto } = m;
     // quem encostou atrás ou do lado não o segura; de nariz com alguém, só sai dali de ré
     const [dx, dz] = [Math.sin(rumo), Math.cos(rumo)];
     const nariz = m.pose;
     const dele = { tipo: 'caixa', ...nariz, hx: m.veiculo.largura / 2, hz: comprimento / 2 } as const;
-    const naFrente = this.estorvos.some((e) => e.quem !== m && (e.forma.x - nariz.x) * dx + (e.forma.z - nariz.z) * dz > comprimento * 0.35 && encostados(dele, e.forma));
+    const naFrente = this.estorvos.some((e) => e.quem !== m && !(e.quem && m.atravessa.has(e.quem)) && (e.forma.x - nariz.x) * dx + (e.forma.z - nariz.z) * dz > comprimento * 0.35 && encostados(dele, e.forma));
     m.retomar(t.ini + s, frente, tras);
     if (naFrente && !this.darRe(m, UM_POUCO, true)) {
       this.soltar(m, solto!);
@@ -337,7 +340,9 @@ export class Transito {
     this.folgas.passo(this.tempo);
     this.olharQuemJoga();
     this.saindo = this.motoristas.filter((m) => m.naVaga && m.pede && this.naRua(m));
+    this.licenca.olhar(this.andouEm);
     for (const m of this.motoristas) {
+      this.licenca.passo(m, dt);
       if (!this.dirige(m)) continue;
       this.destrava.contar(m, dt);
       this.dirigir(m, dt);
@@ -348,6 +353,7 @@ export class Transito {
 
   private dirigir(m: Motorista, dt: number): void {
     if (m.manobra) return this.manobrar(m, dt);
+    if (this.licenca.espera(m)) return m.passo(dt, [{ metros: 0.05, v: 0, sobra: 0.35 }]);
     const frente: Frente[] = [];
     if (m.chegada) this.chegando(m, m.chegada, frente);
     if (!m.manobra) this.retornando(m, frente);
@@ -467,7 +473,8 @@ export class Transito {
     let doJogador = false;
     const perto: { f: CarroVisto['forma']; jogador: boolean }[] = [];
     const [aqui, logo] = [b.em(), caixaNoEixo(m.veiculo, b.em(1.2), 0.35)];
-    for (const { forma, jogador } of this.estorvos) {
+    for (const { forma, jogador, quem } of this.estorvos) {
+      if (quem && m.atravessa.has(quem)) continue;
       if (forma.tipo === 'caixa') perto.push({ f: forma, jogador });
       else if (distancia(logo, forma.x, forma.z).d < forma.r) [livre, doJogador] = [0, jogador];
     }
@@ -546,7 +553,7 @@ export class Transito {
     const tras = m.s - comprimento;
     const { x, z } = m.pose;
     const estorva = this.quietos(x, z, quer + 8);
-    for (const e of this.estorvos) if (e.quem !== m && !estorva.includes(e.forma) && Math.hypot(e.forma.x - x, e.forma.z - z) < quer + 8) estorva.push(e.forma);
+    for (const e of this.estorvos) if (e.quem !== m && !(e.quem && m.atravessa.has(e.quem)) && !estorva.includes(e.forma) && Math.hypot(e.forma.x - x, e.forma.z - z) < quer + 8) estorva.push(e.forma);
     for (const o of this.motoristas) if (o !== m && o.naVaga && this.naRua(o) && Math.hypot(o.pose.x - x, o.pose.z - z) < quer + 8) estorva.push(caixaNoEixo(o.veiculo, o.eixos()[1]));
     let metros = quer;
     // gente na faixa que ficou para trás, e quem vem logo atrás dele
@@ -556,7 +563,7 @@ export class Transito {
       for (const f of via.faixas) if (ini + f.s < tras && this.aPe(f.travessia) !== 'ninguém') metros = Math.min(metros, tras - ini - f.fim - 0.3);
       for (const o of this.quem(via.id)) {
         const falta = tras - ini - o.frente;
-        if (o.m !== m && falta > -0.5 && falta < (atras?.falta ?? quer + 6)) atras = { o, falta };
+        if (o.m !== m && !m.atravessa.has(o.m) && falta > -0.5 && falta < (atras?.falta ?? quer + 6)) atras = { o, falta };
       }
     }
     // a esquina de trás também serve, se ninguém passa por ela
@@ -586,7 +593,7 @@ export class Transito {
     const e = t.via.passa ? t : m.rota[m.rota.indexOf(t) - 1];
     if (!e?.via.passa) return null;
     const cruza = new Set(e.via.passa.cruza.map((q) => q.via));
-    if (this.motoristas.some((o) => o !== m && this.dirige(o) && [...o.passes].some((q) => cruza.has(q.via.id)))) return null;
+    if (this.motoristas.some((o) => o !== m && !m.atravessa.has(o) && this.dirige(o) && [...o.passes].some((q) => cruza.has(q.via.id)))) return null;
     return [...cruza].some((v) => this.vemVindo(m, v, 5)) ? null : e;
   }
 
@@ -830,6 +837,7 @@ export class Transito {
     const rente = m.contorna > 0 || m.encosta || m.apertos.size > 0;
     const calma = this.tempo < this.manobrando;
     for (const e of this.estorvos) {
+      if (e.quem && m.atravessa.has(e.quem)) continue;
       const meia = m.veiculo.largura / 2 + (rente || quieto(e) ? 0.08 : 0.25);
       const eixo = m.em(m.s);
       const longe = Math.hypot(e.forma.x - eixo.x, e.forma.z - eixo.z);
@@ -934,6 +942,19 @@ export class Transito {
     return !this.quem(via.id).some((o) => o.tras > s + hz - 0.5 && o.tras < s + hz + 8);
   }
 
+  noSinal(m: Motorista): boolean {
+    return this.destrava.noSinal(m);
+  }
+
+  cabeNaMao(m: Motorista, metros: number): boolean {
+    return this.destrava.cabeNaMao(m, metros);
+  }
+
+  /** Quem joga vem de frente, perto e na mão dele. */
+  naMaoDele(m: Motorista): boolean {
+    return this.licenca.naMaoDele(m);
+  }
+
   /** Metros de ré para dar passagem: até o vão mais perto, ou só um pouco. */
   private ateOnde(m: Motorista): number {
     const vao = this.apertada.ateOVao(m);
@@ -980,7 +1001,7 @@ export class Transito {
     }
     const meio = m.em(m.s + fim / 2, 0);
     const parados = this.quietos(meio.x, meio.z, fim / 2 + 9);
-    const naLinha = m.travado < 12 && this.destrava.pertoDoFarol(m);
+    const naLinha = (m.travado < 12 && this.destrava.pertoDoFarol(m)) || this.licenca.naMaoDele(m);
     const outra = this.folgas.outra(t.via);
     const naRuaToda = outra ? outra.linha.achar(meio.x, meio.z).longe + outra.guia : t.via.aoLado?.esquerda ? Infinity : (t.via.livre?.esquerda ?? t.via.largura / 2);
     for (const lado of [0, -0.4, -0.8, 1.2, 1.6, 2, 2.4, 2.8, 3.2, -1.2, -1.6]) {

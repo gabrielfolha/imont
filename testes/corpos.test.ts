@@ -190,6 +190,21 @@ describe('carros do trânsito na física', () => {
     expect(c.p.carro.velocidade).toBeLessThan(0.1);
   });
 
+  it('dois que passam um por dentro do outro não se batem, e quem joga continua a bater neles', async () => {
+    const c = await rua();
+    const [m, o] = [c.por(hatch91, 'b-d:ida', 16, 0), c.por(hatch91, 'b-d:ida', 17.5, 0)];
+    m.espera = o.espera = 60;
+    m.atravessa.set(o, 60);
+    o.atravessa.set(m, 60);
+    atrasDe(c, m, 12);
+    for (let i = 0; i < 3 / QUADRO; i++) c.quadro({ tras: 1 });
+    expect(c.corpos.de(m)).not.toBeNull();
+    expect(c.corpos.de(o)).not.toBeNull();
+    expect(c.eventos.filter((e) => e.tipo === 'batida' || e.tipo === 'esbarrão')).toEqual([]);
+    for (let i = 0; i < 8 / QUADRO; i++) c.quadro(c.eventos.some((e) => e.tipo === 'batida') ? { tras: 1 } : { frente: 1 });
+    expect(c.eventos.some((e) => e.tipo === 'batida' && e.quem === m)).toBe(true);
+  });
+
   it('batida de lado: quem ficou atravessado espera, os outros não batem nele, e ele vai embora quando ninguém vê', async () => {
     const c = await rua();
     const m = c.por(hatch91, 'b-d:ida', 16, 0);
