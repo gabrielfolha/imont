@@ -12,6 +12,7 @@ import * as rota from './quem-trabalha';
 
 const QUADRO = 1 / 60;
 const CENA: Partial<Record<Visita['fase'], string>> = { chegando: 'vindo', jantando: 'jantando', naPorta: 'esperando', acertando: 'acertando', foi: 'foi' };
+const EM_CENA = { estado: (v: Visita): string | null => CENA[v.fase] ?? null };
 
 /** O manobrista a pé, onde o roteiro o põe. */
 export interface EmPe {
@@ -35,6 +36,8 @@ interface Cenario {
   plantao: Plantao;
   assumir(c: CarroDaRua): void;
   acabou(): boolean;
+  /** Os clientes em pessoa. Sem eles, cada um está onde o turno diz. */
+  recepcao?: { estado(v: Visita): string | null };
   /** Roda a cada quadro, depois do carro e do turno: a rua em volta. */
   aoPassar?(dt: number, quem: EmPe): void;
   /** O que o roteiro do navegador usa para pensar os caminhos, se não for o de sempre. */
@@ -45,7 +48,7 @@ interface Cenario {
  * O jogo sem tela, com o que o roteiro do navegador (ferramentas/roteiros-turno.mjs) lê e mexe pela porta de teste: página,
  * teclado e pessoa de mentira, física de verdade. Quem usa desfaz os globais com `vi.unstubAllGlobals()`.
  */
-export function paginaDeMentira({ p, plantao, assumir, acabou, aoPassar, caminhoDo = rota.caminhoDo }: Cenario) {
+export function paginaDeMentira({ p, plantao, assumir, acabou, aoPassar, recepcao = EM_CENA, caminhoDo = rota.caminhoDo }: Cenario) {
   const { turno } = plantao;
   const { sitio } = turno;
   let imposto: (() => Partial<Comando>) | null = null;
@@ -53,7 +56,7 @@ export function paginaDeMentira({ p, plantao, assumir, acabou, aoPassar, caminho
   const deLonge = (c: CarroDaRua, de: Pose): number => ((q) => (Math.abs((q.y ?? 0) - (de.y ?? 0)) > 1.6 ? Infinity : distancia(formaDoCarro(c.carro.ficha, q.x, q.z, q.rumo), de.x, de.z).d))(sitio.poseDe(c));
   const jogo = {
     tela: 'jogando', passeio: p, partida: undefined,
-    expediente: { turno, plantao, quadro: { aberto: false }, recepcao: { estado: (v: Visita) => CENA[v.fase] ?? null } },
+    expediente: { turno, plantao, quadro: { aberto: false }, recepcao },
     aPe: {
       quem, camera: { comecar: () => undefined },
       get alvo(): CarroDaRua | null {

@@ -12,7 +12,7 @@ import { cidadeSolida } from './apoio-rua-fisica';
 export const lote = lerCidade().indice.lotes!.restaurante!;
 const { indice, relevo, blocos } = lerCidade(emVolta(lote));
 const cidade = new ConsultaCidade(indice, relevo, blocos.values());
-const casa = new RestauranteNaCidade(cidade, cidade.lotes.restaurante!);
+export const casa = new RestauranteNaCidade(cidade, cidade.lotes.restaurante!);
 export const sitio = new Sitio(casa, casa.lugar);
 /** Onde ele deixa o carro dele antes do turno, na avenida, longe dos portões. */
 const O_DELE = { x: -27, z: -4.9, rumo: Math.PI / 2 };
