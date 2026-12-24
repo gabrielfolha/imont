@@ -63,6 +63,26 @@ describe('dez minutos de vida', () => {
   }, 60_000);
 });
 
+describe('o carro da vaga que saiu de vista', () => {
+  it('entra de novo por outra rua no mesmo passo: a visita acaba ali, e o carro segue viagem', () => {
+    const c = cidadeViva({ x: -420, z: 380, semente: 2 });
+    const { transito, visitas } = c;
+    const esperando = () => [...visitas.todas].find((v) => v.naVaga && v.m.manobra?.presa);
+    for (let k = 0; k < 120 / PASSO_RUA && !esperando(); k++) c.passo();
+    const v = esperando()!;
+    expect(v).toBeDefined();
+    const { m, vaga } = v;
+    const via = [...transito.rede.vias.values()].find((q) => !q.passa && q.linha.total > 60 && Math.hypot(q.linha.em(30).x - m.pose.x, q.linha.em(30).z - m.pose.z) > 60)!;
+    m.largar(via.id, 30, 3);
+    visitas.passo(PASSO_RUA, -420, 380);
+    expect(visitas.todas.has(v)).toBe(false);
+    expect(transito.naRua(m)).toBe(true);
+    expect(m.trecho(m.s).via).toBe(via);
+    expect(c.vagas.ocupantes.get(vaga.id)).not.toBe(m);
+    for (let k = 0; k < 20 / PASSO_RUA; k++) c.passo();
+  }, 60_000);
+});
+
 describe('lotação', () => {
   const loja = (x: number): Porta => ({ x, z: 0, rumo: 0, tipo: 'loja' }) as unknown as Porta;
   const casa = (x: number): Porta => ({ x, z: 0, rumo: 0, tipo: 'casa' }) as unknown as Porta;
