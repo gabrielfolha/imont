@@ -58,7 +58,7 @@ export class Gente {
     for (const p of this.multidao.pessoas.slice(this.todas.length)) {
       const esqueleto = criarEsqueleto(p.aparencia);
       const corpo = new Corpo3D(p.aparencia, esqueleto);
-      const animador = new Animador(esqueleto, p.aparencia, p.id * 17 + 3, (x, z) => this.sob(p, x, z));
+      const animador = new Animador(esqueleto, p.aparencia, p.id * 17 + 3, (x, z) => this.sob(p, x, z), p.jeito);
       const c = { x: p.x, y: this.chao(p.x, p.z), z: p.z, rumo: p.rumo, vx: 0, vz: 0 };
       animador.colocar(c);
       this.grupo.add(corpo.malha);

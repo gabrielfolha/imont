@@ -228,7 +228,7 @@ export class Multidao implements EmVolta {
   }
 
   private podeConversar(p: Pessoa): boolean {
-    return !!p.trajeto && !p.parada && !p.esperando && !p.trajeto.trecho(p.s).travessia && !p.trajeto.trecho(p.s + 1.5).travessia && this.tempo > (this.folga.get(p) ?? 0);
+    return !!p.trajeto && !p.parada && !p.esperando && !p.trajeto.trecho(p.s).travessia && !p.trajeto.trecho(p.s + 1.5).travessia && this.tempo > (this.folga.get(p) ?? 0) && !this.pessoas.some((o) => o.par === p);
   }
 
   /** Onde os dois param: do lado da calçada em que já estão, para sobrar passagem. */

@@ -124,7 +124,9 @@ export function sobrepostos({ transito, vagas }: CidadeViva): string[] {
 /** Está no asfalto sem ser na faixa, e sem estar ao lado do próprio carro. */
 export function noAsfalto({ cidade }: CidadeViva, p: Pessoa): boolean {
   if (p.guia === 'fora' || p.guia === 'carro' || p.naPista || p.caida) return false;
-  const aqui = p.trajeto?.trecho(p.s);
+  // quem vai acompanhado atravessa junto com o outro, que é quem tem o caminho
+  const guia = p.par ?? p;
+  const aqui = guia.trajeto?.trecho(guia.s);
   if (aqui?.travessia) return false;
   const r = cidade.ruaPerto(p.x, p.z, (q) => q.tipo !== 'servico');
   return r?.onde === 'pista' && r.via.g - r.distancia > 0.35;

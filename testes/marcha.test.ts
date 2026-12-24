@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { RITMO } from '../src/pessoas/andante';
 import { Animador } from '../src/pessoas/anim/animador';
+import { JEITOS, jeitoDe } from '../src/pessoas/anim/jeitos';
 import { sortearAparencia } from '../src/pessoas/aparencia';
 import { criarEsqueleto } from '../src/pessoas/esqueleto';
+import { NA_LISTA, doPovo } from '../src/pessoas/povo';
 import { type Medida, type Quadro, andar } from './passada';
 
 /** A tecla apertada até onde dá 1,3 m/s, o passo de quem anda na rua. */
@@ -78,6 +80,26 @@ describe('a gente na rua', () => {
     const media = passos.reduce((a, x) => a + x, 0) / passos.length;
     expect(Math.max(...passos) - Math.min(...passos)).toBeGreaterThan(1);
     for (const p of passos) expect(Math.abs(p / media - 1)).toBeLessThan(0.4);
+  });
+});
+
+describe('cada um anda de um jeito', () => {
+  it.each(Object.entries(JEITOS))('%s: o pé não escorrega, e a mão ocupada volta para o lugar', (_n, j) => {
+    // anda na sua velocidade, para e anda de novo
+    const v = (t: number) => j.passo * (t < 3 ? 1 : t < 3.4 ? (3.4 - t) / 0.4 : t < 4.4 ? 0 : Math.min(1, (t - 4.4) / 0.4));
+    let z = 0;
+    const m = andar(() => ({}), 7, undefined, (_c, t) => ({ x: 0, y: 0, z: (z += v(t) / 60), rumo: 0, vx: 0, vz: v(t) }), j);
+    expect(m.escorregou.length).toBeGreaterThan(6);
+    expect(Math.max(...m.escorregou)).toBeLessThan(0.03);
+    expect(Math.max(...depois(m, 0.5).map((q) => q.estalo))).toBeLessThan(33);
+  });
+  it('na calçada cheia há pelo menos seis jeitos e quatro velocidades, e ninguém corre', () => {
+    const l = Array.from({ length: 24 }, (_, i) => jeitoDe(doPovo(NA_LISTA.rua + i), 11 + i));
+    expect(new Set(l.map((j) => `${j.passo} ${j.passada}`)).size).toBeGreaterThan(6);
+    expect(new Set(l.map((j) => j.maos)).size).toBeGreaterThan(2);
+    const passos = l.map((j) => j.passo);
+    expect(Math.max(...passos) - Math.min(...passos)).toBeGreaterThan(0.5);
+    expect(Math.max(...passos)).toBeLessThan(1.8);
   });
 });
 

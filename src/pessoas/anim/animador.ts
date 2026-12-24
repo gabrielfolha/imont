@@ -5,6 +5,7 @@ import { degrau, mistura, norma } from '../corpo/tecelao';
 import { type Esqueleto, O, type Osso } from '../esqueleto';
 import { DO_BRACO, type Extras, type Gesto, type NomeGesto, type Objeto, gesto, porBraco } from './gestos';
 import { dobrar, inverso } from './ik';
+import { JEITOS, type Jeito, ocupa, porMao, solta } from './jeitos';
 import { C, deEixo } from './marcha';
 import { type Chao, Passos, menorAngulo } from './passos';
 import { Armacao, Pose, deRumo, giro } from './pose';
@@ -139,24 +140,24 @@ export class Animador {
   /** Mancando da perna direita, com a mão nas costas, de 0 a 1. */
   manca = 0;
 
-  constructor(readonly esqueleto: Esqueleto, a: Aparencia, semente: number, chao: Chao) {
+  constructor(readonly esqueleto: Esqueleto, a: Aparencia, semente: number, chao: Chao, private readonly jeito: Jeito = JEITOS.comum) {
     const r = sorteio(semente + 77);
     const velho = a.idade === 'idoso' ? 1 : 0;
     this.feitio = {
-      ginga: (a.silhueta === 'f' ? 1.35 : 0.85) * mistura(0.8, 1.25, r()),
-      braco: mistura(0.8, 1.2, r()) * (velho ? 0.75 : 1),
-      curvado: velho * 0.17 + r() * 0.05 + Math.max(0, a.peso) * -0.04,
+      ginga: (a.silhueta === 'f' ? 1.35 : 0.85) * mistura(0.8, 1.25, r()) * jeito.ginga,
+      braco: mistura(0.8, 1.2, r()) * (velho ? 0.75 : 1) * jeito.braco,
+      curvado: velho * 0.17 + r() * 0.05 + Math.max(0, a.peso) * -0.04 + jeito.curvado,
       ritmo: mistura(0.93, 1.06, r()),
-      largo: Math.max(0, a.peso) * 0.06 + (a.silhueta === 'f' ? 0.02 : 0),
+      largo: Math.max(0, a.peso) * 0.06 + (a.silhueta === 'f' ? 0.02 : 0) + jeito.largo,
       atraso: r() * 60,
       canhoto: mistura(0.86, 1.14, r()),
       tarde: mistura(-0.025, 0.025, r()),
-      cotovelo: mistura(-0.12, 0.14, r()),
-      molejo: mistura(0.8, 1.15, r()) * (velho ? 0.8 : 1),
+      cotovelo: mistura(-0.12, 0.14, r()) + jeito.cotovelo,
+      molejo: mistura(0.8, 1.15, r()) * (velho ? 0.8 : 1) * jeito.molejo,
     };
     this.sorte = r;
     this.palpebra = a.silhueta === 'f' ? 0.075 : 0.03;
-    this.passos = new Passos(esqueleto.medidas, { passada: this.feitio.ritmo * (velho ? 0.84 : 1), pressa: mistura(-0.2, 0.3, r()) - velho * 0.2, base: a.silhueta === 'f' ? 0.72 : 0.9, aberto: mistura(0.04, 0.13, r()) }, chao);
+    this.passos = new Passos(esqueleto.medidas, { passada: this.feitio.ritmo * (velho && jeito === JEITOS.comum ? 0.84 : 1) * jeito.passada, pressa: mistura(-0.2, 0.3, r()) - velho * 0.2, base: (a.silhueta === 'f' ? 0.72 : 0.9) * jeito.base, aberto: mistura(0.04, 0.13, r()) + jeito.aberto }, chao);
     this.armacao = new Armacao(esqueleto);
   }
 
@@ -307,6 +308,8 @@ export class Animador {
     const descanso = this.lado * (1 - a);
     s.peso = descanso;
     const apoio = s.onda(0.29);
+    // o malandro e o pesado jogam os ombros para cima da perna que apoia
+    const gingando = this.jeito.ombros * apoio * a;
     // o balanço gravado: mais curto em quem vai mais devagar que a gravação, mais largo em quem corre mais que ela
     const { marcha } = s;
     const { media } = marcha;
@@ -328,8 +331,8 @@ export class Animador {
     p.por('quadril', giro(this.inclinado * 0.42 + g[C.quadril]! * mexe, g[C.quadril + 1]! * gira - 0.06 * descanso, g[C.quadril + 2]! * ginga + 0.085 * descanso - this.tombado * 0.4));
     // quem vira a cabeça leva um pouco do tronco junto
     const olha = this.olharH * mistura(0.2, 0.1, a);
-    p.por('cintura', giro(this.inclinado * 0.33 + g[C.cintura]! * mexe + f.curvado * 0.4 - 0.035 * (1 - a), g[C.cintura + 1]! * gira + 0.03 * descanso + olha * 0.4, g[C.cintura + 2]! * ginga - 0.075 * descanso - this.tombado * 0.35));
-    p.por('peito', giro(this.inclinado * 0.25 + g[C.peito]! * mexe + f.curvado * 0.75 + respira * 0.011 - 0.045 * (1 - a), g[C.peito + 1]! * gira + 0.03 * descanso + olha * 0.6, g[C.peito + 2]! * mexe - 0.045 * descanso - this.tombado * 0.25));
+    p.por('cintura', giro(this.inclinado * 0.33 + g[C.cintura]! * mexe + f.curvado * 0.4 - 0.035 * (1 - a), g[C.cintura + 1]! * gira + 0.03 * descanso + olha * 0.4, g[C.cintura + 2]! * ginga - 0.075 * descanso - this.tombado * 0.35 - gingando * 0.6));
+    p.por('peito', giro(this.inclinado * 0.25 + g[C.peito]! * mexe + f.curvado * 0.75 + respira * 0.011 - 0.045 * (1 - a), g[C.peito + 1]! * gira + 0.03 * descanso + olha * 0.6, g[C.peito + 2]! * mexe - 0.045 * descanso - this.tombado * 0.25 - gingando));
     [0, 1, 2].forEach((q) => { this.cabeceia[q] = g[C.cabeca + q]! * mexe * (q ? sente : 1); });
 
     // o tronco mais inclinado que o gravado não leva os braços junto
@@ -356,6 +359,11 @@ export class Animador {
       // a sacola balança como pêndulo
       p.por(`sacola${l}` as Osso, giro(b[C.braco]! * 0.3 * a - 0.02, 0, z * (-0.05 + 0.05 * apoio * a)));
       p.esticar(`sacola${l}` as Osso, carga > 0.02 ? carga : 0);
+      if (ocupa(this.jeito, l, carga) && r < 0.35) {
+        this.deGesto.copiar(p);
+        porMao(this.deGesto, this.jeito, l, b[C.braco]! * a);
+        p.rumo(this.deGesto, solta(r), DO_BRACO[l]);
+      }
     });
     for (const o of ['celular', 'chave', 'nota'] as const) p.esticar(o, 0);
     if (this.manca > 0.01) this.mancar(a, apoio);
@@ -429,7 +437,7 @@ export class Animador {
       const { h: h1, v: v1 } = this.vagar(dt);
       // parado, olha em volta; andando, a cabeça entra na curva antes do corpo
       h = h1 * (1 - passos.andar) + Math.max(-0.45, Math.min(0.45, passos.acelera.gira * 0.17)) * passos.andar;
-      v = v1 * (1 - passos.andar) + 0.05 * passos.andar;
+      v = v1 * (1 - passos.andar) + 0.05 * passos.andar + this.jeito.cabeca * mistura(0.5, 1, passos.andar);
     }
     const [hl, vl] = [Math.max(-1.25, Math.min(1.25, h)), Math.max(-0.5, Math.min(0.6, v))];
     const rapido = 1 - Math.exp(-dt * 6.5);

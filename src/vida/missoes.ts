@@ -29,6 +29,10 @@ const SAEM = 20;
 /** Com tantos lugares livres por perto, dois terços de quem chega já aparecem num deles. */
 const FARTURA = 16;
 
+/** Quanto da gente vai acompanhada, quanto demora a vez de cada um falar, de que longe um conhecido vem se juntar e a que distância um já se perdeu do outro. */
+const DUPLAS = { parte: 0.3, vez: [2.5, 4], chama: 9, larga: 3 } as const;
+const DE_PROSA: ReadonlySet<Pessoa['gesto']> = new Set([null, 'conversar', 'ouvir', 'celular', 'telefone']);
+
 /** Os lugares de ir: a porta de uma loja, um banco da praça, uma vitrine. Cada pessoa da rua tem sempre um. */
 export class Missoes implements DaMultidao {
   portas: readonly Porta[] = [];
@@ -39,12 +43,14 @@ export class Missoes implements DaMultidao {
   /** Alguém apareceu de uma vez noutro lugar: o desenho dele tem de ir junto. */
   aoSurgir: (p: Pessoa) => void = () => undefined;
   /** Quantos já entraram numa porta, sentaram num banco (ou ficaram num canto da praça) e olharam uma vitrine. */
-  readonly contas = { portas: 0, bancos: 0, vitrines: 0 };
+  readonly contas = { portas: 0, bancos: 0, vitrines: 0, prosas: 0 };
   terreno: Terreno = { abaixo: () => null, livre: () => true };
   /** Este ponto fica no asfalto? Ninguém corta a rua fora da faixa para chegar a um banco. */
   naPista: (x: number, z: number) => boolean = () => false;
   private readonly roteiros = new Map<Pessoa, Roteiro>();
   private readonly ocupados = new Set<PontoDeGente>();
+  /** Quem já tem companhia, ou a espera, e quem é ela. */
+  private readonly chamados = new Map<Pessoa, Pessoa>();
   private readonly r: Relogio = { dt: 0, daMultidao: true };
   private caminhos: Caminhos;
   /** O caminho da calçada até cada lugar; nulo se não há. */
@@ -80,19 +86,27 @@ export class Missoes implements DaMultidao {
    * e, se há bancos por ali, já aparece num deles. Quem passa da conta espera dentro de algum lugar.
    */
   recomecar(p: Pessoa, aVista = false): void {
-    this.roteiros.get(p)?.return();
+    this.interromper(p);
     p.guia = 'mente';
     if (this.naRua(p) >= this.limite) return this.aguardar(p);
     const l = this.lugarPronto(p, aVista);
     if (l) this.instalar(p, l);
-    this.roteiros.set(p, this.viver(p, l && this.ocupar(p, l, true)));
+    const o = !l && p.sorte() < 0.6 ? this.companhia(p, (q) => aVista || !!this.gente.arredor?.escondido(q.x, q.z)) : null;
+    if (o) this.porJunto(p, o);
+    this.roteiros.set(p, this.viver(p, l ? this.ocupar(p, l, true) : o && this.acompanhar(p, o)));
   }
 
   /** Está dentro de algum lugar, e logo sai por uma porta perto de quem joga, se couber mais alguém na rua. */
   aguardar(p: Pessoa): void {
-    this.roteiros.get(p)?.return();
+    this.interromper(p);
     sumir(p);
     this.roteiros.set(p, this.viver(p, this.sair(p, null, p.sorte() * SAEM)));
+  }
+
+  /** Larga o que fazia. Quem ia se juntar a alguém pode nem ter começado. */
+  private interromper(p: Pessoa): void {
+    this.roteiros.get(p)?.return();
+    for (const [o, q] of this.chamados) if (q === p) this.chamados.delete(o);
   }
 
   /** Quantas pessoas se veem na rua, sem contar esta. */
@@ -110,8 +124,66 @@ export class Missoes implements DaMultidao {
     }
   }
 
+  /** Alguém que vai sozinho pela calçada, se ainda cabe mais uma dupla na rua. */
+  private companhia(p: Pessoa, serve: (o: Pessoa) => boolean): Pessoa | null {
+    const naRua = [...this.roteiros.keys()].filter((o) => o.guia !== 'fora');
+    if ((this.chamados.size + 1) * 2 > naRua.length * DUPLAS.parte) return null;
+    const deDupla = new Set([...this.chamados].flat());
+    const o = naRua.find((o) => o !== p && o.guia === 'mente' && !o.caida && !o.parada && !o.esperando && !o.naPista && !deDupla.has(o) && serve(o)) ?? null;
+    if (o) this.chamados.set(o, p);
+    return o;
+  }
+
+  /** Aparece na calçada um passo atrás desta pessoa. */
+  private porJunto(p: Pessoa, o: Pessoa): void {
+    const a = this.caminhos.achar(o.x, o.z);
+    const metros = a.metros > 1.2 ? a.metros - 0.9 : Math.min(this.caminhos.metros(a.passeio), a.metros + 0.9);
+    const e = this.caminhos.ir({ ...a, metros }, { ...a, metros: metros + 0.01 })!.em(0);
+    p.largar(e.x, e.z, o.rumo);
+  }
+
+  /** Vai ao lado de um conhecido, de conversa, até ele chegar aonde ia. */
+  private *acompanhar(p: Pessoa, o: Pessoa): Roteiro {
+    const { r } = this;
+    const dele = o.ritmo;
+    try {
+      for (let t = 0; !o.trajeto && t < 8; t += r.dt) yield;
+      p.par = o;
+      o.ritmo = Math.min(p.ritmo, dele);
+      o.distraida = o.chamada = p.distraida = p.chamada = false;
+      let [vez, falta, longe, junto] = [0, 0, 0, false];
+      while (o.trajeto && o.guia === 'mente' && p.guia === 'mente' && !o.caida && !p.caida && longe < (junto ? 1 : 8)) {
+        const d = Math.hypot(o.x - p.x, o.z - p.z);
+        junto ||= d < 1.4;
+        longe = d > (junto ? DUPLAS.larga : 1.4) ? longe + r.dt : 0;
+        if (d < 2.2 && DE_PROSA.has(p.gesto) && DE_PROSA.has(o.gesto)) {
+          if ((falta -= r.dt) <= 0) {
+            vez = 1 - vez;
+            falta = DUPLAS.vez[0] + p.sorte() * DUPLAS.vez[1];
+            const [fala, ouve] = vez ? [p, o] : [o, p];
+            fala.fazer('conversar', falta);
+            ouve.fazer('ouvir', falta);
+            this.contas.prosas++;
+          }
+          // no começo da vez, um olha para o outro; depois, para o caminho
+          if (falta % 3 > 1.4) for (const [a, b] of [[p, o], [o, p]] as const) a.fitar([b.x, b.cabeca[1], b.z], 0.1);
+        }
+        yield;
+      }
+    } finally {
+      if (p.par && !p.caida && !p.gesticulando) p.fazer('acenar');
+      p.par = null;
+      o.ritmo = dele;
+      this.chamados.delete(o);
+    }
+  }
+
   private escolher(p: Pessoa): Roteiro {
     const u = p.sorte();
+    // na mesma calçada: ninguém atravessa a rua por fora da faixa para dizer oi
+    const { passeio } = this.caminhos.achar(p.x, p.z);
+    const amigo = u > 0.45 && u < 0.7 && this.companhia(p, (o) => !!o.trajeto && o.trajeto.total - o.s > 25 && Math.hypot(o.x - p.x, o.z - p.z) < DUPLAS.chama && this.caminhos.achar(o.x, o.z).passeio === passeio);
+    if (amigo) return this.acompanhar(p, amigo);
     const banco = u < 0.25 && this.bancoLivre(p);
     if (banco) return this.irAoBanco(p, banco);
     const portas = this.portasPerto().filter((q) => Math.hypot(q.x - p.x, q.z - p.z) > 15);
@@ -128,9 +200,11 @@ export class Missoes implements DaMultidao {
     this.vez = false;
     // cada um no seu canto da calçada, e um ou outro no celular
     p.lado = (p.sorte() < 0.5 ? -1 : 1) * (0.3 + p.sorte() * 0.6);
-    p.distraida = p.sorte() < 0.16;
+    const u = p.sorte();
+    p.distraida = u < 0.16;
+    p.chamada = u > 0.92;
     const chegou = yield* seguir(p, () => this.caminhos.ir(this.caminhos.achar(p.x, p.z), ate));
-    p.distraida = false;
+    p.distraida = p.chamada = false;
     return chegou;
   }
 

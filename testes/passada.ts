@@ -3,6 +3,7 @@ import type { Caminhante } from '../src/fisica/caminhante';
 import { Andante, type ComandoAPe } from '../src/pessoas/andante';
 import { diferenca } from '../src/junto/corpo-do-amigo';
 import { Animador, type Corpo, girarV } from '../src/pessoas/anim/animador';
+import type { Jeito } from '../src/pessoas/anim/jeitos';
 import { UNIFORMES } from '../src/pessoas/aparencia';
 import { criarEsqueleto } from '../src/pessoas/esqueleto';
 
@@ -61,11 +62,11 @@ const angulo = (a: V3, b: V3, c: V3): number => {
 };
 
 /** Faz o que `roteiro` manda por estes segundos. `ritmo` é a tecla apertada pela metade: 1 é o passo inteiro. `pela` troca o corpo que anda pelo que chega à tela do amigo. */
-export function andar(roteiro: (t: number) => Partial<ComandoAPe>, segundos: number, piso: (z: number) => number = () => 0, pela: (c: Corpo, t: number) => Corpo = (c) => c): Medida {
+export function andar(roteiro: (t: number) => Partial<ComandoAPe>, segundos: number, piso: (z: number) => number = () => 0, pela: (c: Corpo, t: number) => Corpo = (c) => c, jeito?: Jeito): Medida {
   const aparencia = UNIFORMES.manobrista;
   const e = criarEsqueleto(aparencia);
   const { tornozelo, k } = e.medidas;
-  const animador = new Animador(e, aparencia, 41, (_x, z) => piso(z));
+  const animador = new Animador(e, aparencia, 41, (_x, z) => piso(z), jeito);
   const pos: [number, number, number] = [0, piso(0), 0];
   const corpo = {
     pos, quer: { vx: 0, vz: 0 }, anda: { vx: 0, vz: 0 },
