@@ -36,6 +36,8 @@ const [A_PE, DO_CARRO] = [2.4, 13];
 const CHEGANDO = 6;
 /** De quão perto se deita na cama, em metros. */
 const NA_CAMA = 0.75;
+/** De quão perto se abre o guarda-roupa, em metros. */
+const NO_ARMARIO = 1.15;
 /** A luz do cômodo fica acesa por mais tanto tempo depois que se sai dele, em segundos. */
 const APAGA = 12;
 /** Uma lâmpada de casa é bem mais fraca que a de um estacionamento. */
@@ -117,6 +119,8 @@ export class Casa {
   private relogio = 0;
   private agora: Agora | null = null;
   sons: SonsDaCasa | null = null;
+  /** O que se faz no guarda-roupa do quarto de quem mora aqui; nulo na casa dos outros. */
+  aoVestir: (() => void) | null = null;
 
   constructor(readonly planta: Planta, readonly lugar: Lugar3D, private readonly cena: Scene, private readonly mundo: Mundo, quebra: Quebra, private readonly unicos: MateriaisMalha, private readonly lampadas: Lampadas | null, private readonly alcance = DELE) {
     const obra = (this.obra = construir(planta));
@@ -203,6 +207,21 @@ export class Casa {
     const longe = Math.hypot(Math.max(0, Math.abs(du) - cama.hx), Math.max(0, Math.abs(dv) - cama.hz));
     const r = olha - this.lugar.rumo;
     return longe < NA_CAMA && Math.sin(r) * du + Math.cos(r) * dv > -0.35 * Math.hypot(du, dv);
+  }
+
+  /** De frente para o guarda-roupa do quarto dele, que é o mais perto da cama. */
+  noArmario([x, y, z]: V3, olha: number): boolean {
+    const { camas: [cama], roupeiros } = this.obra;
+    if (!cama) return false;
+    const ate = (r: { x: number; y: number; z: number }) => Math.hypot(r.x - cama.x, (r.y - cama.y) * 9, r.z - cama.z);
+    const r = [...roupeiros].sort((a, b) => ate(a) - ate(b))[0];
+    if (!r || Math.abs(y - this.lugar.y - r.y) > 0.6) return false;
+    const [u, v] = trazer(this.lugar, x, z);
+    const [du, dv] = [u - r.x, v - r.z];
+    const [nx, nz] = r.olha;
+    const [longe, lado] = [du * nx + dv * nz, Math.abs(du * nz - dv * nx)];
+    const para = olha - this.lugar.rumo;
+    return longe > 0 && longe < NO_ARMARIO && lado < r.meia + 0.1 && -(Math.sin(para) * nx + Math.cos(para) * nz) > 0.8;
   }
 
   /** De pé ao lado da cama. */
@@ -480,6 +499,8 @@ export class Casa {
     const [u, v] = trazer(lugar, pe[0], pe[2]);
     const y = pe[1] - lugar.y;
     if (!this.dentro(pe[0], pe[2], 4) || y > 8) return null;
+    // de cara para o armário, a porta que há ao lado dele não toma a vez
+    if (this.aoVestir && this.noArmario(pe, quem.olha)) return { dica: 'abrir o guarda-roupa', fazer: this.aoVestir };
     const olha = quem.olha - lugar.rumo;
     const perto = portaPerto(this.portas, u, y, v, olha);
     const { de, ate } = portao.planta;

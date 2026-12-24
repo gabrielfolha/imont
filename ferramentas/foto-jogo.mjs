@@ -40,6 +40,7 @@ import * as doDestino from './roteiros-destino.mjs';
 import * as daReplica from './roteiros-replica.mjs';
 import * as dosInteriores from './roteiros-interiores.mjs';
 import * as deJuntos from './roteiros-junto.mjs';
+import * as doPersonagem from './roteiros-personagem.mjs';
 
 // um por linha, para dois ramos não brigarem pela mesma
 const roteiros = {
@@ -69,6 +70,7 @@ const roteiros = {
   ...daReplica,
   ...dosInteriores,
   ...deJuntos,
+  ...doPersonagem,
 };
 
 /** Jogam as fases antigas, que não estão mais no menu. */

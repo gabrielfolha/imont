@@ -51,7 +51,7 @@ export interface Aparencia {
   sacola: string;
 }
 
-const PELES = ['#e0b092', '#d8a684', '#d39f79', '#cd9168', '#b97d53', '#a0663f', '#845030', '#643b25'] as const;
+export const PELES = ['#e0b092', '#d8a684', '#d39f79', '#cd9168', '#b97d53', '#a0663f', '#845030', '#643b25'] as const;
 /** Quanto de cada tom na rua: a maioria de pele clara, um quarto parda, uma em dez preta. */
 const TONS = [0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 5, 6, 7] as const;
 const CABELOS = ['#17110e', '#1f1511', '#2b1b13', '#3b2416', '#54351f', '#684a30', '#9a7f58'] as const;
@@ -133,7 +133,7 @@ export function sortearAparencia(semente: number): Aparencia {
 
 const claridade = (c: string) => [1, 3, 5].reduce((s, i) => s + parseInt(c.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][(i - 1) / 2]!, 0);
 /** A segunda cor precisa aparecer em cima da primeira. */
-const detalhe = (fundo: string, quer: string): string => (Math.abs(claridade(fundo) - claridade(quer)) > 60 ? quer : claridade(fundo) > 120 ? '#26272a' : '#e6e2d8');
+export const detalhe = (fundo: string, quer: string): string => (Math.abs(claridade(fundo) - claridade(quer)) > 60 ? quer : claridade(fundo) > 120 ? '#26272a' : '#e6e2d8');
 
 /** Traços e músculo de brasileiro comum: a pele diz um pouco, a sorte diz o resto. */
 function misturar(escura: number, r: () => number): Pick<Aparencia, 'tracos' | 'musculo'> {

@@ -52,7 +52,7 @@ const DAS_TRES = {
 const DE_CADA_UMA = ['casa-frente', 'casa-patio', 'casa-garagem', 'casa-sala', 'casa-sala-tv', 'casa-cozinha', 'casa-quarto', 'casa-quarto-2', 'casa-quarto-do-lado', 'casa-quarto-dos-fundos', 'casa-sacada'];
 
 /** Começa a jogar, e deixa à mão pôr o carro, a pessoa e a câmera em qualquer ponto do lote. */
-async function chegar(pagina) {
+export async function chegar(pagina) {
   await pagina.keyboard.press('Enter');
   await pagina.waitForTimeout(600);
   await pagina.waitForFunction(() => window.__imont.jogo.historia, null, { timeout: 60_000 });

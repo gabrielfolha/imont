@@ -20,9 +20,9 @@ export type CarroDoAtor = Pick<Bordo, 'ficha' | 'modelo' | 'partida' | 'pronto'>
 /** Quem anda com a física do lugar, senta no carro e passa pela porta dele: a base do personagem do jogador. */
 export class Ator {
   modo: Modo = 'aPe';
-  readonly animador: Animador;
-  readonly corpo: Corpo3D;
-  readonly porta: PelaPorta;
+  animador!: Animador;
+  corpo!: Corpo3D;
+  porta!: PelaPorta;
   andante!: Andante;
   protected bordo!: CarroDoAtor;
   protected caminho: { pontos: [number, number][]; vao: Vao; ha: number; parado: number } | null = null;
@@ -30,12 +30,32 @@ export class Ator {
   /** Vai no banco do passageiro deste carro, que é de outra pessoa. */
   carona: CarroComPortas | null = null;
 
-  constructor(cena: Scene, aparencia: Aparencia, semente: number, nivel = 0) {
+  constructor(private readonly cena: Scene, aparencia: Aparencia, private readonly semente: number, nivel = 0) {
+    this.encarnar(aparencia, nivel);
+  }
+
+  private encarnar(aparencia: Aparencia, nivel: number): void {
     const esqueleto = criarEsqueleto(aparencia);
     this.corpo = new Corpo3D(aparencia, esqueleto, nivel);
-    this.animador = new Animador(esqueleto, aparencia, semente, (x, z) => this.chao(x, z));
+    this.animador = new Animador(esqueleto, aparencia, this.semente, (x, z) => this.chao(x, z));
     this.porta = new PelaPorta(this.animador, this.corpo, (x, z, de, ate) => this.chaoEm(x, z, de, ate));
-    cena.add(this.corpo.malha);
+    this.cena.add(this.corpo.malha);
+  }
+
+  /** Troca de corpo e de roupa sem sair do lugar: faça no escuro ou com o jogo parado. Falso no meio de passar por uma porta. */
+  vestir(aparencia: Aparencia): boolean {
+    if (this.modo !== 'aPe' && this.modo !== 'dentro') return false;
+    const { corpo, porta: { banco } } = this;
+    this.encarnar(aparencia, corpo.nivelAtual);
+    this.corpo.preparar(corpo.nivelAtual);
+    this.corpo.malha.visible = corpo.malha.visible;
+    corpo.malha.removeFromParent();
+    corpo.destruir();
+    if (!this.andante) return true;
+    this.porta.assumir(this.carona ?? this.doBordo, false);
+    this.porta.banco = banco;
+    if (this.modo === 'aPe') this.animador.colocar(this.andante.corpo);
+    return true;
   }
 
   /** O carro da vez, e o mundo da física que veio com ele. Quem estava a pé continua a pé, onde estava. */

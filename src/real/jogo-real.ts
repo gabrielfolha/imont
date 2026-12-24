@@ -100,6 +100,8 @@ export interface PorCima {
   agir(a: Acao): boolean;
   /** Verdadeiro: desenhou outra coisa no lugar da rua. */
   quadro(dt: number): boolean;
+  /** Abre o provador, do guarda-roupa de casa. */
+  abrirProvador(deCasa: boolean): void;
   /** Pontos que um painel aberto tapa na borda direita. */
   readonly tapado: number;
 }
@@ -577,7 +579,10 @@ export class JogoReal {
   private porta(): void {
     const { aPe, doTurno } = this;
     if (doTurno) return doTurno.fazer();
-    if (this.junto?.porta() || this.casa?.agir() || this.interiores.agir() || this.historia?.rotina.agir() || this.interiores.dentro) return;
+    if (this.junto?.porta()) return;
+    // a mão vai até a porta ou o portão que se abre
+    if (this.casa?.agir() || this.interiores.agir()) return void (aPe.quem.aPe && aPe.quem.fazer('porta'));
+    if (this.historia?.rotina.agir() || this.interiores.dentro) return;
     const desceu = !aPe.fora && aPe.quem.podeDescer;
     aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
     if (!desceu) return;

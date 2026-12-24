@@ -5,7 +5,7 @@ import type { Corpo } from '../src/pessoas/anim/animador';
 import { menorAngulo } from '../src/pessoas/anim/passos';
 import { andar } from './passada';
 
-const estado = (c: Corpo, t: number, olha = 0): EstadoDaPessoa => ({ tipo: 'pessoa', t, pos: [c.x, c.y, c.z], rumo: c.rumo, vx: c.vx, vz: c.vz, modo: 'aPe', porta: 'E', carona: null, olha });
+const estado = (c: Corpo, t: number, olha = 0): EstadoDaPessoa => ({ tipo: 'pessoa', t, pos: [c.x, c.y, c.z], rumo: c.rumo, vx: c.vx, vz: c.vz, modo: 'aPe', porta: 'E', carona: null, olha, abre: false });
 const naRede = (e: EstadoDaPessoa): EstadoDaPessoa => ler(escrever(e).slice().buffer) as EstadoDaPessoa;
 
 /** O que o amigo vê: 15 notícias por segundo, cada uma com a sua demora. */
@@ -40,6 +40,10 @@ describe('o amigo a pé, visto daqui', () => {
     expect(Math.max(...l.map((q) => q.estalo))).toBeLessThan(33);
     // a notícia vem em pedaços: o corpo dele balança um pouco mais que o daqui
     expect(Math.max(...l.map((q) => q.tranco))).toBeLessThan(85);
+  });
+  it('a mão que ele leva à porta chega ao amigo, sem trocar a porta do carro nem o que ele faz', () => {
+    const c: Corpo = { x: 1, y: 0, z: 2, rumo: 0.4, vx: 0, vz: 0 };
+    for (const abre of [true, false]) for (const porta of ['E', 'D'] as const) for (const modo of ['aPe', 'entrando'] as const) expect(naRede({ ...estado(c, 3), abre, porta, modo })).toMatchObject({ abre, porta, modo });
   });
   it('conta para onde olha, dentro do que um pescoço vira', () => {
     const c: Corpo = { x: 1, y: 0, z: 2, rumo: 0.4, vx: 0, vz: 0 };

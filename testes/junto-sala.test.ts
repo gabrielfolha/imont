@@ -4,11 +4,12 @@ import { catalogo } from '../src/garagem/catalogo';
 import { CORES } from '../src/garagem/visual';
 import { chavesDe, codigoDe, enderecoDa, sortear } from '../src/junto/codigo';
 import { type Fio, type RedeRuim, REDE_BOA, abrirLocal } from '../src/junto/local';
-import { type EstadoDoCarro, TAMANHO, escrever, ler, lerEvento, limpar } from '../src/junto/mensagens';
+import { type EstadoDoCarro, TAMANHO, escrever, escreverEvento, ler, lerEvento, limpar } from '../src/junto/mensagens';
 import { RastroDoCarro, Relogios } from '../src/junto/rastro';
 import { type Membro, type OuvinteDaSala, Sala } from '../src/junto/sala';
-import { CABEM } from '../src/junto/transporte';
+import { CABEM, MAIOR } from '../src/junto/transporte';
 import { PLACA_DO_JOGADOR, placaDe } from '../src/mapa/identidade';
+import { PADRAO } from '../src/pessoas/eu';
 
 const CARRO = { id: 'lumiar4', cor: '#a5121a', acabamento: 'solido', roda: null, placa: placaDe(7) } as const;
 const ESTADO: EstadoDoCarro = { tipo: 'carro', t: 12.5, pos: [100, 760, -300], rot: [0, 0, 0, 1], vel: [0, 0, 8], giro: [0, 0.2, 0], volante: 0.3, rodas: [25, 25], subidas: [0, 0, 0, 0], luzes: 3, rpm: 2100 };
@@ -148,6 +149,52 @@ describe('o carro de cada um', () => {
     for (const { cor } of CORES) passa({ ...CARRO, cor });
     for (const { id } of rodas) passa({ ...CARRO, roda: id });
     for (const placa of [PLACA_DO_JOGADOR, placaDe(1), placaDe(999, 3)]) passa({ ...CARRO, placa });
+  });
+});
+
+describe('a roupa de cada um', () => {
+  const veste = { eu: { ...PADRAO, cabelo: 'cacheado', bone: '#b8413a' }, uniforme: false } as const;
+
+  it('chega inteira ao amigo, na entrada e a cada troca; quem nunca escolheu vem com o uniforme', async () => {
+    const f = fiacao();
+    const [a, b] = [entrar('a', f.novo(), true), entrar('b', f.novo(), false)];
+    a.sala.mudar({ veste });
+    await passar(0.4, a, b);
+    const visto = () => b.sala.amigos.find((m) => m.nome === 'a')!.veste;
+    expect(visto()).toEqual(veste);
+    a.sala.mudar({ carro: { ...CARRO, cor: '#0b0c0e' } });
+    await passar(0.4, a, b);
+    expect(visto()).toEqual(veste);
+    a.sala.mudar({ veste: { ...veste, uniforme: true } });
+    await passar(0.4, a, b);
+    expect(visto()!.uniforme).toBe(true);
+    expect(a.sala.amigos[0]!.veste).toBeNull();
+    a.sala.mudar({ veste: null });
+    await passar(0.4, a, b);
+    expect(visto()).toBeNull();
+    // quem entra depois também vê
+    a.sala.mudar({ veste });
+    const c = entrar('c', f.novo(), false);
+    await passar(0.4, a, b, c);
+    expect(c.sala.amigos.find((m) => m.nome === 'a')!.veste).toEqual(veste);
+  });
+
+  it('só passa o que existe: peça inventada, cor que não é cor ou campo faltando não entram, e o que sobra fica de fora', () => {
+    const manda = (v: unknown) => lerEvento(JSON.stringify({ k: 'carro', carro: CARRO, veste: v }));
+    const com = (c: object) => ({ ...veste, eu: { ...veste.eu, ...c } });
+    expect(manda(veste)).toEqual({ k: 'carro', carro: CARRO, veste });
+    expect(manda({ ...com({ altura: 90, malha: 'x' }), extra: 1 })).toEqual({ k: 'carro', carro: CARRO, veste });
+    expect(manda(null)).toEqual({ k: 'carro', carro: CARRO });
+    const { rosto: _, ...semRosto } = veste.eu;
+    const estragos = [
+      7, 'oi', [], {}, { eu: veste.eu }, { ...veste, uniforme: 1 }, { ...veste, eu: null }, { ...veste, eu: [] }, { ...veste, eu: semRosto }, com({ rosto: 1.5 }), com({ rosto: 99 }), com({ rosto: '1' }),
+      com({ cabelo: 'constructor' }), com({ porte: '__proto__' }), com({ cima: 'x'.repeat(200) }), com({ corCima: 'red;x' }), com({ corCima: null }), com({ bone: '' }), com({ pele: '#00ff00' }),
+    ];
+    for (const v of estragos) expect(manda(v), JSON.stringify(v).slice(0, 80)).toBeNull();
+    // a maior apresentação possível cabe numa mensagem
+    const maior = escreverEvento({ k: 'oi', sessao: 'x'.repeat(32), nome: 'ã'.repeat(16), ordem: 60_000, carro: { ...CARRO, id: 'x'.repeat(40), roda: 'x'.repeat(40) }, veste });
+    expect(maior.length).toBeLessThan(MAIOR.evento * 0.8);
+    expect(lerEvento(maior)).toMatchObject({ k: 'oi', veste });
   });
 });
 

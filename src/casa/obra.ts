@@ -53,6 +53,8 @@ export interface Obra {
   chao: { posicoes: Float32Array; indices: Uint32Array };
   folhas: readonly Folha[];
   camas: readonly { x: number; y: number; z: number; /** Meia largura em x e em z. */ hx: number; hz: number; /** Onde se fica de pé ao lado dela, e para onde se olha. */ pe: { x: number; z: number; rumo: number } }[];
+  /** O meio da frente de cada guarda-roupa, a meia largura dele e para onde a porta olha. */
+  roupeiros: readonly { x: number; y: number; z: number; meia: number; olha: readonly [x: number, z: number] }[];
   /** Cada lâmpada do teto, com o nome do cômodo dela. */
   lampadas: readonly { nome: string; p: V3; aberto: boolean; /** O número do cômodo, como em `numerar`. */ sala: number }[];
 }
@@ -213,6 +215,7 @@ export function construir(planta: Planta): Obra {
   const corpos: Objeto[] = [];
   const folhas: Folha[] = [];
   const camas: Obra['camas'][number][] = [];
+  const roupeiros: Obra['roupeiros'][number][] = [];
   const lampadas: Obra['lampadas'][number][] = [];
   const numeros = numerar(planta);
   const chapa = new Chapa();
@@ -241,6 +244,11 @@ export function construir(planta: Planta): Obra {
         const [hx, hz] = (m.giro ?? 0) % 2 ? [f / 2, l / 2] : [l / 2, f / 2];
         camas.push({ x: m.x, y: andar.y, z: m.z, hx, hz, pe: aoLadoDaCama(m, andar) });
       }
+    }
+    for (const m of andar.moveis) {
+      if (m.tipo !== 'guardaRoupa') continue;
+      const [{ l, f }, olha] = [dimensoes(m), DIRECAO[OLHA[m.giro ?? 0]!]];
+      roupeiros.push({ x: m.x + (olha[0] * f) / 2, y: andar.y, z: m.z + (olha[1] * f) / 2, meia: l / 2, olha });
     }
     for (const c of andar.comodos) if (c.lampada) lampadas.push({ nome: c.nome, p: [c.lampada[0], andar.y + andar.pe - 0.16, c.lampada[1]], aberto: !!c.aberto, sala: numeros.get(c)! });
   }
@@ -276,7 +284,7 @@ export function construir(planta: Planta): Obra {
   }
   const { x0, x1, z0, z1, alto } = motorDoPortao(planta.portao);
   corpos.push(caixa('banco', x0, 0, z0, x1, alto, z1, true));
-  return { planta, corpos, chao: chapa.malha, folhas, camas, lampadas };
+  return { planta, corpos, chao: chapa.malha, folhas, camas, roupeiros, lampadas };
 }
 
 export const MURO = 0.15;

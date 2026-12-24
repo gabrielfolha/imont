@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CircleGeometry, Color, DirectionalLight, Fog, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
+  BoxGeometry, CircleGeometry, Color, DirectionalLight, Fog, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PerspectiveCamera,
   PMREMGenerator, RingGeometry, Scene, type Texture, type WebGLRenderer,
 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
@@ -9,6 +9,8 @@ import { contatoDe } from './contato';
 const FUNDO = '#202427';
 /** Sem ninguém mexendo o carro gira devagar, rad/s. */
 const SOZINHO = 0.16;
+/** Para que altura a câmera olha, de longe e de perto, e quanto se pode chegar perto. */
+const DO_CARRO = { mira: [0.62, 0.62], perto: 0.55 };
 
 /** O que a lataria reflete: sala escura com três calhas de luz no teto e um painel de cada lado. */
 function luzes(r: WebGLRenderer): Texture {
@@ -36,12 +38,14 @@ export class Estudio {
   readonly cena = new Scene();
   readonly camera = new PerspectiveCamera(30, 1, 0.1, 60);
   private readonly aro: Mesh;
-  private modelo: ModeloCarro | null = null;
+  private noPrato: Object3D | null = null;
+  private vista = DO_CARRO;
   private raio = 2.4;
   private giro = 0.7;
   private rapidez = SOZINHO;
   private altura = 0.2;
   private zoom = 1;
+  private querZoom = 1;
   private solto = 0;
 
   constructor(r: WebGLRenderer) {
@@ -69,8 +73,9 @@ export class Estudio {
   /** Põe este carro no prato. Quem o tirou da rua é que devolve. */
   receber(modelo: ModeloCarro, ficha: FichaCarro): void {
     this.liberar();
-    this.modelo = modelo;
     const { grupo, rodas } = modelo;
+    this.noPrato = grupo;
+    this.vista = DO_CARRO;
     grupo.position.set(0, 0, 0);
     grupo.quaternion.identity();
     const [zd, bd, bt] = [ficha.entreEixos / 2, ficha.bitolaDianteira / 2, ficha.bitolaTraseira / 2];
@@ -86,9 +91,26 @@ export class Estudio {
     this.aro.scale.setScalar(this.raio + 0.5);
   }
 
+  /** Alguém de pé no prato, com esta altura. De perto, o que se vê é o rosto. */
+  receberGente(grupo: Object3D, alto: number): void {
+    if (this.noPrato !== grupo) {
+      this.liberar();
+      this.cena.add((this.noPrato = grupo));
+      [this.giro, this.altura] = [0.35, 0.06];
+    }
+    this.vista = { mira: [alto * 0.52, alto * 0.93], perto: 0.2 };
+    this.raio = alto * 0.92;
+    this.aro.scale.setScalar(0.62);
+  }
+
   liberar(): void {
-    if (this.modelo) this.cena.remove(this.modelo.grupo);
-    this.modelo = null;
+    if (this.noPrato) this.cena.remove(this.noPrato);
+    this.noPrato = null;
+  }
+
+  /** Vai para perto (1) ou para longe (0) aos poucos. */
+  chegar(quanto: number): void {
+    this.querZoom = 1 + (this.vista.perto * 1.15 - 1) * quanto;
   }
 
   arrastar(dx: number, dy: number): void {
@@ -99,22 +121,23 @@ export class Estudio {
   }
 
   aproximar(passos: number): void {
-    this.zoom = limitar(this.zoom * Math.exp(passos * 0.0012), 0.55, 1.25);
+    this.zoom = this.querZoom = limitar(this.zoom * Math.exp(passos * 0.0012), this.vista.perto, 1.25);
   }
 
   /** `ocupado` são os pontos que o painel toma na esquerda: o carro fica no meio do resto. */
   quadro(r: WebGLRenderer, largura: number, altura: number, ocupado: number, dt: number): void {
-    const { camera, modelo } = this;
+    const { camera, noPrato, vista } = this;
     // o empurrão do dedo morre e o prato volta ao passo de sempre
     this.solto += dt;
     this.rapidez += (SOZINHO - this.rapidez) * (1 - Math.exp(-dt / 0.5));
     if (this.solto > 0.05) this.giro += this.rapidez * dt;
-    if (modelo) modelo.grupo.rotation.y = this.giro;
+    if (noPrato) noPrato.rotation.y = this.giro;
+    this.zoom += (this.querZoom - this.zoom) * (1 - Math.exp(-dt / 0.18));
     const livre = Math.max(200, largura - ocupado);
     const meio = Math.tan((camera.fov * Math.PI) / 360);
     // cabe em pé e deitado, no espaço que sobra ao lado do painel
     const longe = (Math.max(this.raio / ((meio * livre) / altura), (this.raio * 0.62) / meio) * 1.02 + 0.6) * this.zoom;
-    const mira = 0.62;
+    const mira = vista.mira[0]! + (vista.mira[1]! - vista.mira[0]!) * limitar((1 - this.zoom) / (1 - vista.perto), 0, 1);
     camera.position.set(0, mira + Math.sin(this.altura) * longe, Math.cos(this.altura) * longe);
     camera.lookAt(0, mira, 0);
     camera.aspect = largura / altura;
