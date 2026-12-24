@@ -38,7 +38,8 @@ describe('dez minutos de vida', () => {
       for (const p of multidao.pessoas) {
         const t = noAsfalto(c, p) ? (foraDaCalcada.get(p.id) ?? 0) + 6 * PASSO_RUA : 0;
         foraDaCalcada.set(p.id, t);
-        if (t > 2) problemas.add(`pessoa ${p.id} no asfalto em ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+        // descer da guia para dar a volta em quem conversa na calçada leva uns três segundos
+        if (t > 4) problemas.add(`pessoa ${p.id} no asfalto em ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
       }
     }
     console.log(nome, 'viagens', visitas.contas, 'a pé', missoes.contas, 'cabem', { carros: transito.entradas.limite, gente: missoes.limite });

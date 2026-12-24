@@ -30,7 +30,7 @@ const NO_CARRO = 0.9;
 const [GUARDAR, REFAZER_ROTA] = [5, 1.5];
 
 /** O que a história usa de quem roda a cidade. */
-export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia' | 'cuidado' | 'consulta' | 'turno' | 'casa' | 'junto'>;
+export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia' | 'cuidado' | 'consulta' | 'turno' | 'casa' | 'junto' | 'interiores'>;
 
 /** A história dentro da cidade: junta o motor, os convites, a gente, os carros e o celular, e conversa com o jogo por um lugar só. */
 export class Historia {
@@ -168,7 +168,8 @@ export class Historia {
     const { aPe: { fora, quem } } = this.jogo;
     const { meu, aoVolante } = this.parados;
     const c: Caderno = this.motor.caderno;
-    const andando = fora ? { x: quem.x, y: quem.pe[1], z: quem.z, rumo: quem.andante.rumo } : null;
+    // dentro de um prédio, ele volta na calçada da frente: o interior só existe com alguém por perto
+    const andando = this.jogo.interiores.naRua ?? (fora ? { x: quem.x, y: quem.pe[1], z: quem.z, rumo: quem.andante.rumo } : null);
     // quem para de jogar no carro dos outros volta de pé, ao lado dele
     const { pos, rot } = this.jogo.passeio.foto();
     const [rumo, lado] = [rumoDe(rot), this.jogo.passeio.ficha.largura / 2 + 0.7];

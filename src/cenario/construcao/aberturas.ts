@@ -114,6 +114,7 @@ export function janela(p: Paleta, r: Sorte, tipo: TipoJanela, o: { grade?: boole
 export function porta(p: Paleta, r: Sorte, vidrada = chance(r, 0.3)): NonNullable<Vao['desenhar']> {
   return (m, { x0, x1, y0, y1, recuo }) => {
     const z = -recuo + 0.05;
+    m.abertura('porta', x0, x1, y0, y1, recuo);
     m.com({ classe: 'miudo' }, () => quadro(m, x0, x1, y0 - 0.02, y1, z + 0.02, 0.05, p.esquadria));
     const [a, b, c, d] = [x0 + 0.05, x1 - 0.05, y0 + 0.01, y1 - 0.05];
     if (vidrada) {
@@ -174,6 +175,7 @@ export function portao(m: Malha, x0: number, x1: number, y0: number, y1: number,
 export function enrolar(a: Acabamento, aberta = 0, escuro?: Acabamento): NonNullable<Vao['desenhar']> {
   return (m, { x0, x1, y0, y1, recuo }) => {
     const z = -recuo + 0.03;
+    m.abertura('aco', x0, x1, y0, y1, recuo);
     const baixo = y0 + (y1 - y0) * aberta;
     m.placa(x0, x1, baixo, y1, z, a, { topo: y1, aperto: 0.75 });
     if (aberta && escuro) m.com({ luz: 0.12 }, () => m.placa(x0, x1, y0, baixo, z - 0.01, escuro));

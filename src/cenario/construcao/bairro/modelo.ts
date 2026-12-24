@@ -1,6 +1,7 @@
 import { type Acabamento, type Cor, acabamento, cor, misturarCor } from '../../camadas';
 import type { TipoJanela } from '../aberturas';
 import { NOVA, type Paleta, type Sorte, TIJOLO, chance, entre, escolher } from '../paleta';
+import { type TelhadoVisto, chapaVista, luzDe, telhaDeCimento } from '../telhados';
 
 /*
  * De que jeito é cada casa. A cor da parede e o acabamento saem do lugar no mapa, e não de sorteio: a cidade é dividida em
@@ -60,7 +61,7 @@ interface Acabado {
   /** Terceira cor da casa de platibanda: painel de madeira, pedra, chumbo ou a própria cor. */
   painel: 'madeira' | 'pedra' | 'chumbo' | 'tijolinho' | 'cor';
 }
-const T = { nova: '#ffffff', velha: '#d9d2c6', clara: '#fff8ea', queimada: '#b0a89f', grafite: '#94aec8', vinho: '#f0d2c6' } as const;
+const T = { nova: '#ffffff', velha: '#d9d2c6', clara: '#fff8ea', queimada: '#b0a89f', grafite: '#8d9195', vinho: '#f0d2c6' } as const;
 const a = (telha: string, barrado: Barrado, esquadria: Acabado['esquadria'], ferro: string, claro: boolean, painel: Acabado['painel']): Acabado => ({ telha, barrado, esquadria, ferro, claro, painel });
 const ACABADOS: readonly Acabado[] = [
   a(T.velha, 'pedra', 'ferro', '#2b2d2e', true, 'madeira'), a(T.nova, 'nenhum', 'branca', '#dad7cd', true, 'chumbo'), a(T.queimada, 'lajota', 'madeira', '#5c3b2e', false, 'pedra'),
@@ -133,17 +134,48 @@ const SOBRADOS: readonly (readonly [Tipo, number, number])[] = [
   ['telhado', 38, 18], ['novo', 14, 50], ['mista', 16, 4], ['armazem', 15, 6], ['geminada', 5, 10], ['reforma', 7, 5], ['obra', 5, 7],
 ];
 
-export function tipoEm(mo: Modelo, andares: number): Tipo {
+/** Casas em que a telha de barro não aparece, porque há platibanda, laje ou folha de fibrocimento em cima. */
+const SEM_BARRO: ReadonlySet<Tipo> = new Set(['caixote', 'novo', 'simples', 'obra']);
+/** Quanto o telhado cinza ou de chapa, visto de cima, combina com cada tipo. O claro costuma ser de casa nova, de platibanda. */
+const DE_CINZA: Partial<Record<Tipo, readonly [base: number, comClaro: number]>> = {
+  caixote: [0.5, 2.6], novo: [0.5, 2.6], simples: [1.6, -0.6], armazem: [1.2, 0], obra: [0.5, 0.4], madeira: [1, -0.9], antiga: [0.9, -0.7], meia: [0.8, -0.8], mista: [0.9, -0.8], garagem: [1, -0.6], telhado: [1, -0.5],
+};
+
+/** O tipo da casa deste lugar. Com o telhado visto do satélite, só os que podem ter aquele telhado. */
+export function tipoEm(mo: Modelo, andares: number, visto?: TelhadoVisto): Tipo {
   const lista = andares > 1 ? SOBRADOS : TERREAS;
-  const pesos = lista.map(([, velho, novo]) => velho + (novo - velho) * mo.epoca);
+  const combina = (t: Tipo): number => {
+    if (!visto) return 1;
+    if (visto.cor === 'barro') return SEM_BARRO.has(t) ? 0 : 1;
+    const [base, claro] = DE_CINZA[t] ?? [1, 0];
+    return Math.max(0.05, base + claro * visto.claro);
+  };
+  const pesos = lista.map(([t, velho, novo]) => (velho + (novo - velho) * mo.epoca) * combina(t));
   let resto = mo.jeito * pesos.reduce((s, p) => s + p, 0);
   return lista[pesos.findIndex((p) => (resto -= p) < 0)]?.[0] ?? lista[0]![0];
 }
 
+/** A telha da casa no tom que se vê de cima. Cinza é quase sempre fibrocimento, e às vezes telha de concreto, mais nas casas novas. */
+export function telhaVista(v: TelhadoVisto | undefined, mo: Modelo, daCasa: Acabamento): Acabamento {
+  if (!v) return daCasa;
+  if (v.cor === 'barro') {
+    const tinta = v.claro < 0.25 ? T.queimada : v.claro < 0.4 ? (mo.acabado % 3 ? T.velha : T.vinho) : v.claro < 0.6 ? T.nova : T.clara;
+    return { ...daCasa, tinta: cor(tinta), falha: v.claro < 0.25 ? Math.max(0.35, daCasa.falha) : daCasa.falha * 0.7 };
+  }
+  const deConcreto = v.cor === 'cinza' && v.claro < 0.7 && mo.acabado % 9 < 2 + mo.epoca * 5;
+  return deConcreto ? telhaDeCimento(luzDe(v), daCasa.falha * 0.6) : chapaVista(v);
+}
+
 /** As mesmas cores para a casa que é só um ponto no horizonte: parede, telhado e se ela é de platibanda, sem telha à vista. */
-export function deLonge(x: number, z: number, andares: number): { parede: Cor; telha: Cor; plana: boolean } {
+export function deLonge(x: number, z: number, andares: number, visto?: TelhadoVisto): { parede: Cor; telha: Cor; plana: boolean } {
   const mo = modeloEm(x, z);
-  const tipo = tipoEm(mo, andares);
+  const tipo = tipoEm(mo, andares, visto);
   const t = cor(ACABADOS[mo.acabado]!.telha);
-  return { parede: cor((tipo === 'madeira' ? TABUAS : PAREDES)[mo.parede]!), telha: [t[0] * 0.6, t[1] * 0.42, t[2] * 0.29], plana: tipo === 'caixote' || tipo === 'novo' || tipo === 'obra' };
+  const plana = tipo === 'caixote' || tipo === 'novo' || tipo === 'obra';
+  const parede = cor((tipo === 'madeira' ? TABUAS : PAREDES)[mo.parede]!);
+  if (visto && visto.cor !== 'barro') {
+    const k = luzDe(visto) ** (1 / 2.2);
+    return { parede, telha: visto.cor === 'pintado' ? [k * 0.78, k * 0.98, k] : [k, k * 0.99, k * 0.965], plana };
+  }
+  return { parede, telha: [t[0] * 0.6, t[1] * 0.42, t[2] * 0.29], plana };
 }

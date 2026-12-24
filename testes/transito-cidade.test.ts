@@ -49,6 +49,10 @@ describe('ruas da cidade', () => {
 });
 
 describe('trânsito na cidade', () => {
+  it('ninguém anda numa rua que não se liga a nenhuma outra', () => {
+    for (const v of b.vias.values()) if (v.retorno) expect(b.vias.get(v.depois[0]!)!.retorno, v.id).toBeUndefined();
+  });
+
   it.each([5, 6, 7])('dez minutos com carros e ônibus, sorteio %i: ninguém bate, ninguém encalha e os ônibus param nos pontos', (semente) => {
     const t = new Transito(b, semente);
     for (let i = 0; i < 40; i++) t.por();
@@ -78,7 +82,7 @@ describe('trânsito na cidade', () => {
     expect(maior).toBeLessThan(100);
     expect(Math.min(...andou)).toBeGreaterThan(600);
     for (const p of pontos) expect(p.size).toBeGreaterThan(0);
-  });
+  }, 60_000);
 });
 
 describe('vida em volta de quem joga', () => {

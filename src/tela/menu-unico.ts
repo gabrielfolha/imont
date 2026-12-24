@@ -67,7 +67,7 @@ export class MenuUnico {
       lugares: this.lugares.raiz,
       creditos: el('div', { class: 'pagina' },
         el('h2', {}, 'Créditos'),
-        el('p', {}, 'A cidade foi montada com dados abertos. Prédios, comércios e gente são inventados.'),
+        el('p', {}, 'A cidade foi montada com dados abertos: ruas, prédios e nomes de comércio são os de lá. As fachadas, a história e a gente são inventadas.'),
         el('ul', {}, ...[...creditos, ...CREDITOS_PESSOAS].map((c) => el('li', {}, c))),
         el('p', {}, el('a', { href: './CREDITOS.txt', target: '_blank', rel: 'noopener' }, 'Texturas, programas e licenças')),
         voltar(),

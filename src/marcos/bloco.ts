@@ -319,7 +319,7 @@ export function lugarDoPredio(p: Predio, tipo: TipoComercio, chao: Chao, borda?:
   return {
     tipo, contorno: c, frente: [a, b], andares: p.andares, semente: p.semente, recuo, calcada: CALCADA,
     // do prédio conhecido se sabe se há loja embaixo; dos outros, no centro, supõe-se que sim
-    centro: !p.comercio && noCentro(a[0], a[1]), ...(p.nome !== undefined && { nome: p.nome }), ...(p.terreo && { terreo: p.terreo }), ...(p.divisas && { divisas: p.divisas }),
+    centro: !p.comercio && noCentro(a[0], a[1]), ...(p.nome !== undefined && { nome: p.nome }), ...(p.terreo && { terreo: p.terreo }), ...(p.divisas && { divisas: p.divisas }), ...(p.telhado && { telhado: p.telhado }),
     ...(borda && { borda: (s: number, d = 0) => borda(a[0] + ux * s - uz * d, a[1] + uz * s + ux * d) }),
     ...(vizinho && { vizinho: (s: number, d = 0) => vizinho(a[0] + ux * s - uz * d, a[1] + uz * s + ux * d, p) }),
     chao: (s, d = 0) => {
@@ -359,6 +359,13 @@ export interface ComerciosDoBloco {
   feitos: (Erguido & { predio: Predio })[];
   /** O que fica para as casas do cenário. */
   resto: Predio[];
+}
+
+/** Só o raio X do comércio de um prédio; nulo se ele não vira comércio. */
+export function radiografarComercio(m: Malha, p: Predio, chao: Chao, borda: Chao | undefined, vizinho?: AndaresDoVizinho): TipoComercio | null {
+  const tipo = tipoDoPredio(p);
+  if (tipo) erguerComercio(m, new Colados(), lugarDoPredio(p, tipo, chao, borda, vizinho));
+  return tipo;
 }
 
 /** Os comércios de um bloco. Já deixa de fora o que está no lugar de um marco. */

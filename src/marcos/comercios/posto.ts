@@ -165,6 +165,7 @@ function loja(o: Obra, x0: number, x1: number, z0: number, z1: number, marca: Ma
   if (l1 - l0 < 6.5) vaos[0]!.x0 = l0 + 0.35;
   if (comBox) vaos.push({ x0: l1 + 0.35, x1: x1 - 0.35, y0: o.chao((l1 + x1) / 2, z1) + 0.03, y1: y + 3, recuo: 0.25, desenhar: chance(r, 0.6) ? aberto(o, l1, x1, y) : portaDeAco(o) });
   anotarCorpo(o, retangulo(x0, x1, z0, z1), baixo, y + h, vaos);
+  m.andar(y, h - 0.35, retangulo(l0, l1, z0, z1));
   m.em({ x: 0, z: z1, dx: 1, dz: 0 }, () => {
     parede(m, x0, x1, baixo, y + h, vaos, casa, y + h);
     m.caixa(l0 + 0.05, l1 - 0.05, y + 2.72, y + 3.6, 0, 0.16, ACM(marca[0]), 'fedcb', { topo: y + 3.6 });

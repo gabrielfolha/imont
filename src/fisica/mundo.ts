@@ -86,6 +86,8 @@ export class Mundo {
   readonly soltos = new Set<number>();
   /** O que se soltou do cenário e ainda está por aí: a câmera passa por ele. */
   readonly arrancados = new Set<number>();
+  /** Por onde a câmera de quem anda a pé passa agora: a casca do prédio em que ele entrou. */
+  vazados: ReadonlySet<number> = new Set();
   /** Olha um contato antes das contas do mundo: é por aqui que o cenário quebra. Verdadeiro quando não há mais o que anotar. */
   aoEncostar: ((a: JoltModulo.Body, b: JoltModulo.Body, m: JoltModulo.ContactManifold, ajustes: number) => boolean) | null = null;
   readonly noPasso = new Set<NoPasso>();
@@ -178,7 +180,7 @@ export class Mundo {
   livre(de: V3, direcao: V3, ate: number, passa: ReadonlySet<NomeObjeto> = FINOS): number {
     return this.mira.livre(de, direcao, ate, (id) => {
       const o = this.objetos.get(id);
-      return o ? passa.has(o.nome) : this.arrancados.has(id);
+      return o ? passa.has(o.nome) : this.arrancados.has(id) || this.vazados.has(id);
     });
   }
 

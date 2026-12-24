@@ -3,7 +3,7 @@ import { antena, arCondicionado, caixaDagua } from '../cenario/construcao/miudez
 import { type Olhar, empena, faixaNova, olharDe, repintada } from '../cenario/construcao/empena';
 import { CONCRETO, FIBROCIMENTO, TIJOLO, ZINCO, chance, entre, escolher, sortearPaleta } from '../cenario/construcao/paleta';
 import { type Ponto, type Vao, areaDe, arrumar, ladosEm, parede } from '../cenario/construcao/paredes';
-import { cobertura, platibanda } from '../cenario/construcao/telhados';
+import { chapaVista, cobertura, platibanda } from '../cenario/construcao/telhados';
 import type { Malha } from '../cenario/malha';
 import { sorteio } from '../cenario/ruido';
 import type { Colados } from './colados';
@@ -55,7 +55,7 @@ export function abrirObra(m: Malha, x: Colados, t: Lugar, erguer: (o: Obra) => v
     });
     const o: Obra = {
       m, x, r, sorteRua: sorteio(t.semente * 7919 + 211), c, L, contorno, chao, andares: Math.max(1, Math.round(t.andares)), recuo: t.recuo ?? 0, livre: (t.recuo ?? 0) + (t.calcada ?? 0), nome, sabido: t.nome, feito,
-      olhares, divisas, vizinhos, sorteLado: (i) => sorteio(t.semente * 7919 + 307 + i * 13), terreo: t.terreo ?? [], centro: t.centro ?? false,
+      olhares, divisas, vizinhos, sorteLado: (i) => sorteio(t.semente * 7919 + 307 + i * 13), terreo: t.terreo ?? [], centro: t.centro ?? false, telhado: t.telhado,
     };
     // quem não tem porta, como o posto sem loja, recebe pelo meio da frente
     marcarPorta(o, L / 2);
@@ -118,6 +118,8 @@ export function levantarCasco(o: Obra, k: Casco): number {
   const h = k.platibanda ?? entre(r, 0.5, 1);
   const lateral = k.lateral ?? (o.c.idade > 0.7 && o.andares < 3 && chance(r, 0.5) ? TIJOLO : k.parede);
   const base = Math.min(...contorno.map(([a, b]) => o.chao(a, b)), k.piso) - 0.5;
+  m.andar(k.piso, k.pe, contorno);
+  for (let n = 0; n < o.andares - 1; n++) m.andar(laje + n * peCima, peCima, contorno);
   contorno.forEach((a, i) => {
     const b = contorno[(i + 1) % contorno.length]!;
     m.entre(a, b, (l) => {
@@ -158,7 +160,7 @@ export function levantarCasco(o: Obra, k: Casco): number {
   anotarCorpo(o, contorno, base, topo + h, k.vaosTerreo);
   if (h > 0.05) platibanda(m, contorno, topo, h, k.parede, CONCRETO, o.divisas);
   const t = k.telhado ?? 'fibrocimento';
-  cobertura(m, contorno, topo + 0.06, t === 'laje' ? CONCRETO : t === 'zinco' ? { ...ZINCO, camada: 'fibrocimento' } : FIBROCIMENTO, t === 'laje' ? 0 : 0.035);
+  cobertura(m, contorno, topo + 0.06, t === 'laje' ? CONCRETO : chapaVista(o.telhado, t === 'zinco' ? { ...ZINCO, camada: 'fibrocimento' } : FIBROCIMENTO), t === 'laje' ? 0 : 0.035);
   if (!m.simples && !k.cru) {
     const cx = contorno.reduce((s, q) => s + q[0], 0) / contorno.length;
     const cz = contorno.reduce((s, q) => s + q[1], 0) / contorno.length;

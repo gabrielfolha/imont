@@ -1,5 +1,5 @@
 import type { Forma2 } from '../pessoas/mente/plano';
-import { type Aperto, Folgas } from './folgas';
+import { type Aperto, Folgas, PARA } from './folgas';
 import type { Frente, Motorista, Trecho } from './motorista';
 import type { Via } from './rede';
 import type { Estorvo, EventoTransito } from './transito';
@@ -9,8 +9,6 @@ import type { Estorvo, EventoTransito } from './transito';
  * um de cada lado quando há fila, não entrar sem ter por onde sair. Quem tem o carro parado do seu lado espera.
  */
 
-/** Metros antes do aperto em que se espera. */
-const PARA = 1.6;
 /** Até onde se olha quem vem, em metros. */
 const VE = 45;
 /** O que segura quem vai entrar vale desta distância para cá, em metros. */
@@ -20,11 +18,17 @@ const ALERTA = 1.2;
 /** Dura a piscada de farol de quem dá a vez, em segundos, e quanto demora até outra. */
 const [PISCA, OUTRA_PISCADA] = [0.9, 6];
 /** Devagar assim, em m/s, se passa no aperto: para saber quanto demora. */
-const PASSANDO = 3.8;
+const PASSANDO = 4.6;
 /** Segundos de frente um para o outro até alguém dar ré. */
 const TEIMA = 3;
+/** Metros que um vão tem a mais que o carro para ele caber ali inteiro, sem a traseira no aperto de que saiu. */
+const SOBRA = 0.8;
+/** Sem a vez no próximo aperto, vai para o canto tantos metros antes dele. */
+const CEDO = 26;
+/** Quem espera parado há mais que isto, em segundos, guarda a vez também nos apertos que toma junto. */
+const GUARDA = 4;
 /** Quantos apertos colados um no outro se tomam de uma vez. */
-const SEGUIDOS = 3;
+const SEGUIDOS = 5;
 /** Quem joga, mais perto disto da nossa beirada, em metros, faz a gente chegar para o canto. */
 const PERTO_DEMAIS = 0.6;
 
@@ -63,7 +67,7 @@ export class RuaApertada {
     if (espera !== null) saida.push({ metros: Math.max(0.05, espera), v: 0, sobra: 0.3 });
     // vai parar para o outro passar: já chega para o canto
     const jaCedia = m.encosta;
-    m.encosta = ((espera !== null && espera < PENSA) || this.vemAlguem(m)) && m.vaiParaOCanto();
+    m.encosta = ((espera !== null && espera < PENSA) || this.vemAlguem(m) || this.recolhe(m)) && m.vaiParaOCanto();
     // e avisa de longe, enquanto o outro ainda decide
     if (!jaCedia && m.encosta && espera !== null && this.rua.tempo > m.lampejo + OUTRA_PISCADA) m.lampejo = this.rua.tempo + PISCA;
     this.contar(m, espera, dt);
@@ -121,7 +125,7 @@ export class RuaApertada {
   /** Metros até onde para quem cansou das regras: ele ainda respeita quem está no aperto, e quem espera por ele há mais tempo. */
   vezNoOlho(m: Motorista, dt: number): number | null {
     this.largar(m);
-    m.encosta = this.vemAlguem(m) && m.vaiParaOCanto();
+    m.encosta = (this.vemAlguem(m) || this.recolhe(m)) && m.vaiParaOCanto();
     const espera = this.boca(m);
     this.contar(m, espera, dt);
     return espera;
@@ -149,6 +153,12 @@ export class RuaApertada {
     }
   }
 
+  /** Ainda não tem a vez no próximo aperto: já vai pelo canto, que perto dele não sobra rua para isso. */
+  private recolhe(m: Motorista): boolean {
+    const t = m.trecho(m.s);
+    return this.de(t.via).some((q) => t.ini + q.de > m.s && t.ini + q.de < m.s + CEDO && !m.apertos.has(q.a));
+  }
+
   private semBoca(m: Motorista, de: number): boolean {
     return de - PARA < m.veiculo.comprimento + 0.5;
   }
@@ -171,11 +181,14 @@ export class RuaApertada {
     return !!leva;
   }
 
-  /** Os apertos que ele toma se entrar neste agora: só o deste, ou também os seguintes, se o vão entre eles não serve para parar. Nulo se tem de esperar. */
-  private podeEntrar(m: Motorista, a: Aperto, t: Trecho, falta: number, seguidos = 0): readonly Aperto[] | null {
+  /**
+   * Os apertos que ele toma se entrar neste agora: só o deste, ou também os seguintes, se o vão entre eles não serve para
+   * parar. Nulo se tem de esperar. `minha` é a vez dele, contada no primeiro de todos.
+   */
+  private podeEntrar(m: Motorista, a: Aperto, t: Trecho, falta: number, seguidos = 0, minha = this.pressa(m, a, t.via, falta)): readonly Aperto[] | null {
     const outra = this.folgas.outra(t.via);
     if (!outra) return [a];
-    const depois = this.saida(m, a, t, seguidos);
+    const depois = this.saida(m, a, t, seguidos, minha);
     if (!depois) return null;
     const [de, ate] = a.em.get(t.via.id)!;
     const [de2, ate2] = a.em.get(outra.id)!;
@@ -188,15 +201,31 @@ export class RuaApertada {
       if (!w || o.s - o.veiculo.comprimento > w.ini + ate2) continue;
       const f = w.ini + de2 - PARA - o.s;
       if (o.apertos.has(a) || f < -PARA) return null;
+      // já espera há um tempo, e precisa deste junto com o que tem à frente
+      if (o.naGuia > GUARDA && this.guarda(o, w, a, minha, m)) return null;
       if (f < (rival?.falta ?? VE)) rival = { o, w, falta: f };
     }
     if (rival) {
       const { o, w, falta: f } = rival;
       // quem está longe não disputa, nem quem parou por outra coisa
       const disputa = f / Math.max(2.5, o.v) < leva + 0.5 && (f < 3 || o.v > 1);
-      if (disputa && this.pressa(o, a, outra, f) < this.pressa(m, a, t.via, falta) && this.saida(o, a, w, seguidos ? SEGUIDOS : 1)) return null;
+      const dele = this.pressa(o, a, outra, f);
+      if (disputa && dele < minha && this.saida(o, a, w, seguidos ? SEGUIDOS : 1, dele, m)) return null;
     }
     return [a, ...depois];
+  }
+
+  /** Quem espera por mais de um aperto de uma vez guarda a vez em todos eles, contra `m`, se esperou mais e tem onde parar depois. */
+  private guarda(o: Motorista, w: Trecho, a: Aperto, minha: number, m: Motorista): boolean {
+    const [primeiro, ...outros] = this.de(w.via).filter((q) => q.de > o.s - w.ini);
+    if (!primeiro?.a.emenda.has(w.via.id)) return false;
+    let [ultimo, junto] = [primeiro, primeiro.a === a];
+    for (const q of outros) {
+      if (!ultimo.a.emenda.has(w.via.id)) break;
+      junto ||= q.a === a;
+      ultimo = q;
+    }
+    return junto && this.pressa(o, primeiro.a, w.via, w.ini + primeiro.de - PARA - o.s) < minha && this.lugar(o, ultimo.a, w, m) !== 'cheia';
   }
 
   /** Quem tem o número menor passa antes: o que chega primeiro, sem o carro parado do seu lado; quem já esperou muito passa na frente de uma fila. */
@@ -205,7 +234,18 @@ export class RuaApertada {
   }
 
   /** Há onde parar depois deste aperto? Os outros que precisa tomar junto, ou nulo se a saída está cheia. */
-  private saida(m: Motorista, a: Aperto, t: Trecho, seguidos: number): readonly Aperto[] | null {
+  private saida(m: Motorista, a: Aperto, t: Trecho, seguidos: number, minha: number, passando?: Motorista): readonly Aperto[] | null {
+    const cabe = this.lugar(m, a, t, passando);
+    if (cabe !== 'emenda') return cabe === 'cabe' ? [] : null;
+    const prox = this.de(t.via).find((q) => q.de > a.em.get(t.via.id)![1])!;
+    return seguidos < SEGUIDOS ? this.podeEntrar(m, prox.a, t, t.ini + prox.de - PARA - m.s, seguidos + 1, minha) : null;
+  }
+
+  /**
+   * O que há depois deste aperto: lugar para parar, outros carros, ou outro aperto logo em seguida. Quem está ali só à
+   * espera de `passando`, que já sai do caminho dele, não enche o lugar: dali a pouco segue.
+   */
+  private lugar(m: Motorista, a: Aperto, t: Trecho, passando?: Motorista): 'cabe' | 'cheia' | 'emenda' {
     const { via } = t;
     const [, ate] = a.em.get(via.id)!;
     const prox = this.de(via).find((q) => q.de > ate);
@@ -218,13 +258,16 @@ export class RuaApertada {
       const frente = o.s - o.rota[w]!.ini;
       if (frente <= m.s - t.ini || frente - o.veiculo.comprimento > fim) continue;
       // o que já tem por onde seguir desocupa o lugar
-      const segue = prox ? o.apertos.has(prox.a) : o.rota[w + 1] && o.passes.has(o.rota[w + 1]!);
+      const segue = prox ? o.apertos.has(prox.a) || (passando && this.soDele(prox.a, passando)) : o.rota[w + 1] && o.passes.has(o.rota[w + 1]!);
       if (!segue) usado += o.veiculo.comprimento + 2;
     }
-    if (fim - ate - usado >= m.veiculo.comprimento + 0.4) return [];
-    if (usado > 0) return null;
-    if (!prox) return [];
-    return seguidos < SEGUIDOS ? this.podeEntrar(m, prox.a, t, t.ini + prox.de - PARA - m.s, seguidos + 1) : null;
+    if (!(prox && a.emenda.has(via.id)) && fim - ate - usado >= m.veiculo.comprimento + SOBRA) return 'cabe';
+    return usado > 0 ? 'cheia' : prox ? 'emenda' : 'cabe';
+  }
+
+  /** Neste aperto só há este carro. */
+  private soDele(a: Aperto, m: Motorista): boolean {
+    return m.apertos.has(a) && !this.rua.motoristas.some((o) => o !== m && o.apertos.has(a) && this.rua.dirige(o));
   }
 
   /** Quem joga está neste aperto vindo de lá, ou chega a ele antes de este carro sair? Parado do outro lado, está dando a vez. */
@@ -332,7 +375,7 @@ export class RuaApertada {
     if (!l.some(({ de }) => de - 0.6 < s)) return 0;
     for (let i = l.length - 1; i >= 0; i--) {
       const frente = l[i]!.de - 0.8;
-      if (frente > s) continue;
+      if (frente > s || l[i - 1]?.a.emenda.has(t.via.id)) continue;
       const fundo = i > 0 ? l[i - 1]!.ate + 0.3 : -m.veiculo.comprimento * 0.4;
       if (frente - m.veiculo.comprimento >= fundo) return s - frente;
     }

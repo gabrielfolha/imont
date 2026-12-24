@@ -11,9 +11,11 @@
  * ferramentas/cidade/letreiros.mjs. Nenhum dado de pessoa, número, CEP ou lugar de moradia.
  */
 
+import type { TelhadoVisto } from '../cenario/construcao/telhados';
 import { emPisoDeMarco, naVagaDeMarco } from '../marcos/bloco';
 import { RAMOS, type TipoComercio } from '../marcos/nomes';
 import type { LojaDoTerreo } from '../marcos/tipos';
+import { telhadoCru } from './telhado-de-longe';
 
 export type TipoVia = 'rodovia' | 'avenida' | 'coletora' | 'rua' | 'servico';
 export type PisoVia = 'asfalto' | 'paralelepipedo' | 'bloquete' | 'terra';
@@ -155,6 +157,10 @@ export interface Predio {
   terreo?: LojaDoTerreo[];
   /** Lados do contorno (o lado k vai de contorno[k] a contorno[k + 1]) que são parede de divisa, colada no vizinho: sem beiral nem janela. */
   divisas?: number[];
+  /** Altura medida de cima, em metros. Só nos que não se contam em andares: barracão, igreja, ginásio. */
+  altura?: number;
+  /** O telhado como o satélite o vê. Sem isto ele é pequeno demais para se saber. */
+  telhado?: TelhadoVisto;
 }
 
 export interface Bloco {
@@ -198,8 +204,8 @@ interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number;
 interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
   cruzamentos: { x: number; z: number; y: number; s: number; no?: number; rt?: [number, number]; lg?: number; b: BracoCru[] }[];
-  /** `c` é o ramo, `n` o letreiro (só quando não é a palavra do ramo) e `t` as lojas do térreo, cada uma "ramo" ou "ramo:letreiro". */
-  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number; dv?: number[]; c?: NonNullable<Predio['comercio']>; n?: string; t?: string[] }[];
+  /** `h` é a altura medida, em decímetros, e `tl` o telhado visto de cima: c barro, n cinza, z pintado, e de 0 a 9 o claro. `c` é o ramo, `n` o letreiro (só quando não é a palavra do ramo) e `t` as lojas do térreo, cada uma "ramo" ou "ramo:letreiro". */
+  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number; dv?: number[]; c?: NonNullable<Predio['comercio']>; n?: string; t?: string[]; h?: number; tl?: string }[];
   arvores: number[];
   /** Gravado com o cadastro de endereços: vazio sem endereço é vazio mesmo, e ali não se inventa loja. */
   cad?: 1;
@@ -248,7 +254,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
       const contorno: [number, number][] = [];
       for (let k = 0; k < p.p.length; k += 2) contorno.push([(p.p[k]! + ox) / 100, (p.p[k + 1]! + oz) / 100]);
       return {
-        contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1, ...(p.dv && { divisas: p.dv }),
+        contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1, ...(p.dv && { divisas: p.dv }), ...(p.h && { altura: p.h / 10 }), ...(p.tl && { telhado: telhadoCru(p.tl) }),
         // prédio de verdade de que não se sabe o ramo fica sem letreiro: nome inventado é só dos lotes por regra
         ...(p.c ? { comercio: p.c, nome: p.n ?? letreiroDoRamo(p.c), terreo: (p.t ?? []).map(lojaCrua) } : b.cad && p.r !== 1 && { nome: '' }),
       };

@@ -3,12 +3,14 @@ import {
   MirroredRepeatWrapping, SRGBColorSpace, type Scene, ShaderMaterial, Texture, Vector4,
 } from 'three';
 import { deLonge } from '../cenario/construcao/bairro/modelo';
+import type { TelhadoVisto } from '../cenario/construcao/telhados';
 import { COR_NEBLINA, DIRECAO_SOL } from '../cenario/ceu';
 import { JANELA_ACESA } from '../noite/janelas';
 import { relogio } from '../noite/relogio';
 import { cobertura, onda, sorte } from './cobertura';
 import type { Indice } from './formato';
 import { Relevo } from './relevo';
+import { telhadoDoCodigo } from './telhado-de-longe';
 
 /*
  * A cidade e os morros até o horizonte. Os blocos (cidade.ts) vão a 400 m do carro; daí para fora é aqui: o relevo de verdade em
@@ -263,13 +265,14 @@ export class PlanoDaPaisagem {
       const [w, d, rumo, jeito] = [v.getUint8(k + 4) / 2, v.getUint8(k + 5) / 2, (v.getUint8(k + 6) / 256) * Math.PI, v.getUint8(k + 7)];
       const [i, j] = [Math.floor(x / this.lado), Math.floor(z / this.lado)];
       if (!q || q.i !== i || q.j !== j) this.quadras.push((q = { i, j, casa0: this.casas.n, casa1: 0, alto0: this.altos.n, alto1: 0 }));
-      this.assentar(x, z, w, d, rumo, jeito & 63, jeito >> 6);
+      const tipo = jeito >> 6;
+      this.assentar(x, z, w, d, rumo, jeito & (tipo === 1 ? 63 : 7), tipo, tipo === 1 ? undefined : telhadoDoCodigo((jeito >> 3) & 7));
       q.casa1 = this.casas.n;
       q.alto1 = this.altos.n;
     }
   }
 
-  private assentar(x: number, z: number, w: number, d: number, rumo: number, andares: number, jeito: number): void {
+  private assentar(x: number, z: number, w: number, d: number, rumo: number, andares: number, jeito: number, visto?: TelhadoVisto): void {
     const y = this.relevo.altura(x, z) - 1.2;
     const s = (c: number) => sorte(Math.round(x), Math.round(z), c);
     if (jeito === 1) {
@@ -278,9 +281,9 @@ export class PlanoDaPaisagem {
       this.altos.mais(x, y, z, rumo, [Math.min(w, 26), 1.2 + andares * 3, Math.min(d, 20), 0], parede, [0.55, 0.55, 0.53]);
       return;
     }
-    const cores = deLonge(x, z, andares);
-    if (jeito === 0) return this.casas.mais(x, y, z, rumo, [w, 1.2 + andares * 2.9, d, cores.plana ? 0.15 : Math.min(2.6, d * 0.2)], cores.parede, cores.plana ? [0.66, 0.65, 0.62] : cores.telha);
-    const chapa = CHAPAS[Math.floor(s(2) * CHAPAS.length)]!;
+    const cores = deLonge(x, z, andares, visto);
+    if (jeito === 0) return this.casas.mais(x, y, z, rumo, [w, 1.2 + andares * 2.9, d, cores.plana ? 0.15 : Math.min(2.6, d * 0.2)], cores.parede, cores.plana && !visto ? [0.66, 0.65, 0.62] : cores.telha);
+    const chapa = visto ? cores.telha : CHAPAS[Math.floor(s(2) * CHAPAS.length)]!;
     this.casas.mais(x, y, z, rumo, [w, 1.2 + Math.max(1.4, andares) * 3.4, d, d > 14 ? 1.8 : 0.2], [cores.parede[0] * 0.96, cores.parede[1] * 0.96, cores.parede[2] * 0.96], chapa);
   }
 

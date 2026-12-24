@@ -105,8 +105,12 @@ const DEIXA_A_VEZ = 9;
 const AVISA = 0.8;
 /** Segundos parado para deixar alguém sair de uma garagem, e quanto demora até ser gentil de novo. */
 const [DEIXA_SAIR, OUTRA_VEZ] = [9, 25];
+/** Quem dá a volta no fim da rua já fez isso muitas vezes: vai mais ligeiro que quem estaciona. */
+const NO_FIM_DA_RUA = 1.5;
 /** Metros para o lado que pedem seta. */
 const MUDA = 0.45;
+/** Mais comprido que isto, em metros, varre a faixa do lado quando vira; e a tantos metros da esquina já conta como virando. */
+const [LONGO, VAI_VIRAR] = [9, 16];
 const VAZIO: readonly NaVia[] = [];
 const VAZIO_BOCAS: NonNullable<Via['bocas']> = [];
 /** Quem levou uma batida só volta sozinho para uma faixa a menos disto dele, em metros, e quase no rumo dela, em radianos. */
@@ -375,6 +379,8 @@ export class Transito {
       const boca = this.boca(m, lider);
       if (boca !== null) frente.push({ metros: Math.max(0.05, boca), v: 0, sobra: 0.4 });
     }
+    const longo = this.aoLadoDoLongo(m);
+    if (longo) frente.push(longo);
     frente.push(...this.apertada.passo(m, lider?.metros ?? Infinity, dt));
     const vez = this.cruzamentos(m, lider?.metros ?? Infinity);
     if (vez !== null) frente.push({ metros: vez, v: 0, sobra: 0.35 });
@@ -455,7 +461,7 @@ export class Transito {
     }
     if (falta > RETO * 0.5) return;
     m.ocupa = [minha, { via: outra, de: vai[0], ate: vai[1] }];
-    m.manobra = new Manobra(pernas, entreEixos, false, 2.6, m.v, m.s - balanco - entreEixos - ini - s);
+    m.manobra = new Manobra(pernas, entreEixos, false, 2.6, m.v, m.s - balanco - entreEixos - ini - s, NO_FIM_DA_RUA);
     m.retorna = true;
     m.seta = 1;
     m.maximo = Infinity;
@@ -740,6 +746,30 @@ export class Transito {
       const { s, lado, longe } = via.linha.achar(forma.x, forma.z);
       return longe < 6 && s > 0.1 && s - forma.hz < comprimento + 2 && Math.abs(lado) < largura / 2 + forma.hx - 0.1;
     });
+  }
+
+  /**
+   * Virando, um ônibus joga a traseira para fora. Numa rua de duas faixas no mesmo sentido, quem vem na do lado não emparelha
+   * com ele nesta hora, e ele só começa a virar depois que passou quem já estava ali.
+   */
+  private aoLadoDoLongo(m: Motorista): Frente | null {
+    const { via, ini } = m.trecho(m.s);
+    if (!via.aoLado?.mesmoSentido) return null;
+    const vira = (o: Motorista): Trecho | null => {
+      const w = o.veiculo.comprimento > LONGO ? o.rota.find((q) => q.via.passa && q.ini + q.via.linha.total > o.s) : undefined;
+      return w?.via.passa!.vira && w.ini - o.s < VAI_VIRAR ? w : null;
+    };
+    const eu = vira(m);
+    const [frente, tras] = [m.s - ini, m.s - ini - m.veiculo.comprimento];
+    let melhor: Frente | null = null;
+    for (const id of [via.aoLado.esquerda, via.aoLado.direita]) {
+      for (const o of id ? this.quem(id) : VAZIO) {
+        const passou = o.tras > frente;
+        if (eu && o.frente > tras && !passou && (o.m.v > 0.5 || o.frente > frente)) melhor = { metros: Math.max(0.05, eu.ini - m.s), v: 0, sobra: 0.4 };
+        else if (!eu && passou && vira(o.m)) melhor = { metros: Math.max(0.05, o.tras - frente), v: o.m.v, sobra: 1 };
+      }
+    }
+    return melhor;
   }
 
   /** Dá para tomar este pedaço da rua por `tempo` segundos sem atrapalhar quem vem? Depois de esperar muito, basta que dê para ele frear. */

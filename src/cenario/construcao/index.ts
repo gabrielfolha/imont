@@ -167,7 +167,7 @@ function terreno(m: Malha, c: Canteiro, fundo: number, uso: Uso, r: Sorte, muroA
   m.com({ solo: y }, () => {
     m.caixa(-0.07, 0.07, y - 1.4, y + h, -muroAte, -0.02, divisa, 'fedct', { topo: y + h });
     m.caixa(-0.1, 0.1, y + h, y + h + 0.04, -muroAte, -0.02, CONCRETO, 'fedcb');
-    m.caixa(e, d, y - 1.4, y + h, -fundo - 0.14, -fundo, divisa, 'ftc', { topo: y + h });
+    if (d - e > 0.05) m.caixa(e, d, y - 1.4, y + h, -fundo - 0.14, -fundo, divisa, 'ftc', { topo: y + h });
   });
 }
 

@@ -72,6 +72,7 @@ import { assentarSalao } from '../noite/salao';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { CasaNoJogo } from '../casa/ligacao';
+import { InterioresNoJogo } from '../interiores/no-jogo';
 import { Atendimento } from './frentista';
 import { ALCANCE_DA_CAMERA, type LuzDeBase, Paisagem } from './paisagem';
 import { Passeio } from './passeio';
@@ -132,6 +133,8 @@ export class JogoReal {
   private mapa: MapaNaCidade | null = null;
   /** Quem cuida do turno no restaurante. Nulo se a cidade não tem o lote dele. */
   readonly turno: TurnoNaCidade | null;
+  /** O que há atrás das portas da cidade. */
+  readonly interiores: InterioresNoJogo;
   /** O turno que corre agora, com os clientes, o quadro de chaves e o painel. */
   expediente: Expediente | null = null;
   private readonly loteNoMapa: LoteNoMapa | null;
@@ -297,6 +300,7 @@ export class JogoReal {
     this.cameras.paredes = [];
     lote?.porCameras(this.cameras, () => this.modelo.grupo.position.y);
     casa?.ligar(this);
+    this.interiores = new InterioresNoJogo(this, lote?.lampadas ?? null);
     this.cameras.trocar('atras');
     this.hud.raiz.classList.add('real');
     this.hud.usarAjuda('normal');
@@ -562,8 +566,9 @@ export class JogoReal {
     if (!jogando) return hud.dica.mostrar(null);
     const { doTurno } = this;
     if (doTurno) return hud.dica.mostrar(doTurno.dica);
-    const outra = this.junto?.dica ?? this.cuidado.dica ?? this.casa?.dica ?? this.historia?.rotina.dica;
-    if (outra) return hud.dica.mostrar(outra);
+    const outra = this.junto?.dica ?? this.cuidado.dica ?? this.casa?.dica ?? this.interiores.dica ?? this.historia?.rotina.dica;
+    // de dentro de um prédio não se entra no carro do outro lado da parede
+    if (outra || this.interiores.dentro) return hud.dica.mostrar(outra || null);
     const rotulo = quem.modo === 'aPe' && alvo && dica ? this.expediente?.rotulo(alvo) : null;
     hud.dica.mostrar(rotulo ? 'entrar no carro' : dica, rotulo ?? null);
   }
@@ -572,7 +577,7 @@ export class JogoReal {
   private porta(): void {
     const { aPe, doTurno } = this;
     if (doTurno) return doTurno.fazer();
-    if (this.junto?.porta() || this.casa?.agir() || this.historia?.rotina.agir()) return;
+    if (this.junto?.porta() || this.casa?.agir() || this.interiores.agir() || this.historia?.rotina.agir() || this.interiores.dentro) return;
     const desceu = !aPe.fora && aPe.quem.podeDescer;
     aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
     if (!desceu) return;
@@ -705,6 +710,7 @@ export class JogoReal {
       if (aPe.parouParaDescer) this.porta();
       aPe.passo(dt, this.entrada.andar());
       this.casa?.passo(dt);
+      this.interiores.passo(dt);
       historia?.passo(dt);
       this.turno?.passo(dt);
     }
@@ -791,12 +797,13 @@ export class JogoReal {
     this.hud.raiz.classList.toggle('olhando', olhar.esquerda || olhar.direita || olhar.tras);
     const { r, largura, altura } = this.video;
     this.cameras.usarTela(largura, altura, fora);
-    if (this.vida || this.junto) this.hud.baloes.atualizar([...(this.vida?.falantes() ?? []), ...(this.junto?.falantes ?? [])], camera, largura, altura);
+    if (this.vida || this.junto) this.hud.baloes.atualizar([...(this.vida?.falantes() ?? []), ...this.interiores.falantes(), ...(this.junto?.falantes ?? [])], camera, largura, altura);
     this.junto?.escrever(camera, largura, altura);
     r.info.reset();
     const quem = fora ? aPe.quem.corpo.malha.getWorldPosition(this.alvo) : this.modelo.grupo.position;
     this.sol.seguir(quem);
     this.casa?.desenhar(x, z);
+    this.interiores.desenhar(jogando ? dt : 0);
     this.lote?.seguir(quem);
     const re = this.cameraRe.ligar(jogando && !fora && p.cambio.marcha === 'R' && queremCameraRe(this.opcoes));
     const vez = this.rodizio.vez(fora ? aPe.quem.andante.rapidez : p.carro.velocidade, re);
@@ -827,7 +834,8 @@ export class JogoReal {
   iniciar(): void {
     this.contarHistoria().catch((erro) => console.error('As missões não abriram', erro));
     // o horizonte primeiro, que já aparece atrás do menu; sem ele a rua se povoa do mesmo jeito
-    void this.abrirHorizonte().catch((erro) => console.warn('Sem o horizonte', erro)).then(() => this.povoar()).catch((erro) => console.error('A rua ficou vazia', erro));
+    void this.abrirHorizonte().catch((erro) => console.warn('Sem o horizonte', erro)).then(() => this.povoar()).catch((erro) => console.error('A rua ficou vazia', erro))
+      .then(() => this.interiores.preparar()).catch((erro) => console.error('Os interiores não abriram', erro));
     this.video.resolucao.descansar();
     this.video.r.setAnimationLoop((agora) => {
       const passou = this.ultimo ? (agora - this.ultimo) / 1000 : 1 / 60;

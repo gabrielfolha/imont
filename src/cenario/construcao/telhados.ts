@@ -1,7 +1,44 @@
 import { ShapeUtils, Vector2 } from 'three';
-import { type Acabamento, acabamento } from '../camadas';
-import type { Malha, P3 } from '../malha';
+import { type Acabamento, acabamento, cor } from '../camadas';
+import type { Malha, OpcoesFace, P3 } from '../malha';
+import { FIBROCIMENTO } from './paleta';
 import { type Ponto, crescer } from './paredes';
+
+/** O telhado que o satélite vê: de barro, cinza (fibrocimento, telha de concreto, zinco ou laje) ou de chapa pintada. `claro` vai de 0, quase preto, a 1, branco. */
+export interface TelhadoVisto { cor: 'barro' | 'cinza' | 'pintado'; claro: number }
+
+/** Quanta luz o telhado devolve, de 0 a 1, na mesma conta em que o asfalto velho da rua devolve 0,15. */
+export const luzDe = (v: TelhadoVisto): number => 0.06 + v.claro * 0.6;
+const tinta = (luz: number, daFoto: number): number => Math.min(1, (luz / daFoto) ** (1 / 2.2));
+
+/** Chapa no claro que se vê de cima: até o meio da escala é fibrocimento, escuro e manchado quando velho; dali para cima é telha metálica. */
+export function chapaVista(v: TelhadoVisto | undefined, sem: Acabamento = FIBROCIMENTO): Acabamento {
+  if (!v) return sem;
+  if (v.cor === 'pintado') {
+    const t = tinta(luzDe(v), 0.42);
+    const base = cor(v.claro > 0.4 ? '#a9d3ea' : '#86c2ac');
+    return acabamento('enrolar', [base[0] * t, base[1] * t, base[2] * t], { aspereza: 0.8, sujeira: 0.3 });
+  }
+  if (v.claro < 0.5) {
+    const t = tinta(luzDe(v), 0.36);
+    return acabamento('fibrocimento', [t, t * 0.985, t * 0.955], { baixo: 'mofo', falha: v.claro < 0.3 ? 0.4 : 0.25 });
+  }
+  const t = tinta(luzDe(v), 0.52);
+  return acabamento('enrolar', [t, t, t * 0.985], { aspereza: 0.75, sujeira: v.claro < 0.7 ? 0.45 : 0.25 });
+}
+
+/** Telha de cimento: o mesmo desenho da de barro. A tinta que puxa para o azul diz ao desenho da superfície que o barro sai da cor (`TOM_DA_TELHA`). */
+export function telhaDeCimento(luz: number, falha: number): Acabamento {
+  const t = tinta(luz, 0.4);
+  return acabamento('telha', [t * 0.98, t * 0.985, t], { baixo: 'mofo', falha });
+}
+
+/** A onda da chapa corre no sentido em que a água desce, `z` ou `x` na base local. Nas outras telhas a textura se encaixa sozinha. */
+export function ondaDaChapa(a: Acabamento, pts: readonly P3[], agua: 'x' | 'z' = 'z'): OpcoesFace {
+  const chapa = a.camada === 'enrolar';
+  if (!chapa && a.camada !== 'fibrocimento') return {};
+  return { uvs: pts.map((p) => (chapa === (agua === 'z') ? [p[2], p[0]] : [p[0], p[2]])) };
+}
 
 export interface Telhado {
   telha: Acabamento;
@@ -26,7 +63,8 @@ const comprimento = (a: P3, b: P3) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] 
 function capa(m: Malha, a: P3, b: P3, t: Acabamento): void {
   if (m.simples || comprimento(a, b) < 0.25) return;
   const sobe = (p: P3): P3 => [p[0], p[1] - 0.03, p[2]];
-  m.tubo(sobe(a), sobe(b), 0.105, { ...t, tinta: [t.tinta[0] * 0.92, t.tinta[1] * 0.9, t.tinta[2] * 0.88] }, 7);
+  const barro = t.tinta[2] <= t.tinta[0];
+  m.tubo(sobe(a), sobe(b), 0.105, { ...t, tinta: [t.tinta[0] * 0.92, t.tinta[1] * (barro ? 0.9 : 0.92), t.tinta[2] * (barro ? 0.88 : 0.92)] }, 7);
 }
 
 /** Pontas arredondadas das telhas na beira, vistas de baixo. Base local do lado, z no plano da testeira. */
@@ -88,7 +126,9 @@ export function quatroAguas(m: Malha, contorno: readonly Ponto[], y: number, t: 
     });
     const face = pol.map((p): P3 => [p[0], base + Math.max(0, d(p)) * t.caimento, p[1]]).filter((p, k, v) => comprimento(p, v[(k + 1) % v.length]!) > 0.01);
     if (face.length < 3) return;
-    m.face(face, t.telha);
+    // a água corre da beirada para a cumeeira: de frente para os lados do retângulo que olham para z, ou de lado nos outros dois
+    const [p0, p1] = [c[i]!, c[(i + 1) % n]!];
+    m.face(face, t.telha, ondaDaChapa(t.telha, face, Math.abs(p1[0] - p0[0]) > Math.abs(p1[1] - p0[1]) ? 'z' : 'x'));
     face.forEach((p, k) => {
       const q = face[(k + 1) % face.length]!;
       cume = Math.max(cume, p[1]);
@@ -127,8 +167,7 @@ export function duasAguas(m: Malha, x0: number, x1: number, z0: number, z1: numb
   const naParede = base + t.beiral * t.caimento;
   // onde não há aba, a água já começa na altura da parede
   const [bf, br] = [rente.frente ? naParede : base, rente.fundo ? naParede : base];
-  m.face([[a, bf, f], [b, bf, f], [b, alto, zm], [a, alto, zm]], t.telha);
-  m.face([[b, br, r], [a, br, r], [a, alto, zm], [b, alto, zm]], t.telha);
+  for (const agua of [[[a, bf, f], [b, bf, f], [b, alto, zm], [a, alto, zm]], [[b, br, r], [a, br, r], [a, alto, zm], [b, alto, zm]]] as P3[][]) m.face(agua, t.telha, ondaDaChapa(t.telha, agua));
   // por baixo da telha
   if (!m.simples) m.com({ luz: m.luz * 0.5 }, () => {
     const h = 0.09;
@@ -163,7 +202,8 @@ export function cobertura(m: Malha, contorno: readonly Ponto[], y: number, a: Ac
     const t = [contorno[i]!, contorno[j]!, contorno[k]!].map((p): P3 => [p[0], alto(p), p[1]]);
     const cima = (t[1]![2] - t[0]![2]) * (t[2]![0] - t[0]![0]) - (t[1]![0] - t[0]![0]) * (t[2]![2] - t[0]![2]);
     // a onda da telha corre no sentido em que a água desce, para o fundo do terreno
-    m.face(cima > 0 ? t : t.reverse(), a, { girar: a.camada === 'fibrocimento' });
+    const face = cima > 0 ? t : t.reverse();
+    m.face(face, a, ondaDaChapa(a, face));
   }
 }
 

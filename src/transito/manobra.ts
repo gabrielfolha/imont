@@ -66,8 +66,8 @@ export class Manobra {
   /** Pronto para sair, esperando a brecha. */
   presa = false;
 
-  /** `entrando`: a faixa volta a ser dos outros assim que ele sai de cima dela. `naChegada` é a velocidade com que acaba; `inicio`, a que metro do caminho começa. */
-  constructor(private readonly pernas: readonly Perna[], private readonly entreEixos: number, readonly entrando: boolean, private readonly naChegada = 0, v = 0, inicio = 0) {
+  /** `entrando`: a faixa volta a ser dos outros assim que ele sai de cima dela. `naChegada` é a velocidade com que acaba; `inicio`, a que metro do caminho começa; `ritmo`, quantas vezes mais ligeiro que quem estaciona. */
+  constructor(private readonly pernas: readonly Perna[], private readonly entreEixos: number, readonly entrando: boolean, private readonly naChegada = 0, v = 0, inicio = 0, private readonly ritmo = 1) {
     this.v = v;
     this.s = inicio;
     if (v > 0) this.pausa = 0;
@@ -112,14 +112,15 @@ export class Manobra {
     const ultima = this.i === this.pernas.length - 1;
     const resta = ate.at(-1)! - this.s;
     const fim = ultima ? this.naChegada : 0;
-    const quer = Math.min(re ? DE_RE : ADIANTE, Math.sqrt(fim * fim + 2 * ARRANCA * Math.max(0, resta)) + 0.06, livre < 0.45 ? 0 : Math.sqrt(2 * ARRANCA * (livre - 0.4)));
-    this.v = quer < this.v ? Math.max(quer, this.v - 3 * dt) : Math.min(quer, this.v + ARRANCA * dt);
+    const arranca = ARRANCA * this.ritmo;
+    const quer = Math.min((re ? DE_RE : ADIANTE) * this.ritmo, Math.sqrt(fim * fim + 2 * arranca * Math.max(0, resta)) + 0.06, livre < 0.45 ? 0 : Math.sqrt(2 * arranca * (livre - 0.4)));
+    this.v = quer < this.v ? Math.max(quer, this.v - 3 * dt) : Math.min(quer, this.v + arranca * dt);
     const anda = Math.min(resta, this.v * dt);
     this.s += anda;
     if (resta - anda < 0.02 && !ultima) {
       this.i++;
       this.s = this.v = 0;
-      this.pausa = TROCA;
+      this.pausa = TROCA / this.ritmo;
     }
     return re ? -anda : anda;
   }

@@ -19,6 +19,8 @@ const CANSA = { de: 9, mais: 1.3, jeitos: 5 };
 const FILA_MORTA = 24;
 /** Quem dá a vez numa rua apertada, vendo os outros passarem, cansa bem mais devagar. */
 const DANDO_A_VEZ = 0.25;
+/** E quem só espera a sua no canto, sem ver ninguém passar, um pouco mais devagar. */
+const NA_VEZ = 0.45;
 /** E para a última saída conta pela metade: enquanto os outros passam, a rua não travou. */
 const VENDO_PASSAR = 0.5;
 /** Quem manobra na frente dele parou há menos que isto, em segundos: só trocava de marcha. */
@@ -129,7 +131,7 @@ export class Destrava {
     if (m.naVaga || (b && !m.recua && b.v > 0.05) || m.s > m.avanco + ANDOU || m.s < m.avanco - OUTRA_VIAGEM || (m.linha?.portas ?? 0) > 0) {
       m.imovel = 0;
       m.avanco = m.s;
-    } else if (!m.comRazao) m.imovel += m.vendoPassar ? dt * DANDO_A_VEZ : dt;
+    } else if (!m.comRazao) m.imovel += dt * (m.vendoPassar ? DANDO_A_VEZ : m.aguarda ? NA_VEZ : 1);
     else if (!m.peloOlho) m.imovel = Math.min(m.imovel, CANSA.de - SAI_JA);
     if (m.naVaga || m.s > m.marco + SAIU || m.s < m.marco - OUTRA_VIAGEM || (m.linha?.portas ?? 0) > 0) Object.assign(m, { travado: 0, marco: m.s });
     else if (!m.comRazao) m.travado += m.vendoPassar ? dt * VENDO_PASSAR : dt;
@@ -176,7 +178,7 @@ export class Destrava {
   passo(m: Motorista, dt: number): Frente[] | null {
     if (!m.peloOlho) {
       if ((m.imovel < CANSA.de + (m.id % CANSA.jeitos) * CANSA.mais && m.travado < TRAVOU) || m.comRazao) return null;
-      Object.assign(m, { peloOlho: m.s + BASTA, tenta: 0, espera: 0, cedeu: 0, cedeA: null, encosta: false, aguarda: false, teima: 0 });
+      Object.assign(m, { peloOlho: m.s + BASTA, tenta: 0, espera: 0, cedeu: 0, cedeA: null, aguarda: false, teima: 0 });
     }
     // atrás de quem estaciona, as regras já dizem o que fazer
     if (!m.contorna && this.rua.manobraNaFrente(m)) {

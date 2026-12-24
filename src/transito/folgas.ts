@@ -1,4 +1,6 @@
 import type { Forma2 } from '../pessoas/mente/plano';
+import { encostados } from '../pessoas/mente/transito-perto';
+import type { Caixa } from './manobra';
 import type { RedeViaria, Via } from './rede';
 
 /*
@@ -16,6 +18,12 @@ const ATRASO = 0.3;
 const TRASEIRA = 0.6;
 /** Um vão mais curto que isto, em metros, não serve para esperar: o carro não cabe inteiro nele. */
 const VAO = 6.2;
+/** O carro com que se procura um vão de um lado só: onde ele espera encostado, outro igual passa rente. */
+const MEDIO = { comprimento: 4.5, largura: COMUM, balanco: 0.85, entreEixos: 2.6 };
+/** Folga em volta de cada um, em metros; e só se procura num aperto mais comprido que isto. */
+const [RENTE, COMPRIDO] = [0.05, 26];
+/** Metros antes do aperto em que se espera. */
+export const PARA = 1.6;
 /** O que está parado vale um pouco antes e um pouco depois dele: o carro dobra em volta, não em cima. */
 const BORDA = 1;
 /** Como se vai para o lado: até quantos metros a cada metro andado, e quanto isso muda por metro, que é o volante. */
@@ -31,8 +39,8 @@ const JUSTO = 0.9;
 const FOLGA = 0.22;
 /** Com menos sobra que isto, em metros, somando os dois lados, não se tenta. */
 const NAO_CABE = 0.16;
-/** Quanto se anda conforme a sobra: de 15 a 19 km/h entre os retrovisores. */
-const DEVAGAR = [[0.6, 4.3], [1.25, 5.2]] as const;
+/** Quanto se anda conforme a sobra: de 19 a 23 km/h entre os retrovisores. */
+const DEVAGAR = [[0.6, 5.2], [1.25, 6.4]] as const;
 /** Chegando para o lado, não mais que isto, em m/s de lado, e em m/s² na curva. */
 const [DE_LADO, NA_CURVA] = [1.6, 2];
 /** De quanto em quanto tempo se olha de novo quem está parado numa rua, em segundos. */
@@ -46,6 +54,8 @@ export interface Aperto {
   readonly em: ReadonlyMap<string, readonly [de: number, ate: number]>;
   /** As faixas que têm o obstáculo do lado delas. */
   readonly tapa: ReadonlySet<string>;
+  /** As faixas que, depois dele, não têm onde parar: quem vem por elas toma também o aperto seguinte. */
+  readonly emenda: ReadonlySet<string>;
   /** Por que faixa entrou o último, e quantos seguidos por ela. */
   ultimo: string;
   seguidos: number;
@@ -76,7 +86,7 @@ export class Trilha {
     this.veloz = [de(passa), de(canto)];
   }
 
-  private static em(l: Float32Array, s: number): number {
+  static em(l: Float32Array, s: number): number {
     const n = l.length - 1;
     const k = Math.min(n, Math.max(0, s));
     const i = Math.min(n, Math.floor(k));
@@ -196,16 +206,79 @@ function apertar(ida: Medida, volta: Medida): Aperto[] {
     if (ultimo && k - ultimo[1] <= VAO + TRASEIRA * 2) ultimo[1] = k;
     else pedacos.push([k, k]);
   }
-  return pedacos.map(([k0, k1]) => {
-    const [de, ate] = [Math.max(0, k0 - TRASEIRA), Math.min(a.length - 1, k1 + TRASEIRA)];
+  const partes = pedacos.flatMap(([k0, k1]) => {
+    let resto: Parte = { de: Math.max(0, k0 - TRASEIRA), ate: Math.min(a.length - 1, k1 + TRASEIRA), emenda: new Set() };
+    const saida = [resto];
+    for (const { de, ate, quem } of recuos(ida, volta, a, b, naVolta, k0, k1)) {
+      // quem vai por aqui espera com a frente no fim do vão; quem vem, com a frente no começo dele
+      const [x, y] = [quem === 'volta' ? de - PARA : de, quem === 'ida' ? ate + PARA : ate];
+      if (x < resto.de + 2 || y > resto.ate - 2) continue;
+      const depois: Parte = { de: y, ate: resto.ate, emenda: new Set() };
+      resto.ate = x;
+      if (quem === 'volta') resto.emenda.add(ida.via.id);
+      if (quem === 'ida') depois.emenda.add(volta.via.id);
+      saida.push((resto = depois));
+    }
+    return saida;
+  });
+  return partes.map(({ de, ate, emenda }) => {
     const [x, y] = [naVolta(ate), naVolta(de)];
     const tapa = (r: Medida, i: number, j: number) => r.tapado.subarray(Math.floor(i), Math.ceil(j) + 1).some(Boolean);
     return {
       em: new Map([[ida.via.id, [de, ate]], [volta.via.id, [Math.min(x, y), Math.max(x, y)]]]),
       tapa: new Set([...(tapa(ida, de, ate) ? [ida.via.id] : []), ...(tapa(volta, Math.min(x, y), Math.max(x, y)) ? [volta.via.id] : [])]),
-      ultimo: '', seguidos: 0,
+      emenda, ultimo: '', seguidos: 0,
     };
   });
+}
+
+/** Um pedaço de aperto, em metros da ida. */
+interface Parte {
+  de: number;
+  ate: number;
+  emenda: Set<string>;
+}
+
+/** O carro com o para-choque da frente neste metro, indo por esta linha. */
+function noCanto({ linha }: Via, canto: Float32Array, s: number): Caixa {
+  const eixo = (d: number) => linha.em(Math.max(0, s - d), Trilha.em(canto, Math.max(0, s - d)));
+  const [f, t] = [eixo(MEDIO.balanco), eixo(MEDIO.balanco + MEDIO.entreEixos)];
+  const meio = MEDIO.entreEixos + MEDIO.balanco - MEDIO.comprimento / 2;
+  const rumo = Math.atan2(f.x - t.x, f.z - t.z);
+  return { tipo: 'caixa', x: t.x + Math.sin(rumo) * meio, z: t.z + Math.cos(rumo) * meio, rumo, hx: MEDIO.largura / 2 + RENTE, hz: MEDIO.comprimento / 2 };
+}
+
+/**
+ * Dentro de um aperto comprido, os vãos de um lado só: um encosta onde cabe inteiro, espera parado, e o outro passa rente.
+ * De onde a onde fica o carro, em metros da ida, e quem pode esperar ali.
+ */
+function recuos(ida: Medida, volta: Medida, a: Float32Array, b: Float32Array, naVolta: (k: number) => number, k0: number, k1: number): { de: number; ate: number; quem: 'ida' | 'volta' }[] {
+  const saida: { de: number; ate: number; quem: 'ida' | 'volta' }[] = [];
+  if (k1 - k0 < COMPRIDO) return saida;
+  const { comprimento: c } = MEDIO;
+  for (const quem of ['ida', 'volta'] as const) {
+    const [espera, passa] = quem === 'ida' ? [ida, volta] : [volta, ida];
+    const [ce, cp] = quem === 'ida' ? [a, b] : [b, a];
+    const cabe = (k: number): boolean => {
+      // no meio dele já não sobra rua
+      const m = Math.round(quem === 'ida' ? k - c / 2 : k + c / 2);
+      if (ida.outra[m]! - a[m]! - b[Math.min(b.length - 1, Math.round(naVolta(m)))]! < COMUM) return false;
+      const eu = noCanto(espera.via, ce, quem === 'ida' ? k : naVolta(k));
+      const la = passa.via.linha.achar(eu.x, eu.z).s;
+      for (let s = la - c / 2 - 1; s < la + c * 1.5 + 1; s += 0.75) if (encostados(eu, noCanto(passa.via, cp, s), 0)) return false;
+      return true;
+    };
+    let de = -1;
+    for (let k = k0 + 3; k <= k1 - 2; k++) {
+      const sim = k < k1 - 2 && cabe(k);
+      if (sim && de < 0) de = k;
+      if (sim || de < 0) continue;
+      const k2 = k - 1;
+      saida.push(quem === 'ida' ? { de: de - c, ate: k2, quem } : { de, ate: k2 + c, quem });
+      de = -1;
+    }
+  }
+  return saida.sort((x, y) => x.de - y.de);
 }
 
 /** Tira as quinas do caminho, sem sair dos limites. */

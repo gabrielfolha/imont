@@ -16,7 +16,7 @@ const POR_ETIQUETA: Readonly<Record<string, TipoComercio>> = {
 
 const NO_TERREO = new Set<TipoComercio>(['farmacia', 'restaurante', 'lanchonete', 'padaria', 'roupa', 'moveis', 'banco', 'clinica', 'salao', 'papelaria', 'celulares', 'otica', 'loterica', 'bar', 'petshop', 'materiais', 'academia']);
 
-/** Que comércio erguer para um ponto do OpenStreetMap; nulo quando a etiqueta não diz. O nome de lá não entra: o letreiro é inventado. */
+/** Que comércio erguer para um ponto do OpenStreetMap; nulo quando a etiqueta não diz. O nome não sai daqui: vem com o bloco. */
 export function tipoDoMapa(e: Etiquetas, andares = 1): TipoComercio | null {
   for (const k of ['amenity', 'shop', 'tourism', 'leisure', 'building']) {
     const t = POR_ETIQUETA[`${k}=${e[k]}`];

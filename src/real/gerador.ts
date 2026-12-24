@@ -1,3 +1,5 @@
+import type { Montagem } from '../interiores/montar';
+import type { Entrada } from '../interiores/portaria';
 import type { PecaCrua } from '../marcos/bloco';
 import { type Indice, chaveBloco } from './formato';
 import type { MalhaCrua } from './fachadas';
@@ -5,7 +7,8 @@ import type { BlocoGerado } from './gerar';
 import type { PlantaBloco } from './planta';
 import type { PecasCruas } from './soltas';
 
-export type Pedido = { tipo: 'abrir'; indice: Indice; base: string } | { tipo: 'gerar' | 'detalhar'; i: number; j: number; senha: number };
+export type Pedido = { tipo: 'abrir'; indice: Indice; base: string } | { tipo: 'gerar' | 'detalhar'; i: number; j: number; senha: number }
+  | { tipo: 'entradas'; x: number; z: number; raio: number; senha: number } | { tipo: 'entrar'; id: string; nivel: number; senha: number };
 export interface Resposta extends BlocoGerado {
   planta: PlantaBloco | null;
   /** Tempo de ler e gerar, em milissegundos. */
@@ -65,6 +68,22 @@ export class Gerador {
     return new Promise((ok) => {
       this.espera.set(++this.senha, ok as (r: unknown) => void);
       this.obreiro.postMessage({ tipo: 'detalhar', i, j, senha: this.senha } satisfies Pedido);
+    });
+  }
+
+  /** As portas de prédio a menos de `raio` metros deste ponto. */
+  entradas(x: number, z: number, raio: number): Promise<Entrada[]> {
+    return new Promise((ok) => {
+      this.espera.set(++this.senha, (r) => ok((r as { entradas: Entrada[] }).entradas));
+      this.obreiro.postMessage({ tipo: 'entradas', x, z, raio, senha: this.senha } satisfies Pedido);
+    });
+  }
+
+  /** O que há atrás de uma porta, no andar pedido; nulo se ela não abre. */
+  entrar(id: string, nivel: number): Promise<{ montagem: Montagem | null; ms: number }> {
+    return new Promise((ok) => {
+      this.espera.set(++this.senha, ok as (r: unknown) => void);
+      this.obreiro.postMessage({ tipo: 'entrar', id, nivel, senha: this.senha } satisfies Pedido);
     });
   }
 

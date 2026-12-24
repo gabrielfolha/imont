@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Group, LOD, type Material, type Mesh, type Object3D, type Scene } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Group, LOD, type Material, type Mesh, type Object3D, type Scene } from 'three';
 import { hatch91 } from '../carros';
 import { type MateriaisMalha, montarClasse } from '../cenario/malha';
 import { catalogo } from '../garagem/catalogo';
@@ -68,6 +68,7 @@ const TROCA_DE_HORA = 190;
 const PULOU = 45;
 
 const NENHUMA: ReadonlySet<number> = new Set();
+const CAIXA = new Box3();
 
 /**
  * Monta na tela as malhas do cenário que vieram do obreiro, cada uma com a sombra e o alcance da classe dela, e as
@@ -174,7 +175,7 @@ export class Cidade {
   /** Medidas do carregamento, para o relatório de desempenho. */
   readonly medidas = { gerados: 0, msGerar: 0, msMaior: 0, msPor: 0, msPorMaior: 0, triangulos: 0, msDetalhar: 0, msDetalharMaior: 0, falhas: 0, msQuadroMaior: 0 };
 
-  constructor(private readonly indice: Indice, private readonly gerador: Gerador, private readonly materiais: Record<NomeMalha, Material>, private readonly unicos: MateriaisMalha, private readonly colados: MateriaisColados, private mundo: Mundo) {
+  constructor(private readonly indice: Indice, readonly gerador: Gerador, readonly materiais: Record<NomeMalha, Material>, readonly unicos: MateriaisMalha, readonly colados: MateriaisColados, private mundo: Mundo) {
     this.grupo.matrixAutoUpdate = false;
     // nada aqui anda: cada bloco acerta as posições dele quando entra, e ninguém volta a conferir
     this.grupo.updateMatrixWorld = () => undefined;
@@ -535,6 +536,32 @@ export class Cidade {
     this.grupo.remove(b.grupo);
     for (const o of b.grupo.children) if ((o as Mesh).isMesh) this.medidas.triangulos -= ((o as Mesh).geometry.index?.count ?? 0) / 3;
     descartar(b.grupo);
+  }
+
+  /** Os prédios em volta deste ponto estão desenhados com todos os detalhes. */
+  detalhadoEm(x: number, z: number): boolean {
+    return this.blocos.get(chaveBloco(...this.bloco(x, z)))?.detalhe === 'pronto';
+  }
+
+  /** As malhas do chão e dos prédios que tocam esta caixa do mapa, como estão agora: um bloco que muda de versão traz outras. */
+  *malhasEm(caixa: Box3): Iterable<Mesh> {
+    const [c, m] = [CAIXA, caixa];
+    for (const b of this.blocos.values()) {
+      if (!b.grupo || this.ateBloco(b, (m.min.x + m.max.x) / 2, (m.min.z + m.max.z) / 2) > m.max.x - m.min.x + m.max.z - m.min.z) continue;
+      for (const o of [...b.grupo.children, ...(b.longe?.visible ? b.longe.children : []), ...(b.perto?.children ?? [])]) {
+        const malha = (o instanceof LOD ? o.levels[0]!.object : o) as Mesh;
+        const g = malha.isMesh ? malha.geometry : null;
+        if (!g) continue;
+        if (!g.boundingBox && g.attributes.position?.array) g.computeBoundingBox();
+        if (g.boundingBox && c.copy(g.boundingBox).applyMatrix4(malha.matrixWorld).intersectsBox(m)) yield malha;
+      }
+    }
+  }
+
+  /** O chão e os obstáculos dos blocos a menos de `raio` metros deste ponto, na física. */
+  corposEm(x: number, z: number, raio: number): { chao: JoltModulo.Body[]; obstaculo: JoltModulo.Body[] } {
+    const todos = [...this.blocos.values()].flatMap((b) => (b.corpos.length && this.ateBloco(b, x, z) < raio ? b.corpos : []));
+    return { chao: todos.filter((c) => c.GetObjectLayer() === CAMADA.chao), obstaculo: todos.filter((c) => c.GetObjectLayer() === CAMADA.obstaculo) };
   }
 
   /** As plantas dos blocos carregados, para o minimapa e o nome da rua. */
