@@ -1,5 +1,5 @@
 // O trânsito e a gente iguais para todos: duas, três e seis janelas na mesma rua, e o amigo que entra num prédio fechado aqui.
-// Uso: IMONT_CONSULTA='?local' node ferramentas/foto-jogo.mjs juntoRua 1100 700 1   (e juntoLonge, juntoTres, juntoSeis, juntoPredio)
+// Uso: IMONT_CONSULTA='?local' node ferramentas/foto-jogo.mjs juntoRua 1100 700 1   (e juntoLonge, juntoTres, juntoSeis, juntoCinco, juntoNasce, juntoPredio)
 import { botao, esperar, fim, juntar, medidas, n, naRua, naSala, por, segunda } from './roteiros-junto.mjs';
 
 const saida = (nome) => new URL(`./saida/jogo-${nome}.png`, import.meta.url).pathname;
@@ -274,6 +274,78 @@ async function varios(pagina, quantos, tela, onde, nome) {
 }
 export const juntoTres = ({ pagina }) => varios(pagina, 3, { width: 900, height: 560 }, [naRua(0), naRua(-11), naRua(-22)], 'junto-30-tres');
 export const juntoSeis = ({ pagina }) => varios(pagina, 6, PEQUENA, [0, 1, 2, 3, 4, 5].map((i) => naRua(-9 * i)), 'junto-31-seis');
+
+/** Onde cada um nasceu numa partida nova: a que distância ficam uns dos outros, as pessoas e os carros. Só distâncias, nunca o lugar. */
+async function nascidos(paginas) {
+  const l = await Promise.all(paginas.map((p) => p.evaluate(() => {
+    const { jogo } = window.__imont;
+    const { quem } = jogo.aPe;
+    const { pos } = jogo.passeio.foto();
+    return { pe: [quem.x, quem.z], modo: quem.modo, carro: [pos[0], pos[2]], calcada: jogo.consulta.ruaPerto(quem.x, quem.z)?.onde, pista: jogo.consulta.ruaPerto(pos[0], pos[2])?.onde };
+  })));
+  const menor = (k) => Math.min(...l.flatMap((a, i) => l.slice(i + 1).map((b) => Math.hypot(a[k][0] - b[k][0], a[k][1] - b[k][1]))));
+  console.log(`${l.length} partidas novas: as duas pessoas mais juntas a ${menor('pe').toFixed(2)} m, os dois carros mais juntos a ${menor('carro').toFixed(2)} m; pessoas ${l.map((q) => `${q.modo} ${q.calcada}`)}; carros ${l.map((q) => q.pista)}; do primeiro: pessoas ${l.map((q) => Math.hypot(q.pe[0] - l[0].pe[0], q.pe[1] - l[0].pe[1]).toFixed(1))}, carros ${l.map((q) => Math.hypot(q.carro[0] - l[0].carro[0], q.carro[1] - l[0].carro[1]).toFixed(1))} m`);
+}
+
+/** Duas partidas novas na mesma sala, sem ninguém se mexer. */
+export async function juntoNasce({ pagina }) {
+  const { outra, erros, fotos } = await juntar(pagina, null);
+  await pagina.waitForTimeout(4000);
+  await nascidos([pagina, outra]);
+  await fotos('junto-50-nasce');
+  fim(erros);
+}
+
+/** O trabalho inteiro de um quadro, do processador e da placa um depois do outro, sem esperar a tela. */
+const quadroInteiro = (p) => p.evaluate(async () => {
+  const { jogo } = window.__imont;
+  const gl = jogo.video.r.getContext();
+  const [ponto, tudo, cpu] = [new Uint8Array(4), [], []];
+  for (let i = 0; i < 240; i++) {
+    const antes = performance.now();
+    jogo.quadro(1 / 60);
+    cpu.push(performance.now() - antes);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, ponto);
+    tudo.push(performance.now() - antes);
+    await new Promise((r) => setTimeout(r, 4));
+  }
+  const meio = (l) => +l.sort((a, b) => a - b)[l.length >> 1].toFixed(2);
+  const { calls, triangles } = jogo.video.r.info.render;
+  return { cpuEPlaca: meio(tudo), cpu: meio(cpu), junto: +(jogo.junto?.custo ?? 0).toFixed(2), daRua: +(jogo.junto?.custoDaRua ?? 0).toFixed(2), chamadas: calls, triangulos: triangles };
+});
+
+/** Quanto custa, numa janela só, ter cinco amigos à vista: os outros cinco jogos seguem na sala sem desenhar nada, e depois saem. */
+export async function juntoCinco({ pagina }) {
+  const tela = pagina.viewportSize();
+  await pagina.setViewportSize(MINUSCULA);
+  const { outra, erros, link } = await juntar(pagina, null, MINUSCULA);
+  const outras = [outra, ...(await mais(link, pagina, 6, MINUSCULA))];
+  await pagina.waitForTimeout(4000);
+  await nascidos([pagina, ...outras]);
+  await por(pagina, naRua(-34));
+  for (const [i, p] of outras.entries()) await por(p, naRua(-34 + 9 * (i + 1)));
+  for (const p of outras) await p.evaluate(() => {
+    window.__imont.jogo.video.r.render = () => undefined;
+    window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 66);
+  });
+  await pagina.bringToFront();
+  await pagina.setViewportSize(tela);
+  await pagina.waitForTimeout(9000);
+  console.log('a sala:', JSON.stringify(await naSala(pagina)), 'à vista e com o modelo inteiro:', await pagina.evaluate(() => [...window.__imont.jogo.junto.todos.values()].filter((d) => d.carro.naTela && d.carro.naTela === d.carro.inteiro).length));
+  await pagina.screenshot({ path: saida('junto-32-cinco-a-vista') });
+  await vigiar(pagina);
+  await pagina.waitForTimeout(6000);
+  contar('com cinco amigos à vista', await colher(pagina));
+  const [com, rede] = [await quadroInteiro(pagina), await medidas(pagina)];
+  await Promise.all(outras.map((p) => p.close()));
+  await pagina.waitForTimeout(12_000);
+  await vigiar(pagina);
+  await pagina.waitForTimeout(6000);
+  contar('no mesmo lugar, sem os cinco', await colher(pagina));
+  const sem = await quadroInteiro(pagina);
+  console.log('um quadro inteiro com os cinco:', JSON.stringify(com), 'sem eles:', JSON.stringify(sem), 'a rede:', JSON.stringify(rede));
+  fim(erros);
+}
 
 /** O jogo sem sala nenhuma: não abre ligação, não baixa nada de rede, e a mesma volta de carro serve para comparar os quadros. */
 export async function juntoSozinho({ pagina }) {

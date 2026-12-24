@@ -4,6 +4,11 @@ import { CABEM, MAIOR, type Ouvinte, type Transporte } from './transporte';
 
 /** O nome sob o qual as salas deste jogo se encontram nos retransmissores. */
 const JOGO = 'jogo-de-cidade-1';
+/**
+ * Os retransmissores públicos por onde um acha o outro. Basta um em comum de pé, e por isso são cinco, de donos diferentes.
+ * Todos têm de usar a mesma lista. Conferidos em dezembro de 2026: abrem em menos de 1,5 s e devolvem 15 recados seguidos.
+ */
+const RETRANSMISSORES = ['wss://relay.ditto.pub', 'wss://relay.snort.social', 'wss://relay.primal.net', 'wss://relay.angor.io', 'wss://relay.nostr.net'];
 /** O canal dos estados: os dois lados o abrem com o mesmo número, e nada se combina de novo. */
 const CANAL = 77;
 /** Com mais que isto por mandar, em bytes, a ligação está engasgada: o estado de agora é jogado fora, porque o próximo já vem. */
@@ -14,7 +19,7 @@ const ENTALADO = 16_384;
  * que passa por eles vai cifrado com a senha da sala. Este arquivo só é baixado quando alguém entra numa sala.
  */
 export function abrirDireto({ sala, senha }: Chaves, ouvinte: Ouvinte): Transporte {
-  const sujeito = joinRoom({ appId: JOGO, password: senha, identity: 'none', maxUsers: CABEM }, sala);
+  const sujeito = joinRoom({ appId: JOGO, password: senha, identity: 'none', maxUsers: CABEM, relayConfig: { urls: RETRANSMISSORES } }, sala);
   const canais = new Map<string, RTCDataChannel>();
   const eventos = sujeito.makeAction<string>('ev');
   const estados = sujeito.makeAction<ArrayBuffer>('es');

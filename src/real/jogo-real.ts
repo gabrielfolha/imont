@@ -1,5 +1,5 @@
 import './estilo-real.css';
-import { FogExp2, Scene, Vector3 } from 'three';
+import { FogExp2, type Object3D, Scene, Vector3 } from 'three';
 import type { FichaCarro, ModeloCarro } from '../carros';
 import { centrosDosEspelhos } from '../carros/comum/espelhos';
 import { CarrosNaRua } from '../cenario/carros';
@@ -692,6 +692,14 @@ export class JogoReal {
   /** A tela e os retrovisores: em cada um o mesmo material é outro shader. */
   private passadas() {
     return [{ cena: this.cena, camera: this.cameras.camera, alvo: null }, ...this.espelhos.passadas(this.cena)];
+  }
+
+  /** Algo que ainda vai aparecer na rua, escondido até lá, fica pronto na placa com o jogo já andando. */
+  async aprontar(so: Object3D): Promise<void> {
+    await aquecer({ r: this.video.r, passadas: this.passadas().filter((p) => p.cena === this.cena), so, quadros: [] }, respirar);
+    so.visible = true;
+    await estrear(this.cena, so, respirar);
+    so.visible = false;
   }
 
   private async aquecer(avisar: Avisar): Promise<void> {

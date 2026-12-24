@@ -1,4 +1,4 @@
-import type { Scene, Vector3 } from 'three';
+import type { Object3D, Scene, Vector3 } from 'three';
 import { type FichaCarro, type ModeloCarro, rodas } from '../carros';
 import { soltarEspelhos } from '../carros/comum/espelhos';
 import { fabricaLeve } from '../cenario/carros';
@@ -25,7 +25,8 @@ export class CarroDoAmigo {
   naTela: ModeloCarro | null = null;
   private jogado = false;
 
-  constructor(private readonly cena: Scene, readonly ficha: FichaCarro, private visual: CarroNaRede) {
+  /** `aprontar` deixa os materiais prontos na placa: sem isso, o jogo engasga na primeira vez que cada modelo aparece. */
+  constructor(private readonly cena: Scene, readonly ficha: FichaCarro, private visual: CarroNaRede, private readonly aprontar: (so: Object3D) => Promise<void>) {
     void this.montar().catch((erro) => console.warn('Sem o carro do amigo', erro));
   }
 
@@ -34,13 +35,19 @@ export class CarroDoAmigo {
     const { criar } = await carregarCarro(this.ficha.id);
     await respirar();
     if (this.jogado) return;
-    this.leve = this.receber((fabricaLeve(this.ficha.id) ?? criar)(this.ficha));
+    this.leve = await this.pronto(this.receber((fabricaLeve(this.ficha.id) ?? criar)(this.ficha)));
     await respirar();
     if (this.jogado) return;
     const inteiro = this.receber(criar(this.ficha));
     for (const _ of soltarPortas(inteiro, this.ficha)) await respirar();
-    if (this.jogado) return void this.cena.remove(inteiro.grupo);
-    this.inteiro = inteiro;
+    this.inteiro = await this.pronto(inteiro);
+  }
+
+  private async pronto(m: ModeloCarro): Promise<ModeloCarro | null> {
+    await this.aprontar(m.grupo);
+    if (!this.jogado) return m;
+    this.cena.remove(m.grupo);
+    return null;
   }
 
   private receber(m: ModeloCarro): ModeloCarro {
