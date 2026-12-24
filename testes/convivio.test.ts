@@ -3,6 +3,7 @@ import { sortearAparencia } from '../src/pessoas/aparencia';
 import { Multidao } from '../src/pessoas/mente/multidao';
 import type { Pessoa, TipoEvento } from '../src/pessoas/mente/pessoa';
 import { Estorvos } from '../src/pessoas/mente/plano';
+import { areaDaFaixa } from '../src/pessoas/mente/transito-perto';
 import { bairroDeTeste } from '../src/transito/bairro-teste';
 import { Convivio } from '../src/transito/convivio';
 import { PASSO_RUA, Transito } from '../src/transito/transito';
@@ -64,4 +65,39 @@ describe('gente e carros na mesma rua', () => {
       expect((s.metros / 360 / 12) * 3.6).toBeGreaterThan(8);
     }
   }, 60_000);
+});
+
+describe('faixa sem farol com gente que não acaba', () => {
+  /** Alguém parado em cima da faixa enquanto `tem(t)`; devolve em que segundos o boneco manda quem chega esperar. */
+  function vez(tem: (t: number) => boolean, ate: number): number[] {
+    const b = bairroDeTeste();
+    const t = new Transito(b, 1);
+    const faixa = b.aPe.travessias.find((f) => ![...t.rede.farois.values()].some((q) => q.fases.some((w) => w.pes.includes(f.id))))!;
+    const { x, z } = areaDaFaixa(faixa, 0);
+    const gente = { pessoas: [] as unknown[], avancar: () => undefined, farolDePe: (_: string): { cor: string } | null => null };
+    const c = new Convivio(t, gente as unknown as Multidao, b.aPe.travessias);
+    const fechado: number[] = [];
+    for (let s = 0; s < ate; s += 0.1) {
+      gente.pessoas = tem(s) ? [{ x, z, vx: 0, vz: 0, guia: 'mente', trajeto: null, caida: false, manca: 0, naPista: false }] : [];
+      c.avancar(0.1, [], null);
+      if (gente.farolDePe(faixa.id)?.cor === 'vermelho') fechado.push(s);
+    }
+    return fechado;
+  }
+
+  it('um respiro de um segundo não zera a conta: os carros ganham a vez', () => {
+    const fechado = vez((t) => t < 13 && Math.floor(t) % 6 !== 5, 30);
+    expect(fechado[0]).toBeGreaterThan(11.5);
+    expect(fechado[0]).toBeLessThan(13);
+  });
+
+  it('a vez dos carros não se gasta com quem ainda está no meio, mas também não espera por ele para sempre', () => {
+    const devagar = vez((t) => t < 20, 40);
+    expect(devagar.at(-1)! - 20).toBeGreaterThan(6);
+    // com alguém parado ali o tempo todo, ela acaba e quem chega volta a passar
+    const parada = vez(() => true, 60);
+    const abriu = parada.findIndex((t, i) => i > 0 && t - parada[i - 1]! > 1);
+    expect(abriu).toBeGreaterThan(0);
+    expect(parada[abriu - 1]).toBeLessThan(36);
+  });
 });
