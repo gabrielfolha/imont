@@ -230,7 +230,7 @@ function naVaga(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, k: 
 }
 
 /** Quanto a terra do meio passa por cima da beirada das pistas, em metros: rente por baixo, a parede escura da beirada aparecia num risco preto. */
-const POR_CIMA = 0.002;
+const POR_CIMA = 0.006;
 
 /** Cobre o vão entre as duas pistas de uma avenida, que o terreno, em grade larga, deixaria afundado. */
 function encherCanteiro(plano: PlanoCalcadas, t: Trecho, pista: Pista, lado: 1 | -1): void {
@@ -239,9 +239,10 @@ function encherCanteiro(plano: PlanoCalcadas, t: Trecho, pista: Pista, lado: 1 |
   const calcada = pista.via.calcada[lado > 0 ? 0 : 1];
   /** O vão neste ponto da rua, de beirada a beirada; nulo onde não há, ou onde quem o cobre é a outra pista. */
   const em = (s: number): { par: [P3, P3]; vao: number } | null => {
-    const c = t.canteiroCentral(s, lado);
+    // perto da praça uma pista abre da outra, e o vão, medido reto a partir desta, é mais comprido
+    const c = t.canteiroCentral(s, lado, 0.4);
     // as duas pistas têm a mesma beirada
-    const vao = c ? c.largura - calcada * 2 : 0;
+    const vao = c ? (c.largura - calcada * 2) / Math.sqrt(1 - c.traves ** 2) : 0;
     if (!c || vao < 0.05) return null;
     const [a, b] = [t.pe(s, lado, calcada - 0.12), t.pe(s, lado, calcada + vao + 0.12)];
     return { par: [[a.x, a.y + POR_CIMA, a.z], [b.x, c.y + POR_CIMA, b.z]], vao };

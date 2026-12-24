@@ -114,12 +114,12 @@ export class Trecho {
     return this.asfalto.ate(pe, this.id).falta > 0.55;
   }
 
-  /** O canteiro entre esta pista e a outra da mesma avenida: a largura de guia a guia e a altura da beirada de lá. Só a de número menor responde, para não contar duas vezes. */
-  canteiroCentral(s: number, lado: 1 | -1): { largura: number; y: number } | null {
+  /** O canteiro entre esta pista e a outra da mesma avenida: a largura de guia a guia e a altura da beirada de lá. Só a de número menor responde, para não contar duas vezes. `torto` é até quanto uma pista pode abrir da outra. */
+  canteiroCentral(s: number, lado: 1 | -1, torto = 0.2): { largura: number; y: number; traves: number } | null {
     const calcada = this.calcada(s, lado);
     if (calcada < 0.3 || calcada > 1.2) return null;
     const { falta, trecho, y, traves } = this.asfalto.ate(this.pe(s, lado, calcada), this.id);
-    return falta > 0 && falta < 4 && traves < 0.2 && this.id < trecho ? { largura: calcada + falta, y: y + ALTURA_CALCADA } : null;
+    return falta > 0 && falta < 4 && traves < torto && this.id < trecho ? { largura: calcada + falta, y: y + ALTURA_CALCADA, traves } : null;
   }
 
   /** O pé de alguma coisa a `dentro` metros da guia, com (dx, dz) para as casas. */
