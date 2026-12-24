@@ -297,7 +297,9 @@ export class RuaApertada {
         const eixos = o.eixos();
         const q = t.via.linha.achar(eixos[0].x, eixos[0].z);
         const metros = t.ini + q.s - o.veiculo.balanco - m.s;
-        if (metros < -0.5 || metros > Math.min(22, melhor?.metros ?? 22)) continue;
+        // quem dá a volta em alguém não vai pela faixa dele: só passou quando a traseira passou
+        const passou = o.contorna > 0 || o.peloOlho > 0 ? -o.veiculo.comprimento : -0.5;
+        if (metros < passou || metros > Math.min(22, melhor?.metros ?? 22)) continue;
         // parado, conta onde ele está; andando, por onde os dois vão estar quando se cruzarem
         const onde = o.v < 0.3 ? eixos : [-2.5, 0, 2.5].map((d) => o.em(o.s + (metros * o.v) / (m.v + o.v) + d));
         const bate = onde.some((p) => {
