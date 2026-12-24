@@ -284,8 +284,14 @@ export class Motorista {
       if (nova) Object.assign(rota[k]!, { via: nova, ini: ini(nova) });
       return !!nova;
     };
-    for (let k = i + 1; k < rota.length; k++) if (!trocar(k, () => rota[k - 1]!.ini + rota[k - 1]!.via.linha.total)) for (const t of rota.splice(k)) this.passes.delete(t);
-    for (let k = i - 1; k >= 0; k--) if (!trocar(k, (v) => rota[k + 1]!.ini - v.linha.total)) for (const t of rota.splice(0, k + 1)) this.passes.delete(t);
+    // onde o caminho se interrompe, o que vem depois (ou o que veio antes) sai da rota
+    const cortar = (de: number, quantos: number): void => rota.splice(de, quantos).forEach((t) => this.passes.delete(t));
+    for (let k = i + 1; k < rota.length; k++) if (!trocar(k, () => rota[k - 1]!.ini + rota[k - 1]!.via.linha.total)) cortar(k, rota.length - k);
+    for (let k = i - 1; k >= 0; k--) {
+      if (trocar(k, (v) => rota[k + 1]!.ini - v.linha.total)) continue;
+      cortar(0, k + 1);
+      break;
+    }
     if (!this.naVaga) this.planejar();
     return true;
   }
