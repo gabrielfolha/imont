@@ -88,7 +88,14 @@ export function obra(o: Obra): void {
     const q = Math.max(1, Math.round(l / 3.4));
     return vao < 0.6 ? [] : Array.from({ length: q }, (_, i): Vao => ({ x0: (l * (i + 0.5)) / q - vao / 2, x1: (l * (i + 0.5)) / q + vao / 2, y0: y + 1, y1: y + 2.2, recuo: 0.16, desenhar: buraco }));
   };
-  const casco: Casco = { piso, pe: 3, terreo: TIJOLO, parede: TIJOLO, lateral: TIJOLO, vaosTerreo: [], vaosCima: (_, y, l) => nus(y, l), platibanda: 0, telhado: 'laje', janelasDoLado: false, cru: true };
+  // a entrada fica atrás da folha do tapume com o chão mais alto na frente, que é por onde se passa
+  const folhas = Math.max(2, Math.round(L / 1.25));
+  const meio = (i: number): number => (L * (i + 0.5)) / folhas;
+  let abre = Math.floor(folhas / 2);
+  for (let i = 0; i < folhas; i++) if (o.chao(meio(i)) > o.chao(meio(abre)) + 0.05) abre = i;
+  const [e0, e1] = [meio(abre) - 0.45, meio(abre) + 0.45];
+  const entrada: Vao[] = L > 2 ? [{ x0: e0, x1: e1, y0: piso, y1: piso + 2.1, recuo: 0.16, desenhar: () => { buraco(null, entrada[0]!); m.abertura('porta', e0, e1, piso, piso + 2.1, 0.16); } }] : [];
+  const casco: Casco = { piso, pe: 3, terreo: TIJOLO, parede: TIJOLO, lateral: TIJOLO, vaosTerreo: entrada, vaosCima: (_, y, l) => nus(y, l), platibanda: 0, telhado: 'laje', janelasDoLado: false, cru: true };
   m.marcar('obra');
   const topo = levantarCasco(o, casco);
   // pilares e vigas aparentes na frente
@@ -101,7 +108,6 @@ export function obra(o: Obra): void {
   // tapume de chapa de madeira ou de zinco, na altura do chão de cada pedaço, com o portão de correr no meio
   const tom = escolher(r, ['#b98f5a', '#a8804e', '#8f9aa0', '#4f7a5a']);
   const chapa = acabamento(tom === '#8f9aa0' ? 'enrolar' : 'madeira', tom, { sujeira: 0.7 });
-  const folhas = Math.max(2, Math.round(L / 1.25));
   for (let i = 0; i < folhas; i++) {
     const [x0, x1] = [(L * i) / folhas, (L * (i + 1)) / folhas];
     const y = Math.min(o.chao(x0), o.chao(x1));

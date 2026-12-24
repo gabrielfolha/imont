@@ -356,7 +356,7 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
       const v: Vao = { x0: cx - w / 2, x1: cx + w / 2, y0: y + peitoril, y1: Math.min(y + peitoril + a, y + peAndar - 0.35), recuo: 0.11, desenhar: tipo === 'obra' ? buraco : estilo.vitro ? vitro(p, s) : janela(deTabua ? tabua : p, s, feitio, { grade: estilo.grade && andar === 0, fechada: chance(s, 0.12) }) };
       if (livre(cx - w / 2, v.y0) && livre(cx + w / 2, v.y0)) o.vaos.push(v);
     };
-    const por = (cx: number, l = 0.95): void => void o.vaos.push({ x0: cx - l / 2, x1: cx + l / 2, y0: y + 0.02, y1: y + 2.14, recuo: 0.08, desenhar: porta(p, s) });
+    const por = (cx: number, l = 0.95): void => void o.vaos.push({ x0: cx - l / 2, x1: cx + l / 2, y0: y + 0.02, y1: y + 2.14, recuo: 0.08, desenhar: tipo === 'obra' ? buraco : porta(p, s) });
     if (q.olha === 'rua' && !q.noVao && (q.principal || q.l > 2)) {
       if (andar === 0 && tipo === 'armazem' && q.principal) {
         const subida = q.l > 5.5 ? 1.35 : 0;
@@ -367,7 +367,7 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
         if (subida) por(q.l - 0.75);
         return o;
       }
-      const comPorta = andar === 0 && q.principal && portaNaFrente && tipo !== 'obra';
+      const comPorta = andar === 0 && q.principal && portaNaFrente;
       const px = portaX - q.a[0];
       const trechos: [number, number][] = comPorta ? [[0, px - 0.6], [px + 0.6, q.l]] : [[0, q.l]];
       if (comPorta) por(px, novinha ? 1.1 : 0.95);
@@ -455,8 +455,13 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
       });
     });
 
+    m.andar(piso, pe, lt.map((q) => q.a));
     levantar(lt, abertas, piso, pe, 0);
-    abertasAlto.forEach((ab, k) => levantar(la, ab, meio + 0.12 + k * (peAlto + 0.12), peAlto, k + 1));
+    abertasAlto.forEach((ab, k) => {
+      const y = meio + 0.12 + k * (peAlto + 0.12);
+      m.andar(y, peAlto, la.map((q) => q.a));
+      levantar(la, ab, y, peAlto, k + 1);
+    });
 
     // laje entre os andares
     for (let k = 0; k < x.andares - 1; k++) {

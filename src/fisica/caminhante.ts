@@ -1,6 +1,6 @@
 import { CAMADA, type JoltModulo } from './jolt';
 import { type V3, soma, vezes } from './matematica';
-import type { Mundo } from './mundo';
+import { type Mundo, numeroDe } from './mundo';
 
 /** Corpo de quem anda a pé: cápsula em pé, em metros. */
 export const CORPO_A_PE = { raio: 0.25, altura: 1.72 } as const;
@@ -21,6 +21,8 @@ export class Caminhante {
   private agora: V3;
   private sobra = 0;
   private queda = 0;
+  /** Os corpos por que só ele passa. */
+  private vazados: ReadonlySet<number> = new Set();
   private readonly c: JoltModulo.CharacterVirtual;
   private readonly cfg: JoltModulo.ExtendedUpdateSettings;
   private readonly filtros;
@@ -56,7 +58,7 @@ export class Caminhante {
     this.filtros = {
       fase: new J.DefaultBroadPhaseLayerFilter(jolt.GetObjectVsBroadPhaseLayerFilter(), CAMADA.pessoa),
       camada: new J.DefaultObjectLayerFilter(jolt.GetObjectLayerPairFilter(), CAMADA.pessoa),
-      corpo: new J.BodyFilter(),
+      corpo: new J.IgnoreMultipleBodiesFilter(),
       forma: new J.ShapeFilter(),
     };
     this.antes = this.agora = pos;
@@ -72,6 +74,15 @@ export class Caminhante {
     this.anda.vx = this.anda.vz = 0;
     const { fase, camada, corpo, forma } = this.filtros;
     this.c.RefreshContacts(fase, camada, corpo, forma, this.mundo.jolt.GetTempAllocator());
+  }
+
+  /** Daqui em diante ele passa por estes corpos, que continuam sólidos para todo o resto. Devolve os números deles. */
+  atravessar(corpos: readonly JoltModulo.Body[]): ReadonlySet<number> {
+    const { vazados, filtros: { corpo } } = this;
+    if (corpos.length === vazados.size && corpos.every((c) => vazados.has(numeroDe(c)))) return vazados;
+    corpo.Clear();
+    for (const c of corpos) corpo.IgnoreBody(c.GetID());
+    return (this.vazados = new Set(corpos.map(numeroDe)));
   }
 
   avancar(dt: number): void {

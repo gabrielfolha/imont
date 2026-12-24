@@ -118,6 +118,8 @@ export function levantarCasco(o: Obra, k: Casco): number {
   const h = k.platibanda ?? entre(r, 0.5, 1);
   const lateral = k.lateral ?? (o.c.idade > 0.7 && o.andares < 3 && chance(r, 0.5) ? TIJOLO : k.parede);
   const base = Math.min(...contorno.map(([a, b]) => o.chao(a, b)), k.piso) - 0.5;
+  m.andar(k.piso, k.pe, contorno);
+  for (let n = 0; n < o.andares - 1; n++) m.andar(laje + n * peCima, peCima, contorno);
   contorno.forEach((a, i) => {
     const b = contorno[(i + 1) % contorno.length]!;
     m.entre(a, b, (l) => {

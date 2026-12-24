@@ -91,6 +91,7 @@ export function levantar(c: Canteiro, k: Corpo): number {
   const { m, p } = c;
   const pe = k.pe ?? PE_DIREITO;
   const topo = k.piso + pe * k.andares;
+  for (let n = 0; n < k.andares; n++) m.andar(k.piso + n * pe, pe, k.contorno);
   volume(m, k.contorno, k.piso - (k.base ?? 0.5), topo, k.parede ?? p.parede, (lado, comprimento) =>
     Array.from({ length: k.andares }, (_, andar) => k.vaos(lado, { andar, comprimento, piso: k.piso + andar * pe })).flat(), topo);
   return topo;

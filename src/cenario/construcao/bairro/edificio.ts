@@ -368,6 +368,7 @@ export function apartamentos(m: Malha, c: Corpo): number {
   // o prédio enorme não ganha aparelho por janela, e sim uma quantia parecida com a dos outros
   const ar = Math.min(1, 450 / (c.andares * larguras.reduce((s, l) => s + l, 0)));
   const topo = c.y0 + c.andares * c.pe;
+  for (let k = 0; k < c.andares; k++) m.andar(c.y0 + k * c.pe, c.pe, c.contorno);
   const h = 1.0;
   const alto = topo + h;
   const pastilha: Acabamento = { ...c.detalhe, camada: 'pastilha' };
@@ -535,12 +536,14 @@ function pilotis(x: Contexto): Plano | null {
   return { solidos, pisos, carros, desenhar: (m) => {
     const s = sorteio(x.semente * 31 + 3);
     m.com({ solo: Math.min(...alturas) }, () => {
+      m.andar(pisoHall, laje - 0.2 - pisoHall, doHall);
       // o térreo que é fechado, com a porta de vidro do hall
       doHall.forEach((a, i, l) => aoPe(m, chao, a, l[(i + 1) % l.length]!, (c) => {
         const dentro = a[1] < f.z - 0.05 || l[(i + 1) % l.length]![1] < f.z - 0.05;
         // na esquina o térreo fechado tem as janelas altas da zeladoria e do depósito
         const v: Vao[] = i === 0 ? [{ ...porta, recuo: porta.fundo, desenhar: janelaDeAndar(PRETA, s, 2, false) }] : doHallOlha[i] !== 'rua' || c < 3.4 ? [] : Array.from({ length: Math.floor(c / 3.2) }, (_, k, q = c / Math.floor(c / 3.2)): Vao => ({ x0: q * (k + 0.5) - 0.7, x1: q * (k + 0.5) + 0.7, y0: laje - 1.25, y1: laje - 0.6, recuo: 0.12, desenhar: janelaDeAndar(corpo.esquadria, s, 2, true) }));
         parede(m, 0, c, fundo, laje, v, dentro && i !== 0 && Math.abs(a[1] - l[(i + 1) % l.length]![1]) < 0.01 ? parede0 : i === 0 ? detalhe : parede0, laje);
+        if (i === 0) m.abertura('vidro', porta.x0, porta.x1, porta.y0, porta.y1, porta.fundo);
         if (i && doHallOlha[i] === 'rua' && c > 3.4) subsolo(m, c, laje - 2.75, aoLongo(chao, a, l[(i + 1) % l.length]!, c), sorteio(x.semente * 31 + 80 + i));
       }));
       if (!m.simples) m.com({ luz: 0.55 }, () => m.piso(aberto.x0, aberto.x1, laje - 0.2, aberto.z0, aberto.z1, parede0, true));
@@ -640,8 +643,10 @@ function torres(x: Contexto): Plano | null {
   return { solidos, pisos, carros: [], desenhar: (m) => {
     const s = sorteio(x.semente * 37 + 9);
     if (cabine) guarita(m, cabine, pisoCabine, parede0, detalhe);
+    m.andar(temHall ? pisoHall : pisoG, temHall ? Math.min(2.9, y1 - pisoHall) : 2.7, c);
     c.forEach((a, i) => aoPe(m, chao, a, c[(i + 1) % c.length]!, (l) => {
       const v: Vao[] = [];
+      if (i === 0 && temHall) m.abertura('vidro', hx, hx + hw, hall.y0, hall.y1, hall.fundo);
       if (i === 0) {
         v.push({ ...garagem, recuo: garagem.fundo + FOLHA, desenhar: enrolar(acabamento('enrolar', ['#d9d7cf', '#4a4f52', '#8d9294', '#6b4a34'][x.cor % 4]!, { sujeira: 0.35 })) });
         if (temHall) v.push({ ...hall, recuo: hall.fundo, desenhar: janelaDeAndar(PRETA, s, hw > 2 ? 4 : 2, false) });
@@ -727,6 +732,7 @@ function barracao(m: Malha, g: Barracao, r: Sorte): void {
   const TELHA = acabamento('fibrocimento', '#dfe5e6', { sujeira: 0.2, baixo: 'mofo', falha: 0.12 });
   const [y1, k] = [g.piso + g.alto, 0.15];
   const f = frontal(g.reg.contornos())!;
+  for (const c of g.reg.contornos()) m.andar(g.piso, g.alto - 0.3, girarPara(c, f));
   for (const c of g.reg.contornos()) girarPara(c, f).forEach((a, i, v) => aoPe(m, g.chao, a, v[(i + 1) % v.length]!, (l) => {
     const naRua = i === 0;
     const vaos = naRua ? portasDe(g, l).map((q): Vao => ({ ...q, recuo: q.fundo + FOLHA, desenhar: enrolar(acabamento('enrolar', '#b4b8b6', { sujeira: 0.45 }), chance(r, 0.25) ? 0.5 : 0, ESCURO) })) : [];
