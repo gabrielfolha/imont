@@ -81,6 +81,13 @@ export class Manobrista extends Ator implements Atendente {
     else if (lado === 'D') this.avisar('Porta do motorista sem espaço: saindo pelo outro lado');
   }
 
+  /** Desce do carro em que ia de carona. Falso se não há onde pisar. */
+  descerDaCarona(): boolean {
+    if (this.descer() || this.escapar()) return true;
+    this.avisar('Não há onde pisar em volta do carro', 'ruim');
+    return false;
+  }
+
   /** O que o carro recebe dos pés dele. Quem pediu para descer para o carro; acelerar desiste. */
   pedais<C extends Comando>(c: C): C {
     if (!this.querDescer) return c;

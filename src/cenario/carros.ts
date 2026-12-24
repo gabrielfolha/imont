@@ -16,7 +16,7 @@ import { silhueta } from './silhueta';
 const PRONTOS: Record<string, FabricaCarro> = { hatch91: criarHatch91Estacionado, lumiar4: criarLumiar4Estacionado };
 
 /** Versão leve do carro com este id, ou o modelo inteiro de quem não tem uma. Nulo enquanto ele não foi baixado. */
-function fabricaLeve(id: string): FabricaCarro | null {
+export function fabricaLeve(id: string): FabricaCarro | null {
   const m = baixado(id);
   return PRONTOS[id] ?? m?.criarEstacionado ?? m?.criar ?? null;
 }

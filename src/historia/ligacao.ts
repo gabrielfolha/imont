@@ -30,7 +30,7 @@ const NO_CARRO = 0.9;
 const [GUARDAR, REFAZER_ROTA] = [5, 1.5];
 
 /** O que a história usa de quem roda a cidade. */
-export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia' | 'cuidado' | 'consulta' | 'turno' | 'casa' | 'interiores'>;
+export type JogoDaHistoria = { readonly passeio: AoVolante } & Pick<JogoReal, 'cena' | 'opcoes' | 'aPe' | 'bordo' | 'hud' | 'som' | 'tela' | 'minimapa' | 'soltarPonteiro' | 'noEscuro' | 'luz' | 'dia' | 'cuidado' | 'consulta' | 'turno' | 'casa' | 'interiores' | 'junto'>;
 
 /** A história dentro da cidade: junta o motor, os convites, a gente, os carros e o celular, e conversa com o jogo por um lugar só. */
 export class Historia {
@@ -145,6 +145,9 @@ export class Historia {
     },
     get meuCarro() {
       return h.parados.meu;
+    },
+    get sala() {
+      return h.jogo.junto;
     },
     levarCarro: (onde: Pose) => h.parados.levarMeu(onde),
     porDePe: (onde: Pose) => {
@@ -284,8 +287,11 @@ export class Historia {
   desenhar(dt: number): void {
     const { motor, jogo } = this;
     this.gente.desenhar(dt);
-    jogo.dia = naTela(motor.caderno.dia, motor.caderno.dinheiro);
-    jogo.luz.mostrar(motor.caderno.dia.minuto);
+    const { dia, dinheiro } = motor.caderno;
+    const meu = naTela(dia, dinheiro);
+    // em sala, o céu e o relógio são os mesmos para todos
+    jogo.dia = jogo.junto?.dia(meu, dia.turno === 'dentro') ?? meu;
+    jogo.luz.mostrar(jogo.dia.minutos);
     if (!this.celular.aberto) return;
     const { aqui: jogador, jogo: { aPe: { fora } } } = this;
     const { destinos } = motor;

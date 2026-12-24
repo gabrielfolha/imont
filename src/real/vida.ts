@@ -410,8 +410,13 @@ export class Vida {
     this.gente.atualizar(dt, camera.position);
     this.naTela.atualizar(dt, u);
     this.pancadas?.tocar(dt, camera.position);
-    this.farois.atualizar(this.transito.tempo, camera.position, this.naTela.noite);
+    this.farois.atualizar(this.transito.tempo + this.transito.sinal, camera.position, this.naTela.noite);
     for (const b of this.barulhos) b.atualizar(camera);
+  }
+
+  /** Em sala, os sinais seguem o relógio de todos, em segundos. */
+  acertarFarois(relogio: number): void {
+    this.transito.sinal = relogio - this.transito.tempo;
   }
 
   /** Quem mostra à noite a luz dos carros do trânsito. */

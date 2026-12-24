@@ -91,7 +91,8 @@ export class APe {
     this.quem.entrar();
   }
 
-  private voar(camera: PerspectiveCamera): void {
+  /** A próxima câmera, qualquer que seja, começa de onde esta está e vai até o lugar dela. */
+  voar(camera: PerspectiveCamera): void {
     this.voo = { de: camera.position.clone(), giro: camera.quaternion.clone(), fov: camera.fov, perto: camera.near, t: 0 };
   }
 
@@ -174,7 +175,8 @@ export class APe {
   /** Pose do quadro. Espremido entre a câmera e um muro, ele some aos poucos para não tapar a rua. `esperando`: o jogo está parado num menu. */
   desenhar(dt: number, dosOlhos: boolean, esperando = false): void {
     const { quem } = this;
-    quem.corpo.sumida = this.fora && this.olho ? sumico(this.olho, quem.naPorta?.pe ?? quem.pe, true) : 0;
-    quem.posar(dt, dosOlhos && !this.fora, esperando);
+    const sentado = quem.modo === 'dentro';
+    quem.corpo.sumida = !sentado && this.olho ? sumico(this.olho, quem.naPorta?.pe ?? quem.pe, true) : 0;
+    quem.posar(dt, dosOlhos && sentado, esperando);
   }
 }

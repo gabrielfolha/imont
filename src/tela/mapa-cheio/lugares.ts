@@ -4,7 +4,7 @@ import type { Ocupados } from './nomes';
 import type { PontoDoMapa, Vista } from './vista';
 
 /** O que há num lugar do mapa: decide o desenho e de que escala em diante ele e o nome aparecem. */
-export type Especie = 'casa' | 'trabalho' | 'posto' | 'comercio' | 'conhecido' | 'chamou' | 'carro';
+export type Especie = 'casa' | 'trabalho' | 'posto' | 'comercio' | 'conhecido' | 'chamou' | 'carro' | 'amigo';
 
 /** Um lugar em que se pode clicar. */
 export interface LugarNoMapa extends PontoDoMapa {
@@ -13,10 +13,13 @@ export interface LugarNoMapa extends PontoDoMapa {
   nome: string;
   /** O que ele é, em uma ou duas palavras: "Trabalho", "Padaria". */
   rotulo: string;
+  /** A cor do disco, se não é a da espécie: cada amigo tem a sua. */
+  cor?: string;
 }
 
 /** `raio` do disco em pontos; `desde` e `nome`, as escalas em que o disco e o nome aparecem. */
 const ESPECIES: Record<Especie, { raio: number; cor: string; tinta: string; desde: number; nome: number; tracos: string }> = {
+  amigo: { raio: 12, cor: COR.claro, tinta: '#ffffff', desde: 0, nome: 0, tracos: 'M0 -5 A2.3 2.3 0 1 1 0 -0.4 A2.3 2.3 0 1 1 0 -5 M-4.2 5 Q-4.2 1.4 0 1.4 Q4.2 1.4 4.2 5' },
   chamou: { raio: 13, cor: COR.verde, tinta: '#c9f2d6', desde: 0, nome: 0, tracos: 'M-4.4 -3.6 H4.4 V2 H0.4 L-2.4 4.6 V2 H-4.4 Z' },
   casa: { raio: 13, cor: '#9fc6e8', tinta: '#cfe3f4', desde: 0, nome: 0, tracos: 'M-5.4 0.2 L0 -5.2 L5.4 0.2 M-3.7 -1 V4.8 H3.7 V-1' },
   trabalho: { raio: 13, cor: '#f0a07a', tinta: '#f8cfba', desde: 0, nome: 0, tracos: 'M-5.4 -0.7 H2.6 M-4.6 -0.7 V2.8 Q-4.6 4.5 -2.9 4.5 H0.2 Q1.9 4.5 1.9 2.8 V-0.7 M2.1 0.5 L5.9 -3' },
@@ -26,7 +29,7 @@ const ESPECIES: Record<Especie, { raio: number; cor: string; tinta: string; desd
   comercio: { raio: 4.5, cor: '#8fd0c4', tinta: '#bfe6dd', desde: 0.22, nome: 0.5, tracos: '' },
 };
 /** Quem é desenhado primeiro escreve o nome primeiro. */
-const ORDEM: readonly Especie[] = ['chamou', 'trabalho', 'casa', 'carro', 'posto', 'conhecido', 'comercio'];
+const ORDEM: readonly Especie[] = ['amigo', 'chamou', 'trabalho', 'casa', 'carro', 'posto', 'conhecido', 'comercio'];
 /** O clique vale até isto da beira do disco, em pontos. */
 const DEDO = 6;
 
@@ -89,8 +92,9 @@ export function pintarLugares(g: CanvasRenderingContext2D, lugares: readonly Lug
   }
 }
 
-function pintarDisco(g: CanvasRenderingContext2D, { especie }: LugarNoMapa, { x, y, raio }: Disco, [lx, ly]: [number, number], maior: boolean): void {
-  const { cor, tracos } = ESPECIES[especie];
+function pintarDisco(g: CanvasRenderingContext2D, { especie, cor: dele }: LugarNoMapa, { x, y, raio }: Disco, [lx, ly]: [number, number], maior: boolean): void {
+  const { cor: daEspecie, tracos } = ESPECIES[especie];
+  const cor = dele ?? daEspecie;
   g.save();
   g.lineCap = g.lineJoin = 'round';
   if (Math.hypot(lx - x, ly - y) > SAIU) {

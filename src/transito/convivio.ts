@@ -38,7 +38,7 @@ export class Convivio {
     transito.aPe = (t) => this.faixas.get(t) ?? 'ninguém';
     gente.farolDePe = (t) => {
       const no = this.farolDe.get(t);
-      if (no !== undefined) return transito.rede.farois.get(no)!.pe(t, transito.tempo);
+      if (no !== undefined) return transito.rede.farois.get(no)!.pe(t, transito.tempo + transito.sinal);
       return this.dosCarros(t) ? { cor: 'vermelho', resta: this.fluxo.get(t)!.carrosAte - transito.tempo } : null;
     };
   }
@@ -108,7 +108,7 @@ export class Convivio {
 
   private fechada(faixa: string): boolean {
     const no = this.farolDe.get(faixa);
-    return no !== undefined && this.transito.rede.farois.get(no)!.pe(faixa, this.transito.tempo).cor === 'vermelho';
+    return no !== undefined && this.transito.rede.farois.get(no)!.pe(faixa, this.transito.tempo + this.transito.sinal).cor === 'vermelho';
   }
 
   private emQueFaixa(p: Pessoa): [string, NaFaixa] | null {

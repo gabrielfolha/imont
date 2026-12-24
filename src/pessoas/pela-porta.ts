@@ -54,6 +54,11 @@ export class PelaPorta {
     return this.agora !== null;
   }
 
+  /** Por qual porta passa agora. */
+  get passandoPor(): LadoCarro | null {
+    return this.agora?.vao.lado ?? null;
+  }
+
   get onde(): NoCarro {
     const { pos, rot } = this.carro.foto();
     return { x: pos[0], y: pos[1], z: pos[2], rumo: rumoDe(rot), pos, rot };

@@ -1,5 +1,5 @@
 import { mexerDinheiro, mexerRelacao } from './caderno';
-import { type Aviso, type Dia, type ResultadoDoTurno, acabarTurno, andar, comecarTurno, dormir, hora, horarioDe, largarTurno } from './dia';
+import { type Aviso, type Dia, RITMO, type ResultadoDoTurno, acabarTurno, andar, comecarTurno, dormir, hora, horarioDe, largarTurno } from './dia';
 import { falar } from './falas';
 import type { CidadeDaHistoria } from './lugares';
 import type { Motor } from './motor';
@@ -36,6 +36,8 @@ export interface JogoDoDia {
   porDePe(onde: Pose): void;
   /** Cobre a tela, troca o que for preciso no escuro e descobre. */
   noEscuro(texto: string, trocar: () => void): void;
+  /** Jogando junto, a hora é de todos: a noite só passa quando todos dormem. */
+  readonly sala?: { readonly acordadoHa: number; readonly deitado: boolean; deitar(sim: boolean): void } | null;
   /** O resumo do turno, na hora de ir embora. */
   cartao(titulo: string, texto: string, nota: number, saldo: number): void;
 }
@@ -104,7 +106,9 @@ export class Rotina {
   }
 
   passo(dt: number): void {
-    for (const a of andar(this.dia, dt)) this.avisar(a);
+    // em sala o dia dele espera, a não ser no meio do turno: ninguém chega atrasado por estar com os amigos
+    const espera = this.jogo.sala && this.dia.turno !== 'dentro';
+    for (const a of andar(this.dia, espera ? 0 : dt)) this.avisar(a);
     if ((this.olhar -= dt) > 0) return;
     this.olhar = 0.12;
     this.aqui = this.procurar();
@@ -127,13 +131,15 @@ export class Rotina {
   private procurar(): Aqui | null {
     const p = this.jogo.andando;
     if (!p) return null;
-    const { dia, casa, interior } = this;
-    const comSono = dia.minuto - horarioDe(dia.n).acorda > DESPERTO;
-    if (interior?.naCama) return comSono ? { dica: 'dormir', longe: 0, fazer: () => this.dormir() } : null;
+    const { dia, casa, interior, jogo: { sala } } = this;
+    if (sala?.deitado) return { dica: 'levantar', longe: 0, fazer: () => sala.deitar(false) };
+    const comSono = dia.minuto - horarioDe(dia.n).acorda > DESPERTO || (!!sala && sala.acordadoHa * RITMO.rua > DESPERTO);
+    const deitar = () => (sala ? sala.deitar(true) : this.dormir());
+    if (interior?.naCama) return comSono ? { dica: 'dormir', longe: 0, fazer: deitar } : null;
     if (dia.turno === 'antes' && this.trabalho.pertoDoQuadro(p.x, p.z)) return { dica: 'começar o turno', longe: 0, fazer: () => this.trabalhar() };
     const ate = (l: Lugar) => Math.hypot(l.porta.x - p.x, l.porta.z - p.z);
     const perto = (l: Lugar): boolean => ate(l) < Math.min(NO_PORTAO, this.jogo.ateUmCarro);
-    if (perto(casa)) return comSono && !interior ? { dica: 'dormir', longe: ate(casa), fazer: () => this.dormir() } : null;
+    if (perto(casa)) return comSono && !interior ? { dica: 'dormir', longe: ate(casa), fazer: deitar } : null;
     if (ate(casa) < DA_PORTA) return null;
     // o lote em que ele começou é reservado, e não está entre os prédios
     const outra = [...this.cidade.moradiasPerto(p.x, p.z, NO_PORTAO), this.primeira].filter(perto).sort((a, b) => ate(a) - ate(b))[0];
@@ -173,7 +179,8 @@ export class Rotina {
     this.motor.ouvintes.mudou();
   }
 
-  private dormir(): void {
+  /** A noite passa e ele acorda em casa. */
+  dormir(): void {
     const { motor, jogo } = this;
     motor.largar();
     const noMeio = this.dia.turno === 'dentro';

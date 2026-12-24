@@ -6,6 +6,7 @@ import { lerVisuais } from './garagem/visual';
 import { salvarOpcoes } from './jogo/ajustes';
 import type { Acao } from './jogo/entrada';
 import { gaveta } from './jogo/gaveta';
+import { Junto } from './junto';
 import { type Onde, lerOnde, salvarOnde } from './jogo/onde';
 import type { JogoReal, PorCima } from './real/jogo-real';
 import { LIMITE, Marcas } from './real/marcas';
@@ -38,10 +39,12 @@ export class MundoUnico implements PorCima {
   private relogio = GUARDAR;
   private guardado: Onde | null = lerOnde();
   private readonly marcas = new Marcas(gaveta);
+  private readonly junto: Junto;
 
   constructor(private readonly jogo: JogoReal, private readonly app: HTMLElement) {
     this.comecou = this.guardado !== null;
-    this.menu = new MenuUnico(jogo.opcoes, jogo.indice.creditos, this.marcas, {
+    this.junto = new Junto(jogo, { jogar: () => jogo.pausar(false), abrir: () => this.verJunto(), voltar: () => this.menu.voltar(), contar: (n) => this.menu.contarSala(n) });
+    this.menu = new MenuUnico(jogo.opcoes, jogo.indice.creditos, this.marcas, this.junto.pagina, {
       jogar: () => jogo.pausar(false),
       garagem: () => this.abrirGaragem(),
       teclas: () => this.verTeclas(true),
@@ -64,6 +67,7 @@ export class MundoUnico implements PorCima {
     jogo.cameras.menu = 420;
     jogo.cameras.trocar('vitrine');
     jogo.pausar(true);
+    this.junto.comecar();
   }
 
   get tapado(): number {
@@ -123,11 +127,21 @@ export class MundoUnico implements PorCima {
     else if (a === 'ajustes') this.verPainel(this.jogo.tela === 'jogando' && !!this.painel.hidden);
     else if (a === 'pausar' && !this.painel.hidden) this.verPainel(false);
     else if (a === 'marcar' && this.jogo.tela === 'jogando') this.marcar();
+    else if (a === 'falar' && this.jogo.tela === 'jogando') this.junto.conversar();
+    else if (a === 'amigos') this.verJunto();
     else if (this.jogo.tela !== 'pausado' || a === 'som') return false;
     else if (a === 'seguir') this.jogo.pausar(false);
     // no menu do começo não há jogo para onde voltar com o Esc
     else if (a === 'pausar' && !repetida && !this.menu.voltar() && this.jogo.cameras.nome !== 'vitrine') this.jogo.pausar(false);
     return true;
+  }
+
+  /** A página da sala, também no meio do jogo. */
+  private verJunto(): void {
+    if (this.naGaragem) this.garagem!.sair();
+    this.verPainel(false);
+    if (this.jogo.tela === 'jogando') this.jogo.pausar(true);
+    this.menu.abrirJunto();
   }
 
   /** Tecla K: guarda onde ele está, para contar depois o que viu ali. O jogo segue, e a tela só diz quantos são. */
@@ -166,6 +180,7 @@ export class MundoUnico implements PorCima {
       this.garagem!.quadro(largura, altura, dt);
       return true;
     }
+    this.junto.quadro(dt);
     if (this.jogo.tela === 'jogando' && (this.relogio -= dt) <= 0) this.guardar();
     return false;
   }
