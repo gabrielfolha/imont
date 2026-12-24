@@ -19,8 +19,19 @@ const CANSA = { de: 9, mais: 1.3, jeitos: 5 };
 const FILA_MORTA = 24;
 /** Quem dá a vez numa rua apertada, vendo os outros passarem, cansa bem mais devagar. */
 const DANDO_A_VEZ = 0.25;
+/** E para a última saída conta pela metade: enquanto os outros passam, a rua não travou. */
+const VENDO_PASSAR = 0.5;
 /** Quem manobra na frente dele parou há menos que isto, em segundos: só trocava de marcha. */
 const MANOBRANDO = 3;
+/**
+ * Dois que não saem do lugar há tantos segundos, um por causa do outro, passam um pelo outro devagar. Com o outro
+ * parado há menos tempo, espera mais. E por quantos segundos isso vale, ou até deixarem de se tocar.
+ */
+const [TRAVOU, TRAVOU_SO, ATRAVESSA] = [20, 32, 9];
+/** A menos disto do farol, em metros, não vai para a outra mão: até aqui para a esquerda, ainda é a dele. */
+const [NA_LINHA, NA_MAO] = [16, 0.9];
+/** Só quem andou isto, em metros, saiu mesmo do lugar. */
+const SAIU = 3;
 /** Andou isto, em metros: não está parado. E isto pelo olho: volta às regras. */
 const [ANDOU, BASTA] = [1.5, 10];
 /** Ir de ré para trás disto, em metros, é outra viagem. */
@@ -116,6 +127,25 @@ export class Destrava {
       m.avanco = m.s;
     } else if (!m.comRazao) m.imovel += m.vendoPassar ? dt * DANDO_A_VEZ : dt;
     else if (!m.peloOlho) m.imovel = Math.min(m.imovel, CANSA.de - SAI_JA);
+    if (m.naVaga || m.s > m.marco + SAIU || m.s < m.marco - OUTRA_VIAGEM || (m.linha?.portas ?? 0) > 0) Object.assign(m, { travado: 0, marco: m.s });
+    else if (!m.comRazao) m.travado += m.vendoPassar ? dt * VENDO_PASSAR : dt;
+    for (const [o, ate] of m.atravessa) {
+      const longe = !this.rua.dirige(o) || !encostados(this.caixa(m, 0, 0.3), this.caixa(o, 0, 0.3));
+      if (!longe || this.rua.tempo < ate) continue;
+      m.atravessa.delete(o);
+      o.atravessa.delete(m);
+    }
+  }
+
+  /** A última saída: quem está à frente dele também não anda, nenhum dos dois vai a lugar nenhum, e deixam de se ver. */
+  private atravessar(m: Motorista, o: Motorista): boolean {
+    if (m.travado < TRAVOU || o.v > ANDA || o.solto || !this.rua.dirige(o) || (o.travado < TRAVOU && m.travado < TRAVOU_SO)) return false;
+    const ate = this.rua.tempo + ATRAVESSA;
+    m.atravessa.set(o, ate);
+    o.atravessa.set(m, ate);
+    // cada um volta ao caminho dele
+    for (const q of [m, o]) if (!q.manobra) Object.assign(q, { contorna: 0, querLado: 0, cedeu: 0, peloOlho: q.s + BASTA, tenta: 0 });
+    return true;
   }
 
   /** Vem alguém da outra mão, andando? */
@@ -141,7 +171,7 @@ export class Destrava {
   /** O que segura quem vai pelo olho; nulo para quem segue as regras. */
   passo(m: Motorista, dt: number): Frente[] | null {
     if (!m.peloOlho) {
-      if (m.imovel < CANSA.de + (m.id % CANSA.jeitos) * CANSA.mais || m.comRazao) return null;
+      if ((m.imovel < CANSA.de + (m.id % CANSA.jeitos) * CANSA.mais && m.travado < TRAVOU) || m.comRazao) return null;
       Object.assign(m, { peloOlho: m.s + BASTA, tenta: 0, espera: 0, cedeu: 0, encosta: false, aguarda: false, teima: 0 });
     }
     // atrás de quem estaciona, as regras já dizem o que fazer
@@ -169,6 +199,7 @@ export class Destrava {
     const parado = Math.hypot(bate.vx, bate.vz) < ANDA;
     const naFila = parado && this.naFila(m, bate);
     if (naFila) m.atrasDe = naFila;
+    else if (bate.quem && this.atravessar(m, bate.quem)) return saida;
     // de quem anda, e de quem ele já contorna, chega perto; de quem não deixa passar, guarda o espaço para virar
     const deFrente = Math.cos((bate.f.tipo === 'caixa' ? bate.f.rumo : 0) - m.pose.rumo) < 0.5;
     const sobra = !parado || m.contorna ? 0.45 : naFila ? (this.procura(naFila) ? DA_ESPACO : PARA) : livre > ESPACO ? (deFrente ? livre : ESPACO) : livre > PARA ? livre : 0.45;
@@ -206,7 +237,7 @@ export class Destrava {
     const saida: Coisa[] = this.rua.quietos(x, z, OLHA + 3).map((f) => ({ f, vx: 0, vz: 0, fixo: true }));
     for (const e of this.rua.estorvos) if (!e.quem && Math.hypot(e.forma.x - x, e.forma.z - z) < OLHA + 20) saida.push({ f: e.forma, vx: e.vx, vz: e.vz, jogador: e.jogador, segura: e.segura });
     for (const o of this.rua.motoristas) {
-      if (o === m || !this.rua.naRua(o)) continue;
+      if (o === m || !this.rua.naRua(o) || m.atravessa.has(o)) continue;
       const p = o.pose;
       if (Math.hypot(p.x - x, p.z - z) > OLHA + 6 * o.v) continue;
       const v = o.solto ? 0 : o.anda;
@@ -278,9 +309,10 @@ export class Destrava {
     const passa = fim + comprimento * 0.6;
     if (passa > OLHA) return false;
     let melhor: { lado: number; nota: number } | null = null;
+    const naLinha = this.pertoDoFarol(m) && m.travado < TRAVOU;
     // ficar no lado em que já está também serve: a faixa dele é que volta para cima do outro
     for (const lado of [aqui, ...LADOS]) {
-      if (lado !== aqui && !this.noAsfalto(m, lado)) continue;
+      if (lado !== aqui && (!this.noAsfalto(m, lado) || (lado > NA_MAO && naLinha))) continue;
       Object.assign(m, { querLado: lado, contorna: m.s + OLHA * 2, encosta: false });
       const vista = this.olhar(m, folga, passa, coisas);
       const nota = Math.abs(lado - aqui) + (lado > 1 ? 0.5 : 0);
@@ -292,6 +324,12 @@ export class Destrava {
     m.contorna = m.s + fim + 0.3;
     m.peloOlho = Math.max(m.peloOlho, m.contorna + 2);
     return true;
+  }
+
+  /** Está na fila de um farol: quem vai para a outra mão ali fecha a saída de quem vira para esta rua. */
+  pertoDoFarol(m: Motorista): boolean {
+    const t = m.rota.find((q) => q.via.passa && q.ini > m.s);
+    return !!t && t.ini - m.s < NA_LINHA && this.rua.cor(t.via) !== null;
   }
 
   /** Metros até a linha do cruzamento em que ainda não pode entrar; nulo se o caminho dele está livre. */
@@ -316,7 +354,7 @@ export class Destrava {
     // só entra com o caminho livre até caber inteiro na rua de destino, e sem ninguém chegando
     if (this.olhar(m, RENTE, inteiro).livre < inteiro) return falta;
     for (const o of this.rua.motoristas) {
-      if (o === m || !this.rua.dirige(o)) continue;
+      if (o === m || !this.rua.dirige(o) || m.atravessa.has(o)) continue;
       const anda = o.v > ANDA || this.rua.tempo - (this.foi.get(o) ?? this.rua.tempo) < ENTRANDO;
       if (anda && [...o.passes].some((q) => cruza.has(q.via.id) && q.ini + q.via.linha.total > o.s - o.veiculo.comprimento)) return falta;
     }
