@@ -44,6 +44,10 @@ export interface Lote {
   entradas: readonly Ponto[];
   /** O telhado como o satélite o vê. Sem isto, sai do lugar no mapa. */
   telhado?: TelhadoVisto;
+  /** Ponto do mapa que dá o tipo e as cores, quando não é o meio da casa. */
+  modelo?: Ponto;
+  /** Se são duas casas num contorno só. Sem isto não se sabe, e umas poucas são. */
+  geminada?: boolean;
 }
 
 /** Volume em que não se entra, no mapa. */
@@ -803,16 +807,16 @@ export function planejar(l: Lote): Morada | null {
   const borda = (x: number, z: number): number => l.borda(...mapa(x, z));
   const alturaPiso = (x: number, z: number): number => l.assente(...mapa(x, z));
   const cx = teto.caixa;
-  const mo = modeloEm(...mapa((cx.x0 + cx.x1) / 2, (cx.z0 + cx.z1) / 2));
+  const mo = modeloEm(...(l.modelo ?? mapa((cx.x0 + cx.x1) / 2, (cx.z0 + cx.z1) / 2)));
   const r = sorteio(l.semente * 4919 + 29);
   const [larga, funda] = [cx.x1 - cx.x0, cx.z1 - cx.z0];
   const [ra, rb] = [borda(0, 0), borda(c, 0)];
   const quintal = temQuintal(ra, rb) && !l.edicula;
   const recuo = Math.min(ra, rb);
 
-  let tipo: Tipo = l.edicula ? 'edicula' : tipoEm(mo, l.andares, l.telhado);
+  let tipo: Tipo = l.edicula ? 'edicula' : l.geminada ? 'geminada' : tipoEm(mo, l.andares, l.telhado);
   const inteira = areaRet(teto.corpos(1)[0]!) > teto.area * 0.9;
-  if (tipo === 'geminada' && (!inteira || larga < 9.6 || funda < 6)) tipo = l.andares > 1 ? (mo.epoca > 0.5 ? 'novo' : 'telhado') : mo.epoca > 0.5 ? 'caixote' : 'garagem';
+  if (tipo === 'geminada' && (l.geminada === false || !inteira || larga < 9.6 || funda < 6)) tipo = l.andares > 1 ? (mo.epoca > 0.5 ? 'novo' : 'telhado') : mo.epoca > 0.5 ? 'caixote' : 'garagem';
   if (tipo === 'armazem' && recuo > 2.4) tipo = 'telhado';
   if ((larga < 5 || funda < 4.5) && l.andares === 1 && tipo !== 'edicula') tipo = 'simples';
 

@@ -94,7 +94,7 @@ export function empena(m: Malha, e: Empena): void {
   // prédio alto sem reboco nenhum quase não existe: ali o tijolo só aparece no andar que subiu depois
   const alta = pisos.length > ALTA;
   const sorteado = escolher(r, alta ? (['pintada', 'pintada', 'pintada', 'pintada', 'cimento', velha > 0.55 ? 'puxado' : 'cimento'] as const)
-    : velha > 0.55 ? (['pintada', 'pintada', 'pintada', 'tijolo', 'tijolo', 'cimento', 'cimento', 'puxado'] as const) : (['pintada', 'pintada', 'pintada', 'pintada', 'cimento', 'tijolo'] as const));
+    : velha > 0.55 ? (['pintada', 'pintada', 'pintada', 'pintada', 'pintada', 'tijolo', 'cimento', 'cimento', 'puxado'] as const) : (['pintada', 'pintada', 'pintada', 'pintada', 'pintada', 'pintada', 'pintada', 'cimento', 'cimento', 'tijolo'] as const));
   const feitio = e.parede.camada === TIJOLO.camada ? 'tijolo' : sorteado;
   // revestimento caro é só da frente: do lado vai reboco na cor dele ou, se era branco de foto, um bege qualquer
   const cor = Math.min(...e.parede.tinta) > 0.96 ? acabamento('reboco', '#c9c3b4') : e.parede;

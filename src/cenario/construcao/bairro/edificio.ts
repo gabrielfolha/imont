@@ -9,6 +9,7 @@ import { JUNTA, type Olhar, PASSA_CARRO, type Vizinho, empena, faixaNova, olharD
 import { type Ponto, type Vao, crescer, parede, paredeDoAlto, retangulo, volume } from '../paredes';
 import { subsolo } from '../subsolo';
 import { type TelhadoVisto, chapaVista, cobertura, ondaDaChapa, platibanda } from '../telhados';
+import { type PinturaDePredio, pinturaEm } from './cor-de-predio';
 import { modeloEm } from './modelo';
 import { type Caixote, type Guardado, frontal } from './morada';
 import { guardaCorpoVidro, tapete } from './pecas';
@@ -22,7 +23,7 @@ import { Regiao, type Ret, areaRet, noLote } from './regiao';
  * da frente e z negativo para dentro do lote.
  */
 
-export type TipoEdificio = 'pilotis' | 'torre' | 'galpao' | 'cooperativa';
+export type TipoEdificio = 'pilotis' | 'torre' | 'galpao' | 'cooperativa' | 'silos';
 
 export interface LoteDePredio {
   contorno: readonly Ponto[];
@@ -33,6 +34,8 @@ export interface LoteDePredio {
   /** Altura medida do barracão, em metros, e o telhado como o satélite o vê. */
   altura?: number | undefined;
   telhado?: TelhadoVisto | undefined;
+  /** As cores e o jeito da fachada. Sem isto saem do lugar no mapa. */
+  pintura?: PinturaDePredio | undefined;
   chao(x: number, z: number): number;
   borda(x: number, z: number): number;
   assente(x: number, z: number): number;
@@ -61,6 +64,7 @@ interface Contexto {
   reg: Regiao;
   andares: number;
   semente: number;
+  pintura: PinturaDePredio;
   /** De 0 a 17 cada um, sem par repetido na vizinhança. */
   cor: number;
   acabado: number;
@@ -74,11 +78,6 @@ interface Contexto {
   olhares(c: readonly Ponto[], y0?: number): Olhar[];
 }
 
-/** Parede e segunda cor: areia, branco, cinza e terra, que é o que se vê nos prédios da região. */
-const CORES = [
-  ['#ece6d6', '#8a5f45'], ['#e9e7e0', '#5f676b'], ['#dcc9a4', '#f1ede2'], ['#cdd1ce', '#3f5a66'], ['#e7d9bd', '#a5543f'], ['#f0eee8', '#b08a5e'], ['#c4b196', '#efe9da'], ['#dfe3e2', '#6f8a76'], ['#dcb896', '#f3efe5'],
-  ['#b3bdbc', '#e9e6dc'], ['#efe3c8', '#7d4a36'], ['#d5d0c4', '#8f3f34'], ['#f2efe6', '#3d4447'], ['#cfd8cd', '#8f7a55'], ['#e4d2c2', '#6b5a50'], ['#dfe0d8', '#c08a4a'], ['#c9bfb0', '#4f6470'], ['#f0ead9', '#9a8f7c'],
-] as const;
 const ALUMINIO = acabamento('liso', '#aeb3b5', { aspereza: 0.45, metal: true });
 const BRANCA = acabamento('liso', '#e4e3dd', { aspereza: 0.55, sujeira: 0.15 });
 const PRETA = acabamento('liso', '#26282a', { aspereza: 0.5 });
@@ -289,6 +288,18 @@ export interface Corpo {
   pintar?: (x0: number, x1: number, y0: number, y1: number, andares: number, banho: boolean) => void;
 }
 
+/** O que o jeito da fachada, quando se sabe, decide do corpo do prédio. */
+export function noJeito({ jeito }: PinturaDePredio): Partial<Pick<Corpo, 'feitio' | 'guarda' | 'portico' | 'faixa' | 'fechadas'>> {
+  switch (jeito) {
+    case 'sacadas': return { feitio: 'sacadas', guarda: 'alvenaria', portico: false };
+    case 'vidro': return { feitio: 'sacadas', guarda: 'vidro', portico: false, faixa: '', fechadas: 0.6 };
+    case 'lisa': return { feitio: 'lisa', portico: false, faixa: 'meio' };
+    case 'listras': return { feitio: 'faixas', portico: false, faixa: '' };
+    case 'corrida': return { feitio: 'corrida', guarda: 'alvenaria', portico: false, faixa: '' };
+    default: return {};
+  }
+}
+
 /** Reparte a frente sem prumada de sacada: um apartamento a cada quatro metros e pouco, com o banheiro de vez em quando. */
 function emFileira(l: number, vista: 'sacada' | 'quarto'): Coluna[] {
   const n = Math.max(1, Math.round(l / (vista === 'sacada' ? 4.6 : 3)));
@@ -467,8 +478,8 @@ export function apartamentos(m: Malha, c: Corpo): number {
   return alto;
 }
 
-/** Casa de máquinas do elevador, a caixa-d'água em cima dela e o para-raios. */
-export function coroa(m: Malha, x: number, z: number, y: number, grande: boolean, a: Acabamento, detalhe: Acabamento, r: Sorte): void {
+/** Casa de máquinas do elevador, a caixa-d'água em cima dela, que às vezes é de outra cor, e o para-raios. */
+export function coroa(m: Malha, x: number, z: number, y: number, grande: boolean, a: Acabamento, deCima: Acabamento, r: Sorte): void {
   const [l, f] = grande ? [2.7, 2.4] : [1.7, 1.8];
   const caixa = (k: number, y0: number, h: number, cor: Acabamento): void => {
     const c = retangulo(x - l * k, x + l * k, z - f * k, z + f * k);
@@ -476,7 +487,7 @@ export function coroa(m: Malha, x: number, z: number, y: number, grande: boolean
     cobertura(m, c, y0 + h, CONCRETO, 0);
   };
   caixa(1, y - 0.1, 2.9, a);
-  if (grande) caixa(0.72, y + 2.8, 2.3, detalhe);
+  if (grande) caixa(0.72, y + 2.8, 2.3, deCima);
   if (m.simples) return;
   const t = y + (grande ? 5.1 : 2.8);
   if (!grande) caixaDagua(m, x - l * 0.3, t, z - 0.6, r);
@@ -511,7 +522,7 @@ function pilotis(x: Contexto): Plano | null {
   const laje = Math.max(...alturas) + 2.75;
   const fundo = Math.min(...alturas, ...reg.contornos().flat().map((p) => chao(p[0], p[1]))) - 0.4;
   const idade = r();
-  const [c0, c1] = CORES[x.cor]!;
+  const { parede: c0, detalhe: c1 } = x.pintura;
   const parede0 = sujo('reboco', c0, idade);
   const detalhe = sujo(x.acabado % 4 === 0 ? 'pastilha' : 'reboco', c1, idade);
   const pe = 2.8;
@@ -526,7 +537,7 @@ function pilotis(x: Contexto): Plano | null {
   const corpo: Corpo = {
     contorno: volta0, olhares: x.olhares(volta0, laje), y0: laje, andares: andares - 1, pe, parede: parede0, detalhe, esquadria: [ALUMINIO, BRANCA, BRANCA, BRONZE, PRETA][x.acabado % 5]!,
     guarda: (['alvenaria', 'ferro', 'meia', 'vidro', 'alvenaria', 'ferro'] as const)[x.acabado % 6]!, sai: 1.1, fechadas: entre(r, 0, 0.45), portico: x.acabado % 3 === 1, faixa: (['', 'meio', 'quinas'] as const)[x.cor % 3]!, semente: x.semente + 77,
-    feitio: (['sacadas', 'lisa', 'sacadas', 'faixas', 'sacadas', 'corrida', 'lisa'] as const)[(x.acabado + x.cor) % 7]!, cegas: 0.4, idade,
+    feitio: (['sacadas', 'lisa', 'sacadas', 'faixas', 'sacadas', 'corrida', 'lisa'] as const)[(x.acabado + x.cor) % 7]!, cegas: 0.4, idade, ...noJeito(x.pintura),
   };
   const pisos = [{ a: PISO, quadros: tapete(aberto, x.assente) }];
   const rampa = entrada(x, aberto.x0, aberto.x1, f.z);
@@ -597,7 +608,7 @@ function torres(x: Contexto): Plano | null {
   const y1 = alto + 3.5 + (niveis - 1) * PE_BASE;
   const fundo = Math.min(baixo, ...voltas.flat().map((p) => chao(p[0], p[1]))) - 0.4;
   const idade = r() * 0.8;
-  const [c0, c1] = CORES[x.cor]!;
+  const { parede: c0, detalhe: c1 } = x.pintura;
   const parede0 = sujo(x.acabado % 7 === 3 ? 'pastilha' : 'reboco', c0, idade);
   const detalhe = sujo('reboco', c1, idade);
   const embasamento = [acabamento('pedra', '#fff8ec', { sujeira: 0.3 }), acabamento('pastilha', '#7f8b8f', { sujeira: 0.35 }), acabamento('tijolinho', '#ffffff', { sujeira: 0.3 }), acabamento('liso', '#8a8178', { aspereza: 0.5, sujeira: 0.3 }), acabamento('liso', '#4a4845', { aspereza: 0.45, sujeira: 0.3 }), detalhe][x.acabado % 6]!;
@@ -685,9 +696,9 @@ function torres(x: Contexto): Plano | null {
       const cume = apartamentos(m, {
         contorno: volta(t.ret), olhares: x.olhares(volta(t.ret), y1), y0: y1, andares: t.andares, pe, parede: parede0, detalhe, esquadria: [ALUMINIO, BRANCA, PRETA, BRONZE][x.acabado % 4]!, guarda: jeitoGuarda, sai: recuo > 1.4 || x.recuo > 2 ? 1.4 : 1.0,
         fechadas: (x.acabado % 5) * 0.2 + 0.1, portico: x.acabado % 2 === 0, faixa: (['meio', 'quinas', ''] as const)[x.cor % 3]!, semente: x.semente + 191 * (i + 1),
-        feitio: (['sacadas', 'sacadas', 'corrida', 'sacadas', 'faixas', 'sacadas', 'corrida', 'lisa'] as const)[(x.acabado * 3 + x.cor + i) % 8]!, cegas: quantas > 1 || deLado > 1.5 ? 0.12 : 0.45, idade,
+        feitio: (['sacadas', 'sacadas', 'corrida', 'sacadas', 'faixas', 'sacadas', 'corrida', 'lisa'] as const)[(x.acabado * 3 + x.cor + i) % 8]!, cegas: quantas > 1 || deLado > 1.5 ? 0.12 : 0.45, idade, ...noJeito(x.pintura),
       });
-      coroa(m, (t.ret.x0 + t.ret.x1) / 2, (t.ret.z0 + t.ret.z1) / 2 - 1, cume - 0.9, Math.min(t.ret.x1 - t.ret.x0, t.ret.z1 - t.ret.z0) > 8, parede0, detalhe, s);
+      coroa(m, (t.ret.x0 + t.ret.x1) / 2, (t.ret.z0 + t.ret.z1) / 2 - 1, cume - 0.9, Math.min(t.ret.x1 - t.ret.x0, t.ret.z1 - t.ret.z0) > 8, parede0, x.pintura.topo ? sujo('reboco', x.pintura.topo, idade) : parede0, s);
     });
   } };
 }
@@ -807,6 +818,61 @@ function galpao(x: Contexto): Plano | null {
   return { solidos: comBocas(girarPara(voltas[0]!, f), portasDe(g, f.x1 - f.x0), g.fundo, piso + g.alto, FOLGA_BARRACAO), pisos: patio, carros: [], desenhar: (m) => m.com({ solo: naFrente }, () => barracao(m, g, sorteio(x.semente * 3 + 1))) };
 }
 
+/** Barracão medido com mais do que isto (m) não é barracão: é silo, moinho ou torre de elevador de grãos. */
+const SILO = 16;
+const ACO = acabamento('enrolar', '#d3d8da', { aspereza: 0.7, sujeira: 0.25, metal: true });
+const LISO = acabamento('liso', '#c5cacc', { aspereza: 0.6, sujeira: 0.3, metal: true });
+
+/** Um silo de chapa em pé: base de concreto em `baixo`, corpo de `base` até `alto` metros acima e a tampa em cone. */
+function silo(m: Malha, px: number, pz: number, raio: number, baixo: number, base: number, alto: number): void {
+  const lados = m.simples ? 12 : 24;
+  m.tubo([px, baixo - 0.4, pz], [px, base + 0.5, pz], raio + 0.2, CONCRETO, lados);
+  m.tubo([px, base + 0.5, pz], [px, base + 0.5 + alto, pz], raio, ACO, lados);
+  m.tubo([px, base + 0.5 + alto, pz], [px, base + 0.5 + alto + raio * 0.5, pz], raio + 0.12, LISO, lados, 0.7, true);
+  if (m.simples) return;
+  for (let i = 0; i < 24; i += 2) {
+    const [a, b] = [Math.cos((i / 24) * Math.PI * 2), Math.sin((i / 24) * Math.PI * 2)];
+    m.tubo([px + a * (raio + 0.02), base + 0.5, pz + b * (raio + 0.02)], [px + a * (raio + 0.02), base + 0.5 + alto, pz + b * (raio + 0.02)], 0.05, LISO, 4);
+  }
+  // escada de marinheiro com gaiola
+  m.com({ classe: 'miudo' }, () => {
+    for (const d of [-0.25, 0.25]) m.tubo([px + d, base + 0.6, pz + raio + 0.12], [px + d, base + 0.5 + alto, pz + raio + 0.12], 0.025, ZINCO, 4);
+    for (let y = base + 1; y < base + alto; y += 0.45) m.caixa(px - 0.25, px + 0.25, y, y + 0.03, pz + raio + 0.1, pz + raio + 0.13, ZINCO, 'fcb');
+  });
+}
+
+/** A bateria de silos de um contorno alto e estreito, lado a lado, com a torre do elevador de grãos encostada na ponta. */
+function silos(x: Contexto): Plano | null {
+  const maior = x.reg.corpos(1)[0];
+  if (!maior || !x.altura) return null;
+  const [larga, funda] = [maior.x1 - maior.x0, maior.z1 - maior.z0];
+  const [comprido, curto] = [Math.max(larga, funda), Math.min(larga, funda)];
+  if (curto < 5 || curto > 20) return null;
+  const T = 1.1;
+  // a torre fica na ponta quando sobra lugar
+  const n = Math.max(1, Math.min(6, Math.round((comprido - T * 2) / curto)));
+  const raio = Math.min(curto, (comprido - T * 2 - 0.4) / n) / 2 - 0.25;
+  if (raio < 2) return null;
+  const no = (t: number): Ponto => (larga >= funda ? [maior.x0 + t, (maior.z0 + maior.z1) / 2] : [(maior.x0 + maior.x1) / 2, maior.z0 + t]);
+  const passo = (comprido - T * 2 - 0.4) / n;
+  const pes = Array.from({ length: n }, (_, i) => no(passo * (i + 0.5)));
+  const [tx, tz] = no(comprido - T);
+  const quinas = volta(maior).map((p) => x.chao(p[0], p[1]));
+  const [baixo, base] = [Math.min(...quinas), Math.max(...quinas)];
+  const alto = Math.min(34, x.altura - raio * 0.5 - 0.5);
+  const alta = base + 0.5 + alto + raio * 0.5 + 4;
+  return {
+    pisos: [], carros: [],
+    solidos: [...pes.map(([px, pz]) => ({ volta: roda(px, pz, raio + 0.2, 24), base: baixo - 0.4, topo: base + alto })), { volta: volta({ x0: tx - T, x1: tx + T, z0: tz - T, z1: tz + T }), base: baixo - 0.4, topo: alta }],
+    desenhar: (m) => m.com({ solo: base }, () => {
+      for (const [px, pz] of pes) silo(m, px, pz, raio, baixo, base, alto);
+      m.caixa(tx - T, tx + T, baixo - 0.4, alta, tz - T, tz + T, ACO, 'fted', { topo: alta });
+      m.caixa(tx - T - 0.15, tx + T + 0.15, alta, alta + 0.18, tz - T - 0.15, tz + T + 0.15, ZINCO, 'ftedcb');
+      m.entre([tx, tz], pes[0]!, (l) => m.caixa(0, l, alta - 3, alta - 2.2, -0.45, 0.45, LISO, 'ftedcb'));
+    }),
+  };
+}
+
 /** Cooperativa: o armazém de um lado, a fila de silos do outro, a torre do elevador de grãos e a passarela em cima. */
 function cooperativa(x: Contexto): Plano | null {
   const r = sorteio(x.semente * 3907 + 23);
@@ -825,15 +891,14 @@ function cooperativa(x: Contexto): Plano | null {
   const raio = Math.min(6.2, curto / 2 - 0.5, comprido / 4 - 0.4);
   if (raio < 2.4) return null;
   const n = Math.min(4, Math.floor(comprido / (raio * 2 + 0.8)));
-  const alto = Math.min(17, raio * 2 + entre(r, 4, 6));
+  // com a altura medida de cima, os silos vão até ela
+  const alto = x.altura && x.altura >= SILO ? Math.min(30, x.altura - raio * 0.5 - 0.5) : Math.min(17, raio * 2 + entre(r, 4, 6));
   const silos = Array.from({ length: n }, (_, i): Ponto => { const t = (comprido * (i + 0.5)) / n; return rl >= rf ? [resto.x0 + t, (resto.z0 + resto.z1) / 2] : [(resto.x0 + resto.x1) / 2, resto.z0 + t]; });
   const torre: Ponto = aoLado ? [naDireita ? armazem.x1 + 2.1 : armazem.x0 - 2.1, (resto.z0 + resto.z1) / 2] : [(resto.x0 + resto.x1) / 2, armazem.z1 + 2.1];
   const quinas = [...volta(maior).map((p) => x.chao(p[0], p[1])), ...silos.map((p) => x.chao(p[0], p[1]))];
   const [baixo, cima] = [Math.min(...quinas), Math.max(...quinas)];
   const piso = Math.max(x.chao(armazem.x0, armazem.z1), x.chao(armazem.x1, armazem.z1)) + 0.06;
   const base = Math.max(cima, piso);
-  const ACO = acabamento('enrolar', '#d3d8da', { aspereza: 0.7, sujeira: 0.25, metal: true });
-  const LISO = acabamento('liso', '#c5cacc', { aspereza: 0.6, sujeira: 0.3, metal: true });
   const g: Barracao = { reg: Regiao.doRet(armazem), chao: x.chao, piso, fundo: baixo - 0.4, alto: entre(r, 7, 8.6), telha: chapaVista(x.telhado, ZINCADA), portas: 1, chapa: acabamento('enrolar', CHAPAS[x.cor % CHAPAS.length]!, { sujeira: 0.35 }), faixa: acabamento('liso', FAIXAS[x.acabado % FAIXAS.length]!, { aspereza: 0.7, sujeira: 0.3 }) };
   const cumeSilo = base + 0.5 + alto + raio * 0.5;
   const patio = { a: PATIO, quadros: tapete(aoLado ? { ...maior, ...(naDireita ? { x0: armazem.x1 } : { x1: armazem.x0 }), z1: maior.z1 + Math.max(0, Math.min(24, x.recuo) - 0.25) } : { ...maior, z0: armazem.z1, z1: maior.z1 + Math.max(0, Math.min(24, x.recuo) - 0.25) }, x.assente, 2.4) };
@@ -845,21 +910,7 @@ function cooperativa(x: Contexto): Plano | null {
       const s = sorteio(x.semente * 5 + 1);
       m.com({ solo: piso }, () => barracao(m, g, s));
       m.com({ solo: base }, () => {
-        for (const [px, pz] of silos) {
-          m.tubo([px, baixo - 0.4, pz], [px, base + 0.5, pz], raio + 0.2, CONCRETO, m.simples ? 12 : 24);
-          m.tubo([px, base + 0.5, pz], [px, base + 0.5 + alto, pz], raio, ACO, m.simples ? 12 : 24);
-          m.tubo([px, base + 0.5 + alto, pz], [px, cumeSilo, pz], raio + 0.12, LISO, m.simples ? 12 : 24, 0.7, true);
-          if (m.simples) continue;
-          for (let i = 0; i < 24; i += 2) {
-            const [a, b] = [Math.cos((i / 24) * Math.PI * 2), Math.sin((i / 24) * Math.PI * 2)];
-            m.tubo([px + a * (raio + 0.02), base + 0.5, pz + b * (raio + 0.02)], [px + a * (raio + 0.02), base + 0.5 + alto, pz + b * (raio + 0.02)], 0.05, LISO, 4);
-          }
-          // escada de marinheiro com gaiola
-          m.com({ classe: 'miudo' }, () => {
-            for (const d of [-0.25, 0.25]) m.tubo([px + d, base + 0.6, pz + raio + 0.12], [px + d, base + 0.5 + alto, pz + raio + 0.12], 0.025, ZINCO, 4);
-            for (let y = base + 1; y < base + alto; y += 0.45) m.caixa(px - 0.25, px + 0.25, y, y + 0.03, pz + raio + 0.1, pz + raio + 0.13, ZINCO, 'fcb');
-          });
-        }
+        for (const [px, pz] of silos) silo(m, px, pz, raio, baixo, base, alto);
         // a torre do elevador e a passarela que leva o grão até a boca de cada silo
         const [tx, tz] = torre;
         const alta = cumeSilo + 6;
@@ -891,7 +942,7 @@ export function planejarEdificio(l: LoteDePredio): Edificio | null {
   const mo = modeloEm(...mapa((cx.x0 + cx.x1) / 2, (cx.z0 + cx.z1) / 2));
   const borda = (x: number, z: number): number => l.borda(...mapa(x, z));
   const ctx: Contexto = {
-    reg, andares: l.andares, semente: l.semente, cor: mo.parede, acabado: mo.acabado, recuo: Math.max(0, Math.min(borda(0, 0), borda(c / 2, 0), borda(c, 0))), altura: l.altura, telhado: l.telhado,
+    pintura: l.pintura ?? pinturaEm(...mapa((cx.x0 + cx.x1) / 2, (cx.z0 + cx.z1) / 2)), reg, andares: l.andares, semente: l.semente, cor: mo.parede, acabado: mo.acabado, recuo: Math.max(0, Math.min(borda(0, 0), borda(c / 2, 0), borda(c, 0))), altura: l.altura, telhado: l.telhado,
     chao: (x, z) => l.chao(...mapa(x, z)), assente: (x, z) => l.assente(...mapa(x, z)),
     olhares: (v, y0 = Infinity) => v.map((p, i): Olhar => {
       const q = v[(i + 1) % v.length]!;
@@ -902,7 +953,7 @@ export function planejarEdificio(l: LoteDePredio): Edificio | null {
   };
   const [mx, mz] = mapa((cx.x0 + cx.x1) / 2, (cx.z0 + cx.z1) / 2);
   const candidatos: readonly [TipoEdificio, (x: Contexto) => Plano | null][] = l.uso === 'galpao'
-    ? [...(Math.hypot(mx, mz) > 2200 && l.semente % 4 === 0 ? [['cooperativa', cooperativa] as [TipoEdificio, typeof cooperativa]] : []), ['galpao', galpao]]
+    ? [...((l.altura ?? 0) >= SILO || (Math.hypot(mx, mz) > 2200 && l.semente % 4 === 0) ? [['cooperativa', cooperativa] as [TipoEdificio, typeof cooperativa]] : []), ...((l.altura ?? 0) >= SILO ? [['silos', silos] as [TipoEdificio, typeof silos]] : []), ['galpao', galpao]]
     : l.andares >= 6 || reg.area > 900 ? [['torre', torres]] : [['pilotis', pilotis], ['torre', torres]];
   for (const [tipo, planejar] of candidatos) {
     const p = planejar(ctx);

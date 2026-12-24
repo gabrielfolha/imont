@@ -1,5 +1,6 @@
 import { type Acabamento, type Cor, acabamento, cor, misturarCor } from '../cenario/camadas';
 import { enrolar, vidro } from '../cenario/construcao/aberturas';
+import type { PinturaDePredio } from '../cenario/construcao/bairro/cor-de-predio';
 import type { Canteiro } from '../cenario/construcao/corpo';
 import type { Olhar } from '../cenario/construcao/empena';
 import { CONCRETO, type Sorte, chance, entre, escolher } from '../cenario/construcao/paleta';
@@ -45,6 +46,7 @@ export interface Obra {
   terreo: readonly LojaDoTerreo[];
   centro: boolean;
   telhado: TelhadoVisto | undefined;
+  pintura: PinturaDePredio | undefined;
 }
 
 /** As cores do letreiro desta obra. Tira de `r` o mesmo que tiraria sem nome, para o resto da fachada não mudar. */
