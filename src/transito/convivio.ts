@@ -10,6 +10,10 @@ type NaFaixa = 'ninguém' | 'espera' | 'passa';
 
 /** Segundos de gente passando sem parar até quem chega à faixa dar a vez aos carros, e por quanto tempo dá. */
 const [SEGUIDO, DA_A_VEZ] = [12, 7];
+/** Faixa vazia por menos segundos que isto ainda é a mesma leva de gente: não dá tempo de um carro arrancar. */
+const RESPIRO = 2.5;
+/** Segundos a mais, no máximo, que a vez dos carros espera por quem ainda está no meio da faixa. */
+const ACABA_DE_PASSAR = 15;
 
 /** Um carro do trânsito, como quem está a pé o vê. */
 export function carroVisto(m: Motorista): CarroVisto {
@@ -26,8 +30,8 @@ export class Convivio {
   private areas = new Map<string, ReturnType<typeof areaDaFaixa>>();
   private readonly faixas = new Map<string, NaFaixa>();
   private readonly farolDe = new Map<string, string>();
-  /** Onde passa gente sem parar: desde quando e, depois que cansou, até quando é a vez dos carros. */
-  private readonly fluxo = new Map<string, { desde: number; carrosAte: number }>();
+  /** Onde passa gente sem parar: desde quando, em que segundo se viu alguém ali e, depois que cansou, até quando é a vez dos carros. */
+  private readonly fluxo = new Map<string, { desde: number; visto: number; carrosAte: number }>();
 
   constructor(private readonly transito: Transito, private readonly gente: Multidao, travessias: readonly Travessia[]) {
     this.trocarRede(travessias);
@@ -84,11 +88,17 @@ export class Convivio {
   /** Numa faixa sem farol a gente vai aos punhados: depois de um tempo passando, quem chega espera os carros irem. */
   private revezar(): void {
     const { tempo } = this.transito;
-    for (const [id, f] of this.fluxo) if (tempo > f.carrosAte && !this.faixas.has(id)) this.fluxo.delete(id);
-    for (const id of this.faixas.keys()) {
+    for (const [id, f] of this.fluxo) if (tempo > Math.max(f.carrosAte, f.visto + RESPIRO)) this.fluxo.delete(id);
+    for (const [id, como] of this.faixas) {
       const f = this.fluxo.get(id);
-      if (!f || (f.carrosAte > 0 && tempo > f.carrosAte)) this.fluxo.set(id, { desde: tempo, carrosAte: 0 });
-      else if (!f.carrosAte && tempo - f.desde > SEGUIDO) f.carrosAte = tempo + DA_A_VEZ;
+      if (!f || (f.carrosAte > 0 && tempo > f.carrosAte)) {
+        this.fluxo.set(id, { desde: tempo, visto: tempo, carrosAte: 0 });
+        continue;
+      }
+      f.visto = tempo;
+      if (!f.carrosAte && tempo - f.desde > SEGUIDO) f.carrosAte = tempo + DA_A_VEZ;
+      // a vez dos carros só começa quando quem já ia no meio acaba de passar
+      else if (f.carrosAte && como === 'passa') f.carrosAte = Math.max(f.carrosAte, Math.min(tempo, f.desde + SEGUIDO + ACABA_DE_PASSAR) + DA_A_VEZ);
     }
   }
 
