@@ -404,7 +404,7 @@ export class JogoReal {
     const visto = ({ carro, objeto: { pos, rot } }: CarroDaRua) => carroNaRua(carro.ficha, pos, rumoDe(rot), carro.velocidade);
     // a pé, o carro largado é mais um parado na rua; dos outros, só atrapalha o trânsito quem saiu do lugar
     const estorva = (c: CarroDaRua) => (c === dele ? andando : frota.andou(c) > FORA_DO_LUGAR) && Math.hypot(c.objeto.pos[0] - x, c.objeto.pos[2] - z) < ESTORVA;
-    vida.passo(dt, { x, z, aPe: andando ? quem.andante : null, carros: andando ? [] : [visto(dele)], outros: [...frota.carros.filter(estorva).map(visto), ...soltas.caidos.flatMap((forma) => (forma.tipo === 'caixa' ? [{ forma, vx: 0, vz: 0 }] : []))] });
+    vida.passo(dt, { x, z, aPe: andando ? quem.andante : null, carros: andando ? [] : [{ ...visto(dele), ...this.passeio.luzes }], outros: [...frota.carros.filter(estorva).map(visto), ...soltas.caidos.flatMap((forma) => (forma.tipo === 'caixa' ? [{ forma, vx: 0, vz: 0 }] : []))] });
     if ((vista.ha += dt) >= REPARAR && (vista.versao !== frota.versao + quebra.versao || vista.fixos !== vida.fixos)) this.repararNosCarros();
   }
 

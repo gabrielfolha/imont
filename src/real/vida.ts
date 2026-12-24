@@ -178,7 +178,7 @@ export class Vida {
     const multidao = new Multidao(bairro.aPe, new Estorvos([]), 23);
     this.gente = new Gente(multidao, (x, z) => this.passageiros?.altura(x, z) ?? this.chao(x, z));
     const missoes = new Missoes(multidao);
-    this.missoes = multidao.missoes = Object.assign(missoes, { aoSurgir: (p: Pessoa) => this.gente.plantar(p), terreno: this.terreno });
+    this.missoes = multidao.missoes = Object.assign(missoes, { aoSurgir: (p: Pessoa) => this.gente.plantar(p), terreno: this.terreno, naPista: (x: number, z: number) => cidade.ruaPerto(x, z, (v) => v.tipo !== 'servico')?.onde === 'pista' });
     multidao.acompanharFoco(this.visao.escondido, (p) => {
       missoes.recomecar(p);
       this.gente.plantar(p);
@@ -231,7 +231,7 @@ export class Vida {
     }
     const fichas = new Map<string, FichaCarro>(todos.map((q) => [q.ficha.id, q.ficha]));
     this.visitas = new Visitas(transito, gente.multidao, new Vagas((id) => veiculoDe(fichas.get(id)!)), donos.map((d) => d.p), sorteio(91));
-    Object.assign(this.visitas, { palco: this.palco, modelos: this.palco.modelos, escondido, aoSurgir: (p: Pessoa) => gente.plantar(p) });
+    Object.assign(this.visitas, { palco: this.palco, praca: this.missoes, modelos: this.palco.modelos, escondido, aoSurgir: (p: Pessoa) => gente.plantar(p) });
     yield;
     // quem passa na rua é criado e vestido agora, longe dali: quando o jogo começar, é só pôr cada um no lugar
     const { x, z } = this.feito;
