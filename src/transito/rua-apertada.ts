@@ -25,6 +25,8 @@ const PASSANDO = 3.8;
 const TEIMA = 3;
 /** Quantos apertos colados um no outro se tomam de uma vez. */
 const SEGUIDOS = 3;
+/** Mais que isto à esquerda do meio da faixa, em metros, numa rua larga: está na mão dos outros. */
+const FORA_DA_MAO = 0.6;
 /** Quem joga, mais perto disto da nossa beirada, em metros, faz a gente chegar para o canto. */
 const PERTO_DEMAIS = 0.6;
 
@@ -41,6 +43,13 @@ export interface RuaDeTodos {
 
 /** Metade da largura de uma caixa, vista por quem anda no rumo `rumo`. */
 const meiaLargura = (f: Forma2, rumo: number): number => (f.tipo === 'circulo' ? f.r : Math.abs(Math.cos(f.rumo - rumo)) * f.hx + Math.abs(Math.sin(f.rumo - rumo)) * f.hz);
+
+/** As quatro quinas do carro e o meio de cada lado dele. */
+function quinas(m: Motorista): { x: number; z: number }[] {
+  const { x, z, rumo } = m.pose;
+  const [s, c, hx, hz] = [Math.sin(rumo), Math.cos(rumo), m.veiculo.largura / 2, m.veiculo.comprimento / 2];
+  return [-1, 0, 1].flatMap((q) => [-1, 1].map((l) => ({ x: x + s * hz * q + c * hx * l, z: z + c * hz * q - s * hx * l })));
+}
 
 export class RuaApertada {
   readonly folgas: Folgas;
@@ -284,29 +293,34 @@ export class RuaApertada {
 
   /** Alguém da outra mão está no caminho dele: param os dois, e depois de teimar um pouco dá ré quem tem o vão mais perto. */
   private deFrente(m: Motorista, dt: number): Frente | null {
-    let melhor: { metros: number; o: Motorista } | null = null;
+    let melhor: { metros: number; o: Motorista; estreita: boolean } | null = null;
     for (const t of m.rota) {
       if (t.ini > m.s + 22) break;
       const outra = t.ini + t.via.linha.total > m.s ? this.folgas.outra(t.via) : null;
       if (!outra) continue;
-      const aperta = m.contorna > 0 || this.folgas.apertos(t.via).length > 0;
+      const estreita = this.folgas.apertos(t.via).length > 0;
+      // quem acabou de dar a volta em alguém e parou ali ainda está na mão dos outros
+      const fora = (q: Motorista) => q.contorna > 0 || (!estreita && q.lado > FORA_DA_MAO);
+      const aperta = estreita || fora(m);
       for (const o of this.rua.motoristas) {
-        if (o === m || !this.rua.dirige(o) || !(aperta || o.contorna > 0 || o.peloOlho > 0 || o.recua)) continue;
+        if (o === m || !this.rua.dirige(o) || !(aperta || fora(o) || o.peloOlho > 0 || o.recua)) continue;
         const w = o.rota.find((q) => q.via === outra);
         if (!w || o.s < w.ini || o.s - o.veiculo.comprimento > w.ini + outra.linha.total) continue;
         const eixos = o.eixos();
         const q = t.via.linha.achar(eixos[0].x, eixos[0].z);
         const metros = t.ini + q.s - o.veiculo.balanco - m.s;
         // quem dá a volta em alguém não vai pela faixa dele: só passou quando a traseira passou
-        const passou = o.contorna > 0 || o.peloOlho > 0 ? -o.veiculo.comprimento : -0.5;
+        const passou = fora(o) || o.peloOlho > 0 ? -o.veiculo.comprimento : -0.5;
         if (metros < passou || metros > Math.min(22, melhor?.metros ?? 22)) continue;
-        // parado, conta onde ele está; andando, por onde os dois vão estar quando se cruzarem
-        const onde = o.v < 0.3 ? eixos : [-2.5, 0, 2.5].map((d) => o.em(o.s + (metros * o.v) / (m.v + o.v) + d));
+        // parado, conta onde ele está, com as quinas se está torto; andando, por onde os dois vão estar quando se cruzarem
+        const torto = o.v < 0.3 && fora(o);
+        const onde = torto ? quinas(o) : o.v < 0.3 ? eixos : [-2.5, 0, 2.5].map((d) => o.em(o.s + (metros * o.v) / (m.v + o.v) + d));
+        const cabe = torto ? m.veiculo.largura / 2 + 0.2 : (m.veiculo.largura + o.veiculo.largura) / 2 + 0.08;
         const bate = onde.some((p) => {
           const { s, lado } = t.via.linha.achar(p.x, p.z);
-          return Math.abs(m.ladoEm(t.ini + s) - lado) < (m.veiculo.largura + o.veiculo.largura) / 2 + 0.08;
+          return Math.abs(m.ladoEm(t.ini + s) - lado) < cabe;
         });
-        if (bate) melhor = { metros, o };
+        if (bate) melhor = { metros, o, estreita };
       }
     }
     m.teima = melhor && melhor.metros < 6 && m.v < 0.1 ? m.teima + dt : 0;
@@ -315,7 +329,8 @@ export class RuaApertada {
       const { o } = melhor;
       const [eu, ele] = [this.ateOVao(m), this.ateOVao(o)];
       // quem está na mão dos outros volta; senão, o que tem menos para voltar
-      const minha = m.contorna > 0 !== o.contorna > 0 ? m.contorna > 0 : eu < ele || (eu === ele && m.id < o.id);
+      const [euFora, eleFora] = [m, o].map((q) => q.contorna > 0 || (!melhor!.estreita && q.lado > FORA_DA_MAO));
+      const minha = euFora !== eleFora ? euFora : eu < ele || (eu === ele && m.id < o.id);
       if (minha || m.teima > TEIMA * 3) {
         m.teima = minha ? 0 : TEIMA * 2;
         this.rua.darRe(m, Math.min(40, eu === Infinity ? 7 : Math.max(3, eu)));

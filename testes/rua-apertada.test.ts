@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Motorista } from '../src/transito/motorista';
 import { PASSO_RUA, type Transito } from '../src/transito/transito';
-import { type Caixa, ruaCheia } from './apoio-apertada';
+import { type Caixa, FROTA, rua, ruaCheia } from './apoio-apertada';
 import { caixa, encostam } from './apoio-transito';
 
 /** Confere, passo a passo, que ninguém encosta em ninguém, que ninguém mofa parado e que quem muda de lado deu seta. */
@@ -53,4 +53,25 @@ describe('rua de 6 m com carro parado dos dois lados', () => {
     expect(Math.min(...Object.values(passaram))).toBeGreaterThan(8);
     expect(fiscal.desvios).toBeGreaterThan(20);
   }, 120_000);
+});
+
+describe('rua larga', () => {
+  it.each([4, 8, 12])('quem vem a %i m/s para antes de quem ficou parado na mão dele, depois de passar por um carro', (v) => {
+    const { t, entrar } = rua(7, 120);
+    const [torto, vem] = [t.por(FROTA[0]!), t.por(FROTA[1]!)];
+    entrar(torto, 'r:volta', 60, 0);
+    // já desviou, e quem ele passou não o deixa voltar
+    Object.assign(torto, { lado: 2.4, querLado: 0, espera: 12 });
+    entrar(vem, 'r:ida', 10, v);
+    let perto = Infinity;
+    for (let k = 0; k < 40 / PASSO_RUA; k++) {
+      t.avancar(PASSO_RUA + 1e-9);
+      if (!t.naRua(vem) || !t.naRua(torto)) break;
+      expect(encostam(caixa(torto), caixa(vem)), `aos ${t.tempo.toFixed(1)} s`).toBe(false);
+      perto = Math.min(perto, Math.hypot(torto.pose.x - vem.pose.x, torto.pose.z - vem.pose.z));
+    }
+    // chegou até ele, e os dois seguiram
+    expect(perto).toBeLessThan(12);
+    expect(t.naRua(vem) ? vem.s : Infinity).toBeGreaterThan(80);
+  });
 });
