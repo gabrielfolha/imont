@@ -71,8 +71,8 @@ export interface OuvinteDaSala {
   sumiu(m: Membro, volta: boolean): void;
   voltou(m: Membro): void;
   estado(m: Membro, e: Estado, agora: number): void;
-  /** Bytes que não são de carro nem de pessoa: quem cuida do trânsito os confere. */
-  outros(m: Membro, dados: ArrayBuffer, agora: number): void;
+  /** Bytes que não são de carro nem de pessoa: quem cuida do trânsito os confere. Falso: não prestam. */
+  outros(m: Membro, dados: ArrayBuffer, agora: number): boolean;
   trocouDeCarro(m: Membro): void;
   buzina(m: Membro, liga: boolean): void;
   fala(m: Membro, texto: string): void;
@@ -222,8 +222,8 @@ export class Sala {
     if (!m?.conhecido) return;
     const agora = this.agora();
     if (!deGente) {
-      this.vivo(m);
-      return this.ouvinte.outros(m, dados, agora);
+      if (!this.ouvinte.outros(m, dados, agora)) return this.culpar(m);
+      return this.vivo(m);
     }
     const e = ler(dados);
     if (!e) return this.culpar(m);

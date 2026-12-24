@@ -34,12 +34,12 @@ export function meuCarro(p: Pick<Passeio, 'carro' | 'setas' | 'cambio' | 'foto' 
   };
 }
 
-/** O que o meu corpo faz agora, a pé ou passando pela porta. `carona` é o número de quem me leva. */
-export function euMesmo({ quem }: Pick<APe, 'quem'>, t: number, andando = true, carona: number | null = null): EstadoDaPessoa {
+/** O que o meu corpo faz agora, a pé ou passando pela porta. `carona` é o número de quem me leva, `olhar` para onde a câmera aponta, e `noPredio` se passei por uma porta. */
+export function euMesmo({ quem }: Pick<APe, 'quem'>, t: number, andando = true, carona: number | null = null, olhar: number | null = null, noPredio = false): EstadoDaPessoa {
   const { x, y, z, rumo, vx, vz } = quem.andante.corpo;
   const { modo } = quem;
   return {
     tipo: 'pessoa', t, pos: [x, y, z], rumo: Math.atan2(Math.sin(rumo), Math.cos(rumo)), vx: andando ? vx : 0, vz: andando ? vz : 0,
-    modo: modo === 'indo' ? 'aPe' : modo, porta: quem.porta.passandoPor ?? quem.porta.banco, carona,
+    modo: modo === 'indo' ? 'aPe' : modo, porta: quem.porta.passandoPor ?? quem.porta.banco, carona, olhar, noPredio,
   };
 }

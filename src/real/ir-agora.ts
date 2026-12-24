@@ -32,6 +32,26 @@ const nao = (texto: string): Impede => ({ texto, podeSeguir: false });
 /** Quantas vezes o combinado tolera o tempo previsto, em qualquer parte desta condição. */
 const atrasos = (c: Condicao): number[] => ('atrasou' in c ? [c.atrasou] : 'e' in c ? c.e.flatMap(atrasos) : 'ou' in c ? c.ou.flatMap(atrasos) : []);
 
+/** Tudo em que não se pode parar em cima, menos o carro que vai ser levado. */
+export function coisasEmVolta(jogo: JogoReal, { x, z }: { x: number; z: number }, levado: CarroDaRua | null): Forma2[] {
+  const { cidade, passeio, vida, soltas, casa, lote, junto } = jogo;
+  const perto = (o: { x: number; z: number }) => Math.hypot(o.x - x, o.z - z) < EM_VOLTA;
+  const emPe: Forma2[] = [];
+  for (const s of cidade.emPe()) if (perto(s)) emPe.push({ tipo: 'circulo', x: s.x, z: s.z, r: s.nome === 'poste' || s.nome === 'placa' ? 0.2 : 0.5 });
+  return [
+    ...emPe,
+    ...cidade.paradosPerto(x, z, EM_VOLTA).map(noAndar),
+    ...passeio.frota.carros.filter((c) => c !== levado).map(({ objeto }) => noAndar(objeto)),
+    ...(vida?.rodando ?? []).filter(perto).map((p): Forma2 => ({ tipo: 'caixa', x: p.x, z: p.z, rumo: p.rumo, hx: 1, hz: 2.6 })),
+    ...(vida?.gente.multidao.pessoas ?? []).filter(perto).map((p): Forma2 => ({ tipo: 'circulo', x: p.x, z: p.z, r: 0.35 })),
+    ...(vida?.fixos ?? []),
+    ...(junto?.formas ?? []),
+    ...(lote?.estorvos ?? []),
+    ...(casa?.casa.estorvos ?? []),
+    ...soltas.caidos,
+  ];
+}
+
 /** "Ir agora": escurece, leva o carro ou quem anda até o destino, passa o tempo da viagem e clareia com a cidade pronta. */
 export class IrAgora {
   indo = false;
@@ -115,30 +135,10 @@ export class IrAgora {
     jogo.hud.avisar(`Chegou: ${d.nome}`, 'bom', 3);
   }
 
-  /** Tudo em que não se pode parar em cima, menos o carro que vai ser levado. */
-  private coisas({ x, z }: Destino, levado: CarroDaRua | null): Forma2[] {
-    const { cidade, passeio, vida, soltas, casa, lote, junto } = this.jogo;
-    const perto = (o: { x: number; z: number }) => Math.hypot(o.x - x, o.z - z) < EM_VOLTA;
-    const emPe: Forma2[] = [];
-    for (const s of cidade.emPe()) if (perto(s)) emPe.push({ tipo: 'circulo', x: s.x, z: s.z, r: s.nome === 'poste' || s.nome === 'placa' ? 0.2 : 0.5 });
-    return [
-      ...emPe,
-      ...cidade.paradosPerto(x, z, EM_VOLTA).map(noAndar),
-      ...passeio.frota.carros.filter((c) => c !== levado).map(({ objeto }) => noAndar(objeto)),
-      ...(vida?.rodando ?? []).filter(perto).map((p): Forma2 => ({ tipo: 'caixa', x: p.x, z: p.z, rumo: p.rumo, hx: 1, hz: 2.6 })),
-      ...(vida?.gente.multidao.pessoas ?? []).filter(perto).map((p): Forma2 => ({ tipo: 'circulo', x: p.x, z: p.z, r: 0.35 })),
-      ...(vida?.fixos ?? []),
-      ...(junto?.formas ?? []),
-      ...(lote?.estorvos ?? []),
-      ...(casa?.casa.estorvos ?? []),
-      ...soltas.caidos,
-    ];
-  }
-
   private porOCarro(d: Destino): boolean {
     const { jogo } = this;
     const { passeio, entrada, cameras } = jogo;
-    const vaga = vagaPerto(jogo.consulta, this.coisas(d, passeio.dele), passeio.ficha, d);
+    const vaga = vagaPerto(jogo.consulta, coisasEmVolta(jogo, d, passeio.dele), passeio.ficha, d);
     if (!vaga || !passeio.colocar(vaga.x, vaga.z, vaga.rumo)) return false;
     passeio.cambio.estacionar();
     if (passeio.cambio.modo === 'manual') entrada.puxarFreio();
@@ -148,7 +148,7 @@ export class IrAgora {
 
   private porDePe(d: Destino, trazer: boolean): boolean {
     const { jogo, historia: { parados } } = this;
-    let coisas = this.coisas(d, trazer ? parados.carro('meu') : null);
+    let coisas = coisasEmVolta(jogo, d, trazer ? parados.carro('meu') : null);
     let vaga: Pose | null = null;
     if (trazer) {
       const ficha = parados.carro('meu')?.carro.ficha ?? jogo.passeio.ficha;

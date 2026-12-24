@@ -50,12 +50,12 @@ interface Desenhado {
 /** Desenha os carros do trânsito e acende as lanternas deles. A conta de quem anda aonde é do `Transito`. */
 export class TransitoNaTela {
   readonly grupo = new Group();
-  private readonly lote = new LoteDeCarros();
+  private readonly lote: LoteDeCarros;
   private readonly todos: Desenhado[] = [];
   /** O modelo de cada um. */
   readonly fichas = new Map<Motorista, FichaCarro>();
   private readonly sorte: () => number;
-  private readonly gente = new Map<string, ReturnType<typeof aoVolante>>();
+  private readonly gente: Map<string, ReturnType<typeof aoVolante>>;
   private readonly modelos: string[] = [];
   private readonly p: Postura = { pos: new Vector3(), rot: new Quaternion(), giro: 0, esterco: 0, mergulho: 0, rodas: null };
   /** Os carros que estão na física, quando há física. */
@@ -63,21 +63,24 @@ export class TransitoNaTela {
   /** De noite, a luz que cada carro ligado joga na rua. */
   noite: LuzDosCarros | null = null;
 
-  constructor(private readonly transito: Transito, private readonly altura: (x: number, z: number) => number, semente = 7) {
+  /** Com `junto`, os carros vão no mesmo lote do outro desenho: mais carros, e nem uma chamada a mais. */
+  constructor(private readonly transito: Transito, private readonly altura: (x: number, z: number) => number, semente = 7, junto: TransitoNaTela | null = null) {
     this.sorte = sorteio(semente);
-    this.grupo.add(this.lote.grupo);
+    this.lote = junto?.lote ?? new LoteDeCarros();
+    this.gente = junto?.gente ?? new Map();
+    if (!junto) this.grupo.add(this.lote.grupo);
   }
 
   /** Mais um carro na rua, com alguém dirigindo. */
-  por({ ficha, leve }: ModeloDaRua, cor = CORES[Math.floor(this.sorte() * CORES.length)]!): Motorista {
+  por({ ficha, leve }: ModeloDaRua, cor = CORES[Math.floor(this.sorte() * CORES.length)]!, quem?: number): Motorista {
     if (!this.modelos.includes(ficha.id)) this.modelos.push(ficha.id);
-    const cara = (this.modelos.indexOf(ficha.id) * POR_MODELO + Math.floor(this.sorte() * POR_MODELO)) % CARAS;
+    const cara = quem ?? (this.modelos.indexOf(ficha.id) * POR_MODELO + Math.floor(this.sorte() * POR_MODELO)) % CARAS;
     const chave = `${ficha.id} ${cara}`;
     let geometria = this.gente.get(chave);
-    const quem = quemDirige(cara);
-    if (!geometria) this.gente.set(chave, (geometria = aoVolante(ficha, leve(ficha), quem)));
+    const aparencia = quemDirige(cara);
+    if (!geometria) this.gente.set(chave, (geometria = aoVolante(ficha, leve(ficha), aparencia)));
     const m = this.novo(this.transito.por(veiculoDe(ficha)), this.lote.por(ficha, leve, cor, { geometria, material: materialPessoa() }));
-    m.voz = vozDe({ aparencia: quem, id: m.id });
+    m.voz = vozDe({ aparencia, id: m.id });
     m.carro = { ficha: ficha.id, cor, cara };
     return m;
   }

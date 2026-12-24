@@ -32,7 +32,7 @@ import { SemaforosNaRua } from '../transito/semaforo3d';
 import { Transito } from '../transito/transito';
 import { veiculoDe } from '../transito/veiculo';
 import type { PontoDeGente } from '../marcos/conhecidos/marco';
-import { TETO, lotacao } from '../vida/lotacao';
+import { type Lotacao, TETO, lotacao } from '../vida/lotacao';
 import { sumir } from '../vida/andar';
 import { Missoes, type Terreno } from '../vida/missoes';
 import { Palco3D } from '../vida/palco3d';
@@ -106,7 +106,7 @@ export class Vida {
   /** De onde e com que ruas da cidade se fez o bairro de agora. */
   private feito: { x: number; z: number; vias: ConsultaCidade['vias'] };
   private refazendo = false;
-  private readonly naTela: TransitoNaTela;
+  readonly naTela: TransitoNaTela;
   private readonly convivio: Convivio;
   private readonly farois: SemaforosNaRua;
   private readonly pontos: PontosNaRua;
@@ -135,6 +135,10 @@ export class Vida {
   private firmes: Firmes | null = null;
   private pancadas: Pancadas | null = null;
   private comecou = false;
+  /** Quem passa na rua, sempre na mesma ordem e com a mesma cara em todo jogo. */
+  readonly passantes: Pessoa[] = [];
+  /** Em sala, quanto do movimento daqui é por conta deste jogo. */
+  repartir: (cabem: Lotacao) => Lotacao = (cabem) => cabem;
   /** Já vestidos, esperam o jogo começar para ganhar um lugar na calçada. */
   private readonly semLugar: Pessoa[] = [];
   /** Quem joga ainda não viu a rua: quando o jogo começar, todos já podem estar nela, mesmo à vista. */
@@ -180,6 +184,7 @@ export class Vida {
     const missoes = new Missoes(multidao);
     this.missoes = multidao.missoes = Object.assign(missoes, { aoSurgir: (p: Pessoa) => this.gente.plantar(p), terreno: this.terreno, naPista: (x: number, z: number) => cidade.ruaPerto(x, z, (v) => v.tipo !== 'servico')?.onde === 'pista' });
     multidao.acompanharFoco(this.visao.escondido, (p) => {
+      if (missoes.emprestadas.has(p)) return;
       missoes.recomecar(p);
       this.gente.plantar(p);
     });
@@ -241,6 +246,7 @@ export class Vida {
       sumir(p);
       gente.acompanhar();
       this.semLugar.push(p);
+      this.passantes.push(p);
       yield;
     }
     yield* gente.vestir();
@@ -260,7 +266,7 @@ export class Vida {
   terreo: (x: number, z: number) => number | null = () => null;
 
   /** O chão da física, onde ele já carregou; mais longe, o da conta. */
-  private readonly chao = (x: number, z: number): number => this.terreo(x, z) ?? this.mundo?.alturaAbaixo(x, ALTO, z, FUNDO) ?? this.cidade.altura(x, z);
+  readonly chao = (x: number, z: number): number => this.terreo(x, z) ?? this.mundo?.alturaAbaixo(x, ALTO, z, FUNDO) ?? this.cidade.altura(x, z);
 
   /** O que quem anda precisa saber do chão para ir até um banco e sentar nele. */
   private readonly terreno: Terreno = {
@@ -332,10 +338,20 @@ export class Vida {
   private lotar(dt: number, { x, z }: QuemJoga): void {
     if ((this.contou += dt) < RECONTA) return;
     this.contou = 0;
-    const { carros, gente } = lotacao(this.portas(), this.lugares(), x, z, this.minutos);
+    const { carros, gente } = this.repartir(lotacao(this.portas(), this.lugares(), x, z, this.minutos));
     this.transito.entradas.limite = carros;
     this.missoes.limite = gente;
     this.visitas.limite = Math.ceil(carros * VISITAS);
+  }
+
+  /** Todos já têm lugar: na rua, ou à espera de um. */
+  get pronta(): boolean {
+    return this.comecou && this.semLugar.length === 0;
+  }
+
+  /** Alguém chegou perto ou foi embora: conta de novo já no próximo passo. */
+  recontar(): void {
+    this.contou = Infinity;
   }
 
   private visitar(dt: number, eu: QuemJoga): void {

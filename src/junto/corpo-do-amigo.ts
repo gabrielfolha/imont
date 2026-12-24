@@ -154,11 +154,15 @@ export function seCobrem(fa: FichaCarro, a: NoLugar, fb: FichaCarro, b: NoLugar,
   });
 }
 
-interface Dono {
+export interface Dono {
   corpo: CorpoDoAmigo | null;
   readonly ficha: FichaCarro | null;
   /** Onde a rede o quer em `t`; nulo se ele não está na rua. */
   alvo(t: number): { pose: Pose; freando: boolean; demora: number } | null;
+  /** Em quem este corpo encosta; sem isto, em todos. */
+  toca?(outro: Movel): boolean;
+  /** De quão perto de quem joga ele tem corpo; sem isto, o de um amigo. */
+  readonly perto?: { readonly entra: number; readonly sai: number };
 }
 
 /** Todos os corpos de amigos deste mundo, e os passos deles. */
@@ -166,6 +170,7 @@ export class CorposDosAmigos implements NoPasso {
   readonly donos = new Set<Dono>();
   private readonly temp;
   private readonly deQuem = new Map<Movel, CorpoDoAmigo>();
+  private readonly donoDe = new Map<Movel, Dono>();
   private semContatoAntes: Mundo['semContato'];
   /** O relógio da física: a cada passo anda um passo, e a cada quadro se acerta com o de verdade. */
   private t = 0;
@@ -178,7 +183,14 @@ export class CorposDosAmigos implements NoPasso {
     this.envolver();
   }
 
-  private readonly passaPorDentro: Mundo['semContato'] = (a, b) => !!(this.deQuem.get(a)?.atravessa || this.deQuem.get(b)?.atravessa) || this.semContatoAntes(a, b);
+  private readonly passaPorDentro: Mundo['semContato'] = (a, b) => this.deixa(a, b) || this.deixa(b, a) || this.semContatoAntes(a, b);
+
+  /** O corpo `a` deixa o outro passar por dentro dele? */
+  private deixa(a: Movel, outro: Movel): boolean {
+    if (this.deQuem.get(a)?.atravessa) return true;
+    const d = this.donoDe.get(a);
+    return !!d?.toca && !d.toca(outro);
+  }
 
   /** O trânsito põe a regra dele quando chega à rua; a daqui vai por cima. */
   private envolver(): void {
@@ -196,10 +208,12 @@ export class CorposDosAmigos implements NoPasso {
       const { ficha } = d;
       const alvo = d.alvo(this.t);
       const longe = alvo ? Math.hypot(alvo.pose.pos[0] - x, alvo.pose.pos[2] - z) : Infinity;
-      if (d.corpo && (longe > PERTO.sai || d.corpo.ficha !== ficha)) this.largar(d);
-      if (!d.corpo && ficha && alvo && longe < PERTO.entra) {
+      const { entra, sai } = d.perto ?? PERTO;
+      if (d.corpo && (longe > sai || d.corpo.ficha !== ficha)) this.largar(d);
+      if (!d.corpo && ficha && alvo && longe < entra) {
         d.corpo = new CorpoDoAmigo(this.mundo, ficha, this.temp, alvo.pose);
         this.deQuem.set(d.corpo.carro, d.corpo);
+        this.donoDe.set(d.corpo.carro, d);
       }
     }
   }
@@ -207,6 +221,7 @@ export class CorposDosAmigos implements NoPasso {
   largar(d: Dono): void {
     if (!d.corpo) return;
     this.deQuem.delete(d.corpo.carro);
+    this.donoDe.delete(d.corpo.carro);
     d.corpo.destruir();
     d.corpo = null;
   }

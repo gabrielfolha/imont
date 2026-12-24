@@ -37,7 +37,7 @@ function entrar(nome: string, fio: Fio, criou: boolean, o: { minuto?: number; re
   const ouvi: Registro[] = [];
   const conta = (que: string) => (m: Membro, valor?: unknown) => void ouvi.push({ o: que, quem: m.nome, valor });
   const ouvinte: OuvinteDaSala = {
-    chegou: conta('chegou'), sumiu: conta('sumiu'), voltou: conta('voltou'), estado: conta('estado'), outros: conta('outros'), trocouDeCarro: conta('carro'), buzina: conta('buzina'), fala: conta('fala'),
+    chegou: conta('chegou'), sumiu: conta('sumiu'), voltou: conta('voltou'), estado: conta('estado'), outros: (m, dados) => (conta('outros')(m, dados), true), trocouDeCarro: conta('carro'), buzina: conta('buzina'), fala: conta('fala'),
     deitou: () => undefined, amanheceu: () => void ouvi.push({ o: 'amanheceu', quem: nome }), falhou: () => undefined,
   };
   const sala = new Sala({ sessao: o.sessao ?? `sessao-${nome}`, nome, carro: CARRO }, criou, o.minuto ?? 600, ouvinte, () => performance.now() / 1000 + (o.atraso ?? 0));

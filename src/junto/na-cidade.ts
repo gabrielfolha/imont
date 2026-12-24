@@ -11,18 +11,20 @@ import { farolDoJogador } from '../noite/farol';
 import { type Forma2, distancia, formaDoCarro } from '../pessoas/mente/plano';
 import { type CarroVisto, carroNaRua } from '../pessoas/mente/transito-perto';
 import type { CarroComPortas } from '../pessoas/pela-porta';
-import { vagaPerto } from '../real/destino';
+import { coisasEmVolta } from '../real/ir-agora';
 import type { JogoReal } from '../real/jogo-real';
-import { carroNoLugar } from '../real/lugar-livre';
 import { Ouvido } from '../som/ouvido';
 import type { Falante } from '../tela/baloes';
 import type { Dia } from '../tela/relogio-dia';
 import { Amigo } from './amigo';
 import { Boneco } from './boneco';
 import { CarroDoAmigo } from './carro-do-amigo';
-import { CorposDosAmigos, seCobrem } from './corpo-do-amigo';
+import { Chegada, type QuemChega } from './chegada';
+import { CorposDosAmigos } from './corpo-do-amigo';
 import { type CarroNaRede, type Estado, type EstadoDaPessoa, LUZ } from './mensagens';
 import { euMesmo, meuCarro } from './meu-estado';
+import { atrasDaPorta } from './la-dentro';
+import { RuaDividida } from './rua-dividida';
 import { type Membro, type OuvinteDaSala, Sala } from './sala';
 import { BuzinaDeCarro, MotorDoAmigo } from './som';
 import { type NaLista, type NomeNaTela, Nomes } from './tela';
@@ -34,14 +36,12 @@ const CONTA = { andando: 1 / 15, quieto: 0.6, escondido: 0.8 } as const;
 const FOLGA = 0.004;
 /** De quão perto da lataria se pega carona, em metros, e até que velocidade do carro, em m/s. */
 const CARONA = { alcance: 1.6, parado: 0.4 } as const;
-/** Perto assim, em metros, o trânsito e a gente daqui enxergam o carro e a pessoa do amigo. */
-const ESTORVA = 90;
+/** Perto assim, em metros, o trânsito e a gente daqui enxergam o carro e a pessoa do amigo: até onde os carros daqui chegam perto dele. */
+const ESTORVA = 210;
 /** Quem deitou e andou mais que isto, em metros, levantou. */
 const LEVANTOU = 1.6;
 /** Por quantos segundos fica o balão do que ele disse, e a que distância, em metros, ainda se ouve o motor dele. */
 const [BALAO, OUVE] = [6, 70];
-/** Chegou há menos que isto, em segundos: se o carro nasceu em cima do de um amigo, vai para uma vaga ali perto. */
-const CHEGANDO = 25;
 
 /** Um amigo e tudo que é dele na cena. */
 interface NaRua {
@@ -55,6 +55,10 @@ interface NaRua {
   cor: string;
   fala: { texto: string; ate: number } | null;
   buzinando: boolean;
+  /** Está num prédio que aqui não está aberto: a porta por onde entrou, com a altura do nome. */
+  dentro: V3 | null;
+  /** O último lugar da rua em que se viu a pessoa dele. */
+  fora: V3 | null;
   readonly buzina: BuzinaDeCarro;
   readonly motor: MotorDoAmigo;
 }
@@ -87,7 +91,7 @@ export class NaCidade implements OuvinteDaSala {
   private readonly ouvido = new Ouvido();
   private readonly etiquetas = new Nomes();
   private readonly relogio: ReturnType<typeof setInterval>;
-  private readonly entrei = agora();
+  private readonly chegada: Chegada;
   private readonly contei = { carro: -1e3, pessoa: -1e3, modo: '' };
   private meu = '';
   private olhar = 0;
@@ -101,13 +105,18 @@ export class NaCidade implements OuvinteDaSala {
   private cama: [number, number] | null = null;
   private minhasPortas: CarroComPortas | null = null;
   private buzinei = false;
-  /** Os carros e as pessoas dos amigos, como o trânsito daqui os vê. */
+  /** Os carros e as pessoas dos amigos, e os carros da rua deles, como o trânsito daqui os vê. */
   vistos: CarroVisto[] = [];
+  /** O trânsito e a gente de todos; nula enquanto a rua daqui não foi montada. */
+  rua: RuaDividida | null = null;
   /** Milissegundos que isto custou nos últimos quadros, para as medições. */
   custo = 0;
+  /** O mesmo, só da parte do trânsito e da gente de todos. */
+  custoDaRua = 0;
 
   constructor(private readonly jogo: JogoReal, quem: { sessao: string; nome: string }, criou: boolean, private readonly avisos: AvisosDaSala) {
     this.sala = new Sala({ ...quem, carro: this.meuNaRede() }, criou, jogo.dia?.minutos ?? 720, this, agora);
+    this.chegada = new Chegada(this.deQuemChega());
     jogo.hud.raiz.prepend(this.etiquetas.raiz);
     const { passeio } = jogo;
     this.corpos = new CorposDosAmigos(passeio.mundo);
@@ -116,6 +125,7 @@ export class NaCidade implements OuvinteDaSala {
     this.relogio = setInterval(() => {
       this.sala.passo();
       const t = agora();
+      this.rua?.conferir(t);
       if (t - this.contei.carro > CONTA.escondido) this.contarCarro(t, false);
       if (t - this.contei.pessoa > CONTA.escondido) this.contarPessoa(t, false);
     }, 200);
@@ -128,11 +138,16 @@ export class NaCidade implements OuvinteDaSala {
     const amigo = new Amigo(m);
     this.corpos.donos.add(amigo);
     this.todos.set(m, {
-      m, amigo, carro: new CarroDoAmigo(jogo.cena, amigo.ficha, m.carro!), boneco: this.novoBoneco(amigo.cor), portas: null, foto: null, cor: amigo.cor, fala: null, buzinando: false,
+      m, amigo, carro: this.carroDoAmigo(amigo, m), boneco: this.novoBoneco(amigo.cor), portas: null, foto: null, cor: amigo.cor, fala: null, buzinando: false, dentro: null, fora: null,
       buzina: new BuzinaDeCarro(jogo.som, 330 + ((m.sessao.charCodeAt(0) * 53) % 9) * 14), motor: new MotorDoAmigo(jogo.som),
     });
     jogo.hud.avisar(`${m.nome} entrou na sala`, 'bom', 3);
     this.avisos.mudou();
+  }
+
+  private carroDoAmigo({ ficha }: Amigo, { carro }: Membro): CarroDoAmigo {
+    const { jogo } = this;
+    return new CarroDoAmigo(jogo.cena, ficha, carro!, (so) => jogo.aprontar(so));
   }
 
   private novoBoneco(cor: string): Boneco {
@@ -146,6 +161,7 @@ export class NaCidade implements OuvinteDaSala {
   sumiu(m: Membro, volta: boolean): void {
     const d = this.todos.get(m);
     if (!d) return;
+    this.rua?.sumiu(m);
     if (this.de === d) this.cair();
     this.jogo.hud.avisar(volta ? `${m.nome} perdeu a ligação` : `${m.nome} saiu da sala`, '', 3);
     this.esconder(d);
@@ -156,7 +172,7 @@ export class NaCidade implements OuvinteDaSala {
   private esconder(d: NaRua): void {
     d.carro.esconder();
     d.boneco.esconder();
-    d.portas = d.foto = null;
+    d.portas = d.foto = d.dentro = null;
     d.buzinando = false;
     d.buzina.tocar(0, 0);
     d.motor.destruir();
@@ -175,30 +191,62 @@ export class NaCidade implements OuvinteDaSala {
   }
 
   estado(m: Membro, e: Estado, em: number): void {
-    const d = this.todos.get(m);
-    if (!d) return;
-    const primeiro = e.tipo === 'carro' && d.amigo.carro.ultimo === null;
-    d.amigo.chegou(e, em);
-    if (primeiro) this.abrirEspaco(d);
+    this.todos.get(m)?.amigo.chegou(e, em);
   }
 
-  outros(): void {
-    // o trânsito dividido entra aqui
+  outros(m: Membro, dados: ArrayBuffer, em: number): boolean {
+    const [x, z] = this.aqui;
+    return this.rua?.receber(m, dados, em, { x, z }) ?? true;
   }
 
-  /** Quem começa agora nasce sempre no mesmo lugar: o carro de quem chegou por último vai para uma vaga ali perto. */
-  private abrirEspaco(d: NaRua): void {
-    const { jogo } = this;
-    const { passeio, historia } = jogo;
-    const { ordem } = this.sala;
-    if (agora() - this.entrei > CHEGANDO || ordem === null || (d.m.ordem ?? 1e6) > ordem) return;
-    if (historia && historia.parados.meu !== undefined && Math.abs(passeio.carro.velocidade) > 0.3) return;
-    const eu = passeio.foto();
-    const ele = d.amigo.carro.em(agora());
-    if (!seCobrem(passeio.ficha, eu, d.amigo.ficha, ele, 0.3)) return;
-    const [x, , z] = eu.pos;
-    const vaga = vagaPerto(jogo.consulta, [...this.formas, ...jogo.cidade.paradosPerto(x, z, 60).map((p) => carroNoLugar(p)).map((p) => formaDoCarro(passeio.ficha, p.x, p.z, p.rumo))], passeio.ficha, { x, z });
-    if (vaga && passeio.colocar(vaga.x, vaga.z, vaga.rumo)) historia?.saltou();
+  /** Onde está quem joga: a pessoa, ou o carro que ela dirige. */
+  private get aqui(): [x: number, z: number] {
+    const { aPe: { fora, quem }, passeio } = this.jogo;
+    if (fora) return [quem.x, quem.z];
+    const { pos } = passeio.foto();
+    return [pos[0], pos[2]];
+  }
+
+  /** O que a chegada olha e muda no jogo daqui. */
+  private deQuemChega(): QuemChega {
+    const { jogo, sala, todos } = this;
+    const { aPe, cameras, consulta: mapas, entrada, interiores, passeio } = jogo;
+    const saltou = () => jogo.historia?.saltou();
+    return {
+      mapas,
+      get ordem() {
+        return sala.ordem;
+      },
+      get pessoa() {
+        const { quem } = aPe;
+        return quem.modo === 'aPe' && !interiores.dentro ? { x: quem.x, z: quem.z, rumo: quem.andante.rumo } : null;
+      },
+      get carro() {
+        return { ...passeio.foto(), ficha: passeio.ficha, andando: Math.abs(passeio.carro.velocidade) > 0.3 };
+      },
+      amigos: () => [...todos.values()].filter(({ m }) => !m.sumido).map(({ m, amigo: { ficha, carro, pessoa: { ultimo: e } } }) => ({
+        ordem: m.ordem, ficha, carro: carro.ultimo && carro.em(agora()),
+        pessoa: e?.modo === 'aPe' && !e.noPredio && Math.hypot(e.vx, e.vz) < 0.2 ? { x: e.pos[0], z: e.pos[2] } : null,
+      })),
+      coisas: (onde, semOCarro) => coisasEmVolta(jogo, onde, semOCarro ? passeio.dele : null),
+      porDePe: (p) => {
+        const y = passeio.mundo.alturaAbaixo(p.x, mapas.altura(p.x, p.z) + 1.5, p.z, 10);
+        if (y === null) return false;
+        aPe.comecar(p, y);
+        saltou();
+        return true;
+      },
+      estacionar: (p) => {
+        if (!passeio.colocar(p.x, p.z, p.rumo)) return false;
+        if (passeio.dirigindo) {
+          passeio.cambio.estacionar();
+          if (passeio.cambio.modo === 'manual') entrada.puxarFreio();
+          cameras.zerar();
+        }
+        saltou();
+        return true;
+      },
+    };
   }
 
   trocouDeCarro(m: Membro): void {
@@ -208,7 +256,7 @@ export class NaCidade implements OuvinteDaSala {
     if (amigo.trocarDeCarro()) {
       if (this.de === d) this.cair();
       d.carro.destruir();
-      d.carro = new CarroDoAmigo(this.jogo.cena, amigo.ficha, m.carro!);
+      d.carro = this.carroDoAmigo(amigo, m);
       d.portas = null;
     } else d.carro.vestir(m.carro!);
     // o número dele só é certo depois de ele falar com todos
@@ -263,17 +311,18 @@ export class NaCidade implements OuvinteDaSala {
 
   private contarPessoa(t: number, andando: boolean): void {
     this.contei.pessoa = t;
-    this.sala.mandar(euMesmo(this.jogo.aPe, t, andando, this.de?.m.ordem ?? null));
+    const { elements: e } = this.jogo.cameras.camera.matrixWorld;
+    this.sala.mandar(euMesmo(this.jogo.aPe, t, andando, this.de?.m.ordem ?? null, Math.atan2(-e[8]!, -e[10]!), this.jogo.interiores.dentro));
   }
 
   /** Quem dirige conta do carro; quem anda, de si. O que está quieto vai de vez em quando, para quem acabou de chegar. */
-  private contar(t: number, jogando: boolean): void {
+  private contar(t: number, jogando: boolean, roda: boolean): void {
     const { aPe: { quem }, passeio } = this.jogo;
     const { contei } = this;
     const anda = passeio.dirigindo || Math.abs(passeio.carro.velocidade) > 0.05;
-    if (t - contei.carro > (jogando && anda ? CONTA.andando : CONTA.quieto) - FOLGA) this.contarCarro(t, jogando);
+    if (t - contei.carro > (roda && anda ? CONTA.andando : CONTA.quieto) - FOLGA) this.contarCarro(t, roda);
     // o que ele faz na porta é contado na hora
-    const modo = `${quem.modo} ${jogando}`;
+    const modo = `${quem.modo} ${jogando} ${this.jogo.interiores.dentro}`;
     const aPe = quem.modo === 'aPe' || quem.modo === 'indo';
     if (modo === contei.modo && t - contei.pessoa < (jogando && aPe && quem.andante.rapidez > 0.02 ? CONTA.andando : CONTA.quieto) - FOLGA) return;
     contei.modo = modo;
@@ -282,8 +331,11 @@ export class NaCidade implements OuvinteDaSala {
 
   // o que o jogo chama
 
-  /** Uma vez por quadro, com o carro daqui já no lugar e antes da câmera. Com o jogo parado os amigos continuam andando. */
-  quadro(dt: number, jogando: boolean, x: number, z: number): void {
+  /**
+   * Uma vez por quadro, com o carro daqui já no lugar e antes da câmera. Com o jogo parado os amigos continuam andando.
+   * `roda`: a física e a rua daqui andaram neste quadro, ainda que com o jogo em pausa.
+   */
+  quadro(dt: number, jogando: boolean, x: number, z: number, roda: boolean): void {
     const comeco = performance.now();
     const { jogo } = this;
     const { passeio, cameras: { camera } } = jogo;
@@ -295,7 +347,7 @@ export class NaCidade implements OuvinteDaSala {
     for (const d of this.todos.values()) {
       if (d.m.sumido) continue;
       d.amigo.rolar(dt);
-      d.foto = d.amigo.foto(t, jogando ? passeio.entrePassos : null);
+      d.foto = d.amigo.foto(t, roda ? passeio.entrePassos : null);
       if (d.foto) this.desenharCarro(d, d.foto, camera.position, dt);
       this.ouvir(d);
     }
@@ -303,17 +355,32 @@ export class NaCidade implements OuvinteDaSala {
     for (const d of this.todos.values()) {
       const e = d.amigo.pessoa.ultimo;
       const p = d.m.sumido || !e ? null : d.amigo.pessoa.em(t);
-      if (e && p) d.boneco.desenhar(dt, e, p, this.carroDe(d, e), camera.position);
+      if (e && p) d.boneco.desenhar(dt, e, p, this.carroDe(d, e), camera.position, d.dentro !== null);
       if (d.fala && d.fala.ate < t) d.fala = null;
     }
-    this.vistos = this.ver(x, z, t);
+    this.dividir(dt, t, x, z, roda);
+    this.vistos = [...this.ver(x, z, t), ...(this.rua?.vistos ?? [])];
     if ((this.olhar -= dt) <= 0) {
       this.olhar = 0.15;
       this.reparar();
     }
     this.acompanharCarona();
-    this.contar(t, jogando);
+    this.contar(t, jogando, roda);
     this.custo += (performance.now() - comeco - this.custo) * 0.05;
+  }
+
+  /** A rua é a mesma para todos: os carros e a gente de um são os dos outros. */
+  private dividir(dt: number, t: number, x: number, z: number, roda: boolean): void {
+    const { jogo } = this;
+    if (!jogo.vida) return;
+    this.rua ??= new RuaDividida(jogo.vida, jogo.som, jogo.passeio, this.corpos, (dados, para) => this.sala.mandarBytes(dados, para));
+    const amigos = [...this.todos.values()].flatMap((d) => {
+      const pos = d.m.sumido ? null : this.onde(d);
+      return pos ? [{ m: d.m, pos, olhar: d.amigo.pessoa.ultimo?.olhar ?? d.amigo.pessoa.ultimo?.rumo ?? 0 }] : [];
+    });
+    const comeco = performance.now();
+    this.rua.quadro(dt, t, { x, z, ordem: this.sala.ordem }, amigos, roda ? jogo.passeio.entrePassos : null, jogo.cameras.camera);
+    this.custoDaRua += (performance.now() - comeco - this.custoDaRua) * 0.05;
   }
 
   private desenharCarro(d: NaRua, foto: FotoCarro, olho: Vector3, dt: number): void {
@@ -357,33 +424,44 @@ export class NaCidade implements OuvinteDaSala {
   /** O carro e a pessoa de cada um, para o trânsito e a gente daqui não passarem por cima deles. */
   private ver(x: number, z: number, t: number): CarroVisto[] {
     const lista: CarroVisto[] = [];
-    for (const { m, amigo, foto } of this.todos.values()) {
+    for (const { m, amigo, foto, dentro } of this.todos.values()) {
       if (m.sumido) continue;
       const u = amigo.carro.ultimo;
       if (foto && u && Math.hypot(foto.pos[0] - x, foto.pos[2] - z) < ESTORVA) {
         const [e, d] = [amigo.tem(LUZ.ladoE), amigo.tem(LUZ.ladoD)];
         lista.push({ ...carroNaRua(amigo.ficha, foto.pos, rumoDe(foto.rot), ponto(u.vel, girar(foto.rot, [0, 0, 1]))), re: amigo.tem(LUZ.re), seta: e === d ? 0 : e ? 1 : -1, alerta: e && d });
       }
-      const p = amigo.pessoa.ultimo?.modo === 'aPe' ? amigo.pessoa.em(t) : null;
+      const p = amigo.pessoa.ultimo?.modo === 'aPe' && !dentro ? amigo.pessoa.em(t) : null;
       if (p && Math.hypot(p.pos[0] - x, p.pos[2] - z) < ESTORVA) lista.push({ forma: { tipo: 'caixa', x: p.pos[0], z: p.pos[2], rumo: p.rumo, hx: 0.25, hz: 0.25 }, vx: p.vx, vz: p.vz });
     }
     return lista;
   }
 
-  /** Os carros dos amigos no chão: ninguém para em cima deles. */
+  /** Os carros dos amigos no chão, e os da rua deles: ninguém para em cima. */
   get formas(): Forma2[] {
-    return [...this.todos.values()].flatMap(({ amigo, foto }) => (foto ? [formaDoCarro(amigo.ficha, foto.pos[0], foto.pos[2], rumoDe(foto.rot))] : []));
+    return [...[...this.todos.values()].flatMap(({ amigo, foto }) => (foto ? [formaDoCarro(amigo.ficha, foto.pos[0], foto.pos[2], rumoDe(foto.rot))] : [])), ...(this.rua?.formas ?? [])];
   }
 
   /** O que não precisa ser visto a cada quadro. */
   private reparar(): void {
     const { quem } = this.jogo.aPe;
     const meu = this.meuNaRede();
-    const agora = JSON.stringify(meu);
-    if (this.meu && this.meu !== agora) this.sala.mudar({ carro: meu });
-    this.meu = agora;
+    const escrito = JSON.stringify(meu);
+    if (this.meu && this.meu !== escrito) this.sala.mudar({ carro: meu });
+    this.meu = escrito;
     if (this.cama && Math.hypot(quem.x - this.cama[0], quem.z - this.cama[1]) > LEVANTOU) this.deitar(false);
+    this.chegada.passo(agora());
     this.perto = this.aoAlcance();
+    for (const d of this.todos.values()) this.entrouNumPredio(d);
+  }
+
+  /** O prédio em que ele entrou pode não estar aberto aqui: ele some na porta, e o nome espera ali. */
+  private entrouNumPredio(d: NaRua): void {
+    const { amigo: { pessoa }, m } = d;
+    if (m.sumido || pessoa.ultimo?.modo !== 'aPe') return void (d.dentro = d.fora = null);
+    const { pos } = pessoa.em(agora())!;
+    d.dentro = pessoa.ultimo.noPredio ? atrasDaPorta(this.jogo, pos, d.fora) : null;
+    if (!pessoa.ultimo.noPredio) d.fora = pos;
   }
 
   // a hora
@@ -413,7 +491,7 @@ export class NaCidade implements OuvinteDaSala {
 
   private aoAlcance(): NaRua | null {
     const { aPe: { quem }, passeio } = this.jogo;
-    if (quem.modo !== 'aPe' || quem.ocupado) return null;
+    if (quem.modo !== 'aPe' || quem.ocupado || this.jogo.interiores.dentro) return null;
     let melhor: NaRua | null = null;
     let menor: number = CARONA.alcance;
     for (const d of this.todos.values()) {
@@ -539,6 +617,7 @@ export class NaCidade implements OuvinteDaSala {
   }
 
   private alto(d: NaRua): V3 {
+    if (d.dentro) return d.dentro;
     if (d.boneco.visivel) return d.boneco.alto;
     return d.foto ? soma(d.foto.pos, [0, d.amigo.ficha.altura + 0.22, 0]) : [0, -1e3, 0];
   }
@@ -550,14 +629,14 @@ export class NaCidade implements OuvinteDaSala {
 
   private get nomes(): NomeNaTela[] {
     return [...this.todos.values()].flatMap((d): NomeNaTela[] => {
-      if (d.m.sumido || !(d.foto || d.boneco.visivel) || d === this.de) return [];
+      if (d.m.sumido || !(d.foto || d.boneco.visivel || d.dentro) || d === this.de) return [];
       const { carona = null, modo } = d.amigo.pessoa.ultimo ?? {};
       const passageiro = carona !== null && modo !== 'aPe';
       // quem vai do lado de quem joga não precisa de nome na frente da rua
       if (passageiro && carona === this.sala.ordem && modo === 'dentro') return [];
       const [x, y, z] = this.alto(d);
       // os dois do mesmo carro não escrevem um em cima do outro
-      return [{ nome: d.m.nome, cor: d.cor, onde: [x, passageiro ? y + 0.42 : y, z] }];
+      return [{ nome: d.dentro ? `${d.m.nome}, lá dentro` : d.m.nome, cor: d.cor, onde: [x, passageiro ? y + 0.42 : y, z] }];
     });
   }
 
@@ -571,9 +650,7 @@ export class NaCidade implements OuvinteDaSala {
 
   /** Quem está na sala, para a página do menu. */
   get lista(): NaLista[] {
-    const { aPe: { fora, quem }, passeio } = this.jogo;
-    const { pos } = passeio.foto();
-    const [x, z] = fora ? [quem.x, quem.z] : [pos[0], pos[2]];
+    const [x, z] = this.aqui;
     return this.sala.amigos.flatMap((m) => {
       const d = this.todos.get(m);
       if (!d) return [];
@@ -594,6 +671,7 @@ export class NaCidade implements OuvinteDaSala {
     if (this.de) this.cair();
     if (this.sala.deitado) this.deitar(false);
     this.sala.sair();
+    this.rua?.sair();
     for (const d of [...this.todos.values()]) {
       this.esconder(d);
       this.tirar(d);

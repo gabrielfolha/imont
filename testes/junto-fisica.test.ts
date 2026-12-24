@@ -55,7 +55,7 @@ async function jogador(nome: string, fio: Fio, criou: boolean, rede: RedeRuim, o
     },
     voltou: () => undefined,
     estado: (m, e, t) => amigos.get(m.id)!.chegou(e, t),
-    outros: () => undefined, trocouDeCarro: () => undefined, buzina: () => undefined, fala: () => undefined, deitou: () => undefined, amanheceu: () => undefined, falhou: () => undefined,
+    outros: () => true, trocouDeCarro: () => undefined, buzina: () => undefined, fala: () => undefined, deitou: () => undefined, amanheceu: () => undefined, falhou: () => undefined,
   };
   const sala = new Sala({ sessao: `sessao-${nome}`, nome, carro: { ...CARRO, id: p.ficha.id } }, criou, criou ? 700 : 900, ouvinte, agora);
   sala.ligar(abrirLocal(nome, fio, sala.naRede, rede));
