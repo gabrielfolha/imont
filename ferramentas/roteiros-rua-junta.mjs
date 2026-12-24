@@ -8,7 +8,7 @@ const [NOMES, PEQUENA] = [['ana', 'beto', 'caio', 'duda', 'enzo', 'fabi'], { wid
 /** Anota, a cada quadro, o que está na rua desta janela, e o que surgiu ou sumiu à vista de quem joga nela. */
 const vigiar = (p) => p.evaluate(() => {
   const { jogo } = window.__imont;
-  const v = (window.__vigia = { surgiu: [], sumiu: [], amostras: [], vaos: [], lentos: [], cheios: [], cpus: [], amostrar: true, fim: false });
+  const v = (window.__vigia = { surgiu: [], sumiu: [], amostras: [], vaos: [], lentos: [], cheios: [], estreias: [], cpus: [], amostrar: true, fim: false });
   let antes = null;
   let quadro = 0;
   // quanto o processador trabalhou em cada quadro do jogo: o resto da demora é da placa ou de outra janela
@@ -32,6 +32,18 @@ const vigiar = (p) => p.evaluate(() => {
   const { r } = jogo.video;
   const naPlaca = () => ({ programas: r.info.programs.length, malhas: r.info.memory.geometries, texturas: r.info.memory.textures });
   let tinha = naPlaca();
+  /** Que malhas da cena usam estes programas. */
+  const deQuem = (novos) => {
+    const usam = new Map(novos.map((q) => [q, []]));
+    jogo.cena.traverse((o) => {
+      for (const m of [o.material ?? []].flat()) for (const q of r.properties.get(m)?.programs?.values() ?? []) if (usam.has(q)) {
+        const pais = [];
+        for (let a = o; a && a !== jogo.cena; a = a.parent) pais.push(a.name || a.type);
+        usam.get(q).push(`${o.isInstancedMesh ? 'copias ' : ''}${o.isBatchedMesh ? 'lote ' : ''}${pais.join('<')}`);
+      }
+    });
+    return [...usam].map(([q, l]) => `${q.name || 'sem nome'} ${q.cacheKey.length} usado por ${l.length}: ${l[0] ?? 'ninguém na cena'}`);
+  };
   // de que foi feito cada quadro demorado
   for (const [o, nome, chave] of [[jogo.vida.elenco, 'criar', 'criar'], [r, 'compile', 'compilar'], [r.shadowMap, 'render', 'sombra'], [jogo.junto, 'quadro', 'junto'], [jogo.cidade, 'atualizar', 'cidade'], [jogo.passeio, 'avancar', 'fisica'], [jogo, 'viver', 'viver'], [jogo.vida, 'desenhar', 'vida'], [r, 'render', 'placa'], [jogo.interiores, 'passo', 'interiores']]) medir(o, nome, (ms) => (partes[chave] = (partes[chave] ?? 0) + ms));
   v.soltar = () => soltar.forEach((f) => f());
@@ -43,6 +55,7 @@ const vigiar = (p) => p.evaluate(() => {
     if (quadro) v.lentos.push([Math.round(t - quadro), +(v.cpus.at(-1) ?? 0).toFixed(1), +cpu.toFixed(1), +((performance.now() - inicio) / 1000).toFixed(1), Object.fromEntries([deAntes, partes].flatMap((q, i) => Object.entries(q).filter(([, ms]) => ms > 4).map(([k, ms]) => [i ? k : `${k}-antes`, Math.round(ms)])))]);
     v.cpus.push(cpu);
     const tem = naPlaca();
+    if (tem.programas > tinha.programas) v.estreias.push([+((performance.now() - inicio) / 1000).toFixed(1), Math.round(cpu), ...deQuem(r.info.programs.slice(tinha.programas))]);
     if (cpu > 40) v.cheios.push([+((performance.now() - inicio) / 1000).toFixed(1), Math.round(cpu), ...Object.keys(tem).map((k) => tem[k] - tinha[k]), partes, r.info.programs.slice(tinha.programas).map((q) => `${q.name} ${q.type ?? ''}`)]);
     tinha = tem;
     [cpu, deAntes, partes] = [0, partes, {}];
@@ -76,7 +89,7 @@ const colher = (p) => p.evaluate(() => {
   v.soltar();
   const cpus = v.cpus.sort((a, b) => a - b);
   const vaos = v.vaos.sort((a, b) => a - b);
-  return { cheios: v.cheios.slice(0, 12), lentos: v.lentos.sort((a, b) => b[0] - a[0]).slice(0, 5), cpu: { metade: +cpus[cpus.length >> 1].toFixed(1), quase: +cpus[Math.floor(cpus.length * 0.95)].toFixed(1), maior: +cpus.at(-1).toFixed(1) }, surgiu: v.surgiu, sumiu: v.sumiu, amostras: v.amostras, quadro: { metade: +vaos[vaos.length >> 1].toFixed(1), quase: +vaos[Math.floor(vaos.length * 0.95)].toFixed(1), maior: +vaos.at(-1).toFixed(1), quantos: vaos.length } };
+  return { estreias: v.estreias.slice(0, 20), cheios: v.cheios.slice(0, 12), lentos: v.lentos.sort((a, b) => b[0] - a[0]).slice(0, 5), cpu: { metade: +cpus[cpus.length >> 1].toFixed(1), quase: +cpus[Math.floor(cpus.length * 0.95)].toFixed(1), maior: +cpus.at(-1).toFixed(1) }, surgiu: v.surgiu, sumiu: v.sumiu, amostras: v.amostras, quadro: { metade: +vaos[vaos.length >> 1].toFixed(1), quase: +vaos[Math.floor(vaos.length * 0.95)].toFixed(1), maior: +vaos.at(-1).toFixed(1), quantos: vaos.length } };
 });
 
 /** Quantos dos que estão perto dos dois jogadores numa janela também estão na outra, no mesmo instante da sala, e a quantos metros do mesmo lugar. */
@@ -101,7 +114,7 @@ function iguais(a, b, o, ate) {
   const media = (l) => n(l.reduce((p, q) => p + q, 0) / (l.length || 1));
   return `${media(quantos)} perto, faltam ${media(faltas)}; metade a ${n(erros[erros.length >> 1] ?? NaN)} m, 95% a ${n(erros[Math.floor(erros.length * 0.95)] ?? NaN)} m`;
 }
-const contar = (nome, v) => console.log(`${nome}: surgiram à vista ${v.surgiu.length} ${JSON.stringify(v.surgiu.slice(0, 8))}, sumiram ${v.sumiu.length} ${JSON.stringify(v.sumiu.slice(0, 8))}; quadro ${JSON.stringify(v.quadro)} cpu ${JSON.stringify(v.cpu)} os piores [ms, cpu de antes, cpu, aos s, partes] ${JSON.stringify(v.lentos)}${v.cheios.length ? `\n  quadros de mais de 40 ms [aos s, ms, programas, malhas, texturas, partes, quais programas] ${JSON.stringify(v.cheios)}` : ''}`);
+const contar = (nome, v) => console.log(`${nome}: surgiram à vista ${v.surgiu.length} ${JSON.stringify(v.surgiu.slice(0, 8))}, sumiram ${v.sumiu.length} ${JSON.stringify(v.sumiu.slice(0, 8))}; quadro ${JSON.stringify(v.quadro)} cpu ${JSON.stringify(v.cpu)} os piores [ms, cpu de antes, cpu, aos s, partes] ${JSON.stringify(v.lentos)}${v.cheios.length ? `\n  quadros de mais de 40 ms [aos s, ms, programas, malhas, texturas, partes, quais programas] ${JSON.stringify(v.cheios)}` : ''}${v.estreias.length ? `\n  materiais que estrearam andando [aos s, ms, quais] ${JSON.stringify(v.estreias)}` : ''}`);
 const comparar = (nomes, vs) => {
   for (let i = 0; i < vs.length; i++) for (let j = 0; j < vs.length; j++) if (i !== j && (i === 0 || j === 0)) console.log(`o que ${nomes[i]} vê e ${nomes[j]} também: carros ${iguais(vs[i], vs[j], 'carros', 80)} | gente ${iguais(vs[i], vs[j], 'gente', 45)}`);
 };
