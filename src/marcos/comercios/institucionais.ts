@@ -6,6 +6,7 @@ import { duasAguas } from '../../cenario/construcao/telhados';
 import type { Malha, P3 } from '../../cenario/malha';
 import { cruz, disco, janelaArco } from '../conhecidos/arcos';
 import { recorteIcone } from '../letras';
+import { deVerdade, marcaDe } from '../marca';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
   ACM, ALUMINIO, BRANCO, type Obra, anotarCorpo, anotarSolido, embasamento, escrever, fachadaDeVidro, janelaAlta, legivel, marquise, noChao, painel, piso as chaoDe, portaDeAco, retanguloDentro, subida, vagasNaFrente, vidroRaso,
@@ -103,8 +104,9 @@ export function escola(o: Obra): void {
   const placaL = Math.min(n1 - n0, 13);
   if (placaL > 3) {
     const nx = e0 > L - e1 ? n1 - placaL : n0;
-    painel(o, nx, nx + placaL, topo - 0.5, topo + 0.62, 0, 0.14, ACM(forte, 0.25), 'fedcb', 2.2);
-    escrever(o, o.nome, nx + 0.3, nx + placaL - 0.3, topo - 0.36, topo + 0.48, 0.145, legivel(ACM(forte), '#f4f1e8'), { relevo: 0.03 });
+    const [fundo, letra] = marcaDe('escola', o.sabido, [forte, '#f4f1e8', ''], o.sorteLado(97)());
+    painel(o, nx, nx + placaL, topo - 0.5, topo + 0.62, 0, 0.14, ACM(fundo, 0.25), 'fedcb', 2.2);
+    escrever(o, o.nome, nx + 0.3, nx + placaL - 0.3, topo - 0.36, topo + 0.48, 0.145, legivel(ACM(fundo), letra), { relevo: 0.03 });
   } else escrever(o, o.nome, e0 + 0.15, e1 - 0.15, piso + 2.85, piso + 3.5, 0.62, legivel(ACM(segunda), '#f4f1e8'));
   o.x.letra(m, recorteIcone('lapis'), (porta[0] + porta[1]) / 2 - 0.6, (porta[0] + porta[1]) / 2 + 0.6, topo - 0.4, topo + 0.8, 0.61, [0.96, 0.95, 0.9], 0.2);
   marquise(o, e0, e1, piso + 2.62, 1.8, 0.14, CONCRETO);
@@ -311,16 +313,17 @@ export function hospital(o: Obra): void {
     vaosCima: (_, y, l) => (l > 3 ? salas(o, y, 0.4, l - 0.4, BRANCO, 1.9, 1.45, 1) : []),
   });
   for (let k = 0; k < o.andares; k++) m.caixa(0, L, piso + 3.9 + k * 3.3 - 0.12, piso + 3.9 + k * 3.3 + 0.1, 0, 0.1, ACM(forte, 0.25), 'fcb');
-  // faixa forte de cima a baixo com a cruz
+  // faixa forte de cima a baixo com a cruz; com o nome de verdade ela é grafite, como em toda placa de rede
+  const [fundo, letra] = marcaDe('hospital', o.sabido, [forte, '#ffffff', ''], 0);
   const [f0, f1] = [Math.max(0, porta[0] - 1.9), Math.min(L, porta[1] + 1.9)];
   if (o.andares > 1) {
-    painel(o, f0, f1, piso + 3.6, topo + 1.9, 0, 0.35, ACM(forte), 'fedcb', 1.7);
+    painel(o, f0, f1, piso + 3.6, topo + 1.9, 0, 0.35, ACM(fundo), 'fedcb', 1.7);
     const lado = Math.min(2.2, f1 - f0 - 1);
     o.x.letra(m, recorteIcone('cruz'), (f0 + f1) / 2 - lado / 2, (f0 + f1) / 2 + lado / 2, topo - lado * 0.6, topo + lado * 0.4, 0.36, [0.97, 0.97, 0.95], 1);
   }
   marquise(o, porta[0] - 1.4, porta[1] + 1.4, piso + 3.0, Math.min(3.5, 1.4 + o.recuo * 0.4), 0.3, ACM(forte));
-  if (o.andares > 1) escrever(o, o.nome, f0 + 0.25, f1 - 0.25, piso + 3.75, piso + 4.6, 0.36, '#ffffff', { relevo: 0.05, brilho: 0.9 });
-  else escrever(o, o.nome, Math.max(0.6, (f0 + f1) / 2 - 7), Math.min(L - 0.6, (f0 + f1) / 2 + 7), piso + 3.42, piso + 4.2, 0.12, forte, { relevo: 0.08, brilho: 0.9 });
+  if (o.andares > 1) escrever(o, o.nome, f0 + 0.25, f1 - 0.25, piso + 3.75, piso + 4.6, 0.36, letra, { relevo: 0.05, brilho: 0.9 });
+  else escrever(o, o.nome, Math.max(0.6, (f0 + f1) / 2 - 7), Math.min(L - 0.6, (f0 + f1) / 2 + 7), piso + 3.42, piso + 4.2, 0.12, deVerdade('hospital', o.sabido) ? fundo : forte, { relevo: 0.08, brilho: 0.9 });
   subida(o, porta[0], porta[1], piso);
   marcarPorta(o, (porta[0] + porta[1]) / 2, 1.2);
   if (temPS) {
