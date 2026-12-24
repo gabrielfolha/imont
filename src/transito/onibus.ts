@@ -62,10 +62,12 @@ export class LinhaDeOnibus {
 
   /** Numa rua estreita ele vai um palmo para o lado livre, longe dos carros parados. */
   private aperto(m: Motorista): number {
-    const { livre } = m.trecho(m.s + 4).via;
+    const { livre, aoLado } = m.trecho(m.s + 4).via;
     if (!livre) return 0;
+    // com outra faixa no mesmo sentido, o palmo é de quem vem nela
+    const palmo = aoLado?.mesmoSentido ? 0.16 : 0.35;
     const falta = (d: number) => Math.max(0, m.veiculo.largura / 2 + 0.12 - d);
-    return Math.max(-0.35, Math.min(0.35, falta(livre.direita) - falta(livre.esquerda)));
+    return Math.max(-palmo, Math.min(palmo, falta(livre.direita) - falta(livre.esquerda)));
   }
 
   /** Metros até onde precisa parar no ponto, ou nulo se não há ponto à frente. */
