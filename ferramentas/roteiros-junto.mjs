@@ -19,7 +19,7 @@ export async function segunda(pagina, link, tela = null) {
   outra.on('pageerror', (e) => erros.push(`exceção: ${e.message}`));
   await outra.addInitScript(() => localStorage.getItem('imont') === null && localStorage.setItem('imont', JSON.stringify({ opcoes: { caixa: 'automatico' } })));
   await outra.goto(link);
-  await outra.waitForFunction(() => window.__imont && window.__imont.jogo.vida !== null, null, { timeout: 60_000 });
+  await outra.waitForFunction(() => window.__imont && window.__imont.jogo.vida !== null, null, { timeout: 120_000 });
   return { outra, erros };
 }
 

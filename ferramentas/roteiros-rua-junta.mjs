@@ -8,14 +8,25 @@ const [NOMES, PEQUENA] = [['ana', 'beto', 'caio', 'duda', 'enzo', 'fabi'], { wid
 /** Anota, a cada quadro, o que está na rua desta janela, e o que surgiu ou sumiu à vista de quem joga nela. */
 const vigiar = (p) => p.evaluate(() => {
   const { jogo } = window.__imont;
-  const v = (window.__vigia = { surgiu: [], sumiu: [], amostras: [], vaos: [], lentos: [], amostrar: true, fim: false });
+  const v = (window.__vigia = { surgiu: [], sumiu: [], amostras: [], vaos: [], lentos: [], cpus: [], amostrar: true, fim: false });
   let antes = null;
   let quadro = 0;
+  // quanto o processador trabalhou em cada quadro do jogo: o resto da demora é da placa ou de outra janela
+  let cpu = 0;
+  const original = jogo.quadro;
+  jogo.quadro = (...a) => {
+    const antes = performance.now();
+    original.apply(jogo, a);
+    cpu = Math.max(cpu, performance.now() - antes);
+  };
+  v.soltar = () => (jogo.quadro = original);
   const inicio = performance.now();
   const laco = (t) => {
     if (v.fim) return;
     if (quadro) v.vaos.push(t - quadro);
-    if (quadro && t - quadro > 40) v.lentos.push(`${((performance.now() - inicio) / 1000).toFixed(1)} s: ${Math.round(t - quadro)} ms, ${JSON.stringify(jogo.junto?.rua?.espelho.medidas)}`);
+    if (quadro) v.lentos.push([Math.round(t - quadro), +cpu.toFixed(1), +((performance.now() - inicio) / 1000).toFixed(1)]);
+    v.cpus.push(cpu);
+    cpu = 0;
     quadro = t;
     const { vida, junto, aPe, passeio, cidade } = jogo;
     const { transito, visao } = vida;
@@ -43,8 +54,10 @@ const vigiar = (p) => p.evaluate(() => {
 const colher = (p) => p.evaluate(() => {
   const v = window.__vigia;
   v.fim = true;
+  v.soltar();
+  const cpus = v.cpus.sort((a, b) => a - b);
   const vaos = v.vaos.sort((a, b) => a - b);
-  return { lentos: v.lentos, surgiu: v.surgiu, sumiu: v.sumiu, amostras: v.amostras, quadro: { metade: +vaos[vaos.length >> 1].toFixed(1), quase: +vaos[Math.floor(vaos.length * 0.95)].toFixed(1), maior: +vaos.at(-1).toFixed(1), quantos: vaos.length } };
+  return { lentos: v.lentos.sort((a, b) => b[0] - a[0]).slice(0, 5), cpu: { metade: +cpus[cpus.length >> 1].toFixed(1), quase: +cpus[Math.floor(cpus.length * 0.95)].toFixed(1), maior: +cpus.at(-1).toFixed(1) }, surgiu: v.surgiu, sumiu: v.sumiu, amostras: v.amostras, quadro: { metade: +vaos[vaos.length >> 1].toFixed(1), quase: +vaos[Math.floor(vaos.length * 0.95)].toFixed(1), maior: +vaos.at(-1).toFixed(1), quantos: vaos.length } };
 });
 
 /** Quantos dos que estão perto dos dois jogadores numa janela também estão na outra, no mesmo instante da sala, e a quantos metros do mesmo lugar. */
@@ -69,7 +82,7 @@ function iguais(a, b, o, ate) {
   const media = (l) => n(l.reduce((p, q) => p + q, 0) / (l.length || 1));
   return `${media(quantos)} perto, faltam ${media(faltas)}; metade a ${n(erros[erros.length >> 1] ?? NaN)} m, 95% a ${n(erros[Math.floor(erros.length * 0.95)] ?? NaN)} m`;
 }
-const contar = (nome, v) => console.log(`${nome}: surgiram à vista ${v.surgiu.length} ${JSON.stringify(v.surgiu.slice(0, 8))}, sumiram ${v.sumiu.length} ${JSON.stringify(v.sumiu.slice(0, 8))}; quadro ${JSON.stringify(v.quadro)} ${v.lentos.join('; ')}`);
+const contar = (nome, v) => console.log(`${nome}: surgiram à vista ${v.surgiu.length} ${JSON.stringify(v.surgiu.slice(0, 8))}, sumiram ${v.sumiu.length} ${JSON.stringify(v.sumiu.slice(0, 8))}; quadro ${JSON.stringify(v.quadro)} cpu ${JSON.stringify(v.cpu)} os piores [ms, cpu, aos s] ${JSON.stringify(v.lentos)}`);
 const comparar = (nomes, vs) => {
   for (let i = 0; i < vs.length; i++) for (let j = 0; j < vs.length; j++) if (i !== j && (i === 0 || j === 0)) console.log(`o que ${nomes[i]} vê e ${nomes[j]} também: carros ${iguais(vs[i], vs[j], 'carros', 80)} | gente ${iguais(vs[i], vs[j], 'gente', 45)}`);
 };
@@ -184,12 +197,15 @@ async function mais(link, pagina, quantos, tela) {
 }
 const fotografar = (nome, paginas) => Promise.all(paginas.map((p, i) => p.screenshot({ path: saida(`${nome}-${NOMES[i]}`) })));
 
+const MINUSCULA = { width: 240, height: 150 };
+/** `tela` é a de cada foto; para abrir e para medir, todas as outras ficam minúsculas, que a placa de vídeo é uma só. */
 async function varios(pagina, quantos, tela, onde, nome) {
-  if (tela) await pagina.setViewportSize(tela);
-  const { outra, erros, link } = await juntar(pagina, null, tela);
-  const paginas = [pagina, outra, ...(await mais(link, pagina, quantos, tela))];
-  for (const [i, p] of paginas.entries()) await por(p, onde[i]);
+  await pagina.setViewportSize(quantos > 3 ? MINUSCULA : tela);
+  const { outra, erros, link } = await juntar(pagina, null, quantos > 3 ? MINUSCULA : tela);
+  const paginas = [pagina, outra, ...(await mais(link, pagina, quantos, quantos > 3 ? MINUSCULA : tela))];
+  await Promise.all(paginas.map((p, i) => por(p, onde[i])));
   await pagina.waitForTimeout(16_000);
+  if (quantos > 3) await Promise.all(paginas.map((p) => p.setViewportSize(tela)));
   console.log('a sala:', JSON.stringify(await Promise.all(paginas.map(naSala))));
   await Promise.all(paginas.map(vigiar));
   await pagina.waitForTimeout(5000);
@@ -198,12 +214,47 @@ async function varios(pagina, quantos, tela, onde, nome) {
   const vs = await Promise.all(paginas.map(colher));
   comparar(NOMES, vs);
   vs.forEach((v, i) => contar(NOMES[i], v));
+  // uma janela por vez do tamanho de um jogo de verdade: a de quem simula a rua e a de quem só a recebe
+  for (const k of [0, 1]) {
+    await Promise.all(paginas.map((p, i) => p.setViewportSize(i === k ? { width: 1100, height: 700 } : MINUSCULA)));
+    await pagina.waitForTimeout(1500);
+    await vigiar(paginas[k]);
+    await pagina.waitForTimeout(5000);
+    contar(`${NOMES[k]} numa janela de 1100 por 700, com ${quantos} na sala`, await colher(paginas[k]));
+  }
   const ms = await Promise.all(paginas.map(medidas));
   ms.forEach((m, i) => console.log(NOMES[i], JSON.stringify(m)));
   fim(erros);
 }
 export const juntoTres = ({ pagina }) => varios(pagina, 3, { width: 900, height: 560 }, [naRua(0), naRua(-11), naRua(-22)], 'junto-30-tres');
 export const juntoSeis = ({ pagina }) => varios(pagina, 6, PEQUENA, [0, 1, 2, 3, 4, 5].map((i) => naRua(-9 * i)), 'junto-31-seis');
+
+/** O jogo sem sala nenhuma: não abre ligação, não baixa nada de rede, e a mesma volta de carro serve para comparar os quadros. */
+export async function juntoSozinho({ pagina }) {
+  const [pedidos, ligacoes] = [[], []];
+  pagina.on('request', (r) => pedidos.push(r.url()));
+  pagina.on('websocket', (w) => ligacoes.push(w.url()));
+  await pagina.addInitScript(() => {
+    const Original = window.RTCPeerConnection;
+    window.__pares = 0;
+    window.RTCPeerConnection = function (...a) {
+      window.__pares++;
+      return new Original(...a);
+    };
+  });
+  await pagina.reload();
+  await pagina.waitForFunction(() => window.__imont && window.__imont.jogo.vida !== null, null, { timeout: 60_000 });
+  await pagina.evaluate(() => window.__imont.comandar({ freioMao: 1, tras: 1 }));
+  await botao(pagina, /^(Continuar|Jogar)$/);
+  await por(pagina, naRua(11));
+  await pagina.waitForTimeout(12_000);
+  await vigiar(pagina);
+  await dirigir(pagina, 11);
+  await pagina.waitForTimeout(24_000);
+  contar('sozinho', await colher(pagina));
+  const deRede = pedidos.filter((u) => /direto|na-cidade|trystero/.test(u) || !/^(http:\/\/127\.0\.0\.1|data:|blob:)/.test(u));
+  console.log(`pedidos ${pedidos.length}, de rede ou de fora: ${JSON.stringify(deRede)}; ligações abertas ${ligacoes.length}, pares ${await pagina.evaluate(() => window.__pares)}`);
+}
 
 /** Beto entra a pé numa loja que na tela de Ana está fechada; ela o vê sumir na porta, chega perto, e o vê lá dentro. */
 export async function juntoPredio({ pagina, foto }) {
@@ -271,6 +322,7 @@ export async function juntoPredio({ pagina, foto }) {
   await pagina.evaluate((l) => window.__naPorta(l, 11, 5, Math.PI + 0.42), loja.lugar);
   await esperar(pagina, () => window.__imont.jogo.interiores.atual === null, null, 15_000).catch(() => console.log('o interior dela não desmontou'));
   console.log('ela se afastou:', await comoAnaVe());
+  await outra.evaluate(() => window.__imont.jogo.pausar(false));
   await outra.evaluate((l) => window.__naPorta(l, 1.6, 0, 0), loja.lugar);
   await pagina.waitForTimeout(900);
   console.log('ele saiu:', await comoAnaVe());

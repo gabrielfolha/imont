@@ -181,11 +181,11 @@ export class Espelho {
   /** O ônibus é um modelo inteiro, e vem aos pedaços. */
   private maisUmOnibus(): Reflexo | null {
     if (this.todos.filter((r) => r.m.linha).length >= CABEM.onibus) return null;
-    this.onibus ??= criarComPortasAosPoucos();
+    const montagem = (this.onibus ??= criarComPortasAosPoucos());
     let pronto: Reflexo | null = null;
     while (!pronto && this.gastou < MONTA) {
       const antes = performance.now();
-      const p = this.onibus.next();
+      const p = montagem.next();
       if (p.done) {
         this.onibus = null;
         pronto = this.guardar(this.tela.porOnibus(p.value, []));
