@@ -179,3 +179,43 @@ export async function rente({ pagina, foto }) {
     for (const q of saida.luzes) console.log(JSON.stringify(q));
   }
 }
+
+/** Quanto custa cada parte da noite na placa de vídeo: tira uma por vez, com o carro parado. Rodar em proporção 2, com IMONT_SEM_LIMITE=1. */
+export async function custo({ pagina }) {
+  await chegar(pagina);
+  const { vias, todos } = await lugares(pagina);
+  for (const nome of (process.env.LUGARES ?? 'avenida,bairro').split(',')) {
+    let l = todos.find((q) => q.nome === nome);
+    if (nome === 'bairro') {
+      await na(pagina, (l) => window.__imont.ir(l.x, l.z, l.rumo), l);
+      l = await noSodio(pagina, vias, l);
+    }
+    await na(pagina, async (l) => { await window.__imont.ir(l.x, l.z, l.rumo); window.__imont.camera('atras'); window.__noite.hora(1260); }, l);
+    await esperar(pagina, 5000);
+    for (const parte of ['tudo', 'sem luz da rua', 'sem farol', 'sem clarões', 'sem luzes ao longe', 'sem fotografar', 'sem nada disso', 'tudo', 'de dia']) {
+      await na(pagina, (parte) => {
+        const { jogo } = window.__imont;
+        const { noite, video: { r } } = jogo;
+        const Mapa = noite.mapa.constructor;
+        window.__volta?.();
+        const volta = [];
+        const sem = (p) => parte === p || parte === 'sem nada disso';
+        const trocar = (o, k, v) => { const antes = o[k]; o[k] = v; volta.push(() => { o[k] = antes; }); };
+        if (sem('sem luz da rua')) { const { ligar } = Mapa; trocar(Mapa, 'ligar', () => ligar(0)); }
+        if (sem('sem farol')) { const { render } = r; trocar(r, 'render', (cena, camera) => { cena.traverse((o) => { if (o.isSpotLight) o.intensity = 0; }); render.call(r, cena, camera); }); }
+        if (sem('sem clarões')) { for (const c of [...noite.claroes, noite.carros.clarao]) { c.layers.disableAll(); volta.push(() => c.layers.enable(0)); } }
+        if (sem('sem luzes ao longe')) { noite.aoLonge.pontos.layers.disableAll(); volta.push(() => noite.aoLonge.pontos.layers.enable(0)); }
+        if (sem('sem fotografar')) trocar(noite.mapa, 'fotografar', () => 0);
+        window.__volta = () => volta.forEach((f) => f());
+        window.__noite.hora(parte === 'de dia' ? 900 : 1260);
+      }, parte);
+      await pagina.waitForTimeout(2500);
+      const [placa, fps] = await na(pagina, async () => {
+        const soma = [0, 0];
+        for (let k = 0; k < 8; k++) { await new Promise((f) => setTimeout(f, 500)); const { gpuMs, fps } = window.__imont.estado; soma[0] += gpuMs / 8; soma[1] += fps / 8; }
+        return soma;
+      });
+      console.log(nome.padEnd(10), parte.padEnd(20), `placa ${placa.toFixed(1)} ms, ${fps.toFixed(0)} quadros/s (${(1000 / fps).toFixed(1)} ms por quadro)`);
+    }
+  }
+}
