@@ -12,6 +12,7 @@ const VISTAS = [
   { nome: 'bairro-norte', carro: [620, -1500], de: [520, 60, -1380], para: [660, 0, -1530], fov: 55 },
   { nome: 'bairro-sul', carro: [500, 1300], de: [400, 60, 1420], para: [540, 0, 1270], fov: 55 },
   { nome: 'bairro-oeste', carro: [-900, 500], de: [-1000, 60, 620], para: [-860, 0, 470], fov: 55 },
+  { nome: 'geminadas', carro: [-2387, -2262], de: [-2399, 9, -2272], para: [-2386, 1, -2244], fov: 60 },
 ];
 
 export async function replica({ pagina, foto }) {
@@ -23,7 +24,7 @@ export async function replica({ pagina, foto }) {
       window.__imont.comandar({});
       await window.__imont.ir(l.carro[0], l.carro[1], 0);
       jogo.hud.raiz.style.visibility = 'hidden';
-      const { y } = window.__imont.estado;
+      const y = window.__imont.estado.y;
       jogo.aPe.suavizar = () => undefined;
       jogo.aPe.enquadrar = (camera) => {
         camera.fov = l.fov;

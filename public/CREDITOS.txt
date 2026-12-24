@@ -33,6 +33,12 @@ Cor dos telhados:
   BY-SA 3.0. https://data.inpe.br/
   O jogo guarda só a cor e o claro de cada telhado, calculados delas. Nenhuma imagem acompanha o jogo.
 
+Cor, jeito da fachada e parte dos andares de 43 prédios altos:
+  Vistos em duas fotografias da cidade no Wikimedia Commons, sob a Creative Commons BY-SA 4.0:
+  "Pato Branco - Centro", de Lufardin, 2016. https://commons.wikimedia.org/wiki/File:Pato_Branco_-_Centro.jpg
+  "Pato Branco", de Luciano Fardin, 2020. https://commons.wikimedia.org/wiki/File:Pato_Branco.jpg
+  O jogo guarda só a cor aproximada, o jeito das sacadas e a contagem dos andares. Nenhuma fotografia acompanha o jogo.
+
 Números das ruas, na busca do mapa:
   IBGE, Cadastro Nacional de Endereços, Censo 2022.
   https://www.ibge.gov.br/estatisticas/downloads-estatisticas.html
@@ -45,10 +51,10 @@ Relevo:
   https://doi.org/10.5270/ESA-c5d3d65
 
 O que é medido: onde fica cada prédio, o contorno, a altura, os andares, a cor do telhado, a rua e o morro.
-O que é gerado por regra, e não medido: a fachada de cada prédio (cores, janelas, sacadas), o que há dentro dele, o muro e
-o portão; o uso, onde o mapa e o cadastro se calam; a altura do pouco que foi erguido depois de junho de 2023; os lotes
-que completam as quadras onde as fontes não têm contorno; buracos, remendos, valetas e tampas da pista; árvores e postes de
-calçada; e o campo em volta da área mapeada.
+O que é gerado por regra, e não medido: a fachada de cada prédio (cores, janelas, sacadas), menos a cor e o jeito dos 43
+ditos acima, o que há dentro dele, o muro e o portão; o uso, onde o mapa e o cadastro se calam; a altura do pouco que foi
+erguido depois de junho de 2023; os lotes que completam as quadras onde as fontes não têm contorno; buracos, remendos,
+valetas e tampas da pista; árvores e postes de calçada; e o campo em volta da área mapeada.
 Os blocos derivados (public/cidade/) são distribuídos sob a mesma ODbL.
 
 

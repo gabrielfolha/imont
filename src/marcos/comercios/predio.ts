@@ -1,6 +1,7 @@
 import { type Acabamento, acabamento } from '../../cenario/camadas';
 import { grade, vidro } from '../../cenario/construcao/aberturas';
-import { type Feitio, type Guarda, apartamentos, coroa, feitioDoAndar, paredePlana, trechosDe } from '../../cenario/construcao/bairro/edificio';
+import type { JeitoDeFachada } from '../../cenario/construcao/bairro/cor-de-predio';
+import { type Feitio, type Guarda, apartamentos, coroa, feitioDoAndar, noJeito, paredePlana, trechosDe } from '../../cenario/construcao/bairro/edificio';
 import { cinta } from '../../cenario/construcao/corpo';
 import { type Olhar, PASSA_CARRO, empena, faixaNova } from '../../cenario/construcao/empena';
 import { antena, arCondicionado, caixaDagua } from '../../cenario/construcao/miudezas';
@@ -24,9 +25,12 @@ import { ESTILOS, type EstiloLoja } from './lojas';
 /** Feitios de fachada acima do térreo. */
 export type Fachada = 'faixas' | 'grelha' | 'sacadas' | 'vidro' | 'janelas';
 
-const PASTILHAS = ['#7d8f96', '#b9a37e', '#8c5a48', '#c9c6ba', '#5f7a74', '#a9b2b0', '#b08a5e'] as const;
-const PAREDES = ['#eceae2', '#eceae2', '#e6dcc4', '#c9d6dc', '#e2c594', '#d99c76', '#abc4a8', '#b7c8ce', '#e5d08a', '#c08a68', '#9db6c6', '#d3a9a0', '#dbd9d0', '#a8765e'] as const;
-const DETALHES = ['#a8603c', '#5f7f8f', '#7f8b93', '#c08a4a', '#4f6f7f', '#7a9470', '#8f3f34', '#d9b45a'] as const;
+const PASTILHAS = ['#7d8f96', '#b9a37e', '#8c6a58', '#c9c6ba', '#5f7a74', '#a9b2b0', '#c4bba8'] as const;
+/** De cima o centro é claro: branco, gelo, creme e bege, com uma ou outra parede de cor. */
+const PAREDES = ['#eceae2', '#eceae2', '#e6dcc4', '#dfe1dd', '#e2cfa6', '#d2b795', '#c9d3c4', '#c3ced2', '#e3d5a6', '#bd9a80', '#b4c2ca', '#d9c3b8', '#dbd9d0', '#cfc6b6'] as const;
+const DETALHES = ['#a8603c', '#5f7f8f', '#7f8b93', '#b08a5e', '#4f6f7f', '#6b5f58', '#8f3f34', '#4d5054'] as const;
+/** O que cada jeito de fachada é nos andares de escritório, galeria e hotel. */
+const NO_JEITO = { sacadas: 'sacadas', corrida: 'sacadas', vidro: 'vidro', lisa: 'janelas', listras: 'faixas' } as const satisfies Record<JeitoDeFachada, Fachada>;
 
 interface Torre {
   /** Laje em cima do térreo. */
@@ -62,7 +66,9 @@ export function torre(o: Obra, t: Torre): number {
   const cega = t.andares >= 3 && chance(r, 0.4) ? escolher(r, [1, contorno.length - 1]) : -1;
   const [semente, friso] = [r(), chance(r, 0.5)];
   // faixas de outra cor de alto a baixo nos lados e no fundo: no meio, nas quinas ou nenhuma
-  const banda = t.andares >= 2 ? escolher(r, ['meio', 'quinas', 'quinas', '']) : '';
+  const sorteada = t.andares >= 2 ? escolher(r, ['meio', 'quinas', 'quinas', '']) : '';
+  const jeito = o.pintura?.jeito;
+  const banda = jeito ? (jeito === 'lisa' ? 'meio' : '') : sorteada;
   const corBanda = { ...t.detalhe, camada: t.parede.camada };
   const frente = t.fachada === 'faixas' || t.fachada === 'grelha' ? t.detalhe : t.parede;
   const [deVidro, pilastras] = [chance(r, 0.4), Math.floor(r() * 4)];
@@ -108,8 +114,9 @@ export function torre(o: Obra, t: Torre): number {
   const cz = contorno.reduce((s, q) => s + q[1], 0) / contorno.length;
   if (t.andares >= 4) {
     const casa = retangulo(cx - 1.9, cx + 1.9, cz - 2.2, cz + 2.2);
-    volume(m, casa, topo, topo + 3.4, t.parede, () => [], topo + 3.4);
-    platibanda(m, casa, topo + 3.4, 0.25, t.parede, CONCRETO);
+    const deCima = o.pintura?.topo ? reboco(o.pintura.topo, 0.4) : t.parede;
+    volume(m, casa, topo, topo + 3.4, deCima, () => [], topo + 3.4);
+    platibanda(m, casa, topo + 3.4, 0.25, deCima, CONCRETO);
     cobertura(m, casa, topo + 3.42, CONCRETO, 0);
     if (!m.simples) {
       antena(m, cx + 1.2, topo + 3.6, cz, r);
@@ -254,13 +261,20 @@ export function edificio(o: Obra, k: PlanoPredio): void {
   // moradia no centro tem loja embaixo, e a garagem fica com uma porta só quando a frente dá
   const misto = k.moradia === true && (o.centro || o.terreo.length > 0);
   const terreo = misto || o.terreo.length ? 'lojas' : k.terreo;
-  const fachada = escolher(r, k.fachadas);
+  const sorteada = escolher(r, k.fachadas);
+  const pintura = o.pintura;
+  const fachada = pintura?.jeito ? NO_JEITO[pintura.jeito] : sorteada;
   const andares = Math.max(k.minimo, o.andares);
   const amostras = [0, 0.25, 0.5, 0.75, 1].map((t) => o.chao(L * t));
   const [baixo, alto] = [Math.min(...amostras), Math.max(...amostras)];
   const y1 = alto + entre(r, 3.6, 4);
-  const cor = reboco(escolher(r, PAREDES), 0.3 + o.c.idade * 0.4);
-  const detalhe: Acabamento = fachada === 'faixas' || fachada === 'grelha' ? acabamento('pastilha', escolher(r, PASTILHAS), { sujeira: 0.35 }) : fachada === 'vidro' ? ACM(escolher(r, ['#5d666c', '#c9ccca', '#8c5a3a', '#2f4a5c'])) : reboco(escolher(r, DETALHES), 0.4);
+  const [daParede, sujeira] = [escolher(r, PAREDES), 0.3 + o.c.idade * 0.4];
+  const cor = reboco(pintura?.parede ?? daParede, sujeira);
+  // sorteia sempre o mesmo tanto, para o resto do prédio não depender de ele ter cor conhecida
+  const doJeito = { faixas: PASTILHAS, grelha: PASTILHAS, vidro: ['#5d666c', '#c9ccca', '#8c5a3a', '#2f4a5c'], sacadas: DETALHES, janelas: DETALHES } as const satisfies Record<Fachada, readonly string[]>;
+  const daSorte = escolher<string>(r, doJeito[sorteada]);
+  const tinta = pintura && (pintura.jeito || sorteada === 'sacadas' || sorteada === 'janelas') ? pintura.detalhe : daSorte;
+  const detalhe: Acabamento = fachada === 'vidro' ? ACM(tinta) : !pintura?.jeito && (fachada === 'faixas' || fachada === 'grelha') ? acabamento('pastilha', tinta, { sujeira: 0.35 }) : reboco(tinta, 0.4);
   const base = Math.min(...o.contorno.map(([a, b]) => o.chao(a, b))) - 0.5;
   const pedra = escolher(r, [acabamento('liso', '#4a4845', { aspereza: 0.45, sujeira: 0.3 }), acabamento('liso', '#8a8178', { aspereza: 0.5, sujeira: 0.3 }), acabamento('tijolinho', '#ffffff', { sujeira: 0.3 }), acabamento('pastilha', escolher(r, PASTILHAS), { sujeira: 0.3 }), acabamento('pedra', '#b7b0a4', { sujeira: 0.35 })]);
 
@@ -389,7 +403,8 @@ const DE_BANHO = 300.5 / 977;
 /** Os andares de apartamento em cima das lojas, com os mesmos feitios das torres de bairro. */
 function morada(o: Obra, y0: number, andares: number, base: number, parede0: Acabamento): number {
   const { m, r, contorno } = o;
-  const detalhe = reboco(escolher(r, DETALHES), 0.4);
+  const daSorte = escolher(r, DETALHES);
+  const detalhe = reboco(o.pintura?.detalhe ?? daSorte, 0.4);
   // de quadra quase inteira, o gradil de todas as sacadas seria ferro demais para desenhar
   const guardas: readonly Guarda[] = andares > 4 ? ['alvenaria', 'vidro', 'meia', 'alvenaria'] : [o.L > 24 ? 'meia' : 'ferro', 'alvenaria', 'vidro', 'meia'];
   const esquadria = escolher(r, [ALUMINIO, BRANCO, PRETO]);
@@ -399,10 +414,11 @@ function morada(o: Obra, y0: number, andares: number, base: number, parede0: Aca
     feitio: escolher<Feitio>(r, ['sacadas', 'sacadas', 'corrida', 'lisa', 'lisa', 'faixas']), guarda: escolher(r, guardas),
     sai: entre(r, 0.9, 1.2), fechadas: entre(r, 0.05, 0.7), portico: chance(r, 0.4), faixa: escolher(r, ['meio', 'quinas', ''] as const), semente: Math.floor(r() * 1e9), olhares, cegas: 0.6, idade: o.c.idade, repintada: (i) => repintadaNoLado(o, i, y0 + 1),
     pintar: (a, b, de, ate, n, banho) => o.x.janelas(m, a, b, de, ate, 0.012, 1, n, banho ? 1 : 0, esquadria.tinta, banho ? DE_BANHO : 0.4 + a * 0.013),
+    ...(o.pintura && noJeito(o.pintura)),
   });
   const [xs, zs] = [contorno.map((q) => q[0]), contorno.map((q) => q[1])];
   const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-  if (x1 - x0 > 5 && z1 - z0 > 6) coroa(m, (x0 + x1) / 2, (z0 + z1) / 2, alto - 0.9, andares > 5 && Math.min(x1 - x0, z1 - z0) > 9, parede0, detalhe, aParte(o).r);
+  if (x1 - x0 > 5 && z1 - z0 > 6) coroa(m, (x0 + x1) / 2, (z0 + z1) / 2, alto - 0.9, andares > 5 && Math.min(x1 - x0, z1 - z0) > 9, parede0, o.pintura?.topo ? reboco(o.pintura.topo, 0.4) : parede0, aParte(o).r);
   return alto;
 }
 

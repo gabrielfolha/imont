@@ -1,3 +1,4 @@
+import type { PinturaDePredio } from '../cenario/construcao/bairro/cor-de-predio';
 import type { Ponto } from '../cenario/construcao/paredes';
 import type { TelhadoVisto } from '../cenario/construcao/telhados';
 import type { Feitio, NomeCoisa } from '../mapa/coisas';
@@ -32,6 +33,8 @@ export interface Lugar {
   divisas?: readonly number[];
   /** O telhado como o satélite o vê, quando se sabe. */
   telhado?: TelhadoVisto;
+  /** As cores e o jeito da fachada de um prédio alto. Sem isto são sorteados. */
+  pintura?: PinturaDePredio;
   /** O que vai no letreiro. Sem isto, um nome inventado do tipo. */
   nome?: string;
   /** Quantos andares tem o lote vizinho que cobre um ponto, medido como em `chao`: 0 é terreno vazio e -1 é não haver nenhum. */
