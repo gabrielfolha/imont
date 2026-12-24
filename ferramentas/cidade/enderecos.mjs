@@ -461,7 +461,7 @@ function janelasDe(l) {
     const tipo = hotel ? 'hotel' : aptos.length >= emCima.length ? 'apartamentos' : embaixo.length ? 'galeria' : 'escritorios';
     const blocos = Math.max(1, new Set(aptos.map((r) => r.bloco)).size);
     const [w, d] = unidades ? laje(unidades / blocos, andares) : MEDIDAS.hotel;
-    return [{ s, w, d, uso: hotel ? 'hotel' : 'predio', andares, tipo, nome: hotel?.nome ?? '', real: hotel?.real ?? 0, terreo: hotel ? [] : lojasDe(embaixo), alto: 1 }];
+    return [{ s, w, d, uso: hotel ? 'hotel' : 'predio', andares, tipo, nome: hotel?.nome ?? '', real: hotel?.real ?? 0, terreo: hotel ? [] : lojasDe(embaixo), alto: 1, unidades }];
   }
   const alturas = aptos.length || emCima.length ? 2 : 0;
   if (terreo.length || emCima.length) {

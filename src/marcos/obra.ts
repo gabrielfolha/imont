@@ -55,7 +55,7 @@ export function abrirObra(m: Malha, x: Colados, t: Lugar, erguer: (o: Obra) => v
     });
     const o: Obra = {
       m, x, r, sorteRua: sorteio(t.semente * 7919 + 211), c, L, contorno, chao, andares: Math.max(1, Math.round(t.andares)), recuo: t.recuo ?? 0, livre: (t.recuo ?? 0) + (t.calcada ?? 0), nome, sabido: t.nome, feito,
-      olhares, divisas, vizinhos, sorteLado: (i) => sorteio(t.semente * 7919 + 307 + i * 13), terreo: t.terreo ?? [], centro: t.centro ?? false, telhado: t.telhado,
+      olhares, divisas, vizinhos, sorteLado: (i) => sorteio(t.semente * 7919 + 307 + i * 13), terreo: t.terreo ?? [], centro: t.centro ?? false, telhado: t.telhado, pintura: t.pintura,
     };
     // quem não tem porta, como o posto sem loja, recebe pelo meio da frente
     marcarPorta(o, L / 2);

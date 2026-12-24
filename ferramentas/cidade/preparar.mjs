@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { CAIXA, LADO, ORIGEM, grausDe, projetar } from './lugar.mjs';
 import { donoDe, noCampus, siglaDe } from './donos.mjs';
 import { casar, lerCadastro, noTrecho, repartir, tipoDoNome } from './enderecos.mjs';
+import { geminadas } from './geminadas.mjs';
 import { chapa as chapaDe, forma, pintar, restos, torres as torresDe } from './em-pe.mjs';
 import { abrirMedidas, andaresPela, coberto, fundir, metros, telhadoDe } from './medido.mjs';
 import { area as areaDe, caixaDe, casco, cortarEm, dentro, finura, limpar, tirarCaixa } from './recorte.mjs';
@@ -23,6 +24,7 @@ import './ler-jogo.mjs';
 
 const { tipoDoMapa } = await import('../../src/marcos/ramo.ts');
 const { MARCOS } = await import('../../src/marcos/index.ts');
+const { meioDaCaixa, vistoEm } = await import('../../src/real/vistos.ts');
 
 const [pasta, ...numeros] = process.argv.slice(2);
 if (!pasta || numeros.length !== 4) throw new Error('uso: preparar.mjs <pasta> <i0> <j0> <i1> <j1>');
@@ -1476,7 +1478,7 @@ if (process.env.IMONT_CADASTRO) {
         const uso = !parte.resto ? parte.uso : parte.miolo ? 'galpao' : daqui.moradias ? (s() < 0.4 ? 'sobrado' : 'casa') : 'comercio';
         const guia = rua.lado > 0 ? rua.t.par.cE : rua.t.par.cD;
         novos.push(naTorre({
-          pts: parte.pts, frente: frenteDe(parte.pts, rua), y: rua.y + (guia ? 0.165 : 0), uso, andares: uso === 'sobrado' ? 2 : parte.andares || (s() < 0.3 && !parte.resto && !SO_TERREO.has(parte.tipo) ? 2 : 1), semente: misturar(mx, mz) % 65536, mx, mz, rua, doCadastro: 1, alto: !parte.resto && parte.alto ? parte.andares : 0,
+          pts: parte.pts, frente: frenteDe(parte.pts, rua), y: rua.y + (guia ? 0.165 : 0), uso, andares: uso === 'sobrado' ? 2 : parte.andares || (s() < 0.3 && !parte.resto && !SO_TERREO.has(parte.tipo) ? 2 : 1), semente: misturar(mx, mz) % 65536, mx, mz, rua, doCadastro: 1, alto: !parte.resto && parte.alto ? parte.andares : 0, unidades: parte.unidades,
           // fechada e sem placa: o cadastro não diz que há comércio ali
           ...doComercio(parte.resto ? { tipo: uso === 'comercio' ? 'vago' : uso === 'galpao' ? 'galpao' : '' } : parte), ...(parte.resto ? { nome: null } : { porta: portaDe(parte) }),
         }));
@@ -1486,7 +1488,7 @@ if (process.env.IMONT_CADASTRO) {
     const j = daqui?.janela;
     if (j && !(q.doMapa && !j.tipo && !j.alto)) {
       // o tipo sai do cadastro; a altura, do maior entre os dois
-      naTorre(Object.assign(q, { uso: j.uso, andares: Math.max(j.andares || (!SO_TERREO.has(j.tipo) && !j.eDono && s() < 0.3 ? 2 : 1), Math.min(q.andaresDoMapa, 30)), doCadastro: 1, alto: j.alto ? j.andares : 0, porta: portaDe(j), ...doComercio(j) }));
+      naTorre(Object.assign(q, { uso: j.uso, andares: Math.max(j.andares || (!SO_TERREO.has(j.tipo) && !j.eDono && s() < 0.3 ? 2 : 1), Math.min(q.andaresDoMapa, 30)), doCadastro: 1, alto: j.alto ? j.andares : 0, unidades: j.unidades, porta: portaDe(j), ...doComercio(j) }));
       if (j.tipo === 'escola' && !j.nome && q.area < ANEXO) Object.assign(q, { uso: 'publico', tipo: '' });
       // a frente dá para a rua do endereço, que nem sempre é a mais perto do meio do prédio
       const via = q.porta && ruas[j.via].chave !== ruas[q.rua.t.id].chave && viaPerto(q.porta.x, q.porta.z, (t) => t.id === j.via);
@@ -1500,6 +1502,7 @@ if (process.env.IMONT_CADASTRO) {
       // só moradia, ou obra de 2022 que já tem telhado na foto de cima: casa. Nunca loja
       if (torreDoMapa(q)) return;
       q.uso = morar(q.area);
+      q.moradias = daqui.moradias;
       q.andares = q.andaresDoMapa || (q.uso === 'sobrado' ? 2 : 1);
     } else {
       // Nenhum endereço aqui. O contorno vem da foto de cima, então telhado há; o que não há é porta. Atrás de outro, ou longe
@@ -1571,6 +1574,15 @@ if (chapa) {
     torres.push({ no: i + 1, pts: certo, andares: andaresPela(m.p50), firme: m.firme, m2: areaDe(certo), x: cx, z: cz });
   });
   /**
+   * A altura medida e a porta mais alta que o cadastro anotou, juntas. O prédio tem um andar além dessa porta (o térreo ou a
+   * cobertura), e com oito unidades ou mais ela pesa o dobro da medida: em 22 prédios contados numa foto que não entrou em nenhuma
+   * das duas, o erro do meio cai de 1,3 para 0,8 andar e nenhum passa de 2. Muito diferentes, são de prédios diferentes, e vale o que se vê em pé.
+   */
+  const comAPorta = (medido, porta, unidades) => {
+    if (porta >= 4 && unidades >= 8 && medido >= 3 && Math.abs(porta + 1 - medido) <= 5) return Math.round((2 * (porta + 1) + medido) / 3);
+    return porta === medido + 1 ? porta : medido;
+  };
+  /**
    * O que impede uma altura vista de cima, sem endereço nem mapa que a confirme, de virar prédio de quatro andares ou mais. Nenhum dos
    * 325 confirmados está onde não mora ninguém, e só 7 têm mais de 900 m²: baixo e desse tamanho é barracão ou mercado; alto e
    * longe de tudo, silo.
@@ -1583,14 +1595,13 @@ if (chapa) {
   // 2. de quem é cada uma: o prédio alto do cadastro com a porta mais perto dela e a altura mais parecida
   const deQuem = [];
   const portaNaRua = (j) => { const t = trechos[j.via]; const q = noTracado(t, j.s); const d = t.par.g + (j.lado > 0 ? t.par.cE : t.par.cD) + 3; return { x: q.x + q.dz * j.lado * d, z: q.z - q.dx * j.lado * d }; };
-  const comPorta = [...predios.filter((q) => q.alto).map((q) => ({ q, andares: q.alto, porta: q.porta ?? { x: q.mx, z: q.mz } })), ...semContorno.filter((j) => j.alto).map((j) => ({ j, andares: j.andares, porta: portaNaRua(j) }))];
+  const comPorta = [...predios.filter((q) => q.alto).map((q) => ({ q, andares: q.alto, unidades: q.unidades ?? 0, porta: q.porta ?? { x: q.mx, z: q.mz } })), ...semContorno.filter((j) => j.alto).map((j) => ({ j, andares: j.andares, unidades: j.unidades ?? 0, porta: portaNaRua(j) }))];
   for (const t of torres) for (const e of comPorta) {
     const d = Math.min(ateParede(e.porta.x, e.porta.z, t.pts), e.q ? (coberto({ pts: t.pts }, e.q) > 0.4 ? 4 : 99) : 99);
-    if (d < 34) deQuem.push({ t, e, nota: d + Math.abs(t.andares - e.andares - 1) * 2.5 });
+    if (d < 34) deQuem.push({ t, e, d, nota: d + Math.abs(t.andares - e.andares - 1) * 2.5 });
   }
-  for (const { t, e } of deQuem.sort((a, b) => a.nota - b.nota)) if (!t.e && !e.t) { t.e = e; e.t = t; }
-  // a porta mais alta é o mínimo que o prédio tem: um andar a mais do que se mediu cabe no erro da malha
-  for (const t of torres) if (t.e?.andares === t.andares + 1) t.andares++;
+  for (const { t, e, d } of deQuem.sort((a, b) => a.nota - b.nota)) if (!t.e && !e.t) { t.e = e; t.longe = d; e.t = t; }
+  for (const t of torres) if (t.e) t.andares = comAPorta(t.andares, t.e.andares, t.longe <= 20 ? t.e.unidades : 0);
   // sem endereço e sem mapa, só fica a que passa em `contra`. A outra volta a ser o telhado que os contornos já diziam
   for (const t of [...torres]) {
     if (t.e || daqui(t.pts).some((q) => q.andaresDoMapa >= 4 && coberto({ pts: t.pts }, q) > 0.4)) continue;
@@ -1652,7 +1663,7 @@ if (chapa) {
     const confere = m.limpo > 0.25;
     const h = confere ? m.p50 : Math.min(telhadoDe(chapa, q.pts).p25, 9);
     let n = m.presenca < 0.2 ? 1 : andaresPela(h);
-    if (q.alto === n + 1) n++;
+    if (q.alto) n = comAPorta(n, q.alto, q.unidades ?? 0);
     if (n >= 4 && !(q.alto >= 4) && !(q.andaresDoMapa >= 4)) {
       const porque = contra(q.pts, q.area, n, m.firme, q.mx, q.mz);
       if (porque) { semProva.noContorno++; n = 3; }
@@ -1708,6 +1719,11 @@ if (chapa) {
       if (!feito) break;
       eu = feito;
     }
+  }
+  // 6. os andares contados na foto, um por um
+  for (const q of predios) {
+    const visto = q.andares >= 4 && !q.regra && vistoEm(...meioDaCaixa(q.pts, q.frente));
+    if (visto && visto.andares) { q.andares = visto.andares; conta.pelaFoto = (conta.pelaFoto ?? 0) + 1; }
   }
   console.log(`altura medida: ${JSON.stringify(conta)}; altura sem confirmação que não virou prédio alto: ${JSON.stringify(semProva)}; prédios de 4 ou mais andares agora ${altos()}`);
 }
@@ -2405,11 +2421,12 @@ function comercioCru(p) {
   const nome = p.tipo === 'galpao' ? '' : p.nome;
   return { c: p.tipo, ...(nome ? { n: nome } : nome === null && { n: '' }), ...(p.terreo?.length && { t: p.terreo.map(([c, n]) => (n ? `${c}:${n}` : c)) }) };
 }
+console.log(`casas geminadas: ${JSON.stringify(geminadas(predios))}`);
 for (const p of predios) {
   const b = blocoDe(p.mx, p.mz);
   if (!b || p.saiu) continue;
   const [ox, oz] = [b.i * LADO * 100, b.j * LADO * 100];
-  b.predios.push({ p: p.pts.flatMap(([x, z]) => [Math.round(x * 100) - ox, Math.round(z * 100) - oz]), f: p.frente, y: Math.round(p.y * 100), u: p.uso, a: p.andares, s: p.semente, ...(p.altura && { h: Math.round(p.altura * 10) }), ...(p.regra && { r: 1 }), ...(p.divisas?.length && { dv: p.divisas }), ...comercioCru(p) });
+  b.predios.push({ p: p.pts.flatMap(([x, z]) => [Math.round(x * 100) - ox, Math.round(z * 100) - oz]), f: p.frente, y: Math.round(p.y * 100), u: p.uso, a: p.andares, s: p.semente, ...(p.altura && { h: Math.round(p.altura * 10) }), ...(p.regra && { r: 1 }), ...(p.divisas?.length && { dv: p.divisas }), ...(p.gemea && { gm: p.gemea === 1 ? 1 : [Math.round(p.gemea[0] * 10), Math.round(p.gemea[1] * 10)] }), ...comercioCru(p) });
 }
 // ── o miolo das rotatórias: árvore por regra ──
 // Na praça pequena, uma no meio da ilha (quando cabe). No anel grande, fileiras para dentro da guia de dentro, a cada

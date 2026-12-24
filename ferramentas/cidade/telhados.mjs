@@ -144,6 +144,10 @@ predios.forEach(({ p }, i) => {
   p.tl = letra + Math.max(0, Math.min(9, Math.floor(claro / 0.06)));
   conta[letra] = (conta[letra] ?? 0) + 1;
 });
+// casas geminadas têm um telhado só
+const daFileira = new Map();
+for (const { p } of predios) if (Array.isArray(p.gm) && p.tl) { const k = p.gm.join(); if (daFileira.has(k)) p.tl = daFileira.get(k); else daFileira.set(k, p.tl); }
+for (const { p } of predios) if (Array.isArray(p.gm) && !p.tl && daFileira.has(p.gm.join())) p.tl = daFileira.get(p.gm.join());
 blocos.forEach((b, i) => writeFileSync(join(PASTA, nomes[i]), JSON.stringify(b)));
 // o crédito vai junto com o dado
 const indice = JSON.parse(readFileSync(join(PASTA, 'indice.json'), 'utf8'));

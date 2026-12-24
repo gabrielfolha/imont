@@ -2,6 +2,8 @@ import {
   BufferAttribute, BufferGeometry, Color, type DataTexture, type DirectionalLight, DynamicDrawUsage, type FogExp2, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh,
   MirroredRepeatWrapping, SRGBColorSpace, type Scene, ShaderMaterial, Texture, Vector4,
 } from 'three';
+import { cor } from '../cenario/camadas';
+import { pinturaEm } from '../cenario/construcao/bairro/cor-de-predio';
 import { deLonge } from '../cenario/construcao/bairro/modelo';
 import type { TelhadoVisto } from '../cenario/construcao/telhados';
 import { COR_NEBLINA, DIRECAO_SOL } from '../cenario/ceu';
@@ -11,6 +13,7 @@ import { cobertura, onda, sorte } from './cobertura';
 import type { Indice } from './formato';
 import { Relevo } from './relevo';
 import { telhadoDoCodigo } from './telhado-de-longe';
+import { vistoEm } from './vistos';
 
 /*
  * A cidade e os morros até o horizonte. Os blocos (cidade.ts) vão a 400 m do carro; daí para fora é aqui: o relevo de verdade em
@@ -221,7 +224,6 @@ class Lista {
   }
 }
 
-const PAREDES_DE_PREDIO = [[0.93, 0.9, 0.84], [0.91, 0.9, 0.88], [0.86, 0.79, 0.64], [0.8, 0.82, 0.81], [0.88, 0.72, 0.6], [0.94, 0.93, 0.9], [0.77, 0.7, 0.6], [0.72, 0.76, 0.77], [0.62, 0.5, 0.42]] as const;
 const CHAPAS = [[0.62, 0.64, 0.64], [0.72, 0.72, 0.7], [0.5, 0.52, 0.52], [0.58, 0.44, 0.36]] as const;
 const COPAS = [[0.23, 0.33, 0.15], [0.29, 0.38, 0.17], [0.2, 0.29, 0.14], [0.33, 0.4, 0.19], [0.25, 0.34, 0.18]] as const;
 const DE_ARAUCARIA = [[0.15, 0.22, 0.13], [0.18, 0.25, 0.15]] as const;
@@ -276,9 +278,8 @@ export class PlanoDaPaisagem {
     const y = this.relevo.altura(x, z) - 1.2;
     const s = (c: number) => sorte(Math.round(x), Math.round(z), c);
     if (jeito === 1) {
-      const parede = PAREDES_DE_PREDIO[Math.floor(s(1) * PAREDES_DE_PREDIO.length)]!;
       // contorno de quadra inteira é base de garagem com torre em cima: a torre não passa de 24 m
-      this.altos.mais(x, y, z, rumo, [Math.min(w, 26), 1.2 + andares * 3, Math.min(d, 20), 0], parede, [0.55, 0.55, 0.53]);
+      this.altos.mais(x, y, z, rumo, [Math.min(w, 26), 1.2 + andares * 3, Math.min(d, 20), 0], cor((vistoEm(x, z) ?? pinturaEm(x, z)).parede), [0.55, 0.55, 0.53]);
       return;
     }
     const cores = deLonge(x, z, andares, visto);

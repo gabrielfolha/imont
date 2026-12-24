@@ -161,6 +161,8 @@ export interface Predio {
   altura?: number;
   /** O telhado como o satélite o vê. Sem isto ele é pequeno demais para se saber. */
   telhado?: TelhadoVisto;
+  /** Casa geminada: `true` quando este contorno são duas, ou o ponto do mapa de onde saem a cor e o jeito de todas as coladas iguais a esta. */
+  geminada?: true | readonly [x: number, z: number];
 }
 
 export interface Bloco {
@@ -204,8 +206,8 @@ interface BracoCru { e: number[]; sai: number; i: number; k: TipoVia; g: number;
 interface BlocoCru {
   i: number; j: number; nomes: string[]; vias: ViaCrua[];
   cruzamentos: { x: number; z: number; y: number; s: number; no?: number; rt?: [number, number]; lg?: number; b: BracoCru[] }[];
-  /** `h` é a altura medida, em decímetros, e `tl` o telhado visto de cima: c barro, n cinza, z pintado, e de 0 a 9 o claro. `c` é o ramo, `n` o letreiro (só quando não é a palavra do ramo) e `t` as lojas do térreo, cada uma "ramo" ou "ramo:letreiro". */
-  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number; dv?: number[]; c?: NonNullable<Predio['comercio']>; n?: string; t?: string[]; h?: number; tl?: string }[];
+  /** `h` é a altura medida, em decímetros, e `tl` o telhado visto de cima: c barro, n cinza, z pintado, e de 0 a 9 o claro. `c` é o ramo, `n` o letreiro (só quando não é a palavra do ramo) e `t` as lojas do térreo, cada uma "ramo" ou "ramo:letreiro". `gm` é a casa geminada: 1, ou o ponto da fileira em decímetros. */
+  predios: { p: number[]; f: number; y: number; u: UsoPredio; a: number; s: number; r?: number; dv?: number[]; c?: NonNullable<Predio['comercio']>; n?: string; t?: string[]; h?: number; tl?: string; gm?: 1 | [number, number] }[];
   arvores: number[];
   /** Gravado com o cadastro de endereços: vazio sem endereço é vazio mesmo, e ali não se inventa loja. */
   cad?: 1;
@@ -254,7 +256,7 @@ export function lerBloco(cru: unknown, lado: number): Bloco {
       const contorno: [number, number][] = [];
       for (let k = 0; k < p.p.length; k += 2) contorno.push([(p.p[k]! + ox) / 100, (p.p[k + 1]! + oz) / 100]);
       return {
-        contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1, ...(p.dv && { divisas: p.dv }), ...(p.h && { altura: p.h / 10 }), ...(p.tl && { telhado: telhadoCru(p.tl) }),
+        contorno, frente: p.f, yFrente: p.y / 100, uso: p.u, andares: p.a, semente: p.s, porRegra: p.r === 1, ...(p.dv && { divisas: p.dv }), ...(p.h && { altura: p.h / 10 }), ...(p.tl && { telhado: telhadoCru(p.tl) }), ...(p.gm && { geminada: p.gm === 1 ? (true as const) : ([p.gm[0] / 10, p.gm[1] / 10] as const) }),
         // prédio de verdade de que não se sabe o ramo fica sem letreiro: nome inventado é só dos lotes por regra
         ...(p.c ? { comercio: p.c, nome: p.n ?? letreiroDoRamo(p.c), terreo: (p.t ?? []).map(lojaCrua) } : b.cad && p.r !== 1 && { nome: '' }),
       };

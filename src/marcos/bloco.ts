@@ -4,6 +4,7 @@ import { areaDe } from '../cenario/construcao/paredes';
 import { Malha, type MateriaisMalha } from '../cenario/malha';
 import { MIOLO, noCentro } from '../real/centro';
 import type { Predio } from '../real/formato';
+import { ALTO, pinturaDe } from '../real/vistos';
 import { Colados, type MateriaisColados } from './colados';
 import type { Chao, Marco, PontoDeGente } from './conhecidos/marco';
 import { MARCOS, erguerComercio } from './index';
@@ -319,7 +320,7 @@ export function lugarDoPredio(p: Predio, tipo: TipoComercio, chao: Chao, borda?:
   return {
     tipo, contorno: c, frente: [a, b], andares: p.andares, semente: p.semente, recuo, calcada: CALCADA,
     // do prédio conhecido se sabe se há loja embaixo; dos outros, no centro, supõe-se que sim
-    centro: !p.comercio && noCentro(a[0], a[1]), ...(p.nome !== undefined && { nome: p.nome }), ...(p.terreo && { terreo: p.terreo }), ...(p.divisas && { divisas: p.divisas }), ...(p.telhado && { telhado: p.telhado }),
+    centro: !p.comercio && noCentro(a[0], a[1]), ...(p.nome !== undefined && { nome: p.nome }), ...(p.terreo && { terreo: p.terreo }), ...(p.divisas && { divisas: p.divisas }), ...(p.telhado && { telhado: p.telhado }), ...(p.andares >= ALTO && { pintura: pinturaDe(p) }),
     ...(borda && { borda: (s: number, d = 0) => borda(a[0] + ux * s - uz * d, a[1] + uz * s + ux * d) }),
     ...(vizinho && { vizinho: (s: number, d = 0) => vizinho(a[0] + ux * s - uz * d, a[1] + uz * s + ux * d, p) }),
     chao: (s, d = 0) => {
