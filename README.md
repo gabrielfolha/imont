@@ -43,9 +43,9 @@ Os créditos e as licenças estão em `public/CREDITOS.txt`.
 - `src/jogo/posto.ts` tem preços, libras, vazamento e falas; `src/jogo/posses.ts` guarda o que sobrou na parte `posses` da gaveta.
 - O posto e o mercado da história são inventados: `src/real/lotes-inventados.ts` ergue cada um num lote vago, que já era por regra.
 
-## Mundo único (em construção)
+## Mundo único
 
-O jogo vai abrir direto na cidade, sem escolha de fase. A chave está em `src/mundo-unico.ts`, desligada; `?mundo` no endereço liga para olhar.
+O jogo abre direto na cidade, sem escolha de fase (`src/mundo-unico.ts`). As fases antigas abrem com `?fases` no endereço.
 
 - `src/unico.ts` põe o menu, a garagem, os ajustes e as teclas por cima da cidade, por um ponto só (`JogoReal.porCima`).
 - `src/jogo/gaveta.ts` guarda tudo que o jogo lembra numa chave só do navegador, em partes. Quem já lê e escreve texto usa `gaveta.comoArmazenamento`.
