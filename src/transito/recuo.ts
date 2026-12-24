@@ -28,9 +28,10 @@ export function fundo(m: Motorista, esquina: Trecho | null = null, atravessa = f
   const tras = m.s - m.veiculo.comprimento;
   const t = m.trecho(tras);
   if (esquina && atravessa) return Math.max(0, tras - m.rota[0]!.ini - 0.3);
+  // ainda no meio do cruzamento que é dele: volta por onde entrou, até a rua de onde veio
+  if (t.via.passa && m.passes.has(t)) return Math.max(0, tras - (m.rota[m.rota.indexOf(t) - 1] ?? t).ini - 0.3);
   if (esquina) return Math.max(0, Math.min(tras - esquina.ini, tras - esquina.ini - esquina.via.linha.total + NA_ESQUINA));
-  // o meio do cruzamento que ele ainda atravessa é dele
-  return t.via.passa && !m.passes.has(t) ? 0 : Math.max(0, tras - t.ini - 0.3);
+  return t.via.passa ? 0 : Math.max(0, tras - t.ini - 0.3);
 }
 
 /** O caminho do eixo de trás, de ré, chegando para o canto da faixa ou, se `reto`, sem sair do lado em que está. */

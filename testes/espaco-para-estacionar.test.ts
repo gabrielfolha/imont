@@ -177,3 +177,25 @@ describe('quem joga vai estacionar', () => {
     expect(segundos).toBeLessThan(16);
   });
 });
+
+it('de nariz com quem joga no meio do cruzamento: volta de ré para a rua de onde veio', () => {
+  const { t } = esquina(8, 1);
+  const m = t.motoristas[0]!;
+  const vem = t.rede.vias.get('q:ida')!;
+  do m.largar(vem.id, vem.linha.total - 12, 5);
+  while (m.rota[1]!.via.passa!.vira !== 0);
+  const meio = m.rota[1]!;
+  // só aparece quando ele já está com a traseira dentro
+  for (let k = 0; k < 20 / PASSO_RUA && m.s - m.veiculo.comprimento < meio.ini + 0.2; k++) t.avancar(PASSO_RUA + 1e-9);
+  expect(m.passes.has(meio)).toBe(true);
+  m.v = 0;
+  const { x, z } = m.pose;
+  const forma: Caixa = { tipo: 'caixa', x, z: z + m.veiculo.comprimento / 2 + 2.05 + 1, rumo: Math.PI, hx: 0.87, hz: 2.05 };
+  expect(t.darRe(m, 8)).toBeGreaterThan(6);
+  for (let k = 0; k < 12 / PASSO_RUA && m.recua; k++) {
+    t.estorvos = daGente(t, [{ forma, vx: 0, vz: 0 }]);
+    t.avancar(PASSO_RUA + 1e-9);
+  }
+  expect(m.recua).toBeNull();
+  expect(z - m.pose.z).toBeGreaterThan(6);
+});

@@ -506,6 +506,8 @@ export class Transito {
     if (!b.acabou && r.parado < 5) return;
     const [f, t] = m.eixos();
     m.manobra = null;
+    // saiu de ré do cruzamento: a vez volta para os outros
+    for (const p of m.passes) if (p.ini > m.s - 0.5) m.passes.delete(p);
     const linha = m.em(m.s - m.veiculo.balanco, 0);
     m.retomar(m.s, [f.x, f.z], [t.x, t.z], (f.x - linha.x) * Math.cos(linha.rumo) - (f.z - linha.z) * Math.sin(linha.rumo));
     if (r.segura) Object.assign(m, { cedeu: this.tempo, deve: true });
