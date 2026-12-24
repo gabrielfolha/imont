@@ -53,7 +53,8 @@ export class Convivio {
     const estorvos: Estorvo[] = [...jogador.map((c) => ({ ...c, jogador: true })), ...outros.map((c) => ({ ...c, jogador: false }))];
     for (const m of transito.motoristas) if (m.solto && transito.naRua(m)) estorvos.push({ ...carroVisto(m), jogador: false, quem: m });
     const alguem = (p: { x: number; z: number; vx: number; vz: number }): Estorvo => ({ forma: { tipo: 'circulo', x: p.x, z: p.z, r: 0.4 }, vx: p.vx, vz: p.vz, jogador: false });
-    for (const p of gente.pessoas) if (p.caida || p.manca > 0 || p.naPista) estorvos.push(alguem(p));
+    // caída, não sai dali: dá para passar por ela em volta
+    for (const p of gente.pessoas) if (p.caida || p.manca > 0 || p.naPista) estorvos.push(alguem(p.caida ? { x: p.x, z: p.z, vx: 0, vz: 0 } : p));
     if (aPe) estorvos.push(alguem(aPe));
     transito.estorvos = estorvos;
     transito.avancar(dt);

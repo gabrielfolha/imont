@@ -176,6 +176,31 @@ describe('quem joga vai estacionar', () => {
     expect(antes).toBeLessThan(6.5);
     expect(segundos).toBeLessThan(16);
   });
+
+  it.each([1, 3])('a passo rente à guia, de seta ligada, à procura da vaga: os %i de trás passam por ele', (fila) => {
+    const { t, ida } = esquina(8, fila);
+    // rente à guia da direita
+    let forma = deQuemJoga(ida.linha.em(10).x - 0.9, ida.linha.em(0).z + 24);
+    let frente = 18;
+    for (const m of t.motoristas) {
+      m.largar('r:ida', frente, 1);
+      frente -= m.veiculo.comprimento + 1.5;
+    }
+    const passou = new Map<Motorista, number>();
+    for (let k = 0; k < 60 / PASSO_RUA && passou.size < fila; k++) {
+      forma = deQuemJoga(forma.x, forma.z - forma.hz + 0.55 * PASSO_RUA);
+      t.estorvos = daGente(t, [{ forma, vx: 0, vz: 0.55, re: false, seta: -1 }]);
+      t.avancar(PASSO_RUA + 1e-9);
+      ninguemEncosta(t);
+      for (const m of t.motoristas) {
+        if (passou.has(m)) continue;
+        expect(encostam(caixa(m), forma), `carro ${m.id} aos ${t.tempo.toFixed(1)} s`).toBe(false);
+        if (m.pose.z - m.veiculo.comprimento / 2 > forma.z + forma.hz) passou.set(m, t.tempo);
+      }
+    }
+    console.log(`a passo, fila de ${fila}: passaram em ${[...passou.values()].map((x) => x.toFixed(0)).join(', ')} s`);
+    expect(passou.size).toBe(fila);
+  });
 });
 
 it('de nariz com quem joga no meio do cruzamento: volta de ré para a rua de onde veio', () => {
