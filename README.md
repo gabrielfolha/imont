@@ -23,18 +23,25 @@ Os carros do jogo são criações próprias e não têm relação com nenhuma mo
 - `src/historia/guia.ts` guarda o destino e o caminho, que se refaz quando ele sai dele: de carro na mão certa, a pé sem mão. `src/real/mapa-na-cidade.ts` liga tudo ao jogo.
 - Para conferir: `IMONT_CONSULTA='?cidade' node ferramentas/foto-jogo.mjs mapaDestino`.
 
-## Cidade (experimental)
+## Cidade
 
-O botão "Cidade (experimental)" do menu abre um pedaço do centro de Pato Branco (PR) feito só de dados abertos:
-ruas, mão única e semáforos do OpenStreetMap, contornos de prédios do OpenStreetMap e da Microsoft, relevo do Copernicus e andares, comércio e obras do IBGE (Cadastro Nacional de Endereços, Censo 2022).
-Os números das ruas, na busca do mapa, saem do cadastro do IBGE (`ferramentas/cidade/numeros.mjs`), só como faixas por trecho.
+O jogo se passa em Pato Branco (PR), montada só com dados abertos:
+
+- Ruas, mão única, semáforos e parte dos nomes de comércio: OpenStreetMap (ODbL).
+- Contornos de prédios: OpenStreetMap, Google Open Buildings v3 e Microsoft Global ML Building Footprints (ODbL).
+- Altura de cada prédio: medida no Google Open Buildings 2.5D Temporal, de 2023 (CC BY 4.0).
+- Cor de cada telhado: calculada de cenas do CBERS-4A, do INPE (CC BY-SA 3.0).
+- Andares, comércio, obras e números das ruas: IBGE (Cadastro Nacional de Endereços, Censo 2022). Os números entram só como faixas por trecho (`ferramentas/cidade/numeros.mjs`).
+- Relevo: Copernicus DEM GLO-30.
+
+Os nomes de comércio são os de verdade, em letra comum e sem logotipo, e passam antes por `ferramentas/cidade/letreiros.mjs`, que tira nome de gente e lugar sensível.
+Os lugares da história (restaurante, posto e mercado das missões) são inventados. Fachada, muro e o que há dentro dos prédios são gerados por regra.
 Os créditos e as licenças estão em `public/CREDITOS.txt`.
 
 - Convenção: metros, Y para cima, leste = +X, norte = -Z. A origem é o meio do centro.
 - `public/cidade/` guarda os blocos de 200 m (`b_<i>_<j>.json`), o relevo e o índice. O jogo não chama nenhum serviço de fora.
 - `src/real/formato.ts` descreve os blocos; `src/real/consulta.ts` responde altura, piso, rua mais perto, sentido e prédios num ponto.
-- Para refazer os blocos: `node ferramentas/cidade/baixar.mjs <pasta>` (uma vez) e
-  `node ferramentas/cidade/preparar.mjs <pasta> <i0> <j0> <i1> <j1>`. A pasta das fontes fica fora do repositório.
+- Para refazer os blocos, com as fontes numa pasta fora do repositório: `baixar.mjs` e `baixar-medido.mjs` (uma vez), depois `preparar.mjs <pasta> <i0> <j0> <i1> <j1>`, `telhados.mjs` e `horizonte.mjs`, todos de `ferramentas/cidade/`. O começo de cada arquivo diz como usar.
 
 ## Tanque, pneus e posto
 

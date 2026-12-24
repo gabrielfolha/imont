@@ -1,14 +1,19 @@
 iMont: créditos dos dados da cidade
 ====================================
 
-O modo "Cidade (experimental)" é feito só de dados abertos. Nada vem de Street View, Google Earth ou Google Maps.
+A cidade do jogo é Pato Branco (PR), montada só com dados abertos. Nada vem de Street View, Google Earth ou Google Maps.
 
-Ruas, mão única, faixas, piso, semáforos, faixas de pedestre, lombadas, árvores, tipo de cada lugar e parte dos
-contornos de prédios:
+Ruas, mão única, faixas, piso, semáforos, faixas de pedestre, lombadas, árvores, o que é cada lugar, nome de parte dos
+comércios e parte dos contornos e das alturas de prédios:
   © colaboradores do OpenStreetMap. Dados sob a Open Database License (ODbL) 1.0.
   https://www.openstreetmap.org/copyright
-  Dos pontos de interesse o jogo guarda só o TIPO (escola, posto, farmácia...). Nome, telefone e site de comércio
-  não são guardados nem publicados. Os nomes de comércio que aparecerem no jogo são inventados.
+
+Nome dos comércios e dos lugares abertos ao público, na posição de cada um:
+  OpenStreetMap (ODbL 1.0, como acima) e IBGE, Cadastro Nacional de Endereços, Censo 2022.
+  Os nomes são os de verdade, escritos em letra comum: nenhum logotipo nem desenho de marca é usado, e não há ligação
+  nem patrocínio de ninguém. Nome completo de gente, consultório e escritório com o nome do profissional, lugar sensível e
+  marca de carro não aparecem: a fachada mostra só o ramo ou fica sem letreiro. Telefone e site não são guardados.
+  Os lugares da história (o restaurante, o posto e o mercado das missões) são inventados, e o nome deles também.
 
 Contornos de prédios onde o OpenStreetMap não tem:
   Microsoft, Global ML Building Footprints. Dados sob a Open Database License (ODbL) 1.0.
@@ -17,9 +22,11 @@ Contornos de prédios onde o OpenStreetMap não tem:
   https://sites.research.google/gr/open-buildings/
 
 Altura e número de andares dos prédios:
-  Google, Open Buildings 2.5D Temporal, junho de 2023. Dados sob a Creative Commons BY 4.0.
+  Google, Open Buildings 2.5D Temporal, junho de 2023. Dados sob a Creative Commons BY 4.0. A altura de cada prédio foi
+  medida nele e passada para andares.
   https://sites.research.google/gr/open-buildings/temporal/
-  IBGE, Cadastro Nacional de Endereços, Censo 2022, para os prédios de apartamento.
+  IBGE, Cadastro Nacional de Endereços, Censo 2022, para os andares dos prédios de apartamento e as obras.
+  OpenStreetMap, onde alguém anotou os andares.
 
 Cor dos telhados:
   CBERS-4A, câmera WPM, cenas de fevereiro e março de 2025 e de junho de 2026. Imagens do INPE, sob a Creative Commons
@@ -37,10 +44,12 @@ Relevo:
   COPERNICUS pela União Europeia e pela ESA; todos os direitos reservados.
   https://doi.org/10.5270/ESA-c5d3d65
 
-O que é gerado por regra, e não medido: a fachada de cada prédio, o que há dentro dele, o muro e o portão; o uso, onde o
-mapa e o cadastro se calam; a altura do pouco que foi erguido depois de junho de 2023; os lotes que completam as quadras
-onde as fontes não têm contorno; buracos, remendos, valetas e tampas da pista; árvores e postes de calçada; e o campo
-em volta da área mapeada. Os blocos derivados (public/cidade/) são distribuídos sob a mesma ODbL.
+O que é medido: onde fica cada prédio, o contorno, a altura, os andares, a cor do telhado, a rua e o morro.
+O que é gerado por regra, e não medido: a fachada de cada prédio (cores, janelas, sacadas), o que há dentro dele, o muro e
+o portão; o uso, onde o mapa e o cadastro se calam; a altura do pouco que foi erguido depois de junho de 2023; os lotes
+que completam as quadras onde as fontes não têm contorno; buracos, remendos, valetas e tampas da pista; árvores e postes de
+calçada; e o campo em volta da área mapeada.
+Os blocos derivados (public/cidade/) são distribuídos sob a mesma ODbL.
 
 
 iMont: créditos das pessoas
