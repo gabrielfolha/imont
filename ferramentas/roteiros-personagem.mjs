@@ -40,6 +40,14 @@ export async function personagem({ pagina, foto }) {
   await pagina.waitForTimeout(1500);
   console.log('depois de recarregar', JSON.stringify(await vestido(pagina)));
   await comecarNaCalcada(pagina);
+  await pagina.evaluate(() => {
+    const { jogo } = window.__imont;
+    const q = window.__cal.trecho();
+    jogo.aPe.comecar({ x: q.c[0], z: q.c[1], rumo: Math.atan2(q.ux, q.uz) }, window.__cal.chao(q.c[0], q.c[1]));
+    // daqui em diante valem as teclas, e a tela que escurece para o jogo
+    jogo.entrada.imposto = null;
+  });
+  await pagina.waitForTimeout(1500);
   await foto('eu-na-rua');
   await pagina.keyboard.down('KeyW');
   await pagina.waitForTimeout(1600);
@@ -61,8 +69,11 @@ export async function guardaRoupa({ pagina, foto }) {
     const { casa } = window.__casa;
     const { roupeiros, camas: [cama] } = casa.obra;
     const r = [...roupeiros].filter((o) => Math.abs(o.y - cama.y) < 0.1).sort((a, b) => Math.hypot(a.x - cama.x, a.z - cama.z) - Math.hypot(b.x - cama.x, b.z - cama.z))[0];
-    window.__casa.pe([r.x + r.olha[0] * 0.7, r.y, r.z + r.olha[1] * 0.7], Math.atan2(-r.olha[0], -r.olha[1]));
+    const olha = Math.atan2(-r.olha[0], -r.olha[1]);
+    window.__casa.pe([r.x + r.olha[0] * 0.7, r.y, r.z + r.olha[1] * 0.7], olha);
     window.__casa.soltar();
+    // quem é posto num lugar olha para onde há espaço para a câmera; aqui se quer o armário
+    window.__imont.jogo.aPe.camera.comecar(casa.lugar.rumo + olha);
   });
   await pagina.waitForFunction(() => window.__casa.casa.montada, null, { timeout: 20_000 });
   await pagina.waitForTimeout(1500);
@@ -90,10 +101,10 @@ export async function andares({ pagina, foto }) {
       for (const p of gente.filter((q) => !!q.par === dupla)) {
         const v = Math.hypot(p.vx, p.vz);
         const [dx, dz] = [p.vx / v, p.vz / v];
-        const y = p.cabeca[1] - 0.35;
+        const y = window.__cal.chao(p.x, p.z) + 1.4;
         const livre = mundo.livre([p.x + dx * 0.5, y, p.z + dz * 0.5], [dx, 0, dz], 4.6);
         if (livre < 4.5) continue;
-        window.__cal.olhar([p.x + dx * 4.4, y - window.__cal.chao(p.x, p.z) + 0.2, p.z + dz * 4.4], [p.x, y - window.__cal.chao(p.x, p.z) - 0.35, p.z], 34);
+        window.__cal.olhar([p.x + dx * 4.4, 1.55, p.z + dz * 4.4], [p.x, 0.95, p.z], 34);
         return { jeito: Math.round(p.ritmo * 100) / 100, gesto: p.gesto, maos: p.jeito.maos };
       }
       return null;

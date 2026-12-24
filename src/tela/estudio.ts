@@ -9,8 +9,8 @@ import { contatoDe } from './contato';
 const FUNDO = '#202427';
 /** Sem ninguém mexendo o carro gira devagar, rad/s. */
 const SOZINHO = 0.16;
-/** Para que altura a câmera olha, de longe e de perto, e quanto se pode chegar perto. */
-const DO_CARRO = { mira: [0.62, 0.62], perto: 0.55 };
+/** Para que altura a câmera olha, de longe e de perto, quanto se pode chegar perto, quanto do raio é largura e o giro do prato sozinho. */
+const DO_CARRO = { mira: [0.62, 0.62], perto: 0.55, largo: 1, sozinho: SOZINHO };
 
 /** O que a lataria reflete: sala escura com três calhas de luz no teto e um painel de cada lado. */
 function luzes(r: WebGLRenderer): Texture {
@@ -98,8 +98,9 @@ export class Estudio {
       this.cena.add((this.noPrato = grupo));
       [this.giro, this.altura] = [0.35, 0.06];
     }
-    this.vista = { mira: [alto * 0.52, alto * 0.93], perto: 0.2 };
-    this.raio = alto * 0.92;
+    // gente não gira sozinha: quem escolhe o rosto quer ver o rosto
+    this.vista = { mira: [alto * 0.5, alto * 0.93], perto: 0.27, largo: 0.5, sozinho: 0 };
+    this.raio = alto * 0.88;
     this.aro.scale.setScalar(0.62);
   }
 
@@ -129,14 +130,14 @@ export class Estudio {
     const { camera, noPrato, vista } = this;
     // o empurrão do dedo morre e o prato volta ao passo de sempre
     this.solto += dt;
-    this.rapidez += (SOZINHO - this.rapidez) * (1 - Math.exp(-dt / 0.5));
+    this.rapidez += (vista.sozinho - this.rapidez) * (1 - Math.exp(-dt / 0.5));
     if (this.solto > 0.05) this.giro += this.rapidez * dt;
     if (noPrato) noPrato.rotation.y = this.giro;
     this.zoom += (this.querZoom - this.zoom) * (1 - Math.exp(-dt / 0.18));
     const livre = Math.max(200, largura - ocupado);
     const meio = Math.tan((camera.fov * Math.PI) / 360);
     // cabe em pé e deitado, no espaço que sobra ao lado do painel
-    const longe = (Math.max(this.raio / ((meio * livre) / altura), (this.raio * 0.62) / meio) * 1.02 + 0.6) * this.zoom;
+    const longe = (Math.max((this.raio * vista.largo) / ((meio * livre) / altura), (this.raio * 0.62) / meio) * 1.02 + 0.6) * this.zoom;
     const mira = vista.mira[0]! + (vista.mira[1]! - vista.mira[0]!) * limitar((1 - this.zoom) / (1 - vista.perto), 0, 1);
     camera.position.set(0, mira + Math.sin(this.altura) * longe, Math.cos(this.altura) * longe);
     camera.lookAt(0, mira, 0);
