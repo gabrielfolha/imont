@@ -8,7 +8,7 @@ const [NOMES, PEQUENA] = [['ana', 'beto', 'caio', 'duda', 'enzo', 'fabi'], { wid
 /** Anota, a cada quadro, o que está na rua desta janela, e o que surgiu ou sumiu à vista de quem joga nela. */
 const vigiar = (p) => p.evaluate(() => {
   const { jogo } = window.__imont;
-  const v = (window.__vigia = { surgiu: [], sumiu: [], amostras: [], vaos: [], lentos: [], cpus: [], amostrar: true, fim: false });
+  const v = (window.__vigia = { surgiu: [], sumiu: [], amostras: [], vaos: [], lentos: [], cheios: [], cpus: [], amostrar: true, fim: false });
   let antes = null;
   let quadro = 0;
   // quanto o processador trabalhou em cada quadro do jogo: o resto da demora é da placa ou de outra janela
@@ -28,8 +28,12 @@ const vigiar = (p) => p.evaluate(() => {
     soltar.push(() => (propria ? (o[nome] = original) : delete o[nome]));
   };
   medir(jogo, 'quadro', (ms) => (cpu = Math.max(cpu, ms)));
+  // o que chegou à placa num quadro demorado: programas novos, malhas e texturas
+  const { r } = jogo.video;
+  const naPlaca = () => ({ programas: r.info.programs.length, malhas: r.info.memory.geometries, texturas: r.info.memory.textures });
+  let tinha = naPlaca();
   // de que foi feito cada quadro demorado
-  for (const [o, nome, chave] of [[jogo.vida.elenco, 'criar', 'criar'], [jogo.junto, 'quadro', 'junto'], [jogo.cidade, 'atualizar', 'cidade'], [jogo.passeio, 'avancar', 'fisica'], [jogo, 'viver', 'viver'], [jogo.vida, 'desenhar', 'vida'], [jogo.video.r, 'render', 'placa'], [jogo.interiores, 'passo', 'interiores']]) medir(o, nome, (ms) => (partes[chave] = (partes[chave] ?? 0) + ms));
+  for (const [o, nome, chave] of [[jogo.vida.elenco, 'criar', 'criar'], [r, 'compile', 'compilar'], [r.shadowMap, 'render', 'sombra'], [jogo.junto, 'quadro', 'junto'], [jogo.cidade, 'atualizar', 'cidade'], [jogo.passeio, 'avancar', 'fisica'], [jogo, 'viver', 'viver'], [jogo.vida, 'desenhar', 'vida'], [r, 'render', 'placa'], [jogo.interiores, 'passo', 'interiores']]) medir(o, nome, (ms) => (partes[chave] = (partes[chave] ?? 0) + ms));
   v.soltar = () => soltar.forEach((f) => f());
   const inicio = performance.now();
   const laco = (t) => {
@@ -38,6 +42,9 @@ const vigiar = (p) => p.evaluate(() => {
     // o trabalho de um quadro atrasa o seguinte: vale a conta dos dois
     if (quadro) v.lentos.push([Math.round(t - quadro), +(v.cpus.at(-1) ?? 0).toFixed(1), +cpu.toFixed(1), +((performance.now() - inicio) / 1000).toFixed(1), Object.fromEntries([deAntes, partes].flatMap((q, i) => Object.entries(q).filter(([, ms]) => ms > 4).map(([k, ms]) => [i ? k : `${k}-antes`, Math.round(ms)])))]);
     v.cpus.push(cpu);
+    const tem = naPlaca();
+    if (cpu > 40) v.cheios.push([+((performance.now() - inicio) / 1000).toFixed(1), Math.round(cpu), ...Object.keys(tem).map((k) => tem[k] - tinha[k]), partes, r.info.programs.slice(tinha.programas).map((q) => `${q.name} ${q.type ?? ''}`)]);
+    tinha = tem;
     [cpu, deAntes, partes] = [0, partes, {}];
     quadro = t;
     const { vida, junto, aPe, passeio, cidade } = jogo;
@@ -69,7 +76,7 @@ const colher = (p) => p.evaluate(() => {
   v.soltar();
   const cpus = v.cpus.sort((a, b) => a - b);
   const vaos = v.vaos.sort((a, b) => a - b);
-  return { lentos: v.lentos.sort((a, b) => b[0] - a[0]).slice(0, 5), cpu: { metade: +cpus[cpus.length >> 1].toFixed(1), quase: +cpus[Math.floor(cpus.length * 0.95)].toFixed(1), maior: +cpus.at(-1).toFixed(1) }, surgiu: v.surgiu, sumiu: v.sumiu, amostras: v.amostras, quadro: { metade: +vaos[vaos.length >> 1].toFixed(1), quase: +vaos[Math.floor(vaos.length * 0.95)].toFixed(1), maior: +vaos.at(-1).toFixed(1), quantos: vaos.length } };
+  return { cheios: v.cheios.slice(0, 12), lentos: v.lentos.sort((a, b) => b[0] - a[0]).slice(0, 5), cpu: { metade: +cpus[cpus.length >> 1].toFixed(1), quase: +cpus[Math.floor(cpus.length * 0.95)].toFixed(1), maior: +cpus.at(-1).toFixed(1) }, surgiu: v.surgiu, sumiu: v.sumiu, amostras: v.amostras, quadro: { metade: +vaos[vaos.length >> 1].toFixed(1), quase: +vaos[Math.floor(vaos.length * 0.95)].toFixed(1), maior: +vaos.at(-1).toFixed(1), quantos: vaos.length } };
 });
 
 /** Quantos dos que estão perto dos dois jogadores numa janela também estão na outra, no mesmo instante da sala, e a quantos metros do mesmo lugar. */
@@ -94,7 +101,7 @@ function iguais(a, b, o, ate) {
   const media = (l) => n(l.reduce((p, q) => p + q, 0) / (l.length || 1));
   return `${media(quantos)} perto, faltam ${media(faltas)}; metade a ${n(erros[erros.length >> 1] ?? NaN)} m, 95% a ${n(erros[Math.floor(erros.length * 0.95)] ?? NaN)} m`;
 }
-const contar = (nome, v) => console.log(`${nome}: surgiram à vista ${v.surgiu.length} ${JSON.stringify(v.surgiu.slice(0, 8))}, sumiram ${v.sumiu.length} ${JSON.stringify(v.sumiu.slice(0, 8))}; quadro ${JSON.stringify(v.quadro)} cpu ${JSON.stringify(v.cpu)} os piores [ms, cpu de antes, cpu, aos s, partes] ${JSON.stringify(v.lentos)}`);
+const contar = (nome, v) => console.log(`${nome}: surgiram à vista ${v.surgiu.length} ${JSON.stringify(v.surgiu.slice(0, 8))}, sumiram ${v.sumiu.length} ${JSON.stringify(v.sumiu.slice(0, 8))}; quadro ${JSON.stringify(v.quadro)} cpu ${JSON.stringify(v.cpu)} os piores [ms, cpu de antes, cpu, aos s, partes] ${JSON.stringify(v.lentos)}${v.cheios.length ? `\n  quadros de mais de 40 ms [aos s, ms, programas, malhas, texturas, partes, quais programas] ${JSON.stringify(v.cheios)}` : ''}`);
 const comparar = (nomes, vs) => {
   for (let i = 0; i < vs.length; i++) for (let j = 0; j < vs.length; j++) if (i !== j && (i === 0 || j === 0)) console.log(`o que ${nomes[i]} vê e ${nomes[j]} também: carros ${iguais(vs[i], vs[j], 'carros', 80)} | gente ${iguais(vs[i], vs[j], 'gente', 45)}`);
 };
@@ -173,6 +180,18 @@ export async function juntoRua({ pagina, foto }) {
     const { transito, entradas = transito.entradas } = jogo.vida;
     return JSON.stringify({ junto: jogo.junto, carros: transito.motoristas.filter((m) => transito.naRua(m)).length, limite: entradas.limite, onibus: entradas.comOnibus, olhos: jogo.vida.visao.outros.length, emprestadas: jogo.vida.missoes.emprestadas.size });
   }));
+  fim(erros);
+}
+
+/** Só a ida de Beto, para achar o que pesa num quadro. */
+export async function juntoIda({ pagina }) {
+  const { outra, erros } = await juntar(pagina, null);
+  await Promise.all([por(pagina, naRua(0)), por(outra, naRua(11))]);
+  await pagina.waitForTimeout(20_000);
+  await vigiar(outra);
+  await dirigir(outra, 11);
+  await pagina.waitForTimeout(26_000);
+  contar('Beto, na ida', await colher(outra));
   fim(erros);
 }
 
