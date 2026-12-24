@@ -105,6 +105,8 @@ const DEIXA_A_VEZ = 9;
 const AVISA = 0.8;
 /** Segundos parado para deixar alguém sair de uma garagem, e quanto demora até ser gentil de novo. */
 const [DEIXA_SAIR, OUTRA_VEZ] = [9, 25];
+/** Quem dá a volta no fim da rua já fez isso muitas vezes: vai mais ligeiro que quem estaciona. */
+const NO_FIM_DA_RUA = 1.5;
 /** Metros para o lado que pedem seta. */
 const MUDA = 0.45;
 /** Mais comprido que isto, em metros, varre a faixa do lado quando vira; e a tantos metros da esquina já conta como virando. */
@@ -457,7 +459,7 @@ export class Transito {
     }
     if (falta > RETO * 0.5) return;
     m.ocupa = [minha, { via: outra, de: vai[0], ate: vai[1] }];
-    m.manobra = new Manobra(pernas, entreEixos, false, 2.6, m.v, m.s - balanco - entreEixos - ini - s);
+    m.manobra = new Manobra(pernas, entreEixos, false, 2.6, m.v, m.s - balanco - entreEixos - ini - s, NO_FIM_DA_RUA);
     m.retorna = true;
     m.seta = 1;
     m.maximo = Infinity;
