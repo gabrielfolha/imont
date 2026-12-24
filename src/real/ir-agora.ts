@@ -1,5 +1,5 @@
 import type { CarroDaRua } from '../fisica/frota';
-import { andar, hora, horarioDe } from '../historia/dia';
+import { andar, hora, horarioDe, RITMO } from '../historia/dia';
 import type { Historia } from '../historia/ligacao';
 import type { Condicao } from '../historia/tipos';
 import { segundosDeCarro } from '../jogo/falta';
@@ -53,8 +53,9 @@ export class IrAgora {
     return null;
   }
 
+  /** Quanto o relógio anda, em segundos de quem joga: no dia passam os minutos que o mapa mostra, e não os de dirigir até lá. */
   private segundos(d: Destino): number {
-    return segundosDeCarro(this.historia.guia.caminho(this.historia.aqui, d));
+    return segundosDeCarro(this.historia.guia.caminho(this.historia.aqui, d)) / 60 / RITMO.rua;
   }
 
   /** O que a viagem estragaria: chegar atrasado no trabalho ou no que foi combinado. */
