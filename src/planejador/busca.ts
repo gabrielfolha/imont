@@ -37,6 +37,8 @@ const PASSO = 0.36;
 const CELULA = 0.24;
 const SETORES = 72;
 const CONFERIR = 0.18;
+/** De quantos em quantos pontos se olha primeiro uma ligação direta. */
+const SALTO = 4;
 /** Com pressa, depois do primeiro caminho achado só examina mais estes estados atrás de um melhor. */
 const MAIS_UM_POUCO = 2500;
 /** Altura que separa o térreo do andar de cima. */
@@ -48,7 +50,23 @@ export const custo = (t: readonly Trecho[]): number => {
   return comprimento(t) + CUSTO_SENTIDO * contarManobras(t) + CUSTO_VOLANTE * n;
 };
 
-const livreAoLongo = (planta: Colisao, de: Pose, t: readonly Trecho[], folga: number): boolean => planta.pousarTodos(de, percorrer(de, t, CONFERIR)).every((p) => planta.livre(p, folga));
+/** Dá para seguir estes trechos sem encostar em nada? Quase toda ligação bate em alguma coisa: olha-se primeiro um ponto em cada tantos, sem calcular o resto do caminho, e só depois os do meio. */
+export function livreAoLongo(planta: Colisao, de: Pose, t: readonly Trecho[], folga: number): boolean {
+  let p = planta.pousar(de, de.y);
+  if (!planta.livre(p, folga)) return false;
+  const faltam: Pose[] = [];
+  let [inicio, vistos] = [de, 0];
+  for (const { curva, metros } of t) {
+    const n = Math.max(1, Math.ceil(Math.abs(metros) / CONFERIR));
+    for (let k = 1; k <= n; k++) {
+      p = planta.pousar(andar(inicio, curva, (metros * k) / n), p.y);
+      if (++vistos % SALTO) faltam.push(p);
+      else if (!planta.livre(p, folga)) return false;
+    }
+    inicio = andar(inicio, curva, metros);
+  }
+  return faltam.every((q) => planta.livre(q, folga));
+}
 
 /** Seguindo os trechos, chega-se mesmo ao andar da pose `ate`? */
 function mesmoAndar(planta: Colisao, de: Pose, t: readonly Trecho[], ate: Pose): boolean {

@@ -3,7 +3,8 @@ import { carros } from '../src/carros';
 import { geometriaDirecao } from '../src/fisica/direcao';
 import type { Objeto } from '../src/mapa/objetos';
 import { type Pose, difRumo } from '../src/mapa/vaga';
-import { buscar } from '../src/planejador/busca';
+import { noDesenho } from '../src/jogo/turno/sitio';
+import { buscar, livreAoLongo } from '../src/planejador/busca';
 import { Colisao } from '../src/planejador/colisao';
 import { andar, comprimento, contarManobras, percorrer } from '../src/planejador/plano';
 import { reedsShepp } from '../src/planejador/reedsShepp';
@@ -25,6 +26,33 @@ describe('Reeds-Shepp', () => {
       expect(menor).toBeLessThan(reta + 4.5 * 7.2);
     }
   });
+});
+
+it('a ligação conferida aos saltos diz o mesmo que a conferida ponto a ponto, no restaurante de dois andares', () => {
+  const { mapa } = noDesenho();
+  const f = carros[0]!.ficha;
+  const planta = new Colisao(f, mapa.fixos, mapa);
+  let s = 11;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const pose = (): Pose => ({ x: -16 + r() * 34, z: -8 + r() * 40, rumo: r() * 6.28, ...(r() < 0.3 && { y: 2.9 }) });
+  const [ha, salto, ponto] = [{ sim: 0, nao: 0 }, { ms: 0 }, { ms: 0 }];
+  for (let i = 0; i < 1500; i++) {
+    const de = planta.pousar(pose(), undefined);
+    // metade para perto, que é onde há caminho livre
+    const ate = i % 2 ? pose() : { x: de.x + r() * 6 - 3, z: de.z + r() * 6 - 3, rumo: de.rumo + r() - 0.5 };
+    for (const t of reedsShepp(de, ate, 5).slice(0, 4)) {
+      const a = performance.now();
+      const deu = livreAoLongo(planta, de, t, 0.1);
+      const b = performance.now();
+      const certo = planta.pousarTodos(de, percorrer(de, t, 0.18)).every((q) => planta.livre(q, 0.1));
+      salto.ms += b - a;
+      ponto.ms += performance.now() - b;
+      expect(deu).toBe(certo);
+      ha[certo ? 'sim' : 'nao']++;
+    }
+  }
+  console.log(`${ha.sim} livres, ${ha.nao} não; aos saltos ${salto.ms.toFixed(0)} ms, ponto a ponto ${ponto.ms.toFixed(0)} ms`);
+  expect(Math.min(ha.sim, ha.nao)).toBeGreaterThan(20);
 });
 
 describe.each(carros.map((c) => [c.ficha.id, c.ficha] as const))('busca com %s', (_id, f) => {

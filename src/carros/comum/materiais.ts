@@ -17,6 +17,7 @@ import {
 import type { Texture } from 'three';
 import { acenderDeNoite } from '../../noite/acesos';
 import type { Acabamento } from '../tipos';
+import { porNaTextura } from './relogio-do-painel';
 
 /**
  * Tudo que não é pintura, vidro ou luz usa UM material com paleta: a coluna da
@@ -224,6 +225,7 @@ function folha(altura: number, escala: number, fundo: string, srgb: boolean, pin
   const t = new CanvasTexture(tela);
   if (srgb) t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
+  porNaTextura(g, t);
   return t;
 }
 

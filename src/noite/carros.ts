@@ -7,6 +7,9 @@ import { relogio } from './relogio';
 /** Quantos carros acesos cabem, e quantas luzes cada um tem: no chão, o facho, o freio e a ré; e o clarão de cada farol e de cada lanterna. */
 const CARROS = 72;
 const [NO_CHAO, CLAROES] = [3, 4];
+/** E quantas lâmpadas de semáforo: uma acesa por caixa, dos cruzamentos até 190 m. */
+const SEMAFOROS = 160;
+const TODOS = CARROS * CLAROES + SEMAFOROS;
 
 /** Quanto cada lâmpada do carro está acesa, de 0 a 1. */
 export interface LuzesDoCarro {
@@ -40,14 +43,15 @@ export class LuzDosCarros {
   private readonly eixo = atributo(this.noChao, 'eixo', CARROS * NO_CHAO, ATRIBUTOS_RENTE.eixo);
   private readonly brilho = atributo(this.noChao, 'brilho', CARROS * NO_CHAO, ATRIBUTOS_RENTE.brilho);
   private readonly geometria = quadrado();
-  private readonly onde = atributo(this.geometria, 'onde', CARROS * CLAROES, 4);
-  private readonly lado = atributo(this.geometria, 'lado', CARROS * CLAROES, 3);
-  private readonly cor = atributo(this.geometria, 'cor', CARROS * CLAROES, 3);
+  private readonly onde = atributo(this.geometria, 'onde', TODOS, 4);
+  private readonly lado = atributo(this.geometria, 'lado', TODOS, 3);
+  private readonly cor = atributo(this.geometria, 'cor', TODOS, 3);
   readonly clarao: Mesh = brilhoComLado(this.geometria);
   private readonly frente = new Vector3();
   private readonly ao = new Vector3();
   private n = 0;
   private k = 0;
+  private carros = 0;
 
   private chao(x: number, y: number, z: number, sobe: number, dx: number, dz: number, [comprido, largo]: readonly [number, number], r: number, g: number, b: number, forma: number): void {
     const { n } = this;
@@ -59,7 +63,9 @@ export class LuzDosCarros {
 
   /** Um carro aceso, de pé em `pos`, no chão embaixo do meio dele. */
   por(pos: Vector3, rot: Quaternion, { comprimento: c, largura: l, altura: h }: Pick<FichaCarro, 'comprimento' | 'largura' | 'altura'>, { facho, farol, freio, re }: LuzesDoCarro): void {
-    if (this.k + CLAROES > CARROS * CLAROES) return;
+    // carro demais não toma o lugar das lâmpadas de semáforo
+    if (this.k + CLAROES > TODOS || this.carros >= CARROS) return;
+    this.carros++;
     const { frente, ao } = this;
     frente.set(0, 0, 1).applyQuaternion(rot);
     const deitado = Math.hypot(frente.x, frente.z) || 1;
@@ -72,6 +78,11 @@ export class LuzDosCarros {
       if (farol > 0) this.brilhar(ao.set(s * (l / 2 - 0.3), Math.min(1, h * 0.45), c / 2 - 0.04).applyQuaternion(rot).add(pos), 0.075, dx, frente.y, dz, farol, farol * 0.88, farol * 0.68);
       if (freio > 0) this.brilhar(ao.set(s * (l / 2 - 0.2), Math.min(1.1, h * 0.56), -c / 2 + 0.04).applyQuaternion(rot).add(pos), 0.045, -dx, -frente.y, -dz, 0.75 * freio, 0.03 * freio, 0.015 * freio);
     }
+  }
+
+  /** Uma lâmpada de rua que brilha só para o lado de `para`, como a do semáforo. */
+  lampada(x: number, y: number, z: number, tamanho: number, para: Vector3, r: number, g: number, b: number): void {
+    if (this.k < TODOS) this.brilhar(this.ao.set(x, y, z), tamanho, para.x, para.y, para.z, r, g, b);
   }
 
   private brilhar(p: Vector3, tamanho: number, dx: number, dy: number, dz: number, r: number, g: number, b: number): void {
@@ -93,6 +104,6 @@ export class LuzDosCarros {
       a.addUpdateRange(0, n * a.itemSize);
       a.needsUpdate = true;
     }
-    this.n = this.k = 0;
+    this.n = this.k = this.carros = 0;
   }
 }

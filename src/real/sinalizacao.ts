@@ -75,7 +75,7 @@ export function planejarSinais(c: Cruzamento, esquinas: Pick<Esquinas, 'para'>):
   return saida;
 }
 
-const [VERMELHO, BRANCO, PRETO, COSTAS, FERRO] = [[0.72, 0.05, 0.05], [0.95, 0.95, 0.93], [0.05, 0.05, 0.05], [0.5, 0.52, 0.5], [0.55, 0.57, 0.56]] as const satisfies readonly P3[];
+const [VERMELHO, BRANCO, PRETO, COSTAS, FERRO] = [[0.72, 0.05, 0.05], [0.95, 0.95, 0.93], [0.05, 0.05, 0.05], [0.022, 0.023, 0.024], [0.55, 0.57, 0.56]] as const satisfies readonly P3[];
 /** Altura do meio da chapa. */
 const ALTURA = 2.35;
 

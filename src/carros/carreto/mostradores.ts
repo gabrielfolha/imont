@@ -5,6 +5,7 @@ import type { P2 } from '../comum/malha';
 import type { PainelVivo } from '../comum/montagem';
 import { criarAtlas, desenharPlaca } from '../comum/materiais';
 import { criarPonteiros } from '../comum/ponteiros';
+import { desenharHora } from '../comum/relogio-do-painel';
 
 /** Janelas do atlas de 1024 x 512, em UV. A placa fica no mesmo lugar em todos os carros. */
 const px = (x0: number, y0: number, x1: number, y1: number) => [x0 / 1024, 1 - y1 / 512, x1 / 1024, 1 - y0 / 512] as const;
@@ -135,7 +136,7 @@ export const atlasCarreto = () =>
     g.fillRect(331, 52, 106, 156);
     g.fillStyle = '#e6ecee';
     g.font = `600 24px ${FONTE}`;
-    g.fillText('18:42', 384, 74);
+    desenharHora(g, 384, 74);
     g.font = `500 15px ${FONTE}`;
     g.fillText('Autonomia', 384, 110);
     g.font = `700 26px ${FONTE}`;
@@ -170,7 +171,7 @@ export const atlasCarreto = () =>
     g.fillRect(42, 12, 22, 106);
     g.fillStyle = '#dfe5ea';
     g.font = `600 8px ${FONTE}`;
-    g.fillText('18:42', 53, 104);
+    desenharHora(g, 53, 104);
     g.font = `600 8px ${FONTE}`;
     ['MÍDIA', 'RÁDIO', 'FONE', 'VOZ'].forEach((t, i) => {
       g.fillStyle = '#1b1d1f';
