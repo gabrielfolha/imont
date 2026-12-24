@@ -69,17 +69,16 @@ const por = async (p, lugar) => {
     const { jogo } = window.__imont;
     const { passeio, cidade } = jogo;
     // a vida nova começa a pé, ao lado do carro: o chão que fica pronto é o de onde ele está
-    if (jogo.aPe.fora) {
-      jogo.aPe.assumir(jogo.bordo);
-      if (!passeio.dirigindo) jogo.entrada.receber(passeio.assumir());
-    }
+    if (jogo.aPe.fora) jogo.aPe.zerar();
     await window.__imont.ir(x, z, r);
     jogo.historia?.saltou();
     const chao = passeio.mundo.alturaAbaixo(x, 600, z, 800);
     const { pos } = passeio.foto();
     return { falta: Math.hypot(pos[0] - x, pos[2] - z), y: pos[1], chao, conta: jogo.consulta.altura(x, z), tela: jogo.tela, indo: jogo.indoPara, blocos: cidade.carregados };
   }, lugar);
-  if (onde.falta > 1 || onde.chao === null) console.log('não chegou ao lugar:', JSON.stringify(onde));
+  await p.waitForTimeout(700);
+  const sumiu = await p.evaluate(() => window.__imont.jogo.passeio.foto().pos[1]) - onde.y;
+  if (onde.falta > 1 || onde.chao === null || Math.abs(sumiu) > 1) console.log('não chegou ao lugar:', JSON.stringify({ ...onde, sumiu }));
 };
 
 /** Anota a cada quadro onde o carro de cada um está e onde o outro o vê, no relógio da sala. */
