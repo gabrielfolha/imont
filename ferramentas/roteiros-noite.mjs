@@ -63,6 +63,8 @@ async function lugares(pagina) {
     ...daqui,
     // no semáforo da avenida, a uma quadra: a lâmpada acesa tem de se ver daqui
     carro('semaforo', naRua(vias, 128, 285, 128, 100)),
+    // PONTO=x,z: de qualquer lugar da cidade, visto de cima e de lado
+    ...(process.env.PONTO ? [process.env.PONTO.split(',').map(Number)].map(([x, z]) => ({ nome: 'ponto', x: x + 14, z: z + 14, rumo: 0, de: [x - 7, 5, z + 7], para: [x, 0, z] })) : []),
   ] };
 }
 
