@@ -158,6 +158,19 @@ export const CLIENTE = {
     'Vou olhar só o lado de lá, então.', 'Deu um beijinho na vizinha, foi?', 'Eu ia vender ele amanhã, sabia?', 'Vaga apertada ou vista apertada?',
     'Isso não é mossa, é um desabafo.', 'O outro ficou pior? Diz que ficou.', 'Passa um pano. Passa outro.', 'Tava escrito "manobrista"? Tava?',
   ],
+  /** O carro está na porta e o manobrista já foi atrás de outro: a gorjeta fica com a casa. */
+  comACasa: [
+    'Deixei a gorjeta com o Seu Ivo!', 'A sua parte tá lá no balcão, viu?', 'Cadê o moço? Deixei o seu com a casa.', 'Já foi? Então o café dele tá pago lá dentro.',
+    'Correu mais que eu. A gorjeta ficou no balcão.', 'Falei com o Seu Ivo, ele te entrega.', 'Achei o carro, perdi o manobrista.', 'Tá com o Seu Ivo. Confere, hein?',
+    'Obrigado, seja lá onde você estiver!', 'O homem é um raio. Deixei com a casa.', 'Veio, largou e sumiu. Profissional.', 'Deixei com a moça do caixa. Ela anotou.',
+    'Chave no contato, gorjeta no balcão.', 'Eu ia dar na mão, mas cadê a mão?', 'Some não, que eu ia agradecer!', 'Ficou lá dentro, num pratinho de bala.',
+    'Agradeço ao vento, então. Valeu, vento!', 'Hoje o moço tá em dois lugares.', 'Tá corrido aí, né? Deixei com a casa.', 'Dei pro Seu Ivo guardar. Ele jurou.',
+    'A gorjeta tá esperando. Agora é a vez dela.', 'Vou indo! O seu tá com o Seu Ivo!', 'Nem deu tempo do obrigado. Obrigado!', 'O pratinho do caixa é seu hoje.',
+    'Pode deixar que eu mesmo abro a porta.', 'Carro na porta e ninguém em volta. Mágica.', 'Deixei no envelope. Escrevi "o ligeiro".', 'Se alguém perguntar, eu paguei!',
+    'Bom serviço! Ele já foi, mas bom serviço.', 'Trabalhador assim eu nunca alcanço.', 'Ficou com o Seu Ivo, junto com o guarda-chuva.', 'Tá tudo certo, só faltou o aperto de mão.',
+    'Dessa vez a chave me esperou.', 'Vou sair de fininho. O seu tá no balcão.', 'Atendimento sem contato. Moderno.', 'Diz pra ele que o banco ficou no lugar!',
+    'Anota aí, Seu Ivo: é do rapaz do colete.', 'Volto semana que vem pra te conhecer.', 'Gorjeta entregue. Manobrista, não.', 'Não te achei, mas achei o carro. Valeu!',
+  ],
   /** Não deixa nada para o manobrista. */
   semGorjeta: [
     'A gorjeta? Ficou no polimento.', 'Vou te pagar em conselho: olhe o retrovisor.', 'Hoje é por conta da casa. Da minha.', 'Fica com o meu muito obrigado. Pequeno.',

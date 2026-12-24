@@ -49,6 +49,10 @@ const LONGE = 7;
 const ESPERA = 2.2;
 /** Do lado do carro, quanto tempo procura o manobrista antes de deixar a chave no contato, em segundos. */
 const PROCURA = 7;
+/** Com o carro na porta, quanto espera por quem lhe dê a chave e quanto tenta chegar a ele, antes de deixar a gorjeta com a casa e ir embora, em segundos. */
+const [SEM_NINGUEM, SEM_CHEGAR] = [8, 20];
+/** Até onde (m) dele, ou do carro que trouxe, o manobrista ainda está por ali. */
+const [POR_ALI, DO_CARRO] = [9, 3];
 const ESPERANDO: readonly NomeGesto[] = ['relogio', 'cocar', 'relogio'];
 
 /** Um cliente do restaurante: chega dirigindo, entrega a chave, janta, espera o carro e vai embora. Quem conta o tempo e a gorjeta é a missão. */
@@ -154,6 +158,12 @@ export class Cliente {
   private get longe(): number {
     const { manobrista: m, quem: { p } } = this;
     return Math.hypot(m.x - p.x, m.z - p.z);
+  }
+
+  /** O manobrista está perto dele ou ao lado do carro, que pode ter parado na outra ponta da frente do restaurante. */
+  private get porAli(): boolean {
+    const { manobrista: m, carro } = this;
+    return this.longe < POR_ALI || (!!carro && distancia(this.quem.formaDe(carro), m.x, m.z).d < DO_CARRO);
   }
 
   /** De pé ao lado do carro, com a chave na mão: acena para o manobrista até ele estar perto ou acabar a vontade de esperar. */
@@ -283,7 +293,10 @@ export class Cliente {
     return false;
   }
 
-  /** O carro chegou na porta: pega a chave, acerta a gorjeta conforme o serviço, entra e fica ao volante. */
+  /**
+   * O carro chegou na porta: pega a chave, acerta a gorjeta conforme o serviço, entra e fica ao volante. Se o manobrista já foi
+   * atrás de outro carro, não fica plantado na frente do restaurante: a chave está no contato, e a gorjeta fica com a casa.
+   */
   receber(carro: CarroComPortas, a: Acerto): void {
     const { quem, manobrista: m } = this;
     const { p } = quem;
@@ -291,8 +304,18 @@ export class Cliente {
     this.paciencia = a.paciencia;
     this.ir('acertando');
     let chamou = 5;
+    let sozinho = false;
+    const trocar = (o: 'chave' | 'nota', ao: 'cliente' | 'manobrista') => {
+      let ha = 0;
+      return (dt: number): boolean => {
+        if (sozinho || this.troca || (ha += dt) < SEM_CHEGAR) return sozinho || this.dar(dt, o, ao);
+        this.largarTroca();
+        return (sozinho = true);
+      };
+    };
     quem.parar().depois((dt) => {
-      if (this.atende && m.rapidez < 2.6 && this.longe < 9) return true;
+      if (this.atende && m.rapidez < 2.6 && this.porAli) return true;
+      if (this.ha > SEM_NINGUEM) return (sozinho = true);
       quem.virar(dt, Math.atan2(m.x - p.x, m.z - p.z));
       if ((chamou += dt) > 8 && !m.aPe) {
         chamou = 0;
@@ -309,12 +332,12 @@ export class Cliente {
         this.dizer('raspou');
       }).fazer('reclamar');
     }
-    quem.depois((dt) => this.dar(dt, 'chave', 'manobrista'));
+    quem.depois(trocar('chave', 'manobrista'));
     if (a.valor > 0) {
       quem.chamar(() => {
         p.humor = a.toques || a.gasolina || a.paciencia < 0.3 ? -0.2 : 0.8;
-        if (!a.toques) this.dizer(a.gasolina ? 'gasolina' : a.paciencia < 0.5 ? 'demorou' : 'contente');
-      }).depois((dt) => this.dar(dt, 'nota')).fazer('agradecer');
+        if (!a.toques) this.dizer(a.gasolina ? 'gasolina' : sozinho ? 'comACasa' : a.paciencia < 0.5 ? 'demorou' : 'contente');
+      }).depois(trocar('nota', 'cliente')).fazer('agradecer');
     } else quem.dizer(frase('semGorjeta', p.sorte)).fazer('reclamar');
     quem.chamar(() => this.ir('indo')).entrarEm(carro).chamar(() => this.ir('aoVolante'));
   }
