@@ -10,7 +10,7 @@ import { criarEsqueleto } from './esqueleto';
 import type { Vizinho } from './mente/desvio';
 import { distancia } from './mente/plano';
 import { type Vao, darAVolta, lugarParaEscapar, noCarro } from './mente/vao';
-import { type Parados, PelaPorta } from './pela-porta';
+import { type CarroComPortas, type Parados, PelaPorta } from './pela-porta';
 import type { LadoCarro } from './portas';
 
 export type Modo = 'dentro' | 'saindo' | 'aPe' | 'indo' | 'entrando';
@@ -27,6 +27,8 @@ export class Ator {
   protected bordo!: CarroDoAtor;
   protected caminho: { pontos: [number, number][]; vao: Vao; ha: number; parado: number } | null = null;
   private parados: Parados = () => [];
+  /** Vai no banco do passageiro deste carro, que é de outra pessoa. */
+  carona: CarroComPortas | null = null;
 
   constructor(cena: Scene, aparencia: Aparencia, semente: number, nivel = 0) {
     const esqueleto = criarEsqueleto(aparencia);
@@ -38,14 +40,42 @@ export class Ator {
 
   /** O carro da vez, e o mundo da física que veio com ele. Quem estava a pé continua a pé, onde estava. */
   assumir(bordo: CarroDoAtor, parados: Parados): void {
+    if (this.carona) {
+      this.carona = null;
+      this.porta.banco = 'E';
+      this.modo = 'aPe';
+    }
     const onde = this.andante && this.modo === 'aPe' ? this.andante.corpo : null;
     if (this.modo !== 'aPe') this.modo = 'dentro';
     this.bordo = bordo;
     this.parados = parados;
     this.caminho = null;
-    this.porta.assumir({ ficha: bordo.ficha, modelo: bordo.modelo, foto: () => bordo.partida.foto() });
+    this.porta.assumir(this.doBordo);
     this.andante = new Andante(new Caminhante(bordo.partida.mundo, onde ? [onde.x, onde.y, onde.z] : [0, 0, 0]));
     if (onde) this.andante.parar(onde.rumo);
+  }
+
+  private get doBordo(): CarroComPortas {
+    const { ficha, modelo, partida } = this.bordo;
+    return { ficha, modelo, foto: () => partida.foto() };
+  }
+
+  /** Vai para o banco do passageiro do carro de outra pessoa. Falso: nenhuma porta dele abre aqui. */
+  pegarCarona(carro: CarroComPortas): boolean {
+    this.porta.assumir(carro, false);
+    this.porta.banco = 'D';
+    this.carona = carro;
+    if (this.subir()) return true;
+    this.largarCarona();
+    return false;
+  }
+
+  /** Já está fora do carro do outro: a porta volta a ser a do carro da vez. */
+  largarCarona(): void {
+    if (!this.carona) return;
+    this.carona = null;
+    this.porta.banco = 'E';
+    this.porta.assumir(this.doBordo);
   }
 
   /** O corpo sai do mundo da física junto com o carro. */
@@ -74,9 +104,9 @@ export class Ator {
     this.animador.colocar(this.andante.corpo);
   }
 
-  /** Está fora do carro ou passando pela porta. */
+  /** Não está ao volante: a pé, passando pela porta ou de carona. */
   get fora(): boolean {
-    return this.modo !== 'dentro';
+    return this.modo !== 'dentro' || this.carona !== null;
   }
 
   /** Metros até a lataria. */

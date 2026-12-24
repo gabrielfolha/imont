@@ -37,6 +37,7 @@ import * as daNoite from './roteiros-noite.mjs';
 import * as dasTexturas from './roteiros-texturas.mjs';
 import * as doComercio from './roteiros-comercio.mjs';
 import * as doDestino from './roteiros-destino.mjs';
+import * as deJuntos from './roteiros-junto.mjs';
 
 // um por linha, para dois ramos não brigarem pela mesma
 const roteiros = {
@@ -63,6 +64,7 @@ const roteiros = {
   ...dasTexturas,
   ...doComercio,
   ...doDestino,
+  ...deJuntos,
 };
 
 /** Jogam as fases antigas, que não estão mais no menu. */
@@ -128,7 +130,8 @@ setTimeout(() => {
 }, LIMITE * 1000).unref();
 try {
   navegador = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', ...(process.env.IMONT_SEM_LIMITE ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])] });
-  const pagina = await navegador.newPage({ viewport: { width: Number(largura), height: Number(altura) }, deviceScaleFactor: Number(proporcao) });
+  // um roteiro pode abrir outra aba do mesmo navegador
+  const pagina = await (await navegador.newContext({ viewport: { width: Number(largura), height: Number(altura) }, deviceScaleFactor: Number(proporcao) })).newPage();
   // a mesa de som montada antes do clique espera calada: o aviso disso não é erro
   pagina.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/AudioContext was not allowed to start/.test(m.text()) && erros.push(`${m.type()}: ${m.text()}`));
   pagina.on('pageerror', (e) => erros.push(`exceção: ${e.message}`));

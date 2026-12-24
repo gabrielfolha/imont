@@ -20,6 +20,8 @@ import type { Expediente, Tecla } from '../expediente';
 import type { Historia } from '../historia/ligacao';
 import { LuzDoDia } from '../historia/luz';
 import { RestauranteNaCidade } from '../lugares/restaurante/na-cidade';
+import type { NaCidade } from '../junto/na-cidade';
+import { BuzinaDeCarro } from '../junto/som';
 import type { Pose } from '../mapa/vaga';
 import { topo } from '../historia/topo';
 import { CREDITOS_PESSOAS } from '../pessoas/creditos';
@@ -133,6 +135,9 @@ export class JogoReal {
   /** O turno que corre agora, com os clientes, o quadro de chaves e o painel. */
   expediente: Expediente | null = null;
   private readonly loteNoMapa: LoteNoMapa | null;
+  /** Os amigos na mesma cidade. Nulo fora de uma sala: quem joga sozinho não abre ligação nenhuma. */
+  junto: NaCidade | null = null;
+  private readonly buzina = new BuzinaDeCarro(this.som, 392);
   private readonly teclas = new TelaTeclas(() => this.verTeclas(false));
   private pausouEm = 0;
   private soltouEm = -1e3;
@@ -266,7 +271,7 @@ export class JogoReal {
     this.entrada.usarVolante(passeio.carro.geometria.volanteMaximo, passeio.ficha);
     this.entrada.aoAgir = (a) => this.agir(a);
     this.entrada.podePrender = () => this.tela === 'jogando' && !this.historia?.celular.aberto;
-    this.entrada.aoArrastar = (dx, dy) => (this.aPe.fora ? this.aPe.camera : this.cameras).arrastar(dx, dy);
+    this.entrada.aoArrastar = (dx, dy) => (this.aPe.fora && !this.junto?.sentado ? this.aPe.camera : this.cameras).arrastar(dx, dy);
     this.aPe = new APe(cena, new Multidao({ passeios: [], travessias: [] }, new Estorvos([]), 1), (t, tipo) => this.hud.avisar(t, tipo ?? '', 2.4));
     this.aPe.assumir(this.bordo);
     this.aPe.aoTrocar = (fora) => this.trocarDeLugar(fora);
@@ -287,7 +292,7 @@ export class JogoReal {
     cidade.aoMudar = pisos.limpar;
     this.cameras.ficha = passeio.ficha;
     // a câmera pergunta à física onde está o chão; prédio ainda não segura a câmera
-    this.cameras.chao = (cx, cz) => passeio.mundo.alturaAbaixo(cx, this.modelo.grupo.position.y + 40, cz, 120) ?? -1e3;
+    this.cameras.chao = (cx, cz) => passeio.mundo.alturaAbaixo(cx, (this.junto?.levando ?? this.modelo).grupo.position.y + 40, cz, 120) ?? -1e3;
     this.cameras.inclinacao = () => 0;
     this.cameras.paredes = [];
     lote?.porCameras(this.cameras, () => this.modelo.grupo.position.y);
@@ -406,7 +411,7 @@ export class JogoReal {
     const visto = ({ carro, objeto: { pos, rot } }: CarroDaRua) => carroNaRua(carro.ficha, pos, rumoDe(rot), carro.velocidade);
     // a pé, o carro largado é mais um parado na rua; dos outros, só atrapalha o trânsito quem saiu do lugar
     const estorva = (c: CarroDaRua) => (c === dele ? andando : frota.andou(c) > FORA_DO_LUGAR) && Math.hypot(c.objeto.pos[0] - x, c.objeto.pos[2] - z) < ESTORVA;
-    vida.passo(dt, { x, z, aPe: andando ? quem.andante : null, carros: andando ? [] : [{ ...visto(dele), ...this.passeio.luzes }], outros: [...frota.carros.filter(estorva).map(visto), ...soltas.caidos.flatMap((forma) => (forma.tipo === 'caixa' ? [{ forma, vx: 0, vz: 0 }] : []))] });
+    vida.passo(dt, { x, z, aPe: andando ? quem.andante : null, carros: andando ? [] : [{ ...visto(dele), ...this.passeio.luzes }], outros: [...frota.carros.filter(estorva).map(visto), ...(this.junto?.vistos ?? []), ...soltas.caidos.flatMap((forma) => (forma.tipo === 'caixa' ? [{ forma, vx: 0, vz: 0 }] : []))] });
     if ((vista.ha += dt) >= REPARAR && (vista.versao !== frota.versao + quebra.versao || vista.fixos !== vida.fixos)) this.repararNosCarros();
   }
 
@@ -557,7 +562,7 @@ export class JogoReal {
     if (!jogando) return hud.dica.mostrar(null);
     const { doTurno } = this;
     if (doTurno) return hud.dica.mostrar(doTurno.dica);
-    const outra = this.cuidado.dica ?? this.casa?.dica ?? this.historia?.rotina.dica;
+    const outra = this.junto?.dica ?? this.cuidado.dica ?? this.casa?.dica ?? this.historia?.rotina.dica;
     if (outra) return hud.dica.mostrar(outra);
     const rotulo = quem.modo === 'aPe' && alvo && dica ? this.expediente?.rotulo(alvo) : null;
     hud.dica.mostrar(rotulo ? 'entrar no carro' : dica, rotulo ?? null);
@@ -567,12 +572,17 @@ export class JogoReal {
   private porta(): void {
     const { aPe, doTurno } = this;
     if (doTurno) return doTurno.fazer();
-    if (this.casa?.agir() || this.historia?.rotina.agir()) return;
+    if (this.junto?.porta() || this.casa?.agir() || this.historia?.rotina.agir()) return;
     const desceu = !aPe.fora && aPe.quem.podeDescer;
     aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
     if (!desceu) return;
     this.passeio.cambio.estacionar();
     if (this.passeio.cambio.modo === 'manual') this.entrada.puxarFreio();
+  }
+
+  /** Pula para perto de um amigo, como o "Ir agora" do mapa. Nulo: foi. */
+  irAte(onde: { x: number; z: number; nome: string }): string | null {
+    return this.mapa ? this.mapa.irAte(onde) : 'O mapa ainda está abrindo';
   }
 
   /** A pé, vai entrar num carro que não é o último em que esteve. Quem estava nele fica onde está. */
@@ -641,7 +651,7 @@ export class JogoReal {
     if (a === 'porta') return this.porta();
     if (a === 'chaves') return expediente?.alternarChaves();
     // a pé, as teclas do carro não fazem nada
-    if (this.aPe.fora) return;
+    if (this.aPe.fora) return void (a === 'camera' && this.junto?.sentado && this.cameras.proxima());
     const { cambio, carro, setas } = this.passeio;
     const v = carro.velocidade;
     if (a === 'setaEsquerda') setas.alternar('esquerda');
@@ -720,6 +730,10 @@ export class JogoReal {
     acenderLuzes(this.modelo, comoMissao, dt);
     this.cuidado.quadro(dt, jogando);
     this.som.atualizar(comoMissao, jogando, this.cameras.nome === 'motorista' && !fora);
+    const buzina = jogando && !fora && this.entrada.tecla('KeyU');
+    this.buzina.tocar(buzina ? 0.4 : 0, 0);
+    this.junto?.buzinar(buzina);
+    this.junto?.quadro(dt, jogando, x, z);
     if (!desenhar) return;
     moverPainel(this.modelo, comoMissao);
     const tecla = (...c: string[]) => jogando && !fora && this.entrada.tecla(...c);
@@ -728,7 +742,7 @@ export class JogoReal {
     const dosOlhos = this.cameras.nome === 'motorista';
     this.cameras.balanco.sentir(p.carro, this.opcoes.balanco, dt);
     // na vitrine do menu a câmera é a do carro, mesmo com ele de pé na calçada
-    if (this.cameras.nome === 'vitrine' || !aPe.enquadrar(camera, dt, dosOlhos)) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
+    if (this.cameras.nome === 'vitrine' || !(this.junto?.enquadrar(dt) || aPe.enquadrar(camera, dt, dosOlhos))) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
     aPe.suavizar(camera, dt);
     // no menu do começo e com um painel aberto a rua se vê: quem está de pé nela respira. Só a pausa no meio do jogo congela tudo
     const esperando = this.tela === 'parado' || (this.tela === 'pausado' && this.cameras.nome === 'vitrine');
@@ -759,7 +773,8 @@ export class JogoReal {
     const carro = { x: foto.pos[0], z: foto.pos[2], rumo: rumoDe(foto.rot) };
     this.hud.painel.avisarContramao(!fora && this.contramao.olhar(this.consulta, carro.x, carro.z, carro.rumo, jogando ? p.carro.velocidade : 0, dt));
     if (this.loteNoMapa) this.loteNoMapa.turno = this.expediente?.noMapa ?? null;
-    this.minimapa.atualizar(this.cidade.plantas(), x, z, fora ? aPe.camera.rumo : carro.rumo, fora ? 0 : p.carro.velocidade, dt, fora ? carro : undefined, this.cidade.paradas(), p.carro.nivel < RESERVA, fora ? aPe.quem.pe[1] : foto.pos[1], p.dele);
+    this.minimapa.amigos = this.junto?.noMapa ?? [];
+    this.minimapa.atualizar(this.cidade.plantas(), x, z, fora ? (this.junto?.rumo ?? aPe.camera.rumo) : carro.rumo, fora ? 0 : p.carro.velocidade, dt, fora ? carro : undefined, this.cidade.paradas(), p.carro.nivel < RESERVA, fora ? aPe.quem.pe[1] : foto.pos[1], p.dele);
     this.relogioRua -= dt;
     if (this.relogioRua <= 0) {
       this.relogioRua = 0.4;
@@ -776,7 +791,8 @@ export class JogoReal {
     this.hud.raiz.classList.toggle('olhando', olhar.esquerda || olhar.direita || olhar.tras);
     const { r, largura, altura } = this.video;
     this.cameras.usarTela(largura, altura, fora);
-    if (this.vida) this.hud.baloes.atualizar(this.vida.falantes(), camera, largura, altura);
+    if (this.vida || this.junto) this.hud.baloes.atualizar([...(this.vida?.falantes() ?? []), ...(this.junto?.falantes ?? [])], camera, largura, altura);
+    this.junto?.escrever(camera, largura, altura);
     r.info.reset();
     const quem = fora ? aPe.quem.corpo.malha.getWorldPosition(this.alvo) : this.modelo.grupo.position;
     this.sol.seguir(quem);

@@ -55,6 +55,16 @@ O jogo abre direto na cidade, sem escolha de fase (`src/mundo-unico.ts`). As fas
 - `src/tela/lugares.css` diz onde fica cada coisa por cima da rua e quanto pode crescer.
 - Para conferir: `IMONT_CONSULTA='?mundo' node ferramentas/foto-jogo.mjs mundoUnico` e `lugares`. Com `IMONT_LIMITE=900`, `diaInteiro` joga do menu até dormir sem ninguém no teclado e diz em que etapa parou.
 
+## Jogar junto
+
+Até seis pessoas na mesma cidade, por um link. Não há servidor do jogo: cada navegador se liga direto aos outros (WebRTC), e retransmissores públicos só servem para um achar o outro, com a combinação cifrada pela senha que está no link. Nada disso é baixado nem aberto antes de alguém criar uma sala ou entrar numa.
+
+- `src/junto/index.ts` é o ponto único de ligação: a página do menu, o link (`#sala=`) e a conversa. `na-cidade.ts` liga a sala ao jogo (`JogoReal.junto`).
+- `transporte.ts` é a interface da ligação; `direto.ts` é a de verdade e `local.ts` a de teste, entre abas do mesmo navegador: `?local` no endereço, e `&rede=ruim` para atraso e perda.
+- `mensagens.ts` tem tudo que passa pela rede e a conferência do que chega. Só vão o apelido, o carro e onde ele e a pessoa estão agora: nunca a partida guardada nem onde alguém mora.
+- `sala.ts` é quem está junto, quem manda na hora e quem deitou. Cada um cuida do próprio carro: `corpo-do-amigo.ts` é o do outro na física daqui, que segura, empurra e cede.
+- Para conferir: `IMONT_CONSULTA='?local' node ferramentas/foto-jogo.mjs junto 1100 700`, `juntoCarona` e `juntoMapa`; sem `?local`, os dois se ligam pela internet.
+
 ## Cenário que quebra
 
 Tudo que o carro pode derrubar é declarado em `src/quebra/reacoes.ts`: massa, base, energia para soltar e jeito de quebrar.

@@ -26,7 +26,7 @@ export interface Espera {
   cor: string;
 }
 
-type Pagina = 'inicio' | 'ajustes' | 'lugares' | 'creditos';
+type Pagina = 'inicio' | 'junto' | 'ajustes' | 'lugares' | 'creditos';
 
 /** O menu do mundo único: não se escolhe fase nem modo, só se entra na vida de onde ela parou. */
 export class MenuUnico {
@@ -40,9 +40,10 @@ export class MenuUnico {
   private readonly zero: HTMLButtonElement;
   private readonly lugares: LugaresMarcados;
   private readonly verLugares: HTMLButtonElement;
+  private readonly verJunto = botao('Jogar junto', () => this.virar('junto'), 'botao leve');
   private pagina: Pagina = 'inicio';
 
-  constructor(opcoes: Opcoes, creditos: readonly string[], private readonly marcas: Marcas, private readonly acoes: AcoesDoMenu) {
+  constructor(opcoes: Opcoes, creditos: readonly string[], private readonly marcas: Marcas, private readonly junto: { readonly raiz: HTMLElement; focar(): void }, private readonly acoes: AcoesDoMenu) {
     const g = (this.grupos = gruposDeOpcoes(opcoes, () => acoes.opcoesMudaram()));
     const ir = (nome: string, p: Pagina) => botao(nome, () => this.virar(p), 'botao leve');
     const voltar = () => el('div', { class: 'fila rodape' }, ir('Voltar', 'inicio'));
@@ -54,7 +55,7 @@ export class MenuUnico {
       inicio: el('div', { class: 'pagina' },
         el('header', {}, el('h1', {}, 'iMont'), el('p', { class: 'sub' }, 'Você é manobrista numa cidade de morro. O resto é com você.')),
         el('div', { class: 'agora' }, el('div', { class: 'carroDaVez' }, this.tinta, el('span', {}, 'Seu carro ', this.carro)), this.dia),
-        el('nav', { 'aria-label': 'Menu' }, this.jogar, botao('Garagem', () => acoes.garagem(), 'botao leve'), ir('Ajustes', 'ajustes'), botao('Teclas', () => acoes.teclas(), 'botao leve'), this.verLugares, ir('Créditos', 'creditos')),
+        el('nav', { 'aria-label': 'Menu' }, this.jogar, this.verJunto, botao('Garagem', () => acoes.garagem(), 'botao leve'), ir('Ajustes', 'ajustes'), botao('Teclas', () => acoes.teclas(), 'botao leve'), this.verLugares, ir('Créditos', 'creditos')),
         el('p', { class: 'creditos' }, 'Mapa da cidade: © colaboradores do OpenStreetMap.'),
       ),
       ajustes: el('div', { class: 'pagina' },
@@ -62,6 +63,7 @@ export class MenuUnico {
         el('p', { class: 'creditos' }, 'Dirigindo, a tecla T abre o ajuste fino do volante, dos pedais e da câmera.'),
         el('div', { class: 'fila rodape' }, ir('Voltar', 'inicio'), this.zero),
       ),
+      junto: this.junto.raiz,
       lugares: this.lugares.raiz,
       creditos: el('div', { class: 'pagina' },
         el('h2', {}, 'Créditos'),
@@ -100,6 +102,16 @@ export class MenuUnico {
     return true;
   }
 
+  /** A página de jogar com os amigos. */
+  abrirJunto(): void {
+    this.virar('junto');
+  }
+
+  /** Quantas pessoas há na sala, contando quem joga; 0 fora de uma. */
+  contarSala(quantos: number): void {
+    this.verJunto.textContent = quantos ? `Jogar junto (${quantos} na sala)` : 'Jogar junto';
+  }
+
   private contarLugares(): void {
     const { length } = this.marcas.lista;
     this.verLugares.textContent = `Lugares marcados (${length})`;
@@ -112,6 +124,7 @@ export class MenuUnico {
     for (const [nome, e] of Object.entries(this.paginas)) e.hidden = nome !== p;
     this.zero.textContent = 'Começar a vida do zero';
     this.raiz.scrollTop = 0;
+    if (p === 'junto') this.junto.focar();
   }
 
   /** Só o segundo clique apaga. */

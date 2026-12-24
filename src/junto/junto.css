@@ -1,0 +1,26 @@
+.nomesAmigos { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.nomeAmigo { position: absolute; left: 0; top: 0; padding: 2px 9px 3px; border-radius: 9px; background: rgba(17, 20, 22, 0.72); border-bottom: 3px solid var(--cor); color: var(--texto); font-size: 13px; font-weight: 650; white-space: nowrap; will-change: transform; }
+
+.conversa { position: absolute; left: 20px; bottom: 268px; width: min(340px, 40vw); display: grid; gap: 8px; }
+.ditas { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ditas li { justify-self: start; max-width: 100%; padding: 4px 11px 5px; border-radius: 9px; background: var(--fundo); font-size: 14px; overflow-wrap: anywhere; transition: opacity 0.5s; }
+.ditas li.indo { opacity: 0; }
+.ditas b { padding-right: 4px; font-weight: 650; border-bottom: 2px solid var(--cor); }
+.falar { display: grid; gap: 8px; padding: 10px; border-radius: 12px; background: var(--fundo); pointer-events: auto; }
+.falar input { width: 100%; padding: 9px 11px; border: 1px solid var(--linha); border-radius: 8px; background: rgba(0, 0, 0, 0.3); }
+.frases { display: flex; flex-wrap: wrap; gap: 6px; }
+.frases button { display: flex; align-items: center; gap: 6px; padding: 4px 9px 4px 5px; border: 1px solid var(--linha); border-radius: 8px; background: none; font-size: 13px; }
+.frases button:hover { background: rgba(255, 255, 255, 0.1); }
+.frases kbd { padding: 3px 5px; }
+
+.jogarJunto .apelido { display: grid; gap: 6px; font-size: 14px; color: var(--apagado); }
+.jogarJunto input { width: 100%; min-width: 0; padding: 12px 14px; border: 1px solid var(--linha); border-radius: 10px; background: rgba(0, 0, 0, 0.28); color: var(--texto); font-size: 16px; }
+.jogarJunto .comLink { display: grid; gap: 8px; }
+.jogarJunto .linkDaSala { font-size: 13px; color: var(--apagado); text-overflow: ellipsis; }
+.jogarJunto .avisoDaSala { color: var(--apagado); font-size: 13px; line-height: 1.45; }
+.unico ul.naSala { display: grid; gap: 4px; padding: 0; list-style: none; font-size: 15px; }
+.unico .naSala li { display: flex; align-items: center; gap: 9px; min-height: 42px; margin: 0; }
+.naSala i { flex: none; width: 11px; height: 11px; border-radius: 50%; background: var(--cor); }
+.naSala b { overflow: hidden; color: var(--texto); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.naSala span { margin-left: auto; color: var(--apagado); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.naSala .botao { flex: none; padding: 7px 12px; font-size: 14px; }

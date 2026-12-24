@@ -150,8 +150,12 @@ export class MapaNaCidade {
   private irAgora(trazer: boolean, sabendo: boolean): ReturnType<IrAgora['pedir']> {
     const { marcado } = this.historia.guia;
     if (!marcado) return null;
-    const { x, z, nome } = marcado;
+    const { nome } = marcado;
+    // o amigo pode ter andado desde que foi marcado, e não fica na lista dos últimos lugares
+    const amigo = this.amigos().find((a) => a.id === marcado.id);
+    const { x, z } = amigo ?? marcado;
     const impede = this.ida.pedir({ x, z, nome }, trazer, sabendo, () => {
+      if (amigo) return;
       const l = [{ nome, x, z }, ...lerUltimos().filter((i) => i.nome !== nome)].slice(0, QUANTOS);
       localStorage.setItem(ULTIMOS, JSON.stringify(l));
     });
@@ -160,11 +164,21 @@ export class MapaNaCidade {
     return impede;
   }
 
+  /** Pula para perto de alguém, sem passar pelo mapa. Nulo: foi. */
+  irAte(d: { x: number; z: number; nome: string }): string | null {
+    return this.ida.pedir(d, false, true, () => undefined)?.texto ?? null;
+  }
+
+  private amigos(): LugarNoMapa[] {
+    return (this.jogo.junto?.noMapa ?? []).map((a) => ({ id: `amigo:${a.id}`, nome: a.nome, rotulo: a.nome, especie: 'amigo', cor: a.cor, x: a.x, z: a.z }));
+  }
+
   private lugares(): LugarNoMapa[] {
     const { guia, parados } = this.historia;
     const pontos = guia.pontos.map((p): LugarNoMapa => ({ id: p.id, nome: p.nome, x: p.x, z: p.z, especie: especieDe(p), rotulo: rotuloDe(p) }));
     const longeDoCarro = this.jogo.aPe.fora || parados.aoVolante !== 'meu';
     return [
+      ...this.amigos(),
       ...pontos.filter((p) => p.especie === 'chamou'),
       ...(longeDoCarro ? [{ id: 'carro', nome: 'Seu carro', rotulo: 'Seu carro', especie: 'carro' as const, x: parados.meu.x, z: parados.meu.z }] : []),
       ...pontos.filter((p) => p.especie !== 'chamou'),

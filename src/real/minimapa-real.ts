@@ -122,6 +122,8 @@ export class MinimapaReal {
   private readonly mao = new WeakMap<ViaNaPlanta, readonly SetaDeMao[]>();
   /** Casa, trabalho, quem chamou e o destino marcado. */
   marcas: readonly Marca[] = [];
+  /** Quem joga junto, cada um com a sua cor. */
+  amigos: readonly { x: number; z: number; cor: string }[] = [];
   /** O caminho até o destino e quanto falta dele, por escrito. */
   rota: readonly { x: number; z: number }[] = [];
   falta = '';
@@ -195,6 +197,7 @@ export class MinimapaReal {
       g.fill();
     }
     for (const m of this.marcas) this.marcar(m, x, z, rumo);
+    for (const a of this.amigos) this.apontar(a, x, z, rumo);
     if (this.falta) this.escreverFalta();
   }
 
@@ -249,13 +252,31 @@ export class MinimapaReal {
     g.fillText(this.falta, 16, 20.5);
   }
 
-  private marcar({ tipo, x, z }: Marca, daqui: number, dali: number, rumo: number): void {
+  private apontar(a: { x: number; z: number; cor: string }, daqui: number, dali: number, rumo: number): void {
+    const { g } = this.q;
+    const [px, py, dentro] = this.naBeirada(a, daqui, dali, rumo);
+    g.beginPath();
+    g.arc(px, py, dentro ? 6 : 5, 0, Math.PI * 2);
+    g.fillStyle = a.cor;
+    g.fill();
+    g.lineWidth = 2;
+    g.strokeStyle = '#fff';
+    g.stroke();
+  }
+
+  private marcar(m: Marca, daqui: number, dali: number, rumo: number): void {
+    const [px, py, dentro] = this.naBeirada(m, daqui, dali, rumo);
+    porMarca(this.q.g, m.tipo, px, py, dentro ? 1 : 0.82);
+  }
+
+  /** Onde um lugar fica no quadro; fora dele, na beirada, do lado para onde está. */
+  private naBeirada({ x, z }: { x: number; z: number }, daqui: number, dali: number, rumo: number): [number, number, boolean] {
     const [dx, dz, s, c] = [(x - daqui) * this.escala, (z - dali) * this.escala, Math.sin(rumo), Math.cos(rumo)];
     const [px, py] = [dz * s - dx * c, -dx * s - dz * c];
     // encolhe na direção do lugar até caber: a beirada aponta para ele
     const cabe = (v: number, menos: number, mais: number) => (v < 0 ? (BEIRADA - menos) / v : v > 0 ? (mais - BEIRADA) / v : 1);
     const f = Math.min(1, cabe(px, CX, LARGURA - CX), cabe(py, CY, ALTURA - CY));
-    porMarca(this.q.g, tipo, CX + px * f, CY + py * f, f < 1 ? 0.82 : 1);
+    return [CX + px * f, CY + py * f, f === 1];
   }
 
   /** Uma placa com uma bomba em cada posto, sempre em pé. */

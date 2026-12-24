@@ -60,6 +60,8 @@ export class IrAgora {
 
   /** O que a viagem estragaria: chegar atrasado no trabalho ou no que foi combinado. */
   private custo(segundos: number): string | null {
+    // em sala o dia dele não anda
+    if (this.jogo.junto) return null;
     const { motor } = this.historia;
     const { dia } = motor.caderno;
     const { turno } = horarioDe(dia.n);
@@ -103,8 +105,8 @@ export class IrAgora {
       }
       if (!foi) return;
       const { motor, rotina, guia } = historia;
-      rotina.passo(segundos);
-      if (motor.ativa?.destinos.length) motor.ativa.desde += segundos;
+      if (!jogo.junto) rotina.passo(segundos);
+      if (!jogo.junto && motor.ativa?.destinos.length) motor.ativa.desde += segundos;
       guia.marcar(null);
       historia.saltou();
     });
@@ -115,7 +117,7 @@ export class IrAgora {
 
   /** Tudo em que não se pode parar em cima, menos o carro que vai ser levado. */
   private coisas({ x, z }: Destino, levado: CarroDaRua | null): Forma2[] {
-    const { cidade, passeio, vida, soltas, casa, lote } = this.jogo;
+    const { cidade, passeio, vida, soltas, casa, lote, junto } = this.jogo;
     const perto = (o: { x: number; z: number }) => Math.hypot(o.x - x, o.z - z) < EM_VOLTA;
     const emPe: Forma2[] = [];
     for (const s of cidade.emPe()) if (perto(s)) emPe.push({ tipo: 'circulo', x: s.x, z: s.z, r: s.nome === 'poste' || s.nome === 'placa' ? 0.2 : 0.5 });
@@ -126,6 +128,7 @@ export class IrAgora {
       ...(vida?.rodando ?? []).filter(perto).map((p): Forma2 => ({ tipo: 'caixa', x: p.x, z: p.z, rumo: p.rumo, hx: 1, hz: 2.6 })),
       ...(vida?.gente.multidao.pessoas ?? []).filter(perto).map((p): Forma2 => ({ tipo: 'circulo', x: p.x, z: p.z, r: 0.35 })),
       ...(vida?.fixos ?? []),
+      ...(junto?.formas ?? []),
       ...(lote?.estorvos ?? []),
       ...(casa?.casa.estorvos ?? []),
       ...soltas.caidos,

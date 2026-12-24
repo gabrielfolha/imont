@@ -125,6 +125,8 @@ export class Transito {
   private readonly sorte: () => number;
   private sobra = 0;
   tempo = 0;
+  /** Segundos que os faróis andam à frente do relógio do trânsito: em sala, todos veem os mesmos sinais. */
+  sinal = 0;
   /** Segundos que já passaram desde o último passo: o desenho adianta os carros por eles. */
   get resto(): number {
     return this.sobra;
@@ -691,7 +693,7 @@ export class Transito {
   /** A cor do farol que cuida desta passagem, agora ou daqui a `mais` segundos; sem farol, nulo. */
   cor(via: Via, mais = 0): Cor | null {
     const { cruzamento = '', grupo = null } = via.passa ?? {};
-    return grupo ? this.rede.farois.get(cruzamento)!.cor(grupo, this.tempo + mais) : null;
+    return grupo ? this.rede.farois.get(cruzamento)!.cor(grupo, this.tempo + this.sinal + mais) : null;
   }
 
   /**

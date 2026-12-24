@@ -9,7 +9,7 @@ type Tecla = [letra: string, faz?: string, grupo?: Grupo, largura?: number];
 
 const LINHAS: readonly Tecla[][] = [
   [['Esc', 'menu', 'jogo'], ['', '', undefined, 7.5], ['Backspace', 'recomeça', 'jogo', 1.5]],
-  [['Tab', 'celular, na cidade', 'jogo', 1.5], ['Q', 'seta esquerda', 'sinal'], ['W', 'acelera', 'dirigir'], ['E', 'seta direita', 'sinal'], ['R', 'ré, e volta', 'marcha'], ['T', 'ajustes', 'jogo'], ['Y'], ['U'], ['I'], ['O', 'som', 'jogo'], ['P', 'pisca-alerta', 'sinal']],
+  [['Tab', 'celular, na cidade', 'jogo', 1.5], ['Q', 'seta esquerda', 'sinal'], ['W', 'acelera', 'dirigir'], ['E', 'seta direita', 'sinal'], ['R', 'ré, e volta', 'marcha'], ['T', 'ajustes', 'jogo'], ['Y', 'fala com os amigos', 'jogo'], ['U', 'buzina, na cidade', 'sinal'], ['I', 'jogar junto', 'jogo'], ['O', 'som', 'jogo'], ['P', 'pisca-alerta', 'sinal']],
   [['A', 'volante', 'dirigir'], ['S', 'freia', 'dirigir'], ['D', 'volante', 'dirigir'], ['F', 'desce e entra', 'dirigir'], ['G', 'espelhos', 'olhar'], ['H', 'esta tela', 'jogo'], ['J', 'luz alta, na cidade', 'sinal'], ['K', 'marca o lugar, na cidade', 'jogo'], ['L', 'reduzida', 'marcha'], ['Enter', 'segue', 'jogo']],
   [['Shift', 'sobe marcha', 'marcha', 1.5], ['Z', 'olha à esquerda', 'olhar'], ['X', 'olha à direita', 'olhar'], ['C', 'câmera', 'olhar'], ['V', 'olha para trás', 'olhar'], ['B', 'manobrista: chaves', 'jogo'], ['N', 'neutro', 'marcha'], ['M', 'mapa, na cidade', 'jogo'], ['', '', undefined, 1.5]],
   [['Ctrl', 'desce marcha', 'marcha', 1.5], ['Alt', 'segura: meio pé', 'dirigir', 1.5], ['Espaço', 'freio de mão: um toque puxa, outro solta', 'dirigir', 4.5], ['Setas', 'como W, A, S e D', 'dirigir', 2.5]],
@@ -22,6 +22,7 @@ const NOTAS = [
   'Para descer, aperte F: ele para o carro e puxa o freio de mão. A pé, W, A, S e D andam, Shift corre e o ponteiro olha em volta.',
   'No carro, clique na rua e o mouse olha em volta; Esc solta. Andando para a frente, a câmera volta sozinha.',
   'No mapa, clique num lugar ou numa rua para marcar aonde ir; o mapa pequeno também abre o grande.',
+  'Jogando junto: Y abre as frases e o texto, I mostra quem está na sala, e F perto do carro de um amigo pega carona com ele.',
   'Viu algo errado na cidade? K marca o lugar, a pé ou dirigindo. A lista fica no menu, em Lugares marcados.',
   'Retrovisor que encosta em alguma coisa dobra. G abre de novo; com os dois abertos, G troca os espelhos da tela.',
   'No restaurante, B abre o quadro de chaves; a pé, ao lado dele, F também.',
