@@ -1,3 +1,4 @@
+import type { PontoDeGente } from '../marcos/conhecidos/marco';
 import type { Multidao } from '../pessoas/mente/multidao';
 import type { Pessoa } from '../pessoas/mente/pessoa';
 import { distancia } from '../pessoas/mente/plano';
@@ -17,7 +18,9 @@ export interface Visita {
   readonly m: Motorista;
   readonly dono: Pessoa;
   readonly vaga: Vaga;
-  readonly porta: Porta;
+  /** Aonde vai: uma porta, ou um lugar da praça. */
+  readonly porta: Porta | null;
+  banco: PontoDeGente | null;
   /** Já parou na vaga, ou ainda não saiu dela. */
   naVaga: boolean;
 }
@@ -26,6 +29,13 @@ export interface Visita {
 export interface Palco {
   descer(v: Visita, r: Relogio): Roteiro;
   entrar(v: Visita, r: Relogio): Roteiro;
+}
+
+/** Os bancos e cantos da praça, para quem estaciona só para ficar nela. */
+export interface Praca {
+  bancoPerto(x: number, z: number, raio: number, sorte: () => number): PontoDeGente | null;
+  guardar(l: PontoDeGente, sim: boolean): void;
+  passarUmTempo(p: Pessoa, l: PontoDeGente, r: Relogio, segundos: number): Roteiro;
 }
 
 /** A que distância de quem joga uma visita pode começar, em metros. */
@@ -42,6 +52,8 @@ const PROCURA = 0.4;
 const DEMORA = { min: 35, max: 170 };
 /** Quantas visitas começadas por um carro que já estava parado. */
 const DE_SAIDA = 0.4;
+/** De quem estaciona perto da praça, quantos vão a ela mesmo havendo porta por ali. */
+const PARA_A_PRACA = 0.3;
 /** Vagas que a vida deixa abertas em volta de quem joga, para quem chega. */
 const VAZIAS = 10;
 
@@ -73,6 +85,7 @@ export class Visitas {
   readonly contas = { chegaram: 0, sairam: 0, concluidas: 0, desistiram: 0, largadas: 0 };
   portas: readonly Porta[] = [];
   palco: Palco = NO_ESCURO;
+  praca: Praca | null = null;
   /** Os carros de que se pode ver alguém descer; nulo: todos. */
   modelos: ReadonlySet<string> | null = null;
   /** Alguém apareceu de uma vez noutro lugar: o desenho dele tem de ir junto. */
@@ -96,7 +109,8 @@ export class Visitas {
   passo(dt: number, x: number, z: number): void {
     this.r.dt = dt;
     for (const [v, roteiro] of this.roteiros) {
-      const levado = v.naVaga && (v.m.solto || !this.transito.naRua(v.m));
+      // o carro que saiu de vista vai para outra rua, às vezes no mesmo passo: já dirige lá longe, e não está mais na vaga
+      const levado = v.naVaga && (v.m.solto || !v.m.naVaga || !this.transito.naRua(v.m));
       if (levado) this.largar(v);
       else if (roteiro.next().done) this.encerrar(v);
     }
@@ -110,6 +124,7 @@ export class Visitas {
   private comecar(v: Visita, roteiro: Roteiro): void {
     this.todas.add(v);
     this.vagas.reservadas.add(v.vaga.id);
+    if (v.banco) this.praca?.guardar(v.banco, true);
     this.roteiros.set(v, roteiro);
   }
 
@@ -118,6 +133,7 @@ export class Visitas {
     this.todas.delete(v);
     this.roteiros.delete(v);
     this.vagas.reservadas.delete(v.vaga.id);
+    if (v.banco) this.praca?.guardar(v.banco, false);
     if (this.vagas.ocupantes.get(v.vaga.id) === v.m) this.vagas.ocupantes.delete(v.vaga.id);
     v.m.naVaga = false;
     if (v.m.chegada) this.transito.desistir(v.m);
@@ -137,6 +153,8 @@ export class Visitas {
   }
 
   private *lamentar({ dono, m, porta }: Visita): Roteiro {
+    const perto = (p: Porta) => Math.hypot(p.x - dono.x, p.z - dono.z);
+    const entra = porta ?? this.portas.filter((p) => !p.aberto && this.lugar(p.x, p.z).longe < PERTO_DA_CALCADA).sort((a, b) => perto(a) - perto(b))[0];
     dono.trajeto = null;
     dono.guia = 'mente';
     dono.olhar = [m.pose.x, 0.8, m.pose.z];
@@ -144,7 +162,7 @@ export class Visitas {
     yield* esperar(this.r, 1.4);
     dono.fazer('reclamar');
     yield* esperar(this.r, 3);
-    yield* this.entrarNaPorta(dono, porta);
+    if (entra) yield* this.entrarNaPorta(dono, entra);
   }
 
   private um<T>(l: readonly T[]): T | undefined {
@@ -174,8 +192,10 @@ export class Visitas {
   /** Uma vaga vazia por perto, e alguém da rua para vir a ela. */
   private chamarCarro(x: number, z: number): void {
     const vaga = this.um(this.vagas.lista.filter((v) => this.aoAlcance(v, x, z, PERTO.de) && this.vagas.livre(v)));
-    const porta = vaga && this.portaPerto(vaga);
-    const via = porta && this.vagas.faixa(vaga, this.transito.rede);
+    if (!vaga) return;
+    const porta = this.portaPerto(vaga);
+    const banco = porta && this.sorte() > PARA_A_PRACA ? null : (this.praca?.bancoPerto(...this.vagas.ponto(vaga, 0, 1), A_PE * 0.7, this.sorte) ?? null);
+    const via = (porta ?? banco) && this.vagas.faixa(vaga, this.transito.rede);
     if (!via) return;
     const mapa = distancias(this.transito.rede, via.id, VEM_DE);
     const [quem] = this.transito.motoristas
@@ -188,7 +208,7 @@ export class Visitas {
     const { m } = quem;
     const t = m.rota.find((q) => q.via === via);
     if (t && t.ini + chega.plano.s - m.s < m.paraEm + 14) return;
-    const v: Visita = { m, dono: this.donoDe(m)!, vaga, porta, naVaga: false };
+    const v: Visita = { m, dono: this.donoDe(m)!, vaga, porta: banco ? null : porta, banco, naVaga: false };
     this.comecar(v, this.vir(v, via, chega.plano, mapa));
   }
 
@@ -220,7 +240,7 @@ export class Visitas {
     m.carro!.cor = carro.cor;
     m.vazio = true;
     vagas.ocupantes.set(vaga.id, m);
-    const v: Visita = { m, dono: this.donoDe(m)!, vaga, porta, naVaga: true };
+    const v: Visita = { m, dono: this.donoDe(m)!, vaga, porta, banco: null, naVaga: true };
     this.comecar(v, this.voltar(v));
   }
 
@@ -292,8 +312,15 @@ export class Visitas {
     m.seta = 0;
     this.contas.chegaram++;
     yield* esperar(this.r, 0.8 + this.sorte() * 1.5);
-    yield* this.irAteAPorta(v);
-    yield* esperar(this.r, DEMORA.min + this.sorte() * (DEMORA.max - DEMORA.min));
+    yield* this.descer(v);
+    const segundos = DEMORA.min + this.sorte() * (DEMORA.max - DEMORA.min);
+    if (v.banco) {
+      yield* this.praca!.passarUmTempo(v.dono, v.banco, this.r, segundos);
+      v.banco = null;
+    } else {
+      yield* this.entrarNaPorta(v.dono, v.porta!);
+      yield* esperar(this.r, segundos);
+    }
     yield* this.voltar(v);
   }
 
@@ -308,8 +335,8 @@ export class Visitas {
   /** O volante fica à esquerda: só quem para do lado esquerdo desce na calçada. */
   private portaNaCalcada = (v: Vaga): boolean => v.lado === v.sentido;
 
-  private *irAteAPorta(v: Visita): Roteiro {
-    const { m, dono, vaga, porta } = v;
+  private *descer(v: Visita): Roteiro {
+    const { m, dono, vaga } = v;
     const lado = this.ladoDaPorta(v);
     for (let t = 0; !this.daParaTomar(m, lado, 3.5, t); t += this.r.dt) yield;
     m.vazio = true;
@@ -318,7 +345,6 @@ export class Visitas {
     dono.naPista = !this.portaNaCalcada(vaga);
     yield* reto(this.r, dono, this.contorno(v, true));
     dono.naPista = false;
-    yield* this.entrarNaPorta(dono, porta);
   }
 
   /** Da porta do carro até a calçada (ou o contrário), pela frente ou por trás do carro, por onde der para passar. */
@@ -349,14 +375,16 @@ export class Visitas {
     sumir(dono);
   }
 
-  /** Sai da porta, volta ao carro, entra nele e espera a vez de sair da vaga. */
+  /** Sai da porta, se entrou numa, volta ao carro, entra nele e espera a vez de sair da vaga. */
   private *voltar(v: Visita): Roteiro {
     const { m, dono, vaga, porta } = v;
-    dono.largar(...paraDentro(porta), porta.rumo);
-    this.aoSurgir(dono);
-    dono.guia = 'cena';
-    if (this.sorte() < 0.35) dono.sacolas = { E: 1, D: 0 };
-    yield* reto(this.r, dono, [[porta.x, porta.z]]);
+    if (porta) {
+      dono.largar(...paraDentro(porta), porta.rumo);
+      this.aoSurgir(dono);
+      dono.guia = 'cena';
+      if (this.sorte() < 0.35) dono.sacolas = { E: 1, D: 0 };
+      yield* reto(this.r, dono, [[porta.x, porta.z]]);
+    }
     const [cx, cz] = this.vagas.ponto(vaga, 0, 0.75);
     yield* seguir(dono, () => this.gente.caminhos.ir(this.lugar(dono.x, dono.z), this.lugar(cx, cz)));
     yield* reto(this.r, dono, [[cx, cz]]);

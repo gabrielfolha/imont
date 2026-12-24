@@ -2,19 +2,23 @@
 // Uso: node ferramentas/cidade/preparar.mjs <pasta das fontes> <i0> <j0> <i1> <j1>
 //   os quatro números são os blocos a gravar (lado de 200 m, bloco i,j cobre x de i*200 a (i+1)*200 e z de j*200 a (j+1)*200)
 // O que sai: indice.json, relevo.bin e um b_<i>_<j>.json por bloco. O formato está descrito em src/real/formato.ts.
-// Dos dados do OpenStreetMap ficam só a forma, o nome da rua e o TIPO de cada ponto: nome de comércio, telefone,
-// site e qualquer dado de pessoa são descartados aqui e nunca chegam ao repositório.
+// Dos dados do OpenStreetMap ficam só a forma, o nome da rua, o TIPO de cada ponto e o nome do lugar aberto ao público, que passa
+// antes por letreiros.mjs: telefone, site e qualquer dado de pessoa são descartados aqui e nunca chegam ao repositório.
 // IMONT_CADASTRO=<arquivo .csv> liga o Cadastro Nacional de Endereços (enderecos.mjs): andares, tipo do comércio e obras de
 // verdade. O arquivo fica fora do repositório; sem a variável a cidade sai só com os contornos.
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CAIXA, LADO, ORIGEM, grausDe, projetar } from './lugar.mjs';
+import { donoDe, noCampus, siglaDe } from './donos.mjs';
 import { casar, lerCadastro, noTrecho, repartir, tipoDoNome } from './enderecos.mjs';
+import { area as areaDe, caixaDe, casco, cortarEm, dentro, finura, limpar, tirarCaixa } from './recorte.mjs';
+import { semAcento } from './letreiros.mjs';
 import { lerGeoTiff } from './tiff.mjs';
 import './ler-jogo.mjs';
 
 const { tipoDoMapa } = await import('../../src/marcos/ramo.ts');
+const { MARCOS } = await import('../../src/marcos/index.ts');
 
 const [pasta, ...numeros] = process.argv.slice(2);
 if (!pasta || numeros.length !== 4) throw new Error('uso: preparar.mjs <pasta> <i0> <j0> <i1> <j1>');
@@ -176,7 +180,7 @@ function parametros(tags, longe = 1e9) {
   const piso = PISOS[tags.surface] ?? (tags.highway === 'track' ? 'terra' : 'asfalto');
   const calcada = tags.sidewalk === 'no' || piso === 'terra' ? 0 : c.calcada;
   // no anel de rotatória a ilha fica à esquerda de quem roda: guia e grama, sem calçada
-  return { tipo: c.tipo, g: Math.round(largura * 50) / 100, cE: rotatoria ? 0.3 : calcada, cD: calcada, mao, faixas, piso, nome: typeof tags.name === 'string' ? tags.name : '', inverter: tags.oneway === '-1', ponte: tags.bridge ? 1 : 0, rot: rotatoria ? 1 : 0, semVaga: lateral || c.tipo === 'rodovia' ? 1 : 0 };
+  return { tipo: c.tipo, g: Math.round(largura * 50) / 100, cE: rotatoria ? 0.3 : calcada, cD: calcada, mao, faixas, piso, nome: typeof tags.name === 'string' ? tags.name : '', inverter: tags.oneway === '-1', ponte: tags.bridge ? 1 : 0, rot: rotatoria ? 1 : 0, semVaga: lateral || rotatoria || tags.highway.endsWith('_link') || c.tipo === 'rodovia' ? 1 : 0 };
 }
 const assinatura = (p) => [p.tipo, p.g, p.cE, p.cD, p.mao, p.faixas, p.piso, p.nome, p.ponte, p.rot, p.semVaga].join('|');
 
@@ -286,6 +290,24 @@ const rotatorias = new Map();
   // o anel some; quem ligava dois pontos do mesmo anel (um retorno curto) some junto
   trechos = trechos.filter((t) => !(t.par.rot && rotatorias.has(t.a)) && !(t.a === t.b && rotatorias.has(t.a)));
   console.log(`rotatórias: ${juntadas} pequenas viraram praça redonda com ilha; as outras continuam em anel`);
+}
+
+// ── a chegada do trevo não tem vaga ──
+// A alça que o mapa não marca como alça é a avenida de mão única sem nome. A entrada e a saída do anel e da rodovia, quando são uma
+// pista só de menos de 100 m, também: quem para ali tranca o trevo. Vale trecho a trecho, depois de emendados, para a rua não mudar.
+{
+  const passagem = new Set(trechos.filter((t) => t.par.rot || t.par.tipo === 'rodovia').flatMap((t) => [t.a, t.b]));
+  const metros = (t) => t.pts.reduce((m, p, i) => (i ? m + Math.hypot(p[0] - t.pts[i - 1][0], p[1] - t.pts[i - 1][1]) : 0), 0);
+  let alcas = 0;
+  for (const t of trechos) {
+    const p = t.par;
+    if (!p.mao || p.semVaga || p.tipo === 'servico') continue;
+    const chega = passagem.has(t.a) || passagem.has(t.b);
+    if (!(!p.nome && ['avenida', 'coletora'].includes(p.tipo)) && !(chega && (!p.nome || (p.faixas === 1 && metros(t) < 100)))) continue;
+    t.par = { ...p, semVaga: 1 };
+    alcas++;
+  }
+  console.log(`alças e chegadas de trevo sem vaga: ${alcas}`);
 }
 
 // ── cruzamentos largos: dois nós colados viram um só ──
@@ -649,6 +671,8 @@ for (const t of trechos) {
   for (const n of nos.values()) n.amostra = nova(n.x, n.z);
   /** Os passos ao longo de cada rua: de que ponto a que ponto e quantos metros. */
   const elos = [];
+  /** As amarras entre ruas vizinhas que passam coladas: de que ponto a que ponto e a quantos metros um do outro. */
+  const colas = [];
   const ligar = (a, b) => {
     amostras[a].viz.push(b);
     amostras[b].viz.push(a);
@@ -665,7 +689,10 @@ for (const t of trechos) {
     t.alt.ids.push(nos.get(t.b).amostra);
     for (let i = 1; i < t.alt.ids.length; i++) {
       ligar(t.alt.ids[i - 1], t.alt.ids[i]);
-      elos.push([t.alt.ids[i - 1], t.alt.ids[i], t.alt.passo]);
+      // a que distância este passo fica de um cruzamento de verdade (três ruas ou mais) numa das pontas do trecho
+      const meio = (i - 0.5) * t.alt.passo;
+      const ate = Math.min(nos.get(t.a).bracos.length >= 3 ? meio : Infinity, nos.get(t.b).bracos.length >= 3 ? t.fino.comprimento - meio : Infinity);
+      elos.push([t.alt.ids[i - 1], t.alt.ids[i], t.alt.passo, ate]);
     }
   }
   // ── ruas vizinhas dividem a mesma altura ──
@@ -714,6 +741,7 @@ for (const t of trechos) {
         if (feitos.has(chave)) continue;
         feitos.add(chave);
         ligar(i, o);
+        colas.push([i, o, Math.hypot(a.x - amostras[o].x, a.z - amostras[o].z)]);
         amarras++;
       }
     });
@@ -737,12 +765,27 @@ for (const t of trechos) {
   // cedem metade cada um, e a correção se espalha pelos vizinhos até a rua inteira caber no limite.
   {
     const MAXIMA = 0.2;
+    const NA_BOCA = 0.06;
     let cortes = 0;
-    for (let volta = 0; volta < 400; volta++) {
+    for (let volta = 0; volta < 900; volta++) {
       let mexeu = 0;
-      for (const [a, b, metros] of elos) {
+      for (const [a, b, metros, ate] of elos) {
         const sobe = amostras[b].h - amostras[a].h;
-        const sobra = Math.abs(sobe) - MAXIMA * metros;
+        // chegando a um cruzamento a rua deita: 6% na boca, voltando aos 20% em 22 m. Cada boca fica na altura do eixo
+        // da rua dela, e com as ruas chegando a 20% a quina entre duas bocas vizinhas resolvia 2 a 3 m de altura em 4
+        // a 8 m (40 a 50% de rampa: o carro baixo raspava o bico). Deitadas, a quina fica perto dos 20%.
+        const maxima = ate < 22 ? NA_BOCA + ((MAXIMA - NA_BOCA) * ate) / 22 : MAXIMA;
+        const sobra = Math.abs(sobe) - maxima * metros;
+        if (sobra <= 0.002) continue;
+        const cede = (Math.sign(sobe) * sobra) / 2;
+        amostras[a].h += cede;
+        amostras[b].h -= cede;
+        mexeu++;
+      }
+      // e as ruas coladas continuam na mesma altura enquanto as ladeiras se acertam: 10 cm, mais 4 cm por metro entre elas
+      for (const [a, b, metros] of colas) {
+        const sobe = amostras[b].h - amostras[a].h;
+        const sobra = Math.abs(sobe) - 0.1 - 0.04 * metros;
         if (sobra <= 0.002) continue;
         const cede = (Math.sign(sobe) * sobra) / 2;
         amostras[a].h += cede;
@@ -1076,33 +1119,32 @@ const pontos = [];
 const arvores = [];
 /** Lugares com nome, para casar com os do cadastro: o nome só vai adiante se passar por letreiros.mjs. */
 const comNome = [];
+/** Devolve o lugar que entrou na lista, para quem quiser dizer em que contorno ele fica. */
 function lugarComNome(tags, x, z) {
-  if (!tags?.name || !['amenity', 'shop', 'office', 'tourism', 'leisure', 'healthcare', 'craft'].some((k) => tags[k])) return;
-  if (/^(park|pitch|playground|stadium|garden|track|artwork|viewpoint|attraction|taxi|bus_station|townhall|theatre|police|prison|social_facility|childcare|grave_yard|fountain|bench)$/.test(tags.leisure ?? tags.tourism ?? tags.amenity ?? '')) return;
+  if (!tags?.name) return null;
+  // prédio com nome e sem categoria só entra quando o próprio nome diz o ramo ("Auto Elétrica", "Café")
+  const mudo = !['amenity', 'shop', 'office', 'tourism', 'leisure', 'healthcare', 'craft'].some((k) => tags[k]);
+  if (/^(park|pitch|playground|stadium|garden|track|artwork|viewpoint|attraction|taxi|bus_station|townhall|theatre|police|prison|social_facility|childcare|grave_yard|fountain|bench)$/.test(tags.leisure ?? tags.tourism ?? tags.amenity ?? '')) return null;
   const doNome = tipoDoNome(6, tags.name);
+  if (mudo && (!['yes', 'commercial', 'retail', 'office'].includes(tags.building) || ['loja', 'escritorio', 'comum', 'nada', 'galpao', 'escola', 'apartamentos', 'galeria', 'escritorios'].includes(doNome))) return null;
   const tipo = tags.amenity === 'car_wash' ? 'lavacar' : tags.amenity === 'parking' ? 'estacionamento' : tags.office || tags.amenity === 'driving_school' || tags.amenity === 'post_office' ? 'escritorio' : tags.shop && doNome !== 'loja' ? doNome : tipoDoMapa(tags) ?? doNome;
   comNome.push({ x, z, tipo: ['apartamentos', 'galeria', 'escritorios'].includes(tipo) ? 'loja' : tipo, nome: tags.name, rua: tags['addr:street'] ?? '', numero: Number.parseInt(tags['addr:housenumber'], 10) || 0 });
+  return comNome.at(-1);
 }
-const lugares = new Set();
+/** Do objeto do mapa para o lugar com nome que ele é (ou nulo), para não entrar duas vezes. */
+const lugares = new Map();
+const campi = [];
 for (const e of await lerJson('poi.json')) {
-  lugares.add(e.id);
+  lugares.set(`${e.type} ${e.id}`, null);
   const onde = e.type === 'node' ? e : e.center;
   if (!onde || !e.tags) continue;
   const [x, z] = projetar(onde.lat, onde.lon);
   if (e.tags.natural === 'tree') arvores.push([x, z]);
   const uso = usoDoPonto(e.tags);
   if (uso) pontos.push({ x, z, uso });
-  lugarComNome(e.tags, x, z);
+  if (siglaDe(e.tags)) campi.push({ x, z, sigla: siglaDe(e.tags) });
+  lugares.set(`${e.type} ${e.id}`, lugarComNome(e.tags, x, z));
 }
-
-const dentro = (x, z, pts) => {
-  let sim = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [a, b] = [pts[i], pts[j]];
-    if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) sim = !sim;
-  }
-  return sim;
-};
 
 const DO_MAPA = { school: 'escola', university: 'escola', church: 'igreja', chapel: 'igreja', industrial: 'galpao', hangar: 'galpao', farm_auxiliary: 'galpao', stable: 'galpao', shed: 'edicula', commercial: 'comercio', office: 'comercio', apartments: 'predio', hotel: 'hotel', house: 'casa', residential: 'casa' };
 /** Contornos de duas fontes: os desenhados à mão no OpenStreetMap valem mais; os da Microsoft entram onde não há outro. */
@@ -1110,8 +1152,12 @@ const contornos = [];
 for (const e of await lerJson('predios_osm.json')) {
   if (!e.geometry || e.geometry.length < 4 || e.tags.building === 'no' || e.tags.building === 'roof') continue;
   const cantos = e.geometry.slice(0, -1).map((p) => projetar(p.lat, p.lon));
-  if (!lugares.has(e.id)) lugarComNome(e.tags, cantos.reduce((s, p) => s + p[0], 0) / cantos.length, cantos.reduce((s, p) => s + p[1], 0) / cantos.length);
-  contornos.push({ pts: cantos, uso: DO_MAPA[e.tags.building] ?? null, andares: Number(e.tags['building:levels']) || Math.round(Number.parseFloat(e.tags.height) / 3) || 0 });
+  const [mx, mz] = [cantos.reduce((s, p) => s + p[0], 0) / cantos.length, cantos.reduce((s, p) => s + p[1], 0) / cantos.length];
+  const id = `${e.type} ${e.id}`;
+  const lugar = lugares.has(id) ? lugares.get(id) : lugarComNome(e.tags, mx, mz);
+  // o nome é deste contorno, e não do que estiver mais perto do ponto
+  if (lugar) lugar.contorno = contornos.length;
+  contornos.push({ pts: cantos, dono: noCampus(e.tags, mx, mz, campi) ?? donoDe(e.tags, areaDe(cantos)), uso: DO_MAPA[e.tags.building] ?? null, andares: Number(e.tags['building:levels']) || Math.round(Number.parseFloat(e.tags.height) / 3) || 0 });
 }
 const doMapa = contornos.length;
 for (const linha of (await readFile(join(pasta, 'predios_ms.geojsonl'), 'utf8')).split('\n')) {
@@ -1156,10 +1202,20 @@ const invasao = (pts) => {
   }
   return pior;
 };
-/** A frente: a aresta virada para a rua e mais perto dela. */
-function frenteDe(pts, rua) {
+/** A parede `i` dá de cara para uma rua a menos de `ate` metros dela. */
+const naCalcada = (pts, i, ate) => {
+  const [p, q] = [pts[i], pts[(i + 1) % pts.length]];
+  const [ex, ez, c] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, Math.hypot(q[0] - p[0], q[1] - p[1]) || 1];
+  const v = viaPerto(ex, ez, (t) => t.par.tipo !== 'servico');
+  return !!v && v.d - v.t.par.g - (v.lado > 0 ? v.t.par.cE : v.t.par.cD) < ate && ((v.px - ex) * (p[1] - q[1]) + (v.pz - ez) * (q[0] - p[0])) / c / (v.d || 1) > 0.8;
+};
+/** A frente: a aresta virada para a rua e mais perto dela. O prédio grande não fica de costas: se a escolhida não dá na rua, vai a maior que dá. */
+function frenteDe(pts, rua, comprido = false) {
   let frente = 0;
   let nota = -Infinity;
+  // no prédio grande a frente é uma parede grande, e não o canto chanfrado que ficou mais perto da rua
+  const m2 = areaDe(pts);
+  const [curta, longa] = m2 > 260 ? [Math.max(12, Math.sqrt(m2) * 0.45), Math.max(12, Math.sqrt(m2) * 0.6)] : [0, 12];
   pts.forEach((p, i) => {
     const q = pts[(i + 1) % pts.length];
     const [dx, dz] = [q[0] - p[0], q[1] - p[1]];
@@ -1168,16 +1224,23 @@ function frenteDe(pts, rua) {
     const [ex, ez] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     const para = Math.hypot(rua.px - ex, rua.pz - ez) || 1;
     const virada = ((-dz / c) * (rua.px - ex) + (dx / c) * (rua.pz - ez)) / para;
-    const n = virada * 10 - para * 0.25 + Math.min(c, 12) * 0.1;
+    const n = virada * 10 - para * (comprido ? 0.04 : 0.25) + Math.min(c, longa) * 0.1 - (c < curta ? (comprido ? 12 : 4) : 0);
+    if (n > nota) [frente, nota] = [i, n];
+  });
+  if (m2 < 700 || naCalcada(pts, frente, 16)) return frente;
+  nota = 0;
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    const c = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (c < 12 || !naCalcada(pts, i, 12)) return;
+    const n = Math.min(c, longa) - Math.hypot(rua.px - (p[0] + q[0]) / 2, rua.pz - (p[1] + q[1]) / 2) * 0.1;
     if (n > nota) [frente, nota] = [i, n];
   });
   return frente;
 }
 const contagem = { doMapa, lidos: 0, naPista: 0, empurrados: 0, semRua: 0, repetidos: 0, porRegra: 0 };
-contornos.forEach((contorno, ordem) => {
-  let { pts } = contorno;
-  if (pts.length < 3) return;
-  contagem.lidos++;
+/** Põe um contorno na cidade. Devolve o motivo quando ele não entra. */
+function aceitar(contorno, ordem, pts) {
   // sentido anti-horário visto de cima: área com sinal negativa em (x, z)
   let area = 0;
   pts.forEach((p, i) => {
@@ -1187,7 +1250,7 @@ contornos.forEach((contorno, ordem) => {
   if (area > 0) pts.reverse();
   area = Math.abs(area) / 2;
   if (area < 12) return;
-  if (ordem >= doMapa && ocupado(pts)) return void contagem.repetidos++;
+  if (ordem >= doMapa && ocupado(pts)) return 'repetidos';
   // empurra para dentro do lote até 3,5 m; se não bastar, descarta
   let pior = invasao(pts);
   for (let vez = 0; pior && vez < 3; vez++) {
@@ -1198,15 +1261,17 @@ contornos.forEach((contorno, ordem) => {
     contagem.empurrados++;
     pior = invasao(pts);
   }
-  if (pior) return void contagem.naPista++;
+  if (pior) return 'naPista';
   const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
   const mz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
   const rua = viaPerto(mx, mz, (t) => t.par.tipo !== 'servico') ?? viaPerto(mx, mz);
-  if (!rua) return void contagem.semRua++;
-  const frente = frenteDe(pts, rua);
+  if (!rua) return 'semRua';
+  // o bloco de escola e o hospital têm a frente na parede comprida, mesmo de ponta para a rua
+  const frente = frenteDe(pts, rua, ['escola', 'hospital'].includes(contorno.dono?.tipo));
   const s = sorteio(misturar(mx, mz));
   const centro = Math.hypot(mx, mz);
-  const ponto = pontos.find((p) => dentro(p.x, p.z, pts)) ?? pontos.find((p) => Math.hypot(p.x - mx, p.z - mz) < 9);
+  const embaixo = pontos.find((p) => dentro(p.x, p.z, pts));
+  const ponto = embaixo ?? pontos.find((p) => Math.hypot(p.x - mx, p.z - mz) < 9);
   const importante = PESO[rua.t.par.tipo] >= 2;
   let uso = ponto?.uso ?? contorno.uso;
   let andares = 1;
@@ -1222,13 +1287,91 @@ contornos.forEach((contorno, ordem) => {
   if (uso === 'sobrado') andares = 2;
   if (contorno.andares) andares = Math.min(contorno.andares, 30);
   const guia = rua.lado > 0 ? rua.t.par.cE : rua.t.par.cD;
-  guardar({ pts, frente, y: rua.y + (guia ? 0.165 : 0), uso, andares, semente: misturar(mx, mz) % 65536, mx, mz, rua, area, doMapa: ponto?.uso ?? contorno.uso, andaresDoMapa: contorno.andares });
+  guardar({ pts, frente, y: rua.y + (guia ? 0.165 : 0), uso, andares, semente: misturar(mx, mz) % 65536, mx, mz, rua, area, doMapa: embaixo?.uso ?? contorno.uso, andaresDoMapa: contorno.andares, ...(ordem < doMapa && { ref: ordem }), ...(contorno.dono && { dono: contorno.dono }) });
+  return null;
+}
+
+// A foto de cima junta num contorno só a quadra inteira, com a rua estreita ou com um prédio que já entrou por outra fonte no meio.
+// Esse contorno não some: tira-se dele o que já está ocupado e a faixa da rua, e o que sobrar com tamanho de prédio é telhado de verdade.
+/** Os lugares da história já têm lote marcado (mais abaixo): o telhado recuperado não os toma. Meio da frente, rumo, frente e fundo. */
+const DA_HISTORIA = [[128.56, 248.91, -1.6487, 34, 29.2], [106.15, 103.82, -1.1049, 26, 22], [-243.37, 656.78, 2.065, 28, 30]].map(([x, z, rumo, frente, fundo]) => {
+  const [sen, cos] = [Math.sin(rumo), Math.cos(rumo)];
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => { const [a, b] = [u * (frente / 2 + 0.8), v < 0 ? -0.8 : fundo + 0.8]; return [x + a * cos + b * sen, z - a * sen + b * cos]; });
 });
+const centroDe = (pts) => [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+/** Encosta no lugar de um ponto conhecido, que o jogo desenha à parte? */
+const emMarco = (pts) => {
+  const meu = [...meios(pts), centroDe(pts)];
+  return MARCOS.some((k) => Math.hypot(meu.at(-1)[0] - k.centro[0], meu.at(-1)[1] - k.centro[1]) < k.raio + 90 && [...k.ocupa, ...k.pisos, ...k.paredes].some((o) => meu.some(([x, z]) => dentro(x, z, o)) || meios(o).some(([x, z]) => dentro(x, z, pts))));
+};
+/** O pior ponto em cima da rua, olhando a parede de 4 em 4 metros. */
+const invasaoFina = (pts) => invasao(pts.flatMap((p, i) => {
+  const q = pts[(i + 1) % pts.length];
+  const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 8));
+  return Array.from({ length: n }, (_, k) => [p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
+}));
+const [PEDACO, FINO] = [60, 5];
+function aproveitar(pts) {
+  const perto = [...new Set(celulasDe(pts).flatMap((k) => gradePredios.get(k) ?? []))].map((o) => o.pts);
+  let livres = [pts];
+  for (const c of [...perto, ...DA_HISTORIA, ...MARCOS.flatMap((k) => k.ocupa)]) {
+    const caixa = caixaDe(c);
+    livres = livres.flatMap((q) => tirarCaixa(q, caixa, 0.15)).filter((q) => areaDe(q) > PEDACO / 2);
+  }
+  const sobra = livres.reduce((s, q) => s + areaDe(q), 0);
+  // quase tudo dele já está na cidade: é o mesmo prédio visto por outra fonte
+  if (sobra < 300 && sobra < areaDe(pts) / 2) return [];
+  const prontos = [];
+  for (let voltas = 0; livres.length && voltas < 60; voltas++) {
+    const q = livres.pop();
+    if (areaDe(q) < PEDACO) continue;
+    const pior = invasaoFina(q);
+    if (!pior) { prontos.push(limpar(q)); continue; }
+    const { t, s } = pior.v;
+    const e = noTracado(t, s);
+    for (const lado of [1, -1]) {
+      const borda = t.par.g + (lado > 0 ? t.par.cE : t.par.cD) + 0.12;
+      const [nx, nz] = [e.dz * lado, -e.dx * lado];
+      livres.push(...cortarEm(q, e.x + nx * borda, e.z + nz * borda, nx, nz));
+    }
+  }
+  return prontos.filter((q) => q.length > 2 && areaDe(q) >= PEDACO && finura(q) >= FINO && !emMarco(q)).sort((a, b) => areaDe(b) - areaDe(a));
+}
+contagem.recuperados = 0;
+contagem.m2 = 0;
+for (const [de, ate] of [[0, doMapa], [doMapa, contornos.length]]) {
+  const sobras = [];
+  for (let ordem = de; ordem < ate; ordem++) {
+    const { pts } = contornos[ordem];
+    if (pts.length < 3) continue;
+    contagem.lidos++;
+    const motivo = aceitar(contornos[ordem], ordem, pts);
+    if (!motivo) continue;
+    contagem[motivo]++;
+    if (motivo !== 'semRua' && areaDe(pts) >= PEDACO) sobras.push(ordem);
+  }
+  for (const ordem of sobras) {
+    // o nome e o dono ficam com o pedaço maior
+    aproveitar(contornos[ordem].pts).forEach((q, i) => {
+      const { dono: _, ...semDono } = contornos[ordem];
+      if (aceitar(i ? semDono : contornos[ordem], i ? contornos.length : ordem, q)) return;
+      contagem.recuperados++;
+      contagem.m2 += Math.round(areaDe(q));
+    });
+  }
+}
 
 // ── o cadastro de endereços diz o que é cada contorno ──
 const altos = () => predios.filter((q) => q.andares >= 4 && q.uso !== 'obra').length;
 /** O que o comércio leva para o bloco: tipo, letreiro e, no prédio alto, as lojas do térreo. */
-const doComercio = (j) => ({ tipo: j.tipo, nome: j.nome ?? '', real: j.real ?? 0, terreo: j.terreo ?? [] });
+const doComercio = (j) => ({ tipo: j.tipo, nome: j.nome === undefined ? '' : j.nome, real: j.real ?? 0, terreo: j.terreo ?? [] });
+/** O ramo de quem só o mapa diz para que serve. Sem ele o jogo sortearia um nome para um prédio de verdade. */
+const PELO_USO = { comercio: 'loja', loja: 'loja', escritorio: 'escritorio', igreja: 'igreja', restaurante: 'restaurante', mercado: 'mercado', saude: 'clinica', posto: 'posto', hotel: 'hotel', banco: 'banco', farmacia: 'farmacia', predio: 'apartamentos', esporte: 'ginasio', escola: 'escola' };
+const ANDARES_DO_USO = { hotel: 3, predio: 4, sobrado: 2 };
+/** Destes ninguém faz o segundo andar por acaso: só com o cadastro ou o mapa dizendo. */
+const SO_TERREO = new Set(['mercado', 'posto', 'ginasio', 'igreja', 'concessionaria', 'oficina', 'borracharia', 'lavacar', 'galpao', 'estacionamento']);
+/** Salinha de escola menor que isto (m²) é prédio comum. */
+const ANEXO = 220;
 /** Loja num prédio de três andares ou mais é o térreo dele. */
 const naTorre = (q) => {
   if (q.andares < 3 || !q.tipo || ['predio', 'hotel', 'obra', 'publico', 'saude', 'escola', 'esporte', 'igreja', 'posto', 'mercado', 'galpao'].includes(q.uso)) return q;
@@ -1243,8 +1386,9 @@ if (process.env.IMONT_CADASTRO) {
   const antes = { total: predios.length, altos: altos() };
   const cadastro = lerCadastro(process.env.IMONT_CADASTRO, comNome);
   const ruas = trechos.map((t) => ({ nome: t.par.nome, tipo: t.par.tipo, g: t.par.g, cE: t.par.cE, cD: t.par.cD, p: t.fino.p, s: t.fino.s }));
-  casar(cadastro, ruas, predios.map((q) => ({ pts: q.pts, via: q.rua.t.id })));
-  const { noContorno, semContorno: soltos } = repartir(cadastro, ruas, predios);
+  const alvos = predios.map((q) => ({ pts: q.pts, via: q.rua.t.id, lado: q.rua.lado, s: q.rua.s, ref: q.ref, dono: q.dono }));
+  casar(cadastro, ruas, alvos);
+  const { noContorno, semContorno: soltos } = repartir(cadastro, ruas, alvos);
   // o contorno pequeno demais para o que o endereço diz continua sendo candidato: guarda-se o prédio, que o índice vai mudar
   semContorno = soltos.map((j) => ({ ...j, no: j.no === undefined ? null : predios[j.no] }));
   /** Em que ponto da rua o cadastro põe a porta do comércio: quem recorta um contorno ao meio sabe de que lado ele fica. */
@@ -1263,6 +1407,8 @@ if (process.env.IMONT_CADASTRO) {
     }
     return false;
   };
+  /** O mapa conta três andares ou mais num prédio de que o cadastro nada diz: é prédio de apartamentos, e não um barracão alto. */
+  const torreDoMapa = (q) => q.andaresDoMapa >= 3 && Object.assign(q, { uso: 'predio', tipo: 'apartamentos', nome: '', real: 0, terreo: [], andares: Math.min(q.andaresDoMapa, 30) });
   predios.forEach((q, i) => {
     const s = sorteio(q.semente ^ 0x3c1d);
     const daqui = noContorno.get(i);
@@ -1276,12 +1422,12 @@ if (process.env.IMONT_CADASTRO) {
         const mz = parte.pts.reduce((v, p) => v + p[1], 0) / parte.pts.length;
         const rua = viaPerto(mx, mz, (t) => t.id === parte.via) ?? q.rua;
         // o que sobra entre uma loja e outra: casa, se alguém mora ali, ou sala fechada
-        const uso = !parte.resto ? parte.uso : daqui.moradias ? (s() < 0.4 ? 'sobrado' : 'casa') : 'comercio';
+        const uso = !parte.resto ? parte.uso : parte.miolo ? 'galpao' : daqui.moradias ? (s() < 0.4 ? 'sobrado' : 'casa') : 'comercio';
         const guia = rua.lado > 0 ? rua.t.par.cE : rua.t.par.cD;
         novos.push(naTorre({
-          pts: parte.pts, frente: frenteDe(parte.pts, rua), y: rua.y + (guia ? 0.165 : 0), uso, andares: uso === 'sobrado' ? 2 : parte.andares || (s() < 0.3 && !parte.resto ? 2 : 1), semente: misturar(mx, mz) % 65536, mx, mz, rua, doCadastro: 1,
+          pts: parte.pts, frente: frenteDe(parte.pts, rua), y: rua.y + (guia ? 0.165 : 0), uso, andares: uso === 'sobrado' ? 2 : parte.andares || (s() < 0.3 && !parte.resto && !SO_TERREO.has(parte.tipo) ? 2 : 1), semente: misturar(mx, mz) % 65536, mx, mz, rua, doCadastro: 1,
           // fechada e sem placa: o cadastro não diz que há comércio ali
-          ...doComercio(parte.resto ? { tipo: uso === 'comercio' ? 'vago' : '' } : parte), ...(parte.resto ? { nome: null } : { porta: portaDe(parte) }),
+          ...doComercio(parte.resto ? { tipo: uso === 'comercio' ? 'vago' : uso === 'galpao' ? 'galpao' : '' } : parte), ...(parte.resto ? { nome: null } : { porta: portaDe(parte) }),
         }));
       }
       return;
@@ -1289,17 +1435,26 @@ if (process.env.IMONT_CADASTRO) {
     const j = daqui?.janela;
     if (j && !(q.doMapa && !j.tipo && !j.alto)) {
       // o tipo sai do cadastro; a altura, do maior entre os dois
-      naTorre(Object.assign(q, { uso: j.uso, andares: Math.max(j.andares || (s() < 0.3 ? 2 : 1), Math.min(q.andaresDoMapa, 30)), doCadastro: 1, porta: portaDe(j), ...doComercio(j) }));
-    } else if (q.doMapa) return;
+      naTorre(Object.assign(q, { uso: j.uso, andares: Math.max(j.andares || (!SO_TERREO.has(j.tipo) && !j.eDono && s() < 0.3 ? 2 : 1), Math.min(q.andaresDoMapa, 30)), doCadastro: 1, porta: portaDe(j), ...doComercio(j) }));
+      if (j.tipo === 'escola' && !j.nome && q.area < ANEXO) Object.assign(q, { uso: 'publico', tipo: '' });
+      // a frente dá para a rua do endereço, que nem sempre é a mais perto do meio do prédio
+      const via = q.porta && ruas[j.via].chave !== ruas[q.rua.t.id].chave && viaPerto(q.porta.x, q.porta.z, (t) => t.id === j.via);
+      if (via) Object.assign(q, { rua: via, frente: frenteDe(q.pts, { ...via, px: q.porta.x, pz: q.porta.z }, ['escola', 'hospital'].includes(q.dono?.tipo)), y: via.y + ((via.lado > 0 ? via.t.par.cE : via.t.par.cD) ? 0.165 : 0) });
+    } else if (q.doMapa) {
+      Object.assign(q, { tipo: PELO_USO[q.uso] ?? '', nome: q.uso === 'escola' ? null : '', real: 0, terreo: [], andares: q.andaresDoMapa || (ANDARES_DO_USO[q.uso] ?? 1) });
+      if (q.uso === 'escola' && q.area < ANEXO) Object.assign(q, { uso: 'publico', tipo: '' });
+    }
     else if (daqui) {
       if (daqui.obra && daqui.unidades >= 6 && q.area > 110) return void Object.assign(q, { uso: 'obra', tipo: 'obra', andares: Math.min(8, Math.ceil(daqui.unidades / 4) + 1) });
       // só moradia, ou obra de 2022 que já tem telhado na foto de cima: casa. Nunca loja
+      if (torreDoMapa(q)) return;
       q.uso = morar(q.area);
       q.andares = q.andaresDoMapa || (q.uso === 'sobrado' ? 2 : 1);
     } else {
       // Nenhum endereço aqui. O contorno vem da foto de cima, então telhado há; o que não há é porta. Atrás de outro, ou longe
       // da rua, é puxado, garagem ou barracão de fundos; na beira da rua é uma casa cujo ponto caiu no vizinho. Nunca loja.
       conta.semEndereco++;
+      if (torreDoMapa(q)) return;
       q.semEndereco = 1;
       const [a, b] = [q.pts[q.frente], q.pts[(q.frente + 1) % q.pts.length]];
       const recuo = Math.hypot(q.rua.px - (a[0] + b[0]) / 2, q.rua.pz - (a[1] + b[1]) / 2) - q.rua.t.par.g;
@@ -1308,6 +1463,8 @@ if (process.env.IMONT_CADASTRO) {
       else if (recuo > 24) conta.longeDaRua++;
       q.uso = q.area >= 280 ? 'galpao' : escondido || recuo > 24 ? 'edicula' : morar(q.area);
       if (q.uso === 'galpao') conta.galpoes++;
+      // barracão de fundos não tem frente de oficina
+      if (q.uso === 'galpao' && escondido) q.tipo = 'galpao';
       q.andares = q.andaresDoMapa || (q.uso === 'sobrado' ? 2 : 1);
     }
   });
@@ -1510,6 +1667,32 @@ const lotes = {};
     const meu = [...meios(pts), [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length]];
     return new Set(celulasDe(pts).flatMap((k) => gradePredios.get(k) ?? []).filter((o) => meu.some(([x, z]) => dentro(x, z, o.pts)) || meios(o.pts).some(([x, z]) => dentro(x, z, pts))));
   };
+  /**
+   * A porta da torre está diante de lojas baixas que tomam a testada: são o térreo dela, que o cadastro numera à parte. Os pedaços
+   * encostados viram um prédio só, até dar a laje dos andares. Loja debaixo de moradia fica só com o ramo.
+   */
+  const juntarNaTorre = (j, porta) => {
+    const serve = (q) => !q.regra && !q.doMapa && !q.dono && ['comercio', 'loja', 'escritorio', 'restaurante', 'farmacia', 'banco', 'saude', 'casa', 'sobrado', 'predio'].includes(q.uso) && !SO_TERREO.has(q.tipo) && q.tipo !== 'hospital';
+    const longe = (q) => (dentro(porta[0], porta[1], q.pts) ? 0 : Math.min(...meios(q.pts).map(([x, z]) => Math.hypot(x - porta[0], z - porta[1]))));
+    const daqui = [...new Set(celulasDe([porta]).flatMap((k) => gradePredios.get(k) ?? []))].filter(serve).map((q) => ({ q, d: longe(q) })).sort((a, b) => a.d - b.d);
+    if (!daqui.length || daqui[0].d > 10) return false;
+    const laje = Math.max(110, Math.min(j.andares * 14, j.w * j.d));
+    const grupo = [daqui[0].q];
+    let pts = grupo[0].pts;
+    while (areaDe(pts) < laje) {
+      const mais = daqui.map(({ q }) => ({ q, com: !grupo.includes(q) && q.uso !== 'predio' && casco([...pts, ...q.pts]) }))
+        .find(({ q, com }) => com && areaDe(com) < (areaDe(pts) + areaDe(q.pts)) * 1.08 && areaDe(com) < 620);
+      if (!mais) break;
+      grupo.push(mais.q);
+      pts = limpar(mais.com);
+    }
+    if (areaDe(pts) < 110 || (grupo.length > 1 && (invasao(pts) || [...quemOcupa(pts)].some((o) => !grupo.includes(o))))) return false;
+    const [base] = grupo;
+    const terreo = grupo.filter((q) => q.tipo && !['vago', 'galpao', 'apartamentos', 'escritorios', 'galeria'].includes(q.tipo)).map((q) => [q.tipo, '', 0]);
+    tirar(new Set(grupo));
+    guardar(naTorre({ ...base, pts, ...(grupo.length > 1 && { frente: frenteDe(pts, { ...base.rua, px: porta[0], pz: porta[1] }) }), uso: j.uso, andares: Math.max(base.uso === 'predio' ? base.andares : 0, Math.min(j.andares, Math.max(3, Math.floor(areaDe(pts) / 14)))), doCadastro: 1, semEndereco: 0, ...doComercio(j), terreo: [...(j.terreo ?? []), ...terreo].slice(0, 4) }));
+    return true;
+  };
   const TAMANHOS = [[1, 1], [0.8, 1], [0.8, 0.75], [0.62, 0.75], [0.62, 0.55], [0.45, 0.5]];
   const PASSOS = [0, 1.5, -1.5, 3, -3, 5, -5, 7.5, -7.5, 10, -10, 13, -13, 16, -16];
   const minimo = (j) => (j.alto ? 9 : 4.6);
@@ -1526,6 +1709,9 @@ const lotes = {};
     // o prédio alto e o posto valem mais que o contorno miúdo em que caíram, ou que o vizinho em que ninguém mora nem trabalha
     const manda = j.alto || j.tipo === 'posto';
     const cede = (o) => (o === j.no && j.sozinho) || (manda && o.semEndereco && !o.doMapa && Math.abs(o.area) < 260);
+    // o endereço de um ponto conhecido é o próprio ponto, que o jogo desenha à parte
+    const naPorta = [2, 8].map((v) => [aqui.x + aqui.dz * j.lado * (p.g + calcada + v), aqui.z - aqui.dx * j.lado * (p.g + calcada + v)]);
+    if (emMarco([[-3, 0], [3, 0], [3, 1], [-3, 1]].map(([u, v]) => [naPorta[v][0] + aqui.dx * u, naPorta[v][1] + aqui.dz * u]))) { conta.noPontoConhecido = (conta.noPontoConhecido ?? 0) + 1; continue; }
     let feito = false;
     // do tamanho pedido para o menor, e do lugar certo para os lados
     busca: for (const [kw, kd] of TAMANHOS) {
@@ -1543,11 +1729,11 @@ const lotes = {};
         // sentido anti-horário visto de cima, com a frente na primeira aresta
         if (pts.reduce((v, q, i) => v + q[0] * pts[(i + 1) % 4][1] - pts[(i + 1) % 4][0] * q[1], 0) > 0) pts = [pts[1], pts[0], pts[3], pts[2]];
         const [mx, mz] = [(pts[0][0] + pts[2][0]) / 2, (pts[0][1] + pts[2][1]) / 2];
-        if (invasao(pts)) continue;
+        if (invasao(pts) || emMarco(pts)) continue;
         const no = quemOcupa(pts.map(([x, z]) => [mx + (x - mx) * 1.03, mz + (z - mz) * 1.03]));
         if ([...no].some((o) => !cede(o))) continue;
         if (no.size) tirar(no);
-        guardar(naTorre({ pts, frente: 0, y: alturaNoTrecho(t, j.s + passo) + (calcada ? 0.165 : 0), uso: j.uso, andares: j.andares || (s() < 0.3 ? 2 : 1), semente: misturar(mx, mz) % 65536, mx, mz, rua: { t, lado: j.lado, s: j.s + passo }, doCadastro: 1, ...doComercio(j) }));
+        guardar(naTorre({ pts, frente: 0, y: alturaNoTrecho(t, j.s + passo) + (calcada ? 0.165 : 0), uso: j.uso, andares: j.andares || (s() < 0.3 && !SO_TERREO.has(j.tipo) ? 2 : 1), semente: misturar(mx, mz) % 65536, mx, mz, rua: { t, lado: j.lado, s: j.s + passo }, doCadastro: 1, ...doComercio(j) }));
         feito = true;
         break busca;
       }
@@ -1556,11 +1742,19 @@ const lotes = {};
       // não há testada livre: fica no contorno de onde veio, ou no vizinho sem endereço, na altura que ele aguenta
       const porta = [aqui.x + aqui.dz * j.lado * (p.g + calcada + 3), aqui.z - aqui.dx * j.lado * (p.g + calcada + 3)];
       const perto = [...new Set(celulasDe([porta]).flatMap((k) => gradePredios.get(k) ?? []))].filter((o) => o.semEndereco && !o.doMapa && o.area >= 40 && o.uso !== 'edicula' && o.pts.some((q) => Math.hypot(q[0] - porta[0], q[1] - porta[1]) < 12));
-      const o = j.no && predios.includes(j.no) && (j.sozinho || !j.no.tipo) ? j.no : perto[0];
-      if (o && !(j.tipo === 'posto' && o.area < 200)) {
-        Object.assign(o, { uso: j.uso, andares: j.alto ? Math.min(j.andares, Math.max(3, Math.floor(o.area / 14))) : j.andares || o.andares, doCadastro: 1, semEndereco: 0, ...doComercio(j) });
+      // a torre com porta diante de um telhado sem ramo é esse telhado: quem anotou as casas dali anotou o vizinho
+      const dela = !j.alto ? null : [...new Set(celulasDe([porta]).flatMap((k) => gradePredios.get(k) ?? []))].filter((q) => !q.regra && !q.doMapa && !q.tipo && !q.dono && areaDe(q.pts) >= 110)
+        .map((q) => ({ q, d: Math.min(...meios(q.pts).map(([x, z]) => Math.hypot(x - porta[0], z - porta[1])), dentro(porta[0], porta[1], q.pts) ? 0 : 1e9) })).filter((k) => k.d < 14).sort((a, b) => a.d - b.d)[0]?.q;
+      const o = j.no && predios.includes(j.no) && (j.sozinho || !j.no.tipo) ? j.no : perto[0] ?? dela;
+      const area = o && areaDe(o.pts);
+      if (o && !(j.tipo === 'posto' && area < 200)) {
+        Object.assign(o, { uso: j.uso, andares: j.alto ? Math.min(j.andares, Math.max(3, Math.floor(area / 14))) : j.andares || o.andares, doCadastro: 1, semEndereco: 0, ...doComercio(j) });
         naTorre(o);
         reaproveitados[rotulo] = (reaproveitados[rotulo] ?? 0) + 1;
+        continue;
+      }
+      if (j.alto && juntarNaTorre(j, porta)) {
+        reaproveitados.torreNoTerreo = (reaproveitados.torreNoTerreo ?? 0) + 1;
         continue;
       }
     }
@@ -1694,22 +1888,58 @@ for (const t of trechos) {
   console.log(`terrenos murados no centro: ${fechados}`);
 }
 
+// ── o mesmo letreiro em dois prédios colados é um lugar só, que o cadastro e o mapa puseram em dois contornos ──
+// Fica no que o mapa diz ser dele ou, sem isso, no maior; o outro segue com o ramo e sem letreiro.
+{
+  const JUNTO = 45;
+  /** De parede a parede, pelos cantos e pelos meios. */
+  const entre = (a, b) => Math.min(...meios(a.pts).flatMap(([x, z]) => meios(b.pts).map(([u, v]) => Math.hypot(x - u, z - v))));
+  // nome de uma palavra só ou de duas pode ser o ramo ("Bar e Lanchonete" é de todo mundo)
+  const proprio = (nome, real) => nome && (real || (nome.split(' ').length > 2 && !/ e /.test(nome)));
+  const porNome = new Map();
+  const anotar = (q, nome, peso, apagar) => {
+    const k = semAcento(nome);
+    (porNome.get(k) ?? porNome.set(k, []).get(k)).push({ q, peso, apagar });
+  };
+  for (const q of predios) {
+    if (q.saiu) continue;
+    const peso = areaDe(q.pts) + (q.dono ? 1e5 : 0);
+    if (proprio(q.nome, q.real)) anotar(q, q.nome, peso, () => Object.assign(q, { nome: null, real: 0 }));
+    for (const l of q.terreo ?? []) if (proprio(l[1], l[2])) anotar(q, l[1], peso / 10, () => { l[1] = ''; l[2] = 0; });
+  }
+  let apagados = 0;
+  for (const l of porNome.values()) {
+    const ficam = [];
+    for (const o of l.sort((a, b) => b.peso - a.peso)) {
+      if (!ficam.some((f) => f.q === o.q || entre(f.q, o.q) < JUNTO)) ficam.push(o);
+      else { o.apagar(); apagados++; }
+    }
+  }
+  console.log(`letreiros repetidos apagados: ${apagados}`);
+}
+
 // entrada de carro: guia rebaixada em frente, onde a frente dá para a calçada
 for (const predio of predios) {
   const { pts, frente, uso } = predio;
   const s = sorteio(predio.semente ^ 0x77aa);
   const chance = { casa: 0.75, sobrado: 0.8, predio: 1, comercio: 0.2, posto: 1, galpao: 0.8, mercado: 0.6, terreno: 0.5 }[uso] ?? 0.15;
   const [p, q] = [pts[frente], pts[(frente + 1) % pts.length]];
-  const f = 0.3 + s() * 0.4;
-  const [ex, ez] = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
-  const v = viaPerto(ex, ez);
-  if (!v || s() >= chance) continue;
-  const guia = v.lado > 0 ? v.t.par.cE : v.t.par.cD;
-  if (!guia || v.d - v.t.par.g - guia > 9) continue;
-  const largura = uso === 'casa' || uso === 'sobrado' ? 3.2 : uso === 'posto' ? 7 : 4.2;
-  const [ini, fim] = [v.t.est[0].s + 3 + largura / 2, v.t.est.at(-1).s - 3 - largura / 2];
-  const livre = v.t.reb.every((r) => r.lado !== v.lado || Math.abs(r.s - v.s) > (r.largura + largura) / 2 + 1.2);
-  if (v.s > ini && v.s < fim && livre) v.t.reb.push({ s: v.s, largura, lado: v.lado });
+  const meio = 0.3 + s() * 0.4;
+  if (s() >= chance) continue;
+  // posto de verdade: entra-se por uma ponta e sai-se pela outra
+  const daPonta = Math.hypot(q[0] - p[0], q[1] - p[1]) >= 12.5;
+  const duas = uso === 'posto' && !predio.regra && daPonta;
+  for (const f of duas ? [0.2, 0.8] : [meio]) {
+    const [ex, ez] = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+    const v = viaPerto(ex, ez);
+    if (!v) continue;
+    const guia = v.lado > 0 ? v.t.par.cE : v.t.par.cD;
+    if (!guia || v.d - v.t.par.g - guia > 9) continue;
+    const largura = uso === 'casa' || uso === 'sobrado' ? 3.2 : duas ? 6 : uso === 'posto' ? 7 : 4.2;
+    const [ini, fim] = [v.t.est[0].s + 3 + largura / 2, v.t.est.at(-1).s - 3 - largura / 2];
+    const livre = v.t.reb.every((r) => r.lado !== v.lado || Math.abs(r.s - v.s) > (r.largura + largura) / 2 + 1.2);
+    if (v.s > ini && v.s < fim && livre) v.t.reb.push({ s: v.s, largura, lado: v.lado });
+  }
 }
 
 // ── defeitos da pista: buraco, remendo, tampa afundada, lombada e valeta, sorteados com semente fixa ──

@@ -441,7 +441,8 @@ export class Motorista {
     Object.assign(this.olha, { alvo, livre: freio.livre, metros: freio.quem ? freio.m - m0 - ficha.comprimento / 2 : Infinity });
     this.vigiar(dt, v, alvo, freio);
     if (this.fase !== 'rodando') return FREIA;
-    if (alvo < 0.15) return { frente: 0, tras: v > 0.3 ? limitar(v * 0.2, 0.15, 0.8) : 0.3, freioMao: 0, volante: this.ordem.volante ?? 0 };
+    // descendo a ladeira, um toque leve no pedal não segura o carro: ele iria escorregando até encostar no da frente
+    if (alvo < 0.15) return { frente: 0, tras: limitar(v * 0.2, 0.3, 0.8), freioMao: 0, volante: this.ordem.volante ?? 0 };
     const mira = pontos.find((p, i) => i > k && p.m >= m0 + 3.2 + Math.abs(v) * 0.5) ?? pontos.at(-1)!;
     const dobra = (2 * Math.sin(volta(Math.atan2(mira.x - x, mira.z - z) - rumo))) / Math.max(1, Math.hypot(mira.x - x, mira.z - z));
     const erro = alvo - v;
@@ -570,8 +571,9 @@ export class Motorista {
     const passam = (s: number) => [-5, 0, 5].every((d) => s + d < 0 || s + d > tamanho || cabe(dosParados, em(s + d, canto + sentido * (ficha.largura + 0.6)), 0));
     if (Math.abs(r.fora - canto) < 0.4 && passam(r.s)) return false;
     let tentou = 0;
-    for (const mais of [-7, -10, -13, -16, -19, -23, -27, -32, -37, -42, -47]) {
-      const s = r.s + sentido * mais;
+    // o vão pode começar logo atrás: de metro em metro e pouco, que um vão entre dois carros tem poucos metros de folga
+    for (let mais = 4; mais < 48; mais += mais < 12 ? 1.2 : 3) {
+      const s = r.s - sentido * mais;
       if (s < 4 || s > tamanho - 4) continue;
       const p = em(s, canto);
       if (!cabe(deTodos, p, 0.15) || !passam(s)) continue;
@@ -580,7 +582,7 @@ export class Motorista {
         this.ha = this.limpo = 0;
         return true;
       }
-      if (++tentou > 3) break;
+      if (++tentou > 5) break;
     }
     return false;
   }

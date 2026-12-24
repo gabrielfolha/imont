@@ -10,6 +10,10 @@ export interface CarroVisto {
   vz: number;
   /** Alguém para o trânsito ali com a mão: ninguém dá a volta nem vai embora, espera. */
   segura?: true;
+  /** As luzes que quem vem atrás enxerga: a de ré, o pisca-alerta e a seta, 1 para a esquerda. */
+  re?: boolean;
+  seta?: -1 | 0 | 1;
+  alerta?: boolean;
 }
 
 /** Um carro da física, visto por quem anda na rua. */

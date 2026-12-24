@@ -4,7 +4,7 @@ import type { Vao } from '../../cenario/construcao/paredes';
 import { recorteIcone } from '../letras';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, type Obra, PRETO, anotarSolido, embasamento, escrever, fachadaDeVidro, marquise, painel, pontas, portaDeAco, subida, vagasNaFrente,
+  ACM, ALUMINIO, type Obra, PRETO, anotarSolido, coresDoLetreiro, embasamento, escrever, fachadaDeVidro, marquise, painel, pontas, portaDeAco, subida, vagasNaFrente,
 } from '../pecas';
 
 const MARCAS = [['#c8321f', '#ffffff', '#f2c22e'], ['#1f6a3f', '#ffe36a', '#e8e4d8'], ['#f0a81e', '#7a1f14', '#c8321f'], ['#1f4f9a', '#ffffff', '#e4482f'], ['#e9e6dc', '#c8321f', '#1f6a3f']] as const;
@@ -12,7 +12,7 @@ const MARCAS = [['#c8321f', '#ffffff', '#f2c22e'], ['#1f6a3f', '#ffe36a', '#e8e4
 /** Supermercado: galpão com frente de chapa colorida, entrada de vidro, carrinhos na porta, vagas e totem. */
 export function mercado(o: Obra): void {
   const { m, r, L } = o;
-  const [fundo, letra, detalhe] = escolher(r, MARCAS);
+  const [fundo, letra, detalhe] = coresDoLetreiro(o, MARCAS);
   const { piso, porta, baixo } = nivelar(o, 0, L, Math.min(3.2, L * 0.3), escolher(r, [0.25, 0.5, 0.75]), 1.5);
   const altoVidro = 2.9;
   const pe = entre(r, 5, 5.8);

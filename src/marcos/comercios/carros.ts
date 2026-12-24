@@ -6,7 +6,7 @@ import { recorteIcone } from '../letras';
 import type { Aviso } from '../nomes';
 import { levantarCasco, marcarPorta, nivelar, reboco } from '../obra';
 import {
-  ACM, ALUMINIO, BORRACHA, BRANCO, type Obra, PRETO, anotarSolido, bandeira, embasamento, escrever, fachadaDeVidro, marquise, noChao, painel, pontas, portaDeAco, rumoDe, subida, vagasNaFrente,
+  ACM, ALUMINIO, BORRACHA, BRANCO, type Obra, PRETO, anotarSolido, bandeira, coresDoLetreiro, embasamento, escrever, fachadaDeVidro, marquise, noChao, painel, pontas, portaDeAco, rumoDe, subida, vagasNaFrente,
 } from '../pecas';
 
 const OLEO = acabamento('cimentadoVelho', '#ffffff', { sujeira: 0.5, baixo: 'asfaltoVelho', falha: 0.14 });
@@ -151,7 +151,7 @@ export function borracharia(o: Obra): void {
 /** Revenda de carros: salão de vidro alto numa moldura, pátio com vagas, bandeirinhas e totem. */
 export function concessionaria(o: Obra): void {
   const { m, r, L } = o;
-  const [fundo, letra, detalhe] = escolher(r, [['#23272a', '#ffffff', '#c8321f'], ['#1f3f78', '#ffffff', '#e6e4dc'], ['#e8e6df', '#b3261f', '#b3261f'], ['#c23a22', '#ffffff', '#23272a']] as const);
+  const [fundo, letra, detalhe] = coresDoLetreiro(o, [['#23272a', '#ffffff', '#c8321f'], ['#1f3f78', '#ffffff', '#e6e4dc'], ['#e8e6df', '#b3261f', '#b3261f'], ['#c23a22', '#ffffff', '#23272a']]);
   const { piso, porta, baixo } = nivelar(o, 0.5, L - 0.5, 2.2, escolher(r, [0.5, 0.2, 0.8]), 1);
   const alto = o.andares > 1 ? 3.4 : 3.8;
   const s = 0.7;
