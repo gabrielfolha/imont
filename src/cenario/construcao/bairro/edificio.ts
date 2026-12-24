@@ -22,7 +22,7 @@ import { Regiao, type Ret, areaRet, noLote } from './regiao';
  * da frente e z negativo para dentro do lote.
  */
 
-export type TipoEdificio = 'pilotis' | 'torre' | 'galpao' | 'cooperativa';
+export type TipoEdificio = 'pilotis' | 'torre' | 'galpao' | 'cooperativa' | 'silos';
 
 export interface LoteDePredio {
   contorno: readonly Ponto[];
@@ -801,6 +801,61 @@ function galpao(x: Contexto): Plano | null {
   return { solidos: comBocas(girarPara(voltas[0]!, f), portasDe(g, f.x1 - f.x0), g.fundo, piso + g.alto, FOLGA_BARRACAO), pisos: patio, carros: [], desenhar: (m) => m.com({ solo: naFrente }, () => barracao(m, g, sorteio(x.semente * 3 + 1))) };
 }
 
+/** Barracão medido com mais do que isto (m) não é barracão: é silo, moinho ou torre de elevador de grãos. */
+const SILO = 16;
+const ACO = acabamento('enrolar', '#d3d8da', { aspereza: 0.7, sujeira: 0.25, metal: true });
+const LISO = acabamento('liso', '#c5cacc', { aspereza: 0.6, sujeira: 0.3, metal: true });
+
+/** Um silo de chapa em pé: base de concreto em `baixo`, corpo de `base` até `alto` metros acima e a tampa em cone. */
+function silo(m: Malha, px: number, pz: number, raio: number, baixo: number, base: number, alto: number): void {
+  const lados = m.simples ? 12 : 24;
+  m.tubo([px, baixo - 0.4, pz], [px, base + 0.5, pz], raio + 0.2, CONCRETO, lados);
+  m.tubo([px, base + 0.5, pz], [px, base + 0.5 + alto, pz], raio, ACO, lados);
+  m.tubo([px, base + 0.5 + alto, pz], [px, base + 0.5 + alto + raio * 0.5, pz], raio + 0.12, LISO, lados, 0.7, true);
+  if (m.simples) return;
+  for (let i = 0; i < 24; i += 2) {
+    const [a, b] = [Math.cos((i / 24) * Math.PI * 2), Math.sin((i / 24) * Math.PI * 2)];
+    m.tubo([px + a * (raio + 0.02), base + 0.5, pz + b * (raio + 0.02)], [px + a * (raio + 0.02), base + 0.5 + alto, pz + b * (raio + 0.02)], 0.05, LISO, 4);
+  }
+  // escada de marinheiro com gaiola
+  m.com({ classe: 'miudo' }, () => {
+    for (const d of [-0.25, 0.25]) m.tubo([px + d, base + 0.6, pz + raio + 0.12], [px + d, base + 0.5 + alto, pz + raio + 0.12], 0.025, ZINCO, 4);
+    for (let y = base + 1; y < base + alto; y += 0.45) m.caixa(px - 0.25, px + 0.25, y, y + 0.03, pz + raio + 0.1, pz + raio + 0.13, ZINCO, 'fcb');
+  });
+}
+
+/** A bateria de silos de um contorno alto e estreito, lado a lado, com a torre do elevador de grãos encostada na ponta. */
+function silos(x: Contexto): Plano | null {
+  const maior = x.reg.corpos(1)[0];
+  if (!maior || !x.altura) return null;
+  const [larga, funda] = [maior.x1 - maior.x0, maior.z1 - maior.z0];
+  const [comprido, curto] = [Math.max(larga, funda), Math.min(larga, funda)];
+  if (curto < 5 || curto > 20) return null;
+  const T = 1.1;
+  // a torre fica na ponta quando sobra lugar
+  const n = Math.max(1, Math.min(6, Math.round((comprido - T * 2) / curto)));
+  const raio = Math.min(curto, (comprido - T * 2 - 0.4) / n) / 2 - 0.25;
+  if (raio < 2) return null;
+  const no = (t: number): Ponto => (larga >= funda ? [maior.x0 + t, (maior.z0 + maior.z1) / 2] : [(maior.x0 + maior.x1) / 2, maior.z0 + t]);
+  const passo = (comprido - T * 2 - 0.4) / n;
+  const pes = Array.from({ length: n }, (_, i) => no(passo * (i + 0.5)));
+  const [tx, tz] = no(comprido - T);
+  const quinas = volta(maior).map((p) => x.chao(p[0], p[1]));
+  const [baixo, base] = [Math.min(...quinas), Math.max(...quinas)];
+  const alto = Math.min(34, x.altura - raio * 0.5 - 0.5);
+  const alta = base + 0.5 + alto + raio * 0.5 + 4;
+  return {
+    pisos: [], carros: [],
+    solidos: [...pes.map(([px, pz]) => ({ volta: roda(px, pz, raio + 0.2, 24), base: baixo - 0.4, topo: base + alto })), { volta: volta({ x0: tx - T, x1: tx + T, z0: tz - T, z1: tz + T }), base: baixo - 0.4, topo: alta }],
+    desenhar: (m) => m.com({ solo: base }, () => {
+      for (const [px, pz] of pes) silo(m, px, pz, raio, baixo, base, alto);
+      m.caixa(tx - T, tx + T, baixo - 0.4, alta, tz - T, tz + T, ACO, 'fted', { topo: alta });
+      m.caixa(tx - T - 0.15, tx + T + 0.15, alta, alta + 0.18, tz - T - 0.15, tz + T + 0.15, ZINCO, 'ftedcb');
+      m.entre([tx, tz], pes[0]!, (l) => m.caixa(0, l, alta - 3, alta - 2.2, -0.45, 0.45, LISO, 'ftedcb'));
+    }),
+  };
+}
+
 /** Cooperativa: o armazém de um lado, a fila de silos do outro, a torre do elevador de grãos e a passarela em cima. */
 function cooperativa(x: Contexto): Plano | null {
   const r = sorteio(x.semente * 3907 + 23);
@@ -819,15 +874,14 @@ function cooperativa(x: Contexto): Plano | null {
   const raio = Math.min(6.2, curto / 2 - 0.5, comprido / 4 - 0.4);
   if (raio < 2.4) return null;
   const n = Math.min(4, Math.floor(comprido / (raio * 2 + 0.8)));
-  const alto = Math.min(17, raio * 2 + entre(r, 4, 6));
+  // com a altura medida de cima, os silos vão até ela
+  const alto = x.altura && x.altura >= SILO ? Math.min(30, x.altura - raio * 0.5 - 0.5) : Math.min(17, raio * 2 + entre(r, 4, 6));
   const silos = Array.from({ length: n }, (_, i): Ponto => { const t = (comprido * (i + 0.5)) / n; return rl >= rf ? [resto.x0 + t, (resto.z0 + resto.z1) / 2] : [(resto.x0 + resto.x1) / 2, resto.z0 + t]; });
   const torre: Ponto = aoLado ? [naDireita ? armazem.x1 + 2.1 : armazem.x0 - 2.1, (resto.z0 + resto.z1) / 2] : [(resto.x0 + resto.x1) / 2, armazem.z1 + 2.1];
   const quinas = [...volta(maior).map((p) => x.chao(p[0], p[1])), ...silos.map((p) => x.chao(p[0], p[1]))];
   const [baixo, cima] = [Math.min(...quinas), Math.max(...quinas)];
   const piso = Math.max(x.chao(armazem.x0, armazem.z1), x.chao(armazem.x1, armazem.z1)) + 0.06;
   const base = Math.max(cima, piso);
-  const ACO = acabamento('enrolar', '#d3d8da', { aspereza: 0.7, sujeira: 0.25, metal: true });
-  const LISO = acabamento('liso', '#c5cacc', { aspereza: 0.6, sujeira: 0.3, metal: true });
   const g: Barracao = { reg: Regiao.doRet(armazem), chao: x.chao, piso, fundo: baixo - 0.4, alto: entre(r, 7, 8.6), telha: chapaVista(x.telhado, ZINCADA), portas: 1, chapa: acabamento('enrolar', CHAPAS[x.cor % CHAPAS.length]!, { sujeira: 0.35 }), faixa: acabamento('liso', FAIXAS[x.acabado % FAIXAS.length]!, { aspereza: 0.7, sujeira: 0.3 }) };
   const cumeSilo = base + 0.5 + alto + raio * 0.5;
   const patio = { a: PATIO, quadros: tapete(aoLado ? { ...maior, ...(naDireita ? { x0: armazem.x1 } : { x1: armazem.x0 }), z1: maior.z1 + Math.max(0, Math.min(24, x.recuo) - 0.25) } : { ...maior, z0: armazem.z1, z1: maior.z1 + Math.max(0, Math.min(24, x.recuo) - 0.25) }, x.assente, 2.4) };
@@ -839,21 +893,7 @@ function cooperativa(x: Contexto): Plano | null {
       const s = sorteio(x.semente * 5 + 1);
       m.com({ solo: piso }, () => barracao(m, g, s));
       m.com({ solo: base }, () => {
-        for (const [px, pz] of silos) {
-          m.tubo([px, baixo - 0.4, pz], [px, base + 0.5, pz], raio + 0.2, CONCRETO, m.simples ? 12 : 24);
-          m.tubo([px, base + 0.5, pz], [px, base + 0.5 + alto, pz], raio, ACO, m.simples ? 12 : 24);
-          m.tubo([px, base + 0.5 + alto, pz], [px, cumeSilo, pz], raio + 0.12, LISO, m.simples ? 12 : 24, 0.7, true);
-          if (m.simples) continue;
-          for (let i = 0; i < 24; i += 2) {
-            const [a, b] = [Math.cos((i / 24) * Math.PI * 2), Math.sin((i / 24) * Math.PI * 2)];
-            m.tubo([px + a * (raio + 0.02), base + 0.5, pz + b * (raio + 0.02)], [px + a * (raio + 0.02), base + 0.5 + alto, pz + b * (raio + 0.02)], 0.05, LISO, 4);
-          }
-          // escada de marinheiro com gaiola
-          m.com({ classe: 'miudo' }, () => {
-            for (const d of [-0.25, 0.25]) m.tubo([px + d, base + 0.6, pz + raio + 0.12], [px + d, base + 0.5 + alto, pz + raio + 0.12], 0.025, ZINCO, 4);
-            for (let y = base + 1; y < base + alto; y += 0.45) m.caixa(px - 0.25, px + 0.25, y, y + 0.03, pz + raio + 0.1, pz + raio + 0.13, ZINCO, 'fcb');
-          });
-        }
+        for (const [px, pz] of silos) silo(m, px, pz, raio, baixo, base, alto);
         // a torre do elevador e a passarela que leva o grão até a boca de cada silo
         const [tx, tz] = torre;
         const alta = cumeSilo + 6;
@@ -896,7 +936,7 @@ export function planejarEdificio(l: LoteDePredio): Edificio | null {
   };
   const [mx, mz] = mapa((cx.x0 + cx.x1) / 2, (cx.z0 + cx.z1) / 2);
   const candidatos: readonly [TipoEdificio, (x: Contexto) => Plano | null][] = l.uso === 'galpao'
-    ? [...(Math.hypot(mx, mz) > 2200 && l.semente % 4 === 0 ? [['cooperativa', cooperativa] as [TipoEdificio, typeof cooperativa]] : []), ['galpao', galpao]]
+    ? [...((l.altura ?? 0) >= SILO || (Math.hypot(mx, mz) > 2200 && l.semente % 4 === 0) ? [['cooperativa', cooperativa] as [TipoEdificio, typeof cooperativa]] : []), ...((l.altura ?? 0) >= SILO ? [['silos', silos] as [TipoEdificio, typeof silos]] : []), ['galpao', galpao]]
     : l.andares >= 6 || reg.area > 900 ? [['torre', torres]] : [['pilotis', pilotis], ['torre', torres]];
   for (const [tipo, planejar] of candidatos) {
     const p = planejar(ctx);

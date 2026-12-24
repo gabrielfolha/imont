@@ -52,13 +52,13 @@ export function torres(c, minimo = 11.5) {
     }
     // a encosta: quem desce sem parar a partir daqui, por até 4 m, é a borda borrada desta
     let borda = casas;
+    const encosta = [];
     for (let volta = 0; volta < 4; volta++) {
       const nova = [];
-      for (const a of borda) for (const b of [a - 1, a + 1, a - w, a + w]) if (!dono[b] && alt[b] <= alt[a] && alt[b] * passo > 4) { dono[b] = -eu; nova.push(b); }
+      for (const a of borda) for (const b of [a - 1, a + 1, a - w, a + w]) if (!dono[b] && alt[b] <= alt[a] && alt[b] * passo > 4) { dono[b] = -eu; nova.push(b); encosta.push(b); }
       borda = nova;
     }
-    const alturas = casas.map((a) => alt[a] * passo).sort((a, b) => a - b);
-    lista.push({ casas, topo, p50: alturas[alturas.length >> 1], p80: alturas[Math.floor(alturas.length * 0.8)], x: c.x0 + (k % w) + 0.5, z: c.z0 + Math.floor(k / w) + 0.5 });
+    lista.push({ casas, encosta, topo });
   }
   return { lista, dono };
 }

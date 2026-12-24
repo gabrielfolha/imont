@@ -1426,9 +1426,16 @@ const tirar = (fora) => {
   predios.splice(0, predios.length, ...predios.filter((q) => !fora.has(q)));
 };
 let semContorno = [];
+/** Quantas moradias o cadastro tem a uns 150 m dali. Sem cadastro não se sabe, e vale como se houvesse. */
+let moradiasPerto = () => Infinity;
 if (process.env.IMONT_CADASTRO) {
   const antes = { total: predios.length, altos: altos() };
   const cadastro = lerCadastro(process.env.IMONT_CADASTRO, comNome);
+  {
+    const porCasa = new Map();
+    for (const r of cadastro) if (r.especie === 1) { const k = `${Math.floor(r.x / 50)},${Math.floor(r.z / 50)}`; porCasa.set(k, (porCasa.get(k) ?? 0) + 1); }
+    moradiasPerto = (x, z) => { let n = 0; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) n += porCasa.get(`${Math.floor(x / 50) + i},${Math.floor(z / 50) + j}`) ?? 0; return n; };
+  }
   const ruas = trechos.map((t) => ({ nome: t.par.nome, tipo: t.par.tipo, g: t.par.g, cE: t.par.cE, cD: t.par.cD, p: t.fino.p, s: t.fino.s }));
   const alvos = predios.map((q) => ({ pts: q.pts, via: q.rua.t.id, lado: q.rua.lado, s: q.rua.s, ref: q.ref, dono: q.dono }));
   casar(cadastro, ruas, alvos);
@@ -1519,7 +1526,8 @@ if (process.env.IMONT_CADASTRO) {
 
 // ── a altura de cada prédio e as torres no lugar delas, pela malha medida de cima ──
 if (chapa) {
-  const conta = { torres: 0, noContorno: 0, comEndereco: 0, semEndereco: 0, engolidos: 0, recortados: 0, pedacos: 0, foraDeLugar: 0, sobrados: 0, tresOuMais: 0, obrasProntas: 0, obrasSemNada: 0 };
+  const conta = { torres: 0, noContorno: 0, comEndereco: 0, semEndereco: 0, engolidos: 0, recortados: 0, pedacos: 0, foraDeLugar: 0, sobrados: 0, tresOuMais: 0, obrasProntas: 0, obrasSemNada: 0, juntados: 0 };
+  const semProva = { barracao: 0, pequena: 0, encostada: 0, poucoFirme: 0, noContorno: 0 };
   /** Um pedaço de `q`, ou outro prédio no lugar dele, com a frente para a rua mais perto. */
   const novoDe = (q, pts, mudar) => {
     const [mx, mz] = centroDe(pts);
@@ -1529,6 +1537,22 @@ if (chapa) {
   const antiHorario = (pts) => (pts.reduce((v, a, i) => { const b = pts[(i + 1) % pts.length]; return v + a[0] * b[1] - b[0] * a[1]; }, 0) > 0 ? [...pts].reverse() : pts);
   const daqui = (pts) => [...new Set(celulasDe(pts).flatMap((k) => gradePredios.get(k) ?? []))];
   const ateParede = (x, z, pts) => (dentro(x, z, pts) ? 0 : Math.min(...pts.map((a, i) => { const b = pts[(i + 1) % pts.length]; const [ux, uz] = [b[0] - a[0], b[1] - a[1]]; const f = limitar(((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz || 1), 0, 1); return Math.hypot(a[0] + ux * f - x, a[1] + uz * f - z); })));
+  /** A rua do jogo passa da de verdade em alguns pontos: a torre que pega na calçada é aparada na linha dela e, se for muito, anda até 7 m para dentro do lote. */
+  const paraDentro = (pts) => {
+    for (let vez = 0; vez < 6; vez++) {
+      const pronto = aparar(pts);
+      if (pronto) return pronto;
+      const pior = invasaoFina(pts);
+      const [cx, cz] = centroDe(pts);
+      const e = noTracado(pior.v.t, pior.v.s);
+      const lado = (cx - e.x) * e.dz - (cz - e.z) * e.dx > 0 ? 1 : -1;
+      const passo = Math.min(1.2, 0.1 + Math.abs(pior.livre));
+      pts = pts.map(([x, z]) => [x + e.dz * lado * passo, z - e.dx * lado * passo]);
+    }
+    return null;
+  };
+  /** Pega num lugar da história, que não sai de onde está? Com a folga que a escolha do lote pede. */
+  const naHistoria = (pts) => DA_HISTORIA.some((h) => coberto({ pts }, { pts: h }) || coberto({ pts: h }, { pts }) || meios(h).some(([x, z]) => ateParede(x, z, pts) < 0.3));
   // 1. a forma de cada torre, aparada na linha da calçada
   const torres = [];
   emPe.lista.forEach((t, i) => {
@@ -1538,13 +1562,24 @@ if (chapa) {
     if (naCasa(cx, cz) || !viaPerto(cx, cz) || DA_HISTORIA.some((h) => dentro(cx, cz, h))) return;
     const f = forma(casas, [giroEm(cx, cz)]);
     const pts = antiHorario(limpar(f.pts));
-    if (emMarco(pts)) return;
-    let certo = aparar(pts) ?? pts;
-    for (const h of DA_HISTORIA) if (coberto({ pts: certo }, { pts: h }) || coberto({ pts: h }, { pts: certo })) certo = tirarCaixa(certo, caixaDe(h), 0.05).sort((a, b) => areaDe(b) - areaDe(a))[0] ?? [];
-    if (certo.length < 3) return;
-    if (areaDe(certo) < 60 || finura(certo) < 4 || invasao(certo)) return;
-    torres.push({ no: i + 1, pts: certo, h: t.p80, andares: andaresPela(t.p80), m2: areaDe(certo) });
+    let certo = pts;
+    for (const h of [...DA_HISTORIA, ...MARCOS.flatMap((k) => k.ocupa)]) if (certo.length > 2 && (coberto({ pts: certo }, { pts: h }) || coberto({ pts: h }, { pts: certo }))) certo = tirarCaixa(certo, caixaDe(h), 0.05).sort((a, b) => areaDe(b) - areaDe(a))[0] ?? [];
+    if (certo.length < 3 || areaDe(certo) < areaDe(pts) * 0.45 || emMarco(certo)) return;
+    certo = paraDentro(antiHorario(limpar(certo)));
+    if (!certo || areaDe(certo) < 60 || finura(certo) < 4 || invasao(certo) || emMarco(certo) || naHistoria(certo)) return;
+    const m = telhadoDe(chapa, certo);
+    torres.push({ no: i + 1, pts: certo, andares: andaresPela(m.p50), firme: m.firme, m2: areaDe(certo), x: cx, z: cz });
   });
+  /**
+   * O que impede uma altura vista de cima, sem endereço nem mapa que a confirme, de virar prédio de quatro andares ou mais. Nenhum dos
+   * 325 confirmados está onde não mora ninguém, e só 7 têm mais de 900 m²: baixo e desse tamanho é barracão ou mercado; alto e
+   * longe de tudo, silo.
+   */
+  const contra = (pts, m2, andares, firme, x, z) =>
+    moradiasPerto(x, z) < 4 || (m2 > 900 && andares < 6) ? 'barracao'
+      : m2 < 100 ? 'pequena'
+        : m2 < 160 && torres.some((o) => o.andares >= andares + 3 && Math.hypot(o.x - x, o.z - z) < 60 && Math.min(...pts.map((p) => ateParede(p[0], p[1], o.pts)), ...o.pts.map((p) => ateParede(p[0], p[1], pts))) < 2.5) ? 'encostada'
+          : firme < 0.7 ? 'poucoFirme' : '';
   // 2. de quem é cada uma: o prédio alto do cadastro com a porta mais perto dela e a altura mais parecida
   const deQuem = [];
   const portaNaRua = (j) => { const t = trechos[j.via]; const q = noTracado(t, j.s); const d = t.par.g + (j.lado > 0 ? t.par.cE : t.par.cD) + 3; return { x: q.x + q.dz * j.lado * d, z: q.z - q.dx * j.lado * d }; };
@@ -1554,6 +1589,19 @@ if (chapa) {
     if (d < 34) deQuem.push({ t, e, nota: d + Math.abs(t.andares - e.andares - 1) * 2.5 });
   }
   for (const { t, e } of deQuem.sort((a, b) => a.nota - b.nota)) if (!t.e && !e.t) { t.e = e; e.t = t; }
+  // a porta mais alta é o mínimo que o prédio tem: um andar a mais do que se mediu cabe no erro da malha
+  for (const t of torres) if (t.e?.andares === t.andares + 1) t.andares++;
+  // sem endereço e sem mapa, só fica a que passa em `contra`. A outra volta a ser o telhado que os contornos já diziam
+  for (const t of [...torres]) {
+    if (t.e || daqui(t.pts).some((q) => q.andaresDoMapa >= 4 && coberto({ pts: t.pts }, q) > 0.4)) continue;
+    const porque = contra(t.pts, t.m2, t.andares, t.firme, t.x, t.z);
+    if (!porque) continue;
+    semProva[porque]++;
+    torres.splice(torres.indexOf(t), 1);
+    for (const l of [emPe.lista[t.no - 1].casas, emPe.lista[t.no - 1].encosta]) for (const k of l) if (Math.abs(emPe.dono[k]) === t.no) emPe.dono[k] = 0;
+    const jaTem = daqui(t.pts).reduce((s, q) => s + coberto({ pts: t.pts }, q), 0);
+    if (jaTem < 0.35 && t.m2 >= 100 && porque !== 'encostada') guardar(novoDe({ doMapa: null, andaresDoMapa: 0 }, t.pts, { uso: porque === 'barracao' ? 'galpao' : 'predio', tipo: porque === 'barracao' ? 'galpao' : 'apartamentos', nome: '', real: 0, terreo: [], andares: 1, semEndereco: 1 }));
+  }
   // 3. cada torre entra; o que estava no lugar dela sai, ou é recortado em volta
   const LOJINHA = (q) => q.tipo && !['vago', 'galpao', 'apartamentos', 'escritorios', 'galeria', 'obra'].includes(q.tipo);
   for (const t of torres) {
@@ -1602,8 +1650,15 @@ if (chapa) {
     if (q.torre || q.regra || FIXOS.has(q.uso) || naCasa(q.mx, q.mz)) continue;
     const m = telhadoDe(chapa, q.pts, emPe.dono);
     const confere = m.limpo > 0.25;
-    const h = confere ? m.p75 : Math.min(telhadoDe(chapa, q.pts).p25, 9);
-    const n = m.presenca < 0.2 ? 1 : andaresPela(h);
+    const h = confere ? m.p50 : Math.min(telhadoDe(chapa, q.pts).p25, 9);
+    let n = m.presenca < 0.2 ? 1 : andaresPela(h);
+    if (q.alto === n + 1) n++;
+    if (n >= 4 && !(q.alto >= 4) && !(q.andaresDoMapa >= 4)) {
+      const porque = contra(q.pts, q.area, n, m.firme, q.mx, q.mz);
+      if (porque) { semProva.noContorno++; n = 3; }
+      // alto e sem ninguém morando em volta: é barracão ou silo, na altura que tem
+      if (porque === 'barracao' && ['predio', 'comercio', 'obra'].includes(q.uso) && ['', 'vago', 'apartamentos', 'obra', undefined].includes(q.tipo)) Object.assign(q, { uso: 'galpao', tipo: 'galpao', nome: '', real: 0, terreo: [], andares: 1, alto: 0 });
+    }
     q.medido = 1;
     if (q.uso === 'obra') {
       // em obra no cadastro de 2022: em 2023 já tinha telhado (virou prédio), ou ainda não havia nada em pé
@@ -1611,7 +1666,7 @@ if (chapa) {
       else if (n >= 2) { conta.obrasProntas++; Object.assign(q, { uso: n >= 3 ? 'predio' : 'sobrado', tipo: n >= 3 ? 'apartamentos' : '', nome: '', andares: n }); }
       continue;
     }
-    if (SALAO.has(q.uso)) { if (m.presenca > 0.4 && confere) q.altura = metros(m.p75); continue; }
+    if (SALAO.has(q.uso)) { if (m.presenca > 0.4 && confere) q.altura = metros(m.p50); continue; }
     if (q.alto && !['hotel', 'predio'].includes(q.uso)) q.alto = 0;
     if (q.uso === 'edicula') { q.andares = 1; continue; }
     if (['casa', 'sobrado'].includes(q.uso)) {
@@ -1627,11 +1682,34 @@ if (chapa) {
       if (q.uso === 'predio' && q.andares < 3) q.andares = 3;
       continue;
     }
-    if (SO_TERREO.has(q.tipo)) { q.andares = 1; if (m.presenca > 0.4 && confere) q.altura = metros(m.p75); continue; }
+    if (SO_TERREO.has(q.tipo)) { q.andares = 1; if (m.presenca > 0.4 && confere) q.altura = metros(m.p50); continue; }
     q.andares = Math.min(Math.max(n, Math.min(q.andaresDoMapa || 0, 30)), 9);
     if (q.andares >= 3) { conta.tresOuMais++; naTorre(q); }
   }
-  console.log(`altura medida: ${JSON.stringify(conta)}; prédios de 4 ou mais andares agora ${altos()}`);
+  // 5. o prédio que as fontes de contorno, ou as portas das lojas dele, partiram em pedaços colados da mesma altura volta a ser um só
+  const encosta = (a, b) => Math.min(...a.map((p) => ateParede(p[0], p[1], b)), ...b.map((p) => ateParede(p[0], p[1], a))) < 1;
+  for (const q of predios.filter((o) => o.andares >= 4 && !o.regra)) {
+    let eu = q;
+    for (let vez = 0; vez < 6 && predios.includes(eu); vez++) {
+      const perto = eu.pts.map(([x, z]) => [x + Math.sign(x - eu.mx) * 2, z + Math.sign(z - eu.mz) * 2]);
+      let feito = null;
+      for (const o of daqui(perto)) {
+        const m2 = areaDe(eu.pts) + areaDe(o.pts);
+        if (o === eu || o.regra || o.uso !== eu.uso || o.andares < 4 || Math.abs(o.andares - eu.andares) > 1 || (o.alto && eu.alto) || m2 > 1100 || !encosta(eu.pts, o.pts)) continue;
+        const pts = antiHorario(limpar(casco([...eu.pts, ...o.pts])));
+        if (areaDe(pts) > m2 * 1.1 || invasao(pts) || emMarco(pts) || naHistoria(pts) || daqui(pts).some((k) => k !== eu && k !== o && coberto({ pts }, k) > 0)) continue;
+        const [fica, sai] = o.alto || (!eu.alto && areaDe(o.pts) > areaDe(eu.pts)) ? [o, eu] : [eu, o];
+        tirar(new Set([fica, sai]));
+        feito = novoDe(fica, pts, { andares: Math.max(eu.andares, o.andares), terreo: [...(fica.terreo ?? []), ...(sai.terreo ?? [])].slice(0, 4), porta: fica.porta ?? sai.porta });
+        guardar(feito);
+        conta.juntados++;
+        break;
+      }
+      if (!feito) break;
+      eu = feito;
+    }
+  }
+  console.log(`altura medida: ${JSON.stringify(conta)}; altura sem confirmação que não virou prédio alto: ${JSON.stringify(semProva)}; prédios de 4 ou mais andares agora ${altos()}`);
 }
 
 // ── lotes reservados: o restaurante perto do centro e a casa do personagem num bairro ──
@@ -1956,7 +2034,7 @@ const lotes = {};
         const no = quemOcupa(pts.map(([x, z]) => [mx + (x - mx) * 1.03, mz + (z - mz) * 1.03]));
         if ([...no].some((o) => !cede(o))) continue;
         if (no.size) tirar(no);
-        guardar(naTorre({ pts, frente: 0, y: alturaNoTrecho(t, j.s + passo) + (calcada ? 0.165 : 0), uso: j.uso, andares: visto ? Math.max(j.alto ? 3 : 1, SO_TERREO.has(j.tipo) ? 1 : andaresPela(visto.p75)) : j.andares || (s() < 0.3 && !SO_TERREO.has(j.tipo) ? 2 : 1), semente: misturar(mx, mz) % 65536, mx, mz, rua: { t, lado: j.lado, s: j.s + passo }, doCadastro: 1, ...doComercio(j) }));
+        guardar(naTorre({ pts, frente: 0, y: alturaNoTrecho(t, j.s + passo) + (calcada ? 0.165 : 0), uso: j.uso, andares: visto ? Math.max(j.alto ? 3 : 1, SO_TERREO.has(j.tipo) ? 1 : Math.min(j.alto ? 30 : 3, andaresPela(visto.p50))) : j.andares || (s() < 0.3 && !SO_TERREO.has(j.tipo) ? 2 : 1), semente: misturar(mx, mz) % 65536, mx, mz, rua: { t, lado: j.lado, s: j.s + passo }, doCadastro: 1, ...doComercio(j) }));
         feito = true;
         break busca;
       }

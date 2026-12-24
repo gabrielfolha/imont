@@ -14,7 +14,7 @@ import { lerCidade } from './apoio-real';
  * para-choque: a parede desenhada tem de estar onde a física bate, e nada desenhado ali pode ficar sem corpo.
  */
 
-const TIPOS = ['antiga', 'madeira', 'caixote', 'garagem', 'meia', 'simples', 'novo', 'telhado', 'mista', 'armazem', 'geminada', 'reforma', 'obra', 'edicula', 'pilotis', 'torre', 'galpao', 'cooperativa'] as const;
+const TIPOS = ['antiga', 'madeira', 'caixote', 'garagem', 'meia', 'simples', 'novo', 'telhado', 'mista', 'armazem', 'geminada', 'reforma', 'obra', 'edicula', 'pilotis', 'torre', 'galpao', 'cooperativa', 'silos'] as const;
 /** Quantos de cada tipo se conferem, e em quantos blocos se olha tudo. */
 const DE_CADA = 12;
 const BLOCOS = 160;
@@ -121,11 +121,12 @@ class Desenho {
   }
 }
 
-function conferir(o: Obra, p: Predio, chao: Chao, batida: Medida, solto: Medida): void {
+/** Os silos ficam no pátio, longe da rua: ali o `alcance` é o contorno inteiro. */
+function conferir(o: Obra, p: Predio, chao: Chao, batida: Medida, solto: Medida, alcance = ALCANCE): void {
   const [ox, oz] = p.contorno[0]!.map(Math.floor) as [number, number];
   const d = new Desenho(o, ox, oz);
   const alt = (x: number, z: number) => chao.altura(x + ox, z + oz);
-  const perto = (x: number, z: number) => chao.medir(x + ox, z + oz).borda < ALCANCE;
+  const perto = (x: number, z: number) => alcance === Infinity || chao.medir(x + ox, z + oz).borda < alcance;
   // o fecho da frente se derruba: o corpo de cada pedaço é à parte
   const doFecho = (o.cercados ?? []).flatMap((c) => c.trechos.map((t) => ({
     base: t.y0, topo: t.y1, contorno: ([[t.x0, t.z1], [t.x1, t.z1], [t.x1, t.z0], [t.x0, t.z0]] as XZ[]).map(([u, v]): XZ => [c.x + u * c.dx - v * c.dz, c.z + u * c.dz + v * c.dx]),
@@ -206,8 +207,8 @@ function conferirCidade(): Map<string, Resultado> {
   const nomes = indice.blocos;
   for (let k = 0; k < nomes.length; k++) {
     const { i, j, predios } = blocos.get(nomes[(k * SALTO) % nomes.length]!)!;
-    // depois dos primeiros só falta o que é raro, e o raro é barracão grande
-    const olhar = k < BLOCOS ? predios : predios.filter((p) => p.uso === 'galpao' && p.semente % 4 === 0 && areaDe(p.contorno) > 700);
+    // depois dos primeiros só falta o que é raro, e o raro é barracão grande e silo
+    const olhar = k < BLOCOS ? predios : predios.filter((p) => p.uso === 'galpao' && ((p.altura ?? 0) >= 16 || (p.semente % 4 === 0 && areaDe(p.contorno) > 700)));
     if (!olhar.length) continue;
     const vizinhos: Bloco[] = [];
     for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if (blocos.has(`${a}_${b}`)) vizinhos.push(blocos.get(`${a}_${b}`)!);
@@ -218,7 +219,7 @@ function conferirCidade(): Map<string, Resultado> {
       const r = o && saida.get(o.tipo);
       if (!o || !r || r.obras >= DE_CADA) continue;
       r.obras++;
-      conferir(o, p, chao, r.batida, r.solto);
+      conferir(o, p, chao, r.batida, r.solto, o.tipo === 'silos' ? Infinity : ALCANCE);
     }
     if ([...saida.values()].every((r) => r.obras >= DE_CADA)) break;
   }
