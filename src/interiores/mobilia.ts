@@ -396,7 +396,7 @@ const passagem: Receita = (a, s) => {
 };
 
 /** O que há no salão da frente, por ramo. */
-interface Loja { parede: Peca[]; /** Quantas voltas a lista de parede dá. */ voltas?: number; ilhas?: boolean; /** Uma a cada tantos metros quadrados. */ mesas?: number; mais?: Peca[]; espera?: boolean; atras?: Peca }
+interface Loja { parede: Peca[]; /** Quantas voltas a lista de parede dá. */ voltas?: number; ilhas?: boolean; /** Uma a cada tantos metros quadrados. */ mesas?: number; mais?: Peca[]; espera?: boolean; atras?: Peca; /** O que fica à mostra no meio do salão. */ meio?: Peca[]; /** O da parede pode ficar na frente do vidro. */ vidro?: boolean }
 const gondola: Peca = { tipo: 'gondola' };
 const bebidas: Peca = { tipo: 'geladeiraDeBebida' };
 const LOJAS: Record<string, Loja> = {
@@ -412,9 +412,9 @@ const LOJAS: Record<string, Loja> = {
   restaurante: { parede: [bebidas, { tipo: 'quadro', l: 0.9, a: 0.6 }], voltas: 1, mesas: 5.5 },
   lanchonete: { parede: [bebidas, bebidas, { tipo: 'quadro', l: 0.9, a: 0.6 }], voltas: 1, mesas: 6 },
   bar: { parede: [bebidas, bebidas, { tipo: 'quadro', l: 0.9, a: 0.6 }], voltas: 1, mesas: 7, atras: { tipo: 'gondola', a: 2 } },
-  roupa: { parede: [{ tipo: 'arara' }, { tipo: 'arara', l: 1.1 }, { tipo: 'espelho', y: 0.3, a: 1.6, l: 0.7 }], mais: [{ tipo: 'poltrona', tinta: 'sofa' }] },
-  moveis: { parede: [{ tipo: 'sofa', tinta: 'sofa' }, { tipo: 'guardaRoupa', l: 1.6, tinta: 'movel' }, { tipo: 'cama', tinta: 'movel' }, { tipo: 'comoda', tinta: 'movel' }, { tipo: 'rack', tinta: 'movel' }, { tipo: 'poltrona', tinta: 'sofa' }] },
-  celulares: { parede: [{ tipo: 'estante', tinta: 'movel' }], atras: { tipo: 'estante', tinta: 'movel' }, espera: true },
+  roupa: { parede: [{ tipo: 'arara' }, { tipo: 'arara', l: 1.1 }, { tipo: 'espelho', y: 0.3, a: 1.6, l: 0.7 }], mais: [{ tipo: 'poltrona', tinta: 'sofa' }], meio: [{ tipo: 'arara' }, { tipo: 'arara', l: 1.1 }] },
+  moveis: { parede: [{ tipo: 'sofa', tinta: 'sofa' }, { tipo: 'guardaRoupa', l: 1.6, tinta: 'movel' }, { tipo: 'cama', tinta: 'movel' }, { tipo: 'comoda', tinta: 'movel' }, { tipo: 'rack', tinta: 'movel' }, { tipo: 'poltrona', tinta: 'sofa' }], vidro: true, meio: [{ tipo: 'sofa', tinta: 'sofa' }, { tipo: 'mesaJantar', tinta: 'movel' }, { tipo: 'cama', tinta: 'movel' }, { tipo: 'rack', tinta: 'movel' }] },
+  celulares: { parede: [{ tipo: 'estante', tinta: 'movel' }], atras: { tipo: 'estante', tinta: 'movel' }, espera: true, meio: [{ tipo: 'balcaoDeLoja', l: 1.3, tinta: 'armario' }] },
   otica: { parede: [{ tipo: 'estante', tinta: 'movel' }, { tipo: 'espelho', l: 0.6 }], espera: true },
   salao: { parede: [{ tipo: 'espelho', l: 0.9, a: 1.1, y: 0.9 }], espera: true },
   loterica: { parede: [{ tipo: 'quadro', l: 1, a: 0.7 }], espera: true },
@@ -443,7 +443,11 @@ const loja = (ramo: string): Receita => (a, s) => {
     }
   }
   const n = Math.min(o.voltas ? o.voltas * o.parede.length : 10, Math.round(((largura(r) + fundura(r)) * 2) / 2.2));
-  if (o.parede.length) for (let k = 0; k < n; k++) a.encostar(s, [o.parede[k % o.parede.length]!], { menos: ['v0'] });
+  if (o.parede.length) for (let k = 0; k < n; k++) a.encostar(s, [o.parede[k % o.parede.length]!], { menos: ['v0'], janela: !!o.vidro });
+  if (o.meio) {
+    let k = 0;
+    for (let v = r[1] + 2.1; v < r[3] - 2; v += 2.3) for (let u = r[0] + 1.9; u < r[2] - 1.7; u += 2.6) a.soltar(s, o.meio[k++ % o.meio.length]!, u, v, 0);
+  }
   if (o.ilhas) {
     // as gôndolas do meio correm da porta para o fundo
     const [w, q] = [largura(r) - 1.2, fundura(r) - 2.6];

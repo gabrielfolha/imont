@@ -28,6 +28,8 @@ export interface FolhaPronta {
   malhas: MalhaCrua[];
   /** A da rua: fechada, quem aparece é a porta da fachada. */
   entrada: boolean;
+  /** A de vidro da rua: quantos metros ela corre ao abrir, e para que lado. */
+  corre: number;
 }
 
 export interface LuzPronta {
@@ -210,6 +212,17 @@ function iluminacao(planta: Planta, lampadas: ReturnType<typeof construir>['lamp
 
 const daPorta = ({ entrada: { meia, topo, z, grossura }, feitio }: Interno, recuo: number): Miolo | null => (topo ? [-meia, -0.04, Math.min(z - grossura / 2, -recuo - 0.12) - 0.05, meia, topo, feitio === 'obra' || feitio === 'nave' ? 0.3 : 0.03] : null);
 
+/** Quanto cada meia porta de vidro corre: para dentro da parede do lado dela ou, com o prédio acabando ali, as duas para o mesmo lado. */
+function paraOsLados(planta: Planta, { de, ate }: Vao, z: number): [number, number] {
+  const nela = planta.andares[0]!.paredes.filter((w) => emX(w) && Math.abs(w.linha[1] - z) < 0.01);
+  const [esquerda, direita] = [de - Math.min(...nela.map((w) => w.linha[0])), Math.max(...nela.map((w) => w.linha[2])) - ate];
+  const l = (ate - de) / 2;
+  if (Math.min(esquerda, direita) > l) return [0.04 - l, l - 0.04];
+  // sem parede dos dois lados, uma se esconde atrás da outra, do lado em que cabe mais
+  const vai = Math.max(0, Math.min(l - 0.04, Math.max(esquerda, direita)));
+  return esquerda > direita ? [-vai, -l - vai] : [l + vai, vai];
+}
+
 /** O interior inteiro, ou a frase de quem ficou trancado. */
 export function montarInterior(id: string, k: Unidade, nivel: number): Montagem | string {
   const q = planejar(k, nivel);
@@ -222,7 +235,13 @@ export function montarInterior(id: string, k: Unidade, nivel: number): Montagem 
   const vazada: Planta = deVidro ? { ...planta, andares: planta.andares.map((a, n) => (n ? a : { ...a, paredes: a.paredes.map((w) => (w.vaos?.includes(deVidro) ? { ...w, vaos: w.vaos.map((v) => (v === deVidro ? { ...v, tipo: 'vazio' as const } : v)) } : w)) })) } : planta;
   const obra = construir(vazada);
   const lidas = [...obra.folhas];
-  if (deVidro) for (const [s0, s1] of [[deVidro.de, (deVidro.de + deVidro.ate) / 2], [(deVidro.de + deVidro.ate) / 2, deVidro.ate]] as const) lidas.push({ tipo: 'correr', emX: true, s0, s1, y: 0, alto: deVidro.topo, meio: entrada.z, presa: 0, tinta: 'esquadria' });
+  const correm = new Map<Folha, number>();
+  if (deVidro) for (const [n, corre] of paraOsLados(planta, deVidro, entrada.z).entries()) {
+    const l = (deVidro.ate - deVidro.de) / 2;
+    const folha: Folha = { tipo: 'correr', emX: true, s0: deVidro.de + n * l, s1: deVidro.de + (n + 1) * l, y: 0, alto: deVidro.topo, meio: entrada.z, presa: 0, tinta: 'esquadria' };
+    lidas.push(folha);
+    correm.set(folha, corre);
+  }
   const rua = comodos.length;
   const naSala = (x: number, y: number, z: number) => salaEm(planta, x, y, z);
 
@@ -242,13 +261,13 @@ export function montarInterior(id: string, k: Unidade, nivel: number): Montagem 
     // o z da folha fechada, no quadro da porta: a dobradiça pode ficar de qualquer lado, e a troca é só de luz
     const lado = (d: number) => naSala(x ? s : meio + d, y + 1, x ? meio + d : s);
     desenharFolha(m, v, planta, folha, [lado(0.3), lado(-0.3)]);
-    return { folha, malhas: [...crua(m), ...crua(v)], entrada: deEntrar && x && Math.abs(meio - entrada.z) < 0.01 && Math.abs(s) < entrada.meia };
+    return { folha, malhas: [...crua(m), ...crua(v)], entrada: deEntrar && x && Math.abs(meio - entrada.z) < 0.01 && Math.abs(s) < entrada.meia, corre: correm.get(folha) ?? 0 };
   });
   if (entrada.tipo === 'aco') {
     const m = folhaDePapel();
     const alto = entrada.topo;
     deEnrolar(m, entrada.meia, alto, [naSala(0, 1, entrada.z - entrada.grossura / 2 - 0.3), rua]);
-    folhas.push({ folha: { tipo: 'porta', emX: true, s0: -entrada.meia, s1: entrada.meia, y: 0, alto, meio: entrada.z, presa: 0, tinta: 'aco' }, malhas: crua(m), entrada: true });
+    folhas.push({ folha: { tipo: 'porta', emX: true, s0: -entrada.meia, s1: entrada.meia, y: 0, alto, meio: entrada.z, presa: 0, tinta: 'aco' }, malhas: crua(m), entrada: true, corre: 0 });
   }
 
   // ---- o que segura

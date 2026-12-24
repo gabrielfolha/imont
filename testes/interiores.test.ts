@@ -181,9 +181,39 @@ describe('andar lá dentro', () => {
     return i.aqui(quem.pos);
   }
 
+  /** Sai da porta para fora, de palmo em palmo, por onde um corpo passa e um pé sobe. Devolve até que distância dela se chega. */
+  function ateOnde(i: Interior, mundo: Mundo): number {
+    const P = 0.25;
+    const chao = (u: number, v: number, y: number): number | null => {
+      const [x, , z] = levar(i.m.lugar, [u, 0, v]);
+      return mundo.alturaAbaixo(x, i.m.lugar.y + y + 1, z, 4);
+    };
+    const vistos = new Set<string>();
+    const fila: [number, number, number][] = [];
+    const por = (a: number, b: number, y: number) => void (!vistos.has(`${a},${b}`) && (vistos.add(`${a},${b}`), fila.push([a, b, y])));
+    const h0 = chao(0, 2 * P, 0);
+    if (h0 === null) return 0;
+    por(0, 2, h0 - i.m.lugar.y);
+    let longe = 0;
+    for (let n = 0; n < fila.length && longe < 4; n++) {
+      const [a, b, y] = fila[n]!;
+      longe = Math.max(longe, Math.hypot(a, b) * P);
+      for (const [da, db] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        if (b + db < 2 || Math.abs(a + da) > 20) continue;
+        const h = chao((a + da) * P, (b + db) * P, y);
+        if (h === null || Math.abs(h - i.m.lugar.y - y) > 0.36) continue;
+        const [s, c] = [Math.sin(i.m.lugar.rumo), Math.cos(i.m.lugar.rumo)];
+        const dir: V3 = [da * c + db * s, 0, -da * s + db * c];
+        const livre = [-0.2, 0, 0.2].every((lado) => [0.5, 1.2].every((alto) => mundo.livre(levar(i.m.lugar, [a * P + lado * Math.abs(db), y + alto, b * P + lado * Math.abs(da)]), dir, P + 0.24) >= P + 0.2));
+        if (livre) por(a + da, b + db, h - i.m.lugar.y);
+      }
+    }
+    return longe;
+  }
+
   it('da calçada se entra pela porta, se anda no piso, se sobe a escada e se volta para a rua', () => {
-    let [entraram, tentaram, subiram, escadas, sairam] = [0, 0, 0, 0, 0];
-    const falhas: string[] = [];
+    let [entraram, tentaram, subiram, escadas, sairam, deLonge, chegaram] = [0, 0, 0, 0, 0, 0, 0];
+    const [falhas, barrados]: [string[], string[]] = [[], []];
     for (const k of ['-1_0', '2_1', '-3_-2', '3_0', '-5_3']) {
       const { mundo, palco, dentro } = noBloco(k);
       for (const { nome, us, tapada } of prediosDe(k)) {
@@ -197,6 +227,11 @@ describe('andar lá dentro', () => {
         for (const f of i.folhas) if (!f.porta.aberta) i.mexer(f.porta, 0, f.entrada ? 1 : 9);
         for (let t = 0; t < 1.5; t += 0.1) i.passo(0.1, [0, -500, 0], false, 720);
         const { x, y, z } = i.emFrente;
+        // da porta se chega à rua?
+        deLonge++;
+        const ate = ateOnde(i, mundo);
+        if (ate >= 4) chegaram++;
+        else barrados.push(`${nome} ${m.feitio} ${ate.toFixed(1)}`);
         const quem = new Caminhante(mundo, [x, y + 0.05, z]);
         const chegou = andar(i, quem, [[0, 0.6 + (i.aqui([x, y, z])[2] - 0.9)], [0, 0.2], [0, m.entrada.z - 0.65]]);
         const foi = Math.abs(chegou[1]) < 0.12 && Math.abs(chegou[2] - (m.entrada.z - 0.65)) < 0.3;
@@ -229,8 +264,10 @@ describe('andar lá dentro', () => {
       }
       mundo.destruir();
     }
+    console.log(`${chegaram} de ${deLonge} com caminho até a rua`, barrados.slice(0, 30).join('; '));
     console.log(`${entraram} de ${tentaram} entraram a pé, ${sairam} saíram; ${subiram} de ${escadas} escadas subidas`, falhas.slice(0, 25));
     expect(tentaram).toBeGreaterThan(60);
+    expect(chegaram / deLonge).toBeGreaterThan(0.95);
     expect(entraram / tentaram).toBeGreaterThan(0.95);
     expect(sairam / entraram).toBeGreaterThan(0.97);
     expect(subiram / escadas).toBeGreaterThan(0.95);

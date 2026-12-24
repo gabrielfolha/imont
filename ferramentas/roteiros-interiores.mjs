@@ -142,6 +142,8 @@ async function visitar(pagina, foto, nome, e, { noite = false, comodos = 4 } = {
   await pagina.waitForTimeout(700);
   const fim = noite ? '-noite' : '';
   console.log(`${nome}${fim}: ${e.feitio} ${e.ramo}, ${e.comodos} cômodos, ${Math.round(e.area)} m², ${e.triangulos} triângulos; montou ${montou}; dica ${await dica(pagina)}`);
+  const onde = await na(pagina, () => window.__imont.jogo.interiores.atual?.aqui([...window.__imont.jogo.aPe.quem.pe]).map((v) => v.toFixed(2)).join(' '));
+  console.log(`   na rua, no quadro da porta: ${onde}`);
   await foto(`dentro-${nome}-1rua${fim}`);
   if (!montou) return;
   await na(pagina, (l) => window.__dentro.ir(l, 0.95), e.lugar);

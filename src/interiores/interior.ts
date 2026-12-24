@@ -21,6 +21,8 @@ import type { Miolo } from './planta';
 const [PARA_DENTRO, PARA_FORA] = [1, 0.55];
 /** Desnível (m) que se vence sem degrau, a altura e o fundo de cada degrau que se põe na porta, e o máximo deles. */
 const [DE_UM_PASSO, ESPELHO, PISADA, PATAMAR, DEGRAUS] = [0.32, 0.28, 0.27, 0.55, 9];
+/** Até que distância da porta (m) se procura um degrau alto demais para o pé. */
+const LONGE_DA_PORTA = 1.7;
 /** De quanto em quanto tempo se procura malha nova da cidade em volta, em segundos. */
 const CONFERE = 0.5;
 /** A luz do cômodo fica acesa por mais tanto tempo depois que se sai dele, e quanto leva para acender, em segundos. */
@@ -121,8 +123,8 @@ export class Interior {
       const [x, y, z, a, b, c] = m.caixas.subarray(i, i + 6) as unknown as [number, number, number, number, number, number];
       caixas.push({ nome: 'parede', forma: { tipo: 'caixa', meia: [a, b, c] }, pos: [x, y, z], rot: [0, 0, 0, 1] });
     }
-    for (const [i, { folha, malhas, entrada }] of m.folhas.entries()) {
-      const porta = folha.tinta === 'aco' ? new PortaDeAco(folha) : folha.tipo === 'correr' ? new PortaDeVidro(folha, folha.s0 + folha.s1 < 0 ? -1 : 1) : new Porta(folha, caixas);
+    for (const [i, { folha, malhas, entrada, corre }] of m.folhas.entries()) {
+      const porta = folha.tinta === 'aco' ? new PortaDeAco(folha) : folha.tipo === 'correr' ? new PortaDeVidro(folha, corre) : new Porta(folha, caixas);
       const grupo = new Group();
       grupo.add(...malhas.map((c) => this.malha(c)));
       this.raiz.add(grupo);
@@ -171,17 +173,21 @@ export class Interior {
       return (mundo.alturaAbaixo(x, lugar.y + 2.4, pz, 9) ?? lugar.y) - lugar.y;
     };
     // a casa que já tem a escada dela, degrau por degrau, fica como está
-    let [antes, salto] = [0, 0];
-    for (let z = 0.05; z < 0.6; z += 0.1) {
+    let [antes, onde] = [0, -1];
+    for (let z = 0.05; z < LONGE_DA_PORTA && onde < 0; z += 0.1) {
       const h = altura(z);
-      salto = Math.max(salto, Math.abs(h - antes));
-      antes = h;
+      if (Math.abs(h - antes) > DE_UM_PASSO) onde = z;
+      else antes = h;
     }
-    if (salto <= DE_UM_PASSO) return;
-    let d = degrausDaPorta(altura(0.42), entrada.meia);
+    if (onde < 0) return;
+    // o patamar que a fachada já tem ganha a escada na beira dele
+    const [beira, piso] = onde < 0.6 ? [0, 0] : [onde - 0.05, antes];
+    if (beira && altura(beira + 0.3) > piso) return;
+    let d = degrausDaPorta(altura(beira + 0.42) - piso, entrada.meia);
     // no pé da escada o chão já pode ser outro
-    if (d?.fim) d = degrausDaPorta(altura(d.fim + 0.3), entrada.meia) ?? d;
+    if (d?.fim) d = degrausDaPorta(altura(beira + d.fim + 0.3) - piso, entrada.meia) ?? d;
     if (!d?.caixas.length) return;
+    if (beira) d = { caixas: d.caixas.map(([x0, y0, z0, x1, y1, z1]) => [x0, y0 + piso, z0 + beira, x1, y1 + piso, z1 + beira]), fim: d.fim + beira };
     this.degraus = d;
     this.segurar(deCaixas(d.caixas), CAMADA.chao, 0.6);
     const malha = new Malha();

@@ -2,8 +2,8 @@ import { type Folha, aoLongo } from '../casa/obra';
 import { Porta } from '../casa/portas';
 import type { Objeto } from '../mapa/objetos';
 
-/** Quanto a porta de vidro leva para abrir, em segundos, o que sobra dela à vista e quanto recua para correr por dentro da parede, em metros. */
-const [DESLIZA, PONTA, RECUA] = [0.6, 0.04, 0.05];
+/** Quanto a porta de vidro leva para abrir, em segundos, e quanto recua para correr por dentro da parede, em metros. */
+const [DESLIZA, RECUA] = [0.6, 0.05];
 /** Quanto a porta de enrolar leva para subir, em segundos, e quanto dela sobra embaixo da caixa. */
 const [LEVA, SOBRA] = [1.1, 0.07];
 
@@ -62,13 +62,14 @@ export class PortaDeAco implements Batente {
   }
 }
 
-/** Meia porta de vidro da loja ou do prédio: a outra metade é outra destas, e cada uma corre para o seu lado. */
+/** Meia porta de vidro da loja ou do prédio: a outra metade é outra destas. */
 export class PortaDeVidro implements Batente {
   a = 0;
   quer: 0 | 1 = 0;
   readonly corpo: Objeto;
 
-  constructor(readonly folha: Folha, private readonly lado: 1 | -1) {
+  /** `corre` é quantos metros ela anda, e para que lado. */
+  constructor(readonly folha: Folha, private readonly corre: number) {
     const { emX, s0, s1, y, alto, meio } = folha;
     this.corpo = aoLongo('parede', emX, s0, s1, y, y + alto, meio - 0.03, meio + 0.03, true);
   }
@@ -105,6 +106,8 @@ export class PortaDeVidro implements Batente {
   get pose(): { x: number; y: number; z: number; giro: number } {
     const { s0, s1, y, meio } = this.folha;
     const t = this.a * this.a * (3 - 2 * this.a);
-    return { x: s0 + this.lado * t * (s1 - s0 - PONTA), y, z: meio - RECUA * Math.min(1, t * 6), giro: 0 };
+    // a que vai mais longe passa por trás da outra
+    const atras = Math.abs(this.corre) > s1 - s0 ? 2 : 1;
+    return { x: s0 + t * this.corre, y, z: meio - RECUA * atras * Math.min(1, t * 6), giro: 0 };
   }
 }
