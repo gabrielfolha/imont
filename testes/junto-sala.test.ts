@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { rodas } from '../src/carros';
+import { catalogo } from '../src/garagem/catalogo';
+import { CORES } from '../src/garagem/visual';
 import { chavesDe, codigoDe, enderecoDa, sortear } from '../src/junto/codigo';
 import { type Fio, type RedeRuim, REDE_BOA, abrirLocal } from '../src/junto/local';
 import { type EstadoDoCarro, TAMANHO, escrever, ler, lerEvento, limpar } from '../src/junto/mensagens';
 import { RastroDoCarro, Relogios } from '../src/junto/rastro';
 import { type Membro, type OuvinteDaSala, Sala } from '../src/junto/sala';
 import { CABEM } from '../src/junto/transporte';
+import { PLACA_DO_JOGADOR, placaDe } from '../src/mapa/identidade';
 
-const CARRO = { id: 'lumiar4', cor: '#a5121a', acabamento: 'solido', roda: null, placa: 'AAA000A' } as const;
+const CARRO = { id: 'lumiar4', cor: '#a5121a', acabamento: 'solido', roda: null, placa: placaDe(7) } as const;
 const ESTADO: EstadoDoCarro = { tipo: 'carro', t: 12.5, pos: [100, 760, -300], rot: [0, 0, 0, 1], vel: [0, 0, 8], giro: [0, 0.2, 0], volante: 0.3, rodas: [25, 25], subidas: [0, 0, 0, 0], luzes: 3, rpm: 2100 };
 
 /** Um fio que se pode cortar. */
@@ -134,6 +138,16 @@ describe('o que chega de fora', () => {
     await passar(6, a, b);
     expect(a.teve('sumiu', 'mau')).toBe(1);
     expect(a.sala.lider).toBeNull();
+  });
+});
+
+describe('o carro de cada um', () => {
+  it('todo carro, cor, roda e placa que o jogo tem passa pela conferência', () => {
+    const passa = (carro: object) => expect(lerEvento(JSON.stringify({ k: 'carro', carro })), JSON.stringify(carro)).toEqual({ k: 'carro', carro });
+    for (const { ficha } of catalogo) passa({ ...CARRO, id: ficha.id });
+    for (const { cor } of CORES) passa({ ...CARRO, cor });
+    for (const { id } of rodas) passa({ ...CARRO, roda: id });
+    for (const placa of [PLACA_DO_JOGADOR, placaDe(1), placaDe(999, 3)]) passa({ ...CARRO, placa });
   });
 });
 

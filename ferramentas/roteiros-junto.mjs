@@ -45,8 +45,14 @@ async function juntar(pagina, foto) {
   if (foto) await fotoB('junto-2-convite');
   const antes = Date.now();
   await botao(outra, /^Entrar na sala/);
-  await esperar(outra, () => window.__imont.jogo.junto?.sala.amigos.length, null, 60_000);
-  await esperar(pagina, () => window.__imont.jogo.junto?.sala.amigos.length, null, 60_000);
+  try {
+    for (const p of [outra, pagina]) await esperar(p, () => window.__imont.jogo.junto?.sala.amigos.length, null, 60_000);
+  } catch (e) {
+    console.log('não se acharam:', JSON.stringify([await naSala(pagina), await naSala(outra)]));
+    await fotoB('junto-falhou');
+    fim(erros);
+    throw e;
+  }
   console.log(`ligados em ${Date.now() - antes} ms`, JSON.stringify([await naSala(pagina), await naSala(outra)]));
   await pagina.bringToFront();
   await botao(pagina, /^Voltar/);

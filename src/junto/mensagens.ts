@@ -188,7 +188,7 @@ function lerCarro(v: unknown): CarroNaRede | null {
   if (!texto(id, 40) || !NOME_DE_COISA.test(id) || !texto(cor, 7) || !/^#[0-9a-f]{6}$/i.test(cor)) return null;
   if (acabamento !== 'solido' && acabamento !== 'metalico' && acabamento !== 'fosco') return null;
   if (roda !== null && (!texto(roda, 40) || !NOME_DE_COISA.test(roda))) return null;
-  if (!texto(placa, 8) || !/^[A-Z0-9-]{0,8}$/.test(placa)) return null;
+  if (!texto(placa, 8) || !/^[A-Z0-9 -]{0,8}$/.test(placa)) return null;
   return { id, cor, acabamento, roda, placa };
 }
 
