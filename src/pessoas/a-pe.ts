@@ -105,6 +105,8 @@ export class APe {
   /** Aparece de pé, sem ter descido de carro nenhum, com a câmera atrás dele. `chao` é a altura do piso ali. É um corte: faça no escuro. */
   comecar({ x, z, rumo }: Pose, chao: number): void {
     const { mundo } = this.bordo.partida;
+    // as paredes que ele atravessava onde estava voltam a valer: o chão daqui pode ser uma delas
+    mundo.vazados = this.quem.andante.caminhante.atravessar([]);
     const olha = CameraAPe.comEspaco(rumo, [x, chao, z], (de, direcao, ate) => mundo.livre(de, direcao, ate));
     this.quem.porEm(x, z, olha, chao + 1);
     this.camera.comecar(olha);

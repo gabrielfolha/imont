@@ -127,6 +127,7 @@ export class InterioresNoJogo {
     this.portoes.passo(dt, x, z);
     if (quem.modo !== 'aPe' || !this.palco) {
       this.agora = null;
+      if (mundo.vazados.size) mundo.vazados = quem.andante.caminhante.atravessar([]);
       if (this.atual && quem.modo === 'dentro') this.fechar();
       return;
     }
@@ -287,7 +288,6 @@ export class InterioresNoJogo {
   /** Caiu onde não havia chão: volta para a calçada. */
   private sair(i: Interior): void {
     const { x, y, z, rumo } = i.emFrente;
-    this.jogo.passeio.mundo.vazados = this.jogo.aPe.quem.andante.caminhante.atravessar([]);
     this.jogo.aPe.comecar({ x, z, rumo }, y);
   }
 
@@ -338,7 +338,7 @@ export class InterioresNoJogo {
       const noElevador = this.doElevador(atual, u, y, v, olha);
       if (noElevador) return noElevador;
       const perto = portaPerto(atual.folhas.map((f) => f.porta) as never, u, y, v, olha);
-      if (perto && !(podeEntrar && perto.longe > 1.05)) return { dica: `${perto.porta.aberta ? 'fechar' : 'abrir'} a porta`, fazer: () => this.mexer(perto.porta) };
+      if (perto && !(podeEntrar && !atual.ocupado && perto.longe > 1.05)) return { dica: `${perto.porta.aberta ? 'fechar' : 'abrir'} a porta`, fazer: () => this.mexer(perto.porta) };
       if (atual.ocupado) return null;
     }
     if (podeEntrar) return null;
@@ -422,8 +422,8 @@ export class InterioresNoJogo {
       this.montarMais(true);
       const { x, y, z, rumo } = m.elevador!;
       const pe = levar(m.lugar, [x, y, z]);
-      mundo.vazados = aPe.quem.andante.caminhante.atravessar(novo.casca());
       aPe.comecar({ x: pe[0], z: pe[2], rumo: m.lugar.rumo + rumo }, pe[1]);
+      mundo.vazados = aPe.quem.andante.caminhante.atravessar(novo.casca());
     });
   }
 }

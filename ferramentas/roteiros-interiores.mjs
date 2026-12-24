@@ -239,3 +239,57 @@ export async function interioresCusto({ pagina, foto }) {
   }
   console.log(JSON.stringify(await na(pagina, () => window.__imont.jogo.interiores.medidas)));
 }
+
+/** O portão da frente que abre e fecha, o muro que se pula e a porta que não abre. */
+export async function interioresPortao({ pagina, foto }) {
+  await chegar(pagina);
+  const recado = () => na(pagina, () => document.querySelector('.aviso.visivel')?.textContent?.trim() ?? null);
+  const portoes = await na(pagina, () => {
+    const { soltas, passeio } = window.__imont.jogo;
+    const { pos } = passeio.foto();
+    const perto = soltas.portoes(pos[0], pos[2], 150).map(({ peca: { x, z, dx, dz, meio = 0.5 } }) => ({ x, z, dx, dz, meio }));
+    return [perto.find((p) => p.meio < 0.8), perto.find((p) => p.meio > 1)].filter(Boolean);
+  });
+  for (const [n, p] of portoes.entries()) {
+    const ir = (lado, vira) => na(pagina, async ([q, s, v]) => {
+      const { jogo } = window.__imont;
+      const [x, z] = [q.x + q.dz * s, q.z - q.dx * s];
+      const rumo = Math.atan2(-q.dz * s * v, q.dx * s * v);
+      jogo.aPe.comecar({ x, z, rumo }, jogo.passeio.mundo.alturaAbaixo(x, jogo.passeio.mundo.alturaAbaixo(x, 400, z, 800) + 1, z, 5));
+      jogo.aPe.camera.comecar(rumo);
+    }, [p, lado, vira]);
+    for (const lado of [1, -1]) {
+      await ir(lado, 1);
+      await pagina.waitForTimeout(600);
+      const antes = await dica(pagina);
+      await pagina.keyboard.press('KeyF', { delay: 60 });
+      await pagina.waitForTimeout(1000);
+      if (lado > 0) await foto(`dentro-portao${n + 1}`);
+      await pagina.keyboard.down('KeyW');
+      await pagina.waitForTimeout(1300);
+      await pagina.keyboard.up('KeyW');
+      const passou = await na(pagina, ([q, s]) => { const [x, , z] = window.__imont.jogo.aPe.quem.pe; return ((x - q.x) * q.dz - (z - q.z) * q.dx) * s; }, [p, lado]);
+      console.log(`portão ${n + 1} (${(p.meio * 2).toFixed(1)} m), lado ${lado}: ${antes}; andando, ficou a ${passou.toFixed(2)} m do lado de onde veio`);
+      await pagina.waitForTimeout(300);
+      if ((await dica(pagina)) === 'fechar o portão') await pagina.keyboard.press('KeyF', { delay: 60 });
+      await pagina.waitForTimeout(1000);
+    }
+  }
+  const trancada = await na(pagina, async () => {
+    const { passeio, cidade } = window.__imont.jogo;
+    const { pos } = passeio.foto();
+    for (let k = 0; k < 30; k++) {
+      const e = (await cidade.gerador.entradas(pos[0] + 160 * Math.cos(k * 2.4) * Math.sqrt(k), pos[2] + 160 * Math.sin(k * 2.4) * Math.sqrt(k), 90)).find((q) => q.tranca);
+      if (e) return e;
+    }
+    return null;
+  });
+  if (!trancada) return console.log('nenhuma porta trancada por perto');
+  await na(pagina, (l) => window.__dentro.ir(l, 0.8), trancada.lugar);
+  await pagina.waitForTimeout(1200);
+  const antes = await dica(pagina);
+  await pagina.keyboard.press('KeyF', { delay: 60 });
+  await pagina.waitForTimeout(500);
+  console.log(`porta trancada (${trancada.tranca}): ${antes}; ${await recado()}`);
+  await foto('dentro-trancada');
+}

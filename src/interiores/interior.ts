@@ -89,7 +89,10 @@ export class Interior {
   private readonly paraDentro = new Matrix4();
   private readonly caixa = new Box3();
   private readonly luzes: { sala: number; ar: number; comJanela: boolean; numeros: number[]; p: V3; placa: Mesh; ate: number; brilho: number }[] = [];
-  private degraus: { caixas: Miolo[]; fim: number } = { caixas: [], fim: 0 };
+  /** Onde (m da porta) acabam os degraus postos aqui, os que começam nela, e o poço, quando a rua é mais alta que o piso e a escada desce até a porta. */
+  private pe = 0;
+  private rente = 0;
+  private poco = 0;
   private relogio = 0;
   private confere = 0;
   private aberto = false;
@@ -173,32 +176,39 @@ export class Interior {
       return (mundo.alturaAbaixo(x, lugar.y + 2.4, pz, 9) ?? lugar.y) - lugar.y;
     };
     // a casa que já tem a escada dela, degrau por degrau, fica como está
-    let [antes, onde] = [0, -1];
-    for (let z = 0.05; z < LONGE_DA_PORTA && onde < 0; z += 0.1) {
-      const h = altura(z);
-      if (Math.abs(h - antes) > DE_UM_PASSO) onde = z;
-      else antes = h;
+    const caixas: Miolo[] = [];
+    let [antes, z] = [0, 0.05];
+    for (let volta = 0; volta < 3; volta++) {
+      let onde = -1;
+      for (; z < LONGE_DA_PORTA && onde < 0; z += 0.1) {
+        const h = altura(z);
+        if (Math.abs(h - antes) > DE_UM_PASSO) onde = z;
+        else antes = h;
+      }
+      if (onde < 0) break;
+      // o patamar que a fachada já tem ganha a escada na beira dele
+      const [beira, piso] = onde < 0.6 && !volta ? [0, 0] : [onde - 0.05, antes];
+      if (beira && altura(beira + 0.3) > piso) break;
+      let d = degrausDaPorta(altura(beira + 0.42) - piso, entrada.meia);
+      // no pé da escada o chão já pode ser outro
+      if (d?.fim) d = degrausDaPorta(altura(beira + d.fim + 0.3) - piso, entrada.meia) ?? d;
+      if (!d?.caixas.length) break;
+      caixas.push(...d.caixas.map(([x0, y0, z0, x1, y1, z1]): Miolo => [x0, y0 + piso, z0 + beira, x1, y1 + piso, z1 + beira]));
+      if (!beira) {
+        this.rente = d.fim;
+        this.poco = d.caixas[0]![4] > 0 ? d.fim : 0;
+      }
+      this.pe = beira + d.fim;
+      if (this.poco) break;
+      z = this.pe + 0.05;
+      antes = altura(z);
     }
-    if (onde < 0) return;
-    // o patamar que a fachada já tem ganha a escada na beira dele
-    const [beira, piso] = onde < 0.6 ? [0, 0] : [onde - 0.05, antes];
-    if (beira && altura(beira + 0.3) > piso) return;
-    let d = degrausDaPorta(altura(beira + 0.42) - piso, entrada.meia);
-    // no pé da escada o chão já pode ser outro
-    if (d?.fim) d = degrausDaPorta(altura(beira + d.fim + 0.3) - piso, entrada.meia) ?? d;
-    if (!d?.caixas.length) return;
-    if (beira) d = { caixas: d.caixas.map(([x0, y0, z0, x1, y1, z1]) => [x0, y0 + piso, z0 + beira, x1, y1 + piso, z1 + beira]), fim: d.fim + beira };
-    this.degraus = d;
-    this.segurar(deCaixas(d.caixas), CAMADA.chao, 0.6);
+    if (!caixas.length) return;
+    this.segurar(deCaixas(caixas), CAMADA.chao, 0.6);
     const malha = new Malha();
     const pedra = acabamento('concreto', '#b9b4a8', { sujeira: 0.5 });
-    for (const [x0, y0, z0, x1, y1, z1] of d.caixas) malha.caixa(x0, x1, y0, y1, z0, z1, pedra, 'fcedt');
+    for (const [x0, y0, z0, x1, y1, z1] of caixas) malha.caixa(x0, x1, y0, y1, z0, z1, pedra, 'fcedt');
     this.raiz.add(malha.montar(cidade.unicos));
-  }
-
-  /** A rua é mais alta que o piso, e a escada desce até a porta. */
-  private get noPoco(): boolean {
-    return (this.degraus.caixas[0]?.[4] ?? 0) > 0;
   }
 
   // ---- onde se está
@@ -215,7 +225,7 @@ export class Interior {
 
   private noCorredor([u, y, v]: V3): boolean {
     const { entrada: { meia, topo } } = this.m;
-    return topo > 0 && this.aberto && Math.abs(u) < meia + 0.05 && v > -PARA_DENTRO && v < Math.max(PARA_FORA, this.degraus.fim + 0.1) && y > -3 && y < 3;
+    return topo > 0 && this.aberto && Math.abs(u) < meia + 0.05 && v > -PARA_DENTRO && v < Math.max(PARA_FORA, this.rente + 0.1) && y > -3 && y < 3;
   }
 
   /** O número do cômodo em que se pisa, ou -1. */
@@ -231,7 +241,7 @@ export class Interior {
     const corredor = !miolo && this.noCorredor(p);
     if (!miolo && !corredor) return [];
     // num poço à frente da porta, o terreno também dá passagem
-    return this.casca(miolo || p[2] < 0 || (this.noPoco && p[2] < this.degraus.fim));
+    return this.casca(miolo || p[2] < 0 || p[2] < this.poco);
   }
 
   casca(comChao = true): JoltModulo.Body[] {
@@ -243,7 +253,7 @@ export class Interior {
   /** Um lugar na calçada, em frente à porta, de costas para ela. */
   get emFrente(): { x: number; y: number; z: number; rumo: number } {
     const { lugar } = this.m;
-    const [x, , z] = levar(lugar, [0, 0, this.degraus.fim + 0.9]);
+    const [x, , z] = levar(lugar, [0, 0, this.pe + 0.9]);
     return { x, y: this.palco.mundo.alturaAbaixo(x, lugar.y + 2.4, z, 9) ?? lugar.y, z, rumo: lugar.rumo };
   }
 
@@ -298,8 +308,7 @@ export class Interior {
     const aberto = feitio !== 'apartamento' && (this.ocupado || !daRua.length || daRua.some((f) => f.porta.a > 0));
     if (aberto === this.aberto && !ja) return;
     this.aberto = aberto;
-    const { fim } = this.degraus;
-    const poco: Miolo[] = aberto && this.noPoco ? [[-entrada.meia, -0.5, 0, entrada.meia, 2.4, fim]] : [];
+    const poco: Miolo[] = aberto && this.poco ? [[-entrada.meia, -0.5, 0, entrada.meia, 2.4, this.poco]] : [];
     palco.furos.abrir([...(aberto && porta ? [porta] : []), ...poco, ...miolos], this.paraDentro);
   }
 

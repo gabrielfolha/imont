@@ -547,7 +547,8 @@ export class JogoReal {
     const { doTurno } = this;
     if (doTurno) return hud.dica.mostrar(doTurno.dica);
     const outra = this.cuidado.dica ?? this.casa?.dica ?? this.interiores.dica ?? this.historia?.rotina.dica;
-    if (outra) return hud.dica.mostrar(outra);
+    // de dentro de um prédio não se entra no carro do outro lado da parede
+    if (outra || this.interiores.dentro) return hud.dica.mostrar(outra || null);
     const rotulo = quem.modo === 'aPe' && alvo && dica ? this.expediente?.rotulo(alvo) : null;
     hud.dica.mostrar(rotulo ? 'entrar no carro' : dica, rotulo ?? null);
   }
@@ -556,7 +557,7 @@ export class JogoReal {
   private porta(): void {
     const { aPe, doTurno } = this;
     if (doTurno) return doTurno.fazer();
-    if (this.casa?.agir() || this.interiores.agir() || this.historia?.rotina.agir()) return;
+    if (this.casa?.agir() || this.interiores.agir() || this.historia?.rotina.agir() || this.interiores.dentro) return;
     const desceu = !aPe.fora && aPe.quem.podeDescer;
     aPe.porta(this.cameras.camera, this.cameras.nome === 'motorista');
     if (!desceu) return;

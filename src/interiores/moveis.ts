@@ -245,7 +245,7 @@ const MAIS: Record<string, Ficha> = {
       m.placa(-l / 2, l / 2, a - 0.28, a, f / 2 - 0.03, liso('#f4efe2', 0.5));
       m.placa(-l / 2, l / 2, 0.02, 0.2, f / 2 - 0.03, PRETO);
       m.placa(-l / 2 + 0.04, l / 2 - 0.04, 0.2, a - 0.28, -f / 2 + 0.08, liso('#dfe8ea', 0.5));
-      for (const x of [-l / 2 + 0.02, l / 2 - 0.02]) m.caixa(x - 0.02, x + 0.02, 0.2, a - 0.28, -f / 2 + 0.08, f / 2 - 0.03, PRETO, 'fted');
+      for (const x of [-l / 2 + 0.03, l / 2 - 0.03]) m.caixa(x - 0.02, x + 0.02, 0.2, a - 0.28, -f / 2 + 0.08, f / 2 - 0.03, PRETO, x > 0 ? 'fe' : 'fd');
       for (const y of [0.24, 0.6, 0.96, 1.3]) {
         m.caixa(-l / 2 + 0.04, l / 2 - 0.04, y - 0.015, y, -f / 2 + 0.08, f / 2 - 0.08, INOX, 'fcb');
         m.com({ classe: 'miudo' }, () => { for (let i = 0; i < 7; i++) m.tubo([-l / 2 + 0.09 + i * 0.086, y, f / 2 - 0.16], [-l / 2 + 0.09 + i * 0.086, y + 0.23, f / 2 - 0.16], 0.032, corDe(Math.floor(y * 10) + (i >> 1)), 7, 0.014, true); });
