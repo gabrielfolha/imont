@@ -19,6 +19,8 @@ const LARGA = { cedo: 55, sempre: 140, demora: 40 };
 const TRANCO = 0.45;
 /** Empurrado para mais longe que isto do caminho, em metros, também. */
 const EMPURRADO = 0.18;
+/** No meio de uma manobra, atravessado na rua, ele só larga o volante por mais que isto: dali não teria como voltar para a faixa sozinho. */
+const NA_MANOBRA = { tranco: 1.7, empurrado: 0.6 };
 /** Velocidade com que volta para o lugar quando a física o tirou um dedo dele, m/s. */
 const ACERTA = 0.5;
 /** Ônibus e caminhão, em kg: quem bate neles é que se mexe. */
@@ -220,10 +222,11 @@ export class Corpos implements NoPasso {
       }
       const tranco = tamanho(sub(v3(carro.corpo.GetLinearVelocity()), c.vel)) + tamanho(sub(v3(carro.corpo.GetAngularVelocity()), c.giro));
       const forca = batida?.velocidade ?? tranco;
-      const saiu = tamanho(sub(v3(carro.corpo.GetPosition()), entre(c.de.pos, c.ate.pos, c.t / PASSO_RUA))) > EMPURRADO;
+      const [solta, longe] = c.m.manobra ? [NA_MANOBRA.tranco, NA_MANOBRA.empurrado] : [TRANCO, EMPURRADO];
+      const saiu = tamanho(sub(v3(carro.corpo.GetPosition()), entre(c.de.pos, c.ate.pos, c.t / PASSO_RUA))) > longe;
       if (carro.ficha.massa > PESADO) {
         if (batida) this.esbarrar(c, forca, forca > TRANCO * 2);
-      } else if (tranco > TRANCO || saiu) this.soltar(c, forca);
+      } else if (tranco > solta || saiu) this.soltar(c, forca);
       else if (batida) this.esbarrar(c, forca, false);
     }
   }

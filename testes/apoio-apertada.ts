@@ -6,10 +6,10 @@ import { type EventoTransito, PASSO_RUA, Transito } from '../src/transito/transi
 
 export type Caixa = Forma2 & { tipo: 'caixa' };
 const carro = (largura: number, comprimento: number): Veiculo => ({ comprimento, largura, balanco: comprimento * 0.19, entreEixos: comprimento * 0.6, arranca: 1.7, freia: 2.2 });
-const FROTA = [carro(1.66, 3.9), carro(1.72, 4.2), carro(1.78, 4.4), carro(1.7, 4.1)];
+export const FROTA = [carro(1.66, 3.9), carro(1.72, 4.2), carro(1.78, 4.4), carro(1.7, 4.1)];
 
 /** Uma rua reta de mão dupla ao longo de Z, com o meio em x = 0. A `ida` anda para +Z e vai do lado de -X. */
-function rua(pista: number, total: number, parados: readonly Caixa[] = [], semente = 1) {
+export function rua(pista: number, total: number, parados: readonly Caixa[] = [], semente = 1) {
   const rede = montarBairro([{ id: 'a', x: 0, z: 0 }, { id: 'b', x: 0, z: total }], [{ id: 'r', de: 'a', ate: 'b', pista, calcada: 2 }]);
   const t = new Transito(rede, semente);
   t.parados = (x, z, raio) => parados.filter((f) => Math.hypot(f.x - x, f.z - z) < raio);
