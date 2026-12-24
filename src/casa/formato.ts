@@ -25,6 +25,8 @@ export interface Planta {
   /** Lanternas de cima do muro, acesas de noite: o pé de cada uma, em coordenadas do lote. */
   lanternas: readonly (readonly [x: number, y: number, z: number])[];
   quintal: readonly Chao[];
+  /** O que se vê da rua e não segura ninguém: interfone, medidor, prateleira da garagem. Nas coordenadas do lote, com `y` do pátio. */
+  enfeites: readonly Movel[];
 }
 
 /** Retângulo no chão: x0, z0, x1, z1. */

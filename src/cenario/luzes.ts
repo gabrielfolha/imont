@@ -32,8 +32,8 @@ export class Lampadas {
   readonly grupo = new Group();
   private readonly luzes = Array.from({ length: ACESAS }, () => new PointLight('#ffe9c8', 0, ALCANCE, 1.6));
   private pontos: readonly Acesa[] = [];
-  /** As que alguém acendeu agora (a casa do personagem), além das que ficam sempre acesas. */
-  acesas: readonly Acesa[] = [];
+  /** As que cada casa acendeu agora, além das que ficam sempre acesas. */
+  private readonly acesas = new Map<object, readonly Acesa[]>();
 
   constructor() {
     this.grupo.add(...this.luzes);
@@ -43,8 +43,13 @@ export class Lampadas {
     this.pontos = pontos.map((p) => ({ p, forca: FORCA, alcance: ALCANCE }));
   }
 
+  /** Troca as que são deste dono. */
+  acender(dono: object, acesas: readonly Acesa[]): void {
+    this.acesas.set(dono, acesas);
+  }
+
   seguir(carro: Vector3): void {
-    const perto = [...this.pontos, ...this.acesas]
+    const perto = [...this.pontos, ...[...this.acesas.values()].flat()]
       // poste de rua e lâmpada de outro andar não contam
       .filter(({ p: [, y] }) => y > carro.y + 0.8 && y < carro.y + 3.3)
       .map((l) => ({ ...l, peso: Math.max(0, 1 - Math.hypot(l.p[0] - carro.x, l.p[2] - carro.z) / (ALCANCE + 4)) }))

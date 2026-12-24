@@ -6,15 +6,21 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { hatch91 } from '../src/carros';
 import { assentar } from '../src/casa/assentar';
 import { Claridade, Vidro, ambientar, salaEm } from '../src/casa/claridade';
+import { daDireita, daEsquerda } from '../src/casa/geminadas';
+import { CasaNoJogo } from '../src/casa/ligacao';
 import { numerar } from '../src/casa/obra';
 import { ESPERA } from '../src/casa/portao';
 import { sobrado } from '../src/casa/sobrado';
 import { CLASSES } from '../src/cenario/camadas';
 import type { MateriaisMalha } from '../src/cenario/malha';
+import { Lampadas } from '../src/cenario/luzes';
 import { criarMestre } from '../src/cenario/superficie';
 import { catalogo } from '../src/garagem/catalogo';
 import { levar, trazer } from '../src/mapa/pedaco';
+import { formaDoCarro } from '../src/pessoas/mente/plano';
 import { detalharBloco } from '../src/real/gerar';
+import { carroDoLote } from '../src/real/moradas';
+import { HORAS_DE_DORMIR, TODAS_AS_HORAS, modeloPor } from '../src/real/parados';
 import { EnsaioDeCasa, QUADRO } from './apoio-casa';
 import { emVolta, gerar, lerCidade } from './apoio-real';
 
@@ -29,6 +35,9 @@ const major = catalogo.find((c) => c.id === 'major')!.ficha;
 
 /** Da garagem para a sala, a cozinha, a escada em U, o corredor, o quarto da frente e a sacada. */
 const DA_GARAGEM_PARA_CIMA = [[-0.55, 6.5], [-0.55, 8.02], [1.33, 8.02], [1.33, 11.3], [0.65, 11.9], [0.5, 13], [-0.3, 13.8], [-2.9, 13.8], [-2.9, 12.65], [-0.2, 12.65], [0.9, 12.9], [0.9, 7.6], [2.3, 7.6], [2.3, 6.25]] as const;
+/** As duas geminadas ao lado, com a planta virada: nelas a esquerda é a direita. */
+const VIZINHAS = { direita: assentar(daDireita, true), esquerda: assentar(daEsquerda, true) };
+const virado = (caminho: readonly (readonly [number, number])[]) => caminho.map(([u, v]) => [-u, v] as const);
 /** Do lado da cama para o corredor, a escada, a cozinha, a sala, a garagem e a porta do motorista. */
 const DA_CAMA_AO_CARRO = [[0.9, 9], [0.9, 12.6], [-0.4, 12.65], [-2.9, 12.65], [-2.9, 13.8], [-0.4, 13.8], [0.1, 12.8], [-0.7, 12.4], [-0.7, 11.4], [NA_GARAGEM, 11.4], [-3.05, 11.2], [-3.05, 8.8]] as const;
 
@@ -387,32 +396,149 @@ describe('a luz de dentro', () => {
   });
 });
 
-it('nada da vizinhança entra no lote: nem beiral, nem copa de árvore, nem muro de terreno vazio', () => {
-  const lote = lerCidade({ i0: 0, j0: 0, i1: -1, j1: -1 }).indice.lotes!.casa!;
-  const cidade = lerCidade(emVolta(lote));
+it('nada da vizinhança entra nos lotes: nem beiral, nem copa de árvore, nem muro de terreno vazio', () => {
+  const { casa, geminadaDireita, geminadaEsquerda } = lerCidade({ i0: 0, j0: 0, i1: -1, j1: -1 }).indice.lotes!;
+  const cidade = lerCidade(emVolta(casa!));
   const { lado } = cidade.indice;
-  const [i, j] = [Math.floor(lote.x / lado), Math.floor(lote.z / lado)];
+  const [i, j] = [Math.floor(casa!.x / lado), Math.floor(casa!.z / lado)];
   const { predios } = gerar(cidade, i, j);
   const perto = detalharBloco(i, j, lado, [...cidade.blocos.values()], cidade.relevo.altura, Object.values(cidade.indice.lotes!));
-  // o vizinho colado pode ter moldura de janela dentro da grossura da parede; a mais de 8 m do chão pode passar um fio
-  const [meia, fundo, alto] = [lote.frente / 2 - 0.1, lote.fundo - 0.1, 8];
-  for (const { classe, atributos, indices } of [...predios, ...perto.malhas]) {
-    const { vetor, tamanho } = atributos.find(({ nome }) => nome === 'position')!;
-    let dentro = 0;
-    for (let k = 0; k < indices.length; k += 3) {
-      const [a, b, c] = [0, 1, 2].map((n) => {
-        const p = indices[k + n]! * tamanho;
-        const [u, v] = trazer(lote, vetor[p]! + i * lado, vetor[p + 2]! + j * lado);
-        return [u, vetor[p + 1]! - lote.y, v];
-      }) as [number[], number[], number[]];
-      for (let s = 0; s <= 8; s++) for (let t = 0; s + t <= 8; t++) {
-        const [u, y, v] = [0, 1, 2].map((e) => (a[e]! * s + b[e]! * t + c[e]! * (8 - s - t)) / 8) as [number, number, number];
-        if (Math.abs(u) < meia && v > 0.1 && v < fundo && y > 0.15 && y < alto) dentro++;
+  for (const [nome, lote] of Object.entries({ casa: casa!, geminadaDireita: geminadaDireita!, geminadaEsquerda: geminadaEsquerda! })) {
+    // o vizinho colado pode ter moldura de janela dentro da grossura da parede; a mais de 8 m do chão pode passar um fio
+    const [meia, fundo, alto] = [lote.frente / 2 - 0.1, lote.fundo - 0.1, 8];
+    for (const { classe, atributos, indices } of [...predios, ...perto.malhas]) {
+      const { vetor, tamanho } = atributos.find(({ nome }) => nome === 'position')!;
+      let dentro = 0;
+      for (let k = 0; k < indices.length; k += 3) {
+        const [a, b, c] = [0, 1, 2].map((n) => {
+          const p = indices[k + n]! * tamanho;
+          const [u, v] = trazer(lote, vetor[p]! + i * lado, vetor[p + 2]! + j * lado);
+          return [u, vetor[p + 1]! - lote.y, v];
+        }) as [number[], number[], number[]];
+        for (let s = 0; s <= 8; s++) for (let t = 0; s + t <= 8; t++) {
+          const [u, y, v] = [0, 1, 2].map((e) => (a[e]! * s + b[e]! * t + c[e]! * (8 - s - t)) / 8) as [number, number, number];
+          if (Math.abs(u) < meia && v > 0.1 && v < fundo && y > 0.15 && y < alto) dentro++;
+        }
       }
+      expect(dentro, `${nome}: ${classe}`).toBe(0);
     }
-    expect(dentro, classe).toBe(0);
   }
 }, 60_000);
+
+describe('as geminadas ao lado', () => {
+  const { casa, geminadaDireita, geminadaEsquerda } = lerCidade({ i0: 0, j0: 0, i1: -1, j1: -1 }).indice.lotes!;
+  const dosLados = { direita: geminadaDireita!, esquerda: geminadaEsquerda! };
+
+  it('os três lotes são colados, com a mesma frente e o mesmo rumo, e o piso acompanha a ladeira', () => {
+    for (const [nome, l] of Object.entries(dosLados)) {
+      const [u, v] = trazer(casa!, l.x, l.z);
+      expect(u, nome).toBeCloseTo(nome === 'direita' ? -casa!.frente : casa!.frente, 1);
+      expect(Math.abs(v), nome).toBeLessThan(0.05);
+      expect([l.rumo, l.frente], nome).toEqual([casa!.rumo, casa!.frente]);
+      expect(Math.abs(l.y - casa!.y), nome).toBeLessThan(2.4);
+      expect(l.rua, nome).toBeUndefined();
+    }
+    expect(geminadaEsquerda!.y).toBeLessThan(casa!.y);
+    expect(casa!.y).toBeLessThan(geminadaDireita!.y);
+  });
+
+  it('são a mesma obra, virada; por dentro mudam os móveis e as cores', () => {
+    const virada = assentar(sobrado, true);
+    const obra = (p: typeof planta) => ({
+      portao: p.portao, escadas: p.escadas, blocos: p.blocos, guardas: p.guardas,
+      andares: p.andares.map(({ y, comodos, paredes }) => ({ y, paredes, comodos: comodos.map(({ nome, area, piso }) => ({ nome, area, piso })) })),
+    });
+    for (const [nome, p] of Object.entries(VIZINHAS)) {
+      expect(obra(p), nome).toEqual(obra(virada));
+      expect(p.andares.map((a) => a.moveis), nome).not.toEqual(virada.andares.map((a) => a.moveis));
+      // toda tinta pedida existe
+      const pedidas = [...p.andares.flatMap((a) => a.moveis), ...p.enfeites].flatMap((m) => (m.tinta ? [m.tinta] : [])).concat(p.quintal.map((q) => q.tinta));
+      for (const t of pedidas) expect(Object.keys(p.tintas), nome).toContain(t);
+    }
+    // e as três dividem um programa só na placa de vídeo
+    const mestre = criarMestre({} as Parameters<typeof criarMestre>[0]);
+    const todos = Object.fromEntries(CLASSES.map((c) => [c, mestre])) as unknown as MateriaisMalha;
+    const programas = [planta, ...Object.values(VIZINHAS)].map((p) => new Claridade(p, todos).materiais.grosso.customProgramCacheKey());
+    expect(new Set(programas).size).toBe(1);
+  });
+
+  it.each(Object.keys(VIZINHAS) as (keyof typeof VIZINHAS)[])('na da %s também se entra: portão e portas com a tecla, da rua à sacada, e nenhum móvel no caminho', async (qual) => {
+    e = await EnsaioDeCasa.abrir(hatch91, VIZINHAS[qual]);
+    // o carro de quem mora lá está na garagem
+    const [u, v] = dosLados[qual].carro!;
+    e.estacionar(u, v, Math.PI);
+    e.descer(-NO_PORTAO, -1.5);
+    const m = e.morador();
+    e.casa.passo(QUADRO, m, false);
+    expect(e.casa.dica).toBeNull();
+    e.casa.passo(QUADRO, m);
+    expect(e.casa.dica).toBe('abrir o portão');
+    e.casa.agir(m);
+    portaoParado();
+    // até o corredor de cima o caminho é o da casa do personagem; no quarto, cada uma tem a cama de um lado
+    const ateOCorredor = DA_GARAGEM_PARA_CIMA.slice(0, -3);
+    const noQuarto = { direita: [[0.9, 11.2], [2.95, 9.7], [2.95, 7.5], [1.5, 7.45]], esquerda: [[0.9, 7.6], [1.5, 7.45]] } as const;
+    const levou = e.andar(virado([[NO_PORTAO, 2], ...ateOCorredor, ...noQuarto[qual], [1.5, 6.25]]));
+    console.log(`na da ${qual}, da rua até a sacada: ${levou?.toFixed(1)} s`);
+    expect(levou === null).toBe(false);
+    expect(e.casa.comodoEm(e.morador().pe!)?.nome).toBe('sacada');
+    // e se chega nos outros quartos: nenhum móvel tampa a porta
+    for (const [nome, caminho] of [['quarto da frente', [...noQuarto[qual]].reverse()], ['quarto dos fundos', [[0.9, 12.9], [0.2, 13.2], [0.2, 15]]], ['quarto do lado', [[0.2, 13.2], [-0.22, 12.8], [-0.22, 11]]]] as const) {
+      expect(e.andar(virado(caminho)) === null, nome).toBe(false);
+      expect(e.casa.comodoEm(e.morador().pe!)?.nome).toBe(nome);
+    }
+  });
+
+  it('o carro de quem mora lá cabe na garagem, de frente para a rua, e um deles passa o dia fora', () => {
+    const horas = Object.entries(dosLados).map(([nome, l]) => {
+      const [p] = carroDoLote(l) as [ReturnType<typeof carroDoLote>[number]];
+      const { ficha } = catalogo.find((c) => c.id === modeloPor(p.modelo).id)!;
+      const f = formaDoCarro(ficha, p.x, p.z, l.rumo + Math.PI);
+      const [u, v] = trazer(l, f.x, f.z);
+      const g = VIZINHAS[nome as keyof typeof VIZINHAS].andares[0]!.comodos.find((c) => c.nome === 'garagem')!.area;
+      expect(Math.abs(u - (g[0] + g[2]) / 2) + ficha.largura / 2, nome).toBeLessThan((g[2] - g[0]) / 2 - 0.3);
+      expect(v + ficha.comprimento / 2, nome).toBeLessThan(g[3] - 0.2);
+      expect(v - ficha.comprimento / 2, nome).toBeGreaterThan(5.6);
+      return p.horas;
+    });
+    expect(horas).toEqual([TODAS_AS_HORAS, HORAS_DE_DORMIR]);
+    expect(carroDoLote(casa!)).toEqual([]);
+  });
+
+  it('cada ponto do mapa é de uma casa só, e a tecla fala com a do lote ou com a do portão mais perto', async () => {
+    e = await EnsaioDeCasa.abrir(hatch91);
+    const tres = new CasaNoJogo(casa!, lerCidade({ i0: 0, j0: 0, i1: -1, j1: -1 }).indice.lotes!, e.cena, e.passeio, e.casa['unicos'], null);
+    expect(tres.casas.length).toBe(3);
+    const lotes = [casa!, dosLados.direita, dosLados.esquerda];
+    lotes.forEach((l, i) => {
+      const em = (u: number, v: number, y = 0.1) => levar(l, [u, y, v]);
+      for (const u of [-3.4, 0, 3.4]) for (const v of [0.3, 9, 21]) {
+        const [x, y, z] = em(u, v);
+        expect(tres.em(x, z)).toBe(tres.casas[i]);
+        expect(tres.altura(x, z, y)).toBeCloseTo(l.y, 0);
+      }
+      const p = tres.casas[i]!.folhaDoPortao;
+      expect(p).toBeDefined();
+      const daFrente = em(i ? -NO_PORTAO : NO_PORTAO, -1);
+      expect(tres['qual']({ ...e.morador(), pe: daFrente })).toBe(tres.casas[i]);
+    });
+    const [x, , z] = levar(casa!, [0, 0, -4]);
+    expect(tres.em(x, z)).toBeUndefined();
+    expect(tres.altura(x, z, casa!.y)).toBeNull();
+  });
+
+  it('as luzes de uma casa não apagam as da outra', () => {
+    const lampadas = new Lampadas();
+    const [a, b] = [{}, {}];
+    const luz = (x: number) => ({ p: [x, 2, 0] as [number, number, number], forca: 5, alcance: 6 });
+    const acesas = () => (lampadas.seguir(new Vector3()), lampadas.grupo.children.filter((l) => (l as unknown as { intensity: number }).intensity > 0).length);
+    lampadas.acender(a, [luz(1)]);
+    lampadas.acender(b, [luz(-1)]);
+    expect(acesas()).toBe(2);
+    lampadas.acender(b, []);
+    expect(acesas()).toBe(1);
+  });
+});
 
 it('num lote mais comprido ou mais curto a casa fica no lugar, e o quintal estica até o muro do fundo', () => {
   for (const fundo of [18, 22, 30]) {

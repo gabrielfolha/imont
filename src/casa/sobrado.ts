@@ -211,4 +211,18 @@ export const sobrado: Planta = {
     { area: [0, 17.2, 7.2, 18.8], tinta: 'cimento' },
     { area: [0, 18.8, 7.2, 22], tinta: 'grama' },
   ],
+  enfeites: [
+    // no muro da frente e no pilar do portão
+    { tipo: 'medidor', x: 2.9, z: -0.03, y: 0.25 },
+    { tipo: 'correio', x: 3.6, z: -0.04, y: 0.45 },
+    { tipo: 'interfone', x: 7.125, z: -0.012, y: 1.25 },
+    // pátio e garagem
+    { tipo: 'mangueira', x: 6.99, z: 3.9, giro: 3, y: 0.85 },
+    { tipo: 'tapete', x: 4.12, z: 8.02, giro: 1, l: 0.7, f: 0.45, tinta: 'escura' },
+    { tipo: 'prateleira', x: 6, z: 11.73 },
+    { tipo: 'bicicleta', x: 6.9, z: 10.75, giro: 3, y: 1.15 },
+    // atrás e em cima
+    { tipo: 'condensadora', x: 5.9, z: 17.42, giro: 2, y: 2.75 },
+    { tipo: 'caixaDagua', x: 5.2, z: 15.2, y: 5.56 },
+  ],
 };

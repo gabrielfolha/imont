@@ -1,4 +1,4 @@
-// A casa do personagem: fachada, portão, garagem e tudo o que há dentro. Abrir com IMONT_CONSULTA='?mundo' e IMONT_LIMITE=400.
+// A casa do personagem e as geminadas ao lado: fachada, portão, garagem e tudo o que há dentro. Abrir com IMONT_CONSULTA='?mundo' e IMONT_LIMITE=400.
 // Todo ponto é dito nas coordenadas do lote (u para a esquerda de quem olha da rua, v para o fundo, y para cima do pátio), e nada
 // aqui imprime onde ele fica. Para experimentar a luz de dentro sem mexer no código: IMONT_FORCA=1.6,7,0.62,5.5 (a de todo canto, a
 // das janelas, a da lâmpada e o reflexo no piso).
@@ -39,6 +39,18 @@ const VISTAS = {
   },
 };
 
+/** As três de uma vez, com u contado da casa do personagem. */
+const DAS_TRES = {
+  'tres-frente': { de: [0.6, 2.2, -9.6], para: [0, 2.9, 5.6], pe: [2.9, 0, -1.2] },
+  'tres-de-la': { de: [13.5, 0.4, -5.4], para: [0, 1.9, 4], pe: [9.5, -2, -1.2] },
+  'tres-de-ca': { de: [-13.5, 3.6, -5.4], para: [0.5, 1.6, 4], pe: [-9.5, 1, -1.2] },
+  'tres-do-alto': { de: [9, 11, -13], para: [-0.5, 0.5, 7], pe: [2.9, 0, -1.2] },
+  'tres-calcada': { de: [9.6, -0.2, -1.1], para: [-6, 1.5, -0.4], pe: [9.4, -2, -1.2] },
+  'tres-fundos': { de: [6, 7.5, 29], para: [-0.5, 1.5, 15], pe: [0, 0, 20] },
+};
+/** Do que se vê de cada vizinha: estas vistas, viradas. */
+const DE_CADA_UMA = ['casa-frente', 'casa-patio', 'casa-garagem', 'casa-sala', 'casa-sala-tv', 'casa-cozinha', 'casa-quarto', 'casa-quarto-2', 'casa-quarto-do-lado', 'casa-quarto-dos-fundos', 'casa-sacada'];
+
 /** Começa a jogar, e deixa à mão pôr o carro, a pessoa e a câmera em qualquer ponto do lote. */
 async function chegar(pagina) {
   await pagina.keyboard.press('Enter');
@@ -47,24 +59,30 @@ async function chegar(pagina) {
   await pagina.evaluate(async () => {
     const { jogo, ir } = window.__imont;
     const { casa } = jogo.casa;
-    const { x, y, z, rumo } = casa.lugar;
+    const { x, z, rumo } = casa.lugar;
     const [s, c] = [Math.sin(rumo), Math.cos(rumo)];
-    const noMapa = ([u, a, v]) => [x + u * c + v * s, y + a, z - u * s + v * c];
+    let [lugar, lado] = [casa.lugar, 1];
+    const noMapa = ([u, a, v]) => [lugar.x + u * lado * c + v * s, lugar.y + a, lugar.z - u * lado * s + v * c];
     const enquadrar = jogo.aPe.enquadrar;
     const suavizar = jogo.aPe.suavizar;
     window.__casa = {
       casa,
+      /** Daqui em diante os pontos são da casa 0 (a do personagem), 1 (à direita) ou 2 (à esquerda), estas com a planta virada. */
+      da(k) {
+        const qual = jogo.casa.casas[k];
+        [this.casa, lugar, lado] = [qual, qual.lugar, k ? -1 : 1];
+      },
       hora(m) {
         jogo.historia.rotina.dia.minuto = m;
         jogo.luz.mostrar(m);
       },
       carro(u, v, vira = 0) {
         const [a, , b] = noMapa([u, 0, v]);
-        jogo.passeio.colocar(a, b, rumo + vira, y + 2);
+        jogo.passeio.colocar(a, b, rumo + vira, lugar.y + 2);
       },
       pe([u, a, v], olha = 0) {
         const [px, py, pz] = noMapa([u, a, v]);
-        jogo.aPe.comecar({ x: px, z: pz, rumo: rumo + olha }, py);
+        jogo.aPe.comecar({ x: px, z: pz, rumo: rumo + olha * lado }, py);
       },
       olhar(de, para) {
         const [p, q] = [noMapa(de), noMapa(para)];
@@ -139,6 +157,82 @@ export async function casaNoite({ pagina, foto }) {
   }, [NOITE, NA_GARAGEM]);
   const escolhidas = ['casa-frente', 'casa-patio', 'casa-garagem', 'casa-sala', 'casa-cozinha', 'casa-escada', 'casa-quarto', 'casa-sacada'];
   await fotografar(pagina, foto, Object.fromEntries(Object.entries({ ...VISTAS.fora, ...VISTAS.dentro }).filter(([n]) => escolhidas.includes(n))), '-noite');
+}
+
+/** As três geminadas por fora: de frente, de cada lado, do alto, da calçada e dos fundos; e de noite. */
+export async function geminadasFora({ pagina, foto }) {
+  await chegar(pagina);
+  await na(pagina, (u) => {
+    window.__casa.carro(u, 8.3);
+    window.__casa.semTela(true);
+  }, NA_GARAGEM);
+  await fotografar(pagina, foto, DAS_TRES);
+  await na(pagina, (m) => window.__casa.hora(m), NOITE);
+  await fotografar(pagina, foto, Object.fromEntries(Object.entries(DAS_TRES).slice(0, 3)), '-noite');
+}
+
+/** Cada geminada ao lado, da rua à sacada. IMONT_QUAL=1 a da direita, 2 a da esquerda; sem ele, as duas. */
+export async function geminadasDentro({ pagina, foto }) {
+  await chegar(pagina);
+  await na(pagina, () => window.__casa.semTela(true));
+  const vistas = Object.entries({ ...VISTAS.fora, ...VISTAS.dentro }).filter(([n]) => DE_CADA_UMA.includes(n));
+  for (const k of process.env.IMONT_QUAL ? [+process.env.IMONT_QUAL] : [1, 2]) {
+    await na(pagina, (i) => window.__casa.da(i), k);
+    await fotografar(pagina, foto, Object.fromEntries(vistas.map(([n, v]) => [n.replace('casa', k === 1 ? 'direita' : 'esquerda'), v])));
+  }
+}
+
+/** Quanto custa a rua dela: parado em frente, no pátio, e a 30 km/h de uma ponta à outra, com as casas montando e sumindo. */
+export async function geminadasCusto({ pagina }) {
+  await chegar(pagina);
+  await na(pagina, (u) => {
+    window.__casa.carro(u, 8.3);
+    window.__quadros = [];
+    let antes = performance.now();
+    const contar = (t) => {
+      const { cpuMs, gpuMs, desenhos, triangulos } = window.__imont.estado;
+      window.__quadros.push([t - antes, cpuMs, gpuMs, desenhos, triangulos]);
+      antes = t;
+      requestAnimationFrame(contar);
+    };
+    requestAnimationFrame(contar);
+  }, NA_GARAGEM);
+  const conta = async (nome) => console.log(nome.padEnd(22), await na(pagina, () => {
+    const q = window.__quadros.splice(0).slice(2);
+    const em = (i, p) => q.map((l) => l[i] ?? 0).sort((a, b) => a - b)[Math.floor((q.length - 1) * p)];
+    return `${q.length} quadros; meio ${em(0, 0.5).toFixed(1)} ms, p99 ${em(0, 0.99).toFixed(1)}, pior ${em(0, 1).toFixed(1)}, acima de 34 ms ${q.filter((l) => l[0] > 34).length}; processador ${em(1, 0.5).toFixed(1)} ms, placa ${em(2, 0.5).toFixed(1)} ms; ${em(3, 0.5)} desenhos (até ${em(3, 1)}), ${em(4, 0.5)} triângulos (até ${em(4, 1)})`;
+  }));
+  const parado = async (nome, { de, para, pe }) => {
+    await na(pagina, ([d, p, q]) => {
+      window.__casa.pe(q);
+      window.__casa.olhar(d, p);
+    }, [de, para, pe]);
+    await pagina.waitForTimeout(3000);
+    await na(pagina, () => window.__quadros.splice(0));
+    await pagina.waitForTimeout(6000);
+    await conta(nome);
+  };
+  await parado('em frente às três', DAS_TRES['tres-frente']);
+  await parado('na calçada', DAS_TRES['tres-calcada']);
+  await parado('no pátio', VISTAS.fora['casa-patio']);
+  await parado('na sala', VISTAS.dentro['casa-sala']);
+  for (const nome of ['rua subindo', 'rua descendo', 'rua subindo de novo']) {
+    await na(pagina, (sobe) => new Promise((pronto) => {
+      let [comeco, passos] = [0, 0];
+      const andar = (t) => {
+        comeco ||= t;
+        const u = (sobe ? 1 : -1) * (60 - ((t - comeco) / 1000) * 8.3);
+        const alto = 1.8 - u * 0.2;
+        if (passos++ % 20 === 0) window.__casa.pe([u, alto - 1, -4]);
+        window.__casa.olhar([u, alto, -4.4], [u - (sobe ? 9 : -9), alto - 0.4, 1]);
+        if (Math.abs(u) <= 60) requestAnimationFrame(andar);
+        else pronto();
+      };
+      window.__quadros.splice(0);
+      requestAnimationFrame(andar);
+    }), nome !== 'rua descendo');
+    await conta(nome);
+  }
 }
 
 /** O caminho de quem chega: o carro na rua, a tecla F, o portão andando, a garagem, e a pé até a porta da sala. */
