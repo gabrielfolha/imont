@@ -30,6 +30,8 @@ const MANOBRANDO = 3;
 const [TRAVOU, TRAVOU_SO, ATRAVESSA] = [20, 32, 9];
 /** A menos disto do farol, em metros, não vai para a outra mão: até aqui para a esquerda, ainda é a dele. */
 const [NA_LINHA, NA_MAO] = [16, 0.9];
+/** Metros que leva para voltar da outra mão para a dele. */
+const NA_FAIXA = 9;
 /** Só quem andou isto, em metros, saiu mesmo do lugar. */
 const SAIU = 3;
 /** Andou isto, em metros: não está parado. E isto pelo olho: volta às regras. */
@@ -86,6 +88,8 @@ export interface RuaDeTodos {
   /** Alguém que anda chega ao cruzamento, por esta via, antes de `tempo`? */
   vemVindo(m: Motorista, via: string, tempo: number): boolean;
   darRe(m: Motorista, metros: number, segura?: boolean): number;
+  /** Quem joga vem de frente, perto e na mão dele: a outra mão não serve para passar ninguém. */
+  naMaoDele(m: Motorista): boolean;
   readonly apertada: RuaApertada;
 }
 
@@ -130,7 +134,7 @@ export class Destrava {
     if (m.naVaga || m.s > m.marco + SAIU || m.s < m.marco - OUTRA_VIAGEM || (m.linha?.portas ?? 0) > 0) Object.assign(m, { travado: 0, marco: m.s });
     else if (!m.comRazao) m.travado += m.vendoPassar ? dt * VENDO_PASSAR : dt;
     for (const [o, ate] of m.atravessa) {
-      const longe = !this.rua.dirige(o) || !encostados(this.caixa(m, 0, 0.3), this.caixa(o, 0, 0.3));
+      const longe = !this.rua.naRua(o) || o.naVaga || !encostados(this.caixa(m, 0, 0.3), this.caixa(o, 0, 0.3));
       if (!longe || this.rua.tempo < ate) continue;
       m.atravessa.delete(o);
       o.atravessa.delete(m);
@@ -161,7 +165,7 @@ export class Destrava {
   }
 
   /** O sinal à frente dele não abriu, ou alguém na rua lhe pede para esperar. */
-  private noSinal(m: Motorista): boolean {
+  noSinal(m: Motorista): boolean {
     if (this.rua.estorvos.some((e) => e.segura) && this.olhar(m, RENTE, 9).bate?.segura) return true;
     const t = m.rota.find((q) => q.via.passa && q.ini > m.s - 0.5);
     const cor = t && !m.passes.has(t) ? this.rua.cor(t.via) : null;
@@ -309,10 +313,11 @@ export class Destrava {
     const passa = fim + comprimento * 0.6;
     if (passa > OLHA) return false;
     let melhor: { lado: number; nota: number } | null = null;
-    const naLinha = this.pertoDoFarol(m) && m.travado < TRAVOU;
+    const daOutra = this.rua.naMaoDele(m);
+    const naLinha = daOutra || (this.pertoDoFarol(m) && m.travado < TRAVOU);
     // ficar no lado em que já está também serve: a faixa dele é que volta para cima do outro
     for (const lado of [aqui, ...LADOS]) {
-      if (lado !== aqui && (!this.noAsfalto(m, lado) || (lado > NA_MAO && naLinha))) continue;
+      if ((lado > NA_MAO && daOutra) || (lado !== aqui && (!this.noAsfalto(m, lado) || (lado > NA_MAO && naLinha)))) continue;
       Object.assign(m, { querLado: lado, contorna: m.s + OLHA * 2, encosta: false });
       const vista = this.olhar(m, folga, passa, coisas);
       const nota = Math.abs(lado - aqui) + (lado > 1 ? 0.5 : 0);
@@ -324,6 +329,12 @@ export class Destrava {
     m.contorna = m.s + fim + 0.3;
     m.peloOlho = Math.max(m.peloOlho, m.contorna + 2);
     return true;
+  }
+
+  /** Para a frente, de volta à faixa dele, passa inteiro por estes metros, sem uma linha em que pare antes de chegar nela? */
+  cabeNaMao(m: Motorista, metros: number): boolean {
+    const linha = this.linha(m);
+    return (linha === null || linha > NA_FAIXA) && this.olhar(m, RENTE, metros).livre >= metros;
   }
 
   /** Está na fila de um farol: quem vai para a outra mão ali fecha a saída de quem vira para esta rua. */
