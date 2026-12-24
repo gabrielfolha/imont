@@ -252,8 +252,12 @@ export async function juntoMapa({ pagina, foto }) {
   await outra.keyboard.press('m');
   await outra.waitForTimeout(1500);
   await fotoB('junto-14-mapa-beto');
-  await outra.keyboard.press('Escape');
-  await outra.waitForTimeout(400);
+  // clica no nome dela, na lista do mapa: dali também dá para ir
+  await outra.getByText('Ana', { exact: true }).first().click();
+  await outra.waitForTimeout(900);
+  await fotoB('junto-14b-mapa-ana');
+  await botao(outra, /^Fechar/);
+  await outra.waitForTimeout(500);
   await outra.keyboard.press('i');
   await outra.waitForTimeout(900);
   await fotoB('junto-15-lista-beto');
