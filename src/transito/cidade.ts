@@ -238,9 +238,10 @@ function* comRetorno(vias: ReadonlyMap<string, Via>, pecasDe: ReadonlyMap<string
   return saida;
 }
 
-/** Tira do trânsito as ruas que só levam para fora do mapa: ninguém some no fim delas. */
+/** Tira do trânsito as ruas que só levam para fora do mapa, em que ninguém some no fim, e as que não se ligam a outra: ali se iria de uma ponta à outra para sempre. */
 function semBecos(vias: ReadonlyMap<string, Via>, aberta: (v: Via) => boolean): Map<string, Via> {
-  const vivas = new Set(vias.keys());
+  const volta = (v: Via) => (v.retorno ? vias.get(v.depois[0]!) : undefined);
+  const vivas = new Set([...vias.values()].filter((v) => !volta(v) || volta(volta(v)!) !== v).map((v) => v.id));
   const saidas = new Set([...vias.values()].filter((v) => !v.depois.length && aberta(v)).map((v) => v.id));
   for (let mudou = true; mudou; ) {
     mudou = false;
