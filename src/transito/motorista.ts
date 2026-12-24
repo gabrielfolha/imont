@@ -39,6 +39,8 @@ export interface Trecho {
 /** Quanto se olha para a frente, em metros. */
 export const OLHA = 55;
 const DURA = 7.5;
+/** Quantos metros do caminho que ficou para trás ele ainda lembra. */
+const DE_VOLTA = 14;
 /** O que segura quem já parou. */
 const NO_FREIO = 1.5;
 /** Metros para o lado a cada metro andado, no desvio mais fechado, e quanto isso muda por metro, com o volante virado. */
@@ -234,7 +236,10 @@ export class Motorista {
       const novas = via.depois.filter((d) => !rota.some((t) => t.via.id === d));
       rota.push({ via: this.rede.vias.get(this.escolher(novas.length ? novas : via.depois))!, ini: fim });
     }
-    while (rota.length > 1 && rota[1]!.ini < this.s - this.veiculo.comprimento - 3) this.passes.delete(rota.shift()!);
+    const passou = this.s - this.veiculo.comprimento - 3;
+    for (const t of this.passes) if (t.ini + t.via.linha.total < passou) this.passes.delete(t);
+    // guarda um pedaço do que já passou: pode ser preciso voltar de ré
+    while (rota.length > 1 && rota[1]!.ini < passou - DE_VOLTA) this.passes.delete(rota.shift()!);
   }
 
   /**

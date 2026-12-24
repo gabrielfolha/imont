@@ -169,10 +169,10 @@ export class APe {
     camera.near = v.perto + (camera.near - v.perto) * u * u;
   }
 
-  /** Pose do quadro. Espremido entre a câmera e um muro, ele some aos poucos para não tapar a rua. */
-  desenhar(dt: number, dosOlhos: boolean): void {
+  /** Pose do quadro. Espremido entre a câmera e um muro, ele some aos poucos para não tapar a rua. `esperando`: o jogo está parado num menu. */
+  desenhar(dt: number, dosOlhos: boolean, esperando = false): void {
     const { quem } = this;
     quem.corpo.sumida = this.fora && this.olho ? sumico(this.olho, quem.naPorta?.pe ?? quem.pe, true) : 0;
-    quem.posar(dt, dosOlhos && !this.fora);
+    quem.posar(dt, dosOlhos && !this.fora, esperando);
   }
 }

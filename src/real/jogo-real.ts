@@ -394,7 +394,7 @@ export class JogoReal {
     const visto = ({ carro, objeto: { pos, rot } }: CarroDaRua) => carroNaRua(carro.ficha, pos, rumoDe(rot), carro.velocidade);
     // a pé, o carro largado é mais um parado na rua; dos outros, só atrapalha o trânsito quem saiu do lugar
     const estorva = (c: CarroDaRua) => (c === dele ? andando : frota.andou(c) > FORA_DO_LUGAR) && Math.hypot(c.objeto.pos[0] - x, c.objeto.pos[2] - z) < ESTORVA;
-    vida.passo(dt, { x, z, aPe: andando ? quem.andante : null, carros: andando ? [] : [visto(dele)], outros: [...frota.carros.filter(estorva).map(visto), ...soltas.caidos.flatMap((forma) => (forma.tipo === 'caixa' ? [{ forma, vx: 0, vz: 0 }] : []))] });
+    vida.passo(dt, { x, z, aPe: andando ? quem.andante : null, carros: andando ? [] : [{ ...visto(dele), ...this.passeio.luzes }], outros: [...frota.carros.filter(estorva).map(visto), ...soltas.caidos.flatMap((forma) => (forma.tipo === 'caixa' ? [{ forma, vx: 0, vz: 0 }] : []))] });
     if ((vista.ha += dt) >= REPARAR && (vista.versao !== frota.versao + quebra.versao || vista.fixos !== vida.fixos)) this.repararNosCarros();
   }
 
@@ -702,7 +702,10 @@ export class JogoReal {
     // na vitrine do menu a câmera é a do carro, mesmo com ele de pé na calçada
     if (this.cameras.nome === 'vitrine' || !aPe.enquadrar(camera, dt, dosOlhos)) this.cameras.atualizar(this.modelo, p.carro.velocidade, olhar, this.ajustes, { re: p.cambio.marcha === 'R', lado: 0, vao: 9 }, dt);
     aPe.suavizar(camera, dt);
-    aPe.desenhar(jogando ? dt : 0, dosOlhos);
+    // no menu do começo e com um painel aberto a rua se vê: quem está de pé nela respira. Só a pausa no meio do jogo congela tudo
+    const esperando = this.tela === 'parado' || (this.tela === 'pausado' && this.cameras.nome === 'vitrine');
+    aPe.desenhar(jogando || esperando ? dt : 0, dosOlhos, esperando);
+    this.vida?.gente.esperar(esperando ? dt : 0);
     if (this.tela !== 'pausado') this.atendimento.atualizar(dt, this.cidade.paradas(), fora ? aPe.quem.andante : null, this.tela === 'parado');
     this.atendimento.desenhar(dt);
     historia?.desenhar(jogando ? dt : 0);

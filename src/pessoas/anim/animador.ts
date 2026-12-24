@@ -113,6 +113,10 @@ export class Animador {
   /** Segundos desde que largou o andar para se encaixar em alguma coisa; nulo andando. */
   private encaixadoHa: number | null = null;
   private soltoHa = 1;
+  /** Não há pose de antes para passar dela aos poucos: a próxima aparece inteira. */
+  private semAntes = true;
+  /** O jogo espera com um painel aberto: respira, pisca e olha em volta, mas o gesto não anda sem a cena dele. */
+  soRespira = false;
   /** Sacola em cada mão, de 0 a 1. */
   readonly sacolas = { E: 0, D: 0 };
   /** Ponto do mundo aonde a mão direita vai, e com que firmeza: a chave que passa de uma mão para a outra. */
@@ -169,11 +173,19 @@ export class Animador {
     this.encaixadoHa = null;
   }
 
+  /** O corpo vai aparecer noutro lugar, num corte: a pose em que estava fica para trás, mesmo com o jogo parado. */
+  cortar(): void {
+    this.encaixadoHa = null;
+    this.soltoHa = 1;
+    this.semAntes = true;
+  }
+
   /** Resolve o corpo preso em alguma coisa: quadril, pés e mãos vêm prontos, no espaço dela. */
   encaixar(dt: number, e: Encaixe): void {
     this.relogio += dt;
     if (this.encaixadoHa === null) this.deAntes.copiar(this.pose);
-    const ha = (this.encaixadoHa = (this.encaixadoHa ?? 0) + dt);
+    const ha = (this.encaixadoHa = (this.encaixadoHa ?? (this.semAntes ? 1 : 0)) + dt);
+    this.semAntes = false;
     const { base: p, pose } = this;
     const { lugar, desvio, medidas: m } = this.esqueleto;
     const respira = Math.sin((this.relogio + this.feitio.atraso) * 1.7) * 0.008;
@@ -246,6 +258,7 @@ export class Animador {
   /** Avança e resolve o corpo em pé, andando ou parado. */
   atualizar(dt: number, c: Corpo): void {
     this.relogio += dt;
+    this.semAntes = false;
     const antes = (this.yChao ??= c.y);
     // para descer da guia o corpo já baixa enquanto o pé da frente procura o chão
     this.yChao += (c.y + this.passos.desce(c.x, c.z, c.y) - antes) * (1 - Math.exp(-dt * 11));
@@ -347,8 +360,9 @@ export class Animador {
     p.rumo(this.deGesto, f, DO_BRACO[solta]);
   }
 
-  private gesticular(dt: number, x: Extras): void {
+  private gesticular(passou: number, x: Extras): void {
     const { pose, deGesto } = this;
+    const dt = this.soRespira ? 0 : passou;
     for (let i = this.gestos.length - 1; i >= 0; i--) {
       const g = this.gestos[i]!;
       g.t += dt;
