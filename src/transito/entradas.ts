@@ -23,6 +23,8 @@ const MUDOU = 15;
 const TENTA = 3;
 /** Sem sair do lugar há tantos segundos, vai embora assim que ninguém estiver vendo. */
 const PRESO = 40;
+/** O mesmo para quem só foi e voltou de ré, ou esperou o sinal abrir e não passou. */
+const TRAVADO = 20;
 /** Fora do foco por mais do que isto, o carro vai embora assim que ninguém estiver vendo; o dobro, vai de qualquer jeito. */
 const SOBRA = 25;
 /** De quanto em quanto do carro se confere se alguém o vê, em metros. */
@@ -97,7 +99,7 @@ export class Entradas {
       const demais = comuns > this.limite && !m.linha && !m.manobra && longe > foco.perto - foco.longe;
       // o ônibus cuja volta ficou para trás vai pegar outra; e quem não tem como dar a volta não fica ali para sempre
       const perdido = (m.linha !== null && !m.linha.inteira) || m.semSaida;
-      const mofando = m.imovel > PRESO && !m.naVaga;
+      const mofando = (m.imovel > PRESO || m.travado > TRAVADO) && !m.naVaga;
       // quem vem para uma vaga pode dar uma volta por fora
       if (longe > foco.longe || (!m.chegada && (longe > SOBRA || demais || perdido) && some()) || (mofando && some(this.foraDaTela))) {
         this.fora.add(m);

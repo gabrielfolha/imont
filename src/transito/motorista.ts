@@ -45,6 +45,8 @@ const DE_VOLTA = 14;
 const NO_FREIO = 1.5;
 /** Metros para o lado a cada metro andado, no desvio mais fechado, e quanto isso muda por metro, com o volante virado. */
 const [DESVIA, FECHA] = [0.6, 0.3];
+/** Quem é mais comprido que isto, em metros, sai do ponto bem na diagonal: de volante virado, a frente dele abre para a faixa do lado. */
+const [COMPRIDO, NA_DIAGONAL] = [8, 0.17];
 /** O mesmo, para acabar de chegar lá: mais macio, que a frente ainda está torta. */
 const ENDIREITA = 0.13;
 /** Indo para o lado, não mais que isto, m/s; e na curva para chegar lá, m/s². */
@@ -138,6 +140,11 @@ export class Motorista {
   /** Segundos sem sair do lugar, fora do sinal fechado, e o metro mais longe a que já chegou. */
   imovel = 0;
   avanco = 0;
+  /** O mesmo, sem que o sinal fechado, a ré ou um passinho à frente voltem a conta a zero; e o metro de onde não sai. */
+  travado = 0;
+  marco = 0;
+  /** Travou com estes, um por causa do outro: até o segundo do trânsito de cada um, passam um pelo outro. */
+  readonly atravessa = new Map<Motorista, number>();
   /** Espera com razão: na fila de um sinal que não abriu, ou de alguém que manobra. */
   comRazao = false;
   /** Está no canto, ou na fila de quem está, e os da outra mão passam. */
@@ -217,9 +224,11 @@ export class Motorista {
   largar(via: string, s: number, v = 0): void {
     this.rota.length = 0;
     this.rota.push({ via: this.rede.vias.get(via)!, ini: 0 });
-    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, vira: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, fala: null, desvio: null, manobra: null, ocupa: [], aindaNao: null, chegada: null, guia: null, maximo: Infinity, naVaga: false, vazio: false, retorna: false, semSaida: false, comRazao: false, vendoPassar: false, atrasDe: null, imovel: 0, avanco: s, peloOlho: 0, outraRe: 0, ...QUIETO });
+    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, vira: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, fala: null, desvio: null, manobra: null, ocupa: [], aindaNao: null, chegada: null, guia: null, maximo: Infinity, naVaga: false, vazio: false, retorna: false, semSaida: false, comRazao: false, vendoPassar: false, atrasDe: null, imovel: 0, avanco: s, travado: 0, marco: s, peloOlho: 0, outraRe: 0, ...QUIETO });
     this.passes.clear();
     this.apertos.clear();
+    for (const o of this.atravessa.keys()) o.atravessa.delete(this);
+    this.atravessa.clear();
     this.rastro.length = 0;
     this.planejar();
   }
@@ -299,6 +308,11 @@ export class Motorista {
     return Math.min(FECHA, NO_DESVIO / Math.max(1, this.v * this.v));
   }
 
+  /** O mais que ele inclina para chegar a um lado a estes metros para a esquerda. */
+  private inclina(falta: number): number {
+    return falta > 0 && this.veiculo.comprimento > COMPRIDO ? NA_DIAGONAL : DESVIA;
+  }
+
   /**
    * Quantos dos `falta` metros para o lado consegue ir em `d` metros andados: vira, vai reto na diagonal e endireita,
    * como em `irParaOLado`. Quem está parado conta com a velocidade em que vai passar.
@@ -309,7 +323,7 @@ export class Motorista {
     const vira = this.fecha * 1.2;
     const endireita = Math.min(this.fecha, ENDIREITA);
     const ja = Math.max(0, this.vira * Math.sign(falta));
-    const reta = Math.max(ja, Math.min(DESVIA, PARA_O_LADO / v, Math.sqrt((2 * quer + (ja * ja) / vira) / (1 / vira + 1 / endireita))));
+    const reta = Math.max(ja, Math.min(this.inclina(falta), PARA_O_LADO / v, Math.sqrt((2 * quer + (ja * ja) / vira) / (1 / vira + 1 / endireita))));
     const um = (reta - ja) / vira;
     if (d < um) return Math.sign(falta) * Math.min(quer, ja * d + (vira * d * d) / 2);
     const [foi, resta] = [(reta * reta - ja * ja) / (2 * vira), (reta * reta) / (2 * endireita)];
@@ -414,7 +428,7 @@ export class Motorista {
     const falta = this.alvo(eixo) - lado;
     const de = Math.abs(falta) < 0.004 && Math.abs(vira) < 0.02 ? 0 : vira;
     const caminho = (this.alvo(eixo + 0.6) - this.alvo(eixo - 0.6)) / 1.2;
-    const reta = Math.min(DESVIA, PARA_O_LADO / Math.max(0.1, this.v));
+    const reta = Math.min(this.inclina(falta), PARA_O_LADO / Math.max(0.1, this.v));
     // o caminho mudou de repente: o que ele inclina não conta
     const quer = (Math.abs(caminho) < reta ? caminho : 0) + Math.sign(falta) * Math.min(Math.sqrt(2 * Math.min(fecha, ENDIREITA) * Math.abs(falta)), Math.abs(falta) / ds);
     return de + Math.max(-fecha * ds * 1.2, Math.min(fecha * ds * 1.2, Math.max(-reta, Math.min(reta, quer)) - de));
