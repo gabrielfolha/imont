@@ -4,6 +4,7 @@ import type { LeituraPainel } from '../tipos';
 import { limitar } from '../comum/malha';
 import type { PainelVivo } from '../comum/montagem';
 import { criarAtlas, desenharPlaca } from '../comum/materiais';
+import { desenharHora } from '../comum/relogio-do-painel';
 
 /** Janelas do atlas de 1024 x 512, em UV. A placa fica no mesmo lugar em todos os carros. */
 export const JANELAS = {
@@ -81,7 +82,7 @@ export const atlasLumiar = () =>
     g.fillRect(5, 5, 246, 54);
     g.fillStyle = '#2a1802';
     g.font = '700 34px Menlo, monospace';
-    g.fillText('18:42', 76, 34);
+    desenharHora(g, 76, 34);
     g.font = '600 24px Menlo, monospace';
     g.fillText('27 C', 196, 34);
     g.restore();

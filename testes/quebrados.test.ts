@@ -4,6 +4,7 @@ import { montarMapa } from '../src/cenario';
 import type { Fatia, MateriaisMalha, Peca } from '../src/cenario/malha';
 import { criarMateriais } from '../src/cenario/materiais';
 import { Quebrados } from '../src/cenario/quebra/quebrados';
+import { hatch91 } from '../src/carros';
 import type { Jolt } from '../src/fisica/jolt';
 import { emVolta } from '../src/fisica/matematica';
 import type { Partida } from '../src/jogo/partida';
@@ -140,8 +141,76 @@ describe('o desenho do que quebra', () => {
     for (const { f, copia } of antes) expect(copiar(f)).toEqual(copia);
   });
 
+  it('o muro abre onde o carro passa: o pedaço que cai é o que sumiu, e tudo volta igual ao recomeçar', () => {
+    const o = bater('muro', 45, 2);
+    const chaves = () => pecas.filter((x) => q.tem(x));
+    const antes = new Map(pecas.filter((x) => x.nome === 'muro').map((x) => [x, x.fatias.map(copiar)]));
+    andar(1.5, () => (p.quebra.mexidos.get(o)?.rombos.length ?? 0) > 0);
+    const m = p.quebra.mexidos.get(o)!;
+    expect(m.rombos.length).toBe(1);
+    const { cacos, buraco } = m.rombos[0]!;
+    const furadas = chaves();
+    expect(furadas.length).toBeGreaterThan(0);
+    for (const x of furadas) for (const f of x.fatias) {
+      const vazio = limites([f.malha], f.inicio, f.total);
+      expect(vazio.min.distanceTo(vazio.max)).toBe(0);
+    }
+    q.atualizar(DT, 1);
+    const { abertos } = (q as unknown as { muros: { abertos: { furados: { malhas: Mesh[] }[]; caidos: { grupo: Group }[] }[] } }).muros;
+    expect(abertos.length).toBe(1);
+    // na altura do para-choque não sobrou parede no caminho do carro
+    const largo = hatch91.largura / 2;
+    const [min, max, v] = [new Vector3(), new Vector3(), new Vector3()];
+    for (const malha of abertos[0]!.furados.flatMap((f) => f.malhas)) {
+      malha.updateWorldMatrix(true, false);
+      const pos = malha.geometry.attributes.position as BufferAttribute;
+      for (let i = 0; i < pos.count; i += 3) {
+        min.set(Infinity, Infinity, Infinity);
+        max.set(-Infinity, -Infinity, -Infinity);
+        for (let k = 0; k < 3; k++) {
+          v.fromBufferAttribute(pos, i + k).applyMatrix4(malha.matrixWorld);
+          const s = (v.x - buraco.pe[0]) * buraco.ao[0] + (v.z - buraco.pe[2]) * buraco.ao[1];
+          v.set(s, v.y - buraco.pe[1], 0);
+          min.min(v);
+          max.max(v);
+        }
+        const noCaminho = max.x > -largo && min.x < largo && max.y > 0.05 && min.y < 1.2;
+        expect(noCaminho, `parede em pé de ${min.x.toFixed(2)} a ${max.x.toFixed(2)}, ${min.y.toFixed(2)} a ${max.y.toFixed(2)}`).toBe(false);
+      }
+    }
+    const inteiros = cacos.filter((c) => c.painel !== null);
+    expect(abertos[0]!.caidos.length).toBe(inteiros.length);
+    expect(abertos[0]!.caidos.filter((c) => c.grupo.children.length > 0).length).toBeGreaterThan(inteiros.length * 0.7);
+    andar(2);
+    p.comecar(0);
+    q.atualizar(DT, 0);
+    expect(malhasDe(q.grupo)).toHaveLength(0);
+    for (const [x, copias] of antes) expect(x.fatias.map(copiar)).toEqual(copias);
+  });
+
+  it('o portão caído se apoia na parte que estufou: nada dele fica enterrado', () => {
+    const o = bater('portao', 28, 1);
+    andar(3.5);
+    const m = p.quebra.mexidos.get(o)!;
+    expect(m.solto !== null).toBe(true);
+    q.atualizar(DT, 1);
+    const { malhas } = (q as unknown as { vivos: Map<Objeto, { malhas: Mesh[] }> }).vivos.get(o)!;
+    const v = new Vector3();
+    let fundo = Infinity;
+    for (const malha of malhas) {
+      malha.updateWorldMatrix(true, false);
+      const pos = malha.geometry.attributes.position as BufferAttribute;
+      for (let i = 0; i < pos.count; i += 7) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(malha.matrixWorld);
+        fundo = Math.min(fundo, v.y - (p.mundo.alturaAbaixo(v.x, v.y + 0.6, v.z) ?? v.y));
+      }
+    }
+    console.log(`o ponto mais baixo do portão caído fica a ${(fundo * 100).toFixed(0)} cm do chão`);
+    expect(fundo).toBeGreaterThan(-0.09);
+  });
+
   it.each([
-    ['poste', 45, 0], ['poste', 95, 1], ['arvore', 30, 1], ['arvore', 70, 0], ['placa', 12, 0], ['placa', 40, 0], ['lixeira', 30, 0], ['cone', 20, 0], ['cavalete', 20, 0], ['saco', 15, 0], ['propaganda', 20, 0], ['cacamba', 40, 0], ['orelhao', 25, 0], ['banco', 25, 0], ['grade', 30, 0], ['portao', 25, 1], ['muro', 30, 2],
+    ['poste', 45, 0], ['poste', 95, 1], ['arvore', 30, 1], ['arvore', 70, 0], ['placa', 12, 0], ['placa', 40, 0], ['lixeira', 30, 0], ['cone', 20, 0], ['cavalete', 20, 0], ['saco', 15, 0], ['propaganda', 20, 0], ['cacamba', 40, 0], ['orelhao', 25, 0], ['banco', 25, 0], ['grade', 30, 0], ['portao', 25, 1], ['muro', 30, 2], ['muro', 55, 4],
   ] as const)('%s a %i km/h: tudo o que aparece tem lugar certo e nada some no chão', (nome, kmh, qual) => {
     bater(nome, kmh, qual);
     andar(2.5);

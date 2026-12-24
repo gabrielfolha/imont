@@ -167,9 +167,9 @@ function loteMuradoDe(p: Predio, chao: Chao, viz: Vizinhanca): Obra | null {
 
 /** O que se ergue neste contorno com o desenho e a física do mesmo plano. Nulo quando fica com o desenho genérico. */
 export const obraDe = (p: Predio, chao: Chao, viz: Vizinhanca): Obra | null => moradaDe(p, chao, viz) ?? edificioDe(p, chao, viz) ?? loteMuradoDe(p, chao, viz);
-export type Obra = Pick<Morada, 'solidos' | 'pisos' | 'carros' | 'porta' | 'desenhar'>;
+export type Obra = Pick<Morada, 'solidos' | 'pisos' | 'carros' | 'porta' | 'desenhar'> & Partial<Pick<Morada, 'cercados'>>;
 
-/** Paredes, muros, pilares e piso de garagem como a física os sente: exatamente onde são desenhados. */
+/** Paredes, muros de divisa, pilares e piso de garagem como a física os sente: exatamente onde são desenhados. O fecho da frente, que se derruba, fica de fora. */
 export function tecerObra(t: Tecelao, m: Obra): void {
   for (const s of m.solidos) {
     const c = s.contorno;

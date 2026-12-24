@@ -80,6 +80,18 @@ export function levarObjeto(e: Lugar3D, o: Objeto): Objeto {
   return { ...o, pos: levar(e, o.pos), rot: juntar(giro, o.rot) };
 }
 
+/** Vários de uma vez: a frente de um terreno continua sabendo quem é vizinho de quem. */
+export function levarObjetos(e: Lugar3D, objetos: readonly Objeto[]): Objeto[] {
+  const levados = new Map(objetos.map((o) => [o, levarObjeto(e, o)]));
+  const linhas = new Map<readonly Objeto[], readonly Objeto[]>();
+  for (const o of levados.values()) {
+    if (!o.linha) continue;
+    if (!linhas.has(o.linha)) linhas.set(o.linha, o.linha.flatMap((v) => levados.get(v) ?? []));
+    o.linha = linhas.get(o.linha)!;
+  }
+  return [...levados.values()];
+}
+
 export function levarMalha(e: Lugar3D, m: MalhaFaixa): MalhaFaixa {
   if (e === NO_LUGAR) return m;
   const posicoes: number[] = [];

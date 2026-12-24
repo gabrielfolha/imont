@@ -34,6 +34,8 @@ export interface Peca {
   /** Direção do x de quem o desenhou, com tamanho 1. */
   dx: number;
   dz: number;
+  /** Metade do comprimento, no que se estende ao longo da frente de um terreno. */
+  meio?: number;
   fatias: readonly Fatia[];
   /** Desenha de novo só esta peça, igual: para quando os números da malha grande já foram para a placa de vídeo e saíram da memória. */
   refazer?: () => readonly Fatia[];
@@ -218,9 +220,11 @@ export class Malha {
   }
 
   /** Tudo que `desenhar` puser é do objeto do mapa com esse nome, que fica em (x, z) na base local. Uma peça dentro da outra é da de fora. */
-  peca(nome: string, x: number, z: number, desenhar: () => void): void {
+  peca(nome: string, x: number, z: number, desenhar: () => void, meio?: number): void {
     if (this.dono) return desenhar();
-    this.derrubaveis.push(this.separar(nome, x, z, desenhar));
+    const peca = this.separar(nome, x, z, desenhar);
+    if (meio !== undefined) peca.meio = meio;
+    this.derrubaveis.push(peca);
   }
 
   private separar(nome: string, x: number, z: number, desenhar: () => void): Peca {

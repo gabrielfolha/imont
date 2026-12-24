@@ -6,7 +6,7 @@ import { sorteDoLugar } from './poste-aceso';
  */
 
 /** Uma em cada tantas partes das janelas é de cômodo que alguém usa à noite. */
-const USADAS = 0.52;
+const USADAS = 0.6;
 /** Minuto em que a primeira acende, e em quantos a última já acendeu. */
 const [ACENDE, TARDA] = [1075, 110];
 /** O mesmo para apagar: das dez e pouco à uma da manhã. */

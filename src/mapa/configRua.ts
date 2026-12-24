@@ -27,6 +27,8 @@ export interface Lote {
   tipo: 'casa' | 'loja' | 'muro';
   /** Meio do portão de garagem, se tiver. */
   portao?: number;
+  /** O mesmo, no lote em que nenhuma vaga nem guia rebaixada conta com ele: sorteado com o lote. */
+  garagem?: number;
 }
 
 export type Pintura =

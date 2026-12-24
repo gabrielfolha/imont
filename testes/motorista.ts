@@ -165,6 +165,8 @@ export class Motorista {
   private ordem: Ordem = FREIA;
   private manobra: { piloto: Piloto; ultima: Ordem; depois: Fase; esperou: number; firme: boolean; preso: number; marco: { x: number; z: number }; sabia: Vivo[] } | null = null;
   private antes: Pose;
+  /** Quanto o pé aperta a mais na subida, devagar, até o carro parar de escorregar para trás. */
+  private calco = 0;
   /** A seta que está ligada foi ele que ligou, para estacionar. */
   private sinaliza = false;
 
@@ -464,12 +466,16 @@ export class Motorista {
     this.vigiar(dt, v, alvo, freio);
     if (this.fase !== 'rodando') return FREIA;
     // descendo a ladeira, um toque leve no pedal não segura o carro: ele iria escorregando até encostar no da frente
-    if (alvo < 0.15) return { frente: 0, tras: limitar(v * 0.2, 0.3, 0.8), freioMao: 0, volante: this.ordem.volante ?? 0 };
+    if (alvo < 0.15) {
+      this.calco = 0;
+      return { frente: 0, tras: limitar(v * 0.2, 0.3, 0.8), freioMao: 0, volante: this.ordem.volante ?? 0 };
+    }
     const mira = pontos.find((p, i) => i > k && p.m >= m0 + 3.2 + Math.abs(v) * 0.5) ?? pontos.at(-1)!;
     const dobra = (2 * Math.sin(volta(Math.atan2(mira.x - x, mira.z - z) - rumo))) / Math.max(1, Math.hypot(mira.x - x, mira.z - z));
     const erro = alvo - v;
+    this.calco = Math.abs(v) < 2 && erro < 1.5 ? limitar(this.calco + erro * 0.5 * dt, 0, 0.6) : this.calco * Math.max(0, 1 - dt);
     return {
-      frente: limitar(0.14 + erro * 0.45, 0, 0.85), tras: limitar(-erro * 0.24 - 0.03, 0, 0.8), freioMao: 0,
+      frente: limitar(0.14 + erro * 0.45 + this.calco, 0, 0.95), tras: limitar(-erro * 0.24 - 0.03, 0, 0.8), freioMao: 0,
       volante: limitar(Math.atan(ficha.entreEixos * dobra) / carro.geometria.estercoMaximo, -1, 1),
     };
   }

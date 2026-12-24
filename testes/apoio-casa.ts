@@ -38,7 +38,7 @@ export class EnsaioDeCasa {
     passeio.mundo.chao = new ChaoDosPneus([rua]);
     passeio.mundo.porMalha(new Float32Array(rua.posicoes), new Uint32Array(rua.indices), [0, 0, 0], CAMADA.chao, 0.6);
     const cena = new Scene();
-    return new EnsaioDeCasa(passeio, new Casa(planta, LUGAR, cena, passeio.mundo, materiais(), null), cena);
+    return new EnsaioDeCasa(passeio, new Casa(planta, LUGAR, cena, passeio.mundo, passeio.quebra, materiais(), null), cena);
   }
 
   noMapa(u: number, v: number, y = 0): V3 {
@@ -49,6 +49,17 @@ export class EnsaioDeCasa {
   estacionar(u: number, v: number, rumo = 0): void {
     const [x, , z] = this.noMapa(u, v);
     if (!this.passeio.colocar(x, z, LUGAR.rumo + rumo, 2)) throw new Error('sem chão para o carro');
+  }
+
+  /** O carro já chega a `kmh` neste ponto do lote, solto, em ponto morto. */
+  lancar(u: number, v: number, kmh: number, rumo = 0): void {
+    this.estacionar(u, v, rumo);
+    const { carro, mundo: { J } } = this.passeio;
+    const r = LUGAR.rumo + rumo;
+    const veloz = new J.Vec3((Math.sin(r) * kmh) / 3.6, 0, (Math.cos(r) * kmh) / 3.6);
+    carro.corpo.SetLinearVelocity(veloz);
+    J.destroy(veloz);
+    for (const roda of carro.rodas) roda.omega = kmh / 3.6 / carro.ficha.raioRoda;
   }
 
   /** Onde o carro está, no lote. */

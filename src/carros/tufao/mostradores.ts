@@ -4,6 +4,7 @@ import type { LeituraPainel } from '../tipos';
 import { limitar } from '../comum/malha';
 import type { PainelVivo } from '../comum/montagem';
 import { criarAtlas, desenharPlaca } from '../comum/materiais';
+import { desenharHora, horaDoPainel } from '../comum/relogio-do-painel';
 
 const FONTE = '"Helvetica Neue", Arial, sans-serif';
 
@@ -49,7 +50,7 @@ export const atlasTufao = () =>
     g.fillRect(350, 26, 162, 222);
     g.fillStyle = '#e8eef2';
     g.font = `600 40px ${FONTE}`;
-    g.fillText('18:42', 431, 66);
+    desenharHora(g, 431, 66);
     g.font = `500 19px ${FONTE}`;
     g.fillStyle = '#9fb0bc';
     g.fillText('27 °C', 431, 100);
@@ -166,7 +167,7 @@ function visorDoMeio(g: CanvasRenderingContext2D, kmh: number, marcha: string, t
   g.fillRect(x - 104, 222, 208, 2);
   g.fillStyle = '#b8c4cc';
   g.font = `500 17px ${FONTE}`;
-  g.fillText('18:42      27 °C', x, 42);
+  g.fillText(`${horaDoPainel()}      27 °C`, x, 42);
   g.fillText('4H   0 2026 km', x, 237);
   g.fillText('C', x - 84, 255);
   for (let i = 0; i < 10; i++) {
@@ -214,7 +215,7 @@ export function criarQuadro(onde: Matrix4, l: number, a: number): PainelVivo {
       // o ponteiro anda de meio em meio por cento: menos que isso ninguém vê
       const ks = MOSTRADORES.map((m) => Math.round(limitar(m.ler(leitura)) * 200) / 200);
       const tanque = Math.ceil(limitar(leitura.combustivel ?? 0.75) * 10);
-      const agora = `${kmh}|${ks.join()}|${leitura.marcha}|${tanque}`;
+      const agora = `${kmh}|${ks.join()}|${leitura.marcha}|${tanque}|${horaDoPainel()}`;
       if (agora === antes) return;
       antes = agora;
       g.drawImage(fundo, 0, 0);

@@ -19,6 +19,14 @@ export async function modelosDaRua(todos = true): Promise<ModeloDaRua[]> {
   return lista;
 }
 
+/** Os que já foram montados uma vez: montar outro igual quase não custa. */
+const montados = new Set<string>();
+export const jaMontado = ({ ficha }: ModeloDaRua): boolean => montados.has(ficha.id);
+export function montarLeve({ ficha, leve }: ModeloDaRua): void {
+  leve(ficha);
+  montados.add(ficha.id);
+}
+
 let onibus: ReturnType<typeof criarComPortas> | null = null;
 
 /** O ônibus da cidade, que é um só. */
@@ -29,10 +37,11 @@ export function* onibusDaRua(): Servico<NonNullable<typeof onibus>> {
 /** Monta o ônibus e as versões leves uma por vez enquanto `sobra` tempo, primeiro as que vieram com o jogo. Montada uma vez, a versão fica pronta para quem a pedir. */
 export async function montarLeves(sobra: () => boolean = () => true): Promise<void> {
   for (const todos of [false, true]) {
-    for (const { ficha, leve } of await modelosDaRua(todos)) {
+    for (const q of await modelosDaRua(todos)) {
+      if (jaMontado(q)) continue;
       await respirar();
       if (!sobra()) return;
-      leve(ficha);
+      montarLeve(q);
     }
   }
   for (const _ of onibusDaRua()) {

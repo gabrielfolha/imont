@@ -346,7 +346,7 @@ describe('a rotina na cidade', () => {
     const m = montar();
     const { x, z } = m.casa.porta;
     const cama = { x: x + 3, z: z + 9 };
-    const interior = { naCama: false, acorda: { ...cama, rumo: 1 }, vaga: { x: x + 1, z: z + 7, rumo: 2 } };
+    const interior = { naCama: false, acorda: { ...cama, rumo: 1 }, vaga: { x: x + 1, z: z + 7, rumo: 2 }, consertos: 0, amanhecer() { this.consertos++; } };
     m.jogo.interior = interior;
     const deitar = () => {
       interior.naCama = true;
@@ -366,6 +366,7 @@ describe('a rotina na cidade', () => {
     expect(m.rotina.dia.n).toBe(2);
     expect(m.mundo.pe).toEqual(cama);
     expect(m.mundo.carro).toEqual(interior.vaga);
+    expect(interior.consertos).toBe(1);
     // com a garagem tomada, o carro fica na rua, como em qualquer casa
     m.rotina.dia.minuto = 900;
     m.mundo.carro = { ...quadro, rumo: 0 };

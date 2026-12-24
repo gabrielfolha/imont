@@ -24,7 +24,7 @@ import { Convivio } from '../transito/convivio';
 import { Corpos } from '../transito/corpos';
 import { CARAS, type ModeloDaRua, TransitoNaTela, quemDirige } from '../transito/desenho';
 import { Firmes } from '../transito/firmes';
-import { modelosDaRua, onibusDaRua } from '../transito/modelos';
+import { jaMontado, modelosDaRua, montarLeve, onibusDaRua } from '../transito/modelos';
 import type { Passageiros } from '../transito/passageiros';
 import { type Canteiro, PontosNaRua } from '../transito/ponto3d';
 import { Queixas } from '../transito/queixas';
@@ -64,6 +64,8 @@ const REDE = { raio: 450, andou: 130 };
 const SERVICO = { calma: 1.5, pressa: 5 };
 /** Milissegundos de cada pedaço da montagem: com o menu na tela, e com quem joga já dirigindo. */
 const PEDACO = { menu: 8, rua: 3 };
+/** Com tantos modelos de carro a rua já não parece repetida. */
+const BASTAM = 5;
 /** Quantas pessoas ganham lugar em cada passo do começo. */
 const POR_PASSO = 8;
 /** Motoristas de sobra, fora da rua: um deles assume o carro parado que vai sair. */
@@ -140,7 +142,7 @@ export class Vida {
 
   /** Em volta de `onde`. Com `respiro`, monta aos pedaços e o chama entre um e outro, para o jogo poder desenhar; `jogando` pede pedaços menores. */
   static async abrir(cidade: ConsultaCidade, som: Som, onde: { x: number; z: number }, respiro: () => Promise<void> = async () => undefined, jogando = () => false): Promise<Vida> {
-    const montagem = Vida.montar(cidade, som, onde, await modelosDaRua());
+    const montagem = Vida.montar(cidade, som, onde, await modelosDaRua(), jogando);
     for (let desde = performance.now(); ; ) {
       const r = montagem.next();
       if (r.done) return r.value;
@@ -150,15 +152,19 @@ export class Vida {
     }
   }
 
-  private static *montar(cidade: ConsultaCidade, som: Som, { x, z }: { x: number; z: number }, modelos: readonly ModeloDaRua[]): Servico<Vida> {
-    for (const { ficha, leve } of modelos) {
-      leve(ficha);
+  private static *montar(cidade: ConsultaCidade, som: Som, { x, z }: { x: number; z: number }, modelos: readonly ModeloDaRua[], jogando: () => boolean): Servico<Vida> {
+    const prontos: ModeloDaRua[] = [];
+    for (const q of [...modelos].sort((a, b) => Number(jaMontado(b)) - Number(jaMontado(a)))) {
+      // um modelo inteiro não cabe num quadro: com quem joga já dirigindo, a rua vive com os que deu tempo de montar
+      if (jogando() && prontos.length >= BASTAM && !jaMontado(q)) continue;
+      montarLeve(q);
+      prontos.push(q);
       yield;
     }
     const feito = { x, z, vias: cidade.vias };
     const vida = new Vida(cidade, som, feito, yield* tecerBairroReal(cidade, { x, z, raio: REDE.raio }));
     yield;
-    yield* vida.povoar(modelos);
+    yield* vida.povoar(prontos, modelos);
     return vida;
   }
 
@@ -194,7 +200,7 @@ export class Vida {
   }
 
   /** Os carros, o ônibus, os faróis e quem tem papel na rua. */
-  private *povoar(modelos: readonly ModeloDaRua[]): Servico {
+  private *povoar(modelos: readonly ModeloDaRua[], todos: readonly ModeloDaRua[]): Servico {
     const { bairro: b, transito, naTela, elenco, gente, visao: { escondido } } = this;
     yield* this.farois.trocar(b.postes, b.farois);
     yield* this.pontos.trocar(b);
@@ -223,7 +229,7 @@ export class Vida {
       const q = frota.get(id);
       if (q) yield* this.palco.preparar(q.ficha, q.leve(q.ficha));
     }
-    const fichas = new Map<string, FichaCarro>(modelos.map((q) => [q.ficha.id, q.ficha]));
+    const fichas = new Map<string, FichaCarro>(todos.map((q) => [q.ficha.id, q.ficha]));
     this.visitas = new Visitas(transito, gente.multidao, new Vagas((id) => veiculoDe(fichas.get(id)!)), donos.map((d) => d.p), sorteio(91));
     Object.assign(this.visitas, { palco: this.palco, praca: this.missoes, modelos: this.palco.modelos, escondido, aoSurgir: (p: Pessoa) => gente.plantar(p) });
     yield;
@@ -404,7 +410,7 @@ export class Vida {
     this.gente.atualizar(dt, camera.position);
     this.naTela.atualizar(dt, u);
     this.pancadas?.tocar(dt, camera.position);
-    this.farois.atualizar(this.transito.tempo, camera.position);
+    this.farois.atualizar(this.transito.tempo, camera.position, this.naTela.noite);
     for (const b of this.barulhos) b.atualizar(camera);
   }
 

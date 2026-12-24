@@ -1,10 +1,10 @@
 import { sortearTipoPortao } from '../cenario/construcao/aberturas';
-import { vestirMuro } from '../cenario/construcao/bairro/lote-murado';
-import { type TipoFrente, fechar } from '../cenario/construcao/frentes';
+import { type Cercado, type TipoFrente, desenharFrente, planejarFrente } from '../cenario/construcao/frentes';
+import { envelhecer, pendurar } from '../cenario/construcao/muro-velho';
 import { CONCRETO, TIJOLO, chance, entre, escolher, sortearIdade, sortearPaleta } from '../cenario/construcao/paleta';
 import type { Malha } from '../cenario/malha';
 import type { Especie } from '../cenario/plantas/arvores';
-import { cacho, capim, moita } from '../cenario/plantas/jardim';
+import { capim, moita } from '../cenario/plantas/jardim';
 import { sorteio } from '../mapa/sorteio';
 import { noCentro } from './centro';
 import type { Bloco, Predio, UsoPredio } from './formato';
@@ -270,16 +270,35 @@ function plantarQuintais(quintal: ArvoreDeQuintal[], bloco: Bloco, contornos: re
   }
 }
 
+/** O fecho inteiro, já decidido: o mesmo para o desenho e para a física. */
+export function cercarVazio(f: Fecho): Cercado & { carro?: readonly [number, number]; gente?: readonly [number, number] } {
+  const r = sorteio(f.semente);
+  const [dx, dz] = [f.b[0] - f.a[0], f.b[2] - f.a[2]];
+  const l = Math.hypot(dx, dz);
+  const semente = r();
+  const p = sortearPaleta(r, sortearIdade(r));
+  const carro = f.portao === undefined ? undefined : ([f.portao - LARGURA_PORTAO / 2, f.portao + LARGURA_PORTAO / 2] as const);
+  const gente = f.porta === undefined ? undefined : ([f.porta - 0.5, f.porta + 0.5] as const);
+  const plano = planejarFrente({
+    tipo: f.tipo, largura: l, chao: (x) => f.a[1] + ((f.b[1] - f.a[1]) * x) / l, quintal: -Infinity, ...(carro && { carro }), ...(gente && { gente }), portao: sortearTipoPortao(r),
+  }, p, r);
+  if ((f.tipo === 'muroAlto' || f.tipo === 'tijolo') && noCentro(f.a[0], f.a[2])) envelhecer(plano, p.detalhe, sorteio(f.semente + 17));
+  const { tipo, cores, trechos, topo } = plano;
+  const verde = sorteio(f.semente + 19);
+  if (topo !== null && !carro && !gente && l > 3 && chance(verde, 0.4)) pendurar(plano, verde);
+  return { tipo, cores, trechos, x: f.a[0], z: f.a[2], dx: dx / l, dz: dz / l, semente, ...(carro && { carro }), ...(gente && { gente }) };
+}
+
 /** Muro, grade ou cerca, com o portão, e o mato que nasce atrás dele. */
 export function desenharFecho(m: Malha, f: Fecho): void {
-  const r = sorteio(f.semente);
-  m.entre([f.a[0], f.a[2]], [f.b[0], f.b[2]], (l) => m.com({ semente: r() }, () => {
+  const r = sorteio(f.semente + 13);
+  const cercado = cercarVazio(f);
+  const { carro, gente } = cercado;
+  m.entre([f.a[0], f.a[2]], [f.b[0], f.b[2]], (l) => m.com({ semente: cercado.semente }, () => {
     const chao = (x: number) => f.a[1] + ((f.b[1] - f.a[1]) * x) / l;
-    const p = sortearPaleta(r, sortearIdade(r));
-    const carro = f.portao === undefined ? undefined : ([f.portao - LARGURA_PORTAO / 2, f.portao + LARGURA_PORTAO / 2] as const);
     if (m.simples) {
       // de longe é uma faixa da cor certa, em um ou dois degraus
-      const cor = f.tipo === 'tijolo' ? TIJOLO : f.tipo === 'pedra' ? CONCRETO : p.parede;
+      const cor = f.tipo === 'tijolo' ? TIJOLO : f.tipo === 'pedra' ? CONCRETO : cercado.cores.parede;
       const n = Math.abs(f.b[1] - f.a[1]) > 0.5 ? 2 : 1;
       for (let i = 0; i < n; i++) {
         const [x0, x1] = [(l * i) / n, (l * (i + 1)) / n];
@@ -287,16 +306,8 @@ export function desenharFecho(m: Malha, f: Fecho): void {
       }
       return;
     }
-    const gente = f.porta === undefined ? undefined : ([f.porta - 0.5, f.porta + 0.5] as const);
-    const alturaDoMuro = f.tipo === 'tijolo' ? entre(r, 1.8, 2.2) : entre(r, 1.85, 2.35);
-    const { topo } = fechar(m, { tipo: f.tipo, largura: l, chao, quintal: -Infinity, ...((f.tipo === 'muroAlto' || f.tipo === 'tijolo') && { altura: alturaDoMuro }), ...(carro && { carro }), ...(gente && { gente }), portao: sortearTipoPortao(r) }, p, r);
+    desenharFrente(m, cercado);
     m.calado(() => {
-      if ((f.tipo === 'muroAlto' || f.tipo === 'tijolo') && noCentro(f.a[0], f.a[2])) vestirMuro(m, l, chao, alturaDoMuro, f.tipo === 'tijolo', [carro, gente].filter((v) => v !== undefined), p.detalhe, sorteio(f.semente + 17));
-      if (topo !== null && !carro && !gente && l > 3 && chance(r, 0.4)) {
-        const c = Math.min(l - 0.6, entre(r, 2, 4));
-        const x = entre(r, 0.3, l - 0.3 - c);
-        cacho(m, x, x + c, topo + 0.05, chance(r, 0.6) ? 'primavera' : 'trepadeira', 0.6, r);
-      }
       const baixa = f.tipo !== 'muroAlto' && f.tipo !== 'tijolo';
       for (let i = 0; i < (baixa ? l * 0.9 : 0); i++) {
         const x = entre(r, 0.3, l - 0.3);

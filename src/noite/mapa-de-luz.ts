@@ -1,5 +1,5 @@
 import {
-  AddEquation, BufferAttribute, type BufferGeometry, Camera, Color, CustomBlending, DoubleSide, ExternalTexture, HalfFloatType, InstancedBufferGeometry, LinearFilter, Mesh, NoBlending, OneFactor, Scene, ShaderChunk,
+  AddEquation, BufferAttribute, type BufferGeometry, Camera, Color, CustomBlending, DoubleSide, ExternalTexture, HalfFloatType, InstancedBufferGeometry, LinearFilter, Matrix4, Mesh, NoBlending, OneFactor, Scene, ShaderChunk,
   ShaderLib, ShaderMaterial, Vector4, type WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { FACHO, farolDoJogador } from './farol';
@@ -18,7 +18,7 @@ export const COBRE = { postes: 896, rente: 192 };
 const PASSO = 32;
 
 /** As cores no espaço da luz. LED de 4000 K puxado para o quente, e vapor de sódio. */
-export const COR_DO_POSTE = { led: new Color(1, 0.86, 0.66), sodio: new Color(1, 0.5, 0.13) };
+export const COR_DO_POSTE = { led: new Color(1, 0.81, 0.58), sodio: new Color(1, 0.47, 0.12) };
 const glsl = ({ r, g, b }: Color) => `vec3( ${[r, g, b].map((v) => v.toFixed(4)).join(', ')} )`;
 
 /** Um valor que todos os materiais dividem: o Three copia o que há na biblioteca dele, e a cópia tem de ser o próprio. */
@@ -32,6 +32,17 @@ const janela = deTodos(new Vector4());
 const janelaRente = deTodos(new Vector4());
 /** O que a noite faz com a luz e o reflexo do céu, que foram feitos para o dia. */
 const doCeu = deTodos(new Color(1, 1, 1));
+/** De um ponto da cidade para a caixa da cabine de quem está sentado ao volante, que vai de -1 a 1. Sem ninguém dentro, nada cai nela. */
+const cabine = deTodos(new Matrix4());
+const NINGUEM = new Matrix4().makeScale(0, 0, 0).setPosition(2, 2, 2);
+cabine.copy(NINGUEM);
+/** O quanto a luz da rua, e a do céu, entram na cabine: o teto e as portas tapam quase tudo. */
+const NA_CABINE = { rua: 0.1, ceu: 0.42 };
+/** Quanto o reflexo do céu da noite é mais escuro que a luz que vem dele. */
+const REFLEXO = 0.55;
+
+/** Quantas vezes mais luz que no chão chega, no máximo, ao que fica alto e perto da lâmpada: copa de árvore, fio, fachada. */
+const COPA = 2.4;
 
 const PARS = /* glsl */ `
 uniform sampler2D ntMapa;
@@ -39,22 +50,30 @@ uniform vec4 ntLiga;
 uniform vec4 ntJanela;
 uniform vec4 ntRente;
 uniform vec3 ntCeu;
+uniform mat4 ntCabine;
 ${FACHO}`;
 
 const LUZ = /* glsl */ `
 #if defined( RE_Direct ) && defined( RE_IndirectDiffuse )
 if ( ntLiga.x > 0.0 ) {
-	irradiance *= ntCeu;
+	vec3 ntOnde = cameraPosition - vViewPosition * mat3( viewMatrix );
+	vec3 ntCaixa = ( ntCabine * vec4( ntOnde, 1.0 ) ).xyz;
+	bool ntNaCabine = max( abs( ntCaixa.x ), max( abs( ntCaixa.y ), abs( ntCaixa.z ) ) ) < 1.0;
+	vec3 ntDoCeu = ntNaCabine ? ntCeu * ${NA_CABINE.ceu.toFixed(2)} : ntCeu;
+	irradiance *= ntDoCeu;
+	// o painel aceso clareia de leve o que está perto dele
+	if ( ntNaCabine ) irradiance += vec3( 0.22, 0.17, 0.12 ) * ntLiga.x * smoothstep( -0.3, 0.8, ntCaixa.z );
 	#if defined( RE_IndirectSpecular )
-		radiance *= ntCeu;
-		clearcoatRadiance *= ntCeu;
+		ntDoCeu *= mix( 1.0, ${REFLEXO.toFixed(2)}, ntLiga.x );
+		radiance *= ntDoCeu;
+		clearcoatRadiance *= ntDoCeu;
 	#endif
 	#ifdef SOB_TETO
 		float ntChega = ntLiga.x * SOB_TETO;
 	#else
 		float ntChega = ntLiga.x;
 	#endif
-	vec3 ntOnde = cameraPosition - vViewPosition * mat3( viewMatrix );
+	if ( ntNaCabine ) ntChega *= ${NA_CABINE.rua.toFixed(2)};
 	vec2 ntUv = ( ntOnde.xz - ntJanela.xy ) * ntJanela.z + 0.5;
 	vec2 ntBeira = abs( ntUv - 0.5 );
 	float ntDentro = 1.0 - smoothstep( 0.42, 0.495, max( ntBeira.x, ntBeira.y ) );
@@ -72,7 +91,7 @@ if ( ntLiga.x > 0.0 ) {
 			ntCor *= smoothstep( -0.1, 1.8, ntAte.y );
 			irradiance += ntCor * ntLiga.y;
 			IncidentLight ntLuz;
-			ntLuz.color = ntCor * min( ntChao * ntChao * ntChao / ( ${(6.5).toFixed(1)} * ntD2 ), 6.0 );
+			ntLuz.color = ntCor * min( ntChao * ntChao * ntChao / ( ${(6.5).toFixed(1)} * ntD2 ), ${COPA.toFixed(1)} );
 			ntLuz.direction = normalize( ( viewMatrix * vec4( ntAte, 0.0 ) ).xyz );
 			ntLuz.visible = true;
 			RE_Direct( ntLuz, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
@@ -100,6 +119,7 @@ function desenharFarol(trecho: string): string {
   const fim = trecho.indexOf(';', i) + 1;
   return `${trecho.slice(0, i)}if ( directLight.visible ) {
 			directLight.color *= ntFacho( directLight.direction, spotLight.direction, length( spotLight.position - geometryPosition ), geometryNormal );
+			directLight.direction = normalize( directLight.direction + viewMatrix[ 1 ].xyz * SOBE * ntNoChao( geometryNormal ) );
 			${trecho.slice(i, fim)}
 		}${trecho.slice(fim)}`;
 }
@@ -110,7 +130,7 @@ export function ensinarNoite(): void {
   ShaderChunk.lights_pars_begin += PARS;
   ShaderChunk.lights_fragment_maps += LUZ;
   ShaderChunk.lights_fragment_begin = desenharFarol(ShaderChunk.lights_fragment_begin);
-  const seus = { ntMapa: { value: textura }, ntLiga: { value: liga }, ntJanela: { value: janela }, ntRente: { value: janelaRente }, ntCeu: { value: doCeu } };
+  const seus = { ntMapa: { value: textura }, ntLiga: { value: liga }, ntJanela: { value: janela }, ntRente: { value: janelaRente }, ntCeu: { value: doCeu }, ntCabine: { value: cabine } };
   for (const nome of ['physical', 'lambert'] as const) Object.assign(ShaderLib[nome]!.uniforms, seus);
 }
 
@@ -138,7 +158,7 @@ float quantoAceso() { return aceso.z * clamp( ( minuto - aceso.x ) / aceso.w, 0.
 /** Metros que o quadrado de cada poste cobre: ao longo da rua, e através dela para os dois lados. */
 const ALCANCE = { rua: 27, frente: 24, casas: 13 };
 /** Luz no chão embaixo da lâmpada. */
-const FORCA = 3.4;
+const FORCA = 4.8;
 
 const material = (vertexShader: string, fragmentShader: string, uniforms: ShaderMaterial['uniforms'] = {}) => new ShaderMaterial({ vertexShader, fragmentShader, uniforms, ...SOMA });
 const zerador = () => {
@@ -192,10 +212,11 @@ export class MapaDeLuz {
       varying float vSodio;
       void main() {
         // a luminária joga a luz ao longo da rua e para a frente; para as casas, pouco. A de sódio é mais redonda
-        vec2 m = vMetros / vec2( mix( 1.42, 1.2, vSodio ), vMetros.y > 0.0 ? 1.2 : 0.75 );
+        vec2 m = vMetros / vec2( mix( 1.3, 1.12, vSodio ), vMetros.y > 0.0 ? 1.2 : 0.75 );
         float d = 1.0 + dot( m, m ) / ${(6.5 * 6.5).toFixed(2)};
         float beira = smoothstep( 1.0, 0.55, abs( vMetros.x ) / ${ALCANCE.rua.toFixed(1)} ) * smoothstep( 1.0, 0.5, vMetros.y > 0.0 ? vMetros.y / ${ALCANCE.frente.toFixed(1)} : -vMetros.y / ${ALCANCE.casas.toFixed(1)} );
-        float e = ${FORCA.toFixed(2)} * vForca * beira / ( d * sqrt( d ) );
+        // cai depressa: uma poça embaixo de cada poste, e escuro entre um e outro
+        float e = ${FORCA.toFixed(2)} * vForca * beira / ( d * d );
         gl_FragColor = parte < 0.5 ? vec4( vAte * e, e * ( 1.0 - vSodio ), e * vSodio ) : vec4( ( vAltura - liga.z ) * e, 0.0, 0.0, 0.0 );
       }`, { janela: janelaDela, parte: this.parte, minuto: this.minuto, liga: { value: liga } });
     this.dosPostes.add(zerador(), this.solto(postes, poste));
@@ -296,6 +317,11 @@ export class MapaDeLuz {
   }
 
   static readonly ceu = doCeu;
+
+  /** De quem é a cabine em que a câmera está: `paraCaixa` leva um ponto da cidade à caixa dela, de -1 a 1. Nulo, ninguém está dentro. */
+  static sentar(paraCaixa: Matrix4 | null): void {
+    cabine.copy(paraCaixa ?? NINGUEM);
+  }
 
   /** Para os testes: os materiais leem estes. */
   static readonly valores = { liga, janela, janelaRente, textura };

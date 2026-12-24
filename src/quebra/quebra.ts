@@ -2,9 +2,10 @@ import type { JoltModulo } from '../fisica/jolt';
 import { type Quat, type V3, cruz, deEixos, emVolta, girar, juntar, limitar, misturarQuat, noLugar, ponto, soma, somaVezes, sub, tamanho, unitario, vezes } from '../fisica/matematica';
 import { type Movel, type Mundo, numeroDe } from '../fisica/mundo';
 import { type Objeto, SEM_GIRO } from '../mapa/objetos';
+import { type Buraco, aparar, atravessa, planejarBuraco } from './buraco';
 import { criarSolto, prenderNoToco } from './corpo';
 import { type Desfecho, type Efeito, type Golpe, decidir, forcaDoPico } from './impacto';
-import { type Materia, type Parte, type Reacao, reacaoDe } from './reacoes';
+import { type Materia, type Parte, type Reacao, caco, energiaParaSoltar, reacaoDe } from './reacoes';
 
 export interface Pose {
   pos: V3;
@@ -30,6 +31,17 @@ export interface Impacto {
   /** O carro que bateu, e a batida nas medidas dele: o ponto da lataria e o lado para onde ela é empurrada. Nulos se não foi um carro. */
   quem: Objeto | null;
   noCarro: { onde: V3; para: V3 } | null;
+  /** O que se abriu, quando foi um muro. */
+  rombo?: Rombo;
+}
+
+/** Um buraco no muro e o que caiu dele. */
+export interface Rombo {
+  buraco: Buraco;
+  /** Os muros da mesma frente que ele atravessa. */
+  muros: readonly Objeto[];
+  /** Cada pedaço inteiro com o painel do plano que ele era; os tijolos soltos não têm. */
+  cacos: readonly { painel: number | null; mexido: Mexido }[];
 }
 
 /** Um objeto do mapa que alguém já tirou do sossego. */
@@ -49,9 +61,18 @@ export interface Mexido {
   parado: boolean;
   /** Já não está em lugar nenhum: deu lugar a outro. */
   sumiu: boolean;
+  /** Os buracos de um muro, do mais velho para o mais novo. Ele mesmo nunca se solta. */
+  readonly rombos: readonly Rombo[];
 }
 
+/** Já não está inteiro no lugar: caiu ou tem um buraco. */
+export const foiAbaixo = (m: Mexido | undefined): boolean => !!m && (m.solto !== null || m.sumiu || m.rombos.length > 0);
+
 interface Interno extends Mexido {
+  pe: V3;
+  readonly rombos: Rombo[];
+  /** O que continua em pé de um muro furado. */
+  emPe: Objeto[] | null;
   laco: JoltModulo.TwoBodyConstraint | null;
   /** Enquanto cai em pé, para que lado vai. */
   queda: { eixo: V3; desde: number; embalo: number } | null;
@@ -88,7 +109,7 @@ const MESMA_BATIDA = 0.6;
 /** Tempo empurrando com a força da base até ela soltar, em s. */
 const TEMPO_EMPURRANDO = 0.7;
 /** Coisas leves soltas ao mesmo tempo: passou disto, a mais antiga que já parou some. */
-const MAXIMO_LEVES = 48;
+const MAXIMO_LEVES = 64;
 /** Inclinação, em rad, em que a casca arrebenta e o tronco cai solto. */
 const ARREBENTA = 1.15;
 const TEMPO_DE_QUEDA = 4;
@@ -98,6 +119,12 @@ const TEMPO_DE_QUEDA = 4;
  */
 const NO_LUGAR = { anda: 0.01, gira: 0.02 };
 const TEMPO_PARADO = 0.5;
+/** Tijolo de oito furos: meio comprimento, meia altura e meia largura; e quanto pesa o metro cúbico de parede rebocada. */
+const TIJOLO: V3 = [0.145, 0.095, 0.07];
+const PESO_DO_TIJOLO = 3.6;
+const DENSIDADE_DO_MURO = 1150;
+/** O que cai de um muro nunca sai mais devagar que isto, em m/s: senão os pedaços ficariam em pé, um em cima do outro. */
+const EMPURRA_O_MURO = 1.5;
 /** Caído tantos metros abaixo de onde estava, não há mais chão embaixo. */
 const ABISMO = 60;
 
@@ -149,12 +176,14 @@ export class Quebra {
   private readonly avisou = new Map<Objeto, { hora: number; velocidade: number }>();
   private relogio = 0;
   private dt = 1 / 240;
+  /** Até que altura do mapa há tijolo no muro que passa por ali, quando só quem desenha sabe; nulo onde não há muro. */
+  cheioEm: ((x: number, z: number) => number | null) | null = null;
   private readonly vetor: JoltModulo.Vec3;
   private readonly lugar: JoltModulo.RVec3;
   private readonly rotacao: JoltModulo.Quat;
 
   /** `chao` dá a altura do piso, no andar de `y`; onde não há nenhum, menos infinito. */
-  constructor(private readonly mundo: Mundo, private readonly chao: (x: number, z: number, y?: number) => number) {
+  constructor(readonly mundo: Mundo, private readonly chao: (x: number, z: number, y?: number) => number) {
     const { J } = mundo;
     this.vetor = new J.Vec3(0, 0, 0);
     this.lugar = new J.RVec3(0, 0, 0);
@@ -195,6 +224,7 @@ export class Quebra {
   resta(o: Objeto): Objeto[] {
     const m = this.mexidos.get(o);
     if (m?.sumiu) return [];
+    if (m && m.rombos.length > 0) return [...(m as Interno).emPe!, ...m.rombos.flatMap((r) => r.cacos).filter(({ painel, mexido: c }) => painel !== null && c.solto && c.parado).flatMap(({ mexido: c }) => c.reacao.corpo.map((p) => deitado(c.objeto, p, c)))];
     if (!m?.solto) return [o];
     const toco = this.tocoDe(m);
     return [...(toco ? [toco] : []), ...(m.parado ? m.reacao.corpo.map((p) => deitado(o, p, m)) : [])];
@@ -202,15 +232,32 @@ export class Quebra {
 
   /** Põe tudo de volta no lugar. */
   repor(): void {
-    const objetos = [...this.mexidos.keys()];
-    for (const o of objetos) {
-      this.esquecer(o);
-      this.mundo.por(o);
-    }
+    this.consertar([...this.mexidos.keys()]);
     this.batidas = [];
     this.avisos = [];
     this.avisou.clear();
+  }
+
+  /** Põe estes de volta no lugar, inteiros. Quem ninguém tirou de lá continua como está. */
+  consertar(objetos: readonly Objeto[]): void {
+    for (const o of objetos) {
+      if (!this.mexidos.has(o)) continue;
+      this.esquecer(o);
+      this.mundo.por(o);
+    }
+    // o que só levou uma marca nunca saiu do lugar, e também volta a ser novo
     for (const fn of this.aoRepor) fn(objetos);
+  }
+
+  /** Leva para `pos` uma coisa que anda sozinha, como a folha de um portão de correr. O que a batida fez nela vai junto; só o tombo se desfaz, que o trilho a endireita. */
+  mudar(o: Objeto, pos: V3): void {
+    const m = this.mexidos.get(o) as Interno | undefined;
+    if (m?.solto) return;
+    this.mundo.mudar(o, pos);
+    if (!m) return;
+    m.pe = peDe(o);
+    m.tombo = [0, 0];
+    m.antes = m.agora = m.ancora = { pos: m.pe, rot: SEM_GIRO };
   }
 
   /** Larga um objeto do jeito que está, porque o pedaço do mapa em que ele ficava saiu de perto. */
@@ -219,6 +266,7 @@ export class Quebra {
     const m = this.mexidos.get(o) as Interno | undefined;
     if (!m) return;
     this.sumirCom(m);
+    for (const r of m.rombos) for (const c of r.cacos) this.sumirCom(c.mexido as Interno);
     this.mundo.tirarObjeto(o);
     this.mexidos.delete(o);
     this.versao++;
@@ -358,6 +406,7 @@ export class Quebra {
     const mexe = d.efeito === 'cede' || d.efeito === 'solta';
     const m = mexe ? this.mexer(objeto) : (this.mexidos.get(objeto) as Interno | undefined);
     const reacao = m?.reacao ?? reacaoDe(objeto);
+    let rombo: Rombo | undefined;
     if (m && mexe) {
       const para = this.ladoDaQueda(batedor, direcao);
       if (reacao.inclina > 0) {
@@ -368,7 +417,11 @@ export class Quebra {
         if (d.efeito === 'cede') m.tombo = [x * k, z * k];
       }
       m.cedido = d.cedido;
-      if (d.efeito === 'solta') this.soltar(m, b, para);
+      if (d.efeito === 'solta') {
+        if (reacao.jeito === 'abre') rombo = this.abrir(m, b);
+        else this.soltar(m, para, d.objeto);
+        this.frear(b);
+      }
       else if (reacao.inclina > 0) this.inclinar(m);
     }
     if (golpe.velocidade < BATIDA_FRACA && d.efeito !== 'solta') return;
@@ -379,6 +432,7 @@ export class Quebra {
     this.avisos.push({
       objeto, materia: reacao.materia, efeito: d.efeito, onde, direcao, velocidade: golpe.velocidade,
       forca: forcaDoPico(golpe, reacao, d), energia: d.perdida, cedido: d.cedido, quem: carro?.objeto ?? null, noCarro: carro ? noCarro(batedor, b.noBatedor, vezes(direcao, -1)) : null,
+      ...(rombo && { rombo }),
     });
   }
 
@@ -386,10 +440,14 @@ export class Quebra {
     const ja = this.mexidos.get(objeto);
     if (ja) return ja as Interno;
     const pe = peDe(objeto);
-    const pose: Pose = { pos: pe, rot: SEM_GIRO };
-    const m: Interno = { objeto, reacao: reacaoDe(objeto), pe, cedido: 0, tombo: [0, 0], solto: null, antes: pose, agora: pose, parado: true, sumiu: false, laco: null, queda: null, soltoEm: 0, calma: 0, ancora: pose, silencio: 0, empurradoPor: null, em: [] };
+    const m = this.novo(objeto, reacaoDe(objeto), pe);
     this.mexidos.set(objeto, m);
     return m;
+  }
+
+  private novo(objeto: Objeto, reacao: Reacao, pe: V3): Interno {
+    const pose: Pose = { pos: pe, rot: SEM_GIRO };
+    return { objeto, reacao, pe, cedido: 0, tombo: [0, 0], solto: null, antes: pose, agora: pose, parado: true, sumiu: false, rombos: [], emPe: null, laco: null, queda: null, soltoEm: 0, calma: 0, ancora: pose, silencio: 0, empurradoPor: null, em: [] };
   }
 
   /** Cai para longe de quem bateu, puxado para o rumo em que ele vinha. */
@@ -409,25 +467,31 @@ export class Quebra {
     this.mundo.corpos.SetPositionAndRotation(corpo.GetID(), this.lugar, this.rotacao, this.mundo.J.EActivation_DontActivate);
   }
 
-  private soltar(m: Interno, b: Batida, para: V3): void {
-    const { mundo } = this;
+  /** Dá corpo próprio ao que se soltou, na pose em que estava. */
+  private encorpar(m: Interno): JoltModulo.Body {
     const { reacao: r, pe, objeto } = m;
-    const { golpe, desfecho: d, batedor, direcao } = b;
-    const giro = juntar(giroDoTombo(m.tombo), objeto.rot);
-    mundo.tirarObjeto(objeto);
-    const corpo = criarSolto(mundo, { partes: r.corpo, massa: r.massa, pe, giro, fino: r.massa < 60 });
+    const corpo = criarSolto(this.mundo, { partes: r.corpo, massa: r.massa, pe, giro: juntar(giroDoTombo(m.tombo), objeto.rot), fino: r.massa < 60 });
     m.solto = corpo;
     m.parado = false;
     m.soltoEm = this.relogio;
     m.antes = m.agora = { pos: pe, rot: SEM_GIRO };
     this.soltos.set(numeroDe(corpo), m);
     this.ativos.push(m);
+    return corpo;
+  }
+
+  /** O objeto sai do lugar para o lado `para`, a `velocidade` m/s. */
+  private soltar(m: Interno, para: V3, velocidade: number): void {
+    const { mundo } = this;
+    const { reacao: r, pe, objeto } = m;
+    mundo.tirarObjeto(objeto);
+    const corpo = this.encorpar(m);
     const eixo = cruz(CIMA, para);
     const toco = this.tocoDe(m);
     const [s1, s2, s3] = [sorte(pe, 0), sorte(pe, 1), sorte(pe, 2)];
-    let v = vezes(para, d.objeto);
+    let v = vezes(para, velocidade);
     // preso no toco, quem derruba é o peso; solto, a batida já joga a copa para a frente
-    const embalo = toco ? 0.3 : limitar(d.objeto * 0.34, 0.7, r.jeito === 'entorta' ? 4.5 : 3.4);
+    const embalo = toco ? 0.3 : limitar(velocidade * 0.34, 0.7, r.jeito === 'entorta' ? 4.5 : 3.4);
     let w: V3 = vezes(eixo, embalo);
     if (toco) {
       const em = soma(pe, [0, r.toco, 0]);
@@ -435,20 +499,93 @@ export class Quebra {
       if (resto) m.laco = prenderNoToco(mundo, corpo, resto, em);
       v = cruz(w, sub(lerV3(corpo.GetCenterOfMassPosition()), em));
     } else if (r.jeito === 'voa') {
-      v = somaVezes(v, CIMA, d.objeto * (0.14 + 0.05 * s1));
-      w = soma(vezes(eixo, d.objeto * 0.8), [s2 * d.objeto * 0.5, s3 * d.objeto * 0.6, s1 * d.objeto * 0.5]);
+      v = somaVezes(v, CIMA, velocidade * (0.14 + 0.05 * s1));
+      w = soma(vezes(eixo, velocidade * 0.8), [s2 * velocidade * 0.5, s3 * velocidade * 0.6, s1 * velocidade * 0.5]);
     }
     this.empurrar(corpo, v, w);
     if (r.jeito !== 'voa') m.queda = { eixo, desde: this.relogio, embalo };
-    // quem bateu paga a base e o que o objeto levou de velocidade
-    const freada = golpe.massa * (golpe.velocidade - d.carro);
-    if (freada > 0) {
-      this.vetor.Set(...vezes(direcao, -freada));
-      this.lugar.Set(...b.noBatedor);
-      batedor.AddImpulse(this.vetor, this.lugar);
+    this.versao++;
+    this.limparSobra();
+  }
+
+  /**
+   * O muro cai só onde o carro passa. O que sobra dele continua parado, dos dois lados, e pode levar outra batida; o
+   * que cai vira pedaços soltos: inteiros em cima e dos lados, tijolo por tijolo na frente do para-choque.
+   */
+  private abrir(m: Interno, { batedor, carro, onde, direcao, desfecho: d }: Batida): Rombo {
+    const { mundo } = this;
+    const { objeto } = m;
+    const dele = (carro ?? mundo.movelDe(batedor))?.objeto.forma;
+    const de = lerV3(batedor.GetCenterOfMassPosition());
+    const antes = somaVezes(onde, plano(direcao), -0.5);
+    const piso = this.chao(antes[0], antes[2], de[1]);
+    const linha = objeto.linha ?? [];
+    const buraco = planejarBuraco(objeto, linha, {
+      de, onde, rumo: lerV3(batedor.GetLinearVelocity()), normal: direcao, largura: dele?.tipo === 'carro' ? dele.ficha.largura : 1.8,
+    }, Number.isFinite(piso) ? piso : m.pe[1], this.cheioEm ?? undefined);
+    const { ao, para: [px, pz], paineis } = buraco;
+    const para: V3 = [px, 0, pz];
+
+    const muros = [objeto, ...linha.filter((o) => o !== objeto && o.nome === objeto.nome && atravessa(buraco, o))];
+    for (const o of muros) {
+      const vizinho = this.mexer(o);
+      vizinho.emPe = (vizinho.emPe ?? [o]).flatMap((p) => aparar(p, buraco));
+      vizinho.cedido = 0;
+      mundo.porPedacos(o, vizinho.emPe);
+    }
+
+    const cacos: { painel: number | null; mexido: Interno }[] = [];
+    const cair = (painel: number | null, pe: V3, meia: V3, rot: Quat, materia: Materia, massa: number, v: V3, w: V3) => {
+      const c = this.novo({ nome: objeto.nome, forma: { tipo: 'caixa', meia }, pos: soma(pe, [0, meia[1], 0]), rot, reacao: caco(materia, massa, meia) }, caco(materia, massa, meia), pe);
+      this.empurrar(this.encorpar(c), v, w);
+      // sai do muro já caindo: o primeiro baque é no chão, não nos outros pedaços
+      c.silencio = this.relogio + 0.1;
+      cacos.push({ painel, mexido: c });
+    };
+    const rot = deEixos([ao[0], 0, ao[1]], CIMA, cruz([ao[0], 0, ao[1]], CIMA));
+    const deitar = cruz(CIMA, para);
+    const forte = Math.max(EMPURRA_O_MURO, d.objeto);
+    paineis.forEach((p, i) => {
+      const s = (n: number) => sorte([p.pe[0] + p.banda * 3.1, 0, p.pe[2] - p.coluna * 1.7], n);
+      const lado: V3 = [ao[0], 0, ao[1]];
+      const [l, a, e] = p.meia;
+      if (!p.esfarela) {
+        const materia = p.cheio > 0.1 ? m.reacao.materia : m.reacao.materia === 'madeira' ? 'madeira' : 'metal';
+        const massa = 8 * l * a * e * (materia === 'reboco' ? DENSIDADE_DO_MURO * p.cheio + 60 : 110);
+        // embaixo vai com o carro; em cima perde o apoio e despenca quase no lugar
+        const vai = forte * (p.banda === 0 ? 0.9 : Math.max(0.25, 0.62 - 0.17 * p.banda)) * (1 + 0.12 * s(1));
+        cair(i, p.pe, [Math.max(0.08, l - 0.02), Math.max(0.06, a - 0.015), Math.max(0.04, e - 0.01)], rot, materia, massa,
+          soma(vezes(para, vai), soma(vezes(lado, s(2) * 0.5), [0, 0.2 * s(3), 0])), soma(vezes(deitar, (0.5 + 0.35 * s(4)) * Math.min(3.5, vai) * (p.banda === 0 ? 1 : -0.5)), vezes(CIMA, s(5) * 0.8)));
+      }
+      for (let k = 0; k < p.tijolos; k++) {
+        const [s1, s2, s3] = [s(10 + k * 3), s(11 + k * 3), s(12 + k * 3)];
+        const pe = soma(p.pe, soma(vezes(lado, s1 * Math.max(0, l - TIJOLO[0])), soma(vezes(para, e + 0.08 + 0.12 * (s3 + 1)), [0, (0.1 + 0.8 * ((k + 0.5) / p.tijolos)) * Math.max(0.05, 2 * a * Math.max(0.3, p.cheio) - 0.2), 0])));
+        cair(null, pe, TIJOLO, rot, 'barro', PESO_DO_TIJOLO, soma(vezes(para, forte * (0.75 + 0.45 * (s2 + 1) / 2)), soma(vezes(lado, s1 * (0.8 + forte * 0.16)), [0, 0.5 + 0.9 * (s3 + 1), 0])), [s2 * 6, s3 * 6, s1 * 6]);
+      }
+    });
+    const rombo: Rombo = { buraco, muros, cacos };
+    for (const o of muros) (this.mexidos.get(o) as Interno).rombos.push(rombo);
+    // o portão preso num pilar que caiu vai junto
+    for (const o of linha) {
+      if (o.nome !== 'portao' || foiAbaixo(this.mexidos.get(o)) || !atravessa(buraco, o, 0.2)) continue;
+      const g = this.mexer(o);
+      g.cedido = 1;
+      this.soltar(g, para, forte * 0.6);
+      this.avisos.push({ objeto: o, materia: g.reacao.materia, efeito: 'solta', onde: soma(g.pe, [0, 1, 0]), direcao: para, velocidade: forte, forca: g.reacao.forca, energia: energiaParaSoltar(g.reacao), cedido: 1, quem: null, noCarro: null });
     }
     this.versao++;
     this.limparSobra();
+    return rombo;
+  }
+
+  /** Quem bateu paga a base e o que o objeto levou de velocidade. */
+  private frear({ golpe, desfecho: d, batedor, direcao, noBatedor }: Batida): void {
+    const freada = golpe.massa * (golpe.velocidade - d.carro);
+    if (freada > 0) {
+      this.vetor.Set(...vezes(direcao, -freada));
+      this.lugar.Set(...noBatedor);
+      batedor.AddImpulse(this.vetor, this.lugar);
+    }
   }
 
   private empurrar(corpo: JoltModulo.Body, v: V3, w: V3): void {
@@ -551,10 +688,10 @@ export class Quebra {
   private limparSobra(): void {
     const leves = [...this.soltos.values()].filter((m) => !m.reacao.fica);
     if (leves.length <= MAXIMO_LEVES) return;
-    const velho = leves.filter((m) => m.parado).sort((a, b) => a.soltoEm - b.soltoEm)[0];
-    if (!velho) return;
-    this.sumirCom(velho);
-    velho.sumiu = true;
+    for (const velho of leves.filter((m) => m.parado).sort((a, b) => a.soltoEm - b.soltoEm).slice(0, leves.length - MAXIMO_LEVES)) {
+      this.sumirCom(velho);
+      velho.sumiu = true;
+    }
   }
 
   /** Tira do mundo o corpo solto. O objeto continua na lista, sem corpo: só volta quando tudo é reposto. */

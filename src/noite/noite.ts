@@ -1,9 +1,11 @@
-import { type Camera, DynamicDrawUsage, InstancedBufferAttribute, type Scene, type WebGLRenderer } from 'three';
+import { type Camera, DynamicDrawUsage, InstancedBufferAttribute, Matrix4, type Mesh, type Scene, type WebGLRenderer } from 'three';
+import type { FichaCarro, ModeloCarro } from '../carros';
+import { acertarPaineis } from '../carros/comum/relogio-do-painel';
 import type { Quebra } from '../quebra/quebra';
 import type { Solta } from '../real/soltas';
 import { acertarAcesos } from './acesos';
 import { LuzesAoLonge } from './ao-longe';
-import { brilhoDosPostes, paraOsBrilhos } from './brilhos';
+import { brilhoDosLampioes, brilhoDosPostes, paraOsBrilhos } from './brilhos';
 import { LuzDosCarros } from './carros';
 import { virarParaOCentro } from './ceu';
 import { luzDaLoja } from './horarios';
@@ -18,6 +20,12 @@ export const CABEM = { postes: 1400, lojas: 900 };
 export const LENTE = { avanca: 1.74, alto: 6.54 };
 /** Metros que a câmera anda até as luzes de loja serem escolhidas de novo, e a partir do meio até onde elas entram na conta. */
 const [ANDOU, ATE] = [12, COBRE.rente / 2 + 16];
+/** Quanto da luz dos postes volta do chão e das paredes para onde ela não bate. */
+const ESPALHA = 0.1;
+/** A luz do céu à noite puxa para o azul, e a dos postes parece quente ao lado dela. */
+const CEU = [0.8, 0.92, 1.22] as const;
+/** Do olho do motorista até onde a cabine acaba, na frente: o pé do para-brisa. */
+const ATE_O_VIDRO = 0.95;
 /** A hora do ensaio: tudo aceso. */
 const ENSAIO = 1262;
 
@@ -54,11 +62,12 @@ export class Noite {
   readonly carros = new LuzDosCarros();
   /** As ruas de longe: chegam depois da abertura. */
   readonly aoLonge = new LuzesAoLonge();
-  private readonly clarao;
+  private readonly claroes: Mesh[] = [];
   private visto = { cidade: -1, quebra: -1, minuto: -1 };
   private lojas = { versao: -1, minuto: -1, x: Infinity, z: 0 };
   private quanto = 0;
   private ensaio = false;
+  private readonly caixa = new Matrix4();
 
   /** Chame antes de criar o primeiro material da rua. */
   static ensinar(): void {
@@ -75,13 +84,13 @@ export class Noite {
     this.mapa = new MapaDeLuz(this.postes);
     this.mapa.porRente(this.dasLojas);
     this.mapa.porRente(this.carros.noChao);
-    this.clarao = brilhoDosPostes(this.postes);
-    cena.add(this.clarao, this.carros.clarao, this.aoLonge.pontos);
+    this.claroes.push(brilhoDosPostes(this.postes), brilhoDosLampioes(this.dasLojas));
+    cena.add(...this.claroes, this.carros.clarao, this.aoLonge.pontos);
     // a garagem e as outras cenas usam os mesmos materiais, e lá não há rua
     const [antes, depois] = [cena.onBeforeRender, cena.onAfterRender];
     cena.onBeforeRender = (...q) => {
       antes.apply(cena, q);
-      MapaDeLuz.ligar(this.ensaio ? 1e-3 : this.quanto, 0.16);
+      MapaDeLuz.ligar(this.ensaio ? 1e-3 : this.quanto, ESPALHA);
     };
     cena.onAfterRender = (...q) => {
       depois.apply(cena, q);
@@ -92,6 +101,8 @@ export class Noite {
   /** De 0 (dia claro) a 1 (noite). */
   escurecer(quanto: number): void {
     this.quanto = relogio.noite.value = quanto;
+    const [r, g, b] = CEU.map((v) => 1 + (v - 1) * quanto) as [number, number, number];
+    MapaDeLuz.ceu.setRGB(r, g, b);
   }
 
   /** Atrás da tela de abertura, acende tudo de leve: a placa de vídeo monta agora o que só desenharia ao anoitecer. */
@@ -138,7 +149,7 @@ export class Noite {
       const quanto = luzDaLoja(l.apaga, agora);
       this.meio.setXYZW(n, l.x, l.y, l.z, 0);
       this.eixo.setXYZW(n, l.dx, l.dz, l.comprido, l.largo);
-      this.brilho.setXYZW(n, l.cor[0] * quanto, l.cor[1] * quanto, l.cor[2] * quanto, 0);
+      this.brilho.setXYZW(n, l.cor[0] * quanto, l.cor[1] * quanto, l.cor[2] * quanto, -(l.alto ?? 0));
       n++;
     };
     for (const l of lojas.todas()) if (n < CABEM.lojas && Math.abs(l.x - x) < ATE && Math.abs(l.z - z) < ATE) por(l);
@@ -146,13 +157,23 @@ export class Noite {
     mandar(n, this.meio, this.eixo, this.brilho);
   }
 
+  /** Quem está ao volante vê a cabine dele no escuro, com a rua acesa lá fora. Nulo quando a câmera está do lado de fora. */
+  sentar(modelo: Pick<ModeloCarro, 'grupo' | 'olhoMotorista'> | null, { comprimento, largura, altura }: Pick<FichaCarro, 'comprimento' | 'largura' | 'altura'>): void {
+    if (!modelo) return MapaDeLuz.sentar(null);
+    const [y0, z0, z1] = [0.15, -comprimento / 2, modelo.olhoMotorista.z + ATE_O_VIDRO];
+    const meia = [largura / 2 - 0.03, (altura + 0.05 - y0) / 2, (z1 - z0) / 2] as const;
+    const caixa = this.caixa.makeScale(...meia).setPosition(0, y0 + meia[1], (z0 + z1) / 2);
+    MapaDeLuz.sentar(caixa.premultiply(modelo.grupo.matrixWorld).invert());
+  }
+
   /** Uma vez por quadro, com a câmera já no lugar e antes de desenhar qualquer vista da rua. */
   quadro(r: WebGLRenderer, camera: Camera, minuto: number): void {
     const { ensaio, carros, aoLonge } = this;
     relogio.minuto.value = minuto = ensaio ? ENSAIO : minuto;
+    if (!ensaio && minuto > 0) acertarPaineis(minuto);
     const aceso = ensaio || this.quanto > 0;
     acertarAcesos(this.quanto, minuto);
-    this.clarao.visible = aceso;
+    for (const c of this.claroes) c.visible = aceso;
     aoLonge.mostrar(aceso, minuto);
     carros.enviar(ensaio);
     if (!aceso) return;

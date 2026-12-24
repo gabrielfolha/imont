@@ -4,6 +4,7 @@ import type { LeituraPainel } from '../tipos';
 import { limitar } from '../comum/malha';
 import type { PainelVivo } from '../comum/montagem';
 import { criarAtlas, desenharPlaca } from '../comum/materiais';
+import { desenharHora, horaDoPainel } from '../comum/relogio-do-painel';
 
 const FONTE = '"Helvetica Neue", Arial, sans-serif';
 const janela = (x: number, y: number, l: number, a: number) => [x / 1024, 1 - (y + a) / 512, (x + l) / 1024, 1 - y / 512] as const;
@@ -81,7 +82,7 @@ export const atlasNorte = () =>
     g.fillText('sol forte', 446, 204);
     g.fillStyle = '#cfd6e2';
     g.font = `600 16px ${FONTE}`;
-    g.fillText('18:42', 256, 20);
+    desenharHora(g, 256, 20);
     ['#5fa8ff', '#e0803a', '#58c08a', '#c4cbd6', '#d65b5b', '#8b8ff0'].forEach((cor, i) => caixa(38 + i * 78, 268, 40, 38, cor, 10));
     g.restore();
     // ar-condicionado (384 x 96): os dois botões giratórios são malha
@@ -205,7 +206,7 @@ function pintar(g: CanvasRenderingContext2D, kmh: number, giros: number, marcha:
   g.fillText(marcha.slice(0, 2), L / 2, 32);
   g.fillStyle = '#cfd6ea';
   g.font = `600 16px ${FONTE}`;
-  g.fillText('18:42', 228, 24);
+  g.fillText(horaDoPainel(), 228, 24);
   g.fillText('27°C', L - 228, 24);
   // temperatura, combustível e hodômetro
   g.fillStyle = '#8e99b8';
@@ -253,7 +254,7 @@ export function criarQuadro(onde: Matrix4, l: number, a: number): PainelVivo {
       const kmh = Math.round(limitar(Math.abs(velocidade), 0, 299));
       const giros = Math.round(limitar(rpm / 7000) * 140) * 50;
       const tanque = Math.round(limitar(combustivel) * 50) / 50;
-      const agora = `${kmh}|${giros}|${marcha}|${tanque}`;
+      const agora = `${kmh}|${giros}|${marcha}|${tanque}|${horaDoPainel()}`;
       if (agora === antes) return;
       antes = agora;
       pintar(ctx, kmh, giros, marcha, tanque);

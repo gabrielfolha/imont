@@ -6,7 +6,6 @@ import { type Especie, type Sorte, araucaria, bola, copaSolta, raioDaCopa } from
 import { caidas, capim } from '../cenario/plantas/jardim';
 import { type Pe, ligarPostes, posteDeLonge, puxarRamal } from '../cenario/rua/postes';
 import type { Feitio, NomeCoisa } from '../mapa/coisas';
-import { ESPESSURA_MURO } from '../mapa/pedacoRua';
 import { sorteio } from '../mapa/sorteio';
 import { contornoDeFora } from './cruzamentos';
 import type { Bloco, Estacao, PecaVia, Predio, UsoPredio } from './formato';
@@ -111,18 +110,23 @@ export function planejarCalcadas(bloco: Bloco, vizinhos: readonly Bloco[], chao:
   return plano;
 }
 
+/** O quanto a terra do canteiro entra por baixo da ponta que o cruzamento desenha. */
+const PALMO = 0.2;
+
 /**
  * Nada plantado dentro de cruzamento. O canteiro de uma avenida é medido pela pista de um lado só: onde a outra pista
  * tem um cruzamento que esta não tem, a fila de árvores e a terra do canteiro seguiam reto por cima do asfalto dele, na
- * linha de quem dirige. Aqui sai tudo o que cair dentro do contorno de algum cruzamento, com um metro de folga.
+ * linha de quem dirige. Aqui sai toda árvore que cair dentro do contorno de algum cruzamento ou a um metro dele. A terra
+ * vai até entrar um palmo no contorno: parando antes, sobrava um buraco entre ela e a ponta que o cruzamento desenha.
  */
 function foraDosCruzamentos(plano: PlanoCalcadas, vizinhos: readonly Bloco[]): void {
   const pracas = vizinhos.flatMap((b) => b.cruzamentos).map((c) => {
     const pts = contornoDeFora(c);
     return { c, pts, raio: Math.max(...pts.map((p) => Math.hypot(p[0] - c.x, p[1] - c.z))) + 1 };
   });
-  const dentro = (x: number, z: number): boolean => pracas.some(({ c, pts, raio }) => {
-    if (Math.hypot(x - c.x, z - c.z) > raio) return false;
+  /** Quantos metros para dentro do contorno de um cruzamento o ponto está; do lado de fora é negativo, e longe de todos, menos infinito. */
+  const fundo = (x: number, z: number): number => Math.max(-Infinity, ...pracas.map(({ c, pts, raio }) => {
+    if (Math.hypot(x - c.x, z - c.z) > raio) return -Infinity;
     let sim = false;
     let perto = Infinity;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -132,19 +136,44 @@ function foraDosCruzamentos(plano: PlanoCalcadas, vizinhos: readonly Bloco[]): v
       const f = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
       perto = Math.min(perto, Math.hypot(x - a[0] - dx * f, z - a[1] - dz * f));
     }
-    return sim || perto < 1;
-  });
-  plano.arvores = plano.arvores.filter((a) => !dentro(a.x, a.z));
-  // a terra do canteiro: a fila é cortada onde entra no cruzamento
-  plano.canteiros = plano.canteiros.flatMap((fila) => {
-    const pedacos: [P3, P3][][] = [];
-    let atual: [P3, P3][] = [];
-    for (const par of fila) {
-      if (dentro((par[0][0] + par[1][0]) / 2, (par[0][2] + par[1][2]) / 2)) {
-        if (atual.length > 1) pedacos.push(atual);
-        atual = [];
-      } else atual.push(par);
-    }
+    return sim ? perto : -perto;
+  }));
+  plano.arvores = plano.arvores.filter((a) => fundo(a.x, a.z) <= -1);
+  type Par = [P3, P3];
+  const entra = ([a, b]: Par): boolean => fundo((a[0] + b[0]) / 2, (a[2] + b[2]) / 2) > PALMO;
+  const reta = (a: P3, b: P3, f: number): P3 => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  /** De `fora` para `dentro`, até onde a terra vai. Cada beirada para no seu ponto: a ponta do canteiro é torta. */
+  const beira = (fora: Par, dentro: Par): Par => {
+    const ate = (p: P3, q: P3): P3 => {
+      let [a, b] = [0, 1];
+      if (fundo(q[0], q[2]) <= PALMO) return q;
+      for (let n = 0; n < 6; n++) {
+        const f = (a + b) / 2;
+        const [x, , z] = reta(p, q, f);
+        if (fundo(x, z) > PALMO) b = f;
+        else a = f;
+      }
+      return reta(p, q, a);
+    };
+    return [ate(fora[0], dentro[0]), ate(fora[1], dentro[1])];
+  };
+  /** A fila acaba na boca da rua, e a ponta do cruzamento pode começar adiante: dois metros a mais, se caem dentro dele. */
+  const adiante = (antes: Par, ultimo: Par): Par[] => {
+    const f = 1 + 2 / (Math.hypot(ultimo[0][0] - antes[0][0], ultimo[0][2] - antes[0][2]) || 1);
+    const mais: Par = [reta(antes[0], ultimo[0], f), reta(antes[1], ultimo[1], f)];
+    return !entra(ultimo) && entra(mais) ? [mais] : [];
+  };
+  plano.canteiros = plano.canteiros.flatMap((curta) => {
+    const fila = [...adiante(curta[1]!, curta[0]!), ...curta, ...adiante(curta.at(-2)!, curta.at(-1)!)];
+    const pedacos: Par[][] = [];
+    let atual: Par[] = [];
+    fila.forEach((par, i) => {
+      const [aqui, antes] = [entra(par), i > 0 && entra(fila[i - 1]!)];
+      if (i > 0 && aqui !== antes) atual.push(aqui ? beira(fila[i - 1]!, par) : beira(par, fila[i - 1]!));
+      if (!aqui) return void atual.push(par);
+      if (atual.length > 1) pedacos.push(atual);
+      atual = [];
+    });
     if (atual.length > 1) pedacos.push(atual);
     return pedacos;
   });
@@ -199,31 +228,54 @@ function naVaga(plano: PlanoCalcadas, t: Trecho, via: PecaVia, lado: 1 | -1, k: 
   plano.arvores.push({ ...aqui, especie, porte, rampa: rampaEm(t, s, lado), terra: 0.84 });
 }
 
+/** Quanto a terra do meio passa por cima da beirada das pistas, em metros: rente por baixo, a parede escura da beirada aparecia num risco preto. */
+const POR_CIMA = 0.006;
+
 /** Cobre o vão entre as duas pistas de uma avenida, que o terreno, em grade larga, deixaria afundado. */
 function encherCanteiro(plano: PlanoCalcadas, t: Trecho, pista: Pista, lado: 1 | -1): void {
   if (t.calcada((pista.s0 + pista.s1) / 2, lado) > 1.2) return;
   const n = Math.ceil((pista.s1 - pista.s0) / 2);
+  const calcada = pista.via.calcada[lado > 0 ? 0 : 1];
+  /** O vão neste ponto da rua, de beirada a beirada; nulo onde não há, ou onde quem o cobre é a outra pista. */
+  const em = (s: number): { par: [P3, P3]; vao: number } | null => {
+    // perto da praça uma pista abre da outra, e o vão, medido reto a partir desta, é mais comprido
+    const c = t.canteiroCentral(s, lado, 0.4);
+    // as duas pistas têm a mesma beirada
+    const vao = c ? (c.largura - calcada * 2) / Math.sqrt(1 - c.traves ** 2) : 0;
+    if (!c || vao < 0.05) return null;
+    const [a, b] = [t.pe(s, lado, calcada - 0.12), t.pe(s, lado, calcada + vao + 0.12)];
+    return { par: [[a.x, a.y + POR_CIMA, a.z], [b.x, c.y + POR_CIMA, b.z]], vao };
+  };
+  /** Entre um ponto com vão e um sem, onde ele acaba de verdade: senão ficavam até dois metros sem chão. */
+  const beira = (com: number, sem: number): [P3, P3] => {
+    for (let k = 0; k < 6; k++) {
+      const s = (com + sem) / 2;
+      if (em(s)) com = s;
+      else sem = s;
+    }
+    return em(com)!.par;
+  };
   let fila: [P3, P3][] = [];
   const fechar = () => {
     if (fila.length > 1) plano.canteiros.push(fila);
     fila = [];
   };
+  const onde = (i: number) => pista.s0 + ((pista.s1 - pista.s0) * i) / n;
+  let antes: ReturnType<typeof em> = null;
   for (let i = 0; i <= n; i++) {
-    const s = pista.s0 + ((pista.s1 - pista.s0) * i) / n;
-    const calcada = pista.via.calcada[lado > 0 ? 0 : 1];
-    const c = t.canteiroCentral(s, lado);
-    // as duas pistas têm a mesma beirada
-    const vao = c ? c.largura - calcada * 2 : 0;
-    if (!c || vao < 0.05) {
+    const aqui = em(onde(i));
+    if (i > 0 && !aqui !== !antes) fila.push(aqui ? beira(onde(i), onde(i - 1)) : beira(onde(i - 1), onde(i)));
+    antes = aqui;
+    if (!aqui) {
       fechar();
       continue;
     }
-    const [a, b] = [t.pe(s, lado, calcada - 0.05), t.pe(s, lado, calcada + vao + 0.05)];
-    fila.push([[a.x, a.y - 0.012, a.z], [b.x, c.y - 0.012, b.z]]);
+    const { par: [a, b], vao } = aqui;
+    fila.push(aqui.par);
     const r = sorteio(semente(t.id, i, pista.s0));
     if (vao > 0.4 && chance(r, 0.55)) {
       const f = r();
-      plano.mato.push([a.x + (b.x - a.x) * f, a.y + (c.y - a.y) * f - 0.02, a.z + (b.z - a.z) * f]);
+      plano.mato.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - 0.02, a[2] + (b[2] - a[2]) * f]);
     }
   }
   fechar();
@@ -292,25 +344,9 @@ function puxarRamais(plano: PlanoCalcadas, bloco: Bloco, trechos: ReadonlyMap<nu
   }
 }
 
-/** Os muros para a física, em `malha`, que é obstáculo, e a terra dos canteiros em `terra`, que é chão. O que o carro derruba tem corpo próprio (soltas.ts). */
-export function tecerCalcadas(t: Tecelao, plano: PlanoCalcadas, malha: NomeMalha, terra: NomeMalha): void {
-  const parede = (cantos: readonly (readonly [number, number])[], ys: readonly number[], alto: number, meio: readonly [number, number]) => {
-    const [pe, topo] = [-0.3, alto].map((h) => cantos.map(([x, z], i) => t.ponto(malha, [x, ys[i]! + h, z]))) as [number[], number[]];
-    cantos.forEach(([x, z], i) => {
-      const j = (i + 1) % cantos.length;
-      const fora: P3 = [(x + cantos[j]![0]) / 2 - meio[0], 0, (z + cantos[j]![1]) / 2 - meio[1]];
-      t.tri(malha, pe[i]!, pe[j]!, topo[i]!, fora);
-      t.tri(malha, pe[j]!, topo[j]!, topo[i]!, fora);
-      if (i > 1) t.tri(malha, topo[0]!, topo[i - 1]!, topo[i]!);
-    });
-  };
+/** A terra dos canteiros, que é chão, em `terra`. O que o carro derruba, muro de terreno incluído, tem corpo próprio (soltas.ts). */
+export function tecerCalcadas(t: Tecelao, plano: PlanoCalcadas, terra: NomeMalha): void {
   for (const f of plano.canteiros) t.fita(terra, f.map(([a]) => a), f.map(([, b]) => b));
-  for (const { a, b } of plano.fechos) {
-    const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
-    // para trás da linha, longe da rua
-    const [nx, nz] = [((b[2] - a[2]) / l) * ESPESSURA_MURO, (-(b[0] - a[0]) / l) * ESPESSURA_MURO];
-    parede([[a[0], a[2]], [b[0], b[2]], [b[0] + nx, b[2] + nz], [a[0] + nx, a[2] + nz]], [a[1], b[1], b[1], a[1]], 2.2, [(a[0] + b[0] + nx) / 2, (a[2] + b[2] + nz) / 2]);
-  }
 }
 
 const CANTEIRO = acabamento('terra', '#d6bfae', { baixo: 'grama', falha: 0.35 });
