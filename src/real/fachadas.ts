@@ -67,9 +67,12 @@ export function terrenoDe(p: Predio, chao: Chao, colados: readonly number[] = []
         const [vx, vz] = [(qx - px) / L, (qz - pz) / L];
         const noMuro = (de: Ponto, ate: Ponto): number => {
           const [[x0, z0], [x1, z1]] = [de, ate].map(([x, z]): Ponto => [(x - px) * vx + (z - pz) * vz, (z - pz) * vx - (x - px) * vz]) as [Ponto, Ponto];
-          return x0 + ((x1 - x0) * (-fundo! - 0.14 - z0)) / Math.min(-0.1, z1 - z0);
+          // parede curta e quase paralela à rua não é divisa que se prolongue: levaria o muro a quadras dali
+          const torto = Math.max(-1, Math.min(1, (x1 - x0) / Math.min(-0.1, z1 - z0)));
+          return Math.max(0, Math.min(L, x0 + torto * (-fundo! - 0.14 - z0)));
         };
-        noFundo = [colados.includes(antes) ? Math.max(0, noMuro(a, c[antes]!) + 0.02) : 0, colados.includes(depois) ? Math.min(L, noMuro(b, c[(depois + 1) % c.length]!) - 0.02) : L];
+        const [e, d] = [colados.includes(antes) ? Math.max(0, noMuro(a, c[antes]!) + 0.02) : 0, colados.includes(depois) ? Math.min(L, noMuro(b, c[(depois + 1) % c.length]!) - 0.02) : L];
+        noFundo = e < d ? [e, d] : [(e + d) / 2, (e + d) / 2];
       }
     }
   }

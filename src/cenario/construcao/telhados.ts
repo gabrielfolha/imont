@@ -17,14 +17,14 @@ export function chapaVista(v: TelhadoVisto | undefined, sem: Acabamento = FIBROC
   if (v.cor === 'pintado') {
     const t = tinta(luzDe(v), 0.42);
     const base = cor(v.claro > 0.4 ? '#a9d3ea' : '#86c2ac');
-    return acabamento('enrolar', [base[0] * t, base[1] * t, base[2] * t], { aspereza: 0.8, sujeira: 0.3, baixo: 'fibrocimento', falha: 0.1 });
+    return acabamento('enrolar', [base[0] * t, base[1] * t, base[2] * t], { aspereza: 0.8, sujeira: 0.3 });
   }
   if (v.claro < 0.5) {
     const t = tinta(luzDe(v), 0.36);
     return acabamento('fibrocimento', [t, t * 0.985, t * 0.955], { baixo: 'mofo', falha: v.claro < 0.3 ? 0.4 : 0.25 });
   }
   const t = tinta(luzDe(v), 0.52);
-  return acabamento('enrolar', [t, t, t * 0.985], { aspereza: 0.75, sujeira: 0.25, baixo: 'fibrocimento', falha: v.claro < 0.7 ? 0.16 : 0.04 });
+  return acabamento('enrolar', [t, t, t * 0.985], { aspereza: 0.75, sujeira: v.claro < 0.7 ? 0.45 : 0.25 });
 }
 
 /** Telha de cimento: o mesmo desenho da de barro. A tinta que puxa para o azul diz ao desenho da superfície que o barro sai da cor (`TOM_DA_TELHA`). */
