@@ -223,6 +223,14 @@ export class Historia {
     return { x: pos[0], z: pos[2], rumo: rumoDe(rot) };
   }
 
+  /** Ele foi levado para outro lugar pelo mapa: nada disso é batida, e o lugar novo já fica guardado. */
+  saltou(): void {
+    this.mundo.saltou();
+    this.salvar();
+    this.marcar();
+    this.relogio.rota = 0;
+  }
+
   /** O carro em uso é outro, por ter entrado nele ou por tê-lo trazido da garagem. */
   trocouDeCarro(): void {
     this.gente.assumir(this.jogo.bordo);

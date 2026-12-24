@@ -36,6 +36,7 @@ import * as daCasa from './roteiros-casa.mjs';
 import * as daNoite from './roteiros-noite.mjs';
 import * as dasTexturas from './roteiros-texturas.mjs';
 import * as doComercio from './roteiros-comercio.mjs';
+import * as doDestino from './roteiros-destino.mjs';
 
 // um por linha, para dois ramos não brigarem pela mesma
 const roteiros = {
@@ -61,6 +62,7 @@ const roteiros = {
   ...daNoite,
   ...dasTexturas,
   ...doComercio,
+  ...doDestino,
 };
 
 /** Jogam as fases antigas, que não estão mais no menu. */

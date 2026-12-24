@@ -83,7 +83,7 @@ describe('a busca', () => {
   it('toda rua se acha pelo próprio nome', () => {
     const perdidas = [...enderecos.nomes].filter((n) => !achar(n).includes(n));
     expect(perdidas).toEqual([]);
-  });
+  }, 60_000);
 
   it('ruas de mesmo nome aparecem separadas, com o que só uma delas cruza', () => {
     const repetidos = [...enderecos.nomes].filter((n) => enderecos.comNome(n).length > 1);

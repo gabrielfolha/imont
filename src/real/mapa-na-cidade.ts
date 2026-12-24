@@ -9,12 +9,32 @@ import { MARCOS } from '../marcos';
 import type { Especie, LugarNoMapa } from '../tela/mapa-cheio/lugares';
 import type { Sugestao } from '../tela/mapa-cheio/campo';
 import { MapaCheio, type NoMapaCheio } from '../tela/mapa-cheio/mapa-cheio';
+import { IrAgora } from './ir-agora';
 import type { JogoReal } from './jogo-real';
 
 /** Uma praça ou um parque são grandes: o destino é a rua mais perto do meio deles, até isto, em metros. */
 const DO_MEIO = 400;
 /** De quanto em quanto tempo o mapa pequeno refaz a conta do que falta, em segundos. */
 const CONTAR = 0.5;
+/** Os últimos lugares a que ele foi direto, guardados só no navegador dele. */
+const [ULTIMOS, QUANTOS] = ['imont.ultimos', 3];
+/** Os atalhos, na ordem: o que se escreve no botão e os lugares que servem, o primeiro que houver. */
+const ATALHOS: readonly (readonly [string, readonly string[]])[] = [['Casa', ['casa']], ['Trabalho', ['restaurante']], ['Posto', ['posto']], ['Oficina', ['oficina', 'borracharia']], ['Mercado', ['mercado']], ['Praça', ['conhecido:praca']]];
+
+interface Ido {
+  nome: string;
+  x: number;
+  z: number;
+}
+
+const lerUltimos = (): Ido[] => {
+  try {
+    const l: unknown = JSON.parse(localStorage.getItem(ULTIMOS) ?? '[]');
+    return Array.isArray(l) ? (l as Ido[]).filter((i) => typeof i?.nome === 'string' && Number.isFinite(i.x) && Number.isFinite(i.z)).slice(0, QUANTOS) : [];
+  } catch {
+    return [];
+  }
+};
 const CONHECIDOS: Record<string, string> = { praca: 'Praça', matriz: 'Igreja matriz', prefeitura: 'Prefeitura', rodoviaria: 'Rodoviária', parque: 'Parque', estadio: 'Estádio' };
 
 const especieDe = ({ tipo }: PontoNoMapa): Especie =>
@@ -28,9 +48,11 @@ export class MapaNaCidade {
   private busca: Busca | null = null;
   private falta = '';
   private contar = 0;
+  private readonly ida: IrAgora;
 
   constructor(private readonly jogo: JogoReal, private readonly historia: Historia) {
     const { guia } = historia;
+    this.ida = new IrAgora(jogo, historia);
     const antes = guia.aoMudar;
     guia.aoMudar = (chegou) => {
       antes(chegou);
@@ -49,7 +71,13 @@ export class MapaNaCidade {
 
   /** Olha a tecla antes de todo mundo. Verdadeiro: já cuidou dela. */
   agir(a: Acao): boolean {
+    // no meio da viagem nenhuma tecla vale
+    if (this.ida.indo) return a !== 'som';
     if (this.aberto) {
+      if (a === 'seguir' && this.mapa!.armado) {
+        this.mapa!.irAgora();
+        return true;
+      }
       if (a === 'mapa' || a === 'pausar' || a === 'seguir') this.mostrar(false);
       return a !== 'som';
     }
@@ -91,6 +119,7 @@ export class MapaNaCidade {
       },
       procurar: (texto) => this.procurar(texto),
       fechar: () => this.mostrar(false),
+      ir: (trazer, sabendo) => this.irAgora(trazer, sabendo),
     });
     jogo.hud.raiz.after(mapa.raiz);
     setTimeout(() => mapa.usarRelevo(jogo.consulta.relevo.altura), 80);
@@ -108,7 +137,27 @@ export class MapaNaCidade {
 
   private ler(): NoMapaCheio {
     const { historia: { guia, aqui }, jogo: { aPe } } = this;
-    return { jogador: aqui, aPe: aPe.fora, lugares: this.lugares(), marcado: guia.marcado, rota: guia.rota };
+    const { marcado, rota } = guia;
+    const lugares = this.lugares();
+    const atalhos = ATALHOS.flatMap(([rotulo, ids]) => {
+      const l = ids.flatMap((id) => lugares.find((p) => p.id === id) ?? [])[0];
+      return l ? [{ ...l, rotulo }] : [];
+    });
+    const ultimos = lerUltimos().map((i, n): LugarNoMapa => ({ ...i, id: `ultimo:${n}`, rotulo: i.nome, especie: 'conhecido' }));
+    return { jogador: aqui, aPe: aPe.fora, lugares, marcado, rota, atalhos, ultimos, ofereceCarro: !!marcado && this.ida.ofereceCarro(marcado) };
+  }
+
+  private irAgora(trazer: boolean, sabendo: boolean): ReturnType<IrAgora['pedir']> {
+    const { marcado } = this.historia.guia;
+    if (!marcado) return null;
+    const { x, z, nome } = marcado;
+    const impede = this.ida.pedir({ x, z, nome }, trazer, sabendo, () => {
+      const l = [{ nome, x, z }, ...lerUltimos().filter((i) => i.nome !== nome)].slice(0, QUANTOS);
+      localStorage.setItem(ULTIMOS, JSON.stringify(l));
+    });
+    // o mapa sai da frente, e a tela já começa a escurecer
+    if (!impede) this.mostrar(false);
+    return impede;
   }
 
   private lugares(): LugarNoMapa[] {
