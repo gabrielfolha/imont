@@ -5,13 +5,14 @@ import { ANDAR } from '../src/lugares/restaurante/medidas';
 import type { Objeto } from '../src/mapa/objetos';
 import { type Pose, noMapa } from '../src/mapa/vaga';
 import { type Forma2, distancia, formaDoCarro, vistoDeCima } from '../src/pessoas/mente/plano';
-import type { Trecho } from '../src/planejador/plano';
-import { guardar, naFrente, proximo, semRumo, trazer, verEstranhos } from './rota-turno';
+import { type Trecho, andar, recuar } from '../src/planejador/plano';
+import { cabeRe, desencostar, guardar, naFrente, proximo, semRumo, trazer, verEstranhos } from './rota-turno';
 
 /*
  * Quem faz o turno no lugar de uma pessoa: diz em que carro entrar agora, onde ficar de pé ao lado dele e por onde levá-lo.
  * As ferramentas empacotam este arquivo e o levam para dentro da página (ferramentas/roteiros-turno.mjs).
  */
+export { Olhos } from './olhos';
 export { motorista } from './rota-turno';
 
 /** Uma viagem: guardar quem ficou na faixa, levar um carro ao dono ou tirar da frente o que o prende. */
@@ -36,8 +37,24 @@ export function servico({ turno, partida }: Plantao): Servico | null {
 /** O caminho do carro em que ele está, de onde quer que o tenha largado, para fazer este serviço. */
 export function caminhoDo({ turno, partida }: Plantao, { tipo, carro, de }: Servico): Trecho[] {
   verEstranhos(turno, partida.frota.carros);
+  const aqui = (carro.pose = turno.sitio.poseDe(partida.dele));
+  const pensar = () => (tipo === 'buscar' ? trazer(turno, carro) : guardar(turno, carro, undefined, tipo === 'tirar' ? de.carro : null));
+  const solta = desencostar(turno, carro);
+  if (!solta) return pensar();
+  const meio = carro.ficha.entreEixos / 2;
+  carro.pose = { ...aqui, ...recuar(andar(recuar(aqui, meio), solta.curva, solta.metros), -meio) };
+  try {
+    return [solta, ...pensar()];
+  } finally {
+    carro.pose = aqui;
+  }
+}
+
+/** Com o carro em que ele está, dá para voltar estes metros de ré sem encostar em ninguém? */
+export function podeVoltar({ turno, partida }: Plantao, { carro }: Servico, metros: number): boolean {
+  verEstranhos(turno, partida.frota.carros);
   carro.pose = turno.sitio.poseDe(partida.dele);
-  return tipo === 'buscar' ? trazer(turno, carro) : guardar(turno, carro, undefined, tipo === 'tirar' ? de.carro : null);
+  return cabeRe(turno, carro, metros);
 }
 
 /** Entre quem está de pé e a lata deste carro, e o que ele precisa de folga para não ficar dentro de outra coisa, em metros. */
