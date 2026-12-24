@@ -47,6 +47,10 @@ export interface EstadoDaPessoa {
   porta: 'E' | 'D';
   /** De quem é o carro em que está ou vai entrar, pelo número de chegada; nulo é o próprio. */
   carona: number | null;
+  /** Para que lado a câmera dele aponta: ali nada pode surgir do nada. Nulo se ele não disse. */
+  olhar: number | null;
+  /** Passou por uma porta e está dentro de um prédio. */
+  noPredio: boolean;
 }
 
 export type Estado = EstadoDoCarro | EstadoDaPessoa;
@@ -86,12 +90,12 @@ export function escrever(e: Estado): Uint8Array {
     s16(e.rumo, 32767 / Math.PI);
     s16(e.vx, 32767 / FAIXA.vel);
     s16(e.vz, 32767 / FAIXA.vel);
-    u8(MODOS.indexOf(e.modo) | (e.porta === 'D' ? 16 : 0));
+    u8(MODOS.indexOf(e.modo) | (e.porta === 'D' ? 16 : 0) | (e.noPredio ? 32 : 0));
     v.setUint16(o, e.carona ?? MEU_CARRO);
     o += 2;
+    u8(e.olhar === null ? 0 : 128 + Math.round((e.olhar / Math.PI) * 127));
     // reservado para o que a pessoa leva na mão
-    v.setUint32(o, 0);
-    o += 4;
+    for (let i = 0; i < 3; i++) u8(0);
   }
   return new Uint8Array(buffer, 0, o);
 }
@@ -139,9 +143,11 @@ export function ler(bruto: unknown): Estado | null {
     const m = u8();
     const modo = MODOS[m & 15];
     const dono = v.getUint16(o);
+    o += 2;
+    const olhar = u8();
     // ninguém corre a pé mais que isto
     if (!modo || Math.hypot(vx, vz) > 12) return null;
-    return { tipo: 'pessoa', t, pos, rumo, vx, vz, modo, porta: m & 16 ? 'D' : 'E', carona: dono === MEU_CARRO ? null : dono };
+    return { tipo: 'pessoa', t, pos, rumo, vx, vz, modo, porta: m & 16 ? 'D' : 'E', carona: dono === MEU_CARRO ? null : dono, olhar: olhar === 0 ? null : ((olhar - 128) / 127) * Math.PI, noPredio: (m & 32) !== 0 };
   }
   return null;
 }

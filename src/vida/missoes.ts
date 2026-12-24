@@ -44,6 +44,8 @@ export class Missoes implements DaMultidao {
   /** Este ponto fica no asfalto? Ninguém corta a rua fora da faixa para chegar a um banco. */
   naPista: (x: number, z: number) => boolean = () => false;
   private readonly roteiros = new Map<Pessoa, Roteiro>();
+  /** Quem está na rua por conta de outro. */
+  readonly emprestadas = new Set<Pessoa>();
   private readonly ocupados = new Set<PontoDeGente>();
   private readonly r: Relogio = { dt: 0, daMultidao: true };
   private caminhos: Caminhos;
@@ -90,9 +92,25 @@ export class Missoes implements DaMultidao {
 
   /** Está dentro de algum lugar, e logo sai por uma porta perto de quem joga, se couber mais alguém na rua. */
   aguardar(p: Pessoa): void {
+    this.emprestadas.delete(p);
     this.roteiros.get(p)?.return();
     sumir(p);
     this.roteiros.set(p, this.viver(p, this.sair(p, null, p.sorte() * SAEM)));
+  }
+
+  /** Deixa de viver por conta própria: quem chama é que a leva. */
+  emprestar(p: Pessoa): void {
+    this.roteiros.get(p)?.return();
+    this.roteiros.delete(p);
+    this.emprestadas.add(p);
+    p.guia = 'cena';
+  }
+
+  /** Volta a viver por conta própria daqui de onde está, à vista de todos. */
+  seguirDaqui(p: Pessoa): void {
+    this.emprestadas.delete(p);
+    p.guia = 'mente';
+    this.roteiros.set(p, this.viver(p, null));
   }
 
   /** Quantas pessoas se veem na rua, sem contar esta. */

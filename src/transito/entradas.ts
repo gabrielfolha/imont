@@ -39,6 +39,8 @@ export class Entradas {
   readonly fora = new Set<Motorista>();
   /** Quantos carros comuns cabem na rua agora. */
   limite = Infinity;
+  /** O ônibus tem lugar nesta rua; quando não tem, ele vai embora sem ninguém ver. */
+  comOnibus = true;
   /** Nulo: o bairro inteiro. */
   foco: Foco | null = null;
   /** Dá para um carro surgir ou sumir aqui sem ninguém ver? */
@@ -65,7 +67,7 @@ export class Entradas {
   espalhar(aoEntrar: () => void): void {
     let cabem = this.limite;
     for (const m of [...this.fora]) {
-      if (!m.linha && cabem-- <= 0) continue;
+      if (m.linha ? !this.comOnibus : cabem-- <= 0) continue;
       const minhas = this.ruasDe(m);
       for (let i = 0; i < 60 && this.fora.has(m) && minhas.length; i++) {
         const via = this.sortear(minhas);
@@ -98,7 +100,7 @@ export class Entradas {
       // a rua esvazia de noite sem ninguém ver: vai embora quem já está fora de vista
       const demais = comuns > this.limite && !m.linha && !m.manobra && longe > foco.perto - foco.longe;
       // o ônibus cuja volta ficou para trás vai pegar outra; e quem não tem como dar a volta não fica ali para sempre
-      const perdido = (m.linha !== null && !m.linha.inteira) || m.semSaida;
+      const perdido = (m.linha !== null && !(m.linha.inteira && this.comOnibus)) || m.semSaida;
       const mofando = (m.imovel > PRESO || m.travado > TRAVADO) && !m.naVaga;
       // quem vem para uma vaga pode dar uma volta por fora
       if (longe > foco.longe || (!m.chegada && (longe > SOBRA || demais || perdido) && some()) || (mofando && some(this.foraDaTela))) {
@@ -108,7 +110,7 @@ export class Entradas {
     }
     const espera: Motorista[] = [];
     for (const m of this.fora) {
-      if (m.linha) for (let i = 0; i < TENTA && this.fora.has(m); i++) this.tentarPerto(m, foco, aoEntrar);
+      if (m.linha) for (let i = this.comOnibus ? 0 : TENTA; i < TENTA && this.fora.has(m); i++) this.tentarPerto(m, foco, aoEntrar);
       else espera.push(m);
     }
     for (let i = Math.min(TENTA * 3, (this.limite - comuns) * TENTA); i > 0 && espera.length; i--) {

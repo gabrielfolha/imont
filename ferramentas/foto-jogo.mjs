@@ -38,6 +38,7 @@ import * as dasTexturas from './roteiros-texturas.mjs';
 import * as doComercio from './roteiros-comercio.mjs';
 import * as doDestino from './roteiros-destino.mjs';
 import * as deJuntos from './roteiros-junto.mjs';
+import * as daRuaJunta from './roteiros-rua-junta.mjs';
 import * as daReplica from './roteiros-replica.mjs';
 import * as dosInteriores from './roteiros-interiores.mjs';
 
@@ -67,6 +68,7 @@ const roteiros = {
   ...doComercio,
   ...doDestino,
   ...deJuntos,
+  ...daRuaJunta,
   ...daReplica,
   ...dosInteriores,
 };

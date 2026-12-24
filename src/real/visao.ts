@@ -28,6 +28,8 @@ export class Visao {
   private y = OLHOS;
   private rumo = 0;
   private meia = 1;
+  /** Quem mais está olhando para esta rua: em sala, o que surge ou some não pode ser visto por nenhum deles. */
+  outros: readonly Visao[] = [];
 
   /** `chao` é a altura do chão: do alto de um morro se vê a rua de baixo por cima das casas. */
   constructor(private readonly predios: (x: number, z: number, raio: number) => readonly Predio[], private readonly chao: (x: number, z: number) => number) {}
@@ -43,20 +45,30 @@ export class Visao {
     Object.assign(this, { x, y, z, rumo, meia });
   }
 
-  escondido = (x: number, z: number): boolean => {
+  /** Outros olhos na mesma cidade. */
+  outra(): Visao {
+    return new Visao(this.predios, this.chao);
+  }
+
+  escondido = (x: number, z: number): boolean => this.naoVe(x, z) && this.outros.every((o) => o.naoVe(x, z));
+
+  /** O mesmo só daqui, seja lá o que os outros vejam. */
+  naoVe(x: number, z: number): boolean {
     const [dx, dz] = [x - this.x, z - this.z];
     const longe = Math.hypot(dx, dz);
     if (longe > LONGE) return true;
     if (longe < PERTO) return false;
     return (this.giro(dx, dz) > this.meia + FOLGA && longe > DE_COSTAS) || [-CORPO, CORPO].every((l) => this.tapado(x + (dz / longe) * l, z - (dx / longe) * l));
-  };
+  }
 
   /** Está fora do quadro, ainda que no espelho, ou atrás de uma parede? */
-  foraDaTela = (x: number, z: number): boolean => {
+  foraDaTela = (x: number, z: number): boolean => this.foraDaDaqui(x, z) && this.outros.every((o) => o.foraDaDaqui(x, z));
+
+  private foraDaDaqui(x: number, z: number): boolean {
     const [dx, dz] = [x - this.x, z - this.z];
     const longe = Math.hypot(dx, dz);
-    return longe > NO_ESPELHO && (this.giro(dx, dz) > this.meia + FOLGA || this.escondido(x, z));
-  };
+    return longe > NO_ESPELHO && (this.giro(dx, dz) > this.meia + FOLGA || this.naoVe(x, z));
+  }
 
   /** Quanto a câmera teria de virar para olhar nesta direção, em radianos. */
   private giro(dx: number, dz: number): number {

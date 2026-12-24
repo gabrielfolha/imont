@@ -17,6 +17,8 @@ const [PISA, SOME] = [40, 260];
 const SOMBRA_ATE = 40;
 /** Em quantos segundos some a diferença entre onde a porta o deixou e onde ele já está. */
 const EMENDA = 0.22;
+/** E em quantos segundos ele some na porta de um prédio que aqui não está aberto. */
+const SOME_EM = 0.25;
 
 /** O corpo de um amigo: anda, entra e sai do carro com as mesmas animações de quem joga. Só desenho. */
 export class Boneco {
@@ -28,6 +30,8 @@ export class Boneco {
   private y = 0;
   private dePerto = true;
   private emenda: [number, number] = [0, 0];
+  /** Entrou onde daqui não se vê: 1 é não estar mais na tela. */
+  private some: number | null = null;
 
   constructor(private readonly cena: Scene, cor: string, private readonly chao: ChaoPerto) {
     const aparencia = { ...UNIFORMES.manobrista, colete: cor };
@@ -53,6 +57,7 @@ export class Boneco {
 
   esconder(): void {
     this.corpo.malha.visible = false;
+    this.some = null;
   }
 
   /** Já está assim, sem passar pela porta: acabou de aparecer, ou a notícia se perdeu. */
@@ -97,8 +102,8 @@ export class Boneco {
     if (Math.hypot(...this.emenda) > 3) this.emenda = [0, 0];
   }
 
-  /** `carro` é aquele em que ele está ou de que chega perto; nulo se não está na tela com portas. */
-  desenhar(dt: number, e: EstadoDaPessoa, p: PoseDaPessoa, carro: CarroComPortas | null, olho: Vector3): void {
+  /** `carro` é aquele em que ele está ou de que chega perto; nulo se não está na tela com portas. `dentro`: passou por uma porta que aqui está fechada. */
+  desenhar(dt: number, e: EstadoDaPessoa, p: PoseDaPessoa, carro: CarroComPortas | null, olho: Vector3, dentro = false): void {
     if (carro?.modelo !== this.carro?.modelo) {
       this.porta.largar();
       // sem carro na tela, quem estava dentro dele some com ele
@@ -111,6 +116,8 @@ export class Boneco {
     const longe = Math.hypot(onde[0] - olho.x, onde[1] + 1 - olho.y, onde[2] - olho.z);
     this.dePerto = longe < PISA;
     this.corpo.malha.visible = longe < SOME && (carro !== null || e.modo === 'aPe' || e.modo === 'entrando');
+    this.some = this.some === null ? Number(dentro) : Math.min(1, Math.max(0, this.some + (dentro ? dt : -dt) / SOME_EM));
+    if (this.some === 1) this.corpo.malha.visible = false;
     if (!this.visivel) return void (this.modo = null);
     this.acompanhar(dt, e, p);
     this.detalhar(longe);
@@ -122,7 +129,7 @@ export class Boneco {
     this.emenda = [this.emenda[0] * sobra, this.emenda[1] * sobra];
     const [x, z] = [p.pos[0] + this.emenda[0], p.pos[2] + this.emenda[1]];
     this.animador.atualizar(dt, { x, y: this.y, z, rumo: p.rumo, vx: p.vx, vz: p.vz });
-    this.corpo.sumida = sumico(olho, [x, this.y, z]);
+    this.corpo.sumida = Math.max(this.some, sumico(olho, [x, this.y, z]));
     this.corpo.mostrar(this.animador.armacao, [x, this.y + 0.9, z]);
   }
 

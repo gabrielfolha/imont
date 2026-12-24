@@ -3,16 +3,17 @@
 //   com ?local as duas são abas do mesmo navegador, sem internet (&rede=ruim imita 150 ms de ida e volta com perda);
 //   sem nada, são dois navegadores separados, ligados pela internet como dois jogadores de verdade
 
-const local = () => /[?&]local/.test(process.env.IMONT_CONSULTA ?? '');
-const n = (v, casas = 2) => +Number(v).toFixed(casas);
+export const local = () => /[?&]local/.test(process.env.IMONT_CONSULTA ?? '');
+export const n = (v, casas = 2) => +Number(v).toFixed(casas);
 /** Uma rua do centro, de comércio dos dois lados: um ponto dela e para que lado ela vai. */
-const RUA = { x: -10.7, z: 134, dx: 0.891, dz: -0.454 };
-const naRua = (ao, lado = 0) => [RUA.x + RUA.dx * ao + RUA.dz * lado, RUA.z + RUA.dz * ao - RUA.dx * lado, Math.atan2(RUA.dx, RUA.dz)];
+export const RUA = { x: -10.7, z: 134, dx: 0.891, dz: -0.454 };
+export const naRua = (ao, lado = 0) => [RUA.x + RUA.dx * ao + RUA.dz * lado, RUA.z + RUA.dz * ao - RUA.dx * lado, Math.atan2(RUA.dx, RUA.dz)];
 
-/** Abre a segunda janela no link da sala. */
-async function segunda(pagina, link) {
-  const contexto = local() ? pagina.context() : await pagina.context().browser().newContext({ viewport: pagina.viewportSize() });
+/** Abre outra janela no link da sala; `tela` é o tamanho dela, se não for o da primeira. */
+export async function segunda(pagina, link, tela = null) {
+  const contexto = local() ? pagina.context() : await pagina.context().browser().newContext({ viewport: tela ?? pagina.viewportSize() });
   const outra = await contexto.newPage();
+  if (tela) await outra.setViewportSize(tela);
   const erros = [];
   outra.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/AudioContext was not allowed/.test(m.text()) && erros.push(m.text()));
   outra.on('pageerror', (e) => erros.push(`exceção: ${e.message}`));
@@ -22,15 +23,15 @@ async function segunda(pagina, link) {
   return { outra, erros };
 }
 
-const botao = (p, nome) => p.getByRole('button', { name: nome }).first().click({ timeout: 8000 });
-const esperar = (p, f, arg, timeout = 30_000) => p.waitForFunction(f, arg, { timeout });
-const naSala = (p) => p.evaluate(() => {
+export const botao = (p, nome) => p.getByRole('button', { name: nome }).first().click({ timeout: 8000 });
+export const esperar = (p, f, arg, timeout = 30_000) => p.waitForFunction(f, arg, { timeout });
+export const naSala = (p) => p.evaluate(() => {
   const { junto } = window.__imont.jogo;
   return junto && { ordem: junto.sala.ordem, amigos: junto.sala.amigos.map((m) => `${m.nome}#${m.ordem}`), minuto: +junto.sala.minuto.toFixed(2), certa: junto.sala.certa };
 });
 
 /** Cria a sala numa janela, entra pela outra e devolve as duas jogando. */
-async function juntar(pagina, foto) {
+export async function juntar(pagina, foto, tela = null) {
   if (local()) await pagina.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);
   await botao(pagina, /^Jogar junto/);
   await pagina.locator('.jogarJunto .apelido input').fill('Ana');
@@ -39,7 +40,7 @@ async function juntar(pagina, foto) {
   await esperar(pagina, () => window.__imont.jogo.junto);
   const link = await pagina.locator('.linkDaSala').inputValue();
   if (foto) await foto('junto-1-criada');
-  const { outra, erros } = await segunda(pagina, link);
+  const { outra, erros } = await segunda(pagina, link, tela);
   const fotoB = (nome) => outra.screenshot({ path: new URL(`./saida/jogo-${nome}.png`, import.meta.url).pathname });
   await outra.locator('.jogarJunto .apelido input').fill('Beto');
   if (foto) await fotoB('junto-2-convite');
@@ -60,11 +61,11 @@ async function juntar(pagina, foto) {
   await botao(pagina, /^Voltar/);
   await botao(pagina, /^(Continuar|Jogar)$/);
   await outra.evaluate(() => window.__imont.jogo.pausar(false));
-  return { outra, erros, fotoB, fotos: (nome) => Promise.all([foto?.(`${nome}-ana`) ?? pagina.screenshot(), fotoB(`${nome}-beto`)]) };
+  return { outra, erros, link, fotoB, fotos: (nome) => Promise.all([foto?.(`${nome}-ana`) ?? pagina.screenshot(), fotoB(`${nome}-beto`)]) };
 }
 
 /** Põe o carro parado num lugar, e confere que ele chegou e tem chão. */
-const por = async (p, lugar) => {
+export const por = async (p, lugar) => {
   const onde = await p.evaluate(async ([x, z, r]) => {
     const { jogo } = window.__imont;
     const { passeio, cidade } = jogo;
@@ -113,7 +114,7 @@ function comparar(vivido, visto) {
   return { quadros: erros.length, metadeAte: n(erros[erros.length >> 1] ?? NaN), quaseTodosAte: n(erros[Math.floor(erros.length * 0.95)] ?? NaN), pior: n(erros.at(-1) ?? NaN) };
 }
 
-const medidas = (p) => p.evaluate(async () => {
+export const medidas = (p) => p.evaluate(async () => {
   const { jogo } = window.__imont;
   const { sala } = jogo.junto;
   const antes = { e: sala.enviados, r: sala.amigos.reduce((s, m) => s + m.bytes, 0), t: performance.now() };
@@ -121,11 +122,11 @@ const medidas = (p) => p.evaluate(async () => {
   const s = (performance.now() - antes.t) / 1000;
   return {
     enviaPorSegundo: Math.round((sala.enviados - antes.e) / s), recebePorSegundo: Math.round((sala.amigos.reduce((x, m) => x + m.bytes, 0) - antes.r) / s), idaEVoltaMs: Math.round(sala.amigos[0].demora * 1000),
-    custoMsPorQuadro: +jogo.junto.custo.toFixed(2), fps: Math.round(jogo.medidor.fps), cpuMs: +jogo.medidor.cpuMs.toFixed(1),
+    custoMsPorQuadro: +jogo.junto.custo.toFixed(2), daRuaMs: +jogo.junto.custoDaRua.toFixed(2), rua: jogo.junto.rua && { ...jogo.junto.rua.naTela, ...jogo.junto.rua.contas }, fps: Math.round(jogo.medidor.fps), cpuMs: +jogo.medidor.cpuMs.toFixed(1),
   };
 });
 
-const fim = (erros) => console.log(erros.length ? `CONSOLE DA SEGUNDA:\n${[...new Set(erros)].join('\n')}` : 'console da segunda limpo');
+export const fim = (erros) => console.log(erros.length ? `CONSOLE DA SEGUNDA:\n${[...new Set(erros)].join('\n')}` : 'console da segunda limpo');
 
 /** Um vê o outro dirigir, a hora e os sinais são os mesmos, e um desce do carro na frente do outro. */
 export async function junto({ pagina, foto }) {
