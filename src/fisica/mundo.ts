@@ -76,6 +76,8 @@ export class Mundo {
   espelhos: EspelhoTocado[] = [];
   /** Carros que se tocam agora, também por meio do que caiu em cima dos dois: um não dorme sem o outro. */
   juntos: [Movel, Movel][] = [];
+  /** Dois que passam um por dentro do outro: um não toca no outro, e continuam a tocar em todo o resto. */
+  semContato: (a: Movel, b: Movel) => boolean = () => false;
   /** Carros em que alguma coisa solta ainda se mexe: ela os acordaria no passo seguinte. */
   readonly inquietos = new Set<Movel>();
   /** Onde o fundo ou o para-choque raspou no chão no último passo. */
@@ -338,6 +340,7 @@ export class Mundo {
       const [c1, c2] = [J.wrapPointer(p1, J.Body), J.wrapPointer(p2, J.Body)];
       const [m1, m2] = [c1, c2].map((c) => this.moveis.get(c.GetID().GetIndexAndSequenceNumber()));
       if ((!m1 && !m2) || [c1, c2].some((c) => c.GetObjectLayer() === CAMADA.chao)) return J.ValidateResult_AcceptAllContactsForThisBodyPair;
+      if (m1 && m2 && this.semContato(m1, m2)) return J.ValidateResult_RejectAllContactsForThisBodyPair;
       const r = J.wrapPointer(pr, J.CollideShapeResult);
       const [e1, e2] = [m1 ? espelhoDe(c1, r.mSubShapeID1) : 0, m2 ? espelhoDe(c2, r.mSubShapeID2) : 0];
       if (!e1 && !e2) return J.ValidateResult_AcceptContact;

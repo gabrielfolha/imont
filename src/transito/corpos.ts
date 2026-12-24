@@ -73,6 +73,7 @@ const entre = (a: V3, b: V3, u: number): V3 => somaVezes(a, sub(b, a), u);
  */
 export class Corpos implements NoPasso {
   private readonly todos = new Map<Motorista, Corpo>();
+  private readonly donos = new WeakMap<Movel, Motorista>();
   private readonly temp: { pos: JoltModulo.RVec3; rot: JoltModulo.Quat };
   private readonly sorte = sorteio(47);
   escondido: (x: number, z: number) => boolean = () => true;
@@ -85,6 +86,11 @@ export class Corpos implements NoPasso {
   ) {
     this.temp = { pos: new mundo.J.RVec3(0, 0, 0), rot: new mundo.J.Quat(0, 0, 0, 1) };
     mundo.noPasso.add(this);
+    // dois que travaram passam um pelo outro; em quem joga, os dois continuam a bater
+    mundo.semContato = (a, b) => {
+      const [m, o] = [this.donos.get(a), this.donos.get(b)];
+      return !!m && !!o && m.atravessa.has(o);
+    };
   }
 
   get quantos(): number {
@@ -118,8 +124,7 @@ export class Corpos implements NoPasso {
       const p = m.pose;
       const longe = Math.hypot(p.x - x, p.z - z);
       if (c?.solto) this.depoisDaBatida(c, longe, dt);
-      // dois que travaram passam um pelo outro: até lá são só desenho
-      else if (!transito.naRua(m) || longe > PERTO.sai || m.atravessa.size) this.largar(m);
+      else if (!transito.naRua(m) || longe > PERTO.sai) this.largar(m);
       else {
         if (!c && longe < PERTO.entra) c = this.pegar(m);
         if (c) this.preparar(c, dt);
@@ -138,6 +143,7 @@ export class Corpos implements NoPasso {
     const foto = carro.foto();
     const c: Corpo = { m, carro, solto: false, de, ate: de, t: 0, vel: [0, 0, 0], giro: [0, 0, 0], semToque: 9, antes: foto, agora: foto, desde: 0, parado: 0, tenta: 0, calado: 0, segue: 0, volta: null };
     this.todos.set(m, c);
+    this.donos.set(carro, m);
     return c;
   }
 
