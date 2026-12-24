@@ -54,3 +54,16 @@ describe('rua de 6 m com carro parado dos dois lados', () => {
     expect(fiscal.desvios).toBeGreaterThan(20);
   }, 120_000);
 });
+
+describe('rua ainda mais apertada, com fila dos dois lados', () => {
+  // sorteios em que, antes de esperarem no vão de um lado só, alguém ficava 37 e 47 s parado
+  it.each([8, 15])('cinco minutos: ninguém encosta, e ninguém espera mais de meio minuto (%i)', (semente) => {
+    const { t, parados, passo } = ruaCheia(semente);
+    const fiscal = new Fiscal(t, parados, 32);
+    for (let k = 0; k < 300 / PASSO_RUA; k++) {
+      passo();
+      fiscal.olhar();
+    }
+    expect(fiscal.problemas).toEqual([]);
+  }, 120_000);
+});
