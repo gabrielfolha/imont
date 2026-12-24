@@ -121,6 +121,7 @@ export class Boneco {
     const sobra = Math.exp(-dt / EMENDA);
     this.emenda = [this.emenda[0] * sobra, this.emenda[1] * sobra];
     const [x, z] = [p.pos[0] + this.emenda[0], p.pos[2] + this.emenda[1]];
+    this.animador.encara = Math.abs(e.olha) > 0.05 ? { h: e.olha, v: 0 } : null;
     this.animador.atualizar(dt, { x, y: this.y, z, rumo: p.rumo, vx: p.vx, vz: p.vz });
     this.corpo.sumida = sumico(olho, [x, this.y, z]);
     this.corpo.mostrar(this.animador.armacao, [x, this.y + 0.9, z]);

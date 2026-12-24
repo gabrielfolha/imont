@@ -40,6 +40,6 @@ export function euMesmo({ quem }: Pick<APe, 'quem'>, t: number, andando = true, 
   const { modo } = quem;
   return {
     tipo: 'pessoa', t, pos: [x, y, z], rumo: Math.atan2(Math.sin(rumo), Math.cos(rumo)), vx: andando ? vx : 0, vz: andando ? vz : 0,
-    modo: modo === 'indo' ? 'aPe' : modo, porta: quem.porta.passandoPor ?? quem.porta.banco, carona,
+    modo: modo === 'indo' ? 'aPe' : modo, porta: quem.porta.passandoPor ?? quem.porta.banco, carona, olha: quem.animador.encara?.h ?? 0,
   };
 }

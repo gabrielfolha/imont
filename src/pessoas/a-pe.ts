@@ -7,7 +7,10 @@ import type { Pose } from '../mapa/vaga';
 import type { ComandoAPe } from './andante';
 import type { Multidao } from './mente/multidao';
 import { ALCANCE, type Avisar, Manobrista } from './manobrista';
+import { menorAngulo } from './anim/passos';
+import { degrau } from './corpo/tecelao';
 import { sumico } from './sumir';
+import { limitar } from '../fisica/matematica';
 
 /** Tempo de voo entre a câmera do carro e a de quem está a pé, em segundos. */
 const VOO = 0.7;
@@ -17,6 +20,8 @@ const ANDANDO = 0.25;
 const DE_LADO = 1.1;
 /** E ganha o que a missão espera que ele pegue, se estiver tão perto quanto os outros, em metros. */
 const ESPERADO = 0.8;
+/** Para onde ele olha com a câmera, em radianos do corpo dele: menos que isto não conta, o máximo do pescoço, e onde desiste de olhar para trás. */
+const OLHA = { menos: 0.2, max: 1.1, some: [1.7, 2.5] } as const;
 
 /** O jogador fora do carro: o personagem, a câmera dele e a passagem de uma câmera para a outra. */
 export class APe {
@@ -177,6 +182,16 @@ export class APe {
     const { quem } = this;
     const sentado = quem.modo === 'dentro';
     quem.corpo.sumida = !sentado && this.olho ? sumico(this.olho, quem.naPorta?.pe ?? quem.pe, true) : 0;
+    quem.animador.encara = quem.modo === 'aPe' && !esperando && !quem.ocupado ? this.paraOnde() : null;
     quem.posar(dt, dosOlhos && sentado, esperando);
+  }
+
+  /** Quem joga olha em volta com a câmera, e a cabeça dele vai junto até onde o pescoço deixa. Com ela às costas ou de frente para ele, ele olha à toa. */
+  private paraOnde(): { h: number; v: number } | null {
+    const { camera, quem } = this;
+    const h = menorAngulo(camera.rumo - quem.rumo);
+    if (Math.abs(h) < OLHA.menos && quem.rapidez < 0.1) return null;
+    const some = degrau(OLHA.some[1], OLHA.some[0], Math.abs(h));
+    return some > 0 ? { h: limitar(h * 0.85, -OLHA.max, OLHA.max) * some, v: limitar(-camera.altura * 0.7, -0.35, 0.4) * some } : null;
   }
 }

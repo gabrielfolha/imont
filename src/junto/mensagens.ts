@@ -47,12 +47,14 @@ export interface EstadoDaPessoa {
   porta: 'E' | 'D';
   /** De quem é o carro em que está ou vai entrar, pelo número de chegada; nulo é o próprio. */
   carona: number | null;
+  /** Para que lado do próprio corpo olha, em radianos; 0 é para a frente. */
+  olha: number;
 }
 
 export type Estado = EstadoDoCarro | EstadoDaPessoa;
 
 /** Até onde cada número faz sentido: a cidade em metros, a velocidade em m/s e o giro em rad/s. */
-const FAIXA = { chao: 30_000, alto: 2000, vel: 90, giro: 20, rodas: 320, subida: 0.6 } as const;
+const FAIXA = { chao: 30_000, alto: 2000, vel: 90, giro: 20, rodas: 320, subida: 0.6, olha: 1.3 } as const;
 const [TIPO_CARRO, TIPO_PESSOA] = [0xc1, 0xa1];
 export const TAMANHO = { carro: 50, pessoa: 30 } as const;
 const MEU_CARRO = 0xffff;
@@ -89,8 +91,10 @@ export function escrever(e: Estado): Uint8Array {
     u8(MODOS.indexOf(e.modo) | (e.porta === 'D' ? 16 : 0));
     v.setUint16(o, e.carona ?? MEU_CARRO);
     o += 2;
+    v.setInt8(o, Math.round(limitar(e.olha / FAIXA.olha, -1, 1) * 127));
     // reservado para o que a pessoa leva na mão
-    v.setUint32(o, 0);
+    v.setUint8(o + 1, 0);
+    v.setUint16(o + 2, 0);
     o += 4;
   }
   return new Uint8Array(buffer, 0, o);
@@ -139,9 +143,10 @@ export function ler(bruto: unknown): Estado | null {
     const m = u8();
     const modo = MODOS[m & 15];
     const dono = v.getUint16(o);
+    const olha = limitar(v.getInt8(o + 2) / 127, -1, 1) * FAIXA.olha;
     // ninguém corre a pé mais que isto
     if (!modo || Math.hypot(vx, vz) > 12) return null;
-    return { tipo: 'pessoa', t, pos, rumo, vx, vz, modo, porta: m & 16 ? 'D' : 'E', carona: dono === MEU_CARRO ? null : dono };
+    return { tipo: 'pessoa', t, pos, rumo, vx, vz, modo, porta: m & 16 ? 'D' : 'E', carona: dono === MEU_CARRO ? null : dono, olha };
   }
   return null;
 }

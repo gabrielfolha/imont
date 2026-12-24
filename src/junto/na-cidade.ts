@@ -8,6 +8,7 @@ import { lerVisuais } from '../garagem/visual';
 import { escreverMetros } from '../jogo/falta';
 import { PASSO } from '../jogo/partida';
 import { farolDoJogador } from '../noite/farol';
+import { menorAngulo } from '../pessoas/anim/passos';
 import { type Forma2, distancia, formaDoCarro } from '../pessoas/mente/plano';
 import { type CarroVisto, carroNaRua } from '../pessoas/mente/transito-perto';
 import type { CarroComPortas } from '../pessoas/pela-porta';
@@ -88,7 +89,7 @@ export class NaCidade implements OuvinteDaSala {
   private readonly etiquetas = new Nomes();
   private readonly relogio: ReturnType<typeof setInterval>;
   private readonly entrei = agora();
-  private readonly contei = { carro: -1e3, pessoa: -1e3, modo: '' };
+  private readonly contei = { carro: -1e3, pessoa: -1e3, modo: '', rumo: 0, mexia: false };
   private meu = '';
   private olhar = 0;
   /** O carro de amigo ao alcance da mão. */
@@ -275,8 +276,12 @@ export class NaCidade implements OuvinteDaSala {
     // o que ele faz na porta é contado na hora
     const modo = `${quem.modo} ${jogando}`;
     const aPe = quem.modo === 'aPe' || quem.modo === 'indo';
-    if (modo === contei.modo && t - contei.pessoa < (jogando && aPe && quem.andante.rapidez > 0.02 ? CONTA.andando : CONTA.quieto) - FOLGA) return;
+    // virar no lugar também é andar, e a hora em que ele para é contada para o amigo não passar do ponto
+    const mexe = jogando && aPe && (quem.andante.rapidez > 0.02 || Math.abs(menorAngulo(quem.andante.rumo - contei.rumo)) > 0.02);
+    if (modo === contei.modo && mexe === contei.mexia && t - contei.pessoa < (mexe ? CONTA.andando : CONTA.quieto) - FOLGA) return;
     contei.modo = modo;
+    contei.mexia = mexe;
+    contei.rumo = quem.andante.rumo;
     this.contarPessoa(t, jogando);
   }
 
