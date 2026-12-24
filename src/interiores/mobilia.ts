@@ -181,9 +181,11 @@ class Arrumador {
     const lugares = [[cu, cv], [cu, cv + 0.6], [cu, cv - 0.6], [cu + 0.7, cv], [cu - 0.7, cv], [r[0] + 1.1, r[1] + 1.3], [r[2] - 1.1, r[3] - 1.3], [r[0] + 1.1, r[3] - 1.3], [r[2] - 1.1, r[1] + 1.3]] as const;
     for (const [u, v] of lugares) for (const giro of this.chance(0.5) ? [0, 1] as const : [1, 0] as const) {
       if (!this.soltar(s, { tipo, l, f, tinta }, u, v, giro)) continue;
-      const [du, dv] = giro ? [f / 2, l / 2] : [l / 2, f / 2];
-      // quem não couber fica sem cadeira
-      for (const [a, b, g] of giro ? [[-du - 0.2, 0.28, 1], [-du - 0.2, -0.28, 1], [du + 0.2, 0.28, 3], [du + 0.2, -0.28, 3]] as const : [[0.28, -dv - 0.2, 0], [-0.28, -dv - 0.2, 0], [0.28, dv + 0.2, 2], [-0.28, dv + 0.2, 2]] as const) this.soltar(s, { tipo: 'cadeira', tinta }, u + a, v + b, g);
+      // a de jantar já vem com as cadeiras dela
+      if (tipo === 'mesaJantar') return true;
+      const [d, k] = [f / 2 + 0.23, Math.max(0.23, l / 4)];
+      // onde não couber cadeira, a mesa fica sem ela
+      for (const [a, b, g] of giro ? [[-d, k, 1], [-d, -k, 1], [d, k, 3], [d, -k, 3]] as const : [[k, -d, 0], [-k, -d, 0], [k, d, 2], [-k, d, 2]] as const) this.soltar(s, { tipo: 'cadeira', tinta }, u + a, v + b, g);
       return true;
     }
     return false;
@@ -249,7 +251,18 @@ const sala: Receita = (a, s, todos) => {
   } else a.encostar(s, [{ tipo: 'sofa', l: 1.5, tinta: 'sofa' }], { janela: true, onde: 'canto' });
   if (area > 11 && a.chance(0.5)) a.encostar(s, [{ tipo: 'poltrona', tinta: 'sofa' }], { onde: 'canto', janela: true });
   const cozinha = todos.find((o) => o.q.papel === 'cozinha');
-  if (area > 13 && (!cozinha || areaDe(cozinha.r) < 9)) a.mesa(s, 'mesa', 1.2, 0.75, 'movel');
+  if (area > 13 && (!cozinha || areaDe(cozinha.r) < 9 || area > 24)) a.mesa(s, 'mesa', area > 24 ? 1.7 : 1.2, area > 24 ? 0.9 : 0.75, 'movel');
+  // a sala grande demais para um sofá só
+  if (area > 24) {
+    a.encostar(s, [{ tipo: 'comoda', tinta: 'movel' }], { onde: 'meio' });
+    a.encostar(s, [{ tipo: 'poltrona', tinta: 'sofa' }, { tipo: 'planta' }], { janela: true });
+    a.encostar(s, [{ tipo: 'quadro', l: 0.9, a: 0.6 }], { onde: 'meio' });
+  }
+  if (area > 38) {
+    a.encostar(s, [{ tipo: 'estante', tinta: 'movel' }, { tipo: 'estante', tinta: 'movel' }], { onde: 'meio' });
+    a.encostar(s, [{ tipo: 'sofa', l: 2, tinta: 'sofa' }], { janela: true, onde: 'meio' });
+    a.encostar(s, [{ tipo: 'escrivaninha', l: 1, tinta: 'movel' }], { janela: true, onde: 'canto' });
+  }
   // sem cozinha separada, ela é aqui mesmo
   if (!cozinha) cozinhar(a, s);
   if (a.chance(classe === 2 ? 0.1 : 0.4)) a.encostar(s, [{ tipo: 'rede', l: Math.min(2.6, compridas(s) - 0.2), a: Math.min(1.7, s.p.pe - 0.5), tinta: 'pano' }], { folga: 0.25, janela: true });
@@ -442,7 +455,6 @@ const loja = (ramo: string): Receita => (a, s) => {
     const [u, v] = [r[0] + 1 + a.sorte() * Math.max(0, largura(r) - 2), r[1] + 1.2 + a.sorte() * Math.max(0, fundura(r) - 2.4)];
     for (const [du, dv] of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.9], [0, -0.9]] as const) {
       if (!a.soltar(s, { tipo: ramo === 'escola' ? 'escrivaninha' : 'mesaJantar', l: 0.8, f: 0.7, tinta: 'movel' }, u + du, v + dv, 0)) continue;
-      for (const [b, g] of [[-0.55, 0], [0.55, 2]] as const) a.soltar(s, { tipo: 'cadeira', tinta: 'movel' }, u + du, v + dv + b, g);
       break;
     }
   }

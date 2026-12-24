@@ -31,6 +31,7 @@ async function chegar(pagina) {
         const [x, , z] = noMapa(l, [u, 0, v]);
         jogo.indoPara = { x, z };
         await cidade.esperar(x, z);
+        for (let k = 0; k < 100 && jogo.passeio.mundo.alturaAbaixo(x, l.y + 2.4, z, 12) === null; k++) await new Promise((r) => setTimeout(r, 50));
         jogo.aPe.comecar({ x, z, rumo: l.rumo + Math.PI }, jogo.passeio.mundo.alturaAbaixo(x, l.y + 2.4, z, 12) ?? l.y);
         jogo.aPe.camera.comecar(l.rumo + Math.PI);
         jogo.indoPara = null;
@@ -107,15 +108,30 @@ async function escolher(pagina, pedidos) {
   return tem;
 }
 
-/** Vistas de cada cômodo: da quina mais longe do meio, na altura dos olhos. */
+/** Vistas de cada cômodo, na altura dos olhos: da quina de onde mais se vê, com quem joga num pedaço livre do chão. */
 const vistasDe = (pagina) => na(pagina, () => {
   const { m } = window.__imont.jogo.interiores.atual;
+  const caixas = Array.from({ length: m.caixas.length / 6 }, (_, i) => m.caixas.slice(i * 6, i * 6 + 6));
+  const bate = ([x, y, z], folga) => caixas.some(([cx, cy, cz, a, b, c]) => Math.abs(x - cx) < a + folga && Math.abs(y - cy) < b && Math.abs(z - cz) < c + folga);
+  const ateOnde = (p, q) => {
+    for (let t = 0; t < 1; t += 0.04) if (bate(p.map((v, k) => v + (q[k] - v) * t), 0.05)) return t;
+    return 1;
+  };
   const vistos = new Set();
   return m.comodos.flatMap(({ nome, area: [x0, z0, x1, z1], y, pe }) => {
     if (vistos.has(nome + Math.round(y)) || (x1 - x0) * (z1 - z0) < 2.2 || ['vazio', 'sob', 'patamar'].includes(nome)) return [];
     vistos.add(nome + Math.round(y));
-    const d = 0.22;
-    return [{ nome: `${nome}${y > 1 ? '-cima' : ''}`, de: [x0 + d, y + Math.min(1.75, pe - 0.3), z1 - d], para: [x1 - 0.6, y + 0.75, z0 + 0.6], pe: [(x0 + x1) / 2, y + 0.05, (z0 + z1) / 2] }];
+    const olho = y + Math.min(1.75, pe - 0.3);
+    const quinas = [0.22, 0.75].flatMap((d) => [[x0 + d, z1 - d, x1 - 0.5, z0 + 0.5], [x1 - d, z1 - d, x0 + 0.5, z0 + 0.5], [x0 + d, z0 + d, x1 - 0.5, z1 - 0.5], [x1 - d, z0 + d, x0 + 0.5, z1 - 0.5]].map(([a, b, p, q]) => ({ de: [a, olho, b], para: [p, y + 0.9, q], d })));
+    const nota = ({ de, para, d }) => ateOnde(de, para) * Math.hypot(para[0] - de[0], para[2] - de[2]) - d;
+    const { de, para } = quinas.reduce((a, b) => (nota(b) > nota(a) ? b : a));
+    let livre = null;
+    for (let x = x0 + 0.4; x < x1 - 0.3; x += 0.2) for (let z = z0 + 0.4; z < z1 - 0.3; z += 0.2) {
+      if ([0.2, 0.6, 1, 1.5].some((h) => bate([x, y + h, z], 0.28))) continue;
+      const longe = Math.abs(Math.hypot(x - de[0], z - de[2]) - 2.6) + Math.hypot(x - (x0 + x1) / 2, z - (z0 + z1) / 2) * 0.3;
+      if (!livre || longe < livre.longe) livre = { x, z, longe };
+    }
+    return livre ? [{ nome: `${nome}${y > 1 ? '-cima' : ''}`, de, para, pe: [livre.x, y + 0.05, livre.z] }] : [];
   });
 });
 
@@ -146,6 +162,11 @@ async function visitar(pagina, foto, nome, e, { noite = false, comodos = 4 } = {
     await na(pagina, (q) => { window.__dentro.pe(q.pe, 2.4); window.__dentro.olhar(q.de, q.para); }, v);
     await pagina.waitForTimeout(700);
     await foto(`dentro-${nome}-${v.nome}${fim}`);
+    if (noite || !/banheiro|cozinha|quarto/.test(v.nome)) continue;
+    // com a câmera de quem joga, que é a que importa em cômodo pequeno
+    await na(pagina, () => window.__dentro.soltar());
+    await pagina.waitForTimeout(900);
+    await foto(`dentro-${nome}-${v.nome}-jogando`);
   }
   const { desenhos, triangulos, gpuMs, cpuMs } = await na(pagina, () => window.__imont.estado);
   console.log(`   lá dentro: ${desenhos} desenhos, ${triangulos} triângulos, GPU ${gpuMs?.toFixed?.(1)} ms, CPU ${cpuMs?.toFixed?.(1)} ms`);

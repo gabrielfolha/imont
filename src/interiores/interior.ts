@@ -11,7 +11,7 @@ import { levar, levarObjeto, trazer } from '../mapa/pedaco';
 import { janelaAcesa } from '../noite/janelas';
 import type { Cidade } from '../real/cidade';
 import type { MalhaCrua } from '../real/fachadas';
-import { type Batente, PortaDeAco } from './folhas';
+import { type Batente, PortaDeAco, PortaDeVidro } from './folhas';
 import type { Furos } from './furos';
 import type { LuzDeDentro } from './luz';
 import type { Montagem } from './montar';
@@ -122,7 +122,7 @@ export class Interior {
       caixas.push({ nome: 'parede', forma: { tipo: 'caixa', meia: [a, b, c] }, pos: [x, y, z], rot: [0, 0, 0, 1] });
     }
     for (const [i, { folha, malhas, entrada }] of m.folhas.entries()) {
-      const porta = folha.tinta === 'aco' ? new PortaDeAco(folha) : new Porta(folha, caixas);
+      const porta = folha.tinta === 'aco' ? new PortaDeAco(folha) : folha.tipo === 'correr' ? new PortaDeVidro(folha, folha.s0 + folha.s1 < 0 ? -1 : 1) : new Porta(folha, caixas);
       const grupo = new Group();
       grupo.add(...malhas.map((c) => this.malha(c)));
       this.raiz.add(grupo);

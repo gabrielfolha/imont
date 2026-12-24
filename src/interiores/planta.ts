@@ -158,10 +158,8 @@ function pavimento(n: number, y: number, pe: number, quartos: Quarto[], paredes:
     for (const v of [...w.vaos].sort((p, q) => p.de - q.de)) {
       if ((v.base ?? 0) > 0) continue;
       grade.tapar(deitar(s, v.de));
-      // da porta de correr metade é vidro parado
-      if (v.tipo === 'correr') grade.tapar(deitar(v.de, (v.de + v.ate) / 2));
       s = v.ate;
-      const m = v.tipo === 'correr' ? (v.de + v.ate) / 2 + (v.ate - v.de) / 4 : (v.de + v.ate) / 2;
+      const m = (v.de + v.ate) / 2;
       for (const k of [-1, 1]) {
         const t = w.em + k * (w.g / 2 + 0.36);
         const p = w.eixo === 'v' ? [m, t] as const : [t, m] as const;
@@ -312,8 +310,7 @@ export function planejar(k: Unidade, nivel = 0): Interno | string {
     abrirPortas(quartos, portas, paredes, pes[0]!, sorte, () => ({}));
     abrirJanelas(quartos, regiao, paredes, pes[0]!);
     const lancesDaqui = caixa ? lances(0) : [];
-    const meio = entrada.tipo === 'correr' ? (de + ate) / 2 + (ate - de) / 4 : (de + ate) / 2;
-    pavimentos.push(pavimento(0, 0, pes[0]!, quartos, paredes, lancesDaqui.map((l) => l.r), [[meio, base.r[1] + base.bordas.v0.g / 2 + 0.4], ...(caixa ? [peDoLance(lancesDaqui[0]!)] : [])]));
+    pavimentos.push(pavimento(0, 0, pes[0]!, quartos, paredes, lancesDaqui.map((l) => l.r), [[(de + ate) / 2, base.r[1] + base.bordas.v0.g / 2 + 0.4], ...(caixa ? [peDoLance(lancesDaqui[0]!)] : [])]));
   }
   sobem.forEach((_, i) => {
     const n = i + 1;

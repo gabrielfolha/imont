@@ -2,7 +2,7 @@ import type { BufferAttribute, Material, Mesh, Vector4 } from 'three';
 import { ambientar, salaEm } from '../casa/claridade';
 import { Desenho, acabar, desenharFolha } from '../casa/desenho';
 import type { Andar, Parede, Planta, Vao } from '../casa/formato';
-import { type Folha, construir } from '../casa/obra';
+import { type Folha, construir, dimensoes } from '../casa/obra';
 import type { Classe } from '../cenario/camadas';
 import { acabamento } from '../cenario/camadas';
 import { Malha, type MateriaisMalha } from '../cenario/malha';
@@ -217,20 +217,25 @@ export function montarInterior(id: string, k: Unidade, nivel: number): Montagem 
   const { planta, entrada, feitio } = q;
   const comodos = planta.andares.flatMap((a) => a.comodos.map((c) => ({ nome: c.nome, area: [...c.area] as [number, number, number, number], y: a.y, pe: a.pe })));
   if (comodos.length > TABELAS.salas - 1) return 'grande demais';
-  const obra = construir(planta);
+  // a porta de vidro da entrada é de duas folhas, que se abrem para os lados: na parede fica só o vão
+  const deVidro = planta.andares[0]!.paredes.flatMap((w) => w.vaos ?? []).find((v) => v.tipo === 'correr');
+  const vazada: Planta = deVidro ? { ...planta, andares: planta.andares.map((a, n) => (n ? a : { ...a, paredes: a.paredes.map((w) => (w.vaos?.includes(deVidro) ? { ...w, vaos: w.vaos.map((v) => (v === deVidro ? { ...v, tipo: 'vazio' as const } : v)) } : w)) })) } : planta;
+  const obra = construir(vazada);
+  const lidas = [...obra.folhas];
+  if (deVidro) for (const [s0, s1] of [[deVidro.de, (deVidro.de + deVidro.ate) / 2], [(deVidro.de + deVidro.ate) / 2, deVidro.ate]] as const) lidas.push({ tipo: 'correr', emX: true, s0, s1, y: 0, alto: deVidro.topo, meio: entrada.z, presa: 0, tinta: 'esquadria' });
   const rua = comodos.length;
   const naSala = (x: number, y: number, z: number) => salaEm(planta, x, y, z);
 
   // ---- o desenho
   const [dentro, vidro, lixo] = [folhaDePapel(), folhaDePapel('longe'), folhaDePapel()];
-  const desenho = new Desenho(planta, { fora: lixo, abrigo: lixo, foraVidro: lixo, longe: lixo });
+  const desenho = new Desenho(vazada, { fora: lixo, abrigo: lixo, foraVidro: lixo, longe: lixo });
   for (const passo of desenho.passos({ perto: lixo, dentro, dentroVidro: vidro })) void passo;
   caixilhos(dentro, planta, q.vitrines, naSala);
   const deEntrar = entrada.topo > 0;
   if (deEntrar) batente(dentro, planta, entrada, rua);
 
   // ---- as folhas
-  const folhas = obra.folhas.map((folha): FolhaPronta => {
+  const folhas = lidas.map((folha): FolhaPronta => {
     const [m, v] = [folhaDePapel(), folhaDePapel('longe')];
     const s = (folha.s0 + folha.s1) / 2;
     const { emX: x, meio, y } = folha;
@@ -251,6 +256,12 @@ export function montarInterior(id: string, k: Unidade, nivel: number): Montagem 
   const corpos = obra.corpos.slice(0, -1);
   const solido = new Caixote();
   const retas: number[] = [];
+  // o armário da parede não atrapalha ninguém, mas a câmera não entra nele
+  for (const a of planta.andares) for (const m of a.moveis) if (m.tipo === 'aereo' || m.tipo === 'coifa') {
+    const { l, f, a: alto, y } = dimensoes(m);
+    const [hx, hz] = (m.giro ?? 0) % 2 ? [f / 2, l / 2] : [l / 2, f / 2];
+    solido.por([m.x, a.y + y + alto / 2, m.z], [hx, alto / 2, hz], [0, 0, 0, 1]);
+  }
   for (const { forma, pos, rot } of corpos) {
     if (forma.tipo !== 'caixa') continue;
     solido.por(pos, forma.meia, rot);

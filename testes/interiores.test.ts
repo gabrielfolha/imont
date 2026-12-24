@@ -198,13 +198,12 @@ describe('andar lá dentro', () => {
         for (let t = 0; t < 1.5; t += 0.1) i.passo(0.1, [0, -500, 0], false, 720);
         const { x, y, z } = i.emFrente;
         const quem = new Caminhante(mundo, [x, y + 0.05, z]);
-        const vao = m.folhas.some((f) => f.entrada && f.folha.tipo === 'correr') ? m.entrada.meia / 2 : 0;
-        const chegou = andar(i, quem, [[vao, 0.6 + (i.aqui([x, y, z])[2] - 0.9)], [vao, 0.2], [vao, m.entrada.z - 0.65]]);
+        const chegou = andar(i, quem, [[0, 0.6 + (i.aqui([x, y, z])[2] - 0.9)], [0, 0.2], [0, m.entrada.z - 0.65]]);
         const foi = Math.abs(chegou[1]) < 0.12 && Math.abs(chegou[2] - (m.entrada.z - 0.65)) < 0.3;
         if (foi) entraram++;
         else falhas.push(`${nome} ${m.feitio} parou em ${chegou.map((n) => n.toFixed(2)).join(' ')}; rua ${(y - m.lugar.y).toFixed(2)}`);
         if (foi) {
-          const volta = andar(i, quem, [[vao, 0.2], [vao, i.aqui([x, y, z])[2]]]);
+          const volta = andar(i, quem, [[0, 0.2], [0, i.aqui([x, y, z])[2]]]);
           if (volta[2] > 0.5 && Math.abs(volta[1] - (y - m.lugar.y)) < 0.5) sairam++;
           else falhas.push(`${nome} não saiu: ${volta.map((n) => n.toFixed(2)).join(' ')}`);
         }

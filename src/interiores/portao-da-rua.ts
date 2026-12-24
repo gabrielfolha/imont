@@ -74,7 +74,9 @@ export class PortoesDaRua {
       if (!p.quer && longe < 0.45) p.quer = 1;
       p.a = p.quer ? Math.min(1, p.a + dt / LEVA) : longe > FECHA + 20 ? 0 : Math.max(0, p.a - dt / LEVA);
       const [t, l] = [p.a * p.a * (3 - 2 * p.a), 2 * (peca.meio ?? 0.5)];
-      if (l > DE_CARRO) p.grupo.position.set(p.pe[0] - peca.dx * t * (l - 0.25) - peca.dz * 0.14 * -t, 0, p.pe[2] - peca.dz * t * (l - 0.25) - peca.dx * 0.14 * t);
+      // o de carro corre por dentro do muro; o de gente gira para dentro
+      const [corre, atras] = [t * (l - 0.25), t * 0.14];
+      if (l > DE_CARRO) p.grupo.position.set(p.pe[0] + peca.dx * corre + peca.dz * atras, 0, p.pe[2] + peca.dz * corre - peca.dx * atras);
       else p.grupo.rotation.y = t * GIRO;
       if (!p.a && !p.quer) this.fechar(p);
     }
