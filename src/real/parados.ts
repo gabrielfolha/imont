@@ -46,6 +46,8 @@ export interface Parado {
 
 /** O dia inteiro. */
 export const TODAS_AS_HORAS = 0xffffff;
+/** Das seis da tarde às sete da manhã. */
+export const HORAS_DE_DORMIR = 0xfc007f;
 export const estaNaHora = (p: Pick<Parado, 'horas'>, hora: number): boolean => ((p.horas >>> hora) & 1) === 1;
 
 /** Só o carro bem comportado sai dirigindo: quem está na calçada, no portão ou virado ao contrário fica. */

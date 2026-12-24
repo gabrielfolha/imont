@@ -59,12 +59,17 @@ export class Pista {
     const fora = foraDe(this.via.g, calcada);
     const alto = altoDe(this.via.g, calcada, this.rebaixo(s, lado));
     if (calcada <= 0) return { fora, alto };
-    let [quanto, nivel] = [0, 0];
+    let [quanto, nivel, soma] = [0, 0, 0];
     for (const c of this.via.rebaixos) {
       if (c.lado !== lado || c.nivel === undefined) continue;
-      const r = 1 - entre((Math.abs(s - c.s) - c.largura / 2) / RAMPA_REBAIXO);
-      if (r > quanto) [quanto, nivel] = [r, c.nivel];
+      const falta = Math.abs(s - c.s) - c.largura / 2;
+      const r = 1 - entre(falta / RAMPA_REBAIXO);
+      if (r <= 0) continue;
+      // no espaço entre dois portões colados a calçada vai em reta da altura de um para a do outro
+      const peso = 1 / Math.max(falta, 1e-6);
+      [quanto, nivel, soma] = [Math.max(quanto, r), nivel + c.nivel * peso, soma + peso];
     }
+    nivel /= soma || 1;
     if (quanto > 0) {
       const alvo = nivel - this.quadro(s).y;
       const normal = alto[7]!;

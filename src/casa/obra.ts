@@ -57,8 +57,8 @@ export interface Obra {
   lampadas: readonly { nome: string; p: V3; aberto: boolean; /** O número do cômodo, como em `numerar`. */ sala: number }[];
 }
 
-/** Do pé dos muros para baixo, em metros: a calçada e o vizinho podem ser mais baixos que o pátio. */
-export const ALICERCE = 1.4;
+/** Do pé dos muros para baixo, em metros: a calçada e o vizinho podem ser bem mais baixos que o pátio. */
+export const ALICERCE = 2.6;
 /** Espessura do corpo de um vidro. */
 const VIDRO = 0.04;
 /** Quanto a folha de madeira tem de grossura. */

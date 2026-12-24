@@ -6,9 +6,10 @@ import type { P3 as Ponto3 } from '../cenario/malha';
 import { cruz, deEixos, unitario } from '../fisica/matematica';
 import { tipoDoPredio } from '../marcos/bloco';
 import { noCentro } from './centro';
-import type { Bloco, Predio } from './formato';
+import { levar } from '../mapa/pedaco';
+import type { Bloco, LoteReservado, Predio } from './formato';
 import type { P3, Tecelao } from './malha';
-import { CORES, type Parado, TODAS_AS_HORAS, modeloPor } from './parados';
+import { CORES, HORAS_DE_DORMIR, type Parado, TODAS_AS_HORAS, modeloPor } from './parados';
 import { sorteio } from './predios';
 import type { Chao } from './terreno';
 import { Pista } from './vias';
@@ -193,18 +194,28 @@ export function tecerObra(t: Tecelao, m: Obra): void {
 
 /** Os carros guardados na garagem e no quintal, no mesmo formato dos parados na rua. Os ids ficam acima dos deles. */
 export function carrosGuardados(m: Obra, p: Predio): Parado[] {
-  return m.carros.map((c, i): Parado => {
-    const r = sorteio(c.semente);
-    const [tras, frente] = [c.tras, c.frente] as readonly [Ponto3, Ponto3];
-    const adiante = unitario([frente[0] - tras[0], frente[1] - tras[1], frente[2] - tras[2]]);
-    // esquerda de quem dirige: na garagem o piso não tem caimento de lado
-    const esquerda = unitario([adiante[2], 0, -adiante[0]]);
-    const cima = unitario(cruz(adiante, esquerda));
-    const acaso = r();
-    return {
-      id: (0x80000000 + ((Math.imul(p.semente, 7) + i) & 0x7fffffff)) >>> 0, x: (tras[0] + frente[0]) / 2, y: (tras[1] + frente[1]) / 2, z: (tras[2] + frente[2]) / 2,
-      rot: deEixos(cruz(cima, adiante), cima, adiante), modelo: acaso, ficha: modeloPor(acaso).id, cor: CORES[Math.floor(r() * CORES.length)]!,
-      vez: 0, jeito: 'garagem', volante: 0, horas: TODAS_AS_HORAS,
-    };
-  });
+  return m.carros.map((c, i) => guardado(c.tras, c.frente, c.semente, Math.imul(p.semente, 7) + i, TODAS_AS_HORAS));
+}
+
+/** O carro de quem mora num lote reservado, com a frente para a rua. */
+export function carroDoLote({ x, y, z, rumo, carro }: LoteReservado): Parado[] {
+  if (!carro) return [];
+  const [u, v, semente, sai] = carro;
+  const em = (d: number) => levar({ x, y, z, rumo }, [u, 0, v + d]);
+  return [guardado(em(1.3), em(-1.3), semente, semente, sai ? HORAS_DE_DORMIR : TODAS_AS_HORAS)];
+}
+
+/** Um carro na garagem de alguém, entre o eixo de trás e o da frente. */
+function guardado(tras: Ponto3, frente: Ponto3, semente: number, numero: number, horas: number): Parado {
+  const r = sorteio(semente);
+  const adiante = unitario([frente[0] - tras[0], frente[1] - tras[1], frente[2] - tras[2]]);
+  // esquerda de quem dirige: na garagem o piso não tem caimento de lado
+  const esquerda = unitario([adiante[2], 0, -adiante[0]]);
+  const cima = unitario(cruz(adiante, esquerda));
+  const acaso = r();
+  return {
+    id: (0x80000000 + (numero & 0x7fffffff)) >>> 0, x: (tras[0] + frente[0]) / 2, y: (tras[1] + frente[1]) / 2, z: (tras[2] + frente[2]) / 2,
+    rot: deEixos(cruz(cima, adiante), cima, adiante), modelo: acaso, ficha: modeloPor(acaso).id, cor: CORES[Math.floor(r() * CORES.length)]!,
+    vez: 0, jeito: 'garagem', volante: 0, horas,
+  };
 }

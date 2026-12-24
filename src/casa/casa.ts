@@ -20,8 +20,12 @@ import { Portao } from './portao';
 import { Porta, portaPerto } from './portas';
 import type { SomDeCasa, SonsDaCasa } from './sons';
 
-/** Daqui para lá (m) a casa não aparece. O que há dentro dela é montado a menos disto de quem joga e desmontado a mais disto. */
-const [VER, MONTA, DESMONTA] = [320, 45, 70];
+/** Daqui para lá (m) a casa não aparece. */
+const VER = 320;
+/** O que há dentro dela é montado a menos disto (m) de quem joga e desmontado a mais disto, e só até aí ela responde à tecla. */
+const DELE = { monta: 45, desmonta: 70 };
+/** Na casa dos outros só entra quem quer: por dentro ela só existe para quem está na frente dela ou no lote. */
+export const DO_VIZINHO = { monta: 7, desmonta: 28 };
 /** Quanto do quadro se gasta montando a casa por dentro, em milissegundos. */
 const FATIA = 3.5;
 /** O desenho do lote cabe inteiro num pedaço só da malha: menos chamadas à placa. */
@@ -114,7 +118,7 @@ export class Casa {
   private agora: Agora | null = null;
   sons: SonsDaCasa | null = null;
 
-  constructor(readonly planta: Planta, readonly lugar: Lugar3D, private readonly cena: Scene, private readonly mundo: Mundo, quebra: Quebra, private readonly unicos: MateriaisMalha, private readonly lampadas: Lampadas | null) {
+  constructor(readonly planta: Planta, readonly lugar: Lugar3D, private readonly cena: Scene, private readonly mundo: Mundo, quebra: Quebra, private readonly unicos: MateriaisMalha, private readonly lampadas: Lampadas | null, private readonly alcance = DELE) {
     const obra = (this.obra = construir(planta));
     const { posicoes, indices } = obra.chao;
     const malha = levarMalha(lugar, { nome: 'piso', posicoes: [...posicoes], uvs: [], indices: [...indices] });
@@ -327,7 +331,14 @@ export class Casa {
       return;
     }
     this.montada = true;
-    this.longe.visible = false;
+  }
+
+  /** Com paredes no meio, o que há dentro não é desenhado; de longe, a janela tem um cômodo de mentira. */
+  private mostrar(dentro: boolean): void {
+    if (this.longe.visible === !dentro && this.folhas.every((f) => f.grupo.visible === (f.deFora || dentro))) return;
+    this.longe.visible = !dentro;
+    for (const g of this.interior?.grupos ?? []) g.visible = dentro;
+    for (const f of this.folhas) f.grupo.visible = f.deFora || dentro;
   }
 
   private fecharPorDentro(): void {
@@ -339,7 +350,6 @@ export class Casa {
     }
     this.interior = null;
     this.montada = false;
-    this.longe.visible = true;
     for (const f of this.folhas) {
       if (f.porta.a > 0) this.mundo.por(this.noMundo(f.porta.corpo));
       f.porta.fechar();
@@ -349,13 +359,13 @@ export class Casa {
 
   // ---- a vida dela
 
-  /** Um quadro com o jogo andando. */
-  passo(dt: number, quem: Morador): void {
+  /** Um quadro com o jogo andando. `aqui`: é com esta casa, e não com a do lado, que a tecla mexe. */
+  passo(dt: number, quem: Morador, aqui = true): void {
     this.relogio += dt;
     const { pe } = quem;
     const [x, z] = pe ? [pe[0], pe[2]] : [quem.carro.x, quem.carro.z];
     const longe = Math.hypot(x - this.lugar.x, z - this.lugar.z);
-    this.agora = longe < DESMONTA ? this.procurar(quem) : null;
+    this.agora = aqui && longe < this.alcance.desmonta ? this.procurar(quem) : null;
     this.abrirEFechar(dt, pe);
     if (this.folhaDoPortao.caida) this.pararPortao();
     else if (this.portao.x > 0 || this.portao.quer) this.correrPortao(dt, quem);
@@ -364,14 +374,14 @@ export class Casa {
     this.sombrear(quem.carro);
   }
 
-  /** Um quadro na tela, com o jogo andando ou parado. `x` e `z` são de quem joga, e `olho` é a câmera. */
-  desenhar(x: number, z: number, olho: V3 = [x, this.lugar.y - 9, z]): void {
+  /** Um quadro na tela, com o jogo andando ou parado. `x` e `z` são de quem joga, `olho` é a câmera, e `aoLado` diz que ele está no lote do vizinho. */
+  desenhar(x: number, z: number, olho: V3 = [x, this.lugar.y - 9, z], aoLado = false): void {
     const d = Math.hypot(x - this.lugar.x, z - this.lugar.z);
     this.raiz.visible = d < VER;
-    if (d > DESMONTA) this.fecharPorDentro();
-    else if (d < MONTA && !this.interior) this.abrirPorDentro();
+    if (d > this.alcance.desmonta) this.fecharPorDentro();
+    else if (d < this.alcance.monta && !aoLado && !this.interior) this.abrirPorDentro();
     this.montarMais();
-    for (const f of this.folhas) f.grupo.visible = f.deFora || this.montada;
+    this.mostrar(this.montada && !aoLado);
     const [u, v] = trazer(this.lugar, olho[0], olho[2]);
     const deDentro = this.atrasDoVidro[salaEm(this.planta, u, olho[1] - this.lugar.y, v)] ?? false;
     const escuro = this.cena.environmentIntensity < ESCURO;
@@ -499,6 +509,13 @@ export class Casa {
     this.portao.apertar();
   }
 
+  /** Do meio do portão até este ponto do mapa, em metros. */
+  ateOPortao(x: number, z: number): number {
+    const [u, v] = trazer(this.lugar, x, z);
+    const { de, ate } = this.portao.planta;
+    return Math.hypot(u - (de + ate) / 2, v - TRILHO);
+  }
+
   /** O que a tecla F faz aqui, se faz alguma coisa. */
   get dica(): string | null {
     return this.agora?.dica ?? null;
@@ -532,7 +549,7 @@ export class Casa {
       claridade.lampadas.value[l.sala]!.w = l.brilho;
     }
     for (const l of this.lanternas) l.vidro.visible = escuro;
-    if (this.lampadas) this.lampadas.acesas = [...this.luzes.filter((l) => l.brilho > 0).map(({ p, brilho }) => ({ p, forca: LAMPADA.forca * brilho, alcance: LAMPADA.alcance })), ...(escuro ? this.lanternas.map(({ p }) => ({ p, ...DO_MURO })) : [])];
+    this.lampadas?.acender(this, [...this.luzes.filter((l) => l.brilho > 0).map(({ p, brilho }) => ({ p, forca: LAMPADA.forca * brilho, alcance: LAMPADA.alcance })), ...(escuro ? this.lanternas.map(({ p }) => ({ p, ...DO_MURO })) : [])]);
   }
 
   /** O carro guardado escurece o chão debaixo dele. */
