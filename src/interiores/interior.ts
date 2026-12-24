@@ -22,7 +22,9 @@ const [PARA_DENTRO, PARA_FORA] = [1, 0.55];
 /** Desnível (m) que se vence sem degrau, a altura e o fundo de cada degrau que se põe na porta, e o máximo deles. */
 const [DE_UM_PASSO, ESPELHO, PISADA, PATAMAR, DEGRAUS] = [0.32, 0.28, 0.27, 0.55, 9];
 /** Até que distância da porta (m) se procura um degrau alto demais para o pé. */
-const LONGE_DA_PORTA = 1.7;
+const LONGE_DA_PORTA = 3;
+/** Um patamar de fachada fica no máximo a esta altura (m) do piso: acima disso é coisa parada na frente da porta. */
+const ACIMA = 0.45;
 /** De quanto em quanto tempo se procura malha nova da cidade em volta, em segundos. */
 const CONFERE = 0.5;
 /** A luz do cômodo fica acesa por mais tanto tempo depois que se sai dele, e quanto leva para acender, em segundos. */
@@ -169,25 +171,23 @@ export class Interior {
 
   /** A rua pode estar mais baixa ou mais alta que o piso: o que faltar de escada se põe aqui, medido no chão de verdade. */
   private porDegraus(): void {
-    const { m: { lugar, entrada }, palco: { mundo, cidade } } = this;
+    const { m: { entrada }, palco: { cidade } } = this;
     if (!entrada.topo) return;
-    const altura = (z: number): number => {
-      const [x, , pz] = levar(lugar, [0, 0, z]);
-      return (mundo.alturaAbaixo(x, lugar.y + 2.4, pz, 9) ?? lugar.y) - lugar.y;
-    };
+    const altura = (z: number): number => this.alturaFora(z);
     // a casa que já tem a escada dela, degrau por degrau, fica como está
     const caixas: Miolo[] = [];
     let [antes, z] = [0, 0.05];
     for (let volta = 0; volta < 3; volta++) {
-      let onde = -1;
+      let [onde, cai] = [-1, false];
       for (; z < LONGE_DA_PORTA && onde < 0; z += 0.1) {
         const h = altura(z);
+        cai = h < antes;
         if (Math.abs(h - antes) > DE_UM_PASSO) onde = z;
         else antes = h;
       }
       if (onde < 0) break;
       // o patamar que a fachada já tem ganha a escada na beira dele
-      const [beira, piso] = onde < 0.6 && !volta ? [0, 0] : [onde - 0.05, antes];
+      const [beira, piso] = onde < (cai ? 0.1 : 0.6) && !volta ? [0, 0] : [onde - 0.05, antes];
       if (beira && altura(beira + 0.3) > piso) break;
       let d = degrausDaPorta(altura(beira + 0.42) - piso, entrada.meia);
       // no pé da escada o chão já pode ser outro
@@ -203,8 +203,17 @@ export class Interior {
       z = this.pe + 0.05;
       antes = altura(z);
     }
+    // no vão da porta a fachada dá passagem, e o patamar que é dela iria junto: um apoio igual fica no lugar
+    const apoios: Miolo[] = [];
+    if (!this.poco) for (let v = 0; v < Math.max(PARA_FORA, this.rente) + 0.3; v += 0.1) {
+      const [h, terreno] = [altura(v + 0.05), this.alturaFora(v + 0.05, false)];
+      if (h > 0.1 || h - terreno < 0.03) continue;
+      const ultimo = apoios.at(-1);
+      if (ultimo && Math.abs(ultimo[4] - h) < 0.005 && Math.abs(ultimo[5] - v) < 0.01) apoios[apoios.length - 1] = [ultimo[0], ultimo[1], ultimo[2], ultimo[3], h, v + 0.1];
+      else apoios.push([-entrada.meia - 0.1, h - 0.3, v, entrada.meia + 0.1, h, v + 0.1]);
+    }
+    if (caixas.length + apoios.length) this.segurar(deCaixas([...caixas, ...apoios]), CAMADA.chao, 0.6);
     if (!caixas.length) return;
-    this.segurar(deCaixas(caixas), CAMADA.chao, 0.6);
     const malha = new Malha();
     const pedra = acabamento('concreto', '#b9b4a8', { sujeira: 0.5 });
     for (const [x0, y0, z0, x1, y1, z1] of caixas) malha.caixa(x0, x1, y0, y1, z0, z1, pedra, 'fcedt');
@@ -254,7 +263,17 @@ export class Interior {
   get emFrente(): { x: number; y: number; z: number; rumo: number } {
     const { lugar } = this.m;
     const [x, , z] = levar(lugar, [0, 0, this.pe + 0.9]);
-    return { x, y: this.palco.mundo.alturaAbaixo(x, lugar.y + 2.4, z, 9) ?? lugar.y, z, rumo: lugar.rumo };
+    return { x, y: lugar.y + this.alturaFora(this.pe + 0.9), z, rumo: lugar.rumo };
+  }
+
+  /** Do lado de fora, a `v` metros da porta, a altura em que se pisa, vista do piso: o terreno ou, com `obra`, o patamar que a fachada põe nele. */
+  private alturaFora(v: number, obra = true): number {
+    const { m: { lugar }, palco: { mundo } } = this;
+    const [x, , z] = levar(lugar, [0, 0, v]);
+    const terreno = (mundo.alturaAbaixo(x, lugar.y + 2.4, z, 9) ?? lugar.y) - lugar.y;
+    if (!obra || terreno > ACIMA) return terreno;
+    const d = mundo.livre([x, lugar.y + ACIMA, z], [0, -1, 0], 9);
+    return d < 0.01 ? terreno : Math.max(terreno, ACIMA - d);
   }
 
   // ---- a vida dele

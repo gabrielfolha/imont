@@ -266,10 +266,11 @@ export async function interioresPortao({ pagina, foto }) {
       await pagina.waitForTimeout(1000);
       if (lado > 0) await foto(`dentro-portao${n + 1}`);
       await pagina.keyboard.down('KeyW');
-      await pagina.waitForTimeout(1300);
+      await pagina.waitForTimeout(2000);
       await pagina.keyboard.up('KeyW');
+      const adiante = await na(pagina, () => { const { aPe: { quem }, passeio: { mundo } } = window.__imont.jogo; const [x, y, z] = quem.pe; return [0.2, 0.5, 1.2].map((h) => mundo.livre([x, y + h, z], [Math.sin(quem.rumo), 0, Math.cos(quem.rumo)], 3).toFixed(2)).join(' '); });
       const passou = await na(pagina, ([q, s]) => { const [x, , z] = window.__imont.jogo.aPe.quem.pe; return ((x - q.x) * q.dz - (z - q.z) * q.dx) * s; }, [p, lado]);
-      console.log(`portão ${n + 1} (${(p.meio * 2).toFixed(1)} m), lado ${lado}: ${antes}; andando, ficou a ${passou.toFixed(2)} m do lado de onde veio`);
+      console.log(`portão ${n + 1} (${(p.meio * 2).toFixed(1)} m), lado ${lado}: ${antes}; andando, ficou a ${passou.toFixed(2)} m do lado de onde veio; livre adiante ${adiante}`);
       await pagina.waitForTimeout(300);
       if ((await dica(pagina)) === 'fechar o portão') await pagina.keyboard.press('KeyF', { delay: 60 });
       await pagina.waitForTimeout(1000);

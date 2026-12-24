@@ -5,7 +5,7 @@ import { chaoDe } from '../real/gerar';
 import { Vizinhanca } from '../real/moradas';
 import type { Relevo } from '../real/relevo';
 import type { Chao } from '../real/terreno';
-import { type Unidade, unidadesDe } from './casco';
+import { type Unidade, semParede, unidadesDe } from './casco';
 import { type Montagem, montarInterior } from './montar';
 
 /*
@@ -33,7 +33,8 @@ interface Quadra {
   bloco: Bloco | null;
   chao: Chao;
   viz: Vizinhanca;
-  portas: Map<Predio, Unidade[]>;
+  /** Nulo para o lote aberto, em que não há porta. */
+  portas: Map<Predio, Unidade[] | null>;
 }
 
 /** Prédio que não abre continua tendo um lugar para bater na porta: o meio da frente. */
@@ -72,11 +73,12 @@ export class Portaria {
     });
   }
 
-  private unidades(q: Quadra, p: Predio): Unidade[] {
+  private unidades(q: Quadra, p: Predio): Unidade[] | null {
     let us = q.portas.get(p);
-    if (!us) {
+    if (us === undefined) {
       try {
         us = unidadesDe(p, q.chao, q.viz);
+        if (!us.length && semParede(p, q.chao, q.viz)) us = null;
       } catch {
         us = [];
       }
@@ -94,6 +96,7 @@ export class Portaria {
       q.bloco?.predios.forEach((p, n) => {
         if (p.uso === 'terreno' || !p.contorno.some(([a, b]) => Math.hypot(a - x, b - z) < raio + 12)) return;
         const us = this.unidades(q, p);
+        if (!us) return;
         const id = `${chaveBloco(i, j)}#${n}`;
         const lugares = us.length ? us.map((u, k) => ({ id: `${id}|${k}`, lugar: u.lugar, meia: u.porta.meia, tranca: false })) : [{ id, lugar: naFrente(p, q.chao.altura(...frenteDe(p))), meia: 0.45, tranca: true }];
         for (const e of lugares) {
@@ -113,7 +116,7 @@ export class Portaria {
     if (k === undefined) return null;
     const q = await this.quadra(i!, j!);
     const p = q.bloco?.predios[n!];
-    const u = p && this.unidades(q, p)[k];
+    const u = p && this.unidades(q, p)?.[k];
     const m = u && montarInterior(id, u, nivel);
     return m && typeof m !== 'string' ? m : null;
   }

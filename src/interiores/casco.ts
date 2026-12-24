@@ -70,6 +70,12 @@ export function radiografar(p: Predio, chao: Chao, viz: Vizinhanca): { raioX: Ra
   return { raioX, ramo: null };
 }
 
+/** Lote sem parede nenhuma, como estacionamento e posto sem loja: não há porta em que bater. */
+export function semParede(p: Predio, chao: Chao, viz: Vizinhanca): boolean {
+  const visto = radiografar(p, chao, viz);
+  return !visto || !(visto.raioX.andares.length + visto.raioX.aberturas.length);
+}
+
 const perto = (p: Ponto, q: Ponto, d = 0.06): boolean => Math.hypot(p[0] - q[0], p[1] - q[1]) < d;
 const comprimento = ({ a, b }: Pick<Abertura, 'a' | 'b'>): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
 

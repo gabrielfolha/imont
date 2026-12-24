@@ -186,7 +186,10 @@ describe('andar lá dentro', () => {
     const P = 0.25;
     const chao = (u: number, v: number, y: number): number | null => {
       const [x, , z] = levar(i.m.lugar, [u, 0, v]);
-      return mundo.alturaAbaixo(x, i.m.lugar.y + y + 1, z, 4);
+      const terreno = mundo.alturaAbaixo(x, i.m.lugar.y + y + 1, z, 4);
+      // o patamar que a fachada põe na frente da porta também é chão
+      const d = mundo.livre([x, i.m.lugar.y + y + 0.4, z], [0, -1, 0], 4);
+      return terreno === null || d < 0.01 || d > 3.9 ? terreno : Math.max(terreno, i.m.lugar.y + y + 0.4 - d);
     };
     const vistos = new Set<string>();
     const fila: [number, number, number][] = [];
