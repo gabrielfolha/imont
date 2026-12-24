@@ -98,6 +98,9 @@ const suave = (t: number) => {
   return x * x * (3 - 2 * x);
 };
 
+/** Até onde, em metros, o chão em volta de um lote reservado não passa do nível dele: mais que a diagonal da malha do terreno. */
+const EM_VOLTA = 3;
+
 /** O chão fora das ruas: o morro, puxado para a altura da rua perto dela e sempre por baixo do que a rua ocupa. */
 export class Chao {
   private readonly grade = new Map<number, Eixo[]>();
@@ -183,6 +186,9 @@ export class Chao {
       const rua = soma / pesos;
       y = rua + (y - rua) * suave((perto - BERMA) / TALUDE);
     }
+    let alvo = Infinity;
+    let doLote = Infinity;
+    const colados: [y: number, fora: number][] = [];
     for (const { l, sen, cos, alcance } of this.lotes) {
       if ((x - l.x) ** 2 + (z - l.z) ** 2 > alcance) continue;
       // no lote: u corre ao longo da frente e v entra nele
@@ -190,9 +196,15 @@ export class Chao {
       const v = (x - l.x) * sen + (z - l.z) * cos;
       const fora = Math.hypot(Math.max(Math.abs(u) - l.frente / 2, 0), Math.max(-v, v - l.fundo, 0));
       if (fora > 7) continue;
+      colados.push([l.y - 0.15, fora]);
+      if (fora < doLote) [alvo, doLote] = [l.y - 0.15, fora];
+    }
+    if (doLote <= 7) {
+      // lotes colados numa ladeira: perto do mais baixo o chão fica no nível dele, por baixo do piso do mais alto. A malha
+      // do terreno anda de 2 em 2 metros, e a rampa de um para o outro apareceria no quintal de quem está embaixo
+      for (const [ali, fora] of colados) alvo = Math.min(alvo, ali + Math.max(0, fora - EM_VOLTA) * 0.6);
       // em volta, o terreno chega na altura do lote em poucos metros: o muro dele segura o resto
-      const alvo = l.y - 0.15;
-      y = alvo + (y - alvo) * suave((fora - 0.6) / 6);
+      y = alvo + (y - alvo) * suave((doLote - 0.6) / 6);
     }
     // campo do estádio e margem de lago acertam o terreno; a rua continua mandando na beira dela
     return { y: Math.min(acertoDosMarcos(x, z, y), teto), borda: perto, fundo };

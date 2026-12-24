@@ -2,7 +2,7 @@ import { rumoDe } from '../fisica/matematica';
 import { type Forma2, distancia } from '../pessoas/mente/plano';
 import type { PlanoCalcadas } from './calcadas';
 import type { PecaVia, Predio, UsoPredio } from './formato';
-import { FROTA_DA_RUA, type Parado, TODAS_AS_HORAS, type Vaga, adiante, estacionado, noCentro, noPortao, ocupacao, paraNaRua, vagasDaRua } from './parados';
+import { FROTA_DA_RUA, HORAS_DE_DORMIR, type Parado, TODAS_AS_HORAS, type Vaga, adiante, estacionado, noCentro, noPortao, ocupacao, paraNaRua, vagasDaRua } from './parados';
 import { Pista } from './vias';
 
 /*
@@ -141,6 +141,3 @@ export class HoraDaGuia {
     return saida;
   }
 }
-
-/** Das seis da tarde às sete da manhã. */
-const HORAS_DE_DORMIR = 0xfc007f;

@@ -104,8 +104,12 @@ function colar(m: Malha, cantos: readonly [P3, P3, P3, P3], [x, y, l, a]: Celula
 /** Cola um escrito num quadrilátero, a partir do canto de baixo à esquerda de quem lê. */
 export const escrever = (m: Malha, e: Escrito, cantos: readonly [P3, P3, P3, P3]): void => colar(m, cantos, CELULAS[e]);
 
-/** Letreiro de loja em pé na profundidade z. A chapa larga mostra mais fundo, a letra não estica. */
+/** Quanto da faixa, em pontos, o nome mais comprido ocupa. */
+const DO_NOME = 460;
+
+/** Letreiro de loja em pé na profundidade z. A chapa larga mostra mais fundo, e na estreita a letra diminui: não estica nem é cortada. */
 export function escreverLetreiro(m: Malha, i: number, x0: number, x1: number, y0: number, y1: number, z: number): void {
-  const l = Math.min(LADO, (FAIXA * (x1 - x0)) / (y1 - y0));
-  colar(m, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [(LADO - l) / 2, i * FAIXA + 1, l, FAIXA - 2]);
+  const l = Math.min(LADO, Math.max(DO_NOME, (FAIXA * (x1 - x0)) / (y1 - y0)));
+  const sobra = Math.max(0, (y1 - y0 - (FAIXA * (x1 - x0)) / l) / 2);
+  colar(m, [[x0, y0 + sobra, z], [x1, y0 + sobra, z], [x1, y1 - sobra, z], [x0, y1 - sobra, z]], [(LADO - l) / 2, i * FAIXA + 1, l, FAIXA - 2]);
 }

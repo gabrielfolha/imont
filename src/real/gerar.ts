@@ -15,7 +15,7 @@ import { esquinasDe, pintar } from './pintura';
 import { tecerSinais } from './sinalizacao';
 import { type PecasCruas, type PlacaNaMalha, type Soltas, recolher, soltasDe } from './soltas';
 import { type MalhaCrua, construirPredios } from './fachadas';
-import { Vizinhanca, carrosGuardados, obraDe, tecerObra } from './moradas';
+import { Vizinhanca, carroDoLote, carrosGuardados, obraDe, tecerObra } from './moradas';
 import { HoraDaGuia } from './hora-da-guia';
 import { marcaDaRua } from './idade-asfalto';
 import { COLADOS, type Parado, ruaDe } from './parados';
@@ -124,6 +124,7 @@ export function gerarBloco(i: number, j: number, lado: number, vizinhos: readonl
       }, undefined);
     }
   }
+  guardados.push(...lotes.filter((l) => Math.floor(l.x / lado) === i && Math.floor(l.z / lado) === j).flatMap(carroDoLote));
   // a entrada dos lotes abertos tem 4,4 m: carro parado a menos de 6 m do meio dela, do lado da rua em que ela fica, sai
   // e na esquina torta a fila de uma rua não entra na da outra
   const parados: Parado[] = [];

@@ -3,9 +3,9 @@ import { vidro as quartoFalso } from '../cenario/construcao/aberturas';
 import { Malha, type OpcoesFace, type P3 } from '../cenario/malha';
 import { sorteio } from '../mapa/sorteio';
 import { salaEm } from './claridade';
-import type { Andar, Chao, Comodo, Escada, Guarda, Planta, Ret, Tinta, Vao } from './formato';
+import type { Andar, Chao, Comodo, Escada, Guarda, Movel, Planta, Ret, Tinta, Vao } from './formato';
 import { MOVEIS } from './moveis';
-import { DIRECAO, type Folha, MURO, OLHA, type ParedePronta, TRILHO, aprontar, dimensoes, guardaDoLance, lance, motorDoPortao, numerar } from './obra';
+import { ALICERCE, DIRECAO, type Folha, MURO, OLHA, type ParedePronta, TRILHO, aprontar, dimensoes, guardaDoLance, lance, motorDoPortao, numerar } from './obra';
 
 /** Onde cada coisa é desenhada: a casca aparece sempre, e o resto só com quem joga por perto. */
 export interface Telas {
@@ -162,6 +162,19 @@ export class Desenho {
       for (const g of planta.guardas) if (g.tipo === 'vidro') this.guarda(g, fora);
       for (const q of planta.quintal) this.quintal(q);
     });
+    for (const e of planta.enfeites) this.enfeite(e);
+  }
+
+  /** Pregado do lado de fora: com teto em cima, recebe a luz da garagem. */
+  private enfeite(e: Movel): void {
+    const { planta, t } = this;
+    const { l, f, a, y } = dimensoes(e);
+    const sala = this.salaDe(e.x, y + 0.1, e.z);
+    const m = sala === this.numeros.size ? t.fora : t.abrigo;
+    const [fx, fz] = DIRECAO[OLHA[e.giro ?? 0]!];
+    m.em({ x: e.x, z: e.z, y, dx: fz, dz: -fx }, () => m.com({ classe: 'miudo', solo: -y, semente: m === t.fora ? SEMENTE : sala }, () => {
+      MOVEIS[e.tipo]!.desenhar({ m, v: t.foraVidro, tinta: (n) => acabar(planta, n) }, l, f, a, e.tinta ? acabar(planta, e.tinta) : null);
+    }));
   }
 
   /** O que falta para quem chega perto, um passo de cada vez, nestas malhas. */
@@ -450,11 +463,11 @@ export class Desenho {
       fora.em(emX ? { x: 0, z: z0, dx: 1, dz: 0 } : { x: x0, z: 0, dx: 0, dz: 1 }, () => {
         const h = MURO / 2;
         for (const [p, q] of (w.portinha ? [[s0, w.portinha.de], [w.portinha.ate, s1]] : [[s0, s1]]) as [number, number][]) {
-          fora.caixa(p, q, -1.4, w.alto, -h, h, a, 'fted', { topo: w.alto });
+          fora.caixa(p, q, -ALICERCE, w.alto, -h, h, a, 'fted', { topo: w.alto });
           fora.caixa(p, q, w.alto, w.alto + 0.04, -h - 0.02, h + 0.02, acabamento('concreto', '#b9b5ab', { sujeira: 0.5 }), 'ftedcb');
           if (w.gradil) fora.com({ classe: 'miudo' }, () => barras(fora, p, q, w.alto + 0.04, w.gradil!.ate, 0, acabar(planta, w.gradil!.tinta)));
         }
-        if (w.portinha) fora.caixa(w.portinha.de, w.portinha.ate, -1.4, 0.005, -h, h, a, 'ftc');
+        if (w.portinha) fora.caixa(w.portinha.de, w.portinha.ate, -ALICERCE, 0.005, -h, h, a, 'ftc');
       });
     }
     for (const [x, y, z] of planta.lanternas) fora.com({ classe: 'miudo' }, () => {
@@ -473,7 +486,7 @@ export class Desenho {
     const aco = acabamento('liso', '#8b8f91', { aspereza: 0.45, metal: true });
     const [vao, s] = [p.ate - p.de, p.abre === 'esquerda' ? -1 : 1];
     const [t0, t1] = [Math.min(p.de, p.de + s * (vao + 0.2)), Math.max(p.ate, p.ate + s * (vao + 0.2))];
-    fora.caixa(p.de, p.ate, -1.4, 0.002, 0, TRILHO + 0.05, acabamento('cimentado', '#b8b4aa', { sujeira: 0.4 }), 'ftc');
+    fora.caixa(p.de, p.ate, -ALICERCE, 0.002, 0, TRILHO + 0.05, acabamento('cimentado', '#b8b4aa', { sujeira: 0.4 }), 'ftc');
     fora.com({ classe: 'miudo' }, () => {
       fora.caixa(t0, t1, 0, 0.012, TRILHO - 0.012, TRILHO + 0.012, aco, 'ftcde');
       const caixa = acabamento('liso', '#3c4043', { aspereza: 0.7 });

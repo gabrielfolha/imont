@@ -1,4 +1,4 @@
-import type { Planta, Ret, Rumo } from './formato';
+import type { Movel, Planta, Ret, Rumo } from './formato';
 
 /** O que está a menos disto do fundo do lote (m) é o muro de lá, ou chega até ele. */
 const ENCOSTA = 0.3;
@@ -21,6 +21,7 @@ export function assentar(p: Planta, espelhada = false, fundo = p.lote.fundo): Pl
   const daCasa = (r: Ret) => ret(r, cx, cz);
   const doLote = ([x0, z0, x1, z1]: Ret) => ret([x0, noFundo(z0), x1, noFundo(z1)], 0, 0);
   const rumo = (r: Rumo): Rumo => (s > 0 || r[0] === 'z' ? r : r === 'x+' ? 'x-' : 'x+');
+  const movel = (m: Movel, dx: number, z: number): Movel => ({ ...m, x: x(m.x + dx), z, giro: (s < 0 && (m.giro ?? 0) % 2 ? 4 - m.giro! : (m.giro ?? 0)) as 0 | 1 | 2 | 3 });
   const faixa = <T extends { de: number; ate: number }>(v: T, dx: number): T => ({ ...v, de: Math.min(x(v.de + dx), x(v.ate + dx)), ate: Math.max(x(v.de + dx), x(v.ate + dx)) });
   return {
     ...p,
@@ -40,7 +41,7 @@ export function assentar(p: Planta, espelhada = false, fundo = p.lote.fundo): Pl
           ...(w.vaos && { vaos: w.vaos.map((v) => (emX ? faixa(v, cx) : { ...v, de: v.de + cz, ate: v.ate + cz })) }),
         };
       }),
-      moveis: a.moveis.map((m) => ({ ...m, x: x(m.x + cx), z: m.z + cz, giro: (s < 0 && (m.giro ?? 0) % 2 ? 4 - m.giro! : (m.giro ?? 0)) as 0 | 1 | 2 | 3 })),
+      moveis: a.moveis.map((m) => movel(m, cx, m.z + cz)),
     })),
     escadas: p.escadas.map((e) => ({ ...e, area: daCasa(e.area), para: rumo(e.para), ...(e.guarda && { guarda: rumo(e.guarda) }) })),
     blocos: p.blocos.map((b) => {
@@ -53,5 +54,6 @@ export function assentar(p: Planta, espelhada = false, fundo = p.lote.fundo): Pl
     muros: p.muros.map((m) => ({ ...m, linha: doLote(m.linha), ...(m.portinha && { portinha: faixa(m.portinha, 0) }) })),
     lanternas: p.lanternas.map(([a, y, z]) => [x(a), y, noFundo(z)] as const),
     quintal: p.quintal.map((q) => ({ ...q, area: doLote(q.area) })).filter(({ area: [, z0, , z1] }) => z1 > z0),
+    enfeites: p.enfeites.map((m) => movel(m, 0, noFundo(m.z))),
   };
 }
