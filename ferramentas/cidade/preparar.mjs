@@ -1881,7 +1881,7 @@ const lotes = {};
    */
   const encaixar = (j, porta) => {
     const ate = (q) => (dentro(porta[0], porta[1], q.pts) ? 0 : Math.min(...q.pts.map((a, i) => { const b = q.pts[(i + 1) % q.pts.length]; const [ux, uz] = [b[0] - a[0], b[1] - a[1]]; const f = limitar(((porta[0] - a[0]) * ux + (porta[1] - a[1]) * uz) / (ux * ux + uz * uz || 1), 0, 1); return Math.hypot(a[0] + ux * f - porta[0], a[1] + uz * f - porta[1]); })));
-    const perto = [...new Set(celulasDe([[porta[0] - 12, porta[1] - 12], [porta[0] + 12, porta[1] + 12]]).flatMap((k) => gradePredios.get(k) ?? []))].filter((q) => !q.regra && q.uso !== 'terreno' && q.uso !== 'obra' && !q.dono && !naCasa(q.mx, q.mz)).map((q) => ({ q, d: ate(q) })).filter((k) => k.d < 12).sort((a, b) => a.d - b.d).map((k) => k.q);
+    const perto = [...new Set(celulasDe([[porta[0] - 18, porta[1] - 18], [porta[0] + 18, porta[1] + 18]]).flatMap((k) => gradePredios.get(k) ?? []))].filter((q) => !q.regra && q.uso !== 'terreno' && q.uso !== 'obra' && !q.dono && !naCasa(q.mx, q.mz)).map((q) => ({ q, d: ate(q) })).filter((k) => k.d < 18).sort((a, b) => a.d - b.d).map((k) => k.q);
     const minimoDele = { posto: 220, mercado: 160, galpao: 120, concessionaria: 120 }[j.tipo] ?? 36;
     const vago = perto.find((q) => (q.tipo === 'vago' || (q.semEndereco && !q.tipo && q.uso !== 'edicula')) && !q.doMapa && !q.torre && areaDe(q.pts) >= minimoDele);
     if (vago) return Object.assign(vago, { uso: j.uso, doCadastro: 1, semEndereco: 0, ...doComercio(j) }) && naTorre(vago) && 'vago';
@@ -1889,7 +1889,8 @@ const lotes = {};
     const [q] = perto;
     if (!q) return null;
     if (q.uso === 'predio') {
-      if ((q.terreo ??= []).length >= 4) return null;
+      const [a, b] = [q.pts[q.frente], q.pts[(q.frente + 1) % q.pts.length]];
+      if ((q.terreo ??= []).length >= limitar(Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3.4), 2, 7)) return null;
       q.terreo = [...q.terreo, [j.tipo, j.nome ?? '', j.real ?? 0]];
       if (!q.tipo) q.tipo = 'apartamentos';
       return 'terreo';
