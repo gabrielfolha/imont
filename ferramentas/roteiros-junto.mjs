@@ -61,7 +61,7 @@ export async function juntar(pagina, foto, tela = null) {
   await botao(pagina, /^Voltar/);
   await botao(pagina, /^(Continuar|Jogar)$/);
   await outra.evaluate(() => window.__imont.jogo.pausar(false));
-  return { outra, erros, link, fotoB, fotos: (nome) => Promise.all([foto?.(`${nome}-ana`) ?? pagina.screenshot(), fotoB(`${nome}-beto`)]) };
+  return { outra, erros, link, fotoB, fotos: (nome) => Promise.all([pagina.screenshot({ path: new URL(`./saida/jogo-${nome}-ana.png`, import.meta.url).pathname }), fotoB(`${nome}-beto`)]) };
 }
 
 /** Põe o carro parado num lugar, e confere que ele chegou e tem chão. */
@@ -122,7 +122,7 @@ export const medidas = (p) => p.evaluate(async () => {
   const s = (performance.now() - antes.t) / 1000;
   return {
     enviaPorSegundo: Math.round((sala.enviados - antes.e) / s), recebePorSegundo: Math.round((sala.amigos.reduce((x, m) => x + m.bytes, 0) - antes.r) / s), idaEVoltaMs: Math.round(sala.amigos[0].demora * 1000),
-    custoMsPorQuadro: +jogo.junto.custo.toFixed(2), daRuaMs: +jogo.junto.custoDaRua.toFixed(2), rua: jogo.junto.rua && { ...jogo.junto.rua.naTela, ...jogo.junto.rua.contas }, fps: Math.round(jogo.medidor.fps), cpuMs: +jogo.medidor.cpuMs.toFixed(1),
+    custoMsPorQuadro: +jogo.junto.custo.toFixed(2), daRuaMs: +jogo.junto.custoDaRua.toFixed(2), rua: jogo.junto.rua && { ...jogo.junto.rua.naTela, ...jogo.junto.rua.contas, ...jogo.junto.rua.espelho.medidas }, fps: Math.round(jogo.medidor.fps), cpuMs: +jogo.medidor.cpuMs.toFixed(1),
   };
 });
 

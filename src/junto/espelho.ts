@@ -117,6 +117,8 @@ export class Espelho {
   private corpos: CorposDosAmigos | null = null;
   private onibus: ReturnType<typeof criarComPortasAosPoucos> | null = null;
   private gastou = 0;
+  /** Para as medições: quantos se montaram, e o mais demorado de cada, em milissegundos. */
+  readonly medidas = { montados: 0, carro: 0, onibus: 0 };
 
   constructor(private readonly vida: Vida, som: ConstructorParameters<typeof BarulhoDoTransito>[1], private passeio: Passeio) {
     this.transito = new Transito(vida.rede, 5);
@@ -169,23 +171,30 @@ export class Espelho {
     const antes = performance.now();
     if (!jaMontado(modelo)) montarLeve(modelo);
     const r = this.guardar(this.tela.por(modelo, cor, cara));
-    this.gastou += performance.now() - antes;
+    const ms = performance.now() - antes;
+    this.gastou += ms;
+    this.medidas.montados++;
+    this.medidas.carro = Math.max(this.medidas.carro, ms);
     return r;
   }
 
   /** O ônibus é um modelo inteiro, e vem aos pedaços. */
   private maisUmOnibus(): Reflexo | null {
     if (this.todos.filter((r) => r.m.linha).length >= CABEM.onibus) return null;
-    const antes = performance.now();
     this.onibus ??= criarComPortasAosPoucos();
-    while (this.gastou < MONTA) {
+    let pronto: Reflexo | null = null;
+    while (!pronto && this.gastou < MONTA) {
+      const antes = performance.now();
       const p = this.onibus.next();
-      this.gastou += performance.now() - antes;
-      if (!p.done) continue;
-      this.onibus = null;
-      return this.guardar(this.tela.porOnibus(p.value, []));
+      if (p.done) {
+        this.onibus = null;
+        pronto = this.guardar(this.tela.porOnibus(p.value, []));
+      }
+      const ms = performance.now() - antes;
+      this.gastou += ms;
+      this.medidas.onibus = Math.max(this.medidas.onibus, ms);
     }
-    return null;
+    return pronto;
   }
 
   private guardar(m: Motorista): Reflexo {

@@ -8,13 +8,14 @@ const [NOMES, PEQUENA] = [['ana', 'beto', 'caio', 'duda', 'enzo', 'fabi'], { wid
 /** Anota, a cada quadro, o que está na rua desta janela, e o que surgiu ou sumiu à vista de quem joga nela. */
 const vigiar = (p) => p.evaluate(() => {
   const { jogo } = window.__imont;
-  const v = (window.__vigia = { surgiu: [], sumiu: [], amostras: [], vaos: [], amostrar: true, fim: false });
+  const v = (window.__vigia = { surgiu: [], sumiu: [], amostras: [], vaos: [], lentos: [], amostrar: true, fim: false });
   let antes = null;
   let quadro = 0;
   const inicio = performance.now();
   const laco = (t) => {
     if (v.fim) return;
     if (quadro) v.vaos.push(t - quadro);
+    if (quadro && t - quadro > 40) v.lentos.push(`${((performance.now() - inicio) / 1000).toFixed(1)} s: ${Math.round(t - quadro)} ms, ${JSON.stringify(jogo.junto?.rua?.espelho.medidas)}`);
     quadro = t;
     const { vida, junto, aPe, passeio, cidade } = jogo;
     const { transito, visao } = vida;
@@ -43,7 +44,7 @@ const colher = (p) => p.evaluate(() => {
   const v = window.__vigia;
   v.fim = true;
   const vaos = v.vaos.sort((a, b) => a - b);
-  return { surgiu: v.surgiu, sumiu: v.sumiu, amostras: v.amostras, quadro: { metade: +vaos[vaos.length >> 1].toFixed(1), quase: +vaos[Math.floor(vaos.length * 0.95)].toFixed(1), maior: +vaos.at(-1).toFixed(1), quantos: vaos.length } };
+  return { lentos: v.lentos, surgiu: v.surgiu, sumiu: v.sumiu, amostras: v.amostras, quadro: { metade: +vaos[vaos.length >> 1].toFixed(1), quase: +vaos[Math.floor(vaos.length * 0.95)].toFixed(1), maior: +vaos.at(-1).toFixed(1), quantos: vaos.length } };
 });
 
 /** Quantos dos que estão perto dos dois jogadores numa janela também estão na outra, no mesmo instante da sala, e a quantos metros do mesmo lugar. */
@@ -68,7 +69,7 @@ function iguais(a, b, o, ate) {
   const media = (l) => n(l.reduce((p, q) => p + q, 0) / (l.length || 1));
   return `${media(quantos)} perto, faltam ${media(faltas)}; metade a ${n(erros[erros.length >> 1] ?? NaN)} m, 95% a ${n(erros[Math.floor(erros.length * 0.95)] ?? NaN)} m`;
 }
-const contar = (nome, v) => console.log(`${nome}: surgiram à vista ${v.surgiu.length} ${JSON.stringify(v.surgiu.slice(0, 8))}, sumiram ${v.sumiu.length} ${JSON.stringify(v.sumiu.slice(0, 8))}; quadro ${JSON.stringify(v.quadro)}`);
+const contar = (nome, v) => console.log(`${nome}: surgiram à vista ${v.surgiu.length} ${JSON.stringify(v.surgiu.slice(0, 8))}, sumiram ${v.sumiu.length} ${JSON.stringify(v.sumiu.slice(0, 8))}; quadro ${JSON.stringify(v.quadro)} ${v.lentos.join('; ')}`);
 const comparar = (nomes, vs) => {
   for (let i = 0; i < vs.length; i++) for (let j = 0; j < vs.length; j++) if (i !== j && (i === 0 || j === 0)) console.log(`o que ${nomes[i]} vê e ${nomes[j]} também: carros ${iguais(vs[i], vs[j], 'carros', 80)} | gente ${iguais(vs[i], vs[j], 'gente', 45)}`);
 };
@@ -212,7 +213,8 @@ export async function juntoPredio({ pagina, foto }) {
     await esperar(p, () => window.__imont.jogo.interiores.pronto, null, 60_000);
     await p.evaluate(() => {
       const { jogo } = window.__imont;
-      window.__imont.comandar(null);
+      // ela com um comando de teste, para a janela que fica atrás não entrar em pausa; ele, com as teclas
+      window.__imont.comandar(jogo.junto.sala.ordem === 0 ? {} : null);
       window.__naPorta = async (l, v, u = 0, olha = Math.PI) => {
         const [s, c] = [Math.sin(l.rumo), Math.cos(l.rumo)];
         const [x, z] = [l.x + u * c + v * s, l.z - u * s + v * c];
@@ -246,6 +248,7 @@ export async function juntoPredio({ pagina, foto }) {
   console.log('na calçada:', await comoAnaVe());
   await fotos('junto-40-na-porta');
   await outra.bringToFront();
+  await outra.evaluate(() => window.__imont.jogo.pausar(false));
   await outra.keyboard.press('f');
   await outra.waitForTimeout(1300);
   await outra.keyboard.down('w');
@@ -255,11 +258,12 @@ export async function juntoPredio({ pagina, foto }) {
   await outra.waitForTimeout(700);
   console.log('lá dentro, com Ana longe:', await comoAnaVe());
   await fotos('junto-41-la-dentro');
+  await outra.evaluate(() => window.__imont.comandar({}));
   await pagina.bringToFront();
   await pagina.evaluate((l) => window.__naPorta(l, 2.6, 0.5), loja.lugar);
   await esperar(pagina, (id) => window.__imont.jogo.interiores.atual?.m.id === id && window.__imont.jogo.interiores.atual.pronto, loja.id, 20_000);
   await pagina.waitForTimeout(500);
-  await pagina.keyboard.press('f');
+  await pagina.evaluate(() => window.__imont.jogo.interiores.agir());
   await pagina.waitForTimeout(1500);
   console.log('com Ana na porta aberta:', await comoAnaVe());
   await fotos('junto-42-ana-na-porta');
