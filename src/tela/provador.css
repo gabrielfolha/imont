@@ -1,0 +1,9 @@
+.provador { align-content: safe start; }
+.provador .resumo { min-height: 41px; }
+.provador .pagina { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.provador .pagina > * { grid-column: 1 / -1; }
+.provador .corpo > .passador { grid-column: auto; min-width: 0; }
+.provador .corpo > .passador .fila { flex-wrap: nowrap; }
+.provador .corpo > .passador button { flex: 0 0 34px; padding: 8px 0; }
+.provador .corpo > .passador b { font-size: 14px; }
+.provador .pagina > .cores { margin-top: -4px; }

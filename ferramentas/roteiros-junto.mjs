@@ -282,3 +282,33 @@ export async function juntoMapa({ pagina, foto }) {
   console.log('Ana fechou a janela; na sala do Beto:', JSON.stringify(await naSala(outra)), 'a hora andou', n((await hora(outra)) - h), 'min em 7 s');
   fim(erros);
 }
+
+/** Ana troca de roupa no meio do jogo, desce do carro e anda: Beto vê a roupa nova. */
+export async function juntoRoupa({ pagina, foto }) {
+  const { outra, erros, fotos } = await juntar(pagina);
+  await Promise.all([por(pagina, naRua(0)), por(outra, naRua(-9))]);
+  const vista = () => outra.evaluate(() => {
+    const [d] = window.__imont.jogo.junto.todos.values();
+    const { cima, corCima, baixo, bone, colete } = d.boneco.corpo.aparencia;
+    return { cima, corCima, baixo, bone, colete, modo: d.boneco.modo, visivel: d.boneco.visivel };
+  });
+  console.log('antes: Beto vê Ana', JSON.stringify(await vista()));
+  await pagina.keyboard.press('Escape');
+  await botao(pagina, /^Personagem/);
+  await botao(pagina, 'Roupa de folga');
+  for (const nome of ['Cor de cima: Mostarda', 'Embaixo: próxima', 'Embaixo: próxima', 'Cor de baixo: Marinho', 'Com boné', 'Cor do boné: Vinho', 'Pronto']) await botao(pagina, nome);
+  await botao(pagina, /^(Continuar|Jogar)$/);
+  await pagina.evaluate(() => window.__imont.comandar(null));
+  await pagina.waitForTimeout(1500);
+  console.log('depois: Beto vê Ana', JSON.stringify(await vista()));
+  await pagina.keyboard.press('f');
+  await esperar(pagina, () => window.__imont.jogo.aPe.quem.modo === 'aPe', null, 12_000);
+  await pagina.keyboard.down('w');
+  for (const k of [1, 2, 3]) {
+    await pagina.waitForTimeout(650);
+    await fotos(`junto-roupa-${k}`);
+  }
+  await pagina.keyboard.up('w');
+  console.log('a pé: Beto vê Ana', JSON.stringify(await vista()));
+  fim(erros);
+}

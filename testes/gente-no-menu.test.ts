@@ -128,15 +128,17 @@ describe('no menu, com o jogo parado', () => {
     const [quadril, joelho] = [c!.armacao.onde('quadril'), c!.armacao.onde('canelaE')];
     expect(joelho[2] - quadril[2]).toBeGreaterThan(0.25);
     expect(Math.abs(joelho[1] - quadril[1])).toBeLessThan(0.2);
+    const [antesC, antesD] = [c!.armacao.onde('cabeca'), d!.armacao.onde('maoE')];
+    let respirou = 0;
     const quadros = () => {
       for (let k = 0; k < 240; k++) {
         gente.esperar(DT);
         gente.atualizar(0, olho);
+        respirou = Math.max(respirou, longe(c!.armacao.onde('cabeca'), antesC));
       }
     };
-    const [antesC, antesD] = [c!.armacao.onde('cabeca'), d!.armacao.onde('maoE')];
     expect(mexeu(a!, quadros)[0]).toBeGreaterThan(0.002);
-    expect(longe(c!.armacao.onde('cabeca'), antesC)).toBeGreaterThan(0.0005);
+    expect(respirou).toBeGreaterThan(0.0005);
     expect(longe(d!.armacao.onde('maoE'), antesD)).toBeLessThan(1e-6);
     for (const q of [a!, b!]) expect(bracosSoltos(q.armacao)).toBe(true);
   });

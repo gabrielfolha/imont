@@ -1,9 +1,10 @@
 import type { Scene, Vector3 } from 'three';
 import type { V3 } from '../fisica/matematica';
 import { Animador } from '../pessoas/anim/animador';
-import { UNIFORMES } from '../pessoas/aparencia';
+import { type Aparencia, UNIFORMES } from '../pessoas/aparencia';
 import { Corpo3D, NIVEIS } from '../pessoas/corpo3d';
 import { criarEsqueleto } from '../pessoas/esqueleto';
+import { type Veste, aparenciaDe } from '../pessoas/eu';
 import { type CarroComPortas, PelaPorta } from '../pessoas/pela-porta';
 import { sumico } from '../pessoas/sumir';
 import type { EstadoDaPessoa } from './mensagens';
@@ -20,6 +21,12 @@ const EMENDA = 0.22;
 /** E em quantos segundos ele some na porta de um prédio que aqui não está aberto. */
 const SOME_EM = 0.25;
 
+/** Como o amigo se fez. De uniforme, o colete tem a cor dele na sala; de folga, quem a mostra é só o nome. */
+export function roupaDoAmigo(veste: Veste | null, cor: string): Aparencia {
+  const a = veste ? aparenciaDe(veste.eu, veste.uniforme) : UNIFORMES.manobrista;
+  return a.colete ? { ...a, colete: cor } : a;
+}
+
 /** O corpo de um amigo: anda, entra e sai do carro com as mesmas animações de quem joga. Só desenho. */
 export class Boneco {
   private readonly corpo: Corpo3D;
@@ -32,9 +39,9 @@ export class Boneco {
   private emenda: [number, number] = [0, 0];
   /** Entrou onde daqui não se vê: 1 é não estar mais na tela. */
   private some: number | null = null;
+  private abrindo = false;
 
-  constructor(private readonly cena: Scene, cor: string, private readonly chao: ChaoPerto) {
-    const aparencia = { ...UNIFORMES.manobrista, colete: cor };
+  constructor(private readonly cena: Scene, aparencia: Aparencia, private readonly chao: ChaoPerto) {
     const esqueleto = criarEsqueleto(aparencia);
     this.corpo = new Corpo3D(aparencia, esqueleto, 1);
     const em = (x: number, z: number, de: number, ate: number) => (this.dePerto ? (this.chao(x, z, de, ate) ?? this.y) : this.y);
@@ -128,6 +135,9 @@ export class Boneco {
     const sobra = Math.exp(-dt / EMENDA);
     this.emenda = [this.emenda[0] * sobra, this.emenda[1] * sobra];
     const [x, z] = [p.pos[0] + this.emenda[0], p.pos[2] + this.emenda[1]];
+    this.animador.encara = Math.abs(e.olha) > 0.05 ? { h: e.olha, v: 0 } : null;
+    if (e.abre && !this.abrindo) this.animador.fazer('porta');
+    this.abrindo = e.abre;
     this.animador.atualizar(dt, { x, y: this.y, z, rumo: p.rumo, vx: p.vx, vz: p.vz });
     this.corpo.sumida = Math.max(this.some, sumico(olho, [x, this.y, z]));
     this.corpo.mostrar(this.animador.armacao, [x, this.y + 0.9, z]);

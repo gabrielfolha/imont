@@ -10,6 +10,8 @@ const ACERTA = 0.11;
 /** Quem está a pé aparece este tanto atrasado, em segundos: há sempre um estado de cada lado, e ele não desliza. */
 const ATRAS = 0.13;
 const GUARDA = 12;
+/** Quando o relógio dele se acerta, quem está a pé alcança a hora certa andando um pouco mais ligeiro, e não num pulo. */
+const LIGEIRO = 0.25;
 
 /** Acha a que hora do nosso relógio corresponde a hora de quem mandou. O estado que chegou mais depressa é o que manda; relógios que andam diferente se acertam devagar. */
 export class Relogios {
@@ -114,6 +116,8 @@ const menor = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 /** Quem anda a pé muda de rumo a toda hora: em vez de adivinhar, mostra-se o que ele fez há um instante. */
 export class RastroDaPessoa {
   private readonly lista: EstadoDaPessoa[] = [];
+  /** A hora dele que se mostrou por último, e a nossa quando se mostrou. */
+  private visto: { dele: number; nosso: number } | null = null;
 
   constructor(private readonly relogios: Relogios) {}
 
@@ -124,19 +128,30 @@ export class RastroDaPessoa {
   chegou(e: EstadoDaPessoa, agora: number): boolean {
     const u = this.ultimo;
     if (u && e.t <= u.t && u.t - e.t < 4) return false;
-    if (u && (e.t < u.t || e.t - u.t > 2)) this.lista.length = 0;
+    if (u && (e.t < u.t || e.t - u.t > 2)) {
+      this.lista.length = 0;
+      this.visto = null;
+    }
     this.relogios.chegou(e.t, agora);
     this.lista.push(e);
     if (this.lista.length > GUARDA) this.lista.shift();
     return true;
   }
 
+  private hora(certa: number, agora: number): number {
+    const v = this.visto;
+    const passou = v ? agora - v.nosso : 0;
+    const dele = !v || Math.abs(certa - v.dele) > 0.5 || passou < 0 ? certa : limitar(certa, v.dele + passou * (1 - LIGEIRO), v.dele + passou * (1 + LIGEIRO));
+    this.visto = { dele, nosso: agora };
+    return dele;
+  }
+
   em(agora: number): PoseDaPessoa | null {
     const u = this.ultimo;
     if (!u) return null;
     // `ha` é quanto antes do último estado está o que se quer mostrar
-    const ha = ATRAS - this.relogios.idade(u.t, agora) + this.relogios.ida;
-    const quando = u.t - ha;
+    const quando = this.hora(u.t - ATRAS + this.relogios.idade(u.t, agora) - this.relogios.ida, agora);
+    const ha = u.t - quando;
     if (ha <= 0) {
       const t = Math.min(0.2, -ha);
       const parou = -ha > 0.4;

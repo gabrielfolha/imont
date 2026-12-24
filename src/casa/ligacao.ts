@@ -54,6 +54,7 @@ export class CasaNoJogo {
   ligar(jogo: JogoReal): void {
     this.jogo = jogo;
     const { passeio } = this;
+    this.casa.aoVestir = () => jogo.porCima?.abrirProvador(true);
     const { cameras } = jogo;
     const { chao } = cameras;
     cameras.chao = (x, z) => (this.em(x, z) ? (passeio.mundo.alturaAbaixo(x, jogo.modelo.grupo.position.y + ACIMA, z, 12) ?? chao(x, z)) : chao(x, z));

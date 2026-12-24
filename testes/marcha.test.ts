@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { RITMO } from '../src/pessoas/andante';
 import { Animador } from '../src/pessoas/anim/animador';
+import { JEITOS, jeitoDe } from '../src/pessoas/anim/jeitos';
 import { sortearAparencia } from '../src/pessoas/aparencia';
 import { criarEsqueleto } from '../src/pessoas/esqueleto';
+import { NA_LISTA, doPovo } from '../src/pessoas/povo';
 import { type Medida, type Quadro, andar } from './passada';
 
 /** A tecla apertada até onde dá 1,3 m/s, o passo de quem anda na rua. */
@@ -41,7 +43,7 @@ describe('andar como gente', () => {
   it('o corpo sobe e desce uns 4 cm e vai um pouco à frente', () => {
     const q = faixa(l.map((x) => x.quadril));
     expect(q.max - q.min).toBeGreaterThan(0.025);
-    expect(q.max - q.min).toBeLessThan(0.055);
+    expect(q.max - q.min).toBeLessThan(0.058);
     const t = faixa(l.map((x) => x.tronco));
     expect(t.min).toBeGreaterThan(2);
     expect(t.max).toBeLessThan(6);
@@ -81,6 +83,26 @@ describe('a gente na rua', () => {
   });
 });
 
+describe('cada um anda de um jeito', () => {
+  it.each(Object.entries(JEITOS))('%s: o pé não escorrega, e a mão ocupada volta para o lugar', (_n, j) => {
+    // anda na sua velocidade, para e anda de novo
+    const v = (t: number) => j.passo * (t < 3 ? 1 : t < 3.4 ? (3.4 - t) / 0.4 : t < 4.4 ? 0 : Math.min(1, (t - 4.4) / 0.4));
+    let z = 0;
+    const m = andar(() => ({}), 7, undefined, (_c, t) => ({ x: 0, y: 0, z: (z += v(t) / 60), rumo: 0, vx: 0, vz: v(t) }), j);
+    expect(m.escorregou.length).toBeGreaterThan(6);
+    expect(Math.max(...m.escorregou)).toBeLessThan(0.03);
+    expect(Math.max(...depois(m, 0.5).map((q) => q.estalo))).toBeLessThan(33);
+  });
+  it('na calçada cheia há pelo menos seis jeitos e quatro velocidades, e ninguém corre', () => {
+    const l = Array.from({ length: 24 }, (_, i) => jeitoDe(doPovo(NA_LISTA.rua + i), 11 + i));
+    expect(new Set(l.map((j) => `${j.passo} ${j.passada}`)).size).toBeGreaterThan(6);
+    expect(new Set(l.map((j) => j.maos)).size).toBeGreaterThan(2);
+    const passos = l.map((j) => j.passo);
+    expect(Math.max(...passos) - Math.min(...passos)).toBeGreaterThan(0.5);
+    expect(Math.max(...passos)).toBeLessThan(1.8);
+  });
+});
+
 describe('o pé não escorrega', () => {
   it.each([
     ['anda e para', (t: number) => ({ frente: t > 0.5 && t < 2.6 ? 1 : 0 }), 4],
@@ -95,7 +117,25 @@ describe('o pé não escorrega', () => {
     expect(m.escorregou.length).toBeGreaterThan(2);
     expect(m.escorregou.reduce((a, x) => a + x, 0) / m.escorregou.length).toBeLessThan(0.025);
     expect(Math.max(...m.escorregou)).toBeLessThan(0.03);
-    expect(Math.max(...m.quadros.map((q) => q.tranco))).toBeLessThan(110);
+    expect(Math.max(...m.quadros.map((q) => q.tranco))).toBeLessThan(60);
+  });
+  // a tecla muda em qualquer hora do passo: nenhuma perna pula de lugar e o corpo não dá soco
+  it.each([
+    ['sai correndo', (p: number) => (t: number) => ({ frente: t > 0.8 + p ? 1 : 0, correr: true }), 2.2],
+    ['corre e para', (p: number) => (t: number) => ({ frente: t < 1.4 + p ? 1 : 0, correr: true }), 2.9],
+    ['passa a correr', (p: number) => (t: number) => ({ frente: 1, correr: t > 1.4 + p }), 2.6],
+    ['vira a esquina', (p: number) => (t: number) => (t < 1.4 + p ? { frente: 1 } : { lado: 1 }), 2.8],
+    ['dá meia-volta', (p: number) => (t: number) => ({ frente: t < 1.4 + p ? 1 : -1 }), 3.2],
+    ['dá meia-volta correndo', (p: number) => (t: number) => ({ frente: t < 1.4 + p ? 1 : -1, correr: true }), 3.2],
+    ['parado, sai para trás', (p: number) => (t: number) => ({ frente: t < 0.8 + p ? 0 : -1 }), 2.4],
+  ] as const)('%s em qualquer hora do passo', (_n, roteiro, segundos) => {
+    for (let n = 0; n < 8; n++) {
+      const m = andar(roteiro(n * 0.08), segundos);
+      const l = depois(m, 0.3);
+      expect(Math.max(...l.map((q) => q.estalo))).toBeLessThan(33);
+      expect(Math.max(...l.map((q) => q.tranco))).toBeLessThan(60);
+      expect(Math.max(...m.escorregou)).toBeLessThan(0.03);
+    }
   });
   it('parar em qualquer ponto do passo não faz o corpo pular', () => {
     for (let n = 0; n < 8; n++) {
@@ -127,9 +167,9 @@ describe('o pé acerta a altura do piso', () => {
       for (const p of [q.pes.E, q.pes.D]) {
         if (!p.noChao) continue;
         expect(Math.min(p.calcanhar, p.bola)).toBeGreaterThan(-0.02);
-        expect(Math.min(p.calcanhar, p.bola)).toBeLessThan(0.055);
+        expect(Math.min(p.calcanhar, p.bola)).toBeLessThan(0.058);
       }
     }
-    expect(Math.max(...l.map((q) => q.tranco))).toBeLessThan(170);
+    expect(Math.max(...l.map((q) => q.tranco))).toBeLessThan(110);
   });
 });

@@ -373,7 +373,7 @@ export async function calcadaCusto({ pagina, foto }) {
   await comecarNaCalcada(pagina);
   await pagina.evaluate(() => {
     const { jogo } = window.__imont;
-    const q = window.__cal.trecho(22);
+    const q = window.__cal.trecho();
     window.__cal.formar(q, Array.from({ length: 26 }, (_, i) => i), { de: 2.6, passo: 0.75 });
     window.__cal.olhar([q.c[0], 1.7, q.c[1]], [q.c[0] + q.ux * 8, 1, q.c[1] + q.uz * 8], 50);
   });

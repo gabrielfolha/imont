@@ -255,6 +255,22 @@ describe('a pé na casa', () => {
     expect(olhares.some(Boolean)).toBe(true);
     expect(olhares.every(Boolean)).toBe(false);
     for (let k = 0; k < 16; k++) expect(casa.naCama(e.noMapa(u, v), (k * Math.PI) / 8)).toBe(false);
+    // o guarda-roupa do mesmo quarto abre para quem está de frente para ele, e nunca toma o lugar da cama
+    let abriu = 0;
+    casa.aoVestir = () => void abriu++;
+    const armario = casa.obra.roupeiros.find((r) => Math.hypot(r.x - u, r.z - v) < 3 && Math.abs(r.y - y) < 0.1)!;
+    const [au, av] = [armario.x + armario.olha[0] * 0.6, armario.z + armario.olha[1] * 0.6];
+    const paraEle = Math.atan2(-armario.olha[0], -armario.olha[1]);
+    e.descer(au, av, y);
+    casa.passo(QUADRO, e.morador(paraEle + Math.PI));
+    expect(casa.dica).not.toBe('abrir o guarda-roupa');
+    casa.passo(QUADRO, e.morador(paraEle));
+    expect(casa.dica).toBe('abrir o guarda-roupa');
+    expect(casa.agir(e.morador(paraEle))).toBe(true);
+    expect(abriu).toBe(1);
+    e.descer(u, v, y);
+    for (let k = 0; k < 16; k++) expect(casa.noArmario(e.morador().pe!, casa.lugar.rumo + (k * Math.PI) / 8)).toBe(false);
+    casa.aoVestir = null;
     const levou = e.andar(DA_CAMA_AO_CARRO);
     console.log(`da cama à porta do carro: ${levou?.toFixed(1)} s`);
     expect(levou).not.toBeNull();

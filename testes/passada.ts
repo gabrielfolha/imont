@@ -1,7 +1,9 @@
-import type { Quat, V3 } from '../src/fisica/matematica';
+import { type Quat, type V3, sub, tamanho, vezes } from '../src/fisica/matematica';
 import type { Caminhante } from '../src/fisica/caminhante';
 import { Andante, type ComandoAPe } from '../src/pessoas/andante';
-import { Animador, girarV } from '../src/pessoas/anim/animador';
+import { diferenca } from '../src/junto/corpo-do-amigo';
+import { Animador, type Corpo, girarV } from '../src/pessoas/anim/animador';
+import type { Jeito } from '../src/pessoas/anim/jeitos';
 import { UNIFORMES } from '../src/pessoas/aparencia';
 import { criarEsqueleto } from '../src/pessoas/esqueleto';
 
@@ -31,6 +33,8 @@ export interface Quadro {
   tronco: number;
   /** Aceleração do quadril, em m/s²: um tranco passa de 200. */
   tranco: number;
+  /** A maior mudança de giro de um osso, de um quadro para o outro, em rad/s: um membro que pula de lugar passa de 40. */
+  estalo: number;
   pes: Record<'E' | 'D', Pe>;
 }
 
@@ -45,7 +49,11 @@ interface Antes {
   pes: Record<'E' | 'D', { calcanhar: V3; bola: V3; noChao: boolean }>;
   quadril: V3;
   v: V3 | null;
+  ossos: Quat[];
+  giros: V3[] | null;
 }
+
+const OSSOS = ['quadril', 'peito', 'cabeca', 'coxaE', 'canelaE', 'peE', 'coxaD', 'canelaD', 'peD', 'bracoE', 'antebracoE', 'bracoD', 'antebracoD'] as const;
 
 const inclinacao = (q: Quat): number => Math.asin(-girarV(q, [0, 0, 1])[1]) * GRAU;
 const angulo = (a: V3, b: V3, c: V3): number => {
@@ -53,12 +61,12 @@ const angulo = (a: V3, b: V3, c: V3): number => {
   return Math.acos(Math.min(1, u.reduce((s, x, i) => s + x * v[i]!, 0) / Math.hypot(...u) / Math.hypot(...v))) * GRAU;
 };
 
-/** Faz o que `roteiro` manda por estes segundos. `ritmo` é a tecla apertada pela metade: 1 é o passo inteiro. */
-export function andar(roteiro: (t: number) => Partial<ComandoAPe>, segundos: number, piso: (z: number) => number = () => 0): Medida {
+/** Faz o que `roteiro` manda por estes segundos. `ritmo` é a tecla apertada pela metade: 1 é o passo inteiro. `pela` troca o corpo que anda pelo que chega à tela do amigo. */
+export function andar(roteiro: (t: number) => Partial<ComandoAPe>, segundos: number, piso: (z: number) => number = () => 0, pela: (c: Corpo, t: number) => Corpo = (c) => c, jeito?: Jeito): Medida {
   const aparencia = UNIFORMES.manobrista;
   const e = criarEsqueleto(aparencia);
   const { tornozelo, k } = e.medidas;
-  const animador = new Animador(e, aparencia, 41, (_x, z) => piso(z));
+  const animador = new Animador(e, aparencia, 41, (_x, z) => piso(z), jeito);
   const pos: [number, number, number] = [0, piso(0), 0];
   const corpo = {
     pos, quer: { vx: 0, vz: 0 }, anda: { vx: 0, vz: 0 },
@@ -76,7 +84,7 @@ export function andar(roteiro: (t: number) => Partial<ComandoAPe>, segundos: num
   let antes: Antes | null = null;
   for (let t = 0; t < segundos; t += DT) {
     andante.mandar(DT, { frente: 0, lado: 0, correr: false, ...roteiro(t) }, 0, []);
-    animador.atualizar(DT, andante.corpo);
+    animador.atualizar(DT, pela(andante.corpo, t));
     r.andou += andante.rapidez * DT;
     const { armacao: a, passos } = animador;
     const agora = {} as Antes['pes'];
@@ -100,8 +108,11 @@ export function andar(roteiro: (t: number) => Partial<ComandoAPe>, segundos: num
     const q = a.onde('quadril');
     const v: V3 | null = antes && ([0, 1, 2].map((j) => (q[j]! - antes!.quadril[j]!) / DT) as unknown as V3);
     const tranco = v && antes?.v ? Math.hypot(...[0, 1, 2].map((j) => v[j]! - antes!.v![j]!)) / DT : 0;
-    r.quadros.push({ t, v: andante.rapidez, quadril: q[1] - pos[1], tronco: Math.atan2(girarV(a.virado('peito'), [0, 1, 0])[2], girarV(a.virado('peito'), [0, 1, 0])[1]) * GRAU, tranco, pes });
-    antes = { pes: agora, quadril: q, v };
+    const ossos = OSSOS.map((o) => [...a.virado(o)] as unknown as Quat);
+    const giros: V3[] | null = antes && ossos.map((o, i) => vezes(diferenca(antes!.ossos[i]!, o), 1 / DT));
+    const estalo = giros && antes?.giros ? Math.max(...giros.map((w, i) => tamanho(sub(w, antes!.giros![i]!)))) : 0;
+    r.quadros.push({ t, v: andante.rapidez, quadril: q[1] - pos[1], tronco: Math.atan2(girarV(a.virado('peito'), [0, 1, 0])[2], girarV(a.virado('peito'), [0, 1, 0])[1]) * GRAU, tranco, estalo, pes });
+    antes = { pes: agora, quadril: q, v, ossos, giros };
   }
   return r;
 }

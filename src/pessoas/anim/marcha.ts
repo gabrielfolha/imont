@@ -86,10 +86,10 @@ export class Marcha {
 export const passo = (v: number, corrida: number): number => mistura(0.34 + 0.235 * v, 0.3 + 0.28 * v, corrida);
 
 /** Parte do ciclo em que cada pé fica no chão. Correndo, o corpo só anda uns 86 cm por cima do pé; o resto é voo. */
-export const noChao = (v: number, porCiclo: number, corrida: number): number => mistura(0.67 - 0.03 * v, Math.min(0.325, 0.73 / Math.max(0.1, porCiclo)), corrida);
+export const noChao = (v: number, porCiclo: number, corrida: number): number => mistura(0.67 - 0.03 * v, Math.min(0.325, 0.79 / Math.max(0.1, porCiclo)), corrida);
 
 /** Quanto do apoio o pé pousa à frente do quadril. */
-export const aFrente = (corrida: number): number => mistura(0.405, 0.3, corrida);
+export const aFrente = (corrida: number): number => mistura(0.405, 0.27, corrida);
 
 /** Giro por eixo e ângulo. */
 export function deEixo(x: number, y: number, z: number): Quat {

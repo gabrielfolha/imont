@@ -5,6 +5,7 @@ import { UNIFORMES } from './aparencia';
 import { type NomeGesto, type Objeto } from './anim/gestos';
 import { Ator } from './ator';
 import type { Atendente } from './elenco';
+import type { Veste } from './eu';
 import type { Vizinho } from './mente/desvio';
 
 export type Avisar = (texto: string, tipo?: 'ruim' | 'bom' | '') => void;
@@ -25,6 +26,8 @@ export class Manobrista extends Ator implements Atendente {
   ocupado = false;
   /** Pediu para descer com o carro andando ou solto: ele freia, puxa o freio de mão e só então abre a porta. */
   querDescer = false;
+  /** O que ele veste, se quem joga já escolheu alguma coisa: é o que os amigos veem. */
+  veste: Veste | null = null;
 
   constructor(cena: Scene, private readonly avisar: Avisar) {
     super(cena, UNIFORMES.manobrista, 41);

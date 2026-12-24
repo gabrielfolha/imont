@@ -3,6 +3,7 @@
  * mandou: tipo, tamanho e faixa de cada número são vistos antes, e o que não passa é como se não tivesse vindo.
  */
 import { type Quat, type V3, limitar } from '../fisica/matematica';
+import { type Veste, lerVeste } from '../pessoas/eu';
 import { MAIOR } from './transporte';
 
 /** Muda quando uma mensagem muda de forma: versões diferentes do jogo não se misturam numa sala. */
@@ -51,12 +52,16 @@ export interface EstadoDaPessoa {
   olhar: number | null;
   /** Passou por uma porta e está dentro de um prédio. */
   noPredio: boolean;
+  /** Para que lado do próprio corpo vira a cabeça, em radianos; 0 é para a frente. */
+  olha: number;
+  /** Está com a mão numa porta. */
+  abre: boolean;
 }
 
 export type Estado = EstadoDoCarro | EstadoDaPessoa;
 
 /** Até onde cada número faz sentido: a cidade em metros, a velocidade em m/s e o giro em rad/s. */
-const FAIXA = { chao: 30_000, alto: 2000, vel: 90, giro: 20, rodas: 320, subida: 0.6 } as const;
+const FAIXA = { chao: 30_000, alto: 2000, vel: 90, giro: 20, rodas: 320, subida: 0.6, olha: 1.3 } as const;
 const [TIPO_CARRO, TIPO_PESSOA] = [0xc1, 0xa1];
 export const TAMANHO = { carro: 50, pessoa: 30 } as const;
 const MEU_CARRO = 0xffff;
@@ -90,12 +95,14 @@ export function escrever(e: Estado): Uint8Array {
     s16(e.rumo, 32767 / Math.PI);
     s16(e.vx, 32767 / FAIXA.vel);
     s16(e.vz, 32767 / FAIXA.vel);
-    u8(MODOS.indexOf(e.modo) | (e.porta === 'D' ? 16 : 0) | (e.noPredio ? 32 : 0));
+    u8(MODOS.indexOf(e.modo) | (e.porta === 'D' ? 16 : 0) | (e.noPredio ? 32 : 0) | (e.abre ? 64 : 0));
     v.setUint16(o, e.carona ?? MEU_CARRO);
     o += 2;
     u8(e.olhar === null ? 0 : 128 + Math.round((e.olhar / Math.PI) * 127));
+    v.setInt8(o, Math.round(limitar(e.olha / FAIXA.olha, -1, 1) * 127));
+    o += 1;
     // reservado para o que a pessoa leva na mão
-    for (let i = 0; i < 3; i++) u8(0);
+    for (let i = 0; i < 2; i++) u8(0);
   }
   return new Uint8Array(buffer, 0, o);
 }
@@ -145,9 +152,13 @@ export function ler(bruto: unknown): Estado | null {
     const dono = v.getUint16(o);
     o += 2;
     const olhar = u8();
+    const olha = limitar(v.getInt8(o) / 127, -1, 1) * FAIXA.olha;
     // ninguém corre a pé mais que isto
     if (!modo || Math.hypot(vx, vz) > 12) return null;
-    return { tipo: 'pessoa', t, pos, rumo, vx, vz, modo, porta: m & 16 ? 'D' : 'E', carona: dono === MEU_CARRO ? null : dono, olhar: olhar === 0 ? null : ((olhar - 128) / 127) * Math.PI, noPredio: (m & 32) !== 0 };
+    return {
+      tipo: 'pessoa', t, pos, rumo, vx, vz, modo, porta: m & 16 ? 'D' : 'E', carona: dono === MEU_CARRO ? null : dono,
+      olhar: olhar === 0 ? null : ((olhar - 128) / 127) * Math.PI, noPredio: (m & 32) !== 0, olha, abre: (m & 64) !== 0,
+    };
   }
   return null;
 }
@@ -169,8 +180,9 @@ export interface HoraDaSala {
 }
 
 export type Evento =
-  | { k: 'oi'; sessao: string; nome: string; ordem: number | null; carro: CarroNaRede }
-  | { k: 'carro'; carro: CarroNaRede }
+  | { k: 'oi'; sessao: string; nome: string; ordem: number | null; carro: CarroNaRede; veste?: Veste }
+  /** O carro ou a roupa mudaram. Sem `veste`, anda com o uniforme de sempre. */
+  | { k: 'carro'; carro: CarroNaRede; veste?: Veste }
   | { k: 'ping'; t: number }
   /** `t` é o do ping, e `sala` o relógio da sala de quem responde. */
   | { k: 'pong'; t: number; sala: number }
@@ -198,6 +210,14 @@ function lerCarro(v: unknown): CarroNaRede | null {
   return { id, cor, acabamento, roda, placa };
 }
 
+/** O carro e a roupa, que vêm juntos. A roupa pode faltar; se veio, tem de ser possível. */
+function lerDono({ carro: c, veste: v }: Record<string, unknown>): { carro: CarroNaRede; veste?: Veste } | null {
+  const carro = lerCarro(c);
+  if (!carro || v === undefined || v === null) return carro && { carro };
+  const veste = lerVeste(v);
+  return veste && { carro, veste };
+}
+
 /** Segundos do relógio de uma sala: dá para meses. */
 const SEMPRE = 1e8;
 
@@ -213,15 +233,15 @@ export function lerEvento(bruto: unknown): Evento | null {
   if (typeof b !== 'object' || b === null) return null;
   switch (b.k) {
     case 'oi': {
-      const carro = lerCarro(b.carro);
+      const dono = lerDono(b);
       const { sessao, ordem, nome } = b;
-      if (b.v !== VERSAO || !carro || !texto(sessao, 32) || !/^[\w-]{8,32}$/.test(sessao) || !texto(nome, 200)) return null;
+      if (b.v !== VERSAO || !dono || !texto(sessao, 32) || !/^[\w-]{8,32}$/.test(sessao) || !texto(nome, 200)) return null;
       if (ordem !== null && !(numero(ordem, 0, 60_000) && Number.isInteger(ordem))) return null;
-      return { k: 'oi', sessao, nome: limpar(nome, LETRAS.nome) || 'Amigo', ordem, carro };
+      return { k: 'oi', sessao, nome: limpar(nome, LETRAS.nome) || 'Amigo', ordem, ...dono };
     }
     case 'carro': {
-      const carro = lerCarro(b.carro);
-      return carro && { k: 'carro', carro };
+      const dono = lerDono(b);
+      return dono && { k: 'carro', ...dono };
     }
     case 'ping':
       return numero(b.t, 0, SEMPRE) ? { k: 'ping', t: b.t } : null;

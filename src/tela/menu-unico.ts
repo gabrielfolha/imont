@@ -11,6 +11,8 @@ import { type Dia, hora } from './relogio-dia';
 export interface AcoesDoMenu {
   jogar(): void;
   garagem(): void;
+  /** O corpo e a roupa do personagem. */
+  personagem(): void;
   teclas(): void;
   opcoesMudaram(): void;
   /** Esquece a vida do personagem. Ajustes, garagem e teclas ficam como estão. */
@@ -55,7 +57,7 @@ export class MenuUnico {
       inicio: el('div', { class: 'pagina' },
         el('header', {}, el('h1', {}, 'iMont'), el('p', { class: 'sub' }, 'Você é manobrista numa cidade de morro. O resto é com você.')),
         el('div', { class: 'agora' }, el('div', { class: 'carroDaVez' }, this.tinta, el('span', {}, 'Seu carro ', this.carro)), this.dia),
-        el('nav', { 'aria-label': 'Menu' }, this.jogar, this.verJunto, botao('Garagem', () => acoes.garagem(), 'botao leve'), ir('Ajustes', 'ajustes'), botao('Teclas', () => acoes.teclas(), 'botao leve'), this.verLugares, ir('Créditos', 'creditos')),
+        el('nav', { 'aria-label': 'Menu' }, this.jogar, this.verJunto, botao('Garagem', () => acoes.garagem(), 'botao leve'), botao('Personagem', () => acoes.personagem(), 'botao leve'), ir('Ajustes', 'ajustes'), botao('Teclas', () => acoes.teclas(), 'botao leve'), this.verLugares, ir('Créditos', 'creditos')),
         el('p', { class: 'creditos' }, 'Mapa da cidade: © colaboradores do OpenStreetMap.'),
       ),
       ajustes: el('div', { class: 'pagina' },

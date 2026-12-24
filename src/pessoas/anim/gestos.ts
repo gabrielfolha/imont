@@ -31,7 +31,7 @@ export function porBraco(p: Pose, l: Lado, b: Braco): void {
 }
 
 export type NomeGesto =
-  | 'conversar' | 'ouvir' | 'celular' | 'acenar' | 'chamar' | 'reclamar' | 'xingar' | 'limpar' | 'susto' | 'relogio' | 'bracos' | 'cintura'
+  | 'conversar' | 'ouvir' | 'celular' | 'telefone' | 'acenar' | 'chamar' | 'reclamar' | 'xingar' | 'limpar' | 'susto' | 'relogio' | 'bracos' | 'cintura'
   | 'apontar' | 'parar' | 'entregar' | 'receber' | 'guardar' | 'agradecer' | 'porta' | 'volante' | 'cocar' | 'olharCarro' | 'foto';
 
 /** O que o gesto pode mexer além dos braços. */
@@ -105,6 +105,19 @@ const GESTOS: Record<NomeGesto, Gesto> = {
       x.vira = -0.1;
       x.testa = seno(t, 0.09) * 0.35;
       x.curva = 0.05;
+    },
+  },
+  telefone: {
+    dura: Infinity, bracos: ['D'], objeto: 'celular',
+    fazer(p, t, _u, x) {
+      // fala um pouco, ouve outro tanto
+      const fala = degrau(-0.3, 0.2, seno(t, 0.11));
+      porBraco(p, 'D', { frente: 0.95 + seno(t, 0.19) * 0.03, abre: 0.78, torce: 0.12, cotovelo: 2.55, supina: 0.7, punho: 0.1, fecha: 0.6 });
+      x.boca = falar(t) * 0.7 * fala;
+      x.deita = -0.12;
+      x.vira = seno(t, 0.09) * 0.18;
+      x.baixa = 0.06 + Math.abs(seno(t, 0.8)) * 0.07 * (1 - fala);
+      x.testa = seno(t, 0.21) * 0.5;
     },
   },
   foto: {

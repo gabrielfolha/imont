@@ -51,7 +51,8 @@ function atrasDe(cabeca: V3, rumo: number, altura: number, ombro: number, livre:
 export class CameraAPe {
   /** Para onde se olha: 0 é +Z, positivo vira para +X. */
   rumo = 0;
-  private altura = ALTURA;
+  /** Quanto ela olha para cima, em radianos; negativo, para baixo. */
+  altura = ALTURA;
   private distancia = DISTANCIA;
   /** Quem joga está num cômodo fechado. */
   entreParedes = false;

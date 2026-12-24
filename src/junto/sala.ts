@@ -1,3 +1,4 @@
+import type { Veste } from '../pessoas/eu';
 import { type CarroNaRede, type Estado, type Evento, type HoraDaSala, LETRAS, escreverEvento, escrever, ler, lerEvento, limpar } from './mensagens';
 import { Relogios } from './rastro';
 import { type Falha, MAIOR, type Ouvinte, type Transporte } from './transporte';
@@ -42,6 +43,8 @@ export class Membro {
   /** Número de chegada: quem tem o menor manda na hora. Nulo enquanto ele não sabe o seu. */
   ordem: number | null = null;
   carro: CarroNaRede | null = null;
+  /** Como ele se fez; nulo é o uniforme de sempre. */
+  veste: Veste | null = null;
   readonly relogios = new Relogios();
   /** Está calado há tempo demais, e não aparece na rua. */
   sumido = false;
@@ -73,6 +76,7 @@ export interface OuvinteDaSala {
   estado(m: Membro, e: Estado, agora: number): void;
   /** Bytes que não são de carro nem de pessoa: quem cuida do trânsito os confere. Falso: não prestam. */
   outros(m: Membro, dados: ArrayBuffer, agora: number): boolean;
+  /** O carro, a pintura ou a roupa dele mudaram. */
   trocouDeCarro(m: Membro): void;
   buzina(m: Membro, liga: boolean): void;
   fala(m: Membro, texto: string): void;
@@ -87,6 +91,7 @@ export interface Eu {
   sessao: string;
   nome: string;
   carro: CarroNaRede;
+  veste?: Veste | null;
 }
 
 /** Os primeiros bytes que são de carro ou de pessoa; o resto é do trânsito. */
@@ -182,9 +187,14 @@ export class Sala {
     this.apresentar(id);
   }
 
+  private get dono(): { carro: CarroNaRede; veste?: Veste } {
+    const { carro, veste } = this.eu;
+    return { carro, ...(veste && { veste }) };
+  }
+
   private apresentar(id: string | null): void {
-    const { sessao, nome, carro } = this.eu;
-    this.dizer({ k: 'oi', sessao, nome, carro, ordem: this.ordem }, id);
+    const { sessao, nome } = this.eu;
+    this.dizer({ k: 'oi', sessao, nome, ...this.dono, ordem: this.ordem }, id);
     if (this.acertado || this.ordem === 0) this.dizer({ k: 'hora', hora: this.hora, acordou: false }, id);
     if (this.deitado) this.dizer({ k: 'deitou', sim: true }, id);
   }
@@ -255,6 +265,7 @@ export class Sala {
         return this.conhecer(m, e);
       case 'carro':
         m.carro = e.carro;
+        m.veste = e.veste ?? null;
         return ouvinte.trocouDeCarro(m);
       case 'ping':
         return this.dizer({ k: 'pong', t: e.t, sala: this.relogio }, m.id);
@@ -274,11 +285,11 @@ export class Sala {
     }
   }
 
-  private conhecer(m: Membro, { sessao, nome, ordem, carro }: Extract<Evento, { k: 'oi' }>): void {
+  private conhecer(m: Membro, { sessao, nome, ordem, carro, veste }: Extract<Evento, { k: 'oi' }>): void {
     const novo = !m.conhecido;
     // a mesma pessoa que recarregou a página: o que ficou da outra vez vai embora
     for (const o of [...this.membros.values()]) if (o !== m && o.conhecido && o.sessao === sessao) this.saiu(o.id);
-    Object.assign(m, { sessao, nome, ordem, carro });
+    Object.assign(m, { sessao, nome, ordem, carro, veste: veste ?? null });
     if (novo) this.ouvinte.chegou(m);
     else this.ouvinte.trocouDeCarro(m);
     this.numerar(m);
@@ -292,11 +303,11 @@ export class Sala {
     this.apresentar(null);
   }
 
-  /** O nome ou o carro mudaram: conta aos outros. */
-  mudar(eu: Partial<Pick<Eu, 'nome' | 'carro'>>): void {
+  /** O nome, o carro ou a roupa mudaram: conta aos outros. */
+  mudar(eu: Partial<Pick<Eu, 'nome' | 'carro' | 'veste'>>): void {
     Object.assign(this.eu, eu);
     if (eu.nome !== undefined) this.apresentar(null);
-    else this.dizer({ k: 'carro', carro: this.eu.carro }, null);
+    else this.dizer({ k: 'carro', ...this.dono }, null);
   }
 
   private medir(m: Membro, t: number, sala: number): void {

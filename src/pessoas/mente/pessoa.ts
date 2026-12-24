@@ -1,6 +1,7 @@
 import { sorteio } from '../../cenario/ruido';
 import { type V3, limitar } from '../../fisica/matematica';
 import { type NomeGesto, type Objeto, gesto } from '../anim/gestos';
+import { type Jeito, jeitoDe } from '../anim/jeitos';
 import { menorAngulo } from '../anim/passos';
 import type { Aparencia } from '../aparencia';
 import type { Assento } from '../assento';
@@ -57,6 +58,10 @@ export interface Parada {
 
 const RAIO = 0.25;
 const PENSAR = 0.12;
+/** Metros entre dois que andam juntos, e a meia largura da calçada em que não cabem lado a lado. */
+const [JUNTO, ESTREITA] = [0.68, 0.8];
+/** Na faixa ninguém passeia: quem anda devagar aperta o passo até aqui, em m/s, ou o verde nunca lhe bastaria. */
+const NA_FAIXA = 1.2;
 
 /** Uma pessoa a pé: anda pelo trajeto, desvia, espera a vez de atravessar e reage a carro. Não sabe de desenho. */
 export class Pessoa implements Vizinho {
@@ -64,6 +69,8 @@ export class Pessoa implements Vizinho {
   readonly sorte: () => number;
   vx = 0;
   vz = 0;
+  /** Como anda: o passo, a postura e as mãos. */
+  readonly jeito: Jeito;
   /** Quanto anda por segundo quando não tem pressa. */
   ritmo: number;
   trajeto: Trajeto | null = null;
@@ -92,6 +99,10 @@ export class Pessoa implements Vizinho {
   sacolas = { E: 0, D: 0 };
   /** Mexe no celular enquanto anda, e demora mais para notar os carros. */
   distraida = false;
+  /** Anda falando ao telefone. */
+  chamada = false;
+  /** Vai junto com esta pessoa, ao lado dela, que é quem escolhe o caminho. */
+  par: Pessoa | null = null;
   /** Vezes o tempo que leva para sair da frente de um carro: com 0 nunca é pega de surpresa, infinito nunca sai. */
   reflexo = 1;
   /** Esperando para atravessar, há quantos segundos. */
@@ -140,7 +151,8 @@ export class Pessoa implements Vizinho {
 
   constructor(readonly id: number, readonly aparencia: Aparencia, public x: number, public z: number, public rumo: number, semente: number) {
     this.sorte = sorteio(semente * 31 + 7);
-    this.ritmo = 1.12 + this.sorte() * 0.34 - (aparencia.idade === 'idoso' ? 0.26 : 0);
+    this.jeito = jeitoDe(aparencia, id);
+    this.ritmo = this.jeito.passo + this.sorte() * 0.16 - 0.08;
     this.lado = this.sorte() * 1.7 - 0.85;
     this.pensa = this.sorte() * PENSAR;
     this.antes = { x, z, rumo };
@@ -152,7 +164,7 @@ export class Pessoa implements Vizinho {
 
   /** Aparece noutro lugar de uma vez, sem nada do que estava fazendo. */
   largar(x: number, z: number, rumo: number): void {
-    Object.assign(this, { x, z, rumo, vx: 0, vz: 0, trajeto: null, parada: null, destino: null, olhar: null, gesto: null, fala: null, distraida: false, assento: null, piso: null });
+    Object.assign(this, { x, z, rumo, vx: 0, vz: 0, trajeto: null, parada: null, destino: null, olhar: null, gesto: null, fala: null, distraida: false, chamada: false, par: null, assento: null, piso: null });
     this.naPista = false;
     this.gestoAte = this.esperando = this.empacada = 0;
     this.broncaEm = Infinity;
@@ -198,7 +210,7 @@ export class Pessoa implements Vizinho {
       return;
     }
     Object.assign(this.antes, { x: this.x, z: this.z, rumo: this.rumo });
-    if (!this.gesticulando) this.gesto = this.parada?.gesto ?? (this.distraida && this.trajeto && !this.esperando ? 'celular' : null);
+    if (!this.gesticulando) this.gesto = this.parada?.gesto ?? (!this.trajeto ? null : this.chamada ? 'telefone' : this.distraida && !this.esperando ? 'celular' : null);
     const perigo = this.notarCarros(dt, m);
     const alvo = this.vontade(dt, m);
     this.pensa -= dt;
@@ -260,13 +272,13 @@ export class Pessoa implements Vizinho {
     this.caida = g;
     this.pancadas++;
     this.vulneravel = false;
-    this.trajeto = this.parada = this.destino = this.olhar = this.liberada = this.assento = null;
+    this.trajeto = this.parada = this.destino = this.olhar = this.liberada = this.assento = this.par = null;
     this.gesto = this.fala = null;
     this.gestoAte = this.esperando = this.empacada = 0;
     this.broncaEm = Infinity;
     this.assustou = this.relogio;
     this.humor = -1;
-    this.distraida = false;
+    this.distraida = this.chamada = false;
     m.avisar('atropelado', this, c);
   }
 
@@ -372,6 +384,7 @@ export class Pessoa implements Vizinho {
     // de cara fechada, termina a bronca antes de andar; e depois do tombo, primeiro sacode a roupa
     const brigando = this.gesticulando && (this.gesto === 'reclamar' || this.gesto === 'xingar' || (this.gesto === 'limpar' && this.manca > 0));
     if (brigando && !this.liberada) return { vx: 0, vz: 0, rumo: this.olhar ? Math.atan2(this.olhar[0] - this.x, this.olhar[2] - this.z) : null };
+    if (this.par) return this.aoLado(this.par);
     if (this.parada) return this.ficando(dt);
     const t = this.trajeto;
     if (!t) return { vx: 0, vz: 0, rumo: null };
@@ -389,12 +402,27 @@ export class Pessoa implements Vizinho {
     const [ax, az] = [olhe.x + olhe.dz * lado - this.x, olhe.z - olhe.dx * lado - this.z];
     const d = Math.hypot(ax, az) || 1;
     // na faixa aperta o passo, ainda mais com o boneco piscando
-    const pressa = this.liberada && trecho.travessia ? (m.farolDePe(this.liberada)?.cor ?? 'verde') === 'verde' ? 1.12 : 1.4 : 1;
-    const passo = this.ritmo * (this.distraida ? 0.84 : 1) * (1 - 0.45 * this.manca) * pressa;
+    const cruza = this.liberada !== null && !!trecho.travessia;
+    const pressa = cruza ? Math.max(this.ritmo, NA_FAIXA) * ((m.farolDePe(this.liberada!)?.cor ?? 'verde') === 'verde' ? 1.12 : 1.4) : this.ritmo * (this.distraida ? 0.84 : 1);
+    const passo = pressa * (1 - 0.45 * this.manca);
     const v = Math.min(passo, Math.sqrt(Math.max(0, falta - 0.05) * 2.2));
     const rumo = para !== null && falta < 0.5 ? Math.atan2(olhe.dx, olhe.dz) : null;
     if (falta < 0.12) return { vx: 0, vz: 0, rumo };
     return { vx: (ax / d) * v, vz: (az / d) * v, rumo };
+  }
+
+  /** Ao lado de quem ela acompanha, do lado do meio da calçada; na estreita, logo atrás. */
+  private aoLado(o: Pessoa): { vx: number; vz: number; rumo: number | null } {
+    const t = o.trajeto;
+    if (!t) return { vx: 0, vz: 0, rumo: null };
+    const [{ dx, dz }, { meia, travessia }] = [t.em(o.s), t.trecho(o.s)];
+    const [lado, atras] = meia > ESTREITA || travessia ? [o.lado > 0 ? -JUNTO : JUNTO, 0] : [0, JUNTO * 1.4];
+    const [fx, fz] = [o.x + dz * lado - dx * atras - this.x, o.z - dx * lado - dz * atras - this.z];
+    const anda = Math.hypot(o.vx, o.vz);
+    if (anda < 0.1 && Math.hypot(fx, fz) < 0.3) return { vx: 0, vz: 0, rumo: Math.atan2(dx, dz) };
+    const [vx, vz] = [o.vx + fx * 1.5, o.vz + fz * 1.5];
+    const k = Math.min(1, (anda + 0.7) / (Math.hypot(vx, vz) || 1));
+    return { vx: vx * k, vz: vz * k, rumo: null };
   }
 
   private ficando(dt: number): { vx: number; vz: number; rumo: number | null } {
@@ -419,7 +447,7 @@ export class Pessoa implements Vizinho {
     // empurrada para dentro da faixa antes da hora, continua esperando na beira
     const p = aqui.travessia && this.s - aqui.s0 < 1 ? aqui : t.proximaTravessia(this.s);
     if (!p || p.s0 - this.s > 2.4) return null;
-    const leva = (p.s1 - p.s0) / this.ritmo + 0.4;
+    const leva = (p.s1 - p.s0) / Math.max(this.ritmo, NA_FAIXA) + 0.4;
     const farol = m.farolDePe(p.travessia!.id);
     const fechado = !!farol && (farol.cor === 'vermelho' || farol.resta < leva);
     // um ou outro atravessa com o boneco vermelho, se a rua está vazia mesmo
@@ -476,15 +504,15 @@ export class Pessoa implements Vizinho {
     const quieto = Math.hypot(alvo.vx, alvo.vz) < 0.05;
     // o carro que ela ainda não viu não entra na conta
     const carros = m.carros.filter((c) => Math.hypot(c.forma.x - this.x, c.forma.z - this.z) < 16 && !(this.alheia && velocidade(c) > 1.5));
-    const vizinhos = [...m.pessoas, ...m.outros].filter((o) => o !== this && Math.hypot(o.x - this.x, o.z - this.z) < 4);
+    const vizinhos = [...m.pessoas, ...m.outros].filter((o) => o !== this && o !== this.par && (o as Partial<Pessoa>).par !== this && Math.hypot(o.x - this.x, o.z - this.z) < 4);
     if (quieto && !perigo && !carros.some((c) => distancia(c.forma, this.x, this.z).d < 1.2)) return { vx: 0, vz: 0 };
-    const t = this.trajeto;
+    const [t, aqui] = this.par ? [this.par.trajeto, this.par.s] : [this.trajeto, this.s];
     return desviar({
       x: this.x, z: this.z, raio: this.raio, querX: alvo.vx, querZ: alvo.vz, vx: this.quer.vx, vz: this.quer.vz, perigo, aflicao: Math.min(1, this.empacada / 2.5),
       parados: m.parados(this.x, this.z, 5, this.perto, true), vizinhos, carros,
       fora: (x, z) => {
         if (!t) return 0;
-        const s = t.andado(x, z, this.s);
+        const s = t.andado(x, z, aqui);
         const e = t.em(s);
         const passa = Math.hypot(x - e.x, z - e.z) - t.trecho(s).meia + 0.2;
         return passa > 0 ? Math.min(2.2, passa * 1.8) : 0;

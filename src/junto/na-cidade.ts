@@ -8,6 +8,7 @@ import { lerVisuais } from '../garagem/visual';
 import { escreverMetros } from '../jogo/falta';
 import { PASSO } from '../jogo/partida';
 import { farolDoJogador } from '../noite/farol';
+import { menorAngulo } from '../pessoas/anim/passos';
 import { type Forma2, distancia, formaDoCarro } from '../pessoas/mente/plano';
 import { type CarroVisto, carroNaRua } from '../pessoas/mente/transito-perto';
 import type { CarroComPortas } from '../pessoas/pela-porta';
@@ -17,7 +18,7 @@ import { Ouvido } from '../som/ouvido';
 import type { Falante } from '../tela/baloes';
 import type { Dia } from '../tela/relogio-dia';
 import { Amigo } from './amigo';
-import { Boneco } from './boneco';
+import { Boneco, roupaDoAmigo } from './boneco';
 import { CarroDoAmigo } from './carro-do-amigo';
 import { Chegada, type QuemChega } from './chegada';
 import { CorposDosAmigos } from './corpo-do-amigo';
@@ -49,6 +50,8 @@ interface NaRua {
   readonly amigo: Amigo;
   carro: CarroDoAmigo;
   boneco: Boneco;
+  /** A roupa com que o corpo dele foi feito. */
+  veste: string;
   /** O carro dele, como quem passa pela porta precisa; nulo enquanto as portas não estão na tela. */
   portas: CarroComPortas | null;
   foto: FotoCarro | null;
@@ -92,7 +95,7 @@ export class NaCidade implements OuvinteDaSala {
   private readonly etiquetas = new Nomes();
   private readonly relogio: ReturnType<typeof setInterval>;
   private readonly chegada: Chegada;
-  private readonly contei = { carro: -1e3, pessoa: -1e3, modo: '' };
+  private readonly contei = { carro: -1e3, pessoa: -1e3, modo: '', rumo: 0, mexia: false };
   private meu = '';
   private olhar = 0;
   /** O carro de amigo ao alcance da mão. */
@@ -115,7 +118,7 @@ export class NaCidade implements OuvinteDaSala {
   custoDaRua = 0;
 
   constructor(private readonly jogo: JogoReal, quem: { sessao: string; nome: string }, criou: boolean, private readonly avisos: AvisosDaSala) {
-    this.sala = new Sala({ ...quem, carro: this.meuNaRede() }, criou, jogo.dia?.minutos ?? 720, this, agora);
+    this.sala = new Sala({ ...quem, carro: this.meuNaRede(), veste: jogo.aPe.quem.veste }, criou, jogo.dia?.minutos ?? 720, this, agora);
     this.chegada = new Chegada(this.deQuemChega());
     jogo.hud.raiz.prepend(this.etiquetas.raiz);
     const { passeio } = jogo;
@@ -138,7 +141,7 @@ export class NaCidade implements OuvinteDaSala {
     const amigo = new Amigo(m);
     this.corpos.donos.add(amigo);
     this.todos.set(m, {
-      m, amigo, carro: this.carroDoAmigo(amigo, m), boneco: this.novoBoneco(amigo.cor), portas: null, foto: null, cor: amigo.cor, fala: null, buzinando: false, dentro: null, fora: null,
+      m, amigo, carro: this.carroDoAmigo(amigo, m), boneco: this.novoBoneco(m, amigo.cor), veste: JSON.stringify(m.veste), portas: null, foto: null, cor: amigo.cor, fala: null, buzinando: false, dentro: null, fora: null,
       buzina: new BuzinaDeCarro(jogo.som, 330 + ((m.sessao.charCodeAt(0) * 53) % 9) * 14), motor: new MotorDoAmigo(jogo.som),
     });
     jogo.hud.avisar(`${m.nome} entrou na sala`, 'bom', 3);
@@ -150,9 +153,9 @@ export class NaCidade implements OuvinteDaSala {
     return new CarroDoAmigo(jogo.cena, ficha, carro!, (so) => jogo.aprontar(so));
   }
 
-  private novoBoneco(cor: string): Boneco {
+  private novoBoneco({ veste }: Membro, cor: string): Boneco {
     const { mundo } = this.jogo.passeio;
-    return new Boneco(this.jogo.cena, cor, (x, z, de, ate) => {
+    return new Boneco(this.jogo.cena, roupaDoAmigo(veste, cor), (x, z, de, ate) => {
       const livre = mundo.livre([x, de, z], [0, -1, 0], ate);
       return livre >= ate - 1e-6 ? null : de - livre;
     });
@@ -260,10 +263,12 @@ export class NaCidade implements OuvinteDaSala {
       d.portas = null;
     } else d.carro.vestir(m.carro!);
     // o número dele só é certo depois de ele falar com todos
-    if (amigo.cor !== d.cor) {
+    const veste = JSON.stringify(m.veste);
+    if (amigo.cor !== d.cor || veste !== d.veste) {
       d.cor = amigo.cor;
+      d.veste = veste;
       d.boneco.destruir();
-      d.boneco = this.novoBoneco(d.cor);
+      d.boneco = this.novoBoneco(m, d.cor);
     }
     this.avisos.mudou();
   }
@@ -324,8 +329,12 @@ export class NaCidade implements OuvinteDaSala {
     // o que ele faz na porta é contado na hora
     const modo = `${quem.modo} ${jogando} ${this.jogo.interiores.dentro}`;
     const aPe = quem.modo === 'aPe' || quem.modo === 'indo';
-    if (modo === contei.modo && t - contei.pessoa < (jogando && aPe && quem.andante.rapidez > 0.02 ? CONTA.andando : CONTA.quieto) - FOLGA) return;
+    // virar no lugar também é andar, e a hora em que ele para é contada para o amigo não passar do ponto
+    const mexe = jogando && aPe && (quem.andante.rapidez > 0.02 || Math.abs(menorAngulo(quem.andante.rumo - contei.rumo)) > 0.02);
+    if (modo === contei.modo && mexe === contei.mexia && t - contei.pessoa < (mexe ? CONTA.andando : CONTA.quieto) - FOLGA) return;
     contei.modo = modo;
+    contei.mexia = mexe;
+    contei.rumo = quem.andante.rumo;
     this.contarPessoa(t, jogando);
   }
 
@@ -446,8 +455,9 @@ export class NaCidade implements OuvinteDaSala {
   private reparar(): void {
     const { quem } = this.jogo.aPe;
     const meu = this.meuNaRede();
-    const escrito = JSON.stringify(meu);
-    if (this.meu && this.meu !== escrito) this.sala.mudar({ carro: meu });
+    const { veste } = quem;
+    const escrito = JSON.stringify([meu, veste]);
+    if (this.meu && this.meu !== escrito) this.sala.mudar({ carro: meu, veste });
     this.meu = escrito;
     if (this.cama && Math.hypot(quem.x - this.cama[0], quem.z - this.cama[1]) > LEVANTOU) this.deitar(false);
     this.chegada.passo(agora());

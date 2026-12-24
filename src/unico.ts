@@ -10,11 +10,13 @@ import { Junto } from './junto';
 import { type Onde, lerOnde, salvarOnde } from './jogo/onde';
 import type { JogoReal, PorCima } from './real/jogo-real';
 import { LIMITE, Marcas } from './real/marcas';
+import { Roupa } from './pessoas/roupa';
 import { ruaEm } from './real/minimapa-real';
 import { el } from './tela/dom';
 import { Garagem } from './tela/garagem';
 import { LARGURA_AJUSTES, painelAjustes } from './tela/menus';
 import { MenuUnico } from './tela/menu-unico';
+import { Provador } from './tela/provador';
 import { TelaTeclas } from './tela/teclado';
 
 /** De quanto em quanto tempo o lugar do carro é guardado, em segundos, e quanto ele precisa ter andado, em metros. */
@@ -31,7 +33,12 @@ export class MundoUnico implements PorCima {
   private readonly teclas = new TelaTeclas(() => this.verTeclas(false));
   private readonly visuais = lerVisuais();
   private garagem: Garagem | null = null;
-  private naGaragem = false;
+  private provador: Provador | null = null;
+  /** O que está no lugar da rua: o prato da garagem ou o do provador. */
+  private noPrato: Garagem | Provador | null = null;
+  private readonly roupa = new Roupa();
+  /** O provador foi aberto no guarda-roupa de casa. */
+  private emCasa = false;
   /** A tela de teclas parou o jogo: fechar volta a jogar. */
   private teclasPausaram = false;
   private comecou: boolean;
@@ -47,6 +54,7 @@ export class MundoUnico implements PorCima {
     this.menu = new MenuUnico(jogo.opcoes, jogo.indice.creditos, this.marcas, this.junto.pagina, {
       jogar: () => jogo.pausar(false),
       garagem: () => this.abrirGaragem(),
+      personagem: () => this.abrirProvador(),
       teclas: () => this.verTeclas(true),
       opcoesMudaram: () => this.usarOpcoes(),
       doZero: () => this.doZero(),
@@ -58,8 +66,8 @@ export class MundoUnico implements PorCima {
     this.usarOpcoes();
     // na garagem, o ponteiro e a roda dele são do prato
     const naRua = jogo.entrada.aoArrastar;
-    jogo.entrada.aoArrastar = (dx, dy) => (this.naGaragem ? this.garagem!.estudio.arrastar(dx, dy) : naRua(dx, dy));
-    jogo.video.r.domElement.addEventListener('wheel', (e) => this.naGaragem && this.garagem!.estudio.aproximar(e.deltaY), { passive: true });
+    jogo.entrada.aoArrastar = (dx, dy) => (this.noPrato ? this.noPrato.estudio.arrastar(dx, dy) : naRua(dx, dy));
+    jogo.video.r.domElement.addEventListener('wheel', (e) => this.noPrato?.estudio.aproximar(e.deltaY), { passive: true });
     addEventListener('pagehide', () => this.guardar());
     document.addEventListener('visibilitychange', () => document.hidden && this.guardar());
     // o jogo começa no menu, com o carro na vitrine
@@ -86,7 +94,7 @@ export class MundoUnico implements PorCima {
     const { jogo } = this;
     this.painel.hidden = true;
     // a janela pode ser escondida com a garagem aberta: ela continua lá
-    if (this.naGaragem) return;
+    if (this.noPrato) return;
     if (sim) {
       this.pausouEm = performance.now();
       this.guardar();
@@ -119,8 +127,8 @@ export class MundoUnico implements PorCima {
       if ((fecha || a === 'teclas') && !repetida) this.verTeclas(false);
       return true;
     }
-    if (this.naGaragem) {
-      if (fecha) this.garagem!.sair();
+    if (this.noPrato) {
+      if (fecha) this.noPrato.sair();
       return true;
     }
     if (a === 'teclas') this.verTeclas(true);
@@ -138,7 +146,7 @@ export class MundoUnico implements PorCima {
 
   /** A página da sala, também no meio do jogo. */
   private verJunto(): void {
-    if (this.naGaragem) this.garagem!.sair();
+    this.noPrato?.sair();
     this.verPainel(false);
     if (this.jogo.tela === 'jogando') this.jogo.pausar(true);
     this.menu.abrirJunto();
@@ -175,13 +183,15 @@ export class MundoUnico implements PorCima {
   }
 
   quadro(dt: number): boolean {
-    if (this.naGaragem) {
-      const { largura, altura } = this.jogo.video;
-      this.garagem!.quadro(largura, altura, dt);
+    const { jogo } = this;
+    if (jogo.tela !== 'jogando') this.roupa.conferir(jogo.aPe.quem, jogo.historia?.rotina.dia.turno === 'dentro');
+    if (this.noPrato) {
+      const { largura, altura } = jogo.video;
+      this.noPrato.quadro(largura, altura, dt);
       return true;
     }
     this.junto.quadro(dt);
-    if (this.jogo.tela === 'jogando' && (this.relogio -= dt) <= 0) this.guardar();
+    if (jogo.tela === 'jogando' && (this.relogio -= dt) <= 0) this.guardar();
     return false;
   }
 
@@ -202,7 +212,7 @@ export class MundoUnico implements PorCima {
     }
     this.menu.esconder();
     this.jogo.hud.raiz.hidden = true;
-    this.naGaragem = true;
+    this.noPrato = this.garagem;
     void this.garagem.abrir(this.jogo.opcoes.carro);
   }
 
@@ -213,9 +223,37 @@ export class MundoUnico implements PorCima {
     if (id && id !== jogo.opcoes.carro) await this.trocarCarro(id);
     // a pintura nova é do carro dele, mesmo com ele ao volante de um igual
     jogo.vestir();
-    this.naGaragem = false;
+    this.noPrato = null;
     jogo.hud.raiz.hidden = jogo.cameras.nome === 'vitrine';
     this.mostrarMenu();
+  }
+
+  /** O corpo e a roupa dele. Do guarda-roupa de casa, volta para o quarto; do menu, para o menu. */
+  abrirProvador(deCasa = false): void {
+    const { jogo } = this;
+    if (!this.provador) {
+      this.provador = new Provador(jogo.video.r, (eu) => {
+        this.roupa.escolher(eu);
+        this.sairDoProvador();
+      });
+      this.app.append(this.provador.raiz);
+    }
+    this.noPrato = this.provador;
+    this.emCasa = deCasa;
+    if (deCasa) jogo.pausar(true);
+    this.menu.esconder();
+    jogo.hud.raiz.hidden = true;
+    this.provador.abrir(this.roupa.eu, deCasa ? 'roupa' : 'corpo');
+  }
+
+  private sairDoProvador(): void {
+    const { jogo } = this;
+    this.noPrato = null;
+    // sem isto, o primeiro quadro da rua o mostraria com a roupa velha
+    this.roupa.conferir(jogo.aPe.quem, jogo.historia?.rotina.dia.turno === 'dentro');
+    jogo.hud.raiz.hidden = jogo.cameras.nome === 'vitrine';
+    if (this.emCasa) jogo.pausar(false);
+    else this.mostrarMenu();
   }
 
   /** O carro escolhido entra no lugar do que estava na rua. */
