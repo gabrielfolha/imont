@@ -11,6 +11,7 @@ import { alturaChao, usarMapa } from '../src/mapa/terreno';
 import { PARADO } from '../src/pessoas/andante';
 import { sortearAparencia } from '../src/pessoas/aparencia';
 import { Cliente, Elenco, type Estado, type Fachada } from '../src/pessoas/elenco';
+import { CLIENTE } from '../src/pessoas/falas/cliente';
 import { Gente } from '../src/pessoas/gente3d';
 import { Manobrista } from '../src/pessoas/manobrista';
 import { Multidao } from '../src/pessoas/mente/multidao';
@@ -155,6 +156,44 @@ describe('cliente do restaurante', () => {
     expect(c.maos).toBeLessThan(0.3);
     expect(c.salto).toBeLessThan(0.13);
     expect(c.cliente.quem.carro).toBe(c.carro);
+    expect(c.manobrista.ocupado).toBe(false);
+  });
+
+  it('vai até o carro que parou na outra ponta da frente, com o manobrista ao lado dele', () => {
+    c.cliente.pedir('Meu carro, por favor.');
+    c.passar(15, () => c.cliente.estado === 'esperando');
+    c.cliente.quem.p.largar(-6.1, Z + 9.6, 0);
+    c.manobrista.porEm(-2.1, Z, 0);
+    c.cliente.receber(c.carro, { valor: 8, toques: 0, paciencia: 0.9 });
+    expect(c.passar(60, () => c.cliente.estado === 'aoVolante')).toBeLessThan(35);
+    expect(c.maos).toBeLessThan(0.3);
+    expect(CLIENTE.contente).toContain(c.falas.at(-1));
+  });
+
+  it('se o manobrista já foi atrás de outro carro, deixa a gorjeta com a casa e não fica plantado na porta', () => {
+    c.cliente.pedir('Meu carro, por favor.');
+    c.passar(15, () => c.cliente.estado === 'esperando');
+    c.manobrista.porEm(-6.2, Z + 30, 0);
+    c.cliente.receber(c.carro, { valor: 8, toques: 0, paciencia: 0.9 });
+    expect(c.passar(60, () => c.cliente.estado === 'aoVolante')).toBeLessThan(28);
+    expect(c.estados.slice(-3)).toEqual(['acertando', 'indo', 'aoVolante']);
+    expect(CLIENTE.comACasa).toContain(c.falas.at(-1));
+    expect(c.salto).toBeLessThan(0.13);
+    expect(c.manobrista.ocupado).toBe(false);
+  });
+
+  it('se não consegue chegar ao manobrista, que não para de andar, também não espera a noite toda', () => {
+    c.cliente.pedir('Meu carro, por favor.');
+    c.passar(15, () => c.cliente.estado === 'esperando');
+    const { andante } = c.manobrista;
+    c.cliente.receber(c.carro, { valor: 8, toques: 0, paciencia: 0.9 });
+    // vai de um lado para o outro do carro, sempre do lado em que o dono não está
+    const foge = () => {
+      const { x } = c.cliente.quem.p;
+      if (Math.abs(andante.x - x) < 2.4) c.manobrista.porEm(x < -3.45 ? -1.4 : -6.2, Z, 0);
+      return c.cliente.estado === 'aoVolante';
+    };
+    expect(c.passar(60, foge)).toBeLessThan(45);
     expect(c.manobrista.ocupado).toBe(false);
   });
 

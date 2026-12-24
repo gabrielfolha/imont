@@ -41,22 +41,55 @@ export const passar = async (pagina, segundos) => {
   return foi;
 };
 
-/** Leva o carro em que está até onde o serviço pede. Com alguém no caminho, dá ré um pouco para ele passar, olha de novo e refaz a conta de onde está. */
+/** Parado tantos segundos atrás de quem apareceu no caminho, ele pensa outro; parado por qualquer outra coisa, dá mais tempo. */
+const [CANSA, TRAVADO] = [6, 12];
+
+/**
+ * Leva o carro em que está até onde o serviço pede, de olho em quem aparece no caminho depois de pensado. Preso, refaz a conta de
+ * onde está; com o bico na rua, antes dá ré um pouco para a fila passar.
+ */
 async function dirigir(pagina, meio) {
-  for (let vez = 0; vez < 5; vez++) {
-    await pagina.evaluate(() => {
+  let porque = '';
+  for (let vez = 0; vez < 8; vez++) {
+    const semCaminho = await pagina.evaluate(() => {
       const { jogo } = window.__imont;
       const { plantao } = jogo.expediente;
       const R = window.__rota;
       // na cidade quem roda é o passeio
       const p = jogo.partida ?? jogo.passeio;
       const s = window.__servico;
-      const m = (window.__motorista = R.motorista(plantao.turno, s.carro, R.caminhoDo(plantao, s), 1 / 240));
-      window.__imont.comandar(() => (m.pronto ? {} : m.comando(p)));
+      window.__imont.comandar({ frente: 0, tras: 0, freioMao: 1 });
+      window.__motorista = { pronto: false };
+      try {
+        window.__motorista = R.motorista(plantao.turno, s.carro, R.caminhoDo(plantao, s), 1 / 240);
+      } catch (e) {
+        return String(e?.message ?? e);
+      }
+      const m = window.__motorista;
+      const olhos = new R.Olhos(p.dele, p.frota);
+      let sentido = 0;
+      window.__barrado = false;
+      window.__imont.comandar(() => {
+        if (m.pronto) return {};
+        window.__barrado = sentido !== 0 && !!olhos.barrado(sentido);
+        if (window.__barrado) return { frente: 0, tras: 0, freioMao: 1 };
+        const c = m.comando(p);
+        const v = p.carro.velocidade;
+        if (c.frente > 0.05 && v > -0.05) sentido = 1;
+        else if (c.tras > 0.05 && v < 0.05) sentido = -1;
+        return c;
+      });
+      return '';
     });
-    const onde = () => pagina.evaluate(() => { const { x, z } = window.__imont.estado; return { x, z, pronto: window.__motorista.pronto }; });
+    // alguém ainda manobra ali em volta: espera um pouco e olha de novo
+    if (semCaminho) {
+      porque = semCaminho;
+      await passar(pagina, 5);
+      continue;
+    }
+    const onde = () => pagina.evaluate(() => { const { x, z } = window.__imont.estado; return { x, z, pronto: window.__motorista.pronto, barrado: window.__barrado }; });
     let [antes, preso] = [await onde(), 0];
-    for (let s = 0; s < 240 && preso < 12; s += 2) {
+    for (let s = 0; s < 240 && preso < (antes.barrado ? CANSA : TRAVADO); s += 2) {
       await passar(pagina, 2);
       const agora = await onde();
       if (agora.pronto) return void (await pagina.evaluate(() => window.__imont.comandar(null)));
@@ -64,24 +97,28 @@ async function dirigir(pagina, meio) {
       antes = agora;
       if (s === 8 && !vez) await meio?.();
     }
-    // com o bico na rua a fila não anda: volta dois metros, puxa o freio de mão e deixa passar
-    await pagina.evaluate(() => {
+    porque = antes.barrado ? 'alguém no caminho' : 'parado sem motivo à vista';
+    if (antes.barrado) continue;
+    // com o bico na rua a fila não anda: volta dois metros, se dá, puxa o freio de mão e deixa passar
+    const volta = await pagina.evaluate(() => {
       const { jogo } = window.__imont;
       const { cambio, carro } = jogo.partida ?? jogo.passeio;
       const ia = cambio.marcha;
+      const da = ia === 'D' && window.__rota.podeVoltar(jogo.expediente.plantao, window.__servico, 2.5);
       window.__imont.comandar(() => {
-        if (ia !== 'D') return { frente: 0, tras: 0.5, freioMao: 1 };
+        if (!da) return { frente: 0, tras: 0.5, freioMao: 1 };
         if (cambio.marcha === 'R') return { frente: Math.min(0.5, Math.max(0, 0.3 + (1 + carro.velocidade) * 0.3)), tras: 0, freioMao: 0, volante: 0 };
         if (!cambio.esperando) cambio.alternarRe(carro.velocidade);
         return { frente: 0, tras: 0.4, freioMao: 0 };
       });
+      return da;
     });
-    await passar(pagina, 4);
+    if (volta) await passar(pagina, 4);
     await pagina.evaluate(() => window.__imont.comandar({ frente: 0, tras: 0.5, freioMao: 1 }));
-    await passar(pagina, 8);
+    await passar(pagina, volta ? 8 : 4);
   }
   await pagina.evaluate(() => window.__imont.comandar(null));
-  throw new Error(`o carro não chegou ao fim do caminho: ${await pagina.evaluate(() => `${window.__servico.tipo} ${window.__servico.carro.id}`)}`);
+  throw new Error(`o carro não chegou ao fim do caminho: ${await pagina.evaluate(() => `${window.__servico.tipo} ${window.__servico.carro.id}`)}; ${porque}`);
 }
 
 /** Põe o manobrista de pé aqui, em coordenadas do mundo, para não ter que atravessar o mapa. */
