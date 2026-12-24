@@ -86,6 +86,7 @@ async function chegar(pagina) {
       },
       olhar(de, para) {
         const [p, q] = [noMapa(de), noMapa(para)];
+        jogo.aPe.quem.corpo.malha.visible = false;
         jogo.aPe.suavizar = () => undefined;
         jogo.aPe.enquadrar = (camera) => {
           camera.position.set(...p);
@@ -96,6 +97,7 @@ async function chegar(pagina) {
         };
       },
       soltar() {
+        jogo.aPe.quem.corpo.malha.visible = true;
         jogo.aPe.enquadrar = enquadrar;
         jogo.aPe.suavizar = suavizar;
       },
