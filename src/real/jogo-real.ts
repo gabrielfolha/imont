@@ -65,6 +65,7 @@ import { LoteNoMapa } from './lote-no-mapa';
 import type { MapaNaCidade } from './mapa-na-cidade';
 import { Noite } from '../noite/noite';
 import { luzesDoRestaurante } from '../noite/restaurante-aceso';
+import { assentarSalao } from '../noite/salao';
 import { criarMateriaisReais } from './materiais-reais';
 import { MinimapaReal, criarPisoEm, ruaEm } from './minimapa-real';
 import { Atendimento } from './frentista';
@@ -207,6 +208,7 @@ export class JogoReal {
     // o que se derruba nas calçadas e no lote: perto de quem joga tem corpo, longe é só desenho
     if (lote) {
       passeio.chaoDe = lote.chaoDe(passeio.chaoDe);
+      assentarSalao(lote.casa.lugar);
       cidade.lojas.fixas('restaurante', luzesDoRestaurante(lote.casa.lugar, lote.casa.frente));
     }
     const soltas = (cidade.soltas = new RuaQueQuebra(passeio.mundo, passeio.quebra, unicos, (px, pz) => (lote?.casa.dentro(px, pz) ? lote.casa.mapa.altura(px, pz, passeio.dele.objeto.pos[1] + 0.3) : null)));
@@ -711,6 +713,7 @@ export class JogoReal {
     historia?.desenhar(jogando ? dt : 0);
     this.vida?.desenhar(jogando ? dt : 0, camera, p.entrePassos);
     acenderRua(this.modelo, p.ficha, this.noite.carros);
+    this.noite.sentar(dosOlhos && !fora ? this.modelo : null, p.ficha);
     this.noite.quadro(this.video.r, camera, this.dia?.minutos ?? 0);
     // chegando a pé perto de um carro da rua, o modelo inteiro dele é montado antes de a porta abrir
     if (this.aPe.quem.modo === 'aPe') {

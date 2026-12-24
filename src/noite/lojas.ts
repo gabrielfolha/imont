@@ -14,18 +14,22 @@ export interface LuzDeLoja {
   comprido: number;
   largo: number;
   cor: readonly [number, number, number];
+  /** A que altura do chão a lâmpada brilha para quem olha: só a do lampião, que fica à vista em cima de um poste. */
+  alto?: number;
   /** O minuto do dia em que apaga, como em `apagaEm`. */
   apaga: number;
 }
 
 /** Luz de vitrine e de lâmpada, já com a força. */
-const [VITRINE, LAMPADA] = [[1.15, 1.02, 0.84], [1.05, 0.93, 0.74]] as const;
+const [VITRINE, LAMPADA] = [[1.75, 1.5, 1.14], [1.08, 0.89, 0.63]] as const;
 /** Brilho de letreiro a partir do qual ele é uma lâmpada, e quanto o recorte dela pode diferir do pedaço branco da folha. */
 const [E_LAMPADA, IGUAL] = [1.15, 1e-4];
+/** Do pé da chapa acesa do lampião ao meio da lanterna. */
+const LANTERNA = 0.2;
 
 /** Que lâmpada é, pela largura da peça: a altura dela em cima do chão, até onde chega e a força. */
 function tipoDaLampada(largura: number, deitada: boolean): readonly [altura: number, raio: number, forca: number] {
-  if (!deitada) return [3.5, 9, 1.5];
+  if (!deitada) return [3.5, 13, 5];
   if (largura < 0.22) return [4.5, 9, 1.6];
   if (largura >= 0.8) return [5, 6.5, 1.5];
   return largura > 0.65 ? [5.4, 9, 2] : [2.9, 3.6, 0.85];
@@ -54,7 +58,9 @@ export function luzesDasPecas(pecas: readonly PecaCrua[], x0: number, z0: number
       // o lampião de praça são duas chapas cruzadas no mesmo lugar
       if (antes && Math.hypot(antes.x - x, antes.z - z) < 0.2) continue;
       const [altura, raio, forca] = tipoDaLampada(l, Math.abs(ny) > 0.5);
-      saida.push({ x, y: a[1] - altura, z, dx: 0, dz: 1, comprido: raio, largo: raio, cor: LAMPADA.map((k) => k * forca) as [number, number, number], apaga: dados[v * 4 + 1]! });
+      const luz: LuzDeLoja = { x, y: a[1] - altura, z, dx: 0, dz: 1, comprido: raio, largo: raio, cor: LAMPADA.map((k) => k * forca) as [number, number, number], apaga: dados[v * 4 + 1]! };
+      if (Math.abs(ny) < 0.5) luz.alto = altura + LANTERNA;
+      saida.push(luz);
     }
   }
   return saida;

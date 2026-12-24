@@ -5,6 +5,7 @@ import { limitar } from '../comum/malha';
 import type { P2 } from '../comum/malha';
 import type { PainelVivo } from '../comum/montagem';
 import { criarAtlas, desenharPlaca } from '../comum/materiais';
+import { desenharHora } from '../comum/relogio-do-painel';
 
 /** Janelas do atlas de 1024 x 512, em UV. A placa fica no mesmo lugar em todos os carros. */
 export const JANELAS = {
@@ -95,7 +96,7 @@ export const atlasVertice = () =>
     g.textAlign = 'left';
     g.fillText('Rádio', 16, 18);
     g.textAlign = 'right';
-    g.fillText('18:42', 368, 18);
+    desenharHora(g, 368, 18);
     g.textAlign = 'center';
     g.font = `300 58px ${FONTE}`;
     g.fillText('98.5', 176, 92);
