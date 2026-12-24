@@ -30,11 +30,14 @@ const adiante = (e: Ensaio, lugar: string, metros: number) => {
   return { x: l.x + Math.sin(l.rumo) * metros, z: l.z + Math.cos(l.rumo) * metros, rumo: l.rumo };
 };
 
-/** Um lugar de parar a umas quadras deste, e não só do outro lado da esquina. */
+/** Um lugar de parar a umas quadras deste: não do outro lado da esquina, nem tão longe que não dê para chegar a pé a tempo. */
 const longeDe = (l: Lugar): Lugar => {
   const r = sorteio(5);
-  let p = l;
-  while (Math.hypot(p.x - l.porta.x, p.z - l.porta.z) < 145) p = cidade.aMetros(l, [170, 420], r);
+  let [p, d] = [l, 0];
+  while (d < 145 || d > 185) {
+    p = cidade.aMetros(l, [170, 420], r);
+    d = Math.hypot(p.x - l.porta.x, p.z - l.porta.z);
+  }
   return p;
 };
 
