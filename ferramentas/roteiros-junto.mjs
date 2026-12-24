@@ -68,7 +68,13 @@ const por = async (p, lugar) => {
   const onde = await p.evaluate(async ([x, z, r]) => {
     const { jogo } = window.__imont;
     const { passeio, cidade } = jogo;
+    // a vida nova começa a pé, ao lado do carro: o chão que fica pronto é o de onde ele está
+    if (jogo.aPe.fora) {
+      jogo.aPe.assumir(jogo.bordo);
+      if (!passeio.dirigindo) jogo.entrada.receber(passeio.assumir());
+    }
     await window.__imont.ir(x, z, r);
+    jogo.historia?.saltou();
     const chao = passeio.mundo.alturaAbaixo(x, 600, z, 800);
     const { pos } = passeio.foto();
     return { falta: Math.hypot(pos[0] - x, pos[2] - z), y: pos[1], chao, conta: jogo.consulta.altura(x, z), tela: jogo.tela, indo: jogo.indoPara, blocos: cidade.carregados };
@@ -271,26 +277,4 @@ export async function juntoMapa({ pagina, foto }) {
   await outra.waitForTimeout(7000);
   console.log('Ana fechou a janela; na sala do Beto:', JSON.stringify(await naSala(outra)), 'a hora andou', n((await hora(outra)) - h), 'min em 7 s');
   fim(erros);
-}
-
-/** Provisório: por que o carro cai depois de mudar de lugar. */
-export async function juntoChao({ pagina }) {
-  await botao(pagina, /^(Continuar|Jogar)$/);
-  const seguir = (titulo, lugar) => pagina.evaluate(async ([x, z, r, titulo]) => {
-    const { jogo } = window.__imont;
-    const { passeio, cidade } = jogo;
-    window.__imont.comandar({ freioMao: 1, tras: 1 });
-    await window.__imont.ir(x, z, r);
-    const linhas = [];
-    const de = performance.now();
-    while (performance.now() - de < 1500) {
-      const { pos } = passeio.foto();
-      linhas.push([Math.round(performance.now() - de), +(pos[0] - x).toFixed(1), +pos[1].toFixed(2), +(pos[2] - z).toFixed(1), passeio.mundo.alturaAbaixo(x, 600, z, 800)?.toFixed(2) ?? null, cidade.carregados, jogo.tela, !!jogo.historia].join(' '));
-      await new Promise((f) => setTimeout(f, 90));
-    }
-    return `${titulo} conta ${jogo.consulta.altura(x, z).toFixed(2)}\n${linhas.join('\n')}`;
-  }, [...lugar, titulo]);
-  console.log(await seguir('na hora, na rua do roteiro', naRua(0)));
-  console.log(await seguir('outra rua', [340.7, 200, -1.697 + Math.PI / 2]));
-  console.log(await seguir('de volta', naRua(0)));
 }
