@@ -188,17 +188,36 @@ export function fundir(osm, microsoft, medidas, fixo) {
 }
 
 /**
- * A malha de alturas mede mais alto do que é. Pela sombra de 137 torres numa imagem CBERS-4A (INPE) de sol baixo, e pelo número das
- * portas dos apartamentos no cadastro, a altura de verdade é 74% da que vem: a de 73 m tem 54 m e a porta mais alta dela é do 15º.
+ * A malha de alturas mede mais alto do que é. Pela sombra de 214 torres numa imagem CBERS-4A (INPE) de sol baixo, a altura de
+ * verdade é 75% da que vem no meio do telhado: a de 72 m tem 54 m, e a porta mais alta dela no cadastro é do 15º.
  */
-const ESCALA = 0.74;
+const ESCALA = 0.75;
 export const metros = (h) => h * ESCALA;
 /** Quantos andares de 3 m cabem debaixo de um telhado visto a `h` metros na malha (o metro que sobra é a cobertura). */
 export const andaresPela = (h) => Math.max(1, Math.round((metros(h) - 1) / 3));
+/** Daqui para cima, na malha, o telhado é de um prédio de quatro andares ou mais. */
+const QUATRO = (3.5 * 3 + 1) / ESCALA;
+/** A malha borra a parede em uns metros: o telhado se mede daqui para dentro, onde nem a rua nem o vizinho alto entram na conta. */
+const BEIRADA = 2.5;
 
-/** Altura do telhado de um contorno na chapa da cidade, sem contar as casas da chapa em que `fora` marca outra coisa (a encosta de uma torre). */
+const daParede = (x, z, pts) => {
+  let menor = Infinity;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [a, b] = [pts[j], pts[i]];
+    const [ux, uz] = [b[0] - a[0], b[1] - a[1]];
+    const f = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz || 1)));
+    menor = Math.min(menor, Math.hypot(a[0] + ux * f - x, a[1] + uz * f - z));
+  }
+  return menor;
+};
+
+/**
+ * O telhado de um contorno na chapa da cidade, medido no miolo dele e sem as casas da chapa em que `fora` marca outra coisa (a encosta
+ * de uma torre). `firme` é que parte do miolo está na altura de um quarto andar ou mais.
+ */
 export function telhadoDe(chapa, pts, fora) {
-  const l = [];
+  const miolo = [];
+  const beira = [];
   let todas = 0;
   let presenca = 0;
   for (const [x, z] of porDentro(pts, Math.max(1, Math.sqrt(area(pts)) / 40))) {
@@ -207,9 +226,9 @@ export function telhadoDe(chapa, pts, fora) {
     const k = j * chapa.w + i;
     todas++;
     presenca += chapa.pre[k] / 255;
-    if (!fora?.[k]) l.push(chapa.alt[k] * chapa.passo);
+    if (!fora?.[k]) (daParede(x, z, pts) >= BEIRADA ? miolo : beira).push(chapa.alt[k] * chapa.passo);
   }
-  l.sort((a, b) => a - b);
+  const l = (miolo.length >= 12 ? miolo : [...miolo, ...beira]).sort((a, b) => a - b);
   const p = (f) => l[Math.min(l.length - 1, Math.floor(l.length * f))] ?? 0;
-  return { presenca: presenca / (todas || 1), limpo: l.length / (todas || 1), p25: p(0.25), p50: p(0.5), p75: p(0.75), p90: p(0.9) };
+  return { presenca: presenca / (todas || 1), limpo: (miolo.length + beira.length) / (todas || 1), p25: p(0.25), p50: p(0.5), firme: l.filter((h) => h >= QUATRO).length / (l.length || 1) };
 }
