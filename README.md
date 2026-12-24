@@ -71,8 +71,9 @@ Até seis pessoas na mesma cidade, por um link. Não há servidor do jogo: cada 
 - `mensagens.ts` tem tudo que passa pela rede e a conferência do que chega. Só vão o apelido, o carro e onde ele e a pessoa estão agora: nunca a partida guardada nem onde alguém mora.
 - `sala.ts` é quem está junto, quem manda na hora e quem deitou. Cada um cuida do próprio carro: `corpo-do-amigo.ts` é o do outro na física daqui, que segura, empurra e cede.
 - O trânsito e a gente são de todos: `rua-dividida.ts` diz de quem é cada carro. Perto, quem chegou primeiro simula e conta aos outros (`remetente.ts`, `remessa.ts`); os outros só mostram (`espelho.ts` os carros, `gente-de-fora.ts` as pessoas). Longe, cada um tem a sua rua. O que surge ou some é escondido de todos os que olham, e quem fica sem dono à vista de alguém passa a ser dele. Em sala a pausa não para a rua: só freia o carro de quem parou.
+- Partida nova nasce sempre no mesmo lugar: quem chegou por último dá um passo ao lado na calçada, e o carro dele vai para a vaga seguinte (`chegada.ts`).
 - O amigo que entra num prédio que aqui não está montado some na porta, e o nome fica nela (`la-dentro.ts`).
-- Para conferir: `IMONT_CONSULTA='?local' node ferramentas/foto-jogo.mjs junto 1100 700`, `juntoCarona` e `juntoMapa`; para a rua de todos, `juntoRua`, `juntoLonge`, `juntoTres`, `juntoSeis` e `juntoPredio`; sem `?local`, os dois se ligam pela internet.
+- Para conferir: `IMONT_CONSULTA='?local' node ferramentas/foto-jogo.mjs junto 1100 700`, `juntoCarona` e `juntoMapa`; para a rua de todos, `juntoRua`, `juntoLonge`, `juntoTres`, `juntoSeis` e `juntoPredio`; `juntoNasce` para partidas novas e `juntoCinco` para o custo de cinco amigos à vista; sem `?local`, os dois se ligam pela internet.
 
 ## Cenário que quebra
 
