@@ -89,6 +89,8 @@ interface Caso {
   mal: { final: string | readonly string[]; plano?: Plano; roteiro?: Roteiro };
   /** Outros finais, cada um com o seu jeito de jogar. */
   outros?: readonly { final: string; plano?: Plano; roteiro?: Roteiro }[];
+  /** De onde se sai, se não é de perto do trabalho. */
+  em?: Lugar;
 }
 
 const bruta: Plano = { tocada: TOCADAS.bruta };
@@ -98,6 +100,8 @@ const CASOS: Record<string, Caso> = {
   'primeira-corrida': { bem: { final: 'contratado' }, mal: { final: ['uma', 'duas', 'desistiu'], plano: bruta }, outros: [{ final: 'demorou', roteiro: enrolar }] },
   'puxando-pra-direita': { bem: { final: 'certo' }, mal: { final: 'aro', plano: bruta }, outros: [{ final: 'pipoca', plano: { responde: prefere('duro') } }] },
   'meio-dia-no-centro': {
+    // o banco fica a uma quadra do trabalho: o recado chega com ele já longe dali
+    em: cidade.aMetros(cidade.marco('banco'), [200, 350], sorteio(3)),
     bem: { final: 'vaga' }, mal: { final: 'encostou', plano: bruta },
     outros: [
       { final: 'fechou', roteiro: enrolar },
@@ -121,7 +125,7 @@ const CASOS: Record<string, Caso> = {
   'quebra-cabeca': { bem: { final: 'casou', roteiro: desmontar(16) }, mal: { final: ['bate-bate', 'encostou'], plano: bruta, roteiro: desmontar(16) }, outros: [{ final: 'espalhou', roteiro: desmontar(110) }] },
 };
 
-function jogar(m: Missao, { plano, roteiro = seguir }: { plano?: Plano; roteiro?: Roteiro }, em = pertoDoTrabalho): Ensaio {
+function jogar(m: Missao, { plano, roteiro = seguir }: { plano?: Plano; roteiro?: Roteiro }, em = CASOS[m.id]?.em ?? pertoDoTrabalho): Ensaio {
   const e = new Ensaio(cidade, missaoDe, { em, ...plano });
   e.motor.comecar(m.id);
   roteiro(e);
