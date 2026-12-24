@@ -35,9 +35,10 @@ function chegar(p: Passeio, { x, z, rumo }: Pose): void {
 function viajar(p: Passeio, de: Pose, destino: { x: number; z: number }, aoMenos: number, vivos: (m: Motorista) => Vivo[] = () => []) {
   chegar(p, de);
   const m: Motorista = new Motorista({ passeio: p, cidade, consulta, vivos: () => vivos(m), fechados: () => [] }, destino, aoMenos);
-  let [batidas, pior] = [0, 0];
+  let [batidas, pior, comSeta] = [0, 0, 0];
   for (let i = 0; i < 240 * 600 && !m.pronto && !m.desistiu; i++) {
     p.passo({ ...NADA, ...m.comando() });
+    if (p.setas.lado && p.carro.velocidade > 0.5) comSeta += 1 / 240;
     if (i % 4 === 0) p.estacionados.seguir(m.aqui.x, m.aqui.z);
     for (const b of p.mundo.impactos) if (b.quem === p.dele.objeto || b.em === p.dele.objeto) [batidas, pior] = [batidas + 1, Math.max(pior, b.velocidade)];
   }
@@ -47,7 +48,7 @@ function viajar(p: Passeio, de: Pose, destino: { x: number; z: number }, aoMenos
   const guia = cidade.ruas.via(r.peca).g - Math.abs(r.fora) - p.ficha.largura / 2;
   const torto = Math.abs(Math.sin(rumoDe(rot) - cidade.ruas.eixo(r.peca, r.s).rumo));
   process.stdout.write(`MOTORISTA ${m.resumo}; ${guia.toFixed(2)} m da guia, torto ${torto.toFixed(2)}, ${batidas} batidas, a pior a ${pior.toFixed(2)} m/s\n`);
-  return { m, batidas, guia, torto, longe: Math.hypot(pos[0] - destino.x, pos[2] - destino.z) };
+  return { m, batidas, comSeta, guia, torto, longe: Math.hypot(pos[0] - destino.x, pos[2] - destino.z) };
 }
 
 /** Um hatch do trânsito, visto por ele. */
@@ -83,6 +84,10 @@ describe('quem dirige sozinho pela cidade', () => {
     const ida = viajar(p, de, trabalho, 16);
     expect(ida.m.fase, ida.m.porque).toBe('encostado');
     expect(ida.batidas).toBe(0);
+    // chega à vaga de seta ligada, e a apaga ao encostar
+    expect(ida.comSeta).toBeGreaterThan(2);
+    expect(ida.comSeta).toBeLessThan(60);
+    expect(p.setas.lado).toBeNull();
     expect(ida.guia).toBeGreaterThan(0);
     expect(ida.guia).toBeLessThan(0.9);
     expect(ida.torto).toBeLessThan(0.12);

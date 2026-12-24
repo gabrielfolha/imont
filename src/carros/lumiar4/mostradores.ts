@@ -16,7 +16,7 @@ export const JANELAS = {
 
 export const atlasLumiar = () =>
   criarAtlas((g) => {
-    desenharPlaca(g, 'IMT 2011');
+    desenharPlaca(g, 'IMT 4C19');
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const bola = (x: number, y: number, r: number, cor: string) => {
