@@ -1,24 +1,27 @@
 import { Color, DoubleSide, MeshStandardMaterial } from 'three';
 import { trocar } from '../cenario/superficie';
+import { LUZ_DA_LOJA } from '../noite/horarios';
+import { JANELA_ACESA } from '../noite/janelas';
+import { relogio } from '../noite/relogio';
 import type { MateriaisColados } from './colados';
 import { COLUNAS, LINHAS, pintarInteriores } from './interiores';
 import { pintarLetras } from './letras';
 import { pintarPlantas } from './plantas';
 
-export interface MateriaisMarcos extends MateriaisColados {
-  /** De 0 (dia claro) a 1 (noite): quanto letreiro e loja acendem. */
-  anoitecer(t: number): void;
-}
+export type MateriaisMarcos = MateriaisColados;
 
-/** Letreiros: a folha dá o recorte, o vértice dá a cor e quanto acende. */
-function criarLetras(noite: { value: number }): MeshStandardMaterial {
+/** Letreiros: a folha dá o recorte, o vértice dá a cor, quanto acende e a que horas apaga. */
+function criarLetras(): MeshStandardMaterial {
   const folha = pintarLetras();
   const m = new MeshStandardMaterial({ alphaMap: folha, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   m.onBeforeCompile = (s) => {
-    s.uniforms.noite = noite;
-    s.vertexShader = trocar(s.vertexShader, { '#include <common>': '#include <common>\nattribute vec4 dados;\nvarying float vBrilho;', '#include <begin_vertex>': '#include <begin_vertex>\nvBrilho = dados.x;' });
+    Object.assign(s.uniforms, relogio);
+    s.vertexShader = trocar(s.vertexShader, {
+      '#include <common>': '#include <common>\nattribute vec4 dados;\nvarying float vBrilho;\nuniform float noite, minuto;',
+      '#include <begin_vertex>': '#include <begin_vertex>\nvBrilho = dados.x * mix(0.35, minuto < dados.y ? 2.55 : 0.0, noite);',
+    });
     s.fragmentShader = trocar(s.fragmentShader, {
-      '#include <common>': '#include <common>\nvarying float vBrilho;\nuniform float noite;',
+      '#include <common>': '#include <common>\nvarying float vBrilho;',
       // a cor do vértice vem em sRGB; de perto a beira da letra fica reta em vez de borrada
       '#include <color_fragment>': 'diffuseColor.rgb = pow(vColor.rgb, vec3(2.2));',
       '#include <alphamap_fragment>': /* glsl */ `
@@ -26,23 +29,24 @@ function criarLetras(noite: { value: number }): MeshStandardMaterial {
       float px = length(vec2(dFdx(vAlphaMapUv.x), dFdy(vAlphaMapUv.x)) * ${folha.image.width.toFixed(1)});
       if (px < 1.0) a = smoothstep(0.5 - 0.5 * px, 0.5 + 0.5 * px, a);
       diffuseColor.a *= a;`,
-      '#include <emissivemap_fragment>': 'totalEmissiveRadiance += diffuseColor.rgb * vBrilho * (0.35 + 2.2 * noite);',
+      '#include <emissivemap_fragment>': 'totalEmissiveRadiance += diffuseColor.rgb * vBrilho;',
     });
   };
   return m;
 }
 
 /** Vidro com a loja inteira atrás: exposição na frente, chão, teto com lâmpada e parede do fundo, tudo sem geometria. */
-function criarVitrine(noite: { value: number }): MeshStandardMaterial {
+function criarVitrine(): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ color: new Color(0.012, 0.013, 0.014), roughness: 0.05, metalness: 0, envMapIntensity: 1.1 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { noite, interiores: { value: pintarInteriores() } });
+    Object.assign(s.uniforms, { ...relogio, interiores: { value: pintarInteriores() } });
     s.vertexShader = trocar(s.vertexShader, {
-      '#include <common>': '#include <common>\nattribute vec4 dados;\nattribute vec3 color;\nflat varying vec4 vDados;\nvarying vec2 vPos;\nvarying vec3 vOlhar;\nvarying float vLuz;\nvarying float vVidro;',
+      '#include <common>': '#include <common>\nattribute vec4 dados;\nattribute vec3 color;\nflat varying vec4 vDados;\nvarying vec2 vPos;\nvarying vec3 vOlhar;\nvarying float vLuz;\nvarying float vVidro;\nuniform float noite, minuto;\n' + LUZ_DA_LOJA,
       '#include <begin_vertex>': /* glsl */ `#include <begin_vertex>
       vDados = dados;
       vPos = uv;
-      vLuz = color.r;
+      // cor: quanta luz a loja tem, se há vidro e a que horas ela apaga
+      vLuz = color.r * mix(0.62, 1.25 * luzDaLoja(color.b, minuto), noite);
       vVidro = color.g;
       vec3 tanM = normalize(vec3(normal.z, 0.0, -normal.x));
       vec3 olharM = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;
@@ -51,7 +55,6 @@ function criarVitrine(noite: { value: number }): MeshStandardMaterial {
     s.fragmentShader = trocar(s.fragmentShader, {
       '#include <common>': /* glsl */ `#include <common>
       uniform sampler2D interiores;
-      uniform float noite;
       flat varying vec4 vDados; varying vec2 vPos; varying vec3 vOlhar; varying float vLuz; varying float vVidro;
       const vec2 CELULA = vec2(${(1 / COLUNAS).toFixed(6)}, ${(1 / LINHAS).toFixed(6)});
       // x em metros, repetindo a cada 6 m; y de 0 a 3 m. As derivadas vêm de fora, contínuas
@@ -97,7 +100,7 @@ function criarVitrine(noite: { value: number }): MeshStandardMaterial {
           vec4 d = celula(qual + 1.0, f, gx * 0.6, gy * 0.6);
           c = mix(c, pow(d.rgb / max(d.a, 0.05), vec3(2.2)) * 0.95, smoothstep(0.3, 0.7, d.a));
         }
-        totalEmissiveRadiance += c * vLuz * mix(0.62, 1.25, noite);
+        totalEmissiveRadiance += c * vLuz;
       }`,
     });
   };
@@ -105,10 +108,10 @@ function criarVitrine(noite: { value: number }): MeshStandardMaterial {
 }
 
 /** Janelas de lado e de fundo: a parede por baixo é a da casa, isto pinta só o que é janela. De longe vira a média, sem chuvisco. */
-function criarJanelas(noite: { value: number }): MeshStandardMaterial {
+function criarJanelas(): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.9, envMapIntensity: 1.2, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   m.onBeforeCompile = (s) => {
-    s.uniforms.noite = noite;
+    Object.assign(s.uniforms, relogio);
     s.vertexShader = trocar(s.vertexShader, {
       '#include <common>': '#include <common>\nattribute vec4 dados;\nattribute vec3 color;\nflat varying vec4 vDados;\nvarying vec2 vCelula;\nvarying vec3 vOlhar;\nflat varying vec3 vMoldura;',
       '#include <begin_vertex>': /* glsl */ `#include <begin_vertex>
@@ -121,7 +124,8 @@ function criarJanelas(noite: { value: number }): MeshStandardMaterial {
     });
     s.fragmentShader = trocar(s.fragmentShader, {
       '#include <common>': /* glsl */ `#include <common>
-      uniform float noite;
+      uniform float noite, minuto;
+      ${JANELA_ACESA}
       flat varying vec4 vDados; varying vec2 vCelula; varying vec3 vOlhar; flat varying vec3 vMoldura;
       float sorte(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       // quanto do ponto da tela cai dentro do retângulo de meia medida m
@@ -167,11 +171,13 @@ function criarJanelas(noite: { value: number }): MeshStandardMaterial {
       if (soma < 0.01) discard;
       vec3 fora = peitoril > 0.01 ? vec3(0.42, 0.41, 0.38) : vec3(0.02);
       diffuseColor = vec4(mix(fora, tom, clamp(vao / soma, 0.0, 1.0)), soma);
-      float acesa = step(0.56, sorte(cel * 2.13 + sem + 23.0));`,
+      // a basculante é de banheiro e de depósito: quase sempre no escuro
+      float numero = sorte(cel * 2.13 + sem + 23.0) + (feitio > 1.5 ? 0.38 : 0.0);
+      float acesa = noite > 0.0 ? noite * janelaAcesa(numero, minuto) : 0.0;`,
       '#include <roughnessmap_fragment>': 'float roughnessFactor = mix(0.9, 0.07, brilha / soma);',
       '#include <lights_physical_fragment>': `#include <lights_physical_fragment>
       material.specularColor = vec3(mix(0.03, 0.085, brilha)); material.specularColorBlended = material.specularColor;`,
-      '#include <emissivemap_fragment>': 'totalEmissiveRadiance += acesa * noite * brilha * mix(vec3(1.0, 0.74, 0.42), vec3(0.85, 0.9, 1.0), step(0.8, s2)) * mix(1.1, 0.7, cortina);',
+      '#include <emissivemap_fragment>': 'totalEmissiveRadiance += acesa * brilha * corDaLampada(numero) * mix(vec3(0.62), pano * 2.2, cortina);',
     });
   };
   return m;
@@ -192,6 +198,5 @@ function criarFolha(): MeshStandardMaterial {
 }
 
 export function criarMateriaisMarcos(): MateriaisMarcos {
-  const noite = { value: 0 };
-  return { letras: criarLetras(noite), vitrine: criarVitrine(noite), folha: criarFolha(), janelas: criarJanelas(noite), anoitecer(t) { noite.value = t; } };
+  return { letras: criarLetras(), vitrine: criarVitrine(), folha: criarFolha(), janelas: criarJanelas() };
 }

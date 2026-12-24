@@ -229,7 +229,7 @@ export async function conferirRe({ pagina, foto }) {
       await foto(`falhou-${nome}`);
     }
   };
-  const abrir = async (consulta = '') => {
+  const abrir = async (consulta = '?fases') => {
     // com um jogador de verdade no meio da manobra, a página pergunta antes de sair
     await pagina.evaluate(() => window.__imont.comandar({}));
     await pagina.goto(new URL(`/imont/${consulta}`, pagina.url()).href);

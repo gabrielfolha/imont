@@ -1,9 +1,11 @@
 import { rumoDe } from '../src/fisica/matematica';
 import { levar } from '../src/mapa/pedaco';
 import type { Objeto } from '../src/mapa/objetos';
+import type { Pose } from '../src/mapa/vaga';
 import type { JogoReal } from '../src/real/jogo-real';
 import { Andador, type Calcada } from './andador';
-import { Motorista, type Rua, type Vivo } from './motorista';
+import { DiarioDeRua } from './diario-de-rua';
+import { Motorista, type Rua, type Vivo, vagasPerto } from './motorista';
 
 /*
  * Quem joga o dia inteiro no lugar de uma pessoa: dirige e anda pela cidade aberta no navegador, com os comandos do jogador.
@@ -46,11 +48,18 @@ function ruaDe(jogo: JogoReal): Rua {
 }
 
 /** Vai de carro até perto deste ponto, encosta e puxa o freio de mão. `aoMenos` é a que distância dele parar, no mínimo. */
-export function dirigir(jogo: JogoReal, destino: { x: number; z: number }, aoMenos = 0): Motorista {
+export function dirigir(jogo: JogoReal, destino: { x: number; z: number }, aoMenos = 0): Motorista & { diario: DiarioDeRua } {
   const m = new Motorista(ruaDe(jogo), destino, aoMenos);
-  jogo.entrada.imposto = () => m.comando();
-  return m;
+  const diario = new DiarioDeRua(jogo, m);
+  jogo.entrada.imposto = () => {
+    diario.olhar();
+    return m.comando();
+  };
+  return Object.assign(m, { diario });
 }
+
+/** A vaga em que ele pararia para ir a este ponto. */
+export const vagaPara = (jogo: JogoReal, destino: { x: number; z: number }, aoMenos = 0): Pose | undefined => vagasPerto(jogo.historia!.cidade, destino, aoMenos)[0];
 
 /** Anda até este ponto. Quem manda nas teclas é ele até `largar`. */
 export function andar(jogo: JogoReal, alvo: { x: number; z: number }): Andador {

@@ -1,6 +1,6 @@
 // Quanto demora a primeira abertura com internet lenta: navegador vazio, com a compressão e a validade de cache do GitHub Pages.
 // TUDO=1 mostra a hora de cada passo e de cada arquivo.
-// Uso: node ferramentas/medir-abertura.mjs [megabytes por segundo] [consulta]
+// Uso: node ferramentas/medir-abertura.mjs [megabytes por segundo] [consulta]; sem consulta, como quem entra no site. ?fases mede as antigas
 import { createServer } from 'node:http';
 import { mkdir, readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -64,12 +64,13 @@ try {
   console.log(s(), 's  menu pronto,', (bytes / 1e6).toFixed(1), 'MB pedidos');
   await foto('menu');
   if (process.env.TUDO) console.log(JSON.stringify(await pagina.evaluate(() => [window.__passos, window.__imont.estado.carregamento])));
-  if (!consulta || consulta.includes('mundo')) {
+  const fases = consulta.includes('fases');
+  if (!consulta || fases || consulta.includes('mundo')) {
     await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
     // a apresentação da missão se pula; no mundo único ele já está na rua
-    if (!consulta) await pagina.keyboard.press('Enter');
+    if (fases) await pagina.keyboard.press('Enter');
     await pagina.waitForFunction(() => window.__imont.estado.tela === 'jogando', null, { timeout: 12_000, polling: 50 });
-    console.log(s(), consulta ? 's  na rua' : 's  dirigindo');
+    console.log(s(), fases ? 's  dirigindo' : 's  na rua');
     await foto('dirigindo');
   }
   // maior espera entre dois quadros enquanto as texturas ainda chegam

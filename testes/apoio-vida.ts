@@ -1,7 +1,7 @@
 import { carros } from '../src/carros';
 import { sorteio } from '../src/cenario/ruido';
 import { catalogo } from '../src/garagem/catalogo';
-import { sortearAparencia } from '../src/pessoas/aparencia';
+import { NA_LISTA, doPovo } from '../src/pessoas/povo';
 import { Multidao } from '../src/pessoas/mente/multidao';
 import type { Pessoa } from '../src/pessoas/mente/pessoa';
 import { Estorvos } from '../src/pessoas/mente/plano';
@@ -73,11 +73,11 @@ export function cidadeViva({ x, z, semente = 1, minutos = 16 * 60, ...pedido }: 
   const missoes = Object.assign(new Missoes(multidao), { portas, lugares, limite: gente, naPista: (a: number, b: number) => cidade.ruaPerto(a, b, (v) => v.tipo !== 'servico')?.onde === 'pista' });
   multidao.missoes = missoes;
   multidao.acompanharFoco(visao.escondido, (p) => missoes.recomecar(p));
-  const donos = Array.from({ length: 10 }, (_, k) => multidao.por(sortearAparencia(k * 13 + 5), 1e4, 1e4, 0, false));
+  const donos = Array.from({ length: 10 }, (_, k) => multidao.por(doPovo(NA_LISTA.volante + k), 1e4, 1e4, 0, false));
   for (let n = 0; n < gente; n++) {
     let l: [number, number, number] | null = null;
     for (let t = 0; t < 30 && !l; t++) l = multidao.arredor!.lugar(multidao.foco, true);
-    if (l) missoes.recomecar(multidao.por(sortearAparencia(n * 3 + 2), ...l), true);
+    if (l) missoes.recomecar(multidao.por(doPovo(NA_LISTA.rua + n), ...l), true);
   }
   const convivio = new Convivio(transito, multidao, rede.aPe.travessias);
   const vagas = new Vagas(medidas);

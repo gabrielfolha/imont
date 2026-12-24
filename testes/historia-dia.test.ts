@@ -270,7 +270,7 @@ describe('a rotina na cidade', () => {
     expect(m.pedidos).toHaveLength(1);
     expect(m.pedidos[0]).toMatchObject({ n: 1 });
     m.trabalho.aoAcabar(BOM);
-    expect(m.motor.caderno.dinheiro).toBe(60 + 20 + DIARIA);
+    expect(m.motor.caderno.dinheiro).toBe(cadernoNovo().dinheiro + 20 + DIARIA);
     expect(relacao(m.motor.caderno, 'ivo')).toBeGreaterThan(50);
     expect(m.mundo.cartoes).toHaveLength(1);
     expect(andarAte(m, quadro)).toBeNull();

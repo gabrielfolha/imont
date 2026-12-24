@@ -295,7 +295,7 @@ export class Desenho {
       // na porta de correr, a folha que não anda
       else esquadria(m, sentido(p, sinal) > 0 ? x0 : meio, sentido(p, sinal) > 0 ? meio : x1, y0 + 0.045, y1 - 0.045, 0.012, 0.045, e, 0.012);
     });
-    longe.em(noQuadro(p, sinal), () => quartoFalso(longe, x0 + 0.045, x1 - 0.045, y0 + 0.045, y1 - 0.045, 0, this.r, v.tipo === 'basculante' ? 0 : 0.4));
+    longe.em(noQuadro(p, sinal), () => quartoFalso(longe, x0 + 0.045, x1 - 0.045, y0 + 0.045, y1 - 0.045, 0, this.r, v.tipo === 'basculante' ? 0 : 0.4, null));
   }
 
   /** O chão debaixo da parede, onde se passa por ela, e o vidro das janelas para quem está perto. */

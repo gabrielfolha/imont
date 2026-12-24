@@ -227,7 +227,7 @@ export function caminho(grafo, de, ate) {
 }
 
 /** O ponto de rua mais perto de (x, z), na faixa da direita de quem olha para o alvo: [x, z, rumo]. */
-function naRua(vias, x, z, paraX, paraZ) {
+export function naRua(vias, x, z, paraX, paraZ) {
   let melhor = null;
   for (const v of vias) {
     if (v.k === 4) continue;

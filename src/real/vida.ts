@@ -4,13 +4,15 @@ import type { FichaCarro } from '../carros';
 import type { Mundo } from '../fisica/mundo';
 import type { PisoEm } from '../fisica/pisos';
 import type { Pose } from '../mapa/vaga';
-import { type Aparencia, UNIFORMES, sortearAparencia } from '../pessoas/aparencia';
+import type { LuzDosCarros } from '../noite/carros';
+import { type Aparencia, UNIFORMES } from '../pessoas/aparencia';
 import { Barulho } from '../pessoas/barulho';
 import { Elenco, type Personagem } from '../pessoas/elenco';
 import { Gente } from '../pessoas/gente3d';
 import type { Arredor } from '../pessoas/mente/arredor';
 import { Multidao } from '../pessoas/mente/multidao';
 import type { Pessoa } from '../pessoas/mente/pessoa';
+import { NA_LISTA, doPovo } from '../pessoas/povo';
 import { Caminhos, passeiosPerto } from '../pessoas/mente/rede';
 import { Estorvos, type Forma2, vistoDeCima } from '../pessoas/mente/plano';
 import type { CarroVisto } from '../pessoas/mente/transito-perto';
@@ -83,12 +85,11 @@ const CANELA = 0.35;
 /** De onde se olha para baixo atrás do chão, e até onde. */
 const [ALTO, FUNDO] = [600, 800];
 
-/** Quem mora ali: um ou outro de uniforme, um mais velho, sacola de mercado. */
+/** Quem passa: gente do povo e um ou outro de uniforme, no lugar de um homem, para continuar meio a meio. */
 function cara(i: number): Aparencia {
   if (i === 5) return UNIFORMES.carteiro;
   if (i === 11) return UNIFORMES.gari;
-  const a = sortearAparencia(i * 3 + 2);
-  return i % 7 === 3 ? { ...a, idade: 'idoso' } : a;
+  return doPovo(NA_LISTA.rua + i);
 }
 
 /** A cidade viva: carros, ônibus, faróis e gente nas ruas de verdade, sempre em volta de quem joga. */
@@ -405,6 +406,11 @@ export class Vida {
     this.pancadas?.tocar(dt, camera.position);
     this.farois.atualizar(this.transito.tempo, camera.position);
     for (const b of this.barulhos) b.atualizar(camera);
+  }
+
+  /** Quem mostra à noite a luz dos carros do trânsito. */
+  acender(luz: LuzDosCarros): void {
+    this.naTela.noite = luz;
   }
 
   /** Onde estão os carros do trânsito. */

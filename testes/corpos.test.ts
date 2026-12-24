@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { hatch91, lumiar4 } from '../src/carros';
 import { ficha as fichaOnibus } from '../src/carros/onibus/ficha';
 import { ChaoDosPneus } from '../src/fisica/chao-pneu';
-import { CAMADA } from '../src/fisica/jolt';
+import { CAMADA, CORPOS } from '../src/fisica/jolt';
 import { rumoDe } from '../src/fisica/matematica';
 import { AJUSTES_PADRAO } from '../src/jogo/ajustes';
+import { type Objeto, SEM_GIRO } from '../src/mapa/objetos';
 import { carroNaRua } from '../src/pessoas/mente/transito-perto';
 import { Passeio } from '../src/real/passeio';
 import { LINHA, bairroDeTeste } from '../src/transito/bairro-teste';
@@ -16,6 +17,30 @@ import { veiculoDe } from '../src/transito/veiculo';
 import { NADA, jolt, planoInclinado } from './apoio';
 
 const QUADRO = 1 / 60;
+
+describe('o mundo cheio', () => {
+  it('coisa do cenário que não coube fica sem corpo, e ainda há lugar para carro e chão', async () => {
+    const p = new Passeio(await jolt(), lumiar4, { ...AJUSTES_PADRAO }, 'automatico');
+    const chao = planoInclinado(0, 200);
+    p.mundo.chao = new ChaoDosPneus(chao);
+    const cadeira = (i: number): Objeto => ({ nome: 'cadeira', forma: { tipo: 'caixa', meia: [0.2, 0.4, 0.2] }, pos: [100 + (i % 100), 0.4, 100 + Math.floor(i / 100)], rot: SEM_GIRO });
+    const coisas = Array.from({ length: CORPOS + 50 }, (_, i) => cadeira(i));
+    const couberam = coisas.filter((o) => p.mundo.por(o)).length;
+    expect(couberam).toBeGreaterThan(CORPOS / 2);
+    expect(couberam).toBeLessThan(CORPOS - 500);
+    // quem já tem corpo pode trocar de forma; o que ficou de fora continua fora
+    expect(p.mundo.por(coisas[0]!, cadeira(3))).not.toBeNull();
+    expect(p.mundo.por(coisas.at(-1)!)).toBeNull();
+    expect(() => p.mundo.tirarObjeto(coisas.at(-1)!)).not.toThrow();
+    p.mundo.porMalha(new Float32Array(chao[0]!.posicoes), new Uint32Array(chao[0]!.indices), [0, 0, 0], CAMADA.chao, 0.6);
+    expect(p.colocar(0, 0, 0)).toBe(true);
+    for (let i = 0; i < 60; i++) p.chegar({ nome: 'carro', forma: { tipo: 'carro', ficha: hatch91, cor: '#ffffff' }, pos: [4 + (i % 6) * 3, 0.05, Math.floor(i / 6) * 6], rot: SEM_GIRO });
+    for (let i = 0; i < 240; i++) p.passo({ ...NADA, frente: 0.5 });
+    expect(p.frota.carros).toHaveLength(61);
+    expect(p.carro.velocidade).toBeGreaterThan(0.1);
+    p.destruir();
+  });
+});
 
 /** O carro de quem joga e o trânsito na mesma rua, com chão de verdade. `sobe` é a inclinação dele. */
 async function rua(sobe = 0) {

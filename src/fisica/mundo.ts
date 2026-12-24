@@ -1,7 +1,7 @@
 import type { FichaCarro } from '../carros';
 import type { MalhaFaixa } from '../mapa/malha';
 import type { NomeObjeto, Objeto } from '../mapa/objetos';
-import { CAMADA, type Jolt, type JoltModulo, criarInterface } from './jolt';
+import { CAMADA, CORPOS, type Jolt, type JoltModulo, criarInterface } from './jolt';
 import { ChaoDosPneus } from './chao-pneu';
 import { formaCarro } from './forma';
 import { type Impacto, VELOCIDADE_DE_BATIDA } from './impacto';
@@ -18,7 +18,7 @@ export interface Encosto {
   onde: V3;
 }
 
-/** A carroceria raspando no chão neste passo. */
+/** A carroceria do carro que se dirige raspando no chão, na guia ou numa parede neste passo. */
 export interface Raspao {
   /** Velocidade do ponto que arrasta, m/s. */
   velocidade: number;
@@ -27,6 +27,9 @@ export interface Raspao {
 
 /** O número de um corpo no Jolt. */
 export const numeroDe = (corpo: JoltModulo.Body): number => corpo.GetID().GetIndexAndSequenceNumber();
+
+/** Estes últimos lugares do mundo são do chão, dos carros e da gente: coisa do cenário que não coube fica só no desenho. */
+const RESERVA = 1024;
 
 /** O que a câmera pode deixar passar na frente dela. */
 const FINOS: ReadonlySet<NomeObjeto> = new Set(['poste', 'placa', 'arvore', 'orelhao', 'cone', 'cavalete', 'saco', 'banco', 'grade', 'propaganda', 'mesa', 'cadeira', 'bandeirola', 'corrente']);
@@ -276,10 +279,11 @@ export class Mundo {
     v.forEach((x) => J.destroy(x));
   }
 
-  /** Põe um objeto parado no mundo, no lugar do corpo que ele tivesse. Com `como`, é outra forma que fica ali e continua sendo ele: o toco ainda é a árvore. */
-  por(dono: Objeto, como: Objeto = dono): JoltModulo.Body {
+  /** Põe um objeto parado no mundo, no lugar do corpo que ele tivesse. Com `como`, é outra forma que fica ali e continua sendo ele: o toco ainda é a árvore. Nulo se o mundo está cheio e ele não tinha corpo. */
+  por(dono: Objeto, como: Objeto = dono): JoltModulo.Body | null {
     const J = this.J;
     const o = como;
+    if (!this.parados.has(dono) && this.sistema.GetNumBodies() >= CORPOS - RESERVA) return null;
     this.tirarObjeto(dono);
     let forma: JoltModulo.Shape;
     if (o.forma.tipo === 'caixa') {
@@ -321,7 +325,9 @@ export class Mundo {
       if (folga > 0.001 && chega * this.dt < folga) return;
       const [o1, o2] = [m1?.objeto ?? this.objetos.get(id1), m2?.objeto ?? this.objetos.get(id2)];
       if (!o1 || !o2) {
-        this.raspoes.push({ velocidade: tamanho(v), onde: p });
+        // carro parado noutra quadra, coisa solta caída na grama: não é ele que está raspando
+        const dele = m1 ?? m2;
+        if (dele && dele === this.dirigido) this.raspoes.push({ velocidade: tamanho(v), onde: p });
         return;
       }
       const outro = this.dirigido === null ? null : m1 === this.dirigido ? o2 : m2 === this.dirigido ? o1 : null;

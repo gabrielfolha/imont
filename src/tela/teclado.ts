@@ -10,7 +10,7 @@ type Tecla = [letra: string, faz?: string, grupo?: Grupo, largura?: number];
 const LINHAS: readonly Tecla[][] = [
   [['Esc', 'menu', 'jogo'], ['', '', undefined, 7.5], ['Backspace', 'recomeça', 'jogo', 1.5]],
   [['Tab', 'celular, na cidade', 'jogo', 1.5], ['Q', 'seta esquerda', 'sinal'], ['W', 'acelera', 'dirigir'], ['E', 'seta direita', 'sinal'], ['R', 'ré, e volta', 'marcha'], ['T', 'ajustes', 'jogo'], ['Y'], ['U'], ['I'], ['O', 'som', 'jogo'], ['P', 'pisca-alerta', 'sinal']],
-  [['A', 'volante', 'dirigir'], ['S', 'freia', 'dirigir'], ['D', 'volante', 'dirigir'], ['F', 'desce e entra', 'dirigir'], ['G', 'espelhos', 'olhar'], ['H', 'esta tela', 'jogo'], ['J'], ['K', 'marca o lugar, na cidade', 'jogo'], ['L', 'reduzida', 'marcha'], ['Enter', 'segue', 'jogo']],
+  [['A', 'volante', 'dirigir'], ['S', 'freia', 'dirigir'], ['D', 'volante', 'dirigir'], ['F', 'desce e entra', 'dirigir'], ['G', 'espelhos', 'olhar'], ['H', 'esta tela', 'jogo'], ['J', 'luz alta, na cidade', 'sinal'], ['K', 'marca o lugar, na cidade', 'jogo'], ['L', 'reduzida', 'marcha'], ['Enter', 'segue', 'jogo']],
   [['Shift', 'sobe marcha', 'marcha', 1.5], ['Z', 'olha à esquerda', 'olhar'], ['X', 'olha à direita', 'olhar'], ['C', 'câmera', 'olhar'], ['V', 'olha para trás', 'olhar'], ['B', 'manobrista: chaves', 'jogo'], ['N', 'neutro', 'marcha'], ['M', 'mapa, na cidade', 'jogo'], ['', '', undefined, 1.5]],
   [['Ctrl', 'desce marcha', 'marcha', 1.5], ['Alt', 'segura: meio pé', 'dirigir', 1.5], ['Espaço', 'freio de mão: um toque puxa, outro solta', 'dirigir', 4.5], ['Setas', 'como W, A, S e D', 'dirigir', 2.5]],
 ];

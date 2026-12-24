@@ -4,12 +4,14 @@
 //   IMONT_CEGO=1       só desenha na hora da foto: num servidor sem placa de vídeo o jogo anda na velocidade certa
 //   IMONT_PACIENCIA=4  multiplica o que cada espera aguenta, para máquina lenta
 //   IMONT_PARAR=1      para na primeira etapa que falhar; sem isto ele pula para a seguinte e diz onde parou
+//   IMONT_DE=9         depois de acordar, vai direto a esta etapa, com as do meio dadas como feitas: 9 é só a volta para casa
 import { umaPeca } from './peca-unica.mjs';
 import { levarGuia, umTurno } from './roteiros-turno.mjs';
 
 const PRESSA = Number(process.env.IMONT_PRESSA ?? 0.5);
 const PACIENCIA = Number(process.env.IMONT_PACIENCIA ?? 1);
 const CEGO = process.env.IMONT_CEGO === '1';
+const DE = Number(process.env.IMONT_DE ?? 1);
 
 /** Leva para dentro da página quem joga no lugar de uma pessoa. */
 async function levarQuemJoga(pagina) {
@@ -109,7 +111,8 @@ async function dirigirAte(pagina, foto, nome, alvo, aoMenos) {
   let n = 0;
   try {
     await apressar(pagina, {
-      fim: '() => window.__ele.pronto', desiste: '() => (window.__ele.desistiu ? window.__ele.resumo : null)', segundos: 1500, agora: '(j) => `${window.__ele.resumo}, em ${j.hud.raiz.querySelector(".ruaAtual").textContent}`',
+      // o jogo já aceitou a chegada e o carro está rente à guia: chegou, mesmo que ele ainda quisesse ajeitar
+      fim: '(j) => window.__ele.pronto || (window.__ele.desistiu && window.__ele.juntoDaGuia && !j.historia.guia.marcado)', desiste: '() => (window.__ele.desistiu ? window.__ele.resumo : null)', segundos: 1500, agora: '(j) => `${window.__ele.resumo}, em ${j.hud.raiz.querySelector(".ruaAtual").textContent}`',
       aoOlhar: async (passou, { ha }) => {
         if (passou < proxima) return;
         proxima += 60;
@@ -119,6 +122,9 @@ async function dirigirAte(pagina, foto, nome, alvo, aoMenos) {
     });
     return await pagina.evaluate(() => window.__ele.resumo);
   } finally {
+    const { toques, esperas } = await pagina.evaluate(() => ({ toques: [...window.__ele.diario.toques], esperas: [...window.__ele.diario.esperas] }));
+    for (const v of toques) console.log('   TOQUE', v);
+    for (const v of esperas) console.log('   ESPERA', v);
     await largar(pagina);
   }
 }
@@ -176,13 +182,10 @@ const pular = (pagina, alvo) => pagina.evaluate(`(async () => {
   jogo.aPe.comecar({ x: p.x, z: p.z, rumo: 0 }, jogo.passeio.mundo.alturaAbaixo(p.x, 600, p.z, 800));
   jogo.indoPara = null;
 })()`);
-/** Encosta o carro perto deste ponto, com ele dentro: uns metros adiante na mesma rua, para não ficar na frente da porta. */
-const pularDeCarro = (pagina, alvo, adiante = 0) => pagina.evaluate(`(async () => {
+/** Encosta o carro, com ele dentro, na vaga em que quem joga pararia para ir a este ponto. */
+const pularDeCarro = (pagina, alvo, aoMenos = 0) => pagina.evaluate(`(async () => {
   const { jogo } = window.__imont;
-  const { cidade } = jogo.historia;
-  const p = (${alvo})(jogo);
-  const perto = cidade.junto(p.x, p.z);
-  const l = cidade.junto(perto.x + Math.sin(perto.rumo) * ${adiante}, perto.z + Math.cos(perto.rumo) * ${adiante});
+  const l = window.__quem.vagaPara(jogo, (${alvo})(jogo), ${aoMenos});
   jogo.aPe.zerar();
   await window.__imont.ir(l.x, l.z, l.rumo);
   jogo.passeio.cambio.estacionar();
@@ -198,10 +201,15 @@ export async function diaInteiro({ pagina, foto: retrato }) {
   await levarGuia(pagina);
   await ate(pagina, '(j) => j.historia', 60);
   const falhas = [];
-  let [n, feitas] = [0, 0];
-  /** Uma etapa: `faz` joga, e `pula` põe tudo no lugar da seguinte se ele não conseguir. */
+  let [n, feitas, puladas] = [0, 0, 0];
+  /** Uma etapa: `faz` joga, e `pula` põe tudo no lugar da seguinte se ele não conseguir ou se ela não interessa. */
   const etapa = async (nome, faz, pula) => {
     const id = `dia-${String(++n).padStart(2, '0')}-${nome.normalize('NFD').replace(/[^a-zA-Z ]/g, '').replaceAll(' ', '-')}`;
+    if (n > 2 && n < DE) {
+      await pula();
+      puladas++;
+      return console.log(`${n}. ${nome}: pulada`);
+    }
     const de = Date.now();
     try {
       const como = await faz(id);
@@ -235,7 +243,7 @@ export async function diaInteiro({ pagina, foto: retrato }) {
     await entrar(pagina);
     return como;
   }, () => pagina.evaluate(() => window.__imont.jogo.aPe.zerar()));
-  await etapa('dirige e estaciona perto do trabalho', (id) => dirigirAte(pagina, foto, id, TRABALHO, 16), () => pularDeCarro(pagina, TRABALHO, 22));
+  await etapa('dirige e estaciona perto do trabalho', (id) => dirigirAte(pagina, foto, id, TRABALHO, 16), () => pularDeCarro(pagina, TRABALHO, 16));
   await etapa('desce', () => descer(pagina), () => pular(pagina, TRABALHO));
   await etapa('anda até o quadro de chaves', () => andarAte(pagina, QUADRO, ESTA('começar o turno')), () => pular(pagina, QUADRO));
   await etapa('trabalha', async () => {
@@ -246,7 +254,12 @@ export async function diaInteiro({ pagina, foto: retrato }) {
     await ate(pagina, "(j) => j.tela === 'jogando' && j.historia.rotina.dia.turno === 'feito'", 30);
   }, async () => {
     // o fim do turno passa pela cortina, e só depois dela o dia segue
-    await pagina.evaluate(() => { const { jogo } = window.__imont; window.__imont.comandar(null); if (jogo.expediente) jogo.turno.fechar({ ganho: 10, estrelas: 2, toques: 0, servicos: [] }); });
+    await pagina.evaluate(() => {
+      const { jogo } = window.__imont;
+      window.__imont.comandar(null);
+      if (jogo.expediente) jogo.turno.fechar({ ganho: 10, estrelas: 2, toques: 0, servicos: [] });
+      else Object.assign(jogo.historia.rotina.dia, { turno: 'feito', minuto: 16 * 60 });
+    });
     await ate(pagina, "(j) => !j.expediente && j.tela === 'jogando'", 15);
     await pular(pagina, QUADRO);
   });
@@ -279,6 +292,7 @@ export async function diaInteiro({ pagina, foto: retrato }) {
     // a página é outra: quem joga ficou na anterior
     await levarQuemJoga(pagina);
   });
-  console.log(falhas.length ? `O DIA: ${feitas} de ${n} etapas.\nPAROU PRIMEIRO EM ${falhas.join('\nDEPOIS EM ')}` : `O DIA INTEIRO DEU CERTO: ${n} etapas.`);
+  const quais = puladas ? `sem as ${puladas} puladas` : 'etapas';
+  console.log(falhas.length ? `O DIA: ${feitas} de ${n - puladas} ${quais}.\nPAROU PRIMEIRO EM ${falhas.join('\nDEPOIS EM ')}` : `${puladas ? 'O PEDAÇO DO DIA' : 'O DIA INTEIRO'} DEU CERTO: ${feitas} ${quais}.`);
   if (falhas.length) throw new Error('o dia não fechou sozinho');
 }

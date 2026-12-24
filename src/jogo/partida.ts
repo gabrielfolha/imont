@@ -6,7 +6,7 @@ import type { Jolt } from '../fisica/jolt';
 import { type V3, limitar, rumoDe } from '../fisica/matematica';
 import { type Encosto, Mundo } from '../fisica/mundo';
 import { PASSO } from '../fisica/passo';
-import type { Dono } from '../mapa/identidade';
+import { DO_JOGADOR } from '../mapa/identidade';
 import type { Missao } from '../mapa/missoes';
 import { type Objeto, assentar } from '../mapa/objetos';
 import { Quebra } from '../quebra/quebra';
@@ -24,11 +24,9 @@ import { type Portas, medirPortas } from './portas';
 import { type LadoSeta, Setas } from './setas';
 import { vizinhancaDaRua } from './vizinhanca';
 
-export { PASSO };
+export { DO_JOGADOR, PASSO };
 /** Só para quem lê a cor na lista de carros: o modelo do jogador tem a pintura dele. */
 const COR_DO_JOGADOR = '#0b0c0e';
-/** Dono do carro que se escolhe na garagem. */
-export const DO_JOGADOR: Dono = { tipo: 'pessoa', id: 'jogador' };
 /** Puxar o freio de mão é dizer "fica aqui". Certo na vaga marcada, largar tudo também termina, com calma para quem ainda vai acertar. */
 const TEMPO_FREIO_MAO = 0.5;
 const TEMPO_LARGADO = 3.5;

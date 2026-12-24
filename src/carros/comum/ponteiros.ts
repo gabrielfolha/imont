@@ -1,5 +1,6 @@
 /** Ponteiros de mostrador redondo: todos num desenho só, com os vértices refeitos a cada leitura. */
 import { BufferAttribute, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial } from 'three';
+import { acenderDeNoite } from '../../noite/acesos';
 import type { LeituraPainel } from '../tipos';
 import { limitar } from './malha';
 import type { P2 } from './malha';
@@ -28,7 +29,7 @@ export function criarPonteiros(quadro: Matrix4, mostradores: readonly Mostrador[
   g.setAttribute('position', pos);
   g.setAttribute('normal', nor);
   g.setIndex(mostradores.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k)));
-  laranja ??= new MeshStandardMaterial({ name: 'ponteiros', color: '#f0582a', emissive: '#f0582a', emissiveIntensity: 0.35, roughness: 0.6 });
+  laranja ??= acenderDeNoite(new MeshStandardMaterial({ name: 'ponteiros', color: '#f0582a', emissive: '#f0582a', roughness: 0.6 }), 0.8, 0.35);
   const malha = new Mesh(g, laranja);
   malha.applyMatrix4(quadro);
   // os vértices mudam sempre e a peça é minúscula: não vale recalcular a caixa

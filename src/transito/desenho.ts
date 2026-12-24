@@ -2,9 +2,12 @@ import { Group, Mesh, Quaternion, Vector3 } from 'three';
 import type { FabricaCarro, FichaCarro } from '../carros';
 import { sorteio } from '../cenario/ruido';
 import { ficha as fichaOnibus } from '../carros/onibus/ficha';
-import { type Aparencia, UNIFORMES, sortearAparencia } from '../pessoas/aparencia';
+import { type Aparencia, UNIFORMES } from '../pessoas/aparencia';
+import { NA_LISTA, doPovo } from '../pessoas/povo';
 import { materialPessoa } from '../pessoas/corpo3d';
 import { type Quat, type V3, girar, soma } from '../fisica/matematica';
+import { type LuzDosCarros, lampadas } from '../noite/carros';
+import { relogio } from '../noite/relogio';
 import { vozDe } from '../pessoas/barulho';
 import type { Elenco } from '../pessoas/elenco';
 import { type Lanternas, type Lataria, ModeloSo, type Postura } from './lataria';
@@ -29,7 +32,7 @@ const CORES = ['#e8e8e4', '#e8e8e4', '#dfe1e2', '#a9adb1', '#a9adb1', '#5c6064',
 export const CARAS = 10;
 const POR_MODELO = 3;
 /** Quem é cada cara. */
-export const quemDirige = (cara: number): Aparencia => sortearAparencia(cara * 13 + 5);
+export const quemDirige = (cara: number): Aparencia => doPovo(NA_LISTA.volante + cara);
 const PISCA = 0.72;
 
 interface Desenhado {
@@ -57,6 +60,8 @@ export class TransitoNaTela {
   private readonly p: Postura = { pos: new Vector3(), rot: new Quaternion(), giro: 0, esterco: 0, mergulho: 0, rodas: null };
   /** Os carros que estão na física, quando há física. */
   corpos: Corpos | null = null;
+  /** De noite, a luz que cada carro ligado joga na rua. */
+  noite: LuzDosCarros | null = null;
 
   constructor(private readonly transito: Transito, private readonly altura: (x: number, z: number) => number, semente = 7) {
     this.sorte = sorteio(semente);
@@ -111,7 +116,9 @@ export class TransitoNaTela {
       this.postura(m, u);
       p.mergulho = this.balancar(d, dt);
       lataria.mover(p);
-      lataria.acender(this.luzes(d, dt));
+      const luz = this.luzes(d, dt);
+      lataria.acender(luz);
+      if (relogio.noite.value > 0 && !m.vazio) this.noite?.por(p.pos, p.rot, d.lataria.ficha, lampadas(luz));
       d.portas?.abrir(m.linha!.portas);
     }
   }
@@ -169,9 +176,10 @@ export class TransitoNaTela {
     const ir = (o: keyof Lanternas, ate: number) => (luz[o] += (ate - luz[o]) * k);
     // desligado, só o pisca-alerta acende
     const ligado = !m.vazio;
-    ir('freio', ligado ? (m.freando && !m.naVaga ? 1 : 0.16) : 0);
+    const noite = relogio.noite.value;
+    ir('freio', ligado ? (m.freando && !m.naVaga ? 1 : 0.16 + 0.26 * noite) : 0);
     ir('re', ligado && m.manobra?.re && !m.naVaga ? 1 : 0);
-    ir('farol', !ligado ? 0 : this.transito.tempo < m.lampejo && (m.lampejo - this.transito.tempo) % 0.36 < 0.2 ? 1 : 0.3);
+    ir('farol', !ligado ? 0 : 2.4 * noite + (this.transito.tempo < m.lampejo && (m.lampejo - this.transito.tempo) % 0.36 < 0.2 ? 1 : 0.3));
     ir('setaEsquerda', (m.seta > 0 || m.alerta || m.aguarda) && pisca ? 1 : 0);
     ir('setaDireita', (m.seta < 0 || m.alerta || m.aguarda) && pisca ? 1 : 0);
     return luz;

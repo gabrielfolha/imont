@@ -1,4 +1,6 @@
 import { MeshStandardMaterial, type Scene, ShaderChunk, type WebGLRenderer } from 'three';
+import { JANELAS, JANELA_ACESA } from '../noite/janelas';
+import { relogio } from '../noite/relogio';
 import { CAMADA, LADRILHOS } from './camadas';
 import type { Texturas } from './texturas';
 
@@ -11,6 +13,16 @@ export function trocar(fonte: string, trocas: Record<string, string>): string {
   }
   return s;
 }
+
+// Os trechos que outro material troca quando veste este por cima (a casa por dentro, a noite) têm nome e saem daqui: quem procura usa o nome, nunca uma cópia do texto.
+/** Placas grandes de claro e escuro: nenhum pedaço de rua repete o outro. Deixa em `resta` quanto do tom da parede sobrou. */
+export const NUVEM = /* glsl */ `float resta = 0.80 + 0.40 * mix(nuvemLonge.b, nuvemPerto.b, 0.45);
+peca *= resta;`;
+/** A normal da face na cidade, no vértice. */
+export const NORMAL_NO_MAPA = 'vNormalMapa = mat3(modelMatrix) * normal;';
+/** Quinas de baixo: quanto do céu chega a cada ponto. */
+export const OCLUSAO = /* glsl */ `reflectedLight.indirectDiffuse *= oclusao;
+reflectedLight.indirectSpecular *= oclusao * oclusao;`;
 
 const VERTICE_PARS = /* glsl */ `
 attribute vec4 camada;
@@ -28,7 +40,7 @@ vCamada = camada;
 vCor = vec4(pow(cor.rgb, vec3(2.2)), cor.a);
 vGasto = gasto;
 vPeca = uv;
-vNormalMapa = mat3(modelMatrix) * normal;
+${NORMAL_NO_MAPA}
 `;
 const FRAGMENTO_PARS = /* glsl */ `
 precision highp sampler2DArray;
@@ -90,7 +102,7 @@ if (telha) {
 `;
 /** O que a chuva, o sol e o dono fizeram na parede. */
 const PAREDE = /* glsl */ `
-if (emPe && suja > 0.1 && meio) {
+if (noChao && suja > 0.1 && meio) {
   float w = floor(vGasto.w * 997.0);
   // o sol do norte desbota a tinta; a sombra a guarda
   float sol = smoothstep(0.1, 0.9, -vNormalMapa.z) * (0.35 + 0.65 * nuvemLonge.b);
@@ -151,13 +163,17 @@ float ponto = max(dot(gx, gx), dot(gy, gy));
 bool perto = ponto < 0.0012 && detalhe > 0.5;
 bool meio = ponto < 0.03 && detalhe > 0.5;
 bool telha = qualA == ${CAMADA.telha}, amianto = qualA == ${CAMADA.fibrocimento};
-bool emPe = abs(vNormalMapa.y) < 0.35 && vGasto.x < 50.0;
+bool emPe = abs(vNormalMapa.y) < 0.35;
+// parede que se sabe onde encosta no chão: muro, casa, loja. O corpo do prédio alto não sabe, e fica só com a chuva curta
+bool noChao = emPe && vGasto.x < 50.0;
 // o que só se vê de perto entra aos poucos
 float chega = 1.0 - smoothstep(0.012, 0.03, ponto);
 ${TELHA}
 vec3 peca = textureGrad(cores, pa, gx / ladrilhoA, gy / ladrilhoA).rgb * vCor.rgb;
 // o tijolo da foto saiu do forno agora; o da rua tem anos de sol e poeira, e cada muro veio de uma olaria
 if (qualA == ${CAMADA.tijolo}) peca = mix(vec3(claro(peca)), peca, 0.70 + 0.16 * fract(vGasto.w * 23.0)) * vec3(1.20, 1.15, 1.06);
+// a foto do concreto já é escura e a tinta a escurece de novo: reboco cru na rua devolve bem mais luz que isso
+if (qualA == ${CAMADA.concreto}) peca *= emPe ? 2.1 : 1.3;
 vec4 nuvemLonge = texture(manchas, vPeca.yx * vec2(0.031, 0.047) + vGasto.w * 3.1);
 vec4 nuvemPerto = nuvemLonge;
 vec3 nr = vec3(0.5, 0.5, 0.85);
@@ -167,6 +183,8 @@ if (perto) nr = textureGrad(relevos, pa, gx / ladrilhoA, gy / ladrilhoA).rgb;
 float aspereza = nr.b * float(bits & 63) / 32.0;
 vec2 relevo = nr.rg * 2.0 - 1.0;
 float falha = vCamada.z / 255.0;
+vec3 limpa = peca;
+bool mofo = int(vCamada.y + 0.5) == ${CAMADA.mofo};
 if (falha > 0.0 && detalhe > 0.5) {
   // no chão, um trecho está bom e o seguinte está ruim
   if (vGasto.x > 50.0) falha *= smoothstep(0.40, 0.66, textureLod(manchas, vPeca * vec2(0.011, 0.017) + vGasto.w + 0.37, 0.0).b);
@@ -175,7 +193,6 @@ if (falha > 0.0 && detalhe > 0.5) {
   float l = LADRILHO[qualB];
   float ruido = nuvemPerto.b * 0.62 + nuvemLonge.b * 0.38 + (nr.b - 0.5) * 0.1;
   // mofo e líquen vão entrando aos poucos; tinta solta e piso quebrado têm beira
-  bool mofo = qualB == 2;
   bool mato = qualB == 19 || qualB == 20;
   if (mato && meio) ruido += (textureGrad(manchas, vPeca * vec2(1.1, 2.2), gx, gy).b - 0.5) * 0.16 + (peca.g - 0.12) * 0.5;
   float t = smoothstep(0.80 - falha * 0.62, (mofo ? 1.02 : mato ? 0.93 : 0.845) - falha * 0.62, ruido) * (mofo ? 0.6 : 1.0);
@@ -190,29 +207,36 @@ if (falha > 0.0 && detalhe > 0.5) {
     if (!mofo && !mato) peca *= 1.0 - 1.2 * t * (1.0 - t);
   }
 }
-// placas grandes de claro e escuro: nenhum pedaço de rua repete o outro
-peca *= 0.80 + 0.40 * mix(nuvemLonge.b, nuvemPerto.b, 0.45);
-float suja = vGasto.z;
-// nem a parede pintada este ano escapa: a chuva escorre e o chão respinga nela também
-if (emPe && suja > 0.01) suja = 0.2 + 0.8 * suja;
+${NUVEM}
+float suja = vGasto.z, piso = 0.0;
+if (emPe) {
+  // mofo, nuvem e chuva somados tiram no máximo um quarto do tom do pano da parede; só debaixo da beirada e no pé a mancha fecha
+  piso = mix(0.77, 0.48, max(smoothstep(1.3, 0.2, vGasto.y), smoothstep(0.9, 0.15, vGasto.x)));
+  if (mofo) {
+    peca = max(peca, limpa * piso);
+    resta = claro(peca) / max(claro(limpa), 0.001);
+  }
+  // a parede com uns anos de rua já escorreu; a pintada agora quase não
+  if (noChao) suja += 0.2 * (1.0 - suja) * smoothstep(0.04, 0.35, suja);
+}
 ${PAREDE}
 if (suja > 0.0 && meio) {
   float desce = 0.0, sobe = 0.0, longo = 0.0;
   // logo abaixo da beirada o escorrido é curto e fechado; uns poucos fios descem de três a seis metros
   if (vGasto.y < 2.0) desce = textureGrad(manchas, vec2(vPeca.x * 0.31 + vGasto.w, 1.0 - max(vGasto.y, 0.0) * 0.5), gx * 0.4, gy * 0.4).r * smoothstep(2.0, 0.5, vGasto.y);
-  if (emPe && vGasto.y < 6.5) {
+  if (noChao && vGasto.y < 6.5) {
     float vai = 3.0 + 3.5 * nuvemLonge.b;
     longo = textureGrad(manchas, vec2(vPeca.x * 0.17 + vGasto.w * 5.0 + 0.4, 1.0 - max(vGasto.y, 0.0) / 6.6), gx * 0.3, gy * 0.3).r;
     longo = smoothstep(0.30, 0.85, longo) * smoothstep(vai, vai * 0.45, vGasto.y);
   }
   if (vGasto.x < 1.1) sobe = textureGrad(manchas, vec2(vPeca.x * 0.27 + vGasto.w, max(vGasto.x, 0.0) * 0.9), gx * 0.4, gy * 0.4).g * smoothstep(1.1, 0.3, vGasto.x);
-  peca *= 1.0 - min(0.72, suja * (0.5 * desce + 0.62 * longo + 0.5 * sobe)) * chega * vec3(0.96, 1.0, 1.04);
+  peca *= max(vec3(min(1.0, piso / resta)), 1.0 - min(0.72, suja * (0.5 * desce + 0.36 * longo + 0.5 * sobe)) * chega * vec3(0.96, 1.0, 1.04));
   // respingo da terra vermelha no pé da parede
   float barro = smoothstep(0.5, 0.0, vGasto.x + (nuvemPerto.b - 0.5) * 0.45) * suja;
   peca = mix(peca, vec3(0.135, 0.066, 0.04) * (0.7 + peca.g), 0.62 * barro);
   aspereza = mix(aspereza, 0.95, 0.6 * suja * max(max(desce, longo), max(sobe, barro)));
 }
-if (suja > 0.0) peca *= 1.0 - 0.07 * suja * (1.0 - chega);
+if (suja > 0.0) peca *= 1.0 - 0.05 * suja * (1.0 - chega);
 diffuseColor.rgb = peca;
 // quinas de baixo: perto do chão e debaixo do beiral chega menos céu
 float oclusao = vCor.a * (0.62 + 0.38 * smoothstep(-0.05, 0.75, vGasto.x)) * (0.72 + 0.28 * smoothstep(0.0, 0.7, vGasto.y));
@@ -232,10 +256,6 @@ const NORMAL = /* glsl */ `
 const luzDoSol = (): string => trocar(ShaderChunk.lights_fragment_begin, {
   'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow(': 'directLight.color *= ( receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 ) ? getShadow(',
 });
-const OCLUSAO = /* glsl */ `
-reflectedLight.indirectDiffuse *= oclusao;
-reflectedLight.indirectSpecular *= oclusao * oclusao;
-`;
 
 /** O que muda de uma passada para outra. `detalhe` é 0 nos espelhos, que são pequenos e não pedem relevo nem mancha; `tempo`, em segundos, move o vento. */
 export const olhar = { detalhe: { value: 1 }, tempo: { value: 0 } };
@@ -261,7 +281,7 @@ export function criarMestre(t: Texturas): MeshStandardMaterial {
       '#include <metalnessmap_fragment>': 'float metalnessFactor = metal;',
       '#include <normal_fragment_maps>': NORMAL,
       '#include <lights_fragment_begin>': luzDoSol(),
-      '#include <aomap_fragment>': OCLUSAO,
+      '#include <aomap_fragment>': `\n${OCLUSAO}\n`,
     });
   };
   m.customProgramCacheKey = () => 'mestre';
@@ -272,6 +292,7 @@ export function criarMestre(t: Texturas): MeshStandardMaterial {
 export function criarVidro(): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ roughness: 0.06, metalness: 0, envMapIntensity: 1.25 });
   m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { minuto: relogio.minuto, noite: relogio.noite });
     s.vertexShader = trocar(s.vertexShader, {
       '#include <common>': `#include <common>\n${VERTICE_PARS}\nvarying vec3 vOlhar;`,
       '#include <begin_vertex>': `${VERTICE}
@@ -282,11 +303,13 @@ export function criarVidro(): MeshStandardMaterial {
     s.fragmentShader = trocar(s.fragmentShader, {
       '#include <common>': /* glsl */ `#include <common>
       flat varying vec4 vCamada; varying vec4 vCor; varying vec4 vGasto; varying vec2 vPeca; varying vec3 vNormalMapa; varying vec3 vOlhar;
+      uniform float minuto, noite;
+      ${JANELA_ACESA}
       float sorte(float n) { return fract(sin(n * 91.345) * 47453.5453); }`,
-      // vGasto: largura, altura, semente da janela, quanto a cortina fecha
+      // vGasto: largura, altura, número da janela inteira e semente da folha, quanto a cortina fecha
       '#include <map_fragment>': /* glsl */ `
       vec2 vao = vGasto.xy;
-      float sem = floor(vGasto.z * 997.0);
+      float sem = floor(fract(vGasto.z) * 997.0);
       vec3 dir = vOlhar / max(vOlhar.z, 0.08);
       vec2 cort = vPeca * vao + dir.xy * 0.14;
       float meia = vao.x * 0.5;
@@ -305,7 +328,17 @@ export function criarVidro(): MeshStandardMaterial {
       vec3 parede = t == sala.z ? vec3(0.20, 0.17, 0.13) : (t == tx ? vec3(0.17, 0.145, 0.11) : (dir.y > 0.0 ? vec3(0.22, 0.20, 0.17) : vec3(0.085, 0.06, 0.042)));
       float fundo = exp(-t * 0.95) * 0.55 + 0.05;
       vec3 quarto = parede * fundo * vCor.rgb;
-      diffuseColor.rgb = mix(quarto, tecido * vCor.rgb, noLado);`,
+      diffuseColor.rgb = mix(quarto, tecido * vCor.rgb, noLado);
+      float numero = floor(vGasto.z) / ${JANELAS.toFixed(1)};
+      float acesa = noite > 0.0 && numero > 0.0 ? noite * janelaAcesa(numero, minuto) : 0.0;`,
+      // a lâmpada fica no teto, no meio do cômodo: clareia o alto das paredes, e a cortina fechada brilha por igual
+      '#include <emissivemap_fragment>': /* glsl */ `if (acesa > 0.0) {
+        vec3 onde = p0.xyx * vec3(1.0, 1.0, 0.0) + dir * t;
+        vec3 ate = vec3(sala.x * 0.5, 2.5, 1.5) - onde;
+        vec3 comodo = parede * (1.1 + 5.5 / (1.0 + dot(ate, ate) * 1.3));
+        vec3 pano = tecido * (1.5 + 0.9 * smoothstep(0.0, 1.0, vPeca.y));
+        totalEmissiveRadiance += acesa * corDaLampada(numero) * mix(comodo, pano, noLado) * vCor.a;
+      }`,
       '#include <lights_physical_fragment>': `#include <lights_physical_fragment>
       material.specularColor = vec3(0.085); material.specularColorBlended = vec3(0.085); material.specularF90 = 1.0;`,
       '#include <aomap_fragment>': 'reflectedLight.indirectSpecular *= mix(0.25, 1.0, vCor.a);',

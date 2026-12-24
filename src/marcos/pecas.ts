@@ -8,6 +8,7 @@ import type { Malha, P3 } from '../cenario/malha';
 import type { Colados } from './colados';
 import { INTERIORES, type Interior } from './interiores';
 import { type Recorte, letreiroDe, recorteIcone } from './letras';
+import { type Marca, marcaDe } from './marca';
 import type { Icone } from './nomes';
 import type { Feitio } from '../mapa/coisas';
 import type { CoisaLeve, Erguido, LojaDoTerreo } from './tipos';
@@ -29,9 +30,13 @@ export interface Obra {
   /** Metros sem carro na frente: o recuo mais a calçada. */
   livre: number;
   nome: string;
+  /** O nome conhecido do lugar; sem ele, `nome` é inventado. */
+  sabido: string | undefined;
   feito: Erguido;
   /** Para onde dá cada lado do contorno; o primeiro é a frente. */
   olhares: readonly Olhar[];
+  /** Lados de parede de divisa: nada passa deles e não têm janela. */
+  divisas: ReadonlySet<number>;
   /** Quantos andares tem quem encosta em cada lado; -1 é ninguém. */
   vizinhos: readonly number[];
   /** O mesmo sorteio para o lado `i` na versão de longe e na de perto. */
@@ -39,6 +44,9 @@ export interface Obra {
   terreo: readonly LojaDoTerreo[];
   centro: boolean;
 }
+
+/** As cores do letreiro desta obra. Tira de `r` o mesmo que tiraria sem nome, para o resto da fachada não mudar. */
+export const coresDoLetreiro = (o: Obra, marcas: readonly Marca[]): Marca => marcaDe(o.feito.tipo, o.sabido, escolher(o.r, marcas), o.sorteLado(97)());
 
 export const ACM = (c: string | Cor, sujeira = 0.12): Acabamento => acabamento('liso', c, { aspereza: 0.5, sujeira });
 export const ALUMINIO = acabamento('liso', '#aeb3b5', { aspereza: 0.45, metal: true });
@@ -81,6 +89,9 @@ export function escrever(o: Pick<Obra, 'm' | 'x'>, texto: string, x0: number, x1
   return [x, x + l];
 }
 
+/** Começo e fim do que dobra as quinas da frente saindo `sai` metros: do lado da divisa acaba na linha da parede. */
+export const pontas = (o: Obra, sai: number): readonly [number, number] => [o.divisas.has(o.contorno.length - 1) ? 0 : -sai, o.divisas.has(1) ? o.L : o.L + sai];
+
 /** Placa de fachada em chapa, com as juntas entre as folhas. */
 export function painel(o: Obra, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, a: Acabamento, faces = 'fedcb', folha = 1.3): void {
   const { m } = o;
@@ -104,6 +115,8 @@ export interface FachadaVidro {
   folha?: number;
   /** Porta de correr automática ou de empurrar. */
   correr?: boolean;
+  /** Minuto do dia em que a loja apaga, quando não é a do prédio inteiro. */
+  apaga?: number;
 }
 
 /** Quanto a esquadria sai do vidro, e a mureta também. */
@@ -128,7 +141,7 @@ export function fachadaDeVidro(o: Obra, f: FachadaVidro): DesenhoDeVidro {
   const desenhar = (m: Malha, v: Vao): void => {
     const { x0, x1, y0, y1, recuo } = v;
     const z = -recuo;
-    o.x.vitrine(m, x0, x1, y0, y1, z, interior, f.piso, f.sala);
+    o.x.aberto(f.apaga ?? o.x.apaga, () => o.x.vitrine(m, x0, x1, y0, y1, z, interior, f.piso, f.sala));
     const [p0, p1] = portaDe(v);
     const e = ESQUADRIA;
     for (const [p, q] of trechosDe(v)) {

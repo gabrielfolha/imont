@@ -109,7 +109,8 @@ export class Visitas {
   passo(dt: number, x: number, z: number): void {
     this.r.dt = dt;
     for (const [v, roteiro] of this.roteiros) {
-      const levado = v.naVaga && (v.m.solto || !this.transito.naRua(v.m));
+      // o carro que saiu de vista vai para outra rua, às vezes no mesmo passo: já dirige lá longe, e não está mais na vaga
+      const levado = v.naVaga && (v.m.solto || !v.m.naVaga || !this.transito.naRua(v.m));
       if (levado) this.largar(v);
       else if (roteiro.next().done) this.encerrar(v);
     }
