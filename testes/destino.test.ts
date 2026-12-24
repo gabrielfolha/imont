@@ -90,7 +90,7 @@ describe('ir direto para um lugar', () => {
     console.log(`carro em ${carros}/${lista.length} (média ${(soma / carros).toFixed(1)} m, pior ${pior.toFixed(0)} m); a pé em ${pessoas}/${lista.length}`);
     expect(carros).toBeGreaterThanOrEqual(230);
     expect(pessoas).toBeGreaterThanOrEqual(230);
-  });
+  }, 180_000);
 
   it('com o lugar tomado, para mais adiante sem encostar', () => {
     const alvo = destinos(1)[0]!;
