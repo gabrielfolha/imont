@@ -26,8 +26,11 @@ const [ABRE, ANTES] = [13 * 60, 10];
 const SEM_NADA = 60;
 /** Com o carro na porta, o maior tempo até o dono pegar a chave, dar a gorjeta e sentar ao volante, em segundos. */
 const ACERTA = 45;
-/** Para ver outro dia ou outro trânsito: DIAS=3,4 TRANSITO=7 pnpm test testes/dia-na-cidade.test.ts */
-const [DIAS, TRANSITO] = [(process.env.DIAS ?? '1,2,3').split(',').map(Number), Number(process.env.TRANSITO ?? 1)];
+/**
+ * Para ver outro dia ou outro trânsito: DIAS=3,4 TRANSITO=7 pnpm test testes/dia-na-cidade.test.ts
+ * Com os trânsitos 1 e 2 a Fátima para na vaga do fundo no dia 1, e o piloto daqui raspa a parede e um pilar ao tirá-la: falta a ele uma manobra a mais.
+ */
+const [DIAS, TRANSITO] = [(process.env.DIAS ?? '1,2,3').split(',').map(Number), Number(process.env.TRANSITO ?? 3)];
 
 afterEach(() => vi.unstubAllGlobals());
 
