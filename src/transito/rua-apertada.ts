@@ -15,8 +15,10 @@ const PARA = 1.6;
 const VE = 45;
 /** O que segura quem vai entrar vale desta distância para cá, em metros. */
 const PENSA = 13;
-/** Parado no canto há mais que isto, em segundos: pisca o farol para o outro vir, e liga o alerta. */
-const [CHAMA, ALERTA] = [0.6, 1.2];
+/** Parado no canto há mais que isto, em segundos: liga o alerta. */
+const ALERTA = 1.2;
+/** Dura a piscada de farol de quem dá a vez, em segundos, e quanto demora até outra. */
+const [PISCA, OUTRA_PISCADA] = [0.9, 6];
 /** Devagar assim, em m/s, se passa no aperto: para saber quanto demora. */
 const PASSANDO = 3.8;
 /** Segundos de frente um para o outro até alguém dar ré. */
@@ -60,10 +62,11 @@ export class RuaApertada {
     const espera = this.vez(m, lider);
     if (espera !== null) saida.push({ metros: Math.max(0.05, espera), v: 0, sobra: 0.3 });
     // vai parar para o outro passar: já chega para o canto
+    const jaCedia = m.encosta;
     m.encosta = ((espera !== null && espera < PENSA) || this.vemAlguem(m)) && m.vaiParaOCanto();
-    const antes = m.naGuia;
+    // e avisa de longe, enquanto o outro ainda decide
+    if (!jaCedia && m.encosta && espera !== null && this.rua.tempo > m.lampejo + OUTRA_PISCADA) m.lampejo = this.rua.tempo + PISCA;
     this.contar(m, espera, dt);
-    if (antes < CHAMA && m.naGuia >= CHAMA) m.lampejo = this.rua.tempo + 0.9;
     m.aguarda = espera !== null && m.naGuia > ALERTA;
     const naoCabe = this.naoCabe(m);
     if (naoCabe !== null) saida.push({ metros: Math.max(0.05, naoCabe), v: 0, sobra: 1 });
