@@ -41,6 +41,7 @@ export function parede(m: Malha, x0: number, x1: number, y0: number, y1: number,
   }
   for (const v of dentro) {
     const f = -v.recuo;
+    m.abertura('vao', v.x0, v.x1, v.y0, v.y1, v.recuo);
     m.com({ luz: m.luz * 0.8 }, () => {
       m.face([[v.x0, v.y0, 0], [v.x0, v.y0, f], [v.x0, v.y1, f], [v.x0, v.y1, 0]], a, { topo: v.y1 });
       m.face([[v.x1, v.y0, f], [v.x1, v.y0, 0], [v.x1, v.y1, 0], [v.x1, v.y1, f]], a, { topo: v.y1 });
@@ -70,6 +71,7 @@ export function paredeDoAlto(m: Malha, x0: number, x1: number, y0: number, y1: n
   }
   for (const v of vaos) {
     const f = -v.recuo;
+    m.abertura('vao', v.x0, v.x1, v.y0, v.y1, v.recuo);
     m.com({ luz: m.luz * 0.8 }, () => {
       m.face([[v.x0, v.y0, 0], [v.x0, v.y0, f], [v.x0, v.y1, f], [v.x0, v.y1, 0]], a, { topo: v.y1 });
       m.face([[v.x1, v.y0, f], [v.x1, v.y0, 0], [v.x1, v.y1, 0], [v.x1, v.y1, f]], a, { topo: v.y1 });

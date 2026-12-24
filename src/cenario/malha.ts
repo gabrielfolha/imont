@@ -158,6 +158,26 @@ export interface OpcoesFace {
 
 const LISO_LONGE = 99;
 
+/** Uma abertura de parede, no mapa: `a` é a ponta esquerda de quem olha de fora. */
+export interface Abertura {
+  /** `vao` é um buraco qualquer, `chapada` a janela colada na parede, `aco` a porta de enrolar e `vidro` a porta da loja. */
+  tipo: 'vao' | 'chapada' | 'porta' | 'aco' | 'vidro' | 'vitrine';
+  a: readonly [number, number];
+  b: readonly [number, number];
+  y0: number;
+  y1: number;
+  /** Quanto ela entra na parede. */
+  recuo: number;
+  /** Da loja: o que há dentro, a altura do piso e até onde a sala vai, da ponta esquerda, para um lado e para o outro. */
+  loja?: { interior: number; piso: number; sala: readonly [number, number] };
+}
+
+/** O que uma construção diz de si a quem quer entrar nela: onde ela abre e onde ficam os pisos. */
+export interface RaioX {
+  aberturas: Abertura[];
+  andares: { y: number; pe: number; contorno: [number, number][] }[];
+}
+
 /**
  * Desenha tudo que é parado com um material só por classe. As faces são dadas na base local (`em`),
  * em sentido anti-horário para quem as vê, e levam junto como a chuva e o tempo passaram por elas.
@@ -184,6 +204,8 @@ export class Malha {
   /** Onde há reboco para cair na frente dos terrenos. */
   readonly alvenarias: Alvenaria[] = [];
   dono: Peca | null = null;
+  /** Com quem escuta, a construção só conta o que ela é, e nada se desenha. */
+  raioX: RaioX | null = null;
 
   /** `bloco` é o lado do bloco da cidade que se desenha, com o canto na origem do mapa: aí os pedaços são os de `PARTES`. */
   constructor(private registrar = false, private readonly bloco = 0) {}
@@ -254,6 +276,17 @@ export class Malha {
     this.alvenarias.push({ a: this.noMapa(x0, 0), b: this.noMapa(x1, 0), topo: topo + this.q.y });
   }
 
+  /** Conta uma abertura na parede z = 0 desta base. */
+  abertura(tipo: Abertura['tipo'], x0: number, x1: number, y0: number, y1: number, recuo: number, loja?: Abertura['loja']): void {
+    const { y } = this.q;
+    this.raioX?.aberturas.push({ tipo, a: this.noMapa(x0, 0), b: this.noMapa(x1, 0), y0: y0 + y, y1: y1 + y, recuo, ...(loja && { loja: { ...loja, piso: loja.piso + y, sala: [loja.sala[0] - x0, loja.sala[1] - x0] as const } }) });
+  }
+
+  /** Conta um andar: o piso, o pé-direito e o contorno das paredes dele. */
+  andar(y: number, pe: number, contorno: readonly (readonly [number, number])[]): void {
+    this.raioX?.andares.push({ y: y + this.q.y, pe, contorno: contorno.map(([x, z]) => this.noMapa(x, z)) });
+  }
+
   /** Dá nome ao que vem a seguir: cada parte é conferida em separado contra a colisão. */
   marcar(nome: string): void {
     if (!this.registrar) return;
@@ -283,6 +316,7 @@ export class Malha {
 
   /** Face plana e convexa. A textura se encaixa sozinha, em metros, com o v subindo a face. */
   face(pontos: readonly P3[], a: Acabamento, o: OpcoesFace = {}): void {
+    if (this.raioX) return;
     const { q } = this;
     const pedida = a.classe ?? this.classe;
     if (this.simples && (pedida === 'miudo' || pedida === 'mato' || pedida === 'escrito')) return;

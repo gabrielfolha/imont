@@ -374,7 +374,7 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
         if (subida) por(q.l - 0.75);
         return o;
       }
-      const comPorta = andar === 0 && q.principal && portaNaFrente && tipo !== 'obra';
+      const comPorta = andar === 0 && q.principal && portaNaFrente;
       const px = portaX - q.a[0];
       const trechos: [number, number][] = comPorta ? [[0, px - 0.6], [px + 0.6, q.l]] : [[0, q.l]];
       if (comPorta) por(px, novinha ? 1.1 : 0.95);
@@ -464,8 +464,13 @@ function planejarCasa(teto: Regiao, x: Contexto): Casa | null {
       });
     });
 
+    m.andar(piso, pe, lt.map((q) => q.a));
     levantar(lt, abertas, piso, pe, 0);
-    abertasAlto.forEach((ab, k) => levantar(la, ab, meio + 0.12 + k * (peAlto + 0.12), peAlto, k + 1));
+    abertasAlto.forEach((ab, k) => {
+      const y = meio + 0.12 + k * (peAlto + 0.12);
+      m.andar(y, peAlto, la.map((q) => q.a));
+      levantar(la, ab, y, peAlto, k + 1);
+    });
 
     // laje entre os andares
     for (let k = 0; k < x.andares - 1; k++) {

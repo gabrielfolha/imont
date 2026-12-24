@@ -30,7 +30,7 @@ interface NasMalhas {
 }
 
 /** Uma coisa em pé na cidade, com o desenho e os corpos dela. */
-interface DaRua extends NasMalhas {
+export interface DaRua extends NasMalhas {
   chave: string;
   objetos: readonly Objeto[];
   dentro: boolean;
@@ -175,6 +175,11 @@ export class RuaQueQuebra implements Canteiro {
     for (let n = 0; this.fila.length > 0 && (n < POR_QUADRO || this.fila[0]!.d < PERTO.ja); n++) this.encorpar(this.fila.shift()!.c);
   }
 
+  /** Os portões inteiros a menos de `raio` metros deste ponto, de carro ou de gente. */
+  portoes(x: number, z: number, raio: number): DaRua[] {
+    return [...this.pedacos.values()].flatMap((p) => p.muros.filter((c) => c.peca.nome === 'portao' && c.dentro && Math.hypot(c.peca.x - x, c.peca.z - z) < raio + (c.peca.meio ?? 0) && !this.mexeram(c)));
+  }
+
   /** Quantas coisas de perto ainda não seguram um carro. */
   get falta(): number {
     return this.fila.length;
@@ -261,7 +266,8 @@ export class RuaQueQuebra implements Canteiro {
     else peca.fatias = fatias;
   }
 
-  private mexeram({ peca, objetos }: DaRua): boolean {
+  /** Alguém já a tirou do lugar. */
+  mexeram({ peca, objetos }: DaRua): boolean {
     return this.quebrados.tem(peca) || objetos.some((o) => this.quebra.mexidos.has(o));
   }
 

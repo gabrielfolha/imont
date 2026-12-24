@@ -256,6 +256,10 @@ export function igreja(o: Obra): void {
     }
     cruz(m, X, bico - 0.05, z1 - 0.05, 1.5, ALUMINIO);
   }
+  // por dentro, a nave e o que a torre avança na frente dela
+  const frente: [number, number][] = noMeio ? [[x1, z1], [X + tl / 2, z1], [X + tl / 2, zf], [X - tl / 2, zf], [X - tl / 2, z1], [x0, z1]] : [[x1, z1], [x0, z1]];
+  m.andar(piso, pe, [[x0, z0], [x1, z0], ...frente]);
+  m.em({ x: 0, z: noMeio ? zf : z1, dx: 1, dz: 0 }, () => m.abertura('porta', px - pw / 2, px + pw / 2, piso, piso + 2.1, 0.1));
   // porta de duas folhas em arco com degraus
   janelaArco(m, px, piso, pw, 2.1, zf + 0.01, { cor: branco, moldura: 0.2, miolo: madeira, peitoril: false });
   m.com({ classe: 'miudo' }, () => {

@@ -21,6 +21,7 @@ export const BRITA = acabamento('concreto', '#a7a5a0');
  */
 export function janelaChapada(m: Malha, x0: number, x1: number, y0: number, y1: number, p: Paleta, tipo: TipoJanela, r: Sorte): void {
   if (m.simples) return vidro(m, x0, x1, y0, y1, 0.02, () => 0.5, 0.5);
+  m.abertura('chapada', x0, x1, y0, y1, 0);
   const a = p.esquadria;
   m.placa(x0 - 0.045, x1 + 0.045, y0 - 0.045, y1 + 0.045, 0.012, a);
   const l = x1 - x0;

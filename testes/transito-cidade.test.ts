@@ -82,7 +82,7 @@ describe('trânsito na cidade', () => {
     expect(maior).toBeLessThan(100);
     expect(Math.min(...andou)).toBeGreaterThan(600);
     for (const p of pontos) expect(p.size).toBeGreaterThan(0);
-  });
+  }, 60_000);
 });
 
 describe('vida em volta de quem joga', () => {

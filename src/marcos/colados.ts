@@ -88,6 +88,16 @@ export class Colados {
    * de noite, umas acesas e outras não. `feitio`: 0 iguais, 1 com janela de banheiro no meio, 2 basculantes altas de fundo de loja. `friso` risca as lajes.
    */
   janelas(m: Malha, x0: number, x1: number, y0: number, y1: number, z: number, colunas: number, andares: number, feitio: 0 | 1 | 2, moldura: Cor, semente: number, friso = false): void {
+    if (m.raioX) {
+      // as mesmas medidas que o material usa ao pintar cada janela
+      const [w, h] = [(x1 - x0) / colunas, (y1 - y0) / andares];
+      for (let i = 0; i < colunas; i++) for (let k = 0; k < andares; k++) {
+        const [l, a, base] = feitio === 2 ? [1.1, 0.7, 1.75] : feitio === 1 && (i + (Math.floor(semente * 977) % 511)) % 3 === 0 ? [0.7, 0.65, 1.6] : [1.5, 1.2, 1.05];
+        const [meio, meia] = [x0 + w * (i + 0.5), Math.min(l, w - 0.5) / 2];
+        if (meia > 0.2) m.abertura('chapada', meio - meia, meio + meia, y0 + k * h + base, y0 + k * h + base + a, 0);
+      }
+      return;
+    }
     this.quadro('janelas', m, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [[0, 0], [colunas, 0], [colunas, andares], [0, andares]], moldura, [(x1 - x0) / colunas, (y1 - y0) / andares, feitio + (friso ? 4 : 0), Math.floor(semente * 977) % 511]);
   }
 

@@ -57,6 +57,7 @@ export function torre(o: Obra, t: Torre): number {
   // prédio grande tem vão maior, para o número de janelas não passar do que se vê
   const colunas = (l: number): number => Math.max(1, Math.min(Math.round(l / (t.fachada === 'sacadas' ? 4 : 3.3)), Math.ceil(50 / t.andares)));
   const base = Math.min(...contorno.map(([a, b]) => o.chao(a, b))) - 0.5;
+  for (let k = 0; k < t.andares; k++) m.andar(t.y0 + k * t.pe, t.pe, contorno);
   // empena sem janela, com anúncio pintado, num dos lados: em cidade do interior sempre tem
   const lados = contorno.map((a, i) => { const b = contorno[(i + 1) % contorno.length]!; return i === 0 ? 0 : Math.hypot(b[0] - a[0], b[1] - a[1]); });
   const cega = t.andares >= 3 && chance(r, 0.4) ? escolher(r, [1, contorno.length - 1]) : -1;
@@ -326,6 +327,7 @@ export function edificio(o: Obra, k: PlanoPredio): void {
     }
   }
   m.marcar('terreo');
+  m.andar(pisoHall, y1 - pisoHall, o.contorno);
   m.com({ solo: baixo }, () => parede(m, 0, L, base, y1, vaos, terreo === 'lojas' ? cor : pedra, y1));
   const emCima = aParte(o);
   anotarCorpo(o, o.contorno, base, misto ? morada(emCima, y1, andares - 1, base, cor) : torre(emCima, { y0: y1, pe: 2.95, andares: andares - 1, fachada, parede: cor, detalhe, terreo: terreo === 'lojas' ? cor : pedra }), vaos);

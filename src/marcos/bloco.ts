@@ -361,6 +361,13 @@ export interface ComerciosDoBloco {
   resto: Predio[];
 }
 
+/** Só o raio X do comércio de um prédio; nulo se ele não vira comércio. */
+export function radiografarComercio(m: Malha, p: Predio, chao: Chao, borda: Chao | undefined, vizinho?: AndaresDoVizinho): TipoComercio | null {
+  const tipo = tipoDoPredio(p);
+  if (tipo) erguerComercio(m, new Colados(), lugarDoPredio(p, tipo, chao, borda, vizinho));
+  return tipo;
+}
+
 /** Os comércios de um bloco. Já deixa de fora o que está no lugar de um marco. */
 export function erguerComercios(predios: readonly Predio[], x0: number, z0: number, chao: Chao, borda: Chao | undefined, simples: boolean, vizinho?: AndaresDoVizinho): ComerciosDoBloco {
   const [m, x] = [new Malha(), new Colados()];
