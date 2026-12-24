@@ -43,6 +43,8 @@ export interface Rua {
   bocas?: readonly [number, number];
   /** Quem chega por esta ponta espera a vez. */
   pare?: readonly [boolean, boolean];
+  /** E nesta há PARE no chão. */
+  placa?: readonly [boolean, boolean];
   preferencial?: boolean;
   limite?: number;
 }
@@ -259,6 +261,10 @@ class Construtor {
         else if (q.saida === p.saida || seCruzam(p.via.linha, q.via.linha)) cruza.push({ via: q.via.id, cede: n.roda ? cedeNaRoda(p.de, q.de) : cede(p, q, !!farol) });
       }
       const passa: Passagem = { cruzamento: n.id, vira: p.vira, grupo: farol ? p.de.rua.id + (p.de.comeca ? ':0' : ':1') : null, cruza, junto, ...(n.roda && { saiEm: p.vira < 0 ? -28 : p.via.linha.total * 0.6 }) };
+      if (!farol && !n.roda) {
+        if (p.de.rua.placa?.[p.de.comeca ? 0 : 1]) passa.pare = true;
+        if (cruza.some((q) => q.cede)) passa.olha = true;
+      }
       this.vias.set(p.via.id, { ...p.via, passa });
       yield;
     }

@@ -410,12 +410,14 @@ export class Visitas {
     yield* esperar(this.r, 1.2);
     const faixas = this.toma(via, plano);
     const { rede } = this.transito;
+    m.pede = { faixas, desde: this.transito.tempo };
     for (let t = 0; !this.daParaTomar(m, faixas, 6, t); t += this.r.dt) {
       yield;
       // as ruas foram refeitas em volta de quem joga: os metros medidos nas antigas não servem mais
       if (rede !== this.transito.rede) return yield* this.partir(v);
     }
     v.naVaga = m.naVaga = false;
+    m.pede = null;
     m.manobra!.presa = false;
     m.ocupa = faixas;
     const b = m.manobra!;
