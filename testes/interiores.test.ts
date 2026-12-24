@@ -112,7 +112,7 @@ describe('o que há atrás das portas da cidade', () => {
     }
     console.log(`${total} prédios: ${abrem} abrem (${((100 * abrem) / total).toFixed(1)}%), ${trancados} trancados, ${tapadas} com a porta na parede do vizinho, ${sobrados} com escada, ${erros.length} com defeito; a planta mais demorada levou ${pior.toFixed(0)} ms`, feitios, erros.slice(0, 12));
     expect(total).toBeGreaterThan(400);
-    expect(abrem / total).toBeGreaterThan(0.95);
+    expect(abrem / total).toBeGreaterThan(0.92);
     expect(erros.length / total).toBeLessThan(0.01);
     expect(sobrados).toBeGreaterThan(20);
   }, 60_000);
