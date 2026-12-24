@@ -28,6 +28,8 @@ export interface Jeito {
   folga: number;
   /** Segundos parado atrás de alguém até buzinar. */
   paciencia: number;
+  /** Segundos parado no PARE, olhando para os lados. */
+  espia: number;
 }
 
 /** Um pedaço da rota: a via e em que metro da viagem ela começa. */
@@ -62,6 +64,10 @@ const DE_LADO = 2.3;
 
 /** Sem ninguém a quem dar a vez. */
 const QUIETO = { encosta: false, naGuia: 0, lampejo: 0, aguarda: false, teima: 0, tenta: 0, recua: null, cedeu: 0, deve: false } as const;
+
+const SEM_BAQUE: NonNullable<Via['baques']> = [];
+/** Chega a uma esquina sem farol, onde não tem a vez, a no máximo isto, em m/s. */
+const OLHANDO = 5;
 
 /** De 1 a 0, macio nas duas pontas, enquanto `x` vai de 0 a `ate`. */
 const sumindo = (x: number, ate: number): number => {
@@ -211,6 +217,12 @@ export class Motorista {
   cedeu = 0;
   /** Há quantos segundos está parado para alguém sair de uma garagem, e em que segundo do trânsito volta a fazer isso. */
   gentil = { ha: 0, volta: 0 };
+  /** Para quem está parado, para ele sair da vaga. */
+  cedeA: Motorista | null = null;
+  /** Quer sair da vaga e espera um vão: as faixas de que precisa, e desde que segundo do trânsito. */
+  pede: { faixas: readonly Ocupa[]; desde: number } | null = null;
+  /** Em que segundo buzinou para quem vinha na contramão. */
+  apitou = -99;
   /** Quem joga estava de frente para ele: se abrir caminho, ganha um agradecimento. */
   deve = false;
   /** Seta de quem muda de lado dentro da rua: para onde, e até que segundo fica acesa. */
@@ -224,7 +236,7 @@ export class Motorista {
   largar(via: string, s: number, v = 0): void {
     this.rota.length = 0;
     this.rota.push({ via: this.rede.vias.get(via)!, ini: 0 });
-    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, vira: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, fala: null, desvio: null, manobra: null, ocupa: [], aindaNao: null, chegada: null, guia: null, maximo: Infinity, naVaga: false, vazio: false, retorna: false, semSaida: false, comRazao: false, vendoPassar: false, atrasDe: null, imovel: 0, avanco: s, travado: 0, marco: s, peloOlho: 0, outraRe: 0, ...QUIETO });
+    Object.assign(this, { s, v, a: 0, lado: 0, querLado: 0, vira: 0, contorna: 0, preso: 0, naVez: 0, solto: null, espera: 0, alerta: false, fala: null, desvio: null, manobra: null, ocupa: [], aindaNao: null, chegada: null, guia: null, maximo: Infinity, naVaga: false, vazio: false, pede: null, cedeA: null, retorna: false, semSaida: false, comRazao: false, vendoPassar: false, atrasDe: null, imovel: 0, avanco: s, travado: 0, marco: s, peloOlho: 0, outraRe: 0, ...QUIETO });
     this.passes.clear();
     this.apertos.clear();
     for (const o of this.atravessa.keys()) o.atravessa.delete(this);
@@ -413,7 +425,13 @@ export class Motorista {
       this.trilha(via)?.devagar(this.s - this.veiculo.comprimento * 0.8 - ini, this.s + this.paraEm + 14 - ini, this.encosta, (s, v) => {
         teto = Math.min(teto, Math.sqrt(v * v + 2 * freia * 0.7 * Math.max(0, ini + s - this.s)));
       });
+      for (const b of via.baques ?? SEM_BAQUE) {
+        // até a roda de trás passar
+        if (ini + b.s + b.meia < this.s - this.veiculo.comprimento * 0.85) continue;
+        teto = Math.min(teto, Math.sqrt(b.v * b.v + 2 * freia * 0.6 * Math.max(0, ini + b.s - b.meia - this.s)));
+      }
       const ate = Math.max(0, ini - this.s);
+      if (via.passa?.olha && ate > 0) teto = Math.min(teto, Math.sqrt(OLHANDO ** 2 + 2 * freia * 0.6 * ate));
       teto = Math.min(teto, Math.sqrt((via.limite * this.jeito.pressa) ** 2 + 2 * freia * 0.7 * ate));
       via.linha.curvasEntre(Math.max(0, this.s - this.veiculo.comprimento * 0.7 - ini), Math.min(via.linha.total, this.s + OLHA - ini), (s, k) => {
         teto = Math.min(teto, Math.sqrt(DE_LADO / k + 2 * freia * 0.7 * Math.max(0, ini + s - this.s)));
@@ -464,7 +482,7 @@ export class Motorista {
     let a = v > teto ? -Math.min(freia * 1.3, (v - teto) * 2.5) : arranca * (1 - (v / teto) ** 4);
     for (const f of frente) {
       // atrás de quem anda guarda distância; de quem parou, só a de parar
-      const folga = 0.35 + (this.jeito.folga - 0.35) * Math.min(1, f.v / 4);
+      const folga = 0.35 + (this.jeito.folga - 0.35) * Math.min(1, Math.max(0, f.v) / 4);
       const quer = f.sobra + Math.max(0, v * folga + (v * (v - f.v)) / (2 * Math.sqrt(arranca * freia)));
       const falta = Math.max(0.05, f.metros);
       a = Math.min(a, arranca * (1 - (v / teto) ** 4 - (quer / falta) ** 2));

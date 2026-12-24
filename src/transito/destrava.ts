@@ -172,7 +172,7 @@ export class Destrava {
   passo(m: Motorista, dt: number): Frente[] | null {
     if (!m.peloOlho) {
       if ((m.imovel < CANSA.de + (m.id % CANSA.jeitos) * CANSA.mais && m.travado < TRAVOU) || m.comRazao) return null;
-      Object.assign(m, { peloOlho: m.s + BASTA, tenta: 0, espera: 0, cedeu: 0, encosta: false, aguarda: false, teima: 0 });
+      Object.assign(m, { peloOlho: m.s + BASTA, tenta: 0, espera: 0, cedeu: 0, cedeA: null, encosta: false, aguarda: false, teima: 0 });
     }
     // atrás de quem estaciona, as regras já dizem o que fazer
     if (!m.contorna && this.rua.manobraNaFrente(m)) {

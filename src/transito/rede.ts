@@ -28,6 +28,10 @@ export interface Via {
   faixas: readonly { travessia: string; s: number; fim: number }[];
   /** Entradas de garagem, posto e estacionamento que dão nela: o meio e meia largura, em metros. Ninguém para na frente delas numa fila. */
   bocas?: readonly { s: number; meia: number }[];
+  /** Lombadas e valetas que a atravessam: o meio e meio comprimento, em metros, e a quanto se passa por elas, m/s. */
+  baques?: readonly { s: number; meia: number; v: number }[];
+  /** A rua diz a mão dela, pela linha pintada ou por ser de mão única: quem vem ao contrário está errado. */
+  diz?: true;
 }
 
 /** Metro da faixa além do qual ninguém entra nela nem sai de uma vaga: o fim, ou onde se dá a volta. */
@@ -45,6 +49,10 @@ export interface Passagem {
   junto: readonly { via: string; ate: number }[];
   /** Só na rotatória: em que metro começa a dar seta para a direita, para sair. */
   saiEm?: number;
+  /** Tem PARE no chão: para de verdade antes de entrar. */
+  pare?: true;
+  /** Sem farol, e alguém passa na frente dele: chega devagar, olhando. */
+  olha?: true;
 }
 
 export interface RedeViaria {

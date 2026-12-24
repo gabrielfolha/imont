@@ -49,8 +49,8 @@ describe('ruas da cidade', () => {
 });
 
 describe('trânsito na cidade', () => {
-  it('dez minutos com carros e ônibus: ninguém bate, ninguém encalha e os ônibus param nos pontos', () => {
-    const t = new Transito(b, 5);
+  it.each([5, 6, 7])('dez minutos com carros e ônibus, sorteio %i: ninguém bate, ninguém encalha e os ônibus param nos pontos', (semente) => {
+    const t = new Transito(b, semente);
     for (let i = 0; i < 40; i++) t.por();
     const onibus = b.linhas.slice(0, 3).map((l) => t.porOnibus(ONIBUS, [l]));
     t.espalhar();

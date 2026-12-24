@@ -2,6 +2,7 @@ import { rumoDe } from '../fisica/matematica';
 import { encostados } from '../pessoas/mente/transito-perto';
 import type { Cruzamento, PecaVia, TipoVia } from '../real/formato';
 import { VAGA, ladosCheios, naVaga, paraNaRua, vagasDaRua } from '../real/parados';
+import { eixoPintado } from '../real/pintura';
 import { Pista } from '../real/vias';
 import { type Servico, ateOFim } from '../vida/servicos';
 import { MEIA_VOLTA, type No, type Rua, tecerBairro } from './bairro';
@@ -122,6 +123,7 @@ export function* tecerBairroReal(mapa: MapaDaCidade, janela?: Janela): Servico<B
       id, de, ate, meio: linha.slice(pontas[0] > 0.01 ? 0 : 1, pontas[1] > 0.01 ? undefined : -1), bocas: pontas,
       pista: v.g * 2, calcada: v.calcada, vagas: vagasDe(v), postes: POSTES, maoUnica: v.maoUnica, faixas: v.faixas, limite: LIMITE[v.tipo],
       preferencial: !!v.rotatoria || v.tipo === 'avenida' || v.tipo === 'coletora', pare: [espera(v.pontas[0]), espera(pecas.at(-1)!.pontas[1])],
+      placa: [v.pontas[0].linhaPare, pecas.at(-1)!.pontas[1].linhaPare],
     };
   });
   yield;
@@ -180,13 +182,24 @@ function* foraDoAsfalto(aPe: RedeAPe, vias: readonly PecaVia[], nos: readonly No
 /** Uma guia rebaixada mais larga que isto, em metros, é de estacionamento, posto ou mercado: por ela se entra vindo dos dois lados. */
 const ENTRADA_LARGA = 4;
 
-/** Põe em cada faixa as entradas de garagem que dão nela. */
+/** A quanto se passa por uma lombada e por uma valeta, em m/s. */
+const NO_BAQUE = { lombada: 4.4, valeta: 5 };
+
+/** Põe em cada faixa as entradas de garagem que dão nela, as lombadas e as valetas, e se a rua diz a mão. */
 function* comBocas(vias: ReadonlyMap<string, Via>, pecasDe: ReadonlyMap<string, readonly PecaVia[]>): Servico<Map<string, Via>> {
   const saida = new Map(vias);
   for (const v of vias.values()) {
     if (v.passa) continue;
     const lado = v.id.includes(':volta') ? 1 : -1;
-    const bocas = pecasDe.get(v.id.slice(0, v.id.indexOf(':')))!.flatMap((p) => {
+    const pecas = pecasDe.get(v.id.slice(0, v.id.indexOf(':')))!;
+    const baques = pecas.flatMap((p) => p.defeitos.flatMap((d) => {
+      if (d.tipo !== 'lombada' && d.tipo !== 'valeta') return [];
+      const [x, , z] = new Pista(p).em(d.s, 0);
+      const { s, longe } = v.linha.achar(x, z);
+      return longe < p.g + 1 ? [{ s, meia: d.a / 2, v: NO_BAQUE[d.tipo] }] : [];
+    }));
+    const diz = pecas.every((p) => p.maoUnica || eixoPintado(p) !== null);
+    const bocas = pecas.flatMap((p) => {
       const minhas = p.rebaixos.filter((r) => r.largura > ENTRADA_LARGA || (r.lado === lado && v.aoLado?.direita == null));
       if (!minhas.length) return [];
       const pista = new Pista(p);
@@ -196,7 +209,7 @@ function* comBocas(vias: ReadonlyMap<string, Via>, pecasDe: ReadonlyMap<string, 
         return longe < p.g + 1 ? [{ s, meia: r.largura / 2 + 0.3 }] : [];
       });
     });
-    if (bocas.length) saida.set(v.id, { ...v, bocas: bocas.sort((a, b) => a.s - b.s) });
+    if (bocas.length || baques.length || diz) saida.set(v.id, { ...v, ...(diz && { diz }), ...(baques.length && { baques }), ...(bocas.length && { bocas: bocas.sort((a, b) => a.s - b.s) }) });
     yield;
   }
   return saida;
