@@ -1181,7 +1181,14 @@ const invasao = (pts) => {
   }
   return pior;
 };
-/** A frente: a aresta virada para a rua e mais perto dela. */
+/** A parede `i` dá de cara para uma rua a menos de `ate` metros dela. */
+const naCalcada = (pts, i, ate) => {
+  const [p, q] = [pts[i], pts[(i + 1) % pts.length]];
+  const [ex, ez, c] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, Math.hypot(q[0] - p[0], q[1] - p[1]) || 1];
+  const v = viaPerto(ex, ez, (t) => t.par.tipo !== 'servico');
+  return !!v && v.d - v.t.par.g - (v.lado > 0 ? v.t.par.cE : v.t.par.cD) < ate && ((v.px - ex) * (p[1] - q[1]) + (v.pz - ez) * (q[0] - p[0])) / c / (v.d || 1) > 0.8;
+};
+/** A frente: a aresta virada para a rua e mais perto dela. O prédio grande não fica de costas: se a escolhida não dá na rua, vai a maior que dá. */
 function frenteDe(pts, rua, comprido = false) {
   let frente = 0;
   let nota = -Infinity;
@@ -1197,6 +1204,15 @@ function frenteDe(pts, rua, comprido = false) {
     const para = Math.hypot(rua.px - ex, rua.pz - ez) || 1;
     const virada = ((-dz / c) * (rua.px - ex) + (dx / c) * (rua.pz - ez)) / para;
     const n = virada * 10 - para * (comprido ? 0.04 : 0.25) + Math.min(c, longa) * 0.1 - (c < curta ? (comprido ? 12 : 4) : 0);
+    if (n > nota) [frente, nota] = [i, n];
+  });
+  if (m2 < 700 || naCalcada(pts, frente, 16)) return frente;
+  nota = 0;
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    const c = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (c < 12 || !naCalcada(pts, i, 12)) return;
+    const n = Math.min(c, longa) - Math.hypot(rua.px - (p[0] + q[0]) / 2, rua.pz - (p[1] + q[1]) / 2) * 0.1;
     if (n > nota) [frente, nota] = [i, n];
   });
   return frente;
