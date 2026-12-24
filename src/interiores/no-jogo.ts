@@ -68,7 +68,7 @@ export class InterioresNoJogo {
 
   constructor(private readonly jogo: JogoReal, private readonly lampadas: Lampadas | null) {
     this.sons = new SonsDaCasa(jogo.som);
-    this.portoes = new PortoesDaRua(jogo.cena, jogo.passeio.mundo, jogo.soltas);
+    this.portoes = new PortoesDaRua(jogo.cena, jogo.passeio.mundo, jogo.soltas, jogo.cidade.unicos);
   }
 
   /** Os materiais de dentro, na placa de vídeo antes da hora e aos pedaços, com o jogo já na tela. */
@@ -365,7 +365,7 @@ export class InterioresNoJogo {
     return null;
   }
 
-  private doPortao([x, , z]: readonly [number, number, number], rumo: number): Agora | null {
+  private doPortao([x, y, z]: readonly [number, number, number], rumo: number): Agora | null {
     const perto = this.portoes.perto(x, z, rumo);
     if (!perto) return null;
     return {
@@ -373,7 +373,7 @@ export class InterioresNoJogo {
       fazer: () => {
         this.mexeu = this.relogio;
         this.sons.tocar('portinha', [x, 0, z]);
-        this.portoes.mexer(perto.portao);
+        this.portoes.mexer(perto.portao, y);
       },
     };
   }

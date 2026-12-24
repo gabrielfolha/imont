@@ -11,6 +11,7 @@ import { Interior, type Palco, degrausDaPorta } from '../src/interiores/interior
 import { TABELAS, type Montagem, montarInterior } from '../src/interiores/montar';
 import { type Interno, planejar } from '../src/interiores/planta';
 import { Portaria } from '../src/interiores/portaria';
+import { deFaces, rampaDoPortao } from '../src/interiores/rampa';
 import { levar } from '../src/mapa/pedaco';
 import type { Bloco } from '../src/real/formato';
 import { chaoDe } from '../src/real/gerar';
@@ -148,7 +149,7 @@ describe('andar lá dentro', () => {
   beforeAll(async () => void (J = await jolt()));
 
   /** Uma cidade de mentira em volta do interior de verdade: só o chão e as paredes deste bloco. */
-  function noBloco(k: string): { mundo: Mundo; palco: Palco; dentro(x: number, z: number, folga: number): boolean } {
+  function noBloco(k: string): { mundo: Mundo; b: ReturnType<typeof gerar>; palco: Palco; dentro(x: number, z: number, folga: number): boolean } {
     const [i, j] = k.split('_').map(Number) as [number, number];
     c.emVoltaDe(i, j);
     const b = gerar(c, i, j);
@@ -161,7 +162,7 @@ describe('andar lá dentro', () => {
       cena: new Scene(), mundo, cidade: { unicos, malhasEm: () => [], corposEm: () => corpos },
       luz: { usar: nada, acender: nada, acostumar: nada, vidro: { material: new MeshBasicMaterial(), olhar: nada } }, furos: { abrir: nada, vestir: nada, despir: nada },
     } as unknown as Palco;
-    return { mundo, palco, dentro: (x, z, f) => x > b.x0 + f && x < b.x0 + 200 - f && z > b.z0 + f && z < b.z0 + 200 - f };
+    return { mundo, b, palco, dentro: (x, z, f) => x > b.x0 + f && x < b.x0 + 200 - f && z > b.z0 + f && z < b.z0 + 200 - f };
   }
 
   /** Anda por estes pontos, no quadro da porta. Devolve onde parou. */
@@ -275,4 +276,47 @@ describe('andar lá dentro', () => {
     expect(sairam / entraram).toBeGreaterThan(0.97);
     expect(subiram / escadas).toBeGreaterThan(0.95);
   }, 120_000);
+
+  it('por todo portão aberto se entra no quintal e se volta para a calçada', () => {
+    let [portoes, rampas, passagens] = [0, 0, 0];
+    const presos: string[] = [];
+    for (const k of ['-1_0', '-3_-2']) {
+      const { mundo, b } = noBloco(k);
+      for (const c of b.soltas.cercados) for (const t of c.trechos.filter((q) => q.nome === 'portao')) {
+        const s = (t.x0 + t.x1) / 2;
+        const l = { x: c.x + c.dx * s, z: c.z + c.dz * s, dx: c.dx, dz: c.dz, meio: (t.x1 - t.x0) / 2 };
+        const em = (n: number): V3 => [l.x + l.dz * n, 0, l.z - l.dx * n];
+        const rua = mundo.alturaAbaixo(l.x, 600, l.z, 900)!;
+        const chao = ([x, , z]: V3) => mundo.alturaAbaixo(x, rua + 1.6, z, 5) ?? rua;
+        portoes++;
+        const r = rampaDoPortao(l, (x, z) => chao([x, 0, z]));
+        if (r) {
+          rampas++;
+          for (const f of r.faces.slice(0, -2)) {
+            const [a, b, c] = f as [V3, V3, V3];
+            // de cima, a frente da face é a que se vê
+            expect((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])).toBeGreaterThan(0);
+          }
+          const { posicoes, indices } = deFaces(r.faces);
+          mundo.porMalha(posicoes, indices, [0, 0, 0], CAMADA.chao, 0.6);
+        }
+        for (const lado of [1, -1]) {
+          const [x, , z] = em(lado);
+          const quem = new Caminhante(mundo, [x, chao([x, 0, z]) + 0.03, z]);
+          for (let n = 0; n < 110; n++) {
+            quem.quer = { vx: -l.dz * lado * 1.4, vz: l.dx * lado * 1.4 };
+            quem.avancar(1 / 60);
+          }
+          const foi = ((quem.pos[0] - l.x) * l.dz - (quem.pos[2] - l.z) * l.dx) * lado;
+          if (foi < -0.6) passagens++;
+          else presos.push(`${k} ${l.meio.toFixed(2)} ${foi.toFixed(2)}`);
+          quem.destruir();
+        }
+      }
+      mundo.destruir();
+    }
+    console.log(`${portoes} portões, ${rampas} com rampa, ${passagens} de ${portoes * 2} passagens`, presos.slice(0, 12));
+    expect(portoes).toBeGreaterThan(20);
+    expect(passagens / (portoes * 2)).toBeGreaterThan(0.95);
+  }, 60_000);
 });
