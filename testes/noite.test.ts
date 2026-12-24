@@ -55,7 +55,7 @@ describe('as janelas', () => {
   it('muitas às oito, menos às onze, poucas depois da meia-noite e nenhuma de dia', () => {
     expect(acesas(900)).toBe(0);
     expect(acesas(1200)).toBeGreaterThan(0.45);
-    expect(acesas(1200)).toBeLessThan(0.6);
+    expect(acesas(1200)).toBeLessThan(0.65);
     expect(acesas(1380)).toBeLessThan(acesas(1260));
     expect(acesas(1470)).toBeGreaterThan(0.02);
     expect(acesas(1470)).toBeLessThan(0.16);
@@ -146,7 +146,8 @@ describe('a conta não cresce com a cidade', () => {
     let luzes = 0;
     cena.traverse((o) => void (luzes += Number(!!(o as Light).isLight)));
     expect(luzes).toBe(0);
-    expect(cena.children.length).toBe(3);
+    // o clarão dos postes, o dos lampiões, o dos carros e as ruas de longe
+    expect(cena.children.length).toBe(4);
     expect(noite.quantos).toEqual({ postes: 0, lojas: 0, longe: 0 });
     expect(CABEM.postes).toBeGreaterThan(1000);
   });

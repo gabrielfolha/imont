@@ -51,6 +51,7 @@ export class LuzDosCarros {
   private readonly ao = new Vector3();
   private n = 0;
   private k = 0;
+  private carros = 0;
 
   private chao(x: number, y: number, z: number, sobe: number, dx: number, dz: number, [comprido, largo]: readonly [number, number], r: number, g: number, b: number, forma: number): void {
     const { n } = this;
@@ -62,7 +63,9 @@ export class LuzDosCarros {
 
   /** Um carro aceso, de pé em `pos`, no chão embaixo do meio dele. */
   por(pos: Vector3, rot: Quaternion, { comprimento: c, largura: l, altura: h }: Pick<FichaCarro, 'comprimento' | 'largura' | 'altura'>, { facho, farol, freio, re }: LuzesDoCarro): void {
-    if (this.k + CLAROES > TODOS || this.n + NO_CHAO > CARROS * NO_CHAO) return;
+    // carro demais não toma o lugar das lâmpadas de semáforo
+    if (this.k + CLAROES > TODOS || this.carros >= CARROS) return;
+    this.carros++;
     const { frente, ao } = this;
     frente.set(0, 0, 1).applyQuaternion(rot);
     const deitado = Math.hypot(frente.x, frente.z) || 1;
@@ -101,6 +104,6 @@ export class LuzDosCarros {
       a.addUpdateRange(0, n * a.itemSize);
       a.needsUpdate = true;
     }
-    this.n = this.k = 0;
+    this.n = this.k = this.carros = 0;
   }
 }
