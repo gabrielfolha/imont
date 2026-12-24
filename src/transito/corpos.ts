@@ -118,7 +118,8 @@ export class Corpos implements NoPasso {
       const p = m.pose;
       const longe = Math.hypot(p.x - x, p.z - z);
       if (c?.solto) this.depoisDaBatida(c, longe, dt);
-      else if (!transito.naRua(m) || longe > PERTO.sai) this.largar(m);
+      // dois que travaram passam um pelo outro: até lá são só desenho
+      else if (!transito.naRua(m) || longe > PERTO.sai || m.atravessa.size) this.largar(m);
       else {
         if (!c && longe < PERTO.entra) c = this.pegar(m);
         if (c) this.preparar(c, dt);

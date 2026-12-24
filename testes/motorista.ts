@@ -58,6 +58,8 @@ interface Freio {
 }
 
 /** Dirige como gente com hora para chegar: um pouco mais solto que a tocada calma das missões. */
+/** Com a vaga a menos disto, em metros, liga a seta. */
+const DA_SETA = 30;
 const TOCADA: Tocada = { ate: 44, acelera: 2, freia: 2, curva: 2 };
 /** Quanto se passa num cruzamento, em m/s. */
 const NA_ESQUINA = 6.5;
@@ -163,6 +165,8 @@ export class Motorista {
   private ordem: Ordem = FREIA;
   private manobra: { piloto: Piloto; ultima: Ordem; depois: Fase; esperou: number; firme: boolean; preso: number; marco: { x: number; z: number }; sabia: Vivo[] } | null = null;
   private antes: Pose;
+  /** A seta que está ligada foi ele que ligou, para estacionar. */
+  private sinaliza = false;
 
   constructor(private readonly rua: Rua, private readonly destino: { x: number; z: number }, private readonly aoMenos = 0, private readonly tocada = TOCADA) {
     this.vagas = vagasPerto(rua.cidade, destino, aoMenos);
@@ -211,10 +215,27 @@ export class Motorista {
     this.conta.metros += v * PASSO;
     this.quieto = v < 0.05 ? this.quieto + PASSO : 0;
     if (this.tocou) this.largar();
+    this.darSeta();
     if (this.fase === 'manobrando') return this.naManobra();
     // decide sessenta vezes por segundo
     if (this.passo++ % 4 === 0) this.ordem = this.decidir(4 * PASSO);
     return this.ordem;
+  }
+
+  /** Seta para o lado da vaga desde que chega perto dela até encostar: é por ela que quem vem atrás sabe esperar ou passar. */
+  private darSeta(): void {
+    const { setas } = this.rua.passeio;
+    const chegando = !this.retorno && (this.fase === 'manobrando' ? this.manobra?.depois === 'encostado' : this.fase !== 'encostado' && this.fase !== 'desistiu' && this.pontos.length > 0 && this.falta < DA_SETA);
+    if (!chegando) {
+      if (this.sinaliza && setas.lado) setas.alternar(setas.lado);
+      this.sinaliza = false;
+      return;
+    }
+    const { x, z, rumo } = this.aqui;
+    const paraEsquerda = (this.vaga.x - x) * Math.cos(rumo) - (this.vaga.z - z) * Math.sin(rumo);
+    const lado = Math.abs(paraEsquerda) < 0.5 ? (setas.lado ?? 'direita') : paraEsquerda > 0 ? 'esquerda' : 'direita';
+    if (setas.lado !== lado) setas.alternar(lado);
+    this.sinaliza = true;
   }
 
   private decidir(dt: number): Ordem {
@@ -429,9 +450,10 @@ export class Motorista {
       this.conferida = true;
       if (!this.desimpedido(m0, Infinity)) this.irAoLado();
     }
-    // com o fim do caminho já ao lado ele chegou: daria voltas atrás do último metro
+    // com o fim do caminho já ao lado, ou mais para o lado do que o volante alcança, ele chegou: daria voltas atrás do último metro
     const ultimo = pontos.at(-1)!;
-    const passou = !this.retorno && this.fim - m0 < 4 && (ultimo.x - x) * Math.sin(rumo) + (ultimo.z - z) * Math.cos(rumo) < 0.5;
+    const [dx, dz] = [ultimo.x - x, ultimo.z - z];
+    const passou = !this.retorno && this.fim - m0 < 4 && dx * Math.sin(rumo) + dz * Math.cos(rumo) < Math.max(0.5, Math.abs(dx * Math.cos(rumo) - dz * Math.sin(rumo)));
     const resta = passou ? 0 : this.fim - m0;
     if ((resta < 0.5 || k === pontos.length - 1) && Math.abs(v) < 0.2) return this.chegar();
     const longe = pontos.find((p) => p.m > m0 + 32) ?? pontos.at(-1)!;
