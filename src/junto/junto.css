@@ -1,7 +1,7 @@
 .nomesAmigos { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .nomeAmigo { position: absolute; left: 0; top: 0; padding: 2px 9px 3px; border-radius: 9px; background: rgba(17, 20, 22, 0.72); border-bottom: 3px solid var(--cor); color: var(--texto); font-size: 13px; font-weight: 650; white-space: nowrap; will-change: transform; }
 
-.conversa { position: absolute; left: 20px; bottom: 268px; width: min(340px, 40vw); display: grid; gap: 8px; }
+.conversa { position: absolute; left: 20px; bottom: 304px; width: min(340px, 40vw); display: grid; gap: 8px; }
 .ditas { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .ditas li { justify-self: start; max-width: 100%; padding: 4px 11px 5px; border-radius: 9px; background: var(--fundo); font-size: 14px; overflow-wrap: anywhere; transition: opacity 0.5s; }
 .ditas li.indo { opacity: 0; }

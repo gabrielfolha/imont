@@ -252,7 +252,7 @@ export async function juntoMapa({ pagina, foto }) {
   await outra.keyboard.press('m');
   await outra.waitForTimeout(1500);
   await fotoB('junto-14-mapa-beto');
-  await outra.keyboard.press('m');
+  await outra.keyboard.press('Escape');
   await outra.waitForTimeout(400);
   await outra.keyboard.press('i');
   await outra.waitForTimeout(900);

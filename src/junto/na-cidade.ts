@@ -551,9 +551,12 @@ export class NaCidade implements OuvinteDaSala {
   private get nomes(): NomeNaTela[] {
     return [...this.todos.values()].flatMap((d): NomeNaTela[] => {
       if (d.m.sumido || !(d.foto || d.boneco.visivel) || d === this.de) return [];
+      const { carona = null, modo } = d.amigo.pessoa.ultimo ?? {};
+      const passageiro = carona !== null && modo !== 'aPe';
+      // quem vai do lado de quem joga não precisa de nome na frente da rua
+      if (passageiro && carona === this.sala.ordem && modo === 'dentro') return [];
       const [x, y, z] = this.alto(d);
       // os dois do mesmo carro não escrevem um em cima do outro
-      const passageiro = d.amigo.pessoa.ultimo?.carona !== null && d.amigo.pessoa.ultimo?.modo !== 'aPe';
       return [{ nome: d.m.nome, cor: d.cor, onde: [x, passageiro ? y + 0.42 : y, z] }];
     });
   }
