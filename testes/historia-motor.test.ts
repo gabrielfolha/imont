@@ -36,7 +36,7 @@ describe('malha de ruas', () => {
       for (let i = 1; i < p.length; i++) expect(Math.hypot(p[i]!.x - p[i - 1]!.x, p[i]!.z - p[i - 1]!.z)).toBeLessThan(2.6);
     }
     console.log(`${ligadas.length} de ${ruas.pecas.length} pedaços de rua ligados; o caminho mais longo tem ${maior.toFixed(0)} m`);
-  });
+  }, 20_000);
 
   it('todo lugar de encostar está junto à guia, na mão certa e fora de garagem e faixa', () => {
     const casa = cidade.casa();

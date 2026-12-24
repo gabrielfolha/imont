@@ -3,7 +3,7 @@ import type { Malha, OpcoesFace, P3 } from '../../malha';
 import { type TipoJanela, vidro } from '../aberturas';
 import { CIMENTO_VELHO, CONCRETO, GRANITO, type Paleta, type Sorte, ZINCO, chance, entre } from '../paleta';
 import type { Vao } from '../paredes';
-import type { Rente } from '../telhados';
+import { type Rente, ondaDaChapa } from '../telhados';
 import type { Ret } from './regiao';
 
 const INOX = acabamento('liso', '#b9bbb9', { aspereza: 0.35, metal: true });
@@ -66,7 +66,8 @@ export function vitro(p: Paleta, r: Sorte): NonNullable<Vao['desenhar']> {
 export function umaAgua(m: Malha, r: Ret, baixo: number, sobe: number, aba: number, a: Acabamento, alta: 'frente' | 'fundo' = 'frente', rente: Rente = {}): void {
   const [x0, x1, z0, z1] = [r.x0 - (rente.esquerda ? 0 : aba * 0.5), r.x1 + (rente.direita ? 0 : aba * 0.5), r.z0 - (rente.fundo ? 0 : aba), r.z1 + (rente.frente ? 0 : aba)];
   const [yf, yt] = alta === 'frente' ? [baixo + sobe, baixo] : [baixo, baixo + sobe];
-  m.face([[x0, yf, z1], [x1, yf, z1], [x1, yt, z0], [x0, yt, z0]], a, { girar: true });
+  const agua: P3[] = [[x0, yf, z1], [x1, yf, z1], [x1, yt, z0], [x0, yt, z0]];
+  m.face(agua, a, ondaDaChapa(a, agua));
   if (m.simples) return;
   m.com({ luz: m.luz * 0.5 }, () => m.face([[x0, yt - 0.03, z0], [x1, yt - 0.03, z0], [x1, yf - 0.03, z1], [x0, yf - 0.03, z1]], a, { girar: true }));
   m.placa(x0, x1, yf - 0.05, yf, z1, a);

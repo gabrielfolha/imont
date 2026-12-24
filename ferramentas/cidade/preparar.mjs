@@ -1890,7 +1890,7 @@ const lotes = {};
     if (!q) return null;
     if (q.uso === 'predio') {
       const [a, b] = [q.pts[q.frente], q.pts[(q.frente + 1) % q.pts.length]];
-      if ((q.terreo ??= []).length >= limitar(Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3.4), 2, 7)) return null;
+      if ((q.terreo ??= []).length >= limitar(Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3.4), 2, q.andares > 3 ? 5 : 7)) return null;
       q.terreo = [...q.terreo, [j.tipo, j.nome ?? '', j.real ?? 0]];
       if (!q.tipo) q.tipo = 'apartamentos';
       return 'terreo';
@@ -2148,6 +2148,40 @@ for (const t of trechos) {
   console.log(`letreiros repetidos apagados: ${apagados}`);
 }
 
+// ── parede de verdade é reta ──
+// Os contornos medidos trazem quina de dois ou três graus no meio de uma parede, ponta fina e lado de um palmo, que a foto de cima
+// inventa e que o telhado e a calha não sabem contornar. Sai a quina, e a frente continua sendo a mesma parede.
+if (chapa) {
+  let quinas = 0;
+  for (const q of predios) {
+    if (q.saiu || q.regra || q.divisas?.length || naCasa(q.mx, q.mz)) continue;
+    const inteiro = areaDe(q.pts);
+    for (let mexeu = true; mexeu && q.pts.length > 3; ) {
+      mexeu = false;
+      const n = q.pts.length;
+      let pior = null;
+      for (let i = 0; i < n; i++) {
+        const [a, b, c] = [q.pts[(i + n - 1) % n], q.pts[i], q.pts[(i + 1) % n]];
+        const [ux, uz, vx, vz] = [b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]];
+        const [l, m] = [Math.hypot(ux, uz), Math.hypot(vx, vz)];
+        const dobra = Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz));
+        const flecha = Math.abs(ux * vz - uz * vx) / (Math.hypot(c[0] - a[0], c[1] - a[1]) || 1e-6);
+        // quina que quase não dobra, ponta que volta por cima dela mesma, ou degrau de menos de 30 cm
+        if (!(dobra < 0.14 || dobra > 2.75 || flecha < 0.22 || Math.min(l, m) < 0.3)) continue;
+        if (!pior || flecha < pior.flecha) pior = { i, flecha };
+      }
+      if (!pior) break;
+      const pts = q.pts.filter((_, i) => i !== pior.i);
+      if (Math.abs(areaDe(pts) - inteiro) > inteiro * 0.08) break;
+      q.frente = q.frente === pior.i ? (pior.i + n - 2) % (n - 1) : q.frente > pior.i ? q.frente - 1 : Math.min(q.frente, n - 2);
+      q.pts = pts;
+      quinas++;
+      mexeu = true;
+    }
+  }
+  console.log(`quinas falsas tiradas: ${quinas}`);
+}
+
 // entrada de carro: guia rebaixada em frente, onde a frente dá para a calçada
 for (const predio of predios) {
   const { pts, frente, uso } = predio;
@@ -2155,7 +2189,8 @@ for (const predio of predios) {
   const chance = { casa: 0.75, sobrado: 0.8, predio: 1, comercio: 0.2, posto: 1, galpao: 0.8, mercado: 0.6, terreno: 0.5 }[uso] ?? 0.15;
   const [p, q] = [pts[frente], pts[(frente + 1) % pts.length]];
   const meio = 0.3 + s() * 0.4;
-  if (s() >= chance) continue;
+  // prédio com loja na calçada: a frente é das lojas, e só metade deles tem portão de garagem nela
+  if (s() >= (chapa && predio.terreo?.length ? chance * 0.45 : chance)) continue;
   // posto de verdade: entra-se por uma ponta e sai-se pela outra
   const daPonta = Math.hypot(q[0] - p[0], q[1] - p[1]) >= 12.5;
   const duas = uso === 'posto' && !predio.regra && daPonta;
@@ -2166,7 +2201,9 @@ for (const predio of predios) {
     const guia = v.lado > 0 ? v.t.par.cE : v.t.par.cD;
     if (!guia || v.d - v.t.par.g - guia > 9) continue;
     const largura = uso === 'casa' || uso === 'sobrado' ? 3.2 : duas ? 6 : uso === 'posto' ? 7 : 4.2;
-    const [ini, fim] = [v.t.est[0].s + 3 + largura / 2, v.t.est.at(-1).s - 3 - largura / 2];
+    // com a cidade medida há casa em todo lote de esquina: a entrada delas fica a oito metros do cruzamento
+    const daEsquina = chapa && !naCasa(ex, ez) ? 8 : 3;
+    const [ini, fim] = [v.t.est[0].s + daEsquina + largura / 2, v.t.est.at(-1).s - daEsquina - largura / 2];
     const livre = v.t.reb.every((r) => r.lado !== v.lado || Math.abs(r.s - v.s) > (r.largura + largura) / 2 + 1.2);
     if (v.s > ini && v.s < fim && livre) v.t.reb.push({ s: v.s, largura, lado: v.lado });
   }
@@ -2476,7 +2513,7 @@ const indice = {
   relevo: { x0: relevo.x0, z0: relevo.z0, passo: PASSO_RELEVO, nx: relevo.nx, nz: relevo.nz, base: relevo.base },
   // lotes inventados, reservados por regra: pose do meio da frente (+Z entra no lote, +X no sentido do trânsito) e medidas
   lotes,
-  creditos: ['© colaboradores do OpenStreetMap (ODbL)', ...(process.env.IMONT_CADASTRO ? ['Andares, comércio e obras: IBGE, Cadastro Nacional de Endereços, Censo 2022'] : []), 'Contornos de prédios: Microsoft Global ML Building Footprints (ODbL)', 'Relevo: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, cedido pela União Europeia e pela ESA'],
+  creditos: ['© colaboradores do OpenStreetMap (ODbL)', ...(process.env.IMONT_CADASTRO ? ['Andares, comércio e obras: IBGE, Cadastro Nacional de Endereços, Censo 2022'] : []), 'Contornos de prédios: Microsoft Global ML Building Footprints (ODbL)', ...(process.env.IMONT_MEDIDO ? ['Contornos de prédios: Google Open Buildings v3 (ODbL)', 'Alturas: Google Open Buildings 2.5D Temporal, 2023 (CC BY 4.0)'] : []), 'Relevo: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, cedido pela União Europeia e pela ESA'],
 };
 if (inicio) {
   const e = inicio.t.est;

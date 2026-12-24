@@ -8,7 +8,7 @@ import { CIMENTO_VELHO, CONCRETO, GRANITO, type Sorte, ZINCO, chance, entre } fr
 import { JUNTA, type Olhar, PASSA_CARRO, type Vizinho, empena, faixaNova, olharDe } from '../empena';
 import { type Ponto, type Vao, crescer, parede, paredeDoAlto, retangulo, volume } from '../paredes';
 import { subsolo } from '../subsolo';
-import { cobertura, platibanda } from '../telhados';
+import { type TelhadoVisto, chapaVista, cobertura, ondaDaChapa, platibanda } from '../telhados';
 import { modeloEm } from './modelo';
 import { type Caixote, type Guardado, frontal } from './morada';
 import { guardaCorpoVidro, tapete } from './pecas';
@@ -30,6 +30,9 @@ export interface LoteDePredio {
   andares: number;
   semente: number;
   uso: 'moradia' | 'galpao';
+  /** Altura medida do barracão, em metros, e o telhado como o satélite o vê. */
+  altura?: number | undefined;
+  telhado?: TelhadoVisto | undefined;
   chao(x: number, z: number): number;
   borda(x: number, z: number): number;
   assente(x: number, z: number): number;
@@ -63,6 +66,8 @@ interface Contexto {
   acabado: number;
   /** Quanto há de terreno entre a frente e a calçada. */
   recuo: number;
+  altura: number | undefined;
+  telhado: TelhadoVisto | undefined;
   chao(x: number, z: number): number;
   assente(x: number, z: number): number;
   /** Para onde dá cada lado de um contorno que começa pela frente. Com `y0`, o lado em que a rua sobe até perto dessa altura não conta como frente: dali a sacada pegaria no carro. */
@@ -148,7 +153,7 @@ interface Sacada {
  */
 const FEITIOS = [[130, 1, 2], [90, 2, 4], [60, 2, 6], [0, 3, Infinity]] as const;
 /** Com mais janelas que isto num andar só, o desenho completo fica no primeiro e a parede plana começa no quarto. */
-const LARGO = 14;
+const LARGO = 11;
 
 /** O feitio de cada andar: 0 é completo, 1 é o do alto e 2 é o de parede plana. `janelas` é o total das frentes. */
 export const feitioDoAndar = (andares: number, janelas: number): ((k: number) => 0 | 1 | 2) => {
@@ -712,7 +717,7 @@ const portasDe = (g: Pick<Barracao, 'portas' | 'piso' | 'alto'>, l: number): Boc
   return { x0: cx - w, x1: cx + w, y0: g.piso, y1: g.piso + Math.min(4.6, g.alto - 1.4), fundo: 0.15 };
 });
 
-interface Barracao { reg: Regiao; alto: number; chapa: Acabamento; faixa: Acabamento; fundo: number; piso: number; portas: number; chao: Contexto['chao'] }
+interface Barracao { reg: Regiao; alto: number; telha: Acabamento; chapa: Acabamento; faixa: Acabamento; fundo: number; piso: number; portas: number; chao: Contexto['chao'] }
 
 /** A altura do chão ao longo do lado `a`-`b`, que tem `l` metros. */
 const aoLongo = (chao: Contexto['chao'], a: Ponto, b: Ponto, l: number) => (x: number): number => chao(a[0] + ((b[0] - a[0]) * x) / l, a[1] + ((b[1] - a[1]) * x) / l);
@@ -722,9 +727,10 @@ function aoPe(m: Malha, chao: Contexto['chao'], a: Ponto, b: Ponto, desenhar: (l
   m.com({ solo: Math.min(chao(a[0], a[1]), chao((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), chao(b[0], b[1])) }, () => m.entre(a, b, desenhar));
 }
 
+const ZINCADA = acabamento('fibrocimento', '#dfe5e6', { sujeira: 0.2, baixo: 'mofo', falha: 0.12 });
+
 /** Galpão de estrutura metálica: mureta de concreto, chapa, portas grandes e telhado de duas águas. */
 function barracao(m: Malha, g: Barracao, r: Sorte): void {
-  const TELHA = acabamento('fibrocimento', '#dfe5e6', { sujeira: 0.2, baixo: 'mofo', falha: 0.12 });
   const [y1, k] = [g.piso + g.alto, 0.15];
   const f = frontal(g.reg.contornos())!;
   for (const c of g.reg.contornos()) girarPara(c, f).forEach((a, i, v) => aoPe(m, g.chao, a, v[(i + 1) % v.length]!, (l) => {
@@ -755,8 +761,7 @@ function barracao(m: Malha, g: Barracao, r: Sorte): void {
       const base = y1 - b * k;
       const cume = y1 + ((z1 - z0) / 2) * k;
       const [a0, a1] = [x0 - aba, x1 + aba];
-      m.face([[a0, base, z1 + b], [a1, base, z1 + b], [a1, cume, zm], [a0, cume, zm]], TELHA, { girar: true });
-      m.face([[a1, base, z0 - b], [a0, base, z0 - b], [a0, cume, zm], [a1, cume, zm]], TELHA, { girar: true });
+      for (const agua of [[[a0, base, z1 + b], [a1, base, z1 + b], [a1, cume, zm], [a0, cume, zm]], [[a1, base, z0 - b], [a0, base, z0 - b], [a0, cume, zm], [a1, cume, zm]]] as P3[][]) m.face(agua, g.telha, ondaDaChapa(g.telha, agua));
       m.placa(a0, a1, base - 0.2, base, z1 + b, ZINCO);
       m.face([[a1, base - 0.2, z0 - b], [a0, base - 0.2, z0 - b], [a0, base, z0 - b], [a1, base, z0 - b]], ZINCO);
       const oitao: P3[] = [[x1, y1 - 0.01, z1], [x1, y1 - 0.01, z0], [x1, cume - 0.02, zm]];
@@ -786,8 +791,10 @@ function galpao(x: Contexto): Plano | null {
   const alturas = voltas.flat().map((p) => x.chao(p[0], p[1]));
   const [baixo, naFrente] = [Math.min(...alturas), Math.max(x.chao(f.x0, f.z), x.chao(f.x1, f.z))];
   const piso = naFrente + 0.06;
+  // o que se mede de cima vai até perto da cumeeira; a parede para um pouco antes
+  const alto = x.altura ? Math.min(13, Math.max(3.8, x.altura - 0.5)) : entre(r, 6, 8.2) * (x.reg.area < 350 ? 0.78 : 1);
   const g: Barracao = {
-    reg: x.reg, chao: x.chao, piso, fundo: Math.min(baixo, naFrente) - 0.4, alto: entre(r, 6, 8.2) * (x.reg.area < 350 ? 0.78 : 1), portas: Math.max(1, Math.min(4, Math.round((f.x1 - f.x0) / 11))),
+    reg: x.reg, chao: x.chao, piso, fundo: Math.min(baixo, naFrente) - 0.4, alto, telha: chapaVista(x.telhado, ZINCADA), portas: Math.max(1, Math.min(4, Math.round((f.x1 - f.x0) / 11))),
     chapa: acabamento('enrolar', CHAPAS[x.cor % CHAPAS.length]!, { sujeira: entre(r, 0.15, 0.6) }), faixa: acabamento('liso', FAIXAS[x.acabado % FAIXAS.length]!, { aspereza: 0.7, sujeira: 0.3 }),
   };
   const patio = x.recuo > 0.8 ? [{ a: PATIO, quadros: tapete({ x0: f.x0, x1: f.x1, z0: f.z, z1: f.z + Math.min(24, x.recuo) - 0.25 }, x.assente, 2.4) }] : [];
@@ -821,7 +828,7 @@ function cooperativa(x: Contexto): Plano | null {
   const base = Math.max(cima, piso);
   const ACO = acabamento('enrolar', '#d3d8da', { aspereza: 0.7, sujeira: 0.25, metal: true });
   const LISO = acabamento('liso', '#c5cacc', { aspereza: 0.6, sujeira: 0.3, metal: true });
-  const g: Barracao = { reg: Regiao.doRet(armazem), chao: x.chao, piso, fundo: baixo - 0.4, alto: entre(r, 7, 8.6), portas: 1, chapa: acabamento('enrolar', CHAPAS[x.cor % CHAPAS.length]!, { sujeira: 0.35 }), faixa: acabamento('liso', FAIXAS[x.acabado % FAIXAS.length]!, { aspereza: 0.7, sujeira: 0.3 }) };
+  const g: Barracao = { reg: Regiao.doRet(armazem), chao: x.chao, piso, fundo: baixo - 0.4, alto: entre(r, 7, 8.6), telha: chapaVista(x.telhado, ZINCADA), portas: 1, chapa: acabamento('enrolar', CHAPAS[x.cor % CHAPAS.length]!, { sujeira: 0.35 }), faixa: acabamento('liso', FAIXAS[x.acabado % FAIXAS.length]!, { aspereza: 0.7, sujeira: 0.3 }) };
   const cumeSilo = base + 0.5 + alto + raio * 0.5;
   const patio = { a: PATIO, quadros: tapete(aoLado ? { ...maior, ...(naDireita ? { x0: armazem.x1 } : { x1: armazem.x0 }), z1: maior.z1 + Math.max(0, Math.min(24, x.recuo) - 0.25) } : { ...maior, z0: armazem.z1, z1: maior.z1 + Math.max(0, Math.min(24, x.recuo) - 0.25) }, x.assente, 2.4) };
   const T = 1.3;
@@ -878,7 +885,7 @@ export function planejarEdificio(l: LoteDePredio): Edificio | null {
   const mo = modeloEm(...mapa((cx.x0 + cx.x1) / 2, (cx.z0 + cx.z1) / 2));
   const borda = (x: number, z: number): number => l.borda(...mapa(x, z));
   const ctx: Contexto = {
-    reg, andares: l.andares, semente: l.semente, cor: mo.parede, acabado: mo.acabado, recuo: Math.max(0, Math.min(borda(0, 0), borda(c / 2, 0), borda(c, 0))),
+    reg, andares: l.andares, semente: l.semente, cor: mo.parede, acabado: mo.acabado, recuo: Math.max(0, Math.min(borda(0, 0), borda(c / 2, 0), borda(c, 0))), altura: l.altura, telhado: l.telhado,
     chao: (x, z) => l.chao(...mapa(x, z)), assente: (x, z) => l.assente(...mapa(x, z)),
     olhares: (v, y0 = Infinity) => v.map((p, i): Olhar => {
       const q = v[(i + 1) % v.length]!;

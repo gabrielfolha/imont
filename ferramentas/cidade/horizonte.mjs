@@ -4,7 +4,8 @@
  * Quem lê é src/real/paisagem.ts. Sai em dois arquivos de public/cidade:
  *   horizonte.bin  uint32 com a quantidade de prédios; 8 bytes por prédio, na ordem dos blocos: x e z (int16, em quintos de metro), frente e
  *                  fundura (uint8, em meios metros), rumo (uint8, meia volta em 256), andares mais o jeito (uint8: 0 casa, 64 prédio,
- *                  128 laje ou galpão); e um mapa de bits da área do relevo, um por quadrado de 20 m, ligado onde há rua ou prédio.
+ *                  128 laje ou galpão; fora do prédio os andares vão até 7 e os três bits do meio dizem o telhado visto do satélite,
+ *                  como em src/real/telhado-de-longe.ts); e um mapa de bits da área do relevo, um por quadrado de 20 m, ligado onde há rua ou prédio.
  *   chao.webp      a mesma área vista de cima, 10 m por ponto: mata, pasto, lavoura, telhados e ruas. Precisa do cwebp na máquina.
  */
 import { execFileSync } from 'node:child_process';
@@ -13,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { COR_DA_COBERTURA, cobertura, onda, sorte } from '../../src/real/cobertura.ts';
+import { codigoDoTelhado, corDoAlto, telhadoCru } from '../../src/real/telhado-de-longe.ts';
 
 const PASTA = join(import.meta.dirname, '../../public/cidade');
 const { lado, relevo } = JSON.parse(readFileSync(join(PASTA, 'indice.json'), 'utf8'));
@@ -70,7 +72,7 @@ for (const nome of nomes) {
       }
     }
   }
-  for (const { p, f, u, a, s } of b.predios) {
+  for (const { p, f, u, a, s, tl } of b.predios) {
     if (u === 'terreno') continue;
     const c = Array.from({ length: p.length / 2 }, (_, k) => [ox + p[k * 2] / 100, oz + p[k * 2 + 1] / 100]);
     const [q0, q1] = [c[f], c[(f + 1) % c.length]];
@@ -79,8 +81,9 @@ for (const nome of nomes) {
     const [us, vs] = [c.map(([x, z]) => x * ux + z * uz), c.map(([x, z]) => z * ux - x * uz)];
     const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
     if ((u1 - u0) * (v1 - v0) < 28) continue;
-    const jeito = CASAS.has(u) ? 0 : PREDIOS.has(u) && a >= 3 ? 64 : 128;
-    const cor = jeito === 0 ? TELHAS[s % TELHAS.length] : LAJES[s % LAJES.length];
+    const jeito = CASAS.has(u) ? 0 : (PREDIOS.has(u) && a >= 3) || a > 7 ? 64 : 128;
+    const visto = tl && telhadoCru(tl);
+    const cor = visto ? corDoAlto(visto) : jeito === 0 ? TELHAS[s % TELHAS.length] : LAJES[s % LAJES.length];
     const [n, m] = [Math.max(1, Math.round((u1 - u0) / PASSO)), Math.max(1, Math.round((v1 - v0) / PASSO))];
     for (let q = 0; q < n; q++) for (let w = 0; w < m; w++) {
       const [pu, pv] = [u0 + ((q + 0.5) / n) * (u1 - u0), v0 + ((w + 0.5) / m) * (v1 - v0)];
@@ -93,7 +96,7 @@ for (const nome of nomes) {
     let [largo, fundo, rumo] = [u1 - u0, v1 - v0, Math.atan2(uz, ux)];
     if (fundo > largo) [largo, fundo, rumo] = [fundo, largo, rumo + Math.PI / 2];
     rumo = ((rumo % Math.PI) + Math.PI) % Math.PI;
-    todos.push([Math.round((mu * ux - mv * uz) * 5), Math.round((mu * uz + mv * ux) * 5), Math.min(255, Math.round(largo * 2)), Math.min(255, Math.round(fundo * 2)), Math.round((rumo / Math.PI) * 256) % 256, Math.min(63, a) + jeito]);
+    todos.push([Math.round((mu * ux - mv * uz) * 5), Math.round((mu * uz + mv * ux) * 5), Math.min(255, Math.round(largo * 2)), Math.min(255, Math.round(fundo * 2)), Math.round((rumo / Math.PI) * 256) % 256, Math.min(jeito === 64 ? 63 : 7, a) + (jeito === 64 ? 0 : codigoDoTelhado(visto) << 3) + jeito]);
   }
 }
 

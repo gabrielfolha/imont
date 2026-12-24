@@ -4,9 +4,9 @@ import { type Feitio, type Guarda, apartamentos, coroa, feitioDoAndar, paredePla
 import { cinta } from '../../cenario/construcao/corpo';
 import { type Olhar, PASSA_CARRO, empena, faixaNova } from '../../cenario/construcao/empena';
 import { antena, arCondicionado, caixaDagua } from '../../cenario/construcao/miudezas';
-import { CONCRETO, FIBROCIMENTO, GRANITO, chance, entre, escolher } from '../../cenario/construcao/paleta';
+import { CONCRETO, GRANITO, chance, entre, escolher } from '../../cenario/construcao/paleta';
 import { type Vao, parede, paredeDoAlto, retangulo, volume } from '../../cenario/construcao/paredes';
-import { cobertura, platibanda } from '../../cenario/construcao/telhados';
+import { chapaVista, cobertura, platibanda } from '../../cenario/construcao/telhados';
 import { sorteio } from '../../cenario/ruido';
 import { apagaEm } from '../../noite/horarios';
 import { sorteDoLugar } from '../../noite/poste-aceso';
@@ -103,7 +103,7 @@ export function torre(o: Obra, t: Torre): number {
   });
 
   platibanda(m, contorno, topo, h, t.parede, CONCRETO, o.divisas);
-  cobertura(m, contorno, topo + 0.08, t.andares > 4 ? CONCRETO : FIBROCIMENTO, 0.02);
+  cobertura(m, contorno, topo + 0.08, t.andares > 4 ? CONCRETO : chapaVista(o.telhado), 0.02);
   const cx = contorno.reduce((s, q) => s + q[0], 0) / contorno.length;
   const cz = contorno.reduce((s, q) => s + q[1], 0) / contorno.length;
   if (t.andares >= 4) {
@@ -390,12 +390,13 @@ const DE_BANHO = 300.5 / 977;
 function morada(o: Obra, y0: number, andares: number, base: number, parede0: Acabamento): number {
   const { m, r, contorno } = o;
   const detalhe = reboco(escolher(r, DETALHES), 0.4);
-  const baixo = andares < 5;
+  // de quadra quase inteira, o gradil de todas as sacadas seria ferro demais para desenhar
+  const guardas: readonly Guarda[] = andares > 4 ? ['alvenaria', 'vidro', 'meia', 'alvenaria'] : [o.L > 24 ? 'meia' : 'ferro', 'alvenaria', 'vidro', 'meia'];
   const esquadria = escolher(r, [ALUMINIO, BRANCO, PRETO]);
   const olhares = o.olhares.map((q, i): Olhar => (i && q === 'rua' && altoDoLado(o, i) > y0 - PASSA_CARRO ? 'fundo' : q));
   const alto = apartamentos(m, {
     contorno, y0, base, andares, pe: 2.9, parede: parede0, detalhe, esquadria,
-    feitio: escolher<Feitio>(r, ['sacadas', 'sacadas', 'corrida', 'lisa', 'lisa', 'faixas']), guarda: escolher<Guarda>(r, baixo ? ['ferro', 'alvenaria', 'vidro', 'meia'] : ['alvenaria', 'vidro', 'meia', 'alvenaria']),
+    feitio: escolher<Feitio>(r, ['sacadas', 'sacadas', 'corrida', 'lisa', 'lisa', 'faixas']), guarda: escolher(r, guardas),
     sai: entre(r, 0.9, 1.2), fechadas: entre(r, 0.05, 0.7), portico: chance(r, 0.4), faixa: escolher(r, ['meio', 'quinas', ''] as const), semente: Math.floor(r() * 1e9), olhares, cegas: 0.6, idade: o.c.idade, repintada: (i) => repintadaNoLado(o, i, y0 + 1),
     pintar: (a, b, de, ate, n, banho) => o.x.janelas(m, a, b, de, ate, 0.012, 1, n, banho ? 1 : 0, esquadria.tinta, banho ? DE_BANHO : 0.4 + a * 0.013),
   });

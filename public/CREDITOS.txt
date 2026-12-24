@@ -13,6 +13,18 @@ contornos de prédios:
 Contornos de prédios onde o OpenStreetMap não tem:
   Microsoft, Global ML Building Footprints. Dados sob a Open Database License (ODbL) 1.0.
   https://github.com/microsoft/GlobalMLBuildingFootprints
+  Google, Open Buildings v3. Dados sob a Creative Commons BY 4.0 ou a Open Database License (ODbL) 1.0; aqui, a ODbL.
+  https://sites.research.google/gr/open-buildings/
+
+Altura e número de andares dos prédios:
+  Google, Open Buildings 2.5D Temporal, junho de 2023. Dados sob a Creative Commons BY 4.0.
+  https://sites.research.google/gr/open-buildings/temporal/
+  IBGE, Cadastro Nacional de Endereços, Censo 2022, para os prédios de apartamento.
+
+Cor dos telhados:
+  CBERS-4A, câmera WPM, cenas de fevereiro e março de 2025 e de junho de 2026. Imagens do INPE, sob a Creative Commons
+  BY-SA 3.0. https://data.inpe.br/
+  O jogo guarda só a cor e o claro de cada telhado, calculados delas. Nenhuma imagem acompanha o jogo.
 
 Números das ruas, na busca do mapa:
   IBGE, Cadastro Nacional de Endereços, Censo 2022.
@@ -25,7 +37,8 @@ Relevo:
   COPERNICUS pela União Europeia e pela ESA; todos os direitos reservados.
   https://doi.org/10.5270/ESA-c5d3d65
 
-O que é gerado por regra, e não medido: a altura, o uso e a fachada de cada prédio; os lotes que completam as quadras
+O que é gerado por regra, e não medido: a fachada de cada prédio, o que há dentro dele, o muro e o portão; o uso, onde o
+mapa e o cadastro se calam; a altura do pouco que foi erguido depois de junho de 2023; os lotes que completam as quadras
 onde as fontes não têm contorno; buracos, remendos, valetas e tampas da pista; árvores e postes de calçada; e o campo
 em volta da área mapeada. Os blocos derivados (public/cidade/) são distribuídos sob a mesma ODbL.
 

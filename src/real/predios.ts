@@ -24,7 +24,7 @@ const COM_TELHA: readonly UsoPredio[] = ['casa', 'sobrado', 'edicula', 'igreja',
 
 /** Altura das paredes acima do chão da frente. */
 export function alturaPredio(p: Predio): number {
-  return ALTOS[p.uso] ?? p.andares * PE_DIREITO + (COM_TELHA.includes(p.uso) ? 0 : 0.9);
+  return (p.uso === 'galpao' && p.altura ? Math.max(3.8, p.altura - 0.5) : ALTOS[p.uso]) ?? p.andares * PE_DIREITO + (COM_TELHA.includes(p.uso) ? 0 : 0.9);
 }
 
 /** Corta um polígono simples em triângulos (orelhas). Devolve índices dos vértices. */

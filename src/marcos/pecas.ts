@@ -4,6 +4,7 @@ import type { Canteiro } from '../cenario/construcao/corpo';
 import type { Olhar } from '../cenario/construcao/empena';
 import { CONCRETO, type Sorte, chance, entre, escolher } from '../cenario/construcao/paleta';
 import { type Ponto, type Vao, areaDe } from '../cenario/construcao/paredes';
+import type { TelhadoVisto } from '../cenario/construcao/telhados';
 import type { Malha, P3 } from '../cenario/malha';
 import type { Colados } from './colados';
 import { INTERIORES, type Interior } from './interiores';
@@ -43,6 +44,7 @@ export interface Obra {
   sorteLado(i: number): Sorte;
   terreo: readonly LojaDoTerreo[];
   centro: boolean;
+  telhado: TelhadoVisto | undefined;
 }
 
 /** As cores do letreiro desta obra. Tira de `r` o mesmo que tiraria sem nome, para o resto da fachada não mudar. */

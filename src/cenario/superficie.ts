@@ -78,17 +78,22 @@ if (telha) {
 `;
 const TOM_DA_TELHA = /* glsl */ `
 if (telha) {
+  // a foto é escura: na rua o barro devolve mais luz. Tinta que puxa para o azul é telha de cimento, sem a cor do barro nem o limo verde
+  bool cimento = vCor.b > vCor.r;
+  peca = cimento ? vec3(claro(peca / vCor.rgb)) * vCor.rgb * 4.6 : peca * 1.6;
   float h = sortear(qualTelha + 3.0), casa = fract(vGasto.w * 41.0);
   // o verde da foto é limo: numa casa ele toma o telhado, na outra quase não há
   float limo = smoothstep(0.62, 0.95, peca.g / max(peca.r, 0.001)), quer = smoothstep(0.35, 0.75, nuvemLonge.b * 0.6 + casa * 0.55);
-  peca = mix(peca, claro(peca) * vec3(1.62, 0.88, 0.60), limo * (1.0 - quer));
+  if (!cimento) peca = mix(peca, claro(peca) * vec3(1.62, 0.88, 0.60), limo * (1.0 - quer));
   float detalhado = 1.0 - smoothstep(0.004, 0.02, ponto);
   peca *= mix(1.0, 0.74 + 0.52 * h, detalhado * 0.8);
   // telha trocada: um punhado mais claro e alaranjado, com beira de telha
-  if (sortear(floor(qualTelha / vec2(5.0, 3.0)) + floor(vGasto.w * 61.0)) < 0.028) peca = mix(peca, claro(peca) * vec3(2.05, 1.02, 0.62), 0.75 * detalhado);
+  if (!cimento && sortear(floor(qualTelha / vec2(5.0, 3.0)) + floor(vGasto.w * 61.0)) < 0.028) peca = mix(peca, claro(peca) * vec3(2.05, 1.02, 0.62), 0.75 * detalhado);
   // o encardido desce da cumeeira em manchas largas
   peca *= 1.0 - 0.34 * smoothstep(0.50, 0.78, nuvemPerto.b * 0.6 + nuvemLonge.b * 0.4);
 } else if (amianto) {
+  // a foto é de chapa preta de velha: a da rua, mesmo encardida, é mais clara que o asfalto
+  peca *= 2.3;
   // cada chapa tomou chuva de um jeito, e a de cima passa um palmo por cima da de baixo
   vec2 chapa = vPeca / vec2(1.05, 2.1) + vGasto.w * 5.0;
   vec2 qual = floor(chapa);

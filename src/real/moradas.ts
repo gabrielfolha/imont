@@ -127,7 +127,7 @@ export function moradaDe(p: Predio, chao: Chao, viz: Vizinhanca): Morada | null 
   const [a, b] = [p.contorno[p.frente]!, p.contorno[(p.frente + 1) % p.contorno.length]!];
   return planejar({
     contorno: p.contorno, frente: p.frente, andares: Math.max(1, p.andares), semente: p.semente, edicula: p.uso === 'edicula', divisas: divisasDe(p, viz),
-    chao: chao.altura, assente: assenteDe(chao).altura, borda: (x, z) => chao.medir(x, z).borda, ocupado: (x, z) => viz.ocupado(x, z, p), entradas: viz.entradasPerto((a[0] + b[0]) / 2, (a[1] + b[1]) / 2),
+    chao: chao.altura, assente: assenteDe(chao).altura, borda: (x, z) => chao.medir(x, z).borda, ocupado: (x, z) => viz.ocupado(x, z, p), entradas: viz.entradasPerto((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), telhado: p.telhado,
   });
 }
 
@@ -151,7 +151,7 @@ export function edificioDe(p: Predio, chao: Chao, viz?: Vizinhanca): Edificio | 
   const comercio = tipoDoPredio(p);
   const meu = p.uso === 'galpao' ? comercio === null : p.andares >= 3 && (comercio === null || comercio === 'apartamentos' || (p.andares >= 6 && areaDe(p.contorno) > 700));
   const e = meu && !(p.uso === 'predio' && temLoja(p, comercio, chao)) ? planejarEdificio({
-    contorno: p.contorno, frente: p.frente, andares: p.andares, semente: p.semente, uso: p.uso === 'galpao' ? 'galpao' : 'moradia',
+    contorno: p.contorno, frente: p.frente, andares: p.andares, semente: p.semente, uso: p.uso === 'galpao' ? 'galpao' : 'moradia', altura: p.altura, telhado: p.telhado,
     chao: chao.altura, assente: assenteDe(chao).altura, borda: (x, z) => chao.medir(x, z).borda,
     ...(viz && { vizinho: (x: number, z: number) => viz.andares(x, z, p) }),
   }) : null;
