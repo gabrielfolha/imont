@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RuaDeFora } from '../src/junto/de-fora';
 import { Relogios } from '../src/junto/rastro';
-import { type CarroContado, NA_PESSOA, NO_CARRO, type PessoaContada, escreverCarros, escreverGente, escreverVagas, lerRemessa } from '../src/junto/remessa';
+import { type CarroContado, DONOS, NA_PESSOA, NO_CARRO, type PessoaContada, escreverCarros, escreverGente, escreverVagas, lerRemessa } from '../src/junto/remessa';
 import { Remetente } from '../src/junto/remetente';
 import { deQuemEAntes, quantoDele } from '../src/junto/rua-dividida';
 import { MAIOR } from '../src/junto/transporte';
@@ -37,6 +37,12 @@ describe('as remessas da rua', () => {
     expect(g.itens[0]!.vx).toBeCloseTo(1.1, 1);
     expect(g.itens[1]!.marcado).toEqual({ piso: 712, assento: 0.45 });
     expect(lerRemessa(copia(escreverVagas([5, 4294967295])))).toEqual({ tipo: 'vagas', vagas: [5, 4294967295] });
+  });
+
+  it('não pedem mais corpos do que há: um dono de carro inventado é um dos de sempre', () => {
+    const g = lerRemessa(copia(escreverGente(CABECA, [DONOS, DONOS + 9, 255].map((cara, id) => ({ ...PESSOA, id, cara })))));
+    if (g?.tipo !== 'gente') throw new Error('não leu');
+    expect(g.itens.map((p) => p.cara)).toEqual([DONOS, DONOS + 9, DONOS + 5]);
   });
 
   it('cabem num pacote, por mais cheia que esteja a rua', () => {

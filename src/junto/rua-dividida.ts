@@ -63,7 +63,7 @@ const montados = new WeakMap<Vida, { espelho: Espelho; gente: GenteDeFora }>();
 export class RuaDividida {
   private readonly de = new Map<Membro, RuaDeFora>();
   private readonly reflexos = new Map<CarroDeFora, Reflexo>();
-  private readonly olhos = new Map<Membro, Visao>();
+  private readonly olhos = new WeakMap<Membro, Visao>();
   private readonly espelho: Espelho;
   private readonly gente: GenteDeFora;
   private readonly remetente: Remetente;
@@ -123,6 +123,7 @@ export class RuaDividida {
     if ((this.olhar -= dt) <= 0) {
       this.olhar = 0.4;
       this.reparar(agora, eu, perto);
+      if (vida.pronta) this.gente.aprontar();
     }
     this.enxergar(perto);
     if (!vida.pronta) return this.esperar(agora);

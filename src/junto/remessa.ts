@@ -34,6 +34,9 @@ export interface CarroContado {
   deitado: { y: number; rot: Quat } | null;
 }
 
+/** Quem desce de um carro que estacionou vem depois dos que passam, na lista de quem anda na rua. */
+export const DONOS = 100;
+
 /** Uma pessoa da rua num instante. Sentada, o ponto é o do meio do assento. */
 export interface PessoaContada {
   id: number;
@@ -253,7 +256,9 @@ export function lerRemessa(bruto: ArrayBuffer): Remessa | null {
       carros.push({ id, modelo: onibus ? 'onibus' : MODELOS[modelo]!, cor, cara: cara % 10, x: px, z: pz, rumo, v: vel, a, curva, bits: onibus ? bits | NO_CARRO.onibus : bits & ~NO_CARRO.onibus, portas, deitado });
     } else {
       const id = u16();
-      const cara = u8();
+      const n = u8();
+      // passante ou dono de carro: cada um destes ganha um corpo, e um número inventado não pode pedir corpos sem fim
+      const cara = n < DONOS ? n : DONOS + ((n - DONOS) % 10);
       const [px, pz] = [x + i16() / 100, z + i16() / 100];
       const rumo = (i8() / 127) * Math.PI;
       const [vx, vz] = [i8() / 14, i8() / 14];

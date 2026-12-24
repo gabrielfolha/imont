@@ -13,20 +13,32 @@ const vigiar = (p) => p.evaluate(() => {
   let quadro = 0;
   // quanto o processador trabalhou em cada quadro do jogo: o resto da demora é da placa ou de outra janela
   let cpu = 0;
-  const original = jogo.quadro;
-  jogo.quadro = (...a) => {
-    const antes = performance.now();
-    original.apply(jogo, a);
-    cpu = Math.max(cpu, performance.now() - antes);
+  let partes = {};
+  let deAntes = {};
+  const soltar = [];
+  const medir = (o, nome, conta) => {
+    const [original, propria] = [o?.[nome], o && Object.hasOwn(o, nome)];
+    if (!original) return;
+    o[nome] = function (...a) {
+      const antes = performance.now();
+      const r = original.apply(this, a);
+      conta(performance.now() - antes);
+      return r;
+    };
+    soltar.push(() => (propria ? (o[nome] = original) : delete o[nome]));
   };
-  v.soltar = () => (jogo.quadro = original);
+  medir(jogo, 'quadro', (ms) => (cpu = Math.max(cpu, ms)));
+  // de que foi feito cada quadro demorado
+  for (const [o, nome, chave] of [[jogo.vida.elenco, 'criar', 'criar'], [jogo.junto, 'quadro', 'junto'], [jogo.cidade, 'atualizar', 'cidade'], [jogo.passeio, 'avancar', 'fisica'], [jogo, 'viver', 'viver'], [jogo.vida, 'desenhar', 'vida'], [jogo.video.r, 'render', 'placa'], [jogo.interiores, 'passo', 'interiores']]) medir(o, nome, (ms) => (partes[chave] = (partes[chave] ?? 0) + ms));
+  v.soltar = () => soltar.forEach((f) => f());
   const inicio = performance.now();
   const laco = (t) => {
     if (v.fim) return;
     if (quadro) v.vaos.push(t - quadro);
-    if (quadro) v.lentos.push([Math.round(t - quadro), +cpu.toFixed(1), +((performance.now() - inicio) / 1000).toFixed(1)]);
+    // o trabalho de um quadro atrasa o seguinte: vale a conta dos dois
+    if (quadro) v.lentos.push([Math.round(t - quadro), +(v.cpus.at(-1) ?? 0).toFixed(1), +cpu.toFixed(1), +((performance.now() - inicio) / 1000).toFixed(1), Object.fromEntries([deAntes, partes].flatMap((q, i) => Object.entries(q).filter(([, ms]) => ms > 4).map(([k, ms]) => [i ? k : `${k}-antes`, Math.round(ms)])))]);
     v.cpus.push(cpu);
-    cpu = 0;
+    [cpu, deAntes, partes] = [0, partes, {}];
     quadro = t;
     const { vida, junto, aPe, passeio, cidade } = jogo;
     const { transito, visao } = vida;
@@ -82,7 +94,7 @@ function iguais(a, b, o, ate) {
   const media = (l) => n(l.reduce((p, q) => p + q, 0) / (l.length || 1));
   return `${media(quantos)} perto, faltam ${media(faltas)}; metade a ${n(erros[erros.length >> 1] ?? NaN)} m, 95% a ${n(erros[Math.floor(erros.length * 0.95)] ?? NaN)} m`;
 }
-const contar = (nome, v) => console.log(`${nome}: surgiram à vista ${v.surgiu.length} ${JSON.stringify(v.surgiu.slice(0, 8))}, sumiram ${v.sumiu.length} ${JSON.stringify(v.sumiu.slice(0, 8))}; quadro ${JSON.stringify(v.quadro)} cpu ${JSON.stringify(v.cpu)} os piores [ms, cpu, aos s] ${JSON.stringify(v.lentos)}`);
+const contar = (nome, v) => console.log(`${nome}: surgiram à vista ${v.surgiu.length} ${JSON.stringify(v.surgiu.slice(0, 8))}, sumiram ${v.sumiu.length} ${JSON.stringify(v.sumiu.slice(0, 8))}; quadro ${JSON.stringify(v.quadro)} cpu ${JSON.stringify(v.cpu)} os piores [ms, cpu de antes, cpu, aos s, partes] ${JSON.stringify(v.lentos)}`);
 const comparar = (nomes, vs) => {
   for (let i = 0; i < vs.length; i++) for (let j = 0; j < vs.length; j++) if (i !== j && (i === 0 || j === 0)) console.log(`o que ${nomes[i]} vê e ${nomes[j]} também: carros ${iguais(vs[i], vs[j], 'carros', 80)} | gente ${iguais(vs[i], vs[j], 'gente', 45)}`);
 };
@@ -146,6 +158,21 @@ export async function juntoRua({ pagina, foto }) {
   await fotos('junto-21-cima');
   for (const p of [pagina, outra]) await p.evaluate(() => window.__imont.camera('atras'));
   console.log('Ana:', JSON.stringify(await medidas(pagina)), 'Beto:', JSON.stringify(await medidas(outra)));
+  // Beto sai da sala: a rua dele segue sozinha, e a de Ana nem percebe
+  await Promise.all([vigiar(pagina), vigiar(outra)]);
+  await outra.bringToFront();
+  await outra.keyboard.press('i');
+  await botao(outra, /^Sair da sala/);
+  await outra.waitForTimeout(300);
+  await outra.evaluate(() => window.__imont.jogo.pausar(false));
+  await outra.waitForTimeout(6000);
+  contar('Ana, quando Beto sai da sala', await colher(pagina));
+  contar('Beto, fora da sala', await colher(outra));
+  console.log('a rua do Beto, sozinho:', await outra.evaluate(() => {
+    const { jogo } = window.__imont;
+    const { transito, entradas = transito.entradas } = jogo.vida;
+    return JSON.stringify({ junto: jogo.junto, carros: transito.motoristas.filter((m) => transito.naRua(m)).length, limite: entradas.limite, onibus: entradas.comOnibus, olhos: jogo.vida.visao.outros.length, emprestadas: jogo.vida.missoes.emprestadas.size });
+  }));
   fim(erros);
 }
 

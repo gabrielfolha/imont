@@ -1,12 +1,10 @@
 import type { Vida } from '../real/vida';
 import type { Pessoa } from '../pessoas/mente/pessoa';
-import { quemDirige } from '../transito/desenho';
+import { CARAS, quemDirige } from '../transito/desenho';
 import { sumir } from '../vida/andar';
 import type { PessoaDeFora } from './de-fora';
-import { NA_PESSOA } from './remessa';
+import { DONOS, NA_PESSOA } from './remessa';
 
-/** Quem desce de um carro que estacionou vem depois dos que passam, na lista de quem anda na rua. */
-export const DONOS = 100;
 /** Segundos para sentar, e para levantar. */
 const SENTA = 1.1;
 /** Com que pressa quem ficou para trás, por causa de um tombo só daqui, volta ao lugar dele, em m/s; e de mais longe que isto vai de uma vez. */
@@ -41,6 +39,7 @@ export class GenteDeFora {
   readonly todas = new Map<PessoaDeFora, Figura>();
   private readonly emUso = new Set<Pessoa>();
   private readonly espera = new WeakMap<PessoaDeFora, number>();
+  private prontos = 0;
 
   constructor(private readonly vida: Vida) {}
 
@@ -48,18 +47,27 @@ export class GenteDeFora {
   *daqui(): Iterable<{ cara: number; p: Pessoa }> {
     const { passantes, elenco } = this.vida;
     for (let i = 0; i < passantes.length; i++) if (!this.emUso.has(passantes[i]!)) yield { cara: i, p: passantes[i]! };
-    for (let k = 0; k < 10; k++) {
+    for (let k = 0; k < CARAS; k++) {
       const d = elenco.de(`dono-${k}`);
       if (d) yield { cara: DONOS + k, p: d.p };
     }
   }
 
+  /** Um corpo por vez para quem desce de um carro na rua dos amigos, feito antes de precisar: tecer um inteiro já à vista trava o jogo. */
+  aprontar(): void {
+    if (this.prontos < CARAS) this.dono(this.prontos++);
+  }
+
+  private dono(k: number): Pessoa {
+    return this.vida.elenco.criar(`de-fora-${k}`, quemDirige(k)).p;
+  }
+
   /** O corpo de alguém com esta cara; de outro, se a dele está ocupada há tempo demais. */
   private corpo(d: PessoaDeFora, agora: number): Pessoa | null {
     const { cara } = d.ultimo;
-    const { passantes, elenco } = this.vida;
+    const { passantes } = this.vida;
     if (cara >= DONOS) {
-      const { p } = elenco.criar(`de-fora-${cara - DONOS}`, quemDirige(cara - DONOS));
+      const p = this.dono(cara - DONOS);
       if (!this.emUso.has(p)) return p;
     }
     const livre = (p: Pessoa | undefined) => p && p.guia === 'fora' && !this.emUso.has(p);
